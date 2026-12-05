@@ -308,11 +308,14 @@ fn lock_saves(saves: &Path) -> Result<Option<SavesLock>, String> {
 /// sets, and the rest as `base` has it. Paths in it are relative to `dir`.
 pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&Path>) -> Result<Prepared, String> {
     let own = config::parse(text, dir, home);
-    if own.autoexec.is_empty() {
-        return Err(format!("The profile {} has no commands to start the game ([autoexec] or [launch])", id));
-    }
+    // First, as a [launch] with a mistake makes no commands: its errors
+    // say why.
     if !own.errors.is_empty() {
         return Err(format!("The profile {}: {}", id, own.errors.join("; ")));
+    }
+    if own.autoexec.is_empty() {
+        let missing = "has no commands to start the game ([autoexec] or [launch])";
+        return Err(format!("The profile {} {}", id, missing));
     }
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
@@ -957,6 +960,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     }
     let settings = match &dosbox {
         Some(imported) => imported.settings_text(),
+        // A [launch] that reads is written after the commands, below. One
+        // with a mistake is copied, so that the profile reports it.
+        None if conf.launch.is_some() => {
+            without_sections(&own, &["game", "gamepad", "drives", "autoexec", "launch"])
+        }
         None => without_sections(&own, &["game", "gamepad", "drives", "autoexec"]),
     };
     if !settings.trim().is_empty() {
@@ -990,9 +998,19 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     } else {
         conf.autoexec.clone()
     };
-    for line in autoexec {
-        text.push_str(&line);
+    // The package's [launch] made the last commands, unless the DOSBox
+    // configuration's or a boot took their place. The profile keeps the
+    // section, which makes them again, so they aren't written twice, and
+    // the games list shows the game's program.
+    let launch = conf.launch.as_ref().filter(|launch| autoexec.ends_with(&launch.commands()));
+    let own_lines = autoexec.len() - launch.map_or(0, |launch| launch.commands().len());
+    for line in &autoexec[..own_lines] {
+        text.push_str(line);
         text.push('\n');
+    }
+    if let Some(launch) = launch {
+        text.push('\n');
+        text.push_str(&launch.to_section());
     }
     Ok((text, name, warnings))
 }
@@ -1663,6 +1681,23 @@ mod tests {
         assert_eq!(again.game_uuid, Some(uuid));
         assert_eq!(again.game_notes.as_deref(), Some("Use the GUS"));
         assert_eq!(again.game_year, Some(1994));
+    }
+
+    #[test]
+    fn a_package_s_launch_section_starts_its_game_once() {
+        let dir = std::path::PathBuf::from("target/test_games_package_launch");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Monster");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[game]\nname=Monster\n\n[launch]\ngame=C:\\MONSTER.EXE\nexit=true\n";
+        std::fs::write(folder.join("rust-dos.conf"), conf).unwrap();
+        std::fs::write(folder.join("MONSTER.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+        let profile = config::parse(&text, &games, None);
+        assert_eq!(profile.autoexec, ["C:", r"CD \", "MONSTER.EXE", "EXIT"], "{}", text);
+        assert!(profile.launch.is_some(), "{}", text);
     }
 
     #[test]
