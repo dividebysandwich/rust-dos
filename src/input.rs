@@ -92,13 +92,19 @@ pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
 /// keyboard and mouse: release the keys and buttons, so no game is left
 /// with Ctrl or a fire button held down. The window's input still queued
 /// for the machine goes too, and `--record-input` records the releases.
+/// The gamepad's mapping lets go of what it holds first, so that it sends
+/// no second release later for a key or button already let go.
 pub(crate) fn release_input(
     cpu: &mut Cpu,
     held: &mut HashMap<Scancode, (u8, bool)>,
     dbg: &mut crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
 ) {
     dbg.window_released(cpu);
     held.clear();
+    if let Some(mapper) = padmap {
+        mapper.release(&mut cpu.bus);
+    }
     // Shift, Ctrl and Alt too; the lock states stay.
     keyboard::release_all(&mut cpu.bus);
     for button in 0..3 {

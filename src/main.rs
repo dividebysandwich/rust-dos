@@ -777,7 +777,7 @@ fn main() -> Result<ExitCode, String> {
                     ..
                 } => display.redraw(),
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {
-                    release_input(&mut cpu, &mut held, &mut dbg);
+                    release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                     ctrl_alt.reset();
                     focused = false;
                     capture_mouse!(false);
@@ -992,7 +992,7 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat {
                             paused = !paused;
                             if paused {
-                                release_input(&mut cpu, &mut held, &mut dbg);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                                 capture_mouse!(false);
                                 let key = hotkeys.key_text(Action::Pause).unwrap_or_default();
                                 osd.show_lasting(format!("Paused ({} resumes)", key));
@@ -1020,7 +1020,7 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1693,7 +1693,7 @@ fn main() -> Result<ExitCode, String> {
                 dbg.window_released(&cpu);
                 held.clear();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1723,7 +1723,7 @@ fn main() -> Result<ExitCode, String> {
             ui_shown = ui.is_open();
             dbg.settings_window(&cpu, ui_shown);
             if ui_shown {
-                release_input(&mut cpu, &mut held, &mut dbg);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
                 clipboard.stop_paste(&mut cpu);
                 clipboard.clear();
                 capture_mouse!(false);

@@ -837,6 +837,11 @@ impl Core {
     /// Let go of every key and button, so no game is left with Ctrl or a
     /// fire button held down.
     pub fn release_input(&mut self) {
+        // The pads' mappings first: a mouse button one holds is then up
+        // already below, and isn't let go a second time.
+        for mapper in self.padmaps.iter_mut().flatten() {
+            mapper.release(&mut self.m.cpu.bus);
+        }
         let bus = &mut self.m.cpu.bus;
         for (_, (scan, extended)) in self.held.drain() {
             keyboard::key_event(bus, scan, extended, false, None);
@@ -847,9 +852,6 @@ impl Core {
             }
         }
         self.mouse_buttons = 0;
-        for mapper in self.padmaps.iter_mut().flatten() {
-            mapper.release(&mut self.m.cpu.bus);
-        }
         self.wheel_view = None;
     }
 
