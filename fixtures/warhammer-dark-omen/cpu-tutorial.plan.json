@@ -1,0 +1,223 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-09-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": 155
+    }
+   ]
+  },
+  {
+   "ms": 36500,
+   "shot": "s036500-menu-options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000-options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -152,
+     "dy": -259
+    }
+   ]
+  },
+  {
+   "ms": 40300,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 41500,
+   "shot": "s041500-options-cpu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 150,
+     "dy": 298
+    }
+   ]
+  },
+  {
+   "ms": 41800,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "s044000-menu-tutorial",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 0,
+     "dy": -80
+    }
+   ]
+  },
+  {
+   "ms": 44300,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "s054000-deploy",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 1500
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "s057000-scrolled-up",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 102,
+     "dy": -304
+    }
+   ]
+  },
+  {
+   "ms": 57300,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 62000,
+   "shot": "s062000-mission-over",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 1500
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "s066000-scrolled-left"
+  }
+ ]
+}

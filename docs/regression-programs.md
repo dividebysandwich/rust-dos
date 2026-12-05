@@ -480,6 +480,8 @@ Doesn't reach:
 | | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
 | | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
 | A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
+| Direct3D's software devices (Ramp and RGB) drawing on the processor | Warhammer: Dark Omen `fixtures/warhammer-dark-omen/cpu-tutorial.plan.json`, 150000 (#3270) | the tutorial's battle on the Ramp device (CPU in Options), into a 16-bit target from 54 s | `[W32]` `IDirect3D2_CreateDevice` with `IID_IDirect3DRampDevice` | yes |
+| | Actua Soccer 2 `fixtures/actua-soccer-2/d3d3-practice.plan.json`, 150000 (#3270) | a practice match at 640x400 on D3D 3, the RGB device, from 115 s | `[W32]` `IDirect3D2_CreateDevice` with `IID_IDirect3DRGBDevice` | yes |
 | Exclusive mode losing and getting back the activation | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | the main menu's Help opens the help viewer over the game in exclusive full-screen mode; the game is restored and sets its mode again | `[DDRAW] Window ... of exclusive mode` lines | yes |
 | | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
 
@@ -495,6 +497,8 @@ Doesn't reach:
   leave the sparse-draw counters at 0 (#2085).
 - Direct3D of any kind: Beasts and Bumpkins, Biosys and The Tone
   Rebellion draw with DirectDraw only (0 draws traced).
+- Direct3D's software devices: Urban Assault's "Software" choice draws
+  with the game's own renderer, with no Direct3D device (#3270).
 
 ## GDI and USER (Win32)
 
@@ -867,6 +871,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 
 | Game | Release and install | Machine | Scene | Cycles, start time |
 |---|---|---|---|---|
+| Actua Soccer 2 (1997) | Packard Bell Dutch CD, installed with its setup | built-in 98 SE, ToadForce in software, `pentium_ii`, 128 MB | `d3d3-practice.plan.json`: Sound/Video's D3D 3 at 640x400, a practice match from 115 s | 150000, 1998-09-01 12:00:00 |
 | Adrenix (1998) | CD, `ADRENIXD.EXE` (the Direct3D build) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the menu to mission 1 on Veteran; no plan yet | 150000 |
 | Alien Logic (1995) | CD 1.00, installed with its INSTALL.EXE (Deluxe) | DOS, `svga.conf` (`svga`, 486, 16 MB, SB16 and GUS, as `--no-config` gives), C: under an overlay | `intro.plan.json`: the title, the menu, Start new game at 17 s, the opening film to 95 s | 150000, 1995-06-01 12:00:00 |
 | Aliens: A Comic Book Adventure (1995) | CD, installed with the first disc's INSTALL.BAT, SB16 in SETUP | DOS, the default machine, C: under an overlay | `second-run.plan.json`: the menu, QUIT, the game again, LOAD ADVENTURE at 98 s | 100000, 1995-04-11 12:34:56 |
@@ -919,6 +924,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | The Monuments of Mars (1991) | the four shareware volumes, unpacked as they come (no install) | DOS, `mars1.conf` to `mars4.conf` (`svga`, 486, 16 MB), C: under an overlay | `title-level.plan.json`: the title, Space, the menu, J, level 1 with the status bar | 3000, 1991-06-01 12:00:00 |
 | Ultimate Domain (1994) | CD, installed with the disc's INSTALL.BAT | DOS, the default machine, C: under an overlay | `new-game.plan.json`: the intro, the title, a new game with the default name, the map from 165 s, the island through a few seasons | 50000, 1994-10-01 12:00:00 |
 | War of the Worlds (1998) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB | from power-on: intro film, Escape at 50 s | 150000 |
+| Warhammer: Dark Omen (1998) | English CD, installed with its setup | built-in 98 SE, ToadForce in software, `pentium_ii`, 128 MB | `cpu-tutorial.plan.json`: CPU in Options, the tutorial's battle from 54 s | 150000, 1998-09-01 12:00:00 |
 | Wizardry 7 Gold (1996) | GOG, unwrapped | built-in 98 SE, `pentium_ii`, `win32_depth=8` | a walk in the forest, a fight with Bambiphoots; no plan yet | 112500 |
 | Witchaven (1995) | `EGWH1.EXE`, ETTiNGRiNDER's rebuild of the engine | DOS | level 1; no plan yet | 60000 |
 | Zanzarah (2002) | English 1.010 (`zanzarah-en.conf`) | ToadForce | `first-room-play.plan.json`: a new game, the first room 25 s after the opening film | 112500, 1995-04-11 12:34:56 |
@@ -939,6 +945,7 @@ totals.
 | Program | README | Plan | Configurations | Hashes |
 |---|---|---|---|---|
 | ACM 1918 | [README](../fixtures/acm-1918/README.md) | [`intro.plan.json`](../fixtures/acm-1918/intro.plan.json) | [`voodoo3.conf`](../fixtures/acm-1918/voodoo3.conf) | [`files.json`](../fixtures/acm-1918/files.json) |
+| Actua Soccer 2 (Packard Bell CD) | [README](../fixtures/actua-soccer-2/README.md) | [`d3d3-practice.plan.json`](../fixtures/actua-soccer-2/d3d3-practice.plan.json) | [`toadforce.conf`](../fixtures/actua-soccer-2/toadforce.conf) | [`files.json`](../fixtures/actua-soccer-2/files.json) |
 | Alien Legacy 1.10 (CD) | [README](../fixtures/alien-legacy/README.md) | [`install-solar.plan.json`](../fixtures/alien-legacy/install-solar.plan.json) | [`sb16-gus.conf`](../fixtures/alien-legacy/sb16-gus.conf) | [`files.json`](../fixtures/alien-legacy/files.json) |
 | Alien Logic (CD) | [README](../fixtures/alien-logic/README.md) | [`intro.plan.json`](../fixtures/alien-logic/intro.plan.json) | [`svga.conf`](../fixtures/alien-logic/svga.conf) | [`files.json`](../fixtures/alien-logic/files.json) |
 | Aliens: A Comic Book Adventure 1.01 (CD) | [README](../fixtures/aliens-a-comic-book-adventure/README.md) | [`second-run.plan.json`](../fixtures/aliens-a-comic-book-adventure/second-run.plan.json) | [`sb16.conf`](../fixtures/aliens-a-comic-book-adventure/sb16.conf) | [`files.json`](../fixtures/aliens-a-comic-book-adventure/files.json) |
@@ -978,4 +985,5 @@ totals.
 | Ultimate Domain (CD) | [README](../fixtures/ultimate-domain/README.md) | [`new-game.plan.json`](../fixtures/ultimate-domain/new-game.plan.json) | [`default.conf`](../fixtures/ultimate-domain/default.conf) | [`files.json`](../fixtures/ultimate-domain/files.json) |
 | Wages of War (CD) | [README](../fixtures/wages-of-war/README.md) | [`setup.plan.json`](../fixtures/wages-of-war/setup.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war/files.json) |
 | Wages of War (CD), installed | [README](../fixtures/wages-of-war-installed/README.md) | [`intro.plan.json`](../fixtures/wages-of-war-installed/intro.plan.json) | [`voodoo3.conf`](../fixtures/wages-of-war-installed/voodoo3.conf) | [`files.json`](../fixtures/wages-of-war-installed/files.json) |
+| Warhammer: Dark Omen (CD) | [README](../fixtures/warhammer-dark-omen/README.md) | [`cpu-tutorial.plan.json`](../fixtures/warhammer-dark-omen/cpu-tutorial.plan.json) | [`toadforce.conf`](../fixtures/warhammer-dark-omen/toadforce.conf) | [`files.json`](../fixtures/warhammer-dark-omen/files.json) |
 | Where in the U.S.A. is Carmen Sandiego? 3.5.3 (CD) | [README](../fixtures/where-in-the-usa-is-carmen-sandiego/README.md) | [`setup-menu.plan.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json) | [`voodoo3.conf`](../fixtures/where-in-the-usa-is-carmen-sandiego/voodoo3.conf) | [`files.json`](../fixtures/where-in-the-usa-is-carmen-sandiego/files.json) |
