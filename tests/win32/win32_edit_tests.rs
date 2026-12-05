@@ -650,6 +650,57 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
 }
 
+/// RICHED20.DLL, Rich Edit 2.0: loading it registers "RichEdit20A",
+/// which GetClassInfoExA then finds with no instance, as Unreal's
+/// windowing code asks before it makes its own classes from it
+/// (Adventure Pinball: Forgotten Island's setup), and whose window is
+/// the same rich edit control.
+#[test]
+fn rich_edit_20_registers_its_class() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const INFO: u32 = FREE + 0x80;
+    const OUT: u32 = FREE + 0x100;
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED20.DLL ");
+    put(&mut d, S_CLASS, b"RichEdit20A ");
+    put(&mut d, INFO, &48u32.to_le_bytes());
+    put(&mut d, TEXT, b"Forgotten Island ");
+    let calls = vec![
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_CLASS),
+                At(TEXT),
+                I(WS_POPUP | WS_VISIBLE | ES_MULTILINE),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        call("SendMessageA", &[Res(3), I(WM_GETTEXT), I(0x100), At(OUT)]),
+    ];
+    let (r, _, _) = run("rich_edit_20_class", &d, &calls);
+    assert_eq!(r[0], 0, "no RichEdit20A before RICHED20.DLL loads");
+    assert_ne!(r[1], 0, "RICHED20.DLL loads");
+    assert_ne!(r[2], 0, "GetClassInfoExA finds RichEdit20A");
+    assert_ne!(r[3], 0, "the rich edit is made");
+    assert_eq!(r[4], 16, "WM_GETTEXT: its window text");
+}
+
 const WM_SETREDRAW: u32 = 0x000B;
 const SW_HIDE: u32 = 0;
 const SW_SHOW: u32 = 5;
