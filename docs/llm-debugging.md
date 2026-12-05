@@ -366,6 +366,24 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+- **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
+  plugs in an SDL virtual gamepad, as if one were plugged into the PC,
+  and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
+  `lstick_left`, `select` and the others of `[gamepad]`), letting go of
+  the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
+  it. The reply comes once the front end has set the pad, with the
+  inputs held, or with 500 and SDL's error when it can't make one. The
+  front end reads it as it reads a real pad, and puts it before any real
+  one, so it is the pad a game's `[gamepad]` mapping plays and the game
+  port's first (a VR headset's controllers still come before it). Like
+  a real pad, it does nothing while the machine is paused, nor in
+  `--deterministic` runs, and a `[gamepad]` mapping ignores it while the
+  settings window is open. It isn't input to the machine: it doesn't
+  queue, wait or go in recordings, and the machine sees it from the
+  front end's next frame. While it is plugged in, every pad's input
+  reaches the program whether or not its window has the focus (SDL's
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
+  it. Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 

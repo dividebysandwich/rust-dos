@@ -102,6 +102,7 @@ fn router(state: AppState) -> Router {
         .route("/api/ports", get(ports_get).post(ports_post))
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
+        .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -1243,6 +1244,32 @@ async fn queue_input(s: &AppState, ctx: &Ctx, events: Vec<InputEvent>, wait: boo
         Some(op) if wait && v["held"] != true => finish_op(s, op, meta.seq, INPUT_WAIT_TIMEOUT).await,
         _ => Ok(json_response(StatusCode::OK, v, &meta)),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostPadBody {
+    /// The inputs held, by `padmap::INPUTS` name; the others are let go.
+    held: Vec<String>,
+}
+
+/// Plug in a host gamepad (an SDL virtual one) if there is none, and hold
+/// these of its inputs. It is a host's pad, as one plugged into the PC:
+/// the game's `[gamepad]` mapping and the game port read it.
+async fn host_pad_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostPadBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    let mut held = 0;
+    for name in &body.held {
+        held |= rust_dos::padmap::input_bit(name)
+            .ok_or_else(|| bad(format!("unknown pad input '{name}'")))?;
+    }
+    s.call_json(Cmd::HostPad { held: Some(held) }, DEFAULT_TIMEOUT).await
+}
+
+/// Unplug the virtual host gamepad.
+async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
 }
 
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
@@ -2740,6 +2767,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
                          {"type":"wait_poll","device":"keyboard|mouse"}
                          A timeout fails the request: "error":"wait_timeout: ..."
   DELETE /api/input      clear pending queued input ("cancelled": the input operations)
+  POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
+                         the host and hold these inputs ([gamepad] names), the rest let go
+  DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation
