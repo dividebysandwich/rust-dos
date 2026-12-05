@@ -732,6 +732,7 @@ Doesn't reach:
 | PSPs a program makes (INT 21h AH=26h, 55h) and where they end (`Cpu::ends_in_its_maker`) | Bugfixed `fixtures/bugfixed/demo.plan.json`, 25000 (#2834) | the loader makes a PSP with AH=55h for its first program, with an address in its own code at PSP 0Ah; each part's PSP is made under that one with the same address and ends with AH=4Ch back in the loader. Main ends the glenzcube part at the shell at 40 s (32519d46) | `[DOS] Process ... ended: back to` lines; `/api/status` `current_psp` | yes |
 | A CD's volume information (`GetVolumeInformationA`) | Where in the U.S.A. is Carmen Sandiego, the disc's menu, `fixtures/where-in-the-usa-is-carmen-sandiego/setup-menu.plan.json`, 100000 (#2589) | 18 calls for the CD's name length and flags, on a disc with Joliet names | `[W32]` `GetVolumeInformationA` | yes |
 | ATAPI READ TOC (booted Windows 98 SE) | Windows 98 SE's CD Player, a mixed-mode disc (a data track and two audio tracks) with its subchannel, 300000 (#2705) | CDFS reads the TOC when the disc is mounted, and CD Player times each track from it, the lead-out's address included | the track list and times CD Player shows | no |
+| ATAPI read errors and their sense (built-in Windows 98 SE) | Oni `fixtures/oni/training.plan.json`, 200000, from a whole-sector image of its pressed disc (#3146) | its disc check reads one sector mastered to be unreadable through the drive, which fails with a medium error, and goes on to the training level (bc9137741) | `[IDE] CD-ROM read error` lines | yes |
 
 Doesn't reach:
 
