@@ -620,12 +620,13 @@ mod tests {
 
     #[test]
     fn rle8_draws_runs_and_literals_and_skips_with_deltas() {
-        // 4 by 2: a run of two 5s and the literal 7 8 on the bottom row,
-        // the end of the row, a delta of one pixel right, and one 9.
+        // 4 by 2: a run of one 5 and the literal 7 8 6 (with its pad) on
+        // the bottom row, the end of the row, a delta of one pixel right,
+        // and one 9. A literal has at least 3 bytes: 0 2 is the delta.
         let mut picture = vec![1; 8];
-        let codes = [2, 5, 0, 2, 7, 8, 0, 0, 0, 2, 1, 0, 1, 9, 0, 1];
+        let codes = [1, 5, 0, 3, 7, 8, 6, 0, 0, 0, 0, 2, 1, 0, 1, 9, 0, 1];
         rle8(&mut picture, 4, 2, &codes);
-        assert_eq!(picture, [5, 5, 7, 8, 1, 9, 1, 1]);
+        assert_eq!(picture, [5, 7, 8, 6, 1, 9, 1, 1]);
     }
 
     #[test]
