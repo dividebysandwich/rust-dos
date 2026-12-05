@@ -74,6 +74,19 @@ NAME.conf. It has:
                              number of times, as plain key events or as
                              their scan codes (3Ah and 45h, "down" or
                              "press"), so that both are off at the end.
+  "click_settle_ms"  optional, how long the pointer rests where a mouse
+                event's click or down moved it before the button goes
+                down. The runner sends such an event as a move, a wait
+                of this many ms if it isn't 0, and the press with no
+                move, unless the event gives its own settle_ms (POST
+                /api/input/batch). So the plan plays alike on builds
+                from before the debug server waited by itself, which
+                refuse settle_ms. Without it the press comes in the
+                frame of the move, as the plans written before it were
+                recorded. Give a new plan 50, the debug server's own
+                default: programs that act on a button only once they
+                have seen the pointer over it miss a press that comes
+                with the move.
 
 The input can wait for the machine: wait_address, wait_text, wait_mode,
 wait_frame and wait_poll (docs/llm-debugging.md, "Scripts that wait for
@@ -313,7 +326,10 @@ def check_plan(plan, setup):
         not (isinstance(plan, dict) and "answers" in plan),
         "the plan has answers: each setup has its own instead",
     )
-    fields(plan, ("cycles", "start_time", "drives", "setups", "stops"), (), "the plan")
+    required = ("cycles", "start_time", "drives", "setups", "stops")
+    fields(plan, required, ("click_settle_ms",), "the plan")
+    settle = plan.get("click_settle_ms", 0)
+    need(type(settle) is int and settle >= 0, "click_settle_ms isn't a whole number, 0 or more")
     need(
         is_number(plan["cycles"]),
         "cycles isn't a fixed number: this runner doesn't do live runs (auto or max) yet",
@@ -939,6 +955,36 @@ def read_waits(server, waits, result, cursor):
     return cursor
 
 
+# The fields of a mouse event that move the pointer.
+MOVE_FIELDS = ("x", "y", "dx", "dy", "coords")
+
+
+def settled(events, settle):
+    """The events, with each click or down that moves the pointer and
+    gives no settle_ms of its own sent as the move, a wait of `settle`
+    ms (the plan's click_settle_ms) if that isn't 0, and the press with
+    no move. The debug server would let the pointer rest 50 ms before
+    such a press by itself, and builds from before it did refuse
+    settle_ms. Split this way, the input is the same on both."""
+    out = []
+    for event in events:
+        if (
+            not isinstance(event, dict)
+            or event.get("type") != "mouse"
+            or event.get("action") not in ("click", "down")
+            or "settle_ms" in event
+            or not any(key in event for key in ("x", "dx", "dy"))
+        ):
+            out.append(event)
+            continue
+        move = {key: value for key, value in event.items() if key in MOVE_FIELDS}
+        out.append({"type": "mouse", "action": "move", **move})
+        if settle:
+            out.append({"type": "wait", "ms": settle})
+        out.append({key: value for key, value in event.items() if key not in MOVE_FIELDS})
+    return out
+
+
 def play(server, plan, setup, files, folder, run, result, where="files.json"):
     """Play the plan's stops, and save each in `result`."""
     start = server.wait("")
@@ -983,7 +1029,7 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         write_json(run / saved["answers"], answers)
         check_inputs(server, result["inputs"], last)
         if "input" in stop:
-            body = {"events": stop["input"]}
+            body = {"events": settled(stop["input"], plan.get("click_settle_ms", 0))}
             reply = server.ask("POST", "/api/input/batch?wait=false", body)
             need(reply.get("held") is True, f"stop {number}: the input wasn't held", Incomplete)
             result["inputs"].append(

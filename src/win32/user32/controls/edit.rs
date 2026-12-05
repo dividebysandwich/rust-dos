@@ -189,11 +189,20 @@ const EF_CREATED: u32 = 0x4000;
 /// It is a rich edit control (`riched32`): it paints its background in
 /// its own color and sends no WM_CTLCOLOR* for it.
 const EF_RICH: u32 = 0x8000;
+/// A rich edit control with ES_DISABLENOSCROLL: its scroll bars stay,
+/// disabled, while its text fits.
+const EF_KEEP_BARS: u32 = 0x0001_0000;
+/// ES_DISABLENOSCROLL, a rich edit's style (ES_NUMBER's bit).
+const ES_DISABLENOSCROLL: u32 = 0x2000;
 
 /// The W32 version that saves `Edit::back`.
 pub const BACK_SAVED: u16 = 130;
 /// `Edit::back` holds a color of its own.
 const BACK_SET: u32 = 0x0100_0000;
+/// The W32 version that saves `Edit::fore`.
+pub const FORE_SAVED: u16 = 144;
+/// `Edit::fore` holds a color of its own.
+const FORE_SET: u32 = 0x0100_0000;
 /// A rich edit control's text limit until EM_EXLIMITTEXT, as Rich Edit
 /// 1.0 has it.
 const RICH_LIMIT: u32 = 32767;
@@ -267,6 +276,9 @@ pub struct Edit {
     /// A rich edit control's background: 0 for the window color, else
     /// `BACK_SET` and the color EM_SETBKGNDCOLOR gave.
     pub back: crate::savestate::Since<BACK_SAVED, u32>,
+    /// A rich edit control's text color: 0 for the window text color,
+    /// else `FORE_SET` and the color of its text (`set_foreground`).
+    pub fore: crate::savestate::Since<FORE_SAVED, u32>,
 }
 
 // Calls a message makes after its work.
@@ -1166,7 +1178,12 @@ impl Ctx {
         let e = &self.e;
         let mut bars = e.bars.clone();
         bars.resize(6, -1);
-        let mask = SIF_PAGE | SIF_POS | SIF_RANGE | SIF_DISABLENOSCROLL;
+        // A rich edit's scroll bars go while its text fits, unless it has
+        // ES_DISABLENOSCROLL; an edit's stay, disabled.
+        let mut mask = SIF_PAGE | SIF_POS | SIF_RANGE;
+        if e.flags & EF_RICH == 0 || e.flags & EF_KEEP_BARS != 0 {
+            mask |= SIF_DISABLENOSCROLL;
+        }
         if e.style & WS_VSCROLL != 0 {
             let v = [
                 lines.len() as i32 - 1,
@@ -2794,6 +2811,9 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     let e = w.control.edit.clone();
     let client = client_of(state, hwnd);
     let (brush, made) = edit_brush(cpu, hdc, brush, *e.back);
+    if *e.fore & FORE_SET != 0 {
+        dc::set_text_color(cpu, &[hdc, *e.fore & 0x00FF_FFFF]);
+    }
     let fill_all = !e.ml() || print;
     let enabled = e.flags & EF_DISABLED == 0;
     let rev = enabled && (e.flags & EF_FOCUSED != 0 || e.style & ES_NOHIDESEL != 0);
@@ -2917,11 +2937,30 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// Make the edit `hwnd` a rich edit control (`riched32`), once its
 /// WM_NCCREATE has been: it paints its background itself, its text
 /// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
-pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
+///
+/// A Rich Edit 1.0 control (`rich_10`) that is multi-line wraps its
+/// lines unless it asked for ES_AUTOHSCROLL: WS_HSCROLL alone doesn't
+/// stop it, as it does an edit's, and Rich Edit takes WS_HSCROLL out of
+/// such a control's style. Windows 98 SE's RICHED32 does that
+/// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
+/// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
+/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
+/// all but its Rich Edit 1.0 emulation), so its control keeps the
+/// edit's style. The scroll bars of either show only while the text
+/// doesn't fit, unless the control has ES_DISABLENOSCROLL.
+pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
+        let asked = w.style;
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if asked & ES_DISABLENOSCROLL != 0 {
+                e.flags |= EF_KEEP_BARS;
+            }
+            if rich_10 && e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
+                e.style &= !(ES_AUTOHSCROLL | WS_HSCROLL);
+                w.style &= !WS_HSCROLL;
+            }
             e.style &= !CHAR_STYLES;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
@@ -2963,6 +3002,45 @@ pub fn set_background(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) -> u32 {
     **back = color.map_or(0, |c| BACK_SET | (c & 0x00FF_FFFF));
     paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
     old
+}
+
+/// Whether the edit `hwnd` has no text.
+pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu)
+        .window(hwnd)
+        .is_some_and(|w| w.control.edit.len() == 0)
+}
+
+/// Whether the selection of the edit `hwnd` holds all of its text, which
+/// it does in an empty edit too.
+pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu).window(hwnd).is_some_and(|w| {
+        let e = &w.control.edit;
+        let (s, t) = order(e.sel_start, e.sel_end);
+        s == 0 && t as usize >= e.len()
+    })
+}
+
+/// The color the rich edit `hwnd` draws its text in (`set_foreground`),
+/// or None for the window text color.
+pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+    let fore = user(cpu).window(hwnd).map_or(0, |w| *w.control.edit.fore);
+    (fore & FORE_SET != 0).then_some(fore & 0x00FF_FFFF)
+}
+
+/// The rich edit `hwnd`'s text is drawn in `color`, or in the window
+/// text color for None: a rich edit's text color, as Rich Edit's
+/// character formats give it for all of its text. Repaints it if that
+/// changes.
+pub fn set_foreground(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return;
+    };
+    let fore = color.map_or(0, |c| FORE_SET | (c & 0x00FF_FFFF));
+    if *w.control.edit.fore != fore {
+        *w.control.edit.fore = fore;
+        paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+    }
 }
 
 /// Draw `from` to `to` of the line starting at `start` at (`x`, `y`),
@@ -3040,5 +3118,6 @@ crate::state_fields!(Edit {
     word_break,
     handle,
     bars,
-    back
+    back,
+    fore
 });

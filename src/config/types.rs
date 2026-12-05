@@ -101,6 +101,7 @@ impl Filter {
 }
 
 pub use crate::render::Renderer;
+pub use crate::render::context::GlApi;
 
 impl Renderer {
     /// The setting that stands for what is asked for the 3dfx cards and
@@ -325,8 +326,9 @@ impl DesktopSize {
         }
     }
 
-    /// Its width and height in pixels. The sizes of `ALL` are the ones
-    /// ChangeDisplaySettings sets too (`screen::DESKTOP_SIZES`).
+    /// Its width and height in pixels. ChangeDisplaySettings sets the
+    /// sizes of `ALL` on every adapter (`screen::DESKTOP_SIZES`), and a
+    /// ToadForce's larger ones too (`screen::desktop_sizes`).
     pub const fn size(self) -> (u32, u32) {
         match self {
             Self::Vga => (640, 480),

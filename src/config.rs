@@ -44,8 +44,8 @@ pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
 pub use types::{
-    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, MidiSynth, Mt32Model, Renderer,
-    SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
+    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
 };
 
 /// Written to the default location on first start.
@@ -134,6 +134,8 @@ pub struct Config {
     pub vrr: Option<bool>,
     /// How the picture is scaled to the window (`filter`).
     pub filter: Option<Filter>,
+    /// The OpenGL the window asks for first (`gl_api`).
+    pub gl_api: Option<GlApi>,
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,

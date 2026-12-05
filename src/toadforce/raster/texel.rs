@@ -85,7 +85,8 @@ pub fn decode(format: Format, v: u32) -> Rgba {
             widen(v >> 8 & 0xF, 4),
             widen(v >> 12 & 0xF, 4),
         ],
-        A8 => [255, 255, 255, v as u8],
+        // Direct3D's A8 reads as black with its alpha.
+        A8 => [0, 0, 0, v as u8],
         L8 => [v as u8, v as u8, v as u8, 255],
         A8L8 => [v as u8, v as u8, v as u8, (v >> 8) as u8],
         V8U8 => [255, (v >> 8) as u8, v as u8, 255],
@@ -157,7 +158,7 @@ mod tests {
         assert_eq!(word(A1R5G5B5, 0x7C00), 0x00FF_0000);
         assert_eq!(word(A1R5G5B5, 0x83E0), 0xFF00_FF00);
         assert_eq!(word(A4R4G4B4, 0x8F0A), 0x88FF_00AA);
-        assert_eq!(word(A8, 0x40), 0x40FF_FFFF);
+        assert_eq!(word(A8, 0x40), 0x4000_0000);
         assert_eq!(word(L8, 0x40), 0xFF40_4040);
         assert_eq!(word(A8L8, 0x8040), 0x8040_4040);
         // du in red's place, dv in green's, luminance in blue's.

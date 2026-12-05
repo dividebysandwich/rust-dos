@@ -5803,6 +5803,9 @@ Validator9_Begin
 Validator9_Instruction
 Validator9_End
 
+DLL RICHED20.DLL
+RichEditWndProc
+
 MODULE KERNEL
 CallReturn16
 Thunk16

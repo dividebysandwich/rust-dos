@@ -10,6 +10,7 @@
 //! Rich Edit 1.0's messages on top, are here too.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -49,10 +50,13 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "SetFocus",
             "ShowWindow",
             "GetUpdateRect",
+            "GetClassInfoExA",
+            "DestroyWindow",
+            "GetWindowLongA",
         ],
     ),
     ("GDI32.DLL", &["GetStockObject"]),
-    ("KERNEL32.DLL", &["LoadLibraryA"]),
+    ("KERNEL32.DLL", &["LoadLibraryA", "FreeLibrary"]),
 ];
 
 /// An argument a program passes.
@@ -178,15 +182,16 @@ fn stream_callback(a: &mut CodeAssembler) {
     a.ret_1(16).unwrap();
 }
 
-/// A machine with the built-in Windows on and `program` loaded from the
-/// shell as T.EXE.
-fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+/// A machine with the built-in Windows on, as Windows `version`, and
+/// `program` loaded from the shell as T.EXE.
+fn machine(test: &str, program: Vec<u8>, version: WindowsVersion) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_edit").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -210,8 +215,18 @@ fn peek(cpu: &Cpu, lin: u32) -> u32 {
 /// Run `calls` with `data`: what each call returned, and the data's
 /// dwords from FREE on.
 fn run(test: &str, data: &[u8], calls: &[Call]) -> (Vec<u32>, Box<Cpu>, u32) {
+    run_on(WindowsVersion::default(), test, data, calls)
+}
+
+/// `run` as Windows `version`.
+fn run_on(
+    version: WindowsVersion,
+    test: &str,
+    data: &[u8],
+    calls: &[Call],
+) -> (Vec<u32>, Box<Cpu>, u32) {
     let (exe, at) = program(data, calls);
-    let mut cpu = machine(test, exe);
+    let mut cpu = machine(test, exe, version);
     for _ in 0..2000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         run_batch(&mut cpu, &mut NoHook, false);
@@ -648,6 +663,289 @@ fn a_rich_edit_takes_rtf_through_its_callback() {
     assert_eq!(shown, text, "the text");
     assert_eq!(peek(&cpu, data + STREAM + 4), 0, "dwError");
     assert_eq!(peek(&cpu, data + STREAM_LEFT + 4), 0, "all of it was read");
+}
+
+/// RICHED20.DLL, Rich Edit 2.0, which Windows 98 has: loading it
+/// registers "RichEdit20A" and "RichEdit20W", which GetClassInfoExA then
+/// finds with no instance, as Unreal's windowing code asks before it
+/// makes its own classes from them (Adventure Pinball: Forgotten
+/// Island's setup), and whose window is the same rich edit control.
+/// Once its window is gone, FreeLibrary takes the classes out again.
+#[test]
+fn rich_edit_20_registers_its_class() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_CLASS_W: u32 = FREE + 0x20;
+    const INFO: u32 = FREE + 0x80;
+    const OUT: u32 = FREE + 0x100;
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED20.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit20A\0");
+    put(&mut d, S_CLASS_W, b"RichEdit20W\0");
+    put(&mut d, INFO, &48u32.to_le_bytes());
+    put(&mut d, TEXT, b"Forgotten Island\0");
+    let calls = vec![
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_CLASS),
+                At(TEXT),
+                I(WS_POPUP | WS_VISIBLE | ES_MULTILINE),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        call("SendMessageA", &[Res(3), I(WM_GETTEXT), I(0x100), At(OUT)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS_W), At(INFO)]),
+        call("DestroyWindow", &[Res(3)]),
+        call("FreeLibrary", &[Res(1)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS), At(INFO)]),
+        call("GetClassInfoExA", &[I(0), At(S_CLASS_W), At(INFO)]),
+    ];
+    let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_20_class", &d, &calls);
+    assert_eq!(r[0], 0, "no RichEdit20A before RICHED20.DLL loads");
+    assert_ne!(r[1], 0, "RICHED20.DLL loads");
+    assert_ne!(r[2], 0, "GetClassInfoExA finds RichEdit20A");
+    assert_ne!(r[3], 0, "the rich edit is made");
+    assert_eq!(r[4], 16, "WM_GETTEXT: its window text");
+    assert_ne!(r[5], 0, "GetClassInfoExA finds RichEdit20W");
+    assert_ne!(r[6], 0, "the rich edit is destroyed");
+    assert_ne!(r[7], 0, "RICHED20.DLL is freed");
+    assert_eq!(r[8], 0, "no RichEdit20A once it is freed");
+    assert_eq!(r[9], 0, "no RichEdit20W once it is freed");
+}
+
+/// A rich edit takes the colour for the text EM_STREAMIN takes in from
+/// the RTF document, its colour table and `\cf` (the colour `foreground`
+/// gives, which the control's drawing sets on its DC): Outpost 2
+/// gives its mission briefings and objectives a black background and
+/// writes them in green (#3219). EM_SETCHARFORMAT's colour for all the
+/// text (SCF_ALL, or SCF_SELECTION with all of it selected), or for an
+/// empty control's (SCF_DEFAULT), is the colour too, and CFE_AUTOCOLOR
+/// goes back to the window text's.
+#[test]
+fn a_rich_edit_takes_the_text_colour_given() {
+    use Arg::*;
+    use rust_dos::win32::user32::controls::edit::foreground;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_X: u32 = FREE + 0x20;
+    const S_XY: u32 = FREE + 0x30;
+    /// CHARFORMATs: red (CFM_COLOR), and the automatic colour.
+    const RED: u32 = FREE + 0x40;
+    const AUTO: u32 = FREE + 0x80;
+    const SCF_SELECTION: u32 = 1;
+    const SCF_ALL: u32 = 4;
+    const EM_SETCHARFORMAT: u32 = 0x0444;
+    const CFM_COLOR: u32 = 0x4000_0000;
+    const CFE_AUTOCOLOR: u32 = 0x4000_0000;
+    let rtf = br"{\rtf1\ansi{\colortbl;\red0\green0\blue0;\red0\green0\blue255;
+\red0\green255\blue255;\red0\green255\blue0;}\pard\plain \f4\fs20 {\f5\cf4 Evacuate a Basic Lab kit.
+\par Evacuate the Earthworker.\par }}";
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, S_X, b"x\0");
+    put(&mut d, S_XY, b"xy\0");
+    for (at, effects, color) in [(RED, 0, 0x0000_00FFu32), (AUTO, CFE_AUTOCOLOR, 0)] {
+        put(&mut d, at, &60u32.to_le_bytes());
+        put(&mut d, at + 4, &CFM_COLOR.to_le_bytes());
+        put(&mut d, at + 8, &effects.to_le_bytes());
+        put(&mut d, at + 20, &color.to_le_bytes());
+    }
+    put(&mut d, STREAM_TEXT, rtf);
+    put(&mut d, STREAM_LEFT + 4, &(rtf.len() as u32).to_le_bytes());
+    let style = WS_POPUP | WS_VISIBLE | ES_MULTILINE | ES_READONLY;
+    let make = || {
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_CLASS),
+                I(0),
+                I(style),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let to =
+        |n: usize, msg: u32, wp: u32, lp: Arg| call("SendMessageA", &[Res(n), I(msg), I(wp), lp]);
+    let calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        // 1: the RTF document.
+        make(),
+        to(1, EM_SETBKGNDCOLOR, 0, I(0)),
+        to(1, EM_STREAMIN, SF_RTF, At(STREAM)),
+        // 4: red for all of it, then the automatic colour again.
+        make(),
+        to(4, EM_SETCHARFORMAT, SCF_ALL, At(RED)),
+        to(4, EM_SETCHARFORMAT, SCF_ALL, At(AUTO)),
+        // 7: red as the default format of an empty control.
+        make(),
+        to(7, EM_SETCHARFORMAT, 0, At(RED)),
+        // 9: the default format of a control with text, which keeps
+        // its colour.
+        make(),
+        call("SetWindowTextA", &[Res(9), At(S_X)]),
+        to(9, EM_SETCHARFORMAT, 0, At(RED)),
+        // 12: a selection of part of the text keeps its colour.
+        make(),
+        call("SetWindowTextA", &[Res(12), At(S_XY)]),
+        to(12, EM_SETSEL, 0, I(1)),
+        to(12, EM_SETCHARFORMAT, SCF_SELECTION, At(RED)),
+        // 16: a selection of all of it takes the colour, as SCF_ALL
+        // does.
+        make(),
+        call("SetWindowTextA", &[Res(16), At(S_XY)]),
+        to(16, EM_SETSEL, 0, I(u32::MAX)),
+        to(16, EM_SETCHARFORMAT, SCF_SELECTION, At(RED)),
+    ];
+    let (r, mut cpu, _) = run("rich_edit_colour", &d, &calls);
+    assert_eq!(r[3], 54, "EM_STREAMIN: the characters read");
+    for (i, &at) in [5usize, 6, 8, 11, 15, 19].iter().enumerate() {
+        assert_eq!(r[at], 1, "EM_SETCHARFORMAT {i} succeeds");
+    }
+    assert_eq!(
+        foreground(&mut cpu, r[1]),
+        Some(0x0000_FF00),
+        "the RTF's green"
+    );
+    assert_eq!(foreground(&mut cpu, r[4]), None, "CFE_AUTOCOLOR");
+    assert_eq!(
+        foreground(&mut cpu, r[7]),
+        Some(0x0000_00FF),
+        "an empty control's default"
+    );
+    assert_eq!(foreground(&mut cpu, r[9]), None, "text keeps its colour");
+    assert_eq!(foreground(&mut cpu, r[12]), None, "part of the text");
+    assert_eq!(
+        foreground(&mut cpu, r[16]),
+        Some(0x0000_00FF),
+        "all of the text selected"
+    );
+}
+
+/// A multi-line Rich Edit 1.0 control wraps its lines unless it has
+/// ES_AUTOHSCROLL, WS_HSCROLL or not, and goes without WS_HSCROLL then;
+/// its vertical scroll bar goes while its text fits. Windows 98 SE's
+/// RICHED32 gives these lines and styles for a control 230 pixels wide
+/// (`tests/win32/data/win98-richedit-wrap.md`), the first for the style
+/// of Outpost 2's mission briefings, whose paragraphs ran off the box
+/// (#3228). The built-in font fits fewer words on a line, so only "more
+/// than one" is checked.
+#[test]
+fn a_rich_edit_wraps_unless_it_has_es_autohscroll() {
+    use Arg::*;
+    const S_DLL: u32 = FREE;
+    const S_CLASS: u32 = FREE + 0x10;
+    const S_TOP: u32 = FREE + 0x20;
+    const WS_EX_CLIENTEDGE: u32 = 0x0200;
+    const WM_SETTEXT: u32 = 0x000C;
+    const EM_GETLINECOUNT: u32 = 0x00BA;
+    const GWL_STYLE: u32 = (-16i32) as u32;
+    // The style asked for, and the one Windows 98 SE gives it.
+    let styles: [(u32, u32, bool); 6] = [
+        (0x5030_C804, 0x5000_C804, true),
+        (0x5020_C804, 0x5000_C804, true),
+        (0x5030_C884, 0x5010_C884, false),
+        (0x5020_C884, 0x5000_C884, false),
+        (0x5000_0004, 0x5000_0004, true),
+        (0x5010_0004, 0x5000_0004, true),
+    ];
+    let mut d = vec![0u8; DATA_SIZE];
+    let put = |d: &mut [u8], at: u32, bytes: &[u8]| {
+        d[at as usize..at as usize + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut d, S_DLL, b"RICHED32.DLL\0");
+    put(&mut d, S_CLASS, b"RichEdit\0");
+    put(&mut d, S_TOP, b"Static\0");
+    put(
+        &mut d,
+        TEXT,
+        b"A volcanic eruption is imminent and the colony must be evacuated \
+before the lava reaches the base, so load the transports now.\0",
+    );
+    let mut calls = vec![
+        call("LoadLibraryA", &[At(S_DLL)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_TOP),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(600),
+                I(400),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+    ];
+    for (i, (asked, _, _)) in styles.iter().enumerate() {
+        let e = calls.len();
+        calls.push(call(
+            "CreateWindowExA",
+            &[
+                I(WS_EX_CLIENTEDGE),
+                At(S_CLASS),
+                I(0),
+                I(*asked),
+                I(10),
+                I(10),
+                I(230),
+                I(120),
+                Res(1),
+                I(100 + i as u32),
+                I(0),
+                I(0),
+            ],
+        ));
+        calls.push(call("SendMessageA", &[Res(e), I(WM_SETTEXT), I(0), At(TEXT)]));
+        calls.push(call("SendMessageA", &[Res(e), I(EM_GETLINECOUNT), I(0), I(0)]));
+        calls.push(call("GetWindowLongA", &[Res(e), I(GWL_STYLE)]));
+        calls.push(call("DestroyWindow", &[Res(e)]));
+    }
+    let (r, _, _) = run_on(WindowsVersion::Win98Se, "rich_edit_wrap", &d, &calls);
+    assert_ne!(r[0], 0, "RICHED32.DLL loads");
+    for (i, (asked, style, wraps)) in styles.iter().enumerate() {
+        let at = 2 + i * 5;
+        assert_ne!(r[at], 0, "{asked:08X}: the rich edit is made");
+        let lines = r[at + 2];
+        if *wraps {
+            assert!(lines > 1, "{asked:08X}: wraps, {lines} lines");
+        } else {
+            assert_eq!(lines, 1, "{asked:08X}: one line, scrolled");
+        }
+        assert_eq!(r[at + 3], *style, "{asked:08X}: the style");
+    }
 }
 
 const WM_SETREDRAW: u32 = 0x000B;

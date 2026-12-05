@@ -811,7 +811,7 @@ static VTABLES: &[Vtable] = &[
 /// The W32 section's version that saves whether a DirectDraw object's
 /// window of exclusive mode gave up the screen to another program's
 /// (`DirectDraw::deactivated`). An older state's objects have kept it.
-pub const DEACTIVATED_SAVED: u16 = 144;
+pub const DEACTIVATED_SAVED: u16 = 145;
 
 /// The vtables' places.
 pub const V_DD1: usize = 0;
