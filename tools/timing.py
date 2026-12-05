@@ -57,7 +57,7 @@ SHOWN_CPU = 0.05  # s: a process that used less in a window is only summed
 # other processes may use in it, the processor time that one process
 # started in it may use, and how much longer than --settle it may wait
 # for a quiet stretch.
-SETTLE_SHARE, NEW_CPU, SETTLE_MORE = 0.5, 1.0, 600  # -, s, s
+SETTLE_SHARE, NEW_CPU, SETTLE_MORE = 0.8, 1.0, 600  # -, s, s
 THREADS = "RUST_DOS_VOODOO_THREADS"
 LOCK_ENV = {"RUST_DOS_RUN_LOCK_HELD", "RUST_DOS_RUN_LOCK_DIR"}
 PAIRS, T = 6, {4: 3.182, 6: 2.571, 8: 2.365}  # t of a 95% interval for n pairs
