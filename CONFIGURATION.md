@@ -3264,8 +3264,10 @@ profile:
 The `[autoexec]` lines run in the built-in DOS, so they use 8.3 names
 (`PROGRA~1` for `Program Files`; `DIR` at the prompt shows them).
 Windows programs get TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows
-98's own DOS sets them, unless a `SET` line there names another folder,
-which has to be on a drive that can be written.
+98's own DOS sets them. A `SET` line there changes only the variable it
+names, and GetTempPathA, which most programs ask for the folder, reads
+TMP first: to move the temporary folder, set both, to a folder on a
+drive that can be written.
 
 #### Getting the game installed
 
