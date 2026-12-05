@@ -2438,6 +2438,58 @@ fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
 }
 
+/// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
+/// it: full screen at 800x600 from the window, which is minimized, then
+/// RestoreDisplayMode; its rectangle after each.
+fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
+    const SW_MINIMIZE: u32 = 6;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_DIRECT_DRAW_CREATE: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "ShowWindow", "GetWindowRect"],
+    );
+    let ddraw: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    program(&[user32, ddraw], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, M_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_on_the_screen_when_directdraw_restores_the_mode() {
+    // As `a_minimized_window_stays_on_the_screen_when_the_mode_shrinks`,
+    // with the mode DirectDraw sets and restores, as Thrillride does: the
+    // desktop's size comes back through RestoreDisplayMode.
+    let (program, data) = minimized_ddraw_mode_program();
+    let mut cpu = machine("minimized_ddraw_mode", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    // DirectDraw's calls succeed; GetWindowRect gives nonzero.
+    assert_eq!([r[1], r[2], r[3], r[6]], [0; 4], "{r:?}");
+    assert!(r[5] != 0 && r[7] != 0, "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4).map(|i| peek(&cpu, data + at + 4 * i) as i32).collect()
+    };
+    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
 /// A window on the desktop, the screen's size, the desktop's own mode
 /// (EnumDisplaySettingsA's ENUM_REGISTRY_SETTINGS), then
 /// ChangeDisplaySettingsA to 1024x768 and the screen's size, then the
