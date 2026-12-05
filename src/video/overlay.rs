@@ -21,11 +21,16 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
         return;
     }
     let width = frame.width as usize;
-    // The mouse's hardware cursor is the CRTC's, which then isn't the
-    // BIOS's.
+    // The mouse's software cursor changes the cell in text memory, which
+    // the CRTC's cursor still shows over, so it goes first. Its hardware
+    // cursor is the CRTC's, which then isn't the BIOS's.
     let mouse_text = mouse_text_cell(bus);
+    if let Some((cell, shape)) = mouse_text {
+        draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
+    }
     let crtc_taken = matches!(mouse_text, Some((_, TextCursor::Hardware { .. })));
-    if let Some((columns, rows)) = text_cursor(frame, bus, cursor_visible).filter(|_| !crtc_taken) {
+    let bios_cursor = text_cursor(frame, bus, cursor_visible).filter(|_| !crtc_taken);
+    if let Some((columns, rows)) = bios_cursor {
         for y in rows {
             for x in columns.clone() {
                 let at = (y * width + x) * 4;
@@ -34,9 +39,9 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if let Some((cell, shape)) = mouse_text {
-        draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
-    } else if let Some((x, y)) = mouse_origin(frame, bus) {
+    if mouse_text.is_none()
+        && let Some((x, y)) = mouse_origin(frame, bus)
+    {
         match &bus.mouse.graphics_cursor {
             Some(shape) => draw_mouse_cursor(frame, x, y, shape),
             None => draw_default_mouse_cursor(frame, x, y),
@@ -181,7 +186,9 @@ fn draw_text_mouse_cursor(
     shape: TextCursor,
     cursor_visible: bool,
 ) {
-    let Some(g) = super::text::geometry(bus) else { return };
+    let Some(g) = super::text::geometry(bus) else {
+        return;
+    };
     let (columns, rows) = cell_pixels(frame, &g, cell);
     let width = frame.width as usize;
     match shape {
@@ -191,17 +198,22 @@ fn draw_text_mouse_cursor(
                 false => &bus.vga.vram_text,
             };
             let at = g.offset(cell.0, cell.1);
-            let (Some(&ch), Some(&attr)) = (vram.get(at), vram.get(at + 1)) else { return };
+            let (Some(&ch), Some(&attr)) = (vram.get(at), vram.get(at + 1)) else {
+                return;
+            };
             let shown = (u16::from(attr) << 8 | u16::from(ch)) & screen ^ cursor;
             let (ch, attr) = (shown as u8, (shown >> 8) as u8);
             super::text::render_cell(&mut frame.rgba, width, bus, &g, cell, ch, attr);
         }
         TextCursor::Hardware { first, last } => {
-            if !cursor_visible {
+            // As the CRTC's Cursor Start and End take them: five bits of
+            // scan line each, and Cursor Start's bit 5 turns it off.
+            if !cursor_visible || first & 0x20 != 0 {
                 return;
             }
             let max_scan = g.font_h.saturating_sub(1);
-            let (first, last) = ((first as usize).min(max_scan), (last as usize).min(max_scan));
+            let first = ((first & 0x1F) as usize).min(max_scan);
+            let last = ((last & 0x1F) as usize).min(max_scan);
             for y in rows.clone() {
                 let line = (y - rows.start) / g.y_scale;
                 if line < first || line > last {

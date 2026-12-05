@@ -171,6 +171,8 @@ fn the_mouses_text_cursor_masks_the_cell_under_it() {
     assert_eq!(cell(&shown, 0, 0), cell(&text_picture(&mut expected, false), 0, 0));
     assert_eq!(cell(&shown, 1, 0), cell(&plain, 1, 0), "the cell beside it");
     assert_eq!(cell(&shown, 0, 1), cell(&plain, 0, 1), "the cell below it");
+    // The CRTC's cursor, on the same cell, shows over the changed cell.
+    assert_eq!(cursor_lines(&cpu), vec![13, 14], "the BIOS's cursor");
 
     // AX=000Ah, BX=0: the program's masks, here a block of FFh in 4Fh.
     cpu.set_reg16(iced_x86::Register::BX, 0);
@@ -200,4 +202,9 @@ fn the_mouses_hardware_text_cursor_lights_its_scan_lines() {
     assert_eq!(cursor_lines(&cpu), Vec::<usize>::new(), "the BIOS's cursor");
     let frame = text_picture(&mut cpu, false);
     assert_ne!(frame.rgba[(y * width + x) * 4..][..3], [0xDD; 3], "blinked off");
+    // Cursor Start's bit 5 turns the CRTC's cursor off.
+    int33(&mut cpu, 0x000A, 0x20, 3);
+    let frame = text_picture(&mut cpu, true);
+    let off = |line: usize| frame.rgba[((y + line) * width + x + 3) * 4..][..3] != [0xDD; 3];
+    assert!((0..16).all(off), "turned off");
 }

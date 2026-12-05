@@ -175,8 +175,9 @@ pub enum TextCursor {
 }
 
 impl Default for TextCursor {
-    /// The driver's after a reset: the cell with its colours' bits but
-    /// for intensity and blink inverted.
+    /// The driver's after a reset: the cell's character as it is, its
+    /// attribute's colour bits inverted, and its intensity and blink bits
+    /// cleared.
     fn default() -> Self {
         TextCursor::Software { screen: 0x77FF, cursor: 0x7700 }
     }
@@ -195,7 +196,12 @@ impl crate::savestate::State for TextCursor {
         crate::savestate::State::load(&mut v, r)?;
         *self = match v {
             (0, screen, cursor) => TextCursor::Software { screen, cursor },
-            (_, first, last) => TextCursor::Hardware { first: first as u8, last: last as u8 },
+            (1, first, last) => TextCursor::Hardware { first: first as u8, last: last as u8 },
+            _ => {
+                return Err(crate::savestate::StateError::Invalid(
+                    "a text cursor it doesn't know".into(),
+                ));
+            }
         };
         Ok(())
     }
