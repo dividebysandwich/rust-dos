@@ -1946,14 +1946,14 @@ it), `clock` (the video clock Glide turns on first), `base` (BAR0),
 drawn, the `fbiInit` registers and `init_enable`, `opengl` (true while
 OpenGL draws the window's picture again) and `renderer` (what draws the
 card's 3D now: `opengl`, or `software` where `renderer=software`, the window
-has no OpenGL 3.2, or `auto` is in a `--deterministic` run). `/api/stats`
-has the same value as `voodoo_renderer`. While it shows, `fps` counts its
-buffer swaps. With OpenGL (and `--hidden` or a window), `/api/screenshot`
-and the screen stream are OpenGL's picture, read back at the card's
-resolution; with `--deterministic`, and without OpenGL, they are the
-software rasterizer's. A game that detects no card usually left `fbiInit` at
-their power-on values (`00000410 00201102 80000040 001E4000 00000001`); one
-that drew nothing has `triangles` 0.
+has neither OpenGL 3 nor OpenGL ES 3.0, or `auto` is in a `--deterministic`
+run). `/api/stats` has the same value as `voodoo_renderer`. While it shows,
+`fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
+`/api/screenshot` and the screen stream are OpenGL's picture, read back at
+the card's resolution; with `--deterministic`, and without OpenGL, they are
+the software rasterizer's. A game that detects no card usually left
+`fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
+00000001`); one that drew nothing has `triangles` 0.
 
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes

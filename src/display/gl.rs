@@ -172,11 +172,6 @@ impl GlScreen {
                 attr.set_context_flags().set();
             }
         };
-        let attempts = api.attempts();
-        // The window is made for the first context: where SDL loads its
-        // OpenGL library with the window, as for EGL, the profile decides
-        // which library it loads.
-        ask(attempts[0]);
         attr.set_double_buffer(true);
         attr.set_depth_size(0);
         // SDL3 asks for an alpha channel unless told not to: the shaders'
@@ -187,16 +182,31 @@ impl GlScreen {
         if hidden {
             builder.hidden();
         }
-        let window = builder
-            .build()
-            .map_err(|e| no_gl(None, e.to_string()))?;
+        // SDL can settle the window's OpenGL when it makes the window, from
+        // the profile asked for then: EGL picks the library and a config
+        // that draws only desktop OpenGL or only OpenGL ES, and X11 picks
+        // GLX or EGL. So the window is made for the first context, and
+        // made again where an attempt turns from desktop OpenGL to OpenGL
+        // ES or back. The old window goes first: SDL keeps its library
+        // loaded while a window of it is open. A window that can't be
+        // made for one API is a failed attempt, and the next is tried.
+        let mut window: Option<(Window, bool)> = None;
         let mut failed = Vec::new();
         let mut made = None;
-        for (i, &asked) in attempts.iter().enumerate() {
-            if i > 0 {
-                ask(asked);
+        for &asked in api.attempts() {
+            ask(asked);
+            if window.as_ref().is_none_or(|&(_, es)| es != asked.is_es()) {
+                window = None;
+                match builder.build() {
+                    Ok(built) => window = Some((built, asked.is_es())),
+                    Err(e) => {
+                        failed.push(format!("{}: {}", asked.describe(), e));
+                        continue;
+                    }
+                }
             }
-            match window.gl_create_context() {
+            let Some((built, _)) = &window else { continue };
+            match built.gl_create_context() {
                 Ok(context) => {
                     made = Some((asked, context));
                     break;
@@ -204,8 +214,12 @@ impl GlScreen {
                 Err(e) => failed.push(format!("{}: {}", asked.describe(), e)),
             }
         }
-        let Some((asked, context)) = made else {
-            return Err(no_gl(Some(window), failed.join("; ")));
+        let window = window.map(|(window, _)| window);
+        let (window, (asked, context)) = match (window, made) {
+            (Some(window), Some(made)) => (window, made),
+            // Without a context, the window that is left (if any) goes to
+            // SDL's renderer.
+            (window, _) => return Err(no_gl(window, failed.join("; "))),
         };
         // SAFETY: the context just made is current.
         let gl = unsafe { glow::Context::from_loader_function(proc_address) };
@@ -216,7 +230,11 @@ impl GlScreen {
                 format!("OpenGL{es} {}.{} is older than 3.0", version.major, version.minor);
             return Err(no_gl(Some(window), reason));
         };
-        let got = WindowGl { context: asked, major: version.major, minor: version.minor };
+        let got = WindowGl {
+            context: asked,
+            major: version.major,
+            minor: version.minor,
+        };
         // SAFETY: the context is current, and SDL looks up its functions.
         let texture_barrier = unsafe { TextureBarrier::load(&gl, proc_address) };
         // The emulator paces its frames itself, as with SDL's renderer.
