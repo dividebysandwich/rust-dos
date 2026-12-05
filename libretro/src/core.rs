@@ -49,24 +49,24 @@ const AUTOINPUT_FAST_FRAMES: u64 = 8;
 pub const DEVICE_GAMEPORT: u32 = RETRO_DEVICE_JOYPAD;
 pub const DEVICE_KEYS: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
 
-/// The keys a gamepad as keyboard presses, by button: the cursor keys,
-/// Ctrl, Alt, Space and Shift (fire and jump in many games), Enter, Esc,
-/// Page Up and Down, Tab and Backspace.
-const PAD_KEYS: [(u32, u8, bool); 14] = [
-    (RETRO_DEVICE_ID_JOYPAD_UP, 0x48, true),
-    (RETRO_DEVICE_ID_JOYPAD_DOWN, 0x50, true),
-    (RETRO_DEVICE_ID_JOYPAD_LEFT, 0x4B, true),
-    (RETRO_DEVICE_ID_JOYPAD_RIGHT, 0x4D, true),
-    (RETRO_DEVICE_ID_JOYPAD_B, 0x1D, false),
-    (RETRO_DEVICE_ID_JOYPAD_A, 0x38, false),
-    (RETRO_DEVICE_ID_JOYPAD_Y, 0x39, false),
-    (RETRO_DEVICE_ID_JOYPAD_X, 0x2A, false),
-    (RETRO_DEVICE_ID_JOYPAD_START, 0x1C, false),
-    (RETRO_DEVICE_ID_JOYPAD_SELECT, 0x01, false),
-    (RETRO_DEVICE_ID_JOYPAD_L, 0x49, true),
-    (RETRO_DEVICE_ID_JOYPAD_R, 0x51, true),
-    (RETRO_DEVICE_ID_JOYPAD_L2, 0x0F, false),
-    (RETRO_DEVICE_ID_JOYPAD_R2, 0x0E, false),
+/// The frontend's buttons in the order of `padmap::INPUTS`.
+const PAD_ORDER: [u32; 16] = [
+    RETRO_DEVICE_ID_JOYPAD_UP,
+    RETRO_DEVICE_ID_JOYPAD_DOWN,
+    RETRO_DEVICE_ID_JOYPAD_LEFT,
+    RETRO_DEVICE_ID_JOYPAD_RIGHT,
+    RETRO_DEVICE_ID_JOYPAD_B,
+    RETRO_DEVICE_ID_JOYPAD_A,
+    RETRO_DEVICE_ID_JOYPAD_X,
+    RETRO_DEVICE_ID_JOYPAD_Y,
+    RETRO_DEVICE_ID_JOYPAD_L,
+    RETRO_DEVICE_ID_JOYPAD_R,
+    RETRO_DEVICE_ID_JOYPAD_L2,
+    RETRO_DEVICE_ID_JOYPAD_R2,
+    RETRO_DEVICE_ID_JOYPAD_L3,
+    RETRO_DEVICE_ID_JOYPAD_R3,
+    RETRO_DEVICE_ID_JOYPAD_SELECT,
+    RETRO_DEVICE_ID_JOYPAD_START,
 ];
 
 /// Where the frontend's disk control is: the drive whose disks it changes,
@@ -121,19 +121,20 @@ pub struct Core {
     tick_rem: u64,
     /// The keys the game's profile presses as it starts (autoinput.rs).
     autoinput: Option<rust_dos::autoinput::AutoInput>,
-    /// The game's gamepad mapping at work on the first port as keyboard,
-    /// and its action wheel while it is open.
-    padmap: Option<rust_dos::padmap::PadMapper>,
+    /// The mappings at work on the ports as keyboard: the game's gamepad
+    /// mapping on the first, else the shared keyboard layout
+    /// (`PadMapping::keyboard`), and the action wheel while it is open.
+    padmaps: [Option<rust_dos::padmap::PadMapper>; 2],
+    /// The keyboard layout, without and with the right stick as the mouse.
+    keyboard_pads: [rust_dos::padmap::PadMapping; 2],
     wheel_view: Option<rust_dos::padmap::WheelView>,
     frames: u64,
     cursor_visible: bool,
     /// Keys the machine has down, by the frontend's key code.
     held: HashMap<u32, (u8, bool)>,
-    /// The devices in the gamepad ports, their buttons last frame, and
-    /// the keys gamepads as keyboards hold.
+    /// The devices in the gamepad ports, and their buttons last frame.
     pub ports: [u32; 2],
     pads: [u16; 2],
-    pad_keys: [u32; 2],
     mouse_buttons: u8,
     pointer_down: bool,
     exit_sent: bool,
@@ -274,14 +275,14 @@ impl Core {
             target_ticks: 0,
             tick_rem: 0,
             autoinput: None,
-            padmap: None,
+            padmaps: [None, None],
+            keyboard_pads: [false, true].map(rust_dos::padmap::PadMapping::keyboard),
             wheel_view: None,
             frames: 0,
             cursor_visible: true,
             held: HashMap::new(),
             ports: [DEVICE_GAMEPORT; 2],
             pads: [0; 2],
-            pad_keys: [0; 2],
             mouse_buttons: 0,
             pointer_down: false,
             exit_sent: false,
@@ -825,8 +826,10 @@ impl Core {
         if let Some(mut input) = self.autoinput.take() {
             input.stop(&mut self.m.cpu);
         }
-        if let Some(mut mapper) = self.padmap.take() {
-            mapper.release(&mut self.m.cpu.bus);
+        for mapper in &mut self.padmaps {
+            if let Some(mut mapper) = mapper.take() {
+                mapper.release(&mut self.m.cpu.bus);
+            }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
     }
@@ -838,21 +841,13 @@ impl Core {
         for (_, (scan, extended)) in self.held.drain() {
             keyboard::key_event(bus, scan, extended, false, None);
         }
-        for keys in self.pad_keys {
-            for (i, &(_, scan, extended)) in PAD_KEYS.iter().enumerate() {
-                if keys & (1 << i) != 0 {
-                    keyboard::key_event(bus, scan, extended, false, None);
-                }
-            }
-        }
-        self.pad_keys = [0; 2];
         for button in 0..3 {
             if bus.mouse.buttons & (1 << button) != 0 {
                 bus.mouse.button_up(button);
             }
         }
         self.mouse_buttons = 0;
-        if let Some(mapper) = &mut self.padmap {
+        for mapper in self.padmaps.iter_mut().flatten() {
             mapper.release(&mut self.m.cpu.bus);
         }
         self.wheel_view = None;
@@ -862,14 +857,24 @@ impl Core {
     /// window's keys while it is open.
     fn pads(&mut self, cb: &Callbacks) {
         const L3_R3: u16 = 1 << RETRO_DEVICE_ID_JOYPAD_L3 | 1 << RETRO_DEVICE_ID_JOYPAD_R3;
-        // A game with a gamepad mapping plays the first port as keyboard
-        // with it.
-        let mapping = self.m.game.as_ref().and_then(|g| g.pad.clone());
-        if mapping.as_ref() != self.padmap.as_ref().map(|m| m.mapping()) {
-            if let Some(mut old) = self.padmap.take() {
-                old.release(&mut self.m.cpu.bus);
+        // A port as keyboard plays with the game's gamepad mapping on the
+        // first port, and with the keyboard layout otherwise: the first
+        // port's with the right stick as the mouse if `analog_mouse` says
+        // so.
+        let game = self.m.game.as_ref().and_then(|g| g.pad.as_ref());
+        let analog_mouse = self.m.options.analog_mouse();
+        for port in 0..2 {
+            let wanted = match (self.ports[port], port, game) {
+                (DEVICE_KEYS, 0, Some(mapping)) => Some(mapping),
+                (DEVICE_KEYS, _, _) => Some(&self.keyboard_pads[(port == 0 && analog_mouse) as usize]),
+                _ => None,
+            };
+            if wanted != self.padmaps[port].as_ref().map(|m| m.mapping()) {
+                if let Some(mut old) = self.padmaps[port].take() {
+                    old.release(&mut self.m.cpu.bus);
+                }
+                self.padmaps[port] = wanted.cloned().map(rust_dos::padmap::PadMapper::new);
             }
-            self.padmap = mapping.map(rust_dos::padmap::PadMapper::new);
         }
         self.wheel_view = None;
         for port in 0..2 {
@@ -912,63 +917,23 @@ impl Core {
                     let pad_buttons = map.iter().filter(|(id, _)| buttons & (1 << id) != 0).fold(0, |b, (_, bit)| b | bit);
                     self.m.cpu.bus.joystick.set_pad(port, Some(PadState { axes, buttons: pad_buttons }));
                 }
-                DEVICE_KEYS if port == 0 && self.padmap.is_some() => {
-                    // The frontend's buttons in the mapping's order.
-                    const ORDER: [u32; 16] = [
-                        RETRO_DEVICE_ID_JOYPAD_UP,
-                        RETRO_DEVICE_ID_JOYPAD_DOWN,
-                        RETRO_DEVICE_ID_JOYPAD_LEFT,
-                        RETRO_DEVICE_ID_JOYPAD_RIGHT,
-                        RETRO_DEVICE_ID_JOYPAD_B,
-                        RETRO_DEVICE_ID_JOYPAD_A,
-                        RETRO_DEVICE_ID_JOYPAD_X,
-                        RETRO_DEVICE_ID_JOYPAD_Y,
-                        RETRO_DEVICE_ID_JOYPAD_L,
-                        RETRO_DEVICE_ID_JOYPAD_R,
-                        RETRO_DEVICE_ID_JOYPAD_L2,
-                        RETRO_DEVICE_ID_JOYPAD_R2,
-                        RETRO_DEVICE_ID_JOYPAD_L3,
-                        RETRO_DEVICE_ID_JOYPAD_R3,
-                        RETRO_DEVICE_ID_JOYPAD_SELECT,
-                        RETRO_DEVICE_ID_JOYPAD_START,
-                    ];
-                    let mapped = ORDER.iter().enumerate().filter(|(_, id)| buttons & (1 << **id) != 0).fold(0u32, |b, (i, _)| b | 1 << i);
+                DEVICE_KEYS => {
+                    let mapped = PAD_ORDER.iter().enumerate().filter(|(_, id)| buttons & (1 << **id) != 0).fold(0u32, |b, (i, _)| b | 1 << i);
                     let snapshot = rust_dos::padmap::PadSnapshot { buttons: mapped, axes, triggers: [0.0; 2] };
                     if snapshot.inputs() != 0
                         && let Some(mut input) = self.autoinput.take()
                     {
                         input.stop(&mut self.m.cpu);
                     }
-                    let mapper = self.padmap.as_mut().expect("a mapping");
-                    self.wheel_view = mapper.update(&mut self.m.cpu.bus, snapshot.inputs(), snapshot.pointer());
+                    let speed = self.m.options.mouse_speed();
+                    let scale = video::overlay::frame_motion_to_mouse(&self.m.cpu.bus, &self.screen, (speed, speed));
+                    let mapper = self.padmaps[port].as_mut().expect("a mapping for a port as keyboard");
+                    mapper.set_stick_mouse_scale(scale);
+                    let wheel = mapper.update(&mut self.m.cpu.bus, &snapshot);
+                    if port == 0 {
+                        self.wheel_view = wheel;
+                    }
                     self.m.cpu.bus.joystick.set_pad(port, mapper.joystick());
-                }
-                DEVICE_KEYS => {
-                    self.m.cpu.bus.joystick.set_pad(port, None);
-                    // The left stick is the cursor keys too.
-                    let mut buttons = buttons;
-                    for (axis, minus, plus) in [
-                        (axes[0], RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT),
-                        (axes[1], RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN),
-                    ] {
-                        if axis < -0.5 {
-                            buttons |= 1 << minus;
-                        } else if axis > 0.5 {
-                            buttons |= 1 << plus;
-                        }
-                    }
-                    let analog_mouse = port == 0 && self.m.options.analog_mouse();
-                    let keys = PAD_KEYS.iter().enumerate().fold(0u32, |held, (i, &(id, _, _))| {
-                        let taken = analog_mouse && matches!(id, RETRO_DEVICE_ID_JOYPAD_L2 | RETRO_DEVICE_ID_JOYPAD_R2);
-                        if buttons & (1 << id) != 0 && !taken { held | 1 << i } else { held }
-                    });
-                    let before = std::mem::replace(&mut self.pad_keys[port], keys);
-                    for (i, &(_, scan, extended)) in PAD_KEYS.iter().enumerate() {
-                        let (was, is) = (before & (1 << i) != 0, keys & (1 << i) != 0);
-                        if was != is {
-                            keyboard::key_event(&mut self.m.cpu.bus, scan, extended, is, None);
-                        }
-                    }
                 }
                 _ => self.m.cpu.bus.joystick.set_pad(port, None),
             }
@@ -1009,7 +974,10 @@ impl Core {
             .enumerate()
             .filter(|&(_, &id)| mouse(id) != 0)
             .fold(0u8, |b, (i, _)| b | 1 << i);
-        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE {
+        // Unless the first port's mapping moves it by the right stick
+        // itself, while the settings window is closed.
+        let stick_mapped = !self.ui.is_open() && self.padmaps[0].as_ref().is_some_and(|m| m.mapping().stick_mouse);
+        if self.m.options.analog_mouse() && self.ports[0] != RETRO_DEVICE_NONE && !stick_mapped {
             let stick = |id| cb.input(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, id) as f64 / 32768.0;
             let (x, y) = (stick(RETRO_DEVICE_ID_ANALOG_X), stick(RETRO_DEVICE_ID_ANALOG_Y));
             // A dead zone, then up to 8 pixels a frame.

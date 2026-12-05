@@ -2616,6 +2616,25 @@ The game port, which programs read joysticks from.
 * `deadzone` is how far a stick moves, in percent of its travel (0 to 90,
   default 10), before it counts, so a controller at rest reads as
   centred.
+* `pad` is what the first controller is for a game without a
+  [gamepad mapping](#gamepad-mappings), which always wins: `auto` (the
+  default), `joystick` or `keys`.
+  * `auto` is `keys` while SDL finds no keyboard, as on a handheld, and
+    `joystick` otherwise. Where SDL counts a handheld's own buttons as a
+    keyboard, set `keys`.
+  * `joystick` makes it the game port's joystick, as `joysticktype`
+    says.
+  * `keys` makes it the PC's keys: the D-pad and the left stick are the
+    cursor keys, B Ctrl, A Alt, Y Space and X Shift (fire and jump in
+    many games), Start Enter, Select Esc, L and R Page Up and Page Down,
+    L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
+    keyboard** layout. A second controller stays a joystick.
+  * The settings window's **Gamepad** switches it while a game runs, for
+    a game that wants keys in its menus and the joystick in play.
+* `padmouse` (`true` or `false`, the default) makes the right stick the
+  mouse while the controller is keys, faster the further it is pushed,
+  with L2 and R2 its right and left buttons in place of Tab and
+  Backspace, as the core's **Right stick moves the mouse** does.
 
 ### `[network]`
 

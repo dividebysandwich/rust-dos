@@ -529,6 +529,16 @@
 # How far a stick moves before it counts, in percent of its travel (0 to
 # 90), so a controller at rest reads as centred.
 #deadzone=10
+# What the first game controller is for a game without a [gamepad]
+# mapping: auto (the default: the PC's keys while the computer has no
+# keyboard, as on a handheld, else the joystick), joystick, or keys (the
+# D-pad and the left stick are the cursor keys, B Ctrl, A Alt, Y Space, X
+# Shift, Start Enter, Select Esc, L and R Page Up and Page Down, L2 Tab and
+# R2 Backspace). A game's mapping wins.
+#pad=auto
+# While the controller is keys, the right stick moves the mouse, with L2
+# and R2 its right and left buttons in place of Tab and Backspace.
+#padmouse=false
 
 [network]
 # The IPX driver of the built-in DOS, for games that play over a network:

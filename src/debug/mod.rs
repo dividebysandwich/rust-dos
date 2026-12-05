@@ -610,6 +610,15 @@ pub enum InputEvent {
         coords: Coords,
         hold_ms: Option<u64>,
     },
+    /// The debug client's gamepad, the first pad while it has sent one:
+    /// `inputs` are names of `padmap::INPUTS` (`a`, `start`,
+    /// `lstick_left`...), pressed, held down or let go.
+    Pad {
+        inputs: Vec<String>,
+        #[serde(default)]
+        action: KeyAction,
+        hold_ms: Option<u64>,
+    },
     Wait {
         ms: u64,
     },
@@ -699,6 +708,9 @@ pub(crate) enum LowInput {
     MouseTo { x: i32, y: i32, coords: Coords },
     MouseRel { dx: f64, dy: f64 },
     Button { idx: usize, down: bool },
+    /// The debug client's gamepad: the bits of `padmap::INPUTS` going
+    /// down or up.
+    Pad { inputs: u32, down: bool },
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
@@ -947,6 +959,9 @@ pub struct DebugHub {
     remote_mods: u8,
     /// Keys the remote client holds down on the machine.
     remote_held: Vec<PcKey>,
+    /// The debug client's gamepad, once it has sent one: the bits of
+    /// `padmap::INPUTS` it holds (`remote_pad`).
+    remote_pad: Option<u32>,
 
     frame_waiters: Vec<(bool, Ctx, oneshot::Sender<Answer>)>,
     /// The video mode and picture size last reported as an event.
@@ -1074,6 +1089,7 @@ impl DebugHub {
             speed_requests: Vec::new(),
             remote_mods: 0,
             remote_held: Vec::new(),
+            remote_pad: None,
             frame_waiters: Vec::new(),
             last_mode: None,
             frames: 0,

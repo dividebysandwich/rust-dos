@@ -750,6 +750,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
     entries.extend([
         (Section::Joystick, "joysticktype", Some(settings.joystick.kind.name().to_string())),
         (Section::Joystick, "deadzone", Some(settings.joystick.deadzone.to_string())),
+        (Section::Joystick, "pad", Some(settings.joystick.pad.name().to_string())),
+        (Section::Joystick, "padmouse", on_off(settings.joystick.pad_mouse)),
     ]);
     entries.extend(settings.network.entries().into_iter().map(|(key, value)| (Section::Network, key, value)));
     entries.extend(settings.serial.entries().into_iter().map(|(key, value)| (Section::Serial, key, value)));

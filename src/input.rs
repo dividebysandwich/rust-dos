@@ -30,6 +30,32 @@ pub(crate) fn step_autoinput(
     status
 }
 
+/// The debug client's pad in deterministic mode, played at an input point
+/// as the host's pads are at a frame: through the first pad's mapping, or
+/// as the game port's first joystick. The mapping's mouse moves at each
+/// input point (every `deterministic::TICK_MS`) in place of each frame.
+pub(crate) fn play_remote_pad(
+    cpu: &mut Cpu,
+    dbg: &crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
+    autoinput: &mut Option<rust_dos::autoinput::AutoInput>,
+) {
+    let Some(pad) = dbg.remote_pad() else { return };
+    if pad.inputs() != 0
+        && let Some(mut input) = autoinput.take()
+    {
+        input.stop(cpu);
+    }
+    let state = match padmap {
+        Some(mapper) => {
+            mapper.update(&mut cpu.bus, &pad);
+            mapper.joystick()
+        }
+        None => Some(rust_dos::vr::joystick(&pad)),
+    };
+    cpu.bus.joystick.set_pad(0, state);
+}
+
 /// The settings window's key for a key press, if it takes it. Characters
 /// come from text input, which follows the keyboard layout.
 pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
