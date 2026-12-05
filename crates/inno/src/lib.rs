@@ -566,6 +566,22 @@ fn hex_md5(text: &str) -> Result<[u8; 16]> {
     Ok(bytes)
 }
 
+// Fold keys without contextual casing or multi-character expansions.
+// Sigma's forms share a key, while sharp s stays distinct from SS.
+fn fold_path(path: &str) -> String {
+    path.chars()
+        .map(|character| {
+            let mut uppercase = character.to_uppercase();
+            let first = uppercase.next().unwrap();
+            if uppercase.next().is_none() {
+                first
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
 fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>> {
     let mut members = Vec::new();
     let mut pending: Option<(Member, usize)> = None;
@@ -687,14 +703,14 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
     )?;
     let reserved: HashSet<String> = members
         .iter()
-        .map(|member| member.path.to_lowercase())
+        .map(|member| fold_path(&member.path))
         .collect();
     let mut names = HashMap::<String, usize>::new();
     let mut direct_data = HashMap::<(String, u64, [u8; 20]), usize>::new();
     let mut unique = Vec::with_capacity(members.len());
     let mut total = 0u64;
     for mut member in members {
-        let mut folded = member.path.to_lowercase();
+        let mut folded = fold_path(&member.path);
         let direct_key = (!member.galaxy).then(|| {
             (
                 folded.clone(),
@@ -726,22 +742,22 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             }
             // Temporary installer files and icons can retain both
             // variants without choosing between executable game data.
-            let icon_variant = folded.starts_with("app/")
-                && folded.ends_with(".ico")
+            let icon_variant = folded.starts_with("APP/")
+                && folded.ends_with(".ICO")
                 && earlier.galaxy
                 && !member.galaxy;
             require(
-                folded.starts_with("tmp/") || icon_variant,
+                folded.starts_with("TMP/") || icon_variant,
                 "colliding Inno output paths",
             )?;
             let suffix = format!(".inno-variant-{}", member.locations[0].location);
             let candidate = if icon_variant {
-                let stem = member.path.len() - 4;
-                format!("{}{}{}", &member.path[..stem], suffix, &member.path[stem..])
+                let (stem, extension) = member.path.rsplit_once('.').unwrap();
+                format!("{stem}{suffix}.{extension}")
             } else {
                 format!("{}{}", member.path, suffix)
             };
-            let key = candidate.to_lowercase();
+            let key = fold_path(&candidate);
             require(
                 !reserved.contains(&key) && !names.contains_key(&key),
                 "Inno temporary variant path collides",
@@ -770,7 +786,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
                 ancestor.push('/');
             }
             ancestor.push_str(part);
-            let folded = ancestor.to_lowercase();
+            let folded = fold_path(&ancestor);
             require(
                 !names.contains_key(&folded),
                 "Inno file and directory paths collide",
@@ -780,7 +796,7 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             // Store components, not every growing ancestor string.
             let next = directories.len() + 1;
             let (directory, spelling) = directories
-                .entry((parent, part.to_lowercase()))
+                .entry((parent, fold_path(part)))
                 .or_insert_with(|| (next, (*part).into()));
             parent = *directory;
             path.push_str(spelling);

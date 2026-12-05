@@ -5246,16 +5246,18 @@ host's system locations.
 
 Data chunks are streamed, including chunks larger than 128 MB. Each
 file is limited to 2 GB of output and the whole inventory to 8 GB.
-Matching output rows are extracted once. When direct rows at the same
-path point to different locations with matching size and Inno SHA1,
-both are decoded and compared by SHA256 before the output is accepted.
-Distinct `{tmp}` files at the same path are kept under separate names
-with `.inno-variant-N` suffixes. A GOG Galaxy icon followed by a
-different direct `.ico` row keeps the Galaxy icon's path and places the
-direct icon at a name with `.inno-variant-N` before its extension.
-Other conflicting game paths are refused; the reader cannot choose a
-language or component variant without evaluating its selection
-conditions.
+Shared directories use the first spelling seen in the inventory, even
+when later rows use a different case. Matching output rows are
+extracted once. When direct rows at the same path point to different
+locations with matching size and Inno SHA1, both are decoded and
+compared by SHA256 before the output is accepted. Distinct `{tmp}` files
+at the same path are kept under separate names with `.inno-variant-N`
+suffixes. A GOG Galaxy icon followed by a different direct `.ico` row
+keeps the Galaxy icon's path and places the direct icon at a name with
+`.inno-variant-N` before its extension. Repeated rows for an already
+renamed variant reuse that output. Other conflicting game paths are
+refused; the reader cannot choose a language or component variant
+without evaluating its selection conditions.
 
 ```sh
 rust-dos unpack --list setup_game.exe
