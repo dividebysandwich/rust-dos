@@ -49,6 +49,9 @@ pub(crate) struct MainHost<'m, 'd> {
     /// Deterministic mode: the date and time its clock started at. The
     /// speed stays fixed, and save states record the start.
     pub(crate) deterministic: Option<chrono::NaiveDateTime>,
+    /// The command line's `--fullscreen` or `--windowed`, which a game's
+    /// profile doesn't override (`Args::fullscreen_choice`).
+    pub(crate) fullscreen_arg: Option<bool>,
     pub(crate) clipboard: &'m sdl3::clipboard::ClipboardUtil,
 }
 
@@ -77,6 +80,12 @@ impl MainHost<'_, '_> {
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let base = self.saved.settings.clone();
         let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        // A launcher's --fullscreen or --windowed holds for the whole run,
+        // over the profile's `fullscreen` line too. The profile keeps its
+        // line, as saving writes only what changed from these settings.
+        if let Some(on) = self.fullscreen_arg {
+            prepared.settings.fullscreen = on;
+        }
         // A missing folder or image is told before anything changes, with
         // the line to change, instead of the game's commands failing at the
         // prompt or running on the drives from before. The Games page's
