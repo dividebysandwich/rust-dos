@@ -426,7 +426,7 @@ fn wine_conformance_tests_give_the_expected_results() {
         }
         let dir = PathBuf::from(format!("{OUT}/{dll}"));
         // Each run starts from an empty drive: files an earlier run left
-        // (file.c makes WIN.INI) change what directory listings count.
+        // change what directory listings count.
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         // The resources the DLL's tests share (user32's resource.rc,

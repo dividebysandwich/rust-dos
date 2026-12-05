@@ -266,7 +266,7 @@ static APIS: &[Api16] = &[
         "ArrangeIconicWindows",
         b'w',
     ),
-    win32("WinHelp", 171, "wpwl", U, "WinHelpA", b'b'),
+    rust("WinHelp", 171, "wpwl", win_help),
     win32("LoadCursor", 173, "nr", U, "LoadCursorA", b'i'),
     win32("LoadIcon", 174, "nr", U, "LoadIconA", b'i'),
     win32("LoadBitmap", 175, "nr", U, "LoadBitmapA", b'w'),
@@ -1670,6 +1670,23 @@ fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let text = super::linear(cpu, text);
     go(cpu, "SetWindowTextA", &[hwnd, text])
+}
+
+/// WinHelp(hwnd, file, command, data): WinHelpA's, with `data` a far
+/// pointer for the commands whose data is a string or a structure
+/// (HELP_KEY, HELP_PARTIALKEY, HELP_COMMAND, HELP_MULTIKEY and
+/// HELP_SETWINPOS) and a number for the others. The file's name comes
+/// flat already, as a `p` argument.
+///
+/// The two structures keep Win16's layout, whose UINT and int fields
+/// are words: MULTIKEYHELP's key letter is at 2 (4 in Win32's), and
+/// HELPWININFO's fields are words (doublewords in Win32's). WinHelpA
+/// reads neither yet; one that does has to convert them here first.
+fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (hwnd, file, command, data) = (args[0], args[1], args[2], args[3]);
+    let pointer = matches!(command & !0x8000, 0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203);
+    let data = if pointer { super::linear(cpu, data) } else { data };
+    go(cpu, "WinHelpA", &[hwnd, file, command, data])
 }
 
 /// GetDlgItemText(dialog, id, buffer, size): GetWindowText of the

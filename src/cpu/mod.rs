@@ -46,19 +46,36 @@ enum Placement {
     High(u16),
 }
 
+/// Where an MZ file's load module ends in the file (`bytes`, with at
+/// least the header's first 10 bytes): at the end of its last 512-byte
+/// page, or of the file if that comes first, and not before the header's
+/// end. DOS reads whole pages: the count of bytes in the last page
+/// (offset 2) takes no part. MS-DOS 4.0's EXEC (`exec_save_start`) sizes
+/// the module as the pages less the header and reads that much, and
+/// accepts a file that ends less than a page short of it. Stunt Island's
+/// `STUNT.EXE` keeps the last 54 bytes of its start-up code past the
+/// count of its last page, up to the end of the file (#2858). Bound
+/// programs, such as DOS extenders, keep more data (their protected-mode
+/// image) after the module, which they read from the file themselves. A
+/// header of no pages counts the whole file.
+pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
+    let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+    let (pages, header) = (word(4), word(8) * 16);
+    let end = match pages {
+        0 => bytes.len(),
+        p => p * 512,
+    };
+    end.clamp(header.min(bytes.len()), bytes.len())
+}
+
 /// The paragraphs a program needs to start: its PSP, its code, and for a
 /// COM file a stack, for an EXE file the memory its header asks for. An
 /// EXE file's image is cut at the end of the file, as `load_exe` cuts it.
 pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
     if bytes.len() >= 0x20 && &bytes[0..2] == b"MZ" {
         let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
-        let (last_page, pages, header, min_alloc) = (word(2), word(4), word(8), word(10));
-        let module = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        }
-        .min(bytes.len());
+        let (header, min_alloc) = (word(8), word(10));
+        let module = mz_module_end(bytes);
         (0x10 + module.saturating_sub(header * 16).div_ceil(16) + min_alloc).min(0xFFFF) as u16
     } else {
         (0x10 + bytes.len().div_ceil(16) + 0x20).min(0x1000) as u16
@@ -2480,16 +2497,9 @@ impl Cpu {
         let reloc_offset = u16::from_le_bytes([bytes[24], bytes[25]]) as usize;
 
         // Bound extenders keep data after the MZ load module, which they
-        // read themselves. As in load_exe, only copy the bytes the header
+        // read themselves. As in load_exe, only copy the pages the header
         // counts; loading the whole file can overwrite the caller's memory.
-        let pages = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
-        let last_page = u16::from_le_bytes([bytes[2], bytes[3]]) as usize;
-        let module_len = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        };
-        let image_end = module_len.clamp(header_size, bytes.len());
+        let image_end = mz_module_end(&bytes);
 
         // Copy image bytes directly at load_segment:0000 — no PSP, no offset.
         let image_phys = self.get_physical_addr(load_segment, 0) as u32;
@@ -2672,18 +2682,9 @@ impl Cpu {
             return false;
         }
 
-        // The load module is the part of the file the MZ header counts:
-        // pages of 512 bytes, the last one partly used. Bound programs such
-        // as DOS extenders keep more data (their protected-mode image) after
-        // it, which they read from the file themselves.
-        let pages = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
-        let last_page = u16::from_le_bytes([bytes[2], bytes[3]]) as usize;
-        let module_len = match (pages, last_page) {
-            (0, _) => bytes.len(),
-            (p, 0) => p * 512,
-            (p, l) => (p - 1) * 512 + l,
-        };
-        let image_end = module_len.clamp(header_size, bytes.len());
+        // The load module is the whole pages of 512 bytes that the MZ
+        // header counts (`mz_module_end`).
+        let image_end = mz_module_end(bytes);
         let image_data = &bytes[header_size..image_end];
 
         // Determine the child's memory block size. Two paths:
@@ -2834,5 +2835,32 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    /// An MZ file of `len` bytes whose header counts `pages` pages, 24
+    /// bytes in the last one, and `header` paragraphs of header.
+    fn mz(len: usize, pages: u16, header: u16) -> Vec<u8> {
+        let mut bytes = vec![0u8; len];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[2..4].copy_from_slice(&24u16.to_le_bytes());
+        bytes[4..6].copy_from_slice(&pages.to_le_bytes());
+        bytes[8..10].copy_from_slice(&header.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn an_mz_load_module_ends_with_its_last_page_or_the_file() {
+        use super::{mz_module_end, program_paras};
+        // Stunt Island's shape (#2858): the file goes on past the count of
+        // the last page's bytes and ends inside that page.
+        assert_eq!(mz_module_end(&mz(590, 2, 2)), 590);
+        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 35);
+        // Data after the last page, a bound extender's, stays out.
+        assert_eq!(mz_module_end(&mz(800, 1, 2)), 512);
+        // No pages: the whole file.
+        assert_eq!(mz_module_end(&mz(100, 0, 2)), 100);
+        // Never before the header's end, nor past the file's.
+        assert_eq!(mz_module_end(&mz(1000, 1, 0x30)), 0x300);
+        assert_eq!(mz_module_end(&mz(600, 1, 0x40)), 600);
     }
 }

@@ -2411,6 +2411,7 @@ mod tests {
             refresh: 60.0,
             pace: 1.0,
             missed: 0,
+            overran: 0,
             late: 0.0,
             paced: 0,
             ahead: Default::default(),

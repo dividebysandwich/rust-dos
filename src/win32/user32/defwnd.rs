@@ -1124,17 +1124,20 @@ fn pos_changing_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             window::send(cpu, hwnd, WM_GETMINMAXINFO, 0, mm, 1)
         }
         _ => {
-            let m = read_words(cpu, mm, 10);
-            let (max_x, max_y) = (m[2] as i32, m[3] as i32);
-            let (min_x, min_y) = (m[6] as i32, m[7] as i32);
-            let p = read_words(cpu, winpos, 7);
-            let (mut cx, mut cy) = (p[4] as i32, p[5] as i32);
-            cx = cx.min(max_x);
-            cy = cy.min(max_y);
-            if style_of(user(cpu), hwnd) & WS_MINIMIZE == 0 {
-                cx = cx.max(min_x);
-                cy = cy.max(min_y);
+            // A window gone by now left no MINMAXINFO to hold it to.
+            if !user(cpu).is_window(hwnd) {
+                return Next::Done(0);
             }
+            // The size is held to the tracking limits, as Wine's
+            // WINPOS_HandleWindowPosChanging holds it. Thrillride sizes
+            // its captioned window so that the caption and menu are off
+            // the screen, and raises ptMaxTrackSize in its
+            // WM_GETMINMAXINFO to let the window be that big. Held to
+            // ptMaxSize, its client area came out short of the screen.
+            let m = read_words(cpu, mm, 10);
+            let p = read_words(cpu, winpos, 7);
+            let minimized = style_of(user(cpu), hwnd) & WS_MINIMIZE != 0;
+            let (cx, cy) = window::tracked_size(&m, p[4] as i32, p[5] as i32, minimized);
             write_words(cpu, winpos + 16, &[cx as u32, cy as u32]);
             Next::Done(0)
         }

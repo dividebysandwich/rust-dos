@@ -204,6 +204,11 @@ impl Ttf {
         )
     }
 
+    /// The em in the font's design units.
+    pub fn units_per_em(&self) -> i32 {
+        self.units_per_em
+    }
+
     /// The height in pixels of the font at `ppem` pixels to the em, and
     /// its ascent.
     fn height_at(&self, ppem: i32) -> (i32, i32) {

@@ -113,6 +113,7 @@ impl DebugHub {
                 "polls": cpu.bus.activity.polls,
                 "status_reads": cpu.bus.activity.status_reads,
                 "missed_retraces": cpu.bus.activity.missed_retraces,
+                "overran_retraces": cpu.bus.activity.overran_retraces,
                 "late_flips": cpu.bus.activity.late_flips,
                 "paced_flips": cpu.bus.activity.paced_flips,
             },

@@ -14,7 +14,11 @@ Pick the programs by fit, not by what is ready:
 
 - Load: the program that works the changed path hardest, in calls,
   triangles or writes a second from a counter or a trace. A program
-  that passes through the path a few times a frame shows little.
+  that passes through the path a few times a frame shows little. Time
+  a light one only as the fallback, when the search finds nothing
+  heavier that reaches that part of the change, and say in the
+  "Regression check" that it is light, with its load and what the
+  search tried.
 - What only it uses: the format, mode, flag or API version the change
   touches. A program's distinctive trait counts only if the change
   touches it.
@@ -24,8 +28,11 @@ Pick the programs by fit, not by what is ready:
   Omikron, Project IGI, Myth III, Nocturne, Redguard's ship fight),
   and time a capped one by what the cap can't hide ("Programs at their
   cap" in [comparing-builds.md](comparing-builds.md)).
-- Saved states don't count toward fit. When the program that fits has
-  no scene that runs, recording a plan is part of the check.
+- Saved states don't count toward fit, and neither does a scene that
+  is already prepared. When the program that fits has no scene that
+  runs, or only states too old to load, recording a plan is part of the
+  check, however long the play to the scene takes. Don't skip it or
+  take a weaker program instead.
 
 Check the row's counter on the run before it counts, and say in the
 "Regression check" why each program fits.
@@ -508,6 +515,7 @@ Doesn't reach:
 | | ACM 1918 `fixtures/acm-1918/intro.plan.json`, 200000 (#2682) | SetScrollInfo of its driver dialog's list box, a child | `[W32]` `SetWindowPos` with flags 37h on the list box (1) | yes |
 | DefWindowProc's WM_WINDOWPOSCHANGING (WM_GETMINMAXINFO) | Rage Rally `fixtures/rage-rally/goldstone-race.plan.json`, 150000 (#2700) | `SetWindowPos` with SWP_NOSIZE (13h) on its overlapped, sizable main window: 253 fewer instructions from the first stop once no WM_GETMINMAXINFO comes, the pictures the same | `[W32]` `SetWindowPos`; `icount` at the stops | yes |
 | | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2700) | `SetWindowPos` and DrawMenuBar with SWP_NOSIZE on its top-level windows: 1308 fewer instructions between `paused` and `paused`+3 s, the pictures the same | `icount` since the wait | yes |
+| | Rodent's Revenge (Win16), its `installed` copy with an overlay, `pentium`, 32 MB, 60000, 30 s from power-on (#3179) | `MoveWindow` of its main window as it lays out the board, 28 calls of it and `SetWindowPos`, one with a height of 7D0h, over the maximized and the tracking size: the size limits, not only the messages | `[W16]` `USER.MoveWindow` and its `[W32]` line | yes |
 | | Max Payne's InstallShield 6 setup, Install clicked at 121 s, welcome page; The Art of Magic's InstallShield 6 setup, welcome page; 100000 (#2299) | a transparent static waits for the one beneath it to paint | a probe build's count of the paint order that waits | yes |
 | USER's cache DCs: GetDC, ReleaseDC and released handles | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2717) | GetDC and ReleaseDC on its window and the screen, the launcher's dialog and the paused window's menu bar | `[W32]` `USER32.GetDC` and `ReleaseDC` (10 calls) | yes |
 | | Interstate '76, from `SPLASH.EXE` to an instant melee, cycles auto (#2717) | keeps a released GetDC handle and makes its in-game menus' memory DCs on it; SPLASH.EXE ends while I76.EXE runs | `[W32]` `GDI32.CreateCompatibleDC` on the released handle | no |

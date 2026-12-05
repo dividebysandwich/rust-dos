@@ -4088,9 +4088,14 @@ impl Bus {
     /// pass of a loop the idle skip skipped read it then: for the retraces
     /// it let pass unseen (`Activity::status_read`).
     fn note_status(&mut self, timing: &video::crt::CrtTiming, now: u64, status: u8) {
-        let retraces = timing.retraces(now);
+        let read = crate::autospeed::StatusRead {
+            ns: now,
+            retraces: timing.retraces(now),
+            icount: self.clock.icount,
+            waited: self.clock.stalled + self.clock.idle,
+        };
         let frame = timing.frame_ns();
-        self.activity.status_read(now, retraces, status & 0x08 != 0, frame);
+        self.activity.status_read(read, status & 0x08 != 0, frame);
     }
 
     /// For `idle`: the passes of a loop that reads port `port` (one
