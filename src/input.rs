@@ -34,26 +34,29 @@ pub(crate) fn step_autoinput(
 /// as the host's pads are at a frame: through the first pad's mapping, or
 /// as the game port's first joystick. The mapping's mouse moves at each
 /// input point (every `deterministic::TICK_MS`) in place of each frame.
+/// Returns the mapping's action wheel while it is open, for the window to
+/// show.
 pub(crate) fn play_remote_pad(
     cpu: &mut Cpu,
     dbg: &crate::debug::DebugHub,
     padmap: &mut Option<rust_dos::padmap::PadMapper>,
     autoinput: &mut Option<rust_dos::autoinput::AutoInput>,
-) {
-    let Some(pad) = dbg.remote_pad() else { return };
+) -> Option<rust_dos::padmap::WheelView> {
+    let pad = dbg.remote_pad()?;
     if pad.inputs() != 0
         && let Some(mut input) = autoinput.take()
     {
         input.stop(cpu);
     }
-    let state = match padmap {
+    let (state, wheel) = match padmap {
         Some(mapper) => {
-            mapper.update(&mut cpu.bus, &pad);
-            mapper.joystick()
+            let wheel = mapper.update(&mut cpu.bus, &pad);
+            (mapper.joystick(), wheel)
         }
-        None => Some(pad.joystick()),
+        None => (Some(pad.joystick()), None),
     };
     cpu.bus.joystick.set_pad(0, state);
+    wheel
 }
 
 /// The settings window's key for a key press, if it takes it. Characters

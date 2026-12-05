@@ -416,6 +416,9 @@ fn main() -> Result<ExitCode, String> {
     let mut padmap: Option<rust_dos::padmap::PadMapper> = None;
     // The pad as a keyboard, without and with the right stick as the mouse.
     let keyboard_pads = [false, true].map(rust_dos::padmap::PadMapping::keyboard);
+    // The action wheel the debug client's pad has open in deterministic
+    // mode, as its last input point left it.
+    let mut remote_wheel: Option<rust_dos::padmap::WheelView> = None;
     // The mouse captured for a program (Ctrl+Alt, Ctrl+F10, or a click once
     // it has the mouse driver): SDL's relative mode, whose motion keeps
     // coming at the window's edges.
@@ -1810,8 +1813,12 @@ fn main() -> Result<ExitCode, String> {
             .or_else(|| controllers.first().map(pad_snapshot))
             .filter(|_| det.is_none());
         let pad_at_ticks = det.is_some() && remote_pad.is_some() && !ui.is_open();
+        if !pad_at_ticks {
+            remote_wheel = None;
+        }
         for slot in 0..2 {
             if slot == 0 && pad_at_ticks {
+                wheel_view = remote_wheel.clone();
                 continue;
             }
             if slot == 0
@@ -1900,7 +1907,7 @@ fn main() -> Result<ExitCode, String> {
                 dbg.run_deterministic(&mut cpu, mode, dbg_hot, batch_end, |cpu, dbg, reached| {
                     if reached.tick && !ui_open {
                         dbg.feed_input(cpu);
-                        play_remote_pad(cpu, dbg, &mut padmap, &mut autoinput);
+                        remote_wheel = play_remote_pad(cpu, dbg, &mut padmap, &mut autoinput);
                         cpu.bus.apply_freezes();
                         det_autoinput = step_autoinput(cpu, &mut game, &mut autoinput);
                     }
