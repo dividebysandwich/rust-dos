@@ -592,6 +592,7 @@ Doesn't reach:
 | | Metal Marines' CD launcher and setup (#2239) | `ExitWindows` | as above | yes |
 | Dialog item functions | Memphis Math's `INSTALL.EXE`, `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#2444) | its 16-bit code calls SetDlgItemText, which goes on to SetDlgItemTextA 10 times; another thread's control or a waiting reply isn't shown | `[W32]` `USER32.SetDlgItemTextA`, with its "more" line | yes |
 | Flat thunks (32-bit to 16-bit, ThunkConnect32) | Grom (2002), `BIN\LAUNCH.EXE` from power-on, 100000, shots to 120 s (#2558) | a 16-bit DLL of its joins 32-bit thunk data and is called through QT_Thunk; AllocSelector and FreeSelector | `[W16]` "ThunkConnect32: ... joined with", `[W32]` `QT_Thunk` | yes |
+| Flat thunks (16-bit to 32-bit, SL01) that fix pointers: MapSLFix, UnMapSLFixArray | Great Adventures: Pirate Ship (1997), `START32.EXE` from the autoexec on the built-in 98 SE, `svga_s3`, `pentium_ii`, 64 MB, 60000, to the crew book at 45 s (#3195) | the Director projector's `xobglu16.dll` calls `xobglu32.dll` through SL01 thunks whose 32-bit side fixes pointers with MapSLFix, and returns the target's result across UnMapSLFixArray | `[W32]` `KERNEL32.UnMapSLFixArray` | yes |
 | TOOLHELP | Outpost 1.51's setup (#2233) | `NotifyRegister` | `[W16]` `NotifyRegister` | yes |
 | | Outpost 1.1 from floppies (#1418) | `GlobalEntryHandle` for SmartHeap's owner check | `[W16]` `GlobalEntryHandle` | yes |
 | Program Manager DDE | Outpost 1.51's Sierra setup, the WinG SDK's setup (#2338) | AddItem | `[W16]` DDE | yes |
@@ -623,8 +624,10 @@ Doesn't reach:
 - KERNEL32's global atoms: the WinG SDK's setup talks DDE with Program
   Manager through the 16-bit atom table, which Program Manager uses for
   16-bit programs (#2591).
-- 16-bit to 32-bit flat thunks (SL01): only GeoSafari Animals, the
-  program #2558 is for, calls them.
+- 16-bit to 32-bit flat thunks (SL01): besides Great Adventures: Pirate
+  Ship (above), only GeoSafari Animals, the program #2558 is for, calls
+  them. Its targets take no pointer that the thunk fixes, and its log
+  has no UnMapSLFixArray (#3195).
 - PrintDlgA: the other Win32 programs at hand that import it are
   registration programs (eReg, Activision's), which print a form of
   the player's personal details; none was run (#2613).

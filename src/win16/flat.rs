@@ -1209,9 +1209,13 @@ pub fn map_sl_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// UnMapSLFixArray(count, array): MapSLFix's segments needn't stay
-/// where they are any more, which they always do.
-pub fn unmap_sl_fix_array(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
+/// where they are any more, which they always do. It keeps EAX, as
+/// Windows 98's does (Wine's too, written in assembly for that): the
+/// thunk compiler's 32-bit code for a 16-bit to 32-bit thunk calls it
+/// after it has put the target's result in EAX and EDX, and returns that
+/// to the 16-bit code as DX:AX.
+pub fn unmap_sl_fix_array(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(cpu.eax())
 }
 
 /// SMapLS, a register function: EAX mapped as MapLS maps it, EDX the
@@ -2310,3 +2314,17 @@ crate::state_fields!(Back {
     done,
     value
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Thunk-compiled 32-bit code returns its target's result in EAX
+    /// across the UnMapSLFixArray call that follows it.
+    #[test]
+    fn unmap_sl_fix_array_keeps_eax() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_eax(0x017D_0B3A);
+        assert_eq!(unmap_sl_fix_array(&mut cpu, &[1, 0x0064_F51C]), Some(0x017D_0B3A));
+    }
+}
