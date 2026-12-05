@@ -498,26 +498,46 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
         }
         keys
     });
+    let has = |keys: &[u64; 8], id: usize| keys[id / 64] >> (id % 64) & 1 != 0;
+    // The key of each keystroke. A grey key's keystroke can have 0 for its
+    // character where E0h would say which key it was: the extended key of
+    // the scan code, when that one went down since the last read (a repeat
+    // counts) or was held at it, and the other key of the scan code
+    // neither went down nor was held. Each keystroke was typed since the
+    // last read, so its key is one of those, even when it is up again
+    // now: a grey arrow repeated and then let go, as happens when the
+    // cursor goes back and forth, is still the grey arrow, not the
+    // keypad's key, which types a digit with Num Lock on.
+    let known = |id: usize| has(&pressed, id) || has(&before, id);
+    let ids: Vec<usize> = strokes
+        .iter()
+        .filter_map(|&key| {
+            let scan = (key >> 8) as u8;
+            if scan == 0 || scan > 0x58 {
+                return None;
+            }
+            let id = scan as usize | ((key & 0xFF == 0xE0) as usize) << 8;
+            let grey = key & 0xFF == 0 && !known(id) && known(id | 0x100);
+            Some(if grey { id | 0x100 } else { id })
+        })
+        .collect();
+    // The keystrokes of a key that was held at the last read are its
+    // repeats, which came while it was down: before its release, when
+    // this read finds it up.
+    let (repeats, others): (Vec<usize>, Vec<usize>) =
+        ids.into_iter().partition(|&id| has(&before, id));
+    for id in repeats {
+        key_event(cpu, id as u8 & 0x7F, id >= 256, true, true);
+    }
     let mut fresh: Vec<usize> = events.iter().filter(|e| e.1).map(|e| e.0).collect();
     for &(id, down) in &events {
         key_event(cpu, id as u8 & 0x7F, id >= 256, down, false);
     }
-    for key in strokes {
-        let scan = (key >> 8) as u8;
-        if scan == 0 || scan > 0x58 {
-            continue;
-        }
-        let mut id = scan as usize | ((key & 0xFF == 0xE0) as usize) << 8;
-        // A grey key's keystroke can have 0 for its character where E0h
-        // would say which key it was: the extended key of the scan code,
-        // when that one went down or is held and the other isn't.
-        let known = |id: usize| fresh.contains(&id) || held[id / 64] >> (id % 64) & 1 != 0;
-        if key & 0xFF == 0 && !known(id) && known(id | 0x100) {
-            id |= 0x100;
-        }
+    for id in others {
+        let scan = id as u8 & 0x7F;
         if let Some(i) = fresh.iter().position(|&f| f == id) {
             fresh.remove(i);
-        } else if held[id / 64] >> (id % 64) & 1 != 0 {
+        } else if has(&held, id) {
             key_event(cpu, scan, id >= 256, true, true);
         } else {
             // Down and up again since the keyboard was last read.
@@ -3514,6 +3534,49 @@ mod tests {
             .map(|m| (m.message, m.lparam))
             .collect();
         assert_eq!(keys, [(WM_KEYDOWN, 0x0148_0001)]);
+    }
+
+    /// With Num Lock on, the grey Left repeats and goes up, and Right goes
+    /// down, before USER reads the keyboard: the repeat's keystroke, whose
+    /// character is 0, is the grey Left's repeat, before its release. It
+    /// isn't the keypad's 4, which would type a digit (issue 1193).
+    #[test]
+    fn a_grey_arrow_repeated_and_let_go_is_no_keypad_digit() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        // Num Lock on, in the BIOS's flags.
+        cpu.bus.write_8(0x417, 0x20);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4B, true, true, None);
+        poll(&mut cpu);
+        // The keyboard's typematic repeat of the held Left comes due.
+        cpu.bus.clock.icount += 100_000_000;
+        crate::keyboard::typematic(&mut cpu.bus);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4B, true, false, None);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4D, true, true, None);
+        poll(&mut cpu);
+        let tid = user(&mut cpu).window(hwnd).map(|w| w.tid).unwrap_or(0);
+        let keys: Vec<(u32, u32, u32)> = user(&mut cpu)
+            .queue_mut(tid)
+            .input
+            .iter()
+            .map(|m| (m.message, m.wparam, m.lparam))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                (WM_KEYDOWN, 0x25, 0x014B_0001),
+                (WM_KEYDOWN, 0x25, 0x414B_0001),
+                (WM_KEYUP, 0x25, 0xC14B_0001),
+                (WM_KEYDOWN, 0x27, 0x014D_0001),
+            ]
+        );
     }
 
     /// A program clips the cursor to its window at the desktop's 640x480,
