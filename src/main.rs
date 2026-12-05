@@ -199,6 +199,7 @@ fn main() -> Result<ExitCode, String> {
     let mut starter_wait_told = false;
     let mut settings = Settings::from_config(&config);
     apply_args(&mut settings, &args)?;
+    let fullscreen_arg = args.fullscreen_choice();
     // Drive C: is checked before the window opens: one that isn't there
     // stops the start, told in a message box too where there is no
     // console to read it in.
@@ -542,6 +543,7 @@ fn main() -> Result<ExitCode, String> {
                 state_loaded: &mut state_loaded,
                 achievements: &mut achievements,
                 deterministic: det.as_ref().map(|mode| mode.start),
+                fullscreen_arg,
                 clipboard: &host_clipboard,
             }
         };

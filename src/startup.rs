@@ -579,10 +579,8 @@ pub(crate) fn apply_args(settings: &mut Settings, args: &Args) -> Result<(), Str
     if let Some(scale) = args.scale {
         settings.scale = scale;
     }
-    if args.fullscreen {
-        settings.fullscreen = true;
-    } else if args.windowed {
-        settings.fullscreen = false;
+    if let Some(on) = args.fullscreen_choice() {
+        settings.fullscreen = on;
     }
     if args.vrr {
         settings.vrr = true;
@@ -1159,6 +1157,10 @@ mod tests {
         apply_args(&mut settings, &args(&["--fullscreen"])).unwrap();
         assert!(settings.fullscreen);
         assert!(Args::try_parse_from(["rust-dos", "--fullscreen", "--windowed"]).is_err());
+        // What a game's start puts over its profile's `fullscreen`.
+        assert_eq!(args(&[]).fullscreen_choice(), None);
+        assert_eq!(args(&["--fullscreen"]).fullscreen_choice(), Some(true));
+        assert_eq!(args(&["--windowed"]).fullscreen_choice(), Some(false));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

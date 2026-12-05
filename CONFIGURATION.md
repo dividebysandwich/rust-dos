@@ -541,9 +541,9 @@ with them. The settings window has them on its **Display** page.
 
 * `scale` is the window scale factor. `-s/--scale` overrides it.
 * `fullscreen=true` fills the screen instead of a window, keeping the
-  picture's proportions. `--fullscreen` and `--windowed` override it for
-  one run, without changing the file, for a launcher that has to start
-  rust-dos fullscreen or in a window.
+  picture's proportions. `--fullscreen` and `--windowed` override it, and
+  a game profile's, for one run, without changing the files, for a
+  launcher that has to start rust-dos fullscreen or in a window.
 * `aspect` selects the picture's display ratio: `none` (native pixels),
   `4:3`, `5:4`, `16:10` or `16:9`. The picture expands to that shape
   without cropping; `4:3` is the usual choice for DOS games.
@@ -5087,8 +5087,8 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
 | `--no-boot` | Start at the DOS prompt, without booting the disk image marked `-boot` in `[drives]` |
 | `-s, --scale N` | The window scale factor, 1 to 16 |
-| `--fullscreen` | Start fullscreen (`fullscreen=true`); the configuration file isn't changed |
-| `--windowed` | Start in a window (`fullscreen=false`); the configuration file isn't changed |
+| `--fullscreen` | Start fullscreen (`fullscreen=true`), whatever the configuration file or a game profile says; neither is changed |
+| `--windowed` | Start in a window (`fullscreen=false`), whatever the configuration file or a game profile says; neither is changed |
 | `--vrr` | Show frames at the machine's refresh rate, for a VRR display (`vrr`) |
 | `--fps-cap FPS` | The most frames a second a program may show, `auto`, `off` or 10 to 240 (`fps_cap`, see [Frame rate cap](#frame-rate-cap)) |
 | `--toadforce-identity NAME` | The card a ToadForce tells Windows programs it is, `geforce4_mx` (default) or `toadforce` (`toadforce_identity`, see [ToadForce](#toadforce)) |
