@@ -41,6 +41,14 @@
 //!
 //! C:\WINDOWS\FONTS shows too, with no files of its own: every Windows
 //! has it, and setups copy their fonts into it without making it.
+//!
+//! So do WIN.INI and SYSTEM.INI, which every Windows has in its
+//! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
+//! make its own INI file, and tried again forever while it wasn't there.
+//! Each has the sections a Windows 98 SE install starts it with and no
+//! keys, so the profile functions find each key missing and give its
+//! default, as they did without the file. Writing a key makes the file
+//! the drive's, as writing to any of these files does.
 
 use super::forwarders;
 use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
@@ -48,6 +56,21 @@ use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
 use crate::win16::builtin as builtin16;
+
+/// WIN.INI and SYSTEM.INI as the Windows directory shows them: the
+/// sections Windows 98 SE's setup writes, without their keys.
+const INI_FILES: [(&str, &str); 2] = [
+    (
+        "WIN.INI",
+        "[windows]\r\n\r\n[Desktop]\r\n\r\n[intl]\r\n\r\n[fonts]\r\n\r\n\
+         [extensions]\r\n\r\n[mci extensions]\r\n\r\n[ports]\r\n",
+    ),
+    (
+        "SYSTEM.INI",
+        "[boot]\r\n\r\n[386Enh]\r\n\r\n[drivers]\r\n\r\n[mci]\r\n\r\n\
+         [drivers32]\r\n\r\n[boot.description]\r\n",
+    ),
+];
 
 /// The built-in DLLs there are, by their places in `DLLS`.
 fn present(bus: &Bus) -> Vec<usize> {
@@ -60,8 +83,9 @@ fn present(bus: &Bus) -> Vec<usize> {
 }
 
 /// Show the built-in DLLs there are in the system directory, of the
-/// version of Windows the programs see, and the built-in programs in the
-/// Windows directory; none while the built-in Windows is off.
+/// version of Windows the programs see, and the built-in programs and
+/// INI files in the Windows directory; none while the built-in Windows
+/// is off.
 pub fn sync(bus: &mut Bus) {
     let version = super::version::shown(&bus.win32);
     let wanted = (version, present(bus));
@@ -111,6 +135,11 @@ pub fn sync(bus: &mut Bus) {
             super::user32::winhelp::program::FILES
                 .iter()
                 .map(|name| (name.to_string(), help.clone().into())),
+        );
+        programs.extend(
+            INI_FILES
+                .iter()
+                .map(|(name, text)| (name.to_string(), text.as_bytes().to_vec().into())),
         );
         programs
     } else {
