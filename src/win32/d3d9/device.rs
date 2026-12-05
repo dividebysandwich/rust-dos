@@ -14,6 +14,11 @@ fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, d3d8::Device), u32> {
     d8device::this_device(cpu, this)
 }
 
+/// The device `this` is (`d8device::this_id`).
+fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+    d8device::this_id(cpu, this)
+}
+
 /// An error unless `chain` is the device's swap chain: there is one.
 fn implicit_chain(chain: u32) -> Result<(), u32> {
     if chain == 0 {
@@ -36,19 +41,33 @@ fn not_shared(shared: u32) -> Result<(), u32> {
 /// EvictManagedResources(this): managed resources are in system memory
 /// (`d3d8::device::discard_bytes`).
 pub fn evict_managed_resources(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
-/// GetDeviceCaps(this, caps): D3DCAPS9 of the device.
+/// GetDeviceCaps(this, caps): D3DCAPS9 of the device, of its software
+/// vertex processing while it processes vertices in software: always
+/// with D3DCREATE_SOFTWARE_VERTEXPROCESSING, and with
+/// D3DCREATE_MIXED_VERTEXPROCESSING after SetSoftwareVertexProcessing
+/// (TRUE). A mixed device in hardware has the card's caps, as Windows
+/// gives them (the method's documentation; Wine's
+/// test_vertex_shader_constant on Windows).
 pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let (_, d) = hr!(this_device(cpu, this));
-    let whose = d3d8::caps::Whose::Device {
-        behavior: d.behavior,
+    let mixed = d.behavior & d8device::CREATE_MIXED_VERTEXPROCESSING != 0;
+    let behavior = if !mixed {
+        d.behavior
+    } else if d.nine.as_ref().is_some_and(|n| n.software) {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_SOFTWARE_VERTEXPROCESSING
+    } else {
+        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+            | d8device::CREATE_HARDWARE_VERTEXPROCESSING
     };
+    let whose = d3d8::caps::Whose::Device { behavior };
     Some(super::direct3d::write_caps(cpu, at, whose))
 }
 
@@ -89,7 +108,7 @@ pub fn get_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if !com::write_out(cpu, out, 0) || index != 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -104,7 +123,7 @@ pub fn get_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetNumberOfSwapChains(this): the device's own. Those
 /// CreateAdditionalSwapChain makes aren't counted.
 pub fn get_number_of_swap_chains(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(this_device(cpu, args[0]).map_or(0, |_| 1))
+    Some(this_id(cpu, args[0]).map_or(0, |_| 1))
 }
 
 /// GetBackBuffer(this, swap chain, index, type, out).
@@ -131,7 +150,7 @@ pub fn get_raster_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SetDialogBoxMode(this, enable): GDI's dialogs over a full-screen
 /// device, which the flip chain doesn't hide here.
 pub fn set_dialog_box_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3D_OK)
 }
 
@@ -283,7 +302,7 @@ pub fn get_render_target_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (src_id, s) = hr!(d8resource::surface_of(cpu, src));
     let (dst_id, d) = hr!(d8resource::surface_of(cpu, dst));
     if s.usage & d8resource::USAGE_RENDERTARGET == 0 || d.pool != d8resource::POOL_SYSTEMMEM {
@@ -322,7 +341,7 @@ pub fn stretch_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, src, src_rect, dst, dst_rect, _] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (src_id, s) = hr!(d8resource::surface_of(cpu, src));
     let (dst_id, t) = hr!(d8resource::surface_of(cpu, dst));
     if src_id == dst_id || s.locked || t.locked {
@@ -360,7 +379,7 @@ pub fn color_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, surface, rect, color] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    hr!(this_device(cpu, this));
+    hr!(this_id(cpu, this));
     let (id, s) = hr!(d8resource::surface_of(cpu, surface));
     if s.pool != d8resource::POOL_DEFAULT || s.locked {
         return Some(D3DERR_INVALIDCALL);
@@ -392,7 +411,7 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, index, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if index != 0 || surface == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -400,7 +419,8 @@ pub fn set_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if s.usage & d8resource::USAGE_RENDERTARGET == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    d8device::set_targets(cpu, id, t, d.depth);
+    let depth = d8device::get(cpu, id).map_or(0, |d| d.depth);
+    d8device::set_targets(cpu, id, t, depth);
     if let Some(n) = d8device::get(cpu, id).and_then(|d| d.nine.as_mut()) {
         n.scissor = [0, 0, s.width, s.height];
     }
@@ -424,7 +444,7 @@ pub fn set_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     let z = if surface != 0 {
         let (z, s) = hr!(d8resource::surface_of(cpu, surface));
         if s.usage & d8resource::USAGE_DEPTHSTENCIL == 0 {
@@ -436,7 +456,8 @@ pub fn set_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // Setting the depth buffer leaves the viewport as it is.
     let viewport = d8device::inner(cpu, id).map(|i| i.viewport);
-    d8device::set_targets(cpu, id, d.target, z);
+    let target = d8device::get(cpu, id).map_or(0, |d| d.target);
+    d8device::set_targets(cpu, id, target, z);
     if let (Some(v), Some(i)) = (viewport, d8device::inner(cpu, id)) {
         i.viewport = v;
     }
@@ -446,7 +467,7 @@ pub fn set_depth_stencil_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Clear(this, count, rects, flags, color, z, stencil): within the
 /// scissor rectangle when the scissor test is on.
 pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
     states::sync_scissor(cpu, id);
     d8device::clear(cpu, args)
 }
@@ -455,7 +476,7 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// DrawPrimitive(this, type, start vertex, primitives).
 pub fn draw_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
     states::sync_scissor(cpu, id);
     d8draw::draw_primitive(cpu, args)
 }
@@ -467,7 +488,7 @@ pub fn draw_indexed_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, base, min, count, start, prims] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if let Some(d) = d8device::get(cpu, id) {
         d.indices.1 = base;
     }
@@ -486,7 +507,7 @@ fn reset_offset(cpu: &mut Cpu, id: u32) {
 
 /// DrawPrimitiveUP(this, type, primitives, vertices, stride).
 pub fn draw_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
     states::sync_scissor(cpu, id);
     let hr = d8draw::draw_primitive_up(cpu, args);
     reset_offset(cpu, id);
@@ -496,7 +517,7 @@ pub fn draw_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// DrawIndexedPrimitiveUP(this, type, min index, vertices, primitives,
 /// indices, index format, vertices, stride).
 pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(this_device(cpu, args[0]));
+    let id = hr!(this_id(cpu, args[0]));
     states::sync_scissor(cpu, id);
     let hr = d8draw::draw_indexed_primitive_up(cpu, args);
     reset_offset(cpu, id);
@@ -504,10 +525,30 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ProcessVertices(this, source start, dest index, count, dest buffer,
-/// declaration, flags): Direct3D 8's, into a buffer with an FVF code.
+/// declaration, flags): with a vertex shader set, the shader's outputs,
+/// laid out as the declaration's elements say (`decl::out_layout`), or
+/// without one as the buffer's FVF code does; without a shader,
+/// Direct3D 8's, into a buffer with an FVF code, whatever the
+/// declaration is.
 pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, start, index, count, dest, _, flags] = args[..] else {
+    let [this, start, index, count, dest, decl, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    d8draw::process_vertices(cpu, &[this, start, index, count, dest, flags])
+    let out = if decl == 0 {
+        Ok(None)
+    } else {
+        let words = match d3d8::of(cpu, decl) {
+            Some((super::V_DECLARATION9, id)) => {
+                d3d8::state(cpu).object(id).map(|o| o.extra.0.clone())
+            }
+            _ => None,
+        };
+        let out = words.and_then(|w| super::decl::out_layout(&w));
+        out.map(Some).ok_or(())
+    };
+    let args = [this, start, index, count, dest, flags];
+    if let Some(hr) = d8draw::process_vertices_shader(cpu, &args, out) {
+        return Some(hr);
+    }
+    d8draw::process_vertices(cpu, &args)
 }

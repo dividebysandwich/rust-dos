@@ -1138,6 +1138,25 @@ fn main() -> Result<ExitCode, String> {
                         }
                         continue;
                     }
+                    // Turn the master volume up or down a step, held keys
+                    // too. It is `master` in `[mixer]`: the settings and
+                    // the settings window take it at once, so the window
+                    // shows it, F2 saves it, and a change the window
+                    // applies later in this frame keeps it. A step turns
+                    // muted sound back on, as a PC's volume keys do.
+                    if let Some(volume @ (Action::VolumeUp | Action::VolumeDown)) = action {
+                        let mut mixer = cpu.bus.mixer.settings();
+                        let master = rust_dos::mixer::Channel::Master;
+                        let level = mixer.step_level(master, volume == Action::VolumeUp);
+                        if mixer != cpu.bus.mixer.settings() {
+                            cpu.bus.set_mixer(mixer);
+                            settings.mixer = mixer;
+                            ui.sync_mixer(mixer);
+                        }
+                        cpu.bus.mixer.muted = false;
+                        osd.show(format!("Volume {}%", level));
+                        continue;
+                    }
                     if ui.is_open() {
                         if let Some(key) = ui_key(keycode, keymod) {
                             ui.key(key, &mut host!());

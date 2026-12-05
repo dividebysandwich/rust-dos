@@ -521,11 +521,19 @@ const VMM_GET_VXD_LOCATION_LIST: u32 = 0x0001_013E;
 const VMM_GET_DDB_LIST: u32 = 0x0001_013F;
 const GET_DDB: u32 = 0x0001_0146;
 const VXDLDR_GET_DEVICE_LIST: u32 = 0x0027_0005;
+const GET_THREAD_EXEC_TIME: u32 = 0x0001_0106;
+const GET_CUR_THREAD_HANDLE: u32 = 0x0001_0108;
 
 /// The VMM services of those `vxd_service` runs, which VMM's service
 /// table has a stub for in VMM's code (`vmm`). A VMM service added to
 /// `vxd_service` goes here too.
-const RUST_VMM_SERVICES: [u32; 3] = [VMM_GET_VXD_LOCATION_LIST, VMM_GET_DDB_LIST, GET_DDB];
+const RUST_VMM_SERVICES: [u32; 5] = [
+    VMM_GET_VXD_LOCATION_LIST,
+    VMM_GET_DDB_LIST,
+    GET_DDB,
+    GET_THREAD_EXEC_TIME,
+    GET_CUR_THREAD_HANDLE,
+];
 
 /// The most DDBs Get_DDB looks at, so that a list a program has made
 /// circular can't keep it going.
@@ -551,6 +559,13 @@ const DDB_LIST_LIMIT: usize = 1024;
 /// finds the DDB and set when it doesn't, and the other arithmetic flags
 /// as its search leaves them: all clear for a DDB found by id, ZF and PF
 /// set for one found by name, and SF set when there is none.
+///
+/// Get_Cur_Thread_Handle returns in EDI the running thread's level 0
+/// handle (`vxdldr::thread_handle`) and changes nothing else.
+///
+/// _GetThreadExecTime, a C service, takes a thread's level 0 handle on
+/// the stack and returns in EAX the milliseconds that thread has run
+/// (`vxdldr::thread_exec_time`).
 ///
 /// VXDLDR_GetDeviceList returns in EAX the first of the DeviceInfo
 /// blocks of the VxDs loaded since the start (dynamically loaded), each
@@ -598,6 +613,16 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
         }
         VXDLDR_GET_DEVICE_LIST => {
             ctx.gpr[EAX] = cpu.bus.guest_read_32(SYSTEM + DEVICE_LIST);
+            true
+        }
+        GET_CUR_THREAD_HANDLE => {
+            ctx.gpr[EDI] = super::vxdldr::thread_handle(cpu);
+            true
+        }
+        GET_THREAD_EXEC_TIME => {
+            // Above the return address of the call through the table.
+            let handle = cpu.bus.guest_read_32(ctx.gpr[ESP].wrapping_add(4));
+            ctx.gpr[EAX] = super::vxdldr::thread_exec_time(cpu, handle);
             true
         }
         _ => false,
@@ -962,9 +987,16 @@ pub fn idt(cpu: &mut Cpu, vector: u8) {
         // them, from the stubs that are their entries in the table, or
         // when the table has no entry for them (a state saved before VMM
         // had code), and the code goes on after the dword, or for a
-        // VxDJmp at the return address on the stack. For any other, there
-        // being no VxDs, it ends the program, naming the service, as for
-        // VxDCall from level 3, and the INT, 2 bytes before the dword.
+        // VxDJmp at the return address on the stack. For any other, a
+        // service of a VxD a program loaded (`vxdldr`) included, it ends
+        // the program, naming the service, as for VxDCall from level 3,
+        // and the INT, 2 bytes before the dword.
+        // A VxD's control procedure that the built-in Windows called
+        // (`enter_vxd`) returned to the start of VMM's code.
+        Some(Entry::System(ctx)) if vector == 0x20 && ctx.eip == SYSTEM + VMM_CODE + 2 => {
+            super::vxdldr::returned(cpu, ctx);
+            return;
+        }
         Some(Entry::System(mut ctx)) if vector == 0x20 => {
             let service = cpu.bus.guest_read_32(ctx.eip);
             // A stub's call of its service skips the table, whose entry
@@ -1055,6 +1087,205 @@ fn reflect(cpu: &mut Cpu, vector: u8, ctx: Context) {
     let (seg, off) = realmode::RETURN;
     let frame = realmode::Frame::new(realmode::Kind::Irq, ctx);
     realmode::call(cpu, frame, &rm, &[0x0002, seg, off]);
+}
+
+/// The registers a VxD's control procedure is called with, but ESP:
+/// EAX the system control message and the others what it takes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ControlRegs {
+    pub eax: u32,
+    pub ebx: u32,
+    pub ecx: u32,
+    pub edx: u32,
+    pub esi: u32,
+    pub edi: u32,
+}
+
+/// The client register structure's size, and where on the level 0 stack
+/// `enter_vxd` puts the words a control procedure is given.
+const CLIENT_REGS_SIZE: u32 = 0x48;
+const CONTROL_DATA_ROOM: u32 = 0x40;
+
+/// Call the VxD control procedure at `control` at level 0 with `regs`,
+/// as VMM sends a system control message: the processor goes there on
+/// the level 0 stack, below the client register structure, with the
+/// system's flat segments and interrupts on, and the procedure returns
+/// to the start of VMM's code (`vmm::VXD_RETURN`), where `idt` hands
+/// its registers to `vxdldr::returned`. `data` (at most 40h bytes) is
+/// copied onto the stack above the return address, and ESI points at
+/// it if it isn't empty: a DIOCParams. The client register structure
+/// gets `client`, the program's context as the call found it, and EBP
+/// points at it, as VMM has it whenever it calls a VxD for a VM: VxDs
+/// read the caller's registers through EBP.
+///
+/// Level 0 code runs to its end without another thread running
+/// (`thread::after_interrupt`), as on Windows 98, so the stack is the
+/// level 0 stack all threads enter by. False, with nothing changed,
+/// when VMM's code doesn't start with the return: the process of a
+/// state saved before it did.
+pub fn enter_vxd(
+    cpu: &mut Cpu,
+    control: u32,
+    regs: ControlRegs,
+    data: &[u32],
+    client: &Context,
+) -> bool {
+    let mut start = [0u8; 6];
+    cpu.bus.guest_read_bytes(SYSTEM + VMM_CODE, &mut start);
+    if start != vmm::VXD_RETURN || 4 * data.len() as u32 > CONTROL_DATA_ROOM {
+        return false;
+    }
+    // Client_Reg_Struc: EDI, ESI, EBP, a reserved dword, EBX, EDX, ECX,
+    // EAX, Client_Error, EIP, CS, EFlags, ESP, SS, ES, DS, FS, GS.
+    let g = |i: usize| client.gpr[i];
+    let s = |seg: Seg| client.seg[seg as usize] as u32;
+    let words = [
+        g(7),
+        g(6),
+        g(5),
+        0,
+        g(3),
+        g(2),
+        g(1),
+        g(0),
+        0,
+        client.eip,
+        s(Seg::CS),
+        client.eflags,
+        g(4),
+        s(Seg::SS),
+        s(Seg::ES),
+        s(Seg::DS),
+        s(Seg::FS),
+        s(Seg::GS),
+    ];
+    debug_assert_eq!(4 * words.len() as u32, CLIENT_REGS_SIZE);
+    for (i, &word) in words.iter().enumerate() {
+        cpu.bus
+            .guest_write_32(SYSTEM + CLIENT_REGS + 4 * i as u32, word);
+    }
+    let block = SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM;
+    for (i, &word) in data.iter().enumerate() {
+        cpu.bus.guest_write_32(block + 4 * i as u32, word);
+    }
+    let esp = block - 4;
+    cpu.bus.guest_write_32(esp, SYSTEM + VMM_CODE);
+    let mut ctx = Context {
+        gpr: [
+            regs.eax,
+            regs.ecx,
+            regs.edx,
+            regs.ebx,
+            esp,
+            SYSTEM + CLIENT_REGS,
+            regs.esi,
+            regs.edi,
+        ],
+        eip: control,
+        // IF, and the bit that is always set.
+        eflags: 0x0202,
+        seg: [DATA0, CODE0, DATA0, DATA0, 0, 0],
+    };
+    if !data.is_empty() {
+        ctx.gpr[6] = block;
+    }
+    enter_user(cpu, &ctx);
+    true
+}
+
+/// The client register structure's address.
+pub fn client_regs() -> u32 {
+    SYSTEM + CLIENT_REGS
+}
+
+/// Where `enter_vxd` copies the words a control procedure is given.
+pub fn control_data() -> u32 {
+    SYSTEM + CLIENT_REGS - CONTROL_DATA_ROOM
+}
+
+/// The current VM's handle, as Get_Cur_VM_Handle gives it.
+pub fn vm_handle() -> u32 {
+    static VM_BLOCK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *VM_BLOCK.get_or_init(|| {
+        let rust_services = RUST_VMM_SERVICES.map(|service| service as u16);
+        vmm::build(SYSTEM + VMM_CODE, SYSTEM + CLIENT_REGS, &rust_services).vm_block
+    })
+}
+
+/// Where VXDLDR's list of DeviceInfo blocks starts, the variable
+/// VXDLDR_GetDeviceList reads.
+pub const DEVICE_LIST_AT: u32 = SYSTEM + DEVICE_LIST;
+/// The DDB's fields a loader fills (`vxdldr`).
+pub const DDB_FLAGS_AT: u32 = DDB_FLAGS;
+pub const DDB_NAME_AT: u32 = DDB_NAME;
+pub const DDB_CONTROL_PROC_AT: u32 = DDB_CONTROL_PROC;
+pub const DDB_DEVICE_ID_AT: u32 = DDB_DEVICE_ID;
+/// The flags VXDLDR sets in the DDB of a VxD it loads: bit 15 as it
+/// loads it, and bits 1 and 2 once its initialization succeeded
+/// (`DYNAMIC_DDB_FLAGS`).
+pub const DDB_LOADED: u16 = 0x8000;
+pub const DDB_STARTED: u16 = DYNAMIC_DDB_FLAGS;
+/// DeviceInfo's signature.
+pub const DEVICE_INFO_SIGNATURE_VALUE: u32 = DEVICE_INFO_SIGNATURE;
+
+/// The DDB named `name` (8 bytes, padded with spaces) in VMM's DDB list,
+/// or 0.
+pub fn ddb_named(cpu: &mut Cpu, name: &[u8; 8]) -> u32 {
+    let mut ddb = SYSTEM + VMM_DDB;
+    for _ in 0..DDB_LIST_LIMIT {
+        if ddb == 0 {
+            break;
+        }
+        let mut bytes = [0; 8];
+        cpu.bus.guest_read_bytes(ddb + DDB_NAME, &mut bytes);
+        if bytes.eq_ignore_ascii_case(name) {
+            return ddb;
+        }
+        ddb = cpu.bus.guest_read_32(ddb + DDB_NEXT);
+    }
+    0
+}
+
+/// Put the DDB at `ddb` in VMM's DDB list, after the DDBs of the same or
+/// a lower init order, as VXDLDR does with a VxD it loads, keeping
+/// DDB_Prev (VMM's pointing at the last DDB).
+pub fn link_ddb(cpu: &mut Cpu, ddb: u32) {
+    let order = cpu.bus.guest_read_32(ddb + DDB_INIT_ORDER);
+    let head = SYSTEM + VMM_DDB;
+    let mut before = head;
+    for _ in 0..DDB_LIST_LIMIT {
+        let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+        if next == 0 || cpu.bus.guest_read_32(next + DDB_INIT_ORDER) > order {
+            break;
+        }
+        before = next;
+    }
+    let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+    cpu.bus.guest_write_32(ddb + DDB_NEXT, next);
+    cpu.bus.guest_write_32(ddb + DDB_PREV, before);
+    cpu.bus.guest_write_32(before + DDB_NEXT, ddb);
+    let after = if next == 0 { head } else { next };
+    cpu.bus.guest_write_32(after + DDB_PREV, ddb);
+}
+
+/// Take the DDB at `ddb` out of VMM's DDB list.
+pub fn unlink_ddb(cpu: &mut Cpu, ddb: u32) {
+    let head = SYSTEM + VMM_DDB;
+    let mut before = head;
+    for _ in 0..DDB_LIST_LIMIT {
+        let next = cpu.bus.guest_read_32(before + DDB_NEXT);
+        if next == 0 {
+            return;
+        }
+        if next == ddb {
+            break;
+        }
+        before = next;
+    }
+    let next = cpu.bus.guest_read_32(ddb + DDB_NEXT);
+    cpu.bus.guest_write_32(before + DDB_NEXT, next);
+    let after = if next == 0 { head } else { next };
+    cpu.bus.guest_write_32(after + DDB_PREV, before);
 }
 
 /// The trap ids of the IDT's vectors.

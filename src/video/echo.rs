@@ -104,6 +104,7 @@ pub struct Display {
     dac_step: u8,
     dac_8bit: bool,
     latched_start_addr: usize,
+    latched_pan: u8,
     fixed_timing: Option<super::crt::CrtTiming>,
     s3: super::s3::S3,
     banshee: Option<crate::voodoo::banshee::ModeRegs>,
@@ -121,6 +122,7 @@ impl Display {
             dac_step: vga.dac_step,
             dac_8bit: vga.dac_8bit,
             latched_start_addr: vga.latched_start_addr,
+            latched_pan: vga.latched_pan,
             fixed_timing: vga.fixed_timing(),
             s3: vga.s3.clone(),
             banshee: bus.banshee().map(|b| b.mode_regs()),
@@ -137,6 +139,7 @@ impl Display {
         vga.dac_step = self.dac_step;
         vga.dac_8bit = self.dac_8bit;
         vga.latched_start_addr = self.latched_start_addr;
+        vga.latched_pan = self.latched_pan;
         vga.set_fixed_timing(self.fixed_timing);
         vga.s3 = self.s3;
         vga.mark_dirty_full();

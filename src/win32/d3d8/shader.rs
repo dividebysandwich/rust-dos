@@ -1,29 +1,36 @@
 //! Vertex shaders: declarations, which say where a vertex's registers
-//! come from in the streams, and functions, vs.1.0 and 1.1 programs,
-//! which run here on each vertex (software vertex processing) in place
-//! of transform and lighting. A shader without a function is drawn by
-//! the fixed-function pipeline, its registers taken as the parts of an
-//! FVF vertex. Pixel shaders there are none of: the caps say so, and
-//! CreatePixelShader fails.
+//! come from in the streams, and functions, vs.1.0 and 1.1 programs
+//! (and Direct3D 9's up to vs_3_0), which run here on each vertex
+//! (software vertex processing) in place of transform and lighting, as
+//! the programs `program.rs` makes of them when the shader is made. A
+//! shader without a function is drawn by the fixed-function pipeline,
+//! its registers taken as the parts of an FVF vertex. Pixel shaders
+//! there are none of: the caps say so, and CreatePixelShader fails.
 //!
 //! What a function writes goes to the HAL as the pipeline's vertices
 //! do: oPos as clip coordinates, oD0 and oD1 as the colors, oT0 to oT7
 //! as the texture coordinates and oFog as the vertex fog. oPts has no
 //! effect, as the card draws points one pixel wide.
 
-use super::device::{self, Device, this_device};
+use std::sync::Arc;
+
+use super::device::{self, Device, this_device, this_id};
+use super::program::{Program, Version};
 use super::{D3D_OK, D3DERR_INVALIDCALL};
 use crate::cpu::Cpu;
 
 /// A vertex shader: its declaration's tokens and its function's (none
-/// for a fixed-function one).
+/// for a fixed-function one), and the program made of the function
+/// (None for a fixed-function one), which a state doesn't keep: a load
+/// makes it again (`d3d8::State::after_load`).
 #[derive(Clone, Debug, Default)]
 pub struct Shader {
     pub decl: Vec<u32>,
     pub function: Vec<u32>,
+    pub program: Option<Arc<Program>>,
 }
 
-crate::state_fields!(Shader { decl, function });
+crate::state_fields!(Shader { decl, function } skip { program });
 
 /// The first handle of a shader's: handles below it are FVF codes.
 const HANDLE_BASE: u32 = 0xF000_0000;
@@ -296,15 +303,14 @@ fn half(bits: u16) -> f32 {
 
 // Functions.
 
-const VS_1_0: u32 = 0xFFFE_0100;
-const VS_1_1: u32 = 0xFFFE_0101;
 const END: u32 = 0x0000_FFFF;
 const COMMENT: u32 = 0xFFFE;
-/// D3DSIO_DCL, which Direct3D 9's vs_1_x functions start with: which
-/// usage of the vertex declaration's an input register loads.
+/// D3DSIO_DCL, which Direct3D 9's functions start with: which usage of
+/// the vertex declaration's an input register loads.
 const DCL: u32 = 31;
 
-/// The operands each opcode has, the destination's with them.
+/// The operands each vs.1.x opcode has, the destination's with them:
+/// version 2's instruction tokens carry their own count.
 fn operands(op: u32) -> Option<usize> {
     Some(match op {
         0 => 0,
@@ -319,17 +325,18 @@ fn operands(op: u32) -> Option<usize> {
 }
 
 /// The tokens of a function at `at`, up to and with its end: None if it
-/// isn't a vs.1.0 or 1.1 one. Direct3D 9's (`nine`) have DCL
-/// instructions too, which Direct3D 8's haven't.
+/// isn't one. Direct3D 8's (not `nine`) are vs.1.0 and 1.1 without DCL
+/// instructions; Direct3D 9's are any version up to vs_3_0, with them.
 pub fn read_function(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
     if !cpu.bus.guest_probe(at, 4, false) {
         return None;
     }
-    let version = cpu.bus.guest_read_32(at);
-    if version != VS_1_0 && version != VS_1_1 {
+    let version_token = cpu.bus.guest_read_32(at);
+    let version = Version::of(version_token)?;
+    if !nine && version.major != 1 {
         return None;
     }
-    let mut out = vec![version];
+    let mut out = vec![version_token];
     let mut p = at.checked_add(4)?;
     loop {
         if out.len() > 0x4_0000 || !cpu.bus.guest_probe(p, 4, false) {
@@ -345,6 +352,8 @@ pub fn read_function(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
             (t >> 16) & 0x7FFF
         } else if t & 0xFFFF == DCL && !nine {
             return None;
+        } else if version.major >= 2 {
+            (t >> 24) & 0xF
         } else {
             operands(t & 0xFFFF)? as u32
         };
@@ -358,39 +367,6 @@ pub fn read_function(cpu: &mut Cpu, at: u32, nine: bool) -> Option<Vec<u32>> {
     }
 }
 
-/// The input registers a Direct3D 9 function's DCL instructions
-/// declare: for each, the usage (D3DDECLUSAGE), its index and the
-/// register.
-pub fn declared_inputs(f: &[u32]) -> Vec<(u32, u32, u32)> {
-    let mut out = Vec::new();
-    let mut i = 1;
-    while i < f.len() {
-        let t = f[i];
-        i += 1;
-        if t == END {
-            break;
-        }
-        let op = t & 0xFFFF;
-        if op == COMMENT {
-            i += ((t >> 16) & 0x7FFF) as usize;
-            continue;
-        }
-        let Some(n) = operands(op) else {
-            break;
-        };
-        if op == DCL && i + 1 < f.len() {
-            let (usage, reg) = (f[i], f[i + 1]);
-            // An input register: D3DSPR_INPUT, 1.
-            let kind = (reg >> 28) & 7 | (reg >> 8) & 0x18;
-            if kind == 1 {
-                out.push((usage & 0x1F, (usage >> 16) & 0xF, reg & 0x7FF));
-            }
-        }
-        i += n;
-    }
-    out
-}
-
 /// What a function wrote for a vertex.
 #[derive(Clone, Copy, Debug)]
 pub struct Output {
@@ -398,258 +374,8 @@ pub struct Output {
     pub colors: [[f32; 4]; 2],
     pub tex: [[f32; 4]; 8],
     pub fog: f32,
-}
-
-impl Default for Output {
-    fn default() -> Output {
-        Output {
-            position: [0.0, 0.0, 0.0, 1.0],
-            colors: [[1.0; 4], [0.0; 4]],
-            tex: [[0.0, 0.0, 0.0, 1.0]; 8],
-            fog: 1.0,
-        }
-    }
-}
-
-// Register types.
-const R_TEMP: u32 = 0;
-const R_INPUT: u32 = 1;
-const R_CONST: u32 = 2;
-const R_ADDR: u32 = 3;
-const R_RASTOUT: u32 = 4;
-const R_ATTROUT: u32 = 5;
-const R_TEXCRDOUT: u32 = 6;
-
-/// A vertex being run through a function.
-struct Machine<'a> {
-    v: &'a [[f32; 4]],
-    c: &'a [[f32; 4]],
-    /// The constants DEF gave: the register and its value.
-    defs: Vec<(usize, [f32; 4])>,
-    r: [[f32; 4]; 12],
-    a0: i32,
-    out: Output,
-}
-
-impl Machine<'_> {
-    /// A source operand's value, `row` registers past the one it names
-    /// (for the matrix operations).
-    fn src(&self, t: u32, row: u32) -> [f32; 4] {
-        let kind = (t >> 28) & 7;
-        let num = (t & 0x7FF) + row;
-        let relative = t & 0x2000 != 0;
-        let raw = match kind {
-            R_TEMP => self.r.get(num as usize).copied().unwrap_or_default(),
-            R_INPUT => self.v.get(num as usize).copied().unwrap_or_default(),
-            R_CONST => {
-                let n = if relative {
-                    (num as i32).wrapping_add(self.a0)
-                } else {
-                    num as i32
-                };
-                usize::try_from(n)
-                    .ok()
-                    .and_then(|n| {
-                        let def = self.defs.iter().rev().find(|d| d.0 == n);
-                        def.map(|d| d.1).or_else(|| self.c.get(n).copied())
-                    })
-                    .unwrap_or_default()
-            }
-            R_ADDR => [self.a0 as f32; 4],
-            _ => [0.0; 4],
-        };
-        let swizzle = (t >> 16) & 0xFF;
-        let mut v: [f32; 4] = std::array::from_fn(|i| raw[(swizzle >> (2 * i) & 3) as usize]);
-        if (t >> 24) & 0xF == 1 {
-            v = v.map(|x| -x);
-        }
-        v
-    }
-
-    /// Write `value` to the destination operand `t`, the components its
-    /// mask has.
-    fn dst(&mut self, t: u32, value: [f32; 4]) {
-        let kind = (t >> 28) & 7;
-        let num = (t & 0x7FF) as usize;
-        let mask = (t >> 16) & 0xF;
-        let reg: &mut [f32; 4] = match kind {
-            R_TEMP if num < 12 => &mut self.r[num],
-            R_ADDR => {
-                // vs.1.1's MOV to a0 rounds down.
-                if mask & 1 != 0 {
-                    self.a0 = value[0].floor() as i32;
-                }
-                return;
-            }
-            R_RASTOUT => match num {
-                0 => &mut self.out.position,
-                1 => {
-                    if mask & 1 != 0 {
-                        self.out.fog = value[0];
-                    }
-                    return;
-                }
-                _ => return,
-            },
-            R_ATTROUT if num < 2 => &mut self.out.colors[num],
-            R_TEXCRDOUT if num < 8 => &mut self.out.tex[num],
-            _ => return,
-        };
-        for (i, r) in reg.iter_mut().enumerate() {
-            if mask & 1 << i != 0 {
-                *r = value[i];
-            }
-        }
-    }
-}
-
-fn dp3(a: [f32; 4], b: [f32; 4]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn dp4(a: [f32; 4], b: [f32; 4]) -> f32 {
-    dp3(a, b) + a[3] * b[3]
-}
-
-fn splat(x: f32) -> [f32; 4] {
-    [x; 4]
-}
-
-/// Run the function `f` (its tokens after the version) on a vertex with
-/// the inputs `v` and the constants `c`.
-pub fn run(f: &[u32], v: &[[f32; 4]], c: &[[f32; 4]]) -> Output {
-    let mut m = Machine {
-        v,
-        c,
-        defs: Vec::new(),
-        r: [[0.0; 4]; 12],
-        a0: 0,
-        out: Output::default(),
-    };
-    let mut i = 1;
-    while i < f.len() {
-        let t = f[i];
-        i += 1;
-        if t == END {
-            break;
-        }
-        let op = t & 0xFFFF;
-        if op == COMMENT {
-            i += ((t >> 16) & 0x7FFF) as usize;
-            continue;
-        }
-        let Some(n) = operands(op) else {
-            break;
-        };
-        let args = &f[i.min(f.len())..(i + n).min(f.len())];
-        i += n;
-        if args.len() < n || n == 0 {
-            continue;
-        }
-        let d = args[0];
-        // DEF: a constant register the function gives itself.
-        if op == 81 {
-            let v = std::array::from_fn(|k| f32::from_bits(args[1 + k]));
-            m.defs.push(((d & 0x7FF) as usize, v));
-            continue;
-        }
-        let s = |k: usize, row: u32| m.src(args[k], row);
-        let value = match op {
-            1 => s(1, 0),
-            2 => {
-                let (a, b) = (s(1, 0), s(2, 0));
-                std::array::from_fn(|k| a[k] + b[k])
-            }
-            3 => {
-                let (a, b) = (s(1, 0), s(2, 0));
-                std::array::from_fn(|k| a[k] - b[k])
-            }
-            4 => {
-                let (a, b, c) = (s(1, 0), s(2, 0), s(3, 0));
-                std::array::from_fn(|k| a[k] * b[k] + c[k])
-            }
-            5 => {
-                let (a, b) = (s(1, 0), s(2, 0));
-                std::array::from_fn(|k| a[k] * b[k])
-            }
-            6 => {
-                let x = s(1, 0)[3];
-                splat(if x == 1.0 { 1.0 } else { 1.0 / x })
-            }
-            7 => {
-                let x = s(1, 0)[3].abs();
-                splat(if x == 1.0 { 1.0 } else { 1.0 / x.sqrt() })
-            }
-            8 => splat(dp3(s(1, 0), s(2, 0))),
-            9 => splat(dp4(s(1, 0), s(2, 0))),
-            10..=13 => {
-                let (a, b) = (s(1, 0), s(2, 0));
-                std::array::from_fn(|k| match op {
-                    10 => a[k].min(b[k]),
-                    11 => a[k].max(b[k]),
-                    12 => (a[k] < b[k]) as u32 as f32,
-                    _ => (a[k] >= b[k]) as u32 as f32,
-                })
-            }
-            // EXP and LOG: full precision, in every component.
-            14 => splat(s(1, 0)[3].exp2()),
-            15 => splat(s(1, 0)[3].abs().log2()),
-            // EXPP and LOGP: the parts of the partial precision ones.
-            78 => {
-                let x = s(1, 0)[3];
-                let fl = x.floor();
-                [fl.exp2(), x - fl, x.exp2(), 1.0]
-            }
-            79 => {
-                let x = s(1, 0)[3].abs();
-                if x == 0.0 {
-                    [f32::NEG_INFINITY, 1.0, f32::NEG_INFINITY, 1.0]
-                } else {
-                    let e = x.log2().floor();
-                    [e, x / e.exp2(), x.log2(), 1.0]
-                }
-            }
-            16 => {
-                let a = s(1, 0);
-                let power = a[3].clamp(-128.0, 128.0);
-                let diffuse = a[0].max(0.0);
-                let specular = if a[0] > 0.0 && a[1] > 0.0 {
-                    a[1].powf(power)
-                } else {
-                    0.0
-                };
-                [1.0, diffuse, specular, 1.0]
-            }
-            17 => {
-                let (a, b) = (s(1, 0), s(2, 0));
-                [1.0, a[1] * b[1], a[2], b[3]]
-            }
-            18 => {
-                let (a, b, c) = (s(1, 0), s(2, 0), s(3, 0));
-                std::array::from_fn(|k| a[k] * (b[k] - c[k]) + c[k])
-            }
-            19 => s(1, 0).map(|x| x - x.floor()),
-            20..=24 => {
-                let a = s(1, 0);
-                let (rows, three) = match op {
-                    20 => (4, false),
-                    21 => (3, false),
-                    22 => (4, true),
-                    23 => (3, true),
-                    _ => (2, true),
-                };
-                let mut out = [0.0; 4];
-                for (r, o) in out.iter_mut().enumerate().take(rows) {
-                    let row = s(2, r as u32);
-                    *o = if three { dp3(a, row) } else { dp4(a, row) };
-                }
-                out
-            }
-            _ => continue,
-        };
-        m.dst(d, value);
-    }
-    m.out
+    /// oPts, which ProcessVertices writes; a draw has no point sizes.
+    pub point_size: f32,
 }
 
 // The methods.
@@ -659,7 +385,7 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, decl_at, function_at, out, _] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) || decl_at == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -669,24 +395,31 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(parsed) = parse_decl(&decl) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let function = if function_at != 0 {
+    let (function, program) = if function_at != 0 {
         let Some(f) = read_function(cpu, function_at, false) else {
             return Some(D3DERR_INVALIDCALL);
         };
         if parsed.inputs.iter().any(|i| i.reg >= FUNCTION_INPUTS) {
             return Some(D3DERR_INVALIDCALL);
         }
-        f
+        let Some(program) = Program::compile(&f) else {
+            return Some(D3DERR_INVALIDCALL);
+        };
+        (f, Some(Arc::new(program)))
     } else {
         if !fixed_function_ok(&parsed) {
             return Some(D3DERR_INVALIDCALL);
         }
-        Vec::new()
+        (Vec::new(), None)
     };
     let Some(d) = device::get(cpu, id) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let shader = Shader { decl, function };
+    let shader = Shader {
+        decl,
+        function,
+        program,
+    };
     let i = match d.shaders.iter().position(Option::is_none) {
         Some(i) => {
             d.shaders[i] = Some(shader);
@@ -777,8 +510,9 @@ pub fn load_constants(d: &mut Device, handle: u32) {
     let Some(parsed) = parse_decl(&decl) else {
         return;
     };
+    let list = d.constants.make_mut();
     for (reg, v) in parsed.constants {
-        if let Some(c) = d.constants.get_mut(reg as usize) {
+        if let Some(c) = list.get_mut(reg as usize) {
             *c = v;
         }
     }
@@ -786,18 +520,18 @@ pub fn load_constants(d: &mut Device, handle: u32) {
 
 /// CreatePixelShader(this, function, out): the card has none.
 pub fn create_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 
 /// DeletePixelShader(this, handle).
 pub fn delete_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 
 /// GetPixelShaderFunction(this, handle, data, size).
 pub fn get_pixel_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }

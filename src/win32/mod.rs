@@ -20,7 +20,7 @@ pub(crate) mod com;
 mod comctl32;
 mod comdlg32;
 pub(crate) use comdlg32::set_extended_error as set_comdlg_error;
-mod convert;
+pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
@@ -97,6 +97,7 @@ pub mod user32;
 pub mod version;
 mod verdll;
 mod vmm;
+mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
 pub(crate) mod winmm;
@@ -592,7 +593,8 @@ pub struct Win32 {
     os: version::WindowsVersion,
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
-    /// of them started.
+    /// of them started. Display Properties changes both
+    /// (`sysparams::set_desktop_depth`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own size (the `win32_desktop` setting), and the
@@ -769,6 +771,10 @@ pub struct Win32 {
     /// program's are there (directories.rs).
     directories:
         crate::savestate::Since<{ directories::DIRECTORIES_SAVED }, directories::State>,
+    /// The emulated microseconds at which `thread::charge` last charged
+    /// the running thread's run time (`Thread::run_micros`), None while
+    /// no Win32 program runs. Saved, so a load goes on counting from it.
+    pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
 }
 
 impl Win32 {
@@ -796,6 +802,12 @@ impl Win32 {
     /// in), at `now` (PIT ticks): WNASPI32's drive reports it.
     pub fn cd_changed(&mut self, drive: u8, has_disc: bool, now: u64) {
         wnaspi32::media_changed(&mut self.wnaspi32, drive, has_disc, now);
+    }
+
+    /// Make again what a state doesn't keep and the section's code
+    /// needs: the programs of Direct3D's vertex shaders.
+    pub fn after_load(&mut self) {
+        self.d3d8.after_load();
     }
 
     /// Whether a Win32 program is running.
@@ -996,6 +1008,47 @@ pub fn process_bytes(cpu: &Cpu, lin: u32, len: usize) -> Option<Vec<u8>> {
 pub fn write_process_bytes(cpu: &mut Cpu, lin: u32, data: &[u8]) -> Option<()> {
     let memory = running(cpu)?.memory.clone();
     memory.write(&mut cpu.bus, lin, data)
+}
+
+/// A vertex shader's function and the vertices to run it on, made
+/// ready as a draw finds them: for the instruction-count benchmark of
+/// software vertex processing (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct VertexShaderBench {
+    program: d3d8::program::Program,
+    regs: Vec<[[f32; 4]; d3d8::shader::REGISTERS]>,
+}
+
+/// Make the function `tokens` (from its version token to its end) ready
+/// to run on the vertices `inputs`, each with its registers v0 to v15:
+/// what CreateVertexShader and a draw's fetch of the vertices do.
+#[doc(hidden)]
+pub fn vertex_shader_bench(tokens: &[u32], inputs: &[[[f32; 4]; 16]]) -> VertexShaderBench {
+    let regs = inputs
+        .iter()
+        .map(|v| {
+            let mut r = [[0.0, 0.0, 0.0, 1.0]; d3d8::shader::REGISTERS];
+            r[..16].copy_from_slice(v);
+            r
+        })
+        .collect();
+    VertexShaderBench {
+        program: d3d8::program::Program::compile(tokens).expect("a function it runs"),
+        regs,
+    }
+}
+
+/// Run the function on each vertex with the float constants
+/// `constants` (as their bits, as a device keeps them), as a draw does:
+/// each vertex's clip position.
+#[doc(hidden)]
+pub fn vertex_shader_bench_run(b: &VertexShaderBench, constants: &[[u32; 4]]) -> Vec<[f32; 4]> {
+    let bindings = b.program.bindings(constants, &[], &[]);
+    b.program
+        .run(&bindings, &b.regs)
+        .iter()
+        .map(|o| o.position)
+        .collect()
 }
 
 /// The running process, if there is one, for what only reads it.
@@ -1967,8 +2020,9 @@ fn say(cpu: &mut Cpu, message: &str) {
 }
 
 /// Run DOS's code for the program. DOS's tables are in the first
-/// megabyte, which the process maps one to one for the system only, so DOS
-/// reaches them by their physical addresses, as without paging.
+/// megabyte, which the process maps one to one, for the system only below
+/// `memory::FIRST_USER_PAGE`, where most of DOS is. So DOS reaches them
+/// by their physical addresses, as without paging.
 pub(crate) fn dos<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
     let paging = cpu.bus.guest_paging.take();
     let result = f(cpu);
@@ -2202,6 +2256,7 @@ crate::state_fields!(Win32 {
     dpnet,
     dosvm,
     directories,
+    run_mark,
 } skip {
     enabled,
     guest_dlls,

@@ -16,13 +16,13 @@
 //! The device is the one Direct3D 8 has (`d3d8::caps`), with a few
 //! things more: the scissor test, vertex declarations of Direct3D 9's
 //! types, offsets into vertex buffers, StretchRect and ColorFill, and
-//! event queries, and vs_1_0 and vs_1_1 vertex shaders, which Direct3D
-//! 8's machine runs on the processor (`d3d8::shader`), their inputs
-//! taken from the declaration by the usages their DCL instructions give.
-//! The caps of a device that runs them there say so, as Direct3D 8's
-//! do: one with software or mixed vertex processing, or any of a card
-//! that doesn't transform. There are no pixel shaders, no multiple
-//! render targets and no instancing, which needs vs_3_0.
+//! event queries, and vertex shaders up to vs_3_0, which run on the
+//! processor as Direct3D 8's do (`d3d8::program`), their inputs taken
+//! from the declaration by the usages their DCL instructions give. A
+//! device makes them with software or mixed vertex processing, and its
+//! caps report vs_3_0 while it processes vertices in software
+//! (`direct3d::caps`). There are no pixel shaders, no multiple render
+//! targets and no instancing.
 //!
 //! Parts of this follow Wine 1.2.3's d3d9 (device.c, directx.c,
 //! vertexdeclaration.c and others), which is under the GNU Lesser

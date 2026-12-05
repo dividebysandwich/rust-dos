@@ -41,6 +41,8 @@ pub enum Action {
     Fullscreen,
     MouseCapture,
     Mute,
+    VolumeDown,
+    VolumeUp,
     Screenshot,
     RecordSound,
     RecordVideo,
@@ -56,7 +58,7 @@ pub enum Action {
 impl Action {
     /// Every action, in the order the configuration and the documentation
     /// list them.
-    pub const ALL: [Action; 27] = [
+    pub const ALL: [Action; 29] = [
         Action::SettingsWindow,
         Action::SaveStatesPage,
         Action::PerformanceOverlay,
@@ -74,6 +76,8 @@ impl Action {
         Action::Fullscreen,
         Action::MouseCapture,
         Action::Mute,
+        Action::VolumeDown,
+        Action::VolumeUp,
         Action::Screenshot,
         Action::RecordSound,
         Action::RecordVideo,
@@ -106,6 +110,8 @@ impl Action {
             Action::Fullscreen => "fullscreen",
             Action::MouseCapture => "mouse_capture",
             Action::Mute => "mute",
+            Action::VolumeDown => "volume_down",
+            Action::VolumeUp => "volume_up",
             Action::Screenshot => "screenshot",
             Action::RecordSound => "record_sound",
             Action::RecordVideo => "record_video",
@@ -150,6 +156,8 @@ impl Action {
             Action::Fullscreen => "Fullscreen",
             Action::MouseCapture => "Capture the mouse",
             Action::Mute => "Mute",
+            Action::VolumeDown => "Volume down",
+            Action::VolumeUp => "Volume up",
             Action::Screenshot => "Screenshot",
             Action::RecordSound => "Record sound",
             Action::RecordVideo => "Record video",
@@ -533,6 +541,8 @@ const RUST_DOS: &[(Action, &str)] = &[
     (Action::Fullscreen, "Alt+Enter"),
     (Action::MouseCapture, "Ctrl+F10"),
     (Action::Mute, "Ctrl+F8"),
+    (Action::VolumeDown, "Ctrl+Shift+F7"),
+    (Action::VolumeUp, "Ctrl+Shift+F8"),
     (Action::Screenshot, "Ctrl+F5"),
     (Action::RecordSound, "Ctrl+F6"),
     (Action::RecordVideo, "Ctrl+F7"),
@@ -1149,7 +1159,9 @@ mod tests {
             "F5" if c && shift => PrinterEject,
             "F5" if c => Screenshot,
             "F6" if c => RecordSound,
+            "F7" if c && shift => VolumeDown,
             "F7" if c => RecordVideo,
+            "F8" if c && shift => VolumeUp,
             "F8" if c => Mute,
             "PrintScreen" => RecordAnimation,
             _ => return None,

@@ -418,17 +418,48 @@ pub fn fill_spills(st: &RasterState, x1: i32, y0: i32, y1: i32, height: u32) -> 
 
 /// A triangle with vertices `verts` (in pixels) drawn with `st`.
 pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) -> Access {
+    triangle_access(layout, st, triangle_spot(layout, st, verts))
+}
+
+/// Where a triangle draws in the tiles' picture: the first half of
+/// `triangle`'s work, which tells whether the triangle is pinned. That is
+/// all the OpenGL renderer asks before it takes the triangle
+/// (`Voodoo::gpu_takes`). The tiles it touches and the textures it reads
+/// (`triangle_access`) matter only for a triangle the backlog holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// It writes no buffer.
+    Nothing,
+    /// It may touch memory outside the tiles (`Access::pinned`).
+    Pinned,
+    /// It draws into colour buffer `slot` within the pixels `rect`:
+    /// columns, then buffer rows, as `inside` gives them.
+    Inside {
+        slot: usize,
+        rect: (u32, u32, u32, u32),
+    },
+}
+
+impl Spot {
+    pub fn pinned(self) -> bool {
+        self == Spot::Pinned
+    }
+}
+
+/// Where a triangle with vertices `verts` drawn with `st` lands in the
+/// tiles' picture.
+pub fn triangle_spot(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) -> Spot {
     let fbz = st.fbz_mode;
     let (rgb, aux_write) = (fbz & (1 << 9) != 0, fbz & (1 << 10) != 0 && st.aux.is_some());
     if !rgb && !aux_write {
-        return Access::default();
+        return Spot::Nothing;
     }
     if !layout.prunable || verts.iter().any(|v| !v.0.is_finite() || !v.1.is_finite()) {
-        return Access::PINNED;
+        return Spot::Pinned;
     }
-    let Some(slot) = layout.slot(st.dest) else { return Access::PINNED };
+    let Some(slot) = layout.slot(st.dest) else { return Spot::Pinned };
     if elsewhere(layout, st, USES_AUX) {
-        return Access::PINNED;
+        return Spot::Pinned;
     }
     // The pixels the scan conversion can reach: its rows and columns are
     // rounded vertex coordinates, with a pixel to spare.
@@ -437,14 +468,29 @@ pub fn triangle(layout: &TileLayout, st: &RasterState, verts: &[(f32, f32); 3]) 
     let clamp = |v: f32| v.clamp(-8192.0, 8192.0) as i32;
     let (mut x0, mut x1) = (clamp(minx.floor()) - 1, clamp(maxx.ceil()) + 2);
     let Some((r0, r1)) = triangle_rows(st, verts) else {
-        return Access::PINNED;
+        return Spot::Pinned;
     };
     if fbz & 1 != 0 {
         let (left, right, _, _) = st.clip();
         x0 = x0.max(left);
         x1 = x1.min(right);
     }
-    let Some(rect) = inside(layout, x0, x1, r0, r1) else { return Access::PINNED };
+    match inside(layout, x0, x1, r0, r1) {
+        Some(rect) => Spot::Inside { slot, rect },
+        None => Spot::Pinned,
+    }
+}
+
+/// What a triangle drawn with `st` does to the tiles, where it lands at
+/// `spot` (`triangle_spot`).
+pub fn triangle_access(layout: &TileLayout, st: &RasterState, spot: Spot) -> Access {
+    let (slot, rect) = match spot {
+        Spot::Nothing => return Access::default(),
+        Spot::Pinned => return Access::PINNED,
+        Spot::Inside { slot, rect } => (slot, rect),
+    };
+    let fbz = st.fbz_mode;
+    let (rgb, aux_write) = (fbz & (1 << 9) != 0, fbz & (1 << 10) != 0 && st.aux.is_some());
     let touched = layout.tiles(rect, false);
     let mut access = Access::default();
     if rgb {
@@ -656,6 +702,21 @@ impl Footprint {
                     self.texture((start & !1, end.next_multiple_of(2)));
                 }
             }
+            // Later data over the bytes it reads or writes comes after it.
+            // The runs are a rectangle's rows, hundreds of them, so the
+            // bytes read and those written go in as a range each: a range
+            // a row would fill the ranges kept (`FOOTPRINT_TEXTURES`) and
+            // then be merged into them one by one.
+            Job::Copy { runs, .. } => {
+                for side in [0, 1] {
+                    let at = |r: &(usize, usize, usize)| if side == 0 { r.0 } else { r.1 };
+                    let start = runs.iter().map(at).min();
+                    let end = runs.iter().map(|r| at(r) + r.2).max();
+                    if let (Some(start), Some(end)) = (start, end) {
+                        self.texture((start as u64 & !1, (end as u64).next_multiple_of(2)));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -680,7 +741,7 @@ impl Footprint {
             Job::Pixels { words, .. } => self.words(words),
             Job::Rows { base, .. } => self.writes_from = self.writes_from.min(2 * *base as u64),
             // They don't reach to the end of the memory: see `add`.
-            Job::Bytes { .. } => {}
+            Job::Bytes { .. } | Job::Copy { .. } => {}
             // The pool makes these from jobs already added.
             Job::Meet | Job::Whole(_) => {}
             #[cfg(test)]

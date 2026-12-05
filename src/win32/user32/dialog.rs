@@ -2977,9 +2977,9 @@ fn message_box_with(
         _ => 0,
     };
     let icon = if system_icon != 0 {
-        super::resource::load_icon(cpu, &[0, system_icon])?
+        super::resource::load_shared(cpu, 0, system_icon, true)?
     } else if style & MB_ICONMASK == MB_USERICON {
-        super::resource::load_icon(cpu, &[inst, icon_name])?
+        super::resource::load_shared(cpu, inst, icon_name, true)?
     } else {
         0
     };

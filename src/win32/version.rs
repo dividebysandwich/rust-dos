@@ -18,7 +18,9 @@
 //! time and kept the same way: the adapter's own, 8 bits a pixel with a
 //! system palette (`palette_desktop`), 16 bits a pixel, or True Color
 //! of 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size,
-//! the `win32_desktop` setting (`own_size`).
+//! the `win32_desktop` setting (`own_size`). Display Properties alone
+//! changes the depth halfway, for the running programs and as the
+//! setting for those that start later (`sysparams::set_desktop_depth`).
 
 use crate::cpu::Cpu;
 

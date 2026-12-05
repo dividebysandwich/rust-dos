@@ -5,9 +5,10 @@
 //! FindExecutableA following the registry's associations, Notepad
 //! showing the file WinExec gives it, WinHelp opening a help file and
 //! showing it over a caller that raises its own window, and ShellExecuteA
-//! starting a DOS program and a PIF in a working folder. Each runs on the
-//! interpreter and on the dynamic recompiler. The programs are PE files
-//! made with rust-dos-pe's builder, their code assembled with iced.
+//! starting a DOS program and a PIF in a working folder, and a program's
+//! icons made by ExtractIconExA. Each runs on the interpreter and on the
+//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
+//! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
@@ -45,7 +46,21 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
+    program_with_resources(imports, data, &[], f)
+}
+
+/// `program` with the resources `resources`: each one's type, name and
+/// data, in language 0.
+fn program_with_resources(
+    imports: &[(&str, &[&str])],
+    data: &[u8],
+    resources: &[(u16, u16, Vec<u8>)],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
     let mut b = Builder::exe(BASE);
+    for (kind, name, bytes) in resources {
+        b.resource(*kind, *name, 0, bytes);
+    }
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -214,6 +229,55 @@ fn a_special_folder_is_made_when_asked_for() {
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 1, "{core:?}: {}", printed(&cpu));
         let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs");
+        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+        // Explorer has made StartUp, the special folder inside it.
+        let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs\\StartUp");
+        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+    }
+}
+
+/// A setup that reads the path of Programs from Shell Folders and lists
+/// the folders in it finds StartUp there, as on Windows, where Explorer
+/// has made every special folder (Yoda Stories' InstallShield setup,
+/// #3042).
+#[test]
+fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
+    const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("ADVAPI32.dll", &["RegOpenKeyA", "RegQueryValueExA"]),
+    ];
+    const KEY: u32 = 0x60;
+    const SIZE: u32 = 0x64;
+    const DATA: u32 = 0x100;
+    let mut data = vec![0u8; 0x200];
+    put(
+        &mut data,
+        0,
+        b"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders\0",
+    );
+    put(&mut data, 0x50, b"Programs\0");
+    put(&mut data, SIZE as usize, &0x100u32.to_le_bytes());
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[HKEY_CURRENT_USER, l.at(0), l.at(KEY)])?;
+        check_eax(a, 0, 0)?;
+        a.push(l.at(SIZE))?;
+        a.push(l.at(DATA))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(0x50))?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(2))?;
+        check_eax(a, 0, 1)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let test = "folders_registry";
+        let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 3, "{core:?}: {}", printed(&cpu));
+        let dir = host_file(test, "WINDOWS\\Start Menu\\Programs\\StartUp");
         assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
     }
 }
@@ -1433,5 +1497,149 @@ fn the_desktop_folder_leads_through_my_computer_to_the_disk() {
         fs::create_dir_all(scratch_path("desktop_folder").join("SUB")).unwrap();
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// A 1-bit icon image of `size` by `size`, as an RT_ICON resource has
+/// it: its BITMAPINFOHEADER (the height doubled for the AND mask), two
+/// colors, and the XOR and AND bits.
+fn icon_image(size: u32) -> Vec<u8> {
+    let mut b = Vec::new();
+    for v in [40, size, size * 2] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&[1, 0, 1, 0]);
+    b.extend_from_slice(&[0; 24]);
+    b.extend_from_slice(&[0, 0, 0, 0, 255, 255, 255, 0]);
+    let stride = (size as usize).div_ceil(32) * 4;
+    b.resize(b.len() + 2 * stride * size as usize, 0);
+    b
+}
+
+/// An icon group's directory (GRPICONDIR) naming the images `images`:
+/// each one's size and number.
+fn icon_group(images: &[(u8, u16, usize)]) -> Vec<u8> {
+    let mut b = vec![0, 0, 1, 0, images.len() as u8, 0];
+    for &(size, id, len) in images {
+        b.extend_from_slice(&[size, size, 2, 0, 1, 0, 1, 0]);
+        b.extend_from_slice(&(len as u32).to_le_bytes());
+        b.extend_from_slice(&id.to_le_bytes());
+    }
+    b
+}
+
+/// ExtractIconExA counts a program's icon groups with index -1, and
+/// makes the large and small icons of each one it is asked for, from
+/// the group's 32 by 32 and 16 by 16 images; a negative index names a
+/// group by its number, and one icon asked for in both arrays counts
+/// two. ExtractIconA gives the large icon, and 1 for a file that isn't a
+/// program or an icon file, of which ExtractIconExA makes none and
+/// ExtractIconA counts none. A file that isn't there has no icons.
+#[test]
+fn extracticonex_makes_a_programs_icons() {
+    const RT_ICON: u16 = 3;
+    const RT_GROUP_ICON: u16 = 14;
+    let (big, small) = (icon_image(32), icon_image(16));
+    let resources = [
+        (RT_ICON, 1, big.clone()),
+        (RT_ICON, 2, small.clone()),
+        (RT_ICON, 3, big.clone()),
+        (
+            RT_GROUP_ICON,
+            7,
+            icon_group(&[(32, 1, big.len()), (16, 2, small.len())]),
+        ),
+        (RT_GROUP_ICON, 9, icon_group(&[(32, 3, big.len())])),
+    ];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"C:\\T.EXE\0");
+    put(&mut data, 0x10, b"C:\\A.TXT\0");
+    put(&mut data, 0x20, b"C:\\NONE.EXE\0");
+    // 0x40: two large icons, 0x48: two small ones, 0x50: one more large
+    // icon and one more small one, 0x60: an ICONINFO, 0x80: a BITMAP.
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("SHELL32.dll", &["ExtractIconExA", "ExtractIconA"]),
+        ("USER32.dll", &["GetIconInfo"]),
+        ("GDI32.dll", &["GetObjectA"]),
+    ];
+    let code = program_with_resources(imports, &data, &resources, |a, l| {
+        let (file, text, none) = (l.at(0), l.at(0x10), l.at(0x20));
+        let (large, small, more) = (l.at(0x40), l.at(0x48), l.at(0x50));
+        let (info, bitmap) = (l.at(0x60), l.at(0x80));
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[file, -1, 0, 0, 0])?;
+        check_eax(a, 2, 0)?;
+        call(a, l.import(1), &[file, 0, large, small, 2])?;
+        check_eax(a, 2, 1)?;
+        // Bit 2: all four icons were made.
+        let mut skip = a.create_label();
+        for at in [large, large + 4, small, small + 4] {
+            a.cmp(dword_ptr(at as u64), 0)?;
+            a.je(skip)?;
+        }
+        a.or(ebx, 1 << 2)?;
+        a.set_label(&mut skip)?;
+        a.nop()?;
+        // Bit 3: group 9, by its number, and one icon asked for in both
+        // arrays, which counts both handles.
+        let mut skip = a.create_label();
+        call(a, l.import(1), &[file, -9, more, 0, 1])?;
+        a.cmp(eax, 1)?;
+        a.jne(skip)?;
+        a.cmp(dword_ptr(more as u64), 0)?;
+        a.je(skip)?;
+        call(a, l.import(1), &[file, 1, more, more + 4, 1])?;
+        a.cmp(eax, 2)?;
+        a.jne(skip)?;
+        a.or(ebx, 1 << 3)?;
+        a.set_label(&mut skip)?;
+        a.nop()?;
+        call(a, l.import(2), &[0, file, 1])?;
+        check_nonzero(a, 4)?;
+        // Bit 5: a text file.
+        let mut skip = a.create_label();
+        call(a, l.import(2), &[0, text, 0])?;
+        a.cmp(eax, 1)?;
+        a.jne(skip)?;
+        call(a, l.import(1), &[text, 0, more, 0, 1])?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        call(a, l.import(2), &[0, text, -1])?;
+        a.test(eax, eax)?;
+        a.jne(skip)?;
+        a.or(ebx, 1 << 5)?;
+        a.set_label(&mut skip)?;
+        a.nop()?;
+        call(a, l.import(1), &[none, -1, 0, 0, 0])?;
+        check_eax(a, 0, 6)?;
+        // Bit 7: the large icon is 32 pixels wide, the small one 16, as
+        // their masks are.
+        let mut skip = a.create_label();
+        for (at, width) in [(large, 32), (small, 16)] {
+            a.push(info)?;
+            a.push(dword_ptr(at as u64))?;
+            a.call(l.import(3))?;
+            a.test(eax, eax)?;
+            a.je(skip)?;
+            // GetObjectA(mask, 24, bitmap): the mask is ICONINFO's
+            // fourth field.
+            a.push(bitmap)?;
+            a.push(24)?;
+            a.push(dword_ptr((info + 12) as u64))?;
+            a.call(l.import(4))?;
+            a.cmp(dword_ptr((bitmap + 4) as u64), width)?;
+            a.jne(skip)?;
+        }
+        a.or(ebx, 1 << 7)?;
+        a.set_label(&mut skip)?;
+        a.nop()?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("A.TXT", b"text".to_vec())];
+        let mut cpu = machine("extract_icon", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
     }
 }

@@ -91,7 +91,21 @@ const SP_APPABORT: u32 = 0xFFFF_FFFE;
 const DM_FIELDS: u32 = 40;
 const DM_ORIENTATION_AT: u32 = 44;
 const DM_ORIENTATION: u32 = 0x0001;
+const DMORIENT_PORTRAIT: u16 = 1;
 const DMORIENT_LANDSCAPE: u16 = 2;
+
+/// DEVMODEA as Windows 98 has it: its size, and the fields the
+/// printer's has.
+const DEVMODE_SIZE: u32 = 148;
+const DM_SPECVERSION: u16 = 0x0400;
+const DM_PAPERSIZE: u32 = 0x0002;
+const DM_PAPERLENGTH: u32 = 0x0004;
+const DM_PAPERWIDTH: u32 = 0x0008;
+const DM_PRINTQUALITY: u32 = 0x0400;
+const DM_COLOR: u32 = 0x0800;
+const DM_YRESOLUTION: u32 = 0x2000;
+const DMCOLOR_COLOR: u16 = 2;
+const DMPAPER_USER: u16 = 256;
 
 /// Whether `driver` and `device`, as CreateDC got them, name the
 /// printer: its driver or the spooler's (WINSPOOL), and its name, or
@@ -149,6 +163,52 @@ fn printing(cpu: &Cpu, landscape: bool, info: bool) -> Printing {
 /// The dots an inch the printer's pages have now.
 pub fn dpi(cpu: &Cpu) -> u32 {
     printing(cpu, false, true).dpi
+}
+
+/// The printer's DEVMODEA, landscape if `landscape`, as PrintDlg and
+/// EnumPrinters give it.
+pub fn devmode(cpu: &Cpu, landscape: bool) -> Vec<u8> {
+    use crate::printer::Paper;
+    let mut m = vec![0u8; DEVMODE_SIZE as usize];
+    let name = DEVICE.as_bytes();
+    m[..name.len()].copy_from_slice(name);
+    fn put16(m: &mut [u8], at: usize, v: u16) {
+        m[at..at + 2].copy_from_slice(&v.to_le_bytes());
+    }
+    put16(&mut m, 32, DM_SPECVERSION);
+    put16(&mut m, 36, DEVMODE_SIZE as u16);
+    let paper = cpu.bus.printer_settings.paper;
+    let (size, custom) = match paper {
+        Paper::Letter => (1, None),
+        Paper::Legal => (5, None),
+        Paper::A4 => (9, None),
+        // Its length and width in tenths of a millimetre.
+        Paper::Custom(w, h) => (DMPAPER_USER, Some((h * 254 / 100, w * 254 / 100))),
+    };
+    // No DM_COPIES: the printer prints one copy, and a driver that can't
+    // print copies leaves the field out, so a program that looks for it
+    // prints its copies itself.
+    let mut fields = DM_ORIENTATION | DM_PAPERSIZE | DM_PRINTQUALITY | DM_COLOR | DM_YRESOLUTION;
+    let orientation = if landscape {
+        DMORIENT_LANDSCAPE
+    } else {
+        DMORIENT_PORTRAIT
+    };
+    put16(&mut m, DM_ORIENTATION_AT as usize, orientation);
+    put16(&mut m, 46, size);
+    if let Some((length, width)) = custom {
+        fields |= DM_PAPERLENGTH | DM_PAPERWIDTH;
+        put16(&mut m, 48, length as u16);
+        put16(&mut m, 50, width as u16);
+    }
+    let at = DM_FIELDS as usize;
+    m[at..at + 4].copy_from_slice(&fields.to_le_bytes());
+    put16(&mut m, 54, 1);
+    let resolution = dpi(cpu) as u16;
+    put16(&mut m, 58, resolution);
+    put16(&mut m, 60, DMCOLOR_COLOR);
+    put16(&mut m, 64, resolution);
+    m
 }
 
 /// A new DC of the printer (an information context if `info`), with the

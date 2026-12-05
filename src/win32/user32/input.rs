@@ -794,7 +794,8 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let state = user(cpu);
     let (x, y) = state.input.cursor;
     let capture = state.input.capture;
-    let (hwnd, hit) = if capture != 0 && state.is_window(capture) {
+    let captured = capture != 0 && state.is_window(capture);
+    let (hwnd, hit) = if captured {
         // The capture window gets the mouse's messages even where it, or
         // a window it is in, is disabled: Windows skips disabled windows
         // only when it looks for the window under the cursor. A button's
@@ -829,6 +830,11 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let mut message = message;
     let client = hit == HTCLIENT;
     let is_down = message != WM_MOUSEMOVE && (message - WM_LBUTTONDOWN).is_multiple_of(3);
+    // Without the capture, the thread that takes the click asks the
+    // window which part of it the click is in, and only then is a double
+    // click in the client area of a class without CS_DBLCLKS a second
+    // press (`hit_tested`): the window can put it in a non-client part,
+    // where every double click is one.
     if is_down {
         let [last_msg, last_hwnd, last_time, lx, ly] = state.input.last_click;
         let (lx, ly) = (lx as i32, ly as i32);
@@ -837,7 +843,7 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
             && last_hwnd == hwnd
             && time.wrapping_sub(last_time) <= DOUBLE_CLICK_MS
             && near
-            && (dbl_class || !client)
+            && (dbl_class || !client || !captured)
         {
             message += 2;
             state.input.last_click = [0; 5];
@@ -893,7 +899,17 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
     }
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_MINIMIZE != 0 {
-        return HTCAPTION;
+        // Windows 98 hit-tests a minimized window as its caption, buttons
+        // and all, inside a 4-pixel frame whatever the window's own frame;
+        // the frame is the caption (fixtures/probe-minimized, which shows
+        // the right edge's 4 pixels; the other edges are taken to match).
+        // Yoda Stories' Hide Me! leaves its window minimized for its
+        // restore button to bring back (#3102).
+        let inner = r.inflate(-metric(32), -metric(33));
+        if !inner.contains(x, y) {
+            return HTCAPTION;
+        }
+        return caption_hit(style, ex, inner, x);
     }
     if state.screen_client(hwnd).contains(x, y) {
         return HTCLIENT;
@@ -960,26 +976,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         let tool = ex & WS_EX_TOOLWINDOW != 0;
         let height = if tool { m(51) } else { m(4) };
         if y < r.top + height {
-            let button = if tool { m(52) } else { m(30) };
-            if style & WS_SYSMENU != 0 {
-                if !tool && x < r.left + m(31) {
-                    return HTSYSMENU;
-                }
-                let mut right = r.right;
-                if x >= right - button {
-                    return HTCLOSE;
-                }
-                right -= button;
-                if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
-                    if x >= right - button {
-                        return HTMAXBUTTON;
-                    }
-                    if x >= right - 2 * button {
-                        return HTMINBUTTON;
-                    }
-                }
-            }
-            return HTCAPTION;
+            return caption_hit(style, ex, r, x);
         }
         r.top += height;
     }
@@ -1002,6 +999,101 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         return HTHSCROLL;
     }
     HTNOWHERE
+}
+
+/// What part of a caption the screen column `x` is in: the system menu,
+/// a button or the rest of the caption. `r` is the window's rectangle
+/// inside its frame, and `x` is inside it.
+fn caption_hit(style: u32, ex: u32, r: Rect, x: i32) -> u32 {
+    let m = metric;
+    let tool = ex & WS_EX_TOOLWINDOW != 0;
+    let button = if tool { m(52) } else { m(30) };
+    if style & WS_SYSMENU != 0 {
+        if !tool && x < r.left + m(31) {
+            return HTSYSMENU;
+        }
+        let mut right = r.right;
+        if x >= right - button {
+            return HTCLOSE;
+        }
+        right -= button;
+        if !tool && style & (WS_MAXIMIZEBOX | WS_MINIMIZEBOX) != 0 {
+            if x >= right - button {
+                return HTMAXBUTTON;
+            }
+            if x >= right - 2 * button {
+                return HTMINBUTTON;
+            }
+        }
+    }
+    HTCAPTION
+}
+
+/// Whether `message` is a mouse message that a hit test places: from
+/// WM_MOUSEMOVE to WM_MBUTTONDBLCLK, and their non-client forms. The
+/// wheel's message goes to the focus, with no hit test.
+pub fn is_hit_tested(message: u32) -> bool {
+    (WM_MOUSEMOVE..=WM_MOUSEMOVE + 9).contains(&message)
+        || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&message)
+}
+
+/// Whether the thread that takes the devices' mouse message `m` first asks
+/// its window which part of it the point is in, with WM_NCHITTEST, as
+/// Windows does for each mouse message it takes from the input, before
+/// the hooks, WM_SETCURSOR and the program see it. Motocross Madness
+/// finds the menu button under the cursor there (#2896). The window that
+/// has the capture of the thread's queue is asked nothing: its messages
+/// are client messages. The capture is the state of a queue on Windows
+/// 98 (`click_activates`), so another queue's capture asks nothing of
+/// this one. Nor is a disabled window asked, which gets no clicks.
+pub fn asks_hit_test(state: &State, m: &Msg) -> bool {
+    let capture = state.input.capture;
+    let captured = capture != 0
+        && state.is_window(capture)
+        && state.window_queue(capture) == state.window_queue(m.hwnd);
+    let enabled = state
+        .window(m.hwnd)
+        .is_some_and(|w| w.style & WS_DISABLED == 0);
+    is_hit_tested(m.message) && !captured && m.hwnd != DESKTOP && enabled
+}
+
+/// The devices' mouse message `m` as the hit test code `hit` that its
+/// window answered to WM_NCHITTEST makes it: in the client area
+/// (HTCLIENT), the client message, with the point in client coordinates
+/// and the buttons and keys held in wParam; anywhere else, the non-client
+/// message, with the code in wParam and the point on the screen. A double
+/// click in the client area of a window whose class lacks CS_DBLCLKS is a
+/// second press. HTTRANSPARENT, which sends Windows on to the window
+/// below of the same thread, keeps the code the emulator's own hit test
+/// gave the message when it was queued, and so does a message whose
+/// window wasn't asked.
+pub fn hit_tested(state: &State, m: &Msg, hit: u32) -> Msg {
+    let (offset, was_client) = if m.message >= WM_MOUSEMOVE {
+        (m.message - WM_MOUSEMOVE, true)
+    } else {
+        (m.message - WM_NCMOUSEMOVE, false)
+    };
+    let hit = match hit {
+        HTTRANSPARENT if was_client => HTCLIENT,
+        HTTRANSPARENT => m.wparam,
+        hit => hit,
+    };
+    let mut out = m.clone();
+    if hit == HTCLIENT {
+        let (cx, cy) = state.client_origin(m.hwnd);
+        out.lparam = super::make_long(m.x - cx, m.y - cy);
+        if !was_client {
+            out.wparam = mk_flags(&state.input);
+        }
+        let dbl_class = super::class::style_of(state, m.hwnd) & 0x0008 != 0;
+        let double = offset != 0 && offset.is_multiple_of(3);
+        out.message = WM_MOUSEMOVE + offset - if double && !dbl_class { 2 } else { 0 };
+    } else {
+        out.wparam = hit;
+        out.lparam = super::make_long(m.x, m.y);
+        out.message = WM_NCMOUSEMOVE + offset;
+    }
+    out
 }
 
 /// GetMessageA took `msg` from the input: the key state follows it.
@@ -2658,10 +2750,12 @@ pub fn get_clip_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SetCursor(cursor): the cursor it had. Setting the cursor that is set
-/// changes nothing, so a busy-wait loop that calls it in every pass, as
-/// Warhammer 40,000: Chaos Gate's frame wait calls SetCursor(NULL)
-/// between PeekMessageA and timeGetTime (#2953), can still be skipped
-/// (`idle::pure_call`).
+/// changes nothing, so a busy-wait loop that calls it in every pass can
+/// still be skipped (`idle::pure_call`): Warhammer 40,000: Chaos Gate's
+/// frame wait calls SetCursor(NULL) between PeekMessageA and timeGetTime
+/// (#2953), and Wages of War's wait while a movie plays sets the cursor
+/// that LoadCursorA gave it (#2615). The call reads no RAM but its
+/// argument.
 pub fn set_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
     if user(cpu).input.cursor_handle == args[0] {
@@ -3079,6 +3173,58 @@ mod tests {
         let notify = address_of(&cpu, "SendNotifyMessageA");
         assert_eq!(activation_call(&mut cpu, other), notify);
         assert_eq!(activation_call(&mut cpu, client), notify);
+    }
+
+    /// The hit test codes across the caption of a window, every second
+    /// pixel from 64 in from its right edge, as letters: the code plus
+    /// 'A' (C caption, D system menu, I minimize, J maximize, U close,
+    /// S border).
+    fn caption_codes(cpu: &mut Cpu, style: u32, rect: Rect) -> String {
+        let w = window::Window {
+            style,
+            rect,
+            client: Rect::new(rect.left, rect.bottom, rect.left, rect.bottom),
+            ..Default::default()
+        };
+        let state = user(cpu);
+        let hwnd = state.new_window(w).expect("a window");
+        let y = rect.top + metric(33) + metric(4) / 2;
+        (rect.right - 64..rect.right)
+            .step_by(2)
+            .map(|x| char::from(b'A' + hit_test(state, hwnd, x, y) as u8))
+            .collect()
+    }
+
+    /// A minimized window is hit-tested as its caption, buttons and all,
+    /// inside a 4-pixel frame whatever its own frame, and the frame is the
+    /// caption. Windows 98 SE gives the codes across the right end, and
+    /// the system menu 4 pixels in from the left and the caption in the
+    /// middle (fixtures/probe-minimized); the frame on the left, the top
+    /// and the bottom is taken to be like the right's. The window of
+    /// Yoda Stories' Hide Me! has a minimize box and no maximize box
+    /// (#3102).
+    #[test]
+    fn a_minimized_window_hit_tests_its_caption_buttons() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
+        let normal = caption_codes(&mut cpu, style, Rect::new(50, 50, 350, 250));
+        assert_eq!(normal, "CCCCIIIIIIIIIJJJJJJJJJUUUUUUUUUS");
+        let r = Rect::new(0, 456, 160, 480);
+        let minimized = caption_codes(&mut cpu, style | WS_MINIMIZE, r);
+        assert_eq!(minimized, "CCCIIIIIIIIIJJJJJJJJJUUUUUUUUUCC");
+        let state = user(&mut cpu);
+        let w = window::Window {
+            style: style | WS_MINIMIZE,
+            rect: r,
+            ..Default::default()
+        };
+        let hwnd = state.new_window(w).expect("a window");
+        assert_eq!(hit_test(state, hwnd, 4, 468), HTSYSMENU);
+        assert_eq!(hit_test(state, hwnd, 80, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 2, 468), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 468), HTCLOSE);
+        assert_eq!(hit_test(state, hwnd, 150, 457), HTCAPTION);
+        assert_eq!(hit_test(state, hwnd, 150, 478), HTCAPTION);
     }
 
     /// ShowCursor's count is 16 bits, as Windows 9x's USER keeps it: it
