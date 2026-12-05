@@ -139,7 +139,7 @@ pub fn open_file(cpu: &mut Cpu, vxd: &str, unload: bool) -> Opened {
     ));
     let regs = ControlRegs {
         eax: SYS_DYNAMIC_DEVICE_INIT,
-        ebx: system::vm_handle(),
+        ebx: system::vm_handle(cpu),
         ..ControlRegs::default()
     };
     let vars = vec![ddb, info, region, unload as u32];
@@ -177,7 +177,7 @@ fn start_open(
     unload: bool,
     loaded: bool,
 ) -> Opened {
-    let (regs, params) = request(ddb, DIOC_OPEN, 0, [0; 4], 0);
+    let (regs, params) = request(cpu, ddb, DIOC_OPEN, 0, [0; 4], 0);
     let vars = vec![ddb, info, region, unload as u32, loaded as u32];
     if call(cpu, ddb, regs, &params, STEP_OPEN, vars) {
         Opened::Running
@@ -203,7 +203,7 @@ pub fn request_of(
         super::set_last_error(cpu, ERROR_NOT_SUPPORTED);
         return Some(FALSE);
     };
-    let (regs, params) = request(ddb, code, handle, buffers, returned);
+    let (regs, params) = request(cpu, ddb, code, handle, buffers, returned);
     if call(cpu, ddb, regs, &params, STEP_REQUEST, Vec::new()) {
         None
     } else {
@@ -223,7 +223,7 @@ pub fn close(cpu: &mut Cpu, handle: u32, name: &str, unload: bool) -> Option<u32
     let Some((info, region)) = info_of(cpu, ddb) else {
         return Some(TRUE);
     };
-    let (regs, params) = request(ddb, DIOC_CLOSEHANDLE, handle, [0; 4], 0);
+    let (regs, params) = request(cpu, ddb, DIOC_CLOSEHANDLE, handle, [0; 4], 0);
     let vars = vec![ddb, info, region, unload as u32];
     if call(cpu, ddb, regs, &params, STEP_CLOSE, vars) {
         None
@@ -244,6 +244,7 @@ pub fn is_loaded(cpu: &mut Cpu, name: &str) -> bool {
 /// process. The VxD gets the code in ECX, the DDB in EBX, the handle in
 /// EDX and the DIOCParams in ESI.
 fn request(
+    cpu: &mut Cpu,
     ddb: u32,
     code: u32,
     handle: u32,
@@ -269,7 +270,7 @@ fn request(
     };
     let params = [
         system::client_regs(),
-        system::vm_handle(),
+        system::vm_handle(cpu),
         ddb,
         code,
         input,
@@ -426,7 +427,7 @@ fn fail_open(cpu: &mut Cpu, error: u32) {
 fn exit(cpu: &mut Cpu, ddb: u32, info: u32, region: u32, value: u32, error: u32) {
     let regs = ControlRegs {
         eax: SYS_DYNAMIC_DEVICE_EXIT,
-        ebx: system::vm_handle(),
+        ebx: system::vm_handle(cpu),
         ..ControlRegs::default()
     };
     let vars = vec![ddb, info, region, value, error];
@@ -497,6 +498,12 @@ fn info_of(cpu: &mut Cpu, ddb: u32) -> Option<(u32, u32)> {
 /// system block.
 fn arena_start() -> u32 {
     (SYSTEM + system::SYSTEM_BLOCK_PAGES * PAGE).next_multiple_of(GRANULARITY)
+}
+
+/// The part of the system arena that level 0 code's memory comes from:
+/// the loaded VxDs and VMM's heap (`vmmheap`).
+pub(super) fn arena() -> (u32, u32) {
+    (arena_start(), ARENA_END)
 }
 
 /// Put `image` in the system arena and link it in, for the module named

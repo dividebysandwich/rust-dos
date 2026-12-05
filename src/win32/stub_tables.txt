@@ -3092,6 +3092,8 @@ IEnumIDList_Clone
 ExtractIconExA
 ExtractIconEx
 ExtractIconExW
+Control_RunDLL
+DisplayDialogProc
 
 DLL COMCTL32.DLL
 InitCommonControls
@@ -4458,6 +4460,10 @@ MCIWndCreateA
 MCIWndCreate
 MCIWndRegisterClass
 MCIWndProc
+ICSeqCompressFrameStart
+ICSeqCompressFrame
+ICSeqCompressFrameEnd
+ICCompressorFree
 
 DLL AVIFIL32.DLL
 AVIFileInit
@@ -4518,6 +4524,11 @@ IGetFrame_End
 IGetFrame_SetFormat
 AVIStreamOpenFromFileA
 AVIStreamOpenFromFile
+AVIFileCreateStreamA
+AVIFileCreateStream
+AVIFileCreateStreamW
+AVIStreamSetFormat
+AVIStreamWrite
 
 DLL DINPUT8.DLL
 DirectInput8Create
@@ -4893,6 +4904,41 @@ Mapper1_UnregisterFilter
 Mapper1_UnregisterFilterInstance
 Mapper1_UnregisterPin
 Mapper1_EnumMatchingFilters
+Renderer_GetClassID
+Renderer_Stop
+Renderer_Pause
+Renderer_Run
+Renderer_GetState
+Renderer_SetSyncSource
+Renderer_GetSyncSource
+Renderer_EnumPins
+Renderer_FindPin
+Renderer_QueryFilterInfo
+Renderer_JoinFilterGraph
+Renderer_QueryVendorInfo
+RendererPin_Connect
+RendererPin_ReceiveConnection
+RendererPin_Disconnect
+RendererPin_ConnectedTo
+RendererPin_ConnectionMediaType
+RendererPin_QueryPinInfo
+RendererPin_QueryDirection
+RendererPin_QueryId
+RendererPin_QueryAccept
+RendererPin_EnumMediaTypes
+RendererPin_QueryInternalConnections
+RendererPin_EndOfStream
+RendererPin_BeginFlush
+RendererPin_EndFlush
+RendererPin_NewSegment
+PinEnum_Next
+PinEnum_Skip
+PinEnum_Reset
+PinEnum_Clone
+RegEnum_Next
+RegEnum_Skip
+RegEnum_Reset
+RegEnum_Clone
 
 DLL AMSTREAM.DLL
 DllCanUnloadNow

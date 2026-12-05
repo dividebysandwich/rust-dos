@@ -113,6 +113,8 @@ impl Bus {
             card.reset(live, &mut fx);
             self.toadforce_settle();
         }
+        // Whether there is one is part of `banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
         self.toadforce = wanted.map(|memory| Box::new(ToadForce::new(memory, caps::OFFERED_LEVEL)));
         self.vbe
             .resize(wanted.map_or(vbe::VRAM_SIZE, |memory| memory as usize));
@@ -828,7 +830,7 @@ impl Bus {
         if !self.toadforce() {
             return;
         }
-        self.vbe.lfb_base = self.toadforce_window(Bar::Memory).map(|(base, _)| base);
+        *self.vbe.lfb_base = self.toadforce_window(Bar::Memory).map(|(base, _)| base);
         let decoded = [
             self.toadforce_window(Bar::Registers),
             self.toadforce_window(Bar::Ring),

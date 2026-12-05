@@ -313,6 +313,16 @@ impl CrtTiming {
         (t_ns + self.frame_ns() - self.retrace_ns()) / self.frame_ns()
     }
 
+    /// A number that goes up by one at the end of each vertical retrace,
+    /// at time `t_ns`, for telling whether one ended between two times. It
+    /// isn't a count from zero: a retrace may run past the last line and
+    /// end in the next frame, and the number is offset so that it never
+    /// goes below zero.
+    pub fn retrace_ends(&self, t_ns: u64) -> u64 {
+        let end_ns = self.retrace_end as u64 * self.line_ns as u64;
+        (t_ns + 2 * self.frame_ns()).saturating_sub(end_ns) / self.frame_ns()
+    }
+
     /// When the first vertical retrace after `t_ns` begins.
     pub fn next_retrace(&self, t_ns: u64) -> u64 {
         self.retraces(t_ns) * self.frame_ns() + self.retrace_ns()
@@ -379,6 +389,23 @@ mod tests {
         let early = CrtTiming { retrace_start: 10, ..vga };
         assert_eq!(early.blanking_end(early.retrace_ns()), None);
         assert_eq!(early.blanking_end(frame - 1), Some(frame));
+    }
+
+    #[test]
+    fn retrace_ends_step_at_the_end_of_each_retrace() {
+        let vga = CrtTiming::VGA_400;
+        let (line, frame) = (vga.line_ns as u64, vga.frame_ns());
+        let end = 414 * line;
+        assert_eq!(vga.retrace_ends(end - 1) + 1, vga.retrace_ends(end));
+        assert_eq!(vga.retrace_ends(end), vga.retrace_ends(end + frame - 1));
+        assert_eq!(vga.retrace_ends(end) + 1, vga.retrace_ends(end + frame));
+        // A retrace that runs past the last line ends 7 lines into the
+        // next frame.
+        let late = CrtTiming { retrace_start: 440, retrace_end: 456, ..vga };
+        let end = 7 * line;
+        assert_eq!(late.retrace_ends(0), late.retrace_ends(end - 1));
+        assert_eq!(late.retrace_ends(end - 1) + 1, late.retrace_ends(end));
+        assert_eq!(late.retrace_ends(end) + 1, late.retrace_ends(end + frame));
     }
 
     #[test]

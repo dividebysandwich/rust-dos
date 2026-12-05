@@ -493,7 +493,7 @@ pub(super) fn visit(cpu: &mut Cpu, here: Head, now: u64) {
     let Phase::Time(t) = &o.phase else { return };
     let (head, until) = (t.head, t.until);
     if now > until {
-        return if o.on { o.fail("limit") } else { o.stop() };
+        return if *o.on { o.fail("limit") } else { o.stop() };
     }
     if here != head {
         return;
@@ -510,7 +510,7 @@ pub(super) fn visit(cpu: &mut Cpu, here: Head, now: u64) {
             let o = &mut cpu.bus.observe;
             o.stats.starts += 1;
             o.tally(Some(t.head), |h| h.starts += 1);
-            o.on = true;
+            *o.on = true;
             o.failed.set(None);
             o.chunks.clear();
             o.writes.clear();

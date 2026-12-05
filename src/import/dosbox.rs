@@ -281,9 +281,10 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
         let protected = cpu_cycles_protected.unwrap_or_else(|| "60000".to_string());
         let fixed = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
         // A real-mode speed and a faster one for protected mode is what
-        // rust-dos's `auto N` does.
+        // rust-dos's `auto N` does, and DOSBox Staging's `max` is our
+        // `auto`, as DOSBox's `cycles=max` is (`setting`).
         let speed = match (real.as_str(), protected.as_str()) {
-            ("max", _) => Some("max".to_string()),
+            ("max", _) => Some("auto".to_string()),
             (n, "auto") => fixed(n).map(|n| n.to_string()),
             (n, _) => fixed(n).map(|n| format!("auto {}", n)),
         };
@@ -490,12 +491,17 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             let cycles = |n: &str| n.parse::<u32>().ok().map(|n| n.clamp(100, 2_000_000));
             // `auto` may be followed by the real-mode speed, and like
             // `max`, by a share of the host (90%) and a limit, which
-            // aren't imported.
+            // aren't imported. eXoDOS sets DOSBox's `max`, as many cycles
+            // as the host can run, for many games. Our `auto` finds the
+            // speed a game needs from its frames, and our `max` runs code
+            // in either mode as fast as the host can, often several times
+            // a 486's speed, too fast for games that time their loop by
+            // the timer. A batch file's CONFIG -SET takes this path too.
             let speed = match words.as_slice() {
                 ["fixed", n, ..] | [n] if cycles(n).is_some() => cycles(n).map(|n| n.to_string()),
                 ["auto", n, ..] if cycles(n).is_some() => cycles(n).map(|n| format!("auto {}", n)),
                 ["auto", ..] => Some("auto".to_string()),
-                ["max", ..] => Some("max".to_string()),
+                ["max", ..] => Some("auto".to_string()),
                 // DOSBox Staging leaves it empty for its cpu_cycles.
                 [] => return,
                 _ => None,
@@ -1204,8 +1210,18 @@ mod tests {
         let conf = "[cpu]\ncycles=max 80%\ncputype=386_prefetch\ncore=simple\n[dos]\nkeyboardlayout=de\numb=false\nansi.sys=false\nver=7.1\n[gus]\ngus=true\ngusbase=240\n[joystick]\njoysticktype=fcs\n[speaker]\ndisney=true\npcspeaker clock gate enable at startup = true\n[sblaster]\nsbtype=gb\n";
         let imported = import(&[conf], &[PathBuf::from("/")], "x", None);
         let get = |key: &str| imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.as_str());
-        assert_eq!(get("cycles"), Some("max"));
-        for (cycles, imported) in [("auto", "auto"), ("auto 5000 max 90% limit 60000", "auto 5000"), ("auto max", "auto"), ("fixed 12000", "12000"), ("8000", "8000")] {
+        assert_eq!(get("cycles"), Some("auto"));
+        for (cycles, imported) in [
+            ("auto", "auto"),
+            ("auto 5000 max 90% limit 60000", "auto 5000"),
+            ("auto max", "auto"),
+            ("max", "auto"),
+            ("max 80%", "auto"),
+            ("max limit 50000", "auto"),
+            ("max 90% limit 60000", "auto"),
+            ("fixed 12000", "12000"),
+            ("8000", "8000"),
+        ] {
             let conf = format!("[cpu]\ncycles={}\n", cycles);
             let got = import(&[conf.as_str()], &[PathBuf::from("/")], "x", None);
             let got = got.settings.iter().find(|(_, k, _)| *k == "cycles").map(|(_, _, v)| v.as_str());
@@ -1377,7 +1393,8 @@ mod tests {
         assert_eq!(cycles("[cpu]\ncpu_cycles=3000\ncpu_cycles_protected=60000\n").as_deref(), Some("auto 3000"));
         assert_eq!(cycles("[cpu]\ncpu_cycles=12000\ncpu_cycles_protected=auto\n").as_deref(), Some("12000"));
         assert_eq!(cycles("[cpu]\ncpu_cycles=8000\ncpu_cycles_protected=max\n").as_deref(), Some("auto 8000"));
-        assert_eq!(cycles("[cpu]\ncpu_cycles=max\n").as_deref(), Some("max"));
+        assert_eq!(cycles("[cpu]\ncpu_cycles=max\n").as_deref(), Some("auto"));
+        assert_eq!(cycles("[cpu]\ncpu_cycles=max\ncpu_cycles_protected=max\n").as_deref(), Some("auto"));
         // The old setting, which DOSBox Staging leaves empty, wins if set.
         assert_eq!(cycles("[cpu]\ncycles=\ncpu_cycles=5000\ncpu_cycles_protected=auto\n").as_deref(), Some("5000"));
         assert_eq!(cycles("[cpu]\ncycles=fixed 20000\ncpu_cycles=5000\n").as_deref(), Some("20000"));
@@ -1499,6 +1516,9 @@ sbtype=sb16vibra
         let entry = |k: &str, v: &str| ("emulator".to_string(), k.to_string(), v.to_string());
         assert_eq!(settings, [entry("cycles", "175000")]);
         assert!(warnings.is_empty());
+        // A launcher's `max` is `auto` at run time too, as in an import.
+        let (settings, _) = config_set("-set \"cpu cycles=max\"").unwrap();
+        assert_eq!(settings, [entry("cycles", "auto")]);
         let (settings, _) = config_set("-SET composite=off").unwrap();
         assert_eq!(settings, [entry("composite", "off")]);
         // A value rust-dos has no equivalent for is a warning.

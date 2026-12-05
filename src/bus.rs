@@ -147,6 +147,13 @@ pub struct Bus {
     /// `guest.rs`.
     pub guest_paging: Option<crate::cpu::paging::GuestPaging>,
     pub guest_fault: Option<(u32, u32)>,
+    /// Whether the page of `guest_fault` is one the program may touch that
+    /// the system's handler puts there: a page of its memory in the page
+    /// file, or of a view of a file, once the handler has made room in the
+    /// pool, or one of the thread's stack below what is committed, which
+    /// the handler grows the stack to. The others are pages the program
+    /// can't reach (`Bus::take_access_violation`).
+    pub guest_fault_waits: bool,
     pub keyboard_buffer: VecDeque<u16>, // Stores (Scancode << 8) | ASCII
     /// How many times a service waited for a key (`Cpu::key_wait`):
     /// `rust-dos run` ends a program that waits for good.
@@ -1024,7 +1031,7 @@ impl Bus {
     /// The rest of `write_vram` for `len` bytes written at `offset` (at
     /// `dst`) at once, and the hooks of the writes one by one.
     fn lfb_written(&mut self, dst: usize, offset: usize, len: usize) {
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(dst, self.ram.len());
         }
         self.vram_written(offset, len);
@@ -1044,7 +1051,7 @@ impl Bus {
         let vga = &self.vga;
         self.video_mode == VideoMode::Graphics320x200
             && matches!(
-                vga.adapter,
+                *vga.adapter,
                 video::adapter::Adapter::Svga | video::adapter::Adapter::Vga
             )
             && vga.graphics_size() == (320, 200)
@@ -1116,7 +1123,7 @@ impl Bus {
 
     /// Invalidate cached decodes of the pages covering `start..end`.
     fn bump_page_gens(&mut self, start: usize, end: usize) {
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.wrote(start, end);
         }
         let (first, last) = (start >> GEN_SHIFT, (end - 1) >> GEN_SHIFT);
@@ -1191,7 +1198,7 @@ impl Bus {
                 *g = g.wrapping_add(1);
             }
         }
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.wrote(addr, addr + S as usize);
         }
     }
@@ -1228,7 +1235,7 @@ impl Bus {
     /// there (`video_bus`).
     fn mapped_8_path(&self, addr: usize) -> (u8, Option<Path>) {
         let (vga, packed) = (Some(Path::Vga), Some(Path::Packed));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(port) = self.s3_mmio(addr) {
@@ -1384,13 +1391,13 @@ impl Bus {
                 let g = self.page_gen.get_unchecked_mut(addr >> GEN_SHIFT);
                 *g = g.wrapping_add(1);
             }
-            if self.observe.on {
+            if *self.observe.on {
                 self.observe.wrote(addr, addr + 1);
             }
             return false;
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         if let Some(port) = self.s3_mmio(addr) {
@@ -1574,7 +1581,7 @@ impl Bus {
             return false;
         };
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         self.write_vram(offset, &value.to_le_bytes()[..size]);
@@ -1624,13 +1631,13 @@ impl Bus {
                 let g = self.page_gen.get_unchecked_mut((addr + 1) >> GEN_SHIFT);
                 *g = g.wrapping_add(1);
             }
-            if self.observe.on {
+            if *self.observe.on {
                 self.observe.wrote(addr, addr + 2);
             }
             return false;
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 2) {
@@ -1687,7 +1694,7 @@ impl Bus {
             };
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, false));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 2) {
@@ -1742,7 +1749,7 @@ impl Bus {
             };
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, false));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 4) {
@@ -1792,13 +1799,13 @@ impl Bus {
             self.page_gen[addr >> GEN_SHIFT] = self.page_gen[addr >> GEN_SHIFT].wrapping_add(1);
             let last = (addr + 3) >> GEN_SHIFT;
             self.page_gen[last] = self.page_gen[last].wrapping_add(1);
-            if self.observe.on {
+            if *self.observe.on {
                 self.observe.wrote(addr, addr + 4);
             }
             return;
         }
         let _profile = self.profile.as_deref().map(|p| p.mem(addr, true));
-        if self.observe.on {
+        if *self.observe.on {
             self.observe.mapped_write(addr, self.ram.len());
         }
         if let Some(offset) = self.vbe.lfb_offset(addr, 4) {
@@ -2653,6 +2660,20 @@ impl Bus {
     /// Write an FM register at its emulated time: of `bank`, or with None
     /// through an AdLib port, which a dual OPL2 takes on both chips.
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
+        // An FM driver looks for the chip before it plays: it masks and
+        // stops both timers (60h to register 4), then resets their flags
+        // (80h). The code fixes look for such drivers then, as the DSP's
+        // reset does for the Sound Blaster's (`game_fixes`). A program
+        // that runs a timer resets the flags with it running, which
+        // doesn't search again.
+        if self.game_fixes
+            && bank.unwrap_or(0) == 0
+            && self.opl.address() == 4
+            && value == 0x80
+            && self.opl.timers_idle()
+        {
+            self.apply_code_fixes();
+        }
         self.audio_catch_up();
         let now = self.clock.now_micros();
         match bank {
@@ -3285,12 +3306,18 @@ impl Bus {
                 if self.vga.ports().contains(&port) {
                     // A retrace nobody watched may have passed since the
                     // Start Address was last latched: latch it before the
-                    // program writes the next one.
-                    if matches!(port, 0x3D5 | 0x3B5) && matches!(self.vga.crtc_index, 0x0C | 0x0D) {
+                    // program writes the next one. The same goes for the
+                    // panning a retrace's end latches.
+                    let start = matches!(port, 0x3D5 | 0x3B5)
+                        && matches!(self.vga.crtc_index, 0x0C | 0x0D);
+                    let panning = port == 0x3C0
+                        && self.vga.attribute_flip_flop
+                        && self.vga.attribute_index & 0x1F == 0x13;
+                    if start || panning {
                         self.sync_display();
                     }
                     self.vga.io_write(port, value);
-                    if matches!(port, 0x3D5 | 0x3B5) && matches!(self.vga.crtc_index, 0x0C | 0x0D) {
+                    if start {
                         self.update_vbe_start();
                         self.note_display_start();
                     }
@@ -3320,7 +3347,7 @@ impl Bus {
                     // A CGA's or Hercules card's mode is what its Mode
                     // Control register says, whether the BIOS set it or the
                     // program did.
-                    let mode_control = match (port, self.vga.adapter) {
+                    let mode_control = match (port, *self.vga.adapter) {
                         (0x3D8, video::adapter::Adapter::Cga) => Some(self.vga.cga_video_mode()),
                         (0x3B8, video::adapter::Adapter::Hercules) => Some(self.vga.herc_video_mode()),
                         (0x3D8 | 0x3DA | 0x3DE, video::adapter::Adapter::Tandy)
@@ -3704,6 +3731,11 @@ impl Bus {
             self.vga.mark_dirty_full();
         }
         let now = self.clock.now_ns();
+        // The panning a retrace that ended since took, before the next
+        // retrace's start latches the Start Address that goes with it.
+        if self.vga.retrace_ended(now) {
+            self.vga.latch_panning();
+        }
         if self.vga.retrace_began(now) {
             if self.virge() {
                 self.virge.set_status(crate::video::s3::virge::STAT_VSY);
@@ -4007,7 +4039,7 @@ impl Bus {
     /// VGA's Input Status 1, whose bits follow the time.
     pub fn idle_port(&mut self, port: u16, mask: u8, from: u64) -> Option<u64> {
         let vga = matches!(
-            self.vga.adapter,
+            *self.vga.adapter,
             video::adapter::Adapter::Svga
                 | video::adapter::Adapter::Vga
                 | video::adapter::Adapter::Ega
@@ -4042,7 +4074,7 @@ impl Bus {
         self.vga.gate_array_status_read();
         let now = self.clock.now_ns();
         let timing = self.vga.timing();
-        match self.vga.adapter {
+        match *self.vga.adapter {
             video::adapter::Adapter::Hercules => video::hercules::status(&timing, now),
             _ => {
                 let status = timing.status(now);

@@ -109,7 +109,7 @@ pub fn reset_for_shell(bus: &mut Bus) {
     // a program that exited in it would leave the card showing a mode
     // the screen no longer has.
     bus.toadforce_mode_set();
-    let adapter = bus.vga.adapter;
+    let adapter = *bus.vga.adapter;
     let mono = bus.vga.setup().mono();
     let mode = if mono { VideoMode::Mono80x25 } else { VideoMode::Text80x25Color };
     bus.write_8(0x0449, mode as u8); // Mode 3 (80x25 color text) or 7
@@ -216,7 +216,7 @@ fn install_fonts(bus: &mut Bus) {
 /// area and the ROM say about it. The video mode stays as it is; the
 /// caller sets the one the adapter starts in.
 pub fn install(bus: &mut Bus, setup: VideoSetup) {
-    bus.vga.adapter = setup.adapter;
+    *bus.vga.adapter = setup.adapter;
     bus.vga.mono_monitor = setup.mono_monitor;
     // The ET4000's 1 MB are the planes, 256 KB each.
     let plane_size = if setup.adapter.is_et4000() { 0x40000 } else { 0x10000 };
@@ -323,7 +323,11 @@ pub fn install(bus: &mut Bus, setup: VideoSetup) {
         let data = crate::verite::board_data(memory, bus.verite.irq_line(), io, base);
         bus.write_rom(((segment as usize) << 4) + offset as usize, &data);
     }
-    bus.vbe.lfb_base = if s3 || setup.adapter.is_et4000() { None } else { Some(super::vbe::LFB_BASE as u32) };
+    *bus.vbe.lfb_base = if s3 || setup.adapter.is_et4000() {
+        None
+    } else {
+        Some(super::vbe::LFB_BASE as u32)
+    };
     // A ToadForce comes and goes with its adapter: its memory is the
     // Super VGA's, and the frame buffer is where its BAR 1 is.
     bus.fit_toadforce();

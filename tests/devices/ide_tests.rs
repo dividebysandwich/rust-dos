@@ -247,8 +247,8 @@ fn sectors_whose_edc_fails_are_read_errors() {
         );
         assert_eq!(
             sense(&mut bus),
-            (0x03, 0x11, 0x00),
-            "unrecovered read error"
+            (0x03, 0x11, 0x05),
+            "L-EC uncorrectable error"
         );
     }
     // The information field names the sector that failed.
@@ -269,6 +269,12 @@ fn sectors_whose_edc_fails_are_read_errors() {
         let raw = packet(&mut bus, read_cd_msf(lba, 1), 2352).unwrap();
         assert_eq!(raw, packet(&mut bus, read_cd(lba), 2352).unwrap());
     }
+    // A read past the disc's end fails with no sector to blame: an
+    // unrecovered read error, with no L-EC error and no information
+    // field. Issue #2916 has what a real drive says there.
+    packet(&mut bus, read10(bad + 100, 1), 0xFFFE).unwrap_err();
+    let s = packet(&mut bus, [0x03, 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0], 18).unwrap();
+    assert_eq!((s[0], s[2] & 0xF, s[12], s[13]), (0x70, 0x03, 0x11, 0x00));
     // An ending address that is the starting one reads nothing.
     let none = read_cd_msf(bad + 1, 0);
     assert_eq!(packet(&mut bus, none, 2352).unwrap(), Vec::<u8>::new());

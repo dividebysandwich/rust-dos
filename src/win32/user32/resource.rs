@@ -948,7 +948,7 @@ fn load_service(cpu: &mut Cpu, module: u32, name: u32, is_icon: bool) -> Option<
         Loaded::System => unchanged(cpu, true),
         Loaded::Found => unchanged(cpu, number),
         Loaded::NoGroup(code) if code != ERROR_NOT_ENOUGH_MEMORY => {
-            let reads = if number && cpu.bus.observe.on {
+            let reads = if number && *cpu.bus.observe.on {
                 kernel32::resource_reads(cpu, module)
             } else {
                 None

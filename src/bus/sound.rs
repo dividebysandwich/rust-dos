@@ -138,7 +138,7 @@ impl Bus {
     }
 
     /// Apply the code fixes (`game_fixes`) whose code is in conventional
-    /// memory, as a program resets the DSP.
+    /// memory, as a program resets the DSP or the FM chip's timer flags.
     pub(super) fn apply_code_fixes(&mut self) {
         let end = self.ram.len().min(0xA0000);
         let found =

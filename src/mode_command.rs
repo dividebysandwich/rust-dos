@@ -193,7 +193,7 @@ fn width(cpu: &mut Cpu, cols: u16) {
 /// MODE's SHIFT_SCREEN on an EGA or VGA with a colour display, and on a
 /// monochrome one: the screen can't move.
 fn shift(cpu: &mut Cpu, direction: &str) {
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     if adapter.ega_bios() || adapter.mono_only() {
         let side = if direction == "R" { "right" } else { "left" };
         print_string(
@@ -249,7 +249,7 @@ fn text_mode(cpu: &mut Cpu) -> bool {
 /// 50 rows, on an EGA's 350 scanlines or a VGA's 350 (43) or 400 (50).
 /// Err if the adapter can't show them.
 fn set_text(cpu: &mut Cpu, cols: u16, rows: u16) -> Result<(), ()> {
-    let adapter = cpu.bus.vga.adapter;
+    let adapter = *cpu.bus.vga.adapter;
     let vga = adapter.vga_bios();
     let possible = match rows {
         25 => true,

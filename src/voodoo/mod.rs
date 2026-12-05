@@ -83,6 +83,7 @@ pub mod tables;
 pub mod texture;
 pub mod tracker;
 pub mod tsu;
+pub mod watch;
 pub mod workers;
 
 use crate::savestate::{Reader, Result, State, StateError, Writer};
@@ -456,7 +457,7 @@ enum HeldCopy {
 pub struct Fbi {
     pub ram: Vram,
     /// Byte mask of the frame buffer.
-    pub mask: u32,
+    pub mask: watch::Watched<u32>,
     /// Byte offsets of the three colour buffers and the auxiliary buffer,
     /// NONE where there is none (`recompute_video_memory`).
     pub rgboffs: [u32; 3],
@@ -541,7 +542,7 @@ impl Fbi {
     fn new(bytes: usize) -> Self {
         Self {
             ram: Vram::new(bytes),
-            mask: bytes as u32 - 1,
+            mask: watch::Watched::new(bytes as u32 - 1),
             rgboffs: [0; 3],
             auxoffs: NONE,
             frontbuf: 0,
@@ -639,7 +640,7 @@ pub struct Voodoo {
     /// a swap waiting for its turn under it: its swapbufferCMD and when it
     /// is due, in PIT ticks.
     pub(crate) frame_cap: crate::frame_cap::Shared,
-    deferred: Option<(u32, u64)>,
+    deferred: watch::Watched<Option<(u32, u64)>>,
     /// The picture changed since the display last looked, or the card
     /// took or gave back the monitor.
     display_dirty: bool,
@@ -692,13 +693,13 @@ pub struct Voodoo {
     drawn: RefCell<Drawn>,
     /// Jobs were given to the workers since they last finished, and the
     /// texture units queued triangles read.
-    outstanding: Cell<bool>,
+    outstanding: watch::WatchedCell<bool>,
     tmu_in_use: Cell<u8>,
     /// The memory the jobs given out since then, and the frame buffer
     /// writes waiting to be, may read or write.
     footprint: RefCell<Footprint>,
     /// Frame buffer writes behind queued jobs, not yet a job themselves.
-    words: RefCell<Vec<Word>>,
+    words: watch::WatchedRefCell<Vec<Word>>,
     /// The buffers `words` are in (`Job::Pixels`).
     words_in: Cell<[Option<Buffer>; 2]>,
     /// Some of `words` came while jobs were held back: they aren't in the
@@ -709,7 +710,7 @@ pub struct Voodoo {
     /// (`RUST_DOS_VOODOO_PRUNE=0` says no), whether a program read the
     /// pixel counters, which dropped jobs would miss, and how often
     /// something made them draw.
-    backlog: RefCell<Backlog>,
+    backlog: watch::WatchedRefCell<Backlog>,
     prune: bool,
     counters_read: Cell<bool>,
     catch_ups: Cell<u64>,
@@ -729,7 +730,7 @@ pub struct Voodoo {
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
     /// The drawing recorded for the OpenGL renderer, while it draws.
-    mirror: RefCell<Option<Box<mirror::Mirror>>>,
+    mirror: watch::WatchedRefCell<Option<Box<mirror::Mirror>>>,
     /// With `voodoo_readback=gpu`: whether the renderer's pictures of the
     /// buffers are what reads of them get (`gpu_reads`), whether the
     /// memory is behind them (jobs since were left to the renderer
@@ -738,7 +739,7 @@ pub struct Voodoo {
     /// the renderer has the alpha planes the program read, the recording
     /// keeps (`gpu_alpha`).
     gpu_reads: bool,
-    gpu_behind: Cell<bool>,
+    gpu_behind: watch::WatchedCell<bool>,
     gpu_read_backs: Cell<u64>,
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
@@ -746,7 +747,7 @@ pub struct Voodoo {
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
-    gpu: RefCell<gpu::Gpu>,
+    gpu: watch::WatchedRefCell<gpu::Gpu>,
     /// A Banshee's picture changed, which the software picture took
     /// first (`prepare_display`), so the renderer's scanout still has to
     /// hear of it.
@@ -825,7 +826,7 @@ impl Voodoo {
             last_swap: 0,
             fifo_writes: 0,
             frame_cap: Default::default(),
-            deferred: None,
+            deferred: watch::Watched::new(None),
             display_dirty: true,
             showing: false,
             swapped: 0,
@@ -845,13 +846,13 @@ impl Voodoo {
             held_conversions: Default::default(),
             held_copies: 0,
             drawn: RefCell::new(Drawn::default()),
-            outstanding: Cell::new(false),
+            outstanding: watch::WatchedCell::new(false),
             tmu_in_use: Cell::new(0),
             footprint: RefCell::new(Footprint::default()),
-            words: RefCell::new(Vec::new()),
+            words: watch::WatchedRefCell::new(Vec::new()),
             words_in: Cell::new([None; 2]),
             words_unseen: Cell::new(false),
-            backlog: RefCell::new(Backlog::default()),
+            backlog: watch::WatchedRefCell::new(Backlog::default()),
             prune: std::env::var("RUST_DOS_VOODOO_PRUNE").map_or(true, |v| v != "0"),
             counters_read: Cell::new(false),
             catch_ups: Cell::new(0),
@@ -861,13 +862,13 @@ impl Voodoo {
             runs: 0,
             run_writes: 0,
             software_picture: true,
-            mirror: RefCell::new(None),
+            mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
-            gpu_behind: Cell::new(false),
+            gpu_behind: watch::WatchedCell::new(false),
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
-            gpu: RefCell::new(gpu::Gpu::new(board.frame_buffer())),
+            gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
             recorder: std::cell::RefCell::new(None),
@@ -930,7 +931,7 @@ impl Voodoo {
         self.front_jobs = None;
         self.last_swap = 0;
         self.fifo_writes = 0;
-        self.deferred = None;
+        *self.deferred = None;
         self.fbi.frontbuf = 0;
         self.fbi.backbuf = 1;
         self.fbi.width = 640;
@@ -1254,18 +1255,25 @@ impl Voodoo {
             && self.backlog.borrow().layout.prunable
     }
 
-    /// What a job does to the tiles, when jobs are held back.
-    pub(crate) fn access(&self, f: impl FnOnce(&TileLayout) -> Access) -> Option<Access> {
+    /// What a job does to the tiles (`f` of their layout), when jobs are
+    /// held back.
+    pub(crate) fn access<T>(&self, f: impl FnOnce(&TileLayout) -> T) -> Option<T> {
         self.deferring().then(|| f(&self.backlog.borrow().layout))
     }
 
-    /// Queue `job` after the frame buffer writes before it: held back
-    /// with its `access`, or given to the workers.
+    /// Queue `job` after the frame buffer writes before it: left to the
+    /// renderer, held back with its `access`, or given to the workers.
     pub(crate) fn submit(&self, job: Job, access: Option<Access>) {
         if let Some(bytes) = access.as_ref().and_then(|a| self.gpu_takes(&job, a)) {
             self.gpu_left(&job, bytes);
             return;
         }
+        self.submit_drawn(job, access);
+    }
+
+    /// `submit` for a job the renderer doesn't take (`gpu_takes`): held
+    /// back with its `access`, or given to the workers.
+    pub(crate) fn submit_drawn(&self, job: Job, access: Option<Access>) {
         // Drawn here, over the memory as the renderer has it.
         self.gpu_draws_here(&job);
         if let Job::Triangle { texcount, .. } = &job {
@@ -1555,14 +1563,14 @@ impl Voodoo {
             }
         }
         for offs in &mut fbi.rgboffs {
-            if *offs != NONE && *offs > fbi.mask {
-                *offs = fbi.mask;
+            if *offs != NONE && *offs > *fbi.mask {
+                *offs = *fbi.mask;
             }
         }
-        if fbi.auxoffs != NONE && fbi.auxoffs > fbi.mask {
-            fbi.auxoffs = fbi.mask;
+        if fbi.auxoffs != NONE && fbi.auxoffs > *fbi.mask {
+            fbi.auxoffs = *fbi.mask;
         }
-        fifo_last = fifo_last.min(fbi.mask / 0x1000);
+        fifo_last = fifo_last.min(*fbi.mask / 0x1000);
         fbi.fifo_size = if fifo_start <= fifo_last && (self.reg[FBI_INIT0] >> 13) & 1 != 0 {
             ((fifo_last + 1 - fifo_start) * 0x1000 / 4).min(65536 * 2)
         } else {
@@ -2181,7 +2189,7 @@ impl Voodoo {
         if let Some(until) = turn {
             let due = (until as u128 * PIT_HZ as u128).div_ceil(1_000_000_000) as u64;
             if due > now.ticks {
-                self.deferred = Some((data, due));
+                *self.deferred = Some((data, due));
                 effect.hold_to = Some(due);
                 effect.reschedule = true;
                 return;
@@ -2262,10 +2270,10 @@ impl Voodoo {
     /// `effect`.
     fn service_into(&mut self, now: Now, effect: &mut Effect) {
         let mut released = false;
-        if let Some((data, due)) = self.deferred
+        if let Some((data, due)) = *self.deferred
             && due <= now.ticks
         {
-            self.deferred = None;
+            *self.deferred = None;
             let turn = crate::timer::mul_div_ceil(due, 1_000_000_000, PIT_HZ);
             self.swap_now(data, now, turn, effect);
             released = true;
@@ -2850,7 +2858,7 @@ impl State for Voodoo {
         if capped_at != 0 {
             self.frame_cap.shown(capped_at);
         }
-        self.deferred = deferred.then_some((data, due));
+        *self.deferred = deferred.then_some((data, due));
         self.cmdfifo = Default::default();
         self.svert = Default::default();
         self.sverts = 0;

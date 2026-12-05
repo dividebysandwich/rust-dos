@@ -257,9 +257,8 @@ pub(crate) enum Command {
     /// tool of the host: what it prints goes to standard output, standard
     /// input is typed at its keyboard, and its exit code is rust-dos's
     Run(RunArgs),
-    /// List or extract an InstallShield installer archive: a cabinet set
-    /// by its header (data1.hdr, or a data1.cab holding one) or an
-    /// InstallShield 3 archive (_SETUP.1, a .Z file)
+    /// List or extract an InstallShield archive or selected Inno 5.5/5.6
+    /// GOG installer without running its setup executable
     Unpack(UnpackArgs),
     /// Write a disk image's changes into the image: the delta file beside
     /// it (IMAGE.rdelta), or the one --delta names, which is deleted after
@@ -350,7 +349,7 @@ pub(crate) struct CommitArgs {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct UnpackArgs {
-    /// The cabinet set's header, or the InstallShield 3 archive
+    /// The cabinet set's header, InstallShield 3 archive, or Inno setup EXE
     pub(crate) archive: std::path::PathBuf,
 
     /// List the files, the file groups and the entries that can't be read,
@@ -358,7 +357,8 @@ pub(crate) struct UnpackArgs {
     #[arg(short, long)]
     pub(crate) list: bool,
 
-    /// The folder to extract into [default: the current one]
+    /// The folder to extract into [default: the current one; Inno requires
+    /// an explicitly named, new folder]
     #[arg(short, long, value_name = "DIR")]
     pub(crate) to: Option<std::path::PathBuf>,
 

@@ -7,6 +7,8 @@
 //!   and the libretro core share (#3097), and `host`: whether OpenGL
 //!   draws a card, the same for both.
 //! - `pool`: the raster threads, which draw the rows of a frame in turn.
+//! - `overlay`: the band of rows the window draws over a card's
+//!   picture.
 //! - `program`: compiling and linking the cards' shaders.
 //! - `readback`: reading a buffer back from the host's OpenGL.
 //! - `Renderer`: what draws the cards' pictures, the setting's values.
@@ -14,6 +16,7 @@
 #[cfg(feature = "voodoo-gl")]
 pub mod cards;
 pub mod host;
+pub mod overlay;
 pub mod pool;
 #[cfg(feature = "voodoo-gl")]
 pub mod program;

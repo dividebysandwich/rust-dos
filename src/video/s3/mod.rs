@@ -112,7 +112,7 @@ impl S3 {
     /// A CRTC register from 19h up as `read_crtc` reads it, without what
     /// reading it does.
     pub fn peek_crtc(&self, index: u8, vga: &VgaCard, bank: u32, start_high: u8) -> u8 {
-        let adapter = vga.adapter;
+        let adapter = *vga.adapter;
         match index {
             // The attribute controller's index and whether its palette
             // address source bit is set.
@@ -415,7 +415,7 @@ mod tests {
     /// The chip IDs and configuration straps each S3 card reads.
     fn ids(adapter: Adapter) -> [u8; 4] {
         let mut vga = VgaCard::new();
-        vga.adapter = adapter;
+        *vga.adapter = adapter;
         let s3 = S3::new();
         [0x2D, 0x2E, 0x36, 0x37].map(|index| s3.peek_crtc(index, &vga, 0, 0))
     }

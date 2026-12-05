@@ -13,10 +13,12 @@ pub mod avi;
 pub mod avifil32;
 pub mod cinepak;
 pub mod codec;
+pub mod compress;
 pub mod indeo4;
 pub mod mciwnd;
 pub mod msvfw32;
 pub mod msvideo1;
+pub mod writer;
 
 /// What a process has open of the two: its AVI files, their
 /// IGetFrames, its DrawDib handles, and the codecs it opened with ICOpen
@@ -48,6 +50,11 @@ pub struct State {
 /// given (`State::palettes`). An older state's handles load with none,
 /// and decode in the codec's own palette.
 pub const PALETTES_SAVED: u16 = 122;
+
+/// The W32 section's version that saves what a file opened to write
+/// keeps (`writer::Writer`). An older state's files are all open to
+/// read.
+pub const WRITER_SAVED: u16 = 143;
 
 /// The W32 section's version that saves which codecs leave transparent
 /// pixels alone (`State::keeps_transparent`). An older state's handles

@@ -9,14 +9,16 @@
 //! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
 //!   The check runs when a program starts a reset of the Sound Blaster's
 //!   DSP (a write of 1 to base + 6), which a sound driver does before it
-//!   sets anything up. It looks for each fix's first piece of code, and
-//!   patches every copy where every piece is there as the game shipped
-//!   it. A fix that changes what the driver builds as it sets up also
-//!   needs the driver's IRQ handler to be out of the interrupt table. A
-//!   driver that is already set up, as in a save state from a run without
-//!   the fix, has built its tables the old way, and patching the rest
-//!   could make things worse; it stays as it is until the game starts
-//!   again.
+//!   sets anything up, and when it resets the FM chip's timer flags (80h to
+//!   register 4) with both timers masked and stopped, as an FM music driver
+//!   does when it looks for the chip before it plays. It looks for each
+//!   fix's first piece of code, and patches every copy where every piece is
+//!   there as the game shipped it. A fix that changes what the driver
+//!   builds as it sets up also needs the driver's IRQ handler to be out of
+//!   the interrupt table. A driver that is already set up, as in a save
+//!   state from a run without the fix, has built its tables the old way,
+//!   and patching the rest could make things worse; it stays as it is until
+//!   the game starts again.
 //! - [`Kind::SkipAtExec`]: a program by name, which DOS's EXEC doesn't run
 //!   but answers as if it had, with an exit code.
 //! - [`Kind::AtLoad`]: programs by name whose files are patched as DOS
@@ -96,7 +98,8 @@ pub struct CodePatch {
 
 /// How a fix recognises its game, and what it does.
 pub enum Kind {
-    /// Code in memory, patched when a program resets the DSP.
+    /// Code in memory, patched when a program resets the DSP or the FM
+    /// chip's timer flags.
     Code(&'static CodePatch),
     /// A program that EXEC (AL=00h) doesn't run, when its file name is
     /// `program` and, with `beside`, that file is in the same directory.
@@ -694,6 +697,88 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Hardcore 4x4's palette fade (4X4.EXE, 00420CE0), which takes the
+/// colours down a step a frame towards black: ECX is the frame's length
+/// times 4, EDX the time now and EBX the time the fade ends. Each frame
+/// it divides the time left by ECX (`div ebx` at 00420D47), which gives
+/// how many frames of that length the fade has left, and takes one of
+/// that many parts off each colour.
+///
+/// The game keeps a frame's length at 0048A700 as
+/// `(GetTickCount() / 5 - last) * 0.3`, 1.0 for a frame of 1/60 s, and
+/// 1.0 when the difference is 0. Most callers pass that length times 4, truncated,
+/// which is at least 1. The quit from a race's pause menu (00423F3D)
+/// truncates the length first and then multiplies by 4: a frame 1 to 3
+/// of the clock's 5 ms steps long gives 0.3 to 0.9, which truncates to
+/// 0, and the fade stops the game with a divide error. Windows 98 gives
+/// the game the same clock (#2809, `fixtures/probe-tick-steps`), so a
+/// real PC that draws the pause menu at 60 frames a second crashes on
+/// most quits: the steps go 3, 3, 4.
+///
+/// The fix divides by 1 where the game would divide by 0: that frame
+/// takes 1/1000 of each colour off, and the frames after it, through
+/// the other callers, go on with the fade as they do after any quit. A
+/// value of 1 or more in ECX divides as before. The check needs more
+/// room than the code it replaces, so the code before the `div` moves
+/// into the 15 bytes of padding after the function's `ret 4`, as a
+/// subroutine that also makes an ECX of 0 into 1.
+///
+/// Offsets are RVAs: the program loads at 400000h. 4X4.EXE of 565248
+/// bytes, from the European CD, SHA-256
+/// bb7566f117ff008db41667cb3864e064f13fbb18223d174e2cafb82ce7d3fcb2.
+const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
+    checks: &[
+        // The fade's start: push esi, edi, ebp / sub esp,1Ch / the time
+        // now to [esp+10h] / ebp = the end / ECX to [esp+0Ch] / cmp
+        // byte [esp+2Ch],0 (no palette to copy) / je 0D39h.
+        Bytes {
+            at: 0x20CE0,
+            bytes: &[
+                0x56, 0x57, 0x55, 0x83, 0xEC, 0x1C, 0x89, 0x54, 0x24, 0x10, 0x89, 0xDD, 0x89, 0x4C,
+                0x24, 0x0C, 0x80, 0x7C, 0x24, 0x2C, 0x00, 0x74, 0x42,
+            ],
+        },
+        // mov edx,[esp+10h] / mov eax,ebp: the time now, and the end.
+        Bytes {
+            at: 0x20D39,
+            bytes: &[0x8B, 0x54, 0x24, 0x10, 0x89, 0xE8],
+        },
+        // The fade's end: xor eax,eax / add esp,1Ch / pop ebp, edi, esi
+        // / ret 4. The padding the fix takes follows it.
+        Bytes {
+            at: 0x20E26,
+            bytes: &[
+                0x31, 0xC0, 0x83, 0xC4, 0x1C, 0x5D, 0x5F, 0x5E, 0xC2, 0x04, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ebx,[esp+0Ch] / sub eax,edx / xor edx,edx / div ebx becomes
+        // call 0E31h / three nops / div ebx, the div where it was.
+        (
+            Bytes {
+                at: 0x20D3F,
+                bytes: &[0x8B, 0x5C, 0x24, 0x0C, 0x29, 0xD0, 0x31, 0xD2, 0xF7, 0xF3],
+            },
+            &[0xE8, 0xED, 0x00, 0x00, 0x00, 0x90, 0x90, 0x90, 0xF7, 0xF3],
+        ),
+        // Padding: mov ebx,[esp+10h] (ECX, past the return address)
+        // / sub eax,edx / xor edx,edx / test ebx,ebx / jnz +1 / inc ebx /
+        // ret.
+        (
+            Bytes {
+                at: 0x20E31,
+                bytes: &[0x00; 14],
+            },
+            &[
+                0x8B, 0x5C, 0x24, 0x10, 0x29, 0xD0, 0x31, 0xD2, 0x85, 0xDB, 0x75, 0x01, 0x43, 0xC3,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -779,6 +864,64 @@ const WHALES_VOYAGE_VESA_INTRO: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Jungle Jack's FM music driver, SOUND\SBLASTER.MDI of the Miles Sound
+/// System (15118 bytes, MD5 20fc92cf9e0d0d8e2447cd30252faee4), by offset
+/// in its code segment, where the game's DOS/4GW loader puts the file
+/// as it is, in conventional memory. Its routine that writes an OPL
+/// register reads the status port 6 times after the index and 42 times
+/// after the value, the waits an OPL2 needs. At an ISA bus's
+/// microsecond a read, a chord's writes keep the timer interrupt busy
+/// for 1 to 3.6 ms, and the game, which polls 3DAh for the vertical
+/// retrace's 64 microseconds, misses the retrace whenever they cover it
+/// and shows a frame twice: a stutter in the scrolling a few times a
+/// second, in DOSBox too, and by the same timing on a real PC (#3115).
+/// rust-dos's OPL takes a write at once, so the fix takes both waits
+/// out. Each write keeps its register and value, but with less time in
+/// the interrupt the game's own loop can change songs a few milliseconds
+/// apart from the shipped driver's. The driver's search for the chip
+/// reads the status through another routine, which stays as it is. The
+/// checks are the driver's, not the game's: another game that loads this
+/// build of the driver loses the same waits.
+const JUNGLE_JACK_OPL_DELAY: CodePatch = CodePatch {
+    checks: &[
+        // mov dx,[0CF9h] (the OPL's port) / mov al,bl / out dx,al: the
+        // index.
+        Bytes {
+            at: 0x2855,
+            bytes: &[0x8B, 0x16, 0xF9, 0x0C, 0x8A, 0xC3, 0xEE],
+        },
+        // mov al,cl / inc dx / out dx,al / dec dx: the value.
+        Bytes {
+            at: 0x2863,
+            bytes: &[0x8A, 0xC1, 0x42, 0xEE, 0x4A],
+        },
+        // ret.
+        Bytes {
+            at: 0x286F,
+            bytes: &[0xC3],
+        },
+    ],
+    irq_handler: None,
+    // mov ah,n / in al,dx / dec ah / jne -5: each wait goes, for nops.
+    patches: &[
+        (
+            Bytes {
+                at: 0x285C,
+                bytes: &[0xB4, 0x06, 0xEC, 0xFE, 0xCC, 0x75, 0xFB],
+            },
+            &[0x90; 7],
+        ),
+        (
+            Bytes {
+                at: 0x2868,
+                bytes: &[0xB4, 0x2A, 0xEC, 0xFE, 0xCC, 0x75, 0xFB],
+            },
+            &[0x90; 7],
+        ),
+    ],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -824,6 +967,12 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "jungle-jack-opl-delay",
+        game: "Jungle Jack",
+        reason: "its music driver's waits for the OPL cover the retrace, and frames show twice",
+        kind: Kind::Code(&JUNGLE_JACK_OPL_DELAY),
+    },
+    Fix {
         name: "lol2-virtual-size",
         game: "Lands of Lore: Guardians of Destiny",
         reason: "its launchers give DOS/4GW too little memory for Huline's cantina",
@@ -864,6 +1013,17 @@ pub const FIXES: &[Fix] = &[
             program: "PROJECTOR.EXE",
             size: 864_768,
             code: &CYBERSWINE_TEXTURE_LEAK,
+        },
+    },
+    Fix {
+        name: "hardcore-4x4-quit-fade",
+        game: "Hardcore 4x4",
+        reason: "quitting a race can stop the game with a divide error after a frame \
+                 shorter than 20 ms",
+        kind: Kind::Win32 {
+            program: "4X4.EXE",
+            size: 565_248,
+            code: &HARDCORE_4X4_QUIT_FADE,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of

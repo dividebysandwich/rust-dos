@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use super::device::{self, Device, this_device};
+use super::device::{self, Device, this_device, this_id};
 use super::program::{Program, Version};
 use super::{D3D_OK, D3DERR_INVALIDCALL};
 use crate::cpu::Cpu;
@@ -385,7 +385,7 @@ pub fn create_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, decl_at, function_at, out, _] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, _) = hr!(this_device(cpu, this));
+    let id = hr!(this_id(cpu, this));
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) || decl_at == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -520,18 +520,18 @@ pub fn load_constants(d: &mut Device, handle: u32) {
 
 /// CreatePixelShader(this, function, out): the card has none.
 pub fn create_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 
 /// DeletePixelShader(this, handle).
 pub fn delete_pixel_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }
 
 /// GetPixelShaderFunction(this, handle, data, size).
 pub fn get_pixel_function(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_device(cpu, args[0]));
+    hr!(this_id(cpu, args[0]));
     Some(D3DERR_INVALIDCALL)
 }

@@ -113,7 +113,7 @@ impl Bus {
     fn s3_config(&self, reg: u8) -> u8 {
         let window = (self.vga.s3.crtc(0x59) as u32) << 24 | (self.vga.s3.crtc(0x5A) as u32) << 16;
         let bar0 = window & self.s3_bar_mask() | 0x08;
-        let device = match self.vga.adapter {
+        let device = match *self.vga.adapter {
             crate::video::adapter::Adapter::S3Virge => 0x5631,
             crate::video::adapter::Adapter::S3VirgeVx => 0x883D,
             _ => 0x8811,

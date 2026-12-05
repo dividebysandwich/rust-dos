@@ -92,6 +92,11 @@ pub(crate) struct Queue<J: Work> {
     /// Batches every worker has run, emptied, for the card to fill
     /// again (`Pool::take_pending`).
     pub(crate) spare: Vec<Vec<J>>,
+    /// The shared allocations of batches every worker has run, empty,
+    /// for the next batches given out (`publish_in`): a run of the
+    /// ToadForce gives out a batch of its own each time, which would
+    /// otherwise allocate one.
+    shells: Vec<Arc<Vec<J>>>,
     /// The batch each worker waits for at a meeting, or 0.
     #[cfg(test)]
     pub(crate) meeting: Vec<u64>,
@@ -159,6 +164,7 @@ impl<J: Work> Pool<J> {
                 shutdown: false,
                 panic: None,
                 spare: Vec::new(),
+                shells: Vec::new(),
                 #[cfg(test)]
                 meeting: vec![0; workers],
             }),
@@ -248,7 +254,15 @@ impl<J: Work> Pool<J> {
         self.given_out.store(number, Ordering::Relaxed);
         queue.jobs += batch.len();
         queue.bytes += bytes_of(&batch);
-        queue.batches.push_back((number, Arc::new(batch)));
+        let batch = match queue.shells.pop() {
+            Some(mut shell) => {
+                // A shell is the queue's alone (`worker`).
+                *Arc::get_mut(&mut shell).expect("a shell nobody holds") = batch;
+                shell
+            }
+            None => Arc::new(batch),
+        };
+        queue.batches.push_back((number, batch));
         if !queue.full() {
             // The workers woken take the lock at once: let go of it
             // first, so they don't wait for it.
@@ -416,15 +430,22 @@ fn worker<J: Work>(shared: Arc<Shared<J>>, k: usize) {
             .front()
             .is_some_and(|(number, _)| *number <= oldest)
         {
-            if let Some((_, batch)) = queue.batches.pop_front() {
+            if let Some((_, mut batch)) = queue.batches.pop_front() {
                 queue.jobs -= batch.len();
                 queue.bytes -= bytes_of(&batch);
-                if let Ok(mut jobs) = Arc::try_unwrap(batch)
-                    && jobs.capacity() >= J::BATCH
-                    && queue.spare.len() < SPARE_BATCHES
-                {
+                // Every worker has let go of its clone, under the lock,
+                // but a clone held outside the workers (a test's) keeps
+                // the batch from coming back: it goes as it is.
+                let Some(jobs) = Arc::get_mut(&mut batch) else {
+                    continue;
+                };
+                let mut jobs = std::mem::take(jobs);
+                if jobs.capacity() >= J::BATCH && queue.spare.len() < SPARE_BATCHES {
                     jobs.clear();
                     queue.spare.push(jobs);
+                }
+                if queue.shells.len() < SPARE_BATCHES {
+                    queue.shells.push(batch);
                 }
             }
         }
@@ -532,6 +553,26 @@ mod tests {
             for hit in &hits {
                 assert_eq!(hit.load(Ordering::Relaxed), 50);
             }
+        }
+    }
+
+    #[test]
+    fn a_run_reuses_the_last_runs_batch() {
+        // The ToadForce gives out a batch for every run of its draws:
+        // after the first, each takes the allocations the last one let
+        // go of, the batch and its shared part.
+        let pool = Pool::<Scoped>::new(2, "test-");
+        let kept = || {
+            let queue = pool.shared.queue.lock().unwrap();
+            let shell = queue.shells.last().map(Arc::as_ptr);
+            let spare = queue.spare.last().map(Vec::as_ptr);
+            (shell.expect("a shell kept"), spare.expect("a batch kept"))
+        };
+        pool.run(&|_| {});
+        let first = kept();
+        for _ in 0..10 {
+            pool.run(&|_| {});
+            assert_eq!(kept(), first);
         }
     }
 

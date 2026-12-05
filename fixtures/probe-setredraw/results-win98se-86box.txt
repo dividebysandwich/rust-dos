@@ -1,0 +1,44 @@
+version C0000A04
+EDIT: created visible 1
+EDIT: SETREDRAW 0 on a visible one: visible 0
+EDIT: SETREDRAW 1: visible 1 invalid 1
+EDIT: ShowWindow(SW_HIDE) 16 visible 0
+EDIT: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 1
+EDIT: ShowWindow(SW_SHOW) 16 visible 1 invalid 1
+EDIT: created visible 1
+EDIT: SETREDRAW 0 on a visible one: visible 0
+EDIT: SETREDRAW 1: visible 1 invalid 0
+EDIT: ShowWindow(SW_HIDE) 16 visible 0
+EDIT: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+EDIT: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+STATIC: created visible 1
+STATIC: SETREDRAW 0 on a visible one: visible 0
+STATIC: SETREDRAW 1: visible 1 invalid 0
+STATIC: ShowWindow(SW_HIDE) 16 visible 0
+STATIC: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+STATIC: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+BUTTON: created visible 1
+BUTTON: SETREDRAW 0 on a visible one: visible 0
+BUTTON: SETREDRAW 1: visible 1 invalid 0
+BUTTON: ShowWindow(SW_HIDE) 16 visible 0
+BUTTON: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+BUTTON: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+LISTBOX: created visible 1
+LISTBOX: SETREDRAW 0 on a visible one: visible 1
+LISTBOX: SETREDRAW 1: visible 1 invalid 0
+LISTBOX: ShowWindow(SW_HIDE) 16 visible 0
+LISTBOX: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 0 invalid 0
+LISTBOX: ShowWindow(SW_SHOW) 0 visible 1 invalid 1
+RedrPrb: created visible 1
+RedrPrb: SETREDRAW 0 on a visible one: visible 0
+RedrPrb: SETREDRAW 1: visible 1 invalid 0
+RedrPrb: ShowWindow(SW_HIDE) 16 visible 0
+RedrPrb: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+RedrPrb: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+RICHEDIT: created visible 1
+RICHEDIT: SETREDRAW 0 on a visible one: visible 0
+RICHEDIT: SETREDRAW 1: visible 1 invalid 0
+RICHEDIT: ShowWindow(SW_HIDE) 16 visible 0
+RICHEDIT: hidden, SETREDRAW 0, text, move, SETREDRAW 1: visible 1 invalid 0
+RICHEDIT: ShowWindow(SW_SHOW) 16 visible 1 invalid 0
+done

@@ -1521,7 +1521,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     // A loop being proven to change nothing (`idle`) may only use services
     // that work on RAM alone: the others keep state of their own, or reach
     // devices.
-    if cpu.bus.observe.on && !crate::idle::pure_service(cpu, kind, vector) {
+    if *cpu.bus.observe.on && !crate::idle::pure_service(cpu, kind, vector) {
         cpu.bus.observe.opaque();
     }
     let trap = (cpu.cs(), cpu.eip());
@@ -1677,7 +1677,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     // A proof goes through a service only if it says it changed nothing
     // but RAM and registers (`idle::pure_call`), or it reads the clock,
     // which `idle::clock_read` takes after the call.
-    let observed = cpu.bus.observe.on;
+    let observed = *cpu.bus.observe.on;
     if observed {
         crate::idle::before_service(cpu);
     }

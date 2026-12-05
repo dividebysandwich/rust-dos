@@ -270,7 +270,7 @@ fn controller_info(cpu: &mut Cpu, addr: usize) -> u16 {
     let vbe2 = (0..4).map(|i| cpu.bus.guest_read_8((addr + i) as u32)).eq(*b"VBE2");
     let (seg, off) = (cpu.es(), cpu.di());
     let far = |offset: u16| (ROM_SEGMENT as u32) << 16 | offset as u32;
-    let (oem, oem_string) = match cpu.bus.vga.adapter {
+    let (oem, oem_string) = match *cpu.bus.vga.adapter {
         a if a.is_s3() => (S3_OEM, S3_OEM_STRING),
         a if a.is_mach64() => (ATI_OEM, ATI_OEM_STRING),
         _ => (OEM, OEM_STRING),
@@ -284,7 +284,7 @@ fn controller_info(cpu: &mut Cpu, addr: usize) -> u16 {
     if vbe2 {
         // The mode list in the reserved area, the strings in OemData.
         let in_buffer = |at: usize| (seg as u32) << 16 | off.wrapping_add(at as u16) as u32;
-        let list = mode_list(cpu.bus.vga.adapter);
+        let list = mode_list(*cpu.bus.vga.adapter);
         block[34..34 + list.len()].copy_from_slice(&list);
         block[14..18].copy_from_slice(&in_buffer(34).to_le_bytes());
         block[20..22].copy_from_slice(&0x0200u16.to_le_bytes());
@@ -326,7 +326,7 @@ pub(super) fn color_masks(bpp: u8) -> [u8; 8] {
 /// real PC too; `game_fixes` patches the ones known
 /// (`whales-voyage-vesa-intro`).
 fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
-    let Some(mode) = vbe::adapter_mode(number, cpu.bus.vga.adapter) else {
+    let Some(mode) = vbe::adapter_mode(number, *cpu.bus.vga.adapter) else {
         return FAILED;
     };
     let mut block = [0u8; 256];
@@ -358,7 +358,7 @@ fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
     // the BAR decodes nothing the card has no linear frame buffer, and
     // the mode is reported without one.
     let base = if cpu.bus.toadforce() {
-        cpu.bus.vbe.lfb_base
+        *cpu.bus.vbe.lfb_base
     } else {
         Some(LFB_BASE as u32)
     };
@@ -392,7 +392,7 @@ fn set_mode(cpu: &mut Cpu, bx: u16) -> u16 {
         super::int10::set_mode(cpu, (bx & 0x7F) as u8 | if keep { 0x80 } else { 0 });
         return SUCCESS;
     }
-    let Some(mode) = vbe::adapter_mode(bx, cpu.bus.vga.adapter) else {
+    let Some(mode) = vbe::adapter_mode(bx, *cpu.bus.vga.adapter) else {
         let line = format!(
             "[BIOS] VESA mode {:03X}h isn't one of this BIOS's",
             bx & MODE_NUMBER
@@ -476,7 +476,7 @@ fn save_restore_state(cpu: &mut Cpu) -> u16 {
         }
         0x02 => {
             let mode = cpu.bus.guest_read_16((addr) as u32);
-            if let Some(m) = vbe::adapter_mode(mode, cpu.bus.vga.adapter).filter(|_| mode != 0) {
+            if let Some(m) = vbe::adapter_mode(mode, *cpu.bus.vga.adapter).filter(|_| mode != 0) {
                 let m = &m;
                 let pitch = cpu.bus.guest_read_32((addr + 6) as u32);
                 let start = cpu.bus.guest_read_32((addr + 10) as u32);

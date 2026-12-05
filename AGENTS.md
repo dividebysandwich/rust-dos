@@ -612,3 +612,24 @@ recorded input play out. Don't hold it back, or bend it, to keep them.
   (`src/debug/determinism_tests.rs`) run one build twice with different
   host timing. A fix that makes them fail has made the emulator depend
   on that timing, which is a bug in the fix.
+
+## Game fixes: rust-dos patches the game as it runs
+
+A game's own bug, one that a real PC shows too, is fixed in rust-dos by
+an entry in `src/game_fixes.rs`. rust-dos recognises the game's code or
+file and patches it in memory or as it loads, so the player's copy runs
+unchanged and `game_fixes_off` can turn the fix off. Read that module's
+comment and CONFIGURATION.md's "Game fixes" before you write one: they
+list the kinds (code found in memory at a Sound Blaster reset, a DOS
+program at load or skipped at EXEC, a Win32 program at load, Win32
+shims) and what each fix needs.
+
+- Never hand out a patched game file, bytes for a player to change, a
+  patch tool, or an upload of any of them. The R2 patches bucket holds
+  the publishers' own patches, not ours.
+- The fix's evidence is the bug shown on the real system, or on an
+  emulator that matches it there, a test that runs the fix, and footage
+  of the game playing with it.
+- A README, a compatibility note or an almanac entry that tells players
+  how to avoid the bug doesn't replace the fix. Make the fix, and let
+  the note say what it does.

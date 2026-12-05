@@ -1452,7 +1452,7 @@ fn render_graphics_mode(
 /// CGA's 6845 starts at its Start Address (counted in words) and Mode
 /// Control bit 3 turns the picture off; a VGA starts at 0.
 fn cga_start(bus: &Bus) -> Option<usize> {
-    match bus.vga.adapter {
+    match *bus.vga.adapter {
         adapter::Adapter::Cga if !bus.vga.cga_video_enabled() => None,
         adapter::Adapter::Cga => Some(bus.vga.latched_start_addr * 2),
         _ => Some(0),
@@ -1480,7 +1480,7 @@ fn render_cga_mode4(canvas: &mut [u8], vram: &[u8], bus: &Bus, drawn_from: &mut 
         });
         return;
     }
-    let colors: [(u8, u8, u8); 4] = match bus.vga.adapter {
+    let colors: [(u8, u8, u8); 4] = match *bus.vga.adapter {
         adapter::Adapter::Cga => bus.vga.cga_colors_4(),
         _ => std::array::from_fn(|pixel| bus.vga.attribute_rgb(pixel as u8)),
     };
@@ -1532,7 +1532,7 @@ fn render_cga_mode6(canvas: &mut [u8], vram: &[u8], bus: &Bus, drawn_from: &mut 
         });
         return;
     }
-    let [bg, fg] = match bus.vga.adapter {
+    let [bg, fg] = match *bus.vga.adapter {
         adapter::Adapter::Cga => bus.vga.cga_colors_2(),
         _ => [bus.vga.attribute_rgb(0), bus.vga.attribute_rgb(1)],
     };
