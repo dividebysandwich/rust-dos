@@ -111,9 +111,10 @@ impl Voodoo {
         }
     }
 
-    /// What a triangle draws with changes: a register it is made from was
-    /// written, the memory or a setting it takes changed. The next one
-    /// makes it anew (`kept_raster`), and the handles it held on the
+    /// What a triangle or a write through the pixel pipeline draws with
+    /// changes: a register it is made from was written, the memory or a
+    /// setting it takes changed. The next one makes it anew
+    /// (`kept_raster`, `lfb_raster`), and the handles they held on the
     /// memory and the tables go, which lets those change in place.
     #[inline]
     pub(crate) fn raster_changed(&mut self) {

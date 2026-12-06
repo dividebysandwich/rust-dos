@@ -2020,6 +2020,11 @@ the software rasterizer's. A game that detects no card usually left
   and texture units) anew, from the card's creation. The others drew
   with the state of the triangle before them, as no value of it had
   changed since.
+- **Pipeline-write state:** `lfb_states_wanted` counts the writes to
+  the frame buffer through the pixel pipeline that looked up what they
+  draw with (one per write, or one per run of writes), and
+  `lfb_states_made` those that made it anew. The others drew with the
+  state of the write before them, kept for the same colour buffer.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the
