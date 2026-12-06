@@ -1,0 +1,83 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120"
+  },
+  {
+   "ms": 140000,
+   "shot": "s140"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160"
+  },
+  {
+   "ms": 180000,
+   "shot": "s180"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200"
+  },
+  {
+   "ms": 220000,
+   "shot": "s220"
+  },
+  {
+   "ms": 240000,
+   "shot": "s240"
+  }
+ ]
+}

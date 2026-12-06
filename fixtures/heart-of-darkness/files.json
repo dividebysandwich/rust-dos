@@ -1,0 +1,12 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Heart Of Darkness/HODWin32.exe": "d44ca8e9dff362979e6ccd6582ecac19",
+   "Program Files/Heart Of Darkness/Cms32_95.dll": "3d54d11a7213e3b906a716d8cf7521f2"
+  },
+  "disc": {
+   ".": "73e2ef0b3a181a240815592627c0629c",
+   "HOD_V1.1.04Us.bin": "5978da56f664140602d0003822b84c70"
+  }
+ }
+}
