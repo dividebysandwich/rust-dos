@@ -197,9 +197,7 @@ impl DiskController {
         let found = diskimage::detect(path, opts.kind)?;
         if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            let mut image = CdImage::open(path)?;
-            image.set_pregap_unreadable(opts.pregap_unreadable);
-            return Self::cd_storage(image);
+            return Self::cd_storage(CdImage::open(path)?, opts);
         }
         // A: and B: take a hard disk image without a partition table as a
         // floppy of its size.
@@ -361,8 +359,12 @@ impl DiskController {
     }
 
     /// The type, storage, volume label and writability of a CD drive with
-    /// `image` in it.
-    fn cd_storage(image: CdImage) -> Result<(DriveKind, Storage, String, bool), String> {
+    /// `image` in it, mounted with `opts` (`-pregap unreadable`).
+    fn cd_storage(
+        mut image: CdImage,
+        opts: &MountOptions,
+    ) -> Result<(DriveKind, Storage, String, bool), String> {
+        image.set_pregap_unreadable(opts.pregap_unreadable);
         // A disc of only audio tracks has no file system.
         let (files, volume_label, sectors, joliet) = match image.data_track() {
             Some(_) => {
@@ -427,7 +429,7 @@ impl DiskController {
         let found = diskimage::detect_memory(name, &data, opts.kind)?;
         let (kind, storage, volume_label, writable) = if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            Self::cd_storage(CdImage::from_memory(name, data)?)?
+            Self::cd_storage(CdImage::from_memory(name, data)?, &opts)?
         } else {
             let floppy = found == ImageKind::Floppy || drive < FLOPPY_DRIVES;
             let open = || DiskImage::from_memory(name, data, floppy, opts.geometry, opts.read_only);

@@ -869,6 +869,27 @@ class Run(Tools):
         self.plan["drives"]["C"]["options"] = "cdrom-label GAME"
         self.refused("options aren't supported")
 
+    def test_a_cd_drive_s_pregap_can_be_unreadable(self):
+        disc = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        for options in ("-pregap unreadable", "cdrom -pregap zeros", "-pregap unreadable cdrom"):
+            with self.subTest(options=options):
+                self.iso_drive(disc)
+                self.plan["drives"]["D"]["options"] = options
+                self.refused("options aren't supported")
+        self.iso_drive(disc)
+        self.plan["drives"]["D"]["options"] = "cdrom -pregap unreadable"
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        self.assertIn(f'\nD="{self.root / "disc.iso"}" cdrom -pregap unreadable\n', text)
+
+    def test_a_list_of_discs_can_have_an_unreadable_pregap(self):
+        self.disc_list("disc1", "disc2")
+        self.plan["drives"]["D"]["options"] = "cdrom -pregap unreadable"
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        discs = " ".join(f'"{self.root / name}.iso"' for name in ("disc1", "disc2"))
+        self.assertIn(f"\nD={discs} cdrom -pregap unreadable\n", text)
+
     def test_a_label_alone_is_an_option(self):
         self.plan["drives"]["C"]["options"] = "-label GAME"
         self.complete()

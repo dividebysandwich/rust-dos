@@ -987,6 +987,15 @@ mod tests {
             },
             MountSpec { drive: 2, path: "/hd/win95.img".into(), opts: MountOptions { boot: true, ..Default::default() } },
             MountSpec { drive: 2, path: "/hd/c.img".into(), opts: MountOptions { in_place: true, ..Default::default() } },
+            MountSpec {
+                drive: 3,
+                path: "/games/cd.cue".into(),
+                opts: MountOptions {
+                    kind: DriveKind::CdRom,
+                    pregap_unreadable: true,
+                    ..Default::default()
+                },
+            },
             MountSpec { drive: 3, path: "/home/u/share".into(), opts: MountOptions { share: Some(false), ..Default::default() } },
             MountSpec { drive: 2, path: "/home/u/dos".into(), opts: MountOptions { share: Some(true), ..Default::default() } },
             MountSpec {

@@ -3987,11 +3987,12 @@ CUE sheet that keeps sectors of the pregap before track 1's INDEX 01,
 and an Alcohol 120% or BlindWrite image that keeps them before sector 0,
 give the stored sectors; most images keep none of it, and then each of
 those 100 sectors reads as a sector of the track's mode with zero data,
-as on most discs. A disc can also hold sectors there that a drive can't
-read, and an image that leaves the pregap out doesn't show it. For such
-a disc, add `-pregap unreadable` to the drive's line (or to `MOUNT`):
-the sectors that the image doesn't keep then read as errors, as other
-sectors a drive can't read do. `-pregap zeros` is the default.
+as they did from the pressed disc that a real drive was tested with. A
+disc can also hold sectors there that a drive can't read, and an image
+that leaves the pregap out doesn't show it. For such a disc, add
+`-pregap unreadable` to the drive's line (or to `MOUNT`): the sectors
+that the image doesn't keep then read as errors, as other sectors a
+drive can't read do. `-pregap zeros` is the default.
 
 ```ini
 [drives]

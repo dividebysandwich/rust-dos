@@ -1882,7 +1882,10 @@ fn out_of_range() -> io::Error {
 
 /// Raw sector `lba` of the first track's pregap, of a data track of
 /// `mode`, as a pressed disc holds it where its master wrote nothing: zero
-/// data, with the EDC and ECC of a Mode 1 sector, or Mode 2 formless.
+/// data, with the EDC and ECC of a Mode 1 sector, as the drive in
+/// `tests/devices/data/cd-drive-pregap.md` read a Mode 1 disc's. A Mode 2
+/// track's is Mode 2 formless, the type `sector_type` gives it, which no
+/// real drive has been asked for yet.
 fn zero_lead(mode: TrackMode, lba: u32, buf: &mut [u8; RAW_SECTOR]) {
     let mode1 = matches!(mode, TrackMode::Mode1_2048 | TrackMode::Mode1_2352);
     let mode = if mode1 { TrackMode::Mode1_2048 } else { TrackMode::Mode2_2336 };

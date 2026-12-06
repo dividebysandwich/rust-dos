@@ -164,8 +164,9 @@ pub struct MountDialog {
     /// Whether a hard disk image is written as it is (`-inplace`), which
     /// stays too unless the dialog gives it an overlay folder.
     in_place: bool,
-    /// Whether a CD's first pregap can't be read (`-pregap unreadable`),
-    /// which stays too.
+    /// Whether a CD's first pregap can't be read (`-pregap unreadable`).
+    /// That says what one disc holds, so it is kept as the drive's other
+    /// images are, while the path stays as it was.
     pregap_unreadable: bool,
     /// The mount it changes.
     current: Option<MountSpec>,
@@ -457,7 +458,9 @@ impl MountDialog {
                 in_place: self.in_place && overlay.is_none(),
                 overlay,
                 variant: None,
-                pregap_unreadable: self.pregap_unreadable && self.kind == DriveKind::CdRom,
+                pregap_unreadable: unchanged
+                    && self.pregap_unreadable
+                    && self.kind == DriveKind::CdRom,
             },
         })
     }
@@ -610,6 +613,20 @@ mod tests {
         assert!(!MountDialog::change(&drive(2, DriveKind::HardDisk), None).fields().contains(&Field::Unmount));
         d.path = TextField::default();
         assert!(d.spec(Path::new("/"), None).is_err());
+    }
+
+    /// `-pregap unreadable` says what one disc holds: it stays while the
+    /// path does, and another disc's image mounts without it.
+    #[test]
+    fn a_cd_s_unreadable_pregap_stays_with_its_disc() {
+        let mut info = drive(3, DriveKind::CdRom);
+        let opts = &mut info.mount.as_mut().unwrap().opts;
+        opts.kind = DriveKind::CdRom;
+        opts.pregap_unreadable = true;
+        let mut d = MountDialog::change(&info, None);
+        assert!(d.spec(Path::new("/"), None).unwrap().opts.pregap_unreadable);
+        d.path = TextField::new("/other.cue");
+        assert!(!d.spec(Path::new("/"), None).unwrap().opts.pregap_unreadable);
     }
 
     #[test]
