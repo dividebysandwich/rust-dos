@@ -26020,7 +26020,9 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
 /// biSize and room for 256 colours, 40 + 400h, though the format it
 /// writes is a 24-bit header. A Fork in the Tale writes a colour table
 /// after that header (#1153). The program ends with the answer less
-/// 400h, as an exit code holds a byte.
+/// 400h, as an exit code holds a byte, or FFh for an answer under 400h
+/// or over 4FFh, which that byte would wrap: 40 itself would end with
+/// 40 too.
 #[test]
 fn indeo_3s_output_format_has_room_for_a_colour_table() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -26039,7 +26041,12 @@ fn indeo_3s_output_format_has_room_for_a_colour_table() {
         push_args(a, &[0, ICM_DECOMPRESS_GET_FORMAT, l.at(0) as i32, 0])?;
         a.mov(dword_ptr(esp), esi)?;
         a.call(f("ICSendMessage"))?;
+        let mut fits = a.create_label();
         a.lea(ebx, dword_ptr(eax - 0x400))?;
+        a.cmp(ebx, 0xFF)?;
+        a.jbe(fits)?;
+        a.mov(ebx, 0xFF)?;
+        a.set_label(&mut fits)?;
         a.push(esi)?;
         a.call(f("ICClose"))?;
         a.push(ebx)?;

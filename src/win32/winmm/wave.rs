@@ -27,6 +27,7 @@ use crate::savestate::Since;
 use crate::timer::PIT_HZ;
 use crate::win32::dsound::device::{self, Format, Reader, WAVE_FORMAT_PCM};
 use crate::win32::msacm32::adpcm;
+use std::sync::Arc;
 
 /// MMSYSERR_ and WAVERR_ results.
 pub use super::{
@@ -97,9 +98,10 @@ pub struct Segment {
     /// The loop it is in, if it is (by its first block's header), or 0.
     pub group: u32,
     /// The block's samples as the wave mapper converted them, on a device
-    /// it opened for ADPCM (`Out::mapped`); empty when the device reads
-    /// them from the program's memory at `data`.
-    pub pcm: Since<MAPPED_SAVED, Vec<u8>>,
+    /// it opened for ADPCM (`Out::mapped`), which the copies a loop makes
+    /// of the block share; empty on a device that reads them from the
+    /// program's memory at `data`.
+    pub pcm: Since<MAPPED_SAVED, Arc<Vec<u8>>>,
 }
 
 /// An open wave output device.
@@ -212,7 +214,8 @@ pub fn plays_from(bus: &crate::bus::Bus, pid: u32, lin: u32, len: u32) -> bool {
         .wave
         .outs
         .iter()
-        .filter(|o| o.pid == pid)
+        // The wave mapper's ADPCM devices play their own converted copies.
+        .filter(|o| o.pid == pid && o.mapped.is_none())
         .any(|o| {
             let block = o.format.block() as u64;
             o.segments
@@ -360,7 +363,7 @@ pub fn render(bus: &crate::bus::Bus, first: u64, out: &mut [(f32, f32)]) {
                 continue;
             };
             let local = pos - (s.start << 32);
-            let (l, r) = if s.pcm.is_empty() {
+            let (l, r) = if o.mapped.is_none() {
                 device::interpolate(
                     &mut reader,
                     s.data,
@@ -668,9 +671,19 @@ pub fn wave_out_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     // The mapper converts an ADPCM block as it is written, into a buffer
-    // of its own that the device plays.
+    // of its own that the device plays. Its bytes are copied, so a block
+    // that runs past the memory the program can read fails, before a
+    // stray dwBufferLength takes that much of the host's memory.
     let pcm = match wave(cpu).outs[i].mapped.0.clone() {
         Some(adpcm) => {
+            if !cpu.bus.guest_probe(data, length as usize, false) {
+                if cpu.bus.take_access_violation() {
+                    return Some(MMSYSERR_INVALPARAM);
+                }
+                // A page the system puts there: the call runs again after
+                // it.
+                return None;
+            }
             let mut bytes = vec![0; length as usize];
             cpu.bus.guest_read_bytes(data, &mut bytes);
             adpcm.to_pcm(&bytes)
@@ -705,7 +718,7 @@ pub fn wave_out_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         last: true,
         pass: 0,
         group,
-        pcm: Since(pcm),
+        pcm: Since(Arc::new(pcm)),
     });
     o.end += frames;
     if flags & WHDR_ENDLOOP != 0
