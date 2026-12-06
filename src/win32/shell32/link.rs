@@ -12,11 +12,11 @@
 
 use super::pidl;
 use crate::cpu::Cpu;
-use crate::win32::nls::CodePage;
 use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK,
 };
 use crate::win32::kernel32::{self, files};
+use crate::win32::nls::CodePage;
 use crate::win32::user32::{current_pid, string_at};
 
 pub const CLSID_SHELL_LINK: Guid = Guid::new(0x0002_1401, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);

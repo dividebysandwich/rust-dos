@@ -9,6 +9,7 @@ use crate::win32::nls::{self, CodePage};
 
 /// Error codes of the text and locale functions.
 pub(super) const ERROR_INVALID_FLAGS: u32 = 1004;
+const ERROR_NO_UNICODE_TRANSLATION: u32 = 1113;
 
 /// MultiByteToWideChar's flags.
 const MB_PRECOMPOSED: u32 = 0x01;
@@ -199,6 +200,8 @@ pub(super) fn wide_char_to_multi_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// as UTF-16, into `args[4]` (`args[5]` units; 0 asks for the size). With
 /// MB_COMPOSITE accented letters become a letter and a combining mark;
 /// with MB_USEGLYPHCHARS the OEM control characters become their glyphs.
+/// With MB_ERR_INVALID_CHARS a double-byte code page's lone lead byte or
+/// undefined pair fails with ERROR_NO_UNICODE_TRANSLATION.
 pub(super) fn multi_byte_to_wide_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[code_page, flags, from, len, to, size] = args else {
         unreachable!()
@@ -224,6 +227,16 @@ pub(super) fn multi_byte_to_wide_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     let mut units = Vec::new();
     let mut rest = &bytes[..];
     while let Some((c, n)) = page.char_at(rest) {
+        // A lead byte without its trail byte, or a pair the code page
+        // leaves undefined, fails with MB_ERR_INVALID_CHARS.
+        let invalid = match n {
+            1 => page.is_lead(rest[0]),
+            _ => page.dbcs().and_then(|d| d.pair(rest[0], rest[1])).is_none(),
+        };
+        if invalid && flags & MB_ERR_INVALID_CHARS != 0 {
+            set_error(cpu, ERROR_NO_UNICODE_TRANSLATION);
+            return Some(0);
+        }
         let c = match flags & MB_USEGLYPHCHARS {
             0 => c,
             _ if n == 1 => page.glyph(rest[0]),

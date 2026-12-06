@@ -1076,8 +1076,13 @@ fn ansi_char(page: CodePage, b: u8) -> char {
 
 /// The byte of the upper or lower case of the character `b` of the code
 /// page `page` (the system's ANSI one), or `b` itself when it has none in
-/// the code page.
+/// the code page. A lead byte of a double-byte code page stays as it is:
+/// alone it stands for the default character, which is '?' in code pages
+/// 936, 949 and 950 and would come back as 3Fh.
 pub(crate) fn ansi_case(page: CodePage, b: u8, upper: bool) -> u8 {
+    if page.is_lead(b) {
+        return b;
+    }
     let c = ansi_char(page, b);
     let mapped: Vec<char> = if upper {
         c.to_uppercase().collect()
@@ -1240,14 +1245,22 @@ pub fn char_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// CharNextExA(codepage, p, flags): CharNextA in the code page.
 pub fn char_next_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let page = nls::code_page(cpu, args[0]).unwrap_or_else(|| nls::ansi(cpu));
+    let page = ex_page(cpu, args[0]);
     Some(next_char(cpu, page, args[1]))
 }
 
 /// CharPrevExA(codepage, start, p, flags): CharPrevA in the code page.
 pub fn char_prev_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let page = nls::code_page(cpu, args[0]).unwrap_or_else(|| nls::ansi(cpu));
+    let page = ex_page(cpu, args[0]);
     Some(prev_char(cpu, page, args[1], args[2]))
+}
+
+/// The code page of CharNextExA and CharPrevExA. Windows asks
+/// IsDBCSLeadByteEx, which finds no lead byte in a code page it doesn't
+/// know, so such a code page steps one byte at a time, as a single-byte
+/// one does.
+fn ex_page(cpu: &Cpu, number: u32) -> CodePage {
+    nls::code_page(cpu, number).unwrap_or(CodePage::WESTERN)
 }
 
 /// The character after the one at `p` in `page`, or `p` at the end.
@@ -1455,6 +1468,15 @@ mod tests {
             ansi_case_text(sjis, &text, false),
             [0x83, 0x61, b'a', 0x83, 0x5C, b'b']
         );
+    }
+
+    /// A lead byte alone, as CharUpperA's character or a buffer's last
+    /// byte, stays as it is, though GBK's default character is '?'.
+    #[test]
+    fn case_leaves_a_lone_lead_byte() {
+        let gbk = CodePage::by_number(936).unwrap();
+        assert_eq!(ansi_case(gbk, 0xD6, true), 0xD6);
+        assert_eq!(ansi_case_text(gbk, &[b'a', 0xD6], true), [b'A', 0xD6]);
     }
 
     #[test]

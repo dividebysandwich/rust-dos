@@ -11,7 +11,7 @@ use super::{comm, hook, kernel, message};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
 use crate::win32::user32::DESKTOP;
-use crate::win32::user32::text::ansi_case;
+use crate::win32::user32::text::{ansi_case, ansi_case_text};
 
 pub static MODULE: Def = Def {
     name: "USER",
@@ -2214,9 +2214,7 @@ fn change_case(cpu: &mut Cpu, at: u32, len: usize, upper: bool) {
         s.truncate(n);
     }
     let acp = crate::win32::nls::ansi(cpu);
-    for b in s.iter_mut() {
-        *b = ansi_case(acp, *b, upper);
-    }
+    let s = ansi_case_text(acp, &s, upper);
     super::poke(cpu, at, &s);
 }
 
@@ -2246,9 +2244,8 @@ fn ansi_upper_buff(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[1] as usize
     };
-    let mut s = super::peek(cpu, args[0], len).unwrap_or_default();
-    let acp = crate::win32::nls::ansi(cpu);
-    s.iter_mut().for_each(|b| *b = ansi_case(acp, *b, true));
+    let s = super::peek(cpu, args[0], len).unwrap_or_default();
+    let s = ansi_case_text(crate::win32::nls::ansi(cpu), &s, true);
     super::poke(cpu, args[0], &s);
     Some(args[1])
 }
@@ -2259,9 +2256,8 @@ fn ansi_lower_buff(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[1] as usize
     };
-    let mut s = super::peek(cpu, args[0], len).unwrap_or_default();
-    let acp = crate::win32::nls::ansi(cpu);
-    s.iter_mut().for_each(|b| *b = ansi_case(acp, *b, false));
+    let s = super::peek(cpu, args[0], len).unwrap_or_default();
+    let s = ansi_case_text(crate::win32::nls::ansi(cpu), &s, false);
     super::poke(cpu, args[0], &s);
     Some(args[1])
 }
