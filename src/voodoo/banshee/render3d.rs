@@ -1382,7 +1382,50 @@ pub(crate) mod tests {
             assert_eq!(v.fbi.ram.get(0), 0xF800, "the jobs caught up");
             assert!(!v.picture_wanted(), "OpenGL still draws the picture");
             assert!(v.display_dirty, "the change stays marked for the renderer");
+            // The card took the monitor since the window last looked.
+            v.showing = false;
+            v.render_shown(&mut rgba, 640);
+            assert!(v.prepare_display(), "the window still sees the switch");
         }
+    }
+
+    /// The frame hash takes the picture shown once the jobs drawing into
+    /// it are drawn, in software too: at a deterministic run's input
+    /// point the workers may still be drawing them, as far as the host's
+    /// speed took them.
+    #[test]
+    fn render_shown_waits_for_the_jobs_drawing_the_picture_shown() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let a = 0x10_0000u32;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        let write = |v: &mut Voodoo, reg, value| {
+            v.write(reg, value, u32::MAX, Now::default());
+        };
+        write(&mut v, VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT);
+        write(&mut v, VID_PROC_CFG, VIDPROC_ENABLE);
+        write(&mut v, VID_DESKTOP_START_ADDR, a);
+        assert!(v.output());
+        v.prepare_display();
+        // A job drawing into the desktop shown, held.
+        let gate = Gate::default();
+        v.submit_outside(Job::Hold(gate.clone()), None);
+        v.mark_drawn(a as usize / 2);
+        let returned = AtomicBool::new(false);
+        let mut rgba = vec![0; 640 * 480 * 4];
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                let early = returned.load(Ordering::SeqCst);
+                open(&gate);
+                assert!(!early, "the picture waits for the job");
+            });
+            v.render_shown(&mut rgba, 640);
+            returned.store(true, Ordering::SeqCst);
+        });
+        assert!(!v.pool.busy());
+        assert!(v.display_dirty, "the window still draws the change");
     }
 
     #[test]

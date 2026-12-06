@@ -19,9 +19,10 @@ pub fn mode(bus: &Bus) -> Mode {
 /// The picture's hash: SHA-256 over its width and height (little-endian
 /// u32) and the red, green and blue of each pixel, row by row, of which
 /// the first 12 bytes in lower-case hex. The picture is the one
-/// `/api/screenshot` gives, at the mode's own size (640x400 for text
-/// modes and mode 13h), before the window scales it or a shader filters
-/// it, so the hash is the same on every host.
+/// `/api/screenshot` gives (but see `frame` for a 3dfx card under
+/// OpenGL), at the mode's own size (640x400 for text modes and mode
+/// 13h), before the window scales it or a shader filters it, so the hash
+/// is the same on every host.
 pub fn hash_frame(frame: &Frame) -> String {
     let mut h = Sha256::new();
     h.update(frame.width.to_le_bytes());
@@ -40,8 +41,10 @@ pub fn hash_frame(frame: &Frame) -> String {
 /// at its own frames, which would make a text screen's hash depend on
 /// when the host drew. The text and mouse cursors aren't in it; they are
 /// drawn over the picture by the window. A 3dfx card's picture is the
-/// one it shows from its memory, as a screenshot's is, also when the
-/// OpenGL renderer draws it (`Voodoo::render_shown`).
+/// one it shows from its memory, as the window's screenshot's is, also
+/// when the OpenGL renderer draws it (`Voodoo::render_shown`). Outside
+/// deterministic mode `/api/screenshot` gives what OpenGL drew, read
+/// back, which can differ from it.
 pub fn frame(bus: &mut Bus) -> Frame {
     let (width, height) = video::frame_size(bus);
     let mut frame = Frame::new(width, height);
