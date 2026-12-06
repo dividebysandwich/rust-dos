@@ -60,7 +60,7 @@ static APIS: &[Api] = &[
     stdcall("shutdown", 22, 2, w::not_socket),
     stdcall("socket", 23, 3, w::socket),
     stdcall("gethostbyaddr", 51, 3, w::no_host),
-    stdcall("gethostbyname", 52, 1, w::no_host),
+    stdcall("gethostbyname", 52, 1, w::gethostbyname),
     stdcall("getprotobyname", 53, 1, w::no_host),
     stdcall("getprotobynumber", 54, 1, w::no_host),
     stdcall("getservbyname", 55, 2, w::no_host),

@@ -1,9 +1,11 @@
 //! WSOCK32.DLL: Windows Sockets 1.1 without a network. WSAStartup
 //! succeeds, so that programs that start Winsock with the rest of the
 //! game go on; a socket can't be made (WSAENETDOWN), the local host's
-//! name is the machine's and no other host's address is found. The byte
-//! order functions and inet_addr work. Programs import the functions by
-//! their ordinals, which are Windows 95's.
+//! name is the machine's, and gethostbyname finds the local host (by
+//! its name or as "localhost", at the loopback address) and dotted
+//! addresses, as Winsock does without a name server, and no other host.
+//! The byte order functions and inet_addr work. Programs import the
+//! functions by their ordinals, which are Windows 95's.
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
@@ -60,7 +62,7 @@ static APIS: &[Api] = &[
     stdcall("shutdown", 22, 2, not_socket),
     stdcall("socket", 23, 3, socket),
     stdcall("gethostbyaddr", 51, 3, no_host),
-    stdcall("gethostbyname", 52, 1, no_host),
+    stdcall("gethostbyname", 52, 1, gethostbyname),
     stdcall("getprotobyname", 53, 1, no_host),
     stdcall("getprotobynumber", 54, 1, no_host),
     stdcall("getservbyname", 55, 2, no_host),
@@ -113,6 +115,96 @@ pub(super) fn socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 pub(super) fn no_host(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, WSAHOST_NOT_FOUND);
     Some(0)
+}
+
+/// The W32 version the processes' HOSTENT block (`Process::hostent`)
+/// came in.
+pub const HOSTENT_SAVED: u16 = 151;
+
+/// The local host's address: the loopback one, as Windows gives it for
+/// its own name with no network adapter that has an address.
+const LOOPBACK: [u8; 4] = [127, 0, 0, 1];
+
+/// The layout of the HOSTENT block: the HOSTENT, the empty list of
+/// aliases, the list of addresses, the address and the name.
+const ALIASES: u32 = 16;
+const ADDRESSES: u32 = 20;
+const ADDRESS: u32 = 28;
+const NAME: u32 = 32;
+const NAME_SIZE: u32 = 256;
+const AF_INET: u16 = 2;
+
+/// The address the host `name` has without a name server: the local
+/// host's for its own name, an empty one or "localhost", and a dotted
+/// address's own.
+fn local_address(name: &[u8]) -> Option<[u8; 4]> {
+    let own = &HOST_NAME[..HOST_NAME.len() - 1];
+    if name.is_empty() || name.eq_ignore_ascii_case(own) || name.eq_ignore_ascii_case(b"localhost")
+    {
+        return Some(LOOPBACK);
+    }
+    let parts: Vec<Option<u8>> = std::str::from_utf8(name)
+        .ok()?
+        .split('.')
+        .map(|p| p.parse().ok())
+        .collect();
+    match parts[..] {
+        [Some(a), Some(b), Some(c), Some(d)] => Some([a, b, c, d]),
+        _ => None,
+    }
+}
+
+/// gethostbyname(name): the HOSTENT of the host `name`, which a NULL or
+/// empty name makes the local host, as `local_address` finds it, in a
+/// block of the process's that the next call fills again (Winsock's is
+/// one for each thread); NULL with WSAHOST_NOT_FOUND for a host only a
+/// name server could find.
+pub(super) fn gethostbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = if args[0] == 0 {
+        Vec::new()
+    } else {
+        let name = cpu.bus.guest_read_asciiz(args[0], NAME_SIZE as usize - 1);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        name
+    };
+    let Some(address) = local_address(&name) else {
+        return no_host(cpu, args);
+    };
+    // The local host's name is the one gethostname gives.
+    let name = if name.is_empty() || address == LOOPBACK && !name.contains(&b'.') {
+        &HOST_NAME[..HOST_NAME.len() - 1]
+    } else {
+        &name[..]
+    };
+    let block = match super::process(cpu).hostent.0 {
+        Some(block) => block,
+        None => {
+            let size = NAME + NAME_SIZE;
+            let block =
+                super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, size));
+            let Some(block) = block else {
+                return no_host(cpu, args);
+            };
+            super::process(cpu).hostent.0 = Some(block);
+            block
+        }
+    };
+    let mut data = vec![0u8; (NAME + NAME_SIZE) as usize];
+    let put = |data: &mut Vec<u8>, at: u32, bytes: &[u8]| {
+        data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut data, 0, &(block + NAME).to_le_bytes());
+    put(&mut data, 4, &(block + ALIASES).to_le_bytes());
+    put(&mut data, 8, &AF_INET.to_le_bytes());
+    put(&mut data, 10, &4u16.to_le_bytes());
+    put(&mut data, 12, &(block + ADDRESSES).to_le_bytes());
+    put(&mut data, ADDRESSES, &(block + ADDRESS).to_le_bytes());
+    put(&mut data, ADDRESS, &address);
+    put(&mut data, NAME, name);
+    cpu.bus.guest_write_bytes(block, &data);
+    Some(block)
 }
 
 pub(super) fn swap32(_: &mut Cpu, args: &[u32]) -> Option<u32> {
