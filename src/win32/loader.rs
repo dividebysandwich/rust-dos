@@ -36,8 +36,6 @@ pub(super) const TLS_SLOTS: u32 = 80;
 pub(crate) const TIB_LAST_ERROR: u32 = 0x60;
 /// The address space the process heap can grow to.
 const HEAP_RESERVE: u32 = 0x100_0000;
-/// The size of an import descriptor (IMAGE_IMPORT_DESCRIPTOR).
-const IMPORT_DESCRIPTOR_SIZE: u32 = 20;
 
 /// The TIB's fields.
 const TIB_EXCEPTION_LIST: u32 = 0x00;
@@ -268,7 +266,7 @@ fn build(
         raised: Vec::new(),
     };
     loader.first_dir = directory_of(&loader.process.path);
-    let descriptors = image.headers.dirs[pe::DIR_IMPORT].rva;
+    let descriptors = image.import_descriptors();
     match bind_imports(&mut loader, base, imports, descriptors, &name) {
         Ok(deps) => loader.process.modules[0].deps = deps,
         Err(e) if e.code == ERROR_NOT_ENOUGH_MEMORY => return None,
@@ -919,7 +917,7 @@ pub(super) fn load_module(
             code: ERROR_BAD_FORMAT,
             message: format!("{}'s imports can't be read: {}.", file, e),
         })?;
-        let descriptors = image.headers.dirs[pe::DIR_IMPORT].rva;
+        let descriptors = image.import_descriptors();
         let deps = bind_imports(l, base, &imports, descriptors, &file)?;
         if let Some(m) = l.process.modules.iter_mut().find(|m| m.base == base) {
             m.deps = deps;
@@ -1034,7 +1032,7 @@ fn bind_imports(
     l: &mut Loader,
     base: u32,
     imports: &[pe::ImportedDll],
-    descriptors: u32,
+    descriptors: Option<u32>,
     importer: &str,
 ) -> Result<Vec<u32>, LoadError> {
     let mut deps = Vec::new();
@@ -1134,12 +1132,17 @@ fn bind_imports(
 /// IAT's page and go on there. Windows 98 SE's VirtualQuery gives those
 /// pages PAGE_READWRITE and the section's other pages, the lookup tables'
 /// and names' among them, PAGE_READONLY, and a write there faults.
-fn open_import_pages(l: &mut Loader, base: u32, imports: &[pe::ImportedDll], descriptors: u32) {
+fn open_import_pages(
+    l: &mut Loader,
+    base: u32,
+    imports: &[pe::ImportedDll],
+    descriptors: Option<u32>,
+) {
     let slots = imports
         .iter()
         .flat_map(|dll| dll.functions.iter().map(|(slot, _)| (*slot, 4)));
-    let table = (imports.len() as u32 + 1).saturating_mul(IMPORT_DESCRIPTOR_SIZE);
-    let ranges = slots.chain((descriptors != 0).then_some((descriptors, table)));
+    let table = (imports.len() as u32 + 1).saturating_mul(pe::IMPORT_DESCRIPTOR_SIZE);
+    let ranges = slots.chain(descriptors.map(|rva| (rva, table)));
     for (rva, len) in ranges {
         let first = base.wrapping_add(rva) & !(PAGE - 1);
         let last = base.wrapping_add(rva).wrapping_add(len - 1) & !(PAGE - 1);

@@ -85,6 +85,26 @@ fn a_built_program_has_its_headers_sections_and_imports() {
 }
 
 #[test]
+fn the_import_descriptors_are_where_imports_reads_them() {
+    let functions = [Imp::Name("ExitProcess")];
+    let mut b = Builder::exe(0x40_0000);
+    let rva = b.next_rva();
+    b.imports(&[("KERNEL32.dll", &functions)]);
+    let image = Image::load(&b.build()).unwrap();
+    // After the address table's slot and its terminating zero.
+    assert_eq!(image.import_descriptors(), Some(rva + 8));
+
+    // A directory with no size has no imports, and no descriptors.
+    let mut b = Builder::exe(0x40_0000);
+    let rva = b.next_rva();
+    b.imports(&[("KERNEL32.dll", &functions)]);
+    b.directory(DIR_IMPORT, rva + 8, 0);
+    let image = Image::load(&b.build()).unwrap();
+    assert!(image.imports().unwrap().is_empty());
+    assert_eq!(image.import_descriptors(), None);
+}
+
+#[test]
 fn the_dos_stub_says_the_program_needs_windows() {
     let file = Builder::exe(0x40_0000).build();
     let header = u16_at(&file, 8).unwrap() as usize * 16;
