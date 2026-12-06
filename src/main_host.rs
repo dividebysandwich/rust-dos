@@ -648,15 +648,6 @@ impl Host for MainHost<'_, '_> {
             self.pacer.set_busy_os(new.auto_busy_os);
         }
         rust_dos::hardware::apply_running(self.cpu, new, &old);
-        if new.audio_buffer != old.audio_buffer
-            && let Some(device) = &mut self.cpu.bus.audio_device
-        {
-            device.set_buffer(new.audio_buffer)?;
-            // A new block size empties the device's queue: no stall of the
-            // host to keep the queue longer for, whatever the machine is
-            // doing (a game's own settings come in while it runs).
-            self.cpu.bus.audio_feed.restart();
-        }
         if new.keyboard_layout != old.keyboard_layout {
             apply_keyboard_layout(self.cpu, new.keyboard_layout);
         }
@@ -668,6 +659,18 @@ impl Host for MainHost<'_, '_> {
         }
         if new.achievements != old.achievements {
             self.achievements.apply(&new.achievements);
+        }
+        // Last of what applies at once: a device that refuses the new size
+        // ends the call with the error, after the other settings above
+        // have reached the machine.
+        if new.audio_buffer != old.audio_buffer
+            && let Some(device) = &mut self.cpu.bus.audio_device
+        {
+            device.set_buffer(new.audio_buffer)?;
+            // A new block size empties the device's queue: no stall of the
+            // host to keep the queue longer for, whatever the machine is
+            // doing (a game's own settings come in while it runs).
+            self.cpu.bus.audio_feed.restart();
         }
         if !self.machine.differs(new) {
             return Ok(vr_note);
