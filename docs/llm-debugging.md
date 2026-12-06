@@ -1337,11 +1337,11 @@ A strict-match save or load guarantees:
   Voodoo and PowerVR cards, a ToadForce's `toadforce_identity`, the
   NE2000 (`ne2000`, `nicbase`, `nicirq`), the built-in Windows (`win32`),
   and `cycles` in deterministic mode, the one mode a load brings it in. A
-  state saved before states recorded `win32` loads with the machine's,
-  so it isn't compared. The deterministic mode counts as well: a state
-  saved with `--deterministic` differs from a machine without it, and the
-  other way round, and two `--start-time`s differ. The reply lists every
-  difference in the words a plain load uses:
+  state saved before states recorded the NE2000 or `win32` loads with the
+  machine's, so it isn't compared on them. The deterministic mode counts
+  as well: a state saved with `--deterministic` differs from a machine
+  without it, and the other way round, and two `--start-time`s differ.
+  The reply lists every difference in the words a plain load uses:
 
   ```json
   {

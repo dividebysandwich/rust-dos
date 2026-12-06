@@ -170,19 +170,15 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
 /// they are the same. The memory isn't among them: a `memsize` that isn't
 /// set gives a size that depends on the CPU, the display adapter and the
 /// rust-dos that saved the state, so `memory_difference` compares the
-/// sizes themselves.
+/// sizes themselves. What a state saved before they recorded it leaves to
+/// the machine (`machine_settings`: the network card, the built-in
+/// Windows) is no difference, as a plain load keeps the machine's.
 pub fn machine_differences(text: &str, settings: &Settings) -> Vec<String> {
     // Both as this rust-dos writes them, whatever wrote the state's.
-    let state = entries(&machine_text(&machine_settings(text, &Settings::default())));
+    let state = entries(&machine_text(&machine_settings(text, settings)));
     let now = entries(&machine_text(settings));
-    // A state saved before they recorded the built-in Windows loads with
-    // this machine's (`machine_settings`), which is then no difference.
-    let unrecorded = (!entries(text).contains_key("emulator.win32")).then_some("emulator.win32");
-    let mut keys: Vec<&String> = state
-        .keys()
-        .chain(now.keys())
-        .filter(|k| *k != "emulator.memsize" && Some(k.as_str()) != unrecorded)
-        .collect();
+    let mut keys: Vec<&String> =
+        state.keys().chain(now.keys()).filter(|k| *k != "emulator.memsize").collect();
     keys.sort_unstable();
     keys.dedup();
     let shown = |v: Option<&String>| v.map_or_else(|| "the default".to_string(), |v| v.clone());
@@ -590,8 +586,16 @@ machine=svga_s3
         // A state without one takes it out.
         let loaded = machine_settings(&machine_text(&Settings::default()), &settings);
         assert!(!loaded.network.ne2000);
-        // A state from before the card was recorded keeps this machine's.
+        // A state from before the card was recorded keeps this machine's,
+        // and a strict load doesn't count it as a difference.
         assert!(machine_settings("[emulator]\nmemsize=8\n", &settings).network.ne2000);
+        let old: String = machine_text(&settings)
+            .lines()
+            .filter(|l| !l.starts_with("ne2000="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert!(machine_settings(&old, &settings).network.ne2000);
+        assert_eq!(machine_differences(&old, &settings), Vec::<String>::new());
     }
 
     #[test]
