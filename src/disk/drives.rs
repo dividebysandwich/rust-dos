@@ -48,6 +48,24 @@ impl DiskController {
         self.drive(drive).map(|d| d.shown_label().to_string())
     }
 
+    /// The label the built-in Windows gives for `drive`
+    /// (GetVolumeInformationA): DOS's, but for a CD image's own label,
+    /// which Windows 98's CDFS gives as the disc has it, where DOS cuts
+    /// it to 11 characters and upper-cases it (`normalize_label`).
+    /// Command & Conquer: Renegade's setup looks for its disc by the
+    /// label "Renegade Game". A label the mount or SetVolumeLabelA gave
+    /// stays as DOS has it.
+    pub fn win32_volume_label(&self, drive: u8) -> Option<String> {
+        let d = self.drive(drive)?;
+        let own = d.set_label.is_none() && d.mount.as_ref().is_none_or(|m| m.opts.label.is_none());
+        let whole = own
+            .then(|| d.image())
+            .flatten()
+            .and_then(|image| crate::cdrom::iso9660::volume_label(image))
+            .filter(|label| !label.is_empty());
+        Some(whole.unwrap_or_else(|| d.shown_label().to_string()))
+    }
+
     /// Give `drive` the label `label`, "" for none, until another disk
     /// goes in or the drive is mounted again. A disk image's root
     /// directory doesn't get it.

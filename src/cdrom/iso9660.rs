@@ -225,6 +225,14 @@ impl Descriptors {
         found.ok_or_else(|| "no primary volume descriptor".to_string())
     }
 
+    /// The volume identifier of `descriptor`, padded with spaces, or on
+    /// some discs with NULs, without them.
+    fn label(&self, descriptor: &[u8]) -> String {
+        String::from_utf8_lossy(self.format.label(descriptor))
+            .trim_matches([' ', '\0'])
+            .to_string()
+    }
+
     /// The root directory of the primary tree.
     fn root(&self) -> Result<Extent, String> {
         Ok(root(self.format.root_record(self.primary()?)))
@@ -558,14 +566,20 @@ fn root(record: &[u8]) -> Extent {
     Extent { lba: le32(record, 2) + record[1] as u32, size: le32(record, 10), time, date, hidden: false }
 }
 
+/// The volume identifier of the disc's primary descriptor, as
+/// `read_volume` gives it, read again from the disc: None if it has no
+/// file system.
+pub fn volume_label(image: &CdImage) -> Option<String> {
+    let descriptors = Descriptors::read(image).ok()?;
+    let primary = descriptors.primary().ok()?;
+    Some(descriptors.label(&primary[..]))
+}
+
 /// Read the file system of a disc's data track.
 pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let descriptors = Descriptors::read(image)?;
     let descriptor = Box::new(*descriptors.primary()?);
-    // Padded with spaces, or on some discs with NULs.
-    let label = String::from_utf8_lossy(descriptors.format.label(&descriptor[..]))
-        .trim_matches([' ', '\0'])
-        .to_string();
+    let label = descriptors.label(&descriptor[..]);
     let sectors = descriptors.format.volume_sectors(&descriptor[..]);
     let tree = descriptors.primary_tree();
     let mut files = MemFs::new();
