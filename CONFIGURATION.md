@@ -4097,11 +4097,14 @@ volume descriptor, and warns when the image keeps only 2048 bytes of
 each sector (an ISO), which can't pass the check.
 
 A stored sector of a data track that is all zeros, its sync included,
-reads as the same error as a sector whose EDC doesn't match, from the
-track's INDEX 01 on. Every data sector on a disc starts with the sync,
-and dumpers that don't keep a sector they couldn't read as redumper does
-write zeros in its place. The pregap before INDEX 01, and the sectors of
-a gap that the image doesn't store, still read as zeros.
+or that doesn't start with the sync, reads as the same error as a sector
+whose EDC doesn't match, from the track's INDEX 01 on. Every data sector
+on a disc starts with the sync, by which a drive finds it. Dumpers that
+don't keep a sector they couldn't read as redumper does write zeros in
+its place, or the bytes the drive gave for it. The pregap before
+INDEX 01 reads its zeros and its sectors without the sync, as some dumps
+keep it that way, and the sectors of a gap that the image doesn't store
+read as zeros.
 
 READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.
