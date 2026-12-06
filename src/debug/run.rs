@@ -569,6 +569,12 @@ impl DebugHub {
                 "return_misses": d.return_misses,
                 "calls": dynrec_calls(cpu.dynrec.calls()),
             },
+            // The guest's reads of host files, and the reads of the host's
+            // that served them (`disk::host_file_reads`).
+            "host_files": {
+                "reads": crate::disk::host_file_reads().0,
+                "host_reads": crate::disk::host_file_reads().1,
+            },
             // Busy-wait loops proven to change nothing, proofs that failed,
             // and the instructions skipped (`idle`); heads armed, proofs
             // started and those a timer event or interrupt cut short, and

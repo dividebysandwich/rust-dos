@@ -2080,6 +2080,62 @@ fn a_host_files_length_follows_the_guests_writes_through_any_handle() {
     assert_eq!(fs::metadata(root.join("TEMP.FIT")).unwrap().len(), 4);
 }
 
+/// Short reads of a host file come from the blocks it keeps
+/// (`HostFile::blocks`): across a block's end and the file's, mixed with
+/// seeks, long reads and writes through the same handle, and after a
+/// write through another one.
+#[test]
+fn a_host_files_short_reads_follow_its_bytes_and_the_guests_writes() {
+    let root = scratch("host_file_blocks");
+    let bytes: Vec<u8> = (0..200_000u32).map(|i| (i * 7 + i / 251) as u8).collect();
+    fs::write(root.join("DATA.PAK"), &bytes).unwrap();
+    let mut disk = DiskController::new(root.clone());
+    let a = disk.open_file(r"C:\DATA.PAK", 2, PSP).unwrap();
+    let mut want = bytes.clone();
+    let check = |disk: &mut DiskController, want: &[u8], at: u64, n: usize| {
+        assert_eq!(disk.seek_file(a, at as i64, 0), Ok(at));
+        let got = disk.read_file(a, n).unwrap();
+        let start = (at as usize).min(want.len());
+        let end = (start + n).min(want.len());
+        assert_eq!(got, want[start..end], "{n} bytes at {at}");
+        assert_eq!(disk.position(a), Some(at + (end - start) as u64));
+    };
+    for &(at, n) in &[
+        (100, 300),
+        (65_500, 100),
+        (5, 10),
+        (131_000, 2_000),
+        (199_990, 100),
+        (250_000, 10),
+        (70_000, 70_000),
+        (65_536, 1),
+    ] {
+        check(&mut disk, &want, at, n);
+    }
+
+    // Reads that follow on from each other, then a write where the next
+    // one would go, and a read after it.
+    disk.seek_file(a, 1_000, 0).unwrap();
+    for i in 0..4 {
+        let got = disk.read_file(a, 100).unwrap();
+        assert_eq!(got, want[1_000 + i * 100..1_100 + i * 100]);
+    }
+    disk.write_file(a, b"WRITTEN").unwrap();
+    want[1_400..1_407].copy_from_slice(b"WRITTEN");
+    assert_eq!(disk.read_file(a, 10).unwrap(), want[1_407..1_417]);
+    check(&mut disk, &want, 1_390, 30);
+
+    // Another handle writes into a block the first keeps.
+    let b = disk.open_file(r"C:\DATA.PAK", 2, PSP).unwrap();
+    disk.seek_file(b, 65_530, 0).unwrap();
+    disk.write_file(b, b"OTHER HANDLE").unwrap();
+    want[65_530..65_542].copy_from_slice(b"OTHER HANDLE");
+    check(&mut disk, &want, 65_520, 40);
+    disk.close_file(b);
+    disk.close_file(a);
+    assert_eq!(fs::read(root.join("DATA.PAK")).unwrap(), want);
+}
+
 #[test]
 fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     let root = scratch("host_dir_cache_unmoved");
@@ -3472,9 +3528,15 @@ fn a_host_file_position_kept_without_asking_the_host_follows_its_pointer() {
     let mut disk = DiskController::new(base.clone());
     let h = disk.open_file(r"C:\DATA.PAK", 0x02, PSP).unwrap();
     let other = disk.open_file(r"C:\DATA.PAK", 0x00, PSP).unwrap();
+    // A short read leaves the host's pointer at the end of the block it
+    // read (`HostFile::host_pos`), where it is kept.
     let check = |disk: &DiskController, sft: u16, at: u64| {
         assert_eq!(disk.position(sft), Some(at));
-        assert_eq!(host_pointer(disk, sft), at);
+        let OpenData::Host(file, _) = &disk.open_files[&sft].data else {
+            panic!("not a host file")
+        };
+        let host = host_pointer(disk, sft);
+        assert_eq!(file.host_pos.get().unwrap_or(host), host);
     };
     check(&disk, h, 0);
     assert_eq!(disk.read_file(h, 4).unwrap(), b"0123");
@@ -3486,6 +3548,7 @@ fn a_host_file_position_kept_without_asking_the_host_follows_its_pointer() {
     check(&disk, h, 4);
     assert_eq!(disk.write_file(h, b"ab"), Ok(2));
     check(&disk, h, 6);
+    assert_eq!(host_pointer(&disk, h), 6, "a write goes where the guest's position is");
     // Each handle has a pointer of its own.
     check(&disk, other, 0);
     assert_eq!(disk.read_file(other, 6).unwrap(), b"0123ab");

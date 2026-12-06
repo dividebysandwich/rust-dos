@@ -2166,6 +2166,13 @@ frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
+`/api/stats` → `host_files` counts the guest's reads of files on host
+drives since start (`reads`) and the reads of the host's that served
+them (`host_reads`). A read shorter than 64 KB comes from the aligned
+blocks of 64 KB the open file keeps, the last four it read, each read
+whole from the host. A program that reads small pieces near each other
+has far fewer `host_reads` than `reads`.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which

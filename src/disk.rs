@@ -721,15 +721,30 @@ enum OpenData {
 /// call of the host's each took 25 ms of a host frame (#1359). Another
 /// program's change to the file's length shows within `LEN_TRUST`, as a
 /// change to a folder does (`HostDirCache`).
+///
+/// Reads shorter than `BLOCK` come from aligned blocks of the file that
+/// it reads whole from the host and keeps (`blocks`), on the same terms
+/// as the length. The Sims 2 reads its packages in pieces of 30 to 500
+/// bytes at scattered places: 39,515 reads in its lot load, which touch
+/// 11,760 pages of 4 KB but only 1,796 blocks of 64 KB. From a cold host
+/// cache on a spinning disk each first read of a page is a seek, and a
+/// replay of those reads on the host took 8 to 10 s as the guest asks for
+/// them and 5 s by blocks (#3415).
 struct HostFile {
     file: File,
     /// Whether anything was written or cut through it, or the guest made
     /// it with this handle (`note_made`): only such a handle is kept
     /// after the guest closes it (`ClosedFiles`), and stamped then.
     wrote: Cell<bool>,
-    /// None until it is asked for, and after a call that failed, which
-    /// may have left the pointer anywhere.
+    /// Where the guest's next read or write goes. None until it is asked
+    /// for, and after a call that failed, which may have left the
+    /// pointer anywhere.
     pos: Cell<Option<u64>>,
+    /// Where the host's file pointer is, which a read from `blocks`
+    /// leaves behind `pos`: None when it isn't known.
+    host_pos: Cell<Option<u64>>,
+    /// The blocks read last, the latest first (`ReadBlock`).
+    blocks: RefCell<Vec<ReadBlock>>,
     /// None until it is asked for, and after a write that may have left
     /// it anywhere.
     len: Cell<Option<KnownLen>>,
@@ -768,19 +783,62 @@ struct KnownLen {
 }
 
 /// How long a host file's length asked of the host is taken as it was
-/// (`HostFile`).
+/// (`HostFile`), and its blocks read from the host (`ReadBlock`).
 const LEN_TRUST: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The size of the aligned blocks a host file's short reads come from
+/// (`HostFile`). In the replay of The Sims 2's lot load, blocks of 16 KB
+/// took 7.7 s cold, of 64 KB 5.0 s and of 256 KB 4.6 s (#3415).
+const BLOCK: usize = 64 * 1024;
+
+/// The blocks a host file keeps (`HostFile::blocks`). What the host's
+/// own cache keeps of a block once it was read whole does most of the
+/// work: in the replay, keeping 4 blocks a handle took 5.1 s cold, and
+/// keeping all of them 4.9 s.
+const KEPT_BLOCKS: usize = 4;
+
+/// An aligned block of a host file as it was read from the host
+/// (`HostFile::blocks`).
+struct ReadBlock {
+    /// Its offset in the file, a multiple of `BLOCK`.
+    at: u64,
+    /// Its bytes: fewer than `BLOCK` where the file ends in it.
+    data: Box<[u8]>,
+    /// `HOST_WRITES` when it was read.
+    writes: u64,
+    /// When it was read.
+    read: web_time::Instant,
+}
 
 thread_local! {
     /// Counts the guest's writes to host files, and the cuts and changes
-    /// by name, through any handle: a length kept from before one of them
-    /// is asked of the host again (`HostFile::len`).
+    /// by name, through any handle: a length or a block kept from before
+    /// one of them is asked of the host again (`HostFile::len`,
+    /// `ReadBlock`).
     static HOST_WRITES: Cell<u64> = const { Cell::new(0) };
+    /// Counts the guest's reads of host files, and the reads of the
+    /// host's they made (`host_file_reads`).
+    static HOST_READS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+/// The guest's reads of host files since start, and the reads of the
+/// host's that served them: fewer where short reads came from the blocks
+/// kept (`HostFile`).
+pub fn host_file_reads() -> (u64, u64) {
+    HOST_READS.with(Cell::get)
+}
+
+/// Count a read of the guest's (`guest`) or of the host's.
+fn count_read(guest: bool) {
+    HOST_READS.with(|r| {
+        let (g, h) = r.get();
+        r.set(if guest { (g + 1, h) } else { (g, h + 1) });
+    });
 }
 
 /// The guest wrote to a host file, cut it, or changed one by name: the
 /// lengths kept are asked of the host again, but where the writing handle
-/// keeps its own.
+/// keeps its own, and the blocks kept are all read again.
 fn host_file_written() -> u64 {
     HOST_WRITES.with(|w| {
         w.set(w.get().wrapping_add(1));
@@ -794,6 +852,8 @@ impl HostFile {
             file,
             wrote: Cell::new(false),
             pos: Cell::new(None),
+            host_pos: Cell::new(None),
+            blocks: RefCell::new(Vec::new()),
             len: Cell::new(None),
             written: Cell::new(Written::No),
         }
@@ -844,18 +904,85 @@ impl HostFile {
         }
         let pos = (&self.file).stream_position()?;
         self.pos.set(Some(pos));
+        self.host_pos.set(Some(pos));
         Ok(pos)
     }
 
-    /// Move the position on by the bytes a read or write `result` says it
-    /// moved, or forget it after one that failed.
+    /// Move the host's file pointer to the position, where a read from
+    /// `blocks` left it behind, for a read or write of the host's.
+    fn sync(&self) -> std::io::Result<()> {
+        let Some(pos) = self.pos.get() else {
+            return Ok(());
+        };
+        if self.host_pos.get() != Some(pos) {
+            if let Err(e) = (&self.file).seek(SeekFrom::Start(pos)) {
+                self.pos.set(None);
+                self.host_pos.set(None);
+                return Err(e);
+            }
+            self.host_pos.set(Some(pos));
+        }
+        Ok(())
+    }
+
+    /// Move the position on by the bytes a read or write of the host's
+    /// `result` says it moved, or forget it after one that failed.
     fn moved(&self, result: std::io::Result<usize>) -> std::io::Result<usize> {
         let pos = match &result {
             Ok(n) => self.pos.get().map(|p| p + *n as u64),
             Err(_) => None,
         };
         self.pos.set(pos);
+        self.host_pos.set(pos);
         result
+    }
+
+    /// Copy to `buf` what the block at `start` holds from `offset` on,
+    /// reading it from the host unless it is kept (`ReadBlock`): the count
+    /// copied, 0 past the file's end.
+    fn read_kept(&self, start: u64, offset: usize, buf: &mut [u8]) -> std::io::Result<usize> {
+        let writes = HOST_WRITES.with(Cell::get);
+        let now = web_time::Instant::now();
+        let mut blocks = self.blocks.borrow_mut();
+        blocks.retain(|b| b.writes == writes && now.duration_since(b.read) < LEN_TRUST);
+        match blocks.iter().position(|b| b.at == start) {
+            Some(0) => {}
+            Some(i) => {
+                let block = blocks.remove(i);
+                blocks.insert(0, block);
+            }
+            None => {
+                let data = self.read_block(start)?;
+                blocks.truncate(KEPT_BLOCKS - 1);
+                blocks.insert(0, ReadBlock { at: start, data, writes, read: now });
+            }
+        }
+        let data = &blocks[0].data;
+        let from = offset.min(data.len());
+        let n = (data.len() - from).min(buf.len());
+        buf[..n].copy_from_slice(&data[from..from + n]);
+        Ok(n)
+    }
+
+    /// The block at `start` as the host has it: `BLOCK` bytes, or fewer
+    /// where the file ends.
+    fn read_block(&self, start: u64) -> std::io::Result<Box<[u8]>> {
+        self.host_pos.set(None);
+        (&self.file).seek(SeekFrom::Start(start))?;
+        let mut data = vec![0u8; BLOCK];
+        let mut got = 0;
+        while got < BLOCK {
+            count_read(false);
+            match (&self.file).read(&mut data[got..]) {
+                Ok(0) => break,
+                Ok(n) => got += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.host_pos.set(Some(start + got as u64));
+        data.truncate(got);
+        Ok(data.into_boxed_slice())
     }
 
     /// The length kept (`KnownLen`), where no write by another handle
@@ -882,7 +1009,9 @@ impl HostFile {
     /// way: the position is asked of the host again after it. Programs
     /// seldom cut a file, so that costs nothing that matters.
     fn set_len(&self, len: u64) -> std::io::Result<()> {
+        let _ = self.sync();
         self.pos.set(None);
+        self.host_pos.set(None);
         self.note_written();
         self.len.set(None);
         host_file_written();
@@ -914,8 +1043,35 @@ impl HostFile {
 }
 
 impl Read for HostFile {
+    /// A read shorter than `BLOCK` comes from the blocks kept, read whole
+    /// from the host where they aren't (`HostFile`); a longer one from the
+    /// host.
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.moved((&self.file).read(buf))
+        count_read(true);
+        if buf.is_empty() || buf.len() >= BLOCK {
+            self.sync()?;
+            count_read(false);
+            let result = (&self.file).read(buf);
+            return self.moved(result);
+        }
+        let pos = self.position()?;
+        let mut done = 0;
+        while done < buf.len() {
+            let at = pos + done as u64;
+            let offset = (at % BLOCK as u64) as usize;
+            match self.read_kept(at - offset as u64, offset, &mut buf[done..]) {
+                Ok(0) => break,
+                Ok(n) => done += n,
+                Err(e) if done == 0 => {
+                    self.pos.set(None);
+                    self.host_pos.set(None);
+                    return Err(e);
+                }
+                Err(_) => break,
+            }
+        }
+        self.pos.set(Some(pos + done as u64));
+        Ok(done)
     }
 }
 
@@ -928,6 +1084,7 @@ impl Write for HostFile {
             .len
             .get()
             .filter(|known| known.writes == HOST_WRITES.with(Cell::get));
+        self.sync()?;
         let result = self.moved((&self.file).write(buf));
         let writes = host_file_written();
         let len = match (known, &result, self.pos.get()) {
@@ -955,8 +1112,10 @@ impl Seek for HostFile {
             SeekFrom::Current(0) => return self.position(),
             _ => {}
         }
+        self.sync()?;
         let result = (&self.file).seek(to);
         self.pos.set(result.as_ref().ok().copied());
+        self.host_pos.set(self.pos.get());
         result
     }
 
