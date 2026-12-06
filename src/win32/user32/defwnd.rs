@@ -359,7 +359,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CLOSE => script(cpu, R_FIXED, 0, &[call(cpu, "DestroyWindow", &[hwnd])]),
         WM_MOUSEACTIVATE => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let ask = send_call(cpu, parent, WM_MOUSEACTIVATE, wp, lp);
                 return script(cpu, R_LAST_OR, MA_ACTIVATE, &[ask]);
@@ -382,7 +382,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let hit = lp & 0xFFFF;
             let sizing = (super::input::HTLEFT..=HTBOTTOMRIGHT).contains(&hit);
             let parent = state.parent(hwnd);
-            if style_of(state, hwnd) & WS_CHILD != 0 && !sizing && parent != DESKTOP {
+            if window::is_child_style(style_of(state, hwnd)) && !sizing && parent != DESKTOP {
                 return task::start(
                     cpu,
                     TASK_DEFWND,
@@ -430,7 +430,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_CONTEXTMENU => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let send = send_call(cpu, parent, msg, wp, lp);
                 return script(cpu, R_FIXED, 0, &[send]);
@@ -847,7 +847,7 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         }
     }
     // The menu bar.
-    if style & WS_CHILD == 0 && w.id != 0 && style & WS_MINIMIZE == 0 {
+    if !window::is_child_style(style) && w.id != 0 && style & WS_MINIMIZE == 0 {
         let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
         r.top += m(15);
         super::menu::draw_bar(cpu, hwnd, hdc, bar);
@@ -1104,7 +1104,7 @@ fn sys_char(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         if wp == u32::from(b'\t') || wp == 0x1B {
             return Some(0);
         }
-        if wp == u32::from(b' ') && style & WS_CHILD != 0 {
+        if wp == u32::from(b' ') && window::is_child_style(style) {
             let parent = state.parent(hwnd);
             return script(
                 cpu,

@@ -1686,6 +1686,71 @@ mod tests {
     }
 
     #[test]
+    fn gpu_pipeline_writes_that_read_no_buffer_read_nothing_back() {
+        // Streets of SimCity draws its dashboard through the pipeline
+        // with no depth test and no blending: what it writes depends on
+        // the write alone. It goes behind the drawing queued, as a write
+        // past the pipeline does, and nothing comes back from the
+        // renderer. The alpha test still drops a pixel.
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 2);
+        log.borrow_mut().clear();
+        let back = v.fbi.rgboffs[v.fbi.backbuf as usize] as usize / 2;
+        // 1555 into the back buffer, the alpha test passing alpha over 0
+        // (GREATER), the colour and the depth (zaColor's) written.
+        write(&mut v, FBZ_MODE, 1 << 9 | 1 << 10);
+        write(&mut v, ALPHA_MODE, 1 | 4 << 1);
+        write(&mut v, ZA_COLOR, 0x4321);
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4 | 2;
+        v.lfb_write(100 << 9 | 5, 0x001F_801F, !0);
+        assert!(!log.borrow().iter().any(|l| l.starts_with("read")), "{:?}", log.borrow());
+        v.catch_up_workers();
+        let at = back + 100 * 640 + 10;
+        let aux = v.fbi.auxoffs as usize / 2 + 100 * 640 + 10;
+        assert_eq!(v.fbi.ram.get(at), 0x001F, "the pixel with alpha 1");
+        assert_eq!(v.fbi.ram.get(aux), 0x4321);
+        assert_ne!(v.fbi.ram.get(at + 1), 0x001F, "the pixel with alpha 0");
+        assert_ne!(v.fbi.ram.get(aux + 1), 0x4321);
+    }
+
+    #[test]
+    fn gpu_pipeline_writes_that_blend_read_the_buffers_back_first() {
+        // A write through the pipeline that blends reads the colour
+        // buffer where it writes (`raster::lfb_reads_buffers`): the
+        // buffers come back from the renderer before it, and it goes
+        // into the memory at once.
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 2);
+        log.borrow_mut().clear();
+        let back = v.fbi.rgboffs[v.fbi.backbuf as usize];
+        // 565 into the back buffer, blended: one times the source, zero
+        // times the buffer's.
+        write(&mut v, FBZ_MODE, 1 << 9);
+        write(&mut v, ALPHA_MODE, 1 << 4 | 4 << 8);
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4;
+        v.lfb_write(100 << 9 | 5, 0xF800_F800, !0);
+        {
+            let log = log.borrow();
+            let key = Some(back / 2);
+            assert!(log.contains(&format!("read {key:?} 0..480")), "{log:?}");
+            assert!(log.contains(&"read None 0..480".to_string()), "{log:?}");
+        }
+        let at = back as usize / 2 + 100 * 640 + 10;
+        assert_eq!(v.fbi.ram.get(at), 0xF800);
+        assert_eq!(v.fbi.ram.get(at + 1), 0xF800);
+    }
+
+    #[test]
     fn gpu_reads_of_the_lfb_leave_the_buffer_to_software_until_it_cools() {
         // Test Drive 4 reads two pixels of the back buffer twice a frame
         // to see whether the sun shows. The rows read turn hot: what is

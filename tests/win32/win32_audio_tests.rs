@@ -513,21 +513,90 @@ const WOM_DONE: i32 = 0x3BD;
 const CALLBACK_FUNCTION: i32 = 0x3_0000;
 const WHDR_DONE: u32 = 1;
 
+/// IMA ADPCM's steps and how its index moves with a code's magnitude.
+const IMA_STEPS: [i32; 89] = [
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
+    73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449,
+    494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493,
+    10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+];
+const IMA_INDEX: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
+
+/// The 16-bit mono samples `pcm` coded as IMA ADPCM in blocks of `block`
+/// bytes, as imaadp32.acm codes them: each block starts with a sample
+/// and the step's index, and two codes a byte follow, low nibble first.
+fn ima_adpcm(pcm: &[u8], block: usize) -> Vec<u8> {
+    let samples: Vec<i32> = pcm
+        .chunks(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as i32)
+        .collect();
+    let per_block = (block - 4) * 2 + 1;
+    let mut out = Vec::new();
+    let mut index = 0i32;
+    for chunk in samples.chunks(per_block) {
+        let mut predicted = chunk[0];
+        out.extend_from_slice(&(predicted as i16).to_le_bytes());
+        out.extend_from_slice(&[index as u8, 0]);
+        let mut codes = Vec::new();
+        for i in 1..per_block {
+            let target = chunk.get(i).copied().unwrap_or(0);
+            let step = IMA_STEPS[index as usize];
+            let mut diff = target - predicted;
+            let mut code = 0;
+            if diff < 0 {
+                code = 8;
+                diff = -diff;
+            }
+            let mut quantized = step >> 3;
+            for (bit, part) in [(4, step), (2, step >> 1), (1, step >> 2)] {
+                if diff >= part {
+                    code |= bit;
+                    diff -= part;
+                    quantized += part;
+                }
+            }
+            predicted += if code & 8 != 0 { -quantized } else { quantized };
+            predicted = predicted.clamp(-32768, 32767);
+            index = (index + IMA_INDEX[code as usize & 7]).clamp(0, 88);
+            codes.push(code as u8);
+        }
+        out.extend(codes.chunks(2).map(|c| c[0] | c.get(1).copied().unwrap_or(0) << 4));
+    }
+    out
+}
+
 /// A quarter of a second of 441 Hz at 22050 Hz, written to waveOut with
 /// a callback function, which sees WOM_DONE for the header. The exit
 /// code is how many hundredths of a second it took, or a step that
-/// failed (from 200).
-fn wave_out(core: CoreMode) {
-    let samples = square(5512, 50);
+/// failed (from 200). With `adpcm`, the samples are IMA ADPCM, which the
+/// wave mapper converts and the device itself refuses.
+fn wave_out(core: CoreMode, adpcm: bool) {
+    // IMA ADPCM's blocks of 256 bytes hold 505 samples each.
+    let samples = if adpcm {
+        ima_adpcm(&square(505 * 11, 50), 256)
+    } else {
+        square(5512, 50)
+    };
     let mut data = vec![0u8; SAMPLES as usize];
     data.extend_from_slice(&samples);
     let put = |data: &mut Vec<u8>, at: u32, value: u32| {
         data[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
     };
-    put(&mut data, WAVE_FORMAT, 1 | (1 << 16));
-    put(&mut data, WAVE_FORMAT + 4, 22050);
-    put(&mut data, WAVE_FORMAT + 8, 44100);
-    put(&mut data, WAVE_FORMAT + 12, 2 | (16 << 16));
+    if adpcm {
+        // WAVE_FORMAT_IMA_ADPCM, mono, 22050 Hz, blocks of 256 bytes of 4
+        // bits a sample; cbSize 2, and 505 samples a block.
+        put(&mut data, WAVE_FORMAT, 0x11 | (1 << 16));
+        put(&mut data, WAVE_FORMAT + 4, 22050);
+        put(&mut data, WAVE_FORMAT + 8, 22050 * 256 / 505);
+        put(&mut data, WAVE_FORMAT + 12, 256 | (4 << 16));
+        put(&mut data, WAVE_FORMAT + 16, 2 | (505 << 16));
+    } else {
+        put(&mut data, WAVE_FORMAT, 1 | (1 << 16));
+        put(&mut data, WAVE_FORMAT + 4, 22050);
+        put(&mut data, WAVE_FORMAT + 8, 44100);
+        put(&mut data, WAVE_FORMAT + 12, 2 | (16 << 16));
+    }
     // WAVEHDR: lpData, dwBufferLength, the rest 0.
     put(&mut data, HEADER, BASE + 0x2000 + SAMPLES);
     put(&mut data, HEADER + 4, samples.len() as u32);
@@ -537,6 +606,20 @@ fn wave_out(core: CoreMode) {
         let mut callback = a.create_label();
         let mut wait = a.create_label();
         let mut ignore = a.create_label();
+        if adpcm {
+            // The device, opened without the mapper, plays PCM only:
+            // waveOutOpen(NULL, 0, &format, 0, 0, WAVE_FORMAT_QUERY).
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(WAVE_FORMAT) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(l.import(OTHER))?;
+            a.mov(ebx, 209)?;
+            a.cmp(eax, 32)?;
+            a.jne(fail)?;
+        }
         // waveOutOpen(&hwo, WAVE_MAPPER, &format, callback, 0, FUNCTION).
         a.push(CALLBACK_FUNCTION)?;
         a.push(0)?;
@@ -603,7 +686,9 @@ fn wave_out(core: CoreMode) {
         a.jmp(fail)?;
         exit(a, l, &mut fail)
     });
-    let mut cpu = machine("wave_out", exe, core, &[]);
+    // Its own folder, as the PCM run on the same core runs at once.
+    let name = if adpcm { "wave_out_adpcm" } else { "wave_out" };
+    let mut cpu = machine(name, exe, core, &[]);
     let (code, left) = run(&mut cpu, 4000);
     assert!((24..=32).contains(&code), "exit code {code}");
     let (hz, peak) = pitch(&left);
@@ -613,12 +698,19 @@ fn wave_out(core: CoreMode) {
 
 #[test]
 fn a_wave_out_program_gets_wom_done() {
-    wave_out(CoreMode::Normal);
+    wave_out(CoreMode::Normal, false);
 }
 
 #[test]
 fn a_wave_out_program_gets_wom_done_on_the_dynamic_recompiler() {
-    wave_out(CoreMode::Dynamic);
+    wave_out(CoreMode::Dynamic, false);
+}
+
+/// A Fork in the Tale opens the wave mapper with MS ADPCM (#1153), which
+/// Windows' mapper converts through ACM's codecs.
+#[test]
+fn the_wave_mapper_plays_adpcm() {
+    wave_out(CoreMode::Normal, true);
 }
 
 /// A WAV file of `samples`, 16-bit mono at `rate`.
