@@ -1,6 +1,7 @@
 {
  "cycles": 200000,
  "start_time": "2000-02-04 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "game",
@@ -137,7 +138,7 @@
   },
   {
    "ms": 264000,
-   "shot": "t264-normal-speed",
+   "shot": "t264",
    "input": [
     {
      "type": "key",
@@ -187,17 +188,6 @@
      "action": "click",
      "x": 82,
      "y": 121
-    }
-   ]
-  },
-  {
-   "ms": 276000,
-   "input": [
-    {
-     "type": "mouse",
-     "action": "click",
-     "x": 365,
-     "y": 215
     }
    ]
   },
@@ -363,26 +353,6 @@
   {
    "ms": 390000,
    "shot": "t390"
-  },
-  {
-   "ms": 410000,
-   "input": [
-    {
-     "type": "key",
-     "key": "up",
-     "hold_ms": 700
-    }
-   ]
-  },
-  {
-   "ms": 412000,
-   "input": [
-    {
-     "type": "key",
-     "key": "left",
-     "hold_ms": 700
-    }
-   ]
   },
   {
    "ms": 414000,

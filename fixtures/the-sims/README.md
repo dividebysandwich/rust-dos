@@ -91,23 +91,25 @@ every stop.
         --setup toadforce --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** the `live` scene's plan up to 260 s, then play at
-  normal speed. At 263 s it clicks OK on Mortimer's promotion, and the
-  stop at 264 s shows the sofa's menu open under the pointer. With that
-  menu open, it presses 1 at 264 s, but the clock stays fast (3:05 PM
-  at 264 s, 4:24 PM at 272 s), so at 290 s it clicks the normal speed
-  button. From 268 to 281 s it queues actions: Sit in the sofa's menu,
-  Serve Dinner at the fridge, No to the adoption service's call, OK on
-  Bella's skill point, View on a painting. No stop shows what the click
-  at 276 s hits. The Sims cook, walk and sit, and the clock shows
-  7:54 PM at 300 s and 8:10 PM at 320 s. At 320 s it opens buy mode and
-  holds each arrow key for 3 s from 322 to 334 s, which scrolls the
-  view past the lot's edge and back. At 338 s it opens build mode and
-  holds left for 1 s, up for 0.8 s and right for 1 s, and at 346 s goes
-  back to live mode. The Sims go on with the evening. The holds of up
-  and left at 410 and 412 s don't move the view, which is the same at
-  350, 390, 420 and 470 s. The car pool's notice comes at 9:00 PM and
-  its OK is clicked at 414 s, and the last stop at 470 s shows 9:45 PM.
+- **What it runs:** the `live` scene's plan up to 260 s, with the
+  pointer resting 50 ms before each click, then play at normal speed.
+  At 263 s it clicks OK on Mortimer's promotion, and the stop at 264 s
+  shows the sofa's menu open under the pointer. With that menu open, it
+  presses 1 at 264 s, but the clock stays fast (3:05 PM at 264 s,
+  4:25 PM at 272 s), so at 290 s it clicks the normal speed button.
+  From 268 to 281 s it queues actions: Sit in the sofa's menu, the
+  fridge, where the stop at 272 s shows its menu, Serve Dinner, No to
+  the adoption service's call, OK on Bella's skill point, View on a
+  painting. The Sims cook, walk and sit, and the clock shows 7:43 PM at
+  300 s and 7:59 PM at 320 s. At 320 s it opens buy mode and holds each
+  arrow key for 3 s from 322 to 334 s, which scrolls the view past the
+  lot's edge (the stop at 330 s is black) and back. At 338 s it opens
+  build mode and holds left for 1 s, up for 0.8 s and right for 1 s,
+  and at 346 s goes back to live mode, with the view moved. The Sims go
+  on with the evening: 8:02 PM at 350 s, 8:34 PM at 390 s, 8:57 PM at
+  420 s and 9:05 PM at 470 s. The click at 414 s, on the spot where
+  notices put their OK, comes before the car pool's 9:00 PM notice and
+  hits nothing that a stop shows.
 - **Setup:** `toadforce.conf`, as in `live`.
 - **What it reaches:** the lot redrawn as Sims walk, and redrawn whole
   as the view scrolls in buy and build mode: the game draws on the
@@ -130,36 +132,33 @@ Build: main at 8198bc738, a release build.
 | 220000 | 220000000000 | 24947019107 | `49c627ca8e4cd88f2ff3d9c1a0b80ae1` | `5b6661aed07e641371841e7735083f8d` |
 | 225000 | 225000000000 | 25330122102 | `0813c2e0daacac108e1986f21bd7d06b` | `2c5ce035d89294452bd523c05ca41af6` |
 | 230000 | 230000000000 | 26234351253 | `d8ad35240f9c9972ca4f92baba89275d` | `ddbb132df276c07b09faba0b4fb095a4` |
-| 240000 | 240000000000 | 28130110718 | `a42e383d9783473b24173bfabde72c76` | `97e346deb3041203b65cf962abc0d43c` |
-| 250000 | 250000000000 | 29772792145 | `fcc903f8dae73d504f4eba06461e6d1b` | `f6f1d6e8f4669d7638151b909bba0db7` |
-| 255000 | 255000000000 | 30715237644 | `81aa980bac356445054e7fd6e2e48616` | `de5db108936fd352bc1c35af75a9a74c` |
-| 260000 | 260000003570 | 31552772556 | `3c1edacd3712b7fc1d636846c4dd64a8` | `0deedf889c9901443c7956fe144b7531` |
-| 263000 | 263000316330 | 31976402999 | none | `5b9e4b9093ebc9c18e207cf957722199` |
-| 264000 | 264000000000 | 32162695037 | `b0011c5e7b9862de713b033e6ee237a1` | `88580798ed1887f1c5ef388a337b6ac7` |
-| 268000 | 268000000000 | 32937597212 | none | `291bea13c94132a6870388277291e28f` |
-| 270000 | 270000000000 | 33322416542 | none | `7097ce031d851dda1b4a8fc8d0001021` |
-| 271000 | 271000000000 | 33505489538 | none | `921f7aaeb7a2d48f2b5b6a8fe812091c` |
-| 272000 | 272000000000 | 33691539895 | `becc44db1608831d6ac240c76ed4bd63` | `2aba88d894017dd5ae2ed6ab8ff7183c` |
-| 276000 | 276000000000 | 34310933645 | none | `8f5b89dbb3f27a9713a104d418490559` |
-| 277000 | 277000000000 | 34392175835 | none | `3b041d10cc71e11855b5fee43746b4d5` |
-| 280000 | 280000000000 | 34972168049 | none | `5eee1d1ac5648c9f71ec39d4725525c4` |
-| 281000 | 281000000000 | 35166050785 | none | `f7f992fcb4da92599ca15ad6523d748a` |
-| 290000 | 290000000000 | 36911626648 | none | `f76c89eceae1ac9d13c503e148edc4ca` |
-| 300000 | 300000000000 | 37874299289 | `4bcebd4328195db4f2e0d0e75b866f6b` | `8845a6dcd7983a0b68e625dff87ed4ab` |
-| 320000 | 320000000000 | 39830572834 | `11d1343eb273a1ee14e28513992d0dbb` | `65437dfebaad152f81766db7f47c8da5` |
-| 322000 | 322000000000 | 40050436609 | `d97ae8097c9cdf736d0fb6bad7d3bbcf` | `cab0e8b98f68de929d0c88dc09fb36b7` |
-| 326000 | 326000000000 | 40692164338 | none | `6fa188012553e9bece39731ddc288299` |
-| 330000 | 330000000000 | 41251897768 | `ddf37aab016823440560b80d0db970fb` | `69d83143a07b44786696a548ba7d8043` |
-| 334000 | 334000000000 | 41812638384 | none | `2692a29c936ca7fea8ae7211ba6dff1e` |
-| 338000 | 338000000000 | 42488991736 | none | `d08d3ec3daf39e28582298441a33cfde` |
-| 340000 | 340000000000 | 42681508260 | `9a10081e7ed612706c5f209595c55e58` | `7ea5ab68a99e66cc183241caeef4504f` |
-| 342000 | 342000000000 | 43000987799 | none | `247ac6bac40f57c4aae8ff701d0eeb73` |
-| 344000 | 344000000000 | 43291778119 | none | `fa0837a8d3c52f5fc9e508c68f9deaec` |
-| 346000 | 346000000000 | 43606033730 | none | `412a6226750721a0d30e0a49368c4af3` |
-| 350000 | 350000496740 | 44070028906 | `eb25f9b0cf061f27b30924cbd14a1c66` | `dbe5e970bd53989c1313efce900ebd40` |
-| 390000 | 390000000000 | 48426109475 | `1b36225d2d3f7eb32bf073c8edbbe964` | `1ade6bc7c918bcb18fbd213e5593c3b9` |
-| 410000 | 410000000000 | 50420344290 | none | `16b769f8f5979e49325716230960e458` |
-| 412000 | 412000000000 | 50571204121 | none | `cb44d8e533986f75f8e4db959e18a9e1` |
-| 414000 | 414000000000 | 50719857520 | none | `417dab1d03c075653cca0288dd5f5c2e` |
-| 420000 | 420000000000 | 51435447283 | `86240831f5404d5535617303458eafaa` | `5766c7f1c5616d97828c15ba70c0e8a4` |
-| 470000 | 470000000000 | 57108429507 | `4716e5c2d011f01e10956aaa7b1f83a9` | `8c624d07081b3450809a167743787a7a` |
+| 240000 | 240000000000 | 28124878787 | `e08bf9125646203fa0920668c9bbd58d` | `d92f8a9abf1420fd69fa80ccdad29b95` |
+| 250000 | 250000000000 | 29762738968 | `fcc903f8dae73d504f4eba06461e6d1b` | `fa348f8a865ce9f793abb2b19130cd64` |
+| 255000 | 255000578635 | 30703256219 | `59a010a6b82cfd0e87da951f000b32ce` | `d488c170d5e6efa5e3b7ca1cc87f71f2` |
+| 260000 | 260000000000 | 31555610996 | `3c1edacd3712b7fc1d636846c4dd64a8` | `dab93f009b72c0715a296624258d2162` |
+| 263000 | 263000000000 | 31978810973 | none | `55fa29d4c8ab487e579ebe3b05799da0` |
+| 264000 | 264000000000 | 32161746412 | `b0011c5e7b9862de713b033e6ee237a1` | `39d724a01175a1b87e7d752093091614` |
+| 268000 | 268000000000 | 32937809872 | none | `05b9f5f45bf94132ef5cf22cf9b1d016` |
+| 270000 | 270000000000 | 33320085082 | none | `9baf9a311f8efe1206deb6949979f874` |
+| 271000 | 271000000000 | 33498975947 | none | `1099cdd62346c4133b6b88539c83fbbd` |
+| 272000 | 272000000000 | 33683660686 | `3c527ab3b356e4dfd804b32f099dd664` | `30912731d41fd6284c3b70f7b3c4fa4e` |
+| 277000 | 277000000000 | 34381332325 | none | `2c583e965f66e76d285cabf2fb76b947` |
+| 280000 | 280000000000 | 34952127518 | none | `6a60c4e91c6e776449bebc03605f3c3b` |
+| 281000 | 281000000000 | 35145043609 | none | `1d448b00a20b6186a6dace8f2e165eda` |
+| 290000 | 290000000000 | 36892402281 | none | `e0974949f395959c891d0bc28bc3e7ed` |
+| 300000 | 300000000000 | 37934949466 | `a12d4454bda1e7690c12e09710c03fa8` | `c1f7ff89981a719acd92d523ae5501f8` |
+| 320000 | 320000000000 | 39907048124 | `e61c9be484c7c568826719508e3d64df` | `d41514cd8ec3c0b4ae37088d5ea8c0f0` |
+| 322000 | 322000000000 | 40124703142 | `4ada32df192c462bc5f1cefeb20e8381` | `5341d96bc4653f5a00cc86e694d08c2d` |
+| 326000 | 326002121965 | 40766033158 | none | `8ed68ba460742685410c12782310e3b8` |
+| 330000 | 330002075870 | 41322102787 | `65a4e373e25aef3b53c472a2b382a07f` | `81a63f49a9b3575051a9914592cf7cdb` |
+| 334000 | 334002104565 | 41874872183 | none | `55cee9c59115d0fe37f507f5dc578fab` |
+| 338000 | 338000000000 | 42562950454 | none | `c4431fb5737905e59a1642c1fddfffd6` |
+| 340000 | 340000000000 | 42762382823 | `9417e7489f6e0219afe08d7ae7f3034c` | `b0c9f7e909f9b86c9134db55e53d46c2` |
+| 342000 | 342000000000 | 43082382243 | none | `2f09737e20545d1977c51b6eac70c712` |
+| 344000 | 344000000000 | 43363310768 | none | `9b9bd06f2250944cb92cd09ce314a5ca` |
+| 346000 | 346000000000 | 43682437630 | none | `ca1bffa895e5e87e92c26c9f248ad8ed` |
+| 350000 | 350000000000 | 44098086324 | `1becb1f486052569d50b64b8bdc66e2b` | `77f305120045b5789faa594d6c64cdf7` |
+| 390000 | 390000000000 | 47560845033 | `638ffc85ea0c3d9bc034158a12ea3039` | `34143b8d9c20ec69a558e9980dfb5973` |
+| 414000 | 414000000000 | 49745293852 | none | `576ecd08eb31151ac30fac30f4536874` |
+| 420000 | 420000000000 | 50725078247 | `64f89976d7e2ebf558760f173107c977` | `896c5540f186b203580e0605d1262da5` |
+| 470000 | 470000000000 | 58483490742 | `1ec9c92d566187ddaf87e99df968f79c` | `7c6486ed831e28445408f68180c529f0` |
