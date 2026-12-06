@@ -3816,6 +3816,8 @@ NeedReboot
 NeedRebootInit
 LaunchINFSection
 LaunchINFSectionEx
+DelNode
+DelNodeRunDLL32
 
 DLL WINSPOOL.DRV
 EnumPortsA
