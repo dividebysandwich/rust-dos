@@ -9,6 +9,7 @@ use crate::cdimage;
 use cdimage::{file, iso, mixed_disc};
 use rust_dos::bus::Bus;
 use rust_dos::disk::MountOptions;
+use rust_dos::diskio::{CdPregap, DiskSettings};
 use std::fs;
 
 const DATA: u16 = 0x170;
@@ -340,6 +341,52 @@ fn the_first_track_s_pregap_that_the_image_doesn_t_keep_reads_as_zeros() {
     assert!(data[..2048].iter().all(|&b| b == 0));
 }
 
+/// `cd_pregap=unreadable` makes a CD drive mounted without `-pregap` fail
+/// the pregap's sectors that its image doesn't keep, set before the mount
+/// or after it, and a drive's own `-pregap` wins over it.
+#[test]
+fn cd_pregap_reaches_the_drives_without_their_own_pregap() {
+    // READ CD of LBA -1, its user data.
+    let read = |bus: &mut Bus| {
+        let cdb = [0xBE, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0x10, 0, 0];
+        packet(bus, cdb, 0xFFFE).map(|data| data.len())
+    };
+    let unreadable = DiskSettings {
+        cd_pregap: CdPregap::Unreadable,
+        ..Default::default()
+    };
+    // Set after the mount, as the configuration is at startup.
+    let (mut bus, _) = drive("cd_pregap_after");
+    assert_eq!(read(&mut bus), Ok(2048));
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Err(0x34));
+    assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05));
+    bus.set_disk_settings(DiskSettings::default());
+    assert_eq!(read(&mut bus), Ok(2048));
+    // Set before the mount.
+    let dir = cdimage::scratch("ide_cd_pregap_before");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.set_disk_settings(unreadable);
+    let cue = mixed_disc(&dir, &iso("TESTDISC", &[file("A.TXT", b"a")]), 10);
+    let cdrom = MountOptions {
+        kind: rust_dos::disk::DriveKind::CdRom,
+        ..Default::default()
+    };
+    bus.mount_drive(3, &cue, cdrom, false).unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    assert_eq!(read(&mut bus), Err(0x34));
+    // A drive mounted with -pregap zeros keeps it.
+    let zeros = MountOptions {
+        pregap: Some(CdPregap::Zeros),
+        ..Default::default()
+    };
+    let (mut bus, _) = drive_with("cd_pregap_own", zeros);
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Ok(2048));
+}
+
 /// The first track's pregap of a disc whose pregap can't be read
 /// (`-pregap unreadable`), in an image that doesn't keep it, against an
 /// LG BU40N with a pressed disc (`data/cd-drive-pregap.md`): the drive
@@ -348,7 +395,7 @@ fn the_first_track_s_pregap_that_the_image_doesn_t_keep_reads_as_zeros() {
 #[test]
 fn the_first_track_s_pregap_that_the_image_doesn_t_keep_fails() {
     let opts = MountOptions {
-        pregap_unreadable: true,
+        pregap: Some(CdPregap::Unreadable),
         ..Default::default()
     };
     let (mut bus, _) = drive_with("pregap", opts);

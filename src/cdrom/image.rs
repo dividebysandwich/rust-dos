@@ -5,7 +5,7 @@
 use super::cue::{parse_cue, CueSheet, FileFormat, TrackMode};
 use super::{DATA_SECTOR, Extent, RAW_SECTOR, SYNC};
 use crate::diskimage::MemoryImage;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use crate::hostfs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -182,7 +182,9 @@ pub struct CdImage {
     /// The disc's first pregap can't be read (`-pregap unreadable`): the
     /// sectors of it that the image doesn't keep fail as sectors a drive
     /// can't read, where they otherwise read as a pressed disc's zeros.
-    pregap_unreadable: bool,
+    /// A cell, as the drive's setting can change while the image is in
+    /// it (`DiskController::set_cd_pregap`).
+    pregap_unreadable: Cell<bool>,
 }
 
 /// The last `count` sectors of the first track's two-second pregap, up to
@@ -785,14 +787,14 @@ impl CdImage {
             sub_file: None,
             notes: Vec::new(),
             lead: None,
-            pregap_unreadable: false,
+            pregap_unreadable: Cell::new(false),
         }
     }
 
     /// Say that the disc's first pregap can't be read: the sectors of it
     /// that the image doesn't keep fail (`read_lead`).
-    pub fn set_pregap_unreadable(&mut self, unreadable: bool) {
-        self.pregap_unreadable = unreadable;
+    pub fn set_pregap_unreadable(&self, unreadable: bool) {
+        self.pregap_unreadable.set(unreadable);
     }
 
     /// An image held in memory, as `open` makes of a file with those bytes
@@ -1058,7 +1060,7 @@ impl CdImage {
     fn read_lead(&self, track: &Track, lba: u32, buf: &mut [u8; RAW_SECTOR]) -> io::Result<()> {
         self.check_reach(lba)?;
         let Some((file, at)) = self.lead_at(lba) else {
-            if self.pregap_unreadable {
+            if self.pregap_unreadable.get() {
                 return Err(unreadable(lba, Unreadable::NotStored));
             }
             zero_lead(track.mode, lba, buf);

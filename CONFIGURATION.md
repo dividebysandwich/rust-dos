@@ -2263,6 +2263,9 @@ order.
 
 * `hard_disk_speed` and `floppy_disk_speed` slow the disks down to those
   of the time; see [Disk speed and noises](#disk-speed-and-noises).
+* `cd_pregap` (`zeros`, the default, or `unreadable`) is how CD drives
+  without a `-pregap` of their own read the first track's pregap where
+  the image doesn't keep it; see [CD images](#cd-images).
 * `ide_hard_disks`, `floppy_controller` and `boot_cdrom` set up the disks of
   a system booted from a disk image: see [booting a disk
   image](#booting-a-disk-image) and [host folders in a booted
@@ -3092,9 +3095,10 @@ The actions, with their keys in the `rust-dos` profile:
 
 ### `[drives]`
 
-Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap unreadable]`,
+Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap zeros|unreadable]`,
 the options as `MOUNT` takes them. `-pregap unreadable` is for a CD
-whose first pregap can't be read (see [CD images](#cd-images)). `-boot`
+whose first pregap can't be read, as `cd_pregap` is for every CD drive
+(see [CD images](#cd-images)). `-boot`
 boots the disk image when Rust-DOS starts (see [Booting at
 startup](#booting-at-startup)). A drive number 0 to 3 instead of the
 letter gives the BIOS a disk image without a DOS drive (see [Booting a
@@ -3993,11 +3997,23 @@ disc can also hold sectors there that a drive can't read, and an image
 that leaves the pregap out doesn't show it. For such a disc, add
 `-pregap unreadable` to the drive's line (or to `MOUNT`): the sectors
 that the image doesn't keep then read as errors, as other sectors a
-drive can't read do. `-pregap zeros` is the default.
+drive can't read do.
 
 ```ini
 [drives]
 D="~/game-files/game/disc 1.cue" cdrom -pregap unreadable
+```
+
+Or set `cd_pregap=unreadable` in `[emulator]`, for every CD drive
+whose line doesn't have `-pregap`. That setting is what the almanac
+takes and gives for a game, as it never stores drives. A drive's
+`-pregap zeros` or `-pregap unreadable` wins over it, and `zeros` is the
+default of both. A change of `cd_pregap` reaches the discs in the drives
+at once.
+
+```ini
+[emulator]
+cd_pregap=unreadable
 ```
 
 The IDE drive also reads each sector's subchannel: READ CD returns it after
@@ -5373,7 +5389,8 @@ size and checksums. The settings sent are the ones Rust-DOS would start
 the game with: the configuration file's (or `--config`'s), the options
 given before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands.
+only the machine's settings go: no drives, paths or commands. A CD
+drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE

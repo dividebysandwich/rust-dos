@@ -1,6 +1,7 @@
 //! Mounting and unmounting drives, and swapping the images in them.
 
 use super::*;
+use crate::diskio::CdPregap;
 
 impl DiskController {
     // ========================================================================
@@ -107,7 +108,8 @@ impl DiskController {
                 }
                 images.push(canonical);
             }
-            let (kind, storage, volume_label, writable) = Self::open_image(drive, &images[0], &opts)?;
+            let (kind, storage, volume_label, writable) =
+                Self::open_image(drive, &images[0], &opts, self.cd_pregap)?;
             self.close_drive_files(drive);
             let shown = overlaid.as_ref().and_then(|o| o.shown(&images[0])).unwrap_or_else(|| images[0].clone());
             self.drives[drive as usize] = Some(Drive {
@@ -190,14 +192,20 @@ impl DiskController {
 
     /// Open the disk or CD image at `path` for `drive`: the drive's type,
     /// its storage, the volume label and whether the image can be written.
-    fn open_image(drive: u8, path: &Path, opts: &MountOptions) -> Result<(DriveKind, Storage, String, bool), String> {
+    /// A CD reads its first pregap as `opts` say, else as `cd_pregap` does.
+    fn open_image(
+        drive: u8,
+        path: &Path,
+        opts: &MountOptions,
+        cd_pregap: CdPregap,
+    ) -> Result<(DriveKind, Storage, String, bool), String> {
         if let Some(number) = drive_number(drive) {
             return Self::raw_storage(number, path, opts);
         }
         let found = diskimage::detect(path, opts.kind)?;
         if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            return Self::cd_storage(CdImage::open(path)?, opts);
+            return Self::cd_storage(CdImage::open(path)?, opts.pregap.unwrap_or(cd_pregap));
         }
         // A: and B: take a hard disk image without a partition table as a
         // floppy of its size.
@@ -359,12 +367,12 @@ impl DiskController {
     }
 
     /// The type, storage, volume label and writability of a CD drive with
-    /// `image` in it, mounted with `opts` (`-pregap unreadable`).
+    /// `image` in it, which reads its first pregap as `pregap` says.
     fn cd_storage(
-        mut image: CdImage,
-        opts: &MountOptions,
+        image: CdImage,
+        pregap: CdPregap,
     ) -> Result<(DriveKind, Storage, String, bool), String> {
-        image.set_pregap_unreadable(opts.pregap_unreadable);
+        image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
         // A disc of only audio tracks has no file system.
         let (files, volume_label, sectors, joliet) = match image.data_track() {
             Some(_) => {
@@ -429,7 +437,7 @@ impl DiskController {
         let found = diskimage::detect_memory(name, &data, opts.kind)?;
         let (kind, storage, volume_label, writable) = if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            Self::cd_storage(CdImage::from_memory(name, data)?, &opts)?
+            Self::cd_storage(CdImage::from_memory(name, data)?, opts.pregap.unwrap_or(self.cd_pregap))?
         } else {
             let floppy = found == ImageKind::Floppy || drive < FLOPPY_DRIVES;
             let open = || DiskImage::from_memory(name, data, floppy, opts.geometry, opts.read_only);
@@ -490,6 +498,23 @@ impl DiskController {
         });
     }
 
+    /// Take `cd_pregap`: CD drives mounted from here on without `-pregap`
+    /// read the first pregap as it says, and so do the discs in such
+    /// drives now. A drive mounted with `-pregap` keeps it, and one put in
+    /// from memory keeps what it was mounted with.
+    pub fn set_cd_pregap(&mut self, pregap: CdPregap) {
+        self.cd_pregap = pregap;
+        for d in self.drives.iter().flatten() {
+            let Some(spec) = &d.mount else {
+                continue;
+            };
+            if let Some(image) = d.image() {
+                let pregap = spec.opts.pregap.unwrap_or(pregap);
+                image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
+            }
+        }
+    }
+
     /// Put the next image in a drive mounted from a list of them, as
     /// Ctrl+F4 does. Files open on the drive keep reading the disk they were
     /// opened on, and the current directory stays if the new disk has it.
@@ -518,7 +543,8 @@ impl DiskController {
         }
         let path = d.images[index].clone();
         let opts = d.mount.as_ref().map(|m| m.opts.clone()).unwrap_or_default();
-        let (kind, storage, volume_label, writable) = Self::open_image(drive, &path, &opts)?;
+        let (kind, storage, volume_label, writable) =
+            Self::open_image(drive, &path, &opts, self.cd_pregap)?;
         let d = self.drives[drive as usize].as_mut().unwrap();
         if kind != d.kind {
             return Err(format!("{} can't go in drive {}, which is a {}", path.display(), name, d.kind.name()));

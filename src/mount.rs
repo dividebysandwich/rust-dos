@@ -39,6 +39,7 @@
 
 use crate::disk::{DRIVE_Z, DriveKind, LASTDRIVE, MountOptions, NUMBERED_DRIVES, drive_number, numbered_drive};
 use crate::diskimage::Chs;
+use crate::diskio::CdPregap;
 use crate::hostfs;
 use std::cmp::Ordering;
 use std::path::{Component, Path, PathBuf};
@@ -216,11 +217,11 @@ fn option_value(option: &str, value: &str, args: &mut Arguments) -> Result<(), S
         "-variant" => opts.variant = Some(value.to_string()),
         "-chs" => opts.geometry = Some(parse_chs(value)?),
         "-size" => opts.geometry = Some(parse_size(value)?),
-        "-pregap" => match value.to_ascii_lowercase().as_str() {
-            "zeros" => opts.pregap_unreadable = false,
-            "unreadable" => opts.pregap_unreadable = true,
-            _ => return Err(format!("-pregap takes zeros or unreadable, not '{}'", value)),
-        },
+        "-pregap" => {
+            opts.pregap = Some(CdPregap::parse(value).ok_or_else(|| {
+                format!("-pregap takes zeros or unreadable, not '{}'", value)
+            })?)
+        }
         // DOSBox's free space reports and CD-ROM access: taken and ignored.
         _ => {}
     }
@@ -655,8 +656,9 @@ pub fn mount_spec_value(spec: &MountSpec, home: Option<&Path>) -> String {
     if spec.opts.in_place {
         value.push_str(" -inplace");
     }
-    if spec.opts.pregap_unreadable {
-        value.push_str(" -pregap unreadable");
+    if let Some(pregap) = spec.opts.pregap {
+        value.push_str(" -pregap ");
+        value.push_str(pregap.name());
     }
     if let Some(chs) = spec.opts.geometry {
         value.push_str(&format!(" -chs {},{},{}", chs.cylinders, chs.heads, chs.sectors));
@@ -849,12 +851,15 @@ mod tests {
         assert_eq!(mount("c x -t overlay", cwd), Ok(MountCmd::Overlay(2, cwd.join("x"))));
         assert_eq!(mounted(mount("c game -overlay ../saves", cwd)).opts.overlay, Some(PathBuf::from("/saves")));
         // -pregap says whether a CD's first pregap can be read, and the
-        // [drives] value keeps it.
+        // [drives] value keeps it. Without it, the drive follows
+        // cd_pregap.
         let spec = mounted(mount("d cd.cue -t cdrom -pregap unreadable", cwd));
-        assert!(spec.opts.pregap_unreadable);
+        assert_eq!(spec.opts.pregap, Some(CdPregap::Unreadable));
         assert!(mount_spec_value(&spec, None).ends_with(" -pregap unreadable"));
-        assert!(!mounted(mount("d cd.cue -t cdrom -pregap ZEROS", cwd)).opts.pregap_unreadable);
-        assert!(!mounted(mount("d cd.cue -t cdrom", cwd)).opts.pregap_unreadable);
+        let zeros = mounted(mount("d cd.cue -t cdrom -pregap ZEROS", cwd));
+        assert_eq!(zeros.opts.pregap, Some(CdPregap::Zeros));
+        assert!(mount_spec_value(&zeros, None).ends_with(" -pregap zeros"));
+        assert_eq!(mounted(mount("d cd.cue -t cdrom", cwd)).opts.pregap, None);
         assert!(mount("d cd.cue -pregap maybe", cwd).unwrap_err().contains("zeros or unreadable"));
         // -inplace writes the image itself, and has no overlay folder.
         assert!(mounted(mount("c c.img -inplace", cwd)).opts.in_place);
@@ -992,7 +997,7 @@ mod tests {
                 path: "/games/cd.cue".into(),
                 opts: MountOptions {
                     kind: DriveKind::CdRom,
-                    pregap_unreadable: true,
+                    pregap: Some(CdPregap::Unreadable),
                     ..Default::default()
                 },
             },
