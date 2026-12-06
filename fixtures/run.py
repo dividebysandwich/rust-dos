@@ -27,8 +27,10 @@ NAME.conf. It has:
                   copy       a folder, which the run copies and writes to
                   read-only  a folder, or an .iso or a CUE sheet (.cue)
                              with "cdrom" in options
-                Optional "options": cdrom, and -label NAME. Disk images
-                and archives that a run could write to aren't supported.
+                Optional "options": cdrom, then -label NAME, then
+                -pregap unreadable (for a disc whose first pregap a drive
+                can't read). Disk images and archives that a run could
+                write to aren't supported.
                 A CD-ROM drive ("read-only", options "cdrom" and no
                 -label, which would give every disc the same label) can
                 take a list of two or more KEYs, each an .iso or a CUE
@@ -387,7 +389,8 @@ def check_plan(plan, setup):
             # that reads the label to tell its discs apart would never
             # see the next one.
             need(
-                drive["how"] == "read-only" and drive.get("options") == "cdrom",
+                drive["how"] == "read-only"
+                and drive.get("options") in ("cdrom", "cdrom -pregap unreadable"),
                 f"drive {letter}: a list of discs needs read-only and cdrom, with no -label",
             )
         else:
@@ -401,7 +404,10 @@ def check_plan(plan, setup):
             f"drive {letter} isn't overlay, copy or read-only",
         )
         need(
-            is_text(drive.get("options", ""), r"(cdrom|(cdrom )?-label [A-Za-z0-9_]+)?"),
+            is_text(
+                drive.get("options", ""),
+                r"(cdrom( -label [A-Za-z0-9_]+)?( -pregap unreadable)?|-label [A-Za-z0-9_]+)?",
+            ),
             f"drive {letter}'s options aren't supported",
         )
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
