@@ -262,7 +262,7 @@ impl Voodoo {
     }
 
     /// swapbufferCMD: the overlay shows leftOverlayBuf, now or with bit 0
-    /// at the retrace `bits 8:1` retraces after the last swap, and the
+    /// at the retrace it waits for (`Voodoo::swap_retrace`), and the
     /// swap counts off swapPending's count then (86Box's
     /// `voodoo_reg_writel`). The address is taken now, so a program can
     /// set the next one while the swap waits for its retrace. A swap the
@@ -1562,7 +1562,7 @@ pub(crate) mod tests {
         for _ in 0..151 {
             v.service(at(now));
             let swap = 0x20_0000 + 4 * SWAPBUFFER_CMD as u32;
-            if let Some(due) = v.write(swap, 1 << 1 | 1, 0xFFFF_FFFF, at(now)).hold_to {
+            if let Some(due) = v.write(swap, 1, 0xFFFF_FFFF, at(now)).hold_to {
                 let ns = (due as u128 * 1_000_000_000 / PIT_HZ as u128) as u64;
                 v.service(Now { ns, ticks: due });
             }
@@ -1704,7 +1704,7 @@ pub(crate) mod tests {
         v.set_timing(CrtTiming::VGA_400, now);
         swap(&mut v, 0);
         v.set_timing(CrtTiming::VESA_480, now);
-        swap(&mut v, 1 << 1 | 1);
+        swap(&mut v, 1);
         let due = v.next_event().expect("the swap waits for a retrace");
         assert!(due - now.ticks < PIT_HZ / 30);
     }

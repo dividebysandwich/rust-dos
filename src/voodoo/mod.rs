@@ -2190,15 +2190,18 @@ impl Voodoo {
     }
 
     /// The retrace a swap with the swapbufferCMD `data` made now waits
-    /// for: `bits 8:1` retraces after the last swap's and at least the
-    /// next. None for a swap without bit 0, which happens at once.
+    /// for, and at least the next. `bits 8:1` hold the retraces to wait
+    /// after the last swap's, less one: 3dfx's Glide writes
+    /// grBufferSwap(n) as `(n - 1) << 1 | 1` (`swap_cmd`), and 86Box
+    /// swaps once the retraces it counted since the last swap pass the
+    /// field. None for a swap without bit 0, which happens at once.
     pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
         if data & 1 == 0 {
             return None;
         }
         let interval = ((data >> 1) & 0xFF) as u64;
         let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
-        Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
+        Some((self.retraces(now.ns) + 1).max(after + interval + 1))
     }
 
     /// When a swap with the swapbufferCMD `data` made now would show, in
