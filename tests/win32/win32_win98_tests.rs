@@ -1735,6 +1735,67 @@ fn riched20_dll_comes_with_windows_98() {
     assert_eq!(run(Win98Se, "riched20", finds()).0, 3);
 }
 
+/// WININET.DLL is part of Windows 98 SE, from Internet Explorer 5, and
+/// of Windows 95 only once Internet Explorer is installed, which the
+/// built-in Windows 95 has not.
+#[test]
+fn wininet_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("WININET.DLL", "InternetGetConnectedState");
+    assert_eq!(run(Win95, "wininet", finds()).0, 0);
+    assert_eq!(run(Win98, "wininet", finds()).0, 7);
+    assert_eq!(run(Win98Se, "wininet", finds()).0, 7);
+}
+
+/// A program that fills its data with CCh, calls `function` of WININET
+/// with `args` (where -1 stands for the data's address, -2 for byte 8 of
+/// it), and ends with its result in bit 0, bit 1 set when the flags in
+/// the first dword aren't 0, and bit 2 set when byte 8 isn't 0.
+fn connected_state(function: &str, args: &[i32]) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("WININET.DLL", &[function])];
+    program(imports, &[0xCC; 0x20], |a, l| {
+        for &arg in args.iter().rev() {
+            match arg {
+                -1 => a.push(l.at(0) as i32)?,
+                -2 => a.push(l.at(8) as i32)?,
+                _ => a.push(arg)?,
+            }
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, eax)?;
+        a.and(ebx, 1)?;
+        a.cmp(dword_ptr(l.at(0)), 0)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 1)?;
+        a.or(ebx, eax)?;
+        a.cmp(byte_ptr(l.at(8)), 0)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 2)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// The emulated PC has no network card and no dial-up networking, so
+/// Windows 98 SE's WININET finds no connection to the Internet and none
+/// set up: InternetGetConnectedState returns FALSE with no flags, as
+/// does InternetGetConnectedStateExA (and InternetGetConnectedStateEx,
+/// the same function), which gives no connection name either. EA's
+/// EReg.exe asks it at the end of Need for Speed Underground 2's setup.
+#[test]
+fn wininet_finds_no_connection() {
+    let state = connected_state("InternetGetConnectedState", &[-1, 0]);
+    assert_eq!(run(Win98Se, "wininet_state", state).0, 0);
+    let without_flags = connected_state("InternetGetConnectedState", &[0, 0]);
+    // The data stays as it was.
+    assert_eq!(run(Win98Se, "wininet_no_flags", without_flags).0, 6);
+    for function in ["InternetGetConnectedStateExA", "InternetGetConnectedStateEx"] {
+        let ex = connected_state(function, &[-1, -2, 16, 0]);
+        assert_eq!(run(Win98Se, "wininet_ex", ex).0, 0, "{function}");
+    }
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.
