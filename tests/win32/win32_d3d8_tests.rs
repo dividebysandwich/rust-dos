@@ -711,21 +711,24 @@ const D3DERR_OUTOFVIDEOMEMORY: u32 = 0x8876_017C;
 /// more than local and AGP memory hold together.
 const BIG_TEXTURES: u32 = 40;
 
-/// The program: GetAvailableTextureMem, then `BIG_TEXTURES` textures in
-/// D3DPOOL_DEFAULT, then GetAvailableTextureMem again.
-fn texture_memory_program() -> (Vec<u8>, u32) {
+/// The program: GetAvailableTextureMem, then `textures` textures of
+/// 1024x1024 A8R8G8B8 in D3DPOOL_DEFAULT, then as many of them with
+/// D3DUSAGE_RENDERTARGET as `targets` says, then GetAvailableTextureMem
+/// again.
+fn texture_memory_program(textures: u32, targets: u32) -> (Vec<u8>, u32) {
     let mut d = vec![0u8; DATA_SIZE];
     toadforce_present(&mut d);
     program(&[USER32, D3D8], &d, |a, l| {
         let mut c = Calls { next: 0 };
         toadforce_device(a, l, &mut c)?;
         c.com(a, l, DEVICE, DEV_GET_AVAILABLE_TEXTURE_MEM, &[])?;
-        for _ in 0..BIG_TEXTURES {
+        let usages = (0..textures).map(|_| 0).chain((0..targets).map(|_| 1));
+        for usage in usages {
             let create = [
                 Arg::I(1024),
                 Arg::I(1024),
                 Arg::I(1),
-                Arg::I(0),
+                Arg::I(usage),
                 Arg::I(D3DFMT_A8R8G8B8),
                 Arg::I(D3DPOOL_DEFAULT),
                 Arg::At(TEXTURE),
@@ -744,7 +747,7 @@ fn a_toadforces_textures_go_to_agp_memory_once_local_memory_is_full() {
     // GetAvailableTextureMem says 64 MB or more (#3291). A driver for
     // an AGP card counts AGP memory there, and its D3DPOOL_DEFAULT
     // textures go to AGP memory once local video memory is full.
-    let (exe, data) = texture_memory_program();
+    let (exe, data) = texture_memory_program(BIG_TEXTURES, 0);
     // RAM for AGP memory's 64 MB of textures, as The Sims 2 asks for.
     let mut cpu = machine_toadforce_with_memory("d3d8_texture_memory", exe, 256);
     run_until_done(&mut cpu, data);
@@ -765,6 +768,41 @@ fn a_toadforces_textures_go_to_agp_memory_once_local_memory_is_full() {
     assert!(made < BIG_TEXTURES);
     // What is left is local memory that AGP textures' copies use.
     assert!(after < 16 * mb, "{after:#X} after the textures");
+}
+
+#[test]
+fn a_toadforces_texture_render_targets_stay_in_local_memory() {
+    // Sixteen textures of 4 MB: more than local video memory holds, so
+    // the last ones go to AGP memory, and local memory keeps less than
+    // the room for the HAL's copies of them and one more. A render
+    // target texture still goes to local memory, where the card draws:
+    // in AGP memory the device couldn't draw into it.
+    let (exe, data) = texture_memory_program(16, 1);
+    let mut cpu = machine_toadforce_with_memory("d3d8_texture_target_memory", exe, 256);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + DONE), 1);
+    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, calls);
+    let creates = &r[5..r.len() - 1];
+    assert!(creates.iter().all(|&hr| hr == 0), "results: {creates:X?}");
+    const DDSCAPS_TEXTURE: u32 = 0x1000;
+    const DDSCAPS_3DDEVICE: u32 = 0x2000;
+    const DDSCAPS_NONLOCALVIDMEM: u32 = 0x2000_0000;
+    let surfaces = rust_dos::win32::snapshot::ddraw(&cpu).surfaces;
+    let textures: Vec<_> = surfaces
+        .iter()
+        .filter(|s| s.caps[0] & DDSCAPS_TEXTURE != 0 && s.width == 1024)
+        .collect();
+    let in_agp = |s: &rust_dos::win32::snapshot::SurfaceInfo| {
+        s.memory == "system" && s.caps[0] & DDSCAPS_NONLOCALVIDMEM != 0
+    };
+    assert!(textures.iter().any(|s| in_agp(s)), "no texture in AGP memory");
+    let target = textures
+        .iter()
+        .find(|s| s.caps[0] & DDSCAPS_3DDEVICE != 0)
+        .expect("the render target texture");
+    assert_eq!(target.memory, "video", "caps {:08X}", target.caps[0]);
+    assert!(!in_agp(target));
 }
 
 // Cube textures and blended vertices on a ToadForce.

@@ -394,6 +394,21 @@ pub fn make_dd(
     format: u32,
     pool: u32,
 ) -> Result<(Vec<u32>, u32), u32> {
+    make_dd_with(cpu, device, role, size, format, pool, 0)
+}
+
+/// `make_dd`, with the caps `extra` added to the surfaces' before they
+/// are given memory, which can depend on them: a texture with
+/// DDSCAPS_3DDEVICE stays out of AGP memory (`surface::agp_texture`).
+fn make_dd_with(
+    cpu: &mut Cpu,
+    device: u32,
+    role: Role,
+    size: (u32, u32),
+    format: u32,
+    pool: u32,
+    extra: u32,
+) -> Result<(Vec<u32>, u32), u32> {
     let Some(dd) = super::device::get(cpu, device).map(|d| d.dd) else {
         return Err(D3DERR_INVALIDCALL);
     };
@@ -445,6 +460,7 @@ pub fn make_dd(
             desc.backbuffers = backbuffers;
         }
     }
+    desc.caps[0] |= extra;
     let ids = dd_surface::make(cpu, dd, 7, level, &desc).map_err(|e| {
         if e == ddraw::DDERR_OUTOFVIDEOMEMORY {
             D3DERR_OUTOFVIDEOMEMORY
@@ -635,15 +651,14 @@ fn make_texture(
     {
         return Err(D3DERR_INVALIDCALL);
     }
-    let (ids, root) = make_dd(cpu, device, role, size, format, pool)?;
-    if usage & USAGE_RENDERTARGET != 0 {
-        // A texture the device can draw into.
-        for &id in &ids {
-            if let Some(s) = ddraw::state(cpu).surface_mut(id) {
-                s.caps[0] |= DDSCAPS_3DDEVICE;
-            }
-        }
-    }
+    // A texture the device can draw into: in local video memory, where
+    // the card draws, and never in AGP memory.
+    let target = if usage & USAGE_RENDERTARGET != 0 {
+        DDSCAPS_3DDEVICE
+    } else {
+        0
+    };
+    let (ids, root) = make_dd_with(cpu, device, role, size, format, pool, target)?;
     let t = Texture {
         dd: ids[0],
         dd_iface: root,

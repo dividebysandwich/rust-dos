@@ -621,7 +621,10 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
     } else if let Some(bits) = level {
         (MEM_VIDEO, bits)
     } else if agp_first(cpu, &s) {
-        (MEM_SYSTEM, agp_alloc(cpu, id, &s).ok_or(DDERR_OUTOFVIDEOMEMORY)?)
+        (
+            MEM_SYSTEM,
+            agp_alloc(cpu, id, &s).ok_or(DDERR_OUTOFVIDEOMEMORY)?,
+        )
     } else {
         let size = chain_size(cpu, &s);
         match local_alloc(cpu, &s, size) {
@@ -655,9 +658,12 @@ const AGP_MEMORY: u32 = 64 << 20;
 const AGP_COPY_ROOM: u32 = 8 << 20;
 
 /// Whether the surface `s` is in AGP memory: system memory that counts
-/// as video memory.
+/// as video memory (`agp_alloc`). A surface in system memory isn't, even
+/// with DDSCAPS_NONLOCALVIDMEM: one whose program asked for that along
+/// with DDSCAPS_SYSTEMMEMORY, or one that video memory had no room for.
 pub fn in_agp(s: &Surface) -> bool {
-    s.memory == MEM_SYSTEM && s.caps[0] & DDSCAPS_NONLOCALVIDMEM != 0
+    let agp = DDSCAPS_VIDEOMEMORY | DDSCAPS_NONLOCALVIDMEM;
+    s.memory == MEM_SYSTEM && s.caps[0] & (agp | DDSCAPS_SYSTEMMEMORY) == agp
 }
 
 /// Whether the surface `s` may be in AGP memory: a texture on the
@@ -684,20 +690,38 @@ fn agp_first(cpu: &mut Cpu, s: &Surface) -> bool {
 /// A block of `size` bytes of local video memory for the surface `s`.
 /// One that AGP memory can take leaves `AGP_COPY_ROOM` free.
 fn local_alloc(cpu: &mut Cpu, s: &Surface, size: u32) -> Result<u32, u32> {
-    if agp_texture(cpu, s) && agp_memory(cpu).1 >= s.size() {
+    if agp_texture(cpu, s) {
         let (_, free) = super::d3d::hal::voodoo::video_memory(cpu);
-        if free < size.saturating_add(AGP_COPY_ROOM) {
+        if free < size.saturating_add(AGP_COPY_ROOM) && agp_memory(cpu).1 >= agp_need(cpu, s) {
             return Err(DDERR_OUTOFVIDEOMEMORY);
         }
     }
     super::d3d::hal::voodoo::alloc(cpu, size)
 }
 
+/// The bytes of AGP memory the surface `s` takes there with the mipmap
+/// levels that follow it: a top level whose levels would share its block
+/// in local video memory has them follow it to AGP memory (`agp_first`),
+/// so there has to be room for all of them, or none goes there.
+fn agp_need(cpu: &mut Cpu, s: &Surface) -> u32 {
+    if s.root != 0 || !shares_block(s) {
+        return s.size();
+    }
+    let st = &*state(cpu);
+    let levels: u32 = s
+        .children
+        .iter()
+        .filter_map(|&id| st.surface(id))
+        .map(Surface::size)
+        .sum();
+    s.size() + levels
+}
+
 /// Pages of system memory in AGP memory for the surface `id`, which is
 /// `s`, with its caps saying so; None when it can't be there or there
 /// is no room. Each mipmap level has a block of its own.
 fn agp_alloc(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
-    if !agp_texture(cpu, s) || agp_memory(cpu).1 < s.size() {
+    if !agp_texture(cpu, s) || agp_memory(cpu).1 < agp_need(cpu, s) {
         return None;
     }
     let bits = crate::win32::kernel32::alloc_pages(cpu, s.size())?;
@@ -1618,7 +1642,8 @@ fn make_for(
             for &id in &ids[from..i] {
                 free_memory(cpu, id);
                 if let Some(s) = surface(cpu, id) {
-                    s.caps[0] &= !(DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM);
+                    let video = DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM | DDSCAPS_NONLOCALVIDMEM;
+                    s.caps[0] &= !video;
                 }
             }
             for &id in &ids[from..] {
@@ -3078,7 +3103,8 @@ pub fn set_surface_desc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // in video memory, the primary surface or a managed texture, whatever
     // the description asks, as Wine's `test_set_surface_desc` finds on
     // Windows.
-    if s.memory != MEM_SYSTEM || s.is_primary() || managed(cpu, id) {
+    // A texture in AGP memory is in video memory too.
+    if s.memory != MEM_SYSTEM || in_agp(&s) || s.is_primary() || managed(cpu, id) {
         return Some(DDERR_INVALIDSURFACETYPE);
     }
     let allowed =
