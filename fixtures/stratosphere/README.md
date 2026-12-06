@@ -31,9 +31,9 @@ track.
   of the setup screen at +27 s: the first mission of Greyvale, The Crow
   Flies. The mission is on the screen at +48 s. The plan holds B for
   300 ms at +62.6 s, and the fortress is in build mode, with its camera
-  close over the fortress, at +66.6 s. From +70 s
-  it holds Up (forward thrust), with Right from +80 to +82 s, and lets
-  go at +90 s. The last stop is at +95 s.
+  close over the fortress, at +66.6 s. From +70 s it holds Up (forward
+  thrust), with Right from +80 to +82 s, and lets go at +90 s. The last
+  stop is at +95 s.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
   drawn in software (checked at every stop), `pentium_ii`, 64 MB, the
   installed drive as C: with an overlay, and the disc as D:. 150000
@@ -48,7 +48,8 @@ track.
     that many more calls. The indexed draws that the log gives in full
     have more indices than vertices (4 vertices and 6 indices).
     `video.voodoo.triangles` is 721,063 at `menu`+48 s and 4,178,603 at
-    `menu`+95 s.
+    `menu`+95 s. These counts are the same on main at 3ce399dde and at
+    f99aa39a6.
   - The game's own default 3D driver, Software, draws in the emulator's
     software rasterizer, with `video.voodoo.triangles` at 0. The game's
     list offers Primary 3D, the Voodoo3, and Secondary 3D greyed out.
@@ -66,15 +67,23 @@ track.
 
 ### Results
 
-Build: main at f99aa39a6, a release build, with this folder's runner,
-which sets `RUST_DOS_VOODOO_THREADS` to `0`. The pictures show the first
-film at 15 s, the menu at `menu`+2 s, the game options at +8 s, the
-performance options at +11, +13 and +15 s, the game modes at +24 s, the
-mission setup at +27 s, the mission at +48, +58.6 and +62.6 s, build
-mode at +66.6 and +70 s, and the fortress flying in build mode at +80,
-+90 and +95 s. The pictures are the same as those of the plan's first
-version, which pressed B at +58.6 s too, with main at 3ce399dde and the
-branch of #3226 at 174f85616: the game didn't take that press.
+Build: main at f99aa39a6, a release build, with the runner at
+f99aa39a6, which sets `RUST_DOS_VOODOO_THREADS` to `0`. The pictures
+show the first film at 15 s, the menu at `menu`+2 s, the game options at
++8 s, the performance options at +11, +13 and +15 s, the game modes at
++24 s, the mission setup at +27 s, the mission at +48, +58.6 and +62.6
+s, build mode at +66.6 and +70 s, and the fortress flying in build mode
+at +80, +90 and +95 s. The pictures are the same as those of the plan's
+first version, which pressed B at +58.6 s too, with main at 3ce399dde
+and the branch of #3226 at 174f85616: the game didn't take that press.
+
+This build predates the game fix `stratosphere-key-presses` (#3315). A
+build of #3315's branch, which patches `STRAT.EXE`, gave the same
+results up to `menu`+27 s, other instruction counts from `menu`+48 s
+on, other counts of triangles from +58.6 s on, and another picture at
++66.6 s (1,288 pixels), with the fortress in build mode there too. A
+check of a build with the fix compares it with main, not with this
+table.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -110,10 +119,18 @@ branch of #3226 at 174f85616: the game didn't take that press.
 `presses.py` presses B in a mission over and over and counts the
 presses that toggle build mode. Its `--help` says how.
 
-- **Built-in Windows:** play the flying plan's input up to the mission
-  with `--deterministic`, then run `presses.py HOST --start 62000
-  --count 16 --gap 2000`. The emulator runs the game fix
-  `stratosphere-key-presses` unless `game_fixes_off` names it.
+- **Built-in Windows:** the runner can't stop in a plan and leave the
+  emulator running, so start it as the runner does, with
+  `--deterministic`, the plan's `--cycles` and `--start-time` and
+  `--debug-server 127.0.0.1:0`. Send each stop's input through the
+  debug server at the stop's time (`/api/control/resume` with
+  `until_ms`, then `/api/input/batch`), up to the Play Game click at
+  `menu`+27 s. With `menu` met at 21.4 s, as in the results, that click
+  is at 48.4 s, and the mission takes B from 62 s. Then run
+  `presses.py HOST --start 62000 --count 16 --gap 2000`. `--start` is
+  emulated time from power-on and has to be later than the last stop
+  sent. The emulator runs the game fix `stratosphere-key-presses` unless
+  `game_fixes_off` names it.
 - **Windows 98 SE, booted:** a Windows 98 SE drive with DirectX 7 and
   the Voodoo3 driver 4.11.01.1151, with `STRAT.EXE`, `SMACKW32.DLL` and
   `DEFAULT.STR` copied to a folder, and the game's key in the registry
@@ -126,7 +143,8 @@ presses that toggle build mode. Its `--help` says how.
   Play Game, Single Mission, Play Game. In the mission, `/api/speed`
   sets the emulated CPU's speed, the game's snapshot counter (dword at
   linear 5EE6D4h) over emulated time gives its frames a second, and
-  `presses.py HOST --free --count 16 --gap 3000` counts.
+  `presses.py HOST --free --count 16 --gap 3000` counts. The run at
+  70000 cycles/ms pressed B 12 times, with `--count 12`.
 
 Results on Windows 98 SE, booted in a release build of 174f85616 (#3226,
 merged):
