@@ -13,11 +13,12 @@
 //! SHGetSpecialFolderPathA for the folders below 1Ch, the shell's own.
 //! It keeps a table of the newer ones: Local AppData (1Ch), the Internet
 //! cache, cookies and history (20h to 22h), Common AppData (23h), My
-//! Pictures (27h) and Common Documents (2Eh). Each has a value in the
-//! "User Shell Folders" or "Shell Folders" key, of the current user or
-//! of the machine for the common ones, and a default path when neither
-//! has one. Windows (24h), System (25h) and Program Files (26h) come
-//! from the system. Any other folder fails with E_INVALIDARG.
+//! Pictures (27h) and Common Documents (2Eh). Each can have a value in
+//! the "User Shell Folders" key, of the current user or of the machine
+//! for the common ones, and has a default path for when it hasn't. The
+//! DLL reads no "Shell Folders" value, and writes the path it found
+//! there. Windows (24h), System (25h) and Program Files (26h) come from
+//! the system. Any other folder fails with E_INVALIDARG.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -59,6 +60,10 @@ static APIS: &[Api] = &[
 const S_OK: u32 = 0;
 const S_FALSE: u32 = 1;
 const E_INVALIDARG: u32 = 0x8007_0057;
+/// HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND).
+const E_PATH_NOT_FOUND: u32 = 0x8007_0003;
+/// HRESULT_FROM_WIN32(ERROR_ENVVAR_NOT_FOUND).
+const E_ENVVAR_NOT_FOUND: u32 = 0x8007_00CB;
 const MAX_PATH: u32 = 260;
 
 /// CSIDL_FLAG_CREATE: make the folder if it isn't there.
@@ -69,9 +74,9 @@ const USER_SHELL_FOLDERS: &str =
     "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders";
 
 /// A folder of the DLL's table: its CSIDL, the registry root of its
-/// Shell Folders keys, its value there, and its path when neither key
-/// has the value. These are the paths of Windows 98 SE's DLL on a
-/// machine without user profiles: under the Windows folder, and the
+/// Shell Folders keys, its value there, and its path when User Shell
+/// Folders hasn't the value. These are the paths of Windows 98 SE's DLL
+/// on a machine without user profiles: under the Windows folder, and the
 /// common ones under its All Users.
 struct Entry {
     csidl: u32,
@@ -119,7 +124,8 @@ static TABLE: &[Entry] = &[
 /// S_FALSE and an empty string for a folder of the table that isn't
 /// there and wasn't asked to be made; E_INVALIDARG for a `path` that
 /// can't take MAX_PATH bytes, a token or flags that aren't 0, or a folder
-/// the DLL doesn't know.
+/// the DLL doesn't know; and an error for a folder of the table that has
+/// no full path or can't be made (`table_folder`).
 fn sh_get_folder_path_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, csidl, token, flags, out] = args else {
         unreachable!()
@@ -145,10 +151,9 @@ fn sh_get_folder_path_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     }
     let (result, path) = folder_path(cpu, csidl, token, flags);
-    let mut units: Vec<u16> = crate::dosstr::to_bytes(&path)
-        .iter()
-        .map(|&b| b as u16)
-        .collect();
+    // MultiByteToWideChar with the ANSI code page, as Windows 98 SE's
+    // does.
+    let mut units = super::kernel32::ansi_to_wide(cpu, &crate::dosstr::to_bytes(&path));
     units.truncate(MAX_PATH as usize - 1);
     units.push(0);
     for (i, unit) in units.iter().enumerate() {
@@ -177,8 +182,11 @@ fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, Strin
         return (S_OK, path);
     }
     match csidl {
-        // The cache, cookies and history, which Internet Explorer has
-        // made, in the shell's Shell Folders values.
+        // The cache, cookies and history. Windows 98 SE's DLL keeps them
+        // in its table, read from User Shell Folders. The built-in
+        // Windows has them in the shell's Shell Folders values alone
+        // (shell32/folders.rs), at the paths Internet Explorer uses, so
+        // they come from there, made if they aren't there.
         0x20..=0x22 => match super::shell32::special_folder_path(cpu, csidl) {
             Some(path) => (S_OK, path),
             None => (E_INVALIDARG, String::new()),
@@ -196,10 +204,13 @@ fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, Strin
     }
 }
 
-/// A folder of the table: its path from the registry or its default.
-/// One that isn't there is made if `create` asks, and is otherwise
-/// S_FALSE with no path. The path found is written to the Shell Folders
-/// key, as Windows 98 SE's DLL does.
+/// A folder of the table: its path from User Shell Folders or its
+/// default. A path that still starts with '%' after expanding fails with
+/// ERROR_ENVVAR_NOT_FOUND, and one with neither a drive ("C:") nor a
+/// server ("\\") with ERROR_PATH_NOT_FOUND, as Windows 98 SE's DLL
+/// fails them. One that isn't there is made if `create` asks, and is
+/// otherwise S_FALSE with no path. The path found is written to the
+/// Shell Folders key, as that DLL does.
 fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
     let path = match registered(cpu, entry.root, entry.value) {
         Some(path) => path,
@@ -207,12 +218,18 @@ fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
             Default::Path(path) => path.to_string(),
             Default::InPersonal(name) => {
                 let Some(personal) = super::shell32::special_folder_path(cpu, 0x05) else {
-                    return (S_FALSE, String::new());
+                    return (E_PATH_NOT_FOUND, String::new());
                 };
                 format!("{}\\{name}", personal.trim_end_matches('\\'))
             }
         },
     };
+    if path.starts_with('%') {
+        return (E_ENVVAR_NOT_FOUND, String::new());
+    }
+    if path.chars().nth(1) != Some(':') && !path.starts_with("\\\\") {
+        return (E_PATH_NOT_FOUND, String::new());
+    }
     if super::kernel32::files::attributes(cpu, &path).is_err() {
         if !create {
             return (S_FALSE, String::new());
@@ -232,23 +249,23 @@ fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
     (S_OK, path)
 }
 
-/// The folder `value` names under `root`: in User Shell Folders, with
-/// its environment variables expanded, or else in Shell Folders.
+/// The folder `value` names in User Shell Folders under `root`, with its
+/// environment variables expanded for a REG_EXPAND_SZ. Windows 98 SE's
+/// DLL reads that key alone, takes a value of another kind as it is,
+/// and an empty string as a path; only a value with no data is missing.
 fn registered(cpu: &mut Cpu, root: u32, value: &str) -> Option<String> {
-    let found = {
+    let (kind, text) = {
         let registry = registry::get(cpu);
         let Open::Key(root) = registry.open(root, 0) else {
             return None;
         };
-        [USER_SHELL_FOLDERS, SHELL_FOLDERS].iter().find_map(|path| {
-            let key = registry.find(root, path)?;
-            let v = registry.value(key, value)?;
-            let text = v.text();
-            ((v.kind == REG_SZ || v.kind == REG_EXPAND_SZ) && !text.is_empty())
-                .then_some((v.kind, text))
-        })
+        let key = registry.find(root, USER_SHELL_FOLDERS)?;
+        let v = registry.value(key, value)?;
+        if v.data.is_empty() {
+            return None;
+        }
+        (v.kind, v.text())
     };
-    let (kind, text) = found?;
     Some(if kind == REG_EXPAND_SZ {
         super::kernel32::files::expand(cpu, &text)
     } else {

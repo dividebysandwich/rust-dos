@@ -1855,12 +1855,13 @@ fn folder_path(csidl: i32, token: i32, expected: &str) -> Vec<u8> {
 }
 
 /// Windows 98 SE's SHGetFolderPathA: the shell's folders from
-/// SHGetSpecialFolderPathA; Local AppData and My Pictures from its own
-/// table, S_FALSE and no path for one that isn't there unless
-/// CSIDL_FLAG_CREATE asks for it to be made; the Windows folder; and
-/// E_INVALIDARG with no path for a folder it doesn't know (Program Files'
-/// Common Files) or a token that isn't 0. Need for Speed Underground 2
-/// imports it.
+/// SHGetSpecialFolderPathA; Local AppData, My Pictures and Common
+/// AppData from its own table, S_FALSE and no path for one that isn't
+/// there unless CSIDL_FLAG_CREATE asks for it to be made; the Windows
+/// and System folders; Program Files from the registry; and
+/// E_INVALIDARG with no path for a folder it doesn't know (Program
+/// Files' Common Files) or a token that isn't 0. Need for Speed
+/// Underground 2 imports it.
 #[test]
 fn shfolder_gives_the_folders_paths() {
     const S_OK_SAME: u8 = 0x80;
@@ -1870,7 +1871,16 @@ fn shfolder_gives_the_folders_paths() {
     let cases: &[(&str, i32, i32, &str, u8)] = &[
         ("shf_local", 0x1C, 0, "", S_FALSE_EMPTY),
         ("shf_local_create", 0x801C, 0, local, S_OK_SAME),
+        (
+            "shf_common_appdata",
+            0x8023,
+            0,
+            "C:\\WINDOWS\\All Users\\Application Data",
+            S_OK_SAME,
+        ),
         ("shf_windows", 0x24, 0, "C:\\WINDOWS", S_OK_SAME),
+        ("shf_system", 0x25, 0, "C:\\WINDOWS\\SYSTEM", S_OK_SAME),
+        ("shf_progfiles", 0x26, 0, "C:\\Program Files", S_OK_SAME),
         ("shf_personal", 0x05, 0, "C:\\My Documents", S_OK_SAME),
         (
             "shf_pictures",
