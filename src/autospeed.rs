@@ -1311,6 +1311,18 @@ impl Activity {
         }
     }
 
+    /// The machine jumped (a save state loaded): the last status reads
+    /// and swap came from another timeline, whose instruction counts say
+    /// nothing of what ran since. A count that went back reads as no wait
+    /// at all (`StatusRead::ran`), so the first late swap or read after
+    /// the load would count as an overran retrace.
+    pub fn jumped(&mut self) {
+        self.outside_retrace = None;
+        self.last_read = None;
+        self.found = None;
+        self.last_swap = None;
+    }
+
     /// The bytes a burst needs to count as a frame: a quarter of what the
     /// program writes for a screen (`screen_bytes`). A smaller burst counts
     /// as a copy when it reaches across half of that and writes at least a
