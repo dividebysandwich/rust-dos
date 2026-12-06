@@ -9,10 +9,10 @@ use crate::exec::{NoHook, run_batch};
 use crate::video::adapter::{Adapter, VideoSetup};
 use crate::voodoo::Board;
 use crate::win32::ddraw::directdraw::{
-    DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN, DDSCL_NORMAL, DirectDraw,
+    DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN, DDSCL_NORMAL, DirectDraw, set_display_mode,
 };
 use crate::win32::ddraw::palette::Palette;
-use crate::win32::ddraw::{Object, V_PALETTE, add_object, iface};
+use crate::win32::ddraw::{DDERR_NOEXCLUSIVEMODE, Object, V_DD1, V_PALETTE, add_object, iface};
 use rust_dos_pe::{self as pe, Builder};
 
 const BASE: u32 = 0x40_0000;
@@ -111,6 +111,34 @@ fn exclusive_mode_resumes_when_a_mode_ends_glides_display() {
     take(&mut cpu, 640, 480, 16, 60).unwrap();
     assert_eq!(set_mode(&mut cpu, dd, 640, 480, 8), DD_OK);
     assert_eq!(state(&mut cpu).display.exclusive, dd);
+}
+
+#[test]
+fn an_object_that_took_exclusive_mode_meanwhile_keeps_it() {
+    let mut cpu = machine("meanwhile");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    let other = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = other;
+    give_back(&mut cpu);
+    assert_eq!(state(&mut cpu).display.exclusive, other);
+}
+
+/// The object that has exclusive mode again when Glide's display ends
+/// keeps any other from setting a mode over it, as in exclusive mode.
+#[test]
+fn another_object_sets_no_mode_over_glides_display() {
+    let mut cpu = machine("other");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    let other = ddraw(&mut cpu, DDSCL_NORMAL);
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    let this = iface(&mut cpu, other, V_DD1);
+    let hr = set_display_mode(&mut cpu, &[this, 640, 480, 8]);
+    assert_eq!(hr, Some(DDERR_NOEXCLUSIVEMODE));
+    assert!(glide_has_display(&mut cpu));
+    assert_eq!(state(&mut cpu).display.exclusive, 0);
 }
 
 #[test]

@@ -239,9 +239,10 @@ pub fn desktop_changed(cpu: &mut Cpu) {
 /// `h` x `bpp` (any the adapter has) at `hz` is set and its picture is
 /// at the start of video memory, which is Glide's until `give_back`. A
 /// mode DirectDraw set ends, and its surfaces in video memory are lost;
-/// GDI draws nowhere. No object has exclusive mode until Glide's display
-/// ends (`resume_exclusive`). None if the adapter has no such mode, and
-/// nothing changes then.
+/// GDI draws nowhere. The object in exclusive mode leaves it, and has it
+/// again when Glide's display ends (`resume_exclusive`), unless another
+/// object takes exclusive mode meanwhile. None if the adapter has no
+/// such mode, and nothing changes then.
 pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let mode = set(cpu, GLIDE, w, h, bpp, hz)?;
     state(cpu).display.exclusive = 0;
@@ -281,9 +282,9 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
 }
 
 /// Give back the display Glide took: the desktop's mode again, repainted,
-/// or text mode when there is no desktop. A DirectDraw object that was in
-/// exclusive mode when Glide took the display has it again
-/// (`resume_exclusive`).
+/// or text mode when there is no desktop. The DirectDraw object whose
+/// cooperative level is still exclusive and full-screen has exclusive
+/// mode again (`resume_exclusive`).
 pub fn give_back(cpu: &mut Cpu) {
     if glide_has_display(cpu) {
         restore(cpu);
@@ -300,20 +301,39 @@ pub fn give_back(cpu: &mut Cpu) {
 /// through that object. The palette's colours then go in the DAC, as in
 /// exclusive mode, and not through GDI's system palette (#3325).
 fn resume_exclusive(cpu: &mut Cpu) {
+    if state(cpu).display.exclusive == 0 {
+        let id = resumable(cpu);
+        state(cpu).display.exclusive = id;
+    }
+}
+
+/// The display's DirectDraw object that has exclusive mode again when
+/// Glide's display ends (`resume_exclusive`): the only one whose
+/// cooperative level is exclusive and full-screen, or 0.
+fn resumable(cpu: &mut Cpu) -> u32 {
     use super::directdraw::{DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN};
     const FULL: u32 = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
-    let s = state(cpu);
-    if s.display.exclusive != 0 {
-        return;
-    }
-    let ids = s.ids(|o| {
+    let ids = state(cpu).ids(|o| {
         o.ddraw
             .as_ref()
             .is_some_and(|d| !d.card && d.level & FULL == FULL)
     });
-    if let [id] = ids[..] {
-        s.display.exclusive = id;
+    match ids[..] {
+        [id] => id,
+        _ => 0,
     }
+}
+
+/// The display's DirectDraw object in exclusive mode, 0 if none. While
+/// Glide has the display, that is the one that has it again when
+/// Glide's display ends (`resume_exclusive`), so that no other object
+/// sets a mode meanwhile, as none could while it had exclusive mode.
+pub fn exclusive_owner(cpu: &mut Cpu) -> u32 {
+    let exclusive = state(cpu).display.exclusive;
+    if exclusive != 0 || !glide_has_display(cpu) {
+        return exclusive;
+    }
+    resumable(cpu)
 }
 
 /// Give the screen back to the desktop, if DirectDraw has it. No
