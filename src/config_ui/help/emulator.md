@@ -512,6 +512,19 @@ program still sees the press, and a release as the window opens. Moving
 the mouse while holding the button keeps it an ordinary press. Turn it
 **off** for a game that has you hold the right button still.
 
+# Hold Select+Start for settings {#pad-menu-hold}
+
+When **on** (the default), holding a gamepad's **Select** and **Start**
+together for **one second** opens this settings window, and closes it
+again, for a handheld or a TV with only a gamepad. The game sees the two
+buttons until the window opens, and no button of the pad from then
+until every one is let go. In the window, the D-pad or the left stick
+moves, **L** and **R** change the page, and **L2** and **R2** scroll a
+page. The face buttons go by where they are: the **right** one chooses,
+the **bottom** one goes back, the **left** one shows this help, and the
+**top** one saves (F2). Turn it **off** for a game that has you hold
+both buttons.
+
 # Game fixes {#game-fixes}
 
 When **on** (the default), Rust-DOS fixes a few games that go wrong on
