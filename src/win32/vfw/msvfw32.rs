@@ -977,20 +977,24 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
     ICERR_OK
 }
 
-/// ICM_DECOMPRESS_GET_PALETTE: the palette the codec `fourcc` decodes
-/// the format at `input` to in 8 bits, written after the
-/// BITMAPINFOHEADER at `output` with biClrUsed 256 in it. Only Indeo 4
-/// has one here (`indeo4::palette`): the static colours, its own 234
-/// and two blacks, and these 236 have PC_NOCOLLAPSE in rgbReserved, as
-/// IR41.DLL writes them (Windows 98 SE's ir41_32.ax 4.31 writes the
-/// same colours, the two blacks without the flag). Both write it
-/// whatever biBitCount the output has, as here. Civilization II asks
-/// for it before its intro and gives it back with
-/// ICM_DECOMPRESS_SET_PALETTE. The other codecs
-/// answer ICERR_UNSUPPORTED: Cinepak's driver has a palette too, which
-/// DrawDib draws in (`cinepak::palette_8`), but not here (#2202).
+/// ICM_DECOMPRESS_GET_PALETTE: the palette the codec `fourcc` decodes the
+/// format at `input` to in 8 bits, written after the BITMAPINFOHEADER at
+/// `output` with biClrUsed 256 in it. Indeo 4 has one (`indeo4::palette`):
+/// the static colours, its own 234 and two blacks, and these 236 have
+/// PC_NOCOLLAPSE in rgbReserved, as IR41.DLL writes them (Windows 98 SE's
+/// ir41_32.ax 4.31 writes the same colours, the two blacks without the
+/// flag). Both write it whatever biBitCount the output has, as here.
+/// Civilization II asks for it before its intro and gives it back with
+/// ICM_DECOMPRESS_SET_PALETTE. Indeo 3 has one too (`indeo3`): the static
+/// colours and its own 236 with PC_NOCOLLAPSE, which ir32_32.dll writes
+/// only for an output of 8 bits, with biClrImportant 0, and answers
+/// ICERR_BADFORMAT for another. A Fork in the Tale asks for it for its
+/// films (#1153). The other codecs answer ICERR_UNSUPPORTED: Cinepak's
+/// driver has a palette too, which DrawDib draws in (`cinepak::palette_8`),
+/// but not here (#2202).
 fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
-    if fourcc != IV41 {
+    let indeo_3 = fourcc == IV31 || fourcc == IV32;
+    if fourcc != IV41 && !indeo_3 {
         return ICERR_UNSUPPORTED;
     }
     if let Err(e) = formats(cpu, fourcc, input, 0) {
@@ -999,11 +1003,19 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
     let Some(info) = read_info(cpu, output) else {
         return ICERR_BADPARAM;
     };
+    if indeo_3 && info.bit_count != 8 {
+        return ICERR_BADFORMAT;
+    }
     let at = output.wrapping_add(info.size);
     if !allows(cpu, output, HEADER, true) || !allows(cpu, at, 4 * 256, true) {
         return ICERR_BADPARAM;
     }
-    let palette = super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors());
+    let statics = crate::win32::gdi32::static_colors();
+    let palette = if indeo_3 {
+        super::indeo3::palette_8(statics)
+    } else {
+        super::indeo4::palette::palette_8(statics)
+    };
     let mut quads = [0u8; 4 * 256];
     for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
         let [r, g, b, _] = c.to_le_bytes();
@@ -1011,6 +1023,9 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         *q = [b, g, r, flags];
     }
     cpu.bus.guest_write_32(output + 32, 256);
+    if indeo_3 {
+        cpu.bus.guest_write_32(output + 36, 0);
+    }
     cpu.bus.guest_write_bytes(at, &quads);
     ICERR_OK
 }

@@ -26117,6 +26117,64 @@ fn indeo_3_zooms_by_two_into_8_bits() {
     assert_eq!(code, 0xF, "the checks that passed: {code:04b}");
 }
 
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 3 for an 8-bit output writes 256
+/// colours after its header, as ir32_32.dll does: the system's static
+/// ones, and its own from the eleventh, the first of them 818181h grey
+/// with PC_NOCOLLAPSE, and sets biClrUsed to 256 and biClrImportant to
+/// 0. For a 16-bit output it answers ICERR_BADFORMAT (-2). A Fork in the
+/// Tale builds its films' palette from it (#1153). The program ends with
+/// a bit for each check that passed.
+#[test]
+fn indeo_3_gives_its_palette_for_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const EIGHT: usize = 0x40;
+    const SIXTEEN: usize = 0x480;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    data.resize(EIGHT, 0);
+    let mut eight = bitmap_info(16, 16, 8, &[0; 4]);
+    eight[36..40].copy_from_slice(&7u32.to_le_bytes());
+    data.extend_from_slice(&eight);
+    data.resize(SIXTEEN, 0);
+    data.extend_from_slice(&bitmap_info(16, 16, 16, &[0; 4]));
+    data.resize(SIXTEEN + 0x40, 0);
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let field = |offset: usize| dword_ptr(l.at((EIGHT + offset) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [(0, EIGHT, 0), (1, SIXTEEN, -2)] {
+            push_args(a, &[0, ICM_DECOMPRESS_GET_PALETTE, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.cmp(field(32), 256)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(field(36), 0)?;
+        bit_if_equal(a, 3)?;
+        // The eleventh colour, as an RGBQUAD with PC_NOCOLLAPSE (4).
+        a.cmp(field(40 + 4 * 10), 0x0481_8181)?;
+        bit_if_equal(a, 4)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0x1F, "the checks that passed: {code:05b}");
+}
+
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
 /// structures Civilization II: Multiplayer Gold Edition sends before its
 /// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)
