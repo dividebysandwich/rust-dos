@@ -123,7 +123,7 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
 
 /// Reads `len` bytes of a file at an offset: None where the file ends
 /// first.
-type Read<'a> = dyn FnMut(usize, usize) -> Option<Vec<u8>> + 'a;
+type Read<'a> = kernel32::ReadAt<'a>;
 
 /// The version resource of the executable file `file`: Err with
 /// ERROR_BAD_FORMAT for a file that isn't one, and
@@ -133,13 +133,15 @@ pub fn find_resource(file: &[u8]) -> Result<Resource, u32> {
 }
 
 /// As find_resource, for a file that `read` reads: only its headers,
-/// its resource directory and the version resource itself, as Windows
-/// reads them, so a large program costs no more than a small one.
+/// its resource directory and the version resource itself, so a large
+/// program costs no more than a small one.
 fn find_resource_in(read: &mut Read) -> Result<Resource, u32> {
     if read(0, 2).as_deref() != Some(b"MZ") {
         return Err(ERROR_BAD_FORMAT);
     }
-    let header = read(0x3C, 4).and_then(|b| u32_at(&b, 0)).ok_or(ERROR_BAD_FORMAT)? as usize;
+    let header = read(0x3C, 4)
+        .and_then(|b| u32_at(&b, 0))
+        .ok_or(ERROR_BAD_FORMAT)? as usize;
     match read(header, 2).as_deref() {
         Some(b"PE") => pe_resource(read, header)
             .map(Resource::Unicode)
@@ -161,19 +163,19 @@ fn pe_resource(read: &mut Read, pe: usize) -> Option<Vec<u8>> {
     let head = read(pe, 24)?;
     let sections = u16_at(&head, 6)? as usize;
     let optional = u16_at(&head, 20)? as usize;
-    // The optional header, up to the end of the resource directory's
-    // entry, the third of the data directories, in either layout.
-    let opt = read(pe + 24, optional.max(136))?;
-    let dirs = match u16_at(&opt, 0)? {
-        0x10B => 96,
-        0x20B => 112,
+    let opt = pe + 24;
+    // The resource directory is the third of the data directories.
+    let dirs = match u16_at(&read(opt, 2)?, 0)? {
+        0x10B => opt + 96,
+        0x20B => opt + 112,
         _ => return None,
     };
-    let rva = u32_at(&opt, dirs + 16)?;
-    if u32_at(&opt, dirs + 20)? == 0 {
+    let resources = read(dirs + 16, 8)?;
+    let rva = u32_at(&resources, 0)?;
+    if u32_at(&resources, 4)? == 0 {
         return None;
     }
-    let table = read(pe + 24 + optional, 40 * sections)?;
+    let table = read(opt + optional, 40 * sections)?;
     // The file offset of an RVA, by the section it is in.
     let offset = |rva: u32| -> Option<usize> {
         (0..sections).find_map(|i| {
@@ -237,9 +239,10 @@ fn ne_resource(read: &mut Read, ne: usize) -> Option<Vec<u8>> {
                 if u16_at(&types, info + 6)? != VS_VERSION_INFO | 0x8000 {
                     return None;
                 }
-                let offset = (u16_at(&types, info)? as u32) << shift;
-                let length = (u16_at(&types, info + 2)? as u32) << shift;
-                Some((offset as usize, length as usize))
+                // In units of 1 << shift: a damaged file's shift can be
+                // too large to take.
+                let units = |at: usize| usize::from(u16_at(&types, at)?).checked_shl(shift);
+                Some((units(info)?, units(info + 2)?))
             })?;
             return read(offset, length);
         }
@@ -1415,14 +1418,18 @@ mod tests {
     /// A program of 8 MB, most of it code, with its version resource in
     /// a section after the code, as a large game's executable has it:
     /// the resource is found from its headers, its resource directory
-    /// and the resource's own bytes, a few KB, as Windows 98 reads it.
+    /// and the resource's own bytes, a few KB.
     #[test]
     fn a_large_programs_resource_is_read_from_a_few_parts() {
         use rust_dos_pe::{self as pe, Builder};
         let version = builtin_version("KERNEL32.DLL", WindowsVersion::Win98Se);
         let mut b = Builder::exe(0x40_0000);
         let code = vec![0x90; 8 << 20];
-        let text = b.section(".text", &code, pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ);
+        let text = b.section(
+            ".text",
+            &code,
+            pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+        );
         b.entry(text);
         b.resource(RT_VERSION, VS_VERSION_INFO, 0x409, &version);
         let file = b.build();
