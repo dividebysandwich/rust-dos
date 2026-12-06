@@ -732,6 +732,8 @@ pub struct Voodoo {
     pub(crate) bus_writes: u64,
     runs: u64,
     run_writes: u64,
+    /// Dwords written to the linear frame buffer, all of them.
+    lfb_writes: u64,
     /// Dwords written through a pixel pipeline that doesn't read the
     /// buffers (`lfb_pipeline_run`), and the times what they wrote went
     /// out to the queue, the recording and the display together
@@ -887,6 +889,7 @@ impl Voodoo {
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
+            lfb_writes: 0,
             lfb_pipeline_dwords: 0,
             lfb_pipeline_outs: 0,
             lfb_words: Vec::new(),
@@ -2799,6 +2802,7 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["lfb_writes"] = self.lfb_writes.into();
         v["lfb_pipeline_dwords"] = self.lfb_pipeline_dwords.into();
         v["lfb_pipeline_outs"] = self.lfb_pipeline_outs.into();
         v

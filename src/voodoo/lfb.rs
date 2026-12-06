@@ -248,7 +248,9 @@ impl Voodoo {
                 let pixels = (0..).zip(data).filter_map(|(i, value)| {
                     lfb_pixels(lfb_mode, za, banshee, offset.wrapping_add(i), value, u32::MAX)
                 });
+                let before = self.lfb_pipeline_dwords;
                 self.lfb_pipeline_run(&st, dest, pixels);
+                self.lfb_writes += self.lfb_pipeline_dwords - before;
                 return;
             }
             self.flush();
@@ -282,6 +284,7 @@ impl Voodoo {
         mem_mask: u32,
         pipeline: &mut Option<raster::RasterState>,
     ) {
+        self.lfb_writes += 1;
         let lfb_mode = self.reg[LFB_MODE];
         let (za, banshee) = (self.reg[ZA_COLOR], self.banshee.is_some());
         let Some(pixels) = lfb_pixels(lfb_mode, za, banshee, offset, data, mem_mask) else {
