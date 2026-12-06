@@ -230,6 +230,7 @@ plan yet: record one before using them.
 | | Shadow of the Horned Rat `fixtures/warhammer-shadow-of-the-horned-rat/intro.plan.json`, 100000 (#2730) | GetAsyncKeyState(VK_LBUTTON) and (VK_RETURN) about 5,300 times a second each in its film: 196,891 reads by 20 s | as above | yes |
 | USER32's mouse messages: WM_NCHITTEST as the thread takes each one, and the message it makes | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#3010) | the plan's click on the launcher's Play Game: WM_NCHITTEST to the button (ButtonWndProc answers HTCLIENT), then to the game's DirectDraw window, 2 sends by `paused`+8 s | `[W32]` `SendMessageA(..., 00000084, ...)` | yes |
 | Win32 threads' priorities: ResumeThread and preemption | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2784) | a thread at `THREAD_PRIORITY_HIGHEST` resumes a time-critical one again and again; with #2784 one of those calls switches to it | `[W32]` `KERNEL32.ResumeThread(...) = (no return)` | yes |
+| The Win32 loader's page protections: the pages of the IAT and the import descriptors left writable in a read-only section (`open_import_pages`) | Diablo (CD, 2000 rerelease) `fixtures/diablo/tristram.plan.json`, 200000 (#3289) | `Diablo.exe` has MSVC's layout: the IAT at the start of `.rdata` (0047B000) and the descriptors at 00483064; the scene's 13 stops are identical on main and the branch | `/api/memory/dump` of 0047B000-00484FFF at 20 s: flags 7 for 0047B000 and 00483000 on the branch, 5 for every page on main | yes |
 
 Doesn't reach:
 
