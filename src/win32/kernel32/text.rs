@@ -168,27 +168,27 @@ pub(super) fn wide_char_to_multi_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     if cpu.bus.guest_faulted() {
         return None;
     }
-    // Only the characters written count for the default's use.
-    let written = match size {
-        0 => units.len(),
-        _ => units.len().min(size as usize),
+    // Only the characters written count for the default's use. A
+    // character of a double-byte code page may take two bytes.
+    let room = match size {
+        0 => usize::MAX,
+        _ => size as usize,
     };
     let best_fit = flags & WC_NO_BEST_FIT_CHARS == 0;
     let mut used = false;
-    let bytes: Vec<u16> = units
-        .iter()
-        .enumerate()
-        .map(|(i, &c)| {
-            let byte = match best_fit {
-                true => page.best_fit(c),
-                false => page.byte(c),
-            };
-            byte.unwrap_or_else(|| {
-                used |= i < written;
-                default
-            }) as u16
-        })
-        .collect();
+    let mut out: Vec<u8> = Vec::with_capacity(units.len());
+    for &c in &units {
+        let encoded = match best_fit {
+            true => page.best_fit_encoded(c),
+            false => page.encoded(c),
+        };
+        let encoded = encoded.unwrap_or_else(|| {
+            used |= out.len() < room;
+            nls::Encoded::One(default)
+        });
+        encoded.push_to(&mut out);
+    }
+    let bytes: Vec<u16> = out.iter().map(|&b| b as u16).collect();
     if used_default != 0 {
         cpu.bus.guest_write_32(used_default, used as u32);
     }
@@ -217,12 +217,19 @@ pub(super) fn multi_byte_to_wide_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
+    let bytes: Vec<u8> = read_units(cpu, from, len, 1)?
+        .into_iter()
+        .map(|b| b as u8)
+        .collect();
     let mut units = Vec::new();
-    for b in read_units(cpu, from, len, 1)? {
+    let mut rest = &bytes[..];
+    while let Some((c, n)) = page.char_at(rest) {
         let c = match flags & MB_USEGLYPHCHARS {
-            0 => page.char(b as u8),
-            _ => page.glyph(b as u8),
+            0 => c,
+            _ if n == 1 => page.glyph(rest[0]),
+            _ => c,
         };
+        rest = &rest[n..];
         match convert::decompose(c).filter(|_| flags & MB_COMPOSITE != 0) {
             Some((base, mark)) => units.extend([base, mark]),
             None => units.push(c),
@@ -248,30 +255,39 @@ pub(super) fn is_valid_code_page(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(CodePage::by_number(args[0]).is_some() as u32)
 }
 
-/// CPINFO: characters of one byte, '?' for those the code page lacks, and
-/// no lead bytes.
+/// CPINFO: the most bytes a character takes (1, or 2 in a double-byte
+/// code page), '?' for those the code page lacks, and the ranges of its
+/// lead bytes, two bytes each, ended by two zeros.
 pub(super) fn get_cp_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if nls::code_page(cpu, args[0]).is_none() || args[1] == 0 {
+    let Some(page) = nls::code_page(cpu, args[0]).filter(|_| args[1] != 0) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
-    }
+    };
     let mut info = [0u8; 18];
-    info[0] = 1;
+    info[0] = page.max_char_size() as u8;
     info[4] = b'?';
+    if let Some(d) = page.dbcs() {
+        for (i, &(first, last)) in d.leads.iter().enumerate() {
+            info[6 + 2 * i] = first;
+            info[7 + 2 * i] = last;
+        }
+    }
     cpu.bus.guest_write_bytes(args[1], &info);
     Some(TRUE)
 }
 
-/// The code pages there are have no double-byte characters.
-pub(super) fn is_dbcs_lead_byte(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(FALSE)
+/// Whether `args[0]` is a lead byte of the system's ANSI code page.
+pub(super) fn is_dbcs_lead_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(nls::ansi(cpu).is_lead(args[0] as u8) as u32)
 }
 
+/// Whether `args[1]` is a lead byte of the code page `args[0]`.
 pub(super) fn is_dbcs_lead_byte_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if nls::code_page(cpu, args[0]).is_none() {
+    let Some(page) = nls::code_page(cpu, args[0]) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
-    }
-    Some(FALSE)
+        return Some(FALSE);
+    };
+    Some(page.is_lead(args[1] as u8) as u32)
 }
 
 /// The length of the string at `args[0]`, 0 for NULL.

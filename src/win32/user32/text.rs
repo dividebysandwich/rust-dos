@@ -1205,27 +1205,62 @@ pub fn char_lower_buff_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     case_buff_w(cpu, args[0], args[1], false)
 }
 
-/// CharNextA(p): the next character, or `p` at the string's end.
+/// CharNextA(p): the next character of the system's ANSI code page, or
+/// `p` at the string's end. A lead byte and its trail byte are one
+/// character, but a lead byte before the end is one by itself.
 pub fn char_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let p = args[0];
-    let c = cpu.bus.guest_read_8(p);
-    Some(if c != 0 { p + 1 } else { p })
+    let page = nls::ansi(cpu);
+    Some(next_char(cpu, page, args[0]))
 }
 
-/// CharPrevA(start, p).
-pub fn char_prev(_cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (start, p) = (args[0], args[1]);
-    Some(if p > start { p - 1 } else { start })
+/// CharPrevA(start, p): the character before `p`, or `start`.
+pub fn char_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let page = nls::ansi(cpu);
+    Some(prev_char(cpu, page, args[0], args[1]))
 }
 
-/// CharNextExA(codepage, p, flags).
+/// CharNextExA(codepage, p, flags): CharNextA in the code page.
 pub fn char_next_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_next(cpu, &[args[1]])
+    let page = nls::code_page(cpu, args[0]).unwrap_or_else(|| nls::ansi(cpu));
+    Some(next_char(cpu, page, args[1]))
 }
 
-/// CharPrevExA(codepage, start, p, flags).
+/// CharPrevExA(codepage, start, p, flags): CharPrevA in the code page.
 pub fn char_prev_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_prev(cpu, &[args[1], args[2]])
+    let page = nls::code_page(cpu, args[0]).unwrap_or_else(|| nls::ansi(cpu));
+    Some(prev_char(cpu, page, args[1], args[2]))
+}
+
+/// The character after the one at `p` in `page`, or `p` at the end.
+fn next_char(cpu: &mut Cpu, page: nls::CodePage, p: u32) -> u32 {
+    let c = cpu.bus.guest_read_8(p);
+    if c == 0 {
+        return p;
+    }
+    if page.is_lead(c) && cpu.bus.guest_read_8(p.wrapping_add(1)) != 0 {
+        return p.wrapping_add(2);
+    }
+    p.wrapping_add(1)
+}
+
+/// The start of the character before `p` in the text from `start`, or
+/// `start`. In a double-byte code page only a walk from `start` tells
+/// where the characters begin, as Windows walks.
+fn prev_char(cpu: &mut Cpu, page: nls::CodePage, start: u32, p: u32) -> u32 {
+    if p <= start {
+        return start;
+    }
+    if page.dbcs().is_none() {
+        return p - 1;
+    }
+    let mut at = start;
+    loop {
+        let next = next_char(cpu, page, at);
+        if next >= p || next == at {
+            return at;
+        }
+        at = next;
+    }
 }
 
 pub fn char_next_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
