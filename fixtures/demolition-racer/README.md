@@ -3,13 +3,14 @@
 ## Release and setup
 
 The European CD (En, Fr, De, Es, It), installed with its own setup
-(Typical, No to DirectX 7.0a) on the built-in Windows 98 SE. At the time
-the setup couldn't install the Windows Media Audio runtime (#2148), so
-its files were copied into `WINDOWS\SYSTEM` by hand and its ACM key
-imported into `REGISTRY.REG`. The game's 3D settings were set to 800x600
-with fog, and one player profile was made. `files.json` has the XXH3-128
-of `DR.exe`, its `binkw32.dll`, the runtime's `wmaudsdk.dll` and
-`msaud32.acm`, the install's `REGISTRY.REG` and the disc.
+(Typical, No to DirectX 7.0a) on the built-in Windows 98 SE. The game's
+version is unknown. At the time the setup couldn't install the Windows
+Media Audio runtime (#2148), so its files were copied into
+`WINDOWS\SYSTEM` by hand and its ACM key imported into `REGISTRY.REG`.
+The game's 3D settings were set to 800x600 with fog, and one player
+profile was made. `files.json` has the XXH3-128 of `DR.exe`, its
+`binkw32.dll`, the runtime's `wmaudsdk.dll` and `msaud32.acm`, the
+install's `REGISTRY.REG` and the disc.
 
 - `--arg game=DIR` is that C: drive's folder, with `Program
   Files\Infogrames\Demolition Racer`, `WINDOWS` and `REGISTRY.REG`. It

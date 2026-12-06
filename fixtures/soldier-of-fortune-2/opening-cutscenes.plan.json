@@ -1,6 +1,7 @@
 {
  "cycles": 150000,
  "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "game",

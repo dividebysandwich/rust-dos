@@ -29,9 +29,9 @@ run, and the scene starts from that first run.
   screen from 70 s, "Prague: Flashback" on it at 120 s, and that level's
   opening cut scene in 3D from about 140 s to 390 s, through the
   built-in OPENGL32. `video.toadforce.commands` counts 1,766,426 draws
-  and 55,418,773 primitives by 400 s, all but 26,250 of them after 130
-  s. At 400 s the game shows a loading screen again and draws nothing
-  more to 420 s.
+  and 55,418,773 primitives by 400 s, of which 26,250 draws and 279,958
+  primitives came by 130 s. At 400 s the game shows a loading screen
+  again and draws nothing more to 420 s.
 - **Limits:** the input is at fixed times, with no waits.
 
 ### Results

@@ -4,8 +4,8 @@
 
 The European rerelease CD (En, Fr, De, Es, It), installed with its own
 setup on the built-in Windows 98 SE, with the game's graphics setting at
-640x480x16. `files.json` has the XXH3-128 of `IGI.exe`, the install's
-`REGISTRY.REG` and the disc.
+640x480x16. The game's version is unknown. `files.json` has the XXH3-128
+of `IGI.exe`, the install's `REGISTRY.REG` and the disc.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\Eidos Interactive\Project IGI` and `REGISTRY.REG`. It is C: in

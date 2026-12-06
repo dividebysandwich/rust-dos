@@ -3,9 +3,10 @@
 ## Release and setup
 
 The CD, installed with its own setup on the built-in Windows 98 SE. Its
-version is unknown: `files.json` has the XXH3-128 of `NOCTURNE.EXE` and
-of the disc, and nothing else in the install is checked, so another
-install can give other results.
+version is unknown. `files.json` has the XXH3-128 of `NOCTURNE.EXE`, of
+`NOCTURNE.ICD`, the game program that `NOCTURNE.EXE` starts, and of the
+disc. Nothing else in the install is checked, so another install can
+give other results.
 
 - `--arg installed=DIR` is the installed C: drive's folder, with
   `Program Files\Terminal Reality\Nocturne`. It is C: in the machine,
@@ -24,11 +25,12 @@ software in these runs.
 
 - **What it runs:** `NOCTURNE.EXE` from power-on, from 1999-11-01
   12:00:00, with no input. A stop every 10 s to 70 s.
-- **What it reaches:** the game's start, then its opening film from
-  about 40 s. The named answers are `/api/stats`' `instructions` and
-  `idle_skip.skipped`: the instruction count grows by about 2 million in
-  each 10 s of the film, against about 1.4 billion in each 10 s before
-  it.
+- **What it reaches:** the game's start, the Terminal Reality logo at
+  30 s, a black picture at 40 s and the opening film from 50 s. The
+  named answers are `/api/stats`' `instructions` and
+  `idle_skip.skipped`: from the logo on, the instruction count grows by
+  about 2 million in each 10 s, against about 1.4 billion in each 10 s
+  before it. `idle_skip.skipped` stays 0.
 - **Limits:** the setup checks the card (`video.adapter` is
   `svga_toadforce`) but not the ToadForce's renderer.
 
