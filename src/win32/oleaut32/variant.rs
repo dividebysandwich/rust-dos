@@ -746,18 +746,21 @@ mod tests {
 
     #[test]
     fn dates_become_system_times() {
-        // Year, month, day of the week, day, hour, minute, second, ms.
-        assert_eq!(date_to_system_time(0.0), Some([1899, 12, 6, 30, 0, 0, 0, 0]));
-        assert_eq!(date_to_system_time(36526.5), Some([2000, 1, 6, 1, 12, 0, 0, 0]));
-        assert_eq!(date_to_system_time(-1.25), Some([1899, 12, 5, 29, 6, 0, 0, 0]));
-        // 23:59:59.9 rounds up to the next midnight.
+        let st = date_to_system_time;
+        // Year, month, day of the week (0 for Sunday), day, hour, minute,
+        // second, ms.
+        assert_eq!(st(0.0), Some([1899, 12, 6, 30, 0, 0, 0, 0]));
+        assert_eq!(st(36526.5), Some([2000, 1, 6, 1, 12, 0, 0, 0]));
+        assert_eq!(st(-1.25), Some([1899, 12, 5, 29, 6, 0, 0, 0]));
+        // 23:59:59.9 on 31 December 1899 rounds up to the next midnight,
+        // that of Monday 1 January 1900.
         let late = 1.0 + 86_399.9 / 86_400.0;
-        assert_eq!(date_to_system_time(late), Some([1900, 1, 2, 1, 0, 0, 0, 0]));
-        assert_eq!(date_to_system_time(-657_434.0), Some([100, 1, 5, 1, 0, 0, 0, 0]));
-        assert_eq!(date_to_system_time(2_958_465.5), Some([9999, 12, 5, 31, 12, 0, 0, 0]));
-        assert_eq!(date_to_system_time(2_958_466.0), None);
-        assert_eq!(date_to_system_time(-657_435.0), None);
-        assert_eq!(date_to_system_time(f64::NAN), None);
+        assert_eq!(st(late), Some([1900, 1, 1, 1, 0, 0, 0, 0]));
+        assert_eq!(st(-657_434.0), Some([100, 1, 5, 1, 0, 0, 0, 0]));
+        assert_eq!(st(2_958_465.5), Some([9999, 12, 5, 31, 12, 0, 0, 0]));
+        assert_eq!(st(2_958_466.0), None);
+        assert_eq!(st(-657_435.0), None);
+        assert_eq!(st(f64::NAN), None);
     }
 
     fn text(v: &Val, vt: u16) -> String {
