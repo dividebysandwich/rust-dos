@@ -17,8 +17,9 @@
 //! `DDM_END` gives the screen back to the desktop. While it is the
 //! VGA's, GDI draws nowhere (`ddraw::display::take_vga`).
 //!
-//! The window's extra bytes hold the format: width, height and whether
-//! the VGA is its (`ACTIVE`), then its 256 colors.
+//! The window's extra bytes hold the format: width, height, whether the
+//! VGA is its (`ACTIVE`) and whether its rows go from the top down
+//! (`TOP_DOWN`), then its 256 colors.
 
 use crate::cpu::Cpu;
 use crate::win32::ddraw::display;
@@ -51,12 +52,14 @@ const BADSIZE: u32 = 7;
 /// DDM_BEGIN's flag that leaves the DAC's colors as they are.
 const NOPALETTE: u32 = 0x10;
 
-/// The extra bytes: width, height and the active flag as 32-bit values,
-/// then the colors as RGBQUADs.
+/// The extra bytes: width, height, the active flag and the top-down
+/// flag (a negative height in the format) as 32-bit values, then the
+/// colors as RGBQUADs.
 const WIDTH: usize = 0;
 const HEIGHT: usize = 4;
 const ACTIVE: usize = 8;
-const COLORS: usize = 12;
+const TOP_DOWN: usize = 12;
+const COLORS: usize = 16;
 pub const EXTRA: u32 = COLORS as u32 + 256 * 4;
 
 /// The VGA's ports.
@@ -121,6 +124,12 @@ fn put(cpu: &mut Cpu, hwnd: u32, at: usize, bytes: &[u8]) {
     }
 }
 
+/// Whether the window `hwnd` has the VGA: DDM_BEGIN gave it, and no
+/// DDM_END took it back, nor a mode DirectDraw or Glide set since.
+fn has_vga(cpu: &mut Cpu, hwnd: u32) -> bool {
+    get(cpu, hwnd, ACTIVE) != 0 && display::vga_taken(cpu)
+}
+
 /// DDM_SETFMT: the BITMAPINFO at `at`, `len` bytes, is the pictures'
 /// format. While the VGA is the window's, its mode and colors change to
 /// it.
@@ -137,6 +146,7 @@ fn set_format(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
     if bits != 8 || compression != 0 {
         return INVALIDFORMAT;
     }
+    let top_down = height < 0;
     let (width, height) = (width.unsigned_abs(), height.unsigned_abs());
     if width != 320 || !HEIGHTS.contains(&height) {
         return BADSIZE;
@@ -144,17 +154,21 @@ fn set_format(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
     let count = if used == 0 { 256 } else { used.min(256) };
     let count = count.min((len - header) / 4);
     let mut colors = vec![0u8; 256 * 4];
+    // `header` is the program's, of any size: the address wraps.
     cpu.bus
-        .guest_read_bytes(at + header, &mut colors[..count as usize * 4]);
+        .guest_read_bytes(at.wrapping_add(header), &mut colors[..count as usize * 4]);
     if cpu.bus.guest_faulted() {
         return INVALIDDIB;
     }
     let was = get(cpu, hwnd, HEIGHT);
     put(cpu, hwnd, WIDTH, &width.to_le_bytes());
     put(cpu, hwnd, HEIGHT, &height.to_le_bytes());
+    put(cpu, hwnd, TOP_DOWN, &u32::from(top_down).to_le_bytes());
     put(cpu, hwnd, COLORS, &colors);
-    if get(cpu, hwnd, ACTIVE) != 0 {
+    if has_vga(cpu, hwnd) {
         if was != height {
+            // The display's mode follows, for DirectDraw's view of it.
+            display::take_vga(cpu, 320, height);
             set_vga_mode(cpu, height);
         }
         set_colors(cpu, &colors);
@@ -174,7 +188,8 @@ fn begin(cpu: &mut Cpu, hwnd: u32, flags: u32) -> u32 {
     if flags & NOPALETTE == 0 {
         let colors = user(cpu)
             .window(hwnd)
-            .map(|w| w.extra[COLORS..].to_vec())
+            .and_then(|w| w.extra.get(COLORS..))
+            .map(<[u8]>::to_vec)
             .unwrap_or_default();
         set_colors(cpu, &colors);
     }
@@ -217,7 +232,7 @@ pub fn process_ending(cpu: &mut Cpu, pid: u32) {
 /// DDM_DRAW: the picture at `at`, `len` bytes in the format's rows
 /// (bottom-up for a positive height), goes to video memory.
 fn draw(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
-    if get(cpu, hwnd, ACTIVE) == 0 {
+    if !has_vga(cpu, hwnd) {
         return NOTACTIVE;
     }
     let height = get(cpu, hwnd, HEIGHT);
@@ -230,8 +245,13 @@ fn draw(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
     if cpu.bus.guest_faulted() {
         return INVALIDDIB;
     }
-    // The format's rows go from the bottom up.
-    let rows: Vec<&[u8]> = picture.chunks(320).rev().collect();
+    // The format's rows go from the bottom up, unless its height was
+    // negative.
+    let rows: Vec<&[u8]> = if get(cpu, hwnd, TOP_DOWN) != 0 {
+        picture.chunks(320).collect()
+    } else {
+        picture.chunks(320).rev().collect()
+    };
     crate::win32::dos(cpu, |cpu| {
         if height == 200 {
             for (y, row) in rows.iter().enumerate() {

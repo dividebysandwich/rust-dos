@@ -244,10 +244,14 @@ pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
 /// Take the display for DISPDIB (`user32::dispdib`), which puts the
 /// VGA in its 320-pixel mode of `h` lines itself: the mode DirectDraw
 /// or Glide set ends, the surfaces in video memory are lost, and GDI
-/// draws nowhere until `restore`. Windows' screen keeps its size, as
-/// DISPDIB's mode is the VGA's and not the display driver's, so
-/// programs get no WM_DISPLAYCHANGE.
+/// draws nowhere until `restore`. Windows' screen is the desktop's, as
+/// DISPDIB's mode is the VGA's and not the display driver's. So it
+/// keeps its size, and programs get no WM_DISPLAYCHANGE, unless
+/// DirectDraw had set a mode: then it takes the desktop's size again
+/// and the windows are told (`display_changed`), as `restore` expects
+/// that size at the end.
 pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
+    let old = display_mode(cpu);
     super::surface::video_memory_to_change(cpu);
     super::surface::video_memory_lost(cpu);
     let display = &mut state(cpu).display;
@@ -255,6 +259,7 @@ pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
     display.mode = (w, h, 8);
     display.mode_owner = DISPDIB;
     display.exclusive = 0;
+    display_changed(cpu, old);
 }
 
 /// Whether DISPDIB has the display (`take_vga`).

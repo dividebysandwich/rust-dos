@@ -569,6 +569,15 @@ pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_FILE_NOT_FOUND);
     }
     let name = string_at(cpu, name_at)?;
+    // Windows 9x loads a 16-bit DLL this way too. DISPDIB.DLL, in
+    // SYSTEM, registers the "DisplayDibWindow" class, which the built-in
+    // Windows has from the start (`user32::dispdib`). A library takes no
+    // parameters, so the block isn't read for it: it may be -1, as Win16's
+    // LoadLibrary passes it, or 0.
+    let file = name.rsplit(['\\', '/']).next().unwrap_or(&name);
+    if file.eq_ignore_ascii_case(crate::win32::user32::dispdib::DLL) {
+        return Some(crate::win32::user32::dispdib::INSTANCE);
+    }
     let env_at = cpu.bus.guest_read_32(parameters);
     let arguments_at = cpu.bus.guest_read_32(parameters + 4);
     let show_at = cpu.bus.guest_read_32(parameters + 8);
@@ -581,13 +590,6 @@ pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let show = (show_at != 0).then(|| cpu.bus.guest_read_16(show_at + 2));
     if cpu.bus.guest_faulted() {
         return None;
-    }
-    // Windows 9x loads a 16-bit DLL this way too. DISPDIB.DLL, in
-    // SYSTEM, registers the "DisplayDibWindow" class, which the built-in
-    // Windows has from the start (`user32::dispdib`).
-    let file = name.rsplit(['\\', '/']).next().unwrap_or(&name);
-    if file.eq_ignore_ascii_case(crate::win32::user32::dispdib::DLL) {
-        return Some(crate::win32::user32::dispdib::INSTANCE);
     }
     let environment = match env_at {
         0 => None,
