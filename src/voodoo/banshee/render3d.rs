@@ -1652,35 +1652,38 @@ pub(crate) mod tests {
                 ticks: (ns as u128 * PIT_HZ as u128).div_ceil(1_000_000_000) as u64,
             }
         };
-        let swap = |v: &mut Voodoo, data: u32, now: Now| {
+        // A swap `after_ns` after retrace `k` began. (The time is worked
+        // out here: an argument that borrows `v` beside `&mut v` doesn't
+        // build.)
+        let swap = |v: &mut Voodoo, data: u32, k: u64, after_ns: u64| {
+            let now = at(&*v, k, after_ns);
             v.write(0x20_0000 + 4 * SWAPBUFFER_CMD as u32, data, u32::MAX, now)
                 .retrace_swap
         };
-        assert_eq!(swap(&mut v, 0, at(&v, 1, 0)), None, "a swap at once");
-        let first = at(&v, 1, 1000);
-        assert_eq!(swap(&mut v, 1, first), Some(false));
+        assert_eq!(swap(&mut v, 0, 1, 0), None, "a swap at once");
+        assert_eq!(swap(&mut v, 1, 1, 1000), Some(false));
         // Shown at retrace 2. The next frame, drawn in 10 ms, is on time
         // for retrace 3.
         v.service(at(&v, 2, 0));
-        assert_eq!(swap(&mut v, 1, at(&v, 2, 10_000_000)), Some(false));
+        assert_eq!(swap(&mut v, 1, 2, 10_000_000), Some(false));
         v.service(at(&v, 3, 0));
         // Drawn in 18 ms: retrace 4 began first, and it shows at 5.
-        assert_eq!(swap(&mut v, 1, at(&v, 3, 18_000_000)), Some(true));
+        assert_eq!(swap(&mut v, 1, 3, 18_000_000), Some(true));
         v.service(at(&v, 5, 0));
         // A swap after a pause of a second is no late frame.
-        assert_eq!(swap(&mut v, 1, at(&v, 70, 0)), Some(false));
+        assert_eq!(swap(&mut v, 1, 70, 0), Some(false));
         // A game that swaps every other retrace by design
         // (grBufferSwap(2)) and keeps to it: frames of 20 and 30 ms, past
         // the retrace between, are on time for the one after it.
         v.service(at(&v, 71, 0));
-        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 72, 0)), Some(false));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 72, 0), Some(false));
         v.service(at(&v, 73, 0));
-        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 73, 20_000_000)), Some(false));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 73, 20_000_000), Some(false));
         v.service(at(&v, 75, 0));
-        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 75, 30_000_000)), Some(false));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 75, 30_000_000), Some(false));
         // Past the second retrace: late.
         v.service(at(&v, 77, 0));
-        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 77, 35_000_000)), Some(true));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 77, 35_000_000), Some(true));
     }
 
     /// A card recording for the OpenGL renderer, a desktop of 64 rows on
