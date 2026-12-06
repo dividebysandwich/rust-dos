@@ -12,6 +12,7 @@
 //! functions only those Windows 95 has.
 
 pub mod bitmap;
+mod cjk;
 pub mod dc;
 pub mod dither;
 pub mod draw;
