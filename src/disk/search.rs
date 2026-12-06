@@ -920,6 +920,9 @@ impl DiskController {
             std::io::ErrorKind::NotFound => 0x03,
             _ => 0x05,
         })?;
+        // Files the guest changed through a handle still open, with the
+        // time that handle gives (`written_times`): seldom any.
+        let written = self.written_times();
         for (original_name, final_name) in entries.iter() {
             // The name decides first: a stat per entry is what a listing
             // costs, and a search for one name needs only its own.
@@ -928,7 +931,8 @@ impl DiskController {
             }
             // An entry the host won't stat (gone since the folder was
             // read, or its access denied) isn't listed.
-            let metadata = match hostfs::metadata(host_dir.join(original_name)) {
+            let host_path = host_dir.join(original_name);
+            let metadata = match hostfs::metadata(&host_path) {
                 Ok(metadata) => metadata,
                 Err(e) => {
                     if e.kind() != std::io::ErrorKind::NotFound {
@@ -955,7 +959,13 @@ impl DiskController {
                 continue;
             }
 
-            let (dos_time, dos_date) = system_time_to_dos(metadata.modified.unwrap_or(std::time::SystemTime::now()));
+            let modified = written
+                .iter()
+                .filter(|(path, _)| *path == host_path)
+                .map(|&(_, at)| at)
+                .max()
+                .or(metadata.modified);
+            let (dos_time, dos_date) = system_time_to_dos(modified.unwrap_or(std::time::SystemTime::now()));
 
             valid_entries.push(DosDirEntry {
                 filename: final_name.clone(),
