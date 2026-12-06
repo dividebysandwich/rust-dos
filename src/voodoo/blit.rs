@@ -1713,8 +1713,11 @@ mod tests {
             reads
         };
         reads(&log);
-        // 565 through the pipeline into the back buffer, no clipping.
+        // 565 through the pipeline into the back buffer, no clipping,
+        // blended (one times the source, zero times the buffer's), which
+        // reads the buffer.
         write(&mut v, FBZ_MODE, 1 << 9);
+        write(&mut v, ALPHA_MODE, 1 << 4 | 4 << 8);
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4;
         v.lfb_write(100 << 9 | 5, 0xF800_F800, !0);
         assert_eq!(
@@ -1735,6 +1738,39 @@ mod tests {
         );
         let at = back as usize / 2 + 128 * 640 + 360;
         assert_eq!(v.frame_buffer().get(at), 0x001F);
+    }
+
+    #[test]
+    fn gpu_pipeline_writes_that_read_no_buffer_read_nothing_back() {
+        // Streets of SimCity draws its dashboard through the pipeline
+        // with no depth test and no blending: what it writes depends on
+        // the write alone. It goes behind the drawing queued, as a write
+        // past the pipeline does, and nothing comes back from the
+        // renderer. The alpha test still drops a pixel.
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 2);
+        log.borrow_mut().clear();
+        let back = v.fbi.rgboffs[v.fbi.backbuf as usize] as usize / 2;
+        // 1555 into the back buffer, the alpha test passing alpha over 0
+        // (GREATER), the colour and the depth (zaColor's) written.
+        write(&mut v, FBZ_MODE, 1 << 9 | 1 << 10);
+        write(&mut v, ALPHA_MODE, 1 | 4 << 1);
+        write(&mut v, ZA_COLOR, 0x4321);
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4 | 2;
+        v.lfb_write(100 << 9 | 5, 0x001F_801F, !0);
+        assert!(!log.borrow().iter().any(|l| l.starts_with("read")), "{:?}", log.borrow());
+        v.catch_up_workers();
+        let at = back + 100 * 640 + 10;
+        let aux = v.fbi.auxoffs as usize / 2 + 100 * 640 + 10;
+        assert_eq!(v.fbi.ram.get(at), 0x001F, "the pixel with alpha 1");
+        assert_eq!(v.fbi.ram.get(aux), 0x4321);
+        assert_ne!(v.fbi.ram.get(at + 1), 0x001F, "the pixel with alpha 0");
+        assert_ne!(v.fbi.ram.get(aux + 1), 0x4321);
     }
 
     #[test]

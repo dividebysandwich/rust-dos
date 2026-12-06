@@ -554,6 +554,36 @@ impl<'a> Row<'a> {
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
     fn finish(&self, x: i32, color: (i32, i32, i32, i32), depthval: i32, iterz: i32, iterw: i64, iter_a: i32, stats: &mut Stats) {
+        let (color, aux) = self.output(x, color, depthval, iterz, iterw, iter_a, stats);
+        if let Some(value) = color {
+            self.set(self.color_word(x), value);
+        }
+        if let (Some(value), Some(at)) = (aux, self.aux_word(x)) {
+            self.set(at, value);
+        }
+    }
+
+    /// The word of pixel `x` in the auxiliary buffer's row, if there is
+    /// one.
+    #[inline(always)]
+    fn aux_word(&self, x: i32) -> Option<usize> {
+        self.depth.map(|d| d + self.st.aux_stride.col(x as usize))
+    }
+
+    /// What `finish` writes: the colour buffer's word, and the auxiliary
+    /// buffer's (depth, or alpha with the alpha planes).
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    fn output(
+        &self,
+        x: i32,
+        color: (i32, i32, i32, i32),
+        depthval: i32,
+        iterz: i32,
+        iterw: i64,
+        iter_a: i32,
+        stats: &mut Stats,
+    ) -> (Option<u16>, Option<u16>) {
         let st = self.st;
         let fbz = self.m.fbz;
         let (mut r, mut g, mut b, mut a) = color;
@@ -663,7 +693,7 @@ impl<'a> Row<'a> {
         }
 
         // The colour, dithered to 5-6-5.
-        if bit(fbz, 9) {
+        let color = bit(fbz, 9).then(|| {
             let (r5, g6, b5) = match self.dither_lookup {
                 Some(lookup) => {
                     let col = ((x & 3) << 1) as usize;
@@ -675,16 +705,12 @@ impl<'a> Row<'a> {
                 }
                 None => ((r >> 3) as u16, (g >> 2) as u16, (b >> 3) as u16),
             };
-            self.set(self.color_word(x), r5 << 11 | g6 << 5 | b5);
-        }
+            r5 << 11 | g6 << 5 | b5
+        });
         // Depth, or alpha with the alpha planes.
-        if let Some(depth) = self.depth
-            && bit(fbz, 10)
-        {
-            let value = if bit(fbz, 18) { a } else { depthval };
-            self.set(depth + self.st.aux_stride.col(x as usize), value as u16);
-        }
+        let aux = (self.depth.is_some() && bit(fbz, 10)).then(|| if bit(fbz, 18) { a } else { depthval } as u16);
         stats.pixels_out += 1;
+        (color, aux)
     }
 }
 
@@ -1551,22 +1577,50 @@ pub fn scanline<const TMUS: usize, S: Spec>(st: &RasterState, p: &TriParams, y: 
 /// iterated colour and for c_other, as in DOSBox-X's `lfb_w`, which has no
 /// texture in this path. `depth` is the write's depth (or zaColor's).
 pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipple: &mut u32, stats: &mut Stats) {
+    for (at, value) in lfb_pixel_out(st, x, y, color, depth, stipple, stats).into_iter().flatten() {
+        if at < st.fb.len() {
+            st.fb.set(at, value);
+        }
+    }
+}
+
+/// Whether a write through the pixel pipeline with `st` reads the
+/// buffers: a depth test that compares with the auxiliary buffer, or
+/// alpha blending. Without either, what it writes depends only on the
+/// write and the registers (`lfb_pixel_out`).
+pub fn lfb_reads_buffers(st: &RasterState) -> bool {
+    let depth_test = bit(st.fbz_mode, 4) && !matches!((st.fbz_mode >> 5) & 7, 0 | 7) && st.aux.is_some();
+    depth_test || bit(st.alpha_mode, 4)
+}
+
+/// What `lfb_pixel` writes, without writing it: the word offset and
+/// value of the colour buffer's pixel and of the auxiliary buffer's,
+/// each where it is written. Their offsets may be past the memory.
+pub fn lfb_pixel_out(
+    st: &RasterState,
+    x: i32,
+    y: i32,
+    color: u32,
+    depth: i32,
+    stipple: &mut u32,
+    stats: &mut Stats,
+) -> [Option<(usize, u16)>; 2] {
     let scry = screen_y(st, y, bit(st.fbz_mode, 17));
     let (left, right, low, high) = st.clip();
     if bit(st.fbz_mode, 0) && (x < left || x >= right || scry < low || scry >= high) {
         stats.pixels_in += 1;
         stats.clip_fail += 1;
-        return;
+        return [None; 2];
     }
     if scry < 0 || x < 0 {
-        return;
+        return [None; 2];
     }
     let row = Row::new(st, Modes::of::<Generic>(st), y, scry);
     let iterw = (depth as i64) << (30 - 16);
     let iterz = depth << 12;
-    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return };
+    let Some(depthval) = row.begin(x, y, iterz, iterw, stipple, stats) else { return [None; 2] };
     if !row.tests(color, a_of(color), stats) {
-        return;
+        return [None; 2];
     }
     let cp = st.fbz_color_path;
     // c_local: the write's colour (the "iterated" one) or color0.
@@ -1578,7 +1632,8 @@ pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipp
         _ => clamped_w(iterw, cp) & 0xFF,
     };
     let rgba = combine(cp, color, (local & 0xFF_FFFF) | (a_local as u32) << 24, 0);
-    row.finish(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    let (color, aux) = row.output(x, rgba, depthval, iterz, iterw, a_of(st.za_color), stats);
+    [color.map(|v| (row.color_word(x), v)), aux.zip(row.aux_word(x)).map(|(v, at)| (at, v))]
 }
 
 /// Fill pixels `startx..stopx` of row `y` for a fastfill: the colour

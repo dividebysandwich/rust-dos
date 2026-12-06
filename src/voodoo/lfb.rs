@@ -345,15 +345,26 @@ impl Voodoo {
                 self.mirror_pixel(dest, x, scry, color, auxval);
             }
         } else {
-            // Through the pixel pipeline, which reads the buffers.
+            // Through the pixel pipeline. One that reads the buffers needs
+            // them up to date; one that doesn't writes what depends on
+            // the write alone, which goes behind the drawing queued as
+            // the writes past the pipeline do.
             let st = match pipeline {
                 Some(st) => st,
                 None => {
-                    let two = matches!(lfb_mode & 0xF, 0 | 1 | 2 | 15);
-                    self.lfb_pipeline_catch_up(dest, (first, last), two, fbz);
-                    pipeline.insert(self.raster_state(dest, 0))
+                    let st = self.raster_state(dest, 0);
+                    if raster::lfb_reads_buffers(&st) {
+                        let two = matches!(lfb_mode & 0xF, 0 | 1 | 2 | 15);
+                        self.lfb_pipeline_catch_up(dest, (first, last), two, fbz);
+                    }
+                    pipeline.insert(st)
                 }
             };
+            if !raster::lfb_reads_buffers(st) {
+                self.lfb_pipeline_queue(st, dest, (x, y), mask, [sr, sg, sb, sa], sw);
+                self.mark_drawn(dest);
+                return;
+            }
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             let mut pix = 0;
@@ -382,6 +393,79 @@ impl Voodoo {
             }
         }
         self.mark_drawn(dest);
+    }
+
+    /// A dword's pixels (`mask`, four bits a pixel, from `x`, `y`) through
+    /// a pixel pipeline that doesn't read the buffers
+    /// (`raster::lfb_reads_buffers`): what it writes goes behind the
+    /// drawing queued, as the writes past the pipeline do, and to the
+    /// OpenGL renderer's recording. Neither waits for the drawing before
+    /// it, nor reads the GPU's pictures back: a game that draws sprites
+    /// this way between its triangles (Streets of SimCity's dashboard)
+    /// would wait for both several times a frame.
+    fn lfb_pipeline_queue(
+        &mut self,
+        st: &raster::RasterState,
+        dest: usize,
+        (mut x, y): (i32, i32),
+        mut mask: u32,
+        [sr, sg, sb, sa]: [[u32; 2]; 4],
+        sw: [i32; 2],
+    ) {
+        let scry = raster::screen_y(st, y, st.fbz_mode & (1 << 17) != 0);
+        // Right of the row or below the buffer, in other rows' memory,
+        // which other workers draw: after them.
+        if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32) && self.writes_queue() {
+            self.flush();
+        }
+        let queue = self.writes_queue();
+        let row = scry.max(0) as u16;
+        let mut words = [Word { row, at: 0, value: 0 }; 4];
+        let mut queued = 0;
+        // The pixels written, for the recording: X, and the colour and
+        // auxiliary values.
+        let mut written = [(0i32, None, None); 2];
+        let mut count = 0;
+        let mut stipple = self.reg[STIPPLE];
+        let mut stats = self.stats;
+        let mut pix = 0;
+        while mask != 0 {
+            if mask & 0x0F != 0 {
+                let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
+                let out = raster::lfb_pixel_out(st, x, y, color, sw[pix], &mut stipple, &mut stats);
+                for (at, value) in out.into_iter().flatten() {
+                    if at >= self.fbi.ram.len() {
+                        continue;
+                    }
+                    if queue {
+                        words[queued] = Word { row, at: at as u32, value };
+                        queued += 1;
+                    } else {
+                        self.fbi.ram.set(at, value);
+                    }
+                }
+                if out != [None; 2] {
+                    written[count] = (x, out[0].map(|(_, v)| v), out[1].map(|(_, v)| v));
+                    count += 1;
+                }
+            }
+            x += 1;
+            mask >>= 4;
+            pix += 1;
+        }
+        if stipple != self.reg[STIPPLE] {
+            self.reg[STIPPLE] = stipple;
+            self.raster_changed();
+        }
+        self.stats = stats;
+        if queued > 0 {
+            let aux = self.fbi.auxoffs;
+            let depth = (aux != NONE).then(|| Buffer::new(aux as usize / 2, self.fbi.aux_stride));
+            self.queue_words(&words[..queued], [Some(Buffer::new(dest, self.fbi.stride)), depth]);
+        }
+        for &(x, color, aux) in &written[..count] {
+            self.mirror_pixel(dest, x, scry, color, aux);
+        }
     }
 
     /// Before the first write of a run through the pixel pipeline, which
