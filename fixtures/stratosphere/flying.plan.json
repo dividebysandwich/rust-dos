@@ -241,23 +241,7 @@
     "ms": 58600,
     "limit_ms": 109600
    },
-   "shot": "b-first",
-   "input": [
-    {
-     "type": "key",
-     "scancode": 48,
-     "action": "down"
-    },
-    {
-     "type": "wait",
-     "ms": 300
-    },
-    {
-     "type": "key",
-     "scancode": 48,
-     "action": "up"
-    }
-   ]
+   "shot": "before-b"
   },
   {
    "after": {
@@ -265,7 +249,7 @@
     "ms": 62600,
     "limit_ms": 113600
    },
-   "shot": "b-second",
+   "shot": "b",
    "input": [
     {
      "type": "key",
