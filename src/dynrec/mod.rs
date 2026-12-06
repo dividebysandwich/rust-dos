@@ -68,10 +68,14 @@ pub(crate) const MAX_BLOCK: usize = 64;
 /// Bytes of host code for translated blocks: room for games like the
 /// Doom engine's, whose unrolled drawing loops are entered at every row
 /// and column they can start at, a chain of blocks from each (Heretic's
-/// translated code comes to about 60 MB). Only the pages code was written
-/// to take memory.
+/// translated code comes to about 60 MB), and for the Windows games of
+/// the 2000s. The Sims 2 runs some 50,000 blocks of 2.7 KB each in a
+/// lot, and many more while it loads one: in 128 MB it filled the memory
+/// and started over four or five times in each load, translating some
+/// 50,000 blocks again each time (#3292). Only the pages code was
+/// written to take memory (`codemem`).
 #[cfg(dynrec)]
-const CODE_SIZE: usize = 128 << 20;
+const CODE_SIZE: usize = 1 << 30;
 
 /// How often translated code called into Rust, for the statistics.
 #[derive(Clone, Debug, Default)]
@@ -304,8 +308,9 @@ impl DynState {
         self.stats
     }
 
-    /// Reserve `bytes` for host code from now on, instead of 128 MB: the
-    /// tests fill a small one. Forgets all translated code.
+    /// Reserve `bytes` for host code from now on, instead of
+    /// `CODE_SIZE`: the tests fill a small one. Forgets all translated
+    /// code.
     pub fn set_code_size(&mut self, bytes: usize) {
         #[cfg(dynrec)]
         {

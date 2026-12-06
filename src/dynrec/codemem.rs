@@ -2,6 +2,12 @@
 //! filled from the start, with the space of code thrown away given back
 //! for new code, and emptied all at once when nothing fits.
 //!
+//! The region is address space only until code is written to it. Windows
+//! counts committed memory against the system's commit limit whether or
+//! not it was touched, so there the region is reserved, and committed in
+//! steps of `COMMIT_STEP` as the code reaches it. On Linux the mapping
+//! takes no part of the commit limit (`MAP_NORESERVE`).
+//!
 //! Where the host allows it, the region is readable, writable and
 //! executable at once. Where it doesn't (SELinux's execmem, OpenBSD), it
 //! is executable and `write` makes the pages it writes writable for the
@@ -15,6 +21,9 @@ use std::io;
 const ALIGN: usize = 16;
 /// The smallest page the hosts have.
 const PAGE: usize = 4096;
+/// Bytes committed at a time on Windows, as code reaches them.
+#[cfg(windows)]
+const COMMIT_STEP: usize = 4 << 20;
 
 pub struct CodeMemory {
     base: *mut u8,
@@ -29,6 +38,9 @@ pub struct CodeMemory {
     by_len: BTreeSet<(usize, usize)>,
     /// Bytes in the holes.
     free: usize,
+    /// Bytes at the start that are committed (Windows).
+    #[cfg(windows)]
+    committed: usize,
     /// The pages can't be writable and executable at once. (On Apple
     /// Silicon the thread switches MAP_JIT pages instead.)
     #[cfg_attr(all(target_os = "macos", target_arch = "aarch64"), allow(dead_code))]
@@ -47,6 +59,9 @@ impl CodeMemory {
             holes: BTreeMap::new(),
             by_len: BTreeSet::new(),
             free: 0,
+            // `map` commits the first step.
+            #[cfg(windows)]
+            committed: COMMIT_STEP.min(size),
             toggle,
         })
     }
@@ -63,7 +78,7 @@ impl CodeMemory {
                 }
                 at
             }
-            None if self.top + len <= self.size => {
+            None if self.top + len <= self.size && self.commit(self.top + len) => {
                 self.top += len;
                 self.top - len
             }
@@ -79,6 +94,30 @@ impl CodeMemory {
             dynasmrt::cache_control::synchronize_icache(std::slice::from_raw_parts(dest, bytes.len()));
         }
         Some(unsafe { self.base.add(at) as *const u8 })
+    }
+
+    /// Make sure the first `end` bytes are committed: false if the system
+    /// has no more to give, and the code doesn't fit.
+    #[cfg(windows)]
+    fn commit(&mut self, end: usize) -> bool {
+        if end <= self.committed {
+            return true;
+        }
+        let to = end.next_multiple_of(COMMIT_STEP).min(self.size);
+        let prot = if self.toggle { PAGE_EXECUTE_READ } else { PAGE_EXECUTE_READWRITE };
+        // SAFETY: within the reserved region.
+        let at = unsafe { self.base.add(self.committed) };
+        if !unsafe { commit(at, to - self.committed, prot) } {
+            return false;
+        }
+        self.committed = to;
+        true
+    }
+
+    /// The mapping is in use as it is touched.
+    #[cfg(not(windows))]
+    fn commit(&mut self, _end: usize) -> bool {
+        true
     }
 
     /// Write `bytes` over code at `at`, which `add` placed (a link's jump).
@@ -183,7 +222,13 @@ fn map(size: usize) -> io::Result<(*mut u8, bool)> {
     use libc::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_EXEC, PROT_READ, PROT_WRITE};
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     let flags = MAP_PRIVATE | MAP_ANONYMOUS | libc::MAP_JIT;
-    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let flags = MAP_PRIVATE | MAP_ANONYMOUS | libc::MAP_NORESERVE;
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        target_os = "linux",
+        target_os = "android"
+    )))]
     let flags = MAP_PRIVATE | MAP_ANONYMOUS;
     // SAFETY: an anonymous mapping at an address of the kernel's choice.
     unsafe {
@@ -224,22 +269,38 @@ unsafe fn unmap(base: *mut u8, size: usize) {
 }
 
 #[cfg(windows)]
+use windows_sys::Win32::System::Memory::{PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE};
+
+/// Reserve `size` bytes, and commit the first step, which also finds out
+/// whether pages may be writable and executable at once.
+#[cfg(windows)]
 fn map(size: usize) -> io::Result<(*mut u8, bool)> {
-    use windows_sys::Win32::System::Memory::{
-        MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, VirtualAlloc,
-    };
-    // SAFETY: a fresh allocation at an address of the system's choice.
+    use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_NOACCESS, VirtualAlloc};
+    // SAFETY: a fresh reservation at an address of the system's choice,
+    // and a commit within it.
     unsafe {
-        let p = VirtualAlloc(std::ptr::null(), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-        if !p.is_null() {
-            return Ok((p as *mut u8, false));
-        }
-        let p = VirtualAlloc(std::ptr::null(), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READ);
+        let p = VirtualAlloc(std::ptr::null(), size, MEM_RESERVE, PAGE_NOACCESS) as *mut u8;
         if p.is_null() {
             return Err(io::Error::last_os_error());
         }
-        Ok((p as *mut u8, true))
+        let first = COMMIT_STEP.min(size);
+        if commit(p, first, PAGE_EXECUTE_READWRITE) {
+            return Ok((p, false));
+        }
+        if commit(p, first, PAGE_EXECUTE_READ) {
+            return Ok((p, true));
+        }
+        let e = io::Error::last_os_error();
+        unmap(p, size);
+        Err(e)
     }
+}
+
+/// Commit `len` bytes of the reservation at `at`.
+#[cfg(windows)]
+unsafe fn commit(at: *mut u8, len: usize, prot: u32) -> bool {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, VirtualAlloc};
+    !unsafe { VirtualAlloc(at as *const _, len, MEM_COMMIT, prot) }.is_null()
 }
 
 #[cfg(windows)]
@@ -292,5 +353,21 @@ mod tests {
         mem.remove(c, 16);
         assert_eq!(mem.used(), 128);
         assert_eq!(mem.add(&[7; 64]).map(|p| at(&mem, p)), Some(128));
+    }
+
+    /// Code goes past the part committed at first (on Windows, where the
+    /// rest is committed as code reaches it) up to the end of the
+    /// reservation, and no further.
+    #[test]
+    fn code_fills_the_whole_reservation() {
+        let mut mem = CodeMemory::new(12 << 20).unwrap();
+        let block = vec![0xC3; 3 << 20];
+        let mut last = std::ptr::null();
+        for _ in 0..4 {
+            last = mem.add(&block).expect("room");
+        }
+        // SAFETY: written by `add` just now, and readable.
+        assert_eq!(unsafe { *last.add(block.len() - 1) }, 0xC3);
+        assert!(mem.add(&[0xC3; 16]).is_none());
     }
 }
