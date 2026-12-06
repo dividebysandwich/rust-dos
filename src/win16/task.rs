@@ -1081,12 +1081,110 @@ pub fn then(_: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) -> Option<u32> {
     Some(ctx.gpr[EAX])
 }
 
-/// What `exec` started: the instance the caller gets (33 for a Win32 or
-/// DOS program), and the new task's thread when it is a Windows 3.1
-/// program's.
+/// What `exec` started: the instance the caller gets (the module's
+/// 16-bit handle for a Win32 program, `alias_win32`, 33 for a DOS
+/// program), the new task's thread when it is a Windows 3.1 program's,
+/// and the process and thread handles of a Win32 or DOS program's
+/// process, which the caller closes (`close_process`).
 pub struct Started {
     pub instance: u16,
     pub thread: Option<u32>,
+    pub process: Option<(u32, u32)>,
+}
+
+/// Close the handles of the process `exec` started, if it started one.
+pub fn close_process(cpu: &mut Cpu, started: &Started) {
+    if let Some((process, thread)) = started.process {
+        crate::win32::object::close(cpu, process);
+        crate::win32::object::close(cpu, thread);
+    }
+}
+
+/// The W32 version whose saves have the Win32 programs' 16-bit handles
+/// (`State::exec32`).
+pub const EXEC32_SAVED: u16 = 147;
+
+/// A Win32 program `exec` started, and the 16-bit handle of its module.
+#[derive(Clone, Debug, Default)]
+pub struct Exec32 {
+    /// The handle: a block of KERNEL's, which 16-bit code can't tell from
+    /// a module database by its selector.
+    pub handle: u16,
+    /// Its process's id, and the base of its image: its instance, as
+    /// GetWindowLong gives it for its windows.
+    pub pid: u32,
+    pub base: u32,
+    /// Its file's DOS path, as GetModuleFileName gives it.
+    pub path: String,
+}
+
+crate::state_fields!(Exec32 {
+    handle,
+    pid,
+    base,
+    path
+});
+
+/// The 16-bit handle of the Win32 program `exec` started as the process
+/// `pid` from `path`, or 33 when no block is left for one. On Windows 98
+/// each Win32 process has a 16-bit module, an alias of its own, which
+/// 16-bit code knows it by: WinExec returns its handle, as for a
+/// Windows 3.1 program the instance, and GetWindowWord(GWW_HINSTANCE)
+/// gives it for the program's windows, GetModuleUsage 1 and
+/// GetModuleFileName its path while it runs
+/// (fixtures/probe-winexec-win32). A setup that waits for an installer
+/// it started by looking for a window with that instance, as
+/// InstallShield 3's LaunchAppAndWait does, finds it then. The handle
+/// goes as the process ends (`exec32_ending`).
+fn alias_win32(cpu: &mut Cpu, pid: u32, path: &str) -> u16 {
+    let handle = global::alloc(cpu, global::GMEM_ZEROINIT, 0x40, 0, false);
+    if handle == 0 {
+        return 33;
+    }
+    let base = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .find(|p| p.id == pid)
+        .map_or(0, |p| p.image_base);
+    cpu.bus.win32.win16.exec32.push(Exec32 {
+        handle,
+        pid,
+        base,
+        path: path.to_string(),
+    });
+    handle
+}
+
+/// The Win32 program `exec` started whose 16-bit handle `handle` is, if
+/// it still runs.
+pub fn exec32(cpu: &Cpu, handle: u16) -> Option<&Exec32> {
+    let exec32 = &cpu.bus.win32.win16.exec32;
+    exec32
+        .iter()
+        .find(|e| handle != 0 && e.handle | 1 == handle | 1)
+}
+
+/// The 16-bit handle that GetWindowWord(GWW_HINSTANCE) gives for the
+/// window `hwnd` whose instance is `instance`: its program's, when
+/// `exec` started that program and it is the program's own image.
+pub fn exec32_instance(cpu: &Cpu, hwnd: u32, instance: u32) -> Option<u16> {
+    let win32 = &cpu.bus.win32;
+    let tid = win32.user.window(hwnd)?.tid;
+    let (p, _) = crate::win32::thread::find(win32, tid)?;
+    let pid = win32.processes[p].id;
+    let alias = win32.win16.exec32.iter().find(|e| e.pid == pid)?;
+    (alias.base == instance).then_some(alias.handle)
+}
+
+/// The process `pid` ends: the 16-bit handle of its module goes, so
+/// GetModuleUsage gives 0 for it.
+pub fn exec32_ending(cpu: &mut Cpu, pid: u32) {
+    while let Some(i) = cpu.bus.win32.win16.exec32.iter().position(|e| e.pid == pid) {
+        let alias = cpu.bus.win32.win16.exec32.remove(i);
+        global::free(cpu, alias.handle);
+    }
 }
 
 /// WinExec and EXEC from the running task: the program at `path`, or
@@ -1106,10 +1204,16 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
     // A DOS program starts in a DOS machine, as CreateProcessA starts
     // one (win32/dosvm.rs).
     if pe::is_pe(&file) || crate::win32::dosvm::is_program(&path, &file) {
-        let instance = exec_win32(cpu, &path, arguments, show, environment)?;
+        let (process, thread, pid) = exec_win32(cpu, &path, arguments, show, environment)?;
+        let instance = if pe::is_pe(&file) {
+            alias_win32(cpu, pid, &path)
+        } else {
+            33
+        };
         return Ok(Started {
             instance,
             thread: None,
+            process: Some((process, thread)),
         });
     }
     // A program that is loaded already and isn't MULTIPLEDATA gets no
@@ -1122,6 +1226,7 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
         return Ok(Started {
             instance,
             thread: None,
+            process: None,
         });
     }
     match spawn(cpu, &path, arguments, show, parent, environment) {
@@ -1131,6 +1236,7 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
                 instance: super::live_task(win16, spawned.task)
                     .map_or(0, |t| win16.tasks[t].instance),
                 thread: Some(spawned.thread.1),
+                process: None,
             })
         }
         Err(message) => {
@@ -1167,16 +1273,15 @@ pub fn after_exec(cpu: &mut Cpu, ctx: Context, started: &Started) -> bool {
 
 /// `exec` of the Win32 or DOS program at `path`: as on Windows 98, a
 /// process of its own, which runs beside the Win16 tasks, as the Win32
-/// WinExec starts it. 33 once it started, as Wine's WinExec16 gives for
-/// one, or the error. 33 is no module's handle, so GetModuleUsage of it
-/// gives 0.
+/// WinExec starts it. The handles of its process and thread and the
+/// process's id once it started, or the error.
 fn exec_win32(
     cpu: &mut Cpu,
     path: &str,
     arguments: &str,
     show: u16,
     environment: Vec<String>,
-) -> Result<u16, u16> {
+) -> Result<(u32, u32, u32), u16> {
     let name = if path.contains([' ', '\t']) {
         format!("\"{}\"", path)
     } else {
@@ -1198,11 +1303,7 @@ fn exec_win32(
         startup,
     );
     match started {
-        Ok([process, thread, _, _]) => {
-            crate::win32::object::close(cpu, process);
-            crate::win32::object::close(cpu, thread);
-            Ok(33)
-        }
+        Ok([process, thread, pid, _]) => Ok((process, thread, pid)),
         Err(code) => {
             cpu.bus
                 .log_string(&format!("[W16] {} can't start: error {}", path, code));

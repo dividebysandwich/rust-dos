@@ -377,7 +377,7 @@ pub struct Process {
     /// The system block's physical address (system.rs).
     pub(crate) system: u32,
     pub(crate) modules: Vec<Module>,
-    image_base: u32,
+    pub(crate) image_base: u32,
     /// The physical pages of the built-in DLLs' stubs: the traps there are
     /// theirs.
     pub(crate) stub_pages: Vec<u32>,

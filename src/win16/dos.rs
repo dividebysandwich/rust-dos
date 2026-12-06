@@ -1086,6 +1086,7 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
     };
     match super::task::exec(cpu, &path, arguments.trim_start(), show) {
         Ok(started) => {
+            super::task::close_process(cpu, &started);
             set_w(ctx, EAX, started.instance);
             set_cf(ctx, false);
             !super::task::after_exec(cpu, *ctx, &started)
