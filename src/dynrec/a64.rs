@@ -1080,10 +1080,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.synced[ix] = synced;
                 // A REP loop that sets flags keeps them in W28 from the
                 // start, as on x86-64.
-                if !g.dirty
-                    && uops.iter().any(|u| matches!(u, Uop::RepStart { .. }))
-                    && uops.iter().any(|u| u.flags_set() != 0)
-                {
+                if !g.dirty && super::flags::rep_sets_flags(uops) {
                     g.field(Access::Ldr32, 28, layout::FLAGS);
                     g.dirty = true;
                 }

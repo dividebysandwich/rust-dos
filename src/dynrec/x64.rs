@@ -1819,9 +1819,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 // A REP loop that sets flags keeps them in EBP from the
                 // start: its later iterations' faults and a count of 0
                 // find them there (`Uop::RepStart`).
-                if uops.iter().any(|u| matches!(u, Uop::RepStart { .. }))
-                    && uops.iter().any(|u| u.flags_set() != 0)
-                {
+                if super::flags::rep_sets_flags(uops) {
                     g.flags_ebp();
                 }
                 // Operations check what can fault before they change the
@@ -4902,7 +4900,8 @@ impl Gen<'_> {
     }
 
     /// The guest's arithmetic flags into EBP, if they aren't there, as
-    /// blocks start with them: for a link to another block.
+    /// blocks start with them: for a link to another block, and for a REP
+    /// loop that sets flags (`flags::rep_sets_flags`).
     fn flags_ebp(&mut self) {
         if !self.dirty {
             dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);

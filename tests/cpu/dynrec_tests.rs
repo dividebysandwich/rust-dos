@@ -2951,11 +2951,12 @@ fn repe_and_repne_cmps_and_scas_of_a_few_elements_run_as_translated_loops() {
     // REPE and REPNE CMPS and SCAS of each size with counts of 0 to 16,
     // over two buffers that differ in every fifth byte, from 16 places:
     // each loop ends where the count runs out or where ZF says. CMPS and
-    // SCAS without REP, REPE CMPSB going down (DF set), and with 16-bit
-    // addressing wrapping around at 64 KB. The flags after each, and the
-    // indexes, go into a checksum, 100 times over. Then a REPNE SCASB from
-    // an ECX of FFFFFFFFh for the zero 219 bytes on (a C runtime's
-    // strlen), which the handler runs.
+    // SCAS without REP, a REPE CMPSB of 0 right after DAA (whose handler
+    // leaves the flags in the CPU), REPE CMPSB going down (DF set), and
+    // with 16-bit addressing wrapping around at 64 KB. The flags after
+    // each, and the indexes, go into a checksum, 100 times over. Then a
+    // REPNE SCASB from an ECX of FFFFFFFFh for the zero 219 bytes on (a C
+    // runtime's strlen), which the handler runs.
     let (mut a, mut b) = twins(|rig| {
         let bytes: Vec<u8> = (0..0x800u32).map(|i| (i * 7 + 3) as u8).collect();
         let other: Vec<u8> =
@@ -3003,6 +3004,9 @@ fn repe_and_repne_cmps_and_scas_of_a_few_elements_run_as_translated_loops() {
             at(a)?;
             a.repne().cmpsd()?;
             sum(a)?;
+            at(a)?;
+            a.repne().cmpsw()?;
+            sum(a)?;
             // SCAS for the byte, word and dword at ESI's place.
             at(a)?;
             a.mov(eax, dword_ptr(esi))?;
@@ -3024,9 +3028,25 @@ fn repe_and_repne_cmps_and_scas_of_a_few_elements_run_as_translated_loops() {
             a.repe().scasb()?;
             sum(a)?;
             at(a)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.repe().scasw()?;
+            sum(a)?;
+            at(a)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.mov(edi, DATA + 0x100)?;
+            a.repne().scasd()?;
+            sum(a)?;
+            at(a)?;
             a.cmpsb()?;
             sum(a)?;
             a.scasd()?;
+            sum(a)?;
+            // A count of 0 right after DAA, which the handler runs: the
+            // flags it left in the CPU stay.
+            a.mov(eax, edx)?;
+            a.daa()?;
+            a.mov(ecx, 0u32)?;
+            a.repe().cmpsb()?;
             sum(a)?;
             a.inc(edx)?;
             a.cmp(edx, 17)?;
@@ -3107,6 +3127,10 @@ fn a_translated_repe_cmps_into_a_missing_page_faults_with_the_last_comparisons_f
     assert_eq!(recorded_indexes(&b), (4, 0x53010, 0x55000));
     // EFLAGS after the error code, EIP and CS.
     assert_eq!(stack[3] & 0x40, 0x40, "ZF");
+    if AVAILABLE {
+        // The fault came from the translated loop: the handler never ran.
+        assert_eq!(handled(&b, iced_x86::Mnemonic::Cmpsd), 0);
+    }
 }
 
 /// A handler for `vector` that keeps ECX, ESI and EDI at RESULT + 40h, 44h

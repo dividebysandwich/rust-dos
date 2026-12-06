@@ -64,9 +64,18 @@ pub fn translate(
             u.push(Uop::Sti);
             true
         }
-        Movsb | Movsw | Movsd | Stosb | Stosw | Stosd if system => string(instr, &mut u),
+        // (SSE2's MOVSD and CMPSD share the mnemonics of the string forms.)
+        Movsb | Movsw | Movsd | Stosb | Stosw | Stosd
+            if system && instr.is_string_instruction() =>
+        {
+            string(instr, &mut u)
+        }
         Lodsb | Lodsw | Lodsd if system => lods(instr, &mut u),
-        Cmpsb | Cmpsw | Cmpsd | Scasb | Scasw | Scasd if system => compare(instr, &mut u),
+        Cmpsb | Cmpsw | Cmpsd | Scasb | Scasw | Scasd
+            if system && instr.is_string_instruction() =>
+        {
+            compare(instr, &mut u)
+        }
         Rcl if system => rotate_carry(instr, ShiftOp::Rcl, &mut u),
         Rcr if system => rotate_carry(instr, ShiftOp::Rcr, &mut u),
         Enter => enter(instr, stack32, &mut u),
