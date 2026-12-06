@@ -1974,6 +1974,33 @@ impl Voodoo {
         }
     }
 
+    /// Draw the picture the card shows into `rgba`, as `render` does, once
+    /// the jobs that draw into what it shows have caught up, as for a
+    /// screenshot (`prepare_display` with the picture wanted from
+    /// memory), also while the OpenGL renderer draws it (#3326). The
+    /// debugger's frame hash takes it this way, at points in emulated
+    /// time where the workers may still be drawing, as far as the host's
+    /// speed took them. What `prepare_display` tells the window and the
+    /// renderer stays for them: the change, the Banshee's video
+    /// processor's, and the card taking the monitor (`showing`).
+    pub fn render_shown(&mut self, rgba: &mut [u8], width: usize) {
+        let showing = self.showing;
+        let changed = self.display_dirty;
+        let dirty = self.banshee.as_ref().is_some_and(|b| b.dirty);
+        let software = self.software_picture;
+        // Marked changed, so that the jobs drawing into it catch up.
+        self.software_picture = true;
+        self.display_dirty = true;
+        self.prepare_display();
+        self.software_picture = software;
+        self.showing = showing;
+        self.display_dirty |= changed;
+        if let Some(b) = &mut self.banshee {
+            b.dirty |= dirty;
+        }
+        self.render(rgba, width);
+    }
+
     /// Draw the picture the card's memory holds into `rgba`, as `render`
     /// does, held or not: a save state's thumbnail shows what a load of
     /// it shows, since a load lets the hold go.
