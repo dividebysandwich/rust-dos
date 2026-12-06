@@ -5808,6 +5808,23 @@ Validator9_End
 DLL RICHED20.DLL
 RichEditWndProc
 
+DLL DXDIAGN.DLL
+DllCanUnloadNow
+DllGetClassObject
+DllRegisterServer
+DllUnregisterServer
+IUnknown_QueryInterface
+IUnknown_AddRef
+IUnknown_Release
+Provider_Initialize
+Provider_GetRootContainer
+Container_GetNumberOfChildContainers
+Container_EnumChildContainerNames
+Container_GetChildContainer
+Container_GetNumberOfProps
+Container_EnumPropNames
+Container_GetProp
+
 MODULE KERNEL
 CallReturn16
 Thunk16

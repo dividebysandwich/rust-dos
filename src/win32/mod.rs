@@ -24,6 +24,7 @@ pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
+mod dxdiagn;
 mod dciman32;
 mod ddraw;
 pub use ddraw::is_lost_cache;
