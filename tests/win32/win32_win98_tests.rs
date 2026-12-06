@@ -1796,6 +1796,20 @@ fn wininet_finds_no_connection() {
     }
 }
 
+/// Windows 98 SE's InternetGetConnectedStateExA checks its arguments
+/// before it writes anything: with a reserved argument that isn't 0 it
+/// fails and leaves the flags as they were. A name buffer it can write
+/// gets its 0 even when the length given is 0.
+#[test]
+fn wininet_checks_its_arguments_first() {
+    let reserved = connected_state("InternetGetConnectedState", &[-1, 1]);
+    assert_eq!(run(Win98Se, "wininet_reserved", reserved).0, 6);
+    let ex_reserved = connected_state("InternetGetConnectedStateExA", &[-1, -2, 16, 1]);
+    assert_eq!(run(Win98Se, "wininet_ex_reserved", ex_reserved).0, 6);
+    let no_length = connected_state("InternetGetConnectedStateExA", &[-1, -2, 0, 0]);
+    assert_eq!(run(Win98Se, "wininet_no_length", no_length).0, 0);
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

@@ -102,8 +102,11 @@ Windows lacks:
   copies the player into `C:\Program Files\Windows Media Player` and
   its codecs into the system folder, and registers them. Movies a game
   plays through DirectShow or Video for Windows don't need it.
-- **Internet Explorer 4 or 5:** skip it. A game that loads `WININET.DLL`
-  while it runs, as Myth III does, goes on without it (#1491).
+- **Internet Explorer 4 or 5:** skip it. Under `win32_version=98` and
+  `98se` the built-in Windows has its own `WININET.DLL`, which tells
+  programs there is no connection to the Internet. Under `95` there is
+  none, and a game that loads it while it runs, as Myth III does, goes
+  on without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and

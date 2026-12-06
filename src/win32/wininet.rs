@@ -70,34 +70,53 @@ static APIS: &[Api] = &[
 ];
 
 const FALSE: u32 = 0;
-
-/// Writes the connection flags, none, to `flags` if it is there.
-fn no_flags(cpu: &mut Cpu, flags: u32) {
-    if flags != 0 && cpu.bus.guest_probe(flags, 4, true) {
-        cpu.bus.guest_write_32(flags, 0);
-    }
-}
+const ERROR_INVALID_PARAMETER: u32 = 87;
 
 /// InternetGetConnectedState(flags, reserved): whether the machine has a
 /// connection to the Internet, and how it would make one. It has none,
-/// and no LAN, modem or proxy to make one with.
+/// and no LAN, modem or proxy to make one with. Windows' function calls
+/// InternetGetConnectedStateExA with no name buffer, and so does this.
 fn internet_get_connected_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[flags, _reserved] = args else {
+    let &[flags, reserved] = args else {
         unreachable!()
     };
-    no_flags(cpu, flags);
-    Some(FALSE)
+    connected_state(cpu, flags, 0, 0, reserved)
 }
 
 /// InternetGetConnectedStateExA(flags, name, length, reserved): the same,
-/// with the name of the dial-up connection in use. There is none, so a
-/// buffer of at least one byte gets an empty string.
+/// with the name of the dial-up connection in use, of which there is
+/// none.
 fn internet_get_connected_state_ex_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[flags, name, length, _reserved] = args else {
+    let &[flags, name, length, reserved] = args else {
         unreachable!()
     };
-    no_flags(cpu, flags);
-    if name != 0 && length > 0 && cpu.bus.guest_probe(name, 1, true) {
+    connected_state(cpu, flags, name, length, reserved)
+}
+
+/// What Windows 98 SE's InternetGetConnectedStateExA does with its
+/// arguments before it looks for a connection: it fails with
+/// ERROR_INVALID_PARAMETER, writing nothing, when the 4 bytes at `flags`
+/// or the `length` bytes at `name` can't be written (IsBadWritePtr, for
+/// a pointer that isn't 0) or `reserved` isn't 0. Otherwise it sets the
+/// flags to 0 and puts a 0 at `name`, even when `length` is 0. With no
+/// connection it returns FALSE.
+fn connected_state(
+    cpu: &mut Cpu,
+    flags: u32,
+    name: u32,
+    length: u32,
+    reserved: u32,
+) -> Option<u32> {
+    use super::kernel32::virtual_memory::allows;
+    let bad = |cpu: &Cpu, at: u32, len: u32| at != 0 && !allows(cpu, at, len, true);
+    if bad(cpu, flags, 4) || bad(cpu, name, length) || reserved != 0 {
+        super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
+    if flags != 0 {
+        cpu.bus.guest_write_32(flags, 0);
+    }
+    if name != 0 && cpu.bus.guest_probe(name, 1, true) {
         cpu.bus.guest_write_bytes(name, &[0]);
     }
     Some(FALSE)
