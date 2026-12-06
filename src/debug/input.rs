@@ -7,8 +7,8 @@ use serde_json::json;
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
 use super::{
-    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, InputEvent, KeyAction, LowInput,
-    MouseAction, UiInput,
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostPadRequest, InputEvent, KeyAction,
+    LowInput, MouseAction, Reply, UiInput,
 };
 use crate::config_ui::UiKey;
 use crate::cpu::Cpu;
@@ -426,6 +426,26 @@ impl DebugHub {
     /// Remote input for the settings window since the last call.
     pub fn take_ui_input(&mut self) -> Vec<UiInput> {
         std::mem::take(&mut self.ui_input)
+    }
+
+    /// The next change to the virtual host gamepad (`/api/host/pad`), for
+    /// the front end to carry out and answer with `host_pad_done`.
+    pub fn next_host_pad_request(&mut self) -> Option<HostPadRequest> {
+        (!self.host_pad_requests.is_empty()).then(|| self.host_pad_requests.remove(0))
+    }
+
+    /// The front end carried out `request`, or `result` says why it
+    /// couldn't.
+    pub fn host_pad_done(&mut self, request: HostPadRequest, result: Result<(), String>) {
+        let reply = match result {
+            Ok(()) => Reply::Json(json!({
+                "ok": true,
+                "plugged_in": request.held.is_some(),
+                "held": request.held.map_or_else(Vec::new, rust_dos::padmap::input_names),
+            })),
+            Err(e) => Reply::Error(500, format!("the virtual gamepad: {e}")),
+        };
+        self.answer(&request.ctx, request.reply, reply);
     }
 
     /// Whether a remote Ctrl+F12 came in since the last call.

@@ -281,7 +281,29 @@ pub struct Transform {
     /// The lights the vertices' colours come from, or None for the
     /// colours the vertices have.
     pub lights: Option<Box<Lights>>,
+    /// The texture coordinates the host makes, or None for a draw
+    /// whose slots all take their sets as they are.
+    pub coords: Option<Box<Coords>>,
     pub layout: Layout,
+}
+
+/// How a run the host transforms makes the coordinates of its slots
+/// (`raster::geometry::coordinates`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coords {
+    /// For each slot, `TEXCOORDINDEX`'s upper half: 0 for the set, or
+    /// what the coordinates are made from.
+    pub generate: [u8; SLOTS],
+    /// For each slot, its texture matrix, row by row, and how many
+    /// coordinates it gives, or None.
+    pub matrices: [Option<([f32; 16], u8)>; SLOTS],
+    /// What takes a normal to camera space, row by row, and whether
+    /// the result is made of length 1.
+    pub normals: [f32; 9],
+    pub normalize: bool,
+    /// `LOCALVIEWER`: reflections are of the line of sight to the
+    /// vertex, and not of one straight ahead.
+    pub local_viewer: bool,
 }
 
 /// The vertices of a run the host transforms.

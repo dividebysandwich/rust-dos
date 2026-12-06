@@ -168,17 +168,17 @@ impl Voodoo {
             // The bits the chip has.
             FBZ_COLOR_PATH => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fbz_color_path_mask;
+                    self.set_mode(regnum, data & self.chip.fbz_color_path_mask);
                 }
             }
             FBZ_MODE => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fbz_mode_mask;
+                    self.set_mode(regnum, data & self.chip.fbz_mode_mask);
                 }
             }
             FOG_MODE => {
                 if fbi {
-                    self.reg[regnum] = data & self.chip.fog_mode_mask;
+                    self.set_mode(regnum, data & self.chip.fog_mode_mask);
                 }
             }
             TRIANGLE_CMD | FTRIANGLE_CMD => self.triangle(),
@@ -299,6 +299,8 @@ impl Voodoo {
                 }
             }
             S_ARGB => self.setup_argb(data),
+            // The setup engine's vertex: nothing a triangle draws with.
+            S_SETUP_MODE..=S_T_WTMU1 => self.store(regnum, data, chips),
             S_DRAW_TRI_CMD => self.draw_triangle(),
             S_BEGIN_TRI_CMD => self.begin_triangle(),
             BLT_DATA => self.blit_data(data),
@@ -309,6 +311,8 @@ impl Voodoo {
                 }
             }
             n if (NCC_TABLE..NCC_TABLE + 24).contains(&n) => {
+                // First, which leaves the tables to change in place.
+                self.raster_changed();
                 for (unit, on) in [(0, tmu0), (1, tmu1)] {
                     if on && unit < self.tmu.len() {
                         let (reg, tmu) = (&mut self.reg[..], &mut self.tmu[unit]);
@@ -318,6 +322,7 @@ impl Voodoo {
             }
             n if (FOG_TABLE..FOG_TABLE + 32).contains(&n) => {
                 if fbi {
+                    self.raster_changed();
                     let base = 2 * (n - FOG_TABLE);
                     self.fbi.fogdelta[base] = data as u8;
                     self.fbi.fogblend[base] = (data >> 8) as u8;
@@ -328,7 +333,11 @@ impl Voodoo {
             TEXTURE_MODE | T_LOD | T_DETAIL | TEX_BASE_ADDR | TEX_BASE_ADDR_1 | TEX_BASE_ADDR_2 | TEX_BASE_ADDR_3_8 => {
                 for (unit, on) in [(0, tmu0), (1, tmu1)] {
                     if on && unit < self.tmu.len() {
-                        self.reg[0x100 * (unit + 1) + regnum] = data;
+                        let at = 0x100 * (unit + 1) + regnum;
+                        if self.reg[at] != data {
+                            self.reg[at] = data;
+                            self.raster_changed();
+                        }
                         self.tmu[unit].mark_dirty();
                     }
                 }
@@ -336,9 +345,37 @@ impl Voodoo {
             TREX_INIT1 => {
                 // TMU 0 hands out its configuration instead of texels.
                 self.send_config = data & (1 << 18) != 0;
+                self.raster_changed();
                 self.store(regnum, data, chips);
             }
-            _ => self.store(regnum, data, chips),
+            // The modes, colours, clip rectangle and the rest: what a
+            // triangle draws with changes if a chip's value does, so a
+            // driver that sends the same state again before each batch
+            // keeps it.
+            _ => {
+                // Each chip the write goes to, by its bit in `chips`.
+                let mut left = chips & 0xF;
+                let mut differs = false;
+                while left != 0 {
+                    let chip = left.trailing_zeros() as usize;
+                    left &= left - 1;
+                    differs |= self.reg[0x100 * chip + regnum] != data;
+                }
+                if differs {
+                    self.raster_changed();
+                }
+                self.store(regnum, data, chips);
+            }
+        }
+    }
+
+    /// Mode register `regnum` of the FBI set to `value`: what a triangle
+    /// draws with changes only if the value does.
+    #[inline]
+    fn set_mode(&mut self, regnum: usize, value: u32) {
+        if self.reg[regnum] != value {
+            self.reg[regnum] = value;
+            self.raster_changed();
         }
     }
 
@@ -444,6 +481,32 @@ mod tests {
             reg(v, r, value);
         }
         v.frame_buffer().get(640 + 1)
+    }
+
+    #[test]
+    fn triangles_share_their_state_until_a_register_of_it_changes() {
+        let mut v = Voodoo::with_workers(Board::Voodoo2Max, 0);
+        v.config_write(0x40, 1);
+        reg(&mut v, FBI_INIT1, 10 << 4);
+        reg(&mut v, FBI_INIT2, 150 << 11);
+        reg(&mut v, CLIP_LEFT_RIGHT, 640);
+        reg(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
+        reg(&mut v, FBZ_MODE, 1 << 9);
+        assert_eq!(red_triangle(&mut v), 0xF800);
+        assert_eq!(red_triangle(&mut v), 0xF800);
+        assert_eq!(v.raster_states, 1, "the second triangle drew with the first's state");
+        // color1 for the colour (fbzColorPath's RGB select 2).
+        reg(&mut v, COLOR1, 0x0000_00FF);
+        reg(&mut v, FBZ_COLOR_PATH, 2);
+        assert_eq!(red_triangle(&mut v), 0x001F);
+        reg(&mut v, COLOR1, 0x0000_FF00);
+        assert_eq!(red_triangle(&mut v), 0x07E0);
+        assert_eq!(v.raster_states, 3);
+        // The same values again change nothing.
+        reg(&mut v, COLOR1, 0x0000_FF00);
+        reg(&mut v, FBZ_COLOR_PATH, 2);
+        assert_eq!(red_triangle(&mut v), 0x07E0);
+        assert_eq!(v.raster_states, 3, "registers written with the values they had");
     }
 
     #[test]

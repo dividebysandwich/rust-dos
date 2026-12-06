@@ -652,6 +652,12 @@ pub struct Voodoo {
     /// Nothing in the emulator reads them; tests tell from them whether
     /// a fill was the card's (`blt::depth_fill`).
     pub fastfills: u64,
+    /// What the last triangle drew with, kept until a register or a
+    /// setting it is made from changes (`raster_changed`), and the
+    /// triangles that made it anew, from the card's creation, for the
+    /// debugger.
+    kept_raster: Option<setup::KeptRaster>,
+    raster_states: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -831,6 +837,8 @@ impl Voodoo {
             showing: false,
             swapped: 0,
             fastfills: 0,
+            kept_raster: None,
+            raster_states: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -904,6 +912,7 @@ impl Voodoo {
     /// Change sampling for subsequent draws without altering guest registers.
     pub fn set_texture_sampling(&mut self, sampling: TextureSampling) {
         self.texture_sampling = sampling;
+        self.raster_changed();
     }
 
     /// A PCI reset: the power-on registers, the monitor given back to the
@@ -1496,6 +1505,9 @@ impl Voodoo {
             // emulator's thread; the workers only read it.
             if !shared && unsafe { self.tmu[unit].detach() } {
                 self.tmu_in_use.set(self.tmu_in_use.get() & !(1 << unit));
+                // The unit's memory is another now, and the RAM left to
+                // the jobs is free again once they are drawn.
+                self.raster_changed();
             } else {
                 self.flush();
             }
@@ -1531,6 +1543,7 @@ impl Voodoo {
     /// Where the buffers are, from the fbiInit registers (`recompute_video_memory`).
     pub(crate) fn recompute_video_memory(&mut self) {
         self.blt_queue_stale();
+        self.raster_changed();
         if self.banshee.is_some() {
             self.banshee_buffers();
             return;
@@ -2721,6 +2734,7 @@ impl Voodoo {
         v["card_copies"] = self.card_copies.get().into();
         v["bus_writes"] = self.bus_writes.into();
         v["write_runs"] = self.runs.into();
+        v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
         v
     }

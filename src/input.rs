@@ -204,3 +204,134 @@ pub(crate) fn chord_key(scancode: Option<Scancode>) -> rust_dos::mouse_capture::
         _ => ChordKey::Other,
     }
 }
+
+/// A gamepad that the debug server plugs in and presses (`/api/host/pad`):
+/// an SDL virtual gamepad, which SDL reports as plugged in, so the front
+/// end opens it on `GamepadAdded` and reads it as any other pad.
+#[derive(Default)]
+pub(crate) struct VirtualPad {
+    /// The connection, which unplugs the pad when dropped, and the pad
+    /// opened to set its inputs.
+    pad: Option<(sdl3::joystick::VirtualJoystickConnection, sdl3::joystick::Joystick)>,
+    /// `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS` as it was before the pad
+    /// was plugged in, to put back when it is unplugged.
+    background: Option<String>,
+}
+
+/// The hint that lets pads' input through while the program's windows
+/// don't have the focus.
+const BACKGROUND_EVENTS: &str = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS";
+
+impl VirtualPad {
+    /// Plug the pad in if it isn't, and hold the inputs whose
+    /// `padmap::INPUTS` bits are set in `held`, letting go of the others.
+    pub(crate) fn set(&mut self, sdl: &sdl3::Sdl, held: u32) -> Result<(), String> {
+        use sdl3::gamepad::{Axis, Button};
+        // The face buttons by their place, as `padmap::INPUTS` names
+        // them: B at the bottom, A on the right, X at the top, Y on the
+        // left.
+        const BUTTONS: [(&str, Button); 14] = [
+            ("up", Button::DPadUp),
+            ("down", Button::DPadDown),
+            ("left", Button::DPadLeft),
+            ("right", Button::DPadRight),
+            ("b", Button::South),
+            ("a", Button::East),
+            ("x", Button::North),
+            ("y", Button::West),
+            ("l", Button::LeftShoulder),
+            ("r", Button::RightShoulder),
+            ("l3", Button::LeftStick),
+            ("r3", Button::RightStick),
+            ("select", Button::Back),
+            ("start", Button::Start),
+        ];
+        const AXES: [Axis; 6] = [
+            Axis::LeftX,
+            Axis::LeftY,
+            Axis::RightX,
+            Axis::RightY,
+            Axis::TriggerLeft,
+            Axis::TriggerRight,
+        ];
+        if self.pad.is_none() {
+            let joysticks = sdl.joystick().map_err(|e| e.to_string())?;
+            let desc = sdl3::joystick::VirtualJoystickDescription::new()
+                .name("rust-dos virtual gamepad")
+                .joystick_type(sdl3::joystick::JoystickType::Gamepad)
+                .with_buttons(BUTTONS.map(|(_, b)| b))
+                .with_axes(AXES);
+            let connection = joysticks.attach_virtual_joystick(desc).map_err(|e| e.to_string())?;
+            let pad = joysticks.open(connection.id()).map_err(|e| e.to_string())?;
+            self.pad = Some((connection, pad));
+            // SDL drops a pad's input while no window of the program has
+            // the focus, and a debugged program's window seldom has it
+            // (or is hidden), so the pad would press nothing. The hint
+            // holds while the virtual pad is plugged in, for real pads too.
+            self.background = sdl3::hint::get(BACKGROUND_EVENTS);
+            sdl3::hint::set(BACKGROUND_EVENTS, "1");
+        }
+        let Some((_, pad)) = &self.pad else { unreachable!() };
+        let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
+        let mask = BUTTONS.iter().fold(0u32, |mask, (_, b)| mask | (1 << b.to_ll().0));
+        for (name, button) in BUTTONS {
+            let index = virtual_button_index(mask, button.to_ll().0 as u32);
+            pad.set_virtual_button(index, on(name)).map_err(|e| e.to_string())?;
+        }
+        // A stick pushed all the way, a trigger pulled all the way.
+        let stick = |less: &str, more: &str| match (on(less), on(more)) {
+            (true, false) => i16::MIN,
+            (false, true) => i16::MAX,
+            _ => 0,
+        };
+        let values = [
+            stick("lstick_left", "lstick_right"),
+            stick("lstick_up", "lstick_down"),
+            stick("rstick_left", "rstick_right"),
+            stick("rstick_up", "rstick_down"),
+            if on("l2") { i16::MAX } else { i16::MIN },
+            if on("r2") { i16::MAX } else { i16::MIN },
+        ];
+        for (axis, value) in AXES.iter().zip(values) {
+            pad.set_virtual_axis(axis.to_ll().0 as u32, value).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Unplug the pad.
+    pub(crate) fn unplug(&mut self) {
+        if self.pad.take().is_some() {
+            sdl3::hint::set(BACKGROUND_EVENTS, self.background.take().as_deref().unwrap_or("0"));
+        }
+    }
+
+    /// The plugged-in pad's joystick ID, which its `GamepadAdded` names.
+    pub(crate) fn id(&self) -> Option<sdl3::joystick::JoystickId> {
+        self.pad.as_ref().map(|(connection, _)| connection.id())
+    }
+}
+
+/// The joystick button that a virtual gamepad with the buttons in `mask`
+/// (bits by `SDL_GamepadButton`) has for the gamepad button `button`. SDL
+/// numbers a virtual gamepad's joystick buttons in the order of the
+/// mask's set bits (`VIRTUAL_JoystickGetGamepadMapping`), so a button
+/// left out of the mask, as Guide is here, moves those after it down one.
+fn virtual_button_index(mask: u32, button: u32) -> u32 {
+    (mask & ((1 << button) - 1)).count_ones()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::virtual_button_index;
+
+    #[test]
+    fn virtual_buttons_number_the_mask_bits() {
+        // South to Back (0 to 4) and Start to D-pad right (6 to 14):
+        // Guide (5) is left out.
+        let mask = 0b111_1111_1101_1111;
+        assert_eq!(virtual_button_index(mask, 0), 0);
+        assert_eq!(virtual_button_index(mask, 4), 4);
+        assert_eq!(virtual_button_index(mask, 6), 5);
+        assert_eq!(virtual_button_index(mask, 14), 13);
+    }
+}

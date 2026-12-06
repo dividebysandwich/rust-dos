@@ -566,6 +566,22 @@ fn hex_md5(text: &str) -> Result<[u8; 16]> {
     Ok(bytes)
 }
 
+// Fold keys without contextual casing or multi-character expansions.
+// Sigma's forms share a key, while sharp s stays distinct from SS.
+fn fold_path(path: &str) -> String {
+    path.chars()
+        .map(|character| {
+            let mut uppercase = character.to_uppercase();
+            let first = uppercase.next().unwrap();
+            if uppercase.next().is_none() {
+                first
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
 fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>> {
     let mut members = Vec::new();
     let mut pending: Option<(Member, usize)> = None;
@@ -687,13 +703,34 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
     )?;
     let reserved: HashSet<String> = members
         .iter()
-        .map(|member| member.path.to_lowercase())
+        .map(|member| fold_path(&member.path))
         .collect();
     let mut names = HashMap::<String, usize>::new();
+    let mut direct_data = HashMap::<(String, u64, [u8; 20]), usize>::new();
     let mut unique = Vec::with_capacity(members.len());
     let mut total = 0u64;
     for mut member in members {
-        let mut folded = member.path.to_lowercase();
+        let mut folded = fold_path(&member.path);
+        let direct_key = (!member.galaxy).then(|| {
+            (
+                folded.clone(),
+                member.size,
+                locations[member.locations[0].location].sha1,
+            )
+        });
+        if let Some(&index) = direct_key.as_ref().and_then(|key| direct_data.get(key)) {
+            // Match the original destination even when an earlier row
+            // was renamed as a variant. SHA1 is only an inventory hint;
+            // extraction compares distinct locations by decoded SHA256.
+            let earlier: &mut Member = &mut unique[index];
+            let alternate = member.locations[0].location;
+            if alternate != earlier.locations[0].location
+                && !earlier.equivalent_locations.contains(&alternate)
+            {
+                earlier.equivalent_locations.push(alternate);
+            }
+            continue;
+        }
         if let Some(&index) = names.get(&folded) {
             let earlier: &Member = &unique[index];
             if earlier.size == member.size
@@ -703,38 +740,24 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             {
                 continue;
             }
-            let same_direct_data = !earlier.galaxy
-                && !member.galaxy
-                && earlier.size == member.size
-                && locations[earlier.locations[0].location].sha1
-                    == locations[member.locations[0].location].sha1;
-            if same_direct_data {
-                // SHA1 is only an inventory hint. Extraction compares the
-                // decoded outputs by SHA256 before accepting this alias.
-                let alternate = member.locations[0].location;
-                if !unique[index].equivalent_locations.contains(&alternate) {
-                    unique[index].equivalent_locations.push(alternate);
-                }
-                continue;
-            }
             // Temporary installer files and icons can retain both
             // variants without choosing between executable game data.
-            let icon_variant = folded.starts_with("app/")
-                && folded.ends_with(".ico")
+            let icon_variant = folded.starts_with("APP/")
+                && folded.ends_with(".ICO")
                 && earlier.galaxy
                 && !member.galaxy;
             require(
-                folded.starts_with("tmp/") || icon_variant,
+                folded.starts_with("TMP/") || icon_variant,
                 "colliding Inno output paths",
             )?;
             let suffix = format!(".inno-variant-{}", member.locations[0].location);
             let candidate = if icon_variant {
-                let stem = member.path.len() - 4;
-                format!("{}{}{}", &member.path[..stem], suffix, &member.path[stem..])
+                let (stem, extension) = member.path.rsplit_once('.').unwrap();
+                format!("{stem}{suffix}.{extension}")
             } else {
                 format!("{}{}", member.path, suffix)
             };
-            let key = candidate.to_lowercase();
+            let key = fold_path(&candidate);
             require(
                 !reserved.contains(&key) && !names.contains_key(&key),
                 "Inno temporary variant path collides",
@@ -746,22 +769,41 @@ fn inventory(files: &[FileRecord], locations: &[Location]) -> Result<Vec<Member>
             .checked_add(member.size)
             .ok_or_else(|| Error::Invalid("total Inno output size overflow".into()))?;
         require(total <= MAX_TOTAL_OUTPUT, "total Inno output exceeds limit")?;
+        if let Some(key) = direct_key {
+            direct_data.insert(key, unique.len());
+        }
         names.insert(folded, unique.len());
         unique.push(member);
     }
-    for member in &unique {
+    let mut directories = HashMap::<(usize, String), (usize, String)>::new();
+    for member in &mut unique {
         let mut ancestor = String::new();
+        let mut path = String::with_capacity(member.path.len());
+        let mut parent = 0;
         let parts: Vec<_> = member.path.split('/').collect();
         for part in &parts[..parts.len() - 1] {
             if !ancestor.is_empty() {
                 ancestor.push('/');
             }
             ancestor.push_str(part);
+            let folded = fold_path(&ancestor);
             require(
-                !names.contains_key(&ancestor.to_lowercase()),
+                !names.contains_key(&folded),
                 "Inno file and directory paths collide",
             )?;
+            // Windows shares these directories regardless of case. Use
+            // their first spelling on case-sensitive hosts as well.
+            // Store components, not every growing ancestor string.
+            let next = directories.len() + 1;
+            let (directory, spelling) = directories
+                .entry((parent, fold_path(part)))
+                .or_insert_with(|| (next, (*part).into()));
+            parent = *directory;
+            path.push_str(spelling);
+            path.push('/');
         }
+        path.push_str(parts.last().unwrap());
+        member.path = path;
     }
     Ok(unique)
 }

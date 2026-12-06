@@ -1724,6 +1724,25 @@ fn texture_writes_wait_for_held_back_triangles() {
 }
 
 #[test]
+fn a_triangle_after_a_texture_write_reads_the_new_texels() {
+    // The write goes into a copy of the texture memory, as the square
+    // held back reads the old one. The next triangle, with no register
+    // written between, reads the copy.
+    let mut gl = gl_bus(Board::Standard, 2);
+    let mut sw = bus(Board::Standard);
+    init(&mut sw);
+    for bus in [&mut gl, &mut sw] {
+        textured_square(bus, 10, false, |_, _| 0xF800);
+        bus.write_32(BASE + 0x80_0000 + (5 << 17), 0x07E0_07E0);
+        triangle(bus, [(20.0, 0.0), (28.0, 0.0), (20.0, 8.0)]);
+    }
+    assert_eq!(pixel(&gl, 0, 0, 0), 0xF800);
+    assert_eq!(pixel(&gl, 0, 20, 0), 0x07E0);
+    let memory = |bus: &Bus| bus.voodoo.as_ref().unwrap().frame_buffer().to_bytes();
+    assert!(memory(&gl) == memory(&sw));
+}
+
+#[test]
 fn the_picture_comes_back_when_wanted() {
     let mut bus = gl_bus(Board::Standard, 2);
     frames(&mut bus, 1);

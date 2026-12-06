@@ -153,6 +153,16 @@ void main() {
 /// it is and not infinitely far, and whether normals are made of
 /// length 1 after `u_normals` took them to camera space. The powers
 /// are the host's `pow`, where the card has its own series.
+///
+/// A slot whose coordinates are made, from the vertex's place or
+/// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
+/// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
+/// none), has them as `geometry::coordinates` makes them. `u_tnum` is
+/// the numbers of each slot's set, and `u_tflags` whether normals are
+/// made of length 1 and whether the eye is where it is, for them.
+/// Every draw the host transforms takes its position from `u_all`
+/// here, so passes over the same vertices meet the same depths, as
+/// a game's multipass drawing with an equal depth test expects.
 pub const VERTEX_TNL: &str = "
 uniform vec2 u_scale;
 uniform float u_bias;
@@ -176,6 +186,11 @@ uniform vec4 u_lmisc;
 uniform ivec4 u_lsrc;
 uniform ivec4 u_lflags;
 uniform mat3 u_normals;
+uniform ivec4 u_tgen;
+uniform ivec4 u_tcount;
+uniform ivec4 u_tnum;
+uniform ivec2 u_tflags;
+uniform mat4 u_tmat[4];
 in vec4 a_pos;
 in vec4 a_diffuse;
 in vec4 a_specular;
@@ -285,6 +300,56 @@ void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
     v_diffuse = floor(clamp(vec4(d, m_diffuse.a), 0.0, 1.0) * 255.0 + 0.5);
     v_specular = floor(clamp(vec4(s, 1.0), 0.0, 1.0) * 255.0 + 0.5);
 }
+// `geometry::coordinates` for slot `i`, from its set `set`, the
+// vertex at `e` in camera space with the normal `n` there.
+vec4 coordinates(int i, vec4 set, vec3 e, vec3 n) {
+    int g = u_tgen[i];
+    int numbers = u_tnum[i];
+    vec4 c = vec4(0.0);
+    if (g == 0) {
+        for (int k = 0; k < 4; k++) {
+            if (k < numbers) {
+                c[k] = set[k];
+            }
+        }
+    } else if (g == 1) {
+        c = vec4(n, 0.0);
+        numbers = 3;
+    } else if (g == 2) {
+        c = vec4(e, 0.0);
+        numbers = 3;
+    } else {
+        vec3 sight = u_tflags.y != 0 ? unit(e) : vec3(0.0, 0.0, 1.0);
+        vec3 r = sight - 2.0 * dot(n, sight) * n;
+        if (g == 3) {
+            c = vec4(r, 0.0);
+            numbers = 3;
+        } else {
+            float z = 1.0 - r.z;
+            float m = 2.0 * sqrt(r.x * r.x + r.y * r.y + z * z);
+            c = m > 0.0 ? vec4(r.xy / m + 0.5, 0.0, 0.0) : vec4(0.5, 0.5, 0.0, 0.0);
+            numbers = 2;
+        }
+    }
+    int count = u_tcount[i];
+    if (count > 0) {
+        if (numbers < 4) {
+            c[numbers] = 1.0;
+        }
+        c = u_tmat[i] * c;
+        vec4 out_ = vec4(0.0, 0.0, 0.0, 1.0);
+        for (int k = 0; k < 4; k++) {
+            if (k < count) {
+                out_[k] = c[k];
+            }
+        }
+        return out_;
+    }
+    if (numbers < 4) {
+        c.w = 1.0;
+    }
+    return c;
+}
 void main() {
     vec4 c = u_all * vec4(a_pos.xyz, 1.0);
     float w = c.w;
@@ -299,8 +364,9 @@ void main() {
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
     v_diffuse = a_diffuse.zyxw;
     v_specular = a_specular.zyxw;
+    bool made = u_tgen != ivec4(0) || u_tcount != ivec4(0);
     vec3 e = vec3(0.0);
-    if (u_lights >= 0 || u_vfog.w != 0.0) {
+    if (u_lights >= 0 || u_vfog.w != 0.0 || made) {
         e = (u_eye * vec4(a_pos.xyz, 1.0)).xyz;
     }
     if (u_lights >= 0) {
@@ -329,6 +395,18 @@ void main() {
     v_tex[1] = a_tex1;
     v_tex[2] = a_tex2;
     v_tex[3] = a_tex3;
+    if (made) {
+        vec3 n = u_normals * a_normal;
+        if (u_tflags.x != 0) {
+            n = unit(n);
+        }
+        vec4 sets[4] = vec4[4](a_tex0, a_tex1, a_tex2, a_tex3);
+        for (int i = 0; i < 4; i++) {
+            if (u_tgen[i] != 0 || u_tcount[i] != 0) {
+                v_tex[i] = coordinates(i, sets[i], e, n);
+            }
+        }
+    }
     v_zw = u_z.x * w + u_z.y * c.z;
 }
 ";
@@ -935,6 +1013,13 @@ pub struct Uniforms {
     pub lsrc: Option<glow::UniformLocation>,
     pub lflags: Option<glow::UniformLocation>,
     pub normals: Option<glow::UniformLocation>,
+    /// The texture coordinates the host makes: `u_tgen`, `u_tcount`,
+    /// `u_tnum`, `u_tflags` and `u_tmat`.
+    pub tgen: Option<glow::UniformLocation>,
+    pub tcount: Option<glow::UniformLocation>,
+    pub tnum: Option<glow::UniformLocation>,
+    pub tflags: Option<glow::UniformLocation>,
+    pub tmat: Option<glow::UniformLocation>,
     /// The depth bias, as a part of the depth buffer's range.
     pub bias: Option<glow::UniformLocation>,
     pub factor: Option<glow::UniformLocation>,
@@ -980,6 +1065,11 @@ impl Locations for Uniforms {
                 lsrc: at("u_lsrc"),
                 lflags: at("u_lflags"),
                 normals: at("u_normals"),
+                tgen: at("u_tgen"),
+                tcount: at("u_tcount"),
+                tnum: at("u_tnum"),
+                tflags: at("u_tflags"),
+                tmat: at("u_tmat"),
                 bias: at("u_bias"),
                 factor: at("u_factor"),
                 alpha_ref: at("u_alpha_ref"),

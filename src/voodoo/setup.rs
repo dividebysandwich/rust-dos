@@ -9,6 +9,23 @@ use super::backlog;
 use super::workers::Job;
 use super::regs::*;
 use super::{NONE, Voodoo};
+use std::sync::Arc;
+
+/// What the last triangle drew with (`Voodoo::raster_state`), kept for
+/// the next ones until a register or a setting it is made from changes
+/// (`Voodoo::raster_changed`): most triangles follow another drawn with
+/// the same modes and textures, and only their parameters differ.
+pub(crate) struct KeptRaster {
+    /// The colour buffer and the texture units it was made for.
+    dest: usize,
+    texcount: usize,
+    /// All of them, as the OpenGL mirror draws with.
+    full: Arc<RasterState>,
+    /// The units the triangle reads (`raster::units`), and the state
+    /// with the others left out, as the rasterizer draws with.
+    units: usize,
+    drawn: Arc<RasterState>,
+}
 
 /// X to whole pixels: pixel centres at .5 belong to the pixel on the left
 /// (`round_coordinate`).
@@ -94,6 +111,44 @@ impl Voodoo {
         }
     }
 
+    /// What a triangle draws with changes: a register it is made from was
+    /// written, the memory or a setting it takes changed. The next one
+    /// makes it anew (`kept_raster`), and the handles it held on the
+    /// memory and the tables go, which lets those change in place.
+    #[inline]
+    pub(crate) fn raster_changed(&mut self) {
+        self.kept_raster = None;
+    }
+
+    /// What a triangle into colour buffer `dest` with `texcount` units
+    /// draws with: the state kept from the triangle before, or made anew.
+    fn kept_raster(&mut self, dest: usize, texcount: usize) -> &KeptRaster {
+        let kept = self.kept_raster.take().filter(|k| k.dest == dest && k.texcount == texcount);
+        let kept = match kept {
+            Some(kept) => kept,
+            None => {
+                self.raster_states += 1;
+                let full = Arc::new(self.raster_state(dest, texcount));
+                // The software rasterizer leaves out the units the
+                // triangle doesn't read, which also keeps texture
+                // downloads to them from waiting on it (`tmu_in_use`).
+                // The GL mirror draws with all of them.
+                let units = super::raster::units(&full, texcount);
+                let drawn = if units < texcount {
+                    let mut st = RasterState::clone(&full);
+                    for t in &mut st.tmu[units..] {
+                        *t = None;
+                    }
+                    Arc::new(st)
+                } else {
+                    full.clone()
+                };
+                KeptRaster { dest, texcount, full, units, drawn }
+            }
+        };
+        self.kept_raster.insert(kept)
+    }
+
     /// triangleCMD: draw the triangle the registers describe.
     pub(crate) fn triangle(&mut self) {
         let mut texcount = 0;
@@ -168,26 +223,23 @@ impl Voodoo {
                 lodbase,
             };
         }
-        let mut st = self.raster_state(dest, texcount);
-        if self.recording() {
+        let recording = self.recording();
+        let kept = self.kept_raster(dest, texcount);
+        let (st, units) = (kept.drawn.clone(), kept.units);
+        let full = recording.then(|| kept.full.clone());
+        if let Some(full) = full {
             self.mirror_sync();
             if self.banshee.is_some() && texcount > 0 {
                 // What the program wrote into the memory by itself, which
                 // the texels may be.
                 self.banshee_stamp_direct_writes();
-                self.gpu_texels(&st, texcount);
+                self.gpu_texels(&full, texcount);
             }
             if let Some(mirror) = self.mirror.get_mut() {
-                mirror.triangle(&st, &p, verts, texcount, &self.tmu, self.reg[STIPPLE]);
+                mirror.triangle(&full, &p, verts, texcount, &self.tmu, self.reg[STIPPLE]);
             }
         }
-        // The software rasterizer leaves out the units the triangle doesn't
-        // read, which also keeps texture downloads to them from waiting on
-        // it (`tmu_in_use`). The GL mirror above draws with all of them.
-        let texcount = super::raster::units(&st, texcount);
-        for t in &mut st.tmu[texcount..] {
-            *t = None;
-        }
+        let texcount = units;
         #[cfg(all(test, feature = "sdl"))]
         super::raster::scene_profile::record(&st, texcount, verts);
         // Where the backlog would hold it, which tells whether it is pinned:
@@ -207,8 +259,9 @@ impl Voodoo {
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             job.run_all(&mut stipple, &mut stats);
-            if rotate {
+            if rotate && stipple != self.reg[STIPPLE] {
                 self.reg[STIPPLE] = stipple;
+                self.raster_changed();
             }
             self.stats = stats;
         } else if let Some(bytes) =
@@ -273,7 +326,7 @@ impl Voodoo {
             self.hold_shown(dest);
         }
         self.fastfills += 1;
-        let st = self.raster_state(dest, 0);
+        let st = Arc::new(self.raster_state(dest, 0));
         let (sx, ex, sy, ey) = st.clip();
         // color1 through the dither matrix, 4x4 pixels.
         let mut dither = [0u16; 16];

@@ -1210,9 +1210,10 @@ opcode, `win32_version=98se` when a message names the version, more
   menu and keep the Typical install into its default folder, which the
   `IF` line below looks for, then pick Quit on the disc's menu: the
   profile goes on and starts the game. The installer's 3D Setup picks
-  the software renderer for a card it doesn't know. For Direct3D, run
-  `setup\3DSETUP.EXE` in the game's folder once, pick "Direct3D Device
-  1" and accept the warning ([running the setup on first
+  the software renderer for a card it doesn't know. For Direct3D,
+  put a line `SETUP\3DSETUP.EXE` before `FCOPLAPD.EXE` in the profile
+  for one start, pick "Direct3D Device 1" and accept the warning
+  ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
