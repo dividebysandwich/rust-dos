@@ -14,7 +14,9 @@ A crate counts when a shipped package reaches it through normal
 dependencies, for any target: build and dev dependencies, which don't
 end up in the programs, are left out. Crates of the workspace itself
 (path dependencies) are rust-dos's own code, whose notices are in the
-hand-written part of the file.
+hand-written part of the file. A path dependency in vendor/ is a copy
+of another project's crate (vendor/README.md), so it gets a notice as a
+registry crate does, its entry naming the folder.
 
 For each crate the script picks, of the licences its `license`
 expression allows, the alternative with the most permissive licences,
@@ -37,6 +39,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VENDOR = os.path.join(ROOT, "vendor")
 NOTICES = os.path.join(ROOT, "THIRD-PARTY-NOTICES")
 MANIFESTS = ["Cargo.toml", "libretro/Cargo.toml", "web/Cargo.toml"]
 MARKER = "=" * 72 + "\n7. RUST CRATES"
@@ -161,9 +164,20 @@ def metadata(manifest):
     return json.loads(out.stdout)
 
 
+def vendored(package):
+    """The folder under vendor/ that a path crate is copied into, as
+    the entry names it (vendor/<name>), or None for any other crate."""
+    if package["source"] is not None:
+        return None
+    directory = os.path.dirname(os.path.abspath(package["manifest_path"]))
+    if os.path.dirname(directory) != VENDOR:
+        return None
+    return "vendor/" + os.path.basename(directory)
+
+
 def shipped_crates():
-    """The registry and git crates the shipped packages reach through
-    normal dependencies, by (name, version)."""
+    """The registry, git and vendored crates the shipped packages reach
+    through normal dependencies, by (name, version)."""
     crates = {}
     for manifest in MANIFESTS:
         meta = metadata(manifest)
@@ -181,7 +195,7 @@ def shipped_crates():
                     stack.append(dep["pkg"])
         for node in seen:
             package = packages[node]
-            if package["source"] is not None:
+            if package["source"] is not None or vendored(package):
                 crates[(package["name"], package["version"])] = package
     return crates
 
@@ -310,7 +324,9 @@ def crates_part():
         licence, texts = notices(package)
         key = "\n".join(texts)
         entry = entries.setdefault(key, {"crates": [], "licences": set()})
-        entry["crates"].append(f"{name} {version}")
+        folder = vendored(package)
+        entry["crates"].append(
+            f"{name} {version}" + (f" ({folder})" if folder else ""))
         entry["licences"].add(licence)
     out = [MARKER + "\n" + "=" * 72 + "\n"]
     out.append(
@@ -323,7 +339,10 @@ def crates_part():
         "The source code of each crate, as the programs are built from it,\n"
         "is at https://crates.io/crates/<name>/<version>, with the name and\n"
         "version its entry gives. That is where the Source Code Form of the\n"
-        "crates under the Mozilla Public License 2.0 is available.\n")
+        "crates under the Mozilla Public License 2.0 is available. An entry\n"
+        "that names a folder of vendor/ is a copy of the release in\n"
+        "rust-dos's source, with the changes vendor/README.md describes,\n"
+        "and the programs are built from that copy.\n")
     for key, entry in sorted(entries.items(),
                              key=lambda e: e[1]["crates"][0].lower()):
         out.append(RULE)

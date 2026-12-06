@@ -33,8 +33,13 @@ only compared with.
 
 The crate is under the MIT licence (`oxideav-indeo/LICENSE`, copyright
 Karpelès Lab Inc.), which allows the copy as long as that file stays
-with it. The change is meant for the crate's repository as a pull
-request; until a release has it, the tree carries the source.
+with it. THIRD-PARTY-NOTICES carries its licence, the entry naming the
+folder (`tools/third_party_notices.py` lists the crates in `vendor/`).
+The change is meant for the crate's repository as a pull request; until
+a release has it, the tree carries the source. The rust-dos test
+`indeo_3_decodes_its_4_by_8_cells` (`src/win32/vfw/codec.rs`) decodes
+cells of families C and D, built by hand, and checks them against
+families E and F.
 
 The root `Cargo.toml` names the folder as a path dependency and keeps it
 out of the workspace, so `cargo test --workspace`, clippy and rustfmt
@@ -68,5 +73,7 @@ When a release has families C and D:
    cargo update --workspace --manifest-path web/Cargo.toml
    ```
 
-6. Run `cargo test --lib vfw::` and the command of step 1 again, which
+6. Run `python tools/third_party_notices.py`, which names the release
+   in THIRD-PARTY-NOTICES without the folder.
+7. Run `cargo test --lib vfw::` and the command of step 1 again, which
    must print the same line.
