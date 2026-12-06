@@ -12,17 +12,18 @@ RUN is a folder with a run's name, as run.py leaves it. It needs Python
 Both runs have to be complete and deterministic, with their saved files
 unchanged. Live runs aren't compared yet. They need the same runner, plan,
 configuration, files.json, setup, arguments, paths, environment, input
-hashes, names, sizes and times of the other files, SDL library, and
-emulated time at which the lock keys were cleared. The emulators have to
-be different programs, or with --repeat the same one. On macOS, and where
-SDL's libraries couldn't be listed, SDL is reported as not checked. Files
-that files.json doesn't list aren't hashed, so nothing shows that their
-contents were the same. Both records have to have the same
-RUST_DOS_VOODOO_THREADS (run.py says why): 0, or null for the emulator's
-default. A run whose record doesn't have it is refused. With
---workers-differ, the emulators have to be the same program, and one run
-has 0 and the other the default. Nothing else may differ. The report
-says what each run used.
+hashes, names, sizes and times of the other files, SDL library, emulated
+time at which the lock keys were cleared, and start: power-on, or a state
+saved at the same stop (run.py's --state-at), whose stops are numbered as
+the plan numbers them. The emulators have to be different programs, or
+with --repeat the same one. On macOS, and where SDL's libraries couldn't
+be listed, SDL is reported as not checked. Files that files.json doesn't
+list aren't hashed, so nothing shows that their contents were the same.
+Both records have to have the same RUST_DOS_VOODOO_THREADS (run.py says
+why): 0, or null for the emulator's default. A run whose record doesn't
+have it is refused. With --workers-differ, the emulators have to be the
+same program, and one run has 0 and the other the default. Nothing else
+may differ. The report says what each run used.
 
 At every stop, a stop with only input included, it compares:
 
@@ -52,7 +53,7 @@ many pixels differ, and the largest difference in one channel. For others
 it gives both sizes. Pictures and answers are samples at the stops, and
 don't show everything that happened in between. An audio peak covers the
 time since the stop before, or, at the first stop, since the startup
-pause.
+pause, or the load of a run from a state.
 
 --table prints the results for a README, with the XXH3-128 of each
 picture's size and decoded pixels, and of its named answers. A picture's

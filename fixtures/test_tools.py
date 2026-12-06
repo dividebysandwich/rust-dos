@@ -1725,6 +1725,11 @@ class StateCache(Tools):
         patch = mock.patch.object(self.run, "loaded_sdl", return_value=[str(sdl)])
         patch.start()
         self.addCleanup(patch.stop)
+        # A cache that the machine names mustn't take these runs' states.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop(self.run.CACHE_ENV, None)
 
     def cached(self, name="a", exe="main", extra=(), **faults):
         args = ["--state-at", "2000", "--state-cache", str(self.cache), *extra]
@@ -1757,6 +1762,42 @@ class StateCache(Tools):
         )
         self.assertEqual(used["same"]["locks_cleared_ns"], made["same"]["locks_cleared_ns"])
         self.assertEqual(self.entries(), [entry])
+
+    def test_a_state_at_the_first_stop_is_used(self):
+        extra = ["--state-at", "1000", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra)
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result("a")["cache"]["made"], self.result("a")["cache"])
+        code, text = self.play("b", extra=extra)
+        self.assertEqual(code, 0, text)
+        used = self.result("b")
+        self.assertEqual(used["same"]["start"], {"state_at_ms": 1000})
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [1000, 2000, 3000])
+        self.assertEqual(used["stops_before"], [])
+
+    def test_a_check_that_fails_to_run_costs_only_the_state(self):
+        def broken(run_, cache):
+            raise OSError("the check's folder can't be made")
+
+        with mock.patch.object(self.run, "check_state", broken):
+            made = self.cached("a")
+        self.assertEqual(made["status"], "complete")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("can't be kept", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_another_roms_folder_makes_its_own(self):
+        rom = self.run.hash_file(self.root / "game" / "GAME.EXE")
+        self.files["args"]["awe32rom"] = {"GAME.EXE": rom}
+        self.arguments["awe32rom"] = self.root / "game"
+        self.cached("a")
+        # The same files, with the same sizes and times, in another folder.
+        other = self.root / "roms"
+        shutil.copytree(self.root / "game", other)
+        self.arguments["awe32rom"] = other
+        moved = self.cached("b")
+        self.assertEqual(moved["same"]["start"], "power-on")
+        self.assertTrue(moved["cache"]["made"], moved["cache"])
 
     def test_the_load_names_the_runs_folders_and_has_the_checks_on(self):
         self.cached("a")

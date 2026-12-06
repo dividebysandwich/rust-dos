@@ -193,13 +193,13 @@ The runner's cache works like this (`--state-at`, `--state-cache` and
   from a state. Deterministic mode guarantees the same run only with the
   same stops. It can't be the last stop, because the check of a new
   state (below) needs a later one, and the stop after it is an
-  `until_ms` stop too. The save comes before the plan sends
-  that stop's input, which a run from the state then sends. No input is
-  queued there, and no key is held down: an emulator that loads the
-  state ignores the release of a key it didn't press itself, so the key
-  would stay down. The save uses `"strict_match"` and `"check_files"`,
-  and the runner copies the writable drives while the machine is still
-  paused there.
+  `until_ms` stop too. The save comes before the plan sends that stop's
+  input, which a run from the state then sends. No input is queued
+  there, and no key is held down: an emulator that loads the state
+  ignores the release of a key it didn't press itself, so the key would
+  stay down. The save uses `"strict_match"` and `"check_files"`, and the
+  runner copies the writable drives while the machine is still paused
+  there.
 - **When one is reused:** only when all of these are the same as when
   the state was made: the emulator's program and the libraries it loads,
   the settings of the deterministic run that makes the state (its
@@ -211,10 +211,13 @@ The runner's cache works like this (`--state-at`, `--state-cache` and
   was at the save. What every run has of its own doesn't count: its
   folders, log and port, and the run lock's variables. Folder drives are
   compared by what they hold. Disc images are compared by their paths
-  too, because a load mounts them from the paths in the state. If
-  anything differs or can't be checked, the runner makes a new state,
-  and neither overwrites nor deletes the old one. Loading without an
-  error doesn't show that a state fits.
+  too, because a load mounts them from the paths in the state, and so
+  are the ROMs' folders, which a strict-match load compares. If anything
+  differs, the runner makes a new state beside the old one. If a state
+  that fits is refused at the load, or the host can't be checked, the
+  runner plays the plan from power-on and makes none. It never
+  overwrites or deletes a state. Loading without an error doesn't show
+  that a state fits.
 - **Each build has its own:** a check that compares main with a branch
   never loads one build's state in the other. A state made by main can
   hold main's version of what the branch changes.
@@ -258,10 +261,13 @@ The runner's cache works like this (`--state-at`, `--state-cache` and
 A run's `result.json` says how it started: `same.start` is `power-on`,
 or the stop of the state it loaded (`{"state_at_ms": N}`). `cache` says
 whether the run used or made a state, and why it didn't. `compare.py`
-compares only runs that started in the same way. A run from a state has
-only the stops from the save on, and takes the inputs and waits before
-the save from the record of the run that made it. Its first stop's audio
-peak is 0, since no sound has played since the load.
+compares only runs that started in the same way. It doesn't compare a
+run with a cache and one without either, even when both played from
+power-on: the first gives the ROMs that no argument names the cache's
+empty `no-roms` folder, so their `run.conf` differs. A run from a state
+has only the stops from the save on, and takes the inputs and waits
+before the save from the record of the run that made it. Its first
+stop's audio peak is 0, since no sound has played since the load.
 
 A check whose claim needs a run from power-on doesn't use a cached
 state. Logs, traces and the counters that a state doesn't hold, such as

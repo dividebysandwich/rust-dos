@@ -197,8 +197,8 @@ def main(argv=None):
             handler.arm(server)
         return got
 
-    def play(server, plan, setup, files, folder, record, result, where="files.json"):
-        PLAY(server, plan, setup, files, folder, record, result, where)
+    def play(server, plan, setup, files, folder, record, result, where="files.json", cache=None):
+        PLAY(server, plan, setup, files, folder, record, result, where, cache)
         result["override"] = handler.record(server)
 
     run.Server.wait, run.stop_at_time, run.play = wait, stop_at_time, play

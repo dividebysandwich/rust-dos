@@ -226,16 +226,16 @@ claim needs a run from power-on gives --no-state-cache.
 
 The cache holds one state for each set of everything that can change the
 run: the emulator, the runner, the plan, the configuration, files.json,
-the hashes and listing of the --args, the disc images' paths, the run's
-command and environment (but for its folders, log and port), the stop,
-and the SDL libraries that the emulator loaded and, with toadforce_gl,
-/api/status's "display" (the GPU and its driver). A state that fits is
-loaded at the startup pause, with strict_match and check_files, onto new
-folders of the run: the overlay's copy goes in DIR/run/state-overlay-X,
-and a "copy" drive is copied again from the cache to
-DIR/run/state-copy-X. A load that is refused, or leaves a drive
-unchecked, ends that emulator, and the run starts again from power-on,
-with the state left as it is.
+the hashes and listing of the --args, the disc images' and the ROMs' paths
+(the cache's no-roms for a ROM no --arg gives), the run's command and
+environment (but for its folders, log and port), the stop, and the SDL
+libraries that the emulator loaded and, with toadforce_gl, /api/status's
+"display" (the GPU and its driver). A state that fits is loaded at the
+startup pause, with strict_match and check_files, onto new folders of the
+run: the overlay's copy goes in DIR/run/state-overlay-X, and a "copy"
+drive is copied again from the cache to DIR/run/state-copy-X. A load that
+is refused, or leaves a drive unchecked, ends that emulator, and the run
+starts again from power-on, with the state left as it is.
 
 Where no state fits, the run plays from power-on and saves one at the
 stop, before its input, with strict_match and check_files, in a new
@@ -259,6 +259,9 @@ sound.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
+With a cache, each emulator the run starts has a --limit of its own: the
+run's, the one that starts again from power-on after a refused load, and
+the one that checks a new state.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -1298,31 +1301,38 @@ class StateCache:
     def keep(self, check):
         """After a complete run that saved a state: check it in a fresh
         emulator (`check`, which gives (ns, icount, picture) at the stop
-        after the save), then put it in the cache in one step."""
+        after the save), then put it in the cache in one step. A failure
+        here costs the state and leaves the run as complete as it was."""
         try:
-            if self.tmp is None or "check" not in self.record:
-                return
-            got = check(self)
-            want = self.record["check"]
-            if got[0] is None:
-                self.why = f"the check of the new state failed: {got[2]}"
-                return
-            if got != (want["ns"], want["icount"], want["picture"]):
-                self.why = f"a load of the new state reached {got[:2]}, not {want}"
-                return
-            verify = self.tmp / "check"
-            if verify.exists():
-                shutil.rmtree(verify)
-            write_json(self.tmp / "record.json", self.record)
-            target = self.folder / self.hash / f"host-{self.host}"
-            try:
-                self.tmp.rename(target)
-            except OSError:
-                self.why = f"{target.name} was made by another run first"
-                return
-            self.tmp, self.made = None, True
+            self.put(check)
+        except (OSError, Refused, Incomplete) as error:
+            self.why = f"the new state can't be kept: {error}"
         finally:
             self.discard()
+
+    def put(self, check):
+        """keep's check of the state, and its rename into the cache."""
+        if self.tmp is None or "check" not in self.record:
+            return
+        got = check(self)
+        want = self.record["check"]
+        if got[0] is None:
+            self.why = f"the check of the new state failed: {got[2]}"
+            return
+        if got != (want["ns"], want["icount"], want["picture"]):
+            self.why = f"a load of the new state reached {got[:2]}, not {want}"
+            return
+        verify = self.tmp / "check"
+        if verify.exists():
+            shutil.rmtree(verify)
+        write_json(self.tmp / "record.json", self.record)
+        target = self.folder / self.hash / f"host-{self.host}"
+        try:
+            self.tmp.rename(target)
+        except OSError:
+            self.why = f"{target.name} was made by another run first"
+            return
+        self.tmp, self.made = None, True
 
     def discard(self):
         """Delete this run's unfinished state, if any."""
@@ -1375,11 +1385,11 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
     need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
     status, ns, _ = server.now()
     result["deterministic"] = True
-    first = 0
+    first, loaded = 0, False
     if cache is not None and cache.start(server, status, run):
         # The machine is at the stop of the save, before its input.
         status, ns, icount = cache.load(server, run, result)
-        first = cache.at
+        first, loaded = cache.at, True
     else:
         result["same"]["locks_cleared_ns"] = clear_locks(server)
     result["same"]["glide"] = check_glide(status, files, folder, where)
@@ -1390,8 +1400,8 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
             continue
         last = number == len(plan["stops"]) - 1
         target = None
-        if number == first and first:
-            pass  # Reached by the load.
+        if loaded and number == first:
+            pass  # Reached by the load, at the plan's first stop too.
         elif "break" in stop:
             status, ns, icount = stop_at_code(server, stop["break"], ns)
         elif "after" in stop:
@@ -1510,6 +1520,19 @@ def environment(setup, workers):
     return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 
+def remove(run):
+    """Delete the run's folder. A virus scanner can hold its files for a
+    while after the emulator has ended."""
+    for attempt in range(20):
+        try:
+            shutil.rmtree(run)
+            return
+        except OSError as error:
+            if attempt == 19:
+                raise Incomplete(f"{run} can't be deleted: {error}") from None
+            time.sleep(0.5)
+
+
 def rename(run, target):
     """Rename the run's folder. A virus scanner can hold it for a while."""
     for attempt in range(20):
@@ -1581,7 +1604,6 @@ def run_plan(options):
         env=env, added=added, run=run, target=target,
     )
     run_.cache = state_cache(run_, work)
-    run_.deadline = time.monotonic() + options.limit
     try:
         try:
             result = attempt(run_)
@@ -1589,7 +1611,7 @@ def run_plan(options):
             # The state didn't fit after all. Start again from power-on,
             # with new copies, and leave the state as it is.
             run_.cache.why, run_.cache.blocked = str(error), True
-            shutil.rmtree(run)
+            remove(run)
             result = attempt(run_)
         if result["status"] == "complete" and run_.cache is not None:
             run_.cache.keep(lambda cache: check_state(run_, cache))
@@ -1647,6 +1669,9 @@ def state_cache(run_, work):
         "listing": run_.before,
         # A load mounts disc images from the paths in the state.
         "images": {k: str(p) for k, p in sorted(args.items()) if p.is_file()},
+        # A strict-match load compares the ROMs' folders, as prepare()
+        # writes them, by their paths.
+        "roms": {rom: str(args.get(rom, folder / "no-roms")) for rom in ROMS},
         "state_at_ms": options.state_at,
     }
     folders = {}
@@ -1699,6 +1724,8 @@ def attempt(run_):
             "Its owner decides what happens to it. This runner doesn't touch it."
         ) from None
     command = command_for(run_.exe, plan, options.setup, run)
+    # Each emulator has --limit of its own, from after the copies.
+    deadline = time.monotonic() + options.limit
     hashes = run_.hashes
     result = {
         "name": options.name,
@@ -1734,7 +1761,7 @@ def attempt(run_):
     server, quit_when_asked = None, False
     folder = emulator_folder(run_.exe)
     try:
-        server = find_server(child, run, run_.deadline)
+        server = find_server(child, run, deadline)
         where = run_.files_path.name
         play(server, plan, options.setup, run_.files, folder, run, result, where, run_.cache)
         result["status"] = "complete"
@@ -1783,10 +1810,11 @@ def check_state(run_, cache):
     except (Refused, OSError) as error:
         return (None, None, str(error))
     command = command_for(run_.exe, plan, setup, run)
+    deadline = time.monotonic() + run_.options.limit
     child = spawn([*command, "--exit-with-parent", str(os.getpid())], run_.env, run)
     server = None
     try:
-        server = find_server(child, run, run_.deadline)
+        server = find_server(child, run, deadline)
         start = server.wait("")
         need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
         status, _, _ = server.now()
