@@ -559,7 +559,8 @@ fn exec_result(cpu: &mut Cpu, spawned: Result<[u32; 4], u32>) -> Option<u32> {
 /// (or 0 for none). The command line is the program's path, a space and
 /// the arguments, as in Wine. Over 31 once it started; else the error:
 /// 2 for a program not found, 11 for one that isn't a program, 0 for
-/// out of memory.
+/// out of memory. DISPDIB.DLL, a 16-bit DLL, loads and gives its
+/// instance handle.
 pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [name_at, parameters] = args[..] else {
         unreachable!()
@@ -580,6 +581,13 @@ pub(super) fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let show = (show_at != 0).then(|| cpu.bus.guest_read_16(show_at + 2));
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    // Windows 9x loads a 16-bit DLL this way too. DISPDIB.DLL, in
+    // SYSTEM, registers the "DisplayDibWindow" class, which the built-in
+    // Windows has from the start (`user32::dispdib`).
+    let file = name.rsplit(['\\', '/']).next().unwrap_or(&name);
+    if file.eq_ignore_ascii_case(crate::win32::user32::dispdib::DLL) {
+        return Some(crate::win32::user32::dispdib::INSTANCE);
     }
     let environment = match env_at {
         0 => None,

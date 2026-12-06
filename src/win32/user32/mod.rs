@@ -16,6 +16,7 @@ pub mod ddeml;
 pub mod ddelparam;
 pub mod defwnd;
 pub mod dialog;
+pub mod dispdib;
 pub mod dlgdir;
 pub mod hook;
 pub mod input;
@@ -527,6 +528,8 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     if user(cpu).windows.is_empty() {
         return;
     }
+    // Before its windows go: one with the VGA gives the screen back.
+    dispdib::process_ending(cpu, pid);
     let shown = forget_windows(cpu, |w| w.pid == pid, tids);
     let state = user(cpu);
     // Their slots empty, not taken out: the other processes' windows
@@ -1491,6 +1494,8 @@ static APIS: &[Api] = &[
     stdcall("WinHelpMain", 0, 0, winhelp::program::main),
     // C:\WINDOWS\RUNDLL32.EXE: its work (rundll32.rs).
     stdcall("Rundll32Main", 0, 2, super::rundll32::main),
+    // DISPDIB.DLL's full-screen window (dispdib.rs).
+    stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
 ];
 
 crate::state_fields!(State {
