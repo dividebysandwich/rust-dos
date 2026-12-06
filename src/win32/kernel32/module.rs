@@ -580,6 +580,15 @@ pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let found = with_process(cpu, |p, bus| loader::find_export(bus, p, module, &wanted));
     if found.is_none() {
+        // A program that stops for lack of a function often says nothing,
+        // so the log names what it asked for.
+        let dll = process(cpu)
+            .modules
+            .iter()
+            .find(|m| m.base == module)
+            .map_or_else(String::new, |m| m.name.clone());
+        cpu.bus
+            .log_string(&format!("[W32] GetProcAddress: {dll} has no {wanted}"));
         set_error(cpu, ERROR_PROC_NOT_FOUND);
     }
     Some(found.unwrap_or(0))

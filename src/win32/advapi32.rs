@@ -122,6 +122,11 @@ static APIS: &[Api] = &[
     // 7 launcher of Devastation's v390 patch imports it, and its UPX stub
     // exits when GetProcAddress doesn't find it.
     stdcall("SetFileSecurityW", 279, 3, not_implemented),
+    // A stub on Windows 98, as the other account functions are. The
+    // Setup Factory 7 runtime (IRSETUP.EXE) of Rockman X8's setup
+    // imports it, and its UPX stub exits when GetProcAddress doesn't
+    // find it.
+    stdcall("LookupAccountSidA", 172, 7, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process

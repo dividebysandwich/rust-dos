@@ -604,6 +604,7 @@ IsValidAcl
 GetSecurityDescriptorLength
 GetLengthSid
 SetFileSecurityW
+LookupAccountSidA
 
 DLL MSVCRT.DLL
 __getmainargs
