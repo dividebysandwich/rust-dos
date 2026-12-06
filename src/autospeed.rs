@@ -1469,6 +1469,36 @@ pub(crate) fn trace() -> bool {
     *ON.get_or_init(|| std::env::var_os("RUST_DOS_AUTO_TRACE").is_some())
 }
 
+/// For the trace: where the host's time since the last measurement went.
+/// The wall time, the share of it waited for frames, the share blocked in
+/// the host's file reads (`hostio`), and of that the share `cycles=auto`
+/// left out of the host's speed (`Bus::host_blocked`), in frames and ms.
+fn trace_host_time(bus: &Bus) -> String {
+    type Mark = (web_time::Instant, std::time::Duration, std::time::Duration, std::time::Duration, u64);
+    thread_local! {
+        static MARK: std::cell::Cell<Option<Mark>> = const { std::cell::Cell::new(None) };
+    }
+    let now: Mark = (
+        web_time::Instant::now(),
+        bus.host_frames.waited(),
+        crate::hostio::total(),
+        bus.host_blocked.time,
+        bus.host_blocked.frames,
+    );
+    let Some(mark) = MARK.with(|m| m.replace(Some(now))) else {
+        return "wall=none".to_string();
+    };
+    let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+    format!(
+        "wall={:.0}ms wait={:.0}ms blocked={:.0}ms kept={:.0}ms/{}",
+        ms(now.0.saturating_duration_since(mark.0)),
+        ms(now.1.saturating_sub(mark.1)),
+        ms(now.2.saturating_sub(mark.2)),
+        ms(now.3.saturating_sub(mark.3)),
+        now.4.saturating_sub(mark.4)
+    )
+}
+
 /// The frame rate a reading of a program that draws `fps` falls under only
 /// by losing frames: a frame less is what one reading can be off by. A
 /// measurement counts `ENOUGH_FRAMES`, or what `LONG_WINDOW_NS` holds of a
@@ -2733,6 +2763,11 @@ impl AutoSpeed {
         let cut = (self.flat_out && current > most)
             .then(|| most.max(self.least(protected, most)))
             .filter(|&speed| speed < current);
+        if trace()
+            && let Some(cut) = cut
+        {
+            eprintln!("[auto] flat out: {current} -> {cut} (host {host_max})");
+        }
         let Some(mark) = self.mark else {
             if now.ns >= self.settle_until {
                 self.mark = Some(now);
@@ -2965,7 +3000,7 @@ impl AutoSpeed {
             });
             eprintln!(
                 "[auto] {} -> {} (host {}): {:?} {:?} floor={:?} fell={:?} idles={} \
-                 code386={} longest_frame={} windows={}",
+                 code386={} longest_frame={} windows={} {}",
                 current,
                 next,
                 host_max,
@@ -2976,7 +3011,8 @@ impl AutoSpeed {
                 self.idles,
                 self.code386,
                 longest,
-                windows
+                windows,
+                trace_host_time(bus)
             );
             if movie {
                 eprintln!("[auto] a movie in a window after the work");
