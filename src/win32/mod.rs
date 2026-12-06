@@ -82,6 +82,7 @@ mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
+mod shfolder;
 pub mod shims;
 mod shlwapi;
 pub mod snapshot;
