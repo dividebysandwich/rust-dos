@@ -372,7 +372,8 @@ fn exo_launchers_dir(game_dir: &Path) -> Result<(PathBuf, String), String> {
         format!(
             "{} isn't a game's folder in a collection that follows the eXo layout: \
              <collection>\\<year>\\<game>, with <game>.conf or <game>.bat in \
-             <collection>\\!<name>\\<year>\\<game>",
+             <collection>\\!<name>\\<year>\\<game>, or a folder in a collection's \
+             ! folder with a dosbox.conf and the batch file that starts it",
             game_dir.display()
         )
     };
@@ -446,7 +447,7 @@ fn one_line(text: &str) -> String {
 /// The configuration's text: the comments, `[game]` with `game_lines`,
 /// the settings by section, `[drives]` with `drives`, and what starts the
 /// game.
-pub fn text(game: &Game, game_lines: &[String], drives: &[(char, String)]) -> String {
+pub fn text(game: &Game, game_lines: &[String], drives: &[(String, String)]) -> String {
     let mut out = String::new();
     for line in &game.comments {
         out.push_str(&format!("# {}\n", one_line(line)));
@@ -860,32 +861,254 @@ pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
     let from = |p: &Path| relative(&launchers, p).unwrap_or_else(|| p.display().to_string());
     let mut drives = Vec::new();
     if let Some(installed) = Profile::Exo.c_folder(game_dir, game.installed.as_deref()) {
-        drives.push(('C', quoted(&from(&installed))));
+        drives.push(("C".to_string(), quoted(&from(&installed))));
     }
     if let Some(line) = disc_line(&game.discs, from) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     let conf = File {
         path: launchers.join(format!("{}.conf", folder)),
         text: text(game, &game_section(game, Vec::new()), &drives),
     };
-    // The batch file names its configuration by its own name
-    // (`%~dpn0.conf`, `<game>.conf` beside `<game>.bat`), so another
-    // `.conf` in the folder, such as a `dosbox.conf`, isn't started in its
-    // place, and a name the batch file's code page can't spell needs no
-    // writing out.
+    // Its own name finds the configuration (`exo_bat`), so another
+    // `.conf` in the folder, such as a `dosbox.conf`, isn't started.
     let bat = File {
         path: launchers.join(format!("{}.bat", folder)),
-        text: [
-            "@echo off",
-            "set \"RUSTDOS=%~dp0..\\..\\..\\..\\Emulators\\Rust-DOS\\rust-dos.exe\"",
-            "",
-            "\"%RUSTDOS%\" --config \"%~dpn0.conf\"",
-            "",
-        ]
-        .join("\r\n"),
+        text: exo_bat(4),
     };
     Ok(vec![conf, bat])
+}
+
+/// The batch file that starts Rust-DOS on the configuration of its own
+/// name beside it (`Name (Year).conf` for `Name (Year).bat`), from a
+/// folder `levels` below the root of a tree in the eXo layout, which has
+/// Rust-DOS in `Emulators\Rust-DOS`. It names that one, as a DOSBox
+/// game's folder holds `dosbox.conf` beside it. It takes the name from its
+/// own path (`%~dpn0`) rather than from its text: cmd reads a batch file's
+/// text in the console's code page, which would turn a name's letters
+/// outside ASCII, written in UTF-8, into others, and its own path has no
+/// `%` to escape.
+pub fn exo_bat(levels: usize) -> String {
+    let up = "..\\".repeat(levels);
+    [
+        "@echo off".to_string(),
+        format!("set \"RUSTDOS=%~dp0{}Emulators\\Rust-DOS\\rust-dos.exe\"", up),
+        "\"%RUSTDOS%\" --config \"%~dpn0.conf\"".to_string(),
+        String::new(),
+    ]
+    .join("\r\n")
+}
+
+/// A DOS or Windows 3.x game of a collection in the eXo layout, from its
+/// DOSBox configuration, `<collection>\!<name>\<folder>\dosbox.conf`
+/// (`eXoDOS\!dos\<folder>` in eXoDOS), which the collection's batch file
+/// runs DOSBox on from the tree's root, three folders up. Its name and
+/// year are the batch file's beside it, `Name (Year).bat`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DosboxGame {
+    pub name: String,
+    pub year: Option<i32>,
+    /// The name of the batch file that starts DOSBox, without `.bat`,
+    /// which the files written take, so the new batch file replaces it:
+    /// the folder's name where there is none.
+    pub stem: String,
+    /// The settings the import makes of DOSBox's.
+    pub settings: Vec<Setting>,
+    /// The drives, as `[drives]` lines with paths from the folder.
+    pub drives: Vec<(String, String)>,
+    pub autoexec: Vec<String>,
+    /// Whether DOSBox's commands end with `EXIT`, which the import leaves
+    /// out.
+    pub exits: bool,
+    /// What didn't come across.
+    pub warnings: Vec<String>,
+}
+
+/// Whether `dir` is a DOSBox game's folder in a collection that follows
+/// the eXo layout: `<collection>\!<name>\<folder>`, three folders below
+/// the tree's root that the collection's batch files run DOSBox from.
+///
+/// In a collection named as one of [`EXO_DOSBOX_COLLECTIONS`], in that
+/// collection's own `!` folder (`eXoDOS\!dos`, `eXoWin3x\!win3x`), `dir`
+/// is such a folder when it holds a `dosbox.conf`. Elsewhere the folder
+/// has to show the layout's structure: it is in a folder whose name starts
+/// with `!`, and holds both what [`exo_dosbox`] reads, a `dosbox.conf`
+/// that is a DOSBox configuration, and the launcher that starts DOSBox on
+/// it, a batch file named `Name (Year)`, or the only one besides
+/// `install.bat`.
+pub fn is_exo_dosbox(dir: &Path) -> bool {
+    let Some(launchers) = dir.parent() else {
+        return false;
+    };
+    let (Some(bang), Some(collection)) =
+        (file_name_of(launchers), launchers.parent().and_then(file_name_of))
+    else {
+        return false;
+    };
+    if dir.ancestors().nth(DOSBOX_LEVELS).is_none() {
+        return false;
+    }
+    let conf = dir.join("dosbox.conf");
+    let named = EXO_DOSBOX_COLLECTIONS.iter().any(|c| c.eq_ignore_ascii_case(&collection))
+        && exo_collection_launchers(&collection).is_some_and(|l| l.eq_ignore_ascii_case(&bang));
+    if named {
+        return conf.is_file();
+    }
+    let is_dosbox = |bytes: Vec<u8>| {
+        crate::import::dosbox::is_dosbox_conf(&crate::dosstr::decode_cp437(&bytes))
+    };
+    bang.starts_with('!')
+        && bat_stems(dir).is_ok_and(|stems| exo_bat_stem(stems).is_some())
+        && std::fs::read(&conf).is_ok_and(is_dosbox)
+}
+
+/// The names of the batch files in `dir`, without `.bat`.
+fn bat_stems(dir: &Path) -> std::io::Result<Vec<String>> {
+    Ok(std::fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat")))
+        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .collect())
+}
+
+/// The collection's batch file that starts the game whose folder holds
+/// `stems` (without `.bat`): the one named `Name (Year)`, else the only
+/// one but `install`.
+fn exo_bat_stem(mut stems: Vec<String>) -> Option<String> {
+    stems.retain(|s| !s.eq_ignore_ascii_case("install"));
+    stems.sort();
+    match stems.iter().find(|s| name_and_year(s).1.is_some()) {
+        Some(stem) => Some(stem.clone()),
+        None if stems.len() == 1 => stems.pop(),
+        None => None,
+    }
+}
+
+/// Whether the last of the `[autoexec]` lines of the DOSBox configuration
+/// `text` that runs is `EXIT`.
+fn ends_with_exit(text: &str) -> bool {
+    crate::config::autoexec_lines(text)
+        .iter()
+        .map(|l| l.trim())
+        .rfind(|l| !l.is_empty() && !l.starts_with('#') && first_word(l) != "REM")
+        .is_some_and(|l| first_word(l) == "EXIT")
+}
+
+/// How many folders a DOSBox game's folder is below the tree's root its
+/// batch file runs DOSBox from: three for `eXo\eXoDOS\!dos\<folder>`.
+const DOSBOX_LEVELS: usize = 3;
+
+/// The collections of [`EXO_COLLECTIONS`] whose `!` folder holds DOSBox
+/// games' folders, which [`is_exo_dosbox`] takes by these names.
+/// eXoWin9x's holds `<year>` folders instead.
+const EXO_DOSBOX_COLLECTIONS: [&str; 2] = ["eXoDOS", "eXoWin3x"];
+
+/// The game whose DOSBox configuration is in `dir` (see [`DosboxGame`]).
+pub fn exo_dosbox(dir: &Path) -> Result<DosboxGame, String> {
+    let conf = dir.join("dosbox.conf");
+    let bytes = std::fs::read(&conf).map_err(|e| format!("{}: {}", conf.display(), e))?;
+    // In its own encoding, as the configuration loader reads a DOSBox
+    // configuration (UTF-8, else code page 437): the commands and paths
+    // keep their characters in the UTF-8 file written.
+    let text = crate::dosstr::decode_cp437(&bytes);
+    if !crate::import::dosbox::is_dosbox_conf(&text) {
+        return Err(format!("{} isn't a DOSBox configuration", conf.display()));
+    }
+    let root = dir
+        .ancestors()
+        .nth(DOSBOX_LEVELS)
+        .ok_or_else(|| format!("{} isn't three folders below a tree's root", dir.display()))?;
+    let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let bats = bat_stems(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+    let stem = exo_bat_stem(bats).unwrap_or(folder);
+    let (name, year) = name_and_year(&stem);
+    let imported = crate::import::dosbox::import(&[&text], &[root.to_path_buf()], &name, None);
+    let settings =
+        imported.settings.iter().map(|(s, k, v)| Setting::new(s, k, v)).collect();
+    let mut drives = Vec::new();
+    for spec in &imported.drives {
+        let mut spec = spec.clone();
+        let from = |p: &Path| {
+            PathBuf::from(relative(dir, p).unwrap_or_else(|| p.display().to_string()))
+        };
+        spec.path = from(&spec.path);
+        spec.opts.more_images = spec.opts.more_images.iter().map(|p| from(p)).collect();
+        spec.opts.overlay = spec.opts.overlay.as_deref().map(from);
+        let letter = crate::disk::drive_key(spec.drive);
+        drives.push((letter, crate::mount::mount_spec_value(&spec, None)));
+    }
+    Ok(DosboxGame {
+        name,
+        year,
+        stem,
+        settings,
+        drives,
+        autoexec: imported.autoexec,
+        exits: ends_with_exit(&text),
+        warnings: imported.warnings,
+    })
+}
+
+/// The files of the `exo` profile for the game whose DOSBox configuration
+/// is in `dir`: `Name (Year).conf` beside `dosbox.conf`, which stays, and
+/// `Name (Year).bat` in place of the one that starts DOSBox, both named
+/// as that one is (`dosbox.stem`), whatever `--name` and `--year` say.
+pub fn exo_dosbox_files(game: &Game, dir: &Path, dosbox: &DosboxGame) -> Vec<File> {
+    let conf = File {
+        path: dir.join(format!("{}.conf", dosbox.stem)),
+        text: text(game, &[], &dosbox.drives),
+    };
+    let bat = File {
+        path: dir.join(format!("{}.bat", dosbox.stem)),
+        text: exo_bat(DOSBOX_LEVELS),
+    };
+    vec![conf, bat]
+}
+
+/// The games of a collection's `!` folder, as `make-config exo-layout`
+/// takes each: its folders that [`is_exo_dosbox`] takes (`eXoDOS\!dos`),
+/// or else each `<year>\<game>` there with a configuration, as the game's
+/// folder in the collection's `<year>` (`eXoWin9x\!win9x\1998\<game>`
+/// gives `eXoWin9x\1998\<game>`).
+pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let subfolders = |d: &Path| -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = std::fs::read_dir(d)
+            .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+            .unwrap_or_default();
+        out.sort();
+        out
+    };
+    let dosbox: Vec<PathBuf> = subfolders(dir).into_iter().filter(|d| is_exo_dosbox(d)).collect();
+    if !dosbox.is_empty() {
+        return Ok(dosbox);
+    }
+    let collection = dir.parent().ok_or_else(|| format!("{} has no games", dir.display()))?;
+    let mut games = Vec::new();
+    for year in subfolders(dir) {
+        let year_name = year.file_name().unwrap_or_default().to_os_string();
+        // Only `<year>` folders, four digits, as exo_launchers_dir takes
+        // them: a game in another would only fail there.
+        let digits = year_name.to_string_lossy().bytes().all(|b| b.is_ascii_digit());
+        if year_name.len() != 4 || !digits {
+            continue;
+        }
+        for launcher in subfolders(&year) {
+            let folder = launcher.file_name().unwrap_or_default().to_os_string();
+            let conf = launcher.join(format!("{}.conf", folder.to_string_lossy()));
+            if conf.is_file() {
+                games.push(collection.join(&year_name).join(&folder));
+            }
+        }
+    }
+    if games.is_empty() {
+        return Err(format!(
+            "{} has no games: give a collection's ! folder, which holds DOSBox \
+             games' folders, or <year>\\<game> folders with <game>.conf",
+            dir.display()
+        ));
+    }
+    Ok(games)
 }
 
 /// The `[game]` lines that say what the game is: its name, year and
@@ -959,10 +1182,10 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     let absolute = |p: &Path| p.display().to_string();
     let mut drives = Vec::new();
     if let Some(installed) = Profile::RustDos.c_folder(game_dir, game.installed.as_deref()) {
-        drives.push(('C', quoted(&absolute(&installed))));
+        drives.push(("C".to_string(), quoted(&absolute(&installed))));
     }
     if let Some(line) = disc_line(&game.discs, absolute) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     // The overlay keeps the installed folder as the installer left it.
     let mut own = about(game);
@@ -977,10 +1200,10 @@ pub fn package_file(game: &Game, game_dir: &Path) -> File {
     let from = |p: &Path| relative(game_dir, p).unwrap_or_else(|| p.display().to_string());
     let mut drives = Vec::new();
     if let Some(installed) = Profile::Package.c_folder(game_dir, game.installed.as_deref()) {
-        drives.push(('C', quoted(&from(&installed))));
+        drives.push(("C".to_string(), quoted(&from(&installed))));
     }
     if let Some(line) = disc_line(&game.discs, from) {
-        drives.push(('D', line));
+        drives.push(("D".to_string(), line));
     }
     let text = text(game, &game_section(game, about(game)), &drives);
     File { path: game_dir.join("rust-dos.conf"), text }
@@ -1366,6 +1589,127 @@ mod tests {
         ] {
             assert_eq!(split_autoexec(&autoexec(text)), Ok(None), "{text}");
         }
+    }
+
+    #[test]
+    fn exo_dos_batch_files() {
+        let stems = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        // The one named for the game, whatever else the folder holds.
+        let names = ["install", "exception", "Bond (1989)", "Bond (1989) (Alt)"];
+        assert_eq!(exo_bat_stem(stems(&names)).as_deref(), Some("Bond (1989)"));
+        assert_eq!(exo_bat_stem(stems(&["Install", "Bond"])).as_deref(), Some("Bond"));
+        assert_eq!(exo_bat_stem(stems(&["install", "one", "two"])), None);
+        assert!(ends_with_exit("[dosbox]\nmemsize=16\n[autoexec]\nc:\n@BONDE\nexit\n\n# done\n"));
+        assert!(!ends_with_exit("[autoexec]\nc:\nBONDE\n"));
+        // The configuration by the batch file's own name, which a name
+        // outside ASCII or with a `%` reaches as it is.
+        let bat = exo_bat(3);
+        assert!(bat.contains("%~dp0..\\..\\..\\Emulators\\Rust-DOS\\rust-dos.exe\""), "{bat}");
+        assert!(bat.contains("--config \"%~dpn0.conf\""), "{bat}");
+    }
+
+    #[test]
+    fn exo_dos_game() {
+        let scratch =
+            std::env::temp_dir().join(format!("rust-dos-make-config-exo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        let game_files = scratch.join("eXoDOS").join("007Licen");
+        std::fs::create_dir_all(&game_files).unwrap();
+        let root = crate::hostfs::canonicalize_plain(&scratch).unwrap();
+        let launchers = root.join("eXoDOS").join("!dos");
+        let dir = launchers.join("007Licen");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(launchers.join("Not a game")).unwrap();
+        let conf = "[dosbox]\nmemsize=16\n\n[autoexec]\nmount c .\\eXoDOS\\\n\
+                    c:\ncd 007Licen\ncls\n@BONDE\nexit\n";
+        std::fs::write(dir.join("dosbox.conf"), conf).unwrap();
+        for bat in ["install.bat", "007 - Licence to Kill (1989).bat"] {
+            std::fs::write(dir.join(bat), b"").unwrap();
+        }
+        assert!(is_exo_dosbox(&dir));
+        // A dosbox.conf outside a collection's `!` folder isn't the layout's.
+        std::fs::write(game_files.join("dosbox.conf"), "[dosbox]\n").unwrap();
+        assert!(!is_exo_dosbox(&game_files));
+        assert_eq!(collection_games(&launchers).unwrap(), std::slice::from_ref(&dir));
+
+        let found = exo_dosbox(&dir).unwrap();
+        assert_eq!(found.stem, "007 - Licence to Kill (1989)");
+        assert_eq!((found.name.as_str(), found.year), ("007 - Licence to Kill", Some(1989)));
+        assert!(found.exits);
+        assert_eq!(found.autoexec, ["c:", "cd 007Licen", "cls", "@BONDE"]);
+        assert_eq!(found.drives.len(), 1);
+        assert_eq!(found.drives[0].0, "C");
+        assert!(found.drives[0].1.starts_with("../.."), "{:?}", found.drives);
+
+        // Named as eXo's batch file, whatever the game is called.
+        let split = split_autoexec(&found.autoexec).unwrap().unwrap();
+        let game = Game {
+            name: "Another Name".into(),
+            settings: found.settings.clone(),
+            setup: split.setup,
+            start: Start::Launch(Launch { exit: true, ..split.launch }),
+            ..Game::default()
+        };
+        let files = exo_dosbox_files(&game, &dir, &found);
+        assert_eq!(files[0].path, dir.join("007 - Licence to Kill (1989).conf"));
+        assert_eq!(files[1].path, dir.join("007 - Licence to Kill (1989).bat"));
+        let config = crate::config::parse(&files[0].text, &dir, None);
+        let problems = (&config.errors, &config.warnings);
+        let clean = problems.0.is_empty() && problems.1.is_empty();
+        assert!(clean, "{:?}\n{}", problems, files[0].text);
+        assert_eq!(config.launch.as_ref().map(|l| l.game.as_str()), Some("C:\\007LICEN\\BONDE"));
+        assert!(config.drive(2).is_some());
+        std::fs::remove_dir_all(&scratch).unwrap();
+    }
+
+    #[test]
+    fn exo_dosbox_by_structure() {
+        let conf = "[dosbox]\nmemsize=16\n\n[autoexec]\nmount c .\\Games\\\nc:\nBOND\nexit\n";
+        let root = layout_tree(
+            "dosbox-layout",
+            &[
+                // The layout under names of its own.
+                "Games/!pc/Bond/Bond (1989).bat",
+                "Games/!pc/Bond/install.bat",
+                // Near misses: no launcher, a dosbox.conf that isn't
+                // DOSBox's, launchers none of which is the game's, and a
+                // folder whose name doesn't start with `!`.
+                "Games/!pc/NoBat/readme.txt",
+                "Games/!pc/NotDosbox/Not (1990).bat",
+                "Games/!pc/TwoBats/one.bat",
+                "Games/!pc/TwoBats/two.bat",
+                "Games/pc/Bond/Bond (1989).bat",
+            ],
+            &["EXODOS/!DOS/Bare", "eXoMine/!mine/Bare", "eXoWin9x/!win9x/Bare"],
+        );
+        for dir in ["Games/!pc/Bond", "Games/!pc/NoBat", "Games/!pc/TwoBats", "Games/pc/Bond"] {
+            std::fs::write(root.join(dir).join("dosbox.conf"), conf).unwrap();
+        }
+        std::fs::write(root.join("Games/!pc/NotDosbox/dosbox.conf"), "hello\n").unwrap();
+        // eXo's DOSBox collections are taken by name: a dosbox.conf is
+        // enough there. A name that only starts as theirs is not, and nor
+        // is eXoWin9x, whose `!` folder holds years.
+        for dir in ["EXODOS/!DOS/Bare", "eXoMine/!mine/Bare", "eXoWin9x/!win9x/Bare"] {
+            std::fs::write(root.join(dir).join("dosbox.conf"), conf).unwrap();
+        }
+
+        let bond = root.join("Games/!pc/Bond");
+        assert!(is_exo_dosbox(&bond));
+        assert!(is_exo_dosbox(&root.join("EXODOS/!DOS/Bare")));
+        for near in [
+            "Games/!pc/NoBat",
+            "Games/!pc/NotDosbox",
+            "Games/!pc/TwoBats",
+            "Games/pc/Bond",
+            "eXoMine/!mine/Bare",
+            "eXoWin9x/!win9x/Bare",
+        ] {
+            assert!(!is_exo_dosbox(&root.join(near)), "{near}");
+        }
+        let games = collection_games(&root.join("Games/!pc")).unwrap();
+        assert_eq!(games, std::slice::from_ref(&bond));
+        assert_eq!(exo_dosbox(&bond).unwrap().stem, "Bond (1989)");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

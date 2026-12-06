@@ -286,16 +286,19 @@ pub(crate) struct MakeConfigArgs {
     /// Where the configuration goes: exo-layout, or exo (a collection
     /// that follows the eXo layout, a popular convention: the .conf and
     /// .bat in <collection>\!<name>\<year>\<game>, such as
-    /// eXoWin9x\!win9x\1998\<game>), rust-dos (a profile in the games
-    /// folder beside rust-dos's configuration file) or package
-    /// (rust-dos.conf in the game's folder, which RetroArch's core,
-    /// Batocera and ROCKNIX load as a game)
+    /// eXoWin9x\!win9x\1998\<game>, or beside the dosbox.conf of a game
+    /// in a collection's ! folder, such as eXoDOS\!dos\<game>), rust-dos
+    /// (a profile in the games folder beside rust-dos's configuration
+    /// file) or package (rust-dos.conf in the game's folder, which
+    /// RetroArch's core, Batocera and ROCKNIX load as a game)
     #[arg(value_parser = parse_profile)]
     pub(crate) profile: rust_dos::make_config::Profile,
 
     /// The game's folder, with its disc images; for exo-layout, the one
-    /// in <collection>\<year>. Its name gives the game's name and year
-    /// when it is written as `Name (Year)`
+    /// in <collection>\<year>, or the one with the game's dosbox.conf in
+    /// a collection's ! folder. Its name gives the game's name and year
+    /// when it is written as `Name (Year)`. With --all, the collection's
+    /// ! folder
     pub(crate) dir: std::path::PathBuf,
 
     /// The game's name [default: from the folder's name]
@@ -357,6 +360,19 @@ pub(crate) struct MakeConfigArgs {
     /// Replace files that are there
     #[arg(long)]
     pub(crate) force: bool,
+
+    /// Make the configuration of every game in a collection's ! folder,
+    /// such as <collection>\!dos. Asks the almanac nothing, and prints
+    /// what became of each game. It takes none of the options that say
+    /// one game's name, files or programs
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
+            "game_args",
+        ]
+    )]
+    pub(crate) all: bool,
 
     /// Print the files, and write nothing
     #[arg(long)]

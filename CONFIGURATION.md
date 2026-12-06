@@ -5458,6 +5458,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
 | `--force` | Replace files that are there |
+| `--all` | Every game in `DIR`, a collection's `!` folder, for `exo-layout` (below) |
 | `--dry-run` | Print the files, and write nothing |
 
 `make-config` doesn't replace a file that is there without `--force`.
@@ -5466,6 +5467,51 @@ reached or finds several games for the name (it lists them, to give one
 with `--slug`), or a file can't be written. A game the almanac doesn't
 have gets the profile's settings, with a line on standard error saying
 so.
+
+**DOSBox games in that layout.** A collection of DOS or Windows 3.x
+games set up for DOSBox keeps each game in a folder of its `!` folder,
+three folders below the tree's root, with the game's `dosbox.conf` and a
+batch file that starts DOSBox on it from the root. `make-config` takes
+`DIR` as such a game when its parent's name starts with `!` and it holds
+both: a `dosbox.conf` with one of DOSBox's own sections, such as
+`[dosbox]` or `[cpu]`, and the launcher, a batch file named
+`Name (Year).bat`, or the only one besides `install.bat`. In the `!dos`
+and `!win3x` folders of collections named `eXoDOS` and `eXoWin3x`, a
+`dosbox.conf` is enough. Given that folder, `make-config exo-layout`
+imports the `dosbox.conf` as Rust-DOS does when it loads one (its
+settings, the drives its `MOUNT` and `IMGMOUNT` lines make, its
+commands), and writes `Name (Year).conf` beside it with the drives'
+paths from there, and `Name (Year).bat` in place of DOSBox's, starting
+`Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take the name
+of the collection's batch file, whatever `--name` and `--year` say, and
+replacing it takes `--force`. The `dosbox.conf` stays, and each run
+makes the configuration from it again, so `--force` also replaces what
+was changed by hand in the one an earlier run wrote. The commands become
+a `[launch]` where they end in the pattern above; a game started from a
+batch file of its own (`CALL RUN`) gets it as the `game`, and the lines
+before, such as a `PATH`, a `SET` or a memory manager, stay in
+`[autoexec]`. Where DOSBox's commands end with `EXIT`, the `[launch]`
+gets `exit=true`, and commands that stay as they were end with `EXIT`
+again, unless `--exit false` is given. `--disc` and `--installed` don't
+apply to these games, whose `dosbox.conf` says their drives.
+
+**A whole collection.** `--all` with a collection's `!` folder makes the
+configuration of every game in it: its folders that are DOSBox games, as
+above, or else each `YEAR\NAME` there with a `NAME.conf`, as the game in
+`YEAR\NAME` of the collection. It asks the almanac nothing, as the
+collection's configurations hold the settings chosen for each game, and
+takes none of the options that give one game's name, year, files or
+programs. It prints a line for each game that doesn't start from a
+`[launch]` (commands of its own, a program that isn't known, a file that
+couldn't be written), then the counts, and exits with 1 when a game's
+files weren't written. With `--dry-run` it writes nothing and only
+counts, which shows how much of a collection moves to `[launch]` before
+any file changes:
+
+```sh
+rust-dos make-config exo-layout --all --dry-run "D:\Collection\DOS\!dos"
+rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
+```
 
 ## Shipping Rust-DOS with a game
 
