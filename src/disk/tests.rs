@@ -1636,6 +1636,29 @@ fn a_joliet_cd_has_long_names() {
     assert!(disk.is_file("D:setup.ini"));
 }
 
+/// The built-in Windows gives a CD image's label as Windows 98's CDFS
+/// does, from the Joliet descriptor on a Joliet disc, where DOS has the
+/// primary descriptor's cut to 11 characters. A label the mount names
+/// is DOS's and Windows' both.
+#[test]
+fn a_cd_gives_windows_its_own_label() {
+    let mut disk = DiskController::new(scratch("cd_win32_label"));
+    let disc = crate::cdrom::iso9660::joliet_disc();
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.clone().into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("NETSTORM"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("NetStorm Data"));
+
+    let named = MountOptions {
+        label: Some("Games".to_string()),
+        ..cdrom()
+    };
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.into(), named)
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("GAMES"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("GAMES"));
+}
+
 #[test]
 fn z_drive_is_only_used_when_named() {
     let base = scratch("zdrive");

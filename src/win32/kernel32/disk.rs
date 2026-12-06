@@ -115,11 +115,12 @@ const CDFS_FLAGS: u32 = 0x4;
 /// names. Its label (`args[1]`, `args[2]` bytes), serial number
 /// (`args[3]`), longest name (`args[4]`), file system flags (`args[5]`)
 /// and file system's name (`args[6]`, `args[7]` bytes), each only where
-/// its pointer isn't NULL. The label is DOS's for the drive, a CD's the
-/// one its check compares; the serial number is the disk image's, or for
-/// the other drives the one DOS and GetFileInformationByHandle give
-/// (`VOLUME_SERIAL` plus the drive). The file system is "FAT32" for a
-/// FAT32 image, as Windows 98 names it, and "FAT" for the other disks.
+/// its pointer isn't NULL. The label is a CD image's own, as Windows 98's
+/// CDFS gives it, and DOS's for the other drives (`win32_volume_label`);
+/// the serial number is the disk image's, or for the other drives the
+/// one DOS and GetFileInformationByHandle give (`VOLUME_SERIAL` plus the
+/// drive). The file system is "FAT32" for a FAT32 image, as Windows 98
+/// names it, and "FAT" for the other disks.
 pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = match root(cpu, args[0])? {
         Ok(drive) => drive,
@@ -132,7 +133,7 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };
-    let label = cpu.bus.disk.volume_label(drive).unwrap_or_default();
+    let label = cpu.bus.disk.win32_volume_label(drive).unwrap_or_default();
     let serial = cpu
         .bus
         .disk
