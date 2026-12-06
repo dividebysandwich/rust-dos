@@ -555,6 +555,7 @@ impl DebugHub {
             "auto": {
                 "fresh_lags": cpu.bus.activity.fresh_lags,
                 "load_lifts": cpu.bus.activity.load_lifts,
+                "load_lags": cpu.bus.activity.load_lags,
             },
             "dynrec": {
                 "blocks": d.blocks,
