@@ -552,6 +552,7 @@ impl DebugHub {
             // started or a state loaded, which set no limit on the speed.
             "auto": {
                 "fresh_lags": cpu.bus.activity.fresh_lags,
+                "load_lifts": cpu.bus.activity.load_lifts,
             },
             "dynrec": {
                 "blocks": d.blocks,

@@ -383,6 +383,24 @@ const STALLED: f64 = 2.0;
 /// 366,000 to 850,000 (#3292). A host that stays behind falls behind again
 /// in the measurement after these, which sets them.
 const FRESH: u32 = 2;
+/// Times the limits (`lagged`) that the host estimate reads, in `JUDGED`
+/// measurements in a row that keep up in a load, that end them: no frames,
+/// and `LOADS` moved on the drives. Otherwise it takes `FIRST_STEP` times
+/// them and `STALLED` times `slow_host` (`far_more`): those guard against
+/// an estimate that reads high only while the host keeps up, as when much
+/// of the host's time goes to each frame rather than each instruction
+/// (Omikron's software-rendered dialogue, see `KEPT_UP`), or to light
+/// stretches between heavy ones (Magic & Mayhem's battles, without frames,
+/// in `a_program_without_frames_stays_near_what_the_host_keeps_up_with`).
+/// A load's work is the instructions that move and unpack its data, and
+/// the estimate reads their cost. The Sims 2's lot load fell behind early,
+/// at 300,000, and the limits held it at 171,000 to 261,000 for the whole
+/// load while the estimate read 1.7 to 2.4 times them, never the 4 times
+/// that ends them in play (#3292). At 1.5 times they end 4 to 10
+/// measurements after they were set. A measurement with frames, the
+/// loading screen's half a frame a second included, or with less moved,
+/// keeps the rule of play and starts the count again.
+const LOAD_LIFT: f64 = 1.5;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
 /// one before it took on the wall clock, so a frame that takes longer than
@@ -764,6 +782,8 @@ pub struct Activity {
     pub work_cuts: u64,
     /// `AutoSpeed::fresh_lags` as of the last frame, for `/api/stats`.
     pub fresh_lags: u64,
+    /// `AutoSpeed::load_lifts` as of the last frame, for `/api/stats`.
+    pub load_lifts: u64,
     /// A burst's bytes to count as a frame, and its reach and bytes to
     /// count as a copy.
     burst_min: u64,
@@ -2080,6 +2100,9 @@ pub struct AutoSpeed {
     /// behind where the estimate reads far more all along: the host isn't
     /// any faster than when they fell behind.
     far_more: u32,
+    /// Limits ended in a load at `LOAD_LIFT` times them, since start, for
+    /// `/api/stats`.
+    load_lifts: u64,
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
@@ -2240,6 +2263,7 @@ impl AutoSpeed {
             retrace_losses: 0,
             sparse_from: None,
             far_more: 0,
+            load_lifts: 0,
             slow_host: None,
             since_reset: 0,
             fresh_lags: 0,
@@ -2399,6 +2423,11 @@ impl AutoSpeed {
     /// after a program started or a state loaded (`FRESH`).
     pub fn fresh_lags(&self) -> u64 {
         self.fresh_lags
+    }
+
+    /// Limits ended in a load at `LOAD_LIFT` times them, since start.
+    pub fn load_lifts(&self) -> u64 {
+        self.load_lifts
     }
 
     /// While a program gets all the host has for its reads and writes, the
@@ -3298,15 +3327,27 @@ impl AutoSpeed {
                 (most < top).then_some((most, LAGGED_WINDOWS))
             };
         }
-        // The limits end once the host has shown far more (`far_more`).
+        // The limits end once the host has shown far more (`far_more`), or
+        // in a load `LOAD_LIFT` times them.
         if let Some((most, _)) = self.lagged {
-            let far = host_max as f64 >= most as f64 * FIRST_STEP
-                && self
-                    .slow_host
-                    .is_none_or(|h| host_max as f64 >= h as f64 * STALLED);
+            let load = m.fps.is_none() && m.io >= LOADS;
+            let far = if load {
+                host_max as f64 >= most as f64 * LOAD_LIFT
+            } else {
+                host_max as f64 >= most as f64 * FIRST_STEP
+                    && self
+                        .slow_host
+                        .is_none_or(|h| host_max as f64 >= h as f64 * STALLED)
+            };
             let more = !lagged && m.pace >= KEPT_UP && far;
             self.far_more = if more { self.far_more + 1 } else { 0 };
             if self.far_more >= JUDGED {
+                if load {
+                    self.load_lifts += 1;
+                    if trace() {
+                        eprintln!("[auto] limits at {most} end in a load: host {host_max}");
+                    }
+                }
                 self.lagged = None;
                 self.fell_at = None;
                 self.unsure = true;
@@ -6831,6 +6872,80 @@ mod tests {
         assert_eq!((auto.lagged, auto.fell_at), (None, None));
         assert!(back.is_some_and(|i| i <= JUDGED as usize), "{back:?}");
         assert!(speed >= least, "{speed}");
+    }
+
+    /// The Sims 2's lot load (#3292): a protected-mode program without
+    /// frames that moves 2 MB a second on its drives, held by limits from
+    /// falling behind at 300,000 while the estimate reads 480,000, 1.84
+    /// times them. Four measurements that keep up end them (`LOAD_LIFT`),
+    /// and the load gets the estimate.
+    #[test]
+    fn limits_in_a_load_end_at_half_again_the_limit() {
+        let load = Measurement {
+            output: 2_000_000.0,
+            io: 2_000_000.0,
+            ..STILL
+        };
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.lagged = Some((260_870, LAGGED_WINDOWS));
+        auto.slow_host = Some(320_000);
+        let mut speed = 260_870;
+        for _ in 0..JUDGED - 1 {
+            speed = auto.decide(speed, &load, true, 480_000);
+            assert!(auto.lagged.is_some());
+            assert_eq!(speed, 260_870);
+        }
+        speed = auto.decide(speed, &load, true, 480_000);
+        assert_eq!(auto.lagged, None);
+        assert_eq!(auto.load_lifts(), 1);
+        speed = auto.decide(speed, &load, true, 480_000);
+        assert_eq!(speed, 480_000);
+    }
+
+    /// In play the limits keep `FIRST_STEP`: frames drawn at an estimate
+    /// 1.5 to 3.9 times the limits leave them, as an estimate that reads
+    /// high only while the host keeps up would end them and fall behind
+    /// again (Omikron's dialogue).
+    #[test]
+    fn limits_in_play_hold_under_four_times_the_limit() {
+        let program = game(1.0 / 4000.0, 1000.0);
+        for times in [1.5, 2.5, 3.9] {
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.lagged = Some((100_000, LAGGED_WINDOWS));
+            auto.slow_host = Some(40_000);
+            let host = (100_000.0 * times) as u32;
+            let mut speed = 100_000;
+            for _ in 0..2 * JUDGED {
+                speed = auto.decide(speed, &program(speed), true, host);
+            }
+            assert!(auto.lagged.is_some(), "{times}: {speed}");
+            assert_eq!(auto.load_lifts(), 0);
+        }
+    }
+
+    /// Without frames and with little moved on the drives, the limits keep
+    /// `FIRST_STEP` too: Magic & Mayhem's battles draw none, move nothing,
+    /// and the estimate reads 1.4 to 2.5 times what the host keeps up with
+    /// (`a_program_without_frames_stays_near_what_the_host_keeps_up_with`).
+    #[test]
+    fn limits_without_frames_or_loading_hold_under_four_times_the_limit() {
+        for (times, io) in [(1.5, 0.0), (2.5, 0.0), (2.5, LOADS - 1.0)] {
+            let battle = Measurement {
+                output: 50_000.0,
+                io,
+                ..STILL
+            };
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.lagged = Some((100_000, LAGGED_WINDOWS));
+            auto.slow_host = Some(40_000);
+            let host = (100_000.0 * times) as u32;
+            let mut speed = 100_000;
+            for _ in 0..2 * JUDGED {
+                speed = auto.decide(speed, &battle, true, host);
+            }
+            assert!(auto.lagged.is_some(), "{times} {io}: {speed}");
+            assert_eq!(auto.load_lifts(), 0);
+        }
     }
 
     #[test]

@@ -1082,6 +1082,7 @@ impl Pacer {
             _ => None,
         };
         cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
+        cpu.bus.activity.load_lifts = self.auto.load_lifts();
         next
     }
 

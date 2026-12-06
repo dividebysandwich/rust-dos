@@ -2181,6 +2181,13 @@ in the first two after a program started or a state loaded. Those set no
 limit on the speed, as what a start does once (opening files, compiling
 code) says nothing of what the host has.
 
+`/api/stats` → `auto.load_lifts` counts the limits from a host that fell
+behind that ended during a load: four measurements in a row without
+frames, moving 256 KB a second or more on the drives, that kept up while
+the host's estimate read at least one and a half times the limit.
+Otherwise the limit ends only at four times, and twice the estimate it
+was set at.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which
