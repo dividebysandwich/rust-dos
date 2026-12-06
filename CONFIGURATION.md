@@ -5491,7 +5491,9 @@ a `[launch]` where they end in the pattern above; a game started from a
 batch file of its own (`CALL RUN`) gets it as the `game`, and the lines
 before, such as a `PATH`, a `SET` or a memory manager, stay in
 `[autoexec]`. Where DOSBox's commands end with `EXIT`, the `[launch]`
-gets `exit=true` unless `--exit false` is given.
+gets `exit=true`, and commands that stay as they were end with `EXIT`
+again, unless `--exit false` is given. `--disc` and `--installed` don't
+apply to these games, whose `dosbox.conf` says their drives.
 
 **A whole collection.** `--all` with a collection's `!` folder makes the
 configuration of every game in it: its folders that are DOSBox games, as

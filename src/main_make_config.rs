@@ -102,7 +102,8 @@ fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
         }
     }
     println!(
-        "{} games: {} start from [launch], {} with commands of their own, {} without their program, {} not written",
+        "{} games: {} start from [launch], {} with commands of their own, \
+         {} without their program, {} not written",
         games.len(),
         launch,
         own,
@@ -127,6 +128,15 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         true => Some(make_config::exo_dosbox(&dir)?),
         false => None,
     };
+    // Its drives are the ones its dosbox.conf mounts, which the files
+    // written keep: say so, rather than leave out the ones given.
+    if dosbox.is_some() && (!make.discs.is_empty() || make.installed.is_some()) {
+        return Err(format!(
+            "{} is a DOSBox game, whose dosbox.conf mounts its drives: --disc and \
+             --installed don't apply to it",
+            dir.display()
+        ));
+    }
     let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
     let (folder_name, folder_year) = match &dosbox {
         Some(d) => (d.name.clone(), d.year),
@@ -329,7 +339,16 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             }
             (Start::Launch(launch), Outcome::Launch)
         }
-        (Some(Err(lines)), _, _) => (Start::Autoexec(lines), Outcome::OwnStart),
+        (Some(Err(mut lines)), _, _) => {
+            // A DOSBox game's commands get back the EXIT the import left
+            // out, as a [launch] gets exit=true.
+            if let Some(d) = &dosbox
+                && make.exit.unwrap_or(d.exits)
+            {
+                lines.push("EXIT".to_string());
+            }
+            (Start::Autoexec(lines), Outcome::OwnStart)
+        }
         (None, Some(program), installer) => {
             let launch = Launch {
                 game: launch::dos_path(program)?,
