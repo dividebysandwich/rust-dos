@@ -679,6 +679,38 @@ pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
     result.map(|()| (data, stamp, attr))
 }
 
+/// Run `parts` on the file at the DOS path `path`, opened as read_whole
+/// opens it, with a function that reads `len` bytes at `offset`: None
+/// when the file ends first or a read fails. The file is closed after.
+pub(super) fn read_parts<R>(
+    cpu: &mut Cpu,
+    path: &str,
+    parts: impl FnOnce(&mut dyn FnMut(usize, usize) -> Option<Vec<u8>>) -> R,
+) -> Result<R, u32> {
+    let psp = cpu.bus.win32.psp;
+    let disk = &mut cpu.bus.disk;
+    if disk.is_directory(path) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    let sft = disk
+        .win32_open_call(|disk| disk.open_file(path, 0x20, psp))
+        .map_err(|e| e as u32)?;
+    let mut read = |offset: usize, len: usize| -> Option<Vec<u8>> {
+        disk.seek_file(sft, i64::try_from(offset).ok()?, 0).ok()?;
+        let mut data = Vec::with_capacity(len.min(1 << 20));
+        while data.len() < len {
+            match disk.read_file(sft, (len - data.len()).min(0x8000)) {
+                Ok(bytes) if !bytes.is_empty() => data.extend(bytes),
+                _ => return None,
+            }
+        }
+        Some(data)
+    };
+    let result = parts(&mut read);
+    disk.close_file(sft);
+    Ok(result)
+}
+
 /// Copy the file `from` to `to` through DOS: its bytes, time and
 /// read-only attribute.
 fn copy(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> {

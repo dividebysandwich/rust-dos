@@ -1066,6 +1066,19 @@ pub fn read_path(cpu: &mut Cpu, name: &str) -> Result<FileData, u32> {
     path::read_whole(cpu, &full)
 }
 
+/// Run `parts` on the file at the Win32 path `name` with a function
+/// that reads `len` bytes at `offset` (None when the file ends first),
+/// for a caller that needs only some of a large file; or the error of
+/// opening it.
+pub fn read_path_parts<R>(
+    cpu: &mut Cpu,
+    name: &str,
+    parts: impl FnOnce(&mut dyn FnMut(usize, usize) -> Option<Vec<u8>>) -> R,
+) -> Result<R, u32> {
+    let full = path::dos_path(&path::full_path(cpu, name));
+    path::read_parts(cpu, &full, parts)
+}
+
 /// Whether a handle CreateFileA opened has the file at the Win32 path
 /// `name` open.
 pub fn path_in_use(cpu: &mut Cpu, name: &str) -> bool {
