@@ -25,7 +25,7 @@ comctl32/header: skipped header.c:1017
 comctl32/header: skipped v6util.h:96
 comctl32/imagelist: imagelist: 1592 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/imagelist: skipped v6util.h:96
-comctl32/listview: listview: 1708 tests executed (0 marked as todo, 6 failures), 5 skipped.
+comctl32/listview: listview: 1702 tests executed (0 marked as todo, 6 failures), 5 skipped.
 comctl32/listview: failed listview.c:1485
 comctl32/listview: failed listview.c:1856
 comctl32/listview: failed listview.c:3284
@@ -376,11 +376,11 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12273 tests executed (0 marked as todo, 430 failures), 6 skipped.
+user32/msg: msg: 12253 tests executed (0 marked as todo, 422 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x55)
+user32/msg: failed msg.c:10734 (x47)
 user32/msg: failed msg.c:10731 (x3)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
