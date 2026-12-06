@@ -1,0 +1,259 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 35000,
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000"
+  },
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "s050000"
+  },
+  {
+   "ms": 51000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000"
+  },
+  {
+   "ms": 91000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 97000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "s100000"
+  },
+  {
+   "ms": 103000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "s105000"
+  },
+  {
+   "ms": 109000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "s110000"
+  },
+  {
+   "ms": 115000,
+   "shot": "s115000",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "shot": "s120000"
+  },
+  {
+   "ms": 121000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "shot": "s125000"
+  },
+  {
+   "ms": 127000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "s130000"
+  },
+  {
+   "ms": 133000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 135000,
+   "shot": "s135000"
+  },
+  {
+   "ms": 139000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "shot": "s140000"
+  },
+  {
+   "ms": 145000,
+   "shot": "s145000"
+  },
+  {
+   "ms": 150000,
+   "shot": "s150000"
+  },
+  {
+   "ms": 155000,
+   "shot": "s155000"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160000"
+  },
+  {
+   "ms": 165000,
+   "shot": "s165000"
+  },
+  {
+   "ms": 170000,
+   "shot": "s170000"
+  },
+  {
+   "ms": 175000,
+   "shot": "s175000"
+  },
+  {
+   "ms": 180000,
+   "shot": "s180000"
+  },
+  {
+   "ms": 185000,
+   "shot": "s185000"
+  },
+  {
+   "ms": 190000,
+   "shot": "s190000"
+  },
+  {
+   "ms": 195000,
+   "shot": "s195000"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200000"
+  },
+  {
+   "ms": 205000,
+   "shot": "s205000"
+  },
+  {
+   "ms": 210000,
+   "shot": "s210000"
+  },
+  {
+   "ms": 215000,
+   "shot": "s215000"
+  }
+ ]
+}
