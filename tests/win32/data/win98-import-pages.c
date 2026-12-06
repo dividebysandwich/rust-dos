@@ -27,7 +27,11 @@
  *
  * The pages of .rdata that hold the IAT or the descriptors are
  * PAGE_READWRITE (4) and writable; the section's other pages, the page
- * with the lookup tables and names among them, PAGE_READONLY (2). */
+ * with the lookup tables and names among them, PAGE_READONLY (2).
+ *
+ * win95-import-pages.txt has what the same three builds wrote on
+ * Windows 95 OSR2.5 (GetVersion C0000004) in 86Box, on the same
+ * machine: the same protections, page for page. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
