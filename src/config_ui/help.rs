@@ -354,6 +354,7 @@ impl Item {
             Umb => "umb",
             DosHigh => "dos-high",
             Dpmi => "dpmi",
+            Win32 => "win32",
             DosVersion => "dos-version",
             AnsiSys => "ansi-sys",
             IdeHardDisks => "ide-hard-disks",

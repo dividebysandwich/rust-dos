@@ -18,12 +18,16 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator)
+- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
+  or turn on "Built-in Windows" on the settings window's Emulator page,
   and type the program's name, as for a DOS program. It runs in
   protected mode and comes back to the prompt when it ends. With `win32`
   off, the program's DOS stub runs instead and says it needs Windows.
 - **From a game profile:** `windows=builtin` in the profile's `[game]`
-  turns `win32` on while the game plays.
+  turns `win32` on while the game plays, unless the profile has its own
+  `win32=false` (the settings window writes one when the switch is
+  turned off and saved while the game plays); the profile then gets a
+  warning.
   [Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md
   has a profile to start from and the settings a Windows game needs:
   the machine (a Voodoo3 for 3D games), the processor, the memory,
