@@ -10,7 +10,8 @@
 
 use super::win32_d3d_tests::{
     Arg, Calls, DONE, Layout, RESULTS, copy, finish, machine, machine_toadforce,
-    machine_toadforce_on, peek, peek_f32, program, put_f32s, put32, results, run_until_done,
+    machine_toadforce_on, machine_toadforce_with_memory, peek, peek_f32, program, put_f32s, put32,
+    results, run_until_done,
 };
 use iced_x86::code_asm::*;
 
@@ -700,6 +701,70 @@ fn a_toadforce_has_a_device_with_a_stencil_and_compressed_textures() {
     let counts = cpu.bus.toadforce.as_ref().expect("a ToadForce").counts();
     assert_eq!(counts.rejected, 0);
     assert_eq!(counts.draws, 2);
+}
+
+// Texture memory on a ToadForce: local, then AGP.
+
+const DEV_GET_AVAILABLE_TEXTURE_MEM: u32 = 4;
+const D3DERR_OUTOFVIDEOMEMORY: u32 = 0x8876_017C;
+/// The textures of 1024x1024 A8R8G8B8, 4 MB each, the program makes:
+/// more than local and AGP memory hold together.
+const BIG_TEXTURES: u32 = 40;
+
+/// The program: GetAvailableTextureMem, then `BIG_TEXTURES` textures in
+/// D3DPOOL_DEFAULT, then GetAvailableTextureMem again.
+fn texture_memory_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    toadforce_present(&mut d);
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        toadforce_device(a, l, &mut c)?;
+        c.com(a, l, DEVICE, DEV_GET_AVAILABLE_TEXTURE_MEM, &[])?;
+        for _ in 0..BIG_TEXTURES {
+            let create = [
+                Arg::I(1024),
+                Arg::I(1024),
+                Arg::I(1),
+                Arg::I(0),
+                Arg::I(D3DFMT_A8R8G8B8),
+                Arg::I(D3DPOOL_DEFAULT),
+                Arg::At(TEXTURE),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_TEXTURE, &create)?;
+        }
+        c.com(a, l, DEVICE, DEV_GET_AVAILABLE_TEXTURE_MEM, &[])?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_toadforces_textures_go_to_agp_memory_once_local_memory_is_full() {
+    // The Sims 2 offers screens past 800x600 only when the first
+    // GetAvailableTextureMem says 64 MB or more (#3291). A driver for
+    // an AGP card counts AGP memory there, and its D3DPOOL_DEFAULT
+    // textures go to AGP memory once local video memory is full.
+    let (exe, data) = texture_memory_program();
+    // RAM for AGP memory's 64 MB of textures, as The Sims 2 asks for.
+    let mut cpu = machine_toadforce_with_memory("d3d8_texture_memory", exe, 256);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + DONE), 1);
+    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, calls);
+    let mb = 1 << 20;
+    let (before, after) = (r[4], r[r.len() - 1]);
+    assert!(before >= 112 * mb, "{before:#X} before the textures");
+    let creates = &r[5..r.len() - 1];
+    let made = creates.iter().take_while(|&&hr| hr == 0).count() as u32;
+    assert!(
+        creates[made as usize..].iter().all(|&hr| hr == D3DERR_OUTOFVIDEOMEMORY),
+        "results: {creates:X?}"
+    );
+    // More than the 64 MB of local memory, AGP's 64 MB full.
+    assert!(made * 4 > 64 && made * 4 <= 128, "{made} made");
+    assert!(made < BIG_TEXTURES);
+    // What is left is local memory that AGP textures' copies use.
+    assert!(after < 16 * mb, "{after:#X} after the textures");
 }
 
 // Cube textures and blended vertices on a ToadForce.

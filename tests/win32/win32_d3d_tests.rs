@@ -128,7 +128,25 @@ pub(super) fn machine_toadforce_on(
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
-    let mut cpu = Cpu::new(base);
+    toadforce_machine_in(Cpu::new(base), version)
+}
+
+/// `machine_toadforce`, with `memory_mb` MB of RAM.
+pub(super) fn machine_toadforce_with_memory(
+    test: &str,
+    program: Vec<u8>,
+    memory_mb: usize,
+) -> Box<Cpu> {
+    let base = PathBuf::from("target/test_win32_d3d").join(test);
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("T.EXE"), program).unwrap();
+    toadforce_machine_in(Cpu::with_memory(base, memory_mb), Default::default())
+}
+
+/// The machine `cpu` with a ToadForce and the built-in Windows being
+/// `version`, T.EXE loaded.
+fn toadforce_machine_in(mut cpu: Box<Cpu>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
     let setup = VideoSetup {
         adapter: Adapter::ToadForce,
         mono_monitor: false,

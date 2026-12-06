@@ -980,6 +980,7 @@ const DDCAPS2_NOPAGELOCKREQUIRED: u32 = 0x800;
 const DDCAPS2_WIDESURFACES: u32 = 0x1000;
 const DDCAPS2_CANRENDERWINDOWED: u32 = 0x8_0000;
 const DDCAPS2_PRIMARYGAMMA: u32 = 0x2_0000;
+const DDCAPS2_NONLOCALVIDMEM: u32 = 0x200;
 const DDCKEYCAPS_DESTBLT: u32 = 0x1;
 const DDCKEYCAPS_SRCBLT: u32 = 0x200;
 /// Stretching and shrinking in both directions, by whole and other
@@ -1040,6 +1041,10 @@ fn write_caps(
     // part in.
     if hal && !card && crate::win32::screen::adapter_has_gamma_ramp(cpu) {
         caps2 |= DDCAPS2_PRIMARYGAMMA;
+    }
+    // Textures go to AGP memory once local video memory is full.
+    if hal && !card && surface::agp_memory(cpu).0 != 0 {
+        caps2 |= DDCAPS2_NONLOCALVIDMEM;
     }
     let ckey = DDCKEYCAPS_SRCBLT | DDCKEYCAPS_DESTBLT;
     let (total, free) = match (hal, card) {
@@ -1153,11 +1158,19 @@ pub fn get_available_vid_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if caps == 0 || !cpu.bus.guest_probe(caps, 4, false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let texture = cpu.bus.guest_read_32(caps) & surface::DDSCAPS_TEXTURE != 0;
+    let asked = cpu.bus.guest_read_32(caps);
+    let texture = asked & surface::DDSCAPS_TEXTURE != 0;
     let (total, free) = if is_card(cpu, id) && texture {
         voodoo::texture_memory(cpu, &[])
     } else if is_card(cpu, id) {
         voodoo::video_memory(cpu)
+    } else if asked & surface::DDSCAPS_NONLOCALVIDMEM != 0 {
+        surface::agp_memory(cpu)
+    } else if texture && asked & surface::DDSCAPS_LOCALVIDMEM == 0 {
+        // Textures take AGP memory too, where the adapter has it.
+        let (total, free) = super::d3d::hal::voodoo::video_memory(cpu);
+        let (agp_total, agp_free) = surface::agp_memory(cpu);
+        (total + agp_total, free + agp_free)
     } else {
         super::d3d::hal::voodoo::video_memory(cpu)
     };

@@ -73,6 +73,7 @@ pub const DDSCAPS_VISIBLE: u32 = 0x8000;
 pub const DDSCAPS_ZBUFFER: u32 = 0x2_0000;
 pub const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 pub const DDSCAPS_LOCALVIDMEM: u32 = 0x1000_0000;
+pub const DDSCAPS_NONLOCALVIDMEM: u32 = 0x2000_0000;
 const DDSCAPS2_TEXTUREMANAGE: u32 = 0x10;
 pub const DDSCAPS2_CUBEMAP: u32 = 0x200;
 /// DDSCAPS2_CUBEMAP_POSITIVEX to NEGATIVEZ: the six faces, a bit each
@@ -619,9 +620,14 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
         (MEM_SYSTEM, bits)
     } else if let Some(bits) = level {
         (MEM_VIDEO, bits)
+    } else if agp_first(cpu, &s) {
+        (MEM_SYSTEM, agp_alloc(cpu, id, &s).ok_or(DDERR_OUTOFVIDEOMEMORY)?)
     } else {
         let size = chain_size(cpu, &s);
-        (MEM_VIDEO, super::d3d::hal::voodoo::alloc(cpu, size)?)
+        match local_alloc(cpu, &s, size) {
+            Ok(bits) => (MEM_VIDEO, bits),
+            Err(e) => (MEM_SYSTEM, agp_alloc(cpu, id, &s).ok_or(e)?),
+        }
     };
     if let Some(s) = surface(cpu, id) {
         s.memory = memory;
@@ -630,6 +636,92 @@ fn allocate(cpu: &mut Cpu, id: u32, in_heap: bool) -> Result<(), u32> {
     }
     set_lost(cpu, id, false);
     Ok(())
+}
+
+/// The ToadForce's AGP memory for textures: the part of system memory
+/// the card reads through the AGP aperture, which a driver of the time
+/// gives Direct3D's textures once local video memory is full, and
+/// counts in GetAvailableTextureMem (#3291). 64 MB, the aperture most
+/// boards of the GeForce4 MX's time had by default; the driver's heap
+/// in it can't be larger. Neither number was measured on the real card:
+/// 86Box has no AGP card with a driver Windows 98 SE has, and none
+/// with a DirectX 9 driver.
+const AGP_MEMORY: u32 = 64 << 20;
+
+/// The local video memory a texture that AGP memory can take leaves
+/// free: the card samples an AGP texture from the HAL's copy of it in
+/// local memory (`hal::toadforce`), which needs room there, where the
+/// real card reads AGP memory itself.
+const AGP_COPY_ROOM: u32 = 8 << 20;
+
+/// Whether the surface `s` is in AGP memory: system memory that counts
+/// as video memory.
+pub fn in_agp(s: &Surface) -> bool {
+    s.memory == MEM_SYSTEM && s.caps[0] & DDSCAPS_NONLOCALVIDMEM != 0
+}
+
+/// Whether the surface `s` may be in AGP memory: a texture on the
+/// ToadForce that didn't ask for local video memory, isn't drawn on and
+/// isn't one Direct3D manages (those are in system memory).
+fn agp_texture(cpu: &Cpu, s: &Surface) -> bool {
+    screen::is_toadforce(cpu)
+        && s.caps[0] & DDSCAPS_TEXTURE != 0
+        && s.caps[0] & (DDSCAPS_LOCALVIDMEM | DDSCAPS_3DDEVICE | DDSCAPS_ZBUFFER) == 0
+        && s.caps[1] & (DDSCAPS2_TEXTUREMANAGE | DDSCAPS2_D3DTEXTUREMANAGE) == 0
+}
+
+/// Whether the surface `s` goes to AGP memory without trying local
+/// video memory: it asked for AGP memory, or it is a mipmap level whose
+/// top level is there.
+fn agp_first(cpu: &mut Cpu, s: &Surface) -> bool {
+    if !agp_texture(cpu, s) {
+        return false;
+    }
+    s.caps[0] & DDSCAPS_NONLOCALVIDMEM != 0
+        || s.root != 0 && state(cpu).surface(s.root).is_some_and(in_agp)
+}
+
+/// A block of `size` bytes of local video memory for the surface `s`.
+/// One that AGP memory can take leaves `AGP_COPY_ROOM` free.
+fn local_alloc(cpu: &mut Cpu, s: &Surface, size: u32) -> Result<u32, u32> {
+    if agp_texture(cpu, s) && agp_memory(cpu).1 >= s.size() {
+        let (_, free) = super::d3d::hal::voodoo::video_memory(cpu);
+        if free < size.saturating_add(AGP_COPY_ROOM) {
+            return Err(DDERR_OUTOFVIDEOMEMORY);
+        }
+    }
+    super::d3d::hal::voodoo::alloc(cpu, size)
+}
+
+/// Pages of system memory in AGP memory for the surface `id`, which is
+/// `s`, with its caps saying so; None when it can't be there or there
+/// is no room. Each mipmap level has a block of its own.
+fn agp_alloc(cpu: &mut Cpu, id: u32, s: &Surface) -> Option<u32> {
+    if !agp_texture(cpu, s) || agp_memory(cpu).1 < s.size() {
+        return None;
+    }
+    let bits = crate::win32::kernel32::alloc_pages(cpu, s.size())?;
+    if let Some(s) = surface(cpu, id) {
+        s.caps[0] &= !(DDSCAPS_LOCALVIDMEM | DDSCAPS_SYSTEMMEMORY);
+        s.caps[0] |= DDSCAPS_VIDEOMEMORY | DDSCAPS_NONLOCALVIDMEM;
+    }
+    Some(bits)
+}
+
+/// The ToadForce's AGP memory for textures and how much of it is free;
+/// none on other adapters.
+pub fn agp_memory(cpu: &mut Cpu) -> (u32, u32) {
+    if !screen::is_toadforce(cpu) {
+        return (0, 0);
+    }
+    let st = &*state(cpu);
+    let used: u32 = st
+        .ids(|o| o.surface.as_ref().is_some_and(|s| in_agp(s) && s.owns_bits))
+        .into_iter()
+        .filter_map(|id| st.surface(id))
+        .map(Surface::size)
+        .sum();
+    (AGP_MEMORY, AGP_MEMORY.saturating_sub(used))
 }
 
 /// A mipmap level's bytes in video memory: as many as the texture units
@@ -1553,7 +1645,7 @@ fn make_for(
             let card_video = card && (wants_video || texture) && !system;
             if (s.memory == MEM_VIDEO || s.memory == MEM_CARD || card_video) && !system {
                 s.caps[0] |= DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM;
-            } else if s.memory == MEM_SYSTEM && !managed {
+            } else if s.memory == MEM_SYSTEM && !managed && !in_agp(s) {
                 s.caps[0] |= DDSCAPS_SYSTEMMEMORY;
             }
         }

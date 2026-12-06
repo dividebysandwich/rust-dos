@@ -846,14 +846,17 @@ pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetAvailableTextureMem(this): the video memory free, as a driver
-/// says it, rounded down to a megabyte.
+/// GetAvailableTextureMem(this): the video memory free, local and AGP
+/// (`surface::agp_memory`), as a driver says it, rounded down to a
+/// megabyte. The Sims 2 offers screens larger than 800x600 only when
+/// this is 64 MB or more (#3291).
 pub fn get_available_texture_mem(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if this_id(cpu, args[0]).is_err() {
         return Some(0);
     }
-    let (_, free) = ddraw::d3d::hal::voodoo::video_memory(cpu);
-    Some(free & !0xF_FFFF)
+    let (_, local) = ddraw::d3d::hal::voodoo::video_memory(cpu);
+    let (_, agp) = ddraw::surface::agp_memory(cpu);
+    Some(local.saturating_add(agp) & !0xF_FFFF)
 }
 
 /// ResourceManagerDiscardBytes(this, bytes): managed textures are in
