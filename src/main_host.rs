@@ -647,66 +647,7 @@ impl Host for MainHost<'_, '_> {
         if new.auto_busy_os != old.auto_busy_os {
             self.pacer.set_busy_os(new.auto_busy_os);
         }
-        if new.core != old.core {
-            self.cpu.core = new.core;
-        }
-        self.cpu.set_fpu_fast(new.fpu_fast);
-        self.cpu.bus.observe.enabled = new.idle_skip;
-        self.cpu.bus.idle_hint = new.idle_hint;
-        self.cpu.bus.game_fixes = new.game_fixes;
-        self.cpu.bus.game_fixes_off = new.game_fixes_off.clone();
-        // Programs look for the host as they start. The built-in Windows
-        // is the machine's (`Hardware::apply`), which waits for the program
-        // running to end.
-        self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
-        self.cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
-        self.cpu.bus.win32.version = new.win32_version;
-        // Display Properties may have picked the depth of the programs
-        // that start later (`sysparams::set_desktop_depth`): only a
-        // change of the setting itself replaces it, not the other
-        // settings' or a game's profile that keeps it.
-        if new.win32_depth != old.win32_depth {
-            self.cpu.bus.win32.depth = new.win32_depth;
-        }
-        self.cpu.bus.win32.desktop = new.win32_desktop;
-        self.cpu.bus.win32.locale = new.win32_locale;
-        self.cpu.bus.win32.shims = new.win32_shims;
-        self.cpu.bus.win32.outlines.set(&new.win32_fonts);
-        if new.win32_trace != old.win32_trace {
-            rust_dos::win32::trace::set_level(self.cpu, new.win32_trace);
-        }
-        rust_dos::win32::dll_files::sync(&mut self.cpu.bus);
-        // Glide's DOS overlay, once downloaded.
-        rust_dos::voodoo::overlay::provide(&mut self.cpu.bus);
-        self.cpu.bus.ide_hard_disks = new.ide_hard_disks;
-        self.cpu.bus.boot_cdrom = new.boot_cdrom;
-        self.cpu.bus.floppy_controller = new.floppy_controller;
-        self.cpu.bus.ansi_sys = new.ansi_sys;
-        if new.dos_version != old.dos_version {
-            rust_dos::dos_data::set_version(&mut self.cpu.bus, new.dos_version);
-        }
-        if new.disk != old.disk {
-            self.cpu.bus.set_disk_settings(new.disk);
-        }
-        if new.mixer != old.mixer {
-            self.cpu.bus.set_mixer(new.mixer);
-        }
-        if new.audio_buffer != old.audio_buffer
-            && let Some(device) = &mut self.cpu.bus.audio_device
-        {
-            device.set_buffer(new.audio_buffer)?;
-            // A new block size empties the device's queue: no stall of the
-            // host to keep the queue longer for, whatever the machine is
-            // doing (a game's own settings come in while it runs).
-            self.cpu.bus.audio_feed.restart();
-        }
-        if new.joystick != old.joystick {
-            self.cpu.bus.set_joystick(new.joystick);
-        }
-        if new.composite != old.composite {
-            self.cpu.bus.vga.set_composite(new.composite);
-        }
+        rust_dos::hardware::apply_running(self.cpu, new, &old);
         if new.keyboard_layout != old.keyboard_layout {
             apply_keyboard_layout(self.cpu, new.keyboard_layout);
         }
@@ -719,8 +660,17 @@ impl Host for MainHost<'_, '_> {
         if new.achievements != old.achievements {
             self.achievements.apply(&new.achievements);
         }
-        if new.shell != old.shell {
-            rust_dos::cmdline::configure(self.cpu, &new.shell);
+        // Last of what applies at once: a device that refuses the new size
+        // ends the call with the error, after the other settings above
+        // have reached the machine.
+        if new.audio_buffer != old.audio_buffer
+            && let Some(device) = &mut self.cpu.bus.audio_device
+        {
+            device.set_buffer(new.audio_buffer)?;
+            // A new block size empties the device's queue: no stall of the
+            // host to keep the queue longer for, whatever the machine is
+            // doing (a game's own settings come in while it runs).
+            self.cpu.bus.audio_feed.restart();
         }
         if !self.machine.differs(new) {
             return Ok(vr_note);

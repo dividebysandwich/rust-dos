@@ -45,6 +45,76 @@ pub struct Hardware {
     pub win32: bool,
 }
 
+/// The settings a running machine takes at once, as the settings change
+/// from `old` to `new`: the emulation core, the DOS and Windows the
+/// programs that start next find (DPMI, the built-in Windows' version,
+/// desktop, locale, DLLs and fonts), the disks, mixer, game port, shell,
+/// the 3D cards' texture filtering, the ToadForce's gamma and the other
+/// settings that aren't the machine's hardware (`Hardware::apply`, which
+/// waits for the prompt). Each host (the program and the libretro core)
+/// applies its settings through this, so that a game profile's settings
+/// reach the machine the same way in both (#3227). What only a host has
+/// (its window, audio device, keyboard, pacing) it applies itself.
+pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
+    if new.core != old.core {
+        cpu.core = new.core;
+    }
+    cpu.set_fpu_fast(new.fpu_fast);
+    cpu.bus.observe.enabled = new.idle_skip;
+    cpu.bus.idle_hint = new.idle_hint;
+    cpu.bus.game_fixes = new.game_fixes;
+    cpu.bus.game_fixes_off = new.game_fixes_off.clone();
+    // Programs look for the host as they start. The built-in Windows is
+    // the machine's (`Hardware::apply`), which waits for the program
+    // running to end.
+    cpu.bus.dpmi.enabled = new.dpmi;
+    cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
+    cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
+    cpu.bus.win32.version = new.win32_version;
+    // Display Properties may have picked the depth of the programs that
+    // start later (`sysparams::set_desktop_depth`): only a change of the
+    // setting itself replaces it, not the other settings' or a game's
+    // profile that keeps it.
+    if new.win32_depth != old.win32_depth {
+        cpu.bus.win32.depth = new.win32_depth;
+    }
+    cpu.bus.win32.desktop = new.win32_desktop;
+    cpu.bus.win32.locale = new.win32_locale;
+    cpu.bus.win32.shims = new.win32_shims;
+    cpu.bus.win32.outlines.set(&new.win32_fonts);
+    if new.win32_trace != old.win32_trace {
+        crate::win32::trace::set_level(cpu, new.win32_trace);
+    }
+    crate::win32::dll_files::sync(&mut cpu.bus);
+    // Glide's DOS overlay, once downloaded.
+    crate::voodoo::overlay::provide(&mut cpu.bus);
+    cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
+    cpu.bus.set_powervr_filter(new.powervr_filter);
+    cpu.bus.set_toadforce_gamma(new.toadforce_gamma);
+    cpu.bus.ide_hard_disks = new.ide_hard_disks;
+    cpu.bus.boot_cdrom = new.boot_cdrom;
+    cpu.bus.floppy_controller = new.floppy_controller;
+    cpu.bus.ansi_sys = new.ansi_sys;
+    if new.dos_version != old.dos_version {
+        crate::dos_data::set_version(&mut cpu.bus, new.dos_version);
+    }
+    if new.disk != old.disk {
+        cpu.bus.set_disk_settings(new.disk);
+    }
+    if new.mixer != old.mixer {
+        cpu.bus.set_mixer(new.mixer);
+    }
+    if new.joystick != old.joystick {
+        cpu.bus.set_joystick(new.joystick);
+    }
+    if new.composite != old.composite {
+        cpu.bus.vga.set_composite(new.composite);
+    }
+    if new.shell != old.shell {
+        crate::cmdline::configure(cpu, &new.shell);
+    }
+}
+
 /// Set up a new machine's hardware as `settings` ask for it: the
 /// processor, display adapter, 3dfx card, disks, mixer, game port,
 /// keyboard layout (with `host_layout` the host keyboard's for auto),
@@ -75,6 +145,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.set_env_rules(settings.environment());
     crate::voodoo::overlay::provide(&mut cpu.bus);
     cpu.bus.configure_powervr(settings.powervr);
+    cpu.bus.set_powervr_filter(settings.powervr_filter);
     let mut warnings = cpu.bus.configure_verite(&settings.verite);
     cpu.bus.set_disk_settings(settings.disk);
     cpu.bus.set_mixer(settings.mixer);
@@ -248,6 +319,8 @@ impl Hardware {
             }
             cpu.bus.configure_powervr(settings.powervr);
         }
+        // A card made again above starts without the setting's filtering.
+        cpu.bus.set_powervr_filter(settings.powervr_filter);
         if settings.verite != self.verite {
             cpu.bus.log_string(&format!(
                 "[CONFIG] The Vérité's RISC: {}, {} MHz",
@@ -361,5 +434,26 @@ mod tests {
         // Nothing for the processor where neither it nor the card changes.
         let lines = cpu_lines_logged(&cpu_486(Adapter::Vga), &cpu_486(Adapter::Vga));
         assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn a_powervr_card_filters_as_the_settings_ask() {
+        use crate::powervr::tsp::Filter;
+        let off = Settings::default();
+        let card = |powervr_filter| Settings {
+            powervr: Some(crate::powervr::Chip::Pcx2),
+            powervr_filter,
+            ..Settings::default()
+        };
+        let filter = |cpu: &Cpu| cpu.bus.powervr.as_ref().map(|p| p.shader.filter);
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut hardware = Hardware::of(&off);
+        // The card that comes in filters as the settings ask at once.
+        hardware.apply(&mut cpu, &card(Filter::Point));
+        assert_eq!(filter(&cpu), Some(Filter::Point));
+        // A changed setting, such as a game profile's, reaches the card
+        // there while a program runs, in either host.
+        apply_running(&mut cpu, &card(Filter::Bilinear), &card(Filter::Point));
+        assert_eq!(filter(&cpu), Some(Filter::Bilinear));
     }
 }
