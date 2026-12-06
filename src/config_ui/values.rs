@@ -242,6 +242,7 @@ impl Item {
             Fullscreen => on_off(|s, on| s.fullscreen = on),
             Aspect => each(s, AspectRatio::ALL, |s, aspect| s.aspect = aspect),
             Vrr => on_off(|s, on| s.vrr = on),
+            UiScale => each(s, 0..=4, |s, scale| s.ui_scale = scale),
             FpsCap => each(s, FPS_CAPS, |s, fps| s.fps_cap = fps),
             VrMode => each(s, crate::vr::VrMode::ALL, |s, mode| s.vr.mode = mode),
             VrControllers => each(s, crate::vr::VrControllers::ALL, |s, c| s.vr.controllers = c),

@@ -132,6 +132,9 @@ pub struct Config {
     /// Show each of the machine's frames when it is due, for a display
     /// with a variable refresh rate (`vrr`).
     pub vrr: Option<bool>,
+    /// How many times bigger the settings window and the overlays are
+    /// drawn: 0 for auto, else 1 to 4 (`ui_scale`).
+    pub ui_scale: Option<u8>,
     /// How the picture is scaled to the window (`filter`).
     pub filter: Option<Filter>,
     /// The OpenGL the window asks for first (`gl_api`).

@@ -564,6 +564,15 @@ with them. The settings window has them on its **Display** page.
   desktop (sway's `adaptive_sync on`, for example). Where the display
   is slower than the machine's rate, frames come at 60 Hz as without
   it. `--vrr` turns it on.
+* `ui_scale` sets how many times bigger the settings window, the
+  messages, the performance overlay, the sound visualizer and the gamepad
+  wheel are drawn over the picture: `auto` (the default) or `1` to `4`.
+  `auto` draws them bigger when the screen shows the picture smaller
+  than it is, after the desktop's scaling, so that their 8-pixel-wide
+  letters take at least 6 points: twice for a 1024x768 picture on a
+  640x480 handheld. A fixed size goes only as far as leaves them 320x200
+  pixels of the picture. In the libretro core and the browser, `auto`
+  keeps their size, since the frontend's scale is not known there.
 * `filter` is how the picture is scaled up: `sharp` (the default),
   `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
   gives every pixel of the picture the same size on the screen. At a

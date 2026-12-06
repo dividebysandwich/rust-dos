@@ -623,10 +623,16 @@ impl Core {
         let (w, h) = (self.screen.width.max(1) as f64, self.screen.height.max(1) as f64);
         let tall = self.m.settings.aspect.dimensions().map_or(1.0, |(rw, rh)| w * rh as f64 / (rw as f64 * h));
         self.ui.set_display((1.0, tall), false);
+        // The frontend's scale is unknown here: auto leaves the size as it
+        // is, and ui_scale sets it.
+        let size = (self.screen.width as usize, self.screen.height as usize);
+        self.ui.set_zoom(rust_dos::config_ui::zoom(size, (1.0, 1.0), self.m.settings.ui_scale));
         self.ui.draw(&mut self.screen);
         self.ui.draw_overlay(&mut self.screen);
         if let Some(view) = &self.wheel_view {
-            rust_dos::config_ui::wheel::draw(&mut self.screen, view);
+            rust_dos::config_ui::zoomed(&mut self.screen, self.ui.zoom(), |screen| {
+                rust_dos::config_ui::wheel::draw(screen, view)
+            });
         }
 
         // With the frontend's OpenGL, the picture is drawn into its

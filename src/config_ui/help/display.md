@@ -35,6 +35,15 @@ VRR must be on for the display and for windows: in the graphics
 driver's settings, or with *adaptive sync* on in the desktop. Leave this
 **off** with a fixed-rate display.
 
+# Settings and overlay size {#ui-scale}
+
+How many times bigger this window, the messages, the performance
+overlay, the sound visualizer and the gamepad wheel are drawn over the
+picture. **Auto** draws them bigger when the screen shows the
+picture smaller than it is, as a 1024x768 picture on a 640x480 screen,
+so their text stays readable. **1x** to **4x** fix the size, as far as
+320x200 of the picture is left for them.
+
 # Frame rate cap {#fps-cap}
 
 The most frames a second a Windows or 3dfx game may show, on whichever

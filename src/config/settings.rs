@@ -25,6 +25,9 @@ pub struct Settings {
     pub fullscreen: bool,
     pub aspect: AspectRatio,
     pub vrr: bool,
+    /// How many times bigger the settings window and the overlays are
+    /// drawn, 0 for auto (`ui_scale`, `config_ui::draw::zoom`).
+    pub ui_scale: u8,
     /// The most frames a second a program may show, on any card
     /// (`fps_cap`).
     pub fps_cap: crate::frame_cap::Cap,
@@ -198,6 +201,7 @@ impl Default for Settings {
             fullscreen: false,
             aspect: AspectRatio::None,
             vrr: false,
+            ui_scale: 0,
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
             gl_api: GlApi::Auto,
@@ -336,6 +340,7 @@ impl Settings {
             fullscreen: config.fullscreen.unwrap_or(default.fullscreen),
             aspect: config.aspect.unwrap_or(default.aspect),
             vrr: config.vrr.unwrap_or(default.vrr),
+            ui_scale: config.ui_scale.unwrap_or(default.ui_scale),
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
             gl_api: config.gl_api.unwrap_or(default.gl_api),
@@ -577,6 +582,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fullscreen", yes_no(settings.fullscreen)),
         (Emulator, "aspect", Some(settings.aspect.name().to_string())),
         (Emulator, "vrr", yes_no(settings.vrr)),
+        (Emulator, "ui_scale", Some(ui_scale_name(settings.ui_scale))),
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
         (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
@@ -799,4 +805,12 @@ pub fn dll_names(value: &str) -> Vec<String> {
         .map(|name| name.strip_suffix(".dll").map(str::to_string).unwrap_or(name))
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+/// `ui_scale`'s value as the configuration writes it.
+pub fn ui_scale_name(scale: u8) -> String {
+    match scale {
+        0 => "auto".to_string(),
+        n => n.to_string(),
+    }
 }

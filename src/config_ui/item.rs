@@ -56,6 +56,7 @@ pub(super) enum Item {
     /// Frames shown when the machine's are due, for a display with a
     /// variable refresh rate.
     Vrr,
+    UiScale,
     /// The most frames a second a program may show, on any card.
     FpsCap,
     /// The picture in a 3D scene, the scene, what a headset's controllers
@@ -340,6 +341,7 @@ impl Item {
             Fullscreen => "Fullscreen",
             Aspect => "Fixed aspect ratio",
             Vrr => "Variable refresh rate",
+            UiScale => "Settings and overlay size",
             FpsCap => "Frame rate cap",
             VrMode => "3D scene",
             VrScene => "Scene",
@@ -698,7 +700,7 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | FpsCap | Filter | Shader | CrtCurvature | CrtGlow | Composite | CompositeEra => {
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature | CrtGlow | Composite | CompositeEra => {
                 Applies::Now
             }
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
@@ -760,6 +762,10 @@ impl Item {
             Fullscreen => on_off(s.fullscreen),
             Aspect => s.aspect.name().to_string(),
             Vrr => on_off(s.vrr),
+            UiScale => match s.ui_scale {
+                0 => "Auto".to_string(),
+                n => format!("{}x", n),
+            },
             FpsCap => match s.fps_cap {
                 crate::frame_cap::Cap::Auto => "Auto".to_string(),
                 crate::frame_cap::Cap::Off => "Off".to_string(),
