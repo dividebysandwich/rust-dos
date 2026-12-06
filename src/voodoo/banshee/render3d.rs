@@ -3095,6 +3095,50 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_recorded_run_through_the_pipeline_records_what_its_dwords_record() {
+        // 5-6-5 through the pixel pipeline, clipped and keyed, into a
+        // linear buffer 640 pixels wide, recorded for the OpenGL
+        // renderer. The run goes on past pixel 640 of the row, where each
+        // write catches up with the drawing first.
+        let setup = |v: &mut Voodoo| {
+            reg3d(v, COL_BUFFER_ADDR, 0);
+            reg3d(v, COL_BUFFER_STRIDE, 1280);
+            reg3d(v, CLIP_LEFT_RIGHT, 640);
+            reg3d(v, CLIP_LOW_Y_HIGH_Y, 64);
+            reg3d(v, LFB_MODE, 1 << 8);
+            reg3d(v, FBZ_MODE, 1 | 1 << 1 | 1 << 9);
+            reg3d(v, CHROMA_KEY, 0);
+            v.take_mirror();
+        };
+        let data: Vec<u32> = (0..40u32)
+            .map(|i| if i % 7 == 0 { 0 } else { i.wrapping_mul(0x9E37_79B9) })
+            .collect();
+        let (mut run, mut each) = (mirrored(), mirrored());
+        setup(&mut run);
+        setup(&mut each);
+        // Pixels 600 to 679 of row 5.
+        let offset = 0x100_0000 + 5 * 4096 + 600 * 2;
+        let index = run.lfb_run(offset, 4 * data.len() as u32).expect("in the LFB");
+        run.lfb_write_run(index, data.iter().copied());
+        for (i, &value) in (0..).zip(&data) {
+            each.write(offset + 4 * i, value, u32::MAX, Now::default());
+        }
+        for i in 0..640 * 64 {
+            assert_eq!(run.fbi.ram.get(i), each.fbi.ram.get(i), "word {i}");
+        }
+        let recorded = |v: &mut Voodoo| {
+            let frame = v.take_mirror().unwrap();
+            let rows = pixels(&frame);
+            rows.iter().map(|p| (p.dest, p.x, p.y, p.values.clone())).collect::<Vec<_>>()
+        };
+        let rows = recorded(&mut run);
+        assert_eq!(rows, recorded(&mut each));
+        // Pixels 600 to 639, but those keyed: a row from 602 on.
+        assert_eq!((rows[0].1, rows[0].2), (602, 5));
+        assert_eq!(rows.iter().map(|r| r.3.len()).sum::<usize>(), 34);
+    }
+
+    #[test]
     fn pipeline_writes_are_recorded_from_a_tiled_buffer() {
         let mut v = mirrored();
         reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);

@@ -39,6 +39,136 @@ fn lfb_band(row: u32, height: u32) -> (u32, u32) {
     (top, (top + 64).min(height))
 }
 
+/// The words or pixels a string move through the pixel pipeline holds
+/// before they go out together (`Voodoo::lfb_pipeline_run`).
+const RUN_OUT: usize = 4096;
+
+/// A dword written to the frame buffer, as lfbMode's format reads it:
+/// what it carries for each of its (up to) two pixels (`mask`, four bits
+/// a pixel), their colours as ARGB and their depths, and where the first
+/// is.
+#[derive(Clone, Copy)]
+struct LfbPixels {
+    mask: u32,
+    argb: [u32; 2],
+    depth: [i32; 2],
+    x: i32,
+    y: i32,
+}
+
+/// What `Voodoo::lfb_pipeline_run` has written and not yet given out:
+/// the words for the queue, the pixels for the recording (X, row, the
+/// colour and the auxiliary value), and the stipple pattern and pixel
+/// counters after them.
+struct LfbOut {
+    words: Vec<Word>,
+    shown: Vec<super::MirrorPixel>,
+    stipple: u32,
+    stats: raster::Stats,
+}
+
+/// Whether lfbMode selects a format, rather than a reserved one.
+fn lfb_format_known(lfb_mode: u32) -> bool {
+    matches!(lfb_mode & 0xF, 0..=2 | 4 | 5 | 12..=15)
+}
+
+/// The pixels of `data`, written to dword `offset` of the window with
+/// `mem_mask` selecting the halves written, in the format `lfb_mode`
+/// selects: None in a reserved one. What a format doesn't give comes
+/// from zaColor, `za`. A Banshee's rows are 2048 pixels apart, a
+/// Voodoo2's 1024.
+#[inline(always)]
+fn lfb_pixels(
+    lfb_mode: u32,
+    za: u32,
+    banshee: bool,
+    offset: u32,
+    mut data: u32,
+    mut mem_mask: u32,
+) -> Option<LfbPixels> {
+    if lfb_mode & (1 << 12) != 0 {
+        data = data.swap_bytes();
+        mem_mask = mem_mask.swap_bytes();
+    }
+    if lfb_mode & (1 << 11) != 0 {
+        data = data.rotate_left(16);
+        mem_mask = mem_mask.rotate_left(16);
+    }
+    let (a, z) = (za >> 24, (za & 0xFFFF) as i32);
+    let halves = [data & 0xFFFF, data >> 16];
+    let lanes = (lfb_mode >> 9) & 3;
+    let argb = |a: u32, (r, g, b): (u32, u32, u32)| {
+        let (r, b) = if lanes & 1 != 0 { (b, r) } else { (r, b) };
+        a << 24 | r << 16 | g << 8 | b
+    };
+    let x555 = |half| if lanes < 2 { extract_x555(half) } else { extract_555x(half) };
+    let argb1555 = |half| {
+        let (a, rgb) = if lanes < 2 {
+            let (a, r, g, b) = extract_1555(half);
+            (a, (r, g, b))
+        } else {
+            let (r, g, b, a) = extract_5551(half);
+            (a, (r, g, b))
+        };
+        argb(a, rgb)
+    };
+    // With two pixels a dword, the 16-bit formats, or one.
+    let (mask, argb, depth, two) = match lfb_mode & 0xF {
+        // 16-bit colours.
+        0 => (RGB | RGB << 4, halves.map(|h| argb(a, extract_565(h))), [z; 2], true),
+        1 => (RGB | RGB << 4, halves.map(|h| argb(a, x555(h))), [z; 2], true),
+        2 => ((RGB | ALPHA) | (RGB | ALPHA) << 4, halves.map(argb1555), [z; 2], true),
+        // 32-bit colours.
+        4 => {
+            let rgb = if lanes < 2 {
+                (data >> 16 & 0xFF, data >> 8 & 0xFF, data & 0xFF)
+            } else {
+                (data >> 24, data >> 16 & 0xFF, data >> 8 & 0xFF)
+            };
+            (RGB, [argb(a, rgb), 0], [z; 2], false)
+        }
+        5 => {
+            let bytes = [data >> 24, data >> 16 & 0xFF, data >> 8 & 0xFF, data & 0xFF];
+            let pixel = if lanes < 2 {
+                argb(bytes[0], (bytes[1], bytes[2], bytes[3]))
+            } else {
+                argb(bytes[3], (bytes[0], bytes[1], bytes[2]))
+            };
+            (RGB | ALPHA, [pixel, 0], [z; 2], false)
+        }
+        // Depth and a 16-bit colour.
+        12 => {
+            let pixel = argb(a, extract_565(halves[0]));
+            (RGB | DEPTH_MSW, [pixel, 0], [(data >> 16) as i32, z], false)
+        }
+        13 => {
+            let pixel = argb(a, x555(halves[0]));
+            (RGB | DEPTH_MSW, [pixel, 0], [(data >> 16) as i32, z], false)
+        }
+        14 => {
+            let pixel = argb1555(halves[0]);
+            (RGB | ALPHA | DEPTH_MSW, [pixel, 0], [(data >> 16) as i32, z], false)
+        }
+        // Two 16-bit depths.
+        15 => (DEPTH | DEPTH << 4, [a << 24; 2], [halves[0] as i32, halves[1] as i32], true),
+        _ => return None,
+    };
+    let offset = if two { offset << 1 } else { offset };
+    let (x, y) = if banshee {
+        ((offset & 0x7FF) as i32, ((offset >> 11) & 0x7FF) as i32)
+    } else {
+        ((offset & 0x3FF) as i32, ((offset >> 10) & 0x3FF) as i32)
+    };
+    let mut mask = mask;
+    if mem_mask & 0xFFFF == 0 {
+        mask &= !(0x0F - DEPTH_MSW);
+    }
+    if mem_mask & 0xFFFF_0000 == 0 {
+        mask &= !(0xF0 + DEPTH_MSW);
+    }
+    Some(LfbPixels { mask, argb, depth, x, y })
+}
+
 impl Voodoo {
     /// Where the dwords written to the `len` bytes of the window from
     /// `offset` on go, if all of them go to the frame buffer or the card's
@@ -97,13 +227,50 @@ impl Voodoo {
     /// where the pipeline reads the buffers, the drawing queued before is
     /// done once too, as nothing between the writes changes either. For
     /// the same reason the OpenGL renderer's recording takes the buffers'
-    /// layout once (`mirror_sync`).
+    /// layout once (`mirror_sync`), and a pipeline that doesn't read the
+    /// buffers takes all the dwords in one call (`lfb_pipeline_run`).
     pub fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         self.mirror_sync();
+        let mut data = data.into_iter().peekable();
+        if data.peek().is_none() {
+            return;
+        }
         let mut pipeline = None;
+        let lfb_mode = self.reg[LFB_MODE];
+        if lfb_mode & (1 << 8) != 0
+            && lfb_format_known(lfb_mode)
+            && let Some(dest) = self.lfb_dest(lfb_mode)
+        {
+            self.hold_shown(dest);
+            let st = self.raster_state(dest, 0);
+            if !raster::lfb_reads_buffers(&st) {
+                let (za, banshee) = (self.reg[ZA_COLOR], self.banshee.is_some());
+                let pixels = (0..).zip(data).filter_map(|(i, value)| {
+                    lfb_pixels(lfb_mode, za, banshee, offset.wrapping_add(i), value, u32::MAX)
+                });
+                self.lfb_pipeline_run(&st, dest, pixels);
+                return;
+            }
+            self.flush();
+            pipeline = Some(st);
+        }
         for (i, value) in (0..).zip(data) {
             self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
         }
+    }
+
+    /// The colour buffer lfbMode's writes go to, as a word offset: None
+    /// where it isn't in the memory, or lfbMode selects a reserved one.
+    fn lfb_dest(&self, lfb_mode: u32) -> Option<usize> {
+        let buffer = match (lfb_mode >> 4) & 3 {
+            // A Banshee writes where colBufferAddr says.
+            _ if self.banshee.is_some() => 0,
+            0 => self.fbi.frontbuf,
+            1 => self.fbi.backbuf,
+            _ => return None,
+        };
+        let offs = self.fbi.rgboffs[buffer as usize];
+        (offs != NONE).then_some(offs as usize / 2)
     }
 
     /// `lfb_write`, with the pipeline's state from an earlier write of
@@ -111,140 +278,23 @@ impl Voodoo {
     fn lfb_write_with(
         &mut self,
         offset: u32,
-        mut data: u32,
-        mut mem_mask: u32,
+        data: u32,
+        mem_mask: u32,
         pipeline: &mut Option<raster::RasterState>,
     ) {
         let lfb_mode = self.reg[LFB_MODE];
-        if lfb_mode & (1 << 12) != 0 {
-            data = data.swap_bytes();
-            mem_mask = mem_mask.swap_bytes();
-        }
-        if lfb_mode & (1 << 11) != 0 {
-            data = data.rotate_left(16);
-            mem_mask = mem_mask.rotate_left(16);
-        }
-
-        let za = self.reg[ZA_COLOR];
-        let mut sw = [(za & 0xFFFF) as i32; 2];
-        let mut sa = [(za >> 24); 2];
-        let (mut sr, mut sg, mut sb) = ([0u32; 2], [0u32; 2], [0u32; 2]);
-        let halves = [data & 0xFFFF, data >> 16];
-        let mut offset = offset;
-        let lanes = (lfb_mode >> 9) & 3;
-        let swap = lanes & 1 != 0;
-        let mut set_rgb = |pix: usize, (r, g, b): (u32, u32, u32)| {
-            (sr[pix], sg[pix], sb[pix]) = if swap { (b, g, r) } else { (r, g, b) };
+        let (za, banshee) = (self.reg[ZA_COLOR], self.banshee.is_some());
+        let Some(pixels) = lfb_pixels(lfb_mode, za, banshee, offset, data, mem_mask) else {
+            return;
         };
-        let mask = match lfb_mode & 0xF {
-            // 16-bit colours, two pixels a dword.
-            0 => {
-                for (pix, &half) in halves.iter().enumerate() {
-                    set_rgb(pix, extract_565(half));
-                }
-                offset <<= 1;
-                RGB | RGB << 4
-            }
-            1 => {
-                for (pix, &half) in halves.iter().enumerate() {
-                    set_rgb(pix, if lanes < 2 { extract_x555(half) } else { extract_555x(half) });
-                }
-                offset <<= 1;
-                RGB | RGB << 4
-            }
-            2 => {
-                for pix in 0..2 {
-                    let (a, rgb) = if lanes < 2 {
-                        let (a, r, g, b) = extract_1555(halves[pix]);
-                        (a, (r, g, b))
-                    } else {
-                        let (r, g, b, a) = extract_5551(halves[pix]);
-                        (a, (r, g, b))
-                    };
-                    sa[pix] = a;
-                    set_rgb(pix, rgb);
-                }
-                offset <<= 1;
-                (RGB | ALPHA) | (RGB | ALPHA) << 4
-            }
-            // 32-bit colours, one pixel.
-            4 => {
-                set_rgb(0, if lanes < 2 { (data >> 16 & 0xFF, data >> 8 & 0xFF, data & 0xFF) } else { (data >> 24, data >> 16 & 0xFF, data >> 8 & 0xFF) });
-                RGB
-            }
-            5 => {
-                let bytes = [data >> 24, data >> 16 & 0xFF, data >> 8 & 0xFF, data & 0xFF];
-                if lanes < 2 {
-                    sa[0] = bytes[0];
-                    set_rgb(0, (bytes[1], bytes[2], bytes[3]));
-                } else {
-                    set_rgb(0, (bytes[0], bytes[1], bytes[2]));
-                    sa[0] = bytes[3];
-                }
-                RGB | ALPHA
-            }
-            // Depth and a 16-bit colour, one pixel.
-            12 => {
-                sw[0] = (data >> 16) as i32;
-                set_rgb(0, extract_565(halves[0]));
-                RGB | DEPTH_MSW
-            }
-            13 => {
-                sw[0] = (data >> 16) as i32;
-                set_rgb(0, if lanes < 2 { extract_x555(halves[0]) } else { extract_555x(halves[0]) });
-                RGB | DEPTH_MSW
-            }
-            14 => {
-                sw[0] = (data >> 16) as i32;
-                if lanes < 2 {
-                    let (a, r, g, b) = extract_1555(halves[0]);
-                    sa[0] = a;
-                    set_rgb(0, (r, g, b));
-                } else {
-                    let (r, g, b, a) = extract_5551(halves[0]);
-                    sa[0] = a;
-                    set_rgb(0, (r, g, b));
-                }
-                RGB | ALPHA | DEPTH_MSW
-            }
-            // Two 16-bit depths.
-            15 => {
-                sw = [halves[0] as i32, halves[1] as i32];
-                offset <<= 1;
-                DEPTH | DEPTH << 4
-            }
-            _ => return,
-        };
-
-        // A Banshee's rows are 2048 pixels apart, a Voodoo2's 1024.
-        let (mut x, y) = if self.banshee.is_some() {
-            ((offset & 0x7FF) as i32, ((offset >> 11) & 0x7FF) as i32)
-        } else {
-            ((offset & 0x3FF) as i32, ((offset >> 10) & 0x3FF) as i32)
-        };
-        let mut mask = mask;
-        if mem_mask & 0xFFFF == 0 {
-            mask &= !(0x0F - DEPTH_MSW);
-        }
-        if mem_mask & 0xFFFF_0000 == 0 {
-            mask &= !(0xF0 + DEPTH_MSW);
-        }
-
-        let buffer = match (lfb_mode >> 4) & 3 {
-            // A Banshee writes where colBufferAddr says.
-            _ if self.banshee.is_some() => 0,
-            0 => self.fbi.frontbuf,
-            1 => self.fbi.backbuf,
-            _ => {
-                self.log_once(LOG_RESERVED, "[3DFX] A frame buffer write to a reserved buffer is ignored");
-                return;
-            }
-        };
-        let offs = self.fbi.rgboffs[buffer as usize];
-        if offs == NONE {
+        let LfbPixels { mut mask, argb, depth, mut x, y } = pixels;
+        if !banshee && (lfb_mode >> 4) & 3 > 1 {
+            self.log_once(LOG_RESERVED, "[3DFX] A frame buffer write to a reserved buffer is ignored");
             return;
         }
-        let dest = offs as usize / 2;
+        let Some(dest) = self.lfb_dest(lfb_mode) else {
+            return;
+        };
         self.hold_shown(dest);
         let fbz = self.reg[FBZ_MODE];
 
@@ -297,7 +347,8 @@ impl Voodoo {
                     let mut color = None;
                     let at = color_row + stride.col(x as usize);
                     if has_rgb && at < ram.len() {
-                        let (r, g, b) = (sr[pix], sg[pix], sb[pix]);
+                        let c = argb[pix];
+                        let (r, g, b) = (c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF);
                         let value = if dither {
                             let at = ((y & 3) as usize) << 11 | ((x & 3) as usize) << 1;
                             (lookup[at | (r as usize) << 3] as u16) << 11
@@ -312,7 +363,7 @@ impl Voodoo {
                     let mut auxval = None;
                     let at = aux_row + aux_stride.col(x as usize);
                     if aux != NONE && at < ram.len() && (has_alpha || has_depth) {
-                        let value = if has_alpha { sa[pix] as u16 } else { sw[pix] as u16 };
+                        let value = if has_alpha { (argb[pix] >> 24) as u16 } else { depth[pix] as u16 };
                         put(at, value);
                         auxval = Some(value);
                     }
@@ -348,8 +399,7 @@ impl Voodoo {
                 }
             };
             if !raster::lfb_reads_buffers(st) {
-                self.lfb_pipeline_queue(st, dest, (x, y), mask, [sr, sg, sb, sa], sw);
-                self.mark_drawn(dest);
+                self.lfb_pipeline_run(st, dest, [pixels]);
                 return;
             }
             let mut stipple = self.reg[STIPPLE];
@@ -360,8 +410,7 @@ impl Voodoo {
             let mut count = 0;
             while mask != 0 {
                 if mask & 0x0F != 0 {
-                    let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
-                    raster::lfb_pixel(st, x, y, color, sw[pix], &mut stipple, &mut stats);
+                    raster::lfb_pixel(st, x, y, argb[pix], depth[pix], &mut stipple, &mut stats);
                     written[count] = x;
                     count += 1;
                 }
@@ -382,81 +431,102 @@ impl Voodoo {
         self.mark_drawn(dest);
     }
 
-    /// A dword's pixels (`mask`, four bits a pixel, from `x`, `y`) through
-    /// a pixel pipeline that doesn't read the buffers
-    /// (`raster::lfb_reads_buffers`): what it writes goes behind the
-    /// drawing queued, as the writes past the pipeline do, and to the
-    /// OpenGL renderer's recording. Neither waits for the drawing before
-    /// it, nor reads the GPU's pictures back: a game that draws sprites
-    /// this way between its triangles (Streets of SimCity's dashboard)
-    /// would wait for both several times a frame.
-    fn lfb_pipeline_queue(
+    /// Dwords' pixels through a pixel pipeline with state `st` that
+    /// doesn't read the buffers (`raster::lfb_reads_buffers`), into colour
+    /// buffer `dest`: what it writes goes behind the drawing queued, as
+    /// the writes past the pipeline do, and to the OpenGL renderer's
+    /// recording. Neither waits for the drawing before it, nor reads the
+    /// GPU's pictures back: a game that draws sprites this way between
+    /// its triangles (Streets of SimCity's dashboard) would wait for both
+    /// several times a frame. A string move's dwords come here together,
+    /// and what they write goes out every `RUN_OUT` words or pixels
+    /// (`lfb_pipeline_out`), as the dword by dword writes would leave it:
+    /// those go out after each dword, and cost more than their pixels.
+    fn lfb_pipeline_run(
         &mut self,
         st: &raster::RasterState,
         dest: usize,
-        (mut x, y): (i32, i32),
-        mut mask: u32,
-        [sr, sg, sb, sa]: [[u32; 2]; 4],
-        sw: [i32; 2],
+        pixels: impl IntoIterator<Item = LfbPixels>,
     ) {
-        let scry = raster::screen_y(st, y, st.fbz_mode & (1 << 17) != 0);
-        // Right of the row or below the buffer, in other rows' memory,
-        // which other workers draw: after them.
-        if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32)
-            && self.writes_queue()
-        {
-            self.flush();
-        }
-        let queue = self.writes_queue();
+        let flip = st.fbz_mode & (1 << 17) != 0;
+        let (rowpixels, height) = (self.fbi.rowpixels as i32, self.fbi.height as i32);
         let len = self.fbi.ram.len();
-        let row = scry.max(0) as u16;
-        let mut words = [Word { row, at: 0, value: 0 }; 4];
-        let mut queued = 0;
-        // The pixels written, for the recording: X, and the colour and
-        // auxiliary values.
-        let mut written = [(0i32, None, None); 2];
-        let mut count = 0;
-        let mut stipple = self.reg[STIPPLE];
-        let mut stats = self.stats;
-        let mut pix = 0;
-        while mask != 0 {
-            if mask & 0x0F != 0 {
-                let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
-                let out = raster::lfb_pixel_out(st, x, y, color, sw[pix], &mut stipple, &mut stats);
-                // A word past the memory is neither written nor recorded,
-                // as `mirror_written` records none for the other writes
-                // through the pipeline.
-                let out = out.map(|word| word.filter(|&(at, _)| at < len));
-                for (at, value) in out.into_iter().flatten() {
-                    if queue {
-                        words[queued] = Word { row, at: at as u32, value };
-                        queued += 1;
-                    } else {
-                        self.fbi.ram.set(at, value);
+        let recording = self.recording();
+        let mut queue = self.writes_queue();
+        let mut out = LfbOut {
+            words: Vec::new(),
+            shown: Vec::new(),
+            stipple: self.reg[STIPPLE],
+            stats: self.stats,
+        };
+        let mut dwords = 0;
+        for LfbPixels { mut mask, argb, depth, mut x, y } in pixels {
+            dwords += 1;
+            let scry = raster::screen_y(st, y, flip);
+            // Right of the row or below the buffer, in other rows' memory,
+            // which other workers draw: after them, and after the writes
+            // before it.
+            if x + 2 > rowpixels || scry >= height {
+                self.lfb_pipeline_out(dest, &mut out);
+                if self.writes_queue() {
+                    self.flush();
+                }
+                queue = self.writes_queue();
+                (out.stipple, out.stats) = (self.reg[STIPPLE], self.stats);
+            }
+            let row = scry.max(0) as u16;
+            for pix in 0..2 {
+                if mask & 0x0F != 0 {
+                    let (stipple, stats) = (&mut out.stipple, &mut out.stats);
+                    let written =
+                        raster::lfb_pixel_out(st, x, y, argb[pix], depth[pix], stipple, stats);
+                    // A word past the memory is neither written nor
+                    // recorded, as `mirror_written` records none for the
+                    // other writes through the pipeline.
+                    let written = written.map(|word| word.filter(|&(at, _)| at < len));
+                    for (at, value) in written.into_iter().flatten() {
+                        if queue {
+                            out.words.push(Word { row, at: at as u32, value });
+                        } else {
+                            self.fbi.ram.set(at, value);
+                        }
+                    }
+                    if recording && written != [None; 2] {
+                        let [color, aux] = written.map(|word| word.map(|(_, value)| value));
+                        out.shown.push((x, scry, color, aux));
                     }
                 }
-                if out != [None; 2] {
-                    written[count] = (x, out[0].map(|(_, v)| v), out[1].map(|(_, v)| v));
-                    count += 1;
-                }
+                x += 1;
+                mask >>= 4;
             }
-            x += 1;
-            mask >>= 4;
-            pix += 1;
+            if out.words.len() + out.shown.len() >= RUN_OUT {
+                self.lfb_pipeline_out(dest, &mut out);
+                queue = self.writes_queue();
+            }
         }
-        if stipple != self.reg[STIPPLE] {
-            self.reg[STIPPLE] = stipple;
+        self.lfb_pipeline_out(dest, &mut out);
+        self.lfb_pipeline_dwords += dwords;
+    }
+
+    /// What `lfb_pipeline_run` has written since it last came here, out:
+    /// the stipple pattern and the pixel counters, the words queued, the
+    /// pixels to the recording, and the buffer drawn (`mark_drawn`).
+    fn lfb_pipeline_out(&mut self, dest: usize, out: &mut LfbOut) {
+        self.lfb_pipeline_outs += 1;
+        if out.stipple != self.reg[STIPPLE] {
+            self.reg[STIPPLE] = out.stipple;
             self.raster_changed();
         }
-        self.stats = stats;
-        if queued > 0 {
+        self.stats = out.stats;
+        if !out.words.is_empty() {
             let aux = self.fbi.auxoffs;
             let depth = (aux != NONE).then(|| Buffer::new(aux as usize / 2, self.fbi.aux_stride));
-            self.queue_words(&words[..queued], [Some(Buffer::new(dest, self.fbi.stride)), depth]);
+            self.queue_words(&out.words, [Some(Buffer::new(dest, self.fbi.stride)), depth]);
+            out.words.clear();
         }
-        for &(x, color, aux) in &written[..count] {
-            self.mirror_pixel(dest, x, scry, color, aux);
-        }
+        self.mirror_pixels(dest, &out.shown);
+        out.shown.clear();
+        self.mark_drawn(dest);
     }
 
     /// A read of the frame buffer at dword `offset` of the window: two
