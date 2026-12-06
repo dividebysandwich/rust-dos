@@ -1,0 +1,102 @@
+{
+ "cycles": 450000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020-menu"
+  },
+  {
+   "ms": 50000,
+   "shot": "s050-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 326,
+     "y": 216,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "s056-new-game",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 575,
+     "y": 415,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "s066-act1"
+  },
+  {
+   "ms": 96000,
+   "shot": "s096-briefing",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 116000,
+   "shot": "s116-mission"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200-waiting"
+  },
+  {
+   "ms": 230000,
+   "shot": "s230-wave"
+  },
+  {
+   "ms": 245000,
+   "shot": "s245-fight"
+  },
+  {
+   "ms": 260000,
+   "shot": "s260-fight"
+  },
+  {
+   "ms": 275000,
+   "shot": "s275-fight"
+  }
+ ]
+}
