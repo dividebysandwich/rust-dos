@@ -451,6 +451,10 @@ mod tests {
         // 1024x768 or 1600x1200 on a 640x480 screen: twice; 1600x1200
         // on a 480x360 one, three times.
         assert_eq!(zoom((1024, 768), (0.625, 0.625), 0), 2);
+        // 1024x768 on a 720x720 screen (0.703): twice; 640x400 there
+        // (1.125) and on 640x480 (1.0), not at all.
+        assert_eq!(zoom((1024, 768), (0.703, 0.703), 0), 2);
+        assert_eq!(zoom((640, 400), (1.125, 1.125), 0), 1);
         assert_eq!(zoom((1600, 1200), (0.4, 0.4), 0), 2);
         assert_eq!(zoom((1600, 1200), (0.3, 0.3), 0), 3);
         // The setting, as far as 320x200 is left.

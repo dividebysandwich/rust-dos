@@ -35,7 +35,7 @@ VRR must be on for the display and for windows: in the graphics
 driver's settings, or with *adaptive sync* on in the desktop. Leave this
 **off** with a fixed-rate display.
 
-# Settings and overlay size {#ui-scale}
+# Overlay size {#ui-scale}
 
 How many times bigger this window, the messages, the performance
 overlay, the sound visualizer and the gamepad wheel are drawn over the

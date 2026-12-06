@@ -341,7 +341,7 @@ impl Item {
             Fullscreen => "Fullscreen",
             Aspect => "Fixed aspect ratio",
             Vrr => "Variable refresh rate",
-            UiScale => "Settings and overlay size",
+            UiScale => "Overlay size",
             FpsCap => "Frame rate cap",
             VrMode => "3D scene",
             VrScene => "Scene",
