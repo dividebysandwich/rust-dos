@@ -122,6 +122,9 @@ pub struct HostFrames {
     last: Option<Instant>,
     /// The time since the last pump.
     split: Split,
+    /// The time waited for frames since the start, which no pump resets:
+    /// `cycles=auto`'s trace shows each measurement's share of it.
+    waited: Duration,
     previous: Option<Pump>,
     /// The machine waits: its frames don't count, and the device running
     /// dry isn't an underrun.
@@ -149,6 +152,7 @@ impl HostFrames {
             start: None,
             last: None,
             split: Split::default(),
+            waited: Duration::ZERO,
             previous: None,
             idle: false,
             dry: false,
@@ -174,7 +178,10 @@ impl HostFrames {
             Phase::Cpu => &mut self.split.cpu,
             Phase::Video => &mut self.split.video,
             Phase::Present => &mut self.split.present,
-            Phase::Wait => &mut self.split.wait,
+            Phase::Wait => {
+                self.waited += now - last;
+                &mut self.split.wait
+            }
             Phase::Other => &mut self.split.other,
         };
         *part += now - last;
@@ -262,6 +269,11 @@ impl HostFrames {
     /// The latest underruns, oldest first.
     pub fn underruns(&self) -> impl Iterator<Item = &Underrun> {
         self.log.iter()
+    }
+
+    /// The time waited for frames since the start (`Phase::Wait`).
+    pub fn waited(&self) -> Duration {
+        self.waited
     }
 
     /// The frames counted so far.

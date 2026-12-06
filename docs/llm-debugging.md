@@ -2164,7 +2164,12 @@ printed to stderr, with `longest_frame`, the longest host frame during the
 measurement (`none` in a frontend that doesn't time its frames), and each
 frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
-a backlog, and the frames on time in a row.
+a backlog, and the frames on time in a row. Each measurement's line ends
+with where the host's time since the last one went: `wall`, the share
+spent waiting for the next frame (`wait`), the share blocked in the host's
+file reads (`blocked`), and of that the share left out of the estimate, in
+ms and frames (`kept`). `[auto] flat out: A -> B` is a frame that took the
+speed of a program given all the host has down with the estimate.
 
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in
@@ -2177,9 +2182,17 @@ and the time left out (`ms`). A program whose count stays at 0 never met
 it.
 
 `/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
-in the first two after a program started or a state loaded. Those set no
-limit on the speed, as what a start does once (opening files, compiling
-code) says nothing of what the host has.
+in the first two after a program started or a state loaded, and the steps
+up by one step whose frames fell behind there. Those set no limit on the
+speed, as what a start does once (opening files, compiling code) says
+nothing of what the host has.
+
+`/api/stats` → `auto.load_lags` counts the measurements that fell behind
+in a load: without frames, with 256 KB a second or more moved on the
+drives. Those set no limit either. A load's work and the host's estimate
+change from one frame to the next, and the speed follows the estimate and
+what the host ran. With `RUST_DOS_AUTO_TRACE=1`, each prints
+`[auto] behind P in a load: no limit`.
 
 `/api/stats` → `auto.load_lifts` counts the limits from a host that fell
 behind that ended during a load. They end after four measurements in a
