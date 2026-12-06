@@ -94,6 +94,12 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     let before = screen::desktop(cpu);
     let pid = super::current_pid(cpu);
     screen::set_desktop_mode_for(cpu, mode, pid);
+    let bpp = screen::desktop_bpp(cpu);
+    if bpp != before.bpp {
+        cpu.bus.log_string(&format!(
+            "[W32] ChangeDisplaySettings: the desktop is now {bpp} bits a pixel"
+        ));
+    }
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
