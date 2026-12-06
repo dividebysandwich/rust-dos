@@ -25,6 +25,12 @@
 //! 6. RunPostSetupCommands, as the pre-setup ones.
 //! 7. DelDirs: the folders listed go, if they are empty.
 //!
+//! DelNode deletes a file, or a folder with what is in it, and
+//! DelNodeRunDLL32 is the same for RUNDLL32: Windows Installer's own
+//! setup (INSTMSI.EXE, which Soldiers of Anarchy's setup runs) leaves
+//! `rundll32 advpack.dll,DelNodeRunDLL32 "folder"` in RunOnce, to delete
+//! its temporary folder after the restart.
+//!
 //! The folder of the INF, which the source files are in, is its path's,
 //! or else the current folder if the INF is there, or else Windows' INF
 //! folder. A failure stops the install where Wine's ADVPACK stops it:
@@ -94,6 +100,8 @@ static APIS: &[Api] = &[
     stdcall("NeedRebootInit", 19, 0, false_),
     stdcall("LaunchINFSection", 16, 4, launch_inf_section),
     stdcall("LaunchINFSectionEx", 17, 4, launch_inf_section_ex),
+    stdcall("DelNode", 4, 2, del_node),
+    stdcall("DelNodeRunDLL32", 5, 4, del_node_run_dll32),
 ];
 
 /// IsNTAdmin(reserved, reserved): FALSE, as on Windows 9x.
@@ -134,6 +142,82 @@ const PM_REMOVE: u32 = 1;
 
 /// The longest command line LaunchINFSection reads.
 const MAX_LINE: usize = 4096;
+
+/// What DelNode returns: S_OK, or E_FAIL when anything it was to
+/// delete is still there, or the path is empty.
+const S_OK: u32 = 0;
+const E_FAIL: u32 = 0x8000_4005;
+
+/// DelNode's flags: delete the folder only if it is empty; keep its
+/// subfolders, and what is in them; keep the folder itself.
+const ADN_DEL_IF_EMPTY: u32 = 1;
+const ADN_DONT_DEL_SUBDIRS: u32 = 2;
+const ADN_DONT_DEL_DIR: u32 = 4;
+
+/// DelNode(path, flags): delete the file `path`, or the folder with its
+/// files and subfolders, as `flags` allow. Read-only files go too. The
+/// flags hold for the subfolders as for the folder, as Wine's ADVPACK
+/// has them.
+fn del_node(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(path) = read_line(cpu, args[0]) else {
+        return Some(E_FAIL);
+    };
+    Some(delete_node(cpu, &path, args[1]))
+}
+
+/// DelNodeRunDLL32(hwnd, instance, command line, show): DelNode for
+/// "path,flags", the path in quotes or not, the flags a decimal number.
+fn del_node_run_dll32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(line) = read_line(cpu, args[2]) else {
+        return Some(E_FAIL);
+    };
+    let params = parameters(&line);
+    let param = |i: usize| params.get(i).cloned().flatten().unwrap_or_default();
+    let flags = param(1).trim().parse().unwrap_or(0);
+    Some(delete_node(cpu, &param(0), flags))
+}
+
+fn delete_node(cpu: &mut Cpu, path: &str, flags: u32) -> u32 {
+    let path = path.trim_end_matches('\\');
+    if path.is_empty() {
+        return E_FAIL;
+    }
+    let done = delete_tree(cpu, path, flags);
+    cpu.bus.log_string(&format!(
+        "[W32] ADVPACK.DelNode {path} (flags {flags:#x}): {}",
+        if done { "deleted" } else { "failed" }
+    ));
+    if done { S_OK } else { E_FAIL }
+}
+
+/// Delete `path` as DelNode does with `flags`: whether all it was to
+/// delete went.
+fn delete_tree(cpu: &mut Cpu, path: &str, flags: u32) -> bool {
+    let Ok(attributes) = kernel32::files::attributes(cpu, path) else {
+        return false;
+    };
+    if attributes & 0x10 == 0 {
+        let _ = kernel32::files::set_attributes(cpu, path, 0);
+        return kernel32::files::delete_file(cpu, path).is_ok();
+    }
+    let mut done = true;
+    if flags & ADN_DEL_IF_EMPTY == 0 {
+        for entry in kernel32::files::find(cpu, path, "*").unwrap_or_default() {
+            if entry.name == "." || entry.name == ".." {
+                continue;
+            }
+            let folder = entry.attributes & 0x10 != 0;
+            if folder && flags & ADN_DONT_DEL_SUBDIRS != 0 {
+                continue;
+            }
+            done &= delete_tree(cpu, &join(path, &entry.name), flags);
+        }
+    }
+    if done && flags & ADN_DONT_DEL_DIR == 0 {
+        done = kernel32::files::remove_directory(cpu, path).is_ok();
+    }
+    done
+}
 
 /// LaunchINFSection(hwnd, instance, command line, show): install the
 /// section of the INF file the command line names, as

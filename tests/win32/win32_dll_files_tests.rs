@@ -1754,3 +1754,80 @@ fn launch_inf_section_installs() {
     let later = lines.iter().any(|l| l.contains("LATER.EXE"));
     assert!(!later, "the list after a failed one ran: {lines:#?}");
 }
+
+/// The calls of `calls_del_node`: DelNodeRunDLL32's command line or
+/// DelNode's path, DelNode's flags, and what each returns.
+const DEL_NODES: &[(bool, &str, u32, u32)] = &[
+    (true, r#""C:\TREE""#, 0, 0),
+    (false, r"C:\KEEP", 2 | 4, 0),
+    (false, r"C:\FULL", 1, 0x8000_4005),
+    (false, r"C:\EMPTY\G.TXT", 0, 0),
+    (false, r"C:\EMPTY", 1, 0),
+    (false, r"C:\FILE.TXT", 0, 0),
+    (false, r"C:\NONE.TXT", 0, 0x8000_4005),
+    (false, "", 0, 0x8000_4005),
+];
+
+/// Calls ADVPACK's DelNodeRunDLL32 or DelNode for each of `DEL_NODES`;
+/// a bit of the exit code for each that returns what it should.
+fn calls_del_node() -> Vec<u8> {
+    let mut data = vec![0u8; DEL_NODES.len() * 0x40];
+    for (i, (_, path, _, _)) in DEL_NODES.iter().enumerate() {
+        put(&mut data, i * 0x40, format!("{path}\0").as_bytes());
+    }
+    let imports: &[(&str, &[&'static str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("ADVPACK.DLL", &["DelNode", "DelNodeRunDLL32"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (i, &(run_dll, _, flags, result)) in DEL_NODES.iter().enumerate() {
+            let path = l.at(i as u32 * 0x40);
+            if run_dll {
+                call(a, l.import("DelNodeRunDLL32"), &[0, 0, path, 1])?;
+            } else {
+                call(a, l.import("DelNode"), &[path, flags])?;
+            }
+            a.cmp(eax, result as i32)?;
+            check(a, false, i as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// ADVPACK's DelNode deletes a file, or a folder with its files and
+/// subfolders, and DelNodeRunDLL32 does it for a RUNDLL32 command line,
+/// as Windows Installer's own setup runs it from RunOnce after the
+/// restart, to delete its temporary folder (Soldiers of Anarchy's setup
+/// runs that setup first). The flags, from Microsoft's documentation of
+/// DelNode: 1 deletes a folder only if it is empty, 2 keeps the
+/// subfolders, 4 keeps the folder itself. E_FAIL when something to
+/// delete stays, or there is nothing at the path.
+#[test]
+fn del_node_deletes_files_and_folders() {
+    let files: &[(&str, &[u8])] = &[
+        ("TREE/A.TXT", b"a"),
+        ("TREE/SUB/B.TXT", b"b"),
+        ("KEEP/C.TXT", b"c"),
+        ("KEEP/SUB/D.TXT", b"d"),
+        ("FULL/E.TXT", b"e"),
+        ("EMPTY/G.TXT", b"g"),
+        ("FILE.TXT", b"f"),
+    ];
+    let test = "advpack_del_node";
+    let (code, lines) = run_logged(test, None, files, calls_del_node());
+    assert_eq!(code, 0xFF, "the calls that failed: {:08b}: {lines:#?}", !code);
+    let base = PathBuf::from("target/test_win32_dll_files").join(test);
+    for (path, there) in [
+        ("TREE", false),
+        ("KEEP", true),
+        ("KEEP/C.TXT", false),
+        ("KEEP/SUB/D.TXT", true),
+        ("FULL/E.TXT", true),
+        ("EMPTY", false),
+        ("FILE.TXT", false),
+    ] {
+        assert_eq!(base.join(path).exists(), there, "{path}");
+    }
+}
