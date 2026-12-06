@@ -82,6 +82,9 @@ impl DiskController {
             long_call: _,
             // Set only while a call runs (`win32_open_call`).
             win32_open: _,
+            // Comes with the configuration (`cd_pregap`), and a drive's own
+            // `-pregap` with its mount.
+            cd_pregap: _,
         } = self;
         current_drive.save(w);
         for drive in &drives[..LASTDRIVE as usize] {

@@ -2233,7 +2233,7 @@ mod tests {
             "FILE \"rip.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
         )
         .unwrap();
-        let mut image = CdImage::open(&dir.join("rip.cue")).unwrap();
+        let image = CdImage::open(&dir.join("rip.cue")).unwrap();
         for back in [1, 73, 100] {
             image.read_data(lba(back), &mut data).unwrap();
             assert_eq!(data, [0; DATA_SECTOR], "LBA -{back}");
@@ -2316,7 +2316,7 @@ mod tests {
             "FILE \"iso.bin\" BINARY\n TRACK 01 MODE1/2048\n  INDEX 01 00:00:02\n",
         )
         .unwrap();
-        let mut image = CdImage::open(&dir.join("iso.cue")).unwrap();
+        let image = CdImage::open(&dir.join("iso.cue")).unwrap();
         image.read_raw(lba(2), &mut raw).unwrap();
         assert_eq!(raw[12..16], [0, 1, 0x73, 1], "header of 00:01:73, Mode 1");
         assert_eq!(raw[16..2064], [0x33; DATA_SECTOR]);
