@@ -33,7 +33,7 @@ pub fn sprite(recorded: bool) -> (Voodoo, Vec<Vec<u32>>) {
     let b = v.banshee.as_mut().unwrap();
     // 80 character clocks of 8 pixels by 480 lines (CRTC 01h, 12h and
     // bit 8 of the line count in the overflow).
-    b.crtc[0x01] = 640 / 8 - 1;
+    b.crtc[0x01] = (640 / 8 - 1) as u8;
     b.crtc[0x12] = (479 & 0xFF) as u8;
     b.crtc[0x07] = 1 << 1;
     let reg3d = |v: &mut Voodoo, regnum: usize, data: u32| {
