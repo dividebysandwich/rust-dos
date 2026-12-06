@@ -5442,7 +5442,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
 | `--force` | Replace files that are there |
-| `--all` | Every game of the collection folder `DIR`, for `exo` (below) |
+| `--all` | Every game in `DIR`, a collection's `!` folder, for `exo` (below) |
 | `--dry-run` | Print the files, and write nothing |
 
 `make-config` doesn't replace a file that is there without `--force`.
@@ -5452,35 +5452,44 @@ with `--slug`), or a file can't be written. A game the almanac doesn't
 have gets the profile's settings, with a line on standard error saying
 so.
 
-**eXo's DOS and Windows 3.x collections.** Their games are set up for
-DOSBox: each has a folder in `eXo\eXoDOS\!dos` (or
-`eXo\eXoWin3x\!win3x`) with its `dosbox.conf` and a batch file named
-`Name (Year).bat` that starts DOSBox from `eXo`. Given that folder,
+**Collections in the eXo layout.** The `exo` profile works on a popular
+folder layout for game collections. It comes from the eXo collections
+(eXoDOS, eXoWin3x, eXoWin9x), the best-known that use it, and Rust-DOS
+supports any collection laid out this way. A tree's root holds the
+collection folders, whose names start with `eXo`, and each collection
+keeps its games' launchers in a folder whose name starts with `!`, such
+as `eXoDOS\!dos`.
+
+**DOSBox games in that layout.** In a collection of DOS or Windows 3.x
+games set up for DOSBox, each game's folder in the `!` folder holds its
+`dosbox.conf` and a batch file named `Name (Year).bat` that starts
+DOSBox from the tree's root, three folders up. Given that folder,
 `make-config exo` imports the `dosbox.conf` as Rust-DOS does when it
 loads one (its settings, the drives its `MOUNT` and `IMGMOUNT` lines
 make, its commands), and writes `Name (Year).conf` beside it with the
 drives' paths from there, and `Name (Year).bat` in place of DOSBox's,
 starting `Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take
-the name of eXo's batch file, whatever `--name` and `--year` say, and
-replacing it takes `--force`. The `dosbox.conf` stays, and each run
-makes the configuration from it again, so `--force` also replaces what
-was changed by hand in the one an earlier run wrote. The commands
+the name of the collection's batch file, whatever `--name` and `--year`
+say, and replacing it takes `--force`. The `dosbox.conf` stays, and each
+run makes the configuration from it again, so `--force` also replaces
+what was changed by hand in the one an earlier run wrote. The commands
 become a `[launch]` where they end in the pattern above; a game started
 from a batch file of its own (`CALL RUN`) gets it as the `game`, and the
 lines before, such as a `PATH`, a `SET` or a memory manager, stay in
 `[autoexec]`. Where DOSBox's commands end with `EXIT`, the `[launch]`
 gets `exit=true` unless `--exit false` is given.
 
-**A whole collection.** `--all` with a collection's folder (`!dos`,
-`!win3x`, or `eXoWin9x\!win9x`) makes every game's configuration in it.
-It asks the almanac nothing, as eXo's configurations hold the settings
-eXo chose, and takes none of the options that give one game's name,
-year, files or programs. It prints a line for each game that doesn't
-start from a `[launch]` (commands of its own, a program that isn't
-known, a file that couldn't be written), then the counts, and exits
-with 1 when a game's files weren't written. With `--dry-run` it writes
-nothing and only counts, which shows how much of a collection moves to
-`[launch]` before any file changes:
+**A whole collection.** `--all` with a collection's `!` folder (in eXo's
+collections, `eXoDOS\!dos`, `eXoWin3x\!win3x` or `eXoWin9x\!win9x`)
+makes every game's configuration in it. It asks the almanac nothing, as
+the collection's configurations hold the settings chosen for each game,
+and takes none of the options that give one game's name, year, files or
+programs. It prints a line for each game that doesn't start from a
+`[launch]` (commands of its own, a program that isn't known, a file that
+couldn't be written), then the counts, and exits with 1 when a game's
+files weren't written. With `--dry-run` it writes nothing and only
+counts, which shows how much of a collection moves to `[launch]` before
+any file changes:
 
 ```sh
 rust-dos make-config exo --all --dry-run "D:\eXo\eXoDOS\!dos"

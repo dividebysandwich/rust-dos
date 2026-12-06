@@ -798,8 +798,8 @@ pub fn exo_conf_path(game_dir: &Path) -> Option<PathBuf> {
 pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
     let (launchers, folder) = exo_launchers_dir(game_dir).ok_or_else(|| {
         format!(
-            "{} isn't in an eXo collection's tree (eXoWin9x\\<year>\\<Name (Year)>, \
-             or eXoDOS\\!dos\\<folder> with a dosbox.conf)",
+            "{} isn't in a collection in the eXo layout \
+             (eXoWin9x\\<year>\\<Name (Year)>, or eXoDOS\\!dos\\<folder> with a dosbox.conf)",
             game_dir.display()
         )
     })?;
@@ -823,10 +823,10 @@ pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
 }
 
 /// The batch file that starts Rust-DOS on the configuration `conf`, from a
-/// folder `levels` below the eXo tree's root, which has Rust-DOS in
-/// `Emulators\Rust-DOS`. It names the configuration, as a folder of eXo's
-/// DOS games holds `dosbox.conf` beside it. `%` doubles, as a batch file
-/// reads `%%` as one.
+/// folder `levels` below the root of a tree in the eXo layout, which has
+/// Rust-DOS in `Emulators\Rust-DOS`. It names the configuration, as a
+/// DOSBox game's folder holds `dosbox.conf` beside it. `%` doubles, as a
+/// batch file reads `%%` as one.
 pub fn exo_bat(levels: usize, conf: &str) -> String {
     let up = "..\\".repeat(levels);
     let conf = conf.replace('%', "%%");
@@ -839,11 +839,11 @@ pub fn exo_bat(levels: usize, conf: &str) -> String {
     .join("\r\n")
 }
 
-/// A game of eXo's DOS and Windows 3.x collections, from its DOSBox
-/// configuration: `eXo\eXoDOS\!dos\<folder>\dosbox.conf`, which eXo's
-/// batch file runs DOSBox on from the tree's root, `eXo`, three folders
-/// up. Its name and year are the batch file's beside it, `Name
-/// (Year).bat`.
+/// A DOS or Windows 3.x game of a collection in the eXo layout, from its
+/// DOSBox configuration, `<collection>\!<name>\<folder>\dosbox.conf`
+/// (`eXoDOS\!dos\<folder>` in eXoDOS), which the collection's batch file
+/// runs DOSBox on from the tree's root, three folders up. Its name and
+/// year are the batch file's beside it, `Name (Year).bat`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DosboxGame {
     pub name: String,
@@ -864,9 +864,9 @@ pub struct DosboxGame {
     pub warnings: Vec<String>,
 }
 
-/// Whether `dir` is a game's folder of eXo's DOS or Windows 3.x
-/// collection: it holds a `dosbox.conf`, and is in a `!` folder of a
-/// collection's (`eXoDOS\!dos`, `eXoWin3x\!win3x`).
+/// Whether `dir` is a DOSBox game's folder in the eXo layout: it holds a
+/// `dosbox.conf`, and is in the `!` folder of a collection folder whose
+/// name starts with `eXo` (`eXoDOS\!dos`, `eXoWin3x\!win3x`).
 pub fn is_exo_dosbox(dir: &Path) -> bool {
     let name = |p: Option<&Path>| {
         p.and_then(Path::file_name)
@@ -879,7 +879,7 @@ pub fn is_exo_dosbox(dir: &Path) -> bool {
         && dir.join("dosbox.conf").is_file()
 }
 
-/// The batch file of eXo's that starts the game whose folder holds
+/// The collection's batch file that starts the game whose folder holds
 /// `stems` (without `.bat`): the one named `Name (Year)`, else the only
 /// one but `install`.
 fn exo_bat_stem(mut stems: Vec<String>) -> Option<String> {
@@ -902,8 +902,8 @@ fn ends_with_exit(text: &str) -> bool {
         .is_some_and(|l| first_word(l) == "EXIT")
 }
 
-/// How many folders `dir` is below the eXo tree's root it runs DOSBox
-/// from: three for `eXo\eXoDOS\!dos\<folder>`.
+/// How many folders a DOSBox game's folder is below the tree's root its
+/// batch file runs DOSBox from: three for `eXo\eXoDOS\!dos\<folder>`.
 const DOSBOX_LEVELS: usize = 3;
 
 /// The game whose DOSBox configuration is in `dir` (see [`DosboxGame`]).
@@ -920,7 +920,7 @@ pub fn exo_dosbox(dir: &Path) -> Result<DosboxGame, String> {
     let root = dir
         .ancestors()
         .nth(DOSBOX_LEVELS)
-        .ok_or_else(|| format!("{} isn't three folders below eXo's root", dir.display()))?;
+        .ok_or_else(|| format!("{} isn't three folders below a tree's root", dir.display()))?;
     let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
     let bats = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {}", dir.display(), e))?
@@ -971,10 +971,11 @@ pub fn exo_dosbox_files(game: &Game, dir: &Path, dosbox: &DosboxGame) -> Vec<Fil
     vec![File { path: dir.join(&conf), text: text(game, &[], &dosbox.drives) }, bat]
 }
 
-/// The games of a collection folder, as `make-config exo` takes each: the
-/// folders of `!dos` (or another folder) that hold a `dosbox.conf`, or for
-/// `eXoWin9x\!win9x`, each `<year>\<game>` there with a configuration,
-/// as the game's folder in `eXoWin9x\<year>`.
+/// The games of a collection's `!` folder, as `make-config exo` takes
+/// each: its folders that hold a `dosbox.conf` (`eXoDOS\!dos`), or else
+/// each `<year>\<game>` there with a configuration, as the game's folder
+/// in the collection's `<year>` (`eXoWin9x\!win9x\1998\<game>` gives
+/// `eXoWin9x\1998\<game>`).
 pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let subfolders = |d: &Path| -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = std::fs::read_dir(d)
@@ -1001,7 +1002,8 @@ pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
     }
     if games.is_empty() {
         return Err(format!(
-            "{} has no games: give eXo's !dos or !win3x folder, or eXoWin9x\\!win9x",
+            "{} has no games: give a collection's ! folder, such as eXoDOS\\!dos, \
+             eXoWin3x\\!win3x or eXoWin9x\\!win9x",
             dir.display()
         ));
     }

@@ -4,10 +4,10 @@
 //! installer from the first disc, and its settings from
 //! almanac.rust-dos.com, which finds it by `--slug`, by the checksums of
 //! an installed `--program`, or by its name. A configuration that is there
-//! already, eXo's for Rust-DOS or a DOSBox one of eXo's DOS and Windows
-//! 3.x collections, gives its settings and its commands, which become a
-//! `[launch]` where they follow the usual pattern. `--all` does a whole
-//! collection's games.
+//! already, a Rust-DOS one in the eXo layout or the `dosbox.conf` of a DOS
+//! or Windows 3.x game in that layout, gives its settings and its
+//! commands, which become a `[launch]` where they follow the usual
+//! pattern. `--all` does a whole collection's games.
 
 use crate::args::{Args, MakeConfigArgs};
 use rust_dos::almanac;
@@ -73,10 +73,10 @@ impl Outcome {
     }
 }
 
-/// Every game of the collection folder `make.dir`, each as `one` makes
-/// it, without the almanac, whose settings eXo's own replace: what became
-/// of each, and the counts. An error when a game's files weren't written,
-/// so the exit code tells.
+/// Every game in the collection's `!` folder `make.dir`, each as `one`
+/// makes it, without the almanac, whose settings the collection's own
+/// replace: what became of each, and the counts. An error when a game's
+/// files weren't written, so the exit code tells.
 fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
     if make.profile != Profile::Exo {
         return Err("--all takes the exo profile".to_string());
@@ -122,7 +122,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     if !dir.is_dir() {
         return Err(format!("{} isn't a folder", dir.display()));
     }
-    // eXo's DOS and Windows 3.x games: a DOSBox configuration, imported.
+    // A DOSBox game in the eXo layout: its dosbox.conf, imported.
     let dosbox = match make.profile == Profile::Exo && make_config::is_exo_dosbox(&dir) {
         true => Some(make_config::exo_dosbox(&dir)?),
         false => None,
@@ -217,7 +217,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         platform = "win32".to_string();
     }
     // The folder that is C:, which the installer writes into, and which
-    // has to be there. eXo's DOS games' drives are the collection's own.
+    // has to be there. A DOSBox game's drives are the ones its dosbox.conf
+    // mounts.
     let c_folder = match &dosbox {
         Some(_) => None,
         None => make.profile.c_folder(&dir, game.installed.as_deref()),
@@ -243,9 +244,9 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     // A configuration of the game's that is there already (eXo's, for
     // the exo profile): its settings over the almanac's, its [game] lines,
     // its [launch], and its [autoexec] as a [launch] where its commands
-    // are the collections' pattern. For eXo's DOS games, the dosbox.conf
-    // is read each time in its place, and what an earlier run wrote is
-    // made again from it.
+    // are the collections' pattern. For a DOSBox game, the dosbox.conf is
+    // read each time in its place, and what an earlier run wrote is made
+    // again from it.
     let existing = match (&dosbox, make.profile) {
         (Some(_), _) => None,
         (None, Profile::Exo) => make_config::exo_conf_path(&dir),
@@ -308,8 +309,8 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     game.settings = make_config::layer(make.profile.base_settings(&platform), &over);
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
-    // for eXo's DOS games, as their DOSBox commands do (the import leaves
-    // out the EXIT they end with), else for the exo profile.
+    // for a DOSBox game, as its DOSBox commands do (the import leaves out
+    // the EXIT they end with), else for the exo profile.
     let exits = match &dosbox {
         Some(d) => d.exits,
         None => make.profile == Profile::Exo,
