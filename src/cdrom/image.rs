@@ -221,14 +221,14 @@ pub enum Unreadable {
     /// All zeros (`super::zero_filled`), as other dumpers write a sector
     /// the drive failed to read.
     ZeroFilled,
-    /// Stored in the track proper without the sync a sector starts with:
-    /// a drive can't find such a sector on the disc. Dumpers that keep
-    /// what the drive returned for a sector it couldn't read write such
-    /// sectors, as Soldiers of Anarchy's rips keep the damaged band its
-    /// setup's CD check reads.
+    /// Stored without the sync a sector starts with, in a track proper or
+    /// in the first track's pregap below sector 0: a drive can't find such
+    /// a sector on the disc. Dumpers that keep what the drive returned for
+    /// a sector it couldn't read write such sectors, as Soldiers of
+    /// Anarchy's rips keep the damaged band its setup's CD check reads.
     NoSync,
     /// A sector of the first track's pregap below sector 0 that the
-    /// image doesn't keep as a drive reads it, as disc images leave that
+    /// image doesn't keep, or keeps as zeros, as disc images leave that
     /// pregap out (`CdImage::read_lead`).
     NotStored,
     /// One of the first 50 sectors of the first track's pregap (LBA -150
@@ -316,8 +316,8 @@ impl CdImage {
     /// Note a disc that CopyLok protects (`super::copylok`), and whether
     /// the image can pass its check: the band of sectors the check expects
     /// to fail is there only in an image of whole 2352-byte sectors, where
-    /// each sector's EDC, or its being all zeros, says whether a drive
-    /// reads it (`check_readable`).
+    /// each sector's EDC and sync, or its being all zeros, say whether a
+    /// drive reads it (`check_readable`).
     fn note_copylok(&mut self) {
         let Some(track) = self.data_track() else {
             return;
@@ -1080,8 +1080,13 @@ impl CdImage {
         match track.mode {
             TrackMode::Mode1_2352 | TrackMode::Mode2_2352 => {
                 file.read_at(at, buf)?;
-                if buf[..12] != SYNC {
+                // Zeros there stand for a pregap the dumper didn't read;
+                // other bytes without the sync, for a sector it couldn't.
+                if super::zero_filled(buf) {
                     return Err(unreadable(lba, Unreadable::NotStored));
+                }
+                if buf[..12] != SYNC {
+                    return Err(unreadable(lba, Unreadable::NoSync));
                 }
                 if super::edc_fails(buf) {
                     return Err(unreadable(lba, Unreadable::EdcFails));
@@ -2147,10 +2152,18 @@ mod tests {
         vec![fill; count * RAW_SECTOR]
     }
 
+    /// Mode 1 sectors from `first` on, as a data track keeps them: sync,
+    /// header, data all `fill` and its EDC.
+    fn data_sectors(first: u32, count: u32, fill: u8) -> Vec<u8> {
+        (first..first + count)
+            .flat_map(|lba| crate::cdrom::mode1_sector(lba, fill))
+            .collect()
+    }
+
     #[test]
     fn tracks_in_one_file_with_a_pregap_in_it() {
         let dir = scratch("one_file");
-        let mut data = sectors(20, 1);
+        let mut data = data_sectors(0, 20, 1);
         data.extend(sectors(10, 2));
         fs::write(dir.join("disc.bin"), data).unwrap();
         fs::write(
@@ -2181,9 +2194,9 @@ mod tests {
         // BlindWrite's images keep track 1's pregap; the disc's sector 0
         // is a data track 1's INDEX 01, three sectors into the file.
         let dir = scratch("first_pregap");
-        let mut data = sectors(3, 9);
-        data.extend(sectors(5, 1));
-        data.extend(sectors(4, 2));
+        let mut data = data_sectors(0, 3, 9);
+        data.extend(data_sectors(0, 5, 1));
+        data.extend(data_sectors(5, 4, 2));
         fs::write(dir.join("disc.bin"), data).unwrap();
         fs::write(
             dir.join("disc.cue"),
@@ -2308,7 +2321,7 @@ mod tests {
         image.read_raw(lba(100), &mut raw).unwrap();
         assert_eq!(raw[12..16], [0, 0x00, 0x50, 1], "header of 00:00:50");
         let e = image.read_data(lba(3), &mut data).unwrap_err();
-        assert_eq!(kind(e), Some(Unreadable::NotStored), "no sync");
+        assert_eq!(kind(e), Some(Unreadable::NoSync));
         let e = image.read_data(lba(4), &mut data).unwrap_err();
         assert_eq!(kind(e), Some(Unreadable::EdcFails));
         // The file keeps -120 on, but a drive doesn't reach before -100.
@@ -2970,7 +2983,7 @@ mod tests {
         use crate::overlay::{Folder, Overlay};
         let dir = scratch("overlaid");
         fs::create_dir_all(dir.join("lower")).unwrap();
-        fs::write(dir.join("lower/game.bin"), sectors(5, 4)).unwrap();
+        fs::write(dir.join("lower/game.bin"), data_sectors(0, 5, 4)).unwrap();
         fs::write(dir.join("lower/game.cue"), "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n")
             .unwrap();
         let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
@@ -3320,7 +3333,9 @@ mod tests {
     fn alcohol_sessions() {
         use crate::cdrom::mds;
         let dir = scratch("alcohol_sessions");
-        fs::write(dir.join("cd.mdf"), vec![0x11u8; 30 * 2352]).unwrap();
+        // Whole sectors that start with the sync, 11h after it.
+        let sector: Vec<u8> = SYNC.iter().copied().chain([0x11; RAW_SECTOR - 12]).collect();
+        fs::write(dir.join("cd.mdf"), sector.repeat(30)).unwrap();
         let first = [(0xAA, 0, 1, 0, 0, 150, 20)];
         let second = [(0xEC, 0, 2, 11400, 20 * 2352, 150, 10)];
         fs::write(
