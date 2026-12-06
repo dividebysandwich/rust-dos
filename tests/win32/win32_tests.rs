@@ -26057,6 +26057,66 @@ fn indeo_3s_output_format_has_room_for_a_colour_table() {
     assert_eq!(code, 40, "the size of the output format, less 400h");
 }
 
+/// ICM_DECOMPRESS_QUERY of Indeo 3 takes an 8-bit output of the frame's
+/// size or twice its width and height, which ir32_32.dll zooms the
+/// frame into, and refuses twice the size in 16 bits or twice only the
+/// width with ICERR_BADFORMAT (-2). A Fork in the Tale has its 268 by
+/// 172 films doubled into 8 bits (#1153). The program ends with a bit
+/// for each check that passed.
+#[test]
+fn indeo_3_zooms_by_two_into_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    // The input, then outputs, each 8-bit one with its 256 colours.
+    const SAME: usize = 0x40;
+    const DOUBLE: usize = 0x480;
+    const DOUBLE_16: usize = 0x8C0;
+    const WIDER: usize = 0x900;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    for (at, width, height, bits) in [
+        (SAME, 16, 16, 8),
+        (DOUBLE, 32, 32, 8),
+        (DOUBLE_16, 32, 32, 16),
+        (WIDER, 32, 16, 8),
+    ] {
+        data.resize(at, 0);
+        data.extend_from_slice(&bitmap_info(width, height, bits, &[0; 4]));
+    }
+    data.resize(WIDER + 0x440, 0);
+    const ICM_DECOMPRESS_QUERY: i32 = 0x400B;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [
+            (0, SAME, 0),
+            (1, DOUBLE, 0),
+            (2, DOUBLE_16, -2),
+            (3, WIDER, -2),
+        ] {
+            push_args(a, &[0, ICM_DECOMPRESS_QUERY, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_zoom", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that passed: {code:04b}");
+}
+
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
 /// structures Civilization II: Multiplayer Gold Edition sends before its
 /// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)

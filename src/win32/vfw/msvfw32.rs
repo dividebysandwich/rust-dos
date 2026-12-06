@@ -533,16 +533,31 @@ fn codec_formats(
     if output == 0 {
         return Ok((source, None));
     }
-    match output_layout(cpu, output)? {
-        (layout, size)
-            if size == (source.width, source.height)
-                && (layout.0 != msvideo1::Output::Indexes
-                    || output_colours(cpu, output).is_some()) =>
-        {
-            Ok((source, Some(layout)))
-        }
-        _ => Err(ICERR_BADFORMAT),
+    let (layout, size) = output_layout(cpu, output)?;
+    let indexes = layout.0 == msvideo1::Output::Indexes;
+    let doubled = indeo_3_doubles(fourcc, layout.0, source.width, source.height) == Some(size);
+    if (size == (source.width, source.height) || doubled)
+        && (!indexes || output_colours(cpu, output).is_some())
+    {
+        Ok((source, Some(layout)))
+    } else {
+        Err(ICERR_BADFORMAT)
     }
+}
+
+/// The size of the output that the codec `fourcc` zooms a frame of
+/// `width` by `height` into, in ICM_DECOMPRESS: twice the frame's width
+/// and height, for Indeo 3 in 8 bits, as ir32_32.dll takes. None for
+/// the other codecs and depths, which need the frame's own size there.
+/// A Fork in the Tale has its films doubled this way (#1153).
+fn indeo_3_doubles(
+    fourcc: u32,
+    layout: msvideo1::Output,
+    width: u32,
+    height: u32,
+) -> Option<(u32, u32)> {
+    ((fourcc == IV31 || fourcc == IV32) && layout == msvideo1::Output::Indexes)
+        .then(|| (2 * width, 2 * height))
 }
 
 /// The colours of the 8-bit DIB whose BITMAPINFO is at `output`, red,
@@ -1110,9 +1125,9 @@ fn decompress_picture(
     at: Option<Place>,
 ) -> u32 {
     let formats = match at {
-        None => codec_formats(cpu, fourcc, input, output).map(|(source, layout)| {
-            let size = (source.width, source.height);
-            (source, layout.map(|l| (l, size)))
+        None => codec_formats(cpu, fourcc, input, output).and_then(|(source, layout)| {
+            let size = output_layout(cpu, output)?.1;
+            Ok((source, layout.map(|l| (l, size))))
         }),
         Some(_) => codec_formats(cpu, fourcc, input, 0)
             .and_then(|(source, _)| Ok((source, Some(output_layout(cpu, output)?)))),
@@ -1166,10 +1181,12 @@ fn decompress_picture(
     let dither = given
         .filter(|_| indeo_indexes)
         .map(|given| dither_to(&given));
+    // Without a place, the output is the frame's size, or twice it
+    // (`indeo_3_doubles`).
     let Place { left, top, zoom } = at.unwrap_or(Place {
         left: 0,
         top: 0,
-        zoom: 1,
+        zoom: if out_size == (width, height) { 1 } else { 2 },
     });
     let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
     let picture = if indeo_indexes {
