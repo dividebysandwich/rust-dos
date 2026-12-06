@@ -1974,6 +1974,27 @@ impl Voodoo {
         }
     }
 
+    /// Draw the picture the card shows into `rgba`, as `render` does, also
+    /// while the OpenGL renderer draws it and nothing has asked for it
+    /// from memory (`picture_wanted`): then the jobs that draw into what
+    /// it shows catch up first, as for a screenshot
+    /// (`set_software_picture`). The debugger's frame hash takes it this
+    /// way (#3326). What changed for the renderer stays marked for it.
+    pub fn render_shown(&mut self, rgba: &mut [u8], width: usize) {
+        if !self.picture_wanted() {
+            let changed = self.display_dirty;
+            let dirty = self.banshee.as_ref().is_some_and(|b| b.dirty);
+            self.set_software_picture(true);
+            self.prepare_display();
+            self.software_picture = false;
+            self.display_dirty |= changed;
+            if let Some(b) = &mut self.banshee {
+                b.dirty |= dirty;
+            }
+        }
+        self.render(rgba, width);
+    }
+
     /// Draw the picture the card's memory holds into `rgba`, as `render`
     /// does, held or not: a save state's thumbnail shows what a load of
     /// it shows, since a load lets the hold go.

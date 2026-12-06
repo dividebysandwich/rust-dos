@@ -39,10 +39,18 @@ pub fn hash_frame(frame: &Frame) -> String {
 /// characters in their visible phase: the window sets the blink's phase
 /// at its own frames, which would make a text screen's hash depend on
 /// when the host drew. The text and mouse cursors aren't in it; they are
-/// drawn over the picture by the window.
+/// drawn over the picture by the window. A 3dfx card's picture is the
+/// one it shows from its memory, as a screenshot's is, also when the
+/// OpenGL renderer draws it (`Voodoo::render_shown`).
 pub fn frame(bus: &mut Bus) -> Frame {
     let (width, height) = video::frame_size(bus);
     let mut frame = Frame::new(width, height);
+    if let Some(v) = &mut bus.voodoo
+        && v.output()
+    {
+        v.render_shown(&mut frame.rgba, width as usize);
+        return frame;
+    }
     let blink = bus.vga.blink_on();
     // A redraw for the hash is no frame of the program's.
     let drawn = bus.vga.drawn;

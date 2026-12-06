@@ -1355,6 +1355,36 @@ pub(crate) mod tests {
         }
     }
 
+    /// The debugger's frame hash (`scenario::frame`) takes the picture
+    /// with `render_shown` while the OpenGL renderer draws it (#3326).
+    #[test]
+    fn render_shown_catches_up_the_picture_the_opengl_renderer_draws() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+
+        for board in [Board::Banshee, Board::Voodoo3] {
+            let mut v = Voodoo::with_workers(board, 4);
+            v.write(VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, u32::MAX, Now::default());
+            v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+            reg3d(&mut v, COL_BUFFER_ADDR, 0);
+            reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+            reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, FBZ_MODE, 1 << 9);
+            v.set_mirror(true);
+            v.set_software_picture(false);
+            v.take_mirror();
+            v.prepare_display();
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert!(v.writes_queue());
+            assert!(v.display_dirty);
+            let mut rgba = vec![0; 640 * 480 * 4];
+            v.render_shown(&mut rgba, 640);
+            assert_eq!(v.fbi.ram.get(0), 0xF800, "the jobs caught up");
+            assert!(!v.picture_wanted(), "OpenGL still draws the picture");
+            assert!(v.display_dirty, "the change stays marked for the renderer");
+        }
+    }
+
     #[test]
     fn triangles_draw_into_a_tiled_colour_buffer() {
         let mut v = card();
