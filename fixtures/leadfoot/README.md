@@ -1,0 +1,149 @@
+# Leadfoot: Stadium Off Road Racing (2001)
+
+## Release and setup
+
+The CD, installed with its own setup (Full) on the built-in Windows 98
+SE. That setup couldn't run REGSVR32 at the time (#2204), so the Indeo 5
+codec isn't registered in this install's registry. `files.json` has the
+XXH3-128 of `Leadfoot.exe`, the launcher `LF_CLO.exe`, the install's
+`REGISTRY.REG` and the disc.
+
+- `--arg game=DIR` is the installed C: drive's folder, with `Program
+  Files\Ratbag\Leadfoot` and `REGISTRY.REG`. It is C: in the machine,
+  with an overlay.
+- `--arg disc=FILE` is an `.iso` of the CD, which is D:.
+
+Both scenes use `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
+drawn in software (checked at every stop), `pentium_ii`, 128 MB, 150000
+cycles, from 2001-06-01 12:00:00. They differ in the driver they pick in
+the launcher, and have the same input after it.
+
+## Scene: glide-race
+
+    python fixtures/run.py fixtures/leadfoot/glide-race.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `LEADFOOT.EXE` from power-on. The launcher's Glide
+  driver at 15 s and OK at 16 s. The Indeo 5 intro films play to about
+  75 s. From 75 s the plan moves the pointer by relative steps, from the
+  top-left corner, and clicks through the language page, the difficulty
+  page, the main menu, Quick Race, a track and a truck, the last at
+  109.65 s. Up is held for 6 s from 149.65 s, at the race's start, and
+  the last stop is at 168.65 s.
+- **What it reaches:** the intro films, the menus at 640x480 and the
+  race at 640x400 through Glide. `video.voodoo.triangles` counts
+  1,109,397 triangles by 109.2 s and 7,369,021 by 168.65 s. The menu
+  text and the race's textures were drawn wrong before #2187.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Build: main at dbd336288. One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 15000 | 15000000010 | 8522928 | `cc7d9582fcabe62519305d93308f9838` | `0115adf36732a8bec82980fcfea70403` | 0 |
+| 16000 | 16000000010 | 8525677 | none | `0115adf36732a8bec82980fcfea70403` | 0 |
+| 30000 | 30000000003 | 2092777978 | `1c80e9868027604c2df9ec071fffd48c` | `00841b3875f5caa8d61827b025bad5fa` | 32768 |
+| 45000 | 45000000003 | 4341619949 | `3f37e3bb051388fc2cd22d97f5db336e` | `c0c1c16963654ca7c7fd127c8ff7aa6a` | 32512 |
+| 60000 | 60000000003 | 6590443763 | `185a0716fd491a20368e68b5a76e17a9` | `652e507b326fafa8f2332b2fcff8708c` | 31232 |
+| 75000 | 75002959236 | 7952177521 | `0d9b7811838e06f846cdb9583c9d3475` | `780bb1892b02d979e63022fc38ba9c93` | 25600 |
+| 75500 | 75503431083 | 7954061647 | none | `7040669f0136ded56ed0cec3bfd11cfe` | 0 |
+| 75800 | 75803714696 | 7955221254 | none | `171eca78b5436685c036ee3308dedc37` | 8960 |
+| 75950 | 75953856083 | 7960020512 | none | `47f6967d39b80f398e64127f742a06e3` | 0 |
+| 80950 | 80958576230 | 8022869021 | `3455717138678e089eb7d0edc7b93d43` | `44ce1630f823c634e60ad4881d72c157` | 8960 |
+| 81450 | 81459048083 | 8029095862 | none | `b07ef5e1018520b46127d4b09a020833` | 0 |
+| 81750 | 81759331690 | 8033005382 | none | `ca2744ca1e2734076bac75e6adc24fbb` | 8960 |
+| 81900 | 81909473076 | 8034860497 | none | `f49adf17a003c2beac04a69b947e3278` | 0 |
+| 83900 | 83911361310 | 8060087695 | `24ddabee8c8778ad74a01197cd727f85` | `b8c4077fe3b80060b95f40f54a210d82` | 0 |
+| 84400 | 84411833156 | 8066313900 | none | `45d7b367073ec5f6e6bdf64796211357` | 0 |
+| 84700 | 84712115930 | 8070048989 | none | `a293606a534f95970220eebd433748f4` | 8960 |
+| 84850 | 84862258150 | 8071454073 | none | `17faa75358164bce4ed5984013a0aa33` | 0 |
+| 89850 | 89850295183 | 8103055934 | `c5357104fea714227caf930569fd14ce` | `18ee510787ccb08939d3011133bd82bd` | 8960 |
+| 90350 | 90350767030 | 8106165771 | none | `009b02f7855055b46ace77834a85f540` | 0 |
+| 90650 | 90651050643 | 8108059102 | none | `7f1bb836b7ac0cbdf21c1b7791118624` | 8960 |
+| 90800 | 90801192030 | 8108946270 | none | `6e2e4a661965c3f4ea797207c1217579` | 0 |
+| 94800 | 94804968483 | 8127767080 | `6afd027062c8af9d1a16d297fa83f1e2` | `64bc1611b4df5d9f8b2584a65c7e0a0e` | 8960 |
+| 95300 | 95305440330 | 8130065300 | none | `fb77849c27830d61ab40932df0cd6ec1` | 0 |
+| 95600 | 95605723103 | 8131596180 | none | `292afbe9ac8c9b69bee685a8bd1290f9` | 0 |
+| 95750 | 95750000003 | 8148323992 | none | `df9a4f9a26a6180b4256986f7ab7e35c` | 0 |
+| 101750 | 101761529176 | 8198118781 | `97b39171efd4a11fa79d3c13ceddd266` | `c8b1edd15f868377a57c9cfba9cb70a1` | 0 |
+| 102250 | 102262001023 | 8202103568 | none | `043966c5319b6925d560086a3890ab01` | 0 |
+| 102550 | 102562284636 | 8204668780 | none | `8e333271f2111cfd9b1ac4e7e7b31f26` | 8960 |
+| 102700 | 102700000003 | 8220478724 | none | `258b04c278d6d9925258c70bfb45ed58` | 0 |
+| 108700 | 108701407583 | 8352385650 | `b5ba8019e4714915bddb81d6f80b6fae` | `a884234e1d5318ed799c32d71653cd84` | 8960 |
+| 109200 | 109201879436 | 8363120529 | none | `0e512159799390d69d542d041c8cbfdb` | 0 |
+| 109500 | 109502162210 | 8369589858 | none | `abd9cb79a4282c0d8329e84fd70ebc4e` | 8960 |
+| 109650 | 109650000003 | 8387562526 | none | `f5bcd5fc209ecd52b1064e02463433df` | 0 |
+| 120000 | 120000000003 | 9847552921 | `55467b3a00a26866cb3cad21b345b731` | `136448e4bbd767a1c5d87b34103f1f53` | 20736 |
+| 130000 | 130000000003 | 11346636636 | `e16ab34cddc6830c3495a2fbf1fde3ce` | `2b830e661639ca9b82d43c5d7492149d` | 26624 |
+| 140000 | 140000000010 | 12759629938 | `2231c8a879e928a38463aa136b64bbcf` | `190bfbf0e874e49dd1a8841ecbdb5859` | 20480 |
+| 149650 | 149650000003 | 14116473853 | `f8e1632ecdc8a73d5253da0ca933df55` | `4df5a2b547d26c6afe55bccb4d0b40f7` | 20480 |
+| 150000 | 150000000003 | 14168939807 | `f0c0560edbf6095739d83f2e50f330fa` | `f22b1ee598994da3a981e04824bdd340` | 23552 |
+| 156650 | 156650000003 | 15100885937 | `1f62cdf6eff07dd9812520a26e331cca` | `504c5d4e8f4106b21929eaae96c8609a` | 32768 |
+| 159650 | 159650000003 | 15524017732 | `86b966f707cc4518efb026805b7105ec` | `ad41e915f2792fae978ccb1fe539de6b` | 32768 |
+| 160000 | 160000000003 | 15576478208 | `a5de93fcc9f11b8a2ab0bb5a56602111` | `77d35029794f183218f8dd514e27587d` | 19456 |
+| 162650 | 162650000003 | 15965279985 | `a2a3347cda57ea47699f8feedfd65d6c` | `b574050d4addb717409c9c6a64ede848` | 32768 |
+| 165650 | 165650000003 | 16414989343 | `fc09a9d4e1346d36315ee385228c67be` | `77d98925a3bc124e2d369decbe3c35d7` | 20992 |
+| 168650 | 168650000003 | 16864686505 | `f6e26cef3b99b5d9cfdc567492446c7e` | `d4b333f8f83ace83d55041a461219da1` | 19968 |
+
+## Scene: d3d-race
+
+    python fixtures/run.py fixtures/leadfoot/d3d-race.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the same as glide-race to the race's start, with the
+  launcher's Direct3D driver at 15 s, and Up held from 149.65 s. The
+  last stop is at 156.65 s.
+- **What it reaches:** the same films and menus, and the race at 640x480
+  through Direct3D on the Voodoo3. `video.voodoo.triangles` counts
+  1,127,616 triangles by 109.65 s and 5,733,100 by 156.65 s.
+- **Limits:** the input is at fixed times, with no waits.
+
+### Results
+
+Build: main at dbd336288. One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 15000 | 15000000010 | 8522928 | `cc7d9582fcabe62519305d93308f9838` | `0115adf36732a8bec82980fcfea70403` | 0 |
+| 16000 | 16000000010 | 8525677 | none | `0115adf36732a8bec82980fcfea70403` | 0 |
+| 30000 | 30007605390 | 1796712266 | `f3f80a8479fdd25a0f03905020379970` | `d0ebf58e425dd310372a897f3048737e` | 32512 |
+| 45000 | 45000000003 | 3549681651 | `4c005536bd5a398ac3b16065c611d30b` | `4f25e792989c7bd7cd8bfb19f0440c4d` | 32512 |
+| 60000 | 60000000003 | 5319763637 | `7e79b6b1372f5c4380178a1b9861fdcb` | `1ea1efba76b9f8e7ad6b4fed80f4eea0` | 31232 |
+| 75000 | 75000000010 | 6481977543 | `1645042cde167ecc376693f8f3938050` | `0d3011ccf173a31d80e000e46bfc5658` | 25344 |
+| 75500 | 75500000010 | 6483571525 | none | `83e76085c652d39a1aaa81cf00bd9e42` | 0 |
+| 75800 | 75800000010 | 6484713378 | none | `88ff5853d310e74c993e0eb4ed1824d6` | 8960 |
+| 75950 | 75950000010 | 6489353062 | none | `882c277c84519624255947b8b352ec63` | 0 |
+| 80950 | 80950000010 | 6540481253 | `f259f95351b77f6f1da3b4c403811bd9` | `749f55e84fe32914b6d6944c60f967a1` | 8960 |
+| 81450 | 81450000010 | 6545691490 | none | `874e8be869889a8142ac552d900f07eb` | 0 |
+| 81750 | 81750000010 | 6548742464 | none | `426bf0e0f02789cb10913e8b594f667e` | 8960 |
+| 81900 | 81900000010 | 6550262096 | none | `f744b967a98624db4443933dd5f82713` | 0 |
+| 83900 | 83900000010 | 6570778420 | `60d38eeb4ff8c46b73057df832f1e1e1` | `ec61458c6c93725be30899572e2ca8d9` | 0 |
+| 84400 | 84400000010 | 6575826262 | none | `2fcdb5c5efaf0317cca6f85a4b01e78b` | 0 |
+| 84700 | 84700000010 | 6579039630 | none | `4c95549625c553ee1a2d640ab0fd50ec` | 8960 |
+| 84850 | 84850000010 | 6579881877 | none | `011f2d139139030ccbbf3edbd116b8d7` | 0 |
+| 89850 | 89850000010 | 6606684056 | `03244c721561702a3f8fcf6bd3272963` | `693c5748e94536bfe629debc7cd9b009` | 8960 |
+| 90350 | 90350000010 | 6609305350 | none | `330c698517676267e261984910f642bf` | 0 |
+| 90650 | 90650000010 | 6611062793 | none | `a4c25cd2b89f0a7b45e55982daa9fa3c` | 8960 |
+| 90800 | 90800000010 | 6611644536 | none | `1f01defa96185d09a212ea0c5910d0ef` | 0 |
+| 94800 | 94800000010 | 6627400378 | `1b6dc5614d42ec8eef05e48a12db26bf` | `e30ee8aa0cbd8a7230db22735cedbd4d` | 8960 |
+| 95300 | 95300000010 | 6629471352 | none | `ee075d239dae5becabe90e9ed637b886` | 0 |
+| 95600 | 95600000010 | 6630616626 | none | `176931735c48cd156b2f45d3207d6915` | 0 |
+| 95750 | 95750000010 | 6648739980 | none | `df068f2a3cddf81789095669b2b40f40` | 0 |
+| 101750 | 101750000010 | 6690770207 | `6e92f8b60230c5f08b76aa82b3c591d0` | `e5b723ba44bdffddc2c836870dcf46d9` | 0 |
+| 102250 | 102250000010 | 6694218621 | none | `024a92d75adbda380391c4aa464159e5` | 0 |
+| 102550 | 102550000010 | 6696472660 | none | `9b026694a1050d4e123ab69f96b966a6` | 8960 |
+| 102700 | 102700000003 | 6716845938 | none | `46694269ad6ed460c97d3f5f5efa4314` | 0 |
+| 108700 | 108700000010 | 6829341094 | `954428d363e022acc25ca2576a2252c5` | `a52041aa31c2296fe569916fb7c5eb0e` | 8960 |
+| 109200 | 109200000010 | 6838172797 | none | `1abc5d94315145ec4822690f517e2fc4` | 0 |
+| 109500 | 109500000010 | 6843656249 | none | `3d45241aae0a1db19e3875417856281d` | 8960 |
+| 109650 | 109650000003 | 6863421424 | none | `37243d71ff088c4d2cca145daf1252c1` | 0 |
+| 120000 | 120000000003 | 8382981350 | `95188974f6eaa363863dd80e87a12ee7` | `f31a4e89cdf370804de9d482f4c87a1f` | 20480 |
+| 130000 | 130000000003 | 9878804414 | `13f8743cbc91474a372e1da1724ab023` | `774fd334861f7d06c0a8c4510407d322` | 27392 |
+| 140000 | 140000000003 | 11225008099 | `0a8a9e1baf16abcddc9f18484768cd84` | `435828d855f0d17be808a98c41a6cde0` | 20992 |
+| 149650 | 149650000003 | 12403400956 | `3e6d76592ea7a66290783002ee497066` | `1a9ab6b7b07fced80fa48c4447f761e3` | 20224 |
+| 150000 | 150000000003 | 12451293933 | `e0bf28578b992ec48f5a37eb2626eaa3` | `7fe9976db91eb5a7a000210846268772` | 23296 |
+| 156650 | 156650000003 | 13279448659 | `c9ae57ee3a4c30a32c97767db66400db` | `7555399a61d6cfe1ff23c1acf5d9fbca` | 32768 |

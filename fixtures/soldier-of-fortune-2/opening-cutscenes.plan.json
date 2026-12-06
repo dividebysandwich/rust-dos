@@ -1,0 +1,286 @@
+{
+ "cycles": 150000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -140,
+     "dy": -50
+    }
+   ]
+  },
+  {
+   "ms": 55400,
+   "shot": "s055"
+  },
+  {
+   "ms": 55500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 57400,
+   "shot": "s057"
+  },
+  {
+   "ms": 57500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 86,
+     "dy": 46
+    }
+   ]
+  },
+  {
+   "ms": 57900,
+   "shot": "s058"
+  },
+  {
+   "ms": 58000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 60900,
+   "shot": "s061"
+  },
+  {
+   "ms": 61000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -72,
+     "dy": 1
+    }
+   ]
+  },
+  {
+   "ms": 61400,
+   "shot": "s062"
+  },
+  {
+   "ms": 61500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "shot": "s064",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -30,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 64500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "s070"
+  },
+  {
+   "ms": 80000,
+   "shot": "s080"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100"
+  },
+  {
+   "ms": 110000,
+   "shot": "s110"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120"
+  },
+  {
+   "ms": 130000,
+   "shot": "s130"
+  },
+  {
+   "ms": 140000,
+   "shot": "s140"
+  },
+  {
+   "ms": 150000,
+   "shot": "s150"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160"
+  },
+  {
+   "ms": 170000,
+   "shot": "s170"
+  },
+  {
+   "ms": 180000,
+   "shot": "s180"
+  },
+  {
+   "ms": 190000,
+   "shot": "s190"
+  },
+  {
+   "ms": 200000,
+   "shot": "s200"
+  },
+  {
+   "ms": 210000,
+   "shot": "s210"
+  },
+  {
+   "ms": 220000,
+   "shot": "s220"
+  },
+  {
+   "ms": 230000,
+   "shot": "s230"
+  },
+  {
+   "ms": 240000,
+   "shot": "s240"
+  },
+  {
+   "ms": 250000,
+   "shot": "s250"
+  },
+  {
+   "ms": 260000,
+   "shot": "s260"
+  },
+  {
+   "ms": 270000,
+   "shot": "s270"
+  },
+  {
+   "ms": 280000,
+   "shot": "s280"
+  },
+  {
+   "ms": 290000,
+   "shot": "s290"
+  },
+  {
+   "ms": 300000,
+   "shot": "s300"
+  },
+  {
+   "ms": 310000,
+   "shot": "s310"
+  },
+  {
+   "ms": 320000,
+   "shot": "s320"
+  },
+  {
+   "ms": 330000,
+   "shot": "s330"
+  },
+  {
+   "ms": 340000,
+   "shot": "s340"
+  },
+  {
+   "ms": 350000,
+   "shot": "s350"
+  },
+  {
+   "ms": 360000,
+   "shot": "s360"
+  },
+  {
+   "ms": 370000,
+   "shot": "s370"
+  },
+  {
+   "ms": 380000,
+   "shot": "s380"
+  },
+  {
+   "ms": 390000,
+   "shot": "s390"
+  },
+  {
+   "ms": 400000,
+   "shot": "s400"
+  },
+  {
+   "ms": 410000,
+   "shot": "s410"
+  },
+  {
+   "ms": 420000,
+   "shot": "s420"
+  }
+ ]
+}
