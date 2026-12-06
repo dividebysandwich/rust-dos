@@ -5825,6 +5825,11 @@ Container_GetNumberOfProps
 Container_EnumPropNames
 Container_GetProp
 
+DLL WININET.DLL
+InternetGetConnectedState
+InternetGetConnectedStateEx
+InternetGetConnectedStateExA
+
 MODULE KERNEL
 CallReturn16
 Thunk16
