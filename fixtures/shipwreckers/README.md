@@ -43,8 +43,9 @@ disc's CUE sheet and all 31 of its tracks.
     more` stands for that many more calls. `video.voodoo.triangles` is
     171,948 at `menu`+3 s (the menu draws with Direct3D too) and 948,629
     at `menu`+30 s. These counts are main's at a228473d. On main at
-    3ce399dde the log has 3,367 `Execute` calls, and the triangles are
-    878,351 at `menu`+30 s.
+    3ce399dde the log has 3,367 `Execute` calls, 76 `Texture_Load` calls
+    and 4,204 `Surface_Flip` calls, and the triangles are 109,925 at
+    `menu`+3 s and 878,351 at `menu`+30 s.
   - Flat shading and color keys in the execute buffers. A `--trace-3d`
     file of a play session of this install, at `cycles=auto` and not a
     run of the plan, counts `SHADEMODE` set to `FLAT` 4,121,245 times
@@ -55,9 +56,10 @@ disc's CUE sheet and all 31 of its tracks.
     `NEAREST` 437,318 times. The plan's records don't show these states.
   - Buffered DirectInput. The game makes two devices, gives each a
     buffer (`DID_SetProperty` with property 1, `DIPROP_BUFFERSIZE`) and
-    reads them with `DID_GetDeviceData`: 2,116 calls in the log. The
-    plan's keys after the films reach the game: the shots show the menu,
-    the map and the ship's moves.
+    reads them with `DID_GetDeviceData`: 2,116 calls in the log at
+    a228473d, and 2,056 at 3ce399dde. The plan's keys after the films
+    reach the game: the shots show the menu, the map and the ship's
+    moves.
 - **Limits:** the level isn't played to its end, and nothing is saved
   or loaded. The input on the level comes at fixed times after `menu`,
   since the level's start shows no change of mode. The level is up at
