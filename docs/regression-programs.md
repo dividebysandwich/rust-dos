@@ -190,6 +190,10 @@ plan yet: record one before using them.
 | | Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408) | | as above | no |
 | | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
 | | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
+| `cycles=auto`: 3dfx swaps that come after the retrace they were due at (`Activity::swap_made`) | Streets of SimCity's drive (`drive.plan.json`'s input to 140 s, then Up held), Voodoo3, `renderer=opengl` (#3338) | waits for each swap behind a full FIFO, and drops from 60 to 30 frames a second once a frame takes more than a retrace: 323 to 626 late swaps in 120 s | `/api/status` `activity.overran_retraces`; `RUST_DOS_AUTO_TRACE=1` | no |
+| | Redguard's ship fight (`ship-fight.plan.json`'s input to 75 s), Voodoo Graphics (#3338) | its own DOS Glide's swaps: 188 late in 60 s | as above | no |
+| | Hardcore 4x4's race (`race.plan.json`'s input to 95 s, then Up held), Voodoo3 (#3338) | 0 to 67 late in 60 s, where `auto` stepped down past what its frames need | as above | no |
+| | Leadfoot's Glide race (`glide-race.plan.json`'s input to 156 s, then Up held) (#3338) | none late in 60 s at about 113,000: no run has shown it reaching the rule | as above | no |
 | | Star Wars Galactic Battlegrounds, a skirmish battle and the first campaign at 1280x1024, ToadForce (#2805) | blits the whole screen to the primary surface on each pass of its main loop, most of them unchanged: 18 blits a second at 150000 and 170 at 500000 for 13 to 14 pictures | `/api/status` `activity` `presents` and `repeats` | at a fixed speed; `auto` no |
 | | Magic and Mayhem `fixtures/magic-and-mayhem/installed/battle.plan.json` (patch 1.1), setup `s3`, 150000 (#2805) | CPU blits of its frames to the primary surface: 10 a second in the battle, 441 unchanged ones before it | as above | yes |
 | | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#2805) | GDI's repaints of the shown picture: 196 by 44 s, 4 of which change nothing | as above | yes |
