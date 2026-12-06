@@ -1,0 +1,23 @@
+vesa-offset-register.c (CR13.EXE, OpenWatcom wcl -bcl=dos -ms), run
+from an MS-DOS 6.22 boot floppy in 86Box 6.0 (ax6bc, Pentium II 350),
+with each card's own video BIOS ROM.
+
+Cirrus Logic GD5434 PCI (cl_gd5434_pci):
+4F02 101: AX=004F CR13=50 (80)
+4F06 BL=0 CX=1024: AX=004F BX=1024, then CR13=80 (128)
+CR13:=100 (64h), 4F06 BL=1: BX=800
+4F02 111: AX=004F CR13=A0 (160), 4F06 BL=1: BX=1
+CR13:=200 (C8h), 4F06 BL=1: BX=1
+
+Phoenix S3 Trio64 PCI (px_trio64_pci):
+4F02 101: AX=004F CR13=50 (80)
+4F06 BL=0 CX=1024: AX=004F BX=1024, then CR13=80 (128)
+CR13:=100 (64h), 4F06 BL=1: BX=800
+4F02 111: AX=004F CR13=A0 (160), 4F06 BL=1: BX=1280
+CR13:=200 (C8h), 4F06 BL=1: BX=1600
+
+Both BIOSes put the line length into CR13 in 8-byte units at a mode set
+(640 bytes: 50h; 1280 bytes: A0h) and at function 06h (1024 bytes: 80h),
+and function 06h's get reads the line length back from CR13 after a
+program writes it (64h: 800 bytes; C8h: 1600). The GD5434 answers
+06h's get in mode 111h with BX=1, which this probe doesn't explain.
