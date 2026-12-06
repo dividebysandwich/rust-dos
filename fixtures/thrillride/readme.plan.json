@@ -1,0 +1,96 @@
+{
+ "cycles": 60000,
+ "start_time": "2001-03-01 10:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 45000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 230,
+     "y": 470
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "shot": "vault",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 184,
+     "y": 357
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 626,
+     "y": 57
+    }
+   ]
+  },
+  {
+   "ms": 67000,
+   "shot": "after-close",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 626,
+     "y": 57
+    }
+   ]
+  },
+  {
+   "ms": 77000,
+   "shot": "minimized",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 112,
+     "y": 468
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "restored"
+  }
+ ]
+}
