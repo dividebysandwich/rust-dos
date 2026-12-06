@@ -1502,7 +1502,12 @@ fn a_queued_wait_leaves_the_machine_as_it_would_be() {
     let waiting = run("wait", Frames::new(16, 25, 0x5EED), Leak::None, Extra::Wait);
     for (x, y) in plain.iter().zip(&waiting) {
         let differ = differences(x, y);
-        assert!(differ.is_empty(), "at {} ms the run with a wait differs in: {}", x.ms, differ.join(", "));
+        assert!(
+            differ.is_empty(),
+            "at {} ms the run with a wait differs in: {}",
+            x.ms,
+            differ.join(", ")
+        );
         assert_eq!(x.executed, y.executed, "at {} ms", x.ms);
         assert!(x.picture == y.picture, "at {} ms the pictures differ", x.ms);
         assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
