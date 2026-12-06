@@ -113,6 +113,16 @@ impl Ttf {
             .collect()
     }
 
+    /// The first font of the file `data` that `keep` takes. Each font is
+    /// parsed, with its own copy of the bytes, only as it is looked at,
+    /// so a collection (.ttc) of large fonts isn't copied once a font.
+    pub fn first_of_file(data: &[u8], keep: impl Fn(&Ttf) -> bool) -> Option<Ttf> {
+        (0..MOST_FONTS)
+            .map_while(|i| FontRef::from_index(data, i).ok().map(|_| i))
+            .filter_map(|i| Ttf::parse(data.to_vec(), i))
+            .find(keep)
+    }
+
     /// The font `index` of the file `data`, or None if it isn't a
     /// TrueType font GDI can draw.
     pub fn parse(data: Vec<u8>, index: u32) -> Option<Ttf> {

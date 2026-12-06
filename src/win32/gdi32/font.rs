@@ -1881,7 +1881,12 @@ fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
     let added: Vec<Rc<Ttf>> = added_fonts_truetype(&gdi(cpu).font_files)
         .cloned()
         .collect();
-    let outline = outlines::east_asian(cpu, f.page.number(), &added);
+    let asked = outlines::Asked {
+        face: &f.face,
+        weight: f.weight,
+        italic: f.italic,
+    };
+    let outline = outlines::east_asian(cpu, f.page.number(), &asked, &added);
     cells_with(f, text, outline.as_deref())
 }
 
@@ -1930,9 +1935,9 @@ struct CjkSize {
 /// `f`, which has none of its own for it: drawn from `outline`, the
 /// TrueType font the emulated Windows has for the code page
 /// (`outlines::east_asian`), else from Unifont (`cjk`), scaled to the
-/// font's em and set on its baseline. A glyph of a double-byte character (`full`) that is
-/// narrower than the em is centred in a cell the em wide, as the East
-/// Asian fonts set their full-width forms.
+/// font's em and set on its baseline. A glyph of a double-byte
+/// character (`full`) that is narrower than the em is centred in a cell
+/// the em wide, as the East Asian fonts set their full-width forms.
 fn cjk_glyph(f: &Realized, c: u16, full: bool, outline: Option<&Outline>) -> Option<Rc<Glyph>> {
     // A TrueType font's em is its height less its internal leading; a
     // raster font's characters fill the cell, as the East Asian
@@ -1988,12 +1993,12 @@ fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
 }
 
 /// The glyph of `c` of the TrueType font `t` at the size `size`, None if
-/// the font lacks it.
+/// the font lacks it. A bold face isn't made bolder.
 fn outline_cjk(t: &Ttf, size: CjkSize, c: u16) -> Option<Glyph> {
     if !t.has_char(c as u32) {
         return None;
     }
-    let m = t.metrics(-size.em, 0, size.bold);
+    let m = t.metrics(-size.em, 0, size.bold && t.weight < 600);
     let d = t.draw_chars(&m, vec![Some(c as u32)]).pop()?;
     let shift = size.ascent - m.ascent;
     let mut rows = vec![0u64; size.height.max(0) as usize];
@@ -3678,6 +3683,7 @@ mod tests {
     }
 
     /// The Japanese Windows' system locale.
+    #[cfg(feature = "cjk-font")]
     fn japanese() -> System {
         System {
             charset: nls::SHIFTJIS_CHARSET,
