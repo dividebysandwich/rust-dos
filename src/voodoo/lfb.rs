@@ -86,7 +86,8 @@ impl Voodoo {
     /// A write to the frame buffer at dword `offset` of the window: `data`,
     /// of which `mem_mask` selects the halves written (`lfb_w`).
     pub(crate) fn lfb_write(&mut self, offset: u32, data: u32, mem_mask: u32) {
-        self.lfb_write_with(offset, data, mem_mask, &mut None);
+        self.mirror_sync();
+        self.lfb_write_with(offset, data, mem_mask, &mut None, offset);
     }
 
     /// Whole dwords written to the frame buffer from dword `offset` of
@@ -94,24 +95,38 @@ impl Voodoo {
     /// a string move into the linear frame buffer. Through the pixel
     /// pipeline, the drawing queued before is done and the pipeline's
     /// state read once for all of them, as nothing between the writes
-    /// changes either.
-    pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
+    /// changes either. For the same reason the OpenGL renderer's
+    /// recording takes the buffers' layout once (`mirror_sync`).
+    pub(crate) fn lfb_write_run<I>(&mut self, offset: u32, data: I)
+    where
+        I: IntoIterator<Item = u32>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        let data = data.into_iter();
+        let Some(last) = data.len().checked_sub(1) else {
+            return;
+        };
+        let last = offset.wrapping_add(last as u32);
+        self.mirror_sync();
         let mut pipeline = None;
         for (i, value) in (0..).zip(data) {
-            self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
+            self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline, last);
         }
     }
 
     /// `lfb_write`, with the pipeline's state from an earlier write of
-    /// the same run in `pipeline`, or put there.
+    /// the same run in `pipeline`, or put there. `last` is the dword
+    /// offset of the run's last write (`offset` for a single write): the
+    /// pipeline's first write brings the rows the run writes up to date.
     fn lfb_write_with(
         &mut self,
         offset: u32,
         mut data: u32,
         mut mem_mask: u32,
         pipeline: &mut Option<raster::RasterState>,
+        last: u32,
     ) {
-        self.mirror_sync();
+        let first = offset;
         let lfb_mode = self.reg[LFB_MODE];
         if lfb_mode & (1 << 12) != 0 {
             data = data.swap_bytes();
@@ -334,7 +349,8 @@ impl Voodoo {
             let st = match pipeline {
                 Some(st) => st,
                 None => {
-                    self.flush();
+                    let two = matches!(lfb_mode & 0xF, 0 | 1 | 2 | 15);
+                    self.lfb_pipeline_catch_up(dest, (first, last), two, fbz & (1 << 17) != 0);
                     pipeline.insert(self.raster_state(dest, 0))
                 }
             };
@@ -366,6 +382,46 @@ impl Voodoo {
             }
         }
         self.mark_drawn(dest);
+    }
+
+    /// Before the first write of a run through the pixel pipeline, which
+    /// reads the colour and auxiliary buffers where it writes: draw what
+    /// is queued, and with the OpenGL renderer read back only the rows
+    /// the run's dwords `first..=last` write (the bands of 32 they are
+    /// in), which turn hot as a read's do (`lfb_read`). Read back for each
+    /// run, the whole buffers waited for the GPU several times a frame in
+    /// a game that draws sprites between its triangles (Streets of
+    /// SimCity). `two`: two pixels a dword; `flip`: the rows count up
+    /// from yOrigin.
+    fn lfb_pipeline_catch_up(&mut self, dest: usize, (first, last): (u32, u32), two: bool, flip: bool) {
+        let height = self.fbi.height;
+        let row = |offset: u32| {
+            let offset = if two { offset << 1 } else { offset };
+            let y = if self.banshee.is_some() { (offset >> 11) & 0x7FF } else { (offset >> 10) & 0x3FF };
+            let y = y as i32;
+            if flip { (self.fbi.yorigin as i32 - y) & self.fbi.ymask } else { y }
+        };
+        let (a, b) = (row(first), row(last));
+        let (top, bottom) = (a.min(b), a.max(b));
+        // Without the renderer there is nothing to read back; a run below
+        // the buffers, or one that wraps, reads them all.
+        if !self.recording() || top < 0 || bottom as u32 >= height || last < first {
+            self.flush();
+            return;
+        }
+        let top = top as u32 / 32 * 32;
+        let bottom = (bottom as u32 / 32 + 1) * 32;
+        let bottom = bottom.min(height);
+        let rows = |base: u32, stride| {
+            let at = |row| super::mirror::span(stride, row) as u32 * 2;
+            (base.saturating_add(at(top)), base.saturating_add(at(bottom)))
+        };
+        let color = rows(dest as u32 * 2, self.fbi.stride);
+        if self.fbi.auxoffs == NONE {
+            self.flush_in(&[color]);
+        } else {
+            self.flush_in(&[color, rows(self.fbi.auxoffs, self.fbi.aux_stride)]);
+        }
     }
 
     /// A read of the frame buffer at dword `offset` of the window: two

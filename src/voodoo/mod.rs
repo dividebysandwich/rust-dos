@@ -2635,25 +2635,29 @@ impl Voodoo {
         let Some(mirror) = self.mirror.get_mut() else { return };
         let fbi = &self.fbi;
         // The recorded buffers' size: on a Banshee the 3D engine reaches
-        // further down than they go (`banshee_buffers`).
-        let key = mirror.layout().copied();
-        let size = |buffer: Option<u32>| match &key {
-            Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
-            None => (fbi.width, fbi.height),
+        // further down than they go (`banshee_buffers`). Read through a
+        // reference: the layout is large, and this runs for each pixel.
+        let dest = Some(dest as u32);
+        let (color_size, aux_size) = {
+            let key = mirror.layout();
+            let size = |buffer: Option<u32>| match key {
+                Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
+                None => (fbi.width, fbi.height),
+            };
+            (size(dest), size(None))
         };
         let inside = |(width, height): (u32, u32)| {
             x >= 0 && y >= 0 && (x as u32) < width && (y as u32) < height
         };
-        let dest = Some(dest as u32);
         if let Some(value) = color
-            && inside(size(dest))
+            && inside(color_size)
         {
-            mirror.pixel(dest, x as u32, y as u32, value, size(dest).0);
+            mirror.pixel(dest, x as u32, y as u32, value, color_size.0);
         }
         if let Some(value) = aux
-            && inside(size(None))
+            && inside(aux_size)
         {
-            mirror.pixel(None, x as u32, y as u32, value, size(None).0);
+            mirror.pixel(None, x as u32, y as u32, value, aux_size.0);
         }
     }
 
