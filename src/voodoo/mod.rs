@@ -2201,8 +2201,11 @@ impl Voodoo {
     /// The retrace a swap with the swapbufferCMD `data` is due at: the
     /// interval in `bits 8:1` is the retraces to wait after the last
     /// swap's, less one, as 3dfx's Glide writes it (`swap_cmd`) and as
-    /// 86Box swaps once its retrace count passes it. None for a swap
-    /// without bit 0, which happens at once.
+    /// 86Box swaps once its retrace count passes it. MAME swaps once its
+    /// count reaches the field, which puts fields 0 and 1 on the same
+    /// retrace and would make grBufferSwap(2) swap at every retrace:
+    /// Glide's encoding rules that out. None for a swap without bit 0,
+    /// which happens at once.
     fn swap_due(&self, data: u32) -> Option<u64> {
         if data & 1 == 0 {
             return None;

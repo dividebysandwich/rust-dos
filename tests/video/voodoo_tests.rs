@@ -961,9 +961,13 @@ fn a_swap_interval_of_two_waits_for_the_second_retrace() {
     let pending = |bus: &Bus| r(bus, STATUS) >> 28 & 7;
     // A swap at the next retrace, and the time right after it.
     w(&mut bus, SWAPBUFFER_CMD, 1);
-    while pending(&bus) != 0 {
+    for _ in 0..400 {
+        if pending(&bus) == 0 {
+            break;
+        }
         wait_ms(&mut bus, 0.1);
     }
+    assert_eq!(pending(&bus), 0, "the first swap shows within a frame");
     // grBufferSwap(2), as 3dfx's Glide writes it: the field holds the
     // retraces to wait less one, so the swap waits out the retrace about
     // a frame later and shows at the one after it.
