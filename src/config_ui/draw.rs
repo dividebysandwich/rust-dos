@@ -174,8 +174,10 @@ pub fn zoom(frame: (usize, usize), output_scale: (f32, f32), setting: u8) -> usi
 
 /// Run `draw` on `frame` at `zoom`: on a copy of it `zoom` times smaller,
 /// the pixels it draws there (those it marks as overlay) going back
-/// `zoom` times bigger. The picture under a panel is the copy's, which
-/// the panel mostly hides.
+/// `zoom` times bigger. Where an overlay lets the picture through, as
+/// the wheel's ring and the performance overlay do, the picture there is
+/// the copy's, at 1/`zoom` of its pixels. `zoom` (auto) goes above 1
+/// only where the screen already shows under 3/4 of them.
 pub fn zoomed(frame: &mut Frame, zoom: usize, draw: impl FnOnce(&mut Frame)) {
     if zoom <= 1 {
         return draw(frame);

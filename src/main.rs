@@ -2472,6 +2472,9 @@ fn main() -> Result<ExitCode, String> {
         // dense screen.
         let density = display.window().display_scale().max(0.01);
         let scale = (output_scale.0 as f32 / density, output_scale.1 as f32 / density);
+        // A deterministic run's pictures, which have the overlays in them,
+        // don't depend on the window: auto keeps their size there.
+        let scale = if det.is_some() { (1.0, 1.0) } else { scale };
         ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {

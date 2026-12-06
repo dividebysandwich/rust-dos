@@ -572,7 +572,8 @@ with them. The settings window has them on its **Display** page.
   letters take at least 6 points: twice for a 1024x768 picture on a
   640x480 handheld. A fixed size goes only as far as leaves them 320x200
   pixels of the picture. In the libretro core and the browser, `auto`
-  keeps their size, since the frontend's scale is not known there.
+  keeps their size, since the frontend's scale is not known there, and
+  so does a `--deterministic` run, whose pictures have them in.
 * `filter` is how the picture is scaled up: `sharp` (the default),
   `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
   gives every pixel of the picture the same size on the screen. At a
