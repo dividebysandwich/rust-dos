@@ -625,13 +625,32 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
         if is_profile_text(&text) {
             let stem = source.file_stem().map_or("Game".to_string(), |n| n.to_string_lossy().into_owned());
             let from = source.parent().unwrap_or(Path::new("."));
-            let name = config::parse(&text, from, home).game_name.unwrap_or(stem);
+            let named = config::parse(&text, from, home).game_name;
+            let name = named.clone().unwrap_or(stem);
             let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
             let id = slug(&name, &taken);
             let path = dir.join(format!("{}.conf", id));
-            let text = set_game_value(&profile_moved(&text, from, dir, home), "uuid", None);
-            hostfs::create_dir_all(dir)
-                .and_then(|()| hostfs::write(&path, with_uuid(&text)))
+            let mut text = set_game_value(&profile_moved(&text, from, dir, home), "uuid", None);
+            // The Games page lists a profile by its `name=`, and by its id
+            // without one: the name the import reports, from the file's.
+            if named.is_none() {
+                text = set_game_value(&text, "name", Some(&name));
+            }
+            // Its registry entries, the `.reg` file beside it
+            // (`config::registry_beside`), go beside the copy, where a
+            // launch reads them (`prepare`).
+            let beside = config::registry_path(source);
+            let registry = match hostfs::read(&beside) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(format!("{}: {}", beside.display(), e)),
+            };
+            hostfs::create_dir_all(dir).map_err(|e| format!("cannot write {}: {}", dir.display(), e))?;
+            if let Some(bytes) = registry {
+                let reg = dir.join(format!("{}.reg", id));
+                hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
+            }
+            hostfs::write(&path, with_uuid(&text))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
             return Ok((id, name, Vec::new()));
         }
@@ -651,9 +670,10 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
 }
 
 /// The profile `text`, whose relative paths are from the folder `from`,
-/// moved to the folder `to`: every setting, drive and manual it has, its
-/// paths made to name the same files from there. The rest of the text
-/// (`[game]`, `[gamepad]`, `[autoexec]`, comments) stays as it is.
+/// moved to the folder `to`: its settings, drives, manuals and
+/// `achievements=` archive, their relative paths made absolute, so they
+/// name the same files from there. The rest of the text (`[game]`'s other
+/// keys, `[gamepad]`, `[autoexec]`, comments) stays as it is.
 fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> String {
     let there = config::parse(text, from, home);
     let here = config::parse(text, to, home);
@@ -665,7 +685,16 @@ fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> Str
         &drives,
         home,
     );
-    // The manuals, which `[game]` lists one a line.
+    // `[game]`'s paths: the manuals, one a line with a title after `|`
+    // if it has one (`manuals::Manual::parse`), and the archive
+    // RetroAchievements hashes (`achievements_hash`), unless the value is
+    // the hash itself. An absolute or `~` path, and an empty value, stay
+    // as they are.
+    let moved = |path: &str| {
+        let there = crate::mount::expand_host_path(path.trim(), from, home);
+        let relative = !path.trim().is_empty() && there != crate::mount::expand_host_path(path.trim(), to, home);
+        relative.then(|| there.display().to_string())
+    };
     let mut in_game = false;
     let mut out = String::new();
     for line in text.lines() {
@@ -673,16 +702,23 @@ fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> Str
         if trimmed.starts_with('[') {
             in_game = trimmed.eq_ignore_ascii_case("[game]");
         }
-        match trimmed.split_once('=') {
-            Some((key, value)) if in_game && key.trim().eq_ignore_ascii_case("manual") => {
-                let manual = crate::manuals::Manual::parse(value.trim(), from, home);
-                out.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
+        let key_value = trimmed.split_once('=').filter(|_| in_game);
+        let key = key_value.map(|(k, _)| k.trim().to_ascii_lowercase());
+        let new = match (key.as_deref(), key_value) {
+            (Some("manual"), Some((_, value))) => {
+                let (path, title) = value.split_once('|').map_or((value, None), |(p, t)| (p, Some(t)));
+                moved(path).map(|path| match title {
+                    Some(title) => format!("manual={}|{}", path, title.trim()),
+                    None => format!("manual={}", path),
+                })
             }
-            _ => {
-                out.push_str(line);
-                out.push('\n');
+            (Some("achievements"), Some((_, value))) if !crate::achievements::hash::is_hash(value.trim()) => {
+                moved(value).map(|path| format!("achievements={}", path))
             }
-        }
+            _ => None,
+        };
+        out.push_str(new.as_deref().unwrap_or(line));
+        out.push('\n');
     }
     out
 }
@@ -1806,8 +1842,12 @@ mod tests {
         let zip = crate::archive::zip::tests::zip(&[("Ace Ventura (1996).chd", b"not a CHD", false)]);
         std::fs::write(from.join("disks.zip"), zip).unwrap();
         std::fs::write(from.join("Manual.pdf"), b"%PDF").unwrap();
-        // The profile of issue #3227, its paths relative to its folder.
-        let text = "[game]\nname= Ace Ventura\nwindows=builtin\nmanual=Manual.pdf|The manual\n\n\
+        let reg = "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Software\\Ace]\r\n";
+        std::fs::write(from.join("Ace Ventura.reg"), reg).unwrap();
+        // The profile of issue #3227, its paths relative to its folder, with
+        // a manual and the archive RetroAchievements hashes.
+        let text = "[game]\nname= Ace Ventura\nwindows=builtin\nmanual=Manual.pdf|The manual\n\
+            achievements=disks.zip\n\n\
             [emulator]\nmachine=svga_s3\ncpu=pentium_mmx\nmemsize=128\ncycles=auto\ncore=dynamic\nfpu=exact\n\
             win32_version=95\nwin32_locale=it-IT\nwin32_depth=16\nwin32_desktop=800x600\n\n\
             [sound]\nsbtype=awe32\nawe32ram=28672\ngus=true\nmidisynth=sc55\nsc55model=mk1-v1.21\nopl=opl3\n\n\
@@ -1836,6 +1876,8 @@ mod tests {
         let manual = crate::manuals::Manual::parse(&here.game_manuals[0], &games, None);
         assert_eq!(manual.path, from.join("Manual.pdf"));
         assert_eq!(manual.title, "The manual");
+        let achievements = here.game_achievements.as_deref().unwrap();
+        assert_eq!(crate::mount::expand_host_path(achievements, &games, None), from.join("disks.zip"));
         assert!(made.lines().any(|l| l.starts_with("uuid=")));
         // Prepared as a launch does, it has the built-in Windows and the
         // profile's Windows settings.
@@ -1843,6 +1885,17 @@ mod tests {
         assert!(prepared.settings.win32);
         assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
         assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
+        // Its registry file came with it.
+        assert!(prepared.registry.as_deref().is_some_and(|r| r.contains("Software\\Ace")));
+        // A profile without a name gets its file's, which the import
+        // reports and the Games page lists.
+        let nameless = from.join("Full Throttle.conf");
+        std::fs::write(&nameless, "[drives]\nC=\".\"\n\n[autoexec]\nC:\nTHROTTLE\n").unwrap();
+        let (id, name, _) = import(&games, &nameless, None).unwrap();
+        assert_eq!((id.as_str(), name.as_str()), ("full-throttle", "Full Throttle"));
+        let made = std::fs::read_to_string(games.join("full-throttle.conf")).unwrap();
+        assert_eq!(entry(&id, &made).name, "Full Throttle", "{made}");
+        assert!(!games.join("full-throttle.reg").exists());
         // A DOSBox configuration still goes through the DOSBox import.
         assert!(!is_profile_text("[dosbox]\nmemsize=16\n[autoexec]\nmount c .\n"));
         assert!(!is_profile_text("[autoexec]\nmount c .\nc:\ngame\n"));
