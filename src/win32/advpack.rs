@@ -144,7 +144,7 @@ const PM_REMOVE: u32 = 1;
 const MAX_LINE: usize = 4096;
 
 /// What DelNode returns: S_OK, or E_FAIL when anything it was to
-/// delete is still there, or the path is empty.
+/// delete is still there, or it refuses the path.
 const S_OK: u32 = 0;
 const E_FAIL: u32 = 0x8000_4005;
 
@@ -153,70 +153,147 @@ const E_FAIL: u32 = 0x8000_4005;
 const ADN_DEL_IF_EMPTY: u32 = 1;
 const ADN_DONT_DEL_SUBDIRS: u32 = 2;
 const ADN_DONT_DEL_DIR: u32 = 4;
+/// A flag that Windows 98's DelNode reads and Microsoft's documentation
+/// leaves out: delete Windows' own folders too (`windows_folder`).
+const DEL_WINDOWS_FOLDERS: u32 = 0x4000_0000;
+
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 
 /// DelNode(path, flags): delete the file `path`, or the folder with its
-/// files and subfolders, as `flags` allow. Read-only files go too. The
-/// flags hold for the subfolders as for the folder, as Wine's ADVPACK
-/// has them.
+/// files and subfolders, as `flags` allow. Read-only files and folders
+/// go too.
 fn del_node(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = read_line(cpu, args[0]) else {
-        return Some(E_FAIL);
-    };
+    let path = read_line(cpu, args[0]).unwrap_or_default();
     Some(delete_node(cpu, &path, args[1]))
 }
 
 /// DelNodeRunDLL32(hwnd, instance, command line, show): DelNode for
-/// "path,flags", the path in quotes or not, the flags a decimal number.
+/// "path,flags", the flags a decimal number as atoi reads it, 0 when
+/// there are none. It returns what DelNode returns.
 fn del_node_run_dll32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(line) = read_line(cpu, args[2]) else {
-        return Some(E_FAIL);
-    };
+    let line = read_line(cpu, args[2]).unwrap_or_default();
     let params = parameters(&line);
     let param = |i: usize| params.get(i).cloned().flatten().unwrap_or_default();
-    let flags = param(1).trim().parse().unwrap_or(0);
+    let flags = atoi(&param(1));
     Some(delete_node(cpu, &param(0), flags))
 }
 
+/// DelNode, with what it did in the log.
 fn delete_node(cpu: &mut Cpu, path: &str, flags: u32) -> u32 {
-    let path = path.trim_end_matches('\\');
-    if path.is_empty() {
-        return E_FAIL;
-    }
-    let done = delete_tree(cpu, path, flags);
+    let result = node(cpu, path, flags);
     cpu.bus.log_string(&format!(
         "[W32] ADVPACK.DelNode {path} (flags {flags:#x}): {}",
-        if done { "deleted" } else { "failed" }
+        if result == S_OK { "deleted" } else { "failed" }
     ));
+    result
+}
+
+/// Delete `path` as Windows 98's DelNode does with `flags`. It takes
+/// only a path on a drive ("C:..."), three characters long at least. It
+/// clears the attributes of each file and folder before it deletes it,
+/// and it deletes what is in a folder with the flags 0, whatever `flags`
+/// are, and stops at the first that stays. ADN_DONT_DEL_SUBDIRS keeps
+/// the subfolders, and then a folder that stays isn't a failure.
+fn node(cpu: &mut Cpu, path: &str, flags: u32) -> u32 {
+    let b = path.as_bytes();
+    if b.len() < 3 || b[1] != b':' {
+        return E_FAIL;
+    }
+    // A path that isn't there is a folder to Windows 98's DelNode, as
+    // GetFileAttributesA's 0xFFFFFFFF has the folder's bit, and fails
+    // as one, whatever the flags.
+    let Ok(attributes) = kernel32::files::attributes(cpu, path) else {
+        return E_FAIL;
+    };
+    if attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+        let _ = kernel32::files::set_attributes(cpu, path, 0);
+        return hresult(kernel32::files::delete_file(cpu, path).is_ok());
+    }
+    if flags & ADN_DEL_IF_EMPTY != 0 {
+        let _ = kernel32::files::set_attributes(cpu, path, 0);
+        return hresult(kernel32::files::remove_directory(cpu, path).is_ok());
+    }
+    if flags & DEL_WINDOWS_FOLDERS == 0 && windows_folder(cpu, path) {
+        cpu.bus.log_string(&format!(
+            "[W32] ADVPACK.DelNode: {path} is Windows' own folder, which stays"
+        ));
+        return E_FAIL;
+    }
+    let Ok(entries) = kernel32::files::find(cpu, path, "*.*") else {
+        return E_FAIL;
+    };
+    for entry in entries {
+        let folder = entry.attributes & FILE_ATTRIBUTE_DIRECTORY != 0;
+        let dots = entry.name == "." || entry.name == "..";
+        if folder && (dots || flags & ADN_DONT_DEL_SUBDIRS != 0) {
+            continue;
+        }
+        if node(cpu, &join(path, &entry.name), 0) != S_OK {
+            return E_FAIL;
+        }
+    }
+    if flags & ADN_DONT_DEL_DIR != 0 {
+        return S_OK;
+    }
+    let removed = node(cpu, path, ADN_DEL_IF_EMPTY) == S_OK;
+    hresult(removed || flags & ADN_DONT_DEL_SUBDIRS != 0)
+}
+
+fn hresult(done: bool) -> u32 {
     if done { S_OK } else { E_FAIL }
 }
 
-/// Delete `path` as DelNode does with `flags`: whether all it was to
-/// delete went.
-fn delete_tree(cpu: &mut Cpu, path: &str, flags: u32) -> bool {
-    let Ok(attributes) = kernel32::files::attributes(cpu, path) else {
-        return false;
-    };
-    if attributes & 0x10 == 0 {
-        let _ = kernel32::files::set_attributes(cpu, path, 0);
-        return kernel32::files::delete_file(cpu, path).is_ok();
-    }
-    let mut done = true;
-    if flags & ADN_DEL_IF_EMPTY == 0 {
-        for entry in kernel32::files::find(cpu, path, "*").unwrap_or_default() {
-            if entry.name == "." || entry.name == ".." {
-                continue;
-            }
-            let folder = entry.attributes & 0x10 != 0;
-            if folder && flags & ADN_DONT_DEL_SUBDIRS != 0 {
-                continue;
-            }
-            done &= delete_tree(cpu, &join(path, &entry.name), flags);
+/// Whether DelNode refuses the folder `path` as Windows' own: Windows'
+/// folder, the root of its drive, the System folder, or the Program
+/// Files folder by its long or its short name. As in Windows 98, the
+/// names are compared as they are written, case aside, with a backslash
+/// at the end.
+fn windows_folder(cpu: &mut Cpu, path: &str) -> bool {
+    let with_slash = |p: &str| {
+        if p.ends_with('\\') {
+            p.to_string()
+        } else {
+            format!("{p}\\")
         }
+    };
+    let windows = kernel32::path::WINDOWS;
+    let mut folders = vec![
+        windows.to_string(),
+        windows[..3].to_string(),
+        kernel32::path::SYSTEM.to_string(),
+    ];
+    let program_files = registry::string_value(
+        cpu,
+        registry::HKEY_LOCAL_MACHINE,
+        r"Software\Microsoft\Windows\CurrentVersion",
+        "ProgramFilesDir",
+    )
+    .filter(|p| !p.is_empty());
+    if let Some(program_files) = program_files {
+        folders.push(kernel32::path::short_path(cpu, &program_files));
+        folders.push(program_files);
     }
-    if done && flags & ADN_DONT_DEL_DIR == 0 {
-        done = kernel32::files::remove_directory(cpu, path).is_ok();
-    }
-    done
+    let path = with_slash(path);
+    folders
+        .iter()
+        .any(|folder| with_slash(folder).eq_ignore_ascii_case(&path))
+}
+
+/// The number at the start of `text` as the C library's atoi reads it:
+/// spaces and tabs, a sign, then decimal digits up to the first that
+/// isn't one; 0 for none.
+fn atoi(text: &str) -> u32 {
+    let text = text.trim_start_matches([' ', '\t']);
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    let value = digits
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .fold(0u32, |n, d| n.wrapping_mul(10).wrapping_add(u32::from(d - b'0')));
+    if negative { value.wrapping_neg() } else { value }
 }
 
 /// LaunchINFSection(hwnd, instance, command line, show): install the
@@ -283,28 +360,35 @@ fn log_reboot(cpu: &mut Cpu, reboot: &str) {
     }
 }
 
-/// The parameters of a command line separated by commas, as ADVPACK
-/// reads them: one in quotes keeps its commas, and an empty one is None.
+/// The parameters of a command line separated by commas, as Windows 98's
+/// ADVPACK reads them for LaunchINFSection and DelNodeRunDLL32: a quote
+/// anywhere in one starts or ends a quoted part, whose commas it keeps,
+/// and goes, while two quotes in a quoted part are one. The spaces and
+/// tabs around a parameter go, and an empty one is None.
 fn parameters(line: &str) -> Vec<Option<String>> {
     let mut out = Vec::new();
-    let mut rest = Some(line);
-    while let Some(text) = rest {
-        let (token, after) = match text.strip_prefix('"') {
-            Some(quoted) if quoted.contains('"') => {
-                let end = quoted.find('"').unwrap_or(quoted.len());
-                let after = &quoted[end + 1..];
-                let next = after.find(',').map(|i| &after[i + 1..]);
-                (quoted[..end].to_string(), next)
+    let mut token = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    loop {
+        let c = chars.next();
+        match c {
+            Some('"') if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                token.push('"');
             }
-            _ => match text.find(',') {
-                Some(i) => (text[..i].to_string(), Some(&text[i + 1..])),
-                None => (text.to_string(), None),
-            },
-        };
-        out.push((!token.is_empty()).then_some(token));
-        rest = after;
+            Some('"') => quoted = !quoted,
+            Some(c) if c != ',' || quoted => token.push(c),
+            _ => {
+                let text = token.trim_matches([' ', '\t']);
+                out.push((!text.is_empty()).then(|| text.to_string()));
+                token.clear();
+            }
+        }
+        if c.is_none() {
+            return out;
+        }
     }
-    out
 }
 
 /// Whether `path` is a full path: a drive's or a network share's.
@@ -1257,6 +1341,22 @@ mod tests {
             [some(r"C:\A, B\a.inf"), some("Sec"), None, some("44")]
         );
         assert_eq!(parameters("a.inf"), [some("a.inf")]);
+        // Windows 98's ADVPACK takes the quotes out wherever they are,
+        // reads two in a quoted part as one, and trims each parameter.
+        assert_eq!(
+            parameters(r#" C:\"A, B"\x , "say ""hi""",,"#),
+            [some(r"C:\A, B\x"), some(r#"say "hi""#), None, None]
+        );
+        assert_eq!(parameters(""), [None]);
+    }
+
+    #[test]
+    fn flags_are_read_as_atoi_reads_them() {
+        assert_eq!(atoi("4"), 4);
+        assert_eq!(atoi(" \t12x"), 12);
+        assert_eq!(atoi("0x4"), 0);
+        assert_eq!(atoi("-1"), u32::MAX);
+        assert_eq!(atoi(""), 0);
     }
 
     #[test]
