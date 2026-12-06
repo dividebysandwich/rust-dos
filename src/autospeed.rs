@@ -2108,6 +2108,9 @@ pub struct AutoSpeed {
     /// `/api/stats`: those whose run of `far_more` had a measurement that
     /// met only the rule of a load.
     load_lifts: u64,
+    /// Whether limits ended in a load in the last `decide`, for
+    /// `keep_working`.
+    load_lifted: bool,
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
@@ -2270,6 +2273,7 @@ impl AutoSpeed {
             far_more: 0,
             far_in_load: false,
             load_lifts: 0,
+            load_lifted: false,
             slow_host: None,
             since_reset: 0,
             fresh_lags: 0,
@@ -2445,6 +2449,23 @@ impl AutoSpeed {
     pub fn work_return(&self) -> Option<u32> {
         let before = self.working?;
         Some(self.lagged.map_or(before, |(most, _)| before.min(most)))
+    }
+
+    /// After a measurement `decide` judged at `next`: the work the program
+    /// gets all the host has for goes on (`goes_on`), and goes back to the
+    /// speed it had when it began (`before`), or to the one it began now.
+    /// Limits that ended in a load in the measurement (`LOAD_LIFT`) raise
+    /// that speed to `next`: it was the limit's, and kept, the end of the
+    /// work would take the load back under the limit that ended. The Sims
+    /// 2's lot load went back to 271,665 three times after its limit there
+    /// ended with the estimate at 470,000 (#3292).
+    fn keep_working(&mut self, before: Option<u32>, goes_on: bool, next: u32) {
+        if goes_on {
+            self.working = before.or(self.working);
+        }
+        if std::mem::take(&mut self.load_lifted) {
+            self.working = self.working.map(|speed| speed.max(next));
+        }
     }
 
     /// Measure afresh. How the host kept up stays: it says the same of
@@ -2936,9 +2957,7 @@ impl AutoSpeed {
             } else {
                 shown_windows > shown - shown_windows
             };
-        if self.working.is_some() || over || movie {
-            self.working = working.or(self.working);
-        }
+        self.keep_working(working, self.working.is_some() || over || movie, next);
         if trace() {
             let longest = bus.host_frames.longest_since(mark.ns);
             let longest = longest.map_or("none".to_string(), |time| {
@@ -3197,6 +3216,7 @@ impl AutoSpeed {
     /// counts them. The frames it draws before that, while the loading
     /// boost lasts, still get all the host has (#1820).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
+        self.load_lifted = false;
         let next = self.search(current, m, protected, host_max);
         self.real_top(m, protected).map_or(next, |most| next.min(most))
     }
@@ -3355,6 +3375,7 @@ impl AutoSpeed {
             if self.far_more >= JUDGED {
                 if self.far_in_load {
                     self.load_lifts += 1;
+                    self.load_lifted = true;
                     if trace() {
                         eprintln!("[auto] limits at {most} end in a load: host {host_max}");
                     }
@@ -6912,6 +6933,46 @@ mod tests {
         assert_eq!(auto.load_lifts(), 1);
         speed = auto.decide(speed, &load, true, 480_000);
         assert_eq!(speed, 480_000);
+    }
+
+    /// The load's work goes back, once done, to the speed it had when it
+    /// began: under limits that end in the load, to no less than the speed
+    /// after them. The Sims 2's lot load went back to its limit of 271,665
+    /// three times after the limit ended (#3292).
+    #[test]
+    fn limits_that_end_in_a_load_raise_where_its_work_goes_back_to() {
+        let load = Measurement {
+            output: 2_000_000.0,
+            io: 2_000_000.0,
+            ..STILL
+        };
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.lagged = Some((260_870, LAGGED_WINDOWS));
+        // As `measure` does: the speed to go back to is taken out for
+        // `decide` and kept after it.
+        let measure = |auto: &mut AutoSpeed, speed| {
+            let before = auto.working.take();
+            let next = auto.decide(speed, &load, true, 480_000);
+            auto.keep_working(before, auto.working.is_some(), next);
+            next
+        };
+        let mut speed = 260_870;
+        for _ in 0..JUDGED - 1 {
+            speed = measure(&mut auto, speed);
+        }
+        assert_eq!(auto.work_return(), Some(260_870));
+        speed = measure(&mut auto, speed);
+        assert_eq!(auto.load_lifts(), 1);
+        assert_eq!(auto.work_return(), Some(speed));
+        assert_eq!(speed, 480_000);
+        // The next measurements keep it, and without a lift nothing raises
+        // it.
+        measure(&mut auto, speed);
+        assert_eq!(auto.work_return(), Some(speed));
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.working = Some(260_870);
+        auto.keep_working(Some(260_870), true, 480_000);
+        assert_eq!(auto.work_return(), Some(260_870));
     }
 
     /// In play the limits keep `FIRST_STEP`: frames drawn at an estimate
