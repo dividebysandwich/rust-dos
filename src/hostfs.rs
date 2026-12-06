@@ -502,11 +502,29 @@ fn std_meta(m: fs::Metadata) -> Meta {
     Meta { is_dir: m.is_dir(), len: m.len(), modified: m.modified().ok(), readonly: m.permissions().readonly() }
 }
 
+thread_local! {
+    /// The host's own calls on this thread, as the backends are its own:
+    /// the files and folders asked about (`metadata`, `folder_time`) and
+    /// the folders listed (`read_dir`), where no backend answers.
+    static HOST_CALLS: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The host's calls on this thread so far (`HOST_CALLS`): (stats,
+/// listings).
+pub fn host_calls() -> (u64, u64) {
+    HOST_CALLS.with(|calls| calls.get())
+}
+
+fn host_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    HOST_CALLS.with(|calls| calls.set((calls.get().0 + 1, calls.get().1)));
+    fs::metadata(path)
+}
+
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Meta> {
     let path = path.as_ref();
     match backend(path) {
         Some(backend) => backend.metadata(path),
-        None => fs::metadata(path).map(std_meta),
+        None => host_metadata(path).map(std_meta),
     }
 }
 
@@ -520,7 +538,7 @@ pub fn folder_time(path: impl AsRef<Path>) -> Option<SystemTime> {
     match backend(path) {
         Some(backend) => backend.folder_time(path),
         None if has_scheme(path) => None,
-        None => fs::metadata(path)
+        None => host_metadata(path)
             .ok()
             .filter(|m| m.is_dir())
             .and_then(|m| m.modified().ok()),
@@ -542,8 +560,11 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                 len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
-        None => Ok(fs::read_dir(path)?
-            .filter_map(Result::ok)
+        None => Ok({
+            HOST_CALLS.with(|calls| calls.set((calls.get().0, calls.get().1 + 1)));
+            fs::read_dir(path)?
+        }
+        .filter_map(Result::ok)
             .map(|e| {
                 let kind = e.file_type().ok();
                 let is_dir = kind.is_some_and(|t| t.is_dir());

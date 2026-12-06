@@ -500,6 +500,7 @@ impl DebugHub {
         let cap = cpu.bus.frame_cap.get().counters();
         let calls = cpu.bus.win32.call_counts;
         let (free_folders, free_stats) = cpu.bus.disk.free_space_work();
+        let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
             const NAMES: [&str; 16] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
@@ -689,6 +690,13 @@ impl DebugHub {
             "free_space": {
                 "folders": free_folders,
                 "stats": free_stats,
+            },
+            // The host's own file calls on the machine's thread since it
+            // started (`hostfs::host_calls`): the files and folders asked
+            // about, and the folders listed.
+            "host_files": {
+                "stats": host_stats,
+                "listings": host_listings,
             },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).
