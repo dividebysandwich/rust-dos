@@ -582,12 +582,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     }
     let (cmd, redirect) = take_redirections(cmd);
     let (command, args) = split_command(&cmd);
-    if unquote(command).is_empty() {
-        // A line of blanks does nothing, and so does `""` alone, as on
-        // Windows 98; `"" X` names a program that isn't there.
-        if !args.trim().is_empty() {
-            bad_command(cpu);
-        }
+    if names_nothing(cpu, command, args) {
         return;
     }
 
@@ -864,11 +859,7 @@ enum Started {
 /// the one running, which goes on after it.
 pub fn call(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    if unquote(command).is_empty() {
-        // As `run_command_line` has it.
-        if !args.trim().is_empty() {
-            bad_command(cpu);
-        }
+    if names_nothing(cpu, command, args) {
         return;
     }
     if CommandDispatcher::new().dispatch(cpu, command, args) {
@@ -877,6 +868,21 @@ pub fn call(cpu: &mut Cpu, line: &str) {
     if start(cpu, command, args.trim(), false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// Whether the command line that `split_command` split into `command`
+/// and `args` has no name to run, and then does what such a line does: a
+/// line of blanks, or one that starts with a switch (`/X`), does nothing,
+/// and so does `""` alone, as on Windows 98. `"" X` names a program that
+/// isn't there.
+fn names_nothing(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    if !unquote(command).is_empty() {
+        return false;
+    }
+    if !command.is_empty() && !args.trim().is_empty() {
+        bad_command(cpu);
+    }
+    true
 }
 
 /// Say that a command line's program wasn't found: on standard error on

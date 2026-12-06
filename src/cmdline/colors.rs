@@ -73,7 +73,19 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
                 quoted ^= line[end] == b'"';
                 end += 1;
             }
-            if line[i..end].contains(&b'"') {
+            if let Some(quote) = line[i..end].iter().position(|&b| b == b'"') {
+                // A built-in's name before the quote still ends at '.',
+                // '\' or ':' (CD\"Program Files"), as `split_command`
+                // has it.
+                let short = line[i..i + quote]
+                    .iter()
+                    .position(|&b| matches!(b, b'.' | b'\\' | b':'))
+                    .filter(|&n| n > 0 && is_builtin(&dosstr::from_bytes(&line[i..i + n])));
+                if let Some(short) = short {
+                    kinds[i..i + short].fill(Kind::Command);
+                    i += short;
+                    continue;
+                }
                 let name: Vec<u8> = line[i..end].iter().copied().filter(|&b| b != b'"').collect();
                 let name = dosstr::from_bytes(&name);
                 let kind = if is_drive(&name) || !name.is_empty() && is_program(&name) {
@@ -271,6 +283,10 @@ mod tests {
         assert_eq!(kinds("\"ga\"me.exe x"), "xxxxxxxxxx a");
         assert_eq!(kinds("\"dir\" x"), "uuuuu a");
         assert_eq!(kinds("\"d:\""), "xxxx");
+        // A built-in's name ends before a quote that follows its '.',
+        // '\' or ':'.
+        assert_eq!(kinds("cd\\\"a b\""), "ccaaa aa");
+        assert_eq!(kinds("echo.\"a b\""), "ccccaaa aa");
     }
 
     #[test]

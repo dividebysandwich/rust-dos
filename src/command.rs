@@ -143,6 +143,13 @@ fn builtin(name: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
 /// with quotes is never a built-in's, and only a drive (`"D:"`) runs
 /// (`CommandDispatcher::dispatch`).
 pub fn split_command(line: &str) -> (&str, &str) {
+    split_name(line, true)
+}
+
+/// `split_command`, where a built-in's name ends at `.`, `\` or `:` only
+/// with `builtins`: LOADHIGH's program is never a built-in, so
+/// `LH KEYB.COM "x"` runs KEYB.COM.
+fn split_name(line: &str, builtins: bool) -> (&str, &str) {
     let line = line.trim_start_matches([' ', '\t', ',', ';', '=']);
     let mut quoted = false;
     for (i, c) in line.char_indices() {
@@ -150,7 +157,9 @@ pub fn split_command(line: &str) -> (&str, &str) {
             '"' => quoted = !quoted,
             _ if quoted => {}
             ' ' | '\t' | '/' | '=' | ',' | ';' => return (&line[..i], &line[i..]),
-            '.' | '\\' | ':' if builtin(&line[..i]).is_some() => return (&line[..i], &line[i..]),
+            '.' | '\\' | ':' if builtins && builtin(&line[..i]).is_some() => {
+                return (&line[..i], &line[i..]);
+            }
             _ => {}
         }
     }
@@ -755,15 +764,10 @@ impl ShellCommand for LoadHighCommand {
         while rest.starts_with('/') {
             rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
         }
-        // A program's name in quotes may hold spaces, as at the prompt
-        // (`split_command`).
-        let (program, program_args) = if rest.contains('"') {
-            split_command(rest)
-        } else {
-            rest.split_once(char::is_whitespace).unwrap_or((rest, ""))
-        };
-        let program = &*unquote(program);
-        if program.is_empty() {
+        // The program's name ends where the prompt ends a program's, and
+        // keeps its quotes as there: a batch file's %0 has them.
+        let (program, program_args) = split_name(rest, false);
+        if unquote(program).is_empty() {
             print_string(cpu, "Required parameter missing\r\n");
             return;
         }

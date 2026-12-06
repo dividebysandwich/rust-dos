@@ -610,6 +610,9 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     clear_screen(&mut cpu);
     rust_dos::exec::run_command_line(&mut cpu, "\"C:\"");
     assert_eq!(screen(&cpu), "");
+    // A line that starts with a switch names nothing to run.
+    rust_dos::exec::run_command_line(&mut cpu, "/W");
+    assert_eq!(screen(&cpu), "");
 
     // LOADHIGH takes a name in quotes too.
     let mut cpu = Cpu::new(base.join("c"));
@@ -617,6 +620,17 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     rust_dos::exec::run_command_line(&mut cpu, "LH \"C:\\Program Files\\My Game\\PLAY.COM\" /x");
     assert!(!screen(&cpu).contains("Bad command"), "{}", screen(&cpu));
     assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+
+    // LOADHIGH's program is never a built-in, so a name that starts
+    // with one keeps its extension, quotes in its arguments or not.
+    fs::write(base.join("c/MEM.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    rust_dos::exec::run_command_line(&mut cpu, "LH MEM.COM \"a b\"");
+    let at = cpu.get_physical_addr(cpu.current_psp, 0x80);
+    let tail: Vec<u8> = (0..cpu.bus.read_8(at) as usize)
+        .map(|n| cpu.bus.read_8(at + 1 + n))
+        .collect();
+    assert_eq!(String::from_utf8_lossy(&tail), " \"a b\"");
 }
 
 #[test]
