@@ -1282,19 +1282,44 @@ fn shift_down() -> InputEvent {
     }
 }
 
+/// What a run does beside the script.
+#[derive(Clone, Copy, PartialEq)]
+enum Extra {
+    None,
+    /// A profile starts at the first stop, as `POST /api/profile` starts
+    /// one (the recompiler's translations are thrown away), and ends at
+    /// the last.
+    Profile,
+    /// A `wait_address` for an address the program never reaches is
+    /// queued after the last stop's input, and is still waiting at the
+    /// end. While it waits, the debugger's hook looks at every
+    /// instruction, which runs the machine on the interpreter.
+    Wait,
+}
+
 /// Run the script in `frames`, as the main loop runs the machine in
-/// deterministic mode, and take the machine's state at each stop. With
-/// `profiled`, a profile starts at the first stop, as `POST /api/profile`
-/// starts one (the recompiler's translations are thrown away), and ends at
-/// the last.
-fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapshot> {
+/// deterministic mode, and take the machine's state at each stop, with
+/// `extra` beside it.
+fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot> {
     let (mut cpu, mut hub, mut mode) = machine(name);
     let mut picture = rust_dos::video::Frame::new(rust_dos::video::SCREEN_WIDTH, rust_dos::video::SCREEN_HEIGHT);
     let mut cursor_visible = true;
     let mut host_frames = 0u8;
     let mut sound = Vec::new();
     let mut snapshots = Vec::new();
-    for (input, until_ms) in script() {
+    let mut hot_batches = 0;
+    let steps = script().len();
+    for (step, (mut input, until_ms)) in script().into_iter().enumerate() {
+        // After the input before it: a wait holds back the input queued
+        // after it.
+        if extra == Extra::Wait && step == steps - 1 {
+            input.push(InputEvent::WaitAddress {
+                lin: "0FFFFFF0".into(),
+                code: None,
+                timeout_ms: Some(60_000),
+                label: Some("never".into()),
+            });
+        }
         if !input.is_empty() {
             reply(&mut cpu, &mut hub, Cmd::Input { events: input, wait: false });
         }
@@ -1306,6 +1331,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
                 break;
             }
             let hot = hub.begin_batch(&cpu);
+            hot_batches += usize::from(hot);
             let target = cpu.bus.clock.icount_at_ns(cpu.bus.clock.now_ns() + frames.next_ms() * 1_000_000);
             let end = mode.frame_end(&cpu, target);
             hub.run_deterministic(&mut cpu, &mut mode, hot, end, |cpu, hub, reached| {
@@ -1342,7 +1368,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
         let snapshot = Snapshot::of(&cpu, &picture, &sound);
         assert_eq!(snapshot.ms, until_ms, "{}: the stop is at the time asked for", name);
         snapshots.push(snapshot);
-        if profiled && snapshots.len() == 1 {
+        if extra == Extra::Profile && snapshots.len() == 1 {
             // At the sampler's top rate, spinning, so that even a short run
             // has samples.
             let start = super::profile::Control {
@@ -1354,7 +1380,11 @@ fn run(name: &str, mut frames: Frames, leak: Leak, profiled: bool) -> Vec<Snapsh
             reply(&mut cpu, &mut hub, Cmd::ProfileControl(start));
         }
     }
-    if profiled {
+    if extra == Extra::Wait {
+        assert!(hub.wants_address(), "{}: the wait is still under way", name);
+        assert!(hot_batches > 0, "{}: the hook looked at instructions", name);
+    }
+    if extra == Extra::Profile {
         let samples = hub.profile.as_ref().expect("the profile runs").samples();
         assert!(
             samples.counts.keys().any(|&w| rust_dos::profile::Loc(w).cs_eip().is_some()),
@@ -1398,9 +1428,9 @@ fn differences(a: &Snapshot, b: &Snapshot) -> Vec<String> {
 /// apart, so that the host's clock is in another second. They use the same
 /// folder, whose paths the state has.
 fn two_runs(name: &str, leak: Leak) -> (Vec<Snapshot>, Vec<Snapshot>) {
-    let a = run(name, Frames::new(16, 25, 0x5EED), leak, false);
+    let a = run(name, Frames::new(16, 25, 0x5EED), leak, Extra::None);
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let b = run(name, Frames::new(37, 25, 0xF00D), leak, false);
+    let b = run(name, Frames::new(37, 25, 0xF00D), leak, Extra::None);
     (a, b)
 }
 
@@ -1450,8 +1480,8 @@ fn every_device_ends_alike_whatever_the_host_frames_and_time() {
 #[test]
 fn a_profile_leaves_the_machine_as_it_would_be() {
     let _one = super::profile::ONE_PROFILE.lock().unwrap_or_else(|e| e.into_inner());
-    let plain = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, false);
-    let profiled = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, true);
+    let plain = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, Extra::None);
+    let profiled = run("profile", Frames::new(16, 25, 0x5EED), Leak::None, Extra::Profile);
     for (x, y) in plain.iter().zip(&profiled) {
         let differ = differences(x, y);
         assert!(differ.is_empty(), "at {} ms the profiled run differs in: {}", x.ms, differ.join(", "));
@@ -1460,6 +1490,24 @@ fn a_profile_leaves_the_machine_as_it_would_be() {
         assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
     }
     assert_eq!(plain.len(), profiled.len());
+}
+
+/// A `wait_address` under way runs the machine on the interpreter, as the
+/// debugger's hook looks at every instruction (#3327). The program has to
+/// see the same as without it, so that a plan's waits don't change the
+/// scene they wait in.
+#[test]
+fn a_queued_wait_leaves_the_machine_as_it_would_be() {
+    let plain = run("wait", Frames::new(16, 25, 0x5EED), Leak::None, Extra::None);
+    let waiting = run("wait", Frames::new(16, 25, 0x5EED), Leak::None, Extra::Wait);
+    for (x, y) in plain.iter().zip(&waiting) {
+        let differ = differences(x, y);
+        assert!(differ.is_empty(), "at {} ms the run with a wait differs in: {}", x.ms, differ.join(", "));
+        assert_eq!(x.executed, y.executed, "at {} ms", x.ms);
+        assert!(x.picture == y.picture, "at {} ms the pictures differ", x.ms);
+        assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
+    }
+    assert_eq!(plain.len(), waiting.len());
 }
 
 /// A test that can't fail proves nothing: with the machine's clock the
@@ -1598,7 +1646,7 @@ fn saved_bus_fields() -> Vec<String> {
 /// run fails here.
 #[test]
 fn the_run_reaches_every_part_of_the_machine() {
-    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, false);
+    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, Extra::None);
     let (prompt, during) = snapshots.split_first().unwrap();
     let parts: BTreeSet<&str> = snapshots.iter().flat_map(|s| s.parts.iter().map(|(n, _)| n.as_str())).collect();
     let sections: BTreeSet<&str> = parts.iter().map(|p| p.split('.').next().unwrap()).collect();
