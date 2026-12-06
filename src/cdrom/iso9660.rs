@@ -21,8 +21,14 @@ use std::collections::{HashMap, HashSet};
 
 /// A disc's file system.
 pub struct IsoVolume {
-    /// The volume identifier, the drive's label.
+    /// The volume identifier of the primary descriptor, the drive's
+    /// label.
     pub label: String,
+    /// The label Windows 98's CDFS gives the disc
+    /// (`Descriptors::win32_label`): the Joliet descriptor's on a disc
+    /// with a Joliet tree, else the primary descriptor's, in its case and
+    /// up to its full length.
+    pub win32_label: String,
     pub files: MemFs,
     /// The volume space size of the primary descriptor: the sectors of
     /// the file system, which Windows 98's CDFS counts the disc in.
@@ -233,6 +239,29 @@ impl Descriptors {
             .to_string()
     }
 
+    /// The label Windows 98's CDFS gives the disc. Its scan of the volume
+    /// descriptors takes a Joliet descriptor (`joliet`) over the primary
+    /// one, and the volume takes the 32 bytes of the label from the
+    /// descriptor it took: 16 UCS-2 characters on a Joliet disc, else 32
+    /// bytes of the code page. The spaces and NULs that pad it go from
+    /// its end.
+    fn win32_label(&self) -> Result<String, String> {
+        let text = match self.joliet() {
+            Some(svd) => {
+                let units = self
+                    .format
+                    .label(&svd[..])
+                    .chunks_exact(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]));
+                char::decode_utf16(units)
+                    .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+                    .collect::<String>()
+            }
+            None => crate::dosstr::from_bytes(self.format.label(&self.primary()?[..])),
+        };
+        Ok(text.trim_end_matches([' ', '\0']).to_string())
+    }
+
     /// The root directory of the primary tree.
     fn root(&self) -> Result<Extent, String> {
         Ok(root(self.format.root_record(self.primary()?)))
@@ -242,13 +271,17 @@ impl Descriptors {
     /// Supplementary Volume Descriptor whose escape sequences select
     /// UCS-2 level 1, 2 or 3 (%/@, %/C or %/E). High Sierra has none.
     fn joliet_root(&self) -> Option<Extent> {
+        self.joliet().map(|d| root(Format::Iso9660.root_record(&d[..])))
+    }
+
+    /// The Joliet tree's Supplementary Volume Descriptor (`joliet_root`).
+    fn joliet(&self) -> Option<&[u8; DATA_SECTOR]> {
         if self.format != Format::Iso9660 {
             return None;
         }
         self.sectors
             .iter()
             .find(|d| d[0] == 2 && &d[88..90] == b"%/" && matches!(d[90], b'@' | b'C' | b'E'))
-            .map(|d| root(Format::Iso9660.root_record(&d[..])))
     }
 
     /// The tree a directory record of the primary tree is in.
@@ -566,20 +599,12 @@ fn root(record: &[u8]) -> Extent {
     Extent { lba: le32(record, 2) + record[1] as u32, size: le32(record, 10), time, date, hidden: false }
 }
 
-/// The volume identifier of the disc's primary descriptor, as
-/// `read_volume` gives it, read again from the disc: None if it has no
-/// file system.
-pub fn volume_label(image: &CdImage) -> Option<String> {
-    let descriptors = Descriptors::read(image).ok()?;
-    let primary = descriptors.primary().ok()?;
-    Some(descriptors.label(&primary[..]))
-}
-
 /// Read the file system of a disc's data track.
 pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let descriptors = Descriptors::read(image)?;
     let descriptor = Box::new(*descriptors.primary()?);
     let label = descriptors.label(&descriptor[..]);
+    let win32_label = descriptors.win32_label()?;
     let sectors = descriptors.format.volume_sectors(&descriptor[..]);
     let tree = descriptors.primary_tree();
     let mut files = MemFs::new();
@@ -615,7 +640,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
         }
     }
     let joliet = joliet_root.is_some();
-    Ok(IsoVolume { label, files, sectors, descriptor, joliet })
+    Ok(IsoVolume { label, win32_label, files, sectors, descriptor, joliet })
 }
 
 /// The directory record of the file or directory at a DOS path on the disc
@@ -648,7 +673,9 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
 /// GAMES_\MYGAME\GAME.EXE. Joliet (UCS-2 level 1) has the same files as
 /// "empty.txt", a 71-character name, "nsenglishres.dll", "ReadMe.txt",
 /// "Program Files\setup.ini" and "Games Folder\My Game\game.exe", has
-/// "Only In Joliet.txt" besides, and hasn't DOSONLY.BAT.
+/// "Only In Joliet.txt" besides, and hasn't DOSONLY.BAT. The primary
+/// descriptor's label is "NETSTORM", the Joliet one's "NetStorm Data",
+/// padded with UCS-2 spaces.
 #[cfg(test)]
 pub(crate) fn joliet_disc() -> Vec<u8> {
     fn both(v: u32, bytes: usize) -> Vec<u8> {
@@ -744,6 +771,7 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
         d[40..48].copy_from_slice(b"NETSTORM");
         d[80..88].copy_from_slice(&both(40, 4));
         if kind == 2 {
+            d[40..72].copy_from_slice(&ucs2(&format!("{:16}", "NetStorm Data")));
             d[88..91].copy_from_slice(b"%/@");
         }
         d[128..132].copy_from_slice(&both(DATA_SECTOR as u32, 2));
@@ -760,6 +788,16 @@ mod tests {
         let image = CdImage::from_memory("joliet.iso", joliet_disc().into()).unwrap();
         let volume = read_volume(&image).unwrap();
         (image, volume)
+    }
+
+    /// Windows 98's CDFS takes a Joliet disc's label from the Joliet
+    /// descriptor, as UCS-2, without its padding; DOS's is the primary
+    /// descriptor's.
+    #[test]
+    fn a_joliet_disc_gives_windows_the_joliet_label() {
+        let (_, volume) = joliet_volume();
+        assert_eq!(volume.label, "NETSTORM");
+        assert_eq!(volume.win32_label, "NetStorm Data");
     }
 
     #[test]

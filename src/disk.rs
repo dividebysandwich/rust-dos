@@ -460,6 +460,11 @@ enum Storage {
         sectors: u32,
         /// The disc has a Joliet tree (`IsoVolume::joliet`).
         joliet: bool,
+        /// The label the built-in Windows gives for the disc in place of
+        /// DOS's, kept from when it went in (`IsoVolume::win32_label`, or
+        /// "Audio CD" for a disc of audio tracks alone). None without a
+        /// disc, and where the mount names the label.
+        win32_label: Option<String>,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -1221,6 +1226,7 @@ impl DiskController {
                 image: None,
                 sectors: 0,
                 joliet: false,
+                win32_label: None,
             },
             current_dir: String::new(),
             label: normalize_label(label),
