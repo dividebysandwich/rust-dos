@@ -123,8 +123,9 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// The display's mode may have changed from `old` (`display_mode`). If
 /// it has, the desktop window takes the new size, the cursor stays on
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
-/// and each top-level window gets WM_DISPLAYCHANGE with the bits a pixel
-/// and the size. Windows sends it with SendNotifyMessage, which to the
+/// minimized windows stay on it (`window::keep_minimized_on_screen`), and
+/// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
+/// the size. Windows sends it with SendNotifyMessage, which to the
 /// broadcast address posts it.
 pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
@@ -137,6 +138,8 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
         d.client = d.rect;
     }
     super::input::screen_changed(cpu);
+    let before = (old.0 as i32, old.1 as i32);
+    super::window::keep_minimized_on_screen(cpu, before, (w, h));
     let lparam = super::make_long(w, h);
     let broadcast = super::message::HWND_BROADCAST;
     super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, mode.2, lparam]);
