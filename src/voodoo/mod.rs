@@ -375,6 +375,9 @@ pub struct Effect {
     /// A Banshee's video registers changed: the display's mode and timing
     /// need working out again.
     pub settle: bool,
+    /// The program made a swap that waits for a retrace: whether it came
+    /// late for the retrace it was due at (`Voodoo::late_swap`).
+    pub retrace_swap: Option<bool>,
 }
 
 /// Where jobs draw (`Voodoo::drawn`): colour buffers by their word
@@ -795,6 +798,12 @@ const WORDS_A_JOB: usize = 4096;
 /// batch of all of them would save the job's growth, but costs a copy of
 /// 640 KB a frame instead, and measured no faster.
 const WORDS_HELD: usize = 1 << 16;
+
+/// Retraces past the one it was due at that a swap may come and still be
+/// a frame that took too long (`Voodoo::late_swap`): a frame of a game
+/// that waits for each swap and draws 20 frames a second on a 60 Hz
+/// display comes two late.
+const LATE_RETRACES: u64 = 2;
 
 /// One-time log messages.
 const LOG_BYTE: u32 = 1;
@@ -2174,6 +2183,23 @@ impl Voodoo {
         Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
     }
 
+    /// For a swap with the swapbufferCMD `data` made now that waits for a
+    /// retrace, whether it came late: the retrace `bits 8:1` after the
+    /// last swap's had begun, so it shows one or more retraces after that.
+    /// Late by more than `LATE_RETRACES` is a program that stopped
+    /// swapping for a while (a menu, a load), not a frame that took a
+    /// little too long. None for a swap without bit 0.
+    fn late_swap(&self, data: u32, now: Now) -> Option<bool> {
+        if data & 1 == 0 {
+            return None;
+        }
+        let interval = ((data >> 1) & 0xFF) as u64;
+        let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
+        let due = after + interval.max(1);
+        let begun = self.retraces(now.ns);
+        Some((due..=due + LATE_RETRACES).contains(&begun))
+    }
+
     /// When a swap with the swapbufferCMD `data` made now would show, in
     /// ns: at once, or at the retrace it waits for.
     pub fn swap_shows_at(&self, data: u32, now: Now) -> u64 {
@@ -2197,6 +2223,7 @@ impl Voodoo {
     /// come at an even pace when it could draw them faster.
     pub(crate) fn swap(&mut self, data: u32, now: Now, effect: &mut Effect) {
         self.backlog.borrow_mut().swapped();
+        effect.retrace_swap = self.late_swap(data, now);
         let at = self.swap_shows_at(data, now);
         let turn = self.frame_cap.wait(at, self.swap_refresh_ns(data));
         if let Some(until) = turn {

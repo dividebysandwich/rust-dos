@@ -503,6 +503,15 @@ impl Bus {
         if effect.settle {
             self.banshee_settle_ext();
         }
+        if let Some(late) = effect.retrace_swap {
+            let read = crate::autospeed::StatusRead {
+                ns: self.clock.now_ns(),
+                retraces: 0,
+                icount: self.clock.icount,
+                waited: self.clock.stalled + self.clock.idle,
+            };
+            self.activity.swap_made(read, late);
+        }
         self.voodoo_log();
     }
 

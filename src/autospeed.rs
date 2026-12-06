@@ -729,7 +729,8 @@ pub struct Activity {
     pub missed_retraces: u64,
     /// Vertical retraces that began while a program that found the one
     /// before by polling for it was still at work on its frame
-    /// (`status_read`).
+    /// (`status_read`), or before a buffer swap on the 3dfx card that was
+    /// due at them came (`swap_made`).
     pub overran_retraces: u64,
     /// Page flips' pacing (`display_start`): the frames shown a retrace
     /// longer than the program's own cadence asks for, an estimate, and
@@ -792,6 +793,9 @@ pub struct Activity {
     found: Option<u64>,
     /// Whether the program read the status register since its last flip.
     read_since_flip: bool,
+    /// The 3dfx card's last buffer swap that waited for a retrace
+    /// (`swap_made`).
+    last_swap: Option<StatusRead>,
     /// The burst of the built-in Windows' writes going on, and whether
     /// it changed the picture.
     shown: Burst,
@@ -1281,6 +1285,30 @@ impl Activity {
             self.missed_retraces += 1;
         }
         self.outside_retrace = Some(read);
+    }
+
+    /// The program made a buffer swap on the 3dfx card that waits for a
+    /// retrace (`read`, at the swap), `late` where the retrace it was due
+    /// at had begun before it came (`Voodoo::swap`).
+    ///
+    /// A late swap shows a retrace later than the program asked for: its
+    /// frame's work went past the retrace, as a frame that works through
+    /// one after it polled the status register for it does
+    /// (`overran_retraces`). A game that waits for the swap before it
+    /// draws the next frame, as the card makes it do once its FIFO fills
+    /// behind the swap, draws a frame every two retraces once its frames
+    /// take a little more than one: Streets of SimCity at 30 frames a
+    /// second, which a step up of `FINE_STEP` doesn't bring back to 60, so
+    /// the frame rate alone reads as a game that doesn't follow the speed.
+    /// It counts only where instructions ran for half the time from the
+    /// swap before or more (`StatusRead::ran`): a game that paces itself
+    /// by a timer and halts while it waits swaps late for its own reasons,
+    /// which more speed doesn't change.
+    pub fn swap_made(&mut self, read: StatusRead, late: bool) {
+        let last = self.last_swap.replace(read);
+        if late && last.is_some_and(|last| last.ran(&read)) {
+            self.overran_retraces += 1;
+        }
     }
 
     /// The bytes a burst needs to count as a frame: a quarter of what the
@@ -8348,6 +8376,23 @@ mod tests {
         a.status_read(read(pulse(7) + 10_000, 8, 10_000_000), false, frame);
         assert_eq!(a.overran_retraces, 1);
         assert_eq!(a.missed_retraces, 0);
+    }
+
+    #[test]
+    fn a_late_swap_of_a_program_at_work_overran_its_retrace() {
+        let frame = 16_683_000;
+        let mut a = Activity::new();
+        // The first swap has none before it to be judged by.
+        a.swap_made(read(frame, 1, 0), true);
+        assert_eq!(a.overran_retraces, 0);
+        // On time, then late after a frame of work.
+        a.swap_made(read(2 * frame, 2, 0), false);
+        a.swap_made(read(4 * frame, 4, 1_000_000), true);
+        assert_eq!(a.overran_retraces, 1);
+        // Late after a frame spent halted (a game that waits for its
+        // timer): more speed gets nothing back.
+        a.swap_made(read(6 * frame, 6, 1_000_000 + 2 * frame), true);
+        assert_eq!(a.overran_retraces, 1);
     }
 
     #[test]

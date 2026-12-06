@@ -1636,6 +1636,53 @@ pub(crate) mod tests {
         assert!(due - now.ticks < PIT_HZ / 30);
     }
 
+    #[test]
+    fn a_swap_after_the_retrace_it_was_due_at_is_late() {
+        // A game that draws each frame after the last one showed: a frame
+        // that takes a little more than a retrace swaps after the next one
+        // began, and shows a retrace later.
+        use crate::timer::PIT_HZ;
+        use crate::video::crt::CrtTiming;
+        let mut v = card();
+        v.set_timing(CrtTiming::VESA_480, Now::default());
+        let at = |v: &Voodoo, k: u64, after_ns: u64| {
+            let ns = v.retrace_ns(k) + after_ns;
+            Now {
+                ns,
+                ticks: (ns as u128 * PIT_HZ as u128).div_ceil(1_000_000_000) as u64,
+            }
+        };
+        let swap = |v: &mut Voodoo, data: u32, now: Now| {
+            v.write(0x20_0000 + 4 * SWAPBUFFER_CMD as u32, data, u32::MAX, now)
+                .retrace_swap
+        };
+        assert_eq!(swap(&mut v, 0, at(&v, 1, 0)), None, "a swap at once");
+        let first = at(&v, 1, 1000);
+        assert_eq!(swap(&mut v, 1, first), Some(false));
+        // Shown at retrace 2. The next frame, drawn in 10 ms, is on time
+        // for retrace 3.
+        v.service(at(&v, 2, 0));
+        assert_eq!(swap(&mut v, 1, at(&v, 2, 10_000_000)), Some(false));
+        v.service(at(&v, 3, 0));
+        // Drawn in 18 ms: retrace 4 began first, and it shows at 5.
+        assert_eq!(swap(&mut v, 1, at(&v, 3, 18_000_000)), Some(true));
+        v.service(at(&v, 5, 0));
+        // A swap after a pause of a second is no late frame.
+        assert_eq!(swap(&mut v, 1, at(&v, 70, 0)), Some(false));
+        // A game that swaps every other retrace by design
+        // (grBufferSwap(2)) and keeps to it: frames of 20 and 30 ms, past
+        // the retrace between, are on time for the one after it.
+        v.service(at(&v, 71, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 72, 0)), Some(false));
+        v.service(at(&v, 73, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 73, 20_000_000)), Some(false));
+        v.service(at(&v, 75, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 75, 30_000_000)), Some(false));
+        // Past the second retrace: late.
+        v.service(at(&v, 77, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, at(&v, 77, 35_000_000)), Some(true));
+    }
+
     /// A card recording for the OpenGL renderer, a desktop of 64 rows on
     /// and the linear frame buffer untiled.
     pub(crate) fn mirrored() -> Voodoo {
