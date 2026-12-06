@@ -221,6 +221,12 @@ pub enum Unreadable {
     /// All zeros (`super::zero_filled`), as other dumpers write a sector
     /// the drive failed to read.
     ZeroFilled,
+    /// Stored in the track proper without the sync a sector starts with:
+    /// a drive can't find such a sector on the disc. Dumpers that keep
+    /// what the drive returned for a sector it couldn't read write such
+    /// sectors, as Soldiers of Anarchy's rips keep the damaged band its
+    /// setup's CD check reads.
+    NoSync,
     /// A sector of the first track's pregap below sector 0 that the
     /// image doesn't keep as a drive reads it, as disc images leave that
     /// pregap out (`CdImage::read_lead`).
@@ -237,6 +243,7 @@ impl std::fmt::Display for UnreadableSector {
             Unreadable::ZeroFilled => {
                 "the image keeps it as zeros, as a dumper writes a sector the drive failed to read"
             }
+            Unreadable::NoSync => "the image keeps it without the sync a drive finds it by",
             Unreadable::NotStored => {
                 "it is in the first track's pregap, which the image doesn't keep"
             }
@@ -267,13 +274,16 @@ fn unreadable(lba: u32, kind: Unreadable) -> io::Error {
 
 /// Fail reading `raw`, sector `lba` of data track `track` as the image
 /// stores it, if a drive couldn't read it: its EDC fails, or the image
-/// stores it as all zeros in the track proper. The pregap before INDEX 01
-/// is left out, as some dumps keep a data track's pregap without its
-/// sync, and so are the sectors of a gap that the image doesn't store,
-/// which read as zeros.
+/// stores it in the track proper as all zeros or without its sync. The
+/// pregap before INDEX 01 is left out, as some dumps keep a data track's
+/// pregap without its sync, and so are the sectors of a gap that the
+/// image doesn't store, which read as zeros.
 fn check_readable(track: &Track, lba: u32, raw: &[u8; RAW_SECTOR]) -> io::Result<()> {
-    let kind = if lba >= track.start && track.span(lba).is_some() && super::zero_filled(raw) {
+    let proper = lba >= track.start && track.span(lba).is_some();
+    let kind = if proper && super::zero_filled(raw) {
         Unreadable::ZeroFilled
+    } else if proper && raw[..12] != SYNC {
+        Unreadable::NoSync
     } else if super::edc_fails(raw) {
         Unreadable::EdcFails
     } else {
@@ -2491,7 +2501,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_filled_sectors_of_a_data_track_cant_be_read() {
+    fn zero_filled_and_syncless_sectors_cant_be_read() {
         let dir = scratch("zero_filled");
         // Track 1: Mode 1, sectors 0 to 9, with sector 5 all zeros, as a
         // dumper writes a sector the drive failed to read. Track 2: Mode 1
@@ -2502,6 +2512,9 @@ mod tests {
             .flat_map(|lba| crate::cdrom::mode1_sector(lba, lba as u8))
             .collect();
         data[5 * RAW_SECTOR..6 * RAW_SECTOR].fill(0);
+        // Sector 7 without its sync, as a dumper keeps the bytes a drive
+        // gave for a sector it couldn't read.
+        data[7 * RAW_SECTOR..][..12].fill(0x60);
         data.extend(sectors(2, 0));
         data.extend((12..15).flat_map(|lba| crate::cdrom::mode1_sector(lba, 7)));
         data.extend(sectors(3, 0));
@@ -2529,7 +2542,11 @@ mod tests {
         assert_eq!(unreadable(&error), Some((5, Unreadable::ZeroFilled)));
         let error = image.read_raw(5, &mut raw).unwrap_err();
         assert_eq!(unreadable(&error), Some((5, Unreadable::ZeroFilled)));
-        for lba in [4, 6, 12] {
+        let error = image.read_data(7, &mut data).unwrap_err();
+        assert_eq!(unreadable(&error), Some((7, Unreadable::NoSync)));
+        let error = image.read_raw(7, &mut raw).unwrap_err();
+        assert_eq!(unreadable(&error), Some((7, Unreadable::NoSync)));
+        for lba in [4, 6, 8, 12] {
             image.read_data(lba, &mut data).unwrap();
             image.read_raw(lba, &mut raw).unwrap();
         }
