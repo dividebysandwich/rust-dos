@@ -84,3 +84,78 @@ every stop.
 | 335000 | 335000000000 | 38501105595 | `777ec0985bded5c420c35dfe08b37149` | `3cc5a9c4d4e7aa703d5187cfc092438b` |
 | 340000 | 340000000000 | 38941494507 | `6c7a9dd4ed72c46888286dc5443b2f61` | `83fa6f141007c1344ddd6242c78c2c3c` |
 | 345000 | 345000000000 | 39365881266 | `9b8daf5e03a374360f6b55e6929cbabe` | `48a9a2c67002b702368c3882e00a2877` |
+
+## Scene: play
+
+    python fixtures/run.py fixtures/the-sims/play.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the `live` scene's plan up to 260 s, then play at
+  normal speed. At 263 s it clicks OK on Mortimer's promotion, at
+  264 s it presses 1, and at 290 s it clicks the normal speed button,
+  since the 1 key leaves the clock fast. From 268 to 281 s it queues
+  actions: sit on the sofa, Serve Dinner at the fridge, No to the
+  adoption service's call, OK on Bella's skill point, View on a
+  painting. The Sims cook, walk and sit, and the clock runs from 3:39
+  to 8:09 PM by 320 s. At 320 s it opens buy mode and holds each arrow
+  key for 3 s from 322 to 334 s, which scrolls the view past the lot's
+  edge and back. At 338 s it opens build mode and scrolls by 1 s
+  holds, and at 346 s goes back to live mode. The Sims go on with the
+  evening, the car pool's notice comes at 9:00 PM and its OK is clicked
+  at 414 s, and the last stop at 470 s shows 9:45 PM.
+- **Setup:** `toadforce.conf`, as in `live`.
+- **What it reaches:** the lot redrawn as Sims walk, and redrawn whole
+  as the view scrolls in buy and build mode: the game draws on the
+  processor into its 800x600 surface and blits it to the back buffer.
+- **Limits:** nothing is bought or built, and the clicks on objects and
+  notices are at fixed times after the `live` scene's: a build that
+  runs the game's start or its lot load to another emulated time
+  shifts them.
+
+### Results
+
+Build: main at 8198bc738, a release build.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 30000 | 30000000000 | 4111256500 | `ab52ded049bdb89b761e180d450cbc55` | `d3a7234fd0e288971eb80625f579b34e` |
+| 90000 | 90000000000 | 15735504777 | `51908376cc2cebd11455cd6be2dcfe06` | `559d3e207143c014dc535fd6c2d0ed42` |
+| 150000 | 150008697145 | 19691064612 | `30458b3a0c460dcf4a8f38667b8239af` | `a1201c6a5547c734b5e17ef202ceef23` |
+| 175000 | 175000968800 | 22128166941 | `5277673d7bc53d7aa5251efb5f655c5b` | `f0bd66da18ebd60f17433ad638054ab0` |
+| 220000 | 220000000000 | 24947019107 | `49c627ca8e4cd88f2ff3d9c1a0b80ae1` | `5b6661aed07e641371841e7735083f8d` |
+| 225000 | 225000000000 | 25330122102 | `0813c2e0daacac108e1986f21bd7d06b` | `2c5ce035d89294452bd523c05ca41af6` |
+| 230000 | 230000000000 | 26234351253 | `d8ad35240f9c9972ca4f92baba89275d` | `ddbb132df276c07b09faba0b4fb095a4` |
+| 240000 | 240000000000 | 28130110718 | `a42e383d9783473b24173bfabde72c76` | `97e346deb3041203b65cf962abc0d43c` |
+| 250000 | 250000000000 | 29772792145 | `fcc903f8dae73d504f4eba06461e6d1b` | `f6f1d6e8f4669d7638151b909bba0db7` |
+| 255000 | 255000000000 | 30715237644 | `81aa980bac356445054e7fd6e2e48616` | `de5db108936fd352bc1c35af75a9a74c` |
+| 260000 | 260000003570 | 31552772556 | `3c1edacd3712b7fc1d636846c4dd64a8` | `0deedf889c9901443c7956fe144b7531` |
+| 263000 | 263000316330 | 31976402999 | none | `5b9e4b9093ebc9c18e207cf957722199` |
+| 264000 | 264000000000 | 32162695037 | `b0011c5e7b9862de713b033e6ee237a1` | `88580798ed1887f1c5ef388a337b6ac7` |
+| 268000 | 268000000000 | 32937597212 | none | `291bea13c94132a6870388277291e28f` |
+| 270000 | 270000000000 | 33322416542 | none | `7097ce031d851dda1b4a8fc8d0001021` |
+| 271000 | 271000000000 | 33505489538 | none | `921f7aaeb7a2d48f2b5b6a8fe812091c` |
+| 272000 | 272000000000 | 33691539895 | `becc44db1608831d6ac240c76ed4bd63` | `2aba88d894017dd5ae2ed6ab8ff7183c` |
+| 276000 | 276000000000 | 34310933645 | none | `8f5b89dbb3f27a9713a104d418490559` |
+| 277000 | 277000000000 | 34392175835 | none | `3b041d10cc71e11855b5fee43746b4d5` |
+| 280000 | 280000000000 | 34972168049 | none | `5eee1d1ac5648c9f71ec39d4725525c4` |
+| 281000 | 281000000000 | 35166050785 | none | `f7f992fcb4da92599ca15ad6523d748a` |
+| 290000 | 290000000000 | 36911626648 | none | `f76c89eceae1ac9d13c503e148edc4ca` |
+| 300000 | 300000000000 | 37874299289 | `4bcebd4328195db4f2e0d0e75b866f6b` | `8845a6dcd7983a0b68e625dff87ed4ab` |
+| 320000 | 320000000000 | 39830572834 | `11d1343eb273a1ee14e28513992d0dbb` | `65437dfebaad152f81766db7f47c8da5` |
+| 322000 | 322000000000 | 40050436609 | `d97ae8097c9cdf736d0fb6bad7d3bbcf` | `cab0e8b98f68de929d0c88dc09fb36b7` |
+| 326000 | 326000000000 | 40692164338 | none | `6fa188012553e9bece39731ddc288299` |
+| 330000 | 330000000000 | 41251897768 | `ddf37aab016823440560b80d0db970fb` | `69d83143a07b44786696a548ba7d8043` |
+| 334000 | 334000000000 | 41812638384 | none | `2692a29c936ca7fea8ae7211ba6dff1e` |
+| 338000 | 338000000000 | 42488991736 | none | `d08d3ec3daf39e28582298441a33cfde` |
+| 340000 | 340000000000 | 42681508260 | `9a10081e7ed612706c5f209595c55e58` | `7ea5ab68a99e66cc183241caeef4504f` |
+| 342000 | 342000000000 | 43000987799 | none | `247ac6bac40f57c4aae8ff701d0eeb73` |
+| 344000 | 344000000000 | 43291778119 | none | `fa0837a8d3c52f5fc9e508c68f9deaec` |
+| 346000 | 346000000000 | 43606033730 | none | `412a6226750721a0d30e0a49368c4af3` |
+| 350000 | 350000496740 | 44070028906 | `eb25f9b0cf061f27b30924cbd14a1c66` | `dbe5e970bd53989c1313efce900ebd40` |
+| 390000 | 390000000000 | 48426109475 | `1b36225d2d3f7eb32bf073c8edbbe964` | `1ade6bc7c918bcb18fbd213e5593c3b9` |
+| 410000 | 410000000000 | 50420344290 | none | `16b769f8f5979e49325716230960e458` |
+| 412000 | 412000000000 | 50571204121 | none | `cb44d8e533986f75f8e4db959e18a9e1` |
+| 414000 | 414000000000 | 50719857520 | none | `417dab1d03c075653cca0288dd5f5c2e` |
+| 420000 | 420000000000 | 51435447283 | `86240831f5404d5535617303458eafaa` | `5766c7f1c5616d97828c15ba70c0e8a4` |
+| 470000 | 470000000000 | 57108429507 | `4716e5c2d011f01e10956aaa7b1f83a9` | `8c624d07081b3450809a167743787a7a` |
