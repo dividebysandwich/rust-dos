@@ -55,9 +55,9 @@ pub const WS_EX_APPWINDOW: u32 = 0x0004_0000;
 
 /// Whether a window of `style` is a child window. One with WS_POPUP as
 /// well as WS_CHILD is a top-level popup: Windows 98 SE makes it with
-/// no parent, or owned by the parent it was given, in the desktop's
-/// list of windows, at screen coordinates and with its menu bar
-/// (fixtures/probe-child-popup, #3181).
+/// no owner, or owned by the top-level window of the parent it was
+/// given, in the desktop's list of windows, at screen coordinates and
+/// with its menu bar (fixtures/probe-child-popup, #3181).
 pub fn is_child_style(style: u32) -> bool {
     style & (WS_CHILD | WS_POPUP) == WS_CHILD
 }
@@ -832,6 +832,10 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (style, x, y, cx, cy, menu)
     };
     let state = user(cpu);
+    // The CREATESTRUCT keeps the parent the window was given, also when
+    // that is a child window and the top-level window above it becomes
+    // the owner (G of fixtures/probe-child-popup).
+    let given_parent = parent;
     let mut parent = parent;
     let mut owner = 0;
     if parent == HWND_MESSAGE {
@@ -840,9 +844,9 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if is_child_style(style) {
         if parent == 0 {
-            // Windows 9x leaves the last error as it was (the probe and
-            // Wine's win.c test_parent_owner); NT sets
-            // ERROR_TLW_WITH_WSCHILD.
+            // Windows 9x leaves the last error as it was
+            // (fixtures/probe-child-popup and Wine's win.c
+            // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
             return Some(0);
         }
         if !state.is_window(parent) {
@@ -957,7 +961,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         instance,
         menu,
         if parent == DESKTOP {
-            if owner != 0 { owner } else { 0 }
+            if owner != 0 { given_parent } else { 0 }
         } else {
             parent
         },

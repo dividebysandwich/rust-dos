@@ -249,8 +249,8 @@ impl State {
         self.window(hwnd).map_or(0, |w| w.parent)
     }
 
-    /// Whether `hwnd` is a child window (WS_CHILD, with a parent that
-    /// isn't the desktop).
+    /// Whether `hwnd` is a child window (WS_CHILD without WS_POPUP, with
+    /// a parent that isn't the desktop).
     pub fn is_child_window(&self, hwnd: u32) -> bool {
         self.window(hwnd)
             .is_some_and(|w| window::is_child_style(w.style) && w.parent != DESKTOP)
