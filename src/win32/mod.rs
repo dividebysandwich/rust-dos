@@ -600,6 +600,12 @@ pub struct Win32 {
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
+    /// The desktop's own depth while the processes run: the setting's
+    /// when the first of them started, or the one Display Properties
+    /// set. ChangeDisplaySettings leaves it, and gives it back to
+    /// `desktop_depth` when its program ends (`screen::own_bpp`). Saved,
+    /// as the setting can change during the run and on a state's load.
+    own_depth: crate::config::DesktopDepth,
     /// The desktop's own size (the `win32_desktop` setting), and the
     /// size the running processes have, the setting's when the first of
     /// them started.
@@ -2410,6 +2416,7 @@ crate::state_fields!(Win32 {
     boot,
     win16,
     desktop_depth,
+    own_depth,
     own_size,
     os_locale,
     atoms,

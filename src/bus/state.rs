@@ -34,7 +34,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 148;
+const WIN32_VERSION: u16 = 149;
 /// The W32 versions this rust-dos loads: 136 to 147 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
@@ -1331,6 +1331,7 @@ mod tests {
         (146, 0x8C0F_5ECD_DDDA_5ACE), // the animation controls
         (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
         (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
+        (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

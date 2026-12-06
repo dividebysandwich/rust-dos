@@ -95,6 +95,7 @@ pub fn start(win32: &mut super::Win32) {
     if win32.processes.is_empty() {
         win32.os = win32.version;
         win32.desktop_depth = win32.depth;
+        win32.own_depth = win32.depth;
         win32.own_size = OwnSize(win32.desktop);
     }
 }
