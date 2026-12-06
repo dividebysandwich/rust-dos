@@ -2786,17 +2786,22 @@ impl AutoSpeed {
         let cut = (self.flat_out && current > most)
             .then(|| most.max(self.least(protected, most)))
             .filter(|&speed| speed < current);
-        if trace()
-            && let Some(cut) = cut
-        {
-            eprintln!("[auto] flat out: {current} -> {cut} (host {host_max})");
-        }
+        // Traced only where the frame returns it: a measurement that ends
+        // in this frame asks for its own speed instead.
+        let flat_cut = || {
+            if trace()
+                && let Some(cut) = cut
+            {
+                eprintln!("[auto] flat out: {current} -> {cut} (host {host_max})");
+            }
+            cut
+        };
         let Some(mark) = self.mark else {
             if now.ns >= self.settle_until {
                 self.mark = Some(now);
                 self.frames.start();
             }
-            return cut;
+            return flat_cut();
         };
         let ns = now.ns.saturating_sub(mark.ns);
         let (bursts, flips) = (now.bursts - mark.bursts, now.flips - mark.flips);
@@ -2892,7 +2897,7 @@ impl AutoSpeed {
             _ => None,
         };
         if !behind && waits && early.is_none() {
-            return cut;
+            return flat_cut();
         }
         self.mark = Some(now);
         // Frames counted from here are the next measurement's, unless this
@@ -2925,7 +2930,7 @@ impl AutoSpeed {
                     ..now
                 });
                 self.frames = window;
-                return cut;
+                return flat_cut();
             }
             // The first measurement after a change has nothing before it
             // (NaN) and settles alone only when it ended far behind.

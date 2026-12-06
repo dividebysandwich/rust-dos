@@ -271,12 +271,12 @@ impl HostFrames {
         self.log.iter()
     }
 
-    /// The frames counted so far.
     /// The time waited for frames since the start (`Phase::Wait`).
     pub fn waited(&self) -> Duration {
         self.waited
     }
 
+    /// The frames counted so far.
     pub fn frame_count(&self) -> u64 {
         self.count
     }
