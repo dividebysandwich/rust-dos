@@ -179,8 +179,7 @@ gdi32/mapping: skipped mapping.c:470
 gdi32/palette: palette: 9 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi32/pen: pen: 668 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/alloc: alloc: 54 tests executed (0 marked as todo, 0 failures), 0 skipped.
-kernel32/codepage: codepage: 91 tests executed (0 marked as todo, 0 failures), 2 skipped.
-kernel32/codepage: skipped codepage.c:317 (x2)
+kernel32/codepage: codepage: 120 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/directory: directory: 52 tests executed (0 marked as todo, 0 failures), 4 skipped.
 kernel32/directory: skipped directory.c:66
 kernel32/directory: skipped directory.c:132
@@ -376,7 +375,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12295 tests executed (0 marked as todo, 422 failures), 6 skipped.
+user32/msg: msg: 12276 tests executed (0 marked as todo, 424 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
@@ -395,6 +394,7 @@ user32/msg: failed msg.c:4507
 user32/msg: failed msg.c:4515
 user32/msg: failed msg.c:4528
 user32/msg: failed msg.c:4558
+user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
 user32/msg: failed msg.c:4578 (x3)

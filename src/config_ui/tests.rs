@@ -1900,7 +1900,7 @@ fn the_mixer_page_sets_the_sound_buffer() {
     assert_eq!(host.saved.last().unwrap().audio_buffer, AudioBuffer { blocksize: 256, prebuffer: 10 });
 
     // The libretro frontend and the browser buffer the sound themselves.
-    let mut ui = ConfigUi::for_frontend(Frontend { window: false, host_files: true });
+    let mut ui = ConfigUi::for_frontend(Frontend { window: false, host_files: true, osk: true });
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
     ui.show_page(Page::Mixer);
     assert!(!ui.items().contains(&Item::AudioBlocksize) && !ui.items().contains(&Item::AudioPrebuffer));
@@ -1908,7 +1908,7 @@ fn the_mixer_page_sets_the_sound_buffer() {
 
 #[test]
 fn a_browser_gets_what_it_has() {
-    let browser = Frontend { window: false, host_files: false };
+    let browser = Frontend { window: false, host_files: false, osk: false };
     let mut host = FakeHost::new();
     let mut ui = ConfigUi::for_frontend(browser);
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
@@ -2049,7 +2049,8 @@ fn the_drives_page_makes_and_mounts_new_disk_images() {
     assert!(std::fs::metadata(&vhd).unwrap().len() < 8 << 20);
 
     // The browser doesn't offer it: it has no host files.
-    let mut browser = ConfigUi::for_frontend(Frontend { window: false, host_files: false });
+    let mut browser =
+        ConfigUi::for_frontend(Frontend { window: false, host_files: false, osk: false });
     browser.open(&Settings::default(), None, &host);
     browser.show_page(Page::Drives);
     assert_eq!(browser.row_count(), browser.drives.len() + 1);

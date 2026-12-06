@@ -84,6 +84,8 @@ pub(super) fn ctype1(c: u16) -> u16 {
         0..=0x1F | 0x7F..=0x9F => C1_CNTRL,
         0x30..=0x39 => C1_DIGIT,
         0xB2 | 0xB3 | 0xB9 => C1_DIGIT | C1_PUNCT,
+        // The full-width digits of the double-byte code pages.
+        0xFF10..=0xFF19 => C1_DIGIT,
         _ => match char::from_u32(c as u32) {
             Some(ch) if ch.is_alphabetic() => {
                 let mut kind = C1_ALPHA;

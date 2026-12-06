@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 148;
-/// The W32 versions this rust-dos loads: 136 to 147 and its own (138's
+const WIN32_VERSION: u16 = 150;
+/// The W32 versions this rust-dos loads: 136 to 149 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -44,14 +44,16 @@ const WIN32_VERSION: u16 = 148;
 /// `controls::edit::FORE_SAVED`, 144's no DirectDraw window that gave
 /// up the screen, `ddraw::DEACTIVATED_SAVED`, 145's no animation
 /// controls, `comctl32::ANIMATE_SAVED`, 146's no 16-bit handles of the
-/// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, and
-/// 147's no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`). A
-/// state saved before 136 holds the built-in Windows' stubs in RAM with
-/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
-/// ones (`win32::trap`): the program would call other functions than
-/// its own, so the state doesn't load. States without a Windows program
-/// running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 13] = [
+/// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, 147's
+/// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, and 148's
+/// no desktop's own depth beside the one it has,
+/// `version::OWN_DEPTH_SAVED`). A state saved before 136 holds the
+/// built-in Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo
+/// hi`), which this one reads as 24-bit ones (`win32::trap`): the
+/// program would call other functions than its own, so the state
+/// doesn't load. States without a Windows program running have no W32
+/// section and load as they did.
+const WIN32_LOADS: [u16; 15] = [
     136,
     137,
     138,
@@ -64,6 +66,8 @@ const WIN32_LOADS: [u16; 13] = [
     145,
     146,
     147,
+    148,
+    149,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1028,6 +1032,9 @@ impl Bus {
             {
                 crate::win16::module::recount_users(&mut win32.win16.modules);
             }
+            if let Some(version) = section.version() {
+                crate::win32::version::loaded(win32, version);
+            }
         }
         // The extended memory they hold.
         xms.dpmi = dpmi.reservations();
@@ -1331,6 +1338,8 @@ mod tests {
         (146, 0x8C0F_5ECD_DDDA_5ACE), // the animation controls
         (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
         (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
+        (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
+        (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

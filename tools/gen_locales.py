@@ -38,6 +38,10 @@ CHARSETS = {
     1253: "GREEK_CHARSET",
     1254: "TURKISH_CHARSET",
     1257: "BALTIC_CHARSET",
+    932: "SHIFTJIS_CHARSET",
+    936: "GB2312_CHARSET",
+    949: "HANGEUL_CHARSET",
+    950: "CHINESEBIG5_CHARSET",
 }
 
 def read(path):
@@ -106,8 +110,8 @@ def write(locales, out):
     w("//! them; a localized Windows shows them in its own language.\n\n")
     w("use super::{Locale, locale};\n")
     w("use super::{\n")
-    w("    ANSI_CHARSET, BALTIC_CHARSET, EASTEUROPE_CHARSET, GREEK_CHARSET, RUSSIAN_CHARSET,\n")
-    w("    TURKISH_CHARSET,\n")
+    w("    ANSI_CHARSET, BALTIC_CHARSET, CHINESEBIG5_CHARSET, EASTEUROPE_CHARSET, GB2312_CHARSET,\n")
+    w("    GREEK_CHARSET, HANGEUL_CHARSET, RUSSIAN_CHARSET, SHIFTJIS_CHARSET, TURKISH_CHARSET,\n")
     w("};\n\n")
     w("/// A locale's information.\n")
     w("pub struct Info {\n")

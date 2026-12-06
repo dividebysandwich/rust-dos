@@ -12366,9 +12366,9 @@ fn msvcrt_has_what_msvcp60_msvcirt_and_mfc42_import() {
         a.add(esp, 28)?;
         a.cmp(eax, 2)?;
         check(a, false, 2)?;
-        // '7' is a digit (4), ' ' a space (8). In code page 932 the
-        // full-width digit 0x824F and space 0x8140 give 0 (and
-        // _setmbcp 0).
+        // '7' is a digit (4), ' ' a space (8). In code page 932
+        // (_setmbcp gives 0) the full-width digit 0x824F and space 0x8140
+        // give 1 each, as MSVCRT 6 has them from GetStringTypeA.
         call_with(a, c("_ismbcdigit"), &[I(0x37)])?;
         a.add(esp, 4)?;
         a.mov(esi, eax)?;
@@ -12384,7 +12384,7 @@ fn msvcrt_has_what_msvcp60_msvcirt_and_mfc42_import() {
         call_with(a, c("_ismbcspace"), &[I(0x8140)])?;
         a.add(esp, 4)?;
         a.add(eax, esi)?;
-        a.cmp(eax, 12)?;
+        a.cmp(eax, 14)?;
         check(a, false, 3)?;
         // stdout's handle in the first block, as _get_osfhandle has it.
         a.mov(eax, c("__pioinfo"))?;

@@ -86,6 +86,18 @@ fn parameters_and_variables_are_put_in() {
 }
 
 #[test]
+fn a_batch_file_named_in_quotes_has_them_in_its_name() {
+    // Windows 98's COMMAND.COM: `"C:\Program Files\T.BAT" e f` gives
+    // %0 its quotes, `"C:\Program Files\T.BAT"`.
+    let dir = scratch("quoted_name", &[("GO.BAT", b"@echo off\r\necho %0 [%1]\r\n")]);
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines(["@\"GO\" one"]);
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("\"GO\" [one]"), "{}", screen);
+}
+
+#[test]
 fn lines_are_echoed_at_the_prompt_unless_echo_is_off() {
     let dir = scratch("echo", &[("X.BAT", b"echo one\r\n@echo two\r\necho off\r\necho three\r\n")]);
     let mut cpu = machine(&dir);

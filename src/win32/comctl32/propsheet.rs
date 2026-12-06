@@ -562,16 +562,16 @@ fn collect_page(cpu: &mut Cpu, sheet: &mut Sheet, hpage: u32, resize: bool) -> O
     }
     p = skip_name(cpu, p);
     p = skip_name(cpu, p);
-    let acp = nls::ansi(cpu);
-    let mut text = Vec::new();
+    let mut units = Vec::new();
     for _ in 0..MAX_TEXT {
         let c = r16(cpu, p) as u16;
         p += 2;
         if c == 0 || cpu.bus.guest_faulted() {
             break;
         }
-        text.push(acp.byte(c).unwrap_or(b'?'));
+        units.push(c);
     }
+    let mut text = nls::ansi(cpu).encode(&units);
     if flags & PSP_USETITLE != 0 {
         text = if title < 0x1_0000 {
             load_string(cpu, instance, title).unwrap_or_else(|| b"(null)".to_vec())

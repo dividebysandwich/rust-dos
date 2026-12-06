@@ -1297,3 +1297,168 @@ days måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag
 abbrev_days må|ti|on|to|fr|lö|sö
 months januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december
 abbrev_months jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec
+
+# The East Asian locales, of the double-byte code pages, whose OEM code
+# page is the ANSI one. Their currency sign is the backslash's byte 5Ch,
+# which their fonts draw as the yen or won sign, as GetLocaleInfoA gives
+# it there.
+
+[ja-JP]
+lcid 0411
+code_pages 932 932 10001
+country_code 81
+full_language Japanese
+language Japanese
+abbrev_language JPN
+native_language 日本語
+iso_language ja
+country Japan
+abbrev_country JPN
+native_country 日本
+iso_country JP
+list ,
+measure 0
+decimal .
+thousand ,
+grouping 3;0
+negative_number 1
+currency \\
+intl_symbol JPY
+money_decimal .
+money_thousand ,
+currency_order 0
+negative_currency 1
+date_separator /
+time_separator :
+short_date yyyy/MM/dd
+long_date yyyy'年'M'月'd'日'
+time_format H:mm:ss
+date_order 2
+hours24 1
+am 午前
+pm 午後
+first_day 6
+days 月曜日|火曜日|水曜日|木曜日|金曜日|土曜日|日曜日
+abbrev_days 月|火|水|木|金|土|日
+months 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+abbrev_months 1|2|3|4|5|6|7|8|9|10|11|12
+
+[zh-CN]
+lcid 0804
+code_pages 936 936 10008
+country_code 86
+full_language Chinese (PRC)
+language Chinese
+abbrev_language CHS
+native_language 中文(中国)
+iso_language zh
+country People's Republic of China
+abbrev_country CHN
+native_country 中华人民共和国
+iso_country CN
+list ,
+measure 0
+decimal .
+thousand ,
+grouping 3;0
+negative_number 1
+currency ￥
+intl_symbol CNY
+money_decimal .
+money_thousand ,
+currency_order 0
+negative_currency 2
+date_separator -
+time_separator :
+short_date yyyy-M-d
+long_date yyyy'年'M'月'd'日'
+time_format H:mm:ss
+date_order 2
+hours24 1
+am 上午
+pm 下午
+first_day 6
+days 星期一|星期二|星期三|星期四|星期五|星期六|星期日
+abbrev_days 星期一|星期二|星期三|星期四|星期五|星期六|星期日
+months 一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+abbrev_months 一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+
+[ko-KR]
+lcid 0412
+code_pages 949 949 10003
+country_code 82
+full_language Korean
+language Korean
+abbrev_language KOR
+native_language 한국어
+iso_language ko
+country Korea
+abbrev_country KOR
+native_country 대한민국
+iso_country KR
+list ,
+measure 0
+decimal .
+thousand ,
+grouping 3;0
+negative_number 1
+currency \\
+intl_symbol KRW
+money_decimal .
+money_thousand ,
+currency_order 0
+negative_currency 1
+date_separator -
+time_separator :
+short_date yyyy-MM-dd
+long_date yyyy'년' M'월' d'일' dddd
+time_format tt h:mm:ss
+date_order 2
+hours24 0
+am 오전
+pm 오후
+first_day 6
+days 월요일|화요일|수요일|목요일|금요일|토요일|일요일
+abbrev_days 월|화|수|목|금|토|일
+months 1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+abbrev_months 1|2|3|4|5|6|7|8|9|10|11|12
+
+[zh-TW]
+lcid 0404
+code_pages 950 950 10002
+country_code 886
+full_language Chinese (Taiwan)
+language Chinese
+abbrev_language CHT
+native_language 中文(台灣)
+iso_language zh
+country Taiwan
+abbrev_country TWN
+native_country 中華民國
+iso_country TW
+list ,
+measure 0
+decimal .
+thousand ,
+grouping 3;0
+negative_number 1
+currency NT$
+intl_symbol TWD
+money_decimal .
+money_thousand ,
+currency_order 0
+negative_currency 1
+date_separator /
+time_separator :
+short_date yyyy/M/d
+long_date yyyy'年'M'月'd'日' dddd
+time_format tt hh:mm:ss
+date_order 2
+hours24 0
+am 上午
+pm 下午
+first_day 6
+days 星期一|星期二|星期三|星期四|星期五|星期六|星期日
+abbrev_days 一|二|三|四|五|六|日
+months 一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+abbrev_months 一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月

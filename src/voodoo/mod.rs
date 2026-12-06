@@ -375,6 +375,9 @@ pub struct Effect {
     /// A Banshee's video registers changed: the display's mode and timing
     /// need working out again.
     pub settle: bool,
+    /// The program made a swap that waits for a retrace: whether it came
+    /// late for the retrace it was due at (`Voodoo::late_swap`).
+    pub retrace_swap: Option<bool>,
 }
 
 /// Where jobs draw (`Voodoo::drawn`): colour buffers by their word
@@ -815,6 +818,12 @@ const WORDS_HELD: usize = 1 << 16;
 /// (`Voodoo::mirror_pixels`): X, the buffer's row, and the colour and
 /// auxiliary values written.
 pub(crate) type MirrorPixel = (i32, i32, Option<u16>, Option<u16>);
+
+/// Retraces past the one it was due at that a swap may come and still be
+/// a frame that took too long (`Voodoo::late_swap`): a frame of a game
+/// that waits for each swap and draws 20 frames a second on a 60 Hz
+/// display comes two late.
+const LATE_RETRACES: u64 = 2;
 
 /// One-time log messages.
 const LOG_BYTE: u32 = 1;
@@ -2214,16 +2223,40 @@ impl Voodoo {
         k.saturating_sub(1) * self.timing.frame_ns() + self.timing.retrace_start as u64 * line
     }
 
-    /// The retrace a swap with the swapbufferCMD `data` made now waits
-    /// for: `bits 8:1` retraces after the last swap's and at least the
-    /// next. None for a swap without bit 0, which happens at once.
-    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+    /// The retrace a swap with the swapbufferCMD `data` is due at: the
+    /// interval in `bits 8:1` is the retraces to wait after the last
+    /// swap's, less one, as 3dfx's Glide writes it (`swap_cmd`) and as
+    /// 86Box swaps once its retrace count passes it. MAME swaps once its
+    /// count reaches the field, which puts fields 0 and 1 on the same
+    /// retrace and would make grBufferSwap(2) swap at every retrace:
+    /// Glide's encoding rules that out. None for a swap without bit 0,
+    /// which happens at once.
+    fn swap_due(&self, data: u32) -> Option<u64> {
         if data & 1 == 0 {
             return None;
         }
         let interval = ((data >> 1) & 0xFF) as u64;
         let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
-        Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
+        Some(after + interval + 1)
+    }
+
+    /// The retrace a swap with the swapbufferCMD `data` made now waits
+    /// for: the one it is due at (`swap_due`), and at least the next.
+    /// None for a swap without bit 0, which happens at once.
+    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+        self.swap_due(data).map(|due| due.max(self.retraces(now.ns) + 1))
+    }
+
+    /// For a swap with the swapbufferCMD `data` made now that waits for a
+    /// retrace, whether it came late: the retrace it was due at
+    /// (`swap_due`) had begun, so it shows one or more retraces after
+    /// that. Late by more than `LATE_RETRACES` is a program that stopped
+    /// swapping for a while (a menu, a load), not a frame that took a
+    /// little too long. None for a swap without bit 0.
+    fn late_swap(&self, data: u32, now: Now) -> Option<bool> {
+        let due = self.swap_due(data)?;
+        let begun = self.retraces(now.ns);
+        Some((due..=due + LATE_RETRACES).contains(&begun))
     }
 
     /// When a swap with the swapbufferCMD `data` made now would show, in
@@ -2249,6 +2282,7 @@ impl Voodoo {
     /// come at an even pace when it could draw them faster.
     pub(crate) fn swap(&mut self, data: u32, now: Now, effect: &mut Effect) {
         self.backlog.borrow_mut().swapped();
+        effect.retrace_swap = self.late_swap(data, now);
         let at = self.swap_shows_at(data, now);
         let turn = self.frame_cap.wait(at, self.swap_refresh_ns(data));
         if let Some(until) = turn {

@@ -262,8 +262,8 @@ impl Voodoo {
     }
 
     /// swapbufferCMD: the overlay shows leftOverlayBuf, now or with bit 0
-    /// at the retrace `bits 8:1` retraces after the last swap, and the
-    /// swap counts off swapPending's count then (86Box's
+    /// at the retrace it is due at (`Voodoo::swap_due`), and the swap
+    /// counts off swapPending's count then (86Box's
     /// `voodoo_reg_writel`). The address is taken now, so a program can
     /// set the next one while the swap waits for its retrace. A swap the
     /// frame rate cap holds back (`Voodoo::swap`) takes it when its turn
@@ -1562,7 +1562,7 @@ pub(crate) mod tests {
         for _ in 0..151 {
             v.service(at(now));
             let swap = 0x20_0000 + 4 * SWAPBUFFER_CMD as u32;
-            if let Some(due) = v.write(swap, 1 << 1 | 1, 0xFFFF_FFFF, at(now)).hold_to {
+            if let Some(due) = v.write(swap, 1, 0xFFFF_FFFF, at(now)).hold_to {
                 let ns = (due as u128 * 1_000_000_000 / PIT_HZ as u128) as u64;
                 v.service(Now { ns, ticks: due });
             }
@@ -1704,9 +1704,60 @@ pub(crate) mod tests {
         v.set_timing(CrtTiming::VGA_400, now);
         swap(&mut v, 0);
         v.set_timing(CrtTiming::VESA_480, now);
-        swap(&mut v, 1 << 1 | 1);
+        swap(&mut v, 1);
         let due = v.next_event().expect("the swap waits for a retrace");
         assert!(due - now.ticks < PIT_HZ / 30);
+    }
+
+    #[test]
+    fn a_swap_after_the_retrace_it_was_due_at_is_late() {
+        // A game that draws each frame after the last one showed: a frame
+        // that takes a little more than a retrace swaps after the next one
+        // began, and shows a retrace later.
+        use crate::timer::PIT_HZ;
+        use crate::video::crt::CrtTiming;
+        let mut v = card();
+        v.set_timing(CrtTiming::VESA_480, Now::default());
+        let at = |v: &Voodoo, k: u64, after_ns: u64| {
+            let ns = v.retrace_ns(k) + after_ns;
+            Now {
+                ns,
+                ticks: (ns as u128 * PIT_HZ as u128).div_ceil(1_000_000_000) as u64,
+            }
+        };
+        // A swap `after_ns` after retrace `k` began. (The time is worked
+        // out here: an argument that borrows `v` beside `&mut v` doesn't
+        // build.)
+        let swap = |v: &mut Voodoo, data: u32, k: u64, after_ns: u64| {
+            let now = at(&*v, k, after_ns);
+            v.write(0x20_0000 + 4 * SWAPBUFFER_CMD as u32, data, u32::MAX, now)
+                .retrace_swap
+        };
+        assert_eq!(swap(&mut v, 0, 1, 0), None, "a swap at once");
+        assert_eq!(swap(&mut v, 1, 1, 1000), Some(false));
+        // Shown at retrace 2. The next frame, drawn in 10 ms, is on time
+        // for retrace 3.
+        v.service(at(&v, 2, 0));
+        assert_eq!(swap(&mut v, 1, 2, 10_000_000), Some(false));
+        v.service(at(&v, 3, 0));
+        // Drawn in 18 ms: retrace 4 began first, and it shows at 5.
+        assert_eq!(swap(&mut v, 1, 3, 18_000_000), Some(true));
+        v.service(at(&v, 5, 0));
+        // A swap after a pause of a second is no late frame.
+        assert_eq!(swap(&mut v, 1, 70, 0), Some(false));
+        // A game that swaps every other retrace by design
+        // (grBufferSwap(2), which writes an interval of 1) and keeps to
+        // it: frames of 20 and 30 ms, past the retrace between, are on
+        // time for the one after it.
+        v.service(at(&v, 71, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 72, 0), Some(false));
+        v.service(at(&v, 73, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 73, 20_000_000), Some(false));
+        v.service(at(&v, 75, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 75, 30_000_000), Some(false));
+        // Past the second retrace: late.
+        v.service(at(&v, 77, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 77, 35_000_000), Some(true));
     }
 
     /// A card recording for the OpenGL renderer, a desktop of 64 rows on

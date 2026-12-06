@@ -25,6 +25,7 @@ mod item;
 mod launch;
 mod manual;
 pub mod osd;
+pub mod osk;
 pub mod pad;
 mod perf;
 mod render;
@@ -105,11 +106,13 @@ pub struct Frontend {
     /// images, and a SoundFont is picked from them. Without them (in the
     /// browser), the frontend picks disk images itself (`Host::choose_image`).
     pub host_files: bool,
+    /// The on-screen keyboard (osk.rs), which the first gamepad opens.
+    pub osk: bool,
 }
 
 impl Frontend {
     /// The rust-dos program.
-    pub const DESKTOP: Frontend = Frontend { window: true, host_files: true };
+    pub const DESKTOP: Frontend = Frontend { window: true, host_files: true, osk: true };
 }
 
 /// What a system booted from a disk image has of the drives.
@@ -206,7 +209,7 @@ impl Page {
                 ToadForceIdentity,
                 Memsize, Ems, Umb, DosHigh, Dpmi, Win32,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
-                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
+                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
                 VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
