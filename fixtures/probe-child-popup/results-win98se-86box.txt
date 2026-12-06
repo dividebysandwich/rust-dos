@@ -1,0 +1,208 @@
+version C0000A04
+A child|popup|caption, no parent: style D0C00000 parent none at 170,0 300x100
+  test 0170: msg 0081 cs parent 00000000 style D0C00000 at 170,0 300x100
+  test 0170: msg 0083 w 00000000 l 0063FBF8
+  test 0170: msg 0001 cs parent 00000000 style D0C00000 at 170,0 300x100
+  test 0170: msg 0005 w 00000000 l 004B0126
+  test 0170: msg 0003 w 00000000 l 001600AD
+  test 0170: msg 0018 w 00000001 l 00000000
+  test 0170: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0086 w 00000000 l 00000170
+  main 016C: msg 000D w 000000FF l 0063F858
+  main 016C: msg 0006 w 00000000 l 00000170
+  test 0170: msg 030F w 00000000 l 00000000
+  test 0170: msg 0086 w 00000001 l 0000016C
+  test 0170: msg 000D w 000000FF l 0063F858
+  test 0170: msg 0006 w 00000001 l 0000016C
+  main 016C: msg 0008 w 00000170 l 00000000
+  test 0170: msg 0007 w 0000016C l 00000000
+  test 0170: msg 0085 w 00000001 l 00000000
+  test 0170: msg 000D w 000000FF l 0063F84E
+  test 0170: msg 0014 w 0000077A l 00000000
+  test 0170: msg 0047 w 00000000 l 0063FB4A
+  test 0170: msg 0086 w 00000000 l 00000000
+  test 0170: msg 000D w 000000FF l 0063F8D8
+  test 0170: msg 0006 w 00000000 l 00000000
+  test 0170: msg 001C w 00000000 l FFFD122D
+  main 016C: msg 001C w 00000000 l FFFD122D
+  test 0170: msg 0008 w 00000000 l 00000000
+  main 016C: msg 0084 w 00000000 l 00F00140
+  main 016C: msg 0020 w 0000016C l 02000001
+  main 016C: msg 0200 w 00000000 l 007500D8
+  test 0170: msg 000F w 00000000 l 00000000
+A child|popup|caption, no parent: hwnd made, error 0
+A child|popup|caption, no parent: style D4C00000 exstyle 00000100
+A child|popup|caption, no parent: GetParent 0, owner 0, GWL_HWNDPARENT 0, IsChild(main) 0
+A child|popup|caption, no parent: EnumWindows finds it 1, EnumChildWindows(main) 0, in desktop's list 1, in main's list 0
+A child|popup|caption, no parent: rect 170,0 300x100, client origin 173,22
+A child|popup|caption, no parent: visible 1, active other, foreground other, WindowFromPoint(centre) it
+A child|popup|caption, no parent: destroying
+  test 0170: msg 0018 w 00000000 l 00000000
+  test 0170: msg 0046 w 00000000 l 0063FBB6
+  test 0170: msg 0047 w 00000000 l 0063FBF2
+  test 0170: msg 0002 w 00000000 l 00000000
+  test 0170: msg 0082 w 00000000 l 00000000
+  main 016C: msg 0311 w 0000019C l 00000000
+  main 016C: msg 001D w 00000000 l 00000000
+B child, no parent: style 50000000 parent none at 170,0 300x100
+B child, no parent: hwnd null, error 0
+C child|popup|caption, parent: style D0C00000 parent main at 20,30 300x100
+  test 01D4: msg 0081 cs parent 0000016C style D0C00000 at 20,30 300x100
+  test 01D4: msg 0083 w 00000000 l 0063FBF8
+  test 01D4: msg 0001 cs parent 0000016C style D0C00000 at 20,30 300x100
+  test 01D4: msg 0005 w 00000000 l 004B0126
+  test 01D4: msg 0003 w 00000000 l 00340017
+  test 01D4: msg 0018 w 00000001 l 00000000
+  test 01D4: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0086 w 00000000 l 000001D4
+  main 016C: msg 000D w 000000FF l 0063F858
+  main 016C: msg 0006 w 00000000 l 000001D4
+  test 01D4: msg 030F w 00000000 l 00000000
+  test 01D4: msg 0086 w 00000000 l 0000016C
+  test 01D4: msg 000D w 000000FF l 0063F858
+  test 01D4: msg 0006 w 00000001 l 0000016C
+  main 016C: msg 0008 w 000001D4 l 00000000
+  test 01D4: msg 0007 w 0000016C l 00000000
+  test 01D4: msg 0085 w 00000001 l 00000000
+  test 01D4: msg 000D w 000000FF l 0063F84E
+  test 01D4: msg 0014 w 0000077E l 00000000
+  test 01D4: msg 0047 w 00000000 l 0063FB4A
+  test 01D4: msg 000F w 00000000 l 00000000
+C child|popup|caption, parent: hwnd made, error 0
+C child|popup|caption, parent: style D4C00000 exstyle 00000100
+C child|popup|caption, parent: GetParent main, owner main, GWL_HWNDPARENT main, IsChild(main) 0
+C child|popup|caption, parent: EnumWindows finds it 1, EnumChildWindows(main) 0, in desktop's list 1, in main's list 0
+C child|popup|caption, parent: rect 20,30 300x100, client origin 23,52
+C child|popup|caption, parent: visible 1, active it, foreground other, WindowFromPoint(centre) other
+C child|popup|caption, parent: destroying
+  test 01D4: msg 0018 w 00000000 l 00000000
+  test 01D4: msg 0046 w 00000000 l 0063FBB6
+  main 016C: msg 0046 w 00000000 l 0063FBB6
+  test 01D4: msg 0047 w 00000000 l 0063FBF2
+  test 01D4: msg 0008 w 00000000 l 00000000
+  test 01D4: msg 0086 w 00000000 l 0000016C
+  test 01D4: msg 0006 w 00000000 l 0000016C
+  main 016C: msg 030F w 00000000 l 00000000
+  test 01D4: msg 0046 w 00000000 l 0063FB8C
+  main 016C: msg 0046 w 00000000 l 0063FB8C
+  main 016C: msg 0086 w 00000000 l 000001D4
+  main 016C: msg 000D w 000000FF l 0063F998
+  main 016C: msg 0006 w 00000001 l 000001D4
+  main 016C: msg 0007 w 00000000 l 00000000
+  test 01D4: msg 0002 w 00000000 l 00000000
+  test 01D4: msg 0082 w 00000000 l 00000000
+D child, parent: style 50000000 parent main at 20,30 300x100
+  test 01D8: msg 0081 cs parent 0000016C style 50000000 at 20,30 300x100
+  test 01D8: msg 0083 w 00000000 l 0063FBF8
+  test 01D8: msg 0001 cs parent 0000016C style 50000000 at 20,30 300x100
+  test 01D8: msg 0005 w 00000000 l 0064012C
+  test 01D8: msg 0003 w 00000000 l 001E0014
+  main 016C: msg 0210 w 00000001 l 000001D8
+  test 01D8: msg 0018 w 00000001 l 00000000
+  test 01D8: msg 0046 w 00000000 l 0063FB0E
+  test 01D8: msg 0047 w 00000000 l 0063FB4A
+D child, parent: hwnd made, error 0
+D child, parent: style 50000000 exstyle 00000000
+D child, parent: GetParent main, owner 0, GWL_HWNDPARENT main, IsChild(main) 1
+D child, parent: EnumWindows finds it 0, EnumChildWindows(main) 1, in desktop's list 0, in main's list 1
+D child, parent: rect 124,153 300x100, client origin 124,153
+D child, parent: visible 1, active main, foreground other, WindowFromPoint(centre) other
+D child, parent: destroying
+  main 016C: msg 0210 w 00000002 l 000001D8
+  test 01D8: msg 0018 w 00000000 l 00000000
+  test 01D8: msg 0046 w 00000000 l 0063FBB6
+  test 01D8: msg 0047 w 00000000 l 0063FBF2
+  test 01D8: msg 0002 w 00000000 l 00000000
+  test 01D8: msg 0082 w 00000000 l 00000000
+E popup|caption, parent: style 90C00000 parent main at 20,30 300x100
+  test 01DC: msg 0081 cs parent 0000016C style 90C00000 at 20,30 300x100
+  test 01DC: msg 0083 w 00000000 l 0063FBF8
+  test 01DC: msg 0001 cs parent 0000016C style 90C00000 at 20,30 300x100
+  test 01DC: msg 0005 w 00000000 l 004B0126
+  test 01DC: msg 0003 w 00000000 l 00340017
+  test 01DC: msg 0018 w 00000001 l 00000000
+  test 01DC: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0086 w 00000000 l 000001DC
+  main 016C: msg 000D w 000000FF l 0063F858
+  main 016C: msg 0006 w 00000000 l 000001DC
+  test 01DC: msg 030F w 00000000 l 00000000
+  test 01DC: msg 0046 w 00000000 l 0063FA4C
+  main 016C: msg 0046 w 00000000 l 0063FA4C
+  test 01DC: msg 0086 w 00000000 l 0000016C
+  test 01DC: msg 000D w 000000FF l 0063F858
+  test 01DC: msg 0006 w 00000001 l 0000016C
+  main 016C: msg 0008 w 000001DC l 00000000
+  test 01DC: msg 0007 w 0000016C l 00000000
+  test 01DC: msg 0085 w 00000001 l 00000000
+  test 01DC: msg 000D w 000000FF l 0063F84E
+  test 01DC: msg 0014 w 00000772 l 00000000
+  test 01DC: msg 0047 w 00000000 l 0063FB4A
+  test 01DC: msg 000F w 00000000 l 00000000
+E popup|caption, parent: hwnd made, error 0
+E popup|caption, parent: style 94C00000 exstyle 00000100
+E popup|caption, parent: GetParent main, owner main, GWL_HWNDPARENT main, IsChild(main) 0
+E popup|caption, parent: EnumWindows finds it 1, EnumChildWindows(main) 0, in desktop's list 1, in main's list 0
+E popup|caption, parent: rect 20,30 300x100, client origin 23,52
+E popup|caption, parent: visible 1, active it, foreground other, WindowFromPoint(centre) other
+E popup|caption, parent: destroying
+  test 01DC: msg 0046 w 00000000 l 0063FBE4
+  test 01DC: msg 0047 w 00000000 l 0063FC20
+  test 01DC: msg 0086 w 00000000 l 0000016C
+  test 01DC: msg 0006 w 00000000 l 0000016C
+  main 016C: msg 030F w 00000000 l 00000000
+  test 01DC: msg 0046 w 00000000 l 0063FB8C
+  main 016C: msg 0046 w 00000000 l 0063FB8C
+  main 016C: msg 0086 w 00000000 l 000001DC
+  main 016C: msg 000D w 000000FF l 0063F998
+  main 016C: msg 0006 w 00000001 l 000001DC
+  test 01DC: msg 0008 w 0000016C l 00000000
+  main 016C: msg 0007 w 000001DC l 00000000
+  test 01DC: msg 0002 w 00000000 l 00000000
+  test 01DC: msg 0082 w 00000000 l 00000000
+F child|popup|caption, no parent, menu: style D0C00000 parent none at 170,0 300x100
+  test 01E0: msg 0081 cs parent 00000000 style D0C00000 at 170,0 300x100
+  test 01E0: msg 0083 w 00000000 l 0063FBF8
+  test 01E0: msg 0001 cs parent 00000000 style D0C00000 at 170,0 300x100
+  test 01E0: msg 0005 w 00000000 l 00380126
+  test 01E0: msg 0003 w 00000000 l 002900AD
+  test 01E0: msg 0018 w 00000001 l 00000000
+  test 01E0: msg 0046 w 00000000 l 0063FB0E
+  main 016C: msg 0086 w 00000000 l 000001E0
+  main 016C: msg 000D w 000000FF l 0063F858
+  main 016C: msg 0006 w 00000000 l 000001E0
+  test 01E0: msg 030F w 00000000 l 00000000
+  test 01E0: msg 0086 w 00000000 l 0000016C
+  test 01E0: msg 000D w 000000FF l 0063F858
+  test 01E0: msg 0006 w 00000001 l 0000016C
+  main 016C: msg 0008 w 000001E0 l 00000000
+  test 01E0: msg 0007 w 0000016C l 00000000
+  test 01E0: msg 0085 w 00000001 l 00000000
+  test 01E0: msg 000D w 000000FF l 0063F84E
+  test 01E0: msg 0014 w 00000782 l 00000000
+  test 01E0: msg 0047 w 00000000 l 0063FB4A
+  test 01E0: msg 000F w 00000000 l 00000000
+F child|popup|caption, no parent, menu: hwnd made, error 0
+F child|popup|caption, no parent, menu: style D4C00000 exstyle 00000100
+F child|popup|caption, no parent, menu: GetParent 0, owner 0, GWL_HWNDPARENT 0, IsChild(main) 0
+F child|popup|caption, no parent, menu: EnumWindows finds it 1, EnumChildWindows(main) 0, in desktop's list 1, in main's list 0
+F child|popup|caption, no parent, menu: rect 170,0 300x100, client origin 173,41
+F child|popup|caption, no parent, menu: GetMenu it, GWL_ID other
+F child|popup|caption, no parent, menu: visible 1, active it, foreground other, WindowFromPoint(centre) it
+F child|popup|caption, no parent, menu: destroying
+  test 01E0: msg 0018 w 00000000 l 00000000
+  test 01E0: msg 0046 w 00000000 l 0063FBB6
+  test 01E0: msg 0047 w 00000000 l 0063FBF2
+  test 01E0: msg 0008 w 00000000 l 00000000
+  test 01E0: msg 0086 w 00000000 l 0000016C
+  test 01E0: msg 0006 w 00000000 l 0000016C
+  main 016C: msg 030F w 00000000 l 00000000
+  main 016C: msg 0046 w 00000000 l 0063FB8C
+  main 016C: msg 0086 w 00000000 l 000001E0
+  main 016C: msg 000D w 000000FF l 0063F998
+  main 016C: msg 0006 w 00000001 l 000001E0
+  main 016C: msg 0007 w 00000000 l 00000000
+  test 01E0: msg 0002 w 00000000 l 00000000
+  test 01E0: msg 0082 w 00000000 l 00000000
+done
