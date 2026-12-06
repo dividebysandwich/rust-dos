@@ -2166,6 +2166,11 @@ frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
+`/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
+in the first two after a program started or a state loaded. Those set no
+limit on the speed, as what a start does once (opening files, compiling
+code) says nothing of what the host has.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which

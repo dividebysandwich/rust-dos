@@ -548,6 +548,11 @@ impl DebugHub {
             // the translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
+            // `cycles=auto`: measurements behind right after a program
+            // started or a state loaded, which set no limit on the speed.
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+            },
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
