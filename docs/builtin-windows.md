@@ -346,12 +346,21 @@ that transforms and lights. IDirect3D3 doesn't list or make the Ramp
 device, but lists its depth formats (the 16-bit one), as DirectX 7
 does: The Sims asks it for them. The software devices draw on the
 processor into render targets and depth buffers in system or video
-memory, with any card. They differ from Windows 98's in a few ways:
+memory, with any card. Their targets are 16, 24 or 32-bit RGB, or
+8-bit palettized, as DirectX 6.1's (Autobahn Raser draws its races at
+320x200 in 8 bits). An 8-bit target is drawn through its palette, or
+the primary surface's when it has none. A color is drawn as the first
+entry that has it, so a texture with the target's palette keeps its
+indices, and any other color as the entry nearest to the middle of
+its color at 5 bits a channel. How Windows' devices pick an entry for
+a color the palette hasn't got isn't known here. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description
   says so. Windows' Ramp device lights in shades of one color through
-  each material's ramp. It takes no 8-bit palettized render target.
+  each material's ramp, and in an 8-bit target writes its ramps into
+  the palette's entries flagged D3DPAL_FREE. This one leaves the
+  palette as the program set it.
 - There is no MMX device.
 - They draw with one texture stage, don't dither, and have no stencil
   buffer.
