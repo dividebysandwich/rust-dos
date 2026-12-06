@@ -5547,10 +5547,12 @@ const SWP_NOACTIVATE: u32 = 0x10;
 
 /// A 640x480 popup on an 800x600 desktop, painted, and a DirectDraw
 /// object. Then, with GetUpdateRect after each: exclusive mode, the mode
-/// 640x480x16, painted again; the same mode once more; DDSCL_NORMAL,
-/// which keeps the mode and puts the window back among the others. Then
-/// the window invalidated with an erase and made topmost again with
-/// SetWindowPos, as DirectDraw's SetCooperativeLevel does, and
+/// 640x480x16, painted again; the same mode once more; 640x480x8 and
+/// then 640x480x16, each painted after, which change the mode and leave
+/// the window as it is, so only the mode change can leave it to paint;
+/// DDSCL_NORMAL, which keeps the mode and puts the window back among the
+/// others. Then the window invalidated with an erase and made topmost
+/// again with SetWindowPos, as DirectDraw's SetCooperativeLevel does, and
 /// GetUpdateRect.
 fn erase_order_program() -> (Vec<u8>, u32) {
     program(&[ERASE_USER32, DDRAW], &data(), |a, l| {
@@ -5585,6 +5587,13 @@ fn erase_order_program() -> (Vec<u8>, u32) {
         c.api(a, l, E_UPDATE_WINDOW, &paint)?;
         c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
         c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        let palette_mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &palette_mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
         let normal = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
         c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &normal)?;
         c.api(a, l, E_GET_UPDATE_RECT, &update)?;
@@ -5617,14 +5626,17 @@ fn erase_order(test: &str) -> (Vec<u32>, u32) {
         cpu
     });
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 16);
+    let r = results(&mut cpu, data, 21);
     let paint = user32::user(&mut cpu).window(r[0]).unwrap().paint;
     (r, paint)
 }
 
-/// On Windows 98 SE a mode change leaves every window to paint, and
-/// setting the mode the screen has, or going back to DDSCL_NORMAL in a
-/// mode of more than 256 colours, leaves nothing.
+/// On Windows 98 SE a mode change leaves every window to paint, one that
+/// leaves the window where it was too, and setting the mode the screen
+/// has, or going back to DDSCL_NORMAL in a mode of more than 256
+/// colours, leaves nothing. The first mode change also resizes the
+/// window, which leaves it to paint by itself; the changes of depth
+/// alone show the mode change's own repaint.
 #[test]
 fn a_mode_change_leaves_the_window_to_paint_and_the_normal_level_doesnt() {
     let (r, _) = erase_order("erase_order_modes");
@@ -5634,8 +5646,12 @@ fn a_mode_change_leaves_the_window_to_paint_and_the_normal_level_doesnt() {
     assert_eq!(r[6], 1, "something to paint after the mode changed");
     assert_eq!(r[8], 0, "the same mode again");
     assert_eq!(r[9], 0, "nothing to paint after it");
-    assert_eq!(r[10], 0, "DDSCL_NORMAL");
-    assert_eq!(r[11], 0, "nothing to paint after DDSCL_NORMAL");
+    assert_eq!(r[10], 0, "640x480x8");
+    assert_eq!(r[11], 1, "something to paint after a change of depth");
+    assert_eq!(r[13], 0, "640x480x16 again");
+    assert_eq!(r[14], 1, "something to paint after it");
+    assert_eq!(r[16], 0, "DDSCL_NORMAL");
+    assert_eq!(r[17], 0, "nothing to paint after DDSCL_NORMAL");
 }
 
 /// On Windows 98 SE SetWindowPos erases a top-level window that changed
@@ -5646,8 +5662,8 @@ fn a_mode_change_leaves_the_window_to_paint_and_the_normal_level_doesnt() {
 fn set_window_pos_erases_what_a_top_level_window_has_to_erase() {
     use rust_dos::win32::user32::paint::PAINT_ERASE;
     let (r, paint) = erase_order("erase_order_raise");
-    assert_eq!(r[12], 1, "InvalidateRect");
-    assert_eq!(r[13], 1, "SetWindowPos");
-    assert_eq!(r[14], 1, "the WM_PAINT waits");
+    assert_eq!(r[18], 1, "InvalidateRect");
+    assert_eq!(r[19], 1, "SetWindowPos");
+    assert_eq!(r[20], 1, "the WM_PAINT waits");
     assert_eq!(paint & PAINT_ERASE, 0, "erased within SetWindowPos");
 }

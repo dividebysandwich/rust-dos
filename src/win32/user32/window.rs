@@ -2503,12 +2503,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // DirectDraw's SetWindowPos calls, z-order only ones
                 // included, and not for one that changes nothing
                 // (tests/win32/data/win98-ddraw-erase-order.c). An update
-                // without an erase waits for WM_PAINT, its frame too, as
-                // a test of Windows 98 in win32_tests.rs shows. Prince of
-                // Persia 3D ignores the erases that come while it changes
-                // screens, and from the first one on all later ones too;
-                // one left for its WM_PAINT went to its back buffer
-                // (#3321).
+                // without an erase, a frame invalidated alone included,
+                // waits for WM_PAINT as before: the probe recorded only
+                // windows with an erase pending. Prince of Persia 3D
+                // ignores the erases that come while it changes screens,
+                // and from the first one on all later ones too; one left
+                // for its WM_PAINT went to its back buffer (#3321).
                 let erase_pending = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
