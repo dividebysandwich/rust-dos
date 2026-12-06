@@ -489,6 +489,21 @@ Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
 
+GNU Unifont 18.0.02 (https://unifoundry.com/unifont/), whose glyphs
+draw the characters of the East Asian code pages on the built-in
+Windows where the emulated machine has no font for them, is in
+src/win32/gdi32/cjk.bin and inside the programs built with the
+cjk-font feature: the glyphs of the characters those code pages reach,
+unchanged, packed by tools/gen_cjk_font.py. Its copyright notice and
+licence, of which rust-dos takes the SIL Open Font License 1.1 below:
+
+Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
+Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp,
+Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.
+License: SIL Open Font License version 1.1 and GPLv2+: GNU GPL version
+2 or later <http://gnu.org/licenses/gpl.html> with the GNU Font
+Embedding Exception.
+
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 
 PREAMBLE The goals of the Open Font License (OFL) are to stimulate

@@ -22,6 +22,13 @@ rust-dos = { path = "..", default-features = false, features = ["midi", "cdaudio
 # The frontend's OpenGL (src/gl.rs), as rust-dos has it.
 glow = "0.18.0"
 
+[features]
+default = ["cjk-font"]
+# The glyphs of the East Asian code pages' characters (rust-dos's
+# feature of that name, about 500 KB). A build for a small device can
+# leave them out with --no-default-features.
+cjk-font = ["rust-dos/cjk-font"]
+
 [dev-dependencies]
 # To make a game's zip in the tests.
 zip = { version = "9.0.4", default-features = false }

@@ -99,15 +99,23 @@ fn next_line(
         i += 1;
     }
     let end = i;
+    let page = nls::ansi(cpu);
     let mut line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
     let mut next = end;
     if flags & DT_WORDBREAK != 0 && line_width > width && !chars.is_empty() {
-        // How many characters fit.
+        // Where characters start: each byte, but for the second byte of a
+        // double-byte character.
+        let starts = char_starts(page, &chars);
+        // How many bytes of whole characters fit.
         let mut fit = 0;
-        while fit < chars.len() && tabbed_width(cpu, hdc, &chars[..fit + 1], expand, tab) <= width {
-            fit += 1;
+        for &end in starts[1..].iter().chain([&chars.len()]) {
+            if tabbed_width(cpu, hdc, &chars[..end], expand, tab) > width {
+                break;
+            }
+            fit = end;
         }
-        let (len, used) = word_break(&chars, fit, flags);
+        let (len, used) = dbcs_break(page, &chars, &starts, fit)
+            .unwrap_or_else(|| word_break(&chars, fit, flags));
         if len < chars.len() {
             next = from.get(used).copied().unwrap_or(end);
             chars.truncate(len);
@@ -120,7 +128,9 @@ fn next_line(
     let ellipsis = flags & (DT_END_ELLIPSIS | DT_PATH_ELLIPSIS | DT_WORD_ELLIPSIS) != 0;
     if ellipsis && line_width > width {
         while !chars.is_empty() {
-            chars.pop();
+            // A whole character goes, both bytes of a double-byte one.
+            let last = char_starts(page, &chars).last().copied().unwrap_or(0);
+            chars.truncate(last);
             let mut with = chars.clone();
             with.extend_from_slice(b"...");
             line_width = tabbed_width(cpu, hdc, &with, expand, tab);
@@ -151,6 +161,61 @@ fn next_line(
         prefix,
         width: line_width,
     }
+}
+
+/// Where the characters of `chars` start in the code page `page`.
+fn char_starts(page: CodePage, chars: &[u8]) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(chars.len());
+    let mut i = 0;
+    while i < chars.len() {
+        starts.push(i);
+        i += if page.is_lead(chars[i]) && i + 1 < chars.len() {
+            2
+        } else {
+            1
+        };
+    }
+    starts
+}
+
+/// Where a line of an East Asian code page's text breaks when `fit` of
+/// its bytes fit: as Windows breaks Japanese, Chinese and Korean text,
+/// which has no spaces between its words, before or after any
+/// double-byte character, at the last such place within the fit that
+/// comes before a space does. Where none fits, a double-byte character
+/// first takes the line alone. None where no double-byte character
+/// gives a break, for `word_break` to break at spaces.
+fn dbcs_break(
+    page: CodePage,
+    chars: &[u8],
+    starts: &[usize],
+    fit: usize,
+) -> Option<(usize, usize)> {
+    if page.dbcs().is_none() || fit >= chars.len() {
+        return None;
+    }
+    let double = |at: usize| page.is_lead(chars[at]) && at + 1 < chars.len();
+    // Not even the first character fits: a double-byte one takes the
+    // line alone, both its bytes, as `word_break` keeps a single byte.
+    if fit == 0 {
+        if !double(0) {
+            return None;
+        }
+        let n = starts.get(1).copied().unwrap_or(chars.len());
+        return Some((n, n + (chars.get(n) == Some(&b' ')) as usize));
+    }
+    for (k, &at) in starts.iter().enumerate().rev() {
+        if at > fit || at == 0 {
+            continue;
+        }
+        if chars[at] == b' ' || chars[at - 1] == b' ' {
+            return None;
+        }
+        if double(at) || double(starts[k - 1]) {
+            return Some((at, at));
+        }
+    }
+    None
 }
 
 /// Where a line of `chars` breaks when `fit` of them fit: how many it
@@ -228,7 +293,9 @@ fn draw_line(
         font::draw_text(cpu, hdc, (xseg, y), options, Some(rect), seg, None);
         if let Some(p) = line.prefix.filter(|&p| p >= start && p < end) {
             let left = xseg + width_of(cpu, hdc, &chars[start..p]);
-            let w = width_of(cpu, hdc, &chars[p..p + 1]);
+            // The whole character, both bytes of a double-byte one.
+            let n = 1 + (nls::ansi(cpu).is_lead(chars[p]) && p + 1 < end) as usize;
+            let w = width_of(cpu, hdc, &chars[p..p + n]);
             underscore(cpu, hdc, left, y + ascent + 1, w, clip);
         }
         if end >= chars.len() {
@@ -1452,6 +1519,30 @@ mod tests {
         assert_eq!(format_one("%#x", 0x409), "0x409");
         assert_eq!(format_one("%04x", 0x9), "0009");
         assert_eq!(format_one("%05d", -42i32 as u32), "-0042");
+    }
+
+    /// Japanese text breaks between double-byte characters where it has
+    /// no spaces, at the last place that fits, and at a space where one
+    /// comes after the last double-byte character. One too wide for the
+    /// line isn't split.
+    #[test]
+    fn east_asian_text_breaks_between_double_bytes() {
+        let sjis = CodePage::by_number(932).unwrap();
+        // あいう (82h A0h, 82h A2h, 82h A4h), then "ab cd".
+        let text = [0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd'];
+        let starts = char_starts(sjis, &text);
+        assert_eq!(starts, [0, 2, 4, 6, 7, 8, 9, 10]);
+        // あい fit, and half of う would: the break is after い.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 4), Some((4, 4)));
+        // う and "a" fit: the break is after う, before the 'a'.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 7), Some((6, 6)));
+        // Up to the space: it breaks there, as Windows breaks words.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 10), None);
+        // Not even あ fits: it takes the line alone, both its bytes.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 0), Some((2, 2)));
+        // A Western code page breaks at spaces alone.
+        let w = CodePage::WESTERN;
+        assert_eq!(dbcs_break(w, &text, &char_starts(w, &text), 4), None);
     }
 
     /// Shift-JIS's ャ (83h 61h) has an 'a' for its trail byte, and ソ

@@ -2257,6 +2257,22 @@ order.
   The log names the file each font is drawn from. A change takes effect
   for the text drawn after it.
 
+  With a Japanese, Chinese or Korean `win32_locale`, the characters of
+  its code page that a font lacks, kana, ideographs and Hangul among
+  them, come from a TrueType font for that code page: one the program
+  added (AddFontResource), the one the text asks for if it is among
+  them, whatever the setting; else the first of Windows 98's own files
+  for it found in the emulated `C:\WINDOWS\FONTS` (`msgothic.ttc` and
+  `msmincho.ttc` for Japanese, `simsun.ttc`, `simsun.ttf` and
+  `simhei.ttf` for Simplified Chinese, `gulim.ttc`, `batang.ttc` and
+  `gulim.ttf` for Korean, `mingliu.ttc` and `mingliu.ttf` for
+  Traditional Chinese), which `liberation` doesn't read. Where there is
+  none, they come from GNU Unifont, 16 pixels high and scaled to the
+  font's size, which comes with rust-dos (under the SIL Open Font
+  License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
+  feature has no Unifont, and shows those characters as the font's
+  default character.
+
 #### DOS
 
 * `dos_version` is the DOS version programs are told (INT 21h AH=30h,
