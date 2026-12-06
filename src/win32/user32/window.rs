@@ -3493,12 +3493,15 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// deepest child there. As WindowFromPoint and the mouse's messages do,
 /// a child that answers WM_NCHITTEST with HTTRANSPARENT (a group box, a
 /// static control) is passed over for the windows below it, so the
-/// check boxes inside a group box get their clicks. WS_EX_TRANSPARENT
-/// changes only the order windows paint in: Windows passes the mouse
-/// through a window with it only when the window is layered too
-/// (Windows 2000's WS_EX_LAYERED), and Windows 98 has no layered
-/// windows. CyberStorm 2 sets it on every control of its dialogs, and
-/// they take clicks.
+/// check boxes inside a group box get their clicks. Its own children
+/// are searched first, as Windows asks a window's children before the
+/// window itself for WM_NCHITTEST: Adventure Pinball puts a dialog of
+/// buttons inside a static frame of its start-up dialog, and those
+/// buttons take clicks on Windows 98. WS_EX_TRANSPARENT changes only
+/// the order windows paint in: Windows passes the mouse through a
+/// window with it only when the window is layered too (Windows 2000's
+/// WS_EX_LAYERED), and Windows 98 has no layered windows. CyberStorm 2
+/// sets it on every control of its dialogs, and they take clicks.
 ///
 /// A disabled child is passed over too, with its children, as Wine's
 /// server and ReactOS search for the window at a point: a click on it
@@ -3506,37 +3509,41 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// with ChildWindowFromPoint. A disabled top-level window is the window
 /// there, and gets nothing.
 pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
-    let mut hwnd = DESKTOP;
-    'down: loop {
-        let Some(w) = state.window(hwnd) else {
-            return hwnd;
+    child_at(state, DESKTOP, x, y).unwrap_or(DESKTOP)
+}
+
+/// The deepest window at the screen point among `parent`'s children and
+/// theirs, as `window_at` finds it, or None if none of them is there.
+fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
+    let w = state.window(parent)?;
+    for &child in &w.children {
+        let Some(c) = state.window(child) else {
+            continue;
         };
-        for &child in &w.children {
-            let Some(c) = state.window(child) else {
-                continue;
-            };
-            if c.style & WS_VISIBLE == 0 {
-                continue;
-            }
-            if !state.screen_rect(child).contains(x, y) {
-                continue;
-            }
-            if is_child_style(c.style)
-                && (c.style & WS_DISABLED != 0 || super::controls::hit_transparent(state, child))
-            {
-                continue;
-            }
-            hwnd = child;
-            if c.style & WS_DISABLED != 0 || c.style & WS_MINIMIZE != 0 {
-                return hwnd;
-            }
-            if state.screen_client(child).contains(x, y) {
-                continue 'down;
-            }
-            return hwnd;
+        if c.style & WS_VISIBLE == 0 || !state.screen_rect(child).contains(x, y) {
+            continue;
         }
-        return hwnd;
+        let is_child = is_child_style(c.style);
+        if is_child && c.style & WS_DISABLED != 0 {
+            continue;
+        }
+        // A disabled top-level window is the window there, without a
+        // search of its children; so is a minimized window. A minimized
+        // child is asked for WM_NCHITTEST all the same, and one that
+        // answers HTTRANSPARENT is passed over below.
+        let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
+        if searched
+            && state.screen_client(child).contains(x, y)
+            && let Some(found) = child_at(state, child, x, y)
+        {
+            return Some(found);
+        }
+        if is_child && super::controls::hit_transparent(state, child) {
+            continue;
+        }
+        return Some(child);
     }
+    None
 }
 
 /// WindowFromPoint(x, y).
