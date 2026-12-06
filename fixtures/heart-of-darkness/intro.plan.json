@@ -19,8 +19,8 @@
    "toadforce_gl": false,
    "audio_peak": true,
    "renderer": [
-    "video.adapter",
-    "svga_toadforce"
+    "video.toadforce.renderer",
+    "software"
    ],
    "answers": {
     "/api/status": [

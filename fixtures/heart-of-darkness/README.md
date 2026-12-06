@@ -8,8 +8,16 @@ without its DirectX 6. No patch. The XXH3-128 of the program, of its
 SecuROM library and of the disc image are in `files.json`. Nothing else
 in the install is, so another install can give other results.
 
+The setup keeps the game's settings in the install's `REGISTRY.REG`,
+under `HKEY_LOCAL_MACHINE\Software\Amazing Studio\Heart Of Darkness`,
+and the scene doesn't change them: `PAF_PATH` is `D:\paf`, so the films
+are read from the CD, `FLIPPING` is 0, and `LOWMEMORY`, `PAFPRELOAD`,
+`SLOWHD`, `SLOWCD` and `SLOWCPU` are -1. An install with other values
+can draw and load the films in another way.
+
 - `--arg installed=DIR` is the folder that the install is in: C: in the
-  machine, with `Program Files\Heart Of Darkness` in it.
+  machine, with `Program Files\Heart Of Darkness` and the setup's
+  `REGISTRY.REG` in it.
 - `--arg disc=FILE` is the game's CUE sheet, with its BIN beside it,
   which is D:.
 
@@ -26,7 +34,7 @@ in the install is, so another install can give other results.
 - **Setup:** `toadforce.conf`, the built-in Windows 98 SE, the ToadForce
   drawn in software, `pentium_ii`, 64 MB, the install as C: with an
   overlay, and the disc as D:. 150000 cycles, from 1998-12-01 12:00:00.
-  The audio peak is saved at every stop.
+  The audio peak is saved, and the renderer checked, at every stop.
 - **What it reaches:** DirectDraw in 640x480 with 256 colours, and the
   starts of several films read from the CD (#3312 counts sound
   underruns at those starts). At 20 s the main menu is on the screen,
