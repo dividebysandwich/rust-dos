@@ -185,6 +185,17 @@ pub(crate) fn take_keys() -> Vec<KeyEvent> {
     KEYS.with(|keys| std::mem::take(&mut *keys.borrow_mut()))
 }
 
+/// The built-in Windows' version, desktop depth and desktop size the
+/// machine gives the programs that start next, for the tests: what a game
+/// profile's `win32_version`, `win32_depth` and `win32_desktop` set.
+#[doc(hidden)]
+pub fn win32_setup() -> Option<String> {
+    with_core(|core| {
+        let w = &core.m.cpu.bus.win32;
+        format!("{:?} {:?} {:?}", w.version, w.depth, w.desktop)
+    })
+}
+
 /// Run `f` on the machine, if there is one and it isn't busy. A panic in
 /// it ends the content.
 pub(crate) fn with_core<R>(f: impl FnOnce(&mut Core) -> R) -> Option<R> {

@@ -45,6 +45,74 @@ pub struct Hardware {
     pub win32: bool,
 }
 
+/// The settings a running machine takes at once, as `settings` change
+/// from `old` to `new`: the emulation core, the DOS and Windows the
+/// programs that start next find (DPMI, the built-in Windows' version,
+/// desktop, locale, DLLs and fonts), the disks, mixer, game port, shell
+/// and the other settings that aren't the machine's hardware
+/// (`Hardware::apply`, which waits for the prompt). Each host (the
+/// program and the libretro core) applies its settings through this, so
+/// that a game profile's settings reach the machine the same way in both
+/// (#3227). What only a host has (its window, audio device, keyboard,
+/// pacing) it applies itself.
+pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
+    if new.core != old.core {
+        cpu.core = new.core;
+    }
+    cpu.set_fpu_fast(new.fpu_fast);
+    cpu.bus.observe.enabled = new.idle_skip;
+    cpu.bus.idle_hint = new.idle_hint;
+    cpu.bus.game_fixes = new.game_fixes;
+    cpu.bus.game_fixes_off = new.game_fixes_off.clone();
+    // Programs look for the host as they start. The built-in Windows is
+    // the machine's (`Hardware::apply`), which waits for the program
+    // running to end.
+    cpu.bus.dpmi.enabled = new.dpmi;
+    cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
+    cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
+    cpu.bus.win32.version = new.win32_version;
+    // Display Properties may have picked the depth of the programs that
+    // start later (`sysparams::set_desktop_depth`): only a change of the
+    // setting itself replaces it, not the other settings' or a game's
+    // profile that keeps it.
+    if new.win32_depth != old.win32_depth {
+        cpu.bus.win32.depth = new.win32_depth;
+    }
+    cpu.bus.win32.desktop = new.win32_desktop;
+    cpu.bus.win32.locale = new.win32_locale;
+    cpu.bus.win32.shims = new.win32_shims;
+    cpu.bus.win32.outlines.set(&new.win32_fonts);
+    if new.win32_trace != old.win32_trace {
+        crate::win32::trace::set_level(cpu, new.win32_trace);
+    }
+    crate::win32::dll_files::sync(&mut cpu.bus);
+    // Glide's DOS overlay, once downloaded.
+    crate::voodoo::overlay::provide(&mut cpu.bus);
+    cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
+    cpu.bus.ide_hard_disks = new.ide_hard_disks;
+    cpu.bus.boot_cdrom = new.boot_cdrom;
+    cpu.bus.floppy_controller = new.floppy_controller;
+    cpu.bus.ansi_sys = new.ansi_sys;
+    if new.dos_version != old.dos_version {
+        crate::dos_data::set_version(&mut cpu.bus, new.dos_version);
+    }
+    if new.disk != old.disk {
+        cpu.bus.set_disk_settings(new.disk);
+    }
+    if new.mixer != old.mixer {
+        cpu.bus.set_mixer(new.mixer);
+    }
+    if new.joystick != old.joystick {
+        cpu.bus.set_joystick(new.joystick);
+    }
+    if new.composite != old.composite {
+        cpu.bus.vga.set_composite(new.composite);
+    }
+    if new.shell != old.shell {
+        crate::cmdline::configure(cpu, &new.shell);
+    }
+}
+
 /// Set up a new machine's hardware as `settings` ask for it: the
 /// processor, display adapter, 3dfx card, disks, mixer, game port,
 /// keyboard layout (with `host_layout` the host keyboard's for auto),

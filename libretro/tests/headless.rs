@@ -708,6 +708,29 @@ fn changed_options_reach_the_machine() {
 }
 
 #[test]
+fn a_profile_s_windows_settings_reach_the_machine() {
+    let dir = scratch("profile-win32");
+    fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
+    // Settings of the built-in Windows that differ from the defaults.
+    let profile = "[game]\nname=Marker\nwindows=builtin\n\n[emulator]\nwin32_version=98se\n\
+        win32_depth=16\nwin32_desktop=800x600\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
+    fs::write(dir.join("Marker.conf"), profile).unwrap();
+    start(&dir, &[]);
+    assert!(load(None));
+    run(2);
+    let defaults = win32_setup().unwrap();
+    stop();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Marker.conf"))));
+    run(120);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    let setup = win32_setup().unwrap();
+    assert_eq!(setup, "Win98Se HighColor Svga", "the defaults are {defaults}");
+    assert_ne!(setup, defaults);
+    stop();
+}
+
+#[test]
 fn exit_at_the_prompt_ends_the_content() {
     let dir = scratch("exit");
     start(&dir, &[]);
