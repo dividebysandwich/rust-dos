@@ -2,7 +2,8 @@
  "args": {
   "installed": {
    "Program Files/Heart Of Darkness/HODWin32.exe": "d44ca8e9dff362979e6ccd6582ecac19",
-   "Program Files/Heart Of Darkness/Cms32_95.dll": "3d54d11a7213e3b906a716d8cf7521f2"
+   "Program Files/Heart Of Darkness/Cms32_95.dll": "3d54d11a7213e3b906a716d8cf7521f2",
+   "REGISTRY.REG": "06e58aae1cd4f2ae52dd05381e747332"
   },
   "disc": {
    ".": "73e2ef0b3a181a240815592627c0629c",

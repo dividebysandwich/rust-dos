@@ -25,7 +25,9 @@
    "answers": {
     "/api/status": [
      "program",
-     "activity.flips"
+     "activity.flips",
+     "video.width",
+     "video.height"
     ]
    }
   }

@@ -5,8 +5,9 @@
 Heart of Darkness (Amazing Studio / Infogrames), the US CD, version
 1.1, installed with the disc's own setup on the built-in Windows 98 SE,
 without its DirectX 6. No patch. The XXH3-128 of the program, of its
-SecuROM library and of the disc image are in `files.json`. Nothing else
-in the install is, so another install can give other results.
+SecuROM library, of the setup's `REGISTRY.REG` and of the disc image
+are in `files.json`. Nothing else in the install is, so another install
+can give other results.
 
 The setup keeps the game's settings in the install's `REGISTRY.REG`,
 under `HKEY_LOCAL_MACHINE\Software\Amazing Studio\Heart Of Darkness`,
@@ -35,10 +36,13 @@ can draw and load the films in another way.
   drawn in software, `pentium_ii`, 64 MB, the install as C: with an
   overlay, and the disc as D:. 150000 cycles, from 1998-12-01 12:00:00.
   The audio peak is saved, and the renderer checked, at every stop.
-- **What it reaches:** DirectDraw in 640x480 with 256 colours, and the
-  starts of several films read from the CD (#3312 counts sound
-  underruns at those starts). At 20 s the main menu is on the screen,
-  from 40 s the logos and credits, and from 120 s the intro and its films.
+- **What it reaches:** DirectDraw in 640x480 with 256 colours (the
+  answers record the width and height), and the starts of several
+  films read from the CD. #3312 counts sound underruns at the starts
+  of the intro's films in a run at `cycles=auto`, from 572 s; this
+  scene reaches those films sooner, at a fixed speed. At 20 s the
+  main menu is on the screen, from 40 s the logos and credits, and from
+  120 s the intro and its films.
 - **Limits:** with `--deterministic`, the run doesn't show how fast the
   host plays the films. An underrun count needs a run in real time with
   the same configuration.
