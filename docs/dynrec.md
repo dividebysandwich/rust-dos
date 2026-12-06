@@ -753,20 +753,27 @@ the next timer event.
 
 ### Code memory
 
-`codemem.rs` reserves 128 MB:
+`codemem.rs` reserves 1 GB on x86-64 and 128 MB on ARM64 (`CODE_SIZE`
+in `mod.rs`), where a link's B reaches no further:
 
 - read, write and execute where the host allows it;
 - otherwise executable, with the pages made writable for each copy;
 - MAP_JIT and `pthread_jit_write_protect_np` on Apple Silicon.
 
+The region takes memory only as code fills it. On Windows it is
+reserved and committed in 4 MB steps as code reaches them; on Linux it
+is mapped with `MAP_NORESERVE`. Where the host refuses the reservation
+(strict overcommit, a cap on address space), half as much is tried,
+down to 16 MB, before the interpreter runs everything.
+
 Blocks are assembled with dynasm-rs into a buffer and copied in, into
 the smallest space a thrown-away block left that they fit, else after
-everything; links are patched in place (`CodeMemory::patch`), which the
-128 MB keeps within an ARM64 B's reach. A block whose bytes changed gives its space back: code that
-is rewritten with new code over and over would otherwise fill the memory.
-When nothing fits, everything is thrown away (with the counts of poked
-bytes) and translation starts over. So it is at the shell prompt
-(`load_shell`), and when the CPU model changes.
+everything; links are patched in place (`CodeMemory::patch`). A block
+whose bytes changed gives its space back: code that is rewritten with
+new code over and over would otherwise fill the memory. When nothing
+fits, everything is thrown away (with the counts of poked bytes) and
+translation starts over. So it is at the shell prompt (`load_shell`),
+and when the CPU model changes.
 
 ## Statistics
 

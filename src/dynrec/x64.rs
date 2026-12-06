@@ -1722,6 +1722,10 @@ pub const FPU: bool = true;
 /// And those of MMX and SSE instructions.
 pub const SIMD: bool = true;
 
+/// How far a link's rel32 reaches: the code memory is no bigger, so
+/// every block is within reach of every other.
+pub const LINK_REACH: usize = 1 << 31;
+
 /// Point the link jump at `site` (`Code::sites`) at `to`.
 pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *const u8) {
     let rel = (to as isize - (site as isize + 4)) as i32;

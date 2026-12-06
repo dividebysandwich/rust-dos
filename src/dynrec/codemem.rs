@@ -6,7 +6,10 @@
 //! counts committed memory against the system's commit limit whether or
 //! not it was touched, so there the region is reserved, and committed in
 //! steps of `COMMIT_STEP` as the code reaches it. On Linux the mapping
-//! takes no part of the commit limit (`MAP_NORESERVE`).
+//! takes `MAP_NORESERVE`, which keeps it out of the overcommit check by
+//! default; with strict overcommit (`vm.overcommit_memory=2`) the kernel
+//! counts all of it anyway, and where it refuses the reservation the
+//! recompiler asks for less (`MIN_CODE_SIZE` in `dynrec`).
 //!
 //! Where the host allows it, the region is readable, writable and
 //! executable at once. Where it doesn't (SELinux's execmem, OpenBSD), it

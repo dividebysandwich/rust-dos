@@ -974,8 +974,12 @@ pub struct Code {
     pub lag: Box<[u8]>,
 }
 
+/// How far a link's B reaches: the code memory is no bigger, so every
+/// block is within reach of every other.
+pub const LINK_REACH: usize = 128 << 20;
+
 /// Point the link jump at `site` (`Code::sites`), a B, at `to`: the code
-/// memory is within its reach (128 MB).
+/// memory is within its reach (`LINK_REACH`).
 pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *const u8) {
     let rel = (to as isize - site as isize) >> 2;
     debug_assert!((-(1 << 25)..1 << 25).contains(&rel));

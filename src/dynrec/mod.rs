@@ -72,10 +72,19 @@ pub(crate) const MAX_BLOCK: usize = 64;
 /// the 2000s. The Sims 2 runs some 50,000 blocks of 2.7 KB each in a
 /// lot, and many more while it loads one: in 128 MB it filled the memory
 /// and started over four or five times in each load, translating some
-/// 50,000 blocks again each time (#3292). Only the pages code was
-/// written to take memory (`codemem`).
-#[cfg(dynrec)]
+/// 50,000 blocks again each time (#3292). Memory is taken only as code
+/// fills it (`codemem`). On ARM64 the region stays at 128 MB, the reach
+/// of the B that links blocks (`a64::LINK_REACH`).
+#[cfg(all(dynrec, target_arch = "x86_64"))]
 const CODE_SIZE: usize = 1 << 30;
+#[cfg(all(dynrec, target_arch = "aarch64"))]
+const CODE_SIZE: usize = a64::LINK_REACH;
+/// Where the host won't reserve `CODE_SIZE` (Linux with strict
+/// overcommit, a cap on address space or data such as OpenBSD's), half
+/// as much is tried, down to this, before the interpreter runs
+/// everything.
+#[cfg(dynrec)]
+const MIN_CODE_SIZE: usize = 16 << 20;
 
 /// How often translated code called into Rust, for the statistics.
 #[derive(Clone, Debug, Default)]
@@ -328,8 +337,24 @@ impl DynState {
             if self.unavailable {
                 return Run::Interpret;
             }
-            match engine::Engine::new(cpu.model, cpu.bus.ram().len() as u32, self.code_size.unwrap_or(CODE_SIZE)) {
-                Ok(engine) => self.engine = Some(Box::new(engine)),
+            let ram_len = cpu.bus.ram().len() as u32;
+            let wanted = self.code_size.unwrap_or(CODE_SIZE);
+            let mut size = wanted;
+            let engine = loop {
+                match engine::Engine::new(cpu.model, ram_len, size) {
+                    // A host that won't reserve so much may take less.
+                    Err(_) if self.code_size.is_none() && size / 2 >= MIN_CODE_SIZE => size /= 2,
+                    result => break result,
+                }
+            };
+            match engine {
+                Ok(engine) => {
+                    if size != wanted {
+                        let note = format!("[DYNREC] {} MB for translated code", size >> 20);
+                        cpu.bus.log_string(&note);
+                    }
+                    self.engine = Some(Box::new(engine));
+                }
                 Err(e) => {
                     cpu.bus.log_string(&format!("[DYNREC] No memory for translated code ({}), interpreting", e));
                     self.unavailable = true;
@@ -538,6 +563,8 @@ mod engine {
 
     impl Engine {
         pub fn new(model: CpuModel, ram_len: u32, code_size: usize) -> std::io::Result<Self> {
+            // Links between any two blocks must reach.
+            assert!(code_size <= backend::LINK_REACH, "code memory beyond a link's reach");
             let mut mem = CodeMemory::new(code_size)?;
             let tramp = backend::trampoline();
             let base = mem.add(&tramp.bytes).expect("room for the trampoline") as usize;
