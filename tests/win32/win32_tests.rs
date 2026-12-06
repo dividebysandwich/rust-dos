@@ -1072,6 +1072,65 @@ fn a_program_cannot_reach_the_first_megabyte() {
     );
 }
 
+/// Windows 98 leaves writable the pages of a read-only section that hold
+/// the import address table and the import descriptors, and only those
+/// (a probe on Windows 98 SE, #3279). MSVC's linker puts both in
+/// `.rdata`, the IAT at its start, and Autobahn Raser II writes to a
+/// constant on the IAT's page when a race starts. The program's
+/// `.rdata` has four pages: the IAT (and a constant), other constants,
+/// the descriptors, the lookup table and names. It ends with a bit for
+/// each page that VirtualQuery says is PAGE_READWRITE, after it has
+/// written the constant on the IAT's page.
+#[test]
+fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
+    const PAGE: u32 = 0x1000;
+    let mut b = Builder::exe(BASE);
+    let rva = b.next_rva();
+    let mut rdata = vec![0u8; 4 * PAGE as usize];
+    let put = |rdata: &mut [u8], at: u32, value: u32| {
+        rdata[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
+    };
+    let (lookup, names) = (3 * PAGE, 3 * PAGE + 0x20);
+    for (i, name) in ["VirtualQuery", "ExitProcess"].iter().enumerate() {
+        let hint = names + 0x20 * i as u32;
+        put(&mut rdata, 4 * i as u32, rva + hint);
+        put(&mut rdata, lookup + 4 * i as u32, rva + hint);
+        let at = (hint + 2) as usize;
+        rdata[at..at + name.len()].copy_from_slice(name.as_bytes());
+    }
+    let dll = names + 0x80;
+    rdata[dll as usize..dll as usize + 12].copy_from_slice(b"KERNEL32.dll");
+    let descriptors = 2 * PAGE;
+    put(&mut rdata, descriptors, rva + lookup);
+    put(&mut rdata, descriptors + 12, rva + dll);
+    put(&mut rdata, descriptors + 16, rva);
+    b.section(".rdata", &rdata, pe::SCN_INITIALIZED_DATA | pe::SCN_READ);
+    b.directory(pe::DIR_IMPORT, rva + descriptors, 40);
+    b.directory(pe::DIR_IAT, rva, 12);
+    let (virtual_query, exit_process) = (BASE + rva, BASE + rva + 4);
+    let program = program_with(b, false, &[], &[0; 32], |a, l| {
+        a.xor(ebx, ebx)?;
+        for page in 0..4 {
+            let mut other = a.create_label();
+            a.push(28)?;
+            a.push(l.at(0) as i32)?;
+            a.push((BASE + rva + page * PAGE) as i32)?;
+            a.call(dword_ptr(virtual_query as u64))?;
+            a.cmp(dword_ptr(l.at(20)), 4)?;
+            a.jne(other)?;
+            a.or(ebx, 1 << page)?;
+            a.set_label(&mut other)?;
+            a.nop()?;
+        }
+        a.mov(byte_ptr((BASE + rva + 0x100) as u64), 1)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(exit_process as u64))?;
+        a.int3()
+    });
+    let (code, text) = run("rdataiat", program);
+    assert_eq!(code, 0b0101, "{}", text);
+}
+
 /// CreateFontA reads the face name up to its zero and no further: a
 /// name that ends in the last bytes of the committed memory, before a
 /// page that is only reserved, makes a font (Streets of SimCity's

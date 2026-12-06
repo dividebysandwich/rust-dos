@@ -36,6 +36,8 @@ pub(super) const TLS_SLOTS: u32 = 80;
 pub(crate) const TIB_LAST_ERROR: u32 = 0x60;
 /// The address space the process heap can grow to.
 const HEAP_RESERVE: u32 = 0x100_0000;
+/// The size of an import descriptor (IMAGE_IMPORT_DESCRIPTOR).
+const IMPORT_DESCRIPTOR_SIZE: u32 = 20;
 
 /// The TIB's fields.
 const TIB_EXCEPTION_LIST: u32 = 0x00;
@@ -266,7 +268,8 @@ fn build(
         raised: Vec::new(),
     };
     loader.first_dir = directory_of(&loader.process.path);
-    match bind_imports(&mut loader, base, imports, &name) {
+    let descriptors = image.headers.dirs[pe::DIR_IMPORT].rva;
+    match bind_imports(&mut loader, base, imports, descriptors, &name) {
         Ok(deps) => loader.process.modules[0].deps = deps,
         Err(e) if e.code == ERROR_NOT_ENOUGH_MEMORY => return None,
         Err(e) => return Some(Err(e.message)),
@@ -916,7 +919,8 @@ pub(super) fn load_module(
             code: ERROR_BAD_FORMAT,
             message: format!("{}'s imports can't be read: {}.", file, e),
         })?;
-        let deps = bind_imports(l, base, &imports, &file)?;
+        let descriptors = image.headers.dirs[pe::DIR_IMPORT].rva;
+        let deps = bind_imports(l, base, &imports, descriptors, &file)?;
         if let Some(m) = l.process.modules.iter_mut().find(|m| m.base == base) {
             m.deps = deps;
         }
@@ -1023,11 +1027,14 @@ pub(super) fn tls_blocks(bus: &mut Bus, process: &mut Process, tib: u32) -> Opti
 /// yet get stubs that say so, as do those of the system directory's
 /// forwarder files (`forwarders`); a DLL file without a function fails
 /// the load, as does a built-in DLL's function of Windows 98 under 95.
-/// The modules it took a reference on.
+/// The pages of the table and of the import descriptors (at
+/// `descriptors`) are left writable (`open_import_pages`). The modules
+/// it took a reference on.
 fn bind_imports(
     l: &mut Loader,
     base: u32,
     imports: &[pe::ImportedDll],
+    descriptors: u32,
     importer: &str,
 ) -> Result<Vec<u32>, LoadError> {
     let mut deps = Vec::new();
@@ -1114,7 +1121,39 @@ fn bind_imports(
                 })?;
         }
     }
+    open_import_pages(l, base, imports, descriptors);
     Ok(deps)
+}
+
+/// Leave writable the pages of the module at `base` that hold its import
+/// address table (each slot of `imports`) or its import descriptors (at
+/// `descriptors`, one for each DLL and the empty one after them), when
+/// they are in a read-only section, as Windows 98's loader leaves them
+/// once it has bound the imports. MSVC's linker puts both in `.rdata`, with
+/// the IAT at its start, so a program can write to a constant on the
+/// IAT's page and go on there. Windows 98 SE's VirtualQuery gives those
+/// pages PAGE_READWRITE and the section's other pages, the lookup tables'
+/// and names' among them, PAGE_READONLY, and a write there faults.
+fn open_import_pages(l: &mut Loader, base: u32, imports: &[pe::ImportedDll], descriptors: u32) {
+    let slots = imports
+        .iter()
+        .flat_map(|dll| dll.functions.iter().map(|(slot, _)| (*slot, 4)));
+    let table = (imports.len() as u32 + 1).saturating_mul(IMPORT_DESCRIPTOR_SIZE);
+    let ranges = slots.chain((descriptors != 0).then_some((descriptors, table)));
+    for (rva, len) in ranges {
+        let first = base.wrapping_add(rva) & !(PAGE - 1);
+        let last = base.wrapping_add(rva).wrapping_add(len - 1) & !(PAGE - 1);
+        let mut page = first;
+        loop {
+            if !l.memory.writable(l.bus, page, 1) {
+                l.memory.set_protection(l.bus, page, PAGE_READWRITE);
+            }
+            if page == last {
+                break;
+            }
+            page = page.wrapping_add(PAGE);
+        }
+    }
 }
 
 /// The built-in DLL the module `file` (as `module_file_name` gives it)
