@@ -1,0 +1,331 @@
+{
+  "req": 1196,
+  "audio": {
+    "gus_synth": {
+      "gains": 48,
+      "voice_frames": 0
+    },
+    "speaker_parts": 4220,
+    "speaker_parts_held": 7262
+  },
+  "audio_driver": "null",
+  "core": "auto",
+  "decode_cache_hit_rate": 0.9965,
+  "dynrec": {
+    "blocks": 5842,
+    "calls": {
+      "dev": 1184902,
+      "fallback": 111268,
+      "fallback_top": [
+        [
+          "Iretd",
+          63243
+        ],
+        [
+          "Int",
+          25069
+        ],
+        [
+          "Movsw",
+          7935
+        ],
+        [
+          "Movsd",
+          6765
+        ],
+        [
+          "Lss",
+          4966
+        ],
+        [
+          "Jmp",
+          1837
+        ],
+        [
+          "Scasb",
+          963
+        ],
+        [
+          "Iret",
+          363
+        ],
+        [
+          "Stosb",
+          113
+        ],
+        [
+          "Lsl",
+          6
+        ],
+        [
+          "Cmpsb",
+          5
+        ],
+        [
+          "Movsb",
+          1
+        ],
+        [
+          "Stosd",
+          1
+        ],
+        [
+          "Stosw",
+          1
+        ]
+      ],
+      "fpu": 0,
+      "lar": 122995,
+      "load_seg": 950086,
+      "memref": 0,
+      "port": 2737748,
+      "revalidate": 3661216,
+      "slow": 0,
+      "smc_check": 4022
+    },
+    "code_bytes": 19681840,
+    "deadline": 3145,
+    "executed": 1530535235,
+    "exits": {
+      "after": 58303,
+      "deadline": 3145,
+      "stale": 10,
+      "unlinked": 279212
+    },
+    "flushes": 0,
+    "instructions": 53840,
+    "links": 7304,
+    "live_blocks": 5832,
+    "native": 53695,
+    "return_misses": 55108,
+    "runs": 340670,
+    "smc": 0,
+    "stale": 10,
+    "watched": 0
+  },
+  "emulated_mips": 83.34,
+  "fps": 59.9,
+  "fps_cap": {
+    "dropped_ms": 0.0,
+    "held": 0,
+    "late": 0,
+    "reanchors": 0,
+    "shown": 0
+  },
+  "frame": {
+    "cpu_use": 1.9,
+    "emulated_speed": 1.0,
+    "fps": 0.0,
+    "halted": 100.0,
+    "recompiled": 0.0,
+    "refresh_hz": 70.1,
+    "render_ms": 0.06
+  },
+  "frame_times": {
+    "frames": 1024,
+    "longest_ms": 20.36,
+    "p50_ms": 16.64,
+    "p90_ms": 18.4,
+    "p99_ms": 20.12,
+    "seconds": 17.06682
+  },
+  "idle_skip": {
+    "arms": 331,
+    "backed_off": 152,
+    "costly": 0,
+    "cut": 8,
+    "failed_by": {
+      "blocks": 10,
+      "device read": 1,
+      "device write": 2,
+      "limit": 2,
+      "port write": 15,
+      "service": 10
+    },
+    "failure": "port write",
+    "failures": 40,
+    "heads": [
+      {
+        "arms": 2,
+        "at": "F000:00001020",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 1,
+        "at": "00D7:00000E66",
+        "cut": 0,
+        "failure": "service",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 8,
+        "at": "0008:00002C20",
+        "cut": 0,
+        "failure": "service",
+        "failures": 8,
+        "pe": true,
+        "proofs": 0,
+        "starts": 8
+      },
+      {
+        "arms": 72,
+        "at": "01EF:0025EC7F",
+        "cut": 0,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 49,
+        "starts": 49
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0025F169",
+        "cut": 0,
+        "failure": "device read",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 2,
+        "at": "01EF:0027F63F",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 0,
+        "starts": 2
+      },
+      {
+        "arms": 8,
+        "at": "01EF:002624E3",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 4,
+        "pe": true,
+        "proofs": 4,
+        "starts": 8
+      },
+      {
+        "arms": 26,
+        "at": "01EF:002624DF",
+        "cut": 1,
+        "failure": "port write",
+        "failures": 7,
+        "pe": true,
+        "proofs": 18,
+        "starts": 26
+      },
+      {
+        "arms": 8,
+        "at": "01EF:0025EC15",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 3,
+        "pe": true,
+        "proofs": 5,
+        "starts": 8
+      },
+      {
+        "arms": 18,
+        "at": "01EF:002624E1",
+        "cut": 1,
+        "failure": "port write",
+        "failures": 4,
+        "pe": true,
+        "proofs": 13,
+        "starts": 18
+      },
+      {
+        "arms": 7,
+        "at": "01EF:002624DA",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 5,
+        "starts": 7
+      },
+      {
+        "arms": 5,
+        "at": "01EF:0027AFF1",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 5,
+        "pe": true,
+        "proofs": 0,
+        "starts": 5
+      },
+      {
+        "arms": 2,
+        "at": "01EF:0025EE27",
+        "cut": 0,
+        "failure": "device write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 0,
+        "starts": 2
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0025ECC8",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0027E226",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0025EE0F",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      }
+    ],
+    "modelled": 0,
+    "proofs": 259,
+    "proving": 73849,
+    "shaped": 0,
+    "skipped": 583972092,
+    "starts": 307
+  },
+  "instructions": 1536337109,
+  "mips": 639.91,
+  "recompiler": false,
+  "state_seq": 6,
+  "stop_seq": null,
+  "voodoo_renderer": null,
+  "win32_calls": {
+    "caller_reads": 0,
+    "calls": 0,
+    "device_polls": 0,
+    "device_reads": 0,
+    "mapping_sweeps": 0,
+    "traced": 0,
+    "with_mappings": 0
+  }
+}

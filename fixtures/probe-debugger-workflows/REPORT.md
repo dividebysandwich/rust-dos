@@ -1,0 +1,156 @@
+# rust-dos debugger performance: DS benchmark rerun
+
+**Run:** 5 December 2026, macOS 27.2, Apple M1 Max (arm64).  This is a
+rerun of the performance workloads in DeepSeek's `MAINTAINER_REPORT.md`,
+using a current rust-dos 1.9.5 build and the same fDisBull DOSBox-X agent
+binary.  All new raw samples and the runnable harness are in this folder.
+The GOG Doom files stayed in a private working directory.
+
+## Result for maintainers
+
+The slower part is the **interactive debug path**, especially advancing
+guest time, servicing individual debugger commands, and returning screen
+images.  B100 batch execution is close to DOSBox-X, and Doom batch
+execution is faster, so these results do not point to a general rust-dos
+instruction-throughput deficit.
+
+| Workload (lower wall time is better) | rust-dos batch | rust-dos debug | DOSBox-X agent | Debug / DOSBox-X |
+| --- | ---: | ---: | ---: | ---: |
+| B100, about 200.02 million instructions, 5 rounds | 1.386 s | 2.236 s | 1.364 s | 1.64× |
+| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds | 2.078 s | 19.923 s | 9.534 s | 2.09× |
+| Advance SPIN.COM by at least 5,000 ms guest time, 3 rounds | — | 5.005 s | 4.985 s normal; **0.190 s fast-forward** | **26.4× vs fast-forward** |
+| Paused single-step + registers + 4 KiB read, 32 triplets | — | 49.763 ms | 3.803 ms | **13.1×** |
+| Paused GFX.COM screenshot RPC, 15 captures per emulator | — | 16.416 ms | 1.481 ms | **11.1×** |
+
+These are medians.  `data/` has every per-run wall time and the 32
+per-command samples.  The B100 and Doom batch numbers include launching
+rust-dos; their debug and DOSBox-X numbers start at the target's entry
+and end at target completion.  The table is a reproduction of DS's
+workflow comparison, not a normalized emulator-core benchmark.  The
+`cycles` settings have different meanings in the two emulators.
+
+### B100 and Doom
+
+B100 wrote the exact `BENCH_DONE\r\n` marker in every run.  The debug
+server reported about 200.02 million instructions each time.  The B100
+wall-time samples, in milliseconds, were:
+
+| Path | Samples | Median |
+| --- | --- | ---: |
+| rust-dos batch | 1396, 1379, 1502, 1374, 1386 | 1386 |
+| rust-dos debug | 2236, 2304, 2203, 2222, 2239 | 2236 |
+| DOSBox-X agent | 1440, 1240, 1384, 1364, 1325 | 1364 |
+
+The Doom samples, in seconds, were rust-dos batch **2.168, 2.078,
+2.055**; rust-dos debug **19.923, 19.998, 19.852**; and DOSBox-X
+agent **9.184, 9.662, 9.534**.  The batch stdout printed `timed 1710
+gametics` and exited with code 1 in every round.  The rust-dos debug
+log recorded guest exit code 1; a separate DOSBox-X audit observed the
+agent's `guest_exit.requested_exit_code = 1`.  The three timing rounds
+recorded guest exit, but did not retain that exit-code field.  Doom's
+own `realtics` are a guest-visible timer value and are not the host wall
+times in the table.
+
+### The interactive gaps
+
+For the 5,000 ms guest-time test, DOSBox-X fast-forward took **189.830,
+200.332, 188.460 ms**; DOSBox-X normal took **4981.328, 5000.644,
+4985.148 ms**; and rust-dos debug took **5004.967, 5019.427,
+5002.320 ms**.  Polling and pause overshot the 5,000 ms target.  The
+observed guest times after pause are in `data/spin.json`.  Both normal
+paths ran at about real time; the DOSBox-X fast-forward path was about
+26 times faster on this test.
+
+The stopped-loop inspection used SPIN.COM in real mode and the normal
+DOSBox-X core.  Median latency per call was:
+
+| Call | rust-dos HTTP | DOSBox-X agent RPC |
+| --- | ---: | ---: |
+| Single step | 16.757 ms | 1.128 ms |
+| Registers | 16.010 ms | 1.250 ms |
+| 4 KiB memory | 16.650 ms raw | 1.401 ms base64 RPC, plus 0.009 ms decode |
+
+All 32 steps, register comparisons, and 4 KiB reads passed their checks.
+The latency is close to one 60 Hz frame **for each rust-dos call**.  In
+the tested source, `src/debug/server.rs` lines 421–442 sends a request
+to the emulator loop and waits for its reply; `src/debug/run.rs` lines
+101–123 drains that queue once per frame.  The B100 debug stats reported
+60 fps, a 16.63 ms median frame, and `emulated_speed = 0.99` with
+`--fps-cap off`.  This is a concrete place to investigate lower
+debugger throughput and the high per-command round-trip cost.  The
+tested main build has no debug-server fast-forward API endpoint.
+
+The GFX.COM frame was identical across each emulator's 15 captures.
+rust-dos returned a **640×400, 181,942-byte RGBA PNG**; DOSBox-X
+returned a **320×200, 4,191-byte RGBA PNG**.  The image area is four
+times larger and the PNG is 43.4 times larger in this gradient case.
+Both PNGs decoded as RGBA in the current rerun.  DS's original report
+called the DOSBox-X PNG indexed; that description does **not** match
+this installed agent's current output.  Screenshot latency timed the
+RPC only; DOSBox-X base64 decoding and image validation were outside
+the clock.  The rust-dos route encodes a full RGBA PNG in
+`src/debug/server.rs` lines 950–972 and
+`src/capture/png.rs` lines 7–13.  Native-size or compact capture is a
+specific follow-up; test both wire size and capture latency after a
+change.
+
+### Areas that are already competitive
+
+In three GFX startup rounds, median launch-to-target-entry was **202
+ms** for rust-dos debug and **394 ms** for the DOSBox-X agent.  This
+includes different setup paths, so it is a user-flow measure rather
+than a pure process-start comparison.  Startup does not explain the
+slower debug workload.
+
+In a separate B100 memory-sampling run (5 ms sampling interval), median
+sampled peak RSS was **26.5 MB** rust-dos batch, **48.4 MB** rust-dos
+debug, and **140.8 MB** DOSBox-X agent.  Three samples per path are in
+`data/b100-rss.json`.  The sampler perturbed elapsed time, so its wall
+times are excluded from the speed table.  RSS is process resident
+memory, not total system memory or a game-suite memory qualification.
+
+## Conditions and interpretation
+
+- rust-dos **1.9.5**, commit `dbd3362886cf7a43e02e4b8698cbc361f5d20ba3`,
+  binary SHA-256 `10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629`.
+- DOSBox-X **2026.10.01**, fDisBull agent **0.33.0-bdd096f**,
+  binary SHA-256 `df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e`.
+  This is the patched agent, not stock DOSBox-X.  It used
+  `cycles=max`, dynamic core for execution and normal core for the
+  stopped inspection.  rust-dos debug used `--cycles max --core auto
+  --fps-cap off` for B100/Doom, and a normal core for SPIN/GFX.
+- All measurements held the rust-dos **exclusive run lock**.  The
+  installed headless DOSBox-X agent normally forces SDL dummy audio.
+  The small source interposer in `scripts/` changed only that call to
+  **CoreAudio**; every DOSBox-X log recorded `Video dummy, Audio
+  coreaudio`.  rust-dos used its null audio output.  The interposer
+  SHA-256 in the raw data identifies the exact local build.  The
+  DOSBox-X mixer had `nosound=true`, matching the `-nosound` game run.
+- The host was **not quiet**.  Other processes consumed more than the
+  rust-dos project's half-core timing limit during measured windows:
+  for example, 2.5–4.8 CPU seconds during roughly 1.4-second B100
+  runs, and 41–57 CPU seconds during roughly 20-second Doom debug
+  runs.  These are lower bounds from process-time snapshots, not a
+  complete system load trace.  The consistent large gaps are useful
+  for directing profiling, but these are **diagnostic timings**, not
+  quiet-machine release or regression-acceptance numbers.  Rerun the
+  package on a quiet host before claiming an optimization gain.
+
+DS's original 1.9.4 report gave different absolute times (for example
+3.82 s B100 debug and 46.2 s Doom debug).  Those values came from an
+earlier build and incomplete retained logs.  The table above contains
+only this rerun's 1.9.5 measurements.  The original DinoPark visual
+comparison was not reproduced; GFX.COM covers the synthetic screenshot
+performance case.  Quake was not in DS's original matrix.  No sound,
+input latency, save/restore, or broad compatibility claim follows from
+these runs.
+
+## Reproduce
+
+This folder has `run.sh`, four benchmark scripts, the CoreAudio
+interposer source, B100/GFX assembly and the sanitized JSON data.
+`run.sh` builds the exact COM fixtures and needs one private GOG Doom install;
+SPIN.COM is generated by the harness.  It copies Doom into each private
+run directory, so set `BENCH_PRIVATE_OUT` outside this repository.
+See `README.md` for the command and prerequisites.  The package does
+not contain DOOM.EXE, DOOM.WAD, saves, or other proprietary game data.

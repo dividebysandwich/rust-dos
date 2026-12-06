@@ -130,24 +130,19 @@ code coherence, and mounted-file behavior before comparing times.
 Machine-state rewind does not itself undo writes to mounted host files.
 fDisBull's [checkpoint-backed history] provides an example of bounded
 next-fetch navigation, limited there to stopped real-mode sessions. It
-does not establish protected-mode or general reverse execution.
-In our 5 December small-MZ test, recording 12 such intervals took a
-median 2.347 s, versus 0.134 s for 12 separate trace calls; selecting
-an earlier checkpoint took about 19 ms. Those figures describe that
-implementation and fixture, not rust-dos's rewind cost. The capture
-overhead is a reason to measure any proposed per-stop history policy.
+does not establish protected-mode or general reverse execution. Its
+published small-MZ benchmark illustrates the capture cost of each
+recorded interval; measure any proposed per-stop policy separately in
+rust-dos.
 
 [checkpoint-backed history]: https://github.com/seeker-cyber-maker/fDisBull/blob/90a7ba8e549b6d8c50a0dce86071a2578e407fde/docs/DEBUGGER_REWIND.md#L1-L70
 
-The 5 December native checkpoint test verified AX restoration in a
-real-mode counter and exposed registers and guest time restoration at a
-protected-mode Doom checkpoint. It did not time rust-dos frontend
-rewind. The 6 December Doom checkpoint data records rust-dos as
+The 6 December Doom checkpoint data records rust-dos as
 protected mode and the agent as real mode, so its Doom state
 size/save/load comparison is excluded from this priority order. The
-real-mode counter checkpoint comparison was valid, but neither run
-isolated serialization from transport or disk work. We have no
-measured case for state-size optimization here.
+real-mode counter comparison did not isolate serialization from
+transport or disk work. We have no measured case for state-size
+optimization here.
 
 ### 5. Access watches and guarded memory experiments
 
@@ -183,10 +178,14 @@ by 5,000 inner iterations), `SPIN.COM` (`EB FE`), and an authored Mode
 13h gradient `GFX.COM`. Doom used the user's local GOG Ultimate Doom
 files and `-timedemo demo1 -nosound`; no game files or states are in
 this proposal. Interleaved rounds held the rust-dos exclusive run lock.
-The runnable harness and per-call JSON are retained in a private
-package; the reviewer ZIP has raw timing JSON and authored fixtures but
-no runner scripts. Its manifest and reported medians were checked;
-the sample provenance cannot be established from the ZIP alone.
+The [5 December harness and per-call JSON] are committed beside this
+note. It assembles the COM programs into a private output directory and
+requires the user's own Doom files. The reviewer ZIP has raw timing
+JSON and authored fixtures but no runner scripts. Its manifest and
+reported medians were checked; the sample provenance cannot be
+established from the ZIP alone.
+
+[5 December harness and per-call JSON]: ../fixtures/probe-debugger-workflows/README.md
 
 For an optimization claim, rerun the same scene with main and the
 candidate on a quiet host, keep response shape and guest stopping point
