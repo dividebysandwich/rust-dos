@@ -1668,7 +1668,8 @@ mod tests {
         ] {
             assert!(!is_exo_dosbox(&root.join(near)), "{near}");
         }
-        assert_eq!(collection_games(&root.join("Games/!pc")).unwrap(), [bond.clone()]);
+        let games = collection_games(&root.join("Games/!pc")).unwrap();
+        assert_eq!(games, std::slice::from_ref(&bond));
         assert_eq!(exo_dosbox(&bond).unwrap().stem, "Bond (1989)");
         std::fs::remove_dir_all(&root).unwrap();
     }
