@@ -66,6 +66,7 @@ pub fn translate(
         }
         Movsb | Movsw | Movsd | Stosb | Stosw | Stosd if system => string(instr, &mut u),
         Lodsb | Lodsw | Lodsd if system => lods(instr, &mut u),
+        Cmpsb | Cmpsw | Cmpsd | Scasb | Scasw | Scasd if system => compare(instr, &mut u),
         Rcl if system => rotate_carry(instr, ShiftOp::Rcl, &mut u),
         Rcr if system => rotate_carry(instr, ShiftOp::Rcr, &mut u),
         Enter => enter(instr, stack32, &mut u),
@@ -1236,7 +1237,76 @@ fn string(instr: &Instruction, u: &mut Vec<Uop>) -> bool {
         u.push(Uop::Get { t: T0, r: reg(ECX) });
         u.push(Uop::AddConst { t: T0, v: u32::MAX, size: width });
         u.push(Uop::Set { r: reg(ECX), t: T0 });
-        u.push(Uop::RepEnd { t: T0 });
+        u.push(Uop::RepEnd { t: T0, zf: None });
+    }
+    true
+}
+
+/// CMPS or SCAS, with or without REPE or REPNE, an iteration as the
+/// handler does it: the checks (CMPS: the source's, then the
+/// destination's), the elements read in that order and compared, then the
+/// indexes and the count. A REP loop ends where the count runs out or ZF
+/// says (`Uop::RepEnd`); its flags are those of the last comparison, and
+/// with a count of 0 those from before. A fault in the checks leaves the
+/// registers and flags as the iterations before left them.
+fn compare(instr: &Instruction, u: &mut Vec<Uop>) -> bool {
+    let (size, scas) = match instr.code() {
+        Code::Cmpsb_m8_m8 => (1, false),
+        Code::Cmpsw_m16_m16 => (2, false),
+        Code::Cmpsd_m32_m32 => (4, false),
+        Code::Scasb_AL_m8 => (1, true),
+        Code::Scasw_AX_m16 => (2, true),
+        Code::Scasd_EAX_m32 => (4, true),
+        _ => return false,
+    };
+    let a32 = (0..instr.op_count())
+        .any(|i| matches!(instr.op_kind(i), OpKind::MemorySegESI | OpKind::MemoryESEDI));
+    let (reg, width) = if a32 {
+        (Gpr::dword as fn(u8) -> Gpr, 4)
+    } else {
+        (Gpr::word as fn(u8) -> Gpr, 2)
+    };
+    const ESI: u8 = 6;
+    const EDI: u8 = 7;
+    // REPE (F3) goes on while the elements are equal, REPNE (F2) while
+    // they differ.
+    let zf = if instr.has_repe_prefix() {
+        Some(true)
+    } else if instr.has_repne_prefix() {
+        Some(false)
+    } else {
+        None
+    };
+    if zf.is_some() {
+        u.push(Uop::RepStart { t: T0, count: reg(ECX), max: REP_INLINE });
+    }
+    u.push(Uop::Get { t: T1, r: reg(EDI) });
+    if scas {
+        u.push(Uop::MemRef { t: T1, seg: Seg::ES, size, write: false, slot: 0 });
+        u.push(Uop::Load { dst: T1, m: T1, size });
+        u.push(Uop::Get { t: T0, r: Gpr { index: 0, high: false, size } });
+    } else {
+        u.push(Uop::Get { t: T2, r: reg(ESI) });
+        u.push(Uop::MemRef { t: T2, seg: mem_seg(instr), size, write: false, slot: 0 });
+        u.push(Uop::MemRef { t: T1, seg: Seg::ES, size, write: false, slot: 1 });
+        u.push(Uop::Load { dst: T0, m: T2, size });
+        u.push(Uop::Load { dst: T1, m: T1, size });
+    }
+    u.push(Uop::Alu { op: AluOp::Cmp, size, a: T0, b: Src::T(T1) });
+    let step = |i: u8, u: &mut Vec<Uop>| {
+        u.push(Uop::Get { t: T2, r: reg(i) });
+        u.push(Uop::AddDir { t: T2, step: size, size: width });
+        u.push(Uop::Set { r: reg(i), t: T2 });
+    };
+    if !scas {
+        step(ESI, u);
+    }
+    step(EDI, u);
+    if zf.is_some() {
+        u.push(Uop::Get { t: T0, r: reg(ECX) });
+        u.push(Uop::AddConst { t: T0, v: u32::MAX, size: width });
+        u.push(Uop::Set { r: reg(ECX), t: T0 });
+        u.push(Uop::RepEnd { t: T0, zf });
     }
     true
 }

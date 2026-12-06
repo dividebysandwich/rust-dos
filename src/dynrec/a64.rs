@@ -1078,6 +1078,15 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     synced = ix as i32;
                 }
                 g.synced[ix] = synced;
+                // A REP loop that sets flags keeps them in W28 from the
+                // start, as on x86-64.
+                if !g.dirty
+                    && uops.iter().any(|u| matches!(u, Uop::RepStart { .. }))
+                    && uops.iter().any(|u| u.flags_set() != 0)
+                {
+                    g.field(Access::Ldr32, 28, layout::FLAGS);
+                    g.dirty = true;
+                }
                 g.dirty_at[ix] = g.dirty;
                 g.check_watched();
                 // A register or constant a store takes goes before its
@@ -2833,9 +2842,17 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; cbz W(r(t)), =>end ; =>top);
                 self.rep_top = Some(top);
             }
-            Uop::RepEnd { t } => {
+            Uop::RepEnd { t, zf } => {
                 let top = self.rep_top.take().expect("RepStart before RepEnd");
-                dynasm!(self.ops ; .arch aarch64 ; cbnz W(r(t)), =>top);
+                let out = self.ops.new_dynamic_label();
+                // The iteration's comparison left the flags in W28 (ZF is
+                // bit 6).
+                match zf {
+                    Some(true) => dynasm!(self.ops ; .arch aarch64 ; tbz w28, 6, =>out),
+                    Some(false) => dynasm!(self.ops ; .arch aarch64 ; tbnz w28, 6, =>out),
+                    None => {}
+                }
+                dynasm!(self.ops ; .arch aarch64 ; cbnz W(r(t)), =>top ; =>out);
             }
             Uop::FpuGuard { valid } => self.fpu_guard(valid),
             Uop::FBailPrecise { regs, when } => self.fpu_bail_precise(regs, when),

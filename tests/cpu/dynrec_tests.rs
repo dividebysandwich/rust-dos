@@ -2946,6 +2946,169 @@ fn rep_movs_and_stos_of_a_few_elements_run_as_translated_loops() {
     assert_eq!(b.read32(DATA + 0x400), u32::from_le_bytes([b.read32(DATA + 0x400) as u8; 4]));
 }
 
+#[test]
+fn repe_and_repne_cmps_and_scas_of_a_few_elements_run_as_translated_loops() {
+    // REPE and REPNE CMPS and SCAS of each size with counts of 0 to 16,
+    // over two buffers that differ in every fifth byte, from 16 places:
+    // each loop ends where the count runs out or where ZF says. CMPS and
+    // SCAS without REP, REPE CMPSB going down (DF set), and with 16-bit
+    // addressing wrapping around at 64 KB. The flags after each, and the
+    // indexes, go into a checksum, 100 times over. Then a REPNE SCASB from
+    // an ECX of FFFFFFFFh for the zero 219 bytes on (a C runtime's
+    // strlen), which the handler runs.
+    let (mut a, mut b) = twins(|rig| {
+        let bytes: Vec<u8> = (0..0x800u32).map(|i| (i * 7 + 3) as u8).collect();
+        let other: Vec<u8> =
+            bytes.iter().enumerate().map(|(i, &x)| if i % 5 == 4 { x ^ 1 } else { x }).collect();
+        rig.load(DATA, &bytes);
+        rig.load(DATA + 0x1000, &other);
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            let mut inner = a.create_label();
+            // The flags and indexes into EBX.
+            let sum = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+                a.pushfd()?;
+                a.pop(eax)?;
+                a.add(ebx, eax)?;
+                a.add(ebx, esi)?;
+                a.add(ebx, edi)?;
+                a.add(ebx, ecx)?;
+                a.rol(ebx, 1)
+            };
+            // ESI and EDI at the same place of the two buffers.
+            let at = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+                a.mov(esi, ebp)?;
+                a.and(esi, 15)?;
+                a.lea(edi, dword_ptr(esi + (DATA + 0x1100)))?;
+                a.add(esi, DATA + 0x100)?;
+                a.mov(ecx, edx)
+            };
+            a.xor(ebx, ebx)?;
+            a.mov(ebp, 100u32)?;
+            a.set_label(&mut top)?;
+            a.xor(edx, edx)?;
+            a.set_label(&mut inner)?;
+            at(a)?;
+            a.repe().cmpsb()?;
+            sum(a)?;
+            at(a)?;
+            a.repe().cmpsw()?;
+            sum(a)?;
+            at(a)?;
+            a.repe().cmpsd()?;
+            sum(a)?;
+            at(a)?;
+            a.repne().cmpsb()?;
+            sum(a)?;
+            at(a)?;
+            a.repne().cmpsd()?;
+            sum(a)?;
+            // SCAS for the byte, word and dword at ESI's place.
+            at(a)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.mov(edi, DATA + 0x100)?;
+            a.repne().scasb()?;
+            sum(a)?;
+            at(a)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.mov(edi, DATA + 0x100)?;
+            a.repne().scasw()?;
+            sum(a)?;
+            at(a)?;
+            a.mov(eax, dword_ptr(DATA + 0x100))?;
+            a.mov(edi, DATA + 0x100)?;
+            a.repe().scasd()?;
+            sum(a)?;
+            at(a)?;
+            a.mov(eax, dword_ptr(esi))?;
+            a.repe().scasb()?;
+            sum(a)?;
+            at(a)?;
+            a.cmpsb()?;
+            sum(a)?;
+            a.scasd()?;
+            sum(a)?;
+            a.inc(edx)?;
+            a.cmp(edx, 17)?;
+            a.jb(inner)?;
+            // Going down.
+            a.std()?;
+            a.mov(esi, DATA + 0x10F)?;
+            a.mov(edi, DATA + 0x110F)?;
+            a.mov(ecx, 5u32)?;
+            a.repe().cmpsb()?;
+            sum(a)?;
+            a.cld()?;
+            // 16-bit addressing: ADDR16 REPE CMPSB and REPNE SCASW.
+            a.mov(esi, 0x1234_FFFAu32)?;
+            a.mov(edi, 0x5678_FFFCu32)?;
+            a.mov(ecx, 0xABCD_0009u32)?;
+            a.db(&[0x67, 0xF3, 0xA6])?;
+            sum(a)?;
+            a.mov(edi, 0xFFFBu32)?;
+            a.mov(ecx, 3u32)?;
+            a.db(&[0x67, 0xF2, 0x66, 0xAF])?;
+            sum(a)?;
+            // strlen.
+            a.mov(edi, DATA + 0x600)?;
+            a.xor(eax, eax)?;
+            a.mov(ecx, 0xFFFF_FFFFu32)?;
+            a.repne().scasb()?;
+            sum(a)?;
+            a.dec(ebp)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!(a.cpu.ebx(), b.cpu.ebx());
+    if AVAILABLE {
+        use iced_x86::Mnemonic::{Cmpsb, Cmpsd, Cmpsw, Scasd, Scasw};
+        for m in [Cmpsb, Cmpsw, Cmpsd, Scasw, Scasd] {
+            assert_eq!(handled(&b, m), 0, "{m:?}");
+        }
+        // Only the strlen's, once a time round.
+        assert_eq!(handled(&b, iced_x86::Mnemonic::Scasb), 100);
+    }
+}
+
+#[test]
+fn a_translated_repe_cmps_into_a_missing_page_faults_with_the_last_comparisons_flags() {
+    // REPE CMPSD of 8 equal dwords, the second string from 54FF0h with page
+    // 55000h not present: #PF in the fifth iteration, with ECX, ESI and
+    // EDI past the four before it and ZF set by the fourth comparison
+    // (clear before the instruction).
+    let (mut a, mut b) = twins(|rig| {
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 3);
+        for i in 0..1024u32 {
+            rig.write32(table + 4 * i, (i << 12) | 3);
+        }
+        rig.write32(table + 0x55 * 4, 0);
+        record_indexes(rig, PF);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(eax, dir)?;
+            a.mov(cr3, eax)?;
+            a.mov(eax, cr0)?;
+            a.or(eax, 0x8000_0000u32)?;
+            a.mov(cr0, eax)?;
+            a.mov(esi, 0x53000u32)?;
+            a.mov(edi, 0x54FF0u32)?;
+            a.mov(ecx, 8u32)?;
+            a.or(eax, 1)?;
+            a.repe().cmpsd()?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let (vector, stack) = b.recorded();
+    assert_eq!(vector, PF as u32);
+    assert_eq!(b.cpu.cr2, 0x55000);
+    assert_eq!(recorded_indexes(&b), (4, 0x53010, 0x55000));
+    // EFLAGS after the error code, EIP and CS.
+    assert_eq!(stack[3] & 0x40, 0x40, "ZF");
+}
+
 /// A handler for `vector` that keeps ECX, ESI and EDI at RESULT + 40h, 44h
 /// and 48h, then records it (`Rig::record`).
 fn record_indexes(rig: &mut Rig, vector: u8) {

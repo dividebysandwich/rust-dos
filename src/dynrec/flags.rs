@@ -71,6 +71,8 @@ impl Uop {
             | Uop::BailUnlessRam { .. }
             | Uop::CsReal
             | Uop::RepStart { .. }
+            // The way back to the iteration, whose checks may fault.
+            | Uop::RepEnd { .. }
             | Uop::FpuGuard { .. }
             | Uop::FBailPrecise { .. }
             | Uop::SimdGuard { .. }
