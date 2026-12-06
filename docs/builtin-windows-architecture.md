@@ -363,7 +363,7 @@ against that DLL's results in `undname_vc6.txt`).
   commands. Both kinds of work are files on drive C:, so work left when
   the emulator was closed runs at the next session.
 - A hard disk that is a host folder has no size of its own, so its free
-  space is made up: between 1.75 and 3.75 GB through
+  space is made up: between 2.75 and 3.75 GB through
   `GetDiskFreeSpaceExA` (`kernel32/win98.rs`), and at most just under 2
   GB through `GetDiskFreeSpaceA` (`kernel32/disk.rs`), as Windows 95 and
   98 give a real disk's space. It drops as files are written. DOS's own

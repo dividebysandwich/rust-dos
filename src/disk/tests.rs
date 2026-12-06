@@ -1110,19 +1110,20 @@ fn dos_free_space_stays_between_512_mb_and_1_gb() {
 }
 
 /// The built-in Windows's free space of a folder hard disk stays between
-/// 1.75 GB and 3.75 GB in 4 KB clusters, below 4 GB, however much the
-/// folder holds, and drops by each cluster written.
+/// 2.75 GB and 3.75 GB in 4 KB clusters, below 4 GB, however much the
+/// folder holds, and drops by each cluster written: room for Silent Hill
+/// 2's 2.2 GB install whatever the folder holds already (#3171).
 #[test]
-fn windows_free_space_stays_between_1_75_and_3_75_gb() {
+fn windows_free_space_stays_between_2_75_and_3_75_gb() {
     use super::search::windows_hard_disk_free as free;
     const GB: u64 = 1 << 18;
     assert_eq!(free(0), 0xF_0000);
     assert_eq!(free(1), 0xF_0000 - 1);
-    assert_eq!(free(2 * GB - 1), 0x7_0001);
-    assert_eq!(free(2 * GB), 0xF_0000);
+    assert_eq!(free(GB - 1), 0xB_0001);
+    assert_eq!(free(GB), 0xF_0000);
     for used in (0..20 * GB).step_by(12_345) {
         let f = free(used) as u64;
-        assert!((0x7_0001..=0xF_0000).contains(&f), "{used}: {f}");
+        assert!((0xB_0001..=0xF_0000).contains(&f), "{used}: {f}");
     }
 }
 
