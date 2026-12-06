@@ -356,6 +356,49 @@ fn scan_lines_and_display_start() {
     assert_eq!((cpu.cx(), cpu.dx()), (4, 10));
 }
 
+/// The Offset register (CRTC 13h) holds a VESA mode's line length in
+/// 8-byte units, and a write of it changes the line length, as a
+/// Cirrus GD5434's and an S3 Trio64's BIOSes and cards do
+/// (`data/vesa-offset-register.txt`). Are You Afraid of the Dark makes
+/// its lines 1024 bytes long this way (#3278).
+#[test]
+fn the_offset_register_sets_the_line_length_in_vesa_modes() {
+    let mut cpu = machine();
+    set_mode(&mut cpu, 0x101);
+    let offset = |cpu: &mut Cpu| {
+        cpu.bus.io_write(0x3D4, 0x13);
+        cpu.bus.io_read(0x3D5)
+    };
+    assert_eq!(offset(&mut cpu), 80, "the mode set programs it: 640 bytes over 8");
+
+    // The game's own steps: 640 bytes over the register's 80 is 8 bytes
+    // a unit, and 1024 bytes are 128 of them.
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 128);
+    assert_eq!(cpu.bus.vbe.pitch, 1024);
+    assert_eq!(int10(&mut cpu, 0x4F06, 0x0001, 0, 0), 0x004F);
+    assert_eq!(cpu.bx(), 1024);
+
+    // Function 06h writes it in turn.
+    assert_eq!(int10(&mut cpu, 0x4F06, 0x0002, 800, 0), 0x004F);
+    assert_eq!(offset(&mut cpu), 100);
+
+    // A pitch past the register's 8 bits keeps its higher units: 2048
+    // bytes are 256 of them, with 0 in the register.
+    set_mode(&mut cpu, 0x117);
+    assert_eq!(cpu.bus.vbe.pitch, 2048);
+    assert_eq!(offset(&mut cpu), 0);
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 4);
+    assert_eq!(cpu.bus.vbe.pitch, 2080);
+
+    // In a VGA mode the register is the VGA's own.
+    set_mode(&mut cpu, 0x13);
+    cpu.bus.io_write(0x3D4, 0x13);
+    cpu.bus.io_write(0x3D5, 0x50);
+    assert_eq!(cpu.bus.vbe.pitch, 2080);
+}
+
 #[test]
 fn a_write_across_the_display_start_repaints_the_top_row() {
     let mut cpu = machine();
