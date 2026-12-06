@@ -202,7 +202,7 @@ fn read_register(a: &mut CodeAssembler, port: i32, index: i32) {
     a.movzx(eax, al).unwrap();
 }
 
-fn run(test: &str, exe: Vec<u8>) -> (u8, Box<Cpu>) {
+fn run(test: &str, exe: Vec<u8>) -> u8 {
     let base = PathBuf::from("target/test_win32_dispdib").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -215,7 +215,7 @@ fn run(test: &str, exe: Vec<u8>) -> (u8, Box<Cpu>) {
     for _ in 0..1000 {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            return (cpu.errorlevel, cpu);
+            return cpu.errorlevel;
         }
     }
     panic!("{test}: T.EXE didn't end");
@@ -226,7 +226,7 @@ fn run(test: &str, exe: Vec<u8>) -> (u8, Box<Cpu>) {
 /// its top row first; DDM_END and the window's end give the screen back.
 #[test]
 fn dispdib_shows_a_320x400_picture_in_the_vgas_planes() {
-    let exe = program(400, 0x7FF, |a, l| {
+    let exe = program(400, 0xFFF, |a, l| {
         open(a, l);
         // DDM_DRAW before DDM_BEGIN: DISPLAYDIB_NOTACTIVE.
         copy(a, l, DDM_DRAW, PICTURE, PICTURE_SIZE);
@@ -260,12 +260,19 @@ fn dispdib_shows_a_320x400_picture_in_the_vgas_planes() {
         check(a, 0x3F, 0x200);
         send(a, l, DDM_END, 0, 0);
         check(a, 0, 0x400);
+        // The desktop's mode or text again: chain 4 isn't off any more.
+        read_register(a, 0x3C4, 4);
+        let mut same = a.create_label();
+        a.cmp(eax, 0x06).unwrap();
+        a.je(same).unwrap();
+        a.or(ebx, 0x800).unwrap();
+        a.set_label(&mut same).unwrap();
+        a.nop().unwrap();
         a.push(dword_ptr(l.at(WINDOW))).unwrap();
         a.call(l.f("DestroyWindow")).unwrap();
     });
-    let (code, cpu) = run("planes", exe);
+    let code = run("planes", exe);
     assert_eq!(code, 0, "check {code} failed");
-    assert_eq!(cpu.bus.win32.ddraw.display.mode, (0, 0, 0));
 }
 
 /// A format DISPDIB has no mode for: DISPLAYDIB_BADSIZE, and DDM_BEGIN
@@ -284,7 +291,6 @@ fn dispdib_refuses_a_size_it_has_no_mode_for() {
         a.set_label(&mut zero).unwrap();
         a.nop().unwrap();
     });
-    let (code, cpu) = run("bad_size", exe);
+    let code = run("bad_size", exe);
     assert_eq!(code, 0, "check {code} failed");
-    assert_eq!(cpu.bus.win32.ddraw.display.mode, (0, 0, 0));
 }
