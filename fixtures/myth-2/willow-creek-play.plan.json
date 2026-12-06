@@ -1,0 +1,178 @@
+{
+ "cycles": 112500,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20010,
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 28010,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 212,
+     "y": 234
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 33160,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 528,
+     "y": 410
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "s045000"
+  },
+  {
+   "ms": 53310,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075000"
+  },
+  {
+   "ms": 78310,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 483,
+     "y": 357
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "s085000"
+  },
+  {
+   "ms": 88460,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "shot": "s095000"
+  },
+  {
+   "ms": 103460,
+   "shot": "s103460"
+  }
+ ]
+}

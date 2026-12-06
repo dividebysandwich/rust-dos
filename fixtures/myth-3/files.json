@@ -1,0 +1,19 @@
+{
+ "args": {
+  "game": {
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/MYTH3.EXE": "694a61710ccce4e72ad4aa2d234dd453",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/PLUGINS/ffPatch.tag": "75235fd72ec1f29dc970c81eb4ac8a4b",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/display options": "a593c618e563dbbfda7f16bcbe650ead",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/game": "87d2339af6ecebb30a0f007b1c29f2b7",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/input": "e2ecf0ffbec5540f297a994eaff74b3b",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/screen preferences": "9c8e3979fc6e7e0f86304488fee5f3bd",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/sound": "2fffd3d613df761dc221cfc56dd723fc",
+   "PROGRAM FILES/MUMBOJUMBO/MYTH III - THE WOLF AGE/preferences/windowed mode": "704133703b70a1bd331020861e37a210",
+   "REGISTRY.REG": "5b1cd5fe68120967019a9e00113e1f38"
+  },
+  "disc": {
+   ".": "83e348089568f295928dafa79183171a",
+   "Myth III - The Wolf Age.bin": "258a29e887ce469bea55e2968804c9e9"
+  }
+ }
+}
