@@ -783,8 +783,8 @@ def write_config(text, lines, args, run, no_roms=None):
     """The run's configuration: what the runner sets, before [autoexec].
     The ROMs' folders are written without quotes, which the emulator
     would keep as part of a relative path (expand_host_path in
-    src/mount.rs). Without a ROM's --arg, its folder is `no_roms`, an
-    empty folder, by default the run's."""
+    src/mount.rs, #3412). Without a ROM's --arg, its folder is
+    `no_roms`, an empty folder, by default the run's."""
     added = ["[drives]", *lines, "[shell]", "save_history=false", "[emulator]"]
     added += [f"capture_dir={quoted(run / 'capture')}", "[sound]"]
     no_roms = no_roms or run / "no-roms"
