@@ -169,7 +169,9 @@ pub struct Item {
     pub rect: Rect,
     pub tab: i32,
     /// An owner-drawn item's size, as the owner's WM_MEASUREITEM gave
-    /// it before its popup showed.
+    /// it before its popup showed, or before its menu bar was painted.
+    /// (0, 0) for a bar's item that is to be measured again: one that
+    /// changed, or whose bar was set or redrawn (`forget_sizes`).
     pub measured: Since<OWNER_DRAWN, (i32, i32)>,
 }
 
@@ -192,8 +194,8 @@ pub struct Menu {
     /// The owner-drawn items waiting for WM_DRAWITEM, in order: each
     /// item's place and the DRAWITEMSTRUCT's itemAction. Drawing the
     /// whole popup queues all of them with ODA_DRAWENTIRE, a change of
-    /// the selection the two items it changed with ODA_SELECT, and
-    /// tracking sends the messages.
+    /// the selection, in a popup or a menu bar, the two items it changed
+    /// with ODA_SELECT, and tracking sends the messages.
     pub od_queue: Since<OWNER_DRAWN, Vec<(u32, u32)>>,
 }
 
@@ -1305,11 +1307,22 @@ pub fn set_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(m) = get_mut(state, h) {
         m.hwnd = hwnd;
+        forget_sizes(m);
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.id = h;
     }
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
+}
+
+/// The owner-drawn items of the menu bar `m` are measured again before
+/// it is painted next: Windows lays a bar out again after SetMenu and
+/// DrawMenuBar, sending WM_MEASUREITEM for each of them (Wine's clear
+/// the bar's height for that).
+fn forget_sizes(m: &mut Menu) {
+    for it in &mut m.items {
+        *it.measured = (0, 0);
+    }
 }
 
 /// DrawMenuBar(hwnd).
@@ -1328,6 +1341,7 @@ pub fn draw_menu_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     };
     m.hwnd = hwnd;
+    forget_sizes(m);
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
 }
 
@@ -3089,42 +3103,52 @@ fn measured(cpu: &mut Cpu, tr: &Track, scratch: u32) {
 /// WM_DRAWITEM with a DRAWITEMSTRUCT in the scratch space. None when no
 /// item waits.
 fn next_owner_draw(cpu: &mut Cpu, tr: &mut Track, scratch: u32) -> Option<Next> {
-    let mut menus: Vec<(u32, u32)> = tr
+    // Each menu, its window, and the menu bar's rectangle for the bar,
+    // whose items are clipped to it as `bar_step` clips them. Whether a
+    // menu is a popup goes by where it shows, not by MF_POPUP, which a
+    // menu from CreateMenu that TrackPopupMenuA shows lacks.
+    let mut menus: Vec<(u32, u32, Option<Rect>)> = tr
         .levels
         .iter()
         .filter(|l| l.hwnd != 0 && l.state == L_SHOWN)
-        .map(|l| (l.menu, l.hwnd))
+        .map(|l| (l.menu, l.hwnd, None))
         .collect();
     if tr.mode & (M_POPUP | M_SYS) == 0 {
         let h = bar_menu(user(cpu), tr.owner);
         if h != 0 {
-            menus.push((h, tr.owner));
+            let bar = bar_rect(user(cpu), tr.owner).unwrap_or_default();
+            menus.push((h, tr.owner, Some(bar)));
         }
     }
     let Some(at) = item_struct_at(tr.room, scratch, DRAW_SIZE) else {
         // No room to draw them in: the items waiting are dropped, so
         // that none is drawn late when the menu shows next.
-        for (h, _) in menus {
+        for (h, _, _) in menus {
             if let Some(m) = get_mut(user(cpu), h) {
                 m.od_queue.clear();
             }
         }
         return None;
     };
-    for (h, hwnd) in menus {
-        let Some((i, action)) =
-            get_mut(user(cpu), h).and_then(|m| (!m.od_queue.is_empty()).then(|| m.od_queue.remove(0)))
+    for (h, hwnd, bar) in menus {
+        let Some((i, action)) = get_mut(user(cpu), h)
+            .and_then(|m| (!m.od_queue.is_empty()).then(|| m.od_queue.remove(0)))
         else {
             continue;
         };
-        let Some(it) = item(user(cpu), (h, i as usize)).cloned() else {
+        let Some(mut it) = item(user(cpu), (h, i as usize)).cloned() else {
             continue;
         };
         if it.kind & MF_OWNERDRAW == 0 {
             continue;
         }
-        let popup = get(user(cpu), h).is_some_and(|m| m.flags & MF_POPUP != 0);
-        let border = if popup { POPUP_BORDER } else { 0 };
+        if let Some(bar) = bar {
+            it.rect = it.rect.intersect(&bar);
+            if it.rect.is_empty() {
+                continue;
+            }
+        }
+        let border = if bar.is_none() { POPUP_BORDER } else { 0 };
         let Some((hdc, font)) = item_dc(cpu, hwnd, border) else {
             continue;
         };
@@ -3213,14 +3237,21 @@ fn write_draw_item(cpu: &mut Cpu, at: u32, it: &Item, action: u32, h: u32, hdc: 
 /// arrow over it, and the DC goes back.
 fn drawn(cpu: &mut Cpu, tr: &mut Track) {
     let [h, i, hdc, font] = std::mem::take(&mut tr.drawing);
-    let hwnd = get(user(cpu), h).map_or(0, |m| m.hwnd);
-    item_drawn(cpu, hwnd, h, i, hdc, font);
+    // The DC is of the popup's window that `next_owner_draw` drew in,
+    // or of the owner's for its menu bar.
+    let popup = tr
+        .levels
+        .iter()
+        .find(|l| l.menu == h && l.hwnd != 0)
+        .map(|l| l.hwnd);
+    let hwnd = popup.unwrap_or(tr.owner);
+    item_drawn(cpu, hwnd, popup.is_some(), h, i, hdc, font);
 }
 
 /// The owner drew the item `i` of the menu `h` on `hdc` of `hwnd`, with
-/// `font` selected: an item of a popup menu that opens a submenu gets
-/// its arrow, and the DC and the font go.
-fn item_drawn(cpu: &mut Cpu, hwnd: u32, h: u32, i: u32, hdc: u32, font: u32) {
+/// `font` selected: an item of a popup menu (`popup`) that opens a
+/// submenu gets its arrow, and the DC and the font go.
+fn item_drawn(cpu: &mut Cpu, hwnd: u32, popup: bool, h: u32, i: u32, hdc: u32, font: u32) {
     if hdc == 0 {
         return;
     }
@@ -3230,7 +3261,6 @@ fn item_drawn(cpu: &mut Cpu, hwnd: u32, h: u32, i: u32, hdc: u32, font: u32) {
         d.attrs.window_org = (0, 0);
         d.attrs.viewport_org = (0, 0);
     });
-    let popup = get(user(cpu), h).is_some_and(|m| m.flags & MF_POPUP != 0);
     if let Some(it) = item(user(cpu), (h, i as usize)).cloned()
         && popup
         && it.kind & MF_POPUP != 0
@@ -3259,10 +3289,15 @@ fn item_drawn(cpu: &mut Cpu, hwnd: u32, h: u32, i: u32, hdc: u32, font: u32) {
 /// this bit once the items are measured and drawing them has started.
 const BAR_DRAWING: u32 = 0x8000_0000;
 
-/// Whether the owner of the menu bar of `hwnd` draws one of its items.
+/// Whether `hwnd` shows a menu bar whose owner draws one of its items.
+/// A hidden or minimized window shows no bar, so its owner isn't asked
+/// to draw one.
 pub fn has_owner_drawn_bar(state: &State, hwnd: u32) -> bool {
     let h = bar_menu(state, hwnd);
-    h != 0 && owner_drawn_from(state, h, 0).is_some()
+    h != 0
+        && state.is_visible(hwnd)
+        && bar_rect(state, hwnd).is_some()
+        && owner_drawn_from(state, h, 0).is_some()
 }
 
 /// Paint the non-client area of `hwnd`, whose menu bar has owner-drawn
@@ -3283,16 +3318,20 @@ fn bar_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     match t.step {
         S_MEASURED => {
             let width = cpu.bus.guest_read_32(at + 12) as i32;
+            let height = cpu.bus.guest_read_32(at + 16) as i32;
             let pos = (h, (t.var(4) - 1) as usize);
             if let Some(it) = item_mut(user(cpu), pos) {
-                // The item is as high as the bar, whatever height the
-                // owner asked for.
-                *it.measured = (width.max(0), 0);
+                // The height is kept as a popup's is, though the bar's
+                // item is as high as the bar (`measure`). An owner that
+                // leaves the structure as it came still answers with the
+                // font's height, so the item isn't taken for one that
+                // was never measured and asked again at each painting.
+                *it.measured = (width.max(0), height.max(0));
             }
         }
         S_DRAWN => {
             let i = (t.var(4) & !BAR_DRAWING) - 1;
-            item_drawn(cpu, hwnd, h, i, t.var(5), t.var(6));
+            item_drawn(cpu, hwnd, false, h, i, t.var(5), t.var(6));
             t.vars[5] = 0;
             t.vars[6] = 0;
         }
