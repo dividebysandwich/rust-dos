@@ -2090,13 +2090,14 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (cx, cy) = (cx.max(0), cy.max(0));
     // Windows 98 SE doesn't move a minimized top-level window: MoveWindow
     // and SetWindowPos leave it at 3000,3000, where its taskbar button
-    // stands for it (fixtures/probe-minimized-move). The built-in
-    // Windows shows its caption at the bottom left instead, and leaves it
-    // there too. Thrillride moves its minimized window 38 pixels down, as
-    // it hides a window's caption and menu above the screen, which put
-    // the caption below the screen (#3248). ShowWindow's own moves, as
-    // it minimizes or restores the window, carry SWP_STATECHANGED.
-    if style & (WS_MINIMIZE | WS_CHILD) == WS_MINIMIZE && state_changed == 0 {
+    // stands for it (fixtures/probe-minimized-move). The built-in Windows
+    // shows its caption at the bottom left instead, and leaves it there
+    // too. Thrillride moves its minimized window 38 pixels down, as it
+    // hides a window's caption and menu above the screen, which put the
+    // caption below the screen (#3248). ShowWindow's own moves, as it
+    // minimizes or restores the window, carry SWP_STATECHANGED. A window
+    // with WS_CHILD and WS_POPUP is a top-level one (`is_child_style`).
+    if style & WS_MINIMIZE != 0 && !is_child_style(style) && state_changed == 0 {
         flags |= SWP_NOMOVE;
     }
     if rect.width() == cx && rect.height() == cy {

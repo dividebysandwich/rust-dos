@@ -98,15 +98,15 @@ void start(void)
     pump();
     state("moved down 38", top);
 
-    /* Onto the screen, at the bottom left, as the built-in Windows puts
-       a minimized caption. */
+    /* Onto the screen at its left, 100 pixels above its bottom, near
+       where the built-in Windows puts a minimized caption. */
     GetWindowRect(top, &r);
     MoveWindow(top, 0, sh - 100, r.right - r.left, r.bottom - r.top, TRUE);
     pump();
     state("moved onto the screen", top);
 
-    /* Below the screen from there, as Thrillride's move does on the
-       built-in Windows. */
+    /* To 38 pixels below where the built-in Windows puts a minimized
+       caption, off the screen, as Thrillride's move does there. */
     GetWindowRect(top, &r);
     MoveWindow(top, 0, sh + 14, r.right - r.left, r.bottom - r.top, TRUE);
     pump();
