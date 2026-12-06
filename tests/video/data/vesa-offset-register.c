@@ -1,6 +1,7 @@
-/* cr13.c: what a VESA BIOS leaves in CRTC 13h (Offset) after a mode
-   set and after function 06h, and whether 06h's get reads the register
-   back after a program writes it. Writes A:\CR13.TXT. */
+/* vesa-offset-register.c, built as CR13.EXE: what a VESA BIOS leaves in
+   CRTC 13h (Offset) after a mode set and after function 06h, and
+   whether 06h's get reads the register back after a program writes it.
+   Writes A:\CR13.TXT. */
 #include <stdio.h>
 #include <dos.h>
 #include <conio.h>
