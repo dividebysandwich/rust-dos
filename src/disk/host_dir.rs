@@ -131,8 +131,8 @@ impl DirCount {
     /// Count the entry `name` of the folder `dir` again, in clusters of
     /// `cluster_bytes`: false where the folder has to be counted again
     /// instead, as one of its folders came or went, or not every file was
-    /// counted.
-    fn recount(&mut self, dir: &Path, name: &OsStr, cluster_bytes: u64) -> bool {
+    /// counted. Adds 1 to `stats` for the stat it takes.
+    fn recount(&mut self, dir: &Path, name: &OsStr, cluster_bytes: u64, stats: &mut u64) -> bool {
         if host_private(&name.to_string_lossy()) {
             return true;
         }
@@ -140,6 +140,7 @@ impl DirCount {
             return false;
         };
         let path = dir.join(name);
+        *stats += 1;
         let meta = hostfs::metadata(&path).ok();
         if self.dirs.contains(&path) || meta.is_some_and(|m| m.is_dir) {
             return false;
@@ -408,12 +409,14 @@ impl HostDirCache {
             return false;
         }
         let pending = std::mem::take(&mut found.pending);
-        let mut work = self.usage_work.get();
-        work.stats += pending.len() as u64;
-        self.usage_work.set(work);
-        pending
+        let mut stats = 0;
+        let holds = pending
             .iter()
-            .all(|name| found.count.recount(dir, name, cluster_bytes))
+            .all(|name| found.count.recount(dir, name, cluster_bytes, &mut stats));
+        let mut work = self.usage_work.get();
+        work.stats += stats;
+        self.usage_work.set(work);
+        holds
     }
 
     /// What the modification time of the host folder `dir` says about

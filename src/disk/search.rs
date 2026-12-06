@@ -44,9 +44,6 @@ impl DiskController {
         Ok(old_space(spc, free, bps, total))
     }
 
-    /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h
-    /// tells it: (sectors per cluster, free clusters, bytes per sector,
-    /// total clusters), whatever their size.
     /// The work of counting free space since the emulator started: the
     /// host folders counted, and the files statted for their size.
     pub fn free_space_work(&self) -> (u64, u64) {
@@ -54,6 +51,9 @@ impl DiskController {
         (work.folders, work.stats)
     }
 
+    /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h
+    /// tells it: (sectors per cluster, free clusters, bytes per sector,
+    /// total clusters), whatever their size.
     pub fn get_disk_free_space32(&self, drive: u8) -> Result<(u32, u32, u32, u32), u16> {
         self.free_space(drive, false)
     }

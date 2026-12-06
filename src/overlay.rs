@@ -409,10 +409,9 @@ impl Overlay {
         }))
     }
 
-    /// The names in the folder `path`, from above and below; a name above
-    /// hides the one below in any case.
-    /// The names in the folder `path`, above and below, with the sizes
-    /// their listings give.
+    /// The names in the folder `path`, from above and below, with the
+    /// sizes their listings give; a name above hides the one below in
+    /// any case.
     fn names(&self, path: &str) -> io::Result<Vec<Listed>> {
         if !self.is_dir(path) {
             return Err(not_found());
