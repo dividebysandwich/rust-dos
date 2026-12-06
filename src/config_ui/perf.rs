@@ -165,7 +165,7 @@ impl ConfigUi {
             && !self.open
             && let Some(view) = &self.stats
         {
-            draw_overlay(frame, view);
+            draw::zoomed(frame, self.zoom, |frame| draw_overlay(frame, view));
         }
     }
 

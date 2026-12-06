@@ -1108,6 +1108,10 @@ fn template_is_all_comments() {
 
 #[test]
 fn display_settings() {
+    for (value, scale) in [("Auto", Some(0)), ("3", Some(3)), ("5", None)] {
+        let config = parse(&format!("[emulator]\nui_scale={value}\n"), Path::new("/cfg"), None);
+        assert_eq!(config.ui_scale, scale);
+    }
     let text = "[emulator]\nfullscreen=yes\naspect=5:4\nvrr=on\nfilter=Linear\nshader=CRT\nmonochrome=Amber\ncrt_curvature=0\nCRT_Glow=45%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
@@ -1345,6 +1349,7 @@ fn changed_settings() -> Settings {
         fullscreen: true,
         aspect: AspectRatio::FourThree,
         vrr: true,
+        ui_scale: 2,
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
         gl_api: GlApi::Es,

@@ -86,6 +86,7 @@ impl ConfigUi {
 
     /// A left click at frame pixel (`x`, `y`).
     pub fn click(&mut self, x: i32, y: i32, host: &mut dyn Host) {
+        let (x, y) = (x.div_euclid(self.zoom as i32), y.div_euclid(self.zoom as i32));
         let hit = self.layout.and_then(|l| l.cell_at(x, y)).and_then(|(col, row)| {
             self.hits
                 .iter()

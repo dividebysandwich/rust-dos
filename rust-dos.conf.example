@@ -24,6 +24,10 @@
 # when the machine draws it, at its own rate (70 Hz for VGA) rather than
 # a steady 60 Hz. VRR must be on in the graphics driver or desktop too.
 #vrr=false
+# How many times bigger the settings window, the messages and the
+# overlays are drawn: auto (bigger where the screen shows the picture
+# smaller than it is, as a handheld's does) or 1 to 4.
+#ui_scale=auto
 # The most frames a second a program may show, on any card: off, or 10 to
 # 240. A game that draws faster waits for each frame's turn; one that
 # draws slower keeps its own rate. It covers 3dfx swaps, DirectDraw

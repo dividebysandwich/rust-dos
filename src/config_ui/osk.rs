@@ -355,6 +355,9 @@ pub struct Osk {
     layout: Option<&'static keylayout::Layout>,
     /// Where the last frame drew each key.
     hits: Vec<Drawn>,
+    /// How many frame pixels each of its pixels took when it was last
+    /// drawn (`draw`), 0 before that.
+    zoom: usize,
 }
 
 impl Osk {
@@ -567,6 +570,8 @@ impl Osk {
 
     /// The key at frame pixel `at`, as the last frame drew the keyboard.
     fn key_at(&self, (x, y): (i32, i32)) -> Option<(usize, usize)> {
+        let zoom = self.zoom.max(1) as i32;
+        let (x, y) = (x.div_euclid(zoom), y.div_euclid(zoom));
         self.hits
             .iter()
             .find(|d| (d.left..d.right).contains(&x) && (d.top..d.bottom).contains(&y))
@@ -607,13 +612,19 @@ impl Osk {
         self.layout.unwrap_or_else(keylayout::Layout::us)
     }
 
-    /// Draw the keyboard over `frame`, if it is open.
-    pub fn draw(&mut self, frame: &mut Frame) {
-        let layout = self.layout();
+    /// Draw the keyboard over `frame`, if it is open, `zoom` times bigger
+    /// as the other overlays are (`ConfigUi::zoom`); clicks and taps are
+    /// taken at that size.
+    pub fn draw(&mut self, frame: &mut Frame, zoom: usize) {
+        self.zoom = zoom.max(1);
         self.hits.clear();
-        if !self.open {
-            return;
+        if self.open {
+            super::draw::zoomed(frame, self.zoom, |frame| self.draw_keys(frame));
         }
+    }
+
+    fn draw_keys(&mut self, frame: &mut Frame) {
+        let layout = self.layout();
         let (width, height) = (frame.width as usize, frame.height as usize);
         let cell_h = Layout::for_frame(width, height).cell_h;
         let cols = (MAX_ROW + 2).min(width / 8);
@@ -809,7 +820,7 @@ mod tests {
             }
         }
         // A 320-pixel picture has the cells for it.
-        assert!(MAX_ROW + 2 <= 320 / 8);
+        const { assert!(MAX_ROW + 2 <= 320 / 8) };
     }
 
     #[test]
@@ -1049,7 +1060,7 @@ mod tests {
     fn a_click_presses_the_key_under_it() {
         let (mut osk, _) = opened();
         let mut frame = Frame::new(640, 400);
-        osk.draw(&mut frame);
+        osk.draw(&mut frame, 1);
         assert!(osk.hits.iter().all(|d| d.top >= 200), "at the bottom");
         let drawn = osk.hits.iter().find(|d| d.at == (2, 1)).copied().unwrap();
         assert_eq!(osk.cap(2, 1), key(0x1E));
@@ -1064,11 +1075,26 @@ mod tests {
     }
 
     #[test]
+    fn a_zoomed_keyboard_takes_clicks_at_its_size() {
+        let (mut osk, _) = opened();
+        let mut frame = Frame::new(1024, 768);
+        osk.draw(&mut frame, 2);
+        let drawn = osk.hits.iter().find(|d| d.at == (2, 1)).copied().unwrap();
+        // The keys are placed in the half-size copy: a point twice as far
+        // is on the key in the frame.
+        let point = ((drawn.left + 2) * 2, (drawn.top + 2) * 2);
+        assert!(osk.hit(point));
+        assert!(!osk.hit((drawn.left + 2, drawn.top + 2)));
+        let down = osk.click(point, true, Target::Machine);
+        assert_eq!(down, vec![Out::Key { scan: 0x1E, extended: false, down: true }]);
+    }
+
+    #[test]
     fn l2_moves_it_to_the_top() {
         let (mut osk, t) = opened();
         osk.update(bit("l2"), true, Target::Machine, t);
         let mut frame = Frame::new(320, 200);
-        osk.draw(&mut frame);
+        osk.draw(&mut frame, 1);
         assert!(osk.hits.iter().all(|d| d.top < 100));
     }
 }
