@@ -18,9 +18,11 @@
 //! time and kept the same way: the adapter's own, 8 bits a pixel with a
 //! system palette (`palette_desktop`), 16 bits a pixel, or True Color
 //! of 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size,
-//! the `win32_desktop` setting (`own_size`). Display Properties alone
-//! changes the depth halfway, for the running programs and as the
-//! setting for those that start later (`sysparams::set_desktop_depth`).
+//! the `win32_desktop` setting (`own_size`). Display Properties changes
+//! the depth halfway, for the running programs and as the setting for
+//! those that start later (`sysparams::set_desktop_depth`), and
+//! ChangeDisplaySettings for the running programs until the one that
+//! asked ends (`screen::set_desktop_mode_for`).
 
 use crate::cpu::Cpu;
 
@@ -89,13 +91,26 @@ impl crate::savestate::State for OwnSize {
     }
 }
 
+/// The W32 section's version that first keeps the desktop's own depth
+/// beside the one it has (`Win32::own_depth`): in an older one only
+/// Display Properties changed the depth, which makes both the same.
+pub const OWN_DEPTH_SAVED: u16 = 149;
+
+/// A W32 section of `version` was loaded: one older than
+/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has.
+pub fn loaded(win32: &mut super::Win32, version: u16) {
+    if version < OWN_DEPTH_SAVED {
+        *win32.own_depth = win32.desktop_depth;
+    }
+}
+
 /// The first program starts: the settings become the version the
 /// processes see and the depth and size of their desktop.
 pub fn start(win32: &mut super::Win32) {
     if win32.processes.is_empty() {
         win32.os = win32.version;
         win32.desktop_depth = win32.depth;
-        win32.own_depth = win32.depth;
+        *win32.own_depth = win32.depth;
         win32.own_size = OwnSize(win32.desktop);
     }
 }
@@ -400,5 +415,20 @@ mod tests {
         bare.load(&mut r).unwrap();
         assert!(r.is_empty());
         assert_eq!(bare, size);
+    }
+
+    /// A W32 section older than `OWN_DEPTH_SAVED` has no own depth: its
+    /// desktop's depth, which only Display Properties changed, is the
+    /// own one. A newer one keeps the own depth it saved.
+    #[test]
+    fn an_older_states_own_depth_is_the_one_it_has() {
+        use crate::config::DesktopDepth;
+        let mut win32 = super::super::Win32::default();
+        win32.desktop_depth = DesktopDepth::HighColor;
+        loaded(&mut win32, OWN_DEPTH_SAVED - 1);
+        assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
+        win32.desktop_depth = DesktopDepth::Palette;
+        loaded(&mut win32, OWN_DEPTH_SAVED);
+        assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
     }
 }

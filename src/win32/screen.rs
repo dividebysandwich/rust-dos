@@ -296,7 +296,7 @@ pub fn set_desktop_mode(cpu: &mut Cpu) {
 /// ChangeDisplaySettings hasn't set another (`set_desktop_mode_for`):
 /// `win32_depth`'s, or the depth Display Properties set.
 pub fn own_bpp(cpu: &Cpu) -> u32 {
-    depth_bpp(cpu, cpu.bus.win32.own_depth)
+    depth_bpp(cpu, *cpu.bus.win32.own_depth)
 }
 
 /// Make `depth` the desktop's own depth and the one it has, as Display
@@ -306,7 +306,7 @@ pub fn own_bpp(cpu: &Cpu) -> u32 {
 pub fn set_own_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     cpu.bus.win32.depth = depth;
     cpu.bus.win32.desktop_depth = depth;
-    cpu.bus.win32.own_depth = depth;
+    *cpu.bus.win32.own_depth = depth;
     let own = super::version::own_size(&cpu.bus.win32);
     if cpu.bus.win32.desktop_size.is_some_and(|(w, h, _)| (w, h) == own) {
         cpu.bus.win32.desktop_size = None;
@@ -322,7 +322,7 @@ pub fn set_own_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// while the size or the depth isn't the desktop's own.
 pub fn set_desktop_mode_for(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>, pid: u32) {
     use crate::config::DesktopDepth;
-    let own_depth = cpu.bus.win32.own_depth;
+    let own_depth = *cpu.bus.win32.own_depth;
     // 24 bits (an S3 ViRGE's) and 32 are the adapter's True Color.
     let depth = match mode.map(|(_, _, bpp)| bpp) {
         Some(8) => DesktopDepth::Palette,
