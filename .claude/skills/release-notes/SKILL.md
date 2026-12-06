@@ -13,8 +13,9 @@ with an example of each.
 
 ## Steps
 
-1. Find the scope. Fetch origin, take the last tag (`gh release list`
-   shows which is Latest), and list main's merges since it:
+1. Find the scope. Fetch origin and take the previous tag: the one
+   given, else the Latest release's (`gh release list` marks it). List
+   main's merges since it:
 
    ```sh
    git log --merges --first-parent --format='%s' <tag>..origin/main
@@ -22,12 +23,24 @@ with an example of each.
 
    Read the last two releases' notes (`gh release view <tag>`) for the
    voice.
-2. Gather the data into a scratch folder, in parallel:
-   `gh pr view N --json number,title,body,author,closingIssuesReferences`
-   for each pull request, then `gh issue view N --json author,title,body`
-   for each issue a body names with Fixes, Refs or Closes. Work from
-   those files after that, so a timing window on the machine, which
-   allows no `gh` or `git`, doesn't hold the writing up.
+2. Gather the data into a scratch folder. One call fetches the pull
+   requests, from the day of the tag's commit
+   (`git log -1 --format=%cs <tag>`):
+
+   ```sh
+   gh pr list --state merged --base main --limit 1000 \
+     --search "merged:>=<date>" \
+     --json number,title,body,author,closingIssuesReferences
+   ```
+
+   Keep those in the merge list, and fetch any it lacks with
+   `gh pr view N` and the same `--json` fields. Then run
+   `gh issue view N --json url,author,title,body,labels` for each issue
+   that a body names, with Fixes, Refs or Closes or in its "Related
+   issues" section. Drop the numbers whose `url` has `/pull/`: they are
+   pull requests. Work from those files after that. The writing then
+   starts no processes, so a timing window on the machine ("The settle
+   time" in `docs/timing-tool.md`) doesn't hold it up.
 3. Read every description. Pull out what changed, what a player sees,
    and the measured gain: the "Release notes" section where there is
    one, else the game check, the timing and the counts. Never invent a
@@ -42,16 +55,29 @@ with an example of each.
 5. Pick 4 to 6 highlights: the largest changes a user sees (a game or a
    kind of game that now runs, a new default, a new front end feature).
    Each gets a paragraph of what it does and what it shows.
-6. Find the bug reporters: the authors of the issues the merged pull
-   requests address who aren't the maintainers (dividebysandwich and
-   kibertoad), with what they reported. A contributor's own pull request
-   is credited to them in its bullets.
+6. Find the bug reporters, with what each reported, other than the
+   maintainers (dividebysandwich and kibertoad):
+   - the authors of the issues the merged pull requests address (the
+     `community-reported` label marks most of them);
+   - the people a maintainer's issue names as the reporter, as in
+     "Reported by <login> on #<issue>";
+   - those who reported outside GitHub, whom no issue names: ask the
+     maintainer for them and their reports, and go on with the rest.
+
+   A contributor's own pull request is credited to them in its bullets.
 7. Find the breaking changes, what a user of the last release has to
    act on:
    - save states: compare each section's version and its list of
      versions that load (`*_LOADS` in `src/bus/state.rs` and
      `src/savestate/`) between the tag and main, and read the pull
-     requests that raised one;
+     requests that raised one. Some versions are constants of other
+     modules, such as `crate::toadforce::STATE_VERSION`, so look for
+     changed versions and lists in all of `src/`:
+
+     ```sh
+     git diff <tag> origin/main -- src | grep -E '^[-+].*(VERSION|_LOADS)'
+     ```
+
    - settings: `git diff <tag> origin/main -- CONFIGURATION.md` for
      renamed or removed keys and changed defaults;
    - command-line flags, the libretro core's options
@@ -62,17 +88,29 @@ with an example of each.
    pull request. Leave the section out when nothing breaks.
 8. Write the notes from the template, and check that every pull request
    number is either in them or in the report's list of those left out.
-9. Make the draft release, after checking that there is no draft
-   already (`gh api repos/<owner>/<repo>/releases`):
+9. Make the draft release. `<version>` has no leading `v`. First look
+   for a draft of it (`gh release list --repo dividebysandwich/rust-dos`
+   shows drafts as `Draft`): a release has one draft. With none:
 
    ```sh
    gh release create v<version> --repo dividebysandwich/rust-dos \
      --draft --target main --title "<version>" --notes-file <file>
    ```
 
+   With one, report it, and replace its notes only once the maintainer
+   says so:
+
+   ```sh
+   gh release edit v<version> --repo dividebysandwich/rust-dos \
+     --notes-file <file>
+   ```
+
    Never publish it, never pass `--latest`, and attach nothing: the
    release builds attach the packages when a maintainer publishes it.
-   Creating a draft makes no tag. Report the draft's URL.
+   Creating a draft makes no tag. Publishing tags main as it is then,
+   so the report names the last merge the notes cover, and pull
+   requests merged after it need the skill run again on the draft.
+   Report the draft's URL.
 
 ## Bullets
 
