@@ -7,26 +7,33 @@ that toggle build mode.
 HOST is the debug server's address (127.0.0.1:PORT). Each press holds B
 (scancode 30h) for --hold ms of emulated time. A run started with
 --deterministic is paused at each press and resumed to the next, --gap ms
-of emulated time apart, from --start. With --free the emulator runs on
-and the presses are --gap ms of host time apart: for a booted Windows,
-which can't run deterministically.
+of emulated time apart, from --start: emulated ms from power-on, which
+has to be later than the emulator's time when the script starts. With
+--free the emulator runs on, --start is ignored, and the presses are
+--gap ms of host time apart: for a booted Windows, which can't run
+deterministically.
 
-Build mode shows as the top of the right panel: green writing on a light
-header ("Eagle Might") in normal play, the dark preview of the build
-panel in build mode. A press counts as taken when the mode after it
-differs from the mode before it. --shots saves the picture after each
-press as DIR/bNN.png.
+Build mode shows as the top of the right panel: in normal play, the
+fortress's name ("Eagle Might") and its numbers in green on a dark
+panel, and in build mode, the dark preview of the build panel. A press
+counts as taken when the mode after it differs from the mode before it.
+--shots saves the picture after each press as DIR/bNN.png. The pictures
+are read with Pillow (python -m pip install pillow).
 """
 
 import argparse
 import io
 import json
+import sys
 import time
+import urllib.error
 import urllib.request
 
 from PIL import Image
 
-ap = argparse.ArgumentParser()
+ap = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+)
 ap.add_argument("host")
 ap.add_argument("--start", type=int, default=0)
 ap.add_argument("--count", type=int, default=16)
@@ -42,8 +49,13 @@ def api(method, path, body=None, raw=False):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(H + path, data=data, method=method,
                                  headers={"content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=600) as r:
-        b = r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            b = r.read()
+    except urllib.error.HTTPError as e:
+        # The server says why in the body, such as an until_ms that has
+        # passed.
+        sys.exit(f"{method} {path}: {e.code} {e.read().decode(errors='replace')}")
     return b if raw else json.loads(b or b"null")
 
 
