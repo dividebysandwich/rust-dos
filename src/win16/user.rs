@@ -2262,22 +2262,45 @@ fn ansi_lower_buff(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(args[1])
 }
 
+/// AnsiNext(p): the next character of the system's ANSI code page, a
+/// lead byte and its trail byte being one, or `p` at the string's end.
 fn ansi_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let at = super::linear(cpu, args[0]);
-    let c = super::peek(cpu, at, 1).map_or(0, |b| b[0]);
-    Some(if c == 0 {
-        args[0]
-    } else {
-        args[0].wrapping_add(1)
-    })
+    Some(next_ansi(cpu, args[0]))
 }
 
-fn ansi_prev(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(if args[1] & 0xFFFF > args[0] & 0xFFFF {
-        args[1] - 1
-    } else {
-        args[0]
-    })
+/// The far pointer after the character at `p`, or `p` at the end.
+fn next_ansi(cpu: &Cpu, p: u32) -> u32 {
+    let at = super::linear(cpu, p);
+    let byte = |at: u32| super::peek(cpu, at, 1).map_or(0, |b| b[0]);
+    let c = byte(at);
+    if c == 0 {
+        return p;
+    }
+    if crate::win32::nls::ansi(cpu).is_lead(c) && byte(at.wrapping_add(1)) != 0 {
+        return p.wrapping_add(2);
+    }
+    p.wrapping_add(1)
+}
+
+/// AnsiPrev(start, p): the character before `p`, or `start`. In a
+/// double-byte code page a trail byte can look like a lead byte, so the
+/// characters are counted from `start`, as CharPrevA does.
+fn ansi_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (start, p) = (args[0], args[1]);
+    if p & 0xFFFF <= start & 0xFFFF {
+        return Some(start);
+    }
+    if crate::win32::nls::ansi(cpu).dbcs().is_none() {
+        return Some(p - 1);
+    }
+    let mut at = start;
+    loop {
+        let next = next_ansi(cpu, at);
+        if next & 0xFFFF >= p & 0xFFFF || next == at {
+            return Some(at);
+        }
+        at = next;
+    }
 }
 
 #[cfg(test)]
