@@ -1751,6 +1751,29 @@ mod tests {
     }
 
     #[test]
+    fn pipeline_writes_draw_with_the_registers_written_between_them() {
+        // Glide's grLfbWriteRegion writes a pixel at a time, each through
+        // the pipeline with the state kept from the write before. A
+        // register written between two writes reaches the second: the
+        // alpha test drops a pixel of alpha 0, then is turned off.
+        let mut v = glide_card(2);
+        glide_frames(&mut v, 2);
+        let back = v.fbi.rgboffs[v.fbi.backbuf as usize] as usize / 2;
+        write(&mut v, FBZ_MODE, 1 << 9);
+        write(&mut v, ALPHA_MODE, 1 | 4 << 1);
+        // 1555 into the back buffer, through the pipeline.
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4 | 2;
+        let at = back + 100 * 640 + 10;
+        v.lfb_write(100 << 9 | 5, 0x001F, 0xFFFF);
+        v.catch_up_workers();
+        assert_ne!(v.fbi.ram.get(at), 0x001F, "alpha 0, tested");
+        write(&mut v, ALPHA_MODE, 0);
+        v.lfb_write(100 << 9 | 5, 0x001F, 0xFFFF);
+        v.catch_up_workers();
+        assert_eq!(v.fbi.ram.get(at), 0x001F, "alpha 0, untested");
+    }
+
+    #[test]
     fn gpu_reads_of_the_lfb_leave_the_buffer_to_software_until_it_cools() {
         // Test Drive 4 reads two pixels of the back buffer twice a frame
         // to see whether the sun shows. The rows read turn hot: what is
