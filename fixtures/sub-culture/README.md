@@ -41,14 +41,20 @@ another install can give other results.
   OpenGL these writes read the colour and depth buffers back from the
   GPU (#3305), which `gpu_read_backs`, `gpu_partial_reads` and
   `gpu_read_rows` count.
-- **Limits:** with `--deterministic` the Voodoo draws in software, so
-  the read-back counters in the answers stay 0 here. The scene gives
-  the path's pictures, and a count of the read-backs needs a live run
-  at the same settings ("Checks that can't be deterministic" in
-  `docs/test-resources.md`). The mission's pictures are of the start
-  of its first level with no input after the click. The menu's wait is
-  on the game's code, so a build where the game takes another path
-  there doesn't meet it, and the run ends as incomplete.
+- **Limits:** with `--deterministic`, OpenGL draws what the card
+  records (`video.voodoo.opengl` is true at every stop), but the card
+  has no link to the GPU: the pixel pipeline's writes read the buffers
+  in the card's memory, which its own rasteriser draws, and the
+  pictures come from that memory. So the read-back counters in the
+  answers stay 0 here. The scene gives the path's pictures, and a count
+  of the read-backs needs a live run at the same settings ("Checks that
+  can't be deterministic" in `docs/test-resources.md`). The Esc at 15 s
+  is at a fixed time, which the intro film takes whenever it plays: a
+  build that starts or ends the film several seconds away from that
+  time sends it elsewhere. The mission's pictures are of the start of
+  its first level with no input after the click. The menu's wait is on
+  the game's code, so a build where the game takes another path there
+  doesn't meet it, and the run ends as incomplete.
 
 ### Results
 

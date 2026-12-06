@@ -96,18 +96,21 @@ Build: main at dbd336288. One run, from power-on.
   renderer is checked, and the Voodoo's counters saved, at every stop.
 - **What it reaches:** Direct3D 7 on the Voodoo3: the menus' 3D
   backgrounds and car, the loading screen and the race at 800x600.
-- **Limits:** with `--deterministic` the Voodoo draws in software, so
-  the GPU's read-back counters in the answers (`gpu_read_backs`,
-  `gpu_partial_reads`, `gpu_read_rows`) stay 0 here: they need a live
-  run at the same settings. The films' Esc and the legal screen's Esc
-  are at fixed times: a film takes Esc whenever it plays, and the legal
-  screen shows right after the third film ends, so they land in the same
-  place unless a build is several seconds faster or slower there. The
-  waits are on the game's code, so a build where the game takes another
-  path doesn't meet them, and the run ends as incomplete. A
-  `wait_address` that stays queued changes how this game runs (#3327),
-  so the films' Esc keys aren't sent after waits, and moving or adding a
-  wait changes the results.
+- **Limits:** with `--deterministic`, OpenGL draws what the card
+  records (`video.voodoo.opengl` is true at every stop), but the card
+  has no link to the GPU: it reads its buffers from its own memory,
+  which its own rasteriser draws, and the pictures come from that
+  memory. So the GPU's read-back counters in the answers
+  (`gpu_read_backs`, `gpu_partial_reads`, `gpu_read_rows`) stay 0
+  here: they need a live run at the same settings. The films' Esc and
+  the legal screen's Esc are at fixed times: a film takes Esc whenever
+  it plays, and the legal screen shows right after the third film ends,
+  so they land in the same place unless a build is several seconds
+  faster or slower there. The waits are on the game's code, so a build
+  where the game takes another path doesn't meet them, and the run ends
+  as incomplete. A `wait_address` that stays queued changes how this
+  game runs (#3327), so the films' Esc keys aren't sent after waits,
+  and moving or adding a wait changes the results.
 
 ### Results
 
