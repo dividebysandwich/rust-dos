@@ -2194,7 +2194,10 @@ impl Voodoo {
     /// after the last swap's, less one: 3dfx's Glide writes
     /// grBufferSwap(n) as `(n - 1) << 1 | 1` (`swap_cmd`), and 86Box
     /// swaps once the retraces it counted since the last swap pass the
-    /// field. None for a swap without bit 0, which happens at once.
+    /// field. MAME swaps once its count reaches the field, which puts
+    /// fields 0 and 1 on the same retrace and would make grBufferSwap(2)
+    /// swap at every retrace: Glide's encoding rules that out. None for a
+    /// swap without bit 0, which happens at once.
     pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
         if data & 1 == 0 {
             return None;
