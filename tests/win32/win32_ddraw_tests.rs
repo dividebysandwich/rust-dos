@@ -2379,6 +2379,61 @@ fn change_display_settings_without_a_mode_gives_the_desktops_back() {
     assert_eq!((mode.width, mode.height), (640, 480));
 }
 
+/// A window minimized at 640x480, then moved 38 pixels down with
+/// MoveWindow, as Thrillride moves it, then to 100,100: its rectangle
+/// after each move.
+fn minimized_moved_program() -> (Vec<u8>, u32) {
+    const SW_MINIMIZE: u32 = 6;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_MOVE_WINDOW: usize = 2;
+    const M_GET_WINDOW_RECT: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "MoveWindow",
+            "GetWindowRect",
+        ],
+    );
+    program(&[user32], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        for (n, (x, y)) in [(0, 456 + 38), (100, 100)].into_iter().enumerate() {
+            let to = [x, y, 160, 24, 0].map(Arg::I);
+            c.api(a, l, M_MOVE_WINDOW, &[&[Arg::Val(HWND)], &to[..]].concat())?;
+            let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10 * n as u32)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        }
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_where_it_is_when_moved() {
+    // Windows 98 SE leaves a minimized top-level window at 3000,3000,
+    // where the taskbar's button stands for it, whatever MoveWindow asks
+    // (fixtures/probe-minimized-move). The built-in Windows leaves its
+    // caption at the bottom left of the screen. Thrillride moves its
+    // minimized window down by its caption and menu bar, as it hides
+    // them above the screen when it isn't minimized (#3248).
+    let (program, data) = minimized_moved_program();
+    let mut cpu = machine("minimized_moved", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 6);
+    // MoveWindow and GetWindowRect give nonzero.
+    assert!(r[2..].iter().all(|&v| v != 0), "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 456, 160, 480], "moved down");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "moved to 100,100");
+}
+
 /// A window minimized at 800x600 and the desktop's 640x480 given back:
 /// its rectangle after each. A popup's minimized caption is 160x24 at
 /// the bottom left of the screen.
@@ -2432,7 +2487,9 @@ fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
     assert_eq!([r[1], r[4]], [0, 0]);
     assert!(r[2] != 0 && r[3] != 0 && r[5] != 0, "{r:?}");
     let rect = |at: u32| -> Vec<i32> {
-        (0..4).map(|i| peek(&cpu, data + at + 4 * i) as i32).collect()
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
     };
     assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
@@ -2486,7 +2543,9 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
     assert_eq!([r[1], r[2], r[3], r[6]], [0; 4], "{r:?}");
     assert!(r[5] != 0 && r[7] != 0, "{r:?}");
     let rect = |at: u32| -> Vec<i32> {
-        (0..4).map(|i| peek(&cpu, data + at + 4 * i) as i32).collect()
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
     };
     assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");

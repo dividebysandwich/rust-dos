@@ -1981,9 +1981,8 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
 /// there, as the taskbar's button of a window that shows again is on the
 /// screen.
 pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32)) {
-    let inside = |r: &Rect, (w, h): (i32, i32)| {
-        r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h
-    };
+    let inside =
+        |r: &Rect, (w, h): (i32, i32)| r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h;
     for hwnd in user(cpu).top_levels() {
         let state = user(cpu);
         let Some(w) = state.window(hwnd) else {
@@ -2089,6 +2088,17 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (cx, cy) = (cx as i32, cy as i32);
     let (cx, cy) = (cx.max(0), cy.max(0));
+    // Windows 98 SE doesn't move a minimized top-level window: MoveWindow
+    // and SetWindowPos leave it at 3000,3000, where its taskbar button
+    // stands for it (fixtures/probe-minimized-move). The built-in
+    // Windows shows its caption at the bottom left instead, and leaves it
+    // there too. Thrillride moves its minimized window 38 pixels down, as
+    // it hides a window's caption and menu above the screen, which put
+    // the caption below the screen (#3248). ShowWindow's own moves, as
+    // it minimizes or restores the window, carry SWP_STATECHANGED.
+    if style & (WS_MINIMIZE | WS_CHILD) == WS_MINIMIZE && state_changed == 0 {
+        flags |= SWP_NOMOVE;
+    }
     if rect.width() == cx && rect.height() == cy {
         flags |= SWP_NOSIZE;
     }
