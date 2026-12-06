@@ -1,0 +1,86 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "setup": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 45000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 396
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "destination",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 396
+    }
+   ]
+  },
+  {
+   "ms": 59000,
+   "shot": "setup-type",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 270,
+     "y": 171
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 396
+    }
+   ]
+  },
+  {
+   "ms": 68000,
+   "shot": "program-folder"
+  }
+ ]
+}
