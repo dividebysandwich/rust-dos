@@ -80,13 +80,14 @@ Main at 4fb6dfc2 gave the results of bed989ed above.
         --setup dos --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR
 
-- **What it runs:** `SERPENT.COM` from power-on. Esc twice at 50 s ends
-  the intro. On the menu, a click at 62 s opens the new game's screen,
-  the name "Avatar" is typed a letter at a time from 68 s, Enter at 70
-  s, and a click on Journey Onward at 72 s. A click every 3 s from 90 to
-  129 s goes through the talk on the ship. From 133 s the left button is
-  held for 3 s at a time with the pointer east, south, west, north and
-  south-east of the Avatar, and the last stop is at 152.5 s.
+- **What it runs:** `SERPENT.COM` from power-on. Esc, down at 50 s and
+  up at 50.1 s, ends the intro. On the menu, a click at 62 s opens the
+  new game's screen, the name "Avatar" is typed a letter at a time from
+  68 s, Enter at 70 s, and a click on Journey Onward at 72 s. A left
+  click every 3 s from 90 to 129 s goes through the talk on the ship.
+  From 133 s the right button, which walks, is held for 3 s at a time
+  with the pointer east, south, west, north and south-east of the
+  Avatar, and the last stop is at 152.5 s.
 - **Setup:** `dos.conf`: plain DOS, the default machine (`svga`, checked
   at every stop), 16 MB, no EMS, and an SB16 and a GUS. The game's
   folder is C: with an overlay. 14000 cycles, from 1995-04-11 12:34:56.
@@ -95,9 +96,10 @@ Main at 4fb6dfc2 gave the results of bed989ed above.
   throughout. The game opens on the ship with the first line of its talk
   at 85 s, and the walk moves the view in each of the five directions
   (the pictures from 136.2 s on all differ).
-- **Limits:** the input is at fixed times, with no waits. The game's own
-  idle loop makes the named answers the same at every stop from 85 s, so
-  only the pictures show the walk.
+- **Limits:** the input is at fixed times, with no waits. The named
+  answers are the same at every stop from 85 s: `program` stays
+  `SI.EXE`, `video.mode` stays 19 (13h), and `activity.flips` is 0 at
+  every stop of the run. Only the pictures show the walk.
 
 ### Results
 

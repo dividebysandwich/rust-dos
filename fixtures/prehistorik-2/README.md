@@ -2,9 +2,10 @@
 
 ## Release and setup
 
-GOG's release, without GOG's DOSBox and launcher. The game is the `data`
-folder as GOG ships it. `files.json` has the XXH3-128 of `TITUS.BAT`,
-`CDRUN.COM`, `PREH2\PRE2.SQZ` and `PREH2\LEVEL1.SQZ`.
+GOG's release, without GOG's DOSBox and launcher. Its version is
+unknown. The game is the `data` folder as GOG ships it. `files.json` has
+the XXH3-128 of `TITUS.BAT`, `CDRUN.COM`, `PREH2\PRE2.SQZ` and
+`PREH2\LEVEL1.SQZ`.
 
 - `--arg data=DIR` is that `data` folder. It is C: in the machine,
   read-only, as a CD-ROM drive, as GOG's DOSBox setup mounts it.

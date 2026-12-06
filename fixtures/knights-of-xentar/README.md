@@ -4,8 +4,8 @@
 
 The CD release, installed with the CD's own `INSTALL` on rust-dos into
 `C:\GAMES\XENTAR`, with a Sound Blaster Pro at 220, DMA 1, IRQ 7, and
-Wide Screen. `files.json` has the XXH3-128 of `KX.EXE`, `KX.BAT`, the
-install's `INSTALL.CFG` and the CD's `.iso`.
+Wide Screen. Its version is unknown. `files.json` has the XXH3-128 of
+`KX.EXE`, `KX.BAT`, the install's `INSTALL.CFG` and the CD's `.iso`.
 
 - `--arg game=DIR` is the installed C: drive's folder, with
   `GAMES\XENTAR`. It is C: in the machine, with an overlay.
@@ -20,13 +20,17 @@ The game runs in real mode, in mode 12h with the CRTC set to 400 lines
         --setup dos --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** `KX` from power-on. Enter every 2 s from 20 to 100 s
-  through the intro's pages, a click at screen (320,295) at 112 s and
-  Enter at 116 s, both in the intro. A wait for the title menu's frame
-  (`title`, met at 118.92 s on main at dbd336288), then 1 s later a
-  click on Start a New Game. A wait for the name prompt's frame
-  (`name`), then 1 s later Enter, which keeps the game's own name for
-  the hero, Desmond. Stops at 3, 8, 13 and 18 s after the prompt.
+- **What it runs:** `KX` from power-on, which starts `KX.EXE` with no
+  arguments, since DOS runs an `.EXE` before a `.BAT` of the same name.
+  The install's `KX.BAT`, which starts `KX.EXE E`, doesn't run, and
+  whether the game does anything different without the `E` isn't known.
+  Enter every 2 s from 20 to 100 s through the intro's pages, a click at
+  screen (320,295) at 112 s and Enter at 116 s, both in the intro. A
+  wait for the title menu's frame (`title`, met at 118.92 s on main at
+  dbd336288), then 1 s later a click on Start a New Game. A wait for the
+  name prompt's frame (`name`), then 1 s later Enter, which keeps the
+  game's own name for the hero, Desmond. Stops at 3, 8, 13 and 18 s
+  after the prompt.
 - **Setup:** `dos.conf`, the default machine (`svga`, checked at every
   stop; a 486 and a Sound Blaster 16, which the game drives as a Sound
   Blaster Pro). 20000 cycles, from 1994-12-01 12:00:00.

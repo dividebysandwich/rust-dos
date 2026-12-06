@@ -15,11 +15,19 @@ The installer's scenes take two arguments:
 
 The game's scenes take the same disc, and in place of the empty folder:
 
-- `--arg game=DIR`, a C: drive after the CD's installer, with `MEMPHIS`
-  and the installer's `WINDOWS\WIN.INI` and `WINDOWS\MEMPHIS.INI`. It is
-  C: in the machine, with an overlay. `login-objective.files.json` and
-  `opening-story.files.json` have the XXH3-128 of the game's programs
-  and DLLs, of those two files and of the disc.
+- `--arg game=DIR`, a C: drive after the CD's installer and an earlier
+  run of the game, with `MEMPHIS`, `WINDOWS\WIN.INI` and
+  `WINDOWS\MEMPHIS.INI`. It is C: in the machine, with an overlay. That
+  run added what the installer leaves out: the `[AAPLAY Animation]`
+  section of `WIN.INI` (`DualScreen=0`, `FullScreen=AAVGA.DLL`,
+  `FullInstalled=1`), which `AAPLAY.DLL` writes, and the Btrieve files
+  `BTRIEVE.TRN`, `SESSION.BTR`, `SFDPSTAT.BTR`, `SFDPSTAT.PRE`,
+  `STUDENT.BTR` and `STUDENT.PRE` in `MEMPHIS\DATA`. A drive straight
+  from the installer has neither, and the run is refused.
+  `login-objective.files.json` and `opening-story.files.json` have the
+  XXH3-128 of `MEMPHIS.EXE`, `MPHSLOGN.EXE`, `MMAP.EXE`, `WBTRCALL.DLL`
+  and `AAPLAY.DLL`, of the two INI files, of those Btrieve files and of
+  the disc.
 
 ## Scene: install-dialog
 
