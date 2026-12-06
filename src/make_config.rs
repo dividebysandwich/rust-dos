@@ -9,11 +9,14 @@
 //!
 //! The profiles:
 //!
-//! - `exo`: the tree of eXo's Windows collections. The game's files are
-//!   in `eXoWin9x/<year>/<Name (Year)>/`, with the disc images and
-//!   `Game`, the folder that is C:; the configuration and a batch file
-//!   that starts `Emulators/Rust-DOS/rust-dos.exe` with it go in
-//!   `eXoWin9x/!win9x/<year>/<Name (Year)>/`, with paths from there.
+//! - `exo-layout` (also `exo`): a collection that follows the eXo
+//!   layout, a popular convention for game collections. The game's files
+//!   are in `<collection>/<year>/<Name (Year)>/`, with the disc images
+//!   and `Game`, the folder that is C:; the configuration and a batch
+//!   file that starts `Emulators/Rust-DOS/rust-dos.exe` with it go in
+//!   `<collection>/!<name>/<year>/<Name (Year)>/`, with paths from there
+//!   (`eXoWin9x/!win9x/1998/...` in the eXoWin9x collection).
+//!   `exo_launchers_dir` says how a folder is recognised as the layout.
 //! - `rust-dos`: a game profile in the `games` folder beside rust-dos's
 //!   configuration file, with the game's disc images in a folder of their
 //!   own and its `installed` folder there as C: (TUTORIALS.md's "Where the
@@ -33,6 +36,7 @@ use std::path::{Component, Path, PathBuf};
 /// Where the configuration goes and how it names the game's files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
+    /// `exo-layout`, or `exo`: a collection that follows the eXo layout.
     Exo,
     RustDos,
     Package,
@@ -41,7 +45,7 @@ pub enum Profile {
 impl Profile {
     pub fn parse(name: &str) -> Option<Profile> {
         match name.to_ascii_lowercase().as_str() {
-            "exo" | "exowin9x" | "exodos" => Some(Profile::Exo),
+            "exo-layout" | "exo" | "exowin9x" | "exodos" => Some(Profile::Exo),
             "rust-dos" | "rustdos" => Some(Profile::RustDos),
             "package" | "retroarch" | "libretro" | "batocera" | "rocknix" => Some(Profile::Package),
             _ => None,
@@ -65,9 +69,9 @@ impl Profile {
     pub fn base_settings(self, platform: &str) -> Vec<Setting> {
         let mut out = Vec::new();
         if self == Profile::Exo {
-            // As eXo's own configurations have them: the collection's
-            // menu starts the game, so it neither asks about updates nor
-            // takes the screen.
+            // As the configurations of collections in this layout have
+            // them: the collection's menu starts the game, so it neither
+            // asks about updates nor takes the screen.
             out.push(Setting::new("emulator", "version_check", "never"));
             out.push(Setting::new("emulator", "fullscreen", "false"));
         }
@@ -328,24 +332,81 @@ pub struct File {
     pub text: String,
 }
 
-/// Where the eXo tree has a game's folder: `root/eXoWin9x/1998/Name (1998)`
-/// gives `root`, `eXoWin9x` and `1998`.
-pub fn exo_parts(game_dir: &Path) -> Option<(PathBuf, String, String)> {
-    let year_dir = game_dir.parent()?;
-    let collection_dir = year_dir.parent()?;
-    let year = year_dir.file_name()?.to_string_lossy().to_string();
-    let collection = collection_dir.file_name()?.to_string_lossy().to_string();
-    let is_year = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit());
-    if !is_year || !collection.to_ascii_lowercase().starts_with("exo") {
-        return None;
-    }
-    Some((collection_dir.parent()?.to_path_buf(), collection, year))
+/// The collections of the eXo layout's best-known tree, by their names,
+/// with the `!` folder that holds each one's launchers. A collection of
+/// one of these names is taken as the layout without looking inside it;
+/// any other is recognised by its structure ([`exo_launchers_dir`]).
+const EXO_COLLECTIONS: [(&str, &str); 3] =
+    [("eXoDOS", "!dos"), ("eXoWin3x", "!win3x"), ("eXoWin9x", "!win9x")];
+
+/// The `!` folder of the collection named `collection`, when the name is
+/// one of [`EXO_COLLECTIONS`] (in any case).
+fn exo_collection_launchers(collection: &str) -> Option<&'static str> {
+    EXO_COLLECTIONS
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(collection))
+        .map(|&(_, launchers)| launchers)
 }
 
-/// The `!` folder of an eXo collection: `!win9x` for `eXoWin9x`.
-fn exo_launchers(collection: &str) -> String {
-    let lower = collection.to_ascii_lowercase();
-    format!("!{}", lower.strip_prefix("exo").unwrap_or(&lower))
+/// The name of the folder or file `path`.
+fn file_name_of(path: &Path) -> Option<String> {
+    Some(path.file_name()?.to_string_lossy().to_string())
+}
+
+/// Whether `dir` holds a file `<stem>.<ext>` for one of `exts`, in any
+/// case.
+fn holds_file(dir: &Path, stem: &str, exts: &[&str]) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let path = e.path();
+        let stem_matches =
+            path.file_stem().is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(stem));
+        let ext_matches = path
+            .extension()
+            .is_some_and(|x| exts.iter().any(|ext| x.to_string_lossy().eq_ignore_ascii_case(ext)));
+        stem_matches && ext_matches && path.is_file()
+    })
+}
+
+/// The folder that has the configuration and batch file of the game whose
+/// folder is `game_dir` in a collection that follows the eXo layout, and
+/// the name of that game folder. The layout keeps a game's files in
+/// `<collection>\<year>\<game>`, with `<year>` four digits, and its
+/// launchers in `<collection>\!<name>\<year>\<game>`, a folder that holds
+/// `<game>.conf` or `<game>.bat`.
+///
+/// A collection named as one of [`EXO_COLLECTIONS`] gives that path for
+/// its own `!` folder, whether the folder is there yet or not. Any other
+/// collection is in the layout when exactly one of its folders whose name
+/// starts with `!` has the game's launcher folder, holding one of those
+/// files; a collection where none or several do isn't.
+fn exo_launchers_dir(game_dir: &Path) -> Option<(PathBuf, String)> {
+    let folder = file_name_of(game_dir)?;
+    let year_dir = game_dir.parent()?;
+    let year = file_name_of(year_dir)?;
+    if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let collection_dir = year_dir.parent()?;
+    // The tree's root, where the batch file finds Rust-DOS.
+    collection_dir.parent()?;
+    if let Some(launchers) = exo_collection_launchers(&file_name_of(collection_dir)?) {
+        return Some((collection_dir.join(launchers).join(&year).join(&folder), folder));
+    }
+    let mut found = std::fs::read_dir(collection_dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| file_name_of(p).is_some_and(|n| n.starts_with('!')) && p.is_dir())
+        .map(|p| p.join(&year).join(&folder))
+        .filter(|l| holds_file(l, &folder, &["conf", "bat"]));
+    let launchers = found.next()?;
+    match found.next() {
+        Some(_) => None,
+        None => Some((launchers, folder)),
+    }
 }
 
 /// `to` as a path from the folder `from`, with forward slashes: both
@@ -777,16 +838,6 @@ fn same_program(a: &str, b: &str) -> bool {
     strip(a) == strip(b)
 }
 
-/// The folder of an eXo tree that has the configuration and batch file of
-/// the game whose folder is `game_dir`, and the name of that game folder.
-fn exo_launchers_dir(game_dir: &Path) -> Option<(PathBuf, String)> {
-    let (root, collection, year) = exo_parts(game_dir)?;
-    let folder = game_dir.file_name()?.to_string_lossy().to_string();
-    let launchers =
-        root.join(&collection).join(exo_launchers(&collection)).join(&year).join(&folder);
-    Some((launchers, folder))
-}
-
 /// Where the `exo` profile writes the configuration of the game whose
 /// folder is `game_dir`.
 pub fn exo_conf_path(game_dir: &Path) -> Option<PathBuf> {
@@ -798,8 +849,10 @@ pub fn exo_conf_path(game_dir: &Path) -> Option<PathBuf> {
 pub fn exo_files(game: &Game, game_dir: &Path) -> Result<Vec<File>, String> {
     let (launchers, folder) = exo_launchers_dir(game_dir).ok_or_else(|| {
         format!(
-            "{} isn't in a collection in the eXo layout \
-             (eXoWin9x\\<year>\\<Name (Year)>, or eXoDOS\\!dos\\<folder> with a dosbox.conf)",
+            "{} isn't a game's folder in a collection that follows the eXo layout: \
+             <collection>\\<year>\\<game>, with <game>.conf or <game>.bat in \
+             <collection>\\!<name>\\<year>\\<game>, or a folder in a collection's \
+             ! folder with a dosbox.conf and the batch file that starts it",
             game_dir.display()
         )
     })?;
@@ -864,19 +917,50 @@ pub struct DosboxGame {
     pub warnings: Vec<String>,
 }
 
-/// Whether `dir` is a DOSBox game's folder in the eXo layout: it holds a
-/// `dosbox.conf`, and is in the `!` folder of a collection folder whose
-/// name starts with `eXo` (`eXoDOS\!dos`, `eXoWin3x\!win3x`).
+/// Whether `dir` is a DOSBox game's folder in a collection that follows
+/// the eXo layout: `<collection>\!<name>\<folder>`, three folders below
+/// the tree's root that the collection's batch files run DOSBox from.
+///
+/// In a collection named as one of [`EXO_COLLECTIONS`], in that
+/// collection's own `!` folder (`eXoDOS\!dos`, `eXoWin3x\!win3x`), `dir`
+/// is such a folder when it holds a `dosbox.conf`. Elsewhere the folder
+/// has to show the layout's structure: it is in a folder whose name starts
+/// with `!`, and holds both what [`exo_dosbox`] reads, a `dosbox.conf`
+/// that is a DOSBox configuration, and the launcher that starts DOSBox on
+/// it, a batch file named `Name (Year)`, or the only one besides
+/// `install.bat`.
 pub fn is_exo_dosbox(dir: &Path) -> bool {
-    let name = |p: Option<&Path>| {
-        p.and_then(Path::file_name)
-            .map(|n| n.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default()
+    let Some(launchers) = dir.parent() else {
+        return false;
     };
-    let launchers = dir.parent();
-    name(launchers).starts_with('!')
-        && name(launchers.and_then(Path::parent)).starts_with("exo")
-        && dir.join("dosbox.conf").is_file()
+    let (Some(bang), Some(collection)) =
+        (file_name_of(launchers), launchers.parent().and_then(file_name_of))
+    else {
+        return false;
+    };
+    if dir.ancestors().nth(DOSBOX_LEVELS).is_none() {
+        return false;
+    }
+    let conf = dir.join("dosbox.conf");
+    if exo_collection_launchers(&collection).is_some_and(|l| l.eq_ignore_ascii_case(&bang)) {
+        return conf.is_file();
+    }
+    let is_dosbox = |bytes: Vec<u8>| {
+        crate::import::dosbox::is_dosbox_conf(&crate::dosstr::decode_cp437(&bytes))
+    };
+    bang.starts_with('!')
+        && bat_stems(dir).is_ok_and(|stems| exo_bat_stem(stems).is_some())
+        && std::fs::read(&conf).is_ok_and(is_dosbox)
+}
+
+/// The names of the batch files in `dir`, without `.bat`.
+fn bat_stems(dir: &Path) -> std::io::Result<Vec<String>> {
+    Ok(std::fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat")))
+        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .collect())
 }
 
 /// The collection's batch file that starts the game whose folder holds
@@ -922,13 +1006,7 @@ pub fn exo_dosbox(dir: &Path) -> Result<DosboxGame, String> {
         .nth(DOSBOX_LEVELS)
         .ok_or_else(|| format!("{} isn't three folders below a tree's root", dir.display()))?;
     let folder = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-    let bats = std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {}", dir.display(), e))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat")))
-        .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
-        .collect();
+    let bats = bat_stems(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
     let stem = exo_bat_stem(bats).unwrap_or(folder);
     let (name, year) = name_and_year(&stem);
     let imported = crate::import::dosbox::import(&[&text], &[root.to_path_buf()], &name, None);
@@ -971,11 +1049,11 @@ pub fn exo_dosbox_files(game: &Game, dir: &Path, dosbox: &DosboxGame) -> Vec<Fil
     vec![File { path: dir.join(&conf), text: text(game, &[], &dosbox.drives) }, bat]
 }
 
-/// The games of a collection's `!` folder, as `make-config exo` takes
-/// each: its folders that hold a `dosbox.conf` (`eXoDOS\!dos`), or else
-/// each `<year>\<game>` there with a configuration, as the game's folder
-/// in the collection's `<year>` (`eXoWin9x\!win9x\1998\<game>` gives
-/// `eXoWin9x\1998\<game>`).
+/// The games of a collection's `!` folder, as `make-config exo-layout`
+/// takes each: its folders that [`is_exo_dosbox`] takes (`eXoDOS\!dos`),
+/// or else each `<year>\<game>` there with a configuration, as the game's
+/// folder in the collection's `<year>` (`eXoWin9x\!win9x\1998\<game>`
+/// gives `eXoWin9x\1998\<game>`).
 pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let subfolders = |d: &Path| -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = std::fs::read_dir(d)
@@ -1002,8 +1080,8 @@ pub fn collection_games(dir: &Path) -> Result<Vec<PathBuf>, String> {
     }
     if games.is_empty() {
         return Err(format!(
-            "{} has no games: give a collection's ! folder, such as eXoDOS\\!dos, \
-             eXoWin3x\\!win3x or eXoWin9x\\!win9x",
+            "{} has no games: give a collection's ! folder, which holds DOSBox \
+             games' folders, or <year>\\<game> folders with <game>.conf",
             dir.display()
         ));
     }
@@ -1197,6 +1275,82 @@ mod tests {
         assert_eq!(config.autoexec.last().map(String::as_str), Some("EXIT"));
         assert!(config.drive(2).is_some() && config.drive(3).is_some());
         assert!(exo_files(&monster_truck(dir), Path::new("/games/x")).is_err());
+    }
+
+    #[test]
+    fn exo_layout_profile_names() {
+        assert_eq!(Profile::parse("exo-layout"), Some(Profile::Exo));
+        assert_eq!(Profile::parse("exo"), Some(Profile::Exo));
+        assert_eq!(Profile::parse("EXO-Layout"), Some(Profile::Exo));
+    }
+
+    /// A scratch tree for one test, made of empty folders and files.
+    fn layout_tree(test: &str, files: &[&str], dirs: &[&str]) -> PathBuf {
+        let root = std::env::temp_dir()
+            .join(format!("rust-dos-make-config-{}-{}", test, std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for dir in dirs {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        for file in files {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"").unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn exo_layout_by_structure() {
+        let g = "G (1998)";
+        let root = layout_tree(
+            "layout",
+            &[
+                // The layout under names of its own: launchers in `!pc`.
+                "Games95/!pc/1998/G (1998)/G (1998).bat",
+                // A `.conf` alone is a launcher folder too.
+                "Other95/!x/1998/G (1998)/G (1998).conf",
+                // Near misses: a launcher folder with other files only, a
+                // year that isn't four digits, and two `!` folders that
+                // both have the game.
+                "Near/!pc/1998/G (1998)/readme.txt",
+                "Near2/!pc/98/G (1998)/G (1998).bat",
+                "Two/!a/1998/G (1998)/G (1998).bat",
+                "Two/!b/1998/G (1998)/G (1998).bat",
+                // A launcher, but in a folder whose name isn't a `!` one.
+                "Plain/launchers/1998/G (1998)/G (1998).bat",
+            ],
+            &[
+                "Games95/1998/G (1998)",
+                "Other95/1998/G (1998)",
+                "Near/1998/G (1998)",
+                "Near2/98/G (1998)",
+                "Two/1998/G (1998)",
+                "Plain/1998/G (1998)",
+                // Named as eXo's collection, with no `!` folder yet, and
+                // named as one only by its start.
+                "EXOWIN9X/1998/G (1998)",
+                "eXoMine/1998/G (1998)",
+            ],
+        );
+        let launchers = |collection: &str| {
+            exo_launchers_dir(&root.join(collection).join("1998").join(g)).map(|(dir, _)| dir)
+        };
+        assert_eq!(launchers("Games95"), Some(root.join("Games95/!pc/1998").join(g)));
+        assert_eq!(launchers("Other95"), Some(root.join("Other95/!x/1998").join(g)));
+        let dir = root.join("Games95/1998").join(g);
+        let files = exo_files(&monster_truck(&dir), &dir).unwrap();
+        assert_eq!(files[0].path, root.join("Games95/!pc/1998").join(g).join("G (1998).conf"));
+        assert_eq!(exo_conf_path(&dir), Some(files[0].path.clone()));
+        // The eXo names: taken by name, `!` folder and all.
+        assert_eq!(launchers("EXOWIN9X"), Some(root.join("EXOWIN9X/!win9x/1998").join(g)));
+        for near in ["Near", "Two", "Plain", "eXoMine"] {
+            assert_eq!(launchers(near), None, "{near}");
+        }
+        assert!(exo_launchers_dir(&root.join("Near2/98").join(g)).is_none());
+        let near = root.join("Near/1998").join(g);
+        assert!(exo_files(&monster_truck(&near), &near).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1437,7 +1591,7 @@ mod tests {
             std::fs::write(dir.join(bat), b"").unwrap();
         }
         assert!(is_exo_dosbox(&dir));
-        // A dosbox.conf outside a collection's `!` folder isn't eXo's.
+        // A dosbox.conf outside a collection's `!` folder isn't the layout's.
         std::fs::write(game_files.join("dosbox.conf"), "[dosbox]\n").unwrap();
         assert!(!is_exo_dosbox(&game_files));
         assert_eq!(collection_games(&launchers).unwrap(), std::slice::from_ref(&dir));
@@ -1470,6 +1624,53 @@ mod tests {
         assert_eq!(config.launch.as_ref().map(|l| l.game.as_str()), Some("C:\\007LICEN\\BONDE"));
         assert!(config.drive(2).is_some());
         std::fs::remove_dir_all(&scratch).unwrap();
+    }
+
+    #[test]
+    fn exo_dosbox_by_structure() {
+        let conf = "[dosbox]\nmemsize=16\n\n[autoexec]\nmount c .\\Games\\\nc:\nBOND\nexit\n";
+        let root = layout_tree(
+            "dosbox-layout",
+            &[
+                // The layout under names of its own.
+                "Games/!pc/Bond/Bond (1989).bat",
+                "Games/!pc/Bond/install.bat",
+                // Near misses: no launcher, a dosbox.conf that isn't
+                // DOSBox's, launchers none of which is the game's, and a
+                // folder whose name doesn't start with `!`.
+                "Games/!pc/NoBat/readme.txt",
+                "Games/!pc/NotDosbox/Not (1990).bat",
+                "Games/!pc/TwoBats/one.bat",
+                "Games/!pc/TwoBats/two.bat",
+                "Games/pc/Bond/Bond (1989).bat",
+            ],
+            &["EXODOS/!DOS/Bare", "eXoMine/!mine/Bare"],
+        );
+        for dir in ["Games/!pc/Bond", "Games/!pc/NoBat", "Games/!pc/TwoBats", "Games/pc/Bond"] {
+            std::fs::write(root.join(dir).join("dosbox.conf"), conf).unwrap();
+        }
+        std::fs::write(root.join("Games/!pc/NotDosbox/dosbox.conf"), "hello\n").unwrap();
+        // eXo's names are taken by name: a dosbox.conf is enough there. A
+        // name that only starts as theirs is not.
+        for dir in ["EXODOS/!DOS/Bare", "eXoMine/!mine/Bare"] {
+            std::fs::write(root.join(dir).join("dosbox.conf"), conf).unwrap();
+        }
+
+        let bond = root.join("Games/!pc/Bond");
+        assert!(is_exo_dosbox(&bond));
+        assert!(is_exo_dosbox(&root.join("EXODOS/!DOS/Bare")));
+        for near in [
+            "Games/!pc/NoBat",
+            "Games/!pc/NotDosbox",
+            "Games/!pc/TwoBats",
+            "Games/pc/Bond",
+            "eXoMine/!mine/Bare",
+        ] {
+            assert!(!is_exo_dosbox(&root.join(near)), "{near}");
+        }
+        assert_eq!(collection_games(&root.join("Games/!pc")).unwrap(), [bond.clone()]);
+        assert_eq!(exo_dosbox(&bond).unwrap().stem, "Bond (1989)");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

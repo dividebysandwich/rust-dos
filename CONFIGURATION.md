@@ -5391,19 +5391,35 @@ The profile says where the files go and how they name the game's:
 
 | Profile | Files | C: |
 |---|---|---|
-| `exo` | `NAME.conf` and `NAME.bat` in `eXoWin9x\!win9x\YEAR\NAME` of an eXo tree, with paths from there; `DIR` is `eXoWin9x\YEAR\NAME`, and the batch file starts `Emulators\Rust-DOS\rust-dos.exe` at the tree's root | `Game` in `DIR` |
+| `exo-layout` (or `exo`) | `NAME.conf` and `NAME.bat` in `COLLECTION\!LAUNCHERS\YEAR\NAME` of a collection in the [eXo layout](#collections-in-the-exo-layout), with paths from there; `DIR` is `COLLECTION\YEAR\NAME`, and the batch file starts `Emulators\Rust-DOS\rust-dos.exe` at the tree's root | `Game` in `DIR` |
 | `rust-dos` | `games/ID.conf` beside Rust-DOS's configuration file (`--config`'s, else [the usual one](#configuration-file)), a [game profile](#game-profiles) with `overlay=true`, started with `--game` | `installed` in `DIR` |
 | `package` | `rust-dos.conf` in `DIR`, which makes it a [game package](GAME-PACKAGES.md): the libretro core in RetroArch, Batocera or ROCKNIX loads the folder as a game | `DIR` itself, its changes in the saves folder |
 
-`exo` and `rust-dos` make the C: folder when it isn't there. For a
-Windows game (an installer that is a Windows program, or the almanac's
-`win32=true`), the profile starts from a Pentium II with 128 MB and the
-built-in Windows 98 SE, on the ToadForce for `exo`, as eXo's
-configurations for Rust-DOS have it, and on the Voodoo3 for the others.
+`exo-layout` and `rust-dos` make the C: folder when it isn't there.
+For a Windows game (an installer that is a Windows program, or the
+almanac's `win32=true`), the profile starts from a Pentium II with
+128 MB and the built-in Windows 98 SE, on the ToadForce for
+`exo-layout`, as the configurations of collections in that layout have
+it, and on the Voodoo3 for the others.
 
-**A configuration that is there already.** With `exo`, the game's
-`.conf` in `!win9x`, with `rust-dos`, the profile in `games` whose C: is
-the folder the game installs to, and with `package`, the folder's
+**Collections in the eXo layout.** The `exo-layout` profile (`exo` is
+another name for it) works on a popular folder layout for game
+collections, named for the eXo collections, the best-known that follow
+it. A tree's root holds the collection folders, and the batch file looks
+for Rust-DOS in `Emulators\Rust-DOS` there. A collection keeps each
+game's files in `YEAR\NAME`, with `YEAR` four digits, and the game's
+launchers, its `.conf` and `.bat`, in `YEAR\NAME` of a folder whose name
+starts with `!`. `make-config` takes `DIR` as a game in this layout when
+exactly one `!` folder of its collection holds `YEAR\NAME` with
+`NAME.conf` or `NAME.bat` in it. It stops on a folder where no `!`
+folder has them, or two do. A collection named `eXoDOS`, `eXoWin3x` or
+`eXoWin9x`, in any case, is taken by its name before its folders are
+looked at, with its launchers in `!dos`, `!win3x` or `!win9x`, so a game
+there gets its files even before its launcher folder is made.
+
+**A configuration that is there already.** With `exo-layout`, the game's
+`.conf` in the `!` folder, with `rust-dos`, the profile in `games` whose
+C: is the folder the game installs to, and with `package`, the folder's
 `rust-dos.conf`, is read before it is replaced (which takes `--force`).
 Its settings go over the almanac's, so what was set for the game by hand
 stays, and so do its `[game]` lines other than `name`, `year` and
@@ -5422,7 +5438,7 @@ another on the same drive are a mistake, and `make-config` stops with
 both paths: give the right one with `--game-program`.
 
 ```sh
-rust-dos make-config exo "D:\Exo\eXoWin9x\1998\Monster Truck Madness 2 (1998)" \
+rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \
     --game-program 'C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE'
 rust-dos make-config rust-dos ~/game-files/enemy-infestation --name "Enemy Infestation"
 rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
@@ -5439,10 +5455,10 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--game-program PATH` | The game's program once installed, a DOS path: `[launch]`'s `game=` |
 | `--installer PATH` | The installer, a DOS path (default: the one found on the first disc) |
 | `--args TEXT` | What follows the game's program on its command line |
-| `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo`) |
+| `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
 | `--force` | Replace files that are there |
-| `--all` | Every game in `DIR`, a collection's `!` folder, for `exo` (below) |
+| `--all` | Every game in `DIR`, a collection's `!` folder, for `exo-layout` (below) |
 | `--dry-run` | Print the files, and write nothing |
 
 `make-config` doesn't replace a file that is there without `--force`.
@@ -5452,38 +5468,37 @@ with `--slug`), or a file can't be written. A game the almanac doesn't
 have gets the profile's settings, with a line on standard error saying
 so.
 
-**Collections in the eXo layout.** The `exo` profile works on a popular
-folder layout for game collections. It comes from the eXo collections
-(eXoDOS, eXoWin3x, eXoWin9x), the best-known that use it, and Rust-DOS
-supports any collection laid out this way. A tree's root holds the
-collection folders, whose names start with `eXo`, and each collection
-keeps its games' launchers in a folder whose name starts with `!`, such
-as `eXoDOS\!dos`.
-
-**DOSBox games in that layout.** In a collection of DOS or Windows 3.x
-games set up for DOSBox, each game's folder in the `!` folder holds its
-`dosbox.conf` and a batch file named `Name (Year).bat` that starts
-DOSBox from the tree's root, three folders up. Given that folder,
-`make-config exo` imports the `dosbox.conf` as Rust-DOS does when it
-loads one (its settings, the drives its `MOUNT` and `IMGMOUNT` lines
-make, its commands), and writes `Name (Year).conf` beside it with the
-drives' paths from there, and `Name (Year).bat` in place of DOSBox's,
-starting `Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take
-the name of the collection's batch file, whatever `--name` and `--year`
-say, and replacing it takes `--force`. The `dosbox.conf` stays, and each
-run makes the configuration from it again, so `--force` also replaces
-what was changed by hand in the one an earlier run wrote. The commands
-become a `[launch]` where they end in the pattern above; a game started
-from a batch file of its own (`CALL RUN`) gets it as the `game`, and the
-lines before, such as a `PATH`, a `SET` or a memory manager, stay in
+**DOSBox games in that layout.** A collection of DOS or Windows 3.x
+games set up for DOSBox keeps each game in a folder of its `!` folder,
+three folders below the tree's root, with the game's `dosbox.conf` and a
+batch file that starts DOSBox on it from the root. `make-config` takes
+`DIR` as such a game when its parent's name starts with `!` and it holds
+both: a `dosbox.conf` with one of DOSBox's own sections, such as
+`[dosbox]` or `[cpu]`, and the launcher, a batch file named
+`Name (Year).bat`, or the only one besides `install.bat`. In the `!dos`
+and `!win3x` folders of collections named `eXoDOS` and `eXoWin3x`, a
+`dosbox.conf` is enough. Given that folder, `make-config exo-layout`
+imports the `dosbox.conf` as Rust-DOS does when it loads one (its
+settings, the drives its `MOUNT` and `IMGMOUNT` lines make, its
+commands), and writes `Name (Year).conf` beside it with the drives'
+paths from there, and `Name (Year).bat` in place of DOSBox's, starting
+`Emulators\Rust-DOS\rust-dos.exe` at the tree's root. Both take the name
+of the collection's batch file, whatever `--name` and `--year` say, and
+replacing it takes `--force`. The `dosbox.conf` stays, and each run
+makes the configuration from it again, so `--force` also replaces what
+was changed by hand in the one an earlier run wrote. The commands become
+a `[launch]` where they end in the pattern above; a game started from a
+batch file of its own (`CALL RUN`) gets it as the `game`, and the lines
+before, such as a `PATH`, a `SET` or a memory manager, stay in
 `[autoexec]`. Where DOSBox's commands end with `EXIT`, the `[launch]`
 gets `exit=true` unless `--exit false` is given.
 
-**A whole collection.** `--all` with a collection's `!` folder (in eXo's
-collections, `eXoDOS\!dos`, `eXoWin3x\!win3x` or `eXoWin9x\!win9x`)
-makes every game's configuration in it. It asks the almanac nothing, as
-the collection's configurations hold the settings chosen for each game,
-and takes none of the options that give one game's name, year, files or
+**A whole collection.** `--all` with a collection's `!` folder makes the
+configuration of every game in it: its folders that are DOSBox games, as
+above, or else each `YEAR\NAME` there with a `NAME.conf`, as the game in
+`YEAR\NAME` of the collection. It asks the almanac nothing, as the
+collection's configurations hold the settings chosen for each game, and
+takes none of the options that give one game's name, year, files or
 programs. It prints a line for each game that doesn't start from a
 `[launch]` (commands of its own, a program that isn't known, a file that
 couldn't be written), then the counts, and exits with 1 when a game's
@@ -5492,8 +5507,8 @@ counts, which shows how much of a collection moves to `[launch]` before
 any file changes:
 
 ```sh
-rust-dos make-config exo --all --dry-run "D:\eXo\eXoDOS\!dos"
-rust-dos make-config exo --all --force "D:\eXo\eXoWin9x\!win9x"
+rust-dos make-config exo-layout --all --dry-run "D:\Collection\DOS\!dos"
+rust-dos make-config exo-layout --all --force "D:\Collection\Win9x\!win9x"
 ```
 
 ## Shipping Rust-DOS with a game

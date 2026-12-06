@@ -79,7 +79,7 @@ impl Outcome {
 /// files weren't written, so the exit code tells.
 fn run_all(args: &Args, make: &MakeConfigArgs) -> Result<(), String> {
     if make.profile != Profile::Exo {
-        return Err("--all takes the exo profile".to_string());
+        return Err("--all takes the exo-layout profile".to_string());
     }
     let games = make_config::collection_games(&absolute(&make.dir)?)?;
     let (mut launch, mut own, mut partial, mut failed) = (0, 0, 0, 0);
@@ -241,12 +241,12 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         }
         Profile::Exo | Profile::Package => None,
     };
-    // A configuration of the game's that is there already (eXo's, for
-    // the exo profile): its settings over the almanac's, its [game] lines,
-    // its [launch], and its [autoexec] as a [launch] where its commands
-    // are the collections' pattern. For a DOSBox game, the dosbox.conf is
-    // read each time in its place, and what an earlier run wrote is made
-    // again from it.
+    // A configuration of the game's that is there already (the
+    // collection's, for exo-layout): its settings over the almanac's, its
+    // [game] lines, its [launch], and its [autoexec] as a [launch] where
+    // its commands are the collections' pattern. For a DOSBox game, the
+    // dosbox.conf is read each time in its place, and what an earlier run
+    // wrote is made again from it.
     let existing = match (&dosbox, make.profile) {
         (Some(_), _) => None,
         (None, Profile::Exo) => make_config::exo_conf_path(&dir),
@@ -310,7 +310,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
 
     // Whether the game closes Rust-DOS when it ends, where nothing says:
     // for a DOSBox game, as its DOSBox commands do (the import leaves out
-    // the EXIT they end with), else for the exo profile.
+    // the EXIT they end with), else for the exo-layout profile.
     let exits = match &dosbox {
         Some(d) => d.exits,
         None => make.profile == Profile::Exo,
