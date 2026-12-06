@@ -545,6 +545,16 @@ pub fn folder_time(path: impl AsRef<Path>) -> Option<SystemTime> {
     }
 }
 
+/// What `folder_time` gives for `path`, whose metadata is `meta`: for a
+/// host folder, the modification time that `meta` has already, without
+/// asking the host again.
+pub fn folder_time_of(path: &Path, meta: &Meta) -> Option<SystemTime> {
+    if has_scheme(path) {
+        return folder_time(path);
+    }
+    meta.modified.filter(|_| meta.is_dir)
+}
+
 /// The entries of a folder, in no order.
 pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
     let path = path.as_ref();
