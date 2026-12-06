@@ -2274,7 +2274,8 @@ impl AutoSpeed {
 
     /// The same search with another base and target, keeping what it knows
     /// of the machine (the CPU model's least and most speeds, whether the
-    /// system idles) and `busy_os`.
+    /// system idles), `busy_os` and the count `/api/stats` shows since
+    /// power-on (`fresh_lags`).
     pub fn with(&self, base: u32, target_fps: Option<u32>) -> Self {
         Self {
             protected_least: self.protected_least,
@@ -2283,6 +2284,7 @@ impl AutoSpeed {
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
+            fresh_lags: self.fresh_lags,
             ..Self::new(base, target_fps)
         }
     }
@@ -5685,6 +5687,9 @@ mod tests {
         auto.decide(300_000, &behind, true, 321_145);
         assert_eq!(auto.lagged, None);
         assert_eq!(auto.fresh_lags(), 2);
+        // Another speed or frame rate starts a new search, and the count
+        // goes on.
+        assert_eq!(auto.with(3000, Some(30)).fresh_lags(), 2);
         // The lag right after the start leaves nothing behind: a dip after
         // it that wouldn't say the host lagged after a measurement on time
         // doesn't either.
