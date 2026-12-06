@@ -50,18 +50,50 @@ another install can give other results.
   and the disc as D:. 60000 cycles, from 1999-11-01 12:00:00. The
   renderer is checked, and the Voodoo's counters saved, at every stop.
 - **What it reaches:** Direct3D 7 on the Voodoo3: the menus' 3D
-  backgrounds and car, the loading screen and the race at 800x600, with
-  the GPU's read-backs counted in the answers (`gpu_read_backs`,
-  `gpu_partial_reads`, `gpu_read_rows`).
-- **Limits:** the films' Esc and the legal screen's Esc are at fixed
-  times: a film takes Esc whenever it plays, and the legal screen waits
-  for a key, so they land in the same place unless a build is many
-  seconds faster or slower there. The waits are on the game's code, so a
-  build where the game takes another path doesn't meet them, and the
-  run ends as incomplete. A `wait_address` that stays queued for long
-  changes how this game runs (#3327), so the plan keeps its waits
-  short: changing where they are changes the results.
+  backgrounds and car, the loading screen and the race at 800x600.
+- **Limits:** with `--deterministic` the Voodoo draws in software, so
+  the GPU's read-back counters in the answers (`gpu_read_backs`,
+  `gpu_partial_reads`, `gpu_read_rows`) stay 0 here: they need a live
+  run at the same settings. The films' Esc and the legal screen's Esc
+  are at fixed times: a film takes Esc whenever it plays, and the legal
+  screen shows right after the third film ends, so they land in the same
+  place unless a build is several seconds faster or slower there. The
+  waits are on the game's code, so a build where the game takes another
+  path doesn't meet them, and the run ends as incomplete. A
+  `wait_address` that stays queued changes how this game runs (#3327),
+  so the films' Esc keys aren't sent after waits, and moving or adding a
+  wait changes the results.
 
 ### Results
 
-RESULTS
+One run on main dd5c8f0d1 (XXH3-128 of the program
+`9295dace5eef22b10a44e2beec40e522`), from power-on. The named answers'
+hash covers the `/api/status` values that the plan names. The Voodoo
+has drawn 18908 triangles at the main menu and 4196795 at the last
+stop, with 3598 flips there. The first stop, at 1 ms, takes no
+picture.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1 | 1007700 | 0 | none | `f313c7c47aec46a21e1b293625bb5517` |
+| properties+2000 | 2180000016 | 10063184 | `51e5bfa5ba75bf029097004949fd4437` | `f313c7c47aec46a21e1b293625bb5517` |
+| 10000 | 10000000000 | 472134781 | `09fac8d2f618956d4b0b7fbe3b76b264` | `fcfb840545d9f1b4dcf7e6afb4c6d953` |
+| 28000 | 28000000000 | 1533027149 | `52663e00f33aece2355e75d40dd5413e` | `e873da4773c26d99090a9b69949b9910` |
+| 40000 | 40000000000 | 2243008071 | `293f1c224591299a6288403199ef75b7` | `6e7a57699fd4504b0a27c882e18f356c` |
+| 46000 | 46000000000 | 2598855405 | `d6dee15fc86cfa75ea29e409556a6bb8` | `cc4e6943000b29e979b1d6bf73498bd4` |
+| menu+5000 | 57700000000 | 3208953798 | `31074417c3d393d789b640e04e5e6441` | `417858cbe5f7b5427a7e04d14508bae5` |
+| menu+10000 | 62700000000 | 3355748795 | `9bd5c564c4d451494ddf1cfe9fc195ea` | `fc0614f5daad58c5c65d51734b718b49` |
+| menu+15000 | 67700000016 | 3516473076 | `baeb1b7ad41ac81368556fdd2d7de6cc` | `47b33819a1f651718f8383eddf5b3812` |
+| menu+22000 | 74700000016 | 3721909259 | `888bc743774abd4dbbbbbb8185ed857d` | `ed845ea637f134f2dc8fa48889cf3012` |
+| menu+27000 | 79700000016 | 3905097096 | `f4f801e8e1c5eaf269c8e64d421b10ea` | `66008a9cbb7f2179b6adfd105014ce3c` |
+| menu+33000 | 85700000016 | 4036652496 | `e7fba0b8df985449b97d6a9a4e8f6cdc` | `ce373a38ddca1ca12fc4daf9965ad03d` |
+| race+2000 | 105210000000 | 5145515880 | `23c02fe0225f5516591039c93e00bb8c` | `eed322e65678e2e1c273028f5ee273b4` |
+| race+7000 | 110210000000 | 5423123381 | `9858f05a3d8a1f31c1ebc8716b6611b5` | `0f2a649e86b217dcf34015820f3b58f2` |
+| race+15000 | 118210000000 | 5768939253 | `0336c461fafd875d51add50412df21c4` | `980ae9db7f08ce40dadca2de67d2ac36` |
+| race+25000 | 128210000000 | 6177196513 | `80905636e8dcf5227618d803616a9e79` | `28c85a70e305314f692353c65e4a73f7` |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| properties | wait_address | 180000016 | 10058572 | 170 |
+| menu | wait_address | 52700000000 | 2998151846 | 6620 |
+| race | wait_address | 103210000000 | 5026787635 | 17429 |
