@@ -92,18 +92,22 @@ every stop.
         --arg game=DIR --arg disc=FILE
 
 - **What it runs:** the `live` scene's plan up to 260 s, then play at
-  normal speed. At 263 s it clicks OK on Mortimer's promotion, at
-  264 s it presses 1, and at 290 s it clicks the normal speed button,
-  since the 1 key leaves the clock fast. From 268 to 281 s it queues
-  actions: sit on the sofa, Serve Dinner at the fridge, No to the
-  adoption service's call, OK on Bella's skill point, View on a
-  painting. The Sims cook, walk and sit, and the clock runs from 3:39
-  to 8:09 PM by 320 s. At 320 s it opens buy mode and holds each arrow
-  key for 3 s from 322 to 334 s, which scrolls the view past the lot's
-  edge and back. At 338 s it opens build mode and scrolls by 1 s
-  holds, and at 346 s goes back to live mode. The Sims go on with the
-  evening, the car pool's notice comes at 9:00 PM and its OK is clicked
-  at 414 s, and the last stop at 470 s shows 9:45 PM.
+  normal speed. At 263 s it clicks OK on Mortimer's promotion, and the
+  stop at 264 s shows the sofa's menu open under the pointer. With that
+  menu open, it presses 1 at 264 s, but the clock stays fast (3:05 PM
+  at 264 s, 4:24 PM at 272 s), so at 290 s it clicks the normal speed
+  button. From 268 to 281 s it queues actions: Sit in the sofa's menu,
+  Serve Dinner at the fridge, No to the adoption service's call, OK on
+  Bella's skill point, View on a painting. No stop shows what the click
+  at 276 s hits. The Sims cook, walk and sit, and the clock shows
+  7:54 PM at 300 s and 8:10 PM at 320 s. At 320 s it opens buy mode and
+  holds each arrow key for 3 s from 322 to 334 s, which scrolls the
+  view past the lot's edge and back. At 338 s it opens build mode and
+  holds left for 1 s, up for 0.8 s and right for 1 s, and at 346 s goes
+  back to live mode. The Sims go on with the evening. The holds of up
+  and left at 410 and 412 s don't move the view, which is the same at
+  350, 390, 420 and 470 s. The car pool's notice comes at 9:00 PM and
+  its OK is clicked at 414 s, and the last stop at 470 s shows 9:45 PM.
 - **Setup:** `toadforce.conf`, as in `live`.
 - **What it reaches:** the lot redrawn as Sims walk, and redrawn whole
   as the view scrolls in buy and build mode: the game draws on the
