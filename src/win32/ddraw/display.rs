@@ -186,10 +186,16 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 }
 
 /// Set the mode `w` x `h` x `bpp` for the DirectDraw object `owner`.
-/// The surfaces in video memory are lost.
+/// The surfaces in video memory are lost. A mode set while Glide has the
+/// display ends Glide's, as `give_back` does, and exclusive mode resumes
+/// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
+    let from_glide = glide_has_display(cpu);
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
+    }
+    if from_glide {
+        resume_exclusive(cpu);
     }
     DD_OK
 }
@@ -233,8 +239,9 @@ pub fn desktop_changed(cpu: &mut Cpu) {
 /// `h` x `bpp` (any the adapter has) at `hz` is set and its picture is
 /// at the start of video memory, which is Glide's until `give_back`. A
 /// mode DirectDraw set ends, and its surfaces in video memory are lost;
-/// GDI draws nowhere. None if the adapter has no such mode, and nothing
-/// changes then.
+/// GDI draws nowhere. No object has exclusive mode until Glide's display
+/// ends (`resume_exclusive`). None if the adapter has no such mode, and
+/// nothing changes then.
 pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let mode = set(cpu, GLIDE, w, h, bpp, hz)?;
     state(cpu).display.exclusive = 0;
@@ -274,10 +281,38 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
 }
 
 /// Give back the display Glide took: the desktop's mode again, repainted,
-/// or text mode when there is no desktop.
+/// or text mode when there is no desktop. A DirectDraw object that was in
+/// exclusive mode when Glide took the display has it again
+/// (`resume_exclusive`).
 pub fn give_back(cpu: &mut Cpu) {
     if glide_has_display(cpu) {
         restore(cpu);
+        resume_exclusive(cpu);
+    }
+}
+
+/// After Glide had the display (`take`), the display's DirectDraw object
+/// whose cooperative level is still exclusive and full-screen has
+/// exclusive mode again, unless another object took it meanwhile. The
+/// program never left exclusive mode: Glide only had the screen for a
+/// while. Test Drive 4 sets exclusive mode, opens Glide, and after
+/// grSstControl gives the display back sets an 8-bit mode and a palette
+/// through that object. The palette's colours then go in the DAC, as in
+/// exclusive mode, and not through GDI's system palette (#3325).
+fn resume_exclusive(cpu: &mut Cpu) {
+    use super::directdraw::{DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN};
+    const FULL: u32 = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+    let s = state(cpu);
+    if s.display.exclusive != 0 {
+        return;
+    }
+    let ids = s.ids(|o| {
+        o.ddraw
+            .as_ref()
+            .is_some_and(|d| !d.card && d.level & FULL == FULL)
+    });
+    if let [id] = ids[..] {
+        s.display.exclusive = id;
     }
 }
 
@@ -524,3 +559,7 @@ crate::state_fields!(Polls {
     calls,
     count
 });
+
+#[cfg(test)]
+#[path = "glide_exclusive_tests.rs"]
+mod glide_exclusive_tests;

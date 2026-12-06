@@ -1,0 +1,123 @@
+//! Tests of DirectDraw's exclusive mode around Glide's use of a Voodoo3's
+//! display (`take`, `give_back`, `resume_exclusive`), as Test Drive 4
+//! uses them (#3325): exclusive mode, Glide, grSstControl giving the
+//! display back, then an 8-bit mode and a palette through the same
+//! DirectDraw object.
+
+use super::*;
+use crate::exec::{NoHook, run_batch};
+use crate::video::adapter::{Adapter, VideoSetup};
+use crate::voodoo::Board;
+use crate::win32::ddraw::directdraw::{
+    DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN, DDSCL_NORMAL, DirectDraw,
+};
+use crate::win32::ddraw::palette::Palette;
+use crate::win32::ddraw::{Object, V_PALETTE, add_object, iface};
+use rust_dos_pe::{self as pe, Builder};
+
+const BASE: u32 = 0x40_0000;
+const FULL: u32 = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+/// CreatePalette's DDPCAPS_8BIT.
+const DDPCAPS_8BIT: u32 = 0x4;
+
+/// A machine with a Voodoo3 as its display, in a Win32 program that
+/// only spins.
+fn machine(test: &str) -> Box<Cpu> {
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let code = b.section(".text", &[0xEB, 0xFE], flags);
+    b.entry(code);
+    let dir = crate::test_dir::path(&format!("ddraw-glide-exclusive-{test}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("T.EXE"), b.build()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    crate::video::bios::install(
+        &mut cpu.bus,
+        VideoSetup {
+            adapter: Adapter::Voodoo3,
+            ..Default::default()
+        },
+    );
+    cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(Default::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        run_batch(&mut cpu, &mut NoHook, false);
+        if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && cpu.eip() == BASE + code {
+            cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+            return cpu;
+        }
+    }
+    panic!("the program didn't start, at {:X}", cpu.eip());
+}
+
+/// A DirectDraw object of the display at the cooperative `level`.
+fn ddraw(cpu: &mut Cpu, level: u32) -> u32 {
+    add_object(
+        cpu,
+        Object {
+            ddraw: Some(DirectDraw {
+                initialized: true,
+                level,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    )
+}
+
+#[test]
+fn exclusive_mode_resumes_when_glide_gives_the_display_back() {
+    let mut cpu = machine("resume");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    assert_eq!(state(&mut cpu).display.exclusive, 0, "Glide's display");
+    give_back(&mut cpu);
+    assert_eq!(state(&mut cpu).display.exclusive, dd);
+
+    // The palette of the 8-bit mode set then goes in the DAC whole.
+    assert_eq!(set_mode(&mut cpu, dd, 640, 480, 8), DD_OK);
+    let entries: Vec<u8> = (0..256u32)
+        .flat_map(|i| [i as u8, 255 - i as u8, 0x40, 0])
+        .collect();
+    let pal = add_object(
+        &mut cpu,
+        Object {
+            owner: dd,
+            palette: Some(Palette {
+                caps: DDPCAPS_8BIT,
+                entries,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let pal = iface(&mut cpu, pal, V_PALETTE);
+    super::super::palette::show(&mut cpu, pal);
+    let want = super::super::palette::colors(&mut cpu, pal).unwrap();
+    assert_eq!(crate::win32::screen::colors(&cpu), want);
+}
+
+#[test]
+fn exclusive_mode_resumes_when_a_mode_ends_glides_display() {
+    let mut cpu = machine("mode");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    assert_eq!(set_mode(&mut cpu, dd, 640, 480, 8), DD_OK);
+    assert_eq!(state(&mut cpu).display.exclusive, dd);
+}
+
+#[test]
+fn an_object_that_left_exclusive_mode_stays_out_of_it() {
+    let mut cpu = machine("left");
+    ddraw(&mut cpu, DDSCL_NORMAL);
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    give_back(&mut cpu);
+    assert_eq!(state(&mut cpu).display.exclusive, 0);
+}
