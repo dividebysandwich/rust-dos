@@ -64,16 +64,19 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
                 continue;
             }
             command = false;
-            // A name in quotes runs to the closing quote, spaces included
+            // Text in quotes is part of the name, spaces included
             // (`"C:\Program Files\GAME.EXE"`), and its quotes take its
-            // colour.
-            if b == b'"' {
-                let close = line[i + 1..].iter().position(|&b| b == b'"').map(|n| i + 1 + n);
-                let name = dosstr::from_bytes(&line[i + 1..close.unwrap_or(line.len())]);
-                let end = close.map_or(line.len(), |n| n + 1);
-                let kind = if is_builtin(&name) {
-                    Kind::Command
-                } else if is_drive(&name) || is_program(&name) {
+            // colour. A name with quotes is never a built-in's.
+            let mut end = i;
+            let mut quoted = false;
+            while end < line.len() && (quoted || !ends_name(line[end])) {
+                quoted ^= line[end] == b'"';
+                end += 1;
+            }
+            if line[i..end].contains(&b'"') {
+                let name: Vec<u8> = line[i..end].iter().copied().filter(|&b| b != b'"').collect();
+                let name = dosstr::from_bytes(&name);
+                let kind = if is_drive(&name) || !name.is_empty() && is_program(&name) {
                     Kind::Executable
                 } else {
                     Kind::Unrecognized
@@ -81,10 +84,6 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
                 kinds[i..end].fill(kind);
                 i = end;
                 continue;
-            }
-            let mut end = i;
-            while end < line.len() && !ends_name(line[end]) {
-                end += 1;
             }
             let name = dosstr::from_bytes(&line[i..end]);
             // A built-in's name also ends at '.', '\' or ':' (CD.., CD\).
@@ -267,6 +266,11 @@ mod tests {
         // A name in quotes, spaces and all.
         assert_eq!(kinds("\"game.exe\" -x"), "xxxxxxxxxx aa");
         assert_eq!(kinds("\"no pe\" a"), "uuuuuuu a");
+        // What follows the closing quote is part of the name, and a
+        // built-in's name in quotes is no built-in, as on Windows 98.
+        assert_eq!(kinds("\"ga\"me.exe x"), "xxxxxxxxxx a");
+        assert_eq!(kinds("\"dir\" x"), "uuuuu a");
+        assert_eq!(kinds("\"d:\""), "xxxx");
     }
 
     #[test]

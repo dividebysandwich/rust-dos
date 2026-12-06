@@ -134,23 +134,37 @@ fn builtin(name: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
 /// line after it, as COMMAND.COM splits them. The name ends at a space or
 /// tab, or at one of `/ = , ;` (DIR/W, PATH=C:\DOS), which the rest begins
 /// with. A built-in's name also ends at `.`, `\` or `:`, so CD.., CD\ and
-/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name. A name in
-/// double quotes is everything up to the closing quote, spaces included,
-/// as COMMAND.COM in Windows 95 and 98 takes it
-/// (`"C:\Program Files\Game\GAME.EXE" -x`); the quotes go.
+/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name. Text in
+/// double quotes is part of the name, spaces included, as COMMAND.COM in
+/// Windows 95 and 98 takes it (`"C:\Program Files\Game\GAME.EXE" -x`),
+/// and so is what follows the closing quote up to the name's end
+/// (`"C:\Program Files"\GAME.EXE`). The name keeps its quotes, which a
+/// batch file's %0 has too: `unquote` gives the program's name. A name
+/// with quotes is never a built-in's, and only a drive (`"D:"`) runs
+/// (`CommandDispatcher::dispatch`).
 pub fn split_command(line: &str) -> (&str, &str) {
     let line = line.trim_start_matches([' ', '\t', ',', ';', '=']);
-    if let Some(quoted) = line.strip_prefix('"') {
-        return quoted.split_once('"').unwrap_or((quoted, ""));
-    }
+    let mut quoted = false;
     for (i, c) in line.char_indices() {
         match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
             ' ' | '\t' | '/' | '=' | ',' | ';' => return (&line[..i], &line[i..]),
             '.' | '\\' | ':' if builtin(&line[..i]).is_some() => return (&line[..i], &line[i..]),
             _ => {}
         }
     }
     (line, "")
+}
+
+/// The command name `name` from `split_command` without its quotes:
+/// `"C:\Program Files"\GAME.EXE` is `C:\Program Files\GAME.EXE`.
+pub fn unquote(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.contains('"') {
+        name.replace('"', "").into()
+    } else {
+        name.into()
+    }
 }
 
 /// Runs the built-in commands.
@@ -166,6 +180,12 @@ impl CommandDispatcher {
     /// left them. Returns true if the command was found and executed,
     /// false otherwise.
     pub fn dispatch(&self, cpu: &mut Cpu, command: &str, args: &str) -> bool {
+        // A name in quotes is a program's or a drive's: Windows 98's
+        // COMMAND.COM says "Bad command or file name" for `"ECHO" hi`
+        // and `"CD"`, and switches to D: for `"D:"`.
+        let quoted = command.contains('"');
+        let name = unquote(command);
+        let command = &*name;
         // "D:" switches the current drive
         if let (Some(drive), "") = parse_drive_prefix(command) {
             if cpu.bus.disk.is_mounted(drive) {
@@ -174,6 +194,9 @@ impl CommandDispatcher {
                 print_string(cpu, "Invalid drive specification\r\n");
             }
             return true;
+        }
+        if quoted {
+            return false;
         }
         // "PATH=C:\DOS" is PATH with its argument after the '='.
         if let Some((name, value)) = command.split_once('=')
@@ -734,11 +757,12 @@ impl ShellCommand for LoadHighCommand {
         }
         // A program's name in quotes may hold spaces, as at the prompt
         // (`split_command`).
-        let (program, program_args) = if rest.starts_with('"') {
+        let (program, program_args) = if rest.contains('"') {
             split_command(rest)
         } else {
             rest.split_once(char::is_whitespace).unwrap_or((rest, ""))
         };
+        let program = &*unquote(program);
         if program.is_empty() {
             print_string(cpu, "Required parameter missing\r\n");
             return;

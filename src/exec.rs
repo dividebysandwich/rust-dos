@@ -9,7 +9,7 @@
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
 use crate::bus::{Bus, GEN_SHIFT};
-use crate::command::{CommandDispatcher, split_command};
+use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
 use crate::dynrec::{DynState, Run};
 use crate::instr_cache::InstrCache;
@@ -582,10 +582,10 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     }
     let (cmd, redirect) = take_redirections(cmd);
     let (command, args) = split_command(&cmd);
-    if command.is_empty() {
-        // A line of blanks does nothing, but `""` names a program that
-        // isn't there.
-        if cmd.contains('"') {
+    if unquote(command).is_empty() {
+        // A line of blanks does nothing, and so does `""` alone, as on
+        // Windows 98; `"" X` names a program that isn't there.
+        if !args.trim().is_empty() {
             bad_command(cpu);
         }
         return;
@@ -864,9 +864,9 @@ enum Started {
 /// the one running, which goes on after it.
 pub fn call(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    if command.is_empty() {
-        // As `run_command_line` has it: `CALL ""` names no program.
-        if line.contains('"') {
+    if unquote(command).is_empty() {
+        // As `run_command_line` has it.
+        if !args.trim().is_empty() {
             bad_command(cpu);
         }
         return;
@@ -921,6 +921,8 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
 /// program under another extension.
 pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     const RUNNABLE: [&str; 3] = [".COM", ".EXE", ".BAT"];
+    // A name from `split_command` may keep its quotes.
+    let command = &*unquote(command);
     let name = command.rsplit(['\\', '/', ':']).next().unwrap_or(command);
     // The extension from its dot on. Names are byte strings turned into
     // chars, so a fixed-length slice from the end can split a char.

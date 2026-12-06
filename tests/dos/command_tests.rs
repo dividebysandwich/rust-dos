@@ -1,4 +1,4 @@
-use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command};
+use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command, unquote};
 use rust_dos::cpu::Cpu;
 use rust_dos::shell::{ShellWait, feed_wait, take_key};
 use rust_dos::disk::{DriveKind, MountOptions};
@@ -548,13 +548,21 @@ fn command_names_end_where_command_com_ends_them() {
     assert_eq!(split_command("C:\\GAMES\\GO.BAT 1"), ("C:\\GAMES\\GO.BAT", " 1"));
     assert_eq!(split_command("D:"), ("D:", ""));
     assert_eq!(split_command("  VER"), ("VER", ""));
-    // A program's name in quotes may hold spaces; the quotes go.
+    // Text in quotes is part of the name, spaces included, and so is
+    // what follows the closing quote. The name keeps its quotes, which
+    // `unquote` takes off.
     assert_eq!(
         split_command("\"C:\\Program Files\\Game\\GAME.EXE\" -x"),
-        ("C:\\Program Files\\Game\\GAME.EXE", " -x")
+        ("\"C:\\Program Files\\Game\\GAME.EXE\"", " -x")
     );
-    assert_eq!(split_command("\"GO.BAT\""), ("GO.BAT", ""));
-    assert_eq!(split_command("\"C:\\No End"), ("C:\\No End", ""));
+    assert_eq!(
+        split_command("\"C:\\Program Files\"\\GO.BAT 1"),
+        ("\"C:\\Program Files\"\\GO.BAT", " 1")
+    );
+    assert_eq!(split_command("\"GO.BAT\"x y"), ("\"GO.BAT\"x", " y"));
+    assert_eq!(split_command("\"C:\\No End"), ("\"C:\\No End", ""));
+    assert_eq!(split_command("\"ECHO\".x"), ("\"ECHO\".x", ""));
+    assert_eq!(unquote("\"C:\\Program Files\"\\GO.BAT"), "C:\\Program Files\\GO.BAT");
 }
 
 #[test]
@@ -579,10 +587,29 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     clear_screen(&mut cpu);
     rust_dos::exec::run_command_line(&mut cpu, "C:\\Program Files\\My Game\\PLAY.COM");
     assert_eq!(screen(&cpu), "Bad command or file name.");
-    // Quotes around no name name no program.
+    // Windows 98's COMMAND.COM joins what follows the closing quote to
+    // the name.
+    cpu.almanac.last_program = None;
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\"\\PLAY.COM x");
+    assert_eq!(screen(&cpu), "");
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\"x y");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // `""` alone does nothing there, and `"" X` names no program.
     clear_screen(&mut cpu);
     rust_dos::exec::run_command_line(&mut cpu, "\"\"");
+    assert_eq!(screen(&cpu), "");
+    rust_dos::exec::run_command_line(&mut cpu, "\"\" PLAY");
     assert_eq!(screen(&cpu), "Bad command or file name.");
+    // A built-in's name in quotes is no built-in there, but a drive's is.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"ECHO\" hi");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\"");
+    assert_eq!(screen(&cpu), "");
 
     // LOADHIGH takes a name in quotes too.
     let mut cpu = Cpu::new(base.join("c"));
