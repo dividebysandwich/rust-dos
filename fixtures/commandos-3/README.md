@@ -52,6 +52,17 @@ can't run yet (#3300).
   and clears every frame.
 - **Limits:** no unit is moved.
 
+## Probe builds
+
+`probe-copies-main.patch` (on dbd336288) and `probe-copies-branch.patch`
+(on b9c656861) are for #3301's count of copies, and aren't for merging.
+Each gives the Direct3D 8/9 device and the inner (Direct3D 7) device a
+field whose `Clone` counts a copy, and prints the counts to the
+emulator's output (`output.txt` in a run's folder): main's every
+10,000th copy, with state blocks counted too, the branch's each of its
+first 16 copies and then every 1,000th. Make the patch's build as any
+other, and play the tutorial plan with it.
+
 ## Results
 
 Each table gives the emulated time, the instruction count, and the
