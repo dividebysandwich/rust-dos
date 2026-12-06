@@ -3196,7 +3196,11 @@ imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to the
 task's working folder and run the program by its DOS names, with its
-arguments.
+arguments. A [game profile](#game-profiles) of rust-dos's own (a `.conf`
+with a `[game]` or `[drives]` section and none of DOSBox's) is copied into
+the games folder with every section it has, a `uuid` of its own and the
+`.reg` file beside it: the relative paths of its drives, settings,
+manuals and `achievements=` become absolute, so they name the same files.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
