@@ -373,6 +373,17 @@ const HEAVIER: f64 = 2.0;
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// Falling behind once at less than the host estimate over this is a stall.
 const STALLED: f64 = 2.0;
+/// The host estimates a speed the host keeps up at is held to: the median
+/// of the last this many, or the last one where that is more. One
+/// measurement's estimate swings with what the host does beside the
+/// emulator. The Sims scrolling its lot read 457,594 to 775,769 in six
+/// measurements in a row at one speed, and a step that gained nothing went
+/// back to 457,594, one measurement's estimate, instead of the 618,009 it
+/// came from, where the median of the last four was 647,627 (#3397). A
+/// host that has less for longer falls behind (`lagged`), or brings the
+/// median down: two lower estimates take it halfway to them, and three
+/// take it among them.
+const STEADY: usize = JUDGED as usize;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
 /// one before it took on the wall clock, so a frame that takes longer than
@@ -752,6 +763,8 @@ pub struct Activity {
     /// it had all the host has for its reads and writes, which ended that
     /// at once (`Bus::end_work_boost`).
     pub work_cuts: u64,
+    /// `AutoSpeed::estimate_dips` as of the last frame, for `/api/stats`.
+    pub estimate_dips: u64,
     /// A burst's bytes to count as a frame, and its reach and bytes to
     /// count as a copy.
     burst_min: u64,
@@ -2071,6 +2084,21 @@ pub struct AutoSpeed {
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
+    /// The host's last estimates (`STEADY`).
+    estimates: VecDeque<u32>,
+    /// Measurements whose speed went above that measurement's estimate,
+    /// held up by the steadier one (`STEADY`), for `/api/stats`.
+    estimate_dips: u64,
+    /// In the measurement being decided, where the steadier estimate is
+    /// more than its own: the most its own would have allowed, and the
+    /// steadier one.
+    dipped: Option<(u32, u32)>,
+    /// Whether the emulator paces itself by the wall clock, so that a
+    /// measurement's pace says whether the host kept up. A frontend that
+    /// paces the frames itself (the libretro core) drops no time the pacer
+    /// sees: the pace reads 1 there, and only the estimate tells that the
+    /// host has less, so the steadier one (`STEADY`) isn't used.
+    wall_paced: bool,
     /// The frames of the measurement going on.
     frames: Frames,
     /// The flips' pacing since the speed was what it is (`UNEVEN`).
@@ -2223,6 +2251,10 @@ impl AutoSpeed {
             sparse_from: None,
             far_more: 0,
             slow_host: None,
+            estimates: VecDeque::new(),
+            estimate_dips: 0,
+            dipped: None,
+            wall_paced: true,
             frames: Frames::default(),
             paced: Paced::default(),
             pool: VecDeque::new(),
@@ -2372,6 +2404,37 @@ impl AutoSpeed {
         self.sparse_from = None;
         self.far_more = 0;
         self.slow_host = None;
+        self.estimates.clear();
+    }
+
+    /// Measurements whose speed the steadier estimate (`STEADY`) held
+    /// above that measurement's own.
+    pub fn estimate_dips(&self) -> u64 {
+        self.estimate_dips
+    }
+
+    /// Whether the emulator paces itself by the wall clock (`wall_paced`).
+    pub fn set_wall_paced(&mut self, wall_paced: bool) {
+        self.wall_paced = wall_paced;
+    }
+
+    /// The host's estimate a speed it keeps up at is held to: `host_max`,
+    /// or the median of the last `STEADY` estimates where that is more.
+    /// Without the wall clock's pacing, `host_max` (`wall_paced`).
+    fn steady_estimate(&mut self, host_max: u32) -> u32 {
+        if !self.wall_paced {
+            self.estimates.clear();
+            return host_max;
+        }
+        if self.estimates.len() == STEADY {
+            self.estimates.pop_front();
+        }
+        self.estimates.push_back(host_max);
+        let mut last: Vec<u32> = self.estimates.iter().copied().collect();
+        last.sort_unstable();
+        let n = last.len();
+        let median = (last[(n - 1) / 2] as u64 + last[n / 2] as u64).div_ceil(2) as u32;
+        host_max.max(median)
     }
 
     /// While a program gets all the host has for its reads and writes, the
@@ -3131,8 +3194,23 @@ impl AutoSpeed {
     /// counts them. The frames it draws before that, while the loading
     /// boost lasts, still get all the host has (#1820).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        let next = self.search(current, m, protected, host_max);
-        self.real_top(m, protected).map_or(next, |most| next.min(most))
+        let above = std::cell::Cell::new(false);
+        let next = self.search(current, m, protected, host_max, &above);
+        let next = self.real_top(m, protected).map_or(next, |most| next.min(most));
+        // A speed the search capped above what this measurement's estimate
+        // would have allowed: the steadier estimate held it there
+        // (`STEADY`). A hold that keeps its speed whatever the estimate
+        // reads, as it does without the steadier one, doesn't count.
+        if let Some((most, steady)) = self.dipped.take()
+            && above.get()
+            && next > most
+        {
+            self.estimate_dips += 1;
+            if trace() {
+                eprintln!("[auto] estimate dipped to {host_max}, steady {steady}: {next}");
+            }
+        }
+        next
     }
 
     /// The most `decide` goes to for the CPU model (`real_most`): only a
@@ -3150,7 +3228,16 @@ impl AutoSpeed {
     }
 
     /// `decide`'s search, before the CPU model's most for real mode.
-    fn search(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
+    /// `above` is set where a speed it caps (`clamp`) comes out above the
+    /// cap this measurement's own estimate gives (`estimate_dips`).
+    fn search(
+        &mut self,
+        current: u32,
+        m: &Measurement,
+        protected: bool,
+        host_max: u32,
+        above: &std::cell::Cell<bool>,
+    ) -> u32 {
         // Retraces the program lost, and whether it lost them often enough
         // for more speed to stop them (`RETRACE_LOSSES`). A measurement the
         // host fell behind in loses them to the host, a hitch the smoothed
@@ -3216,13 +3303,19 @@ impl AutoSpeed {
         // frames a second just after its level loaded, the estimate read
         // 45,000, and the speed went there, where the demo drew 36 to 48
         // frames a second until a heavier scene sent it up (#1530).
+        //
+        // Where the host kept up, the estimate is the steadier one
+        // (`STEADY`): one measurement's dip says nothing of what the host
+        // has. Behind, or without the wall clock's pacing (`wall_paced`),
+        // it is this measurement's, as above.
         let ran = (c * m.pace * KEPT_UP).round() as u32;
+        let steady = self.steady_estimate(host_max);
         let have = if m.pace < KEPT_UP {
             host_max.max(ran)
         } else if was_loaded || m.io >= LOADS {
-            host_max.max(current)
+            steady.max(current)
         } else {
-            host_max
+            steady
         };
         if lagged && !stalled {
             let cut = if again {
@@ -3340,7 +3433,32 @@ impl AutoSpeed {
         let past_fall = self.fell_at.map(|at| (at as f64 * FINE_STEP) as u32);
         let base = self.least(protected, past_fall.map_or(have, |most| most.min(have)));
         let top = have.max(base);
-        let clamp = |speed: f64| (speed.round() as u32).clamp(base, top);
+        // The top this measurement's own estimate would have given, worked
+        // out as `have`, `base` and `top` are: where the steadier estimate
+        // raised it, a speed above it counts in `estimate_dips`. All the
+        // host has (`flat_out`) is this one: `update` cuts a speed flat out
+        // to the estimate at the next frame, so the steadier one would only
+        // set a speed for one frame.
+        let own_top = if m.pace >= KEPT_UP && steady > host_max {
+            let own = if was_loaded || m.io >= LOADS {
+                host_max.max(current)
+            } else {
+                host_max
+            };
+            let own = self.lagged.map_or(own, |(most, _)| most.min(own));
+            let own = real_most.map_or(own, |most| own.min(most));
+            own.max(self.least(protected, past_fall.map_or(own, |most| most.min(own))))
+        } else {
+            top
+        };
+        self.dipped = (own_top < top).then_some((own_top, steady));
+        let clamp = |speed: f64| {
+            let speed = (speed.round() as u32).clamp(base, top);
+            if speed > own_top {
+                above.set(true);
+            }
+            speed
+        };
         if m.polling >= WAITING {
             // A program that waits for the retrace for much of the time can
             // still lose frames to it: Jungle Jack polls for 30% to 50% of
@@ -3387,14 +3505,14 @@ impl AutoSpeed {
             return if works {
                 self.working = Some(clamp(judged));
                 self.flat_out = true;
-                top
+                own_top
             } else if !protected && !self.runs_386() {
                 base
             } else if m.halted >= IDLES {
                 clamp(judged)
             } else if self.busy_os && self.idles && !self.dpmi_client && m.halted < BUSY {
                 self.flat_out = true;
-                top
+                own_top
             } else {
                 clamp(judged * WAITING_STEP)
             };
@@ -5764,6 +5882,59 @@ mod tests {
         };
         assert_eq!(auto.decide(140_000, &work, true, 130_000), 130_000);
         assert_eq!(auto.decide(130_000, &work, true, 500_000), 140_000);
+    }
+
+    /// The Sims scrolling its lot (#3397): a step from 618,009 to 677,245
+    /// gained nothing (45 frames a second, then 43.4), and goes back to
+    /// where it came from. That measurement's estimate read 457,594, under
+    /// the 618,000 to 690,000 of the three before, while the host kept up:
+    /// the steadier estimate (`STEADY`) lets the step go back to 618,009.
+    /// Estimates that stay low still bring it down.
+    #[test]
+    fn one_estimate_that_dipped_doesnt_cut_the_speed() {
+        let scroll = Measurement {
+            fps: Some(43.4),
+            halted: 0.47,
+            refresh: 60.0,
+            ..STILL
+        };
+        let raised = |estimates: [u32; 3]| {
+            let mut auto = AutoSpeed::new(3000, None);
+            auto.step = Step::Raised {
+                from: 618_009,
+                fps: 45.0,
+                below: (618_009, 45.0),
+            };
+            auto.estimates = VecDeque::from(estimates);
+            auto
+        };
+        let mut auto = raised([677_403, 690_061, 618_009]);
+        assert_eq!(auto.decide(677_245, &scroll, true, 457_594), 618_009);
+        assert_eq!(auto.estimate_dips(), 1);
+        // The hold keeps its speed whatever the next estimate reads, as it
+        // does without the steadier one: that isn't counted.
+        assert_eq!(auto.decide(618_009, &scroll, true, 457_594), 618_009);
+        assert_eq!(auto.estimate_dips(), 1);
+        // Estimates that stay low are what the host has: with the three
+        // before it lower still, the same step goes back to this one's.
+        let mut auto = raised([450_000, 452_000, 455_000]);
+        assert_eq!(auto.decide(677_245, &scroll, true, 457_594), 457_594);
+        assert_eq!(auto.estimate_dips(), 0);
+        // A frontend that paces the frames itself has no pace to tell that
+        // the host kept up: there the estimate is this measurement's.
+        let mut auto = raised([677_403, 690_061, 618_009]);
+        auto.set_wall_paced(false);
+        assert_eq!(auto.decide(677_245, &scroll, true, 457_594), 457_594);
+        assert_eq!(auto.estimate_dips(), 0);
+        // All the host has goes by this measurement's estimate, which
+        // `update` follows down at each frame.
+        let work = Measurement {
+            output: WORKING,
+            ..STILL
+        };
+        let mut auto = raised([677_403, 690_061, 618_009]);
+        assert_eq!(auto.decide(618_009, &work, true, 457_594), 457_594);
+        assert_eq!(auto.estimate_dips(), 0);
     }
 
     #[test]

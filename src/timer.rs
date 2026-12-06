@@ -1063,6 +1063,7 @@ impl Pacer {
             CpuSpeed::Auto(_) => self.auto.work_return(),
             _ => None,
         };
+        cpu.bus.activity.estimate_dips = self.auto.estimate_dips();
         next
     }
 
@@ -1288,6 +1289,7 @@ impl Pacer {
                 if self.fast_forward {
                     return None;
                 }
+                self.auto.set_wall_paced(self.wall_paced);
                 if self.wall_paced {
                     // How far the emulated time is behind the wall clock
                     // now: what the next batch runs to catch up, as

@@ -2166,6 +2166,16 @@ frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
+Where the host keeps up, `auto` caps holds and steps at the median of the
+host's last four estimates, or this measurement's where that is more, so
+one estimate that dips while something else on the host runs doesn't cut
+the speed. A program at work that gets all the host has still goes by
+this measurement's estimate, and so does every speed in the libretro
+core, where the frontend paces the frames and no pace tells that the host
+kept up. `/api/stats` `auto.estimate_dips` counts the measurements whose
+speed went above what their own estimate allowed, and the trace prints
+each as `[auto] estimate dipped to E, steady M: S`.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which
