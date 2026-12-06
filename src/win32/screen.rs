@@ -35,9 +35,9 @@
 //! Color depth (`true_color`). Its own size is 640x480, or the one of
 //! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
 //! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the adapter's other sizes (`desktop_sizes`) at the same depth,
-//! until it gives the desktop's own size back or the process that set
-//! it ends.
+//! of the adapter's other sizes (`desktop_sizes`), at 8, 16 or 32 bits
+//! a pixel, until it gives the desktop's own mode back or the process
+//! that set it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;
@@ -161,8 +161,9 @@ pub fn linear_memory(cpu: &mut Cpu) {
 }
 
 /// The desktop's mode: its size, its own (`win32_desktop`) unless
-/// ChangeDisplaySettings set another (`set_desktop_size`), at the bits a
-/// pixel of `win32_depth` (`desktop_bpp`).
+/// ChangeDisplaySettings set another (`set_desktop_mode_for`), at the
+/// bits a pixel of `win32_depth` or of the depth ChangeDisplaySettings
+/// set (`desktop_bpp`).
 pub fn desktop(cpu: &Cpu) -> Mode {
     let bpp = desktop_bpp(cpu);
     let (width, height) = desktop_size(&cpu.bus.win32);
@@ -179,8 +180,14 @@ pub fn desktop(cpu: &Cpu) -> Mode {
 /// (`true_color`), else the adapter's. With `auto` it is 16 on the
 /// card and the True Color depth on the others.
 pub fn desktop_bpp(cpu: &Cpu) -> u32 {
+    depth_bpp(cpu, cpu.bus.win32.desktop_depth)
+}
+
+/// The bits a pixel the desktop has at `depth` on this adapter
+/// (`desktop_bpp`).
+pub fn depth_bpp(cpu: &Cpu, depth: crate::config::DesktopDepth) -> u32 {
     use crate::config::DesktopDepth;
-    match cpu.bus.win32.desktop_depth {
+    match depth {
         DesktopDepth::Palette => 8,
         DesktopDepth::HighColor => 16,
         DesktopDepth::Adapter if is_card(cpu) => 16,
@@ -285,12 +292,34 @@ pub fn set_desktop_mode(cpu: &mut Cpu) {
     }
 }
 
-/// Make the desktop `size` (one of `desktop_sizes`) for the process
-/// `pid`, or with None its own size again. Only the setting changes:
-/// the caller sets the mode on the adapter if the desktop shows.
-pub fn set_desktop_size(cpu: &mut Cpu, size: Option<(u32, u32)>, pid: u32) {
+/// Make the desktop's mode `mode` (width, height and bits a pixel: one
+/// of `desktop_sizes` at 8, 16 or 32 bits, or the desktop's own depth)
+/// for the process `pid`, or with None its own size and depth again.
+/// Windows 98 changes the depth at once, without a restart, so GDI then
+/// draws at the depth asked for, as for Display Properties' depth. Only
+/// the settings change: the caller sets the mode on the adapter if the
+/// desktop shows. The owner is kept while the size or the depth isn't
+/// the desktop's own.
+pub fn set_desktop_mode_for(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>, pid: u32) {
+    use crate::config::DesktopDepth;
+    let own_depth = cpu.bus.win32.depth;
+    let depth = match mode.map(|(_, _, bpp)| bpp) {
+        Some(8) => DesktopDepth::Palette,
+        Some(16) => DesktopDepth::HighColor,
+        Some(_) => DesktopDepth::TrueColor32,
+        None => own_depth,
+    };
+    // A depth that comes out as the desktop's own bits a pixel is its own.
+    let depth = if depth_bpp(cpu, depth) == depth_bpp(cpu, own_depth) {
+        own_depth
+    } else {
+        depth
+    };
+    cpu.bus.win32.desktop_depth = depth;
     let own = super::version::own_size(&cpu.bus.win32);
-    cpu.bus.win32.desktop_size = size.filter(|&s| s != own).map(|(w, h)| (w, h, pid));
+    cpu.bus.win32.desktop_size = mode
+        .filter(|&(w, h, _)| (w, h) != own || depth != own_depth)
+        .map(|(w, h, _)| (w, h, pid));
 }
 
 /// The desktop's size: the one ChangeDisplaySettings set, else its own.

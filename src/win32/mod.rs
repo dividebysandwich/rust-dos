@@ -596,7 +596,8 @@ pub struct Win32 {
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
     /// of them started. Display Properties changes both
-    /// (`sysparams::set_desktop_depth`).
+    /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
+    /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own size (the `win32_desktop` setting), and the
@@ -617,7 +618,8 @@ pub struct Win32 {
     pub outlines: gdi32::outlines::Outlines,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
-    /// process that set it: None while it is its own (screen.rs).
+    /// process that set it: None while its size and depth are its own
+    /// (screen.rs). The depth it set is `desktop_depth`.
     desktop_size: Option<(u32, u32, u32)>,
     /// The built-in DLLs the system directory shows as files
     /// (dll_files.rs), as last shown.

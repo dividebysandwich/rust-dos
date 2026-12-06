@@ -63,10 +63,11 @@ pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
-/// `display_modes`, or one of their sizes at the desktop's own depth.
+/// `display_modes`, or one of their sizes at the desktop's own depth
+/// (`win32_depth`, or the one Display Properties set).
 fn settable(cpu: &Cpu, (w, h, bpp): (u32, u32, u32)) -> bool {
     screen::desktop_sizes(cpu).contains(&(w, h))
-        && ([8, 16, 32].contains(&bpp) || bpp == screen::desktop(cpu).bpp)
+        && ([8, 16, 32].contains(&bpp) || bpp == screen::depth_bpp(cpu, cpu.bus.win32.depth))
 }
 
 /// Set the desktop's display mode, as ChangeDisplaySettings does, for
@@ -75,14 +76,16 @@ fn settable(cpu: &Cpu, (w, h, bpp): (u32, u32, u32)) -> bool {
 /// desktop's own mode back. DISP_CHANGE_SUCCESSFUL, or
 /// DISP_CHANGE_BADMODE for a mode there isn't, and nothing changes.
 ///
-/// The desktop takes the size: the adapter is set to it at once if the
-/// desktop is on the screen and DirectDraw doesn't have the display,
-/// and everything is painted again; else when the desktop next shows.
-/// Unless DirectDraw has the display, its surfaces in video memory are
-/// lost. GDI goes on drawing at the desktop's own depth, whatever depth
-/// was asked for. The screen's size and the metrics follow, and the
-/// windows are told (`display_changed`). The process's end gives the
-/// desktop's own mode back (`process_ended`).
+/// The desktop takes the size and the depth (`set_desktop_mode_for`):
+/// the adapter is set to them at once if the desktop is on the screen
+/// and DirectDraw doesn't have the display, and everything is painted
+/// again; else when the desktop next shows. Unless DirectDraw has the
+/// display, its surfaces in video memory are lost. GDI draws at the new
+/// depth, as Windows 98 changes it without a restart: Zoombinis Logical
+/// Journey sets 16 bits a pixel this way and refuses to run when
+/// GetDeviceCaps still says 32. The screen's size and the metrics
+/// follow, and the windows are told (`display_changed`). The process's
+/// end gives the desktop's own mode back (`process_ended`).
 pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     if mode.is_some_and(|m| !settable(cpu, m)) {
         return DISP_CHANGE_BADMODE;
@@ -90,7 +93,7 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
     let pid = super::current_pid(cpu);
-    screen::set_desktop_size(cpu, mode.map(|(w, h, _)| (w, h)), pid);
+    screen::set_desktop_mode_for(cpu, mode, pid);
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -820,6 +823,31 @@ mod tests {
         let refused = set_display_mode(&mut cpu, Some((1152, 864, 32)));
         assert_eq!(refused, DISP_CHANGE_BADMODE);
         assert_eq!(screen_size(&cpu), (640, 480));
+    }
+
+    /// ChangeDisplaySettings changes the desktop's depth, which GDI then
+    /// draws at, as Windows 98 does without a restart: Zoombinis Logical
+    /// Journey sets 640x480 at 16 bits and refuses to run if
+    /// GetDeviceCaps' BITSPIXEL still says 32. A mode of the desktop's
+    /// own size and depth, or no mode, gives the desktop's own back.
+    #[test]
+    fn change_display_settings_sets_the_desktops_depth() {
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        assert_eq!(screen::desktop_bpp(&cpu), 32);
+        let changed = set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen::desktop_bpp(&cpu), 16);
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
+        assert!(screen::desktop_size_owner(&cpu).is_some());
+        set_display_mode(&mut cpu, Some((800, 600, 8)));
+        assert_eq!(display_mode(&cpu), (800, 600, 8));
+        set_display_mode(&mut cpu, Some((640, 480, 32)));
+        assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
     }
 
     #[test]
