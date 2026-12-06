@@ -257,7 +257,11 @@ impl DiskController {
                     self.file_id(filename)
                 };
                 let written = (writable && mode & 0x03 != 0).then_some(path);
-                let data = OpenData::Host(HostFile::new(file), written);
+                let host = HostFile::new(file);
+                if create && existing.is_none() {
+                    host.note_made();
+                }
+                let data = OpenData::Host(host, written);
                 let file = self.opened(data, drive, owner, id, filename, mode);
                 self.insert(handle, file);
                 Ok(handle)
@@ -831,6 +835,7 @@ impl DiskController {
             {
                 self.host_dirs.touched(&path);
                 if file.wrote.get() {
+                    file.stamp_written();
                     self.host_dirs.closed.keep(path, file.file, mode & 0x03 != 1);
                 }
             }

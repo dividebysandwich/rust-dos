@@ -3865,3 +3865,28 @@ fn a_save_state_keeps_a_win32_open_past_dos_s_table() {
     assert_eq!(loaded.position(FILES), Some(2));
     assert_eq!(loaded.read_file(FILES, 4).unwrap(), b"ta");
 }
+
+/// A host file the guest makes and writes has the machine's time
+/// (`hosttime::now`), as a deterministic run fixes it, while it is open
+/// and after it is closed, not the host's: the host would stamp it with
+/// its own clock, so two runs would see other times (#3206).
+#[test]
+fn a_written_host_file_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("written_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    let handle = disk.create_file(r"C:\CACHE.DAT", PSP).unwrap();
+    disk.write_file(handle, b"data").unwrap();
+    // 12:00:04 on 15 September 2004.
+    let dos = (12 << 11 | 2, (2004 - 1980) << 9 | 9 << 5 | 15);
+    assert_eq!(disk.file_time(handle), Ok(dos));
+    disk.close_file(handle);
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("CACHE.DAT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+    #[cfg(any(windows, target_vendor = "apple"))]
+    assert_eq!(host.created().unwrap(), std::time::SystemTime::from(local));
+}

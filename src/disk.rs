@@ -717,6 +717,28 @@ struct HostFile {
     /// None until it is asked for, and after a write that may have left
     /// it anywhere.
     len: Cell<Option<KnownLen>>,
+    /// Whether the guest wrote to it or cut it since it was opened or its
+    /// time was set, and the time of that change by the machine's clock
+    /// (`hosttime::now`) once it was asked for: the time of its last
+    /// change while it is open, and the one it gets when it is closed
+    /// (`stamp_written`). The host would stamp it with its own clock,
+    /// which a deterministic run doesn't follow (#3206).
+    written: Cell<Written>,
+}
+
+/// The guest's change to a host file (`HostFile::written`).
+#[derive(Clone, Copy)]
+enum Written {
+    /// None since it was opened or its time was set.
+    No,
+    /// One whose time no one asked for yet. The clock is read when the
+    /// time is asked for or the file is closed, not at each write: a
+    /// program may write to a file thousands of times in a frame
+    /// (`HostFile`'s comment), and every write after the time was taken
+    /// comes back here.
+    Since,
+    /// One at this time.
+    At(std::time::SystemTime),
 }
 
 /// A host file's length as `HostFile` keeps it.
@@ -757,7 +779,46 @@ impl HostFile {
             wrote: Cell::new(false),
             pos: Cell::new(None),
             len: Cell::new(None),
+            written: Cell::new(Written::No),
         }
+    }
+
+    /// The guest changed the file.
+    fn note_written(&self) {
+        self.wrote.set(true);
+        self.written.set(Written::Since);
+    }
+
+    /// The time of the guest's last change, by the machine's clock, if
+    /// it changed the file (`Written`).
+    fn written_time(&self) -> Option<std::time::SystemTime> {
+        match self.written.get() {
+            Written::No => None,
+            Written::Since => {
+                let at = crate::hosttime::now().into();
+                self.written.set(Written::At(at));
+                Some(at)
+            }
+            Written::At(at) => Some(at),
+        }
+    }
+
+    /// The guest made the file now: it was made and changed at the
+    /// machine's time, not the host's.
+    fn note_made(&self) {
+        self.note_written();
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_stamp(crate::hostfs::Stamp::Created, at);
+        }
+    }
+
+    /// Give the host file the time of the guest's last change, if it
+    /// changed it: as the guest closes it.
+    fn stamp_written(&self) {
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_modified(at);
+        }
+        self.written.set(Written::No);
     }
 
     /// Where the next read or write goes.
@@ -806,17 +867,20 @@ impl HostFile {
     /// seldom cut a file, so that costs nothing that matters.
     fn set_len(&self, len: u64) -> std::io::Result<()> {
         self.pos.set(None);
-        self.wrote.set(true);
+        self.note_written();
         self.len.set(None);
         host_file_written();
         self.file.set_len(len)
     }
 
     fn modified(&self) -> Option<std::time::SystemTime> {
-        self.file.modified()
+        self.written_time().or_else(|| self.file.modified())
     }
 
+    /// Set the time of its last change, which the guest's writes after
+    /// it change again.
     fn set_modified(&self, time: std::time::SystemTime) -> std::io::Result<()> {
+        self.written.set(Written::No);
         self.file.set_modified(time)
     }
 
@@ -843,7 +907,7 @@ impl Write for HostFile {
     /// A write that leaves the position known keeps the length known: it
     /// ends there or further on.
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.wrote.set(true);
+        self.note_written();
         let known = self
             .len
             .get()
