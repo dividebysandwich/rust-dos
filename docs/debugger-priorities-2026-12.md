@@ -139,14 +139,15 @@ overhead is a reason to measure any proposed per-stop history policy.
 
 [checkpoint-backed history]: https://github.com/seeker-cyber-maker/fDisBull/blob/90a7ba8e549b6d8c50a0dce86071a2578e407fde/docs/DEBUGGER_REWIND.md#L1-L70
 
-The 5 December native checkpoint test restored a real-mode counter and
-a protected-mode Doom checkpoint, checking exposed registers and guest
-time. It did not time rust-dos frontend rewind. The 6 December Doom
-checkpoint data records rust-dos as protected mode and the agent as
-real mode, so its Doom state size/save/load comparison is excluded from
-this priority order. The real-mode counter checkpoint comparison was
-valid, but neither run isolated serialization from transport or disk
-work. We have no measured case for state-size optimization here.
+The 5 December native checkpoint test verified AX restoration in a
+real-mode counter and exposed registers and guest time restoration at a
+protected-mode Doom checkpoint. It did not time rust-dos frontend
+rewind. The 6 December Doom checkpoint data records rust-dos as
+protected mode and the agent as real mode, so its Doom state
+size/save/load comparison is excluded from this priority order. The
+real-mode counter checkpoint comparison was valid, but neither run
+isolated serialization from transport or disk work. We have no
+measured case for state-size optimization here.
 
 ### 5. Access watches and guarded memory experiments
 
