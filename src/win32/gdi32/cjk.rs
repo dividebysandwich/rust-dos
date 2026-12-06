@@ -89,21 +89,23 @@ pub fn bitmap(c: u16) -> Option<Bitmap> {
 
 /// The glyph `b` scaled to `em` pixels high (and `em` wide for one 16
 /// pixels wide, half that for one of 8), its rows as bit masks with the
-/// leftmost pixel in bit 0, nearest pixel.
+/// leftmost pixel in bit 0. A pixel is set where any of the pixels of
+/// `b` it covers is, so a glyph shrunk below 16 keeps its one-pixel
+/// strokes; enlarged, each pixel of `b` becomes a block.
 pub fn scaled(b: &Bitmap, em: i32) -> (i32, Vec<u64>) {
     let em = em.clamp(1, 64);
     let width = if b.width >= 16 { em } else { (em / 2).max(1) };
+    // The pixels of `b` from `i` of `n` pixels covers along `len`.
+    let span = |i: i32, n: i32, len: i32| {
+        let from = i * len / n;
+        from..((i + 1) * len / n).max(from + 1)
+    };
     let rows = (0..em)
         .map(|y| {
-            let sy = (y * HEIGHT / em) as usize;
-            let src = b.rows[sy];
+            let src = span(y, em, HEIGHT).fold(0u16, |acc, sy| acc | b.rows[sy as usize]);
             (0..width).fold(0u64, |acc, x| {
-                let sx = x * b.width / width;
-                if src & (0x8000 >> sx) != 0 {
-                    acc | 1 << x
-                } else {
-                    acc
-                }
+                let hit = span(x, width, b.width).any(|sx| src & (0x8000 >> sx) != 0);
+                if hit { acc | 1 << x } else { acc }
             })
         })
         .collect();
@@ -133,6 +135,20 @@ mod tests {
         assert_eq!(w, 16);
         for (r, &src) in rows.iter().zip(&b.rows) {
             assert_eq!(*r as u16, src.reverse_bits());
+        }
+    }
+
+    /// Shrunk to 12, 日 keeps its three horizontal strokes (rows 1, 7
+    /// and 14 of 16) and its two vertical ones (columns 3 and 11).
+    #[test]
+    fn shrinking_keeps_one_pixel_strokes() {
+        let b = bitmap(0x65E5).unwrap();
+        let (w, rows) = scaled(&b, 12);
+        assert_eq!(w, 12);
+        let full = rows.iter().filter(|&&r| r.count_ones() >= 7).count();
+        assert_eq!(full, 3);
+        for &r in &rows[1..] {
+            assert!(r & 0b100 != 0 && r & (1 << 8) != 0, "{r:012b}");
         }
     }
 }
