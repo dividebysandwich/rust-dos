@@ -2167,9 +2167,12 @@ clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
 `/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
-in the first two after a program started or a state loaded. Those set no
-limit on the speed, as what a start does once (opening files, compiling
-code) says nothing of what the host has.
+in the first two after power-on, after a state was loaded or rewound to,
+or after the machine entered or left protected mode (a DOS extender or
+Windows starting, or the program ending). Those set no limit on the
+speed, as what a start does once (opening files, compiling code) says
+nothing of what the host has. A real-mode program started from the DOS
+prompt doesn't start the count over.
 
 ### Where the emulator's time goes (profiling)
 

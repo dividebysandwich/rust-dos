@@ -540,6 +540,12 @@ impl DebugHub {
             // the instructions now.
             "core": cpu.core.name(),
             "recompiler": cpu.dynamic_active(),
+            // `cycles=auto`: measurements behind right after a state loaded
+            // or the machine entered or left protected mode, which set no
+            // limit on the speed (`FRESH`).
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+            },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
             // their interpreter handlers), blocks translated now, their
@@ -548,11 +554,6 @@ impl DebugHub {
             // the translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
-            // `cycles=auto`: measurements behind right after a program
-            // started or a state loaded, which set no limit on the speed.
-            "auto": {
-                "fresh_lags": cpu.bus.activity.fresh_lags,
-            },
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,

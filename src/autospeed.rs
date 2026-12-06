@@ -373,15 +373,19 @@ const HEAVIER: f64 = 2.0;
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// Falling behind once at less than the host estimate over this is a stall.
 const STALLED: f64 = 2.0;
-/// Measurements after a program starts or a state loads (`reset`) whose lag
-/// sets no limits (`lagged`, `fell_at`): what the start does once, opening
-/// files and compiling code, leaves the host behind for a moment that says
-/// nothing of what it has. The Sims 2's lot load, from a state saved just
-/// after the click that starts it, fell behind in its first measurement
-/// (pace 0.57, host estimate 321,000), and the limit held the loading
-/// screen at 260,000 to 300,000 for a minute while the estimate read
-/// 366,000 to 850,000 (#3292). A host that stays behind falls behind again
-/// in the measurement after these, which sets them.
+/// Measurements after a `reset` (a state loaded or rewound to, or the
+/// machine entered or left protected mode) whose lag sets no limits
+/// (`lagged`, `fell_at`): what the start does once, opening files and
+/// compiling code, leaves the host behind for a moment that says nothing of
+/// what it has. The Sims 2's lot load, from a state saved just after the
+/// click that starts it, fell behind in its first measurement (pace 0.57,
+/// host estimate 321,000), and the limit held the loading screen at
+/// 260,000 to 300,000 for a minute while the estimate read 366,000 to
+/// 850,000 (#3292). A host that stays behind falls behind again in the
+/// measurement after these, which sets them. A step up's watch
+/// (`falling_behind`) still sets them in these: it ends a step the search
+/// chose, and its limits end once the estimate reads `FIRST_STEP` times
+/// them, with no `slow_host` to pass.
 const FRESH: u32 = 2;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
@@ -2083,8 +2087,8 @@ pub struct AutoSpeed {
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
-    /// Measurements since a program started or a state loaded (`reset`),
-    /// up to `FRESH`: lag in those sets no limits.
+    /// Measurements since the last `reset`, up to `FRESH`: lag in those
+    /// sets no limits.
     since_reset: u32,
     /// Measurements behind that set no limits for coming too soon after a
     /// start (`FRESH`), for `/api/stats`.
@@ -2396,7 +2400,7 @@ impl AutoSpeed {
     }
 
     /// Measurements behind that set no limits because they came right
-    /// after a program started or a state loaded (`FRESH`).
+    /// after a `reset` (`FRESH`).
     pub fn fresh_lags(&self) -> u64 {
         self.fresh_lags
     }
@@ -3201,6 +3205,7 @@ impl AutoSpeed {
         // from where a step up went too far would leave it behind for
         // many.
         let kept_up = self.pace >= KEPT_UP;
+        let pace_before = self.pace;
         self.pace = self.pace * 0.75 + m.pace * 0.25;
         // Behind again where it was a while ago (`AGAIN_WINDOWS`).
         let again_here = self.slipped.is_some_and(|(speed, _)| current >= speed);
@@ -3222,15 +3227,24 @@ impl AutoSpeed {
         // low, and that is no stall. A cap at the least speed holds nothing
         // but such work back either.
         let stalled = kept_up && self.lagged.is_none() && c * STALLED < top as f64;
-        // Right after a program started or a state loaded, the host is
-        // busy with what the start does once (files opened, code compiled
-        // for the first time), and a limit set from that would hold the
-        // program long after: it ends only once the estimate reads twice
-        // the one it was set at (`far_more`).
+        // Right after a `reset` (a state loaded, or the machine entered or
+        // left protected mode), the host is busy with what the start does
+        // once (files opened, code compiled for the first time), and a
+        // limit set from that would hold the program long after: it ends
+        // only once the estimate reads `FIRST_STEP` times the limit and
+        // `STALLED` times the estimate it was set at, `JUDGED` times in a
+        // row (`far_more`). Such a measurement leaves nothing the next ones
+        // judge lag by either: the smoothed pace stays as it was, and the
+        // next one behind is the first (`behind`, `again`). Kept, the 0.57
+        // of the Sims 2's lot load would take the smoothed pace to 0.89,
+        // and a third measurement at 0.93, which after one on time says
+        // nothing of lag, would set a limit a step under its speed.
         let fresh = self.since_reset < FRESH;
         self.since_reset = self.since_reset.saturating_add(1);
         if lagged && !stalled && fresh {
             self.fresh_lags += 1;
+            self.pace = pace_before;
+            self.behind = false;
             if trace() {
                 eprintln!("[auto] behind {:.2} right after a start: no limit", m.pace);
             }
@@ -5671,6 +5685,19 @@ mod tests {
         auto.decide(300_000, &behind, true, 321_145);
         assert_eq!(auto.lagged, None);
         assert_eq!(auto.fresh_lags(), 2);
+        // The lag right after the start leaves nothing behind: a dip after
+        // it that wouldn't say the host lagged after a measurement on time
+        // doesn't either.
+        let mut auto = AutoSpeed::new(3000, None);
+        let speed = auto.decide(300_000, &loading, true, 330_000);
+        let speed = auto.decide(speed, &behind, true, 321_145);
+        let dip = Measurement {
+            pace: 0.93,
+            ..loading
+        };
+        auto.decide(speed, &dip, true, 321_145);
+        assert_eq!((auto.lagged, auto.fell_at), (None, None));
+        assert_eq!(auto.fresh_lags(), 1);
     }
 
     #[test]
