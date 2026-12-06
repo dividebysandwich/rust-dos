@@ -113,7 +113,7 @@ def get(host, path):
 
 def screen_text(host):
     try:
-        return json.loads(get(host, "/api/screen/text"))
+        return get(host, "/api/screen/text?format=text").decode("utf-8", errors="replace")
     except urllib.error.HTTPError as e:
         if e.code == 409:
             return None
@@ -165,7 +165,7 @@ def main():
             time.sleep(0.2)
         if host is None:
             raise SystemExit("no debug server")
-        prompt = lambda: (t := screen_text(host)) is not None and "C:\\>" in json.dumps(t)
+        prompt = lambda: "C:\\>" in (screen_text(host) or "")
         wait_for("the prompt", prompt, 60)
         pad = Pad(host)
         # Plugs the pad in; SDL tells the front end, which opens it.
