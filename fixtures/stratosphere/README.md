@@ -23,39 +23,45 @@ track.
 
 - **What it runs:** `STRAT.EXE` from `[autoexec]`. Esc at 15, 18 and
   21 s skips the films. The plan then waits for the picture of the
-  first menu (`menu`), and clicks Skip Tutorial at `menu`+2 s, Play Game
-  at +5 s, Single Mission at +8 s and the Play Game button of the setup
-  screen at +11 s: the first mission of Greyvale, The Crow Flies. The
-  mission is on the screen at +32 s. At +50 s the plan holds B for
-  200 ms, which puts the fortress in build mode, with its camera close
-  over the fortress. From +58 s it holds Up (forward thrust), with Right
-  from +68 to +70 s, and lets go at +78 s. The last stop is at +83 s.
+  first menu (`menu`). It clicks Skip Tutorial at `menu`+2 s, then Game
+  Options, Performance Options and 3D Driver, where it picks Primary 3D
+  in place of the game's default, Software, at +13 s, and Accept
+  Settings at +15 s. It goes back to the main menu at +18 s, and clicks
+  Play Game at +21 s, Single Mission at +24 s and the Play Game button
+  of the setup screen at +27 s: the first mission of Greyvale, The Crow
+  Flies. The mission is on the screen at +48 s. The plan holds B for
+  300 ms at +58.6 s and again at +62.6 s, and the fortress is in build
+  mode, with its camera close over the fortress, at +66.6 s. From +70 s
+  it holds Up (forward thrust), with Right from +80 to +82 s, and lets
+  go at +90 s. The last stop is at +95 s.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
   drawn in software (checked at every stop), `pentium_ii`, 64 MB, the
   installed drive as C: with an overlay, and the disc as D:. 150000
   cycles, from 1998-06-01 12:00:00.
 - **What it reaches:**
   - Direct3D 2's `DrawIndexedPrimitive` and Direct3D 1's execute
-    buffers, each through `pipeline::draw`. The emulator's log adds up
-    to 1,307,416 `IDirect3DDevice2_DrawIndexedPrimitive` calls and
-    142,674 `IDirect3DDevice_Execute` calls by `menu`+83 s, about 24,000
+    buffers on the Voodoo3's Direct3D HAL, each through
+    `pipeline::draw`. The emulator's log adds up to 1,201,168
+    `IDirect3DDevice2_DrawIndexedPrimitive` calls and 150,520
+    `IDirect3DDevice_Execute` calls by `menu`+95 s, more than 20,000
     draws a second in the mission. A line such as `x57 more` stands for
     that many more calls. The indexed draws that the log gives in full
-    have more indices than vertices (4 vertices and 6 indices, or 63
-    and 366).
-  - The game's Direct3D device draws in the emulator's software
-    rasterizer, not on the Voodoo3's 3D engine: `video.voodoo.triangles`
-    is 0 at every stop.
+    have more indices than vertices (4 vertices and 6 indices).
+    `video.voodoo.triangles` is 721,063 at `menu`+48 s and 4,178,603 at
+    `menu`+95 s.
+  - The game's own default 3D driver, Software, draws in the emulator's
+    software rasterizer, with `video.voodoo.triangles` at 0. The game's
+    list offers Primary 3D, the Voodoo3, and Secondary 3D greyed out.
+    The overlay keeps the choice to the run.
 - **Limits:**
   - The mission isn't played: the fortress flies over the valley and
     meets nobody by the last stop. Nothing is saved or loaded.
   - The input in the mission comes at fixed times after `menu`, since
-    its start shows no change of mode and its picture animates. A B
-    pressed when the mission first shows, at `menu`+32 s, did nothing
-    in a test run, so the plan presses it at +50 s.
-  - The plan stays in build mode while it flies. A second press of B
-    left build mode in some runs and not in others with the same input
-    at nearly the same times, so the plan has none.
+    its start shows no change of mode and its picture animates.
+  - The game takes only some presses of B in the mission (#3308): in a
+    test run, of presses 4 s apart from `menu`+58.6 s, the first and the
+    fourth did nothing. The plan presses it twice, which in its run
+    gives build mode, and stays in build mode while it flies.
 
 ### Results
 
@@ -63,9 +69,10 @@ Builds: main at 3ce399dde and the branch of #3226 at 174f85616, release
 builds, with the runner at 99061c99f, which sets
 `RUST_DOS_VOODOO_THREADS` to `0`. The two runs gave the same results.
 The pictures show the first film at 15 s, the menu at `menu`+2 s, the
-game modes at +8 s, the mission setup at +11 s, the mission at +32 and
-+50 s, build mode at +54 and +58 s, and the fortress flying in build
-mode at +68, +78 and +83 s.
+game options at +8 s, the performance options at +11, +13 and +15 s,
+the game modes at +24 s, the mission setup at +27 s, the mission at
++48, +58.6 and +62.6 s, build mode at +66.6 and +70 s, and the fortress
+flying in build mode at +80, +90 and +95 s.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -74,16 +81,23 @@ mode at +68, +78 and +83 s.
 | 21000 | 21000539063 | 2377845878 | none | `35fe99c28230d4f416ba68d16fa3dfa7` | 10282 |
 | menu+2000 | 23400000010 | 2383504381 | `7ff35596586b6899bb437be93a76582d` | `4809fd779c47684e5d021331c9eccbd0` | 4527 |
 | menu+5000 | 26400643810 | 2385002117 | none | `8581c8dff8b241e1dcc9409032ee4d0d` | 4728 |
-| menu+8000 | 29400000010 | 2390557730 | `b88a07c0a2940e4406d971729b192af8` | `fe429da2e05e73de9f0a2c39db709c20` | 6642 |
-| menu+11000 | 32400488270 | 2423541809 | `b50b837f6948064dac714f1c3b90fe7f` | `054e9d48fca0c7382b85828c463fdde4` | 5161 |
-| menu+32000 | 53400000010 | 4513204199 | `bae52fec9085ac8f56ad68451202c53b` | `45387166a2ad81c3d72ea523a37cf0e2` | 13732 |
-| menu+50000 | 71400000010 | 5507225623 | `d781cbe99daeeeb79533d34a30ea1b46` | `3d13a8997227fc34d1c62b96022cda76` | 10595 |
-| menu+54000 | 75400000010 | 5692412139 | `5f4353c085c9ab16e12872398f0e67b1` | `f7851ac8a2b404d46998bfe99bcb62b4` | 11092 |
-| menu+58000 | 79400000010 | 5870369743 | `0980e67b7dfd27d6cf753cf8b5424f59` | `686f77a823ca4e3580817f167ef24f84` | 8219 |
-| menu+68000 | 89400000010 | 6315662901 | `fe5357d05f921dc793f39690cf032a5e` | `9763779b0c87d3be402a32e4bf30e24e` | 17011 |
-| menu+70000 | 91400000010 | 6412034352 | none | `5b110b0693223ff36ba3996e6aa285ce` | 14836 |
-| menu+78000 | 99400067530 | 6794311416 | `a4c3906a39066aa0b95b2fdd3512b353` | `746de133edb94f3a36a65c460c0b2073` | 19089 |
-| menu+83000 | 104400000003 | 7025511793 | `d1be668f62f98ca141fa9b34a1122b70` | `ff7f2a597b1400a8eda4908efe052e6f` | 14684 |
+| menu+8000 | 29400000010 | 2386516365 | `1fcdc4b56cc489b75cf2a25b3340c5d0` | `3bc793ac2366c52871fa49a1b2b7dd02` | 10409 |
+| menu+11000 | 32400000010 | 2386855436 | `91d1c57bd52b234af91e0dada34c1a40` | `787aeb83fa90aecda2749cdf3af41eac` | 10679 |
+| menu+13000 | 34400000010 | 2388461429 | `0d326954a881e552799bd685097c61e4` | `dad487a11f35c399de8cfa887fc789e7` | 5052 |
+| menu+15000 | 36400000010 | 2388844586 | `31842490ea99dd2e5c36e72c918e34fb` | `a93d4da5216429199dc9a3d195100d61` | 6171 |
+| menu+18000 | 39400000010 | 2389602226 | none | `4bb208daeb1d6bd75c47d6d85af450c7` | 10426 |
+| menu+21000 | 42400715110 | 2390995792 | none | `6f7ce7b551942f11d3137c724a331c1a` | 8987 |
+| menu+24000 | 45400000010 | 2396373006 | `27adfaaa55ebcc25f2b8f6ec50107d24` | `f166f04ceb304c3b4fea7d3dc0ab2756` | 6911 |
+| menu+27000 | 48400043610 | 2428860398 | `b50b837f6948064dac714f1c3b90fe7f` | `c56fb140f5ca066eef446ff47d19ce05` | 5541 |
+| menu+48000 | 69400000003 | 4401034662 | `0e101e81c1569361d75c1d122b508a0e` | `4a86ade514d6f79b218316cc1c5d93ad` | 14546 |
+| menu+58600 | 80000000010 | 4911373188 | `eccd6525ecb31f3943007ab192911d8c` | `f67285b190a13ca0012210c642f53674` | 14294 |
+| menu+62600 | 84000000003 | 5103648662 | `6bc4b2ae822dada160796a7fc56e1bc5` | `74e5081e63259f5b485592ed89712e7b` | 6875 |
+| menu+66600 | 88000000003 | 5262169532 | `133bb4e6723d5c172995394583c0df3e` | `837a279d7d1890171aeb0e20af03b5ee` | 10952 |
+| menu+70000 | 91400000010 | 5391892170 | `a4829d452e2910ce832acec2423b2514` | `8dd8500f656fbb1c5fa2834c0e44bb9f` | 9030 |
+| menu+80000 | 101400000010 | 5771301115 | `dbee935f1f204d0c9e54454e89505583` | `14b97d9334bd91db3adf5164aad4d7bd` | 16382 |
+| menu+82000 | 103400000003 | 5849696917 | none | `8429d62f947f0b14ff637b9966533167` | 13620 |
+| menu+90000 | 111400000010 | 6159382155 | `25a95124c2cb0b27d0782a6f6d6ce80e` | `081500abe83a9f83b277e2ce0508ebe0` | 16006 |
+| menu+95000 | 116400000010 | 6348290309 | `750b7e28e1b5631132ada5736dadb693` | `f139093f26802dbe5e1c152fea13f694` | 14320 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|

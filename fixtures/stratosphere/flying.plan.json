@@ -96,8 +96,8 @@
     {
      "type": "mouse",
      "action": "click",
-     "x": 78,
-     "y": 457
+     "x": 553,
+     "y": 460
     }
    ]
   },
@@ -106,6 +106,100 @@
     "wait": "menu",
     "ms": 8000,
     "limit_ms": 59000
+   },
+   "shot": "game-options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 213
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 11000,
+    "limit_ms": 62000
+   },
+   "shot": "performance",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 345,
+     "y": 323
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 13000,
+    "limit_ms": 64000
+   },
+   "shot": "driver-list",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 350,
+     "y": 369
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 66000
+   },
+   "shot": "primary-3d",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 389
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 18000,
+    "limit_ms": 69000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 323
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 21000,
+    "limit_ms": 72000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 78,
+     "y": 457
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 24000,
+    "limit_ms": 75000
    },
    "shot": "game-mode",
    "input": [
@@ -120,8 +214,8 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 11000,
-    "limit_ms": 62000
+    "ms": 27000,
+    "limit_ms": 78000
    },
    "shot": "setup",
    "input": [
@@ -136,18 +230,18 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 32000,
-    "limit_ms": 83000
+    "ms": 48000,
+    "limit_ms": 99000
    },
    "shot": "mission"
   },
   {
    "after": {
     "wait": "menu",
-    "ms": 50000,
-    "limit_ms": 101000
+    "ms": 58600,
+    "limit_ms": 109600
    },
-   "shot": "mission-late",
+   "shot": "b-first",
    "input": [
     {
      "type": "key",
@@ -156,7 +250,7 @@
     },
     {
      "type": "wait",
-     "ms": 200
+     "ms": 300
     },
     {
      "type": "key",
@@ -168,18 +262,42 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 54000,
-    "limit_ms": 105000
+    "ms": 62600,
+    "limit_ms": 113600
+   },
+   "shot": "b-second",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 48,
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "scancode": 48,
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 66600,
+    "limit_ms": 117600
    },
    "shot": "build"
   },
   {
    "after": {
     "wait": "menu",
-    "ms": 58000,
-    "limit_ms": 109000
+    "ms": 70000,
+    "limit_ms": 121000
    },
-   "shot": "flying",
+   "shot": "build-late",
    "input": [
     {
      "type": "key",
@@ -192,8 +310,8 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 68000,
-    "limit_ms": 119000
+    "ms": 80000,
+    "limit_ms": 131000
    },
    "shot": "fly1",
    "input": [
@@ -208,8 +326,8 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 70000,
-    "limit_ms": 121000
+    "ms": 82000,
+    "limit_ms": 133000
    },
    "input": [
     {
@@ -223,8 +341,8 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 78000,
-    "limit_ms": 129000
+    "ms": 90000,
+    "limit_ms": 141000
    },
    "shot": "fly2",
    "input": [
@@ -239,8 +357,8 @@
   {
    "after": {
     "wait": "menu",
-    "ms": 83000,
-    "limit_ms": 134000
+    "ms": 95000,
+    "limit_ms": 146000
    },
    "shot": "end"
   }
