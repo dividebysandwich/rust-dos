@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 mod overrides;
 mod capture;
 mod paging;
+mod swap;
 mod waits;
 mod win9x;
 

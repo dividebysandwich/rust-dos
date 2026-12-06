@@ -311,6 +311,7 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
 | Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive |
 
 - **A click or a press that moves the pointer** (`x` and `y`, or `dx`
   and `dy`, with `"action":"click"` or `"down"`) leaves it there for
@@ -1187,6 +1188,18 @@ every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
 `GET /api/drive` show which). A: and B: are always floppies, whatever
 `"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
 them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
+
+`/api/drive/swap` runs when the request comes, which in deterministic
+mode is the pause the client sent it in. To change discs at a point of
+a script instead, between its keys and waits, put a `swap` event in the
+batch: `{"type":"swap"}` puts the next image in every drive with a
+list, and `{"type":"swap","drive":"D"}` in that drive alone. It goes in
+at an input point, as the events around it do, so a deterministic run
+that swaps repeats, and it adds an `images_swapped` journal entry with
+the swap's `messages` and its `drive` (null for every drive), whose
+`cause` is the batch's request. A drive with no list changes nothing,
+and a `drive` that isn't a drive letter or number refuses the whole
+batch with 400.
 
 ### Save states
 

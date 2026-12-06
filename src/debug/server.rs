@@ -2759,6 +2759,9 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/input/batch  [{"type":"type","text":"cd games\n"},{"type":"wait","ms":300},
                           {"type":"key","key":"f1"}]
                          A field an event doesn't have gets 400 and queues nothing.
+                         {"type":"swap","drive":"D"}: the next image in that drive's
+                         list (every drive's without "drive"), as /api/drive/swap,
+                         at its place in the batch
                          Waits for the machine, each with "timeout_ms" (60000) and "label":
                          {"type":"wait_address","lin":"0001A2B0","code":"55 8B EC"}
                          {"type":"wait_text","text":"Press any key","row":24}
