@@ -6,7 +6,7 @@
 
 static HANDLE log;
 static int rec;
-static HWND main_wnd;
+static HWND main_wnd, kid;
 static HWND found;
 static int found_top, found_child;
 
@@ -76,6 +76,12 @@ static BOOL CALLBACK find_child(HWND h, LPARAM l)
     return TRUE;
 }
 
+/* Which window `w` is, of those the probe knows. */
+static const char *name(HWND w)
+{
+    return !w ? "0" : w == main_wnd ? "main" : w == kid ? "kid" : "other";
+}
+
 /* Is `h` in the list GetWindow(GW_CHILD/GW_HWNDNEXT) walks from `p`? */
 static int in_list(HWND p, HWND h)
 {
@@ -96,7 +102,7 @@ static void test(const char *what, DWORD style, HWND parent, HMENU menu, int x, 
     POINT o;
     DWORD err;
     put("%s: style %08X parent %s at %d,%d %dx%d\r\n", what, style,
-        parent ? "main" : "none", x, y, cx, cy);
+        parent ? name(parent) : "none", x, y, cx, cy);
     SetLastError(0);
     rec = 1;
     h = CreateWindowExA(0, "ChPop", "Test", style, x, y, cx, cy, parent, menu,
@@ -119,12 +125,8 @@ static void test(const char *what, DWORD style, HWND parent, HMENU menu, int x, 
     put("%s: style %08X exstyle %08X\r\n", what, GetWindowLongA(h, GWL_STYLE),
         GetWindowLongA(h, GWL_EXSTYLE));
     put("%s: GetParent %s, owner %s, GWL_HWNDPARENT %s, IsChild(main) %d\r\n", what,
-        GetParent(h) == main_wnd ? "main" : GetParent(h) ? "other" : "0",
-        GetWindow(h, GW_OWNER) == main_wnd ? "main" : GetWindow(h, GW_OWNER) ? "other" : "0",
-        (HWND)GetWindowLongA(h, GWL_HWNDPARENT) == main_wnd ? "main"
-        : GetWindowLongA(h, GWL_HWNDPARENT)                ? "other"
-                                                            : "0",
-        IsChild(main_wnd, h));
+        name(GetParent(h)), name(GetWindow(h, GW_OWNER)),
+        name((HWND)GetWindowLongA(h, GWL_HWNDPARENT)), IsChild(main_wnd, h));
     put("%s: EnumWindows finds it %d, EnumChildWindows(main) %d, in desktop's list %d, "
         "in main's list %d\r\n",
         what, found_top, found_child, in_list(GetDesktopWindow(), h), in_list(main_wnd, h));
@@ -135,8 +137,8 @@ static void test(const char *what, DWORD style, HWND parent, HMENU menu, int x, 
             GetWindowLongA(h, GWL_ID) == (LONG)menu ? "menu" : "other");
     put("%s: visible %d, active %s, foreground %s, WindowFromPoint(centre) %s\r\n", what,
         IsWindowVisible(h),
-        GetActiveWindow() == h ? "it" : GetActiveWindow() == main_wnd ? "main" : "other",
-        GetForegroundWindow() == h ? "it" : GetForegroundWindow() == main_wnd ? "main" : "other",
+        GetActiveWindow() == h ? "it" : name(GetActiveWindow()),
+        GetForegroundWindow() == h ? "it" : name(GetForegroundWindow()),
         WindowFromPoint((o.x = (r.left + r.right) / 2, o.y = (r.top + r.bottom) / 2, o)) == h
             ? "it"
             : "other");
@@ -190,6 +192,43 @@ void start(void)
         AppendMenuA(m, MF_STRING, 1, "File");
         test("F child|popup|caption, no parent, menu",
              WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CAPTION, 0, m, 0xAA, 0, 0x12C, 0x64);
+    }
+    /* A child of the main window as the parent, with the style of the
+       kit's floating palettes: C2C00000. */
+    kid = CreateWindowExA(0, "ChMain", "Kid", WS_CHILD | WS_VISIBLE | WS_CAPTION, 10, 10, 200,
+                          150, main_wnd, 0, inst, 0);
+    pump();
+    test("G child|popup|caption, parent a child",
+         WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CAPTION, kid, 0, 20, 30, 0x12C,
+         0x64);
+    /* Does ShowWindow(SW_SHOWNORMAL) activate such a window, hidden and
+       then already shown? */
+    {
+        HWND h = CreateWindowExA(0, "ChPop", "Palette",
+                                 WS_POPUP | WS_CHILD | WS_CLIPCHILDREN | WS_CAPTION, 20, 30, 100,
+                                 50, kid, 0, inst, 0);
+        SetActiveWindow(main_wnd);
+        pump();
+        put("H: before, active %s\r\n",
+            GetActiveWindow() == h ? "it" : name(GetActiveWindow()));
+        ShowWindow(h, SW_SHOWNORMAL);
+        pump();
+        put("H: shown from hidden, active %s, focus %s\r\n",
+            GetActiveWindow() == h ? "it" : name(GetActiveWindow()),
+            GetFocus() == h ? "it" : name(GetFocus()));
+        SetActiveWindow(main_wnd);
+        pump();
+        ShowWindow(h, SW_SHOWNORMAL);
+        pump();
+        put("H: shown again, active %s, focus %s\r\n",
+            GetActiveWindow() == h ? "it" : name(GetActiveWindow()),
+            GetFocus() == h ? "it" : name(GetFocus()));
+        SetFocus(kid);
+        pump();
+        put("H: after SetFocus(kid), active %s, focus %s\r\n",
+            GetActiveWindow() == h ? "it" : name(GetActiveWindow()),
+            GetFocus() == h ? "it" : name(GetFocus()));
+        DestroyWindow(h);
     }
     DestroyWindow(main_wnd);
     put("done\r\n");
