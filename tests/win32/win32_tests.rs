@@ -1074,13 +1074,13 @@ fn a_program_cannot_reach_the_first_megabyte() {
 
 /// Windows 98 leaves writable the pages of a read-only section that hold
 /// the import address table and the import descriptors, and only those
-/// (a probe on Windows 98 SE, #3279). MSVC's linker puts both in
-/// `.rdata`, the IAT at its start, and Autobahn Raser II writes to a
-/// constant on the IAT's page when a race starts. The program's
-/// `.rdata` has four pages: the IAT (and a constant), other constants,
-/// the descriptors, the lookup table and names. It ends with a bit for
-/// each page that VirtualQuery says is PAGE_READWRITE, after it has
-/// written the constant on the IAT's page.
+/// (`data/win98-import-pages.c` and its results, #3279). MSVC's linker
+/// puts both in `.rdata`, the IAT at its start, and Autobahn Raser II
+/// writes to a constant on the IAT's page when a race starts. The
+/// program's `.rdata` has four pages: the IAT (and a constant), other
+/// constants, the descriptors, the lookup table and names. It ends with
+/// a bit for each page that VirtualQuery says is PAGE_READWRITE, after
+/// it has written the constant on the IAT's page.
 #[test]
 fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
     const PAGE: u32 = 0x1000;
