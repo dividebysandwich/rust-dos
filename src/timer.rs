@@ -1081,6 +1081,7 @@ impl Pacer {
             CpuSpeed::Auto(_) => self.auto.work_return(),
             _ => None,
         };
+        cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
         next
     }
 

@@ -2176,6 +2176,11 @@ wall clock, or drops it past 50 ms without counting it as lost.
 and the time left out (`ms`). A program whose count stays at 0 never met
 it.
 
+`/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
+in the first two after a program started or a state loaded. Those set no
+limit on the speed, as what a start does once (opening files, compiling
+code) says nothing of what the host has.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which
