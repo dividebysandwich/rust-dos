@@ -779,6 +779,133 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Stratosphere's keys (STRAT.EXE), such as B for build mode, which it
+/// takes on the frame a key goes down. Its WH_KEYBOARD hook (004E0430)
+/// marks each key as down now (5EE0A0) and down this period (5EE1A0),
+/// and as released this period (5EE3B8) when it goes up. A snapshot
+/// (004E0980) moves this period's tables to the previous period's
+/// (5EE5C0, 5EE4B8) and starts a new period: the game takes one at
+/// 00424597 on every frame it draws. A key counts as pressed (004E47C0)
+/// while it is down this period and wasn't down, unreleased, in the
+/// previous one, which lasts from one snapshot to the next.
+///
+/// The keys are read in the game's logic, whose steps run on a clock of
+/// 32 ms (004A3D40: `[5BD948]` holds how many ran in the frame). A real
+/// PC that draws faster than 31 frames a second, as one with a Voodoo3
+/// does at 60, runs them on every other frame or less, and a press that
+/// comes in on a frame without a step is in the previous period by the
+/// next frame's step: about half of the presses do nothing (#3308).
+///
+/// The fix takes the snapshot only after a frame that ran a step, so a
+/// press stays new until the logic has read it. The call at 00424597
+/// goes to a check in the padding before 004E0980, which falls through
+/// to the snapshot after a frame with steps. After a frame without, it
+/// gives the caller and the snapshot's counter (5EE6D4) a new period's
+/// number as the snapshot would, so the other caller (004D08DD, which
+/// takes the snapshot only if the period is the one it saw last) still
+/// doesn't take it, and it sets the step count to 1, so a screen that
+/// runs no steps takes a snapshot on every other frame. The check is in
+/// three pieces of padding: before 004E0980, after 004E0110 and after
+/// 004E00D1. A frame after one with steps takes the snapshot as before.
+///
+/// Offsets are RVAs: the program loads at 400000h. STRAT.EXE of 2009088
+/// bytes, from the English CD, SHA-256
+/// 8f3caa8070ec4198cab3268c1dae2f367a45740225fd3f1b8450faf14b00a2a0.
+const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
+    checks: &[
+        // The snapshot's caller: mov ecx,5EEFC8h (its period's number).
+        Bytes {
+            at: 0x24592,
+            bytes: &[0xB9, 0xC8, 0xEF, 0x5E, 0x00],
+        },
+        // The step count: shr eax,5 / cmp eax,14h / mov [5BD948h],eax /
+        // fstp / jbe / mov eax,6 / mov [5BD948h],eax / cmp [56BC24h],ebx /
+        // jne / mov eax,1 / mov [5BD948h],eax.
+        Bytes {
+            at: 0xA3F41,
+            bytes: &[
+                0xC1, 0xE8, 0x05, 0x83, 0xF8, 0x14, 0xA3, 0x48, 0xD9, 0x5B, 0x00, 0xD9, 0x1D, 0x40,
+                0xD9, 0x5B, 0x00, 0x76, 0x0A, 0xB8, 0x06, 0x00, 0x00, 0x00, 0xA3, 0x48, 0xD9, 0x5B,
+                0x00, 0x39, 0x1D, 0x24, 0xBC, 0x56, 0x00, 0x75, 0x0A, 0xB8, 0x01, 0x00, 0x00, 0x00,
+                0xA3, 0x48, 0xD9, 0x5B, 0x00,
+            ],
+        },
+        // The ends of the functions before the padding: ret at 004E00D1
+        // and 004E0110, ret 4 at 004E0970.
+        Bytes {
+            at: 0xE00D1,
+            bytes: &[0xC3],
+        },
+        Bytes {
+            at: 0xE0110,
+            bytes: &[0xC3],
+        },
+        Bytes {
+            at: 0xE0970,
+            bytes: &[0xC2, 0x04, 0x00],
+        },
+        // The snapshot, whole: it starts a period only if the caller's
+        // number (ECX) is the counter's, and gives the caller the new
+        // number either way.
+        Bytes {
+            at: 0xE0980,
+            bytes: &[
+                0x8B, 0x15, 0xD4, 0xE6, 0x5E, 0x00, 0x53, 0x8B, 0xD9, 0x39, 0x13, 0x75, 0x4C, 0x57,
+                0x56, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBE, 0xA0, 0xE1, 0x5E, 0x00, 0xBF, 0xC0, 0xE5,
+                0x5E, 0x00, 0x42, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBE, 0xB8, 0xE3, 0x5E,
+                0x00, 0xBF, 0xB8, 0xE4, 0x5E, 0x00, 0x33, 0xC0, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00,
+                0x00, 0xBE, 0xA0, 0xE0, 0x5E, 0x00, 0xBF, 0xA0, 0xE1, 0x5E, 0x00, 0x89, 0x15, 0xD4,
+                0xE6, 0x5E, 0x00, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBF, 0xB8, 0xE3, 0x5E,
+                0x00, 0xF3, 0xAB, 0x5E, 0x5F, 0x89, 0x13, 0x5B, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // call 004E0980h becomes call 004E0973h, the check.
+        (
+            Bytes {
+                at: 0x24597,
+                bytes: &[0xE8, 0xE4, 0xC3, 0x0B, 0x00],
+            },
+            &[0xE8, 0xD7, 0xC3, 0x0B, 0x00],
+        ),
+        // 004E00D2: inc edx / mov [5EE6D4h],edx / mov [ecx],edx / ret: the
+        // new period's number, to the counter and the caller.
+        (
+            Bytes {
+                at: 0xE00D2,
+                bytes: &[0x90; 10],
+            },
+            &[0x42, 0x89, 0x15, 0xD4, 0xE6, 0x5E, 0x00, 0x89, 0x11, 0xC3],
+        ),
+        // 004E0111: mov byte [5BD948h],1 / mov edx,[5EE6D4h] / jmp
+        // 004E00D2h.
+        (
+            Bytes {
+                at: 0xE0111,
+                bytes: &[0x90; 15],
+            },
+            &[
+                0xC6, 0x05, 0x48, 0xD9, 0x5B, 0x00, 0x01, 0x8B, 0x15, 0xD4, 0xE6, 0x5E, 0x00, 0xEB,
+                0xB2,
+            ],
+        ),
+        // 004E0973: cmp byte [5BD948h],0 / je 004E0111h, then on into
+        // the snapshot at 004E0980.
+        (
+            Bytes {
+                at: 0xE0973,
+                bytes: &[0x90; 13],
+            },
+            &[
+                0x80, 0x3D, 0x48, 0xD9, 0x5B, 0x00, 0x00, 0x0F, 0x84, 0x91, 0xF7, 0xFF, 0xFF,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -1024,6 +1151,17 @@ pub const FIXES: &[Fix] = &[
             program: "4X4.EXE",
             size: 565_248,
             code: &HARDCORE_4X4_QUIT_FADE,
+        },
+    },
+    Fix {
+        name: "stratosphere-key-presses",
+        game: "Stratosphere: Conquest of the Skies",
+        reason: "about half of the key presses in a mission, such as B for build mode, do \
+                 nothing when it draws faster than its logic runs",
+        kind: Kind::Win32 {
+            program: "STRAT.EXE",
+            size: 2_009_088,
+            code: &STRATOSPHERE_KEY_PRESSES,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
