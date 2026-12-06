@@ -25,6 +25,7 @@ mod item;
 mod launch;
 mod manual;
 pub mod osd;
+pub mod pad;
 mod perf;
 mod render;
 mod rooms;
@@ -205,7 +206,7 @@ impl Page {
                 ToadForceIdentity,
                 Memsize, Ems, Umb, DosHigh, Dpmi, Win32,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
-                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
+                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
                 VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,

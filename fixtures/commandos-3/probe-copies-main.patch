@@ -1,0 +1,107 @@
+diff --git a/src/win32/d3d8/device.rs b/src/win32/d3d8/device.rs
+index 746c58d39..0a827220a 100644
+--- a/src/win32/d3d8/device.rs
++++ b/src/win32/d3d8/device.rs
+@@ -126,6 +126,7 @@ impl crate::savestate::State for Constants {
+ /// A device of Direct3D 8's.
+ #[derive(Clone, Debug, Default)]
+ pub struct Device {
++    pub probe_copies: super::ProbeCount<0>,
+     /// The IDirect3D8 it was made by, which it holds.
+     pub d3d: u32,
+     /// Its DirectDraw object and the IDirectDraw7 it holds of it.
+@@ -193,6 +194,7 @@ pub struct Device {
+ }
+ 
+ crate::state_fields!(Device {
++    probe_copies,
+     d3d,
+     dd,
+     dd_iface,
+diff --git a/src/win32/d3d8/mod.rs b/src/win32/d3d8/mod.rs
+index 3b55eaff9..522827f72 100644
+--- a/src/win32/d3d8/mod.rs
++++ b/src/win32/d3d8/mod.rs
+@@ -1200,3 +1200,45 @@ crate::state_fields!(State {
+     objects,
+     perf_events
+ });
++
++/// Probe for #3301 (not for merging): copies of whole devices and blocks.
++pub static PROBE_COPIES: [std::sync::atomic::AtomicU64; 3] = [
++    std::sync::atomic::AtomicU64::new(0),
++    std::sync::atomic::AtomicU64::new(0),
++    std::sync::atomic::AtomicU64::new(0),
++];
++
++/// Count a copy of kind `k` (0 the device, 1 the inner device, 2 a block).
++pub fn probe_copied(k: usize) {
++    use std::sync::atomic::Ordering::Relaxed;
++    let n = PROBE_COPIES[k].fetch_add(1, Relaxed) + 1;
++    let total: u64 = PROBE_COPIES.iter().map(|c| c.load(Relaxed)).sum();
++    if total % 10000 == 0 {
++        eprintln!(
++            "probe3301 copies: device {} inner {} block {} total {}",
++            PROBE_COPIES[0].load(Relaxed),
++            PROBE_COPIES[1].load(Relaxed),
++            PROBE_COPIES[2].load(Relaxed),
++            total
++        );
++    }
++    let _ = n;
++}
++
++/// A field whose copy counts a copy of the struct that holds it.
++#[derive(Debug, Default)]
++pub struct ProbeCount<const K: usize>;
++
++impl<const K: usize> crate::savestate::State for ProbeCount<K> {
++    fn save(&self, _: &mut crate::savestate::Writer) {}
++    fn load(&mut self, _: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
++        Ok(())
++    }
++}
++
++impl<const K: usize> Clone for ProbeCount<K> {
++    fn clone(&self) -> Self {
++        probe_copied(K);
++        ProbeCount
++    }
++}
+diff --git a/src/win32/d3d8/states.rs b/src/win32/d3d8/states.rs
+index d36edebfd..3a9431534 100644
+--- a/src/win32/d3d8/states.rs
++++ b/src/win32/d3d8/states.rs
+@@ -1267,7 +1267,11 @@ pub fn end_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+ 
+ /// The block `handle` of the device `d`.
+ pub fn block(d: &Device, handle: u32) -> Option<Vec<Change>> {
+-    d.blocks.get(handle.checked_sub(1)? as usize)?.clone()
++    let b = d.blocks.get(handle.checked_sub(1)? as usize)?.clone();
++    if b.is_some() {
++        super::probe_copied(2);
++    }
++    b
+ }
+ 
+ /// ApplyStateBlock(this, handle).
+diff --git a/src/win32/ddraw/d3d/device.rs b/src/win32/ddraw/d3d/device.rs
+index 75b2cc5ab..0d5e0aeeb 100644
+--- a/src/win32/ddraw/d3d/device.rs
++++ b/src/win32/ddraw/d3d/device.rs
+@@ -98,6 +98,7 @@ pub struct Begin {
+ /// change the stamp with every draw.
+ #[derive(Clone, Debug, Default)]
+ pub struct Device {
++    pub probe_copies: crate::win32::d3d8::ProbeCount<1>,
+     drawn: Stamped<Drawn>,
+     pub in_scene: bool,
+     /// D3DCLIPSTATUS's words.
+@@ -280,6 +281,7 @@ impl crate::savestate::State for Device {
+ 
+     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+         let Device {
++            probe_copies: _,
+             drawn,
+             in_scene,
+             clip_status,

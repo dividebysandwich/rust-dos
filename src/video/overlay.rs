@@ -95,10 +95,12 @@ struct CursorRect {
 /// picture (an animated cursor's step at the emulated time) and where
 /// its hot spot is, in the screen's pixels. Windows draws it on the
 /// desktop and over DirectDraw's modes, which a Voodoo3 or Banshee shows
-/// in its extended modes; Glide's picture on a 3dfx card has none.
+/// in its extended modes; Glide's picture on a 3dfx card has none, and
+/// neither has DISPDIB's VGA mode, as the display driver that draws the
+/// cursor is off while DISPDIB has the VGA.
 fn shown_windows_cursor(bus: &Bus) -> Option<(&CursorImage, (i32, i32))> {
     let glide = bus.banshee().is_none() || bus.win32.glide_open();
-    if bus.voodoo_output() && glide {
+    if (bus.voodoo_output() && glide) || bus.win32.dispdib_shown() {
         return None;
     }
     cursor::shown(&bus.win32, bus.clock.now_micros())

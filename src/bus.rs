@@ -3321,6 +3321,9 @@ impl Bus {
                         self.update_vbe_start();
                         self.note_display_start();
                     }
+                    if matches!(port, 0x3D5 | 0x3B5) && self.vga.crtc_index == 0x13 {
+                        self.vbe_offset_written();
+                    }
                     // What the S3 shows depends on the VGA's registers too.
                     if self.s3() && !matches!(port, 0x3C6..=0x3C9 | 0x3DA | 0x3BA) {
                         self.s3_settle();
@@ -3935,6 +3938,41 @@ impl Bus {
             0x69 => self.vbe.start_high,
             0x6A => self.vbe.bank as u8,
             _ => 0,
+        }
+    }
+
+    /// Whether the generic Super VGA's VESA mode is on the screen, where
+    /// the VGA's Offset register (CRTC 13h) gives the line length. The
+    /// other cards with VESA modes have their own registers for it (an
+    /// S3's CR51, a Tseng's CR3F, the accelerator CRTCs).
+    fn generic_vesa_shown(&self) -> bool {
+        self.video_mode == VideoMode::Vesa
+            && *self.vga.adapter == crate::video::adapter::Adapter::Svga
+    }
+
+    /// Put the VESA mode's line length into the Offset register (CRTC
+    /// 13h), in units of 8 bytes, as Super VGA BIOSes program it: what a
+    /// program reads there before it writes its own.
+    pub fn vbe_offset_follow(&mut self) {
+        if self.generic_vesa_shown() {
+            self.vga.crtc_regs[0x13] = (self.vbe.pitch / 8) as u8;
+        }
+    }
+
+    /// A write of the Offset register (CRTC 13h) in a VESA mode: the line
+    /// length is the register's 8-byte units, as on real Super VGA cards.
+    /// Are You Afraid of the Dark scales it to 1024 bytes a line this way
+    /// and draws at that pitch. The units above the register's 8 bits,
+    /// which only pitches over 2040 bytes have, stay as they were.
+    fn vbe_offset_written(&mut self) {
+        if !self.generic_vesa_shown() {
+            return;
+        }
+        let high = (self.vbe.pitch / 8) & !0xFF;
+        let pitch = (high | self.vga.crtc_regs[0x13] as u32) * 8;
+        if pitch != self.vbe.pitch {
+            self.vbe.pitch = pitch;
+            self.vga.mark_dirty_full();
         }
     }
 

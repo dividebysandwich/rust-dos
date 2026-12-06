@@ -216,10 +216,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (x, y) = super::point_of(lp);
             Some(super::input::hit_test(user(cpu), hwnd, x, y))
         }
-        WM_NCPAINT => {
-            nc_paint(cpu, hwnd, wp);
-            Some(0)
-        }
+        WM_NCPAINT => nc_paint_then(cpu, hwnd, wp, 0),
         WM_NCACTIVATE => {
             let state = user(cpu);
             if let Some(w) = state.window_mut(hwnd) {
@@ -230,7 +227,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
             }
             if state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -262,7 +259,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 w.text = text;
             }
             if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -362,7 +359,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CLOSE => script(cpu, R_FIXED, 0, &[call(cpu, "DestroyWindow", &[hwnd])]),
         WM_MOUSEACTIVATE => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let ask = send_call(cpu, parent, WM_MOUSEACTIVATE, wp, lp);
                 return script(cpu, R_LAST_OR, MA_ACTIVATE, &[ask]);
@@ -385,7 +382,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let hit = lp & 0xFFFF;
             let sizing = (super::input::HTLEFT..=HTBOTTOMRIGHT).contains(&hit);
             let parent = state.parent(hwnd);
-            if style_of(state, hwnd) & WS_CHILD != 0 && !sizing && parent != DESKTOP {
+            if window::is_child_style(style_of(state, hwnd)) && !sizing && parent != DESKTOP {
                 return task::start(
                     cpu,
                     TASK_DEFWND,
@@ -433,7 +430,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_CONTEXTMENU => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let send = send_call(cpu, parent, msg, wp, lp);
                 return script(cpu, R_FIXED, 0, &[send]);
@@ -509,7 +506,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 _ => 0,
             };
             if w.style & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, old);
             }
             Some(old)
         }
@@ -762,6 +759,17 @@ fn nc_dc(cpu: &mut Cpu, hwnd: u32, rgn: u32) -> u32 {
     paint::window_dc(cpu, hwnd, flags, Some(area))
 }
 
+/// Draw the non-client area of `hwnd` where the region `rgn` is, and
+/// return `result`. The window draws the owner-drawn items of its menu
+/// bar, so for one that has them a menu task sends the messages.
+fn nc_paint_then(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
+    if super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
+        return super::menu::paint_owner_drawn_bar(cpu, hwnd, rgn, result);
+    }
+    nc_paint(cpu, hwnd, rgn);
+    Some(result)
+}
+
 /// Draw the non-client area of `hwnd` where the region `rgn` (screen
 /// coordinates; 1 for all) is: WM_NCPAINT.
 pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
@@ -839,7 +847,7 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         }
     }
     // The menu bar.
-    if style & WS_CHILD == 0 && w.id != 0 && style & WS_MINIMIZE == 0 {
+    if !window::is_child_style(style) && w.id != 0 && style & WS_MINIMIZE == 0 {
         let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
         r.top += m(15);
         super::menu::draw_bar(cpu, hwnd, hdc, bar);
@@ -1096,7 +1104,7 @@ fn sys_char(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         if wp == u32::from(b'\t') || wp == 0x1B {
             return Some(0);
         }
-        if wp == u32::from(b' ') && style & WS_CHILD != 0 {
+        if wp == u32::from(b' ') && window::is_child_style(style) {
             let parent = state.parent(hwnd);
             return script(
                 cpu,

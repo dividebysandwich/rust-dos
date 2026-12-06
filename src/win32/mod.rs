@@ -823,6 +823,12 @@ impl Win32 {
         self.glide.owner != 0
     }
 
+    /// Whether DISPDIB has the VGA (`ddraw::display::take_vga`), which
+    /// Windows' display driver then doesn't draw on.
+    pub fn dispdib_shown(&self) -> bool {
+        self.ddraw.display.mode_owner == ddraw::display::DISPDIB
+    }
+
     /// Whether DOS loaded a Win32 program that hasn't started yet.
     pub fn pending(&self) -> bool {
         self.pending.is_some()

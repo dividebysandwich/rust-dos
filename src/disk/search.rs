@@ -96,7 +96,7 @@ impl DiskController {
             // free (`hard_disk_free`), in no more clusters than AH=36h
             // holds, so that it doesn't count in larger clusters
             // (`old_space`) and every 16 KB written shows. The built-in
-            // Windows sees between 1.75 and 3.75 GB free in 4 KB clusters
+            // Windows sees between 2.75 and 3.75 GB free in 4 KB clusters
             // (`windows_hard_disk_free`).
             DriveKind::HardDisk if windows => {
                 let spc = WINDOWS_SECTORS_PER_CLUSTER;
@@ -1029,11 +1029,13 @@ const WINDOWS_SECTORS_PER_CLUSTER: u32 = 8;
 
 /// The free 4 KB clusters of a hard disk made of a host folder as the
 /// built-in Windows sees it (`windows_free_space`), `used` of them in
-/// use: 3.75 GB less what was written since the last 2 GB, so that free
+/// use: 3.75 GB less what was written since the last 1 GB, so that free
 /// space drops cluster by cluster as files are written and stays above
-/// 1.75 GB, whatever the folder holds. That is room for an install of
-/// 1.6 GB, Omikron's Full one, as a disk of the time had. It stays
-/// below 4 GB, so a program that reads only the low 32 bits of
+/// 2.75 GB, whatever the folder holds. That is room for any install of
+/// up to 2.75 GB, such as Silent Hill 2's 2.2 GB with its films on the
+/// hard disk (#3171) or Need for Speed Underground 2's 2 GB. A larger
+/// one fits only while less of the last 1 GB is in use. It stays below
+/// 4 GB, so a program that reads only the low 32 bits of
 /// GetDiskFreeSpaceExA's numbers still sees it all. GetDiskFreeSpaceA
 /// gives at most 2 GB of it (`old_space`), as Windows 95 and 98 do.
 pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
@@ -1044,9 +1046,9 @@ pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
 /// 3.75 GB in 4 KB clusters (`windows_hard_disk_free`).
 const WINDOWS_FREE_MOST: u64 = 0xF_0000;
 
-/// How far that free space drops before it goes back up, 2 GB in 4 KB
+/// How far that free space drops before it goes back up, 1 GB in 4 KB
 /// clusters (`windows_hard_disk_free`).
-const WINDOWS_FREE_DROP: u64 = 0x8_0000;
+const WINDOWS_FREE_DROP: u64 = 0x4_0000;
 
 /// The sectors in a CD's cluster as Windows 95 and 98 report them, 32 KB
 /// of 2048-byte sectors (`windows_free_space`).

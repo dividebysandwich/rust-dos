@@ -6,7 +6,7 @@
 use super::super::ddraw::d3d::shadow;
 use super::super::ddraw::surface::{self as dd_surface, Surface as DdSurface};
 use super::super::ddraw::{self, Format};
-use super::device::{dd_surface_of, this_device, this_id};
+use super::device::{self, dd_surface_of, this_id};
 use super::resource::{self, FMT_A8R8G8B8};
 use super::{D3D_OK, D3DERR_INVALIDCALL, state};
 use crate::cpu::Cpu;
@@ -300,7 +300,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, dev) = hr!(this_device(cpu, this));
+    let (_, front) = hr!(device::read(cpu, this, |d| d.front));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if d8.format != FMT_A8R8G8B8 || d8.locked {
         return Some(D3DERR_INVALIDCALL);
@@ -312,8 +312,8 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.width < w || d.height < h {
         return Some(D3DERR_INVALIDCALL);
     }
-    let pixels: Vec<u32> = if dev.front != 0
-        && let Some(s) = ddraw::state(cpu).surface(dev.front).cloned()
+    let pixels: Vec<u32> = if front != 0
+        && let Some(s) = ddraw::state(cpu).surface(front).cloned()
     {
         let r = Rect::new(0, 0, s.width as i32, s.height as i32);
         read_argb(cpu, &s, &r)

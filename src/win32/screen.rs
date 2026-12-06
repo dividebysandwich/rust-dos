@@ -933,8 +933,14 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 /// through the card's dacAddr and dacData into its lookup table, or in
 /// a ToadForce's `PALETTE`. Where that changes them, the picture shown
 /// changes with them, whatever bytes the next blit to it writes there
-/// (`Activity::recolored`).
+/// (`Activity::recolored`). While DISPDIB has the VGA, the DAC holds
+/// its colors and Windows' display driver is off, so GDI's and
+/// DirectDraw's palettes don't reach it: GDI's goes back in the DAC
+/// with the desktop's mode (`set_desktop_mode`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
+    if super::ddraw::display::vga_taken(cpu) {
+        return;
+    }
     let before = self::colors(cpu);
     put_colors(cpu, first, colors);
     if self::colors(cpu) != before {

@@ -419,6 +419,9 @@ const MSVC: u32 = u32::from_le_bytes(*b"MSVC");
 const CRAM: u32 = u32::from_le_bytes(*b"CRAM");
 /// Indeo 4's FourCC.
 const IV41: u32 = u32::from_le_bytes(*b"IV41");
+/// Indeo 3's FourCCs, both of its driver's.
+const IV31: u32 = u32::from_le_bytes(*b"IV31");
+const IV32: u32 = u32::from_le_bytes(*b"IV32");
 
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
@@ -502,8 +505,6 @@ fn ms_video_1_formats(
 /// biCompression `compression`: its own FourCC, which for Indeo 3's
 /// driver is either of IV31 and IV32.
 fn decodes(fourcc: u32, compression: u32) -> bool {
-    const IV31: u32 = u32::from_le_bytes(*b"IV31");
-    const IV32: u32 = u32::from_le_bytes(*b"IV32");
     let compression = codec::upper(compression);
     compression == fourcc || matches!((fourcc, compression), (IV31 | IV32, IV31 | IV32))
 }
@@ -532,16 +533,31 @@ fn codec_formats(
     if output == 0 {
         return Ok((source, None));
     }
-    match output_layout(cpu, output)? {
-        (layout, size)
-            if size == (source.width, source.height)
-                && (layout.0 != msvideo1::Output::Indexes
-                    || output_colours(cpu, output).is_some()) =>
-        {
-            Ok((source, Some(layout)))
-        }
-        _ => Err(ICERR_BADFORMAT),
+    let (layout, size) = output_layout(cpu, output)?;
+    let indexes = layout.0 == msvideo1::Output::Indexes;
+    let doubled = indeo_3_doubles(fourcc, layout.0, source.width, source.height) == Some(size);
+    if (size == (source.width, source.height) || doubled)
+        && (!indexes || output_colours(cpu, output).is_some())
+    {
+        Ok((source, Some(layout)))
+    } else {
+        Err(ICERR_BADFORMAT)
     }
+}
+
+/// The size of the output that the codec `fourcc` zooms a frame of
+/// `width` by `height` into, in ICM_DECOMPRESS: twice the frame's width
+/// and height, for Indeo 3 in 8 bits, as ir32_32.dll takes. None for
+/// the other codecs and depths, which need the frame's own size there.
+/// A Fork in the Tale has its films doubled this way (#1153).
+fn indeo_3_doubles(
+    fourcc: u32,
+    layout: msvideo1::Output,
+    width: u32,
+    height: u32,
+) -> Option<(u32, u32)> {
+    ((fourcc == IV31 || fourcc == IV32) && layout == msvideo1::Output::Indexes)
+        .then(|| (2 * width, 2 * height))
 }
 
 /// The colours of the 8-bit DIB whose BITMAPINFO is at `output`, red,
@@ -922,7 +938,11 @@ fn decompress_ex(cpu: &mut Cpu, hic: u32, fourcc: u32, at: u32, size: u32) -> u3
 /// format the codec decompresses `input` to; else that format written
 /// at `output`: the stream's size, uncompressed, in the stream's bits
 /// with an 8-bit stream's 256 colours for Microsoft Video 1, and in 24
-/// bits for the other codecs, whose pictures codec.rs gives so.
+/// bits for the other codecs, whose pictures codec.rs gives so. Indeo
+/// 3's ir32_32.dll asks for the input's biSize and room for 256 colours,
+/// though it writes a 24-bit header: Windows 98 SE's adds 400h to the
+/// input's biSize. A Fork in the Tale allocates that, writes a colour
+/// table after the header it gets, and changes it to 8 bits (#1153).
 fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
     let source = match formats(cpu, fourcc, input, 0) {
         Ok((source, _)) => source,
@@ -932,7 +952,10 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
     let colours: u32 = if bits == 8 { 256 } else { 0 };
     let size = HEADER + 4 * colours;
     if output == 0 {
-        return size;
+        return match read_info(cpu, input) {
+            Some(info) if matches!(fourcc, IV31 | IV32) => info.size.wrapping_add(4 * 256),
+            _ => size,
+        };
     }
     if !allows(cpu, output, size, true) {
         return ICERR_BADPARAM;
@@ -954,20 +977,24 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
     ICERR_OK
 }
 
-/// ICM_DECOMPRESS_GET_PALETTE: the palette the codec `fourcc` decodes
-/// the format at `input` to in 8 bits, written after the
-/// BITMAPINFOHEADER at `output` with biClrUsed 256 in it. Only Indeo 4
-/// has one here (`indeo4::palette`): the static colours, its own 234
-/// and two blacks, and these 236 have PC_NOCOLLAPSE in rgbReserved, as
-/// IR41.DLL writes them (Windows 98 SE's ir41_32.ax 4.31 writes the
-/// same colours, the two blacks without the flag). Both write it
-/// whatever biBitCount the output has, as here. Civilization II asks
-/// for it before its intro and gives it back with
-/// ICM_DECOMPRESS_SET_PALETTE. The other codecs
-/// answer ICERR_UNSUPPORTED: Cinepak's driver has a palette too, which
-/// DrawDib draws in (`cinepak::palette_8`), but not here (#2202).
+/// ICM_DECOMPRESS_GET_PALETTE: the palette the codec `fourcc` decodes the
+/// format at `input` to in 8 bits, written after the BITMAPINFOHEADER at
+/// `output` with biClrUsed 256 in it. Indeo 4 has one (`indeo4::palette`):
+/// the static colours, its own 234 and two blacks, and these 236 have
+/// PC_NOCOLLAPSE in rgbReserved, as IR41.DLL writes them (Windows 98 SE's
+/// ir41_32.ax 4.31 writes the same colours, the two blacks without the
+/// flag). Both write it whatever biBitCount the output has, as here.
+/// Civilization II asks for it before its intro and gives it back with
+/// ICM_DECOMPRESS_SET_PALETTE. Indeo 3 has one too (`indeo3`): the static
+/// colours and its own 236 with PC_NOCOLLAPSE, which ir32_32.dll writes
+/// only for an output of 8 bits, with biClrImportant 0, and answers
+/// ICERR_BADFORMAT for another. A Fork in the Tale asks for it for its
+/// films (#1153). The other codecs answer ICERR_UNSUPPORTED: Cinepak's
+/// driver has a palette too, which DrawDib draws in (`cinepak::palette_8`),
+/// but not here (#2202).
 fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
-    if fourcc != IV41 {
+    let indeo_3 = fourcc == IV31 || fourcc == IV32;
+    if fourcc != IV41 && !indeo_3 {
         return ICERR_UNSUPPORTED;
     }
     if let Err(e) = formats(cpu, fourcc, input, 0) {
@@ -976,11 +1003,19 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
     let Some(info) = read_info(cpu, output) else {
         return ICERR_BADPARAM;
     };
+    if indeo_3 && info.bit_count != 8 {
+        return ICERR_BADFORMAT;
+    }
     let at = output.wrapping_add(info.size);
     if !allows(cpu, output, HEADER, true) || !allows(cpu, at, 4 * 256, true) {
         return ICERR_BADPARAM;
     }
-    let palette = super::indeo4::palette::palette_8(crate::win32::gdi32::static_colors());
+    let statics = crate::win32::gdi32::static_colors();
+    let palette = if indeo_3 {
+        super::indeo3::palette_8(statics)
+    } else {
+        super::indeo4::palette::palette_8(statics)
+    };
     let mut quads = [0u8; 4 * 256];
     for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
         let [r, g, b, _] = c.to_le_bytes();
@@ -988,6 +1023,9 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         *q = [b, g, r, flags];
     }
     cpu.bus.guest_write_32(output + 32, 256);
+    if indeo_3 {
+        cpu.bus.guest_write_32(output + 36, 0);
+    }
     cpu.bus.guest_write_bytes(at, &quads);
     ICERR_OK
 }
@@ -1102,9 +1140,9 @@ fn decompress_picture(
     at: Option<Place>,
 ) -> u32 {
     let formats = match at {
-        None => codec_formats(cpu, fourcc, input, output).map(|(source, layout)| {
-            let size = (source.width, source.height);
-            (source, layout.map(|l| (l, size)))
+        None => codec_formats(cpu, fourcc, input, output).and_then(|(source, layout)| {
+            let size = output_layout(cpu, output)?.1;
+            Ok((source, layout.map(|l| (l, size))))
         }),
         Some(_) => codec_formats(cpu, fourcc, input, 0)
             .and_then(|(source, _)| Ok((source, Some(output_layout(cpu, output)?)))),
@@ -1158,10 +1196,12 @@ fn decompress_picture(
     let dither = given
         .filter(|_| indeo_indexes)
         .map(|given| dither_to(&given));
+    // Without a place, the output is the frame's size, or twice it
+    // (`indeo_3_doubles`).
     let Place { left, top, zoom } = at.unwrap_or(Place {
         left: 0,
         top: 0,
-        zoom: 1,
+        zoom: if out_size == (width, height) { 1 } else { 2 },
     });
     let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
     let picture = if indeo_indexes {

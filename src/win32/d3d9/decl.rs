@@ -453,12 +453,12 @@ pub fn get_vertex_declaration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(d8device::this_device(cpu, this));
+    let (id, (mut decl, fvf)) = hr!(d8device::read(cpu, this, |d| {
+        (d.nine.as_ref().map_or(0, |n| n.decl), d.vertex_shader)
+    }));
     if !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let mut decl = d.nine.as_ref().map_or(0, |n| n.decl);
-    let fvf = d.vertex_shader;
     if decl == 0 && fvf != 0 && !d8shader::is_handle(fvf) && fvf != d8shader::DECLARATION9 {
         let Some(words) = from_fvf(fvf) else {
             return Some(D3D_OK);
@@ -491,8 +491,8 @@ pub fn get_fvf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(d8device::this_device(cpu, this));
-    let fvf = match d.vertex_shader {
+    let (_, shader) = hr!(d8device::read(cpu, this, |d| d.vertex_shader));
+    let fvf = match shader {
         d8shader::DECLARATION9 => 0,
         h if d8shader::is_handle(h) => 0,
         h => h,

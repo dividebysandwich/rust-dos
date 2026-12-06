@@ -14,6 +14,7 @@ pub mod avifil32;
 pub mod cinepak;
 pub mod codec;
 pub mod compress;
+pub mod indeo3;
 pub mod indeo4;
 pub mod mciwnd;
 pub mod msvfw32;

@@ -582,7 +582,10 @@ pub fn get_sampler_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, sampler, kind, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(d8device::this_device(cpu, this));
+    let id = hr!(d8device::this_id(cpu, this));
+    let Some(d) = d8device::get(cpu, id) else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     let Some(n) = d.nine.as_ref() else {
         return Some(D3DERR_INVALIDCALL);
     };
@@ -730,8 +733,11 @@ fn int_bool(cpu: &mut Cpu, args: &[u32], which: u32, write: bool) -> Option<u32>
             }
             d8states::set(cpu, id, extra(which, reg, v));
         } else {
-            let d = d8device::get(cpu, id).cloned().unwrap_or_default();
-            let c = current(&d, &extra(which, reg, Vec::new()));
+            let ask = extra(which, reg, Vec::new());
+            let c = match d8device::get(cpu, id) {
+                Some(d) => current(d, &ask),
+                None => current(&Default::default(), &ask),
+            };
             for (k, w) in c.data.iter().enumerate() {
                 cpu.bus.guest_write_32(base + 4 * k as u32, *w);
             }
@@ -802,11 +808,13 @@ pub fn get_stream_source(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, stream, out, offset_at, stride_at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(d8device::this_device(cpu, this));
     if stream as usize >= STREAMS {
         return Some(D3DERR_INVALIDCALL);
     }
-    let offset = d.nine.as_ref().map_or(0, |n| n.offset(stream as usize));
+    let read = d8device::read(cpu, this, |d| {
+        d.nine.as_ref().map_or(0, |n| n.offset(stream as usize))
+    });
+    let (_, offset) = hr!(read);
     if !com::write_out(cpu, offset_at, offset) {
         return Some(D3DERR_INVALIDCALL);
     }
@@ -858,8 +866,7 @@ pub fn get_indices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(d8device::this_device(cpu, this));
-    let b = d.indices.0;
+    let (_, b) = hr!(d8device::read(cpu, this, |d| d.indices.0));
     if b == 0 {
         if !com::write_out(cpu, out, 0) {
             return Some(D3DERR_INVALIDCALL);
