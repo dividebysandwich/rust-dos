@@ -1105,6 +1105,25 @@ fn wide_case(c: u16, upper: bool) -> u16 {
     }
 }
 
+/// The text `bytes` of the code page `page` in upper or lower case: each
+/// single byte as `ansi_case` gives it, and each double-byte character
+/// of an East Asian code page as it was, as Windows leaves them, so
+/// that a trail byte that is a letter's stays as it is.
+pub(crate) fn ansi_case_text(page: CodePage, bytes: &[u8], upper: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if page.is_lead(bytes[i]) && i + 1 < bytes.len() {
+            out.extend_from_slice(&bytes[i..i + 2]);
+            i += 2;
+        } else {
+            out.push(ansi_case(page, bytes[i], upper));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// CharUpperA and CharLowerA: a character in the low word, or a string
 /// changed where it is.
 fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
@@ -1113,7 +1132,7 @@ fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
         return Some(ansi_case(acp, at as u8, upper) as u32);
     }
     let bytes = bytes_at(cpu, at)?;
-    let new: Vec<u8> = bytes.iter().map(|&b| ansi_case(acp, b, upper)).collect();
+    let new = ansi_case_text(acp, &bytes, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(at)
 }
@@ -1139,7 +1158,7 @@ fn case_buff_a(cpu: &mut Cpu, at: u32, len: u32, upper: bool) -> Option<u32> {
         return None;
     }
     let acp = nls::ansi(cpu);
-    let new: Vec<u8> = b.iter().map(|&c| ansi_case(acp, c, upper)).collect();
+    let new = ansi_case_text(acp, &b, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(len)
 }
@@ -1337,6 +1356,12 @@ fn convert(cpu: &mut Cpu, src: u32, dst: u32, len: Option<u32>, to_oem: bool) ->
     };
     let (ansi, oem) = (nls::ansi(cpu), nls::oem(cpu));
     let (from, to) = if to_oem { (ansi, oem) } else { (oem, ansi) };
+    // The East Asian Windows have one code page for both, whose double
+    // bytes go across as they are.
+    if from.number() == to.number() {
+        cpu.bus.guest_write_bytes(dst, &bytes);
+        return Some(TRUE);
+    }
     let out: Vec<u8> = bytes
         .iter()
         .map(|&b| {
@@ -1414,6 +1439,22 @@ mod tests {
         assert_eq!(format_one("%#x", 0x409), "0x409");
         assert_eq!(format_one("%04x", 0x9), "0009");
         assert_eq!(format_one("%05d", -42i32 as u32), "-0042");
+    }
+
+    /// Shift-JIS's ャ (83h 61h) has an 'a' for its trail byte, and ソ
+    /// (83h 5Ch) a backslash: both stay as they are.
+    #[test]
+    fn case_leaves_double_bytes_as_they_are() {
+        let sjis = CodePage::by_number(932).unwrap();
+        let text = [0x83, 0x61, b'a', 0x83, 0x5C, b'B'];
+        assert_eq!(
+            ansi_case_text(sjis, &text, true),
+            [0x83, 0x61, b'A', 0x83, 0x5C, b'B']
+        );
+        assert_eq!(
+            ansi_case_text(sjis, &text, false),
+            [0x83, 0x61, b'a', 0x83, 0x5C, b'b']
+        );
     }
 
     #[test]

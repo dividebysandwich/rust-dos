@@ -307,7 +307,7 @@ fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32
 /// its arguments and then `parameters`, and its working directory.
 fn link_target(cpu: &mut Cpu, path: &str) -> Option<link::LinkData> {
     let (data, _, _) = crate::win32::kernel32::read_path(cpu, path).ok()?;
-    link::parse(&data)
+    link::parse(&data, crate::win32::nls::ansi(cpu))
 }
 
 /// Carry out `request`: SE_ERR_ code or STARTED, and the process's

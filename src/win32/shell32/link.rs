@@ -12,6 +12,7 @@
 
 use super::pidl;
 use crate::cpu::Cpu;
+use crate::win32::nls::CodePage;
 use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK,
 };
@@ -517,14 +518,8 @@ fn wide(cpu: &mut Cpu, at: u32) -> Option<String> {
             c => units.push(c),
         }
     }
-    Some(crate::dosstr::from_bytes(&wide_to_ansi(&units)))
-}
-
-fn wide_to_ansi(units: &[u16]) -> Vec<u8> {
-    units
-        .iter()
-        .map(|&c| if c < 0x100 { c as u8 } else { b'?' })
-        .collect()
+    let bytes = crate::win32::nls::ansi(cpu).encode(&units);
+    Some(crate::dosstr::from_bytes(&bytes))
 }
 
 /// IPersistFile::Load(this, file, mode).
@@ -539,7 +534,7 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok((bytes, ..)) => bytes,
         Err(code) => return Some(hresult(code)),
     };
-    let Some(loaded) = parse(&bytes) else {
+    let Some(loaded) = parse(&bytes, crate::win32::nls::ansi(cpu)) else {
         return Some(E_FAIL);
     };
     let link = links(cpu)[id].as_mut()?;
@@ -605,11 +600,9 @@ pub fn get_cur_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         com::write_out(cpu, args[1], 0);
         return Some(S_FALSE);
     };
-    let units: Vec<u16> = crate::dosstr::to_bytes(&file)
-        .iter()
-        .map(|&b| b as u16)
-        .chain([0])
-        .collect();
+    let bytes = crate::dosstr::to_bytes(&file);
+    let mut units = crate::win32::nls::ansi(cpu).decode(&bytes);
+    units.push(0);
     let at = crate::win32::ole32::task_alloc(cpu, 2 * units.len() as u32);
     if at == 0 {
         com::write_out(cpu, args[1], 0);
@@ -719,8 +712,9 @@ fn c_string(b: &[u8], at: usize) -> String {
     crate::dosstr::from_bytes(&rest[..end])
 }
 
-/// What the .lnk file `b` holds, or None if it isn't one.
-pub fn parse(b: &[u8]) -> Option<LinkData> {
+/// What the .lnk file `b` holds, or None if it isn't one. Its Unicode
+/// strings come out in the ANSI code page `page`.
+pub fn parse(b: &[u8], page: CodePage) -> Option<LinkData> {
     if u32_at(b, 0)? as usize != HEADER_SIZE || b.get(4..20)? != CLSID_SHELL_LINK.0 {
         return None;
     }
@@ -773,7 +767,7 @@ pub fn parse(b: &[u8]) -> Option<LinkData> {
                 .iter()
                 .map(|&c| u16::from_le_bytes(c))
                 .collect();
-            wide_to_ansi(&units)
+            page.encode(&units)
         } else {
             let raw = b.get(at..at + n)?.to_vec();
             at += n;
@@ -823,12 +817,12 @@ mod tests {
             size: 1234,
             ..LinkData::default()
         };
-        assert_eq!(parse(&write(&d)), Some(d));
+        assert_eq!(parse(&write(&d), CodePage::WESTERN), Some(d));
     }
 
     #[test]
     fn something_else_is_not_a_link() {
-        assert_eq!(parse(b"MZ\x90\x00"), None);
-        assert_eq!(parse(&[]), None);
+        assert_eq!(parse(b"MZ\x90\x00", CodePage::WESTERN), None);
+        assert_eq!(parse(&[], CodePage::WESTERN), None);
     }
 }
