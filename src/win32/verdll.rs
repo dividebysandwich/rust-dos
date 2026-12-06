@@ -469,7 +469,8 @@ fn builtin_node(
     // version too.
     let directx = super::version::directx(windows).file;
     let version: [u16; 4] = match base.to_ascii_uppercase().as_str() {
-        "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET" => directx,
+        "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET"
+        | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98

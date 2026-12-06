@@ -1974,6 +1974,33 @@ impl Voodoo {
         }
     }
 
+    /// Draw the picture the card shows into `rgba`, as `render` does, once
+    /// the jobs that draw into what it shows have caught up, as for a
+    /// screenshot (`prepare_display` with the picture wanted from
+    /// memory), also while the OpenGL renderer draws it (#3326). The
+    /// debugger's frame hash takes it this way, at points in emulated
+    /// time where the workers may still be drawing, as far as the host's
+    /// speed took them. What `prepare_display` tells the window and the
+    /// renderer stays for them: the change, the Banshee's video
+    /// processor's, and the card taking the monitor (`showing`).
+    pub fn render_shown(&mut self, rgba: &mut [u8], width: usize) {
+        let showing = self.showing;
+        let changed = self.display_dirty;
+        let dirty = self.banshee.as_ref().is_some_and(|b| b.dirty);
+        let software = self.software_picture;
+        // Marked changed, so that the jobs drawing into it catch up.
+        self.software_picture = true;
+        self.display_dirty = true;
+        self.prepare_display();
+        self.software_picture = software;
+        self.showing = showing;
+        self.display_dirty |= changed;
+        if let Some(b) = &mut self.banshee {
+            b.dirty |= dirty;
+        }
+        self.render(rgba, width);
+    }
+
     /// Draw the picture the card's memory holds into `rgba`, as `render`
     /// does, held or not: a save state's thumbnail shows what a load of
     /// it shows, since a load lets the hold go.
@@ -2163,15 +2190,21 @@ impl Voodoo {
     }
 
     /// The retrace a swap with the swapbufferCMD `data` made now waits
-    /// for: `bits 8:1` retraces after the last swap's and at least the
-    /// next. None for a swap without bit 0, which happens at once.
+    /// for, and at least the next. `bits 8:1` hold the retraces to wait
+    /// after the last swap's, less one: 3dfx's Glide writes
+    /// grBufferSwap(n) as `(n - 1) << 1 | 1` (`swap_cmd`), and 86Box
+    /// swaps once the retraces it counted since the last swap pass the
+    /// field. MAME swaps once its count reaches the field, which puts
+    /// fields 0 and 1 on the same retrace and would make grBufferSwap(2)
+    /// swap at every retrace: Glide's encoding rules that out. None for a
+    /// swap without bit 0, which happens at once.
     pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
         if data & 1 == 0 {
             return None;
         }
         let interval = ((data >> 1) & 0xFF) as u64;
         let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
-        Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
+        Some((self.retraces(now.ns) + 1).max(after + interval + 1))
     }
 
     /// When a swap with the swapbufferCMD `data` made now would show, in

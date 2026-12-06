@@ -383,7 +383,7 @@ impl Win32Trace {
 }
 
 /// A yes/no setting: true, on, yes or 1, or false, off, no or 0.
-pub(super) fn parse_bool(value: &str) -> Option<bool> {
+pub(crate) fn parse_bool(value: &str) -> Option<bool> {
     match value.to_ascii_lowercase().as_str() {
         "true" | "on" | "yes" | "1" => Some(true),
         "false" | "off" | "no" | "0" => Some(false),

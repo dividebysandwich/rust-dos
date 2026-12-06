@@ -31,6 +31,25 @@
      "activity.presents"
     ]
    }
+  },
+  "voodoo3-desktop": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped",
+     "dynrec.executed"
+    ],
+    "/api/status": [
+     "activity.presents"
+    ]
+   }
   }
  },
  "stops": [

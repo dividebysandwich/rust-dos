@@ -293,11 +293,119 @@ pub(crate) enum Command {
     /// names. The program's file tells the almanac which game and version
     /// it is
     Report(ReportArgs),
+    /// Write a configuration for a game from its folder: the disc images
+    /// and installer found there, and the settings almanac.rust-dos.com
+    /// has for the game, where a way of keeping games wants it
+    /// (exo-layout, rust-dos or package)
+    MakeConfig(MakeConfigArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
     /// does (`lock --help`)
     #[command(disable_help_flag = true)]
     Lock(LockArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct MakeConfigArgs {
+    /// Where the configuration goes: exo-layout, or exo (a collection
+    /// that follows the eXo layout, a popular convention: the .conf and
+    /// .bat in <collection>\!<name>\<year>\<game>, such as
+    /// eXoWin9x\!win9x\1998\<game>, or beside the dosbox.conf of a game
+    /// in a collection's ! folder, such as eXoDOS\!dos\<game>), rust-dos
+    /// (a profile in the games folder beside rust-dos's configuration
+    /// file) or package (rust-dos.conf in the game's folder, which
+    /// RetroArch's core, Batocera and ROCKNIX load as a game)
+    #[arg(value_parser = parse_profile)]
+    pub(crate) profile: rust_dos::make_config::Profile,
+
+    /// The game's folder, with its disc images; for exo-layout, the one
+    /// in <collection>\<year>, or the one with the game's dosbox.conf in
+    /// a collection's ! folder. Its name gives the game's name and year
+    /// when it is written as `Name (Year)`. With --all, the collection's
+    /// ! folder
+    pub(crate) dir: std::path::PathBuf,
+
+    /// The game's name [default: from the folder's name]
+    #[arg(long)]
+    pub(crate) name: Option<String>,
+
+    /// The year it came out, which picks among games of one name
+    /// [default: from the folder's name]
+    #[arg(long, value_parser = clap::value_parser!(i32).range(1970..=2100))]
+    pub(crate) year: Option<i32>,
+
+    /// The almanac's game, by its slug (the last part of its page's
+    /// address), when the name finds several
+    #[arg(long)]
+    pub(crate) slug: Option<String>,
+
+    /// The game's program on the host, installed already: the almanac
+    /// finds the game and version by its checksums
+    #[arg(long, value_name = "FILE")]
+    pub(crate) program: Option<std::path::PathBuf>,
+
+    /// Ask the almanac nothing: the profile's own settings alone
+    #[arg(long)]
+    pub(crate) offline: bool,
+
+    /// The disc images, in order, for D: [default: those in the folder]
+    #[arg(long = "disc", value_name = "IMAGE")]
+    pub(crate) discs: Vec<std::path::PathBuf>,
+
+    /// The folder that is C:, where the installer puts the game
+    /// [default: Game in the folder for exo-layout, installed for
+    /// rust-dos; the folder itself for package]
+    #[arg(long, value_name = "DIR")]
+    pub(crate) installed: Option<std::path::PathBuf>,
+
+    /// The game's program once installed, a DOS path such as
+    /// C:\PROGRA~1\GAME\GAME.EXE: [launch]'s game=
+    #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
+    pub(crate) game_program: Option<String>,
+
+    /// The installer, a DOS path such as D:\SETUP.EXE [default: the
+    /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
+    #[arg(long, value_name = "DOS_PROGRAM")]
+    pub(crate) installer: Option<String>,
+
+    /// What follows the game's program on its command line
+    #[arg(long = "args", value_name = "ARGS", allow_hyphen_values = true)]
+    pub(crate) game_args: Option<String>,
+
+    /// Close rust-dos when the game ends [default: yes for exo-layout]
+    #[arg(long, value_name = "BOOL", value_parser = clap::builder::BoolishValueParser::new())]
+    pub(crate) exit: Option<bool>,
+
+    /// The folder of rust-dos's configuration file, for the rust-dos
+    /// profile [default: --config's, else the usual one for this system]
+    #[arg(long, value_name = "DIR")]
+    pub(crate) config_dir: Option<std::path::PathBuf>,
+
+    /// Replace files that are there
+    #[arg(long)]
+    pub(crate) force: bool,
+
+    /// Make the configuration of every game in a collection's ! folder,
+    /// such as <collection>\!dos. Asks the almanac nothing, and prints
+    /// what became of each game. It takes none of the options that say
+    /// one game's name, files or programs
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
+            "game_args",
+        ]
+    )]
+    pub(crate) all: bool,
+
+    /// Print the files, and write nothing
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+}
+
+fn parse_profile(value: &str) -> Result<rust_dos::make_config::Profile, String> {
+    rust_dos::make_config::Profile::parse(value)
+        .ok_or_else(|| "exo-layout (or exo), rust-dos or package (retroarch)".to_string())
 }
 
 #[derive(clap::Args, Debug)]

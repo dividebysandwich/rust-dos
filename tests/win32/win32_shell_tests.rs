@@ -211,35 +211,49 @@ fn host_file(test: &str, path: &str) -> Option<PathBuf> {
     Some(at)
 }
 
+/// Programs is made with StartUp, the special folder inside it, and the
+/// groups Windows Setup makes in it, whether a program asks for Programs
+/// (Zoombinis' setup, through SHGetSpecialFolderLocation), for Start
+/// Menu, which Programs is in, or for StartUp.
 #[test]
 fn a_special_folder_is_made_when_asked_for() {
     const CSIDL_PROGRAMS: i32 = 2;
+    const CSIDL_STARTUP: i32 = 7;
+    const CSIDL_STARTMENU: i32 = 0x0B;
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("SHELL32.dll", &["SHGetSpecialFolderPathA"]),
     ];
-    let code = program(imports, &[0; 0x110], |a, l| {
-        a.xor(ebx, ebx)?;
-        call(a, l.import(1), &[0, l.at(0), CSIDL_PROGRAMS, 1])?;
-        check_nonzero(a, 0)?;
-        exit(a, l.import(0))
-    });
-    for core in CORES {
-        let mut cpu = machine("folders", core, &[("T.EXE", code.clone())]);
-        run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 1, "{core:?}: {}", printed(&cpu));
-        let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs");
-        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
-        // Explorer has made StartUp, the special folder inside it.
-        let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs\\StartUp");
-        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+    let asked = [
+        (CSIDL_PROGRAMS, "folders"),
+        (CSIDL_STARTUP, "folders_startup"),
+        (CSIDL_STARTMENU, "folders_start_menu"),
+    ];
+    for (csidl, test) in asked {
+        let code = program(imports, &[0; 0x110], |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[0, l.at(0), csidl, 1])?;
+            check_nonzero(a, 0)?;
+            exit(a, l.import(0))
+        });
+        for core in CORES {
+            let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 1, "{test} {core:?}: {}", printed(&cpu));
+            let dir = host_file(test, "WINDOWS\\Start Menu\\Programs");
+            assert!(dir.is_some_and(|d| d.is_dir()), "{test} {core:?}");
+            for name in ["StartUp", "Accessories", "Online Services"] {
+                let dir = host_file(test, &format!("WINDOWS\\Start Menu\\Programs\\{name}"));
+                assert!(dir.is_some_and(|d| d.is_dir()), "{test} {core:?}: {name}");
+            }
+        }
     }
 }
 
 /// A setup that reads the path of Programs from Shell Folders and lists
 /// the folders in it finds StartUp there, as on Windows, where Explorer
 /// has made every special folder (Yoda Stories' InstallShield setup,
-/// #3042).
+/// #3042), and the groups Windows Setup makes.
 #[test]
 fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
     const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
@@ -277,8 +291,10 @@ fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
         let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 3, "{core:?}: {}", printed(&cpu));
-        let dir = host_file(test, "WINDOWS\\Start Menu\\Programs\\StartUp");
-        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
+        for name in ["StartUp", "Accessories", "Online Services"] {
+            let dir = host_file(test, &format!("WINDOWS\\Start Menu\\Programs\\{name}"));
+            assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}: {name}");
+        }
     }
 }
 

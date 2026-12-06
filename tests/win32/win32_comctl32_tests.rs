@@ -583,6 +583,72 @@ fn a_child_with_ws_ex_transparent_takes_the_point() {
 }
 
 #[test]
+fn a_child_inside_a_transparent_static_takes_the_point() {
+    use Arg::*;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const SS_NOTIFY: u32 = 0x100;
+    // A popup without a frame at the screen's corner, with a static
+    // control at 10,10 (no SS_NOTIFY, so HTTRANSPARENT) that holds a push
+    // button at 10,10 of its own, as Adventure Pinball's start-up dialog
+    // holds its buttons. Windows asks the static's children before the
+    // static, so the point on the button is the button's; a point on the
+    // static beside it goes through to the popup. The popup is a static
+    // with SS_NOTIFY, which answers HTCLIENT: without it, Windows would
+    // pass over the popup too.
+    let mut d = data();
+    strings(&mut d);
+    put(&mut d, FREE, b"Button\0");
+    let child = |class: u32, parent: usize, x: u32, w: u32| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(class),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE),
+                I(x),
+                I(10),
+                I(w),
+                I(60),
+                Res(parent),
+                I(1),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let calls = [
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_STATIC),
+                I(0),
+                I(WS_POPUP | WS_VISIBLE | SS_NOTIFY),
+                I(0),
+                I(0),
+                I(200),
+                I(100),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        child(S_STATIC, 0, 10, 180),
+        child(FREE, 1, 10, 40),
+        call("WindowFromPoint", &[I(30), I(30)]),
+        call("WindowFromPoint", &[I(150), I(30)]),
+    ];
+    let (cpu, at) = run("transparent_parent_hit", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[1], 0, "the static is made");
+    assert_ne!(r[2], 0, "the button is made");
+    assert_eq!(r[3], r[2], "WindowFromPoint gives the button in the static");
+    assert_eq!(r[4], r[0], "and the popup beside it");
+}
+
+#[test]
 fn dll_get_version_says_4_70() {
     use Arg::*;
     let mut d = data();

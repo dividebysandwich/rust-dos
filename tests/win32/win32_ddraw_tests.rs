@@ -2379,6 +2379,178 @@ fn change_display_settings_without_a_mode_gives_the_desktops_back() {
     assert_eq!((mode.width, mode.height), (640, 480));
 }
 
+/// A window minimized at 640x480, then moved 38 pixels down with
+/// MoveWindow, as Thrillride moves it, then to 100,100: its rectangle
+/// after each move.
+fn minimized_moved_program() -> (Vec<u8>, u32) {
+    const SW_MINIMIZE: u32 = 6;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_MOVE_WINDOW: usize = 2;
+    const M_GET_WINDOW_RECT: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "MoveWindow",
+            "GetWindowRect",
+        ],
+    );
+    program(&[user32], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        for (n, (x, y)) in [(0, 456 + 38), (100, 100)].into_iter().enumerate() {
+            let to = [x, y, 160, 24, 0].map(Arg::I);
+            c.api(a, l, M_MOVE_WINDOW, &[&[Arg::Val(HWND)], &to[..]].concat())?;
+            let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10 * n as u32)];
+            c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        }
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_where_it_is_when_moved() {
+    // Windows 98 SE leaves a minimized top-level window at 3000,3000,
+    // where the taskbar's button stands for it, whatever MoveWindow asks
+    // (fixtures/probe-minimized-move). The built-in Windows leaves its
+    // caption at the bottom left of the screen. Thrillride moves its
+    // minimized window down by its caption and menu bar, as it hides
+    // them above the screen when it isn't minimized (#3248).
+    let (program, data) = minimized_moved_program();
+    let mut cpu = machine("minimized_moved", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 6);
+    // MoveWindow and GetWindowRect give nonzero.
+    assert!(r[2..].iter().all(|&v| v != 0), "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 456, 160, 480], "moved down");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "moved to 100,100");
+}
+
+/// A window minimized at 800x600 and the desktop's 640x480 given back:
+/// its rectangle after each. A popup's minimized caption is 160x24 at
+/// the bottom left of the screen.
+fn minimized_mode_program() -> (Vec<u8>, u32) {
+    // DM_PELSWIDTH and DM_PELSHEIGHT.
+    const SIZE: u32 = 0x18_0000;
+    const SW_MINIMIZE: u32 = 6;
+    const M_CHANGE_DISPLAY_SETTINGS: usize = 1;
+    const M_SHOW_WINDOW: usize = 2;
+    const M_GET_WINDOW_RECT: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ChangeDisplaySettingsA",
+            "ShowWindow",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = screen_data();
+    devmode(&mut d, MODE2, SIZE, (800, 600, 0));
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let mode = [Arg::At(MODE2), Arg::I(0)];
+        c.api(a, l, M_CHANGE_DISPLAY_SETTINGS, &mode)?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        let desktop = [Arg::I(0), Arg::I(0)];
+        c.api(a, l, M_CHANGE_DISPLAY_SETTINGS, &desktop)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
+    // The built-in Windows has no taskbar: the minimized caption stands
+    // in for the taskbar's button, which stays on the screen in any
+    // mode. 3D Ultra Pinball: Thrillride minimizes its window at 800x600
+    // and the desktop's 640x480 comes back (#3248).
+    let (program, data) = minimized_mode_program();
+    let mut cpu = machine("minimized_mode", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 6);
+    // ChangeDisplaySettingsA succeeds both times; ShowWindow and
+    // GetWindowRect give nonzero.
+    assert_eq!([r[1], r[4]], [0, 0]);
+    assert!(r[2] != 0 && r[3] != 0 && r[5] != 0, "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
+/// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
+/// it: full screen at 800x600 from the window, which is minimized, then
+/// the DirectDraw object released, which gives the desktop's mode back;
+/// the window's rectangle after each.
+fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
+    const SW_MINIMIZE: u32 = 6;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_DIRECT_DRAW_CREATE: usize = 3;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &["CreateWindowExA", "ShowWindow", "GetWindowRect"],
+    );
+    let ddraw: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    program(&[user32, ddraw], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, M_DIRECT_DRAW_CREATE, &create)?;
+        let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let minimize = [Arg::Val(HWND), Arg::I(SW_MINIMIZE)];
+        c.api(a, l, M_SHOW_WINDOW, &minimize)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.com(a, l, DD, DD_RELEASE, &[])?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() {
+    // As `a_minimized_window_stays_on_the_screen_when_the_mode_shrinks`,
+    // with the mode DirectDraw sets, as Thrillride does: the desktop's
+    // size comes back as the game releases its DirectDraw object.
+    let (program, data) = minimized_ddraw_mode_program();
+    let mut cpu = machine("minimized_ddraw_mode", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    // DirectDraw's calls succeed, the last reference goes; GetWindowRect
+    // gives nonzero.
+    assert_eq!([r[1], r[2], r[3], r[6]], [0; 4], "{r:?}");
+    assert!(r[5] != 0 && r[7] != 0, "{r:?}");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
 /// A window on the desktop, the screen's size, the desktop's own mode
 /// (EnumDisplaySettingsA's ENUM_REGISTRY_SETTINGS), then
 /// ChangeDisplaySettingsA to 1024x768 and the screen's size, then the
@@ -5518,4 +5690,152 @@ fn surfaces_made_in_mixed_sizes_leave_memory_for_others() {
     let all = growing();
     let surfaces: Vec<_> = (0..SURFACES).map(|i| all[7 * i % SURFACES]).collect();
     surface_rounds("mixed", &surfaces);
+}
+
+// What DirectDraw's calls leave a window to paint, and when SetWindowPos
+// erases it: Windows 98 SE's order, which
+// `tests/win32/data/win98-ddraw-erase-order.c` recorded there (#3321).
+
+const ERASE_USER32: (&str, &[&str]) = (
+    "USER32.DLL",
+    &[
+        "CreateWindowExA",
+        "UpdateWindow",
+        "GetUpdateRect",
+        "InvalidateRect",
+        "SetWindowPos",
+    ],
+);
+const E_CREATE_WINDOW: usize = 0;
+const E_UPDATE_WINDOW: usize = 1;
+const E_GET_UPDATE_RECT: usize = 2;
+const E_INVALIDATE_RECT: usize = 3;
+const E_SET_WINDOW_POS: usize = 4;
+const E_DIRECT_DRAW_CREATE: usize = 5;
+const HWND_TOPMOST: u32 = 0xFFFF_FFFF;
+const SWP_NOSIZE: u32 = 0x1;
+const SWP_NOMOVE: u32 = 0x2;
+const SWP_NOACTIVATE: u32 = 0x10;
+
+/// A 640x480 popup on an 800x600 desktop, painted, and a DirectDraw
+/// object. Then, with GetUpdateRect after each: exclusive mode, the mode
+/// 640x480x16, painted again; the same mode once more; 640x480x8 and
+/// then 640x480x16, each painted after, which change the mode and leave
+/// the window as it is, so only the mode change can leave it to paint;
+/// DDSCL_NORMAL, which keeps the mode and puts the window back among the
+/// others. Then the window invalidated with an erase and made topmost
+/// again with SetWindowPos, as DirectDraw's SetCooperativeLevel does, and
+/// GetUpdateRect.
+fn erase_order_program() -> (Vec<u8>, u32) {
+    program(&[ERASE_USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let window = [
+            Arg::I(0),
+            Arg::At(CLASS),
+            Arg::At(CLASS),
+            Arg::I(WS_POPUP | WS_VISIBLE),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(640),
+            Arg::I(480),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(BASE),
+            Arg::I(0),
+        ];
+        c.api(a, l, E_CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let dd = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, E_DIRECT_DRAW_CREATE, &dd)?;
+        let paint = [Arg::Val(HWND)];
+        let update = [Arg::Val(HWND), Arg::At(RECT), Arg::I(0)];
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        let palette_mode = [Arg::I(640), Arg::I(480), Arg::I(8)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &palette_mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        let normal = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &normal)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        let invalidate = [Arg::Val(HWND), Arg::I(0), Arg::I(1)];
+        c.api(a, l, E_INVALIDATE_RECT, &invalidate)?;
+        let flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
+        let raise = [
+            Arg::Val(HWND),
+            Arg::I(HWND_TOPMOST),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(flags),
+        ];
+        c.api(a, l, E_SET_WINDOW_POS, &raise)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        finish(a, l)
+    })
+}
+
+/// Run `erase_order_program` on an 800x600 desktop: its results and the
+/// window's paint flags at the end.
+fn erase_order(test: &str) -> (Vec<u32>, u32) {
+    use rust_dos::win32::user32;
+    let (program, data) = erase_order_program();
+    let mut cpu = machine_made(test, program, |base| {
+        let mut cpu = Cpu::new(base);
+        cpu.bus.win32.desktop = DesktopSize::Svga;
+        cpu
+    });
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 21);
+    let paint = user32::user(&mut cpu).window(r[0]).unwrap().paint;
+    (r, paint)
+}
+
+/// On Windows 98 SE a mode change leaves every window to paint, one that
+/// leaves the window where it was too, and setting the mode the screen
+/// has, or going back to DDSCL_NORMAL in a mode of more than 256
+/// colours, leaves nothing. The first mode change also resizes the
+/// window, which leaves it to paint by itself; the changes of depth
+/// alone show the mode change's own repaint.
+#[test]
+fn a_mode_change_leaves_the_window_to_paint_and_the_normal_level_doesnt() {
+    let (r, _) = erase_order("erase_order_modes");
+    assert_ne!(r[0], 0, "CreateWindowExA");
+    assert_eq!(r[1], 0, "DirectDrawCreate");
+    assert_eq!([r[3], r[5]], [0, 0], "SetCooperativeLevel, SetDisplayMode");
+    assert_eq!(r[6], 1, "something to paint after the mode changed");
+    assert_eq!(r[8], 0, "the same mode again");
+    assert_eq!(r[9], 0, "nothing to paint after it");
+    assert_eq!(r[10], 0, "640x480x8");
+    assert_eq!(r[11], 1, "something to paint after a change of depth");
+    assert_eq!(r[13], 0, "640x480x16 again");
+    assert_eq!(r[14], 1, "something to paint after it");
+    assert_eq!(r[16], 0, "DDSCL_NORMAL");
+    assert_eq!(r[17], 0, "nothing to paint after DDSCL_NORMAL");
+}
+
+/// On Windows 98 SE SetWindowPos erases a top-level window that changed
+/// (WM_NCPAINT and WM_ERASEBKGND before WM_WINDOWPOSCHANGED) when it had
+/// an erase to do, a z-order change included, and leaves its WM_PAINT
+/// for later.
+#[test]
+fn set_window_pos_erases_what_a_top_level_window_has_to_erase() {
+    use rust_dos::win32::user32::paint::PAINT_ERASE;
+    let (r, paint) = erase_order("erase_order_raise");
+    assert_eq!(r[18], 1, "InvalidateRect");
+    assert_eq!(r[19], 1, "SetWindowPos");
+    assert_eq!(r[20], 1, "the WM_PAINT waits");
+    assert_eq!(paint & PAINT_ERASE, 0, "erased within SetWindowPos");
 }

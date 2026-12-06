@@ -39,6 +39,7 @@ mod display;
 mod input;
 mod main_almanac;
 mod main_host;
+mod main_make_config;
 mod main_report;
 mod monitor_power;
 mod parent_watch;
@@ -154,6 +155,9 @@ fn main() -> Result<ExitCode, String> {
             }
         }
         Some(Command::Report(report)) => std::process::exit(main_report::report(&args, report)),
+        Some(Command::MakeConfig(make)) => {
+            std::process::exit(main_make_config::make_config(&args, make))
+        }
         None => {}
     }
     if let Some(port) = args.relay {
