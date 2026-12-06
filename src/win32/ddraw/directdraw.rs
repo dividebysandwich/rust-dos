@@ -776,7 +776,7 @@ pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let refresh = args.get(4).copied().unwrap_or(0);
         return Some(voodoo::set_mode(cpu, id, w, h, bpp, refresh));
     }
-    let exclusive = state(cpu).display.exclusive;
+    let exclusive = display::exclusive_owner(cpu);
     if exclusive != 0 && exclusive != id {
         return Some(DDERR_NOEXCLUSIVEMODE);
     }
