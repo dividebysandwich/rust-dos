@@ -170,6 +170,10 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ("GDI32.DLL", &["GetDeviceCaps"]),
     ("WINSPOOL.DRV", &["EnumPrintersA"]),
     ("KERNEL32.DLL", &["GetLastError"]),
+    (
+        "WINSPOOL.DRV",
+        &["OpenPrinterA", "ClosePrinter", "DocumentPropertiesA"],
+    ),
 ];
 
 /// The import slot of `name`.
@@ -1109,6 +1113,91 @@ fn enum_printers_without_a_printer_finds_none() {
     assert_eq!(r[0], 1);
     assert_eq!(peek(&cpu, at + needed), 0, "needed");
     assert_eq!(peek(&cpu, at + returned), 0, "returned");
+}
+
+/// DocumentPropertiesA's modes: copy the DEVMODEA out, take the one in.
+const DM_OUT_BUFFER: u32 = 2;
+const DM_IN_BUFFER: u32 = 8;
+const ERROR_INVALID_HANDLE: u32 = 6;
+const ERROR_INVALID_PRINTER_NAME: u32 = 1801;
+
+/// OpenPrinterA opens the printer by its name, in any case, and no
+/// other name, putting 0 in the handle then. DocumentPropertiesA gives
+/// the size of the printer's DEVMODEA for mode 0, the DEVMODEA for
+/// DM_OUT_BUFFER, turned to landscape by a DEVMODEA that asks for it
+/// with DM_IN_BUFFER, and -1 for a handle that isn't the printer's.
+/// ClosePrinter closes the printer's handle and no other. Setup Factory
+/// 7's runtime imports the three.
+#[test]
+fn open_printer_gives_its_devmode() {
+    use Arg::*;
+    let (name, other, handle, bad) = (FREE, FREE + 0x20, FREE + 0x40, FREE + 0x44);
+    let (input, out, turned) = (FREE + 0x100, FREE + 0x200, FREE + 0x300);
+    let mut d = data();
+    put(&mut d, name, b"RUST-DOS PRINTER\0");
+    put(&mut d, other, b"rust-dos\0");
+    put32(&mut d, bad, 0xFFFF_FFFF);
+    // dmFields with DM_ORIENTATION, and dmOrientation DMORIENT_LANDSCAPE.
+    put32(&mut d, input + 40, 1);
+    put(&mut d, input + 44, &2u16.to_le_bytes());
+    let props = |printer: Arg, output: Arg, given: Arg, mode: u32| {
+        let args = [I(0), printer, At(name), output, given, I(mode)];
+        call("DocumentPropertiesA", &args)
+    };
+    let both = DM_OUT_BUFFER | DM_IN_BUFFER;
+    let calls = [
+        call("OpenPrinterA", &[At(other), At(bad), I(0)]),
+        call("GetLastError", &[]),
+        call("OpenPrinterA", &[At(name), At(handle), I(0)]),
+        props(Mem(handle), I(0), I(0), 0),
+        props(Mem(handle), At(out), I(0), DM_OUT_BUFFER),
+        props(Mem(handle), At(turned), At(input), both),
+        props(I(0x1234), At(out), I(0), DM_OUT_BUFFER),
+        call("GetLastError", &[]),
+        call("ClosePrinter", &[Mem(handle)]),
+        call("ClosePrinter", &[I(0x1234)]),
+        call("GetLastError", &[]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let png = rust_dos::printer::PrinterOutput::Png;
+    let cpu = printer_machine("open_printer", exe, png);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (0, ERROR_INVALID_PRINTER_NAME));
+    assert_eq!(peek(&cpu, at + bad), 0, "no handle for another name");
+    assert_eq!(r[2], 1);
+    assert_ne!(peek(&cpu, at + handle), 0, "the printer's handle");
+    assert_eq!(r[3], 148, "the DEVMODEA's size");
+    assert_eq!(r[4], 1, "IDOK");
+    assert_eq!(peek_str(&cpu, at + out), "rust-dos Printer");
+    assert_eq!(peek16(&cpu, at + out + 36), 148, "dmSize");
+    assert_eq!(peek16(&cpu, at + out + 44), 1, "portrait");
+    assert_eq!(r[5], 1, "IDOK");
+    assert_eq!(peek16(&cpu, at + turned + 44), 2, "landscape");
+    assert_eq!((r[6], r[7]), (u32::MAX, ERROR_INVALID_HANDLE));
+    assert_eq!(r[8], 1);
+    assert_eq!((r[9], r[10]), (0, ERROR_INVALID_HANDLE));
+}
+
+/// Without a printer (`output=none`), OpenPrinterA finds none by the
+/// printer's name.
+#[test]
+fn open_printer_without_a_printer_fails() {
+    use Arg::*;
+    let (name, handle) = (FREE, FREE + 0x20);
+    let mut d = data();
+    put(&mut d, name, b"rust-dos Printer\0");
+    let calls = [
+        call("OpenPrinterA", &[At(name), At(handle), I(0)]),
+        call("GetLastError", &[]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let none = rust_dos::printer::PrinterOutput::None;
+    let cpu = printer_machine("open_printer_none", exe, none);
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!((r[0], r[1]), (0, ERROR_INVALID_PRINTER_NAME));
+    assert_eq!(peek(&cpu, at + handle), 0);
 }
 
 /// The Print dialog, with `flags` and pages 2 to 3 of 1 to 9 asked for

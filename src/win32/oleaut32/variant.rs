@@ -701,9 +701,67 @@ pub fn var_bstr_from_cy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
+/// VariantTimeToSystemTime(date, out): TRUE with the SYSTEMTIME of the
+/// DATE `date` in `out`, FALSE for a date outside 1 January 100 to 31
+/// December 9999 (see `date_to_system_time`).
+pub fn variant_time_to_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[lo, hi, out] = args else { unreachable!() };
+    let Some(st) = date_to_system_time(f64::from_bits((hi as u64) << 32 | lo as u64)) else {
+        return Some(0);
+    };
+    if out == 0 || !cpu.bus.guest_probe(out, 16, true) {
+        return Some(0);
+    }
+    for (i, v) in st.iter().enumerate() {
+        cpu.bus.guest_write_16(out + 2 * i as u32, *v);
+    }
+    Some(1)
+}
+
+/// The SYSTEMTIME of a DATE: the whole days from 30 December 1899, and
+/// the fraction the time of day, which counts forward from midnight for
+/// a day before then too (-1.25 is 29 December 1899, 6:00). The time is
+/// rounded to the second, a round up to midnight taking the next day,
+/// and the milliseconds are 0, as Windows has them. None outside the
+/// dates a DATE holds, 1 January 100 to 31 December 9999.
+fn date_to_system_time(date: f64) -> Option<crate::win32::convert::SystemTime> {
+    use chrono::{NaiveDate, TimeDelta};
+    const DATE_MIN: f64 = -657_434.0;
+    const DATE_MAX: f64 = 2_958_465.0;
+    if !(date > DATE_MIN - 1.0 && date < DATE_MAX + 1.0) {
+        return None;
+    }
+    let day = date.trunc();
+    let seconds = ((date - day).abs() * 86_400.0).round() as i64;
+    let at = NaiveDate::from_ymd_opt(1899, 12, 30)?.and_hms_opt(0, 0, 0)?
+        + TimeDelta::days(day as i64)
+        + TimeDelta::seconds(seconds);
+    let st = crate::win32::convert::system_time_of(at);
+    (100..=9999).contains(&st[0]).then_some(st)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_become_system_times() {
+        let st = date_to_system_time;
+        // Year, month, day of the week (0 for Sunday), day, hour, minute,
+        // second, ms.
+        assert_eq!(st(0.0), Some([1899, 12, 6, 30, 0, 0, 0, 0]));
+        assert_eq!(st(36526.5), Some([2000, 1, 6, 1, 12, 0, 0, 0]));
+        assert_eq!(st(-1.25), Some([1899, 12, 5, 29, 6, 0, 0, 0]));
+        // 23:59:59.9 on 31 December 1899 rounds up to the next midnight,
+        // that of Monday 1 January 1900.
+        let late = 1.0 + 86_399.9 / 86_400.0;
+        assert_eq!(st(late), Some([1900, 1, 1, 1, 0, 0, 0, 0]));
+        assert_eq!(st(-657_434.0), Some([100, 1, 5, 1, 0, 0, 0, 0]));
+        assert_eq!(st(2_958_465.5), Some([9999, 12, 5, 31, 12, 0, 0, 0]));
+        assert_eq!(st(2_958_466.0), None);
+        assert_eq!(st(-657_435.0), None);
+        assert_eq!(st(f64::NAN), None);
+    }
 
     fn text(v: &Val, vt: u16) -> String {
         match change(v, VT_BSTR, 0).ok() {

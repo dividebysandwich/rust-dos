@@ -604,6 +604,12 @@ IsValidAcl
 GetSecurityDescriptorLength
 GetLengthSid
 SetFileSecurityW
+LookupAccountSidA
+EnumServicesStatusA
+QueryServiceStatus
+StartServiceA
+ControlService
+GetServiceDisplayNameA
 
 DLL MSVCRT.DLL
 __getmainargs
@@ -2193,6 +2199,10 @@ IRunningObjectTable_EnumRunning
 CoDisconnectObject
 CoLoadLibrary
 CoFreeLibrary
+OleFlushClipboard
+OleIsCurrentClipboard
+StgCreateDocfileOnILockBytes
+StgOpenStorageOnILockBytes
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -3796,6 +3806,9 @@ DispInvoke
 OleIconToCursor
 LHashValOfNameSys
 LHashValOfNameSysA
+VariantTimeToSystemTime
+DllRegisterServer
+DllUnregisterServer
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -3807,6 +3820,9 @@ LaunchINFSectionEx
 DLL WINSPOOL.DRV
 EnumPortsA
 EnumPrintersA
+OpenPrinterA
+ClosePrinter
+DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA

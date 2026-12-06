@@ -25424,6 +25424,20 @@ fn set_file_security_fails_as_windows_98_stubs_do() {
     assert_eq!(advapi("set_file_security_w", "SetFileSecurityW"), 6);
 }
 
+/// LookupAccountSidA, which Windows 98 SE exports as ordinal 172, is a
+/// stub here, as the other account functions are: it returns 0 with
+/// ERROR_CALL_NOT_IMPLEMENTED and writes nothing. The program imports it
+/// by name, so it starts only if ADVAPI32 exports it, and ends only if
+/// the stub takes its seven arguments off the stack. The Setup Factory 7
+/// runtime of Rockman X8's setup imports it, and its UPX stub exits when
+/// GetProcAddress doesn't find it.
+#[test]
+fn lookup_account_sid_fails_as_a_stub() {
+    let args = [0, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA];
+    let answer = stub_answer("lookup_account_sid", "ADVAPI32.DLL", "LookupAccountSidA", &args);
+    assert_eq!(answer, 6);
+}
+
 /// Windows 9x's GetHandleInformation and SetHandleInformation are stubs
 /// that fail with ERROR_CALL_NOT_IMPLEMENTED for any handle and leave
 /// the flags as they were, as a probe on Windows 95 showed
