@@ -3807,6 +3807,8 @@ OleIconToCursor
 LHashValOfNameSys
 LHashValOfNameSysA
 VariantTimeToSystemTime
+DllRegisterServer
+DllUnregisterServer
 
 DLL ADVPACK.DLL
 IsNTAdmin

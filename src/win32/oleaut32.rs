@@ -394,7 +394,17 @@ static APIS: &[Api] = &[
         3,
         variant::variant_time_to_system_time,
     ),
+    stdcall("DllRegisterServer", 320, 0, register_server),
+    stdcall("DllUnregisterServer", 321, 0, register_server),
 ];
+
+/// DllRegisterServer() and DllUnregisterServer(): S_OK, as the built-in
+/// OLEPRO32 answers. The Visual Basic 6 runtime's setup, which Rockman
+/// X8's runs, registers OLEAUT32 again after copying it, and fails when
+/// the function isn't there.
+fn register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
 
 /// The vtables, by their places in this list. ITypeLib's and ITypeInfo's
 /// are ITypeLib2's and ITypeInfo2's, as Windows 98's objects have them.
