@@ -125,6 +125,8 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
 /// and those `key` names, the Shell Folders key a program read `path`
 /// from: the one under HKEY_LOCAL_MACHINE has the folders that all
 /// users share. Neither key is made: one that isn't there names none.
+/// Programs also gets the groups Windows Setup makes in it
+/// (`PROGRAM_GROUPS`).
 pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
     make_directories(cpu, path);
     let prefix = format!("{}\\", path.trim_end_matches('\\'));
@@ -149,10 +151,31 @@ pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
                 && p[..prefix.len()].eq_ignore_ascii_case(&prefix)
         })
         .collect();
+    let is_programs = keys.into_iter().flatten().any(|k| {
+        registry.key(k).values.iter().any(|v| {
+            v.kind == REG_SZ
+                && v.name.eq_ignore_ascii_case("Programs")
+                && v.text()
+                    .trim_end_matches('\\')
+                    .eq_ignore_ascii_case(path.trim_end_matches('\\'))
+        })
+    });
+    let groups = PROGRAM_GROUPS
+        .iter()
+        .filter(|_| is_programs)
+        .map(|g| format!("{prefix}{g}"));
+    let inside: Vec<String> = inside.into_iter().chain(groups).collect();
     for folder in inside {
         make_directories(cpu, &folder);
     }
 }
+
+/// The groups Windows Setup makes in the Start Menu's Programs, besides
+/// StartUp, in Windows 95 OSR2.5 and Windows 98 SE alike. A setup that
+/// lists the folders in Programs for the player to pick one shows them.
+/// Their shortcuts are to Windows' own programs, which the built-in
+/// Windows hasn't got, so they stay empty.
+const PROGRAM_GROUPS: [&str; 2] = ["Accessories", "Online Services"];
 
 /// The path of the special folder `csidl` on disk, made if it isn't
 /// there, with the special folders inside it (`make_folder`); None for
