@@ -474,7 +474,7 @@ pub(super) struct Loader<'a> {
 }
 
 /// A function a module exports, as it is asked for.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub(super) enum Wanted {
     Name(String),
     Ordinal(u16),
