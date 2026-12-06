@@ -798,7 +798,10 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
 /// and a press that comes in on a frame without a step is the previous
 /// period's on the next frame: no step sees it, and about half of the
 /// presses of B do nothing (#3308). Below 31 frames a second each frame
-/// runs a step, and the frame and the steps see each press once.
+/// runs a step, and the frame and the steps see each press once. Windows
+/// 98 SE, booted in rust-dos with a Voodoo3 and its driver, does the
+/// same: with the emulated CPU fast enough for 75 to 84 frames a second,
+/// 4 and 7 of 16 presses of B took; slowed to 25 frames, 11 of 12 did.
 ///
 /// The fix keeps those presses for the next step and leaves the frame's
 /// reads as they were. Before a frame's steps (004A4038), a frame without
