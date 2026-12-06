@@ -47,6 +47,13 @@ impl DiskController {
     /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h
     /// tells it: (sectors per cluster, free clusters, bytes per sector,
     /// total clusters), whatever their size.
+    /// The work of counting free space since the emulator started: the
+    /// host folders counted, and the files statted for their size.
+    pub fn free_space_work(&self) -> (u64, u64) {
+        let work = self.host_dirs.usage_work.get();
+        (work.folders, work.stats)
+    }
+
     pub fn get_disk_free_space32(&self, drive: u8) -> Result<(u32, u32, u32, u32), u16> {
         self.free_space(drive, false)
     }
@@ -169,6 +176,7 @@ impl DiskController {
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
         let mut complete = true;
+        let mut stats = 0;
         for entry in hostfs::read_dir(dir).unwrap_or_default() {
             if host_private(&entry.name.to_string_lossy()) {
                 continue;
@@ -178,7 +186,10 @@ impl DiskController {
             } else if let Some(len) = entry
                 .len
                 .filter(|_| !writing.contains(&entry.path.as_path()))
-                .or_else(|| entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len))
+                .or_else(|| {
+                    stats += 1;
+                    entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len)
+                })
             {
                 let taken = len.div_ceil(cluster_bytes);
                 clusters += taken;
@@ -193,6 +204,7 @@ impl DiskController {
             clusters,
             dirs: dirs.into(),
             files: complete.then_some(files),
+            stats,
         }
     }
 

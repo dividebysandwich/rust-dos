@@ -499,6 +499,7 @@ impl DebugHub {
     pub(super) fn stats_json(&self, cpu: &Cpu) -> Value {
         let cap = cpu.bus.frame_cap.get().counters();
         let calls = cpu.bus.win32.call_counts;
+        let (free_folders, free_stats) = cpu.bus.disk.free_space_work();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
             const NAMES: [&str; 16] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
@@ -680,6 +681,14 @@ impl DebugHub {
                 "caller_reads": calls.caller_reads,
                 "device_reads": calls.device_reads,
                 "device_polls": calls.device_polls,
+            },
+            // The work of counting a folder drive's free space since the
+            // emulator started: the host folders listed and counted, and
+            // the files whose size took a stat instead of coming with
+            // their folder's listing.
+            "free_space": {
+                "folders": free_folders,
+                "stats": free_stats,
             },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).

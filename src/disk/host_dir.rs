@@ -81,6 +81,11 @@ pub(super) struct HostDirCache {
     /// counted again, as a change by the guest in it does once the count
     /// is `TRUST` old.
     pub(super) usage: RefCell<HashMap<(PathBuf, u64, u64), DirUsage>>,
+    /// The work of counting free space since the emulator started
+    /// (`/api/stats`): folders counted, and files whose size took a
+    /// call of its own (a stat) instead of coming with their folder's
+    /// listing.
+    pub(super) usage_work: Cell<UsageWork>,
     /// The host handles of files the guest wrote and closed, kept for an
     /// open that follows (`ClosedFiles`).
     pub(super) closed: ClosedFiles,
@@ -100,6 +105,15 @@ pub(super) struct HostDirCache {
 /// The clusters a host folder's own files take, and its folders.
 pub(super) type Usage = (u64, Rc<[PathBuf]>);
 
+/// What counting free space took (`HostDirCache::usage_work`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct UsageWork {
+    /// Folders listed and counted.
+    pub(super) folders: u64,
+    /// Files statted for their size.
+    pub(super) stats: u64,
+}
+
 /// What the files of a host folder take, as counted.
 pub(super) struct DirCount {
     /// The clusters its files take.
@@ -109,6 +123,8 @@ pub(super) struct DirCount {
     /// The clusters each file takes, by its name; None where counting
     /// stopped at the most it counts, before every file.
     pub(super) files: Option<HashMap<OsString, u64>>,
+    /// The files statted for their size in counting it.
+    pub(super) stats: u64,
 }
 
 impl DirCount {
@@ -346,6 +362,10 @@ impl HostDirCache {
         #[cfg(test)]
         self.counts.set(self.counts.get() + 1);
         let count = count();
+        let mut work = self.usage_work.get();
+        work.folders += 1;
+        work.stats += count.stats;
+        self.usage_work.set(work);
         let usage = (count.clusters, count.dirs.clone());
         if settled == Settled::Unknown {
             kept.remove(&key);
@@ -388,6 +408,9 @@ impl HostDirCache {
             return false;
         }
         let pending = std::mem::take(&mut found.pending);
+        let mut work = self.usage_work.get();
+        work.stats += pending.len() as u64;
+        self.usage_work.set(work);
         pending
             .iter()
             .all(|name| found.count.recount(dir, name, cluster_bytes))
