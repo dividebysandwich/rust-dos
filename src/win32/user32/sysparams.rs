@@ -54,27 +54,29 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
 /// as width, height and bits a pixel, by size and then depth: the
-/// adapter's desktop sizes (`screen::desktop_sizes`).
+/// adapter's desktop sizes (`screen::desktop_sizes`) at 8 and 16 bits a
+/// pixel and at its True Color depth (`screen::true_color`), 24 on an
+/// S3 ViRGE and 32 on the others, as DirectDraw lists them
+/// (`ddraw::display::modes`). The desktop's own depth is one of these.
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    let true_color = screen::true_color(cpu);
     screen::desktop_sizes(cpu)
         .into_iter()
-        .flat_map(|(w, h)| [8, 16, 32].map(|bpp| (w, h, bpp)))
+        .flat_map(|(w, h)| [8, 16, true_color].map(|bpp| (w, h, bpp)))
         .collect()
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
-/// `display_modes`, or one of their sizes at the desktop's own depth
-/// (`win32_depth`, or the one Display Properties set).
-fn settable(cpu: &Cpu, (w, h, bpp): (u32, u32, u32)) -> bool {
-    screen::desktop_sizes(cpu).contains(&(w, h))
-        && ([8, 16, 32].contains(&bpp) || bpp == screen::depth_bpp(cpu, cpu.bus.win32.depth))
+/// `display_modes`.
+fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
+    display_modes(cpu).contains(&mode)
 }
 
 /// Set the desktop's display mode, as ChangeDisplaySettings does, for
 /// the running process: `mode` is width, height and bits a pixel, one
-/// of `display_modes` or the desktop's own depth, and None gives the
-/// desktop's own mode back. DISP_CHANGE_SUCCESSFUL, or
-/// DISP_CHANGE_BADMODE for a mode there isn't, and nothing changes.
+/// of `display_modes`, and None gives the desktop's own mode back.
+/// DISP_CHANGE_SUCCESSFUL, or DISP_CHANGE_BADMODE for a mode there
+/// isn't, and nothing changes.
 ///
 /// The desktop takes the size and the depth (`set_desktop_mode_for`):
 /// the adapter is set to them at once if the desktop is on the screen
@@ -118,8 +120,7 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
-    cpu.bus.win32.depth = depth;
-    cpu.bus.win32.desktop_depth = depth;
+    screen::set_own_depth(cpu, depth);
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -723,7 +724,7 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0xFFFF_FFFF => display_mode(cpu),
         0xFFFF_FFFE => {
             let (w, h) = crate::win32::version::own_size(&cpu.bus.win32);
-            (w, h, screen::desktop(cpu).bpp)
+            (w, h, screen::own_bpp(cpu))
         }
         i => match display_modes(cpu).get(i as usize) {
             Some(&m) => m,
@@ -854,6 +855,42 @@ mod tests {
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
         assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// An S3 ViRGE's True Color is 24 bits a pixel, so its modes have 24
+    /// where the other adapters' have 32, as its DirectDraw's do: 32 is
+    /// refused, and 24 after 16 gives the desktop's own mode back.
+    #[test]
+    fn a_virge_desktop_takes_24_bits_and_not_32() {
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::S3Virge);
+        assert_eq!(screen::desktop_bpp(&cpu), 24);
+        assert!(display_modes(&cpu).contains(&(640, 480, 24)));
+        assert!(!display_modes(&cpu).iter().any(|&(_, _, bpp)| bpp == 32));
+        let refused = set_display_mode(&mut cpu, Some((640, 480, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(display_mode(&cpu), (640, 480, 24));
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
+        let changed = set_display_mode(&mut cpu, Some((640, 480, 24)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 24));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// Display Properties makes the depth it sets the desktop's own: a
+    /// mode ChangeDisplaySettings set at the own size is no longer
+    /// another mode, and the end of its process changes nothing.
+    #[test]
+    fn display_properties_takes_over_a_depth_change_at_the_own_size() {
+        use crate::config::DesktopDepth;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert!(screen::desktop_size_owner(&cpu).is_some());
+        set_desktop_depth(&mut cpu, DesktopDepth::HighColor);
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+        assert_eq!(screen::own_bpp(&cpu), 16);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
     }
 
     #[test]
