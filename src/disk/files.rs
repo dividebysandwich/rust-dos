@@ -96,7 +96,18 @@ impl DiskController {
     /// Open `filename` with access `mode`; `create` makes a missing file,
     /// as the create calls do. Opening alone never creates one: programs
     /// probe for files by opening them read/write.
+    /// The host's time in it counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
+        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+    }
+
+    fn open_or_create_untimed(
+        &mut self,
+        filename: &str,
+        mode: u8,
+        owner: u16,
+        create: bool,
+    ) -> Result<u16, u8> {
         // Devices open by name, whatever the directory; there's no file to
         // create.
         if let Some(device) = self.device(filename) {
@@ -891,8 +902,13 @@ impl DiskController {
         self.open_standard_devices();
     }
 
-    // INT 21h, AH=3Fh: Read from File
+    // INT 21h, AH=3Fh: Read from File. The host's time in it counts as
+    // blocked (`hostio`).
     pub fn read_file(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
+        crate::hostio::timed(|| self.read_file_untimed(handle, count))
+    }
+
+    fn read_file_untimed(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
         self.settle(handle);
         self.mark_moved(handle);
         if let Some(open) = self.open_files.get_mut(&handle) {

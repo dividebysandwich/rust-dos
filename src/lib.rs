@@ -58,6 +58,7 @@ pub use rust_dos_hostdirs as hostdirs;
 pub mod hostframes;
 pub mod hotkeys;
 pub mod hostfs;
+pub mod hostio;
 pub mod hosttime;
 pub mod ide;
 pub mod idle;

@@ -2166,6 +2166,13 @@ frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
+A frame in which the host spent 4 ms or more blocked in its own file
+reads and opens (a file it doesn't have in its cache) leaves that time
+out of `auto`'s estimate of the host's speed, and the wall clock moves on
+by it, so it counts as neither a slow host nor lag. `/api/stats` →
+`host_blocked` counts such frames since start (`frames`) and the time
+left out (`ms`). A program whose count stays at 0 never met it.
+
 ### Where the emulator's time goes (profiling)
 
 `POST /api/profile {"enabled":true,"duration_ms":30000}` samples which

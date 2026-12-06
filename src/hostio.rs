@@ -1,0 +1,61 @@
+//! The host's time spent blocked in its own file reads and opens, on the
+//! thread that runs the machine. A read of a file the host doesn't have in
+//! its cache can take seconds on a spinning disk, all of it inside the
+//! frame whose instruction made the call: the frame then looks as if the
+//! host ran its instructions that much slower. On a real PC a slow disk
+//! makes the program wait for its data, and the processor stays as fast
+//! as it was, so `cycles=auto` leaves such a wait out of what it learns of
+//! the host's speed (`Pacer::end_cpu_frame`).
+
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+thread_local! {
+    static BLOCKED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
+
+/// Run `f`, a call that reads or opens host files, counting its time as
+/// time blocked.
+pub fn timed<T>(f: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let out = f();
+    let spent = start.elapsed();
+    BLOCKED.with(|blocked| blocked.set(blocked.get() + spent));
+    out
+}
+
+/// The time blocked since the last call, and start counting again.
+pub fn take() -> Duration {
+    BLOCKED.with(|blocked| blocked.replace(Duration::ZERO))
+}
+
+/// Count `spent` as time blocked, as a call `timed` would: for tests.
+#[cfg(test)]
+pub fn add(spent: Duration) {
+    BLOCKED.with(|blocked| blocked.set(blocked.get() + spent));
+}
+
+/// The frames whose blocked time `cycles=auto` left out of its estimate of
+/// the host, and that time. The host's, and left out of save states.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Kept {
+    pub frames: u64,
+    pub time: Duration,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn take_gives_the_time_blocked_once() {
+        take();
+        let n = timed(|| {
+            std::thread::sleep(Duration::from_millis(2));
+            7
+        });
+        assert_eq!(n, 7);
+        assert!(take() >= Duration::from_millis(2));
+        assert_eq!(take(), Duration::ZERO);
+    }
+}
