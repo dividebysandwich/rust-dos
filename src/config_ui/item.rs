@@ -700,9 +700,8 @@ impl Item {
     pub(super) fn applies(self) -> Applies {
         use Item::*;
         match self {
-            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature | CrtGlow | Composite | CompositeEra => {
-                Applies::Now
-            }
+            Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
+            | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | ToadForceGamma

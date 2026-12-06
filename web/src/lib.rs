@@ -1198,7 +1198,9 @@ impl Machine {
         self.ui.draw_overlay(&mut self.screen);
         if !self.osd.is_empty() {
             let osd = &mut self.osd;
-            rust_dos::config_ui::zoomed(&mut self.screen, self.ui.zoom(), |screen| osd.draw(screen));
+            rust_dos::config_ui::zoomed(&mut self.screen, self.ui.zoom(), |screen| {
+                osd.draw(screen)
+            });
         }
         let same_size =
             (self.next.width, self.next.height) == (self.screen.width, self.screen.height);

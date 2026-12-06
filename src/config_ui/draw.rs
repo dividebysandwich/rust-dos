@@ -185,14 +185,16 @@ pub fn zoomed(frame: &mut Frame, zoom: usize, draw: impl FnOnce(&mut Frame)) {
     if sw == 0 || sh == 0 {
         return;
     }
-    let mut small = Frame::new(sw as u32, sh as u32);
+    // Filled from the picture in one pass, as this runs every frame an
+    // overlay shows.
+    let mut rgba = Vec::with_capacity(sw * sh * 4);
     for y in 0..sh {
         let from = &frame.rgba[y * zoom * w * 4..][..w * 4];
-        let to = &mut small.rgba[y * sw * 4..][..sw * 4];
-        for (x, px) in to.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            px.copy_from_slice(&from[x * zoom * 4..][..4]);
+        for px in from.chunks_exact(zoom * 4).take(sw) {
+            rgba.extend_from_slice(&px[..4]);
         }
     }
+    let mut small = Frame::from_rgba(sw as u32, sh as u32, rgba);
     small.track_overlays(true);
     draw(&mut small);
     let Some(mask) = small.overlay_mask() else { return };
@@ -444,8 +446,8 @@ mod tests {
         // A 640x400 picture at its size, or bigger, needs none.
         assert_eq!(zoom((640, 400), (1.0, 1.0), 0), 1);
         assert_eq!(zoom((640, 400), (2.0, 2.0), 0), 1);
-        // 1024x768 on a 640x480 screen: twice; 1600x1200 there, three
-        // times.
+        // 1024x768 or 1600x1200 on a 640x480 screen: twice; 1600x1200
+        // on a 480x360 one, three times.
         assert_eq!(zoom((1024, 768), (0.625, 0.625), 0), 2);
         assert_eq!(zoom((1600, 1200), (0.4, 0.4), 0), 2);
         assert_eq!(zoom((1600, 1200), (0.3, 0.3), 0), 3);

@@ -2464,7 +2464,10 @@ fn main() -> Result<ExitCode, String> {
             && !display.wants_redraw();
         let output_scale = display.output_scale();
         ui.set_display(output_scale, true);
-        let frame_size = (screen.width as usize, screen.height as usize);
+        // This frame's size: `screen` takes it only when the composition
+        // below restores it, so after a change of mode it still has the
+        // last one's.
+        let frame_size = (width as usize, height as usize);
         // In the screen's points, which its scaling sets bigger on a
         // dense screen.
         let density = display.window().display_scale().max(0.01);
