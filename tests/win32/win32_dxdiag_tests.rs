@@ -46,6 +46,7 @@ const DW_WIDTH: u32 = 0x380;
 const NO_SUCH: u32 = 0x3A0;
 const NAME: u32 = 0x3C0;
 const SHORT_NAME: u32 = 0x440;
+const PAST_NAME: u32 = 0x480;
 const IDENTIFIER: u32 = 0x800;
 const DATA_SIZE: usize = 0x2000;
 
@@ -118,6 +119,9 @@ fn data() -> Vec<u8> {
     put(&mut d, DEVICE_IDENTIFIER, &wide("szDeviceIdentifier"));
     put(&mut d, DW_WIDTH, &wide("dwWidth"));
     put(&mut d, NO_SUCH, &wide("szNoSuchProperty"));
+    // What the calls that fail have to leave or empty.
+    put(&mut d, PAST_NAME, &wide("x"));
+    put32(&mut d, MISSING, 0x1234);
     d
 }
 
@@ -169,7 +173,7 @@ fn dxdiag_program() -> (Vec<u8>, u32) {
         c.com(a, l, ROOT, GET_CHILD_CONTAINER, &child)?;
         let child = [Arg::At(PATH), Arg::At(PATH_DEVICE)];
         c.com(a, l, ROOT, GET_CHILD_CONTAINER, &child)?;
-        let name = [Arg::I(1), Arg::At(NAME), Arg::I(64)];
+        let name = [Arg::I(1), Arg::At(PAST_NAME), Arg::I(64)];
         c.com(a, l, ROOT, ENUM_CHILD_CONTAINER_NAMES, &name)?;
         let name = [Arg::I(0), Arg::At(SHORT_NAME), Arg::I(4)];
         c.com(a, l, ROOT, ENUM_CHILD_CONTAINER_NAMES, &name)?;
@@ -220,7 +224,8 @@ fn the_dxdiag_provider_gives_the_display_adapter_s_memory_and_identifier() {
 
     let at = |offset| data + offset;
     assert_eq!(peek(&cpu, at(ROOT_CHILDREN)), 1);
-    assert_eq!(peek_wide(&cpu, at(NAME)), "");
+    assert_eq!(peek_wide(&cpu, at(NAME)), "DxDiag_DisplayDevices");
+    assert_eq!(peek_wide(&cpu, at(PAST_NAME)), "");
     assert_eq!(peek_wide(&cpu, at(SHORT_NAME)), "DxD");
     assert_eq!(peek(&cpu, at(DEVICE_CHILDREN)), 1);
     assert!(peek(&cpu, at(PROPS)) >= 3);
@@ -247,5 +252,9 @@ fn the_dxdiag_provider_gives_the_display_adapter_s_memory_and_identifier() {
     assert_eq!(peek_bstr(&cpu, at(IDENT)), guid);
     assert_eq!(peek(&cpu, at(WIDTH)) & 0xFFFF, VT_UI4);
     assert_ne!(peek(&cpu, at(WIDTH) + 8), 0);
-    assert_eq!(peek(&cpu, at(MISSING)), 0, "the VARIANT stays as it was");
+    assert_eq!(
+        peek(&cpu, at(MISSING)),
+        0x1234,
+        "the VARIANT stays as it was"
+    );
 }

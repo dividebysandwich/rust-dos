@@ -155,7 +155,8 @@ pub static CLASSES: &[com::Class] = &[com::Class {
 const DX9_SDK_VERSION: u32 = 111;
 const INIT_PARAMS_SIZE: u32 = 16;
 
-/// DXDIAG_E_INSUFFICIENT_BUFFER: HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER).
+/// DXDIAG_E_INSUFFICIENT_BUFFER:
+/// HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER).
 const DXDIAG_E_INSUFFICIENT_BUFFER: u32 = 0x8007_007A;
 const E_POINTER: u32 = com::E_POINTER;
 
@@ -361,18 +362,25 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+/// AddRef(this): the new count, or 0 for a pointer that isn't one of
+/// this DLL's objects, as DirectShow's gives.
 fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
-    com::interface_of(cpu, dll_index(), this)?;
+    if com::interface_of(cpu, dll_index(), this).is_none() {
+        return Some(0);
+    }
     let refs = cpu.bus.guest_read_32(this + REFS).wrapping_add(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     Some(refs)
 }
 
-/// Release(this): the count left; the object goes with the last.
+/// Release(this): the count left; the object goes with the last. 0 for
+/// a pointer that isn't one of this DLL's objects.
 fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
-    com::interface_of(cpu, dll_index(), this)?;
+    if com::interface_of(cpu, dll_index(), this).is_none() {
+        return Some(0);
+    }
     let refs = cpu.bus.guest_read_32(this + REFS).saturating_sub(1);
     if refs == 0 {
         com::free_interface(cpu, this);
@@ -496,6 +504,14 @@ fn enum_child_container_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The longest name read from a program, in characters.
 const NAME_MAX: usize = 256;
 
+/// The name at `at`, or None for one longer than `NAME_MAX`, which no
+/// container or property of the tree has. Cutting it short instead
+/// could make a long name match the one it starts with.
+fn read_name(cpu: &mut Cpu, at: u32) -> Option<String> {
+    let name = super::dmusic::read_wide(cpu, at, NAME_MAX + 1);
+    (name.encode_utf16().count() <= NAME_MAX).then_some(name)
+}
+
 /// GetChildContainer(this, name, out): the child `name`, or a deeper one
 /// by a path of names between dots ("DxDiag_DisplayDevices.0"), a dot at
 /// the end left out. A name the tree doesn't have is E_INVALIDARG.
@@ -509,7 +525,9 @@ fn get_child_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if name == 0 || out == 0 || !com::write_out(cpu, out, 0) {
         return Some(E_INVALIDARG);
     }
-    let path = super::dmusic::read_wide(cpu, name, NAME_MAX);
+    let Some(path) = read_name(cpu, name) else {
+        return Some(E_INVALIDARG);
+    };
     // An empty name on a container without children is that container.
     if path.is_empty() && node.children().is_empty() {
         return Some(give_container(cpu, node, out));
@@ -577,7 +595,9 @@ fn get_prop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if name == 0 || variant == 0 || !cpu.bus.guest_probe(variant, 16, true) {
         return Some(E_INVALIDARG);
     }
-    let wanted = super::dmusic::read_wide(cpu, name, NAME_MAX);
+    let Some(wanted) = read_name(cpu, name) else {
+        return Some(E_INVALIDARG);
+    };
     let Some((_, value)) = props(cpu, node).into_iter().find(|(n, _)| *n == wanted) else {
         return Some(E_INVALIDARG);
     };
