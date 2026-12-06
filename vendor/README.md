@@ -35,11 +35,17 @@ The crate is under the MIT licence (`oxideav-indeo/LICENSE`, copyright
 Karpelès Lab Inc.), which allows the copy as long as that file stays
 with it. THIRD-PARTY-NOTICES carries its licence, the entry naming the
 folder (`tools/third_party_notices.py` lists the crates in `vendor/`).
-The change is meant for the crate's repository as a pull request; until
-a release has it, the tree carries the source. The rust-dos test
-`indeo_3_decodes_its_4_by_8_cells` (`src/win32/vfw/codec.rs`) decodes
-cells of families C and D, built by hand, and checks them against
-families E and F.
+The change is upstream as [pull request
+12](https://github.com/OxideAV/oxideav-indeo/pull/12), whose two commits
+are this change to `src/indeo3/cell_decoder.rs` (the file is the same as
+at the pull request's head, de4d2dcc7) and a test of families C and D in
+the crate's `tests/`, which the copy leaves out, as the crate's packages
+do. The pull request is on the crate's master, which has commits after
+0.0.5; the copy stays 0.0.5 with this change, and the tree carries it
+until a release has the pull request, then goes back to the registry's
+(below). The rust-dos test `indeo_3_decodes_its_4_by_8_cells`
+(`src/win32/vfw/codec.rs`) decodes cells of families C and D, built by
+hand, and checks them against families E and F.
 
 The root `Cargo.toml` names the folder as a path dependency and keeps it
 out of the workspace, so `cargo test --workspace`, clippy and rustfmt
