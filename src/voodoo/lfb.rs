@@ -93,10 +93,11 @@ impl Voodoo {
     /// Whole dwords written to the frame buffer from dword `offset` of
     /// the window on, one after the other, as `lfb_write` writes them:
     /// a string move into the linear frame buffer. Through the pixel
-    /// pipeline, the drawing queued before is done and the pipeline's
-    /// state read once for all of them, as nothing between the writes
-    /// changes either. For the same reason the OpenGL renderer's
-    /// recording takes the buffers' layout once (`mirror_sync`).
+    /// pipeline, the pipeline's state is read once for all of them, and
+    /// where the pipeline reads the buffers, the drawing queued before is
+    /// done once too, as nothing between the writes changes either. For
+    /// the same reason the OpenGL renderer's recording takes the buffers'
+    /// layout once (`mirror_sync`).
     pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         self.mirror_sync();
         let mut pipeline = None;
@@ -401,10 +402,13 @@ impl Voodoo {
         let scry = raster::screen_y(st, y, st.fbz_mode & (1 << 17) != 0);
         // Right of the row or below the buffer, in other rows' memory,
         // which other workers draw: after them.
-        if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32) && self.writes_queue() {
+        if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32)
+            && self.writes_queue()
+        {
             self.flush();
         }
         let queue = self.writes_queue();
+        let len = self.fbi.ram.len();
         let row = scry.max(0) as u16;
         let mut words = [Word { row, at: 0, value: 0 }; 4];
         let mut queued = 0;
@@ -419,10 +423,11 @@ impl Voodoo {
             if mask & 0x0F != 0 {
                 let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
                 let out = raster::lfb_pixel_out(st, x, y, color, sw[pix], &mut stipple, &mut stats);
+                // A word past the memory is neither written nor recorded,
+                // as `mirror_written` records none for the other writes
+                // through the pipeline.
+                let out = out.map(|word| word.filter(|&(at, _)| at < len));
                 for (at, value) in out.into_iter().flatten() {
-                    if at >= self.fbi.ram.len() {
-                        continue;
-                    }
                     if queue {
                         words[queued] = Word { row, at: at as u32, value };
                         queued += 1;

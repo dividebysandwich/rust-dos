@@ -708,7 +708,8 @@ impl<'a> Row<'a> {
             r5 << 11 | g6 << 5 | b5
         });
         // Depth, or alpha with the alpha planes.
-        let aux = (self.depth.is_some() && bit(fbz, 10)).then(|| if bit(fbz, 18) { a } else { depthval } as u16);
+        let aux = (self.depth.is_some() && bit(fbz, 10))
+            .then(|| if bit(fbz, 18) { a } else { depthval } as u16);
         stats.pixels_out += 1;
         (color, aux)
     }
@@ -1589,7 +1590,8 @@ pub fn lfb_pixel(st: &RasterState, x: i32, y: i32, color: u32, depth: i32, stipp
 /// alpha blending. Without either, what it writes depends only on the
 /// write and the registers (`lfb_pixel_out`).
 pub fn lfb_reads_buffers(st: &RasterState) -> bool {
-    let depth_test = bit(st.fbz_mode, 4) && !matches!((st.fbz_mode >> 5) & 7, 0 | 7) && st.aux.is_some();
+    let depth_test =
+        bit(st.fbz_mode, 4) && !matches!((st.fbz_mode >> 5) & 7, 0 | 7) && st.aux.is_some();
     depth_test || bit(st.alpha_mode, 4)
 }
 
