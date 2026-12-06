@@ -339,6 +339,8 @@ the built-in DLLs.
 | | Star Trek Deep Space Nine: The Fallen's intro, `fixtures/star-trek-ds9-the-fallen/intro.plan.json`, `opengl.conf`, live at 150000 (#3105, #3128) | Direct3D on the Voodoo3 HAL at 1024x768x32, drawn through a 16-bit shadow that is loaded and stored on the GPU (`Command::Load`, `Convert::WidenChanged`); 2,574,587 GPU-only jobs and no read-backs to 99 s at `cycles=max`. Deterministic runs draw it in software | `/api/status` `gpu_only_jobs`, `gpu_read_backs`, `gpu_2d.blits` | no |
 | | Shipwreckers!, live (not deterministic, which draws in software), sailing in the first harbour, Voodoo3, `renderer=opengl` (#2999) | no depth buffer: auxBufferAddr and auxBufferStride left at 0, and a buffer cleared with colBufferStride 0 before it draws there 640 pixels a row. On main no job went to the renderer alone | `/api/status` `video.voodoo.triangles`, `gpu_only_jobs`, `gpu_read_backs` | no |
 | | MageSlayer, live, the demos in `D3D 640x480x16`, Voodoo3, `renderer=opengl` (#2999) | the Direct3D HAL with a depth buffer, swapping between two buffers: 416,214 triangles and 417,408 `gpu_only_jobs` on main | as above | no |
+| | Streets of SimCity `fixtures/streets-of-simcity/drive.plan.json`, setup `voodoo3gl`, 150000 (#3305) | the dashboard: writes to the linear frame buffer through the pixel pipeline that read no buffer (no depth test, no blending), one pixel a write through built-in Glide's `grLfbWriteRegion`, between the triangles of every frame; on main a whole read-back of the colour and depth buffers before each run of them | `/api/status` `video.voodoo.gpu_read_backs` | yes, with `renderer=opengl` |
+| | Sub Culture (`SC3DFX.EXE`, 1.16), from power-on: Esc at 15 and 19 s, NEW GAME at 22 s, the first mission from 25 s; Voodoo3, `renderer=opengl`, 150000 (#3305) | writes to the linear frame buffer through the pixel pipeline that read the colour and depth buffers, in the Criterion logo, the menus and every frame of the game: on main 180 whole read-backs a second in the game, 2,888 (1.17 million rows) by 36 s in a live run | `/api/status` `video.voodoo.gpu_read_backs`, `gpu_partial_reads`, `gpu_read_rows` | yes, with `renderer=opengl` |
 | Banshee and Voodoo3 2D engine | Glover on a Windows 98 SE image with 3dfx's Voodoo3 driver 4.11.01.1151, 50000; Moto Racer on a Windows 95 OSR2.5 image with the Voodoo3 driver, 60000 (#2268) | the desktop's and the launch's copies | `/api/status` `video.voodoo.banshee.plain_copy_pixels` | yes |
 | Banshee and Voodoo3 scanout at 24 and 32 bits | Windows 98 SE with 3dfx's Voodoo3 driver 4.11.01.1151 at 640x480 True Color (#2231) | `vidProcCfg` `080C0081` | `/api/status` `video.name`, the Banshee's `vidProcCfg` | yes |
 | | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
@@ -397,6 +399,9 @@ Doesn't reach:
 - Voodoo OpenGL renderer: the start of CyberStorm 2's mission 1 makes
   no accesses to the card's memory (#2255). Lands of Lore 2, Myth, Alice
   and Oni show 0 read-backs and 0 catch-ups in #571's scenes.
+  Demolition Racer's race, GLQuake's MiniGL attract, the Hardcore 4x4
+  race, Rage Rally `goldstone-race` and Test Drive 4's menu make no
+  writes through the pixel pipeline that read back (#3305).
 - Voodoo3 scanout at 24 and 32 bits: Leadfoot `d3d-race`, Rage Rally,
   Beetle Crazy Cup, Demolition Racer, MDK2 and Black & White on a
   Voodoo3 run on a 16-bit desktop (#2231).
