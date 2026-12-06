@@ -1811,6 +1811,83 @@ fn wininet_checks_its_arguments_first() {
     assert_eq!(run(Win98Se, "wininet_no_length", no_length).0, 0);
 }
 
+/// SHFOLDER.DLL is part of Windows 98 SE, from Internet Explorer 5, and
+/// of Windows 95 only once Internet Explorer 5 or a program's setup has
+/// brought it, which the built-in Windows 95 has not.
+#[test]
+fn shfolder_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("SHFOLDER.DLL", "SHGetFolderPathA");
+    assert_eq!(run(Win95, "shfolder", finds()).0, 0);
+    assert_eq!(run(Win98, "shfolder", finds()).0, 7);
+    assert_eq!(run(Win98Se, "shfolder", finds()).0, 7);
+}
+
+/// A program that calls SHGetFolderPathA(NULL, `csidl`, `token`, 0,
+/// buffer) and ends with the result's low 7 bits, and bit 7 set when the
+/// buffer then holds `expected` (lstrcmpiA).
+fn folder_path(csidl: i32, token: i32, expected: &str) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("SHFOLDER.DLL", &["SHGetFolderPathA"]),
+        ("KERNEL32.DLL", &["lstrcmpiA"]),
+    ];
+    let mut data = expected.as_bytes().to_vec();
+    data.push(0);
+    data.resize(0x400, 0xCC);
+    program(imports, &data, |a, l| {
+        a.push(l.at(0x200) as i32)?;
+        a.push(0)?;
+        a.push(token)?;
+        a.push(csidl)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, eax)?;
+        a.and(ebx, 0x7F)?;
+        a.push(l.at(0x200) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.setz(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE's SHGetFolderPathA: the shell's folders from
+/// SHGetSpecialFolderPathA; Local AppData and My Pictures from its own
+/// table, S_FALSE and no path for one that isn't there unless
+/// CSIDL_FLAG_CREATE asks for it to be made; the Windows folder; and
+/// E_INVALIDARG with no path for a folder it doesn't know (Program Files'
+/// Common Files) or a token that isn't 0. Need for Speed Underground 2
+/// imports it.
+#[test]
+fn shfolder_gives_the_folders_paths() {
+    const S_OK_SAME: u8 = 0x80;
+    const S_FALSE_EMPTY: u8 = 0x81;
+    const E_INVALIDARG_EMPTY: u8 = 0xD7;
+    let local = "C:\\WINDOWS\\Local Settings\\Application Data";
+    let cases: &[(&str, i32, i32, &str, u8)] = &[
+        ("shf_local", 0x1C, 0, "", S_FALSE_EMPTY),
+        ("shf_local_create", 0x801C, 0, local, S_OK_SAME),
+        ("shf_windows", 0x24, 0, "C:\\WINDOWS", S_OK_SAME),
+        ("shf_personal", 0x05, 0, "C:\\My Documents", S_OK_SAME),
+        (
+            "shf_pictures",
+            0x8027,
+            0,
+            "C:\\My Documents\\My Pictures",
+            S_OK_SAME,
+        ),
+        ("shf_common_files", 0x2B, 0, "", E_INVALIDARG_EMPTY),
+        ("shf_token", 0x24, 1, "", E_INVALIDARG_EMPTY),
+    ];
+    for &(test, csidl, token, expected, code) in cases {
+        let program = folder_path(csidl, token, expected);
+        assert_eq!(run(Win98Se, test, program).0, code, "{test}");
+    }
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

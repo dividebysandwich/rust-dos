@@ -1199,16 +1199,18 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
 /// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL and WININET.DLL, which a
 /// Windows 95 machine has only once Internet Explorer is installed (4 or
-/// later for SHLWAPI, 3 or later for WININET); and RICHED20.DLL, Rich
-/// Edit 2.0, which Windows 95 doesn't ship beside its Rich Edit 1.0
-/// (RICHED32.DLL), so a Windows 95 machine has it only from another
-/// product's setup.
+/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
+/// has only with Internet Explorer 5 or a program's setup that brings
+/// it; and RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship
+/// beside its Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has
+/// it only from another product's setup.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
         super::shlwapi::DLL.name,
         super::riched32::DLL20.name,
         super::wininet::DLL.name,
+        super::shfolder::DLL.name,
     ]
     .contains(&file)
 }

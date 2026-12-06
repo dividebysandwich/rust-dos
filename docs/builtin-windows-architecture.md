@@ -409,13 +409,13 @@ against that DLL's results in `undname_vc6.txt`).
   gives for it. They are there while the built-in Windows is on, and
   follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
   3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
-  display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL` and
-  `WININET.DLL` from Windows 98 on, and a DLL that `win32_dlls_replace`
-  replaces with one of the folder's not at all. `CRTDLL.DLL`,
-  `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
-  (`forwarders.rs`): no stubs, only an export directory whose every
-  entry forwards to `MSVCRT.DLL`'s function of the same name, but for
-  the few whose arguments the older runtime lays out otherwise.
+  display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
+  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
+  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
+  kind (`forwarders.rs`): no stubs, only an export directory whose
+  every entry forwards to `MSVCRT.DLL`'s function of the same name, but
+  for the few whose arguments the older runtime lays out otherwise.
   `MSVCRT20.DLL` also forwards Visual C++ 2's iostream classes, which
   the built-in `MSVCRT.DLL` has for it alone (`msvcrt/iostream.rs`).
   The loader loads them as DLL files and follows the forwarders, so

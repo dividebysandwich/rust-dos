@@ -5830,6 +5830,10 @@ InternetGetConnectedState
 InternetGetConnectedStateEx
 InternetGetConnectedStateExA
 
+DLL SHFOLDER.DLL
+SHGetFolderPathA
+SHGetFolderPathW
+
 MODULE KERNEL
 CallReturn16
 Thunk16

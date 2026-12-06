@@ -337,6 +337,13 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
     result
 }
 
+/// The path of the special folder `csidl` on disk, as
+/// SHGetSpecialFolderPathA gives it, made if it isn't there; None for a
+/// folder that isn't on disk or isn't known (folders.rs).
+pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
+    folders::path(cpu, csidl)
+}
+
 /// Make the directory `path` and those it is in, where they aren't
 /// (folders.rs).
 pub fn make_directories(cpu: &mut Cpu, path: &str) {
