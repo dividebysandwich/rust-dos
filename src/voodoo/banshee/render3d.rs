@@ -1355,6 +1355,79 @@ pub(crate) mod tests {
         }
     }
 
+    /// The debugger's frame hash (`scenario::frame`) takes the picture
+    /// with `render_shown` while the OpenGL renderer draws it (#3326).
+    #[test]
+    fn render_shown_catches_up_the_picture_the_opengl_renderer_draws() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+
+        for board in [Board::Banshee, Board::Voodoo3] {
+            let mut v = Voodoo::with_workers(board, 4);
+            v.write(VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, u32::MAX, Now::default());
+            v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+            reg3d(&mut v, COL_BUFFER_ADDR, 0);
+            reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+            reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, FBZ_MODE, 1 << 9);
+            v.set_mirror(true);
+            v.set_software_picture(false);
+            v.take_mirror();
+            v.prepare_display();
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert!(v.writes_queue());
+            assert!(v.display_dirty);
+            let mut rgba = vec![0; 640 * 480 * 4];
+            v.render_shown(&mut rgba, 640);
+            assert_eq!(v.fbi.ram.get(0), 0xF800, "the jobs caught up");
+            assert!(!v.picture_wanted(), "OpenGL still draws the picture");
+            assert!(v.display_dirty, "the change stays marked for the renderer");
+            // The card took the monitor since the window last looked.
+            v.showing = false;
+            v.render_shown(&mut rgba, 640);
+            assert!(v.prepare_display(), "the window still sees the switch");
+        }
+    }
+
+    /// The frame hash takes the picture shown once the jobs drawing into
+    /// it are drawn, in software too: at a deterministic run's input
+    /// point the workers may still be drawing them, as far as the host's
+    /// speed took them.
+    #[test]
+    fn render_shown_waits_for_the_jobs_drawing_the_picture_shown() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let a = 0x10_0000u32;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        let write = |v: &mut Voodoo, reg, value| {
+            v.write(reg, value, u32::MAX, Now::default());
+        };
+        write(&mut v, VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT);
+        write(&mut v, VID_PROC_CFG, VIDPROC_ENABLE);
+        write(&mut v, VID_DESKTOP_START_ADDR, a);
+        assert!(v.output());
+        v.prepare_display();
+        // A job drawing into the desktop shown, held.
+        let gate = Gate::default();
+        v.submit_outside(Job::Hold(gate.clone()), None);
+        v.mark_drawn(a as usize / 2);
+        let returned = AtomicBool::new(false);
+        let mut rgba = vec![0; 640 * 480 * 4];
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                let early = returned.load(Ordering::SeqCst);
+                open(&gate);
+                assert!(!early, "the picture waits for the job");
+            });
+            v.render_shown(&mut rgba, 640);
+            returned.store(true, Ordering::SeqCst);
+        });
+        assert!(!v.pool.busy());
+        assert!(v.display_dirty, "the window still draws the change");
+    }
+
     #[test]
     fn triangles_draw_into_a_tiled_colour_buffer() {
         let mut v = card();
@@ -1489,7 +1562,7 @@ pub(crate) mod tests {
         for _ in 0..151 {
             v.service(at(now));
             let swap = 0x20_0000 + 4 * SWAPBUFFER_CMD as u32;
-            if let Some(due) = v.write(swap, 1 << 1 | 1, 0xFFFF_FFFF, at(now)).hold_to {
+            if let Some(due) = v.write(swap, 1, 0xFFFF_FFFF, at(now)).hold_to {
                 let ns = (due as u128 * 1_000_000_000 / PIT_HZ as u128) as u64;
                 v.service(Now { ns, ticks: due });
             }

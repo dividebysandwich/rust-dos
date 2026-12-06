@@ -1429,6 +1429,7 @@ fn changed_settings() -> Settings {
             floppy_disk_speed: DiskSpeed::Slow,
             hard_disk_noise: NoiseMode::On,
             floppy_disk_noise: NoiseMode::SeekOnly,
+            cd_pregap: crate::diskio::CdPregap::Unreadable,
         },
         mixer: {
             let mut mixer = MixerSettings::default();

@@ -63,6 +63,20 @@ class Command:
     options: str
 
 
+def root_path_dependencies(root):
+    """The folders that the root manifest's path dependencies name, in
+    its dependency tables and those of its targets."""
+    tables = [root]
+    tables += [t for t in root.get("target", {}).values() if isinstance(t, dict)]
+    folders = []
+    for table in tables:
+        for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+            for spec in table.get(kind, {}).values():
+                if isinstance(spec, dict) and "path" in spec:
+                    folders.append(spec["path"])
+    return folders
+
+
 def read_packages(worktree):
     """The workspace's packages: {name: (folder, library's crate name)}."""
 
@@ -71,15 +85,25 @@ def read_packages(worktree):
             return tomllib.load(file)
 
     root = load(worktree)
-    if "exclude" in root["workspace"]:
-        raise ValueError("the workspace's exclude isn't supported")
+    # Cargo's exclude takes paths, and a folder in or under one isn't a
+    # member: the copy of a crate in vendor/ that the root names as a
+    # path dependency is kept out this way (vendor/README.md).
+    excluded = [worktree / path for path in root["workspace"].get("exclude", [])]
     manifests = {"": root}
     for pattern in root["workspace"]["members"]:
         folders = [path for path in worktree.glob(pattern) if path.is_dir()]
         if not folders:
             raise ValueError(f"no folder matches the member {pattern}")
         for folder in folders:
+            if any(folder == out or out in folder.parents for out in excluded):
+                continue
             manifests[folder.relative_to(worktree).as_posix()] = load(folder)
+    # A path dependency of the root outside the workspace, such as a copy
+    # of a crate in vendor/, is built from the worktree as a member is.
+    for folder in root_path_dependencies(root):
+        key = pathlib.PurePosixPath(folder).as_posix()
+        if key not in manifests:
+            manifests[key] = load(worktree / folder)
     packages = {}
     for folder, manifest in manifests.items():
         name = manifest["package"]["name"]

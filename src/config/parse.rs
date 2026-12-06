@@ -585,6 +585,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(speed) => config.disk.floppy_disk_speed = speed,
                             None => warn(format!("invalid {} '{}' (maximum, fast, medium or slow)", key, value)),
                         },
+                        "cd_pregap" => match crate::diskio::CdPregap::parse(value) {
+                            Some(pregap) => config.disk.cd_pregap = pregap,
+                            None => warn(format!("invalid cd_pregap '{value}' (zeros or unreadable)")),
+                        },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }
                     continue;

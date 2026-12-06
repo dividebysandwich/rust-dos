@@ -381,6 +381,11 @@ pub struct MountOptions {
     /// The launch configuration of an archive's .dosc (its `[variant]`
     /// folder) over the archive (`-variant`).
     pub variant: Option<String>,
+    /// How the CD reads its first pregap's sectors that the image doesn't
+    /// keep (`-pregap`): as a pressed disc's zeros, or failing as sectors
+    /// a drive can't read (`CdImage::set_pregap_unreadable`). None follows
+    /// `cd_pregap` (`DiskController::set_cd_pregap`).
+    pub pregap: Option<crate::diskio::CdPregap>,
 }
 
 impl Default for MountOptions {
@@ -397,6 +402,7 @@ impl Default for MountOptions {
             overlay: None,
             in_place: false,
             variant: None,
+            pregap: None,
         }
     }
 }
@@ -1062,6 +1068,9 @@ pub struct DiskController {
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// How CD drives mounted without `-pregap` read the first pregap
+    /// (`cd_pregap`, `set_cd_pregap`).
+    cd_pregap: crate::diskio::CdPregap,
     /// Whether the call running now is a Win32 open (`win32_open_call`).
     win32_open: bool,
 }
@@ -1119,6 +1128,7 @@ impl DiskController {
             system_files: Default::default(),
             long_call: false,
             win32_open: false,
+            cd_pregap: Default::default(),
         };
         disk.open_standard_devices();
         disk

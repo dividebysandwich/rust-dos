@@ -349,7 +349,13 @@ impl ConfigUi {
             0 => self.settings.memory_mb(),
             mb => mb,
         };
-        let settings = almanac::report_settings(&self.settings, memory_mb, self.home.as_deref());
+        // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+        let drives = host.drives();
+        let settings = almanac::with_drives_pregap(
+            &self.settings,
+            drives.iter().filter_map(|d| d.mount.as_ref()).map(|m| &m.opts),
+        );
+        let settings = almanac::report_settings(&settings, memory_mb, self.home.as_deref());
         let Some(view) = &mut self.almanac else {
             return;
         };

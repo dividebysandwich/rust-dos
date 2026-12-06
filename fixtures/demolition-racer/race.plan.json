@@ -1,0 +1,229 @@
+{
+ "cycles": 60000,
+ "start_time": "1999-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "opengl": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    true
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "video.voodoo.opengl",
+     "activity.flips",
+     "video.voodoo.gpu_read_backs",
+     "video.voodoo.gpu_partial_reads",
+     "video.voodoo.gpu_read_rows",
+     "video.voodoo.gpu_only_jobs"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "0040B068",
+     "code": "8D 4C 24 1C",
+     "label": "properties",
+     "timeout_ms": 3000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "properties",
+    "ms": 2000,
+    "limit_ms": 5000
+   },
+   "shot": "properties",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "film1"
+  },
+  {
+   "ms": 28000,
+   "shot": "film2",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "film3",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "legal",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040A679",
+     "code": "A1 D4 F6 51 00",
+     "label": "menu",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 5000,
+    "limit_ms": 120000
+   },
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 10000,
+    "limit_ms": 125000
+   },
+   "shot": "name",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 130000
+   },
+   "shot": "select-game",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 22000,
+    "limit_ms": 135000
+   },
+   "shot": "select-circuit",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 27000,
+    "limit_ms": 140000
+   },
+   "shot": "select-car",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 33000,
+    "limit_ms": 145000
+   },
+   "shot": "car-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00402837",
+     "code": "5E A3 1C F4 52",
+     "label": "race",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race",
+    "ms": 2000,
+    "limit_ms": 270000
+   },
+   "shot": "race-02s"
+  },
+  {
+   "after": {
+    "wait": "race",
+    "ms": 7000,
+    "limit_ms": 275000
+   },
+   "shot": "race-07s"
+  },
+  {
+   "after": {
+    "wait": "race",
+    "ms": 15000,
+    "limit_ms": 280000
+   },
+   "shot": "race-15s"
+  },
+  {
+   "after": {
+    "wait": "race",
+    "ms": 25000,
+    "limit_ms": 285000
+   },
+   "shot": "race-25s"
+  }
+ ],
+ "click_settle_ms": 50
+}

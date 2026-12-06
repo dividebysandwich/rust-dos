@@ -2135,6 +2135,33 @@ opcode, `win32_version=98se` when a message names the version, more
   SW
   ```
 
+* **The Sims 2** (the 2004 US CDs): `machine=svga_toadforce`,
+  `cpu=pentium_iii` and `memsize=256`. Disc 1's image goes on D: with
+  `-pregap unreadable` on its line, or with `cd_pregap=unreadable` in
+  `[emulator]`, which the almanac can give: the game reads the first
+  track's pregap when it starts, and an image of its disc doesn't keep
+  it. Without either, `SIMS2.EXE` ends with a page fault before its
+  first window
+  ([#2925](https://github.com/dividebysandwich/rust-dos/issues/2925);
+  [CD images](../CONFIGURATION.md#cd-images)):
+
+  ```ini
+  [drives]
+  C=~/game-files/the-sims-2/installed
+  D="~/game-files/the-sims-2/disc 1.cue" cdrom -pregap unreadable
+  ```
+
+  or:
+
+  ```ini
+  [emulator]
+  cd_pregap=unreadable
+
+  [drives]
+  C=~/game-files/the-sims-2/installed
+  D="~/game-files/the-sims-2/disc 1.cue" cdrom
+  ```
+
 * **Sorry!** (Hasbro Interactive's CD): the CD image on D:, and an empty
   folder as C:. The first start runs the CD's InstallShield 3 setup,
   `D:\SETUP\SETUP.EXE`. Take Next on its pages: the folder it offers

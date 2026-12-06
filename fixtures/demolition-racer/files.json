@@ -3,8 +3,13 @@
   "game": {
    "Program Files/Infogrames/Demolition Racer/DR.exe": "66f7b80604659f056e3bb1c25b343120",
    "Program Files/Infogrames/Demolition Racer/binkw32.dll": "0e013d775dffbe92c5379f26a4d7bc65",
+   "Program Files/Infogrames/Demolition Racer/players/player00.sav": "d518078e779b0ca464f9cdb924766ca2",
    "WINDOWS/SYSTEM/wmaudsdk.dll": "cedc9335f330173e8eaacf56d3aac09b",
    "WINDOWS/SYSTEM/msaud32.acm": "f861968461fd8b9d755f4e9015a3c721",
+   "WINDOWS/SYSTEM/DRMClien.dll": "a32e70412e20e21ded3d8455187cd150",
+   "WINDOWS/SYSTEM/asfsipc.dll": "870e8f94c1c142c04de167fcc0bb6e9d",
+   "WINDOWS/SYSTEM/DrmStor.dll": "6cbac7e768e64c7f69346c38b75b0b29",
+   "WINDOWS/SYSTEM/strmdll.dll": "d050f70f3e425c97125e96f75b59e075",
    "REGISTRY.REG": "556e01f1ec6f847644555009e80ddc32"
   },
   "disc": {

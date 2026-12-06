@@ -1104,7 +1104,10 @@ tools/third_party_notices.py.
 The source code of each crate, as the programs are built from it,
 is at https://crates.io/crates/<name>/<version>, with the name and
 version its entry gives. That is where the Source Code Form of the
-crates under the Mozilla Public License 2.0 is available.
+crates under the Mozilla Public License 2.0 is available. An entry
+that names a folder of vendor/ is a copy of the release in
+rust-dos's source, with the changes vendor/README.md describes,
+and the programs are built from that copy.
 
 ------------------------------------------------------------------------
 Crates: ab_glyph_rasterizer 0.1.10, sync_wrapper 1.0.2
@@ -5699,7 +5702,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ------------------------------------------------------------------------
-Crates: oxideav-core 0.1.42, oxideav-indeo 0.0.5, oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.13
+Crates: oxideav-core 0.1.42, oxideav-indeo 0.0.5 (vendor/oxideav-indeo), oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.13
 Licence: MIT
 
 MIT License

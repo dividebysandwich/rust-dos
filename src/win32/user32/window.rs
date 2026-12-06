@@ -2423,13 +2423,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // nothing left to erase, so a page shown in the place of
                 // the one hidden, as a tab control's pages are, keeps what
                 // it drew. Only the parent erases: the siblings wait for
-                // their BeginPaint. A move, a resize or a frame change
+                // their BeginPaint. A child's move, resize or frame change
                 // erases nothing here: Windows sends no WM_NCPAINT or
                 // WM_ERASEBKGND within SetWindowPos then (msg.c's
                 // SetScrollRange sequence on a child, updown.c's buddy
                 // resized), and Windows 98 keeps a pending frame through a
-                // resize. A top-level window's frame change in place is
-                // step 7's.
+                // resize. A top-level window's erase is step 7's.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 t.step = 7;
                 let parent = user(cpu).parent(hwnd);
@@ -2496,6 +2495,32 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     }
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
+                // Any other change to a visible top-level window erases
+                // now what it has to erase: an update region invalidated
+                // with an erase before the call, or the part a larger size
+                // uncovered (WM_NCPAINT, WM_ERASEBKGND before
+                // WM_WINDOWPOSCHANGED). Windows 98 SE does so for
+                // DirectDraw's SetWindowPos calls, z-order only ones
+                // included, and not for one that changes nothing
+                // (tests/win32/data/win98-ddraw-erase-order.c). An update
+                // without an erase, a frame invalidated alone included,
+                // waits for WM_PAINT as before: the probe recorded only
+                // windows with an erase pending. Prince of Persia 3D
+                // ignores the erases that come while it changes screens,
+                // and from the first one on all later ones too; one left
+                // for its WM_PAINT went to its back buffer (#3321).
+                let erase_pending = user(cpu)
+                    .window(hwnd)
+                    .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
+                if erase_pending
+                    && changes_something(flags)
+                    && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0
+                    && !child
+                    && user(cpu).is_visible(hwnd)
+                {
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
                 t.step = 5;
             }
             5 => {
@@ -2503,16 +2528,6 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(TRUE);
                 }
                 let flags = cpu.bus.guest_read_32(winpos + 24);
-                const AGG: u32 = SWP_NOSIZE
-                    | SWP_NOMOVE
-                    | SWP_NOZORDER
-                    | SWP_SHOWWINDOW
-                    | SWP_HIDEWINDOW
-                    | SWP_FRAMECHANGED
-                    | SWP_NOCLIENTSIZE
-                    | SWP_NOCLIENTMOVE;
-                let nothing =
-                    SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
                 // SWP_NOSENDCHANGING leaves out WM_WINDOWPOSCHANGING
                 // only: WM_WINDOWPOSCHANGED still comes. Its WINDOWPOS
                 // holds the place and size this call gave the window,
@@ -2525,7 +2540,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // II's window thread learns that its window is active
                 // only from this message, after its main thread resizes
                 // the window with that flag.
-                if flags & AGG != nothing {
+                if changes_something(flags) {
                     let r = rect_var(t, P_WAS_VISIBLE + 1);
                     let place = [r.left, r.top, r.width(), r.height()];
                     write_words(cpu, winpos + 8, &place.map(|v| v as u32));
@@ -2536,6 +2551,22 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             _ => return Next::Done(TRUE),
         }
     }
+}
+
+/// Whether the SetWindowPos whose WINDOWPOS has `flags` (with
+/// SWP_NOCLIENTSIZE and SWP_NOCLIENTMOVE as it set them) changed the
+/// window: its place, size, z-order, frame, or whether it shows.
+fn changes_something(flags: u32) -> bool {
+    const AGG: u32 = SWP_NOSIZE
+        | SWP_NOMOVE
+        | SWP_NOZORDER
+        | SWP_SHOWWINDOW
+        | SWP_HIDEWINDOW
+        | SWP_FRAMECHANGED
+        | SWP_NOCLIENTSIZE
+        | SWP_NOCLIENTMOVE;
+    let nothing = SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
+    flags & AGG != nothing
 }
 
 /// Whether SetWindowPos changed the frame of a window that was visible
