@@ -1,0 +1,128 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "opengl": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    true
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "video.voodoo.opengl",
+     "activity.flips",
+     "video.voodoo.gpu_read_backs",
+     "video.voodoo.gpu_partial_reads",
+     "video.voodoo.gpu_read_rows",
+     "video.voodoo.gpu_only_jobs"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "s03000"
+  },
+  {
+   "ms": 4000,
+   "shot": "s04000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s10000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s15000",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    },
+    {
+     "type": "wait_address",
+     "lin": "00462378",
+     "code": "85 C0 75",
+     "label": "menu",
+     "timeout_ms": 45000
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "s18000"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 60000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -340,
+     "dy": 85
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "mouse",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 4000,
+    "limit_ms": 65000
+   },
+   "shot": "mission-1"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 9000,
+    "limit_ms": 70000
+   },
+   "shot": "mission-2"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 75000
+   },
+   "shot": "mission-3"
+  }
+ ],
+ "click_settle_ms": 50
+}
