@@ -1686,6 +1686,58 @@ mod tests {
     }
 
     #[test]
+    fn gpu_pipeline_writes_of_the_lfb_read_back_the_rows_they_write() {
+        // A write through the pixel pipeline reads the buffers where it
+        // writes: the band of 32 rows it is in comes back from the
+        // renderer, not the whole buffers. A pixel right of the buffer's
+        // 640 pixels, unclipped, lands in the memory of the next row,
+        // which comes back first too, and a later read back of the whole
+        // buffers leaves the pixel where it is.
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 2);
+        let back = v.fbi.rgboffs[v.fbi.backbuf as usize];
+        let key = Some(back / 2);
+        let reads = |log: &std::rc::Rc<std::cell::RefCell<Vec<String>>>| -> Vec<String> {
+            let mut log = log.borrow_mut();
+            let reads = log
+                .iter()
+                .filter(|l| l.starts_with("read"))
+                .cloned()
+                .collect();
+            log.clear();
+            reads
+        };
+        reads(&log);
+        // 565 through the pipeline into the back buffer, no clipping.
+        write(&mut v, FBZ_MODE, 1 << 9);
+        v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 8 | 1 << 4;
+        v.lfb_write(100 << 9 | 5, 0xF800_F800, !0);
+        assert_eq!(
+            reads(&log),
+            [
+                format!("read {key:?} 96..128"),
+                "read None 96..128".to_string()
+            ]
+        );
+        // Pixels 1000 and 1001 of row 127: 360 and 361 of row 128.
+        v.lfb_write(127 << 9 | 500, 0x001F_001F, !0);
+        assert_eq!(
+            reads(&log),
+            [
+                format!("read {key:?} 128..129"),
+                "read None 128..129".to_string()
+            ]
+        );
+        let at = back as usize / 2 + 128 * 640 + 360;
+        assert_eq!(v.frame_buffer().get(at), 0x001F);
+    }
+
+    #[test]
     fn gpu_reads_of_the_lfb_leave_the_buffer_to_software_until_it_cools() {
         // Test Drive 4 reads two pixels of the back buffer twice a frame
         // to see whether the sun shows. The rows read turn hot: what is

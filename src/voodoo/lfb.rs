@@ -350,7 +350,7 @@ impl Voodoo {
                 Some(st) => st,
                 None => {
                     let two = matches!(lfb_mode & 0xF, 0 | 1 | 2 | 15);
-                    self.lfb_pipeline_catch_up(dest, (first, last), two, fbz & (1 << 17) != 0);
+                    self.lfb_pipeline_catch_up(dest, (first, last), two, fbz);
                     pipeline.insert(self.raster_state(dest, 0))
                 }
             };
@@ -391,30 +391,72 @@ impl Voodoo {
     /// in), which turn hot as a read's do (`lfb_read`). Read back for each
     /// run, the whole buffers waited for the GPU several times a frame in
     /// a game that draws sprites between its triangles (Streets of
-    /// SimCity). `two`: two pixels a dword; `flip`: the rows count up
-    /// from yOrigin.
-    fn lfb_pipeline_catch_up(&mut self, dest: usize, (first, last): (u32, u32), two: bool, flip: bool) {
+    /// SimCity). `two`: two pixels a dword; `fbz`: fbzMode, whose bit 17
+    /// counts the rows up from yOrigin and bit 0 clips.
+    ///
+    /// A pixel right of the buffer's width, which the pipeline writes
+    /// unless it clips, is in the memory of a row below (in tiles, of
+    /// the next band): the rows read back reach as far as the run's
+    /// rightmost pixel in its lowest row.
+    fn lfb_pipeline_catch_up(
+        &mut self,
+        dest: usize,
+        (first, last): (u32, u32),
+        two: bool,
+        fbz: u32,
+    ) {
         let height = self.fbi.height;
-        let row = |offset: u32| {
-            let offset = if two { offset << 1 } else { offset };
-            let y = if self.banshee.is_some() { (offset >> 11) & 0x7FF } else { (offset >> 10) & 0x3FF };
-            let y = y as i32;
-            if flip { (self.fbi.yorigin as i32 - y) & self.fbi.ymask } else { y }
-        };
-        let (a, b) = (row(first), row(last));
-        let (top, bottom) = (a.min(b), a.max(b));
-        // Without the renderer there is nothing to read back; a run below
-        // the buffers, or one that wraps, reads them all.
-        if !self.recording() || top < 0 || bottom as u32 >= height || last < first {
+        // Without the renderer there is nothing to read back; a run that
+        // wraps reads them all.
+        if !self.recording() || last < first {
             self.flush();
             return;
         }
-        let top = top as u32 / 32 * 32;
-        let bottom = (bottom as u32 / 32 + 1) * 32;
-        let bottom = bottom.min(height);
-        let rows = |base: u32, stride| {
+        // The window's rows: a Banshee's 2048 pixels apart, a Voodoo2's
+        // 1024. The run's first and last pixels.
+        let shift = if self.banshee.is_some() { 11 } else { 10 };
+        let xmask = (1u32 << shift) - 1;
+        let (first, last) = if two {
+            (first << 1, last << 1 | 1)
+        } else {
+            (first, last)
+        };
+        let row = |offset: u32| {
+            let y = ((offset >> shift) & xmask) as i32;
+            if fbz & (1 << 17) != 0 {
+                (self.fbi.yorigin as i32 - y) & self.fbi.ymask
+            } else {
+                y
+            }
+        };
+        let (a, b) = (row(first), row(last));
+        let (top, bottom) = (a.min(b), a.max(b));
+        // A run above or below the buffers reads them all.
+        if top < 0 || bottom as u32 >= height {
+            self.flush();
+            return;
+        }
+        let (top, bottom) = (top as u32, bottom as u32);
+        // Over more than one row of the window, the run writes each row's
+        // pixels up to the window's width, or left of clipRight.
+        let mut right = if first >> shift == last >> shift {
+            last & xmask
+        } else {
+            xmask
+        };
+        if fbz & 1 != 0 {
+            let clip = self.reg[CLIP_LEFT_RIGHT] & self.chip.clip_mask;
+            right = right.min(clip.saturating_sub(1));
+        }
+        let band = ((bottom / 32 + 1) * 32).min(height);
+        let top = top / 32 * 32;
+        let rows = |base: u32, stride: raster::Stride| {
             let at = |row| super::mirror::span(stride, row) as u32 * 2;
-            (base.saturating_add(at(top)), base.saturating_add(at(bottom)))
+            let reach = (stride.row(bottom as usize) + stride.col(right as usize) + 1) as u32 * 2;
+            (
+                base.saturating_add(at(top)),
+                base.saturating_add(at(band).max(reach)),
+            )
         };
         let color = rows(dest as u32 * 2, self.fbi.stride);
         if self.fbi.auxoffs == NONE {
