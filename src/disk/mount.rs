@@ -665,7 +665,9 @@ impl DiskController {
             .map(|(&sft, _)| sft)
             .collect();
         for sft in gone {
-            self.open_files.remove(&sft);
+            if let Some(open) = self.open_files.remove(&sft) {
+                open.stamp_written();
+            }
             self.forget_locks(sft);
             self.mark_dirty(sft);
         }

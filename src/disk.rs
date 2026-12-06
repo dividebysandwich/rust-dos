@@ -654,6 +654,16 @@ impl OpenFile {
     fn key(&self) -> u64 {
         self.id.key()
     }
+
+    /// Give a host file the guest changed the time of that change by the
+    /// machine's clock (`HostFile::stamp_written`), for a file that goes
+    /// without a close call: a terminating process's FCBs, the files of
+    /// a drive taken away, or every file as the shell is reloaded.
+    fn stamp_written(&self) {
+        if let OpenData::Host(file, Some(_)) = &self.data {
+            file.stamp_written();
+        }
+    }
 }
 
 /// Empty a file a create call opened, which nothing has used yet.
@@ -708,8 +718,9 @@ enum OpenData {
 /// change to a folder does (`HostDirCache`).
 struct HostFile {
     file: File,
-    /// Whether anything was written or cut through it: only such a
-    /// handle is kept after the guest closes it (`ClosedFiles`).
+    /// Whether anything was written or cut through it, or the guest made
+    /// it with this handle (`note_made`): only such a handle is kept
+    /// after the guest closes it (`ClosedFiles`), and stamped then.
     wrote: Cell<bool>,
     /// None until it is asked for, and after a call that failed, which
     /// may have left the pointer anywhere.
