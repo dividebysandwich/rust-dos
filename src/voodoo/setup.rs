@@ -118,6 +118,21 @@ impl Voodoo {
     #[inline]
     pub(crate) fn raster_changed(&mut self) {
         self.kept_raster = None;
+        self.lfb_raster = None;
+    }
+
+    /// What a write through the pixel pipeline into colour buffer `dest`
+    /// draws with: kept from the write before, as `kept_raster` keeps a
+    /// triangle's, or made anew.
+    pub(crate) fn lfb_raster(&mut self, dest: usize) -> Arc<RasterState> {
+        match &self.lfb_raster {
+            Some((d, st)) if *d == dest => st.clone(),
+            _ => {
+                let st = Arc::new(self.raster_state(dest, 0));
+                self.lfb_raster = Some((dest, st.clone()));
+                st
+            }
+        }
     }
 
     /// What a triangle into colour buffer `dest` with `texcount` units

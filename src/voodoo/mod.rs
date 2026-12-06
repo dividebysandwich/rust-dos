@@ -658,6 +658,10 @@ pub struct Voodoo {
     /// debugger.
     kept_raster: Option<setup::KeptRaster>,
     raster_states: u64,
+    /// The same for writes to the frame buffer through the pixel
+    /// pipeline, with the colour buffer they write: Glide's
+    /// `grLfbWriteRegion` writes a pixel at a time.
+    lfb_raster: Option<(usize, std::sync::Arc<raster::RasterState>)>,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -839,6 +843,7 @@ impl Voodoo {
             fastfills: 0,
             kept_raster: None,
             raster_states: 0,
+            lfb_raster: None,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],

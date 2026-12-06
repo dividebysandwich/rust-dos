@@ -113,7 +113,7 @@ impl Voodoo {
         offset: u32,
         mut data: u32,
         mut mem_mask: u32,
-        pipeline: &mut Option<raster::RasterState>,
+        pipeline: &mut Option<std::sync::Arc<raster::RasterState>>,
     ) {
         let lfb_mode = self.reg[LFB_MODE];
         if lfb_mode & (1 << 12) != 0 {
@@ -340,7 +340,7 @@ impl Voodoo {
             let st = match pipeline {
                 Some(st) => st,
                 None => {
-                    let st = self.raster_state(dest, 0);
+                    let st = self.lfb_raster(dest);
                     if raster::lfb_reads_buffers(&st) {
                         self.flush();
                     }
