@@ -485,6 +485,17 @@ impl Bus {
     /// a swap's retrace among the timer events, the program held until a
     /// swap's turn under the frame rate cap.
     pub(crate) fn voodoo_effect(&mut self, effect: Effect) {
+        // The swap counts from when the program wrote it: a stall the
+        // write sets off is the next frame's wait.
+        if let Some(late) = effect.retrace_swap {
+            let read = crate::autospeed::StatusRead {
+                ns: self.clock.now_ns(),
+                retraces: 0,
+                icount: self.clock.icount,
+                waited: self.clock.stalled + self.clock.idle,
+            };
+            self.activity.swap_made(read, late);
+        }
         if let Some(to) = effect.stall_to {
             self.clock.stall_to(to);
             let now = self.voodoo_now();
@@ -502,15 +513,6 @@ impl Bus {
         }
         if effect.settle {
             self.banshee_settle_ext();
-        }
-        if let Some(late) = effect.retrace_swap {
-            let read = crate::autospeed::StatusRead {
-                ns: self.clock.now_ns(),
-                retraces: 0,
-                icount: self.clock.icount,
-                waited: self.clock.stalled + self.clock.idle,
-            };
-            self.activity.swap_made(read, late);
         }
         self.voodoo_log();
     }
