@@ -423,8 +423,10 @@ mod tests {
     #[test]
     fn an_older_states_own_depth_is_the_one_it_has() {
         use crate::config::DesktopDepth;
-        let mut win32 = super::super::Win32::default();
-        win32.desktop_depth = DesktopDepth::HighColor;
+        let mut win32 = super::super::Win32 {
+            desktop_depth: DesktopDepth::HighColor,
+            ..Default::default()
+        };
         loaded(&mut win32, OWN_DEPTH_SAVED - 1);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
         win32.desktop_depth = DesktopDepth::Palette;
