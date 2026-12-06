@@ -548,6 +548,30 @@ fn command_names_end_where_command_com_ends_them() {
     assert_eq!(split_command("C:\\GAMES\\GO.BAT 1"), ("C:\\GAMES\\GO.BAT", " 1"));
     assert_eq!(split_command("D:"), ("D:", ""));
     assert_eq!(split_command("  VER"), ("VER", ""));
+    // A program's name in quotes may hold spaces; the quotes go.
+    assert_eq!(
+        split_command("\"C:\\Program Files\\Game\\GAME.EXE\" -x"),
+        ("C:\\Program Files\\Game\\GAME.EXE", " -x")
+    );
+    assert_eq!(split_command("\"GO.BAT\""), ("GO.BAT", ""));
+    assert_eq!(split_command("\"C:\\No End"), ("C:\\No End", ""));
+}
+
+#[test]
+fn a_program_named_in_quotes_runs_from_a_long_path() {
+    // A player types the program's long path in quotes, as Windows 98's
+    // COMMAND.COM takes it.
+    let base = scratch("quoted_program", &["c/Program Files/My Game"]);
+    // INT 20h: a program that ends at once.
+    fs::write(base.join("c/Program Files/My Game/PLAY.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert_eq!(screen(&cpu), "");
+    // Without the quotes the name ends at the space.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "C:\\Program Files\\My Game\\PLAY.COM");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
 }
 
 #[test]

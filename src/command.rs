@@ -134,9 +134,15 @@ fn builtin(name: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
 /// line after it, as COMMAND.COM splits them. The name ends at a space or
 /// tab, or at one of `/ = , ;` (DIR/W, PATH=C:\DOS), which the rest begins
 /// with. A built-in's name also ends at `.`, `\` or `:`, so CD.., CD\ and
-/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name.
+/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name. A name in
+/// double quotes is everything up to the closing quote, spaces included,
+/// as COMMAND.COM in Windows 95 and 98 takes it
+/// (`"C:\Program Files\Game\GAME.EXE" -x`); the quotes go.
 pub fn split_command(line: &str) -> (&str, &str) {
     let line = line.trim_start_matches([' ', '\t', ',', ';', '=']);
+    if let Some(quoted) = line.strip_prefix('"') {
+        return quoted.split_once('"').unwrap_or((quoted, ""));
+    }
     for (i, c) in line.char_indices() {
         match c {
             ' ' | '\t' | '/' | '=' | ',' | ';' => return (&line[..i], &line[i..]),
