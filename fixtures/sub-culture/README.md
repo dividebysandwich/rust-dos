@@ -5,9 +5,11 @@
 Sub Culture (Criterion Studios / Ubi Soft), the US CD, installed with
 the disc's own setup on the built-in Windows 98 SE and updated with
 Criterion's patch 1.16. The scene runs the 3dfx program, `SC3DFX.EXE`.
-The XXH3-128 of the program, of the install's `REGISTRY.REG` and of the
-disc image are in `files.json`. Nothing else in the install is, so
-another install can give other results.
+The XXH3-128 of the program, of its data file `SC3DFX.SCG`, of the film
+library `SMACKW32.DLL`, of `LANGUAGE.CFG` (which picks the game's
+language), of the install's `REGISTRY.REG` and of the disc image are in
+`files.json`. Nothing else in the install is, so another install can
+give other results.
 
 - `--arg game=DIR` is the folder that the install is in: C: in the
   machine, with `Program Files\Criterion Studios\Sub Culture` and the
@@ -28,8 +30,10 @@ another install can give other results.
   the menu's start (the code after its call of `joyGetDevCapsA`, at
   00462378) times the rest: 1 s after it, the mouse moves onto NEW
   GAME and clicks it, and the first mission starts. Pictures at 3, 4,
-  10, 15 and 18 s, at the menu's click, and 4, 9 and 15 s after the
-  menu's start, in the mission.
+  10 and 15 s, at the menu's click, and 4, 9 and 15 s after the menu's
+  start, in the mission. No stop has a fixed time between the Esc and
+  the menu, so a build that reaches the menu sooner or later still
+  runs the whole scene.
 - **Setup:** `opengl.conf`, the built-in Windows 98 SE, a Voodoo3 drawn
   with OpenGL, `pentium_ii`, 128 MB, the install as C: with an overlay,
   and the disc as D:. 150000 cycles, from 1999-06-01 12:00:00. The

@@ -42,7 +42,7 @@
      "lin": "0040B068",
      "code": "8D 4C 24 1C",
      "label": "properties",
-     "timeout_ms": 60000
+     "timeout_ms": 3000
     }
    ]
   },
