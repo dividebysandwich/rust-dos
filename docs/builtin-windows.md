@@ -159,8 +159,9 @@ A hard disk that is a host folder has no size of its own, so its free
 space is made up: between 2.75 and 3.75 GB through
 `GetDiskFreeSpaceExA`, and at most just under 2 GB through
 `GetDiskFreeSpaceA`, as Windows 95 and 98 give a real disk's space. It
-drops as files are written. A setup that checks for the space it needs
-finds enough. DOS's own answer for such a drive is 512 MB to 1 GB.
+drops as files are written. A setup that checks for up to 2.75 GB
+finds enough, whatever the folder holds. DOS's own answer for such a
+drive is 512 MB to 1 GB.
 
 ### The system folder
 

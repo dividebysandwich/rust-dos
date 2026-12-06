@@ -1031,13 +1031,13 @@ const WINDOWS_SECTORS_PER_CLUSTER: u32 = 8;
 /// built-in Windows sees it (`windows_free_space`), `used` of them in
 /// use: 3.75 GB less what was written since the last 1 GB, so that free
 /// space drops cluster by cluster as files are written and stays above
-/// 2.75 GB, whatever the folder holds. That is room for the installs of
-/// 2002 to 2004 that a disk of the time had room for: Silent Hill 2's
-/// 2.2 GB with its films on the hard disk (#3171), Need for Speed
-/// Underground 2's 2 GB. It stays below 4 GB, so a program that reads
-/// only the low 32 bits of GetDiskFreeSpaceExA's numbers still sees it
-/// all. GetDiskFreeSpaceA gives at most 2 GB of it (`old_space`), as
-/// Windows 95 and 98 do.
+/// 2.75 GB, whatever the folder holds. That is room for any install of
+/// up to 2.75 GB, such as Silent Hill 2's 2.2 GB with its films on the
+/// hard disk (#3171) or Need for Speed Underground 2's 2 GB. A larger
+/// one fits only while less of the last 1 GB is in use. It stays below
+/// 4 GB, so a program that reads only the low 32 bits of
+/// GetDiskFreeSpaceExA's numbers still sees it all. GetDiskFreeSpaceA
+/// gives at most 2 GB of it (`old_space`), as Windows 95 and 98 do.
 pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
     (WINDOWS_FREE_MOST - used % WINDOWS_FREE_DROP) as u32
 }
