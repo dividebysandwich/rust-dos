@@ -3194,11 +3194,15 @@ impl AutoSpeed {
     /// counts them. The frames it draws before that, while the loading
     /// boost lasts, still get all the host has (#1820).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
-        let next = self.search(current, m, protected, host_max);
+        let above = std::cell::Cell::new(false);
+        let next = self.search(current, m, protected, host_max, &above);
         let next = self.real_top(m, protected).map_or(next, |most| next.min(most));
-        // Above what this measurement's estimate would have allowed: the
-        // steadier estimate held it there (`STEADY`).
+        // A speed the search capped above what this measurement's estimate
+        // would have allowed: the steadier estimate held it there
+        // (`STEADY`). A hold that keeps its speed whatever the estimate
+        // reads, as it does without the steadier one, doesn't count.
         if let Some((most, steady)) = self.dipped.take()
+            && above.get()
             && next > most
         {
             self.estimate_dips += 1;
@@ -3224,7 +3228,16 @@ impl AutoSpeed {
     }
 
     /// `decide`'s search, before the CPU model's most for real mode.
-    fn search(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
+    /// `above` is set where a speed it caps (`clamp`) comes out above the
+    /// cap this measurement's own estimate gives (`estimate_dips`).
+    fn search(
+        &mut self,
+        current: u32,
+        m: &Measurement,
+        protected: bool,
+        host_max: u32,
+        above: &std::cell::Cell<bool>,
+    ) -> u32 {
         // Retraces the program lost, and whether it lost them often enough
         // for more speed to stop them (`RETRACE_LOSSES`). A measurement the
         // host fell behind in loses them to the host, a hitch the smoothed
@@ -3439,7 +3452,13 @@ impl AutoSpeed {
             top
         };
         self.dipped = (own_top < top).then_some((own_top, steady));
-        let clamp = |speed: f64| (speed.round() as u32).clamp(base, top);
+        let clamp = |speed: f64| {
+            let speed = (speed.round() as u32).clamp(base, top);
+            if speed > own_top {
+                above.set(true);
+            }
+            speed
+        };
         if m.polling >= WAITING {
             // A program that waits for the retrace for much of the time can
             // still lose frames to it: Jungle Jack polls for 30% to 50% of
@@ -5891,6 +5910,10 @@ mod tests {
         };
         let mut auto = raised([677_403, 690_061, 618_009]);
         assert_eq!(auto.decide(677_245, &scroll, true, 457_594), 618_009);
+        assert_eq!(auto.estimate_dips(), 1);
+        // The hold keeps its speed whatever the next estimate reads, as it
+        // does without the steadier one: that isn't counted.
+        assert_eq!(auto.decide(618_009, &scroll, true, 457_594), 618_009);
         assert_eq!(auto.estimate_dips(), 1);
         // Estimates that stay low are what the host has: with the three
         // before it lower still, the same step goes back to this one's.
