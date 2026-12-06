@@ -212,8 +212,9 @@ fn host_file(test: &str, path: &str) -> Option<PathBuf> {
 }
 
 /// Programs is made with StartUp, the special folder inside it, and the
-/// groups Windows Setup makes in it, whether a program asks for Programs,
-/// for Start Menu, which Programs is in, or for StartUp.
+/// groups Windows Setup makes in it, whether a program asks for Programs
+/// (Zoombinis' setup, through SHGetSpecialFolderLocation), for Start
+/// Menu, which Programs is in, or for StartUp.
 #[test]
 fn a_special_folder_is_made_when_asked_for() {
     const CSIDL_PROGRAMS: i32 = 2;
@@ -252,7 +253,7 @@ fn a_special_folder_is_made_when_asked_for() {
 /// A setup that reads the path of Programs from Shell Folders and lists
 /// the folders in it finds StartUp there, as on Windows, where Explorer
 /// has made every special folder (Yoda Stories' InstallShield setup,
-/// #3042), and the groups Windows Setup makes (Zoombinis' setup).
+/// #3042), and the groups Windows Setup makes.
 #[test]
 fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
     const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
