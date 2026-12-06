@@ -64,6 +64,7 @@ icon = ["assets/rust-dos.png", "packaging/linux/rust-dos.png"]
 # tests the crates too.
 [workspace]
 members = ["crates/*"]
+exclude = ["vendor/oxideav-indeo"]
 default-members = ["."]
 
 [workspace.package]
@@ -93,14 +94,13 @@ rust-dos-installshield = { path = "crates/installshield" }
 # running their setup executable (crates/inno).
 rust-dos-inno = { path = "crates/inno" }
 # Indeo Video 3 and 5, the codecs of Video for Windows files (MSVFW32's
-# DrawDib and AVIFIL32's AVIStreamGetFrame). 0.0.5 is the first release
-# whose Indeo 5 decoder follows Intel's driver (issue 985). Pinned to
-# the exact version: its API changes between 0.0.x versions, and the
-# pictures it decodes go into deterministic runs and the game suite's
-# golden hashes, so a new release comes in only by changing this line,
-# once its pictures are checked. (Cargo reads a plain "0.0.5" as that
-# version alone too; the `=` makes it explicit.)
-oxideav-indeo = "=0.0.5"
+# DrawDib and AVIFIL32's AVIStreamGetFrame). vendor/oxideav-indeo is
+# release 0.0.5 with Indeo 3's cell families C and D, which A Fork in
+# the Tale's films use (issue 3317), until a release has them:
+# vendor/README.md says how to go back to the registry's. A new release
+# comes in only once its pictures are checked: they go into
+# deterministic runs and the game suite's golden hashes.
+oxideav-indeo = { path = "vendor/oxideav-indeo" }
 # MPEG-1 video and its Layer II audio, which MCI's MPEGVideo device
 # plays, and the framework's packet and frame types the audio decoder
 # takes. Pinned as oxideav-indeo is.
