@@ -510,9 +510,9 @@ class Run(Tools):
                 "[emulator]",
                 f'capture_dir="{run / "capture"}"',
                 "[sound]",
-                f'mt32roms="{run / "no-roms"}"',
-                f'sc55roms="{run / "no-roms"}"',
-                f'awe32rom="{run / "no-roms"}"',
+                f'mt32roms={run / "no-roms"}',
+                f'sc55roms={run / "no-roms"}',
+                f'awe32rom={run / "no-roms"}',
             ],
         )
 
@@ -910,7 +910,7 @@ class Run(Tools):
         self.files["args"]["awe32rom"] = {"AWE32.RAW": rom}
         self.complete()
         text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
-        self.assertIn(f'awe32rom="{self.root / "roms"}"\n', text)
+        self.assertIn(f"awe32rom={self.root / 'roms'}\n", text)
 
     def test_a_configuration_that_is_not_portable_is_refused(self):
         for old, new, why in (
@@ -1710,6 +1710,244 @@ class Glide(Tools):
         with linux, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "user"}):
             folder = self.run.emulator_folder(exe)
         self.assertEqual(folder, pathlib.Path.home() / ".config" / "rust-dos")
+
+
+class StateCache(Tools):
+    """The cache of save states (docs/test-resources.md, "Save states").
+    The fake's state file holds its time and count."""
+
+    def setUp(self):
+        super().setUp()
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        sdl = self.root / "SDL3.dll"
+        sdl.write_bytes(b"sdl")
+        patch = mock.patch.object(self.run, "loaded_sdl", return_value=[str(sdl)])
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def cached(self, name="a", exe="main", extra=(), **faults):
+        args = ["--state-at", "2000", "--state-cache", str(self.cache), *extra]
+        code, text = self.play(name, exe, args, **faults)
+        self.assertEqual(code, 0, text)
+        return self.result(name)
+
+    def entries(self):
+        return sorted(p.name for p in self.cache.glob("*/host-*"))
+
+    def test_the_first_run_makes_the_state_and_the_next_starts_from_it(self):
+        made = self.cached("a")
+        self.assertEqual(made["same"]["start"], "power-on")
+        self.assertEqual(
+            made["cache"], {"state_at_ms": 2000, "used": False, "made": True, "why": None}
+        )
+        [entry] = self.entries()
+        self.assertTrue(entry.startswith("host-"), entry)
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at_ms": 2000})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual([s["planned_ms"] for s in used["stops"]], [2000, 3000])
+        # The stops it plays are the power-on run's.
+        plain = [(s["ns"], s["icount"], s.get("shot")) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"], s.get("shot")) for s in used["stops"]], plain)
+        # The input of the stop of the save is sent after the load.
+        sent = [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in made["inputs"]]
+        self.assertEqual(
+            [(i["stop"], i["sent_ns"], i["delivered_ns"]) for i in used["inputs"]], sent
+        )
+        self.assertEqual(used["same"]["locks_cleared_ns"], made["same"]["locks_cleared_ns"])
+        self.assertEqual(self.entries(), [entry])
+
+    def test_the_load_names_the_runs_folders_and_has_the_checks_on(self):
+        self.cached("a")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual(load["action"], "load")
+        self.assertIs(load["strict_match"], True)
+        self.assertIs(load["check_files"], True)
+        self.assertEqual(load["folders"], {"C": str(self.root / "game")})
+        run = self.root / "work" / "run"
+        self.assertEqual(load["overlays"], {"C": str(run / "state-overlay-C")})
+
+    def test_the_save_has_the_checks_on(self):
+        bodies = self.root / "bodies.txt"
+        self.cached("a", bodies=str(bodies))
+        save, load = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        self.assertEqual((save["action"], load["action"]), ("save", "load"))
+        self.assertIs(save["strict_match"], True)
+        self.assertIs(save["check_files"], True)
+        # The check loads it in a fresh emulator, in a folder beside it.
+        self.assertTrue(load["path"].endswith("scene.state"))
+        self.assertIn("tmp-", load["path"])
+
+    def test_a_copied_drive_is_kept_with_the_state_and_copied_again(self):
+        self.plan["drives"]["C"]["how"] = "copy"
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual((entry / "copies" / "C" / "GAME.EXE").read_bytes(), b"game")
+        bodies = self.root / "bodies.txt"
+        self.cached("b", bodies=str(bodies))
+        [load] = [json.loads(line) for line in bodies.read_text("utf-8").splitlines()]
+        copy = self.root / "work" / "run" / "state-copy-C"
+        self.assertEqual(load["folders"], {"C": str(copy)})
+        self.assertEqual(load["overlays"], {})
+        copied = self.root / "work" / "b" / "state-copy-C" / "GAME.EXE"
+        self.assertEqual(copied.read_bytes(), b"game")
+
+    def test_a_wait_met_before_the_save_is_kept_for_a_stop_after_it(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        self.plan["stops"][2] = {"ms": 2500, "shot": "last"}
+        self.plan["stops"].append({"after": {"wait": "menu", "ms": 1500, "limit_ms": 3000}})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["same"]["start"], {"state_at_ms": 2000})
+        self.assertEqual(used["waits"], made["waits"])
+        self.assertEqual(used["stops"][-1]["ns"], made["stops"][-1]["ns"])
+
+    def test_two_runs_from_the_state_compare_with_a_stop_after_a_wait_before_it(self):
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"][0:1] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key},
+        ]
+        self.cached("x")
+        a, b = self.cached("a"), self.cached("b")
+        self.assertEqual(a["stops_before"], [{}, {"after": {"wait": "menu", "ms": 100}}])
+        self.assertEqual(b["same"]["start"], {"state_at_ms": 2000})
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+        self.assertIn("The inputs' times are the same.", text)
+
+    def test_each_build_has_its_own(self):
+        self.cached("a", "main")
+        branch = self.cached("b", "branch")
+        self.assertEqual(branch["same"]["start"], "power-on")
+        self.assertTrue(branch["cache"]["made"])
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_another_host_makes_its_own(self):
+        self.cached("a")
+        other = self.cached("b", display="OpenGL 4.6 core, 2.0, Other GPU, Tester")
+        self.assertEqual(other["same"]["start"], "power-on")
+        self.assertTrue(other["cache"]["made"])
+        self.assertEqual(len(self.entries()), 2)
+
+    def test_a_changed_input_makes_a_new_state(self):
+        self.cached("a")
+        (self.root / "game" / "OTHER.DAT").write_bytes(b"changed")
+        changed = self.cached("b")
+        self.assertEqual(changed["same"]["start"], "power-on")
+        self.assertEqual(len(list(self.cache.glob("*/host-*"))), 2)
+
+    def test_a_refused_load_starts_again_from_power_on(self):
+        self.cached("a")
+        [entry] = self.cache.glob("*/host-*")
+        before = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+        for fault in ("load_refused", "unchecked"):
+            with self.subTest(fault=fault):
+                name = f"b-{fault.replace('_', '-')}"
+                again = self.cached(name, **{fault: True})
+                self.assertEqual(again["same"]["start"], "power-on")
+                self.assertEqual(again["cache"]["used"], False)
+                self.assertEqual(again["cache"]["made"], False)
+                self.assertIn("load", again["cache"]["why"])
+                self.assertEqual([s["planned_ms"] for s in again["stops"]], [1000, 2000, 3000])
+                after = sorted(p.relative_to(entry) for p in entry.rglob("*"))
+                self.assertEqual(after, before)
+
+    def test_a_state_whose_load_differs_is_not_kept(self):
+        made = self.cached("a", blue_after_load=9)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("a load of the new state reached", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_load_at_another_time_is_not_kept(self):
+        made = self.cached("a", load_moves=1)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_failed_save_leaves_nothing(self):
+        made = self.cached("a", save_fails=True)
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("the save failed", made["cache"]["why"])
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+
+    def test_a_save_that_answers_504_counts_once_the_journal_has_it(self):
+        made = self.cached("a", save_504=True)
+        self.assertTrue(made["cache"]["made"], made["cache"])
+
+    def test_an_interrupted_run_leaves_nothing_a_later_run_uses(self):
+        extra = ["--state-at", "2000", "--state-cache", str(self.cache)]
+        code, text = self.play("a", extra=extra, exit_at=3)
+        self.assertEqual(code, 21, text)
+        self.assertEqual(list(self.cache.glob("*/*")), [])
+        # A tmp-* folder that another run left behind is neither used nor
+        # touched.
+        key = self.cache / "k"
+        (key / "tmp-other").mkdir(parents=True)
+        self.cached("b")
+        self.assertTrue((key / "tmp-other").is_dir())
+
+    def test_a_state_made_meanwhile_by_another_run_is_kept_as_it_is(self):
+        keep = self.run.StateCache.keep
+
+        def raced(cache, check):
+            target = cache.folder / cache.hash / f"host-{cache.host}"
+            target.mkdir()
+            (target / "theirs").write_text("theirs", encoding="utf-8")
+            return keep(cache, check)
+
+        with mock.patch.object(self.run.StateCache, "keep", raced):
+            made = self.cached("a")
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("made by another run first", made["cache"]["why"])
+        [entry] = self.cache.glob("*/host-*")
+        self.assertEqual(os.listdir(entry), ["theirs"])
+        self.assertEqual(list(self.cache.glob("*/tmp-*")), [])
+
+    def test_input_not_delivered_by_the_save_makes_no_state(self):
+        self.plan["stops"][0]["input"] = [{"type": "wait_text", "text": "x", "label": "late"}]
+        made = self.cached("a", waits={"late": 1500})
+        self.assertEqual(made["cache"]["made"], False)
+        self.assertIn("wasn't delivered by the save", made["cache"]["why"])
+
+    def test_the_cache_folder_comes_from_the_environment(self):
+        self.env[self.run.CACHE_ENV] = str(self.cache)
+        code, text = self.play("a", extra=["--state-at", "2000"])
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.result()["cache"]["made"])
+        code, text = self.play("b", extra=["--state-at", "2000", "--no-state-cache"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result("b"))
+        self.assertEqual(self.result("b")["same"]["start"], "power-on")
+
+    def test_without_a_cache_folder_the_plan_is_played(self):
+        code, text = self.play("a", extra=["--state-at", "2000"])
+        self.assertEqual(code, 0, text)
+        self.assertNotIn("cache", self.result())
+
+    def test_a_stop_that_cannot_be_saved_at_is_refused(self):
+        for at in ("3000", "1500"):
+            with self.case(at=at):
+                extra = ["--state-at", at, "--state-cache", str(self.root / "cache")]
+                self.refused("isn't a timed stop", extra=extra)
+
+    def test_a_cache_folder_in_the_work_folder_is_refused(self):
+        inside = self.root / "work" / "cache"
+        inside.mkdir()
+        code, text = self.play("a", extra=["--state-at", "2000", "--state-cache", str(inside)])
+        self.assertEqual(code, 20, text)
+        self.assertIn("are in each other", text)
+
+    def test_runs_that_start_differently_are_not_compared(self):
+        self.cached("a")
+        self.cached("b")
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 21, text)
+        self.assertIn("different start", text)
 
 
 class Compare(Tools):

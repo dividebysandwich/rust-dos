@@ -57,9 +57,10 @@ A program's folder holds:
 - `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
   with a fixed `--cycles` and `--start-time`. Its stops are at fixed
   emulated times, at breakpoints, or a time after a wait for the machine
-  ("Waits in a plan", below). It neither loads nor saves a state. Each of
-  its setups has its own list of the answers to compare (`answers`), with
-  the counters of its own card, because `compare.py` counts a value that
+  ("Waits in a plan", below). It neither loads nor saves a state: the
+  runner's cache does that ("Save states", below). Each of its setups
+  has its own list of the answers to compare (`answers`), with the
+  counters of its own card, because `compare.py` counts a value that
   isn't there as a difference. A setup with `audio_peak` also saves, at each
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
@@ -176,17 +177,23 @@ it. A scene goes in `fixtures/` only with a plan that reaches it without
 a state. Until there is one, describe the place in the program and say
 that it has no plan yet.
 
-The runner works like this, once it has the cache:
+The runner's cache works like this (`--state-at`, `--state-cache` and
+`--no-state-cache` in `python fixtures/run.py --help`):
 
-- **Made when needed:** where the caller gives a cache folder, the
-  runner looks for the state it needs. If there's none that it can use,
-  it plays the plan from power-on, saves the state, and keeps it for
-  later runs on that machine. Without a cache folder, it plays the plan.
+- **Made when needed:** where the caller gives a cache folder and the
+  stop to save at, the runner looks for the state it needs. The folder
+  is `--state-cache`, or the environment variable
+  `RUST_DOS_STATE_CACHE` when that option isn't given, and the stop is
+  `--state-at`. If there's no state that it can use, it plays the plan
+  from power-on, saves the state, and keeps it for later runs on that
+  machine. Without a cache folder or a stop, or with
+  `--no-state-cache`, it plays the plan.
 - **Saved at a stop of the plan:** the save is at one of the plan's own
   `until_ms` stops, which every run of the plan makes, from power-on or
   from a state. Deterministic mode guarantees the same run only with the
   same stops. It can't be the last stop, because the check of a new
-  state (below) needs a later one. The save comes before the plan sends
+  state (below) needs a later one, and the stop after it is an
+  `until_ms` stop too. The save comes before the plan sends
   that stop's input, which a run from the state then sends. No input is
   queued there, and no key is held down: an emulator that loads the
   state ignores the release of a key it didn't press itself, so the key
@@ -243,8 +250,18 @@ The runner works like this, once it has the cache:
   its reply has `unchecked`, the runner doesn't use the state, and
   starts again with new copies of the installed files. "Checks that
   can't be deterministic", below, has the load for those runs.
-- **Private:** the cache folder is outside the repository, and is always
-  given by the caller. Nothing from it is committed or published.
+- **Private:** the cache folder is outside the repository, the work
+  folder and the arguments' folders, and is always given by the caller,
+  by the option or the environment variable. No committed file names
+  one. Nothing from it is committed or published.
+
+A run's `result.json` says how it started: `same.start` is `power-on`,
+or the stop of the state it loaded (`{"state_at_ms": N}`). `cache` says
+whether the run used or made a state, and why it didn't. `compare.py`
+compares only runs that started in the same way. A run from a state has
+only the stops from the save on, and takes the inputs and waits before
+the save from the record of the run that made it. Its first stop's audio
+peak is 0, since no sound has played since the load.
 
 A check whose claim needs a run from power-on doesn't use a cached
 state. Logs, traces and the counters that a state doesn't hold, such as
@@ -268,9 +285,9 @@ One runner, `fixtures/run.py`, plays the plans of every program, and
 results for a README. `python fixtures/run.py --help` describes the
 plans, `files.json`, the arguments and what isn't checked, and
 `python fixtures/test_tools.py` tests both tools and `glquake/prep.py`.
-The runner only does deterministic runs. It doesn't do other runs yet,
-and has neither the cache of states nor the optional argument for a
-state yet. When a plan needs something it doesn't have, extend it, and
+The runner only does deterministic runs. It doesn't do other runs yet.
+It has the cache of states ("Save states"), and no argument for a state
+from elsewhere. When a plan needs something it doesn't have, extend it, and
 keep the older plans playing as they did. When two pull requests change
 it, the second to land merges main in and keeps one runner that plays
 the plans of both. A program's folder gets a script of its own only for

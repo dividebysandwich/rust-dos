@@ -233,7 +233,7 @@ class Run:
         need(len(peaks) < 2, f"{folder}: only some stops have an audio peak")
         # Runs of a runner before waits have none.
         self.waits = {wait["label"]: wait for wait in self.result.get("waits", [])}
-        for stop in self.result["stops"]:
+        for stop in self.numbered():
             if "after" in stop:
                 label = stop["after"]["wait"]
                 need(label in self.waits, f"{folder}: a stop after {label!r}, which wasn't met")
@@ -241,11 +241,20 @@ class Run:
     def anchor(self, number):
         """The emulated time and count that stop `number`'s are counted
         from: the wait's for a stop after one, else 0 (power-on)."""
-        stop = self.result["stops"][number]
+        stop = self.numbered()[number]
         if "after" not in stop:
             return 0, 0
         wait = self.waits[stop["after"]["wait"]]
         return wait["ns"], wait["icount"]
+
+    def numbered(self):
+        """The stops as the plan numbers them. A run from a cached state
+        has `stops_before`: what it needs of the stops before the save."""
+        return self.result.get("stops_before", []) + self.result["stops"]
+
+    def first(self):
+        """The plan's number of the run's first stop."""
+        return len(self.result.get("stops_before", []))
 
     def read(self, name):
         try:
@@ -322,7 +331,7 @@ def compare(a, b, repeat, workers_differ):
     planned = [[stop["planned_ms"] for stop in group] for group in stops]
     need(planned[0] == planned[1], f"the runs have different stops: {planned[0]} and {planned[1]}")
     machine = answers = peaks = 0
-    for number, (one, other) in enumerate(zip(*stops)):
+    for number, (one, other) in enumerate(zip(*stops), a.first()):
         need(("shot" in one) == ("shot" in other), f"only one run has stop {number}'s picture")
         has = "audio_peak" in one
         need(has == ("audio_peak" in other), f"only one run has stop {number}'s audio peak")
@@ -404,7 +413,7 @@ def table(run):
     more = " Audio peak |" if peaks else ""
     rows = ["| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |" + more]
     rows.append("|---|---|---|---|---|" + ("---|" if peaks else ""))
-    for number, stop in enumerate(run.result["stops"]):
+    for number, stop in enumerate(run.result["stops"], run.first()):
         picture = run.picture(stop)
         shown = f"`{picture_hash(picture)}`" if picture else "none"
         named = [[*key, value] for key, value in run.named(stop).items()]
