@@ -80,8 +80,10 @@ pub struct Guard {
 }
 
 /// log2 of the places returns and indirect calls went to that the
-/// engine keeps for all blocks (`Return`).
-pub const RETURN_BITS: u32 = 10;
+/// engine keeps for all blocks (`Return`). The Sims 2's lot load keeps
+/// about 21,000 blocks: with 1,024 entries twice as many of its returns
+/// went through the execution loop as with 16,384 (#3292).
+pub const RETURN_BITS: u32 = 14;
 
 /// A place a return or indirect call went to, in a table for all blocks
 /// indexed by its EIP's low bits: the x86-64 code of one whose own links

@@ -917,11 +917,13 @@ mod engine {
                 }
             }
             if block.returned_to {
-                for (i, to) in self.return_blocks.iter_mut().enumerate() {
-                    if *to == index + 1 {
-                        *to = 0;
-                        self.returns[i] = Return::NONE;
-                    }
+                // The table keeps a place under its EIP's low bits, and
+                // the block for it starts there: only that entry can lead
+                // here.
+                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                if self.return_blocks[i] == index + 1 {
+                    self.return_blocks[i] = 0;
+                    self.returns[i] = Return::NONE;
                 }
             }
             self.map.remove(&block.key);
