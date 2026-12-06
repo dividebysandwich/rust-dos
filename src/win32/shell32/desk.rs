@@ -134,12 +134,14 @@ fn depth_of(bpp: u32) -> DesktopDepth {
     }
 }
 
-/// Make the list's `index`th depth the desktop's, if it isn't.
+/// Make the list's `index`th depth the desktop's, and its own, if it
+/// isn't both: a depth ChangeDisplaySettings set becomes the own one
+/// when it is picked, so the end of the program that set it keeps it.
 fn apply(cpu: &mut Cpu, index: u32) {
     let Some(&bpp) = depths(cpu).get(index as usize) else {
         return;
     };
-    if screen::desktop_bpp(cpu) == bpp {
+    if screen::desktop_bpp(cpu) == bpp && screen::own_bpp(cpu) == bpp {
         return;
     }
     crate::win32::user32::sysparams::set_desktop_depth(cpu, depth_of(bpp));

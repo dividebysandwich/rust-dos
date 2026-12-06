@@ -440,11 +440,12 @@ const APP_LP: usize = 7;
 /// Windows 98 SE (#3220).
 ///
 /// In exclusive mode in the desktop's mode, which the object didn't set,
-/// GDI gets the screen and its palette back, as when exclusive mode ends
-/// (`display::leave_exclusive`), and the primary surface's palette goes
-/// back in the DAC on `WINDOW_REACTIVATE`, as SetCooperativeLevel puts it
-/// there. With DDSCL_NOWINDOWCHANGES the window stays where it is: the
-/// flag keeps DirectDraw from minimizing or restoring the window on
+/// GDI gets the screen and its palette back, and every window is painted
+/// again whatever the depth (`display::leave_exclusive` repaints only on
+/// a palette device), and the primary surface's palette goes back in the
+/// DAC on `WINDOW_REACTIVATE`, as SetCooperativeLevel puts it there.
+/// With DDSCL_NOWINDOWCHANGES the window stays where it is: the flag
+/// keeps DirectDraw from minimizing or restoring the window on
 /// activation (DirectX 7's SetCooperativeLevel).
 fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     use user32::window::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
@@ -775,7 +776,7 @@ pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let refresh = args.get(4).copied().unwrap_or(0);
         return Some(voodoo::set_mode(cpu, id, w, h, bpp, refresh));
     }
-    let exclusive = state(cpu).display.exclusive;
+    let exclusive = display::exclusive_owner(cpu);
     if exclusive != 0 && exclusive != id {
         return Some(DDERR_NOEXCLUSIVEMODE);
     }

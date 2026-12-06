@@ -114,6 +114,47 @@ table.
 |---|---|---|---|---|
 | menu | wait_frame | 21400000010 | 2382862394 | 320 |
 
+## Scene: setup
+
+    python fixtures/run.py fixtures/stratosphere/setup.plan.json \
+        --setup setup --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+`setup.files.json` lists this scene's files: `--arg empty=DIR` is an
+empty folder, with no `WINDOWS` in it, which is C: with an overlay,
+and `--arg disc=FILE` the disc's CUE sheet, as above.
+
+- **What it runs:** the disc's `D:\SETUP\SETUP.EXE` (InstallShield 5)
+  from `[autoexec]`. It clicks Next on the welcome page at 45 s and on
+  Choose Destination Location at 52 s, Minimal Install at 59 s and Next
+  at 61 s. The last stop, at 68 s, shows Select Program Folder.
+- **Setup:** `setup.conf`: the built-in Windows 98 SE, a Voodoo3 drawn
+  in software (checked at every stop), `pentium_ii`, 64 MB. 150000
+  cycles, from 1998-06-01 12:00:00.
+- **What it reaches:** SHELL32's special folders. The setup gets
+  Programs (CSIDL 2), the desktop folder (10h) and Start Menu (0Bh)
+  with `SHGetSpecialFolderLocation`, and its Select Program Folder page
+  lists the folders in Programs.
+- **Limits:** it doesn't install anything: the scene ends on Select
+  Program Folder.
+
+### Results
+
+Builds: main at a99974230, and the branch of pull request #3341 at
+c91e94c8f, release builds. The first four stops are the same, picture
+and instructions. At the last, main lists StartUp alone in Existing
+Folders, and the branch Accessories, Online Services and StartUp, as a
+Windows 98 SE install has them; the branch runs 508 fewer instructions
+by then.
+
+| Stop (ms) | Main's instructions | #3341's instructions |
+|---|---|---|
+| 45000 | 6748341402 | 6748341402 |
+| 52000 | 7797094998 | 7797094998 |
+| 59000 | 8845841372 | 8845841372 |
+| 61000 | 9145835781 | 9145835781 |
+| 68000 | 10194584624 | 10194584116 |
+
 ## Check: presses of B (#3308)
 
 `presses.py` presses B in a mission over and over and counts the
