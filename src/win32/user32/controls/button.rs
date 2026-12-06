@@ -32,7 +32,7 @@ use crate::win32::user32::text::{
     self, DT_BOTTOM, DT_CALCRECT, DT_CENTER, DT_NOCLIP, DT_RIGHT, DT_SINGLELINE, DT_VCENTER,
     DT_WORDBREAK,
 };
-use crate::win32::user32::window::{self, WS_CHILD, WS_DISABLED, WS_GROUP, WS_POPUP, WS_TABSTOP};
+use crate::win32::user32::window::{self, WS_DISABLED, WS_GROUP, WS_POPUP, WS_TABSTOP};
 use crate::win32::user32::{DESKTOP, address_of, defwnd, message, resource, user};
 
 /// What a button keeps: its state (`CHECKED` and the rest), its font
@@ -173,7 +173,7 @@ pub fn parent_of(cpu: &mut Cpu, hwnd: u32) -> u32 {
     let Some(w) = user(cpu).window(hwnd) else {
         return hwnd;
     };
-    let p = if w.style & WS_CHILD != 0 {
+    let p = if window::is_child_style(w.style) {
         w.parent
     } else if w.style & WS_POPUP != 0 {
         w.owner
@@ -787,7 +787,10 @@ fn setcheck_step(cpu: &mut Cpu, t: &mut Task) -> Next {
             Next::call(0, &[], 1)
         }
         1 => {
-            if kind != BS_AUTORADIOBUTTON || t.var(V_A) != CHECKED || style & WS_CHILD == 0 {
+            if kind != BS_AUTORADIOBUTTON
+                || t.var(V_A) != CHECKED
+                || !window::is_child_style(style)
+            {
                 return Next::Done(0);
             }
             let others = group_radios(cpu, hwnd);
