@@ -103,13 +103,21 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 
 ## Settings window
 
-Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, or hold the right
-mouse button still for 1.5 seconds (`mouse_menu_hold`) to open the
-settings window over the running program. The program pauses while it is
-open, except on the Mixer page, where it plays on so you hear the volumes
-as you set them, and the Stats page, which shows it running; with
-`pause_in_settings` off, or in a LAN room, it never pauses. Ctrl+F12 or
-Esc closes it.
+Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
+mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
+gamepad's Select and Start together for a second (`pad_menu_hold`) to
+open the settings window over the running program. The program pauses
+while it is open, except on the Mixer page, where it plays on so you
+hear the volumes as you set them, and the Stats page, which shows it
+running; with `pause_in_settings` off, or in a LAN room, it never
+pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+
+With the gamepad, the D-pad or the left stick moves through the window,
+L and R change the page, and L2 and R2 scroll a page. The face buttons
+go by where they are, whatever their labels: the right one chooses (A
+on a Nintendo-style pad, B on an Xbox one), the bottom one goes back or
+closes, the left one shows the help on what is selected, and the top
+one saves (F2).
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -2034,6 +2042,8 @@ order.
   Windows 98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and
   how it is built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
+  The settings window switches it too, as "Built-in Windows" on its
+  Emulator page; a change there takes effect at the DOS prompt.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -2272,6 +2282,15 @@ order.
   program sees the press, and a release as the window opens; moving the
   mouse while holding the button keeps it an ordinary press. Turn it off
   for a game that has you hold the right button still.
+* `pad_menu_hold` opens the settings window, and closes it, when the
+  first gamepad's Select and Start are held together for a second, for a
+  handheld or a TV with only a gamepad: `true` (the default) or `false`.
+  The game sees both buttons until the window opens or closes, and no
+  input of the pads from then until every input of the first is let go,
+  as after the window closes with any of them held; while the window is
+  open, the pads reach only the window. Turn it off for a game that has
+  you hold both buttons. The libretro core and the browser don't have
+  it.
 * `mouse_autocapture` captures the mouse as it moves over the focused
   window while a program uses the mouse driver (INT 33h), and lets it go
   as the program's cursor reaches the edge of the screen and the mouse
@@ -2634,6 +2653,25 @@ The game port, which programs read joysticks from.
 * `deadzone` is how far a stick moves, in percent of its travel (0 to 90,
   default 10), before it counts, so a controller at rest reads as
   centred.
+* `pad` is what the first controller is for a game without a
+  [gamepad mapping](#gamepad-mappings), which always wins: `auto` (the
+  default), `joystick` or `keys`.
+  * `auto` is `keys` while SDL finds no keyboard, as on a handheld, and
+    `joystick` otherwise. Where SDL counts a handheld's own buttons as a
+    keyboard, set `keys`.
+  * `joystick` makes it the game port's joystick, as `joysticktype`
+    says.
+  * `keys` makes it the PC's keys: the D-pad and the left stick are the
+    cursor keys, B Ctrl, A Alt, Y Space and X Shift (fire and jump in
+    many games), Start Enter, Select Esc, L and R Page Up and Page Down,
+    L2 Tab and R2 Backspace. It is the libretro core's **Gamepad as
+    keyboard** layout. A second controller stays a joystick.
+  * The settings window's **Gamepad** switches it while a game runs, for
+    a game that wants keys in its menus and the joystick in play.
+* `padmouse` (`true` or `false`, the default) makes the right stick the
+  mouse while the controller is keys, faster the further it is pushed,
+  with L2 and R2 its right and left buttons in place of Tab and
+  Backspace, as the core's **Right stick moves the mouse** does.
 
 ### `[network]`
 
@@ -3035,8 +3073,8 @@ The actions, with their keys in the `rust-dos` profile:
   its mapper file, not in its configuration.
 * These keys stay as they are: Ctrl+Alt pressed and released alone
   (mouse capture), Ctrl+Shift with the mouse, Q and E in the 3D scene
-  (its camera), and the right mouse button held still
-  (`mouse_menu_hold`).
+  (its camera), the right mouse button held still (`mouse_menu_hold`),
+  and a gamepad's Select and Start held (`pad_menu_hold`).
 * A custom profile, saved from the settings window's Hotkeys page, is
   a file in the `hotkeys` folder of the per-user configuration directory
   (`%APPDATA%\rust-dos\hotkeys` on Windows, `~/.config/rust-dos/hotkeys`
@@ -3158,7 +3196,11 @@ imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to the
 task's working folder and run the program by its DOS names, with its
-arguments.
+arguments. A [game profile](#game-profiles) of rust-dos's own (a `.conf`
+with a `[game]` or `[drives]` section and none of DOSBox's) is copied into
+the games folder with every section it has, a `uuid` of its own and the
+`.reg` file beside it: the relative paths of its drives, settings,
+manuals and `achievements=` become absolute, so they name the same files.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3230,9 +3272,13 @@ Start with `windows=builtin`. If the game doesn't run there, see
 that names the game, so the built-in Windows can learn to run it. Until
 then, run it in an image.
 
-`windows=builtin` turns [`win32`](#emulator) on while the game plays
-and off when it ends. With `windows=image` the profile gets a warning
-when its `[autoexec]` boots nothing (see
+`windows=builtin` turns [`win32`](#emulator) on while the game plays,
+and back when it ends: to the configuration's value, or in the browser
+to the value before the game. A profile that has its own `win32=false`,
+as the settings window writes there when "Built-in Windows" is turned
+off and saved while the game plays, keeps it off and gets a warning.
+With `windows=image` the profile gets a warning when its `[autoexec]`
+boots nothing (see
 [an operating system](GAME-PACKAGES.md#an-operating-system)). A GOG
 install whose launcher starts a Windows program gets a `windows=builtin`
 profile when it is [imported](#game-profiles). The rest of this section
@@ -3275,8 +3321,8 @@ profile:
 | `cpu` | `pentium_ii` | The default 486 has no time stamp counter (RDTSC) or MMX, which many games of the time use: such a game stops with an invalid opcode. The Pentium II has both. With `svga_toadforce` the machine has a Pentium III without the line |
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
-| `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | `800x600` only for a game that says it needs that screen resolution | The desktop is 640x480 by default. A game that checks the desktop's size before it starts, such as Fields of Fire, needs `800x600` (or `1024x768`, if it asks for that). Games that set their own mode with DirectDraw don't need it |
+| `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
+| `win32_desktop` | `800x600` only for a game that says it needs that screen resolution | The desktop is 640x480 by default. A game that checks the desktop's size before it starts, such as Fields of Fire, needs `800x600` (or `1024x768`, if it asks for that), and so does one that opens a 640x480 window, for the window and its frame to fit. Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 The `[autoexec]` lines run in the built-in DOS, so they use 8.3 names
@@ -3514,14 +3560,15 @@ input=(WAIT:200)(ENTER)(WAITMODECHANGE)
 A `[gamepad]` section makes the first gamepad press the PC's keys, the
 mouse and the joystick for the game, as it was made to be played with
 them: each of the pad's inputs (`up`, `down`, `left`, `right`, the face
-buttons `a`, `b`, `x`, `y` by where they are, `l`, `r`, `l2`, `r2`, `l3`,
-`r3`, `select`, `start`, and the sticks' directions `lstick_left` to
-`rstick_down`) is up to four of the PC's keys (by name: `space`,
-`leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`, `_left`, `_right`),
-`mouse_left_click` (`_right`, `_middle`), `mouse_speed_up` (`_down`), or
-`joy_up` (`_down`, `_left`, `_right`), `joy_button1` to `4`, `joy_2_up`
-and the like for the second stick (`joy_hat_up`, too), joined by `+`, then
-what it does in words:
+buttons `a`, `b`, `x`, `y` by where they are on a Super Nintendo's pad,
+`b` at the bottom, `a` on the right, `x` at the top and `y` on the left,
+`l`, `r`, `l2`, `r2`, `l3`, `r3`, `select`, `start`, and the sticks'
+directions `lstick_left` to `rstick_down`) is up to four of the PC's keys
+(by name: `space`, `leftctrl`, `f10`, `kp5`...), `mouse_move_up` (`_down`,
+`_left`, `_right`), `mouse_left_click` (`_right`, `_middle`),
+`mouse_speed_up` (`_down`), or `joy_up` (`_down`, `_left`, `_right`),
+`joy_button1` to `4`, `joy_2_up` and the like for the second stick
+(`joy_hat_up`, too), joined by `+`, then what it does in words:
 
 ```ini
 [gamepad]
@@ -5267,16 +5314,18 @@ host's system locations.
 
 Data chunks are streamed, including chunks larger than 128 MB. Each
 file is limited to 2 GB of output and the whole inventory to 8 GB.
-Matching output rows are extracted once. When direct rows at the same
-path point to different locations with matching size and Inno SHA1,
-both are decoded and compared by SHA256 before the output is accepted.
-Distinct `{tmp}` files at the same path are kept under separate names
-with `.inno-variant-N` suffixes. A GOG Galaxy icon followed by a
-different direct `.ico` row keeps the Galaxy icon's path and places the
-direct icon at a name with `.inno-variant-N` before its extension.
-Other conflicting game paths are refused; the reader cannot choose a
-language or component variant without evaluating its selection
-conditions.
+Shared directories use the first spelling seen in the inventory, even
+when later rows use a different case. Matching output rows are
+extracted once. When direct rows at the same path point to different
+locations with matching size and Inno SHA1, both are decoded and
+compared by SHA256 before the output is accepted. Distinct `{tmp}` files
+at the same path are kept under separate names with `.inno-variant-N`
+suffixes. A GOG Galaxy icon followed by a different direct `.ico` row
+keeps the Galaxy icon's path and places the direct icon at a name with
+`.inno-variant-N` before its extension. Repeated rows for an already
+renamed variant reuse that output. Other conflicting game paths are
+refused; the reader cannot choose a language or component variant
+without evaluating its selection conditions.
 
 ```sh
 rust-dos unpack --list setup_game.exe

@@ -236,37 +236,10 @@ impl Host for Machine {
         if new.auto_busy_os != old.auto_busy_os {
             self.pacer.set_busy_os(new.auto_busy_os);
         }
-        if new.core != old.core {
-            self.cpu.core = new.core;
-        }
-        // Programs look for the host as they start.
-        self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.enabled = new.win32;
-        self.cpu.bus.ide_hard_disks = new.ide_hard_disks;
-        self.cpu.bus.boot_cdrom = new.boot_cdrom;
-        self.cpu.bus.floppy_controller = new.floppy_controller;
-        if new.dos_version != old.dos_version {
-            rust_dos::dos_data::set_version(&mut self.cpu.bus, new.dos_version);
-        }
+        rust_dos::hardware::apply_running(&mut self.cpu, &new, &old);
         if new.keyboard_layout != old.keyboard_layout {
             self.cpu.bus.kbd.layout = new.keyboard_layout.layout(Layout::us());
         }
-        if new.disk != old.disk {
-            self.cpu.bus.set_disk_settings(new.disk);
-        }
-        if new.mixer != old.mixer {
-            self.cpu.bus.set_mixer(new.mixer);
-        }
-        if new.joystick != old.joystick {
-            self.cpu.bus.set_joystick(new.joystick);
-        }
-        if new.shell != old.shell {
-            rust_dos::cmdline::configure(&mut self.cpu, &new.shell);
-        }
-        if new.composite != old.composite {
-            self.cpu.bus.vga.set_composite(new.composite);
-        }
-        self.cpu.bus.set_voodoo_texture_sampling(new.voodoo.texture_sampling);
         if !self.hardware.differs(&new) {
             return Ok(None);
         }

@@ -18,12 +18,16 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator)
+- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
+  or turn on "Built-in Windows" on the settings window's Emulator page,
   and type the program's name, as for a DOS program. It runs in
   protected mode and comes back to the prompt when it ends. With `win32`
   off, the program's DOS stub runs instead and says it needs Windows.
 - **From a game profile:** `windows=builtin` in the profile's `[game]`
-  turns `win32` on while the game plays.
+  turns `win32` on while the game plays, unless the profile has its own
+  `win32=false` (the settings window writes one when the switch is
+  turned off and saved while the game plays); the profile then gets a
+  warning.
   [Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md
   has a profile to start from and the settings a Windows game needs:
   the machine (a Voodoo3 for 3D games), the processor, the memory,
@@ -152,11 +156,12 @@ install and the registry keys they write are the same, apart from these:
 ### Disk space on a host folder
 
 A hard disk that is a host folder has no size of its own, so its free
-space is made up: between 1.75 and 3.75 GB through
+space is made up: between 2.75 and 3.75 GB through
 `GetDiskFreeSpaceExA`, and at most just under 2 GB through
 `GetDiskFreeSpaceA`, as Windows 95 and 98 give a real disk's space. It
-drops as files are written. A setup that checks for the space it needs
-finds enough. DOS's own answer for such a drive is 512 MB to 1 GB.
+drops as files are written. A setup that checks for up to 2.75 GB
+finds enough, whatever the folder holds. DOS's own answer for such a
+drive is 512 MB to 1 GB.
 
 ### The system folder
 
@@ -346,12 +351,21 @@ that transforms and lights. IDirect3D3 doesn't list or make the Ramp
 device, but lists its depth formats (the 16-bit one), as DirectX 7
 does: The Sims asks it for them. The software devices draw on the
 processor into render targets and depth buffers in system or video
-memory, with any card. They differ from Windows 98's in a few ways:
+memory, with any card. Their targets are 16, 24 or 32-bit RGB, or
+8-bit palettized, as DirectX 6.1's (Autobahn Raser draws its races at
+320x200 in 8 bits). An 8-bit target is drawn through its palette, or
+the primary surface's when it has none. A color is drawn as the first
+entry that has it, so a texture with the target's palette keeps its
+indices, and any other color as the entry nearest to the middle of
+its color at 5 bits a channel. How Windows' devices pick an entry for
+a color the palette hasn't got isn't known here. They differ from Windows 98's in a few ways:
 
 - The Ramp device reports its mono color model but lights, shades,
   blends and takes textures as the RGB device does, and its description
   says so. Windows' Ramp device lights in shades of one color through
-  each material's ramp. It takes no 8-bit palettized render target.
+  each material's ramp, and in an 8-bit target writes its ramps into
+  the palette's entries flagged D3DPAL_FREE. This one leaves the
+  palette as the program set it.
 - There is no MMX device.
 - They draw with one texture stage, don't dither, and have no stencil
   buffer.

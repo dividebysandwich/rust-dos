@@ -7,8 +7,8 @@ use serde_json::json;
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
 use super::{
-    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, InputEvent, KeyAction, LowInput,
-    MouseAction, UiInput,
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostPadRequest, InputEvent, KeyAction,
+    LowInput, MouseAction, Reply, UiInput,
 };
 use crate::config_ui::UiKey;
 use crate::cpu::Cpu;
@@ -130,7 +130,35 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 }
             }
         }
+        InputEvent::Pad { inputs, action, hold_ms } => {
+            let bits = inputs.iter().try_fold(0u32, |bits, name| {
+                let bit = rust_dos::padmap::input_bit(name).ok_or_else(|| {
+                    let valid = rust_dos::padmap::INPUTS.join(", ");
+                    format!("unknown pad input '{}'; valid inputs: {}", name, valid)
+                })?;
+                Ok::<u32, String>(bits | bit)
+            })?;
+            if matches!(action, KeyAction::Press | KeyAction::Down) {
+                out.push(LowInput::Pad { inputs: bits, down: true });
+            }
+            if *action == KeyAction::Press {
+                out.push(LowInput::Wait(Duration::from_millis(hold_ms.unwrap_or(DEFAULT_HOLD_MS))));
+            }
+            if matches!(action, KeyAction::Press | KeyAction::Up) {
+                out.push(LowInput::Pad { inputs: bits, down: false });
+            }
+        }
         InputEvent::Wait { ms } => out.push(LowInput::Wait(Duration::from_millis(*ms))),
+        InputEvent::Swap { drive } => {
+            let drive = match drive {
+                Some(name) => Some(
+                    crate::mount::parse_drive_name(name)
+                        .ok_or_else(|| format!("'{name}' isn't a drive letter or number"))?,
+                ),
+                None => None,
+            };
+            out.push(LowInput::Swap { drive });
+        }
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
         | InputEvent::WaitMode { .. }
@@ -323,6 +351,29 @@ impl DebugHub {
                         cpu.bus.mouse.button_up(idx);
                     }
                 }
+                // The front end reads it as the first pad each frame.
+                LowInput::Pad { inputs, down } => {
+                    let held = self.remote_pad.get_or_insert(0);
+                    if down {
+                        *held |= inputs;
+                    } else {
+                        *held &= !inputs;
+                    }
+                }
+                // As Ctrl+F4 does, the settings window open or not.
+                LowInput::Swap { drive } => {
+                    let messages = cpu.bus.swap_images_in(drive);
+                    for message in &messages {
+                        cpu.bus.log_string(&format!("[DEBUG] {}", message));
+                    }
+                    let drive = drive.map(crate::disk::drive_key);
+                    let fields = json!({"messages": messages, "drive": drive});
+                    // Caused by the batch it came in, as a wait_met entry
+                    // is: the swap is off the queue, so the next end is
+                    // its batch's.
+                    let cause = self.queued_request();
+                    self.append(cpu, Kind::ImagesSwapped, cause, fields);
+                }
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {
                         j.end_op(req, OpState::Done, Some(seq));
@@ -369,6 +420,25 @@ impl DebugHub {
         }
     }
 
+    /// The debug client's gamepad as a front end reads a host's, once the
+    /// client has sent pad input: the front end plays it as the first pad.
+    /// A stick direction held pushes that stick all the way.
+    pub fn remote_pad(&self) -> Option<rust_dos::padmap::PadSnapshot> {
+        let held = self.remote_pad?;
+        let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
+        let axis = |minus: &str, plus: &str| on(plus) as i32 as f32 - on(minus) as i32 as f32;
+        Some(rust_dos::padmap::PadSnapshot {
+            buttons: held & 0xFFFF,
+            axes: [
+                axis("lstick_left", "lstick_right"),
+                axis("lstick_up", "lstick_down"),
+                axis("rstick_left", "rstick_right"),
+                axis("rstick_up", "rstick_down"),
+            ],
+            triggers: [0.0; 2],
+        })
+    }
+
     /// Release the keys the remote client holds on the machine, as the
     /// settings window opens and takes the keyboard.
     pub fn release_keys(&mut self, cpu: &mut Cpu) {
@@ -380,6 +450,26 @@ impl DebugHub {
     /// Remote input for the settings window since the last call.
     pub fn take_ui_input(&mut self) -> Vec<UiInput> {
         std::mem::take(&mut self.ui_input)
+    }
+
+    /// The next change to the virtual host gamepad (`/api/host/pad`), for
+    /// the front end to carry out and answer with `host_pad_done`.
+    pub fn next_host_pad_request(&mut self) -> Option<HostPadRequest> {
+        (!self.host_pad_requests.is_empty()).then(|| self.host_pad_requests.remove(0))
+    }
+
+    /// The front end carried out `request`, or `result` says why it
+    /// couldn't.
+    pub fn host_pad_done(&mut self, request: HostPadRequest, result: Result<(), String>) {
+        let reply = match result {
+            Ok(()) => Reply::Json(json!({
+                "ok": true,
+                "plugged_in": request.held.is_some(),
+                "held": request.held.map_or_else(Vec::new, rust_dos::padmap::input_names),
+            })),
+            Err(e) => Reply::Error(500, format!("the virtual gamepad: {e}")),
+        };
+        self.answer(&request.ctx, request.reply, reply);
     }
 
     /// Whether a remote Ctrl+F12 came in since the last call.

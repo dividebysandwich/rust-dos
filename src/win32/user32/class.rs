@@ -281,6 +281,16 @@ const SYSTEM: &[(&str, u32, &str, u32, u32, u32)] = &[
         32512,
         0,
     ),
+    // DISPDIB.DLL's full-screen window (dispdib.rs), which the DLL
+    // registers as a global class.
+    (
+        super::dispdib::CLASS,
+        0,
+        "DisplayDibWndProc",
+        super::dispdib::EXTRA,
+        32512,
+        0,
+    ),
 ];
 
 /// Register the system's classes.

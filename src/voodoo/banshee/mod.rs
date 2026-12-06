@@ -849,6 +849,7 @@ impl Voodoo {
                     && let Some(b) = &self.banshee
                 {
                     self.fbi.yorigin = b.y_origin();
+                    self.raster_changed();
                 }
                 // pciInit0 lets the interrupt out or holds it in.
                 if offset & 0xFC == PCI_INIT0 {

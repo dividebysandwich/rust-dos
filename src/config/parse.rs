@@ -490,6 +490,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.mouse_menu_hold = Some(on),
                             None => warn(format!("invalid mouse_menu_hold '{}' (true or false)", value)),
                         },
+                        "pad_menu_hold" => match parse_bool(value) {
+                            Some(on) => config.pad_menu_hold = Some(on),
+                            None => warn(format!("invalid pad_menu_hold '{}' (true or false)", value)),
+                        },
                         "pause_in_settings" => match parse_bool(value) {
                             Some(on) => config.pause_in_settings = Some(on),
                             None => warn(format!("invalid pause_in_settings '{}' (true or false)", value)),
@@ -708,6 +712,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         "deadzone" => match crate::joystick::parse_deadzone(value) {
                             Ok(percent) => config.joystick.deadzone = percent,
                             Err(e) => warn(e),
+                        },
+                        "pad" => match crate::joystick::PadMode::parse(value) {
+                            Some(mode) => config.joystick.pad = mode,
+                            None => {
+                                warn(format!("invalid pad '{}' (auto, joystick or keys)", value))
+                            }
+                        },
+                        "padmouse" => match parse_bool(value) {
+                            Some(on) => config.joystick.pad_mouse = on,
+                            None => warn(format!("invalid padmouse '{}' (true or false)", value)),
                         },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }

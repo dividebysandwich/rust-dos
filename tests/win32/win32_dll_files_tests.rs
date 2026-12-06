@@ -639,6 +639,43 @@ fn a_missing_windows_dll_is_logged_as_lacking() {
     }
 }
 
+/// Starts C:\NOSUCH.EXE, which isn't there, by a command line alone, as
+/// Devastation's setup starts an OpenAL installer its disc doesn't have
+/// (#2698), and checks that CreateProcessA fails with
+/// ERROR_FILE_NOT_FOUND: bit 0 of the exit code.
+fn starts_a_missing_program() -> Vec<u8> {
+    const ERROR_FILE_NOT_FOUND: u32 = 2;
+    let mut data = vec![0; 0x100];
+    put(&mut data, 0, b"C:\\NOSUCH.EXE -s\0");
+    // STARTUPINFOA at 0x40, its size first, PROCESS_INFORMATION at 0x90.
+    data[0x40] = 68;
+    let kernel32: &[&str] = &["CreateProcessA", "GetLastError"];
+    program(&[("KERNEL32.DLL", kernel32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let args = [0, l.at(0), 0, 0, 0, 0, 0, 0, l.at(0x40), l.at(0x90)];
+        call(a, l.import("CreateProcessA"), &args)?;
+        failed_with(a, l, 0, ERROR_FILE_NOT_FOUND, 0)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// A CreateProcessA that fails logs the application name and the command
+/// line it was given, and the error: the API trace shows only the
+/// strings' addresses, which the program may have reused by the time the
+/// log is read.
+#[test]
+fn a_failed_create_process_logs_its_strings() {
+    let test = "create-process-missing";
+    let (exit, log) = run_logged(test, None, &[], starts_a_missing_program());
+    assert_eq!(exit, 1, "CreateProcessA's result or error");
+    let expected = concat!(
+        r"[W32] CreateProcessA failed with error 2: application none, ",
+        r#"command line "C:\NOSUCH.EXE -s", directory none"#,
+    );
+    assert!(log.iter().any(|l| l == expected), "{log:#?}");
+}
+
 /// Changes the attributes of DDRAW.DLL, deletes it, renames it to
 /// OTHER.DLL, copies T.EXE over it and makes a file beside it, as setups
 /// do with Windows' own DLLs. A bit of the exit code for each that works

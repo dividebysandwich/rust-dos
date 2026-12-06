@@ -174,6 +174,8 @@ pub(super) enum Item {
     DosHigh,
     /// The DPMI host for DOS extenders.
     Dpmi,
+    /// The built-in Windows, which runs Windows programs from the prompt.
+    Win32,
     /// The DOS version programs are told.
     DosVersion,
     AnsiSys,
@@ -193,6 +195,8 @@ pub(super) enum Item {
     MouseCaptureMessages,
     /// The right button held still opening the settings window.
     MouseMenuHold,
+    /// A gamepad's Select and Start held opening the settings window.
+    PadMenuHold,
     /// The machine waiting while the settings window is open.
     PauseInSettings,
     ShellSuggestions,
@@ -258,6 +262,10 @@ pub(super) enum Item {
     /// What the game port has plugged in, and the controllers' deadzone.
     Joystick,
     Deadzone,
+    /// What the first controller is without a game's mapping, and whether
+    /// its right stick is the mouse while it is keys.
+    PadMode,
+    PadMouse,
     /// The mixer's filters and effects.
     SpeakerFilter,
     SbFilter,
@@ -408,6 +416,7 @@ impl Item {
             Umb => "Upper memory (UMB)",
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
+            Win32 => "Built-in Windows",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -419,6 +428,7 @@ impl Item {
             MouseAutocapture => "Mouse auto capture",
             MouseCaptureMessages => "Mouse capture messages",
             MouseMenuHold => "Hold right button for settings",
+            PadMenuHold => "Hold Select+Start for settings",
             PauseInSettings => "Pause in settings window",
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
@@ -463,6 +473,8 @@ impl Item {
             RecordShader => "Capture CRT shader",
             Joystick => "Joystick",
             Deadzone => "  Deadzone",
+            PadMode => "Gamepad",
+            PadMouse => "  Right stick as mouse",
             SpeakerFilter => "PC speaker filter",
             SbFilter => "Sound Blaster filter",
             SbCoupling => "Sound Blaster coupling",
@@ -513,6 +525,8 @@ impl Item {
     pub(super) fn available(self, frontend: Frontend) -> bool {
         match self {
             Item::Scale | Item::Fullscreen | Item::Vrr => frontend.window,
+            // The libretro core's ports have their own devices.
+            Item::PadMode | Item::PadMouse => frontend.window,
             // The window's OpenGL draws the scene.
             Item::VrMode
             | Item::VrScene
@@ -568,6 +582,9 @@ impl Item {
             Item::MonitorEffects | Item::Post => frontend.window,
             // A thread of its own packs rewind's states.
             Item::Rewind | Item::RewindMemory => frontend.window,
+            // Only the program reads Select and Start held: the libretro
+            // core and the browser would show a switch that does nothing.
+            Item::PadMenuHold => frontend.window,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.
@@ -684,7 +701,7 @@ impl Item {
             Scale | Fullscreen | Aspect | Vrr | FpsCap | Filter | Shader | CrtCurvature | CrtGlow | Composite | CompositeEra => {
                 Applies::Now
             }
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | ToadForceGamma
             | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
@@ -693,7 +710,7 @@ impl Item {
             Post => Applies::NextStart,
             HardDiskSpeed | FloppyDiskSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
             | RecordShader => Applies::Now,
-            Joystick | Deadzone | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
+            Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
@@ -912,6 +929,7 @@ impl Item {
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
+            Win32 => on_off(s.win32),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
             IdeHardDisks => on_off(s.ide_hard_disks),
@@ -923,6 +941,7 @@ impl Item {
             MouseAutocapture => on_off(s.mouse_autocapture),
             MouseCaptureMessages => on_off(s.mouse_capture_messages),
             MouseMenuHold => on_off(s.mouse_menu_hold),
+            PadMenuHold => on_off(s.pad_menu_hold),
             PauseInSettings => on_off(s.pause_in_settings),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
@@ -1026,6 +1045,8 @@ impl Item {
                 let dz = s.joystick.deadzone as u16;
                 bar(format!("{:>3}%", dz), dz, MAX_DEADZONE as u16, DEADZONE_UNIT)
             }
+            PadMode => s.joystick.pad.describe().to_string(),
+            PadMouse => on_off(s.joystick.pad_mouse),
             SpeakerFilter => on_off(s.mixer.speaker_filter),
             Item::SbFilter => match s.mixer.sb_filter {
                 crate::mixer::SbFilter::Auto => "auto (model-dependent)",

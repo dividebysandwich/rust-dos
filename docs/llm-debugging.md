@@ -309,7 +309,9 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Key combination | `key` `{"key":"x","mods":["alt"]}`. Ctrl+letter sends ASCII 1-26. |
 | Hold a key | `key` `{"key":"right","hold_ms":500}`, or `"action":"down"` then later `"up"` |
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
+| Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive |
 
 - **A click or a press that moves the pointer** (`x` and `y`, or `dx`
   and `dy`, with `"action":"click"` or `"down"`) leaves it there for
@@ -337,6 +339,16 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `type` string takes roughly 2 frames per character, or 4 for shifted
   characters.
 - **Unknown key names** return an error that lists all valid names.
+- **A gamepad** plugs in with the first `pad` event and stays the
+  first pad, before the host's controllers and a VR headset's, until
+  rust-dos exits, in deterministic mode too. `inputs` are the names a
+  game's `[gamepad]` mapping uses (`up`, `a`, `l2`, `start`,
+  `lstick_left`...; a stick's direction pushes it all the way), and it
+  plays as a host's pad would: through the game's mapping, as keys with
+  `pad=keys`, or as the game port's joystick. In deterministic mode,
+  `pad=auto` takes the host for one with a keyboard, so the pad is the
+  joystick there on every host, and what it holds stays held while the
+  machine is paused.
 - **Unknown fields** are refused with HTTP 400 naming the field and the
   ones the event has, and nothing in the request is queued:
   `{"key":"o","modifiers":["alt"]}` gets 400 and presses nothing, with
@@ -355,6 +367,24 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+- **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
+  plugs in an SDL virtual gamepad, as if one were plugged into the PC,
+  and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
+  `lstick_left`, `select` and the others of `[gamepad]`), letting go of
+  the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
+  it. The reply comes once the front end has set the pad, with the
+  inputs held, or with 500 and SDL's error when it can't make one. The
+  front end reads it as it reads a real pad, and puts it before any real
+  one, so it is the pad a game's `[gamepad]` mapping plays and the game
+  port's first (a VR headset's controllers still come before it). Like
+  a real pad, it does nothing while the machine is paused, nor in
+  `--deterministic` runs, and a `[gamepad]` mapping ignores it while the
+  settings window is open. It isn't input to the machine: it doesn't
+  queue, wait or go in recordings, and the machine sees it from the
+  front end's next frame. While it is plugged in, every pad's input
+  reaches the program whether or not its window has the focus (SDL's
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
+  it. Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 
@@ -1159,6 +1189,18 @@ every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
 `"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
 them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
 
+`/api/drive/swap` runs when the request comes, which in deterministic
+mode is the pause the client sent it in. To change discs at a point of
+a script instead, between its keys and waits, put a `swap` event in the
+batch: `{"type":"swap"}` puts the next image in every drive with a
+list, and `{"type":"swap","drive":"D"}` in that drive alone. It goes in
+at an input point, as the events around it do, so a deterministic run
+that swaps repeats, and it adds an `images_swapped` journal entry with
+the swap's `messages` and its `drive` (null for every drive), whose
+`cause` is the batch's request. A drive with no list changes nothing,
+and a `drive` that isn't a drive letter or number refuses the whole
+batch with 400.
+
 ### Save states
 
 `POST /api/state/save {"path":"/abs/before-boss.state"}` saves the whole
@@ -1304,12 +1346,15 @@ A strict-match save or load guarantees:
   running machine's, or the state has no record of its media (a state
   saved by a rust-dos from before media were recorded). The hardware
   settings compared are those a state brings: `machine`, `cpu`,
-  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, and
-  the Voodoo and PowerVR cards, and `cycles` in deterministic mode, the
-  one mode a load brings it in. The deterministic mode counts as well: a
-  state saved with `--deterministic` differs from a machine without it,
-  and the other way round, and two `--start-time`s differ. The reply
-  lists every difference in the words a plain load uses:
+  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, the
+  Voodoo and PowerVR cards, a ToadForce's `toadforce_identity`, the
+  NE2000 (`ne2000`, `nicbase`, `nicirq`), the built-in Windows (`win32`),
+  and `cycles` in deterministic mode, the one mode a load brings it in. A
+  state saved before states recorded the NE2000 or `win32` loads with the
+  machine's, so it isn't compared on them. The deterministic mode counts
+  as well: a state saved with `--deterministic` differs from a machine
+  without it, and the other way round, and two `--start-time`s differ.
+  The reply lists every difference in the words a plain load uses:
 
   ```json
   {
@@ -1970,6 +2015,11 @@ the software rasterizer's. A game that detects no card usually left
   that the machine has to act on first, such as one that waits for a
   full FIFO. The bus reads the held swap and the emulated time once for
   a run.
+- **Triangle state:** `raster_states` counts the triangles that made
+  what they draw with (the modes, colours, clip rectangle, fog table
+  and texture units) anew, from the card's creation. The others drew
+  with the state of the triangle before them, as no value of it had
+  changed since.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the

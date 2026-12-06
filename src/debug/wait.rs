@@ -385,7 +385,7 @@ impl DebugHub {
     }
 
     /// The input request the events at the front of the queue belong to.
-    fn queued_request(&self) -> Option<u64> {
+    pub(super) fn queued_request(&self) -> Option<u64> {
         self.input.iter().find_map(|e| match e {
             LowInput::End { req } => Some(Some(*req)),
             LowInput::ScriptEnd => Some(None),

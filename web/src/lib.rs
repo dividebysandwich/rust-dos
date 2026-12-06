@@ -1396,9 +1396,10 @@ impl Host for PageHost<'_> {
         if new.core != old.core {
             self.cpu.core = new.core;
         }
-        // Programs look for the host as they start.
+        // Programs look for the host as they start. The built-in Windows
+        // is the machine's (`Hardware::apply`), which waits for the program
+        // running to end.
         self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.enabled = new.win32;
         self.cpu.bus.ide_hard_disks = new.ide_hard_disks;
         self.cpu.bus.boot_cdrom = new.boot_cdrom;
         self.cpu.bus.floppy_controller = new.floppy_controller;

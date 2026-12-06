@@ -162,6 +162,16 @@ impl Voodoo {
             stride(self.reg[COL_BUFFER_STRIDE]),
             stride(self.reg[AUX_BUFFER_STRIDE]),
         );
+        // Drivers write these before each batch of triangles, mostly with
+        // the values they had: what a triangle draws with changes only if
+        // the buffers it reads do.
+        let fbi = &self.fbi;
+        let rowpixels = col_stride.pixels() as u32;
+        if (fbi.rgboffs, fbi.auxoffs, fbi.stride, fbi.aux_stride, fbi.rowpixels, fbi.ymask)
+            != ([col, col, NONE], aux, col_stride, aux_stride, rowpixels, -1)
+        {
+            self.raster_changed();
+        }
         let fbi = &mut self.fbi;
         fbi.rgboffs = [col, col, NONE];
         fbi.auxoffs = aux;
@@ -169,7 +179,7 @@ impl Voodoo {
         fbi.backbuf = 1;
         fbi.stride = col_stride;
         fbi.aux_stride = aux_stride;
-        fbi.rowpixels = col_stride.pixels() as u32;
+        fbi.rowpixels = rowpixels;
         fbi.ymask = -1;
         fbi.fifo_size = 0;
         // Rows below the buffer are other memory, not other rows.
@@ -600,6 +610,45 @@ pub(crate) mod tests {
         assert_eq!(row, [5, 6]);
         open(&next);
         v.flush();
+    }
+
+    /// Drivers write the buffer registers before each batch of triangles,
+    /// mostly with the values they had (G-Police's, through Direct3D):
+    /// the triangles after them keep the state of those before. A stride
+    /// or the auxiliary buffer that changes, with the colour buffer where
+    /// it was, makes it anew.
+    #[test]
+    fn buffer_registers_written_again_keep_the_raster_state() {
+        let mut v = card();
+        let buffers = |v: &mut Voodoo, [col, col_stride, aux, aux_stride]: [u32; 4]| {
+            reg3d(v, COL_BUFFER_ADDR, col);
+            reg3d(v, COL_BUFFER_STRIDE, col_stride);
+            reg3d(v, AUX_BUFFER_ADDR, aux);
+            reg3d(v, AUX_BUFFER_STRIDE, aux_stride);
+        };
+        let first = [0x10_0000, 1280, 0x20_0000, 1280];
+        buffers(&mut v, first);
+        reg3d(&mut v, CLIP_LEFT_RIGHT, 640);
+        reg3d(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+        let made = v.raster_states;
+        buffers(&mut v, first);
+        rectangle(&mut v, (16.0, 0.0, 32.0, 16.0), (255.0, 0.0, 0.0));
+        assert_eq!(v.raster_states, made, "the same buffers again");
+        // The first three leave the colour buffer where it was, so only
+        // the check in `banshee_buffers` can make their state anew.
+        let changes = [
+            ([0x10_0000, 2560, 0x20_0000, 1280], "another colour stride"),
+            ([0x10_0000, 2560, 0x28_0000, 1280], "another auxiliary buffer"),
+            ([0x10_0000, 2560, 0x28_0000, 2560], "another auxiliary stride"),
+            ([0x18_0000, 2560, 0x28_0000, 2560], "another colour buffer"),
+        ];
+        for (n, (layout, what)) in changes.into_iter().enumerate() {
+            buffers(&mut v, layout);
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert_eq!(v.raster_states, made + 1 + n as u64, "{what}");
+        }
     }
 
     /// Without workers, or with none drawing, the move is made at once;

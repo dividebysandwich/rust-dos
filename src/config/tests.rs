@@ -1202,10 +1202,18 @@ fn joystick_settings() {
     let text = "[Joystick]\njoysticktype=4AXIS\ndeadzone=25%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25 });
+    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25, ..Default::default() });
     let text = "[joystick]\njoysticktype=fcs\ndeadzone=95\ntimed=false\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 3, "{:?}", config.warnings);
+    assert_eq!(config.joystick, JoystickSettings::default());
+    let text = "[joystick]\npad=Keys\npadmouse=true\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!((config.joystick.pad, config.joystick.pad_mouse), (crate::joystick::PadMode::Keys, true));
+    let text = "[joystick]\npad=keyboard\npadmouse=maybe\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert_eq!(config.warnings.len(), 2, "{:?}", config.warnings);
     assert_eq!(config.joystick, JoystickSettings::default());
 }
 
@@ -1405,6 +1413,7 @@ fn changed_settings() -> Settings {
         mouse_sensitivity: 2.3,
         mouse_capture_messages: false,
         mouse_menu_hold: false,
+        pad_menu_hold: false,
         pause_in_settings: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
@@ -1436,7 +1445,12 @@ fn changed_settings() -> Settings {
         },
         audio_output: crate::audio::OutputChoice::Null,
         audio_buffer: crate::audio::AudioBuffer { blocksize: 256, prebuffer: 10 },
-        joystick: JoystickSettings { kind: JoystickType::TwoAxis, deadzone: 20 },
+        joystick: JoystickSettings {
+            kind: JoystickType::TwoAxis,
+            deadzone: 20,
+            pad: crate::joystick::PadMode::Keys,
+            pad_mouse: true,
+        },
         network: crate::net::NetSettings {
             lan: Some("relay.example.com".into()),
             room: "doom".into(),
@@ -1753,7 +1767,7 @@ fn saving_all_fills_in_every_setting() {
     assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=false\n"), "{}", saved);
     assert!(saved.contains("shader=aperture\n") && saved.contains("gus=false\n"), "{}", saved);
     assert!(saved.contains("soundfont=sf/gm.sf2\n"), "{}", saved);
-    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\n\n[network]\nipx=auto\n"), "{}", saved);
+    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\npad=auto\npadmouse=off\n\n[network]\nipx=auto\n"), "{}", saved);
     assert!(saved.contains("\nroom=lobby\n\n[serial]\nserial1=mouse\n"), "{}", saved);
     assert!(saved.contains("\nmodemtelnet=off\n\n[printer]\noutput=pdf\n"), "{}", saved);
     assert!(saved.contains("\ntimeout=3000\n\n[achievements]\nenabled=false\nhardcore=false\n\n[shell]\nautosuggest=true\n"), "{}", saved);

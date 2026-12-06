@@ -374,6 +374,15 @@ as Jazz Jackrabbit) get their memory the modern way. Leave it **on**.
 If a protected-mode game crashes at start, turning it **off** is worth a
 try: those games then run as on plain DOS.
 
+# Built-in Windows {#win32}
+
+Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
+it **on**, type a Windows program's name at the DOS prompt, as for a DOS
+program, and it runs on rust-dos's own Windows. With it **off**, the
+program's DOS stub runs instead and says it needs Windows. It is
+experimental, and runs fewer programs than a Windows booted from a disk
+image. A change takes effect at the DOS prompt.
+
 # Reported DOS version {#dos-version}
 
 The DOS version games are told. **5.00** suits nearly everything. A
@@ -443,6 +452,26 @@ asked.
 How far a controller's stick has to move before it counts. Raise it if
 the game drifts in one direction while you don't touch the stick.
 
+# Gamepad {#pad-mode}
+
+What the first game controller is for a game without its own gamepad
+mapping:
+
+- **auto**: keys while the computer has no keyboard, as on a handheld,
+  else the joystick.
+- **the joystick**: the game port's joystick.
+- **keys**: the D-pad and the left stick are the arrow keys, **B**
+  Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
+  Esc, **L** and **R** Page Up and Page Down, **L2** Tab and **R2**
+  Backspace.
+
+Switch while the game runs: keys in its menus, the joystick in play.
+
+# Right stick as mouse {#pad-mouse}
+
+While the gamepad is keys, the right stick moves the mouse, and **L2**
+and **R2** are its right and left buttons in place of Tab and Backspace.
+
 # Keyboard layout {#keyboard-layout}
 
 The keyboard layout DOS types in. **auto** takes your computer's layout.
@@ -482,6 +511,19 @@ setups with no keyboard or no F12 key, such as a TV with a remote. The
 program still sees the press, and a release as the window opens. Moving
 the mouse while holding the button keeps it an ordinary press. Turn it
 **off** for a game that has you hold the right button still.
+
+# Hold Select+Start for settings {#pad-menu-hold}
+
+When **on** (the default), holding a gamepad's **Select** and **Start**
+together for **one second** opens this settings window, and closes it
+again, for a handheld or a TV with only a gamepad. The game sees the two
+buttons until the window opens, and no button of the pad from then
+until every one is let go. In the window, the D-pad or the left stick
+moves, **L** and **R** change the page, and **L2** and **R2** scroll a
+page. The face buttons go by where they are: the **right** one chooses,
+the **bottom** one goes back, the **left** one shows this help, and the
+**top** one saves (F2). Turn it **off** for a game that has you hold
+both buttons.
 
 # Game fixes {#game-fixes}
 

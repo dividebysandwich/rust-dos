@@ -432,6 +432,10 @@ pub enum Cmd {
     Gus,
     Sound,
     Awe32,
+    /// A host gamepad that the front end makes (an SDL virtual gamepad),
+    /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
+    /// The front end carries it out (`next_host_pad_request`).
+    HostPad { held: Option<u32> },
     Drives,
     Mount {
         drive: String,
@@ -547,6 +551,17 @@ pub struct SpeedRequest {
     reply: oneshot::Sender<Answer>,
 }
 
+/// A change to the virtual host gamepad (`/api/host/pad`), which the
+/// front end carries out (`DebugHub::next_host_pad_request`) and answers
+/// (`DebugHub::host_pad_done`).
+pub struct HostPadRequest {
+    /// The inputs to hold (`padmap::INPUTS` bits), or `None` to unplug
+    /// the pad.
+    pub held: Option<u32>,
+    ctx: Ctx,
+    reply: oneshot::Sender<Answer>,
+}
+
 /// Why the emulator turned off, for the `shutdown` entry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ShutdownReason {
@@ -614,8 +629,24 @@ pub enum InputEvent {
         /// 0 presses at once.
         settle_ms: Option<u64>,
     },
+    /// The debug client's gamepad, the first pad while it has sent one:
+    /// `inputs` are names of `padmap::INPUTS` (`a`, `start`,
+    /// `lstick_left`...), pressed, held down or let go.
+    Pad {
+        inputs: Vec<String>,
+        #[serde(default)]
+        action: KeyAction,
+        hold_ms: Option<u64>,
+    },
     Wait {
         ms: u64,
+    },
+    /// Put the next image in every drive mounted from a list of images,
+    /// or in `drive`'s alone (a letter, or a drive number), as Ctrl+F4
+    /// and `/api/drive/swap` do, at this point of the input: in
+    /// deterministic mode, at an input point.
+    Swap {
+        drive: Option<String>,
     },
     /// Wait until an instruction at linear address `lin` (CS base plus
     /// EIP) is about to run, with `code`'s bytes there if given.
@@ -703,6 +734,12 @@ pub(crate) enum LowInput {
     MouseTo { x: i32, y: i32, coords: Coords },
     MouseRel { dx: f64, dy: f64 },
     Button { idx: usize, down: bool },
+    /// The debug client's gamepad: the bits of `padmap::INPUTS` going
+    /// down or up.
+    Pad { inputs: u32, down: bool },
+    /// The next image in every drive with a list of images, or in this
+    /// drive's alone (`InputEvent::Swap`).
+    Swap { drive: Option<u8> },
     Wait(Duration),
     /// A wait for an event in the machine (`wait::Until`).
     Until(Box<wait::Until>),
@@ -950,6 +987,8 @@ pub struct DebugHub {
     ui_pointer: (i32, i32),
     /// Ctrl+F12 came in: open or close the settings window.
     hotkey: bool,
+    /// Changes to the virtual host gamepad, for the front end.
+    host_pad_requests: Vec<HostPadRequest>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -961,6 +1000,9 @@ pub struct DebugHub {
     remote_mods: u8,
     /// Keys the remote client holds down on the machine.
     remote_held: Vec<PcKey>,
+    /// The debug client's gamepad, once it has sent one: the bits of
+    /// `padmap::INPUTS` it holds (`remote_pad`).
+    remote_pad: Option<u32>,
 
     frame_waiters: Vec<(bool, Ctx, oneshot::Sender<Answer>)>,
     /// The video mode and picture size last reported as an event.
@@ -1082,12 +1124,14 @@ impl DebugHub {
             ui_input: Vec::new(),
             ui_pointer: (0, 0),
             hotkey: false,
+            host_pad_requests: Vec::new(),
             sound_viz_key: false,
             closed_program: false,
             state_requests: Vec::new(),
             speed_requests: Vec::new(),
             remote_mods: 0,
             remote_held: Vec::new(),
+            remote_pad: None,
             frame_waiters: Vec::new(),
             last_mode: None,
             frames: 0,

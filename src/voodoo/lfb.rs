@@ -86,16 +86,20 @@ impl Voodoo {
     /// A write to the frame buffer at dword `offset` of the window: `data`,
     /// of which `mem_mask` selects the halves written (`lfb_w`).
     pub(crate) fn lfb_write(&mut self, offset: u32, data: u32, mem_mask: u32) {
+        self.mirror_sync();
         self.lfb_write_with(offset, data, mem_mask, &mut None);
     }
 
     /// Whole dwords written to the frame buffer from dword `offset` of
     /// the window on, one after the other, as `lfb_write` writes them:
     /// a string move into the linear frame buffer. Through the pixel
-    /// pipeline, the drawing queued before is done and the pipeline's
-    /// state read once for all of them, as nothing between the writes
-    /// changes either.
+    /// pipeline, the pipeline's state is read once for all of them, and
+    /// where the pipeline reads the buffers, the drawing queued before is
+    /// done once too, as nothing between the writes changes either. For
+    /// the same reason the OpenGL renderer's recording takes the buffers'
+    /// layout once (`mirror_sync`).
     pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
+        self.mirror_sync();
         let mut pipeline = None;
         for (i, value) in (0..).zip(data) {
             self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
@@ -111,7 +115,6 @@ impl Voodoo {
         mut mem_mask: u32,
         pipeline: &mut Option<raster::RasterState>,
     ) {
-        self.mirror_sync();
         let lfb_mode = self.reg[LFB_MODE];
         if lfb_mode & (1 << 12) != 0 {
             data = data.swap_bytes();
@@ -330,14 +333,25 @@ impl Voodoo {
                 self.mirror_pixel(dest, x, scry, color, auxval);
             }
         } else {
-            // Through the pixel pipeline, which reads the buffers.
+            // Through the pixel pipeline. One that reads the buffers needs
+            // them up to date; one that doesn't writes what depends on
+            // the write alone, which goes behind the drawing queued as
+            // the writes past the pipeline do.
             let st = match pipeline {
                 Some(st) => st,
                 None => {
-                    self.flush();
-                    pipeline.insert(self.raster_state(dest, 0))
+                    let st = self.raster_state(dest, 0);
+                    if raster::lfb_reads_buffers(&st) {
+                        self.flush();
+                    }
+                    pipeline.insert(st)
                 }
             };
+            if !raster::lfb_reads_buffers(st) {
+                self.lfb_pipeline_queue(st, dest, (x, y), mask, [sr, sg, sb, sa], sw);
+                self.mark_drawn(dest);
+                return;
+            }
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             let mut pix = 0;
@@ -355,7 +369,10 @@ impl Voodoo {
                 mask >>= 4;
                 pix += 1;
             }
-            self.reg[STIPPLE] = stipple;
+            if stipple != self.reg[STIPPLE] {
+                self.reg[STIPPLE] = stipple;
+                self.raster_changed();
+            }
             self.stats = stats;
             // What the pipeline left, from the memory.
             for &x in &written[..count] {
@@ -363,6 +380,83 @@ impl Voodoo {
             }
         }
         self.mark_drawn(dest);
+    }
+
+    /// A dword's pixels (`mask`, four bits a pixel, from `x`, `y`) through
+    /// a pixel pipeline that doesn't read the buffers
+    /// (`raster::lfb_reads_buffers`): what it writes goes behind the
+    /// drawing queued, as the writes past the pipeline do, and to the
+    /// OpenGL renderer's recording. Neither waits for the drawing before
+    /// it, nor reads the GPU's pictures back: a game that draws sprites
+    /// this way between its triangles (Streets of SimCity's dashboard)
+    /// would wait for both several times a frame.
+    fn lfb_pipeline_queue(
+        &mut self,
+        st: &raster::RasterState,
+        dest: usize,
+        (mut x, y): (i32, i32),
+        mut mask: u32,
+        [sr, sg, sb, sa]: [[u32; 2]; 4],
+        sw: [i32; 2],
+    ) {
+        let scry = raster::screen_y(st, y, st.fbz_mode & (1 << 17) != 0);
+        // Right of the row or below the buffer, in other rows' memory,
+        // which other workers draw: after them.
+        if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32)
+            && self.writes_queue()
+        {
+            self.flush();
+        }
+        let queue = self.writes_queue();
+        let len = self.fbi.ram.len();
+        let row = scry.max(0) as u16;
+        let mut words = [Word { row, at: 0, value: 0 }; 4];
+        let mut queued = 0;
+        // The pixels written, for the recording: X, and the colour and
+        // auxiliary values.
+        let mut written = [(0i32, None, None); 2];
+        let mut count = 0;
+        let mut stipple = self.reg[STIPPLE];
+        let mut stats = self.stats;
+        let mut pix = 0;
+        while mask != 0 {
+            if mask & 0x0F != 0 {
+                let color = sa[pix] << 24 | sr[pix] << 16 | sg[pix] << 8 | sb[pix];
+                let out = raster::lfb_pixel_out(st, x, y, color, sw[pix], &mut stipple, &mut stats);
+                // A word past the memory is neither written nor recorded,
+                // as `mirror_written` records none for the other writes
+                // through the pipeline.
+                let out = out.map(|word| word.filter(|&(at, _)| at < len));
+                for (at, value) in out.into_iter().flatten() {
+                    if queue {
+                        words[queued] = Word { row, at: at as u32, value };
+                        queued += 1;
+                    } else {
+                        self.fbi.ram.set(at, value);
+                    }
+                }
+                if out != [None; 2] {
+                    written[count] = (x, out[0].map(|(_, v)| v), out[1].map(|(_, v)| v));
+                    count += 1;
+                }
+            }
+            x += 1;
+            mask >>= 4;
+            pix += 1;
+        }
+        if stipple != self.reg[STIPPLE] {
+            self.reg[STIPPLE] = stipple;
+            self.raster_changed();
+        }
+        self.stats = stats;
+        if queued > 0 {
+            let aux = self.fbi.auxoffs;
+            let depth = (aux != NONE).then(|| Buffer::new(aux as usize / 2, self.fbi.aux_stride));
+            self.queue_words(&words[..queued], [Some(Buffer::new(dest, self.fbi.stride)), depth]);
+        }
+        for &(x, color, aux) in &written[..count] {
+            self.mirror_pixel(dest, x, scry, color, aux);
+        }
     }
 
     /// A read of the frame buffer at dword `offset` of the window: two

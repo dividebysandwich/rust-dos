@@ -321,7 +321,7 @@ fn end_sibling(state: &State, hwnd: u32, last: bool) -> u32 {
 /// GetParent: a child's parent, a popup's owner, or 0.
 fn parent_of(state: &State, hwnd: u32) -> u32 {
     match state.window(hwnd) {
-        Some(w) if w.style & WS_CHILD != 0 => w.parent,
+        Some(w) if window::is_child_style(w.style) => w.parent,
         Some(w) if w.style & WS_POPUP != 0 => w.owner,
         _ => 0,
     }

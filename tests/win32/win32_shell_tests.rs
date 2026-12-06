@@ -1302,6 +1302,170 @@ fn winhelp_shows_its_window_over_a_caller_that_raises_itself() {
     }
 }
 
+/// A program in DirectDraw's exclusive full-screen mode opens its help
+/// file, as Outpost 2's Online Manual and F1 do (#3220). On Windows 98
+/// SE the viewer is WINHLP32, another program: the game's window gets
+/// WM_ACTIVATEAPP when the viewer's window takes the activation, and
+/// DirectDraw gives the screen back to the desktop and minimizes the
+/// game's window, so the viewer shows
+/// (`fixtures/probe-ddraw-deactivate`). The program makes a visible
+/// popup window, a full-screen popup that it owns and a popup that the
+/// second owns, as Outpost 2 does, takes exclusive mode on the first,
+/// sets 640x480 at 16 bits, calls WinHelpA and takes its messages for a
+/// second: the viewer's window is the foreground one, the program's is
+/// minimized, and the owned popups are hidden, as Windows hides the
+/// windows a window owns, and those they own, as it is minimized. Then
+/// it closes the viewer, restores its window with ShowWindow(SW_RESTORE)
+/// and takes its messages again, as a player who clicks the game's
+/// button: the window isn't minimized any more, and the owned popups are
+/// visible again.
+#[test]
+fn a_help_window_takes_the_screen_from_exclusive_mode() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000u32 as i32;
+    const HELP_CONTENTS: i32 = 3;
+    const PM_REMOVE: i32 = 1;
+    const WM_CLOSE: i32 = 0x10;
+    const SW_RESTORE: i32 = 9;
+    const DDSCL_EXCLUSIVE_FULLSCREEN: i32 = 0x11;
+    const SET_COOPERATIVE_LEVEL: i32 = 20;
+    const SET_DISPLAY_MODE: i32 = 21;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"C:\\T.HLP\0");
+    put(&mut data, 0x20, b"MS_WINHELP\0");
+    put(&mut data, 0x40, b"STATIC\0");
+    // The MSG is at 0x60, the IDirectDraw pointer at 0x80.
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "Sleep"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "WinHelpA",
+                "PeekMessageA",
+                "DispatchMessageA",
+                "FindWindowA",
+                "GetForegroundWindow",
+                "IsIconic",
+                "PostMessageA",
+                "ShowWindow",
+                "IsWindowVisible",
+            ],
+        ),
+        ("DDRAW.dll", &["DirectDrawCreate"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // A second of taking the messages and dispatching each.
+        let pump = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut wait = a.create_label();
+            let mut done = a.create_label();
+            a.mov(edi, 100)?;
+            a.set_label(&mut wait)?;
+            call(a, l.import(4), &[l.at(0x60), 0, 0, 0, PM_REMOVE])?;
+            a.test(eax, eax)?;
+            a.je(done)?;
+            call(a, l.import(5), &[l.at(0x60)])?;
+            a.jmp(wait)?;
+            a.set_label(&mut done)?;
+            call(a, l.import(1), &[10])?;
+            a.dec(edi)?;
+            a.jnz(wait)
+        };
+        a.xor(ebx, ebx)?;
+        let window = [0, l.at(0x40), 0, WS_POPUP_VISIBLE, 0, 0, 640, 480, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        a.mov(esi, eax)?;
+        check_nonzero(a, 0)?;
+        // The owned popup, then the popup it owns, kept on the stack.
+        for owner_at_esp in [false, true] {
+            for arg in [0, 0, 0] {
+                a.push(arg)?;
+            }
+            if owner_at_esp {
+                // The pushes above moved the first popup's handle down.
+                a.push(dword_ptr(esp + 12))?;
+            } else {
+                a.push(esi)?;
+            }
+            for arg in [480, 640, 0, 0, WS_POPUP_VISIBLE, 0, l.at(0x40), 0] {
+                a.push(arg)?;
+            }
+            a.call(l.import(2))?;
+            a.push(eax)?;
+        }
+        // Bit 6 or 7 is cleared when an owned popup is visible, or not,
+        // when it shouldn't be.
+        let owned_visible = |a: &mut CodeAssembler, expect: bool, bit: u32| {
+            for at in [0, 4] {
+                let mut ok = a.create_label();
+                a.mov(eax, dword_ptr(esp + at))?;
+                a.push(eax)?;
+                a.call(l.import(11))?;
+                a.test(eax, eax)?;
+                if expect {
+                    a.jnz(ok)?;
+                } else {
+                    a.jz(ok)?;
+                }
+                a.and(ebx, !(1i32 << bit))?;
+                a.set_label(&mut ok)?;
+                a.nop()?;
+            }
+            Ok::<(), IcedError>(())
+        };
+        call(a, l.import(12), &[0, l.at(0x80), 0])?;
+        check_eax(a, 0, 1)?;
+        a.push(DDSCL_EXCLUSIVE_FULLSCREEN)?;
+        a.push(esi)?;
+        call_method(a, l.at(0x80), SET_COOPERATIVE_LEVEL, &[])?;
+        check_eax(a, 0, 2)?;
+        call_method(a, l.at(0x80), SET_DISPLAY_MODE, &[640, 480, 16])?;
+        check_eax(a, 0, 3)?;
+        for arg in [0, HELP_CONTENTS, l.at(0x00)] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 4)?;
+        pump(a)?;
+        call(a, l.import(6), &[l.at(0x20), 0])?;
+        a.mov(ebp, eax)?;
+        let mut not_foreground = a.create_label();
+        a.call(l.import(7))?;
+        a.test(eax, eax)?;
+        a.je(not_foreground)?;
+        a.cmp(eax, ebp)?;
+        a.jne(not_foreground)?;
+        a.or(ebx, 1 << 5)?;
+        a.set_label(&mut not_foreground)?;
+        a.push(esi)?;
+        a.call(l.import(8))?;
+        check_nonzero(a, 6)?;
+        owned_visible(a, false, 6)?;
+        // The viewer closed, the window restored.
+        for arg in [0, 0, WM_CLOSE] {
+            a.push(arg)?;
+        }
+        a.push(ebp)?;
+        a.call(l.import(9))?;
+        pump(a)?;
+        a.push(SW_RESTORE)?;
+        a.push(esi)?;
+        a.call(l.import(10))?;
+        pump(a)?;
+        a.push(esi)?;
+        a.call(l.import(8))?;
+        check_eax(a, 0, 7)?;
+        owned_visible(a, true, 7)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("T.HLP", help_file("Test"))];
+        let mut cpu = machine("winhelp_exclusive", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
 /// ShellExecuteA of a DOS program with a working folder (lpDirectory,
 /// which is what a shell link's working folder becomes): Windows 98
 /// starts the program in that folder. The built-in Windows starts the

@@ -49,6 +49,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 /// The textures a software device draws with at once.
 pub const UNITS: u32 = 1;
@@ -67,6 +68,7 @@ pub const TEXTURE_MAX: u32 = 2048;
 pub const MODEL_MONO: u32 = 1;
 pub const MODEL_RGB: u32 = 2;
 
+const DDBD_8: u32 = 0x800;
 const DDBD_16: u32 = 0x400;
 const DDBD_24: u32 = 0x200;
 const DDBD_32: u32 = 0x100;
@@ -120,7 +122,7 @@ pub fn description() -> Description {
         a,
     };
     Description {
-        target_depths: DDBD_16 | DDBD_24 | DDBD_32,
+        target_depths: DDBD_8 | DDBD_16 | DDBD_24 | DDBD_32,
         z_depths: DDBD_16 | DDBD_32,
         texture_max: TEXTURE_MAX,
         texture_aspect: TEXTURE_MAX,
@@ -174,12 +176,13 @@ pub fn description() -> Description {
 }
 
 /// Whether a surface of `f` can be a software device's render target:
-/// 16, 24 or 32-bit RGB, wherever it is.
+/// 16, 24 or 32-bit RGB, or 8-bit palettized, wherever it is. DirectX 5
+/// and 6 draw into 8-bit targets with D3DRG8F.DLL and D3DRG8X.DLL.
 pub fn takes_target(f: &Format) -> bool {
-    f.flags & DDPF_RGB != 0
-        && f.flags & DDPF_PALETTEINDEXED8 == 0
-        && matches!(f.bits, 16 | 24 | 32)
-        && f.r != 0
+    if f.flags & DDPF_PALETTEINDEXED8 != 0 {
+        return f.bits == 8;
+    }
+    f.flags & DDPF_RGB != 0 && matches!(f.bits, 16 | 24 | 32) && f.r != 0
 }
 
 /// Whether one of `f` can be its depth buffer: 16 or 32 bits.
@@ -213,11 +216,14 @@ struct Kept {
 }
 
 /// What the software devices keep between batches: the textures they
-/// decoded. A saved state leaves it out; a texture is decoded again.
+/// decoded, and the color tables of the last 8-bit render target's
+/// palette, with a hash of its entries. A saved state leaves it out;
+/// they are made again.
 #[derive(Clone, Debug, Default)]
 pub struct Hal {
     kept: Vec<Kept>,
     clock: u64,
+    paletted: Option<(u64, Arc<Paletted>)>,
 }
 
 /// The decoded textures kept at most.
@@ -550,12 +556,26 @@ struct Codec {
     /// drawn takes from `encode`, and the others, which it keeps.
     mask: u32,
     keep: u32,
+    /// The palette of an 8-bit palettized target, which its pixels are
+    /// read and drawn through instead of the tables above.
+    paletted: Option<Arc<Paletted>>,
 }
 
 impl Codec {
     /// The tables of the format `f`, those for reading pixels only if
-    /// the batch `reads` them.
-    fn new(f: &Format, reads: bool) -> Codec {
+    /// the batch `reads` them, and the palette `paletted` of an 8-bit
+    /// palettized target.
+    fn new(f: &Format, reads: bool, paletted: Option<Arc<Paletted>>) -> Codec {
+        if paletted.is_some() {
+            return Codec {
+                format: *f,
+                encode: [[0; 256]; 4],
+                decode: None,
+                mask: 0xFF,
+                keep: 0,
+                paletted,
+            };
+        }
         let masks = [f.r, f.g, f.b, f.a];
         // As `encode`'s channels.
         let encode = masks.map(|mask| {
@@ -592,6 +612,7 @@ impl Codec {
             decode,
             mask: mask as u32,
             keep: (!mask & bits) as u32,
+            paletted: None,
         }
     }
 
@@ -602,8 +623,11 @@ impl Codec {
         er[r] | eg[g] | eb[b] | ea[a]
     }
 
-    /// `decode(raw, format)`.
+    /// `decode(raw, format)`, or the palette's entry `raw`.
     fn decode(&self, raw: u32) -> u32 {
+        if let Some(p) = &self.paletted {
+            return p.entries[(raw & 0xFF) as usize];
+        }
         let Some(tables) = &self.decode else {
             return decode(raw, &self.format);
         };
@@ -615,11 +639,130 @@ impl Codec {
     }
 
     /// The pixel `raw` drawn over with `argb`: the format's channels
-    /// from `encode`, and the bits it has no channel for kept.
+    /// from `encode`, and the bits it has no channel for kept, or the
+    /// palette's entry for `argb`.
     #[inline]
     fn merge(&self, argb: u32, raw: u32) -> u32 {
+        if let Some(p) = &self.paletted {
+            return p.index(argb);
+        }
         self.encode(argb) & self.mask | raw & self.keep
     }
+}
+
+/// The colors of an 8-bit palettized render target: its palette, and
+/// the entry each color is drawn as. A color the palette has is drawn
+/// as the first entry that has it, so a texture with the target's
+/// palette is drawn with its own indices. Any other color is drawn as
+/// the entry nearest to it (the least sum of the squared differences of
+/// red, green and blue), looked up at 5 bits a channel.
+#[derive(Debug)]
+pub struct Paletted {
+    /// The entries as ARGB, as `palette` gives them.
+    entries: [u32; 256],
+    /// Each color (RGB) of the palette and its first entry, sorted.
+    exact: Vec<(u32, u8)>,
+    /// The entry nearest to the middle of each color of 5 bits a
+    /// channel (red in bits 10 to 14), or `UNSEEN` until a pixel first
+    /// needs it. Working out all 32768 when the palette changes costs
+    /// about 8 million distances, too many for a game that fades its
+    /// palette a step each frame; a frame draws far fewer colors.
+    nearest: Vec<AtomicU16>,
+}
+
+/// A color of `Paletted::nearest` whose entry isn't worked out yet.
+const UNSEEN: u16 = u16::MAX;
+
+impl Paletted {
+    fn new(entries: [u32; 256]) -> Paletted {
+        let mut exact: Vec<(u32, u8)> = Vec::with_capacity(256);
+        for (i, e) in entries.iter().enumerate() {
+            let rgb = e & 0xFF_FFFF;
+            if !exact.iter().any(|&(c, _)| c == rgb) {
+                exact.push((rgb, i as u8));
+            }
+        }
+        exact.sort_unstable();
+        let nearest = (0..1 << 15).map(|_| AtomicU16::new(UNSEEN)).collect();
+        Paletted {
+            entries,
+            exact,
+            nearest,
+        }
+    }
+
+    /// The entry `argb` is drawn as.
+    #[inline]
+    fn index(&self, argb: u32) -> u32 {
+        let rgb = argb & 0xFF_FFFF;
+        if let Ok(i) = self.exact.binary_search_by_key(&rgb, |&(c, _)| c) {
+            return self.exact[i].1 as u32;
+        }
+        let key = (argb >> 9 & 0x7C00 | argb >> 6 & 0x3E0 | argb >> 3 & 0x1F) as usize;
+        match self.nearest[key].load(Ordering::Relaxed) {
+            UNSEEN => self.find_nearest(key),
+            entry => entry as u32,
+        }
+    }
+
+    /// The entry nearest to the middle of the color `key` of 5 bits a
+    /// channel, kept in `nearest`.
+    #[cold]
+    fn find_nearest(&self, key: usize) -> u32 {
+        let c = |shift: u32| (key as u32 >> shift & 31) << 3 | 4;
+        let entry = nearest_entry(&self.entries, c(10) << 16 | c(5) << 8 | c(0));
+        self.nearest[key].store(entry as u16, Ordering::Relaxed);
+        entry as u32
+    }
+}
+
+/// The first of `entries` nearest to the color `rgb`.
+fn nearest_entry(entries: &[u32; 256], rgb: u32) -> u8 {
+    let channels = |c: u32| [c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF].map(|v| v as i32);
+    let want = channels(rgb);
+    let distance = |e: u32| {
+        let have = channels(e);
+        (0..3).map(|i| (have[i] - want[i]).pow(2)).sum::<i32>()
+    };
+    (0..256).min_by_key(|&i| distance(entries[i])).unwrap_or(0) as u8
+}
+
+/// The palette the 8-bit render target `id` is drawn through: its own,
+/// or else the primary surface's of its DirectDraw object, which shows
+/// the target's pixels after a flip, as `picture::palette_for` takes
+/// it. A program that sets its palette on the primary surface only
+/// would otherwise have each color drawn as entry 0 of a black one.
+fn target_palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
+    if state(cpu).surface(id).is_some_and(|s| s.palette != 0) {
+        return palette(cpu, id);
+    }
+    let owner = state(cpu).object(id).map_or(0, |o| o.owner);
+    let primary = state(cpu).ids(|o| {
+        o.owner == owner
+            && o.surface
+                .as_ref()
+                .is_some_and(|s| s.is_primary() && s.palette != 0)
+    });
+    palette(cpu, primary.first().copied().unwrap_or(id))
+}
+
+/// The color tables of the palette of the 8-bit render target `id`
+/// (`target_palette`), kept while its entries stay the same.
+fn paletted(cpu: &mut Cpu, id: u32) -> Arc<Paletted> {
+    let entries = target_palette(cpu, id);
+    let mut version = 0xCBF2_9CE4_8422_2325u64;
+    for e in entries {
+        version = (version ^ e as u64).wrapping_mul(0x100_0000_01B3);
+    }
+    let hal = &mut state(cpu).hal_software;
+    if let Some((v, p)) = &hal.paletted
+        && *v == version
+    {
+        return p.clone();
+    }
+    let p = Arc::new(Paletted::new(entries));
+    hal.paletted = Some((version, p.clone()));
+    p
 }
 
 /// A depth buffer's mask: the format's, or all its bits.
@@ -967,7 +1110,9 @@ fn draw(cpu: &mut Cpu, card: &Card, prims: &[Prim]) {
         0 => None,
         id => texture(cpu, id, card.keyed),
     };
-    let codec = Codec::new(&color.surface.format, card.blend.is_some());
+    let paletted = (color.surface.format.flags & DDPF_PALETTEINDEXED8 != 0)
+        .then(|| paletted(cpu, card.target));
+    let codec = Codec::new(&color.surface.format, card.blend.is_some(), paletted);
     let plan = Plan::new(card, depth.as_ref().map(|d| d.1), texture.is_some());
     let mut t = Target {
         card,
@@ -1708,7 +1853,11 @@ pub fn clear(cpu: &mut Cpu, d: &Device, rects: &[[i32; 4]], fill: Fill) {
     if let Some(color) = fill.target
         && let Some(f) = state(cpu).surface(d.target).map(|s| s.format)
     {
-        fill_surface(cpu, d.target, encode(color, &f));
+        let raw = match f.flags & DDPF_PALETTEINDEXED8 != 0 {
+            true => paletted(cpu, d.target).index(color),
+            false => encode(color, &f),
+        };
+        fill_surface(cpu, d.target, raw);
     }
     if let Some(depth) = fill.depth
         && let Some(z) = super::super::device::depth_buffer(cpu, d)
@@ -1899,6 +2048,59 @@ mod tests {
         }
     }
 
+    /// An 8-bit palettized surface's format.
+    fn paletted_format() -> Format {
+        Format {
+            flags: DDPF_RGB | DDPF_PALETTEINDEXED8,
+            bits: 8,
+            ..Format::default()
+        }
+    }
+
+    #[test]
+    fn eight_bit_palettized_targets_are_taken() {
+        assert!(takes_target(&paletted_format()));
+        assert!(!takes_target(&Format {
+            bits: 4,
+            ..paletted_format()
+        }));
+        assert!(description().target_depths & DDBD_8 != 0);
+    }
+
+    #[test]
+    fn a_palettized_target_draws_the_entry_of_each_color() {
+        let mut entries = [0xFF00_0000; 256];
+        entries[1] = 0xFFFF_0000;
+        entries[2] = 0xFF00_FF00;
+        entries[3] = 0xFF00_FF00;
+        entries[4] = 0xFF10_2030;
+        entries[5] = 0xFF13_2030;
+        let p = Paletted::new(entries);
+        // A color the palette has: its first entry, whatever the alpha.
+        assert_eq!(p.index(0xFF00_FF00), 2);
+        assert_eq!(p.index(0x8010_2030), 4);
+        assert_eq!(p.index(0xFF13_2030), 5);
+        // Any other: the nearest entry.
+        assert_eq!(p.index(0xFFF0_1008), 1);
+        assert_eq!(p.index(0xFF08_F810), 2);
+        assert_eq!(p.index(0xFF02_0101), 0);
+        // Every color of 5 bits a channel maps to the entry nearest to
+        // the middle of the colors it stands for.
+        let mut r = Random(5);
+        for _ in 0..2000 {
+            let argb = r.next();
+            if p.exact.iter().any(|&(c, _)| c == argb & 0xFF_FFFF) {
+                continue;
+            }
+            let middle = argb & 0xF8_F8F8 | 0x04_0404;
+            assert_eq!(p.index(argb), nearest_entry(&entries, middle) as u32);
+        }
+        // A pixel reads as its entry and is drawn as an index.
+        let codec = Codec::new(&paletted_format(), true, Some(Arc::new(p)));
+        assert_eq!(codec.decode(0x105), 0xFF13_2030);
+        assert_eq!(codec.merge(0xFFFF_0000, 0x37), 1);
+    }
+
     fn random_card(r: &mut Random) -> Card {
         let arg = |r: &mut Random| r.pick(&[0, 1, 2, 3, 4]) | r.pick(&[0, 0, 0x10, 0x20, 0x30]);
         let op = |r: &mut Random| match r.below(3) {
@@ -2051,8 +2253,12 @@ mod tests {
             rgb_format(32, 0xC000_0000, 0x3FF0_0000, 0x000F_FC00, 0x3FF),
             // A channel wider than the tables take.
             rgb_format(32, 0, 0xFFFF_0000, 0xFF00, 0xFF),
+            paletted_format(),
         ];
         let mut r = Random(0x1801_D3D5_0F7A_0001);
+        let palette = Arc::new(Paletted::new(std::array::from_fn(|_| {
+            0xFF00_0000 | r.next() & 0xFF_FFFF
+        })));
         let mut drawn = 0;
         for scene in 0..3000 {
             let card = match r.chance(3) {
@@ -2097,7 +2303,11 @@ mod tests {
                     depth,
                     texture: texture.clone(),
                     clip,
-                    codec: Codec::new(&format, card.blend.is_some()),
+                    codec: Codec::new(
+                        &format,
+                        card.blend.is_some(),
+                        (format.flags & DDPF_PALETTEINDEXED8 != 0).then(|| palette.clone()),
+                    ),
                     plan,
                 };
                 for v in &triangles {
@@ -2169,7 +2379,7 @@ mod tests {
         ];
         let mut r = Random(7);
         for f in &formats {
-            let codec = Codec::new(f, true);
+            let codec = Codec::new(f, true, None);
             for _ in 0..20000 {
                 let v = r.next();
                 assert_eq!(codec.encode(v), encode(v, f), "{f:?} {v:08X}");

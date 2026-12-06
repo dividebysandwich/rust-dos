@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 mod overrides;
 mod capture;
 mod paging;
+mod swap;
 mod waits;
 mod win9x;
 
@@ -38,6 +39,28 @@ fn mouse_input(cpu: &mut Cpu, hub: &mut DebugHub, event: Value) -> (u16, u16, u1
     cpu.set_ax(3);
     rust_dos::interrupts::int33::handle(cpu);
     (cpu.bx(), cpu.cx(), cpu.dx())
+}
+
+#[test]
+fn pad_input_is_the_first_pad_from_its_first_event() {
+    use rust_dos::padmap::input_bit;
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    assert_eq!(hub.remote_pad(), None, "no pad before the client sends pad input");
+    let send = |cpu: &mut Cpu, hub: &mut DebugHub, event: Value| {
+        let event = serde_json::from_value(event).unwrap();
+        let sent = reply(cpu, hub, Cmd::Input { events: vec![event], wait: false });
+        hub.process_input(cpu);
+        sent
+    };
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start", "lstick_left"], "action": "down"})).unwrap();
+    let pad = hub.remote_pad().unwrap();
+    assert_eq!(pad.inputs(), input_bit("start").unwrap() | input_bit("lstick_left").unwrap());
+    assert_eq!(pad.axes, [-1.0, 0.0, 0.0, 0.0], "the stick pushed all the way");
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().unwrap().inputs(), input_bit("lstick_left").unwrap());
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["lstick_left"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().map(|pad| pad.inputs()), Some(0), "a pad at rest stays the first pad");
+    assert!(send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["turbo"]})).is_err());
 }
 
 #[test]

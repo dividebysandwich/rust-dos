@@ -1072,6 +1072,65 @@ fn a_program_cannot_reach_the_first_megabyte() {
     );
 }
 
+/// Windows 98 leaves writable the pages of a read-only section that hold
+/// the import address table and the import descriptors, and only those
+/// (`data/win98-import-pages.c` and its results, #3279). MSVC's linker
+/// puts both in `.rdata`, the IAT at its start, and Autobahn Raser II
+/// writes to a constant on the IAT's page when a race starts. The
+/// program's `.rdata` has four pages: the IAT (and a constant), other
+/// constants, the descriptors, the lookup table and names. It ends with
+/// a bit for each page that VirtualQuery says is PAGE_READWRITE, after
+/// it has written the constant on the IAT's page.
+#[test]
+fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
+    const PAGE: u32 = 0x1000;
+    let mut b = Builder::exe(BASE);
+    let rva = b.next_rva();
+    let mut rdata = vec![0u8; 4 * PAGE as usize];
+    let put = |rdata: &mut [u8], at: u32, value: u32| {
+        rdata[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
+    };
+    let (lookup, names) = (3 * PAGE, 3 * PAGE + 0x20);
+    for (i, name) in ["VirtualQuery", "ExitProcess"].iter().enumerate() {
+        let hint = names + 0x20 * i as u32;
+        put(&mut rdata, 4 * i as u32, rva + hint);
+        put(&mut rdata, lookup + 4 * i as u32, rva + hint);
+        let at = (hint + 2) as usize;
+        rdata[at..at + name.len()].copy_from_slice(name.as_bytes());
+    }
+    let dll = names + 0x80;
+    rdata[dll as usize..dll as usize + 12].copy_from_slice(b"KERNEL32.dll");
+    let descriptors = 2 * PAGE;
+    put(&mut rdata, descriptors, rva + lookup);
+    put(&mut rdata, descriptors + 12, rva + dll);
+    put(&mut rdata, descriptors + 16, rva);
+    b.section(".rdata", &rdata, pe::SCN_INITIALIZED_DATA | pe::SCN_READ);
+    b.directory(pe::DIR_IMPORT, rva + descriptors, 40);
+    b.directory(pe::DIR_IAT, rva, 12);
+    let (virtual_query, exit_process) = (BASE + rva, BASE + rva + 4);
+    let program = program_with(b, false, &[], &[0; 32], |a, l| {
+        a.xor(ebx, ebx)?;
+        for page in 0..4 {
+            let mut other = a.create_label();
+            a.push(28)?;
+            a.push(l.at(0) as i32)?;
+            a.push((BASE + rva + page * PAGE) as i32)?;
+            a.call(dword_ptr(virtual_query as u64))?;
+            a.cmp(dword_ptr(l.at(20)), 4)?;
+            a.jne(other)?;
+            a.or(ebx, 1 << page)?;
+            a.set_label(&mut other)?;
+            a.nop()?;
+        }
+        a.mov(byte_ptr((BASE + rva + 0x100) as u64), 1)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(exit_process as u64))?;
+        a.int3()
+    });
+    let (code, text) = run("rdataiat", program);
+    assert_eq!(code, 0b0101, "{}", text);
+}
+
 /// CreateFontA reads the face name up to its zero and no further: a
 /// name that ends in the last bytes of the committed memory, before a
 /// page that is only reserved, makes a font (Streets of SimCity's
@@ -3510,6 +3569,7 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         cpu.bus.set_joystick(rust_dos::joystick::JoystickSettings {
             kind: rust_dos::joystick::JoystickType::FourAxis,
             deadzone: 0,
+            ..Default::default()
         });
     });
     assert!(stats.proofs > 0, "{stats:?}");
@@ -19124,6 +19184,132 @@ fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+#[test]
+fn a_child_window_with_ws_popup_is_a_top_level_popup() {
+    // As Windows 98 SE does (fixtures/probe-child-popup, #3181): a
+    // window with WS_CHILD and WS_POPUP is a top-level popup. Without a
+    // parent it is made, with no parent or owner, and clips its
+    // siblings; with one, that window owns it and it isn't its child.
+    // WS_CHILD alone still needs a parent, and the failure leaves the
+    // last error as it was.
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_CLIPSIBLINGS: i32 = 0x0400_0000;
+    const GWL_STYLE: i32 = -16;
+    const GW_OWNER: i32 = 4;
+    let kernel32 = ["ExitProcess", "GetLastError", "SetLastError"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetParent",
+        "GetWindow",
+        "GetWindowLongA",
+        "IsChild",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // The Urban Renewal Kit's window: D0C00000, no parent.
+        let both = WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CAPTION;
+        push_args(a, &[0, class, 0, both, 0xAA, 0, 0x12C, 0x64, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        bit_if(a, ne, 0)?;
+        a.push(edi)?;
+        a.call(f("GetParent"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 1)?;
+        a.push(GWL_STYLE)?;
+        a.push(edi)?;
+        a.call(f("GetWindowLongA"))?;
+        a.and(eax, WS_CLIPSIBLINGS)?;
+        bit_if(a, ne, 2)?;
+        // With a parent, which then owns it.
+        push_args(a, &[0, class, 0, both, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(edi)?;
+        a.call(f("GetWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(edi)?;
+        a.push(esi)?;
+        a.call(f("IsChild"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 4)?;
+        // WS_CHILD alone with no parent fails.
+        a.push(0x1234)?;
+        a.call(f("SetLastError"))?;
+        let child = WS_CHILD | WS_VISIBLE;
+        push_args(a, &[0, class, 0, child, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.call(f("GetLastError"))?;
+        a.cmp(eax, 0x1234)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("child_popup", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn show_normal_of_a_shown_popup_leaves_the_activation() {
+    // As Windows 98 SE does (fixtures/probe-child-popup's H, #3181):
+    // ShowWindow(SW_SHOWNORMAL) activates a hidden popup it shows, and
+    // leaves one that is shown already as it is, so the window that was
+    // activated since stays active.
+    const SW_SHOWNORMAL: i32 = 1;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetActiveWindow",
+        "SetActiveWindow",
+        "ShowWindow",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // A hidden palette the main window owns.
+        push_args(a, &[0, class, 0, WS_POPUP, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        for (bit, active) in [(0, edi), (1, esi)] {
+            a.push(esi)?;
+            a.call(f("SetActiveWindow"))?;
+            a.push(SW_SHOWNORMAL)?;
+            a.push(edi)?;
+            a.call(f("ShowWindow"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.cmp(eax, active)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.or(ebx, 0xFC)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("show_normal_shown", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
 const WM_QUERYENDSESSION: i32 = 0x0011;
 const WM_ENDSESSION: i32 = 0x0016;
 const EWX_REBOOT: i32 = 2;
@@ -19426,6 +19612,126 @@ fn owner_drawn_popup_items_are_measured_drawn_and_selected_as_on_windows_98() {
         a.int3()
     });
     let code = run_family("owner_drawn_select", &[("T.EXE", exe)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
+    // A menu bar of two owner-drawn items, as Monster Truck Madness has
+    // (#3201). The window measures each in WM_MEASUREITEM (40 wide) and
+    // draws it in WM_DRAWITEM when its frame is painted: with
+    // ODA_DRAWENTIRE, a DC, and rcItem in window coordinates, as wide as
+    // the owner asked plus two of the menu font's average characters (6)
+    // and as high as the bar, the second item right of the first.
+    const WM_NCPAINT: i32 = 0x0085;
+    const WM_DRAWITEM: i32 = 0x002B;
+    const WM_MEASUREITEM: i32 = 0x002C;
+    const MF_OWNERDRAW: i32 = 0x0100;
+    const WS_OVERLAPPEDWINDOW: i32 = 0x00CF_0000;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "CreateMenu",
+        "AppendMenuA",
+        "SendMessageA",
+    ];
+    // What the window procedure saw: WM_MEASUREITEM's count at 0xA0,
+    // WM_DRAWITEM's at 0xA4, the last rcItem of the first item at 0xB0
+    // (left, top, right, bottom) and the second's left and right at 0xC0
+    // and 0xC4, and the last itemAction and hDC at 0xC8 and 0xCC.
+    let data = session_data(&[(0x10, "Bar")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_MEASUREITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(ecx + 12), 40)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_DRAWITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA4)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(ecx + 12))?;
+            a.mov(dword_ptr(l.at(0xC8)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 24))?;
+            a.mov(dword_ptr(l.at(0xCC)), eax)?;
+            let mut second = a.create_label();
+            let mut done = a.create_label();
+            a.cmp(dword_ptr(ecx + 8), 0x1234)?;
+            a.jne(second)?;
+            for k in 0..4u32 {
+                a.mov(eax, dword_ptr(ecx + 28 + 4 * k as i32))?;
+                a.mov(dword_ptr(l.at(0xB0 + 4 * k)), eax)?;
+            }
+            a.jmp(done)?;
+            a.set_label(&mut second)?;
+            a.mov(eax, dword_ptr(ecx + 28))?;
+            a.mov(dword_ptr(l.at(0xC0)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 36))?;
+            a.mov(dword_ptr(l.at(0xC4)), eax)?;
+            a.set_label(&mut done)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        a.call(f("CreateMenu"))?;
+        a.mov(edi, eax)?;
+        for (id, item) in [(0x1234, 0xCAFE), (0x1235, 0xBEEF)] {
+            push_args(a, &[MF_OWNERDRAW, id, item])?;
+            a.push(edi)?;
+            a.call(f("AppendMenuA"))?;
+        }
+        let class = l.at(0x10) as i32;
+        let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+        // hMenu between hWndParent and hInstance: the last arguments go
+        // first.
+        push_args(a, &[BASE as i32, 0])?;
+        a.push(edi)?;
+        push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[WM_NCPAINT, 1, 0])?;
+        a.push(esi)?;
+        a.call(f("SendMessageA"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, ae, 0)?;
+        a.mov(eax, dword_ptr(l.at(0xB8)))?;
+        a.sub(eax, dword_ptr(l.at(0xB0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 1)?;
+        a.mov(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, dword_ptr(l.at(0xB8)))?;
+        bit_if(a, eq, 2)?;
+        a.mov(eax, dword_ptr(l.at(0xBC)))?;
+        a.sub(eax, dword_ptr(l.at(0xB4)))?;
+        a.cmp(eax, 18)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0xC8)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0xCC)), 0)?;
+        bit_if(a, ne, 5)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.sub(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("owner_drawn_bar", &[("T.EXE", exe)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
@@ -20420,6 +20726,130 @@ fn a_click_while_a_window_has_the_capture_activates_nothing() {
     });
     let code = run_family("click_with_capture", &[("T.EXE", program)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
+    // T.EXE's window A takes the capture and T.EXE starts C.EXE, whose
+    // window comes to the foreground. A click on C.EXE's window goes to
+    // it, and A gets nothing, though it keeps the capture; a double click
+    // on A goes to A as two presses, as A's class lacks CS_DBLCLKS. Only
+    // the foreground window captures the mouse: a window of a background
+    // queue that holds the capture gets the mouse's messages only while
+    // the cursor is over it (Microsoft's Mouse Input Overview, "Mouse
+    // Capture"). 3D Ultra Pinball: Thrillride keeps the capture while the
+    // Notepad it starts shows its readme (#3241).
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_TIMER: i32 = 0x0113;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
+    let user32 = [
+        "WaitForInputIdle",
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "GetForegroundWindow",
+        "SetCapture",
+        "GetCapture",
+        "SetCursorPos",
+        "mouse_event",
+        "SetTimer",
+        "KillTimer",
+    ];
+    // A's WM_LBUTTONDOWN count at 0xA0, the timer's id at 0xB4, a MSG at
+    // 0xC0 and a WNDCLASSA at 0xE0, its procedure put in by the code.
+    let mut data = child_data(&[(0, "C.EXE"), (0x10, "Frame")]);
+    data.resize(0x110, 0);
+    data[0xF0..0xF4].copy_from_slice(&BASE.to_le_bytes());
+    let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_LBUTTONDOWN)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(0xA0)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(0xE4)), eax)?;
+        a.mov(dword_ptr(l.at(0xE0 + 36)), l.at(0x10) as i32)?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        let class = l.at(0x10) as i32;
+        let style = WS_POPUP | WS_VISIBLE;
+        let instance = BASE as i32;
+        push_args(
+            a,
+            &[0, class, class, style, 100, 0, 50, 50, 0, 0, instance, 0],
+        )?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
+        create_child(a, l, f, 0)?;
+        idle(a, l, f, 5000)?;
+        pump(a, l, f, 0xC0)?;
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, ne, 0)?;
+        // `n` clicks at (x, y), then the messages until a timer's.
+        let click = |a: &mut CodeAssembler, x: i32, y: i32, n: usize| -> Result<(), IcedError> {
+            push_args(a, &[x, y])?;
+            a.call(f("SetCursorPos"))?;
+            for _ in 0..n {
+                for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+                    push_args(a, &[flags, 0, 0, 0, 0])?;
+                    a.call(f("mouse_event"))?;
+                }
+            }
+            push_args(a, &[0, 0, 500, 0])?;
+            a.call(f("SetTimer"))?;
+            a.mov(dword_ptr(l.at(0xB4)), eax)?;
+            let mut next = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.cmp(dword_ptr(l.at(0xC4)), WM_TIMER)?;
+            a.je(done)?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)?;
+            a.set_label(&mut done)?;
+            a.push(dword_ptr(l.at(0xB4)))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))
+        };
+        // A click on C.EXE's window: A gets nothing.
+        click(a, 25, 25, 1)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0)?;
+        bit_if(a, eq, 1)?;
+        a.call(f("GetCapture"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        // A double click on A: A gets two WM_LBUTTONDOWN.
+        click(a, 125, 25, 2)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, eq, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("TerminateProcess"))?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family(
+        "background_capture",
+        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
+    );
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
 }
 
 #[test]
@@ -25709,6 +26139,166 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICM_DECOMPRESS_GET_FORMAT with no output asks Indeo 3 for the bytes
+/// of its output format: Windows 98 SE's ir32_32.dll answers the input's
+/// biSize and room for 256 colours, 40 + 400h, though the format it
+/// writes is a 24-bit header. A Fork in the Tale writes a colour table
+/// after that header (#1153). The program ends with the answer less
+/// 400h, as an exit code holds a byte, or FFh for an answer under 400h
+/// or over 4FFh, which that byte would wrap: 40 itself would end with
+/// 40 too.
+#[test]
+fn indeo_3s_output_format_has_room_for_a_colour_table() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    let data = bitmap_info(368, 252, 24, b"IV32");
+    const ICM_DECOMPRESS_GET_FORMAT: i32 = 0x400A;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, ICM_DECOMPRESS_GET_FORMAT, l.at(0) as i32, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICSendMessage"))?;
+        let mut fits = a.create_label();
+        a.lea(ebx, dword_ptr(eax - 0x400))?;
+        a.cmp(ebx, 0xFF)?;
+        a.jbe(fits)?;
+        a.mov(ebx, 0xFF)?;
+        a.set_label(&mut fits)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_format", &[("T.EXE", program)]);
+    assert_eq!(code, 40, "the size of the output format, less 400h");
+}
+
+/// ICM_DECOMPRESS_QUERY of Indeo 3 takes an 8-bit output of the frame's
+/// size or twice its width and height, which ir32_32.dll zooms the
+/// frame into, and refuses twice the size in 16 bits or twice only the
+/// width with ICERR_BADFORMAT (-2). A Fork in the Tale has its 268 by
+/// 172 films doubled into 8 bits (#1153). The program ends with a bit
+/// for each check that passed.
+#[test]
+fn indeo_3_zooms_by_two_into_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    // The input, then outputs, each 8-bit one with its 256 colours.
+    const SAME: usize = 0x40;
+    const DOUBLE: usize = 0x480;
+    const DOUBLE_16: usize = 0x8C0;
+    const WIDER: usize = 0x900;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    for (at, width, height, bits) in [
+        (SAME, 16, 16, 8),
+        (DOUBLE, 32, 32, 8),
+        (DOUBLE_16, 32, 32, 16),
+        (WIDER, 32, 16, 8),
+    ] {
+        data.resize(at, 0);
+        data.extend_from_slice(&bitmap_info(width, height, bits, &[0; 4]));
+    }
+    data.resize(WIDER + 0x440, 0);
+    const ICM_DECOMPRESS_QUERY: i32 = 0x400B;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [
+            (0, SAME, 0),
+            (1, DOUBLE, 0),
+            (2, DOUBLE_16, -2),
+            (3, WIDER, -2),
+        ] {
+            push_args(a, &[0, ICM_DECOMPRESS_QUERY, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_zoom", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that passed: {code:04b}");
+}
+
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 3 for an 8-bit output writes 256
+/// colours after its header, as ir32_32.dll does: the system's static
+/// ones, and its own from the eleventh, the first of them 818181h grey
+/// with PC_NOCOLLAPSE, and sets biClrUsed to 256 and biClrImportant to
+/// 0. For a 16-bit output it answers ICERR_BADFORMAT (-2). A Fork in the
+/// Tale builds its films' palette from it (#1153). The program ends with
+/// a bit for each check that passed.
+#[test]
+fn indeo_3_gives_its_palette_for_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const EIGHT: usize = 0x40;
+    const SIXTEEN: usize = 0x480;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    data.resize(EIGHT, 0);
+    let mut eight = bitmap_info(16, 16, 8, &[0; 4]);
+    eight[36..40].copy_from_slice(&7u32.to_le_bytes());
+    data.extend_from_slice(&eight);
+    data.resize(SIXTEEN, 0);
+    data.extend_from_slice(&bitmap_info(16, 16, 16, &[0; 4]));
+    data.resize(SIXTEEN + 0x40, 0);
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let field = |offset: usize| dword_ptr(l.at((EIGHT + offset) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [(0, EIGHT, 0), (1, SIXTEEN, -2)] {
+            push_args(a, &[0, ICM_DECOMPRESS_GET_PALETTE, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.cmp(field(32), 256)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(field(36), 0)?;
+        bit_if_equal(a, 3)?;
+        // The eleventh colour, as an RGBQUAD with PC_NOCOLLAPSE (4).
+        a.cmp(field(40 + 4 * 10), 0x0481_8181)?;
+        bit_if_equal(a, 4)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0x1F, "the checks that passed: {code:05b}");
 }
 
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two

@@ -29,6 +29,12 @@ NAME.conf. It has:
                              with "cdrom" in options
                 Optional "options": cdrom, and -label NAME. Disk images
                 and archives that a run could write to aren't supported.
+                A CD-ROM drive ("read-only", options "cdrom" and no
+                -label, which would give every disc the same label) can
+                take a list of two or more KEYs, each an .iso or a CUE
+                sheet: the discs in order, the first in from power-on.
+                A "swap" event in a stop's input puts the next one in
+                (see the input below).
   "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
                 true or false, "renderer": [PATH, VALUE], "answers":
                 {REQUEST: [PATH, ...]}}}. "hidden" has
@@ -98,6 +104,14 @@ emulated time, instruction count and waited_ms. A wait that times out
 fails the run with the emulator's error, which names the wait. A stop
 "after" a wait is the same stop as one in "ms" at its time: the emulator
 pauses there itself (resume's until_wait), and not in between.
+
+The input can change discs: {"type": "swap"} puts the next disc in every
+drive with a list, as Ctrl+F4 does, and {"type": "swap", "drive": "D"}
+in that drive alone. After the last disc comes the first again. It goes
+in at an input point, as the other events do, so a run that swaps
+repeats. A plan's swap needs a drive with a list, and its "drive" is the
+letter of one. Put a wait (wait_text or wait_frame) for the setup's request
+for the disc before it, so that the swap comes when the setup asks.
 
 "drives" are the drives the machine starts with. They aren't the
 "folders" in the rules for cached states: those are the ones a load of a
@@ -321,6 +335,26 @@ def lock_press(event):
     return name if presses else None
 
 
+def drive_args(drive):
+    """The --arg keys of a drive: one, or a CD drive's list of discs."""
+    keys = drive["arg"]
+    return list(keys) if isinstance(keys, list) else [keys]
+
+
+def check_swap(event, drives):
+    """Refuse a swap event that would change nothing. The emulator takes
+    one for a drive with no list, or with none at all, and does nothing,
+    so the run would go on with the disc it had."""
+    fields(event, ("type",), ("drive",), "a swap")
+    lists = sorted(letter for letter, drive in drives.items() if isinstance(drive["arg"], list))
+    need(lists, "a swap in a plan with no drive that has a list of discs")
+    if "drive" in event:
+        need(
+            event["drive"] in lists,
+            f"a swap of drive {event['drive']!r}: the plan's drives with a list are {lists}",
+        )
+
+
 def check_plan(plan, setup):
     need(
         not (isinstance(plan, dict) and "answers" in plan),
@@ -342,8 +376,26 @@ def check_plan(plan, setup):
     for letter, drive in plan["drives"].items():
         need(is_text(letter, "[A-Y]"), f"drive {letter!r} isn't a letter from A to Y")
         fields(drive, ("arg", "how"), ("options",), f"drive {letter}")
-        need(is_text(drive["arg"], NAME), f"drive {letter}'s arg isn't a name")
-        need(drive["arg"] not in ROMS, f"drive {letter}'s arg is a ROM's")
+        keys = drive["arg"]
+        if isinstance(keys, list):
+            need(
+                len(keys) >= 2 and all(is_text(key, NAME) for key in keys),
+                f"drive {letter}'s arg isn't a name or a list of two or more names",
+            )
+            need(len(set(keys)) == len(keys), f"drive {letter}'s arg names a disc twice")
+            # -label would give every disc the same label, so a setup
+            # that reads the label to tell its discs apart would never
+            # see the next one.
+            need(
+                drive["how"] == "read-only" and drive.get("options") == "cdrom",
+                f"drive {letter}: a list of discs needs read-only and cdrom, with no -label",
+            )
+        else:
+            need(is_text(keys, NAME), f"drive {letter}'s arg isn't a name")
+        need(
+            not set(drive_args(drive)) & set(ROMS),
+            f"drive {letter}'s arg is a ROM's",
+        )
         need(
             drive["how"] in ("overlay", "copy", "read-only"),
             f"drive {letter} isn't overlay, copy or read-only",
@@ -423,6 +475,8 @@ def check_plan(plan, setup):
                 need(is_text(label, NAME), f"a {kind} in a plan needs a label that is a name")
                 need(label not in labels, f"two waits have the label {label!r}")
                 labels.add(label)
+            if isinstance(event, dict) and event.get("type") == "swap":
+                check_swap(event, plan["drives"])
     need("input" not in plan["stops"][-1], "the last stop has input")
     for key, count in toggles.items():
         name = {"capslock": "Caps Lock", "numlock": "Num Lock"}[key]
@@ -641,9 +695,19 @@ def drive_lines(drives, args, run):
     """The [drives] lines, and the folders to copy first."""
     lines, copies = [], []
     for letter, drive in sorted(drives.items()):
-        source, options = args[drive["arg"]], drive.get("options", "")
+        source, options = args[drive_args(drive)[0]], drive.get("options", "")
         cdrom = options.startswith("cdrom")
-        if drive["how"] == "read-only" and source.is_file():
+        if isinstance(drive["arg"], list):
+            # The discs in order, the first in at power-on: a "swap"
+            # event puts the next in, as Ctrl+F4 does.
+            discs = [args[key] for key in drive["arg"]]
+            for disc in discs:
+                need(
+                    disc.is_file() and disc.suffix.lower() in (".iso", ".cue"),
+                    f"drive {letter}: {disc.name} isn't an .iso or a .cue",
+                )
+            line = " ".join(quoted(disc) for disc in discs)
+        elif drive["how"] == "read-only" and source.is_file():
             need(
                 cdrom and source.suffix.lower() in (".iso", ".cue"),
                 f"drive {letter}: only a folder, or an .iso or .cue with cdrom, is supported",
@@ -1157,7 +1221,7 @@ def run_plan(options):
         )
     plan = read_json(plan_path)
     check_plan(plan, options.setup)
-    used = {drive["arg"] for drive in plan["drives"].values()}
+    used = {key for drive in plan["drives"].values() for key in drive_args(drive)}
     for key in used:
         need(key in args, f"--arg {key}=PATH is missing")
     for key in args:

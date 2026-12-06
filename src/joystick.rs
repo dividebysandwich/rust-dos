@@ -62,6 +62,53 @@ impl JoystickType {
     }
 }
 
+/// What the first gamepad is for a game without a gamepad mapping (`pad`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadMode {
+    /// The keyboard while the host has none, as a handheld, else the
+    /// joystick.
+    Auto,
+    /// The game port's joystick.
+    Joystick,
+    /// The PC's keys (`padmap::KEYBOARD_LAYOUT`).
+    Keys,
+}
+
+impl PadMode {
+    pub const ALL: [PadMode; 3] = [PadMode::Auto, PadMode::Joystick, PadMode::Keys];
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.name().eq_ignore_ascii_case(s.trim()))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PadMode::Auto => "auto",
+            PadMode::Joystick => "joystick",
+            PadMode::Keys => "keys",
+        }
+    }
+
+    /// As the settings window shows it.
+    pub fn describe(self) -> &'static str {
+        match self {
+            PadMode::Auto => "auto (keys without a keyboard)",
+            PadMode::Joystick => "the joystick",
+            PadMode::Keys => "keys",
+        }
+    }
+
+    /// Whether the pad presses keys, `keyboard` telling whether the host
+    /// has a keyboard.
+    pub fn keys(self, keyboard: bool) -> bool {
+        match self {
+            PadMode::Auto => !keyboard,
+            PadMode::Joystick => false,
+            PadMode::Keys => true,
+        }
+    }
+}
+
 /// The most of a stick's travel the deadzone takes, in percent.
 pub const MAX_DEADZONE: u8 = 90;
 
@@ -72,11 +119,16 @@ pub struct JoystickSettings {
     /// How far from the middle, in percent of its travel, a stick has to
     /// move before it counts (`deadzone`).
     pub deadzone: u8,
+    /// What the first pad is without a game's mapping (`pad`).
+    pub pad: PadMode,
+    /// The right stick moves the mouse while the pad presses keys
+    /// (`padmouse`).
+    pub pad_mouse: bool,
 }
 
 impl Default for JoystickSettings {
     fn default() -> Self {
-        Self { kind: JoystickType::Auto, deadzone: 10 }
+        Self { kind: JoystickType::Auto, deadzone: 10, pad: PadMode::Auto, pad_mouse: false }
     }
 }
 

@@ -397,7 +397,7 @@ mod tests {
 
     fn machine(kind: JoystickType) -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.set_joystick(JoystickSettings { kind, deadzone: 0 });
+        cpu.bus.set_joystick(JoystickSettings { kind, deadzone: 0, ..Default::default() });
         cpu
     }
 

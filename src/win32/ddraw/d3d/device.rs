@@ -1274,24 +1274,26 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let Some(d) = get(cpu, id).cloned() else {
-        return Some(DDERR_INVALIDOBJECT);
-    };
-    if let Some(hr) = missing_buffer(cpu, &d, flags) {
-        return Some(hr);
-    }
-    let v = &d.viewport;
-    let list = clip_rects(read_rects(cpu, rects, count), [v.x, v.y, v.width, v.height]);
-    if count != 0 && list.is_empty() {
-        return Some(D3D_OK);
-    }
-    let fill = super::hal::Fill {
-        target: (flags & CLEAR_TARGET != 0).then_some(color),
-        depth: (flags & CLEAR_ZBUFFER != 0).then_some(f32::from_bits(z)),
-        stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
-    };
-    super::hal::clear(cpu, &d, &list, fill);
-    Some(D3D_OK)
+    // The device is lent, not copied: neither `missing_buffer` nor a
+    // HAL's clear looks it up by its id.
+    let hr = lend(cpu, id, |cpu, d| {
+        if let Some(hr) = missing_buffer(cpu, d, flags) {
+            return hr;
+        }
+        let v = &d.viewport;
+        let list = clip_rects(read_rects(cpu, rects, count), [v.x, v.y, v.width, v.height]);
+        if count != 0 && list.is_empty() {
+            return D3D_OK;
+        }
+        let fill = super::hal::Fill {
+            target: (flags & CLEAR_TARGET != 0).then_some(color),
+            depth: (flags & CLEAR_ZBUFFER != 0).then_some(f32::from_bits(z)),
+            stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
+        };
+        super::hal::clear(cpu, d, &list, fill);
+        D3D_OK
+    });
+    Some(hr.unwrap_or(DDERR_INVALIDOBJECT))
 }
 
 /// The error of a Clear (IDirect3DDevice7) or Clear2

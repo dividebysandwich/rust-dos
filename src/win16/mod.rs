@@ -154,6 +154,10 @@ pub struct State {
     /// The exit code of the last task that ended other than a client's,
     /// which the Win16 process ends with when a client outlived it.
     pub exit_code: u16,
+    /// The Win32 programs that tasks started with WinExec, LoadModule or
+    /// DOS's EXEC and that still run, with their modules' 16-bit handles
+    /// (`task::alias_win32`).
+    pub exec32: crate::savestate::Since<{ task::EXEC32_SAVED }, Vec<task::Exec32>>,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -705,7 +709,8 @@ crate::state_fields!(State {
     universal,
     setupx,
     notifications,
-    backs
+    backs,
+    exec32
 });
 crate::state_fields!(Module16 {
     name,

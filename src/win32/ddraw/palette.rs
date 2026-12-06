@@ -330,6 +330,12 @@ pub fn show(cpu: &mut Cpu, pal: u32) {
         realize(cpu, id);
         return;
     }
+    // While the window of exclusive mode has given the screen to another
+    // program's, the desktop's colours stay; the palette goes in the DAC
+    // when the window is active again (`directdraw::app_step`).
+    if super::directdraw::ddraw(cpu, owner).is_some_and(|d| *d.deactivated) {
+        return;
+    }
     let Some(colors) = colors(cpu, pal) else {
         return;
     };
