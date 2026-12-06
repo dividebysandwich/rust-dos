@@ -109,6 +109,12 @@ impl std::fmt::Debug for Outline {
 pub struct Outlines {
     setting: Win32Fonts,
     fonts: [Option<Rc<Outline>>; 12],
+    /// The font found for each East Asian code page (`EAST_ASIAN`), or
+    /// Some(None) where there was none.
+    east_asian: [Option<Option<Rc<Outline>>>; 4],
+    /// The outlines made of the running program's own fonts for their
+    /// East Asian characters, by the font (`east_asian`).
+    added: Vec<(Rc<Ttf>, Rc<Outline>)>,
 }
 
 impl Default for Outlines {
@@ -118,6 +124,8 @@ impl Default for Outlines {
         Self {
             setting: Win32Fonts::Liberation,
             fonts: Default::default(),
+            east_asian: Default::default(),
+            added: Vec::new(),
         }
     }
 }
@@ -130,6 +138,8 @@ impl Outlines {
             *self = Self {
                 setting: setting.clone(),
                 fonts: Default::default(),
+                east_asian: Default::default(),
+                added: Vec::new(),
             };
         }
     }
@@ -141,9 +151,16 @@ impl Outlines {
     /// since.
     pub fn for_next_program(&mut self) -> Self {
         let mut next = std::mem::take(self);
+        // The fonts the program added go with it.
+        next.added.clear();
         if next.setting != Win32Fonts::Liberation {
             for font in &mut next.fonts {
                 if font.as_ref().is_some_and(|o| o.id == 0) {
+                    *font = None;
+                }
+            }
+            for font in &mut next.east_asian {
+                if matches!(font, Some(None)) {
                     *font = None;
                 }
             }
@@ -277,9 +294,7 @@ fn from_host(dir: &Path, style: usize) -> Option<Rc<Outline>> {
 /// `style`: None unless it is a TrueType font GDI can draw, of the
 /// style's family, bold and italic as the style is.
 fn outline(style: usize, bytes: Vec<u8>, from: String) -> Option<Rc<Outline>> {
-    let mut hasher = std::hash::DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    let id = hasher.finish() | 1;
+    let id = hash_of(&bytes);
     let ttf = Ttf::parse(bytes, 0)?;
     let (bold, italic) = (style & 1 != 0, style & 2 != 0);
     if !ttf.face.eq_ignore_ascii_case(FAMILIES[style / 4])
@@ -289,6 +304,122 @@ fn outline(style: usize, bytes: Vec<u8>, from: String) -> Option<Rc<Outline>> {
         return None;
     }
     Some(Rc::new(Outline { ttf, id, from }))
+}
+
+/// The East Asian code pages, in `Outlines::east_asian`'s order: each
+/// one's number, its bit of a FONTSIGNATURE's code pages, and the files
+/// of the fonts that Windows 98 of its language has for it.
+const EAST_ASIAN: [(u32, u32, &[&str]); 4] = [
+    (932, 1 << 17, &["MSGOTHIC.TTC", "MSMINCHO.TTC"]),
+    (936, 1 << 18, &["SIMSUN.TTC", "SIMSUN.TTF", "SIMHEI.TTF"]),
+    (949, 1 << 19, &["GULIM.TTC", "BATANG.TTC", "GULIM.TTF"]),
+    (950, 1 << 20, &["MINGLIU.TTC", "MINGLIU.TTF"]),
+];
+
+/// The font of the text whose East Asian characters are drawn: its face,
+/// weight and slant, which pick among the program's own fonts.
+pub struct Asked<'a> {
+    pub face: &'a str,
+    pub weight: i32,
+    pub italic: bool,
+}
+
+/// The TrueType font that draws the characters of the East Asian code
+/// page `page` that a font lacks. The program's own fonts come first,
+/// those it added (`AddFontResource`, in `added`) that have the code
+/// page: the one of the face, weight and slant `asked` for, as GDI
+/// realizes an added font (`font::added_truetype`), else the first.
+/// They are looked at on each call, so a font added or removed since
+/// counts, and a program's fonts never draw the next program's text.
+/// Else Windows' own file for the code page in the emulated C:'s
+/// C:\WINDOWS\FONTS, looked for the first time it is asked for and not
+/// with the setting `liberation`. None where there is neither: `cjk`
+/// draws those characters then. The log gets a line naming the font.
+pub fn east_asian(
+    cpu: &mut Cpu,
+    page: u32,
+    asked: &Asked,
+    added: &[Rc<Ttf>],
+) -> Option<Rc<Outline>> {
+    let i = EAST_ASIAN.iter().position(|&(p, ..)| p == page)?;
+    let (_, bit, names) = EAST_ASIAN[i];
+    let own: Vec<&Rc<Ttf>> = added.iter().filter(|t| t.code_pages & bit != 0).collect();
+    let pick = own
+        .iter()
+        .filter(|t| t.face.eq_ignore_ascii_case(asked.face))
+        .min_by_key(|t| ((t.weight - asked.weight).abs(), t.italic != asked.italic))
+        .or(own.first());
+    if let Some(o) = pick.and_then(|t| added_outline(cpu, page, t)) {
+        return Some(o);
+    }
+    if let Some(found) = &cpu.bus.win32.outlines.east_asian[i] {
+        return found.clone();
+    }
+    let found = if cpu.bus.win32.outlines.setting == Win32Fonts::Liberation {
+        None
+    } else {
+        names
+            .iter()
+            .find_map(|name| east_asian_file(cpu, name, bit))
+    };
+    if let Some(o) = &found {
+        let line = format!("[W32] GDI: code page {page} is drawn from {}", o.from);
+        cpu.bus.log_string(&line);
+    }
+    cpu.bus.win32.outlines.east_asian[i] = Some(found.clone());
+    found
+}
+
+/// The outlines of the program's font `t`, made the first time the code
+/// page `page` is drawn from it, and kept until the program ends.
+fn added_outline(cpu: &mut Cpu, page: u32, t: &Rc<Ttf>) -> Option<Rc<Outline>> {
+    let kept = &cpu.bus.win32.outlines.added;
+    if let Some((_, o)) = kept.iter().find(|(k, _)| Rc::ptr_eq(k, t)) {
+        return Some(o.clone());
+    }
+    let ttf = Ttf::parse(t.data.clone(), t.index)?;
+    let o = Rc::new(Outline {
+        id: hash_of_font(&t.data, t.index),
+        ttf,
+        from: format!("the program's font {}", t.full_name),
+    });
+    let line = format!("[W32] GDI: code page {page} is drawn from {}", o.from);
+    cpu.bus.log_string(&line);
+    cpu.bus.win32.outlines.added.push((t.clone(), o.clone()));
+    Some(o)
+}
+
+/// The first font of the file `name` in the emulated C:'s fonts folder
+/// that has the code page of the FONTSIGNATURE bit `bit`.
+fn east_asian_file(cpu: &mut Cpu, name: &str, bit: u32) -> Option<Rc<Outline>> {
+    use crate::win32::kernel32::path::WINDOWS;
+    let path = format!("{WINDOWS}\\FONTS\\{name}");
+    let data = cpu.bus.disk.file_data(&path)?;
+    if data.size().ok()? > MOST_BYTES {
+        return None;
+    }
+    let bytes = data.read().ok()?.into_owned();
+    let ttf = Ttf::first_of_file(&bytes, |t| t.code_pages & bit != 0)?;
+    Some(Rc::new(Outline {
+        id: hash_of_font(&bytes, ttf.index),
+        ttf,
+        from: path,
+    }))
+}
+
+/// A hash of a font file's bytes, never 0 (Liberation's `Outline::id`).
+fn hash_of(bytes: &[u8]) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish() | 1
+}
+
+/// A hash of the font `index` of a file's bytes, never 0.
+fn hash_of_font(bytes: &[u8], index: u32) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    index.hash(&mut hasher);
+    hasher.finish() | 1
 }
 
 #[cfg(test)]

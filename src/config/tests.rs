@@ -1419,6 +1419,7 @@ fn changed_settings() -> Settings {
         mouse_capture_messages: false,
         mouse_menu_hold: false,
         pad_menu_hold: false,
+        pad_keyboard_hold: false,
         pause_in_settings: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
@@ -1915,6 +1916,7 @@ fn the_system_locale_is_read() {
         ("pl-PL", Win32Locale::PlPl),
         ("el-GR", Win32Locale::ElGr),
         ("lt-LT", Win32Locale::LtLt),
+        ("ja-JP", Win32Locale::JaJp),
     ] {
         let text = format!("[emulator]\nwin32_locale={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
@@ -1922,8 +1924,8 @@ fn the_system_locale_is_read() {
         assert_eq!(Settings::from_config(&config).win32_locale, locale);
     }
     assert_eq!(Settings::default().win32_locale, Win32Locale::EnUs);
-    // Japanese is a locale Windows 98 has, but not the built-in.
-    let config = parse("[emulator]\nwin32_locale=ja-JP\n", Path::new("/cfg"), None);
+    // Thai is a locale Windows 98 has, but not the built-in.
+    let config = parse("[emulator]\nwin32_locale=th-TH\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("ru-RU"), "{:?}", config.warnings);
 }

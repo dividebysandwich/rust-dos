@@ -99,15 +99,23 @@ fn next_line(
         i += 1;
     }
     let end = i;
+    let page = nls::ansi(cpu);
     let mut line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
     let mut next = end;
     if flags & DT_WORDBREAK != 0 && line_width > width && !chars.is_empty() {
-        // How many characters fit.
+        // Where characters start: each byte, but for the second byte of a
+        // double-byte character.
+        let starts = char_starts(page, &chars);
+        // How many bytes of whole characters fit.
         let mut fit = 0;
-        while fit < chars.len() && tabbed_width(cpu, hdc, &chars[..fit + 1], expand, tab) <= width {
-            fit += 1;
+        for &end in starts[1..].iter().chain([&chars.len()]) {
+            if tabbed_width(cpu, hdc, &chars[..end], expand, tab) > width {
+                break;
+            }
+            fit = end;
         }
-        let (len, used) = word_break(&chars, fit, flags);
+        let (len, used) = dbcs_break(page, &chars, &starts, fit)
+            .unwrap_or_else(|| word_break(&chars, fit, flags));
         if len < chars.len() {
             next = from.get(used).copied().unwrap_or(end);
             chars.truncate(len);
@@ -120,7 +128,9 @@ fn next_line(
     let ellipsis = flags & (DT_END_ELLIPSIS | DT_PATH_ELLIPSIS | DT_WORD_ELLIPSIS) != 0;
     if ellipsis && line_width > width {
         while !chars.is_empty() {
-            chars.pop();
+            // A whole character goes, both bytes of a double-byte one.
+            let last = char_starts(page, &chars).last().copied().unwrap_or(0);
+            chars.truncate(last);
             let mut with = chars.clone();
             with.extend_from_slice(b"...");
             line_width = tabbed_width(cpu, hdc, &with, expand, tab);
@@ -151,6 +161,61 @@ fn next_line(
         prefix,
         width: line_width,
     }
+}
+
+/// Where the characters of `chars` start in the code page `page`.
+fn char_starts(page: CodePage, chars: &[u8]) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(chars.len());
+    let mut i = 0;
+    while i < chars.len() {
+        starts.push(i);
+        i += if page.is_lead(chars[i]) && i + 1 < chars.len() {
+            2
+        } else {
+            1
+        };
+    }
+    starts
+}
+
+/// Where a line of an East Asian code page's text breaks when `fit` of
+/// its bytes fit: as Windows breaks Japanese, Chinese and Korean text,
+/// which has no spaces between its words, before or after any
+/// double-byte character, at the last such place within the fit that
+/// comes before a space does. Where none fits, a double-byte character
+/// first takes the line alone. None where no double-byte character
+/// gives a break, for `word_break` to break at spaces.
+fn dbcs_break(
+    page: CodePage,
+    chars: &[u8],
+    starts: &[usize],
+    fit: usize,
+) -> Option<(usize, usize)> {
+    if page.dbcs().is_none() || fit >= chars.len() {
+        return None;
+    }
+    let double = |at: usize| page.is_lead(chars[at]) && at + 1 < chars.len();
+    // Not even the first character fits: a double-byte one takes the
+    // line alone, both its bytes, as `word_break` keeps a single byte.
+    if fit == 0 {
+        if !double(0) {
+            return None;
+        }
+        let n = starts.get(1).copied().unwrap_or(chars.len());
+        return Some((n, n + (chars.get(n) == Some(&b' ')) as usize));
+    }
+    for (k, &at) in starts.iter().enumerate().rev() {
+        if at > fit || at == 0 {
+            continue;
+        }
+        if chars[at] == b' ' || chars[at - 1] == b' ' {
+            return None;
+        }
+        if double(at) || double(starts[k - 1]) {
+            return Some((at, at));
+        }
+    }
+    None
 }
 
 /// Where a line of `chars` breaks when `fit` of them fit: how many it
@@ -228,7 +293,9 @@ fn draw_line(
         font::draw_text(cpu, hdc, (xseg, y), options, Some(rect), seg, None);
         if let Some(p) = line.prefix.filter(|&p| p >= start && p < end) {
             let left = xseg + width_of(cpu, hdc, &chars[start..p]);
-            let w = width_of(cpu, hdc, &chars[p..p + 1]);
+            // The whole character, both bytes of a double-byte one.
+            let n = 1 + (nls::ansi(cpu).is_lead(chars[p]) && p + 1 < end) as usize;
+            let w = width_of(cpu, hdc, &chars[p..p + n]);
             underscore(cpu, hdc, left, y + ascent + 1, w, clip);
         }
         if end >= chars.len() {
@@ -1076,8 +1143,13 @@ fn ansi_char(page: CodePage, b: u8) -> char {
 
 /// The byte of the upper or lower case of the character `b` of the code
 /// page `page` (the system's ANSI one), or `b` itself when it has none in
-/// the code page.
+/// the code page. A lead byte of a double-byte code page stays as it is:
+/// alone it stands for the default character, which is '?' in code pages
+/// 936, 949 and 950 and would come back as 3Fh.
 pub(crate) fn ansi_case(page: CodePage, b: u8, upper: bool) -> u8 {
+    if page.is_lead(b) {
+        return b;
+    }
     let c = ansi_char(page, b);
     let mapped: Vec<char> = if upper {
         c.to_uppercase().collect()
@@ -1105,6 +1177,25 @@ fn wide_case(c: u16, upper: bool) -> u16 {
     }
 }
 
+/// The text `bytes` of the code page `page` in upper or lower case: each
+/// single byte as `ansi_case` gives it, and each double-byte character
+/// of an East Asian code page as it was, as Windows leaves them, so
+/// that a trail byte that is a letter's stays as it is.
+pub(crate) fn ansi_case_text(page: CodePage, bytes: &[u8], upper: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if page.is_lead(bytes[i]) && i + 1 < bytes.len() {
+            out.extend_from_slice(&bytes[i..i + 2]);
+            i += 2;
+        } else {
+            out.push(ansi_case(page, bytes[i], upper));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// CharUpperA and CharLowerA: a character in the low word, or a string
 /// changed where it is.
 fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
@@ -1113,7 +1204,7 @@ fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
         return Some(ansi_case(acp, at as u8, upper) as u32);
     }
     let bytes = bytes_at(cpu, at)?;
-    let new: Vec<u8> = bytes.iter().map(|&b| ansi_case(acp, b, upper)).collect();
+    let new = ansi_case_text(acp, &bytes, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(at)
 }
@@ -1139,7 +1230,7 @@ fn case_buff_a(cpu: &mut Cpu, at: u32, len: u32, upper: bool) -> Option<u32> {
         return None;
     }
     let acp = nls::ansi(cpu);
-    let new: Vec<u8> = b.iter().map(|&c| ansi_case(acp, c, upper)).collect();
+    let new = ansi_case_text(acp, &b, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(len)
 }
@@ -1205,27 +1296,70 @@ pub fn char_lower_buff_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     case_buff_w(cpu, args[0], args[1], false)
 }
 
-/// CharNextA(p): the next character, or `p` at the string's end.
+/// CharNextA(p): the next character of the system's ANSI code page, or
+/// `p` at the string's end. A lead byte and its trail byte are one
+/// character, but a lead byte before the end is one by itself.
 pub fn char_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let p = args[0];
-    let c = cpu.bus.guest_read_8(p);
-    Some(if c != 0 { p + 1 } else { p })
+    let page = nls::ansi(cpu);
+    Some(next_char(cpu, page, args[0]))
 }
 
-/// CharPrevA(start, p).
-pub fn char_prev(_cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (start, p) = (args[0], args[1]);
-    Some(if p > start { p - 1 } else { start })
+/// CharPrevA(start, p): the character before `p`, or `start`.
+pub fn char_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let page = nls::ansi(cpu);
+    Some(prev_char(cpu, page, args[0], args[1]))
 }
 
-/// CharNextExA(codepage, p, flags).
+/// CharNextExA(codepage, p, flags): CharNextA in the code page.
 pub fn char_next_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_next(cpu, &[args[1]])
+    let page = ex_page(cpu, args[0]);
+    Some(next_char(cpu, page, args[1]))
 }
 
-/// CharPrevExA(codepage, start, p, flags).
+/// CharPrevExA(codepage, start, p, flags): CharPrevA in the code page.
 pub fn char_prev_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_prev(cpu, &[args[1], args[2]])
+    let page = ex_page(cpu, args[0]);
+    Some(prev_char(cpu, page, args[1], args[2]))
+}
+
+/// The code page of CharNextExA and CharPrevExA. Windows asks
+/// IsDBCSLeadByteEx, which finds no lead byte in a code page it doesn't
+/// know, so such a code page steps one byte at a time, as a single-byte
+/// one does.
+fn ex_page(cpu: &Cpu, number: u32) -> CodePage {
+    nls::code_page(cpu, number).unwrap_or(CodePage::WESTERN)
+}
+
+/// The character after the one at `p` in `page`, or `p` at the end.
+fn next_char(cpu: &mut Cpu, page: nls::CodePage, p: u32) -> u32 {
+    let c = cpu.bus.guest_read_8(p);
+    if c == 0 {
+        return p;
+    }
+    if page.is_lead(c) && cpu.bus.guest_read_8(p.wrapping_add(1)) != 0 {
+        return p.wrapping_add(2);
+    }
+    p.wrapping_add(1)
+}
+
+/// The start of the character before `p` in the text from `start`, or
+/// `start`. In a double-byte code page only a walk from `start` tells
+/// where the characters begin, as Windows walks.
+fn prev_char(cpu: &mut Cpu, page: nls::CodePage, start: u32, p: u32) -> u32 {
+    if p <= start {
+        return start;
+    }
+    if page.dbcs().is_none() {
+        return p - 1;
+    }
+    let mut at = start;
+    loop {
+        let next = next_char(cpu, page, at);
+        if next >= p || next == at {
+            return at;
+        }
+        at = next;
+    }
 }
 
 pub fn char_next_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1302,6 +1436,12 @@ fn convert(cpu: &mut Cpu, src: u32, dst: u32, len: Option<u32>, to_oem: bool) ->
     };
     let (ansi, oem) = (nls::ansi(cpu), nls::oem(cpu));
     let (from, to) = if to_oem { (ansi, oem) } else { (oem, ansi) };
+    // The East Asian Windows have one code page for both, whose double
+    // bytes go across as they are.
+    if from.number() == to.number() {
+        cpu.bus.guest_write_bytes(dst, &bytes);
+        return Some(TRUE);
+    }
     let out: Vec<u8> = bytes
         .iter()
         .map(|&b| {
@@ -1379,6 +1519,55 @@ mod tests {
         assert_eq!(format_one("%#x", 0x409), "0x409");
         assert_eq!(format_one("%04x", 0x9), "0009");
         assert_eq!(format_one("%05d", -42i32 as u32), "-0042");
+    }
+
+    /// Japanese text breaks between double-byte characters where it has
+    /// no spaces, at the last place that fits, and at a space where one
+    /// comes after the last double-byte character. One too wide for the
+    /// line isn't split.
+    #[test]
+    fn east_asian_text_breaks_between_double_bytes() {
+        let sjis = CodePage::by_number(932).unwrap();
+        // あいう (82h A0h, 82h A2h, 82h A4h), then "ab cd".
+        let text = [0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, b'a', b'b', b' ', b'c', b'd'];
+        let starts = char_starts(sjis, &text);
+        assert_eq!(starts, [0, 2, 4, 6, 7, 8, 9, 10]);
+        // あい fit, and half of う would: the break is after い.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 4), Some((4, 4)));
+        // う and "a" fit: the break is after う, before the 'a'.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 7), Some((6, 6)));
+        // Up to the space: it breaks there, as Windows breaks words.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 10), None);
+        // Not even あ fits: it takes the line alone, both its bytes.
+        assert_eq!(dbcs_break(sjis, &text, &starts, 0), Some((2, 2)));
+        // A Western code page breaks at spaces alone.
+        let w = CodePage::WESTERN;
+        assert_eq!(dbcs_break(w, &text, &char_starts(w, &text), 4), None);
+    }
+
+    /// Shift-JIS's ャ (83h 61h) has an 'a' for its trail byte, and ソ
+    /// (83h 5Ch) a backslash: both stay as they are.
+    #[test]
+    fn case_leaves_double_bytes_as_they_are() {
+        let sjis = CodePage::by_number(932).unwrap();
+        let text = [0x83, 0x61, b'a', 0x83, 0x5C, b'B'];
+        assert_eq!(
+            ansi_case_text(sjis, &text, true),
+            [0x83, 0x61, b'A', 0x83, 0x5C, b'B']
+        );
+        assert_eq!(
+            ansi_case_text(sjis, &text, false),
+            [0x83, 0x61, b'a', 0x83, 0x5C, b'b']
+        );
+    }
+
+    /// A lead byte alone, as CharUpperA's character or a buffer's last
+    /// byte, stays as it is, though GBK's default character is '?'.
+    #[test]
+    fn case_leaves_a_lone_lead_byte() {
+        let gbk = CodePage::by_number(936).unwrap();
+        assert_eq!(ansi_case(gbk, 0xD6, true), 0xD6);
+        assert_eq!(ansi_case_text(gbk, &[b'a', 0xD6], true), [b'A', 0xD6]);
     }
 
     #[test]

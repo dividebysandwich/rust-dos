@@ -193,10 +193,7 @@ fn byte_class(c: u8, class: u16) -> u32 {
 /// The class test of `_ismbcdigit` and `_ismbcspace`: a byte's class
 /// bits; for a larger value in a double-byte code page, 1 when KERNEL32's
 /// GetStringTypeA takes its two bytes, high one first, for one character
-/// of the class; else 0. The built-in KERNEL32 has no character types for
-/// double-byte characters yet (#919), so this gives 0 for every one, as
-/// MSVCRT 6 run on it gave the probe; it follows KERNEL32 when it has
-/// them.
+/// of the class; else 0, as MSVCRT 6 does.
 fn ismbc_class(cpu: &mut Cpu, c: u32, class: u16) -> Option<u32> {
     if let Ok(byte) = u8::try_from(c) {
         return Some(byte_class(byte, class));

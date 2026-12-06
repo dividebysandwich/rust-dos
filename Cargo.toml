@@ -231,7 +231,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 mimalloc = { version = "0.1", optional = true }
 
 [features]
-default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc"]
+default = ["sdl", "gl", "vr", "midi", "hostmidi", "cdaudio", "chd", "sevenz", "manuals", "mimalloc", "cjk-font"]
 # The rust-dos program: its window and sound device, its debug server
 # and its connection to RetroAchievements.
 sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "rust-dos-sc55/download"]
@@ -243,6 +243,12 @@ sdl = ["dep:sdl3", "dep:axum", "dep:ureq", "rust-dos-soundblaster/download", "ru
 # with the features it wants, leaving this one out) uses the process
 # heap, for a system where mimalloc misbehaves.
 mimalloc = ["dep:mimalloc"]
+# The glyphs of the East Asian code pages' characters (GNU Unifont, about
+# 500 KB packed in the program, src/win32/gdi32/cjk.rs), which the
+# built-in Windows draws where the emulated C: has no font of its own for
+# them. Without it, those characters show as the fonts' default
+# character.
+cjk-font = []
 # The window drawn with OpenGL 3: the CRT shaders, and the 3dfx card at
 # higher resolutions. Without it (as on Redox), SDL's renderer draws the
 # picture, without them.

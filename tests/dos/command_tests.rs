@@ -1,4 +1,4 @@
-use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command};
+use rust_dos::command::{CommandDispatcher, DirSwitches, parse_dir_args, split_command, unquote};
 use rust_dos::cpu::Cpu;
 use rust_dos::shell::{ShellWait, feed_wait, take_key};
 use rust_dos::disk::{DriveKind, MountOptions};
@@ -548,6 +548,89 @@ fn command_names_end_where_command_com_ends_them() {
     assert_eq!(split_command("C:\\GAMES\\GO.BAT 1"), ("C:\\GAMES\\GO.BAT", " 1"));
     assert_eq!(split_command("D:"), ("D:", ""));
     assert_eq!(split_command("  VER"), ("VER", ""));
+    // Text in quotes is part of the name, spaces included, and so is
+    // what follows the closing quote. The name keeps its quotes, which
+    // `unquote` takes off.
+    assert_eq!(
+        split_command("\"C:\\Program Files\\Game\\GAME.EXE\" -x"),
+        ("\"C:\\Program Files\\Game\\GAME.EXE\"", " -x")
+    );
+    assert_eq!(
+        split_command("\"C:\\Program Files\"\\GO.BAT 1"),
+        ("\"C:\\Program Files\"\\GO.BAT", " 1")
+    );
+    assert_eq!(split_command("\"GO.BAT\"x y"), ("\"GO.BAT\"x", " y"));
+    assert_eq!(split_command("\"C:\\No End"), ("\"C:\\No End", ""));
+    assert_eq!(split_command("\"ECHO\".x"), ("\"ECHO\".x", ""));
+    assert_eq!(unquote("\"C:\\Program Files\"\\GO.BAT"), "C:\\Program Files\\GO.BAT");
+}
+
+#[test]
+fn a_program_named_in_quotes_runs_from_a_long_path() {
+    // A player types the program's long path in quotes, as Windows 98's
+    // COMMAND.COM takes it.
+    let base = scratch("quoted_program", &["c/Program Files/My Game"]);
+    // INT 20h: a program that ends at once.
+    fs::write(base.join("c/Program Files/My Game/PLAY.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert_eq!(screen(&cpu), "");
+    let loaded = |cpu: &Cpu| {
+        cpu.almanac
+            .last_program
+            .as_deref()
+            .is_some_and(|path| path.to_ascii_uppercase().ends_with("\\PLAY.COM"))
+    };
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+    // Without the quotes the name ends at the space.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "C:\\Program Files\\My Game\\PLAY.COM");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // Windows 98's COMMAND.COM joins what follows the closing quote to
+    // the name.
+    cpu.almanac.last_program = None;
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\"\\PLAY.COM x");
+    assert_eq!(screen(&cpu), "");
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\"x y");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // `""` alone does nothing there, and `"" X` names no program.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"\"");
+    assert_eq!(screen(&cpu), "");
+    rust_dos::exec::run_command_line(&mut cpu, "\"\" PLAY");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    // A built-in's name in quotes is no built-in there, but a drive's is.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"ECHO\" hi");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"C:\"");
+    assert_eq!(screen(&cpu), "");
+    // A line that starts with a switch names nothing to run.
+    rust_dos::exec::run_command_line(&mut cpu, "/W");
+    assert_eq!(screen(&cpu), "");
+
+    // LOADHIGH takes a name in quotes too.
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "LH \"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert!(!screen(&cpu).contains("Bad command"), "{}", screen(&cpu));
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
+
+    // LOADHIGH's program is never a built-in, so a name that starts
+    // with one keeps its extension, quotes in its arguments or not.
+    fs::write(base.join("c/MEM.COM"), [0xCD, 0x20]).unwrap();
+    let mut cpu = Cpu::new(base.join("c"));
+    rust_dos::exec::run_command_line(&mut cpu, "LH MEM.COM \"a b\"");
+    let at = cpu.get_physical_addr(cpu.current_psp, 0x80);
+    let tail: Vec<u8> = (0..cpu.bus.read_8(at) as usize)
+        .map(|n| cpu.bus.read_8(at + 1 + n))
+        .collect();
+    assert_eq!(String::from_utf8_lossy(&tail), " \"a b\"");
 }
 
 #[test]

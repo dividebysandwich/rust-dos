@@ -245,7 +245,7 @@ static APIS: &[Api16] = &[
     rust("SwapRecording", 204, "w", zero),
     rust("CVWBreak", 205, "", zero),
     rust("AllocSelectorArray", 206, "w", alloc_selector_array),
-    rust("IsDBCSLeadByte", 207, "w", zero),
+    rust("IsDBCSLeadByte", 207, "w", is_dbcs_lead_byte),
     rust("IsTask", 320, "w", is_task),
     rust("IsROMModule", 323, "w", zero),
     rust("LogError", 324, "wS", zero),
@@ -1000,6 +1000,12 @@ fn get_num_tasks(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             .filter(|t| t.exit_code.is_none())
             .count() as u32,
     )
+}
+
+/// IsDBCSLeadByte(byte): whether `byte` is a lead byte of the system's
+/// ANSI code page.
+fn is_dbcs_lead_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(crate::win32::nls::ansi(cpu).is_lead(args[0] as u8) as u32)
 }
 
 fn is_task(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
