@@ -211,30 +211,40 @@ fn host_file(test: &str, path: &str) -> Option<PathBuf> {
     Some(at)
 }
 
+/// Programs is made with StartUp, the special folder inside it, and the
+/// groups Windows Setup makes in it, whether a program asks for Programs,
+/// for Start Menu, which Programs is in, or for StartUp.
 #[test]
 fn a_special_folder_is_made_when_asked_for() {
     const CSIDL_PROGRAMS: i32 = 2;
+    const CSIDL_STARTUP: i32 = 7;
+    const CSIDL_STARTMENU: i32 = 0x0B;
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("SHELL32.dll", &["SHGetSpecialFolderPathA"]),
     ];
-    let code = program(imports, &[0; 0x110], |a, l| {
-        a.xor(ebx, ebx)?;
-        call(a, l.import(1), &[0, l.at(0), CSIDL_PROGRAMS, 1])?;
-        check_nonzero(a, 0)?;
-        exit(a, l.import(0))
-    });
-    for core in CORES {
-        let mut cpu = machine("folders", core, &[("T.EXE", code.clone())]);
-        run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 1, "{core:?}: {}", printed(&cpu));
-        let dir = host_file("folders", "WINDOWS\\Start Menu\\Programs");
-        assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}");
-        // Explorer has made StartUp, the special folder inside it, and
-        // Windows Setup the groups.
-        for name in ["StartUp", "Accessories", "Online Services"] {
-            let dir = host_file("folders", &format!("WINDOWS\\Start Menu\\Programs\\{name}"));
-            assert!(dir.is_some_and(|d| d.is_dir()), "{core:?}: {name}");
+    let asked = [
+        (CSIDL_PROGRAMS, "folders"),
+        (CSIDL_STARTUP, "folders_startup"),
+        (CSIDL_STARTMENU, "folders_start_menu"),
+    ];
+    for (csidl, test) in asked {
+        let code = program(imports, &[0; 0x110], |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[0, l.at(0), csidl, 1])?;
+            check_nonzero(a, 0)?;
+            exit(a, l.import(0))
+        });
+        for core in CORES {
+            let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 1, "{test} {core:?}: {}", printed(&cpu));
+            let dir = host_file(test, "WINDOWS\\Start Menu\\Programs");
+            assert!(dir.is_some_and(|d| d.is_dir()), "{test} {core:?}");
+            for name in ["StartUp", "Accessories", "Online Services"] {
+                let dir = host_file(test, &format!("WINDOWS\\Start Menu\\Programs\\{name}"));
+                assert!(dir.is_some_and(|d| d.is_dir()), "{test} {core:?}: {name}");
+            }
         }
     }
 }

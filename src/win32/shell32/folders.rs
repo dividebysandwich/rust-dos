@@ -125,8 +125,9 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
 /// and those `key` names, the Shell Folders key a program read `path`
 /// from: the one under HKEY_LOCAL_MACHINE has the folders that all
 /// users share. Neither key is made: one that isn't there names none.
-/// Programs also gets the groups Windows Setup makes in it
-/// (`PROGRAM_GROUPS`).
+/// Whenever Programs is made, it gets the groups Windows Setup makes in
+/// it (`PROGRAM_GROUPS`): as the folder at `path`, as a special folder
+/// inside it (Programs in Start Menu) or as the folder StartUp is in.
 pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
     make_directories(cpu, path);
     let prefix = format!("{}\\", path.trim_end_matches('\\'));
@@ -151,23 +152,40 @@ pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
                 && p[..prefix.len()].eq_ignore_ascii_case(&prefix)
         })
         .collect();
-    let is_programs = keys.into_iter().flatten().any(|k| {
-        registry.key(k).values.iter().any(|v| {
-            v.kind == REG_SZ
-                && v.name.eq_ignore_ascii_case("Programs")
-                && v.text()
-                    .trim_end_matches('\\')
-                    .eq_ignore_ascii_case(path.trim_end_matches('\\'))
-        })
-    });
-    let groups = PROGRAM_GROUPS
-        .iter()
-        .filter(|_| is_programs)
-        .map(|g| format!("{prefix}{g}"));
-    let inside: Vec<String> = inside.into_iter().chain(groups).collect();
-    for folder in inside {
-        make_directories(cpu, &folder);
+    let programs = keys
+        .into_iter()
+        .flatten()
+        .find_map(|k| registry.value(k, "Programs").filter(|v| v.kind == REG_SZ))
+        .map(|v| v.text());
+    let groups: Vec<String> = match programs {
+        Some(programs)
+            if std::iter::once(path)
+                .chain(inside.iter().map(String::as_str))
+                .any(|p| is_within(p, &programs)) =>
+        {
+            let programs = programs.trim_end_matches('\\');
+            PROGRAM_GROUPS
+                .iter()
+                .map(|g| format!("{programs}\\{g}"))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    for folder in inside.iter().chain(&groups) {
+        make_directories(cpu, folder);
     }
+}
+
+/// Whether `path` is the folder `dir` or a folder inside it, whatever
+/// the case of its names.
+fn is_within(path: &str, dir: &str) -> bool {
+    let path = path.trim_end_matches('\\');
+    let dir = dir.trim_end_matches('\\');
+    !dir.is_empty()
+        && path.len() >= dir.len()
+        && path.is_char_boundary(dir.len())
+        && path[..dir.len()].eq_ignore_ascii_case(dir)
+        && (path.len() == dir.len() || path.as_bytes()[dir.len()] == b'\\')
 }
 
 /// The groups Windows Setup makes in the Start Menu's Programs, besides
