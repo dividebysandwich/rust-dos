@@ -785,7 +785,7 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
 /// and as released this period (5EE3B8) when it goes up. A snapshot
 /// (004E0980) moves this period's tables to the previous period's
 /// (5EE5C0, 5EE4B8) and starts a new period: the game takes one at
-/// 00424597 on every frame it draws. A key counts as pressed (004E47C0)
+/// 00424597 on every frame it draws. A key counts as pressed (004E4780)
 /// while it is down this period and wasn't down, unreleased, in the
 /// previous one, which lasts from one snapshot to the next.
 ///
@@ -801,11 +801,12 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
 /// goes to a check in the padding before 004E0980, which falls through
 /// to the snapshot after a frame with steps. After a frame without, it
 /// gives the caller and the snapshot's counter (5EE6D4) a new period's
-/// number as the snapshot would, so the other caller (004D08DD, which
-/// takes the snapshot only if the period is the one it saw last) still
-/// doesn't take it, and it sets the step count to 1, so a screen that
-/// runs no steps takes a snapshot on every other frame. The check is in
-/// three pieces of padding: before 004E0980, after 004E0110 and after
+/// number as the snapshot would, so the other callers (004D08DD and
+/// 0050AF06, which share one number at 5B9A20 and take the snapshot only
+/// if the period is the one they saw last) still don't take it. It also
+/// sets the step count to 1, so a screen that runs no steps skips one
+/// snapshot and then takes one on every frame. The check is in three
+/// pieces of padding: before 004E0980, after 004E0110 and after
 /// 004E00D1. A frame after one with steps takes the snapshot as before.
 ///
 /// Offsets are RVAs: the program loads at 400000h. STRAT.EXE of 2009088

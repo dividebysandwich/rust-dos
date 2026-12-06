@@ -767,7 +767,7 @@ struct StratFrame {
 /// 004D08DD's ECX and call), with the step count, B's key and the read
 /// between them as `StratFrame` says. The step count starts at 1. The
 /// program ends with a bit for each read, the first in bit 0: set when
-/// the game's test (004E47C0) finds B pressed, down this period and not
+/// the game's test (004E4780) finds B pressed, down this period and not
 /// down, unreleased, in the previous one.
 fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
