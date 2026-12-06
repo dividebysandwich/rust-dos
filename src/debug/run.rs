@@ -540,6 +540,12 @@ impl DebugHub {
             // the instructions now.
             "core": cpu.core.name(),
             "recompiler": cpu.dynamic_active(),
+            // `cycles=auto`: measurements whose speed went above what that
+            // measurement's host estimate allowed, held up by the median
+            // of the last estimates.
+            "auto": {
+                "estimate_dips": cpu.bus.activity.estimate_dips,
+            },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
             // their interpreter handlers), blocks translated now, their

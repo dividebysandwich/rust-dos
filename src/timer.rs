@@ -1063,6 +1063,7 @@ impl Pacer {
             CpuSpeed::Auto(_) => self.auto.work_return(),
             _ => None,
         };
+        cpu.bus.activity.estimate_dips = self.auto.estimate_dips();
         next
     }
 

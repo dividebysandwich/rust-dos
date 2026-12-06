@@ -373,6 +373,15 @@ const HEAVIER: f64 = 2.0;
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// Falling behind once at less than the host estimate over this is a stall.
 const STALLED: f64 = 2.0;
+/// The host estimates a speed the host keeps up at is held to: the median
+/// of the last this many, or the last one where that is more. One
+/// measurement's estimate swings with what the host does beside the
+/// emulator: The Sims scrolling its lot at an unchanged speed read 309,000
+/// to 776,000, and a step that gained nothing went back to 457,594, one
+/// measurement's estimate, instead of the 618,009 it came from, under a
+/// median of 677,000 (#3397). A host that has less for longer falls behind
+/// (`lagged`), or brings the median down within half of these.
+const STEADY: usize = JUDGED as usize;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
 /// one before it took on the wall clock, so a frame that takes longer than
@@ -752,6 +761,8 @@ pub struct Activity {
     /// it had all the host has for its reads and writes, which ended that
     /// at once (`Bus::end_work_boost`).
     pub work_cuts: u64,
+    /// `AutoSpeed::estimate_dips` as of the last frame, for `/api/stats`.
+    pub estimate_dips: u64,
     /// A burst's bytes to count as a frame, and its reach and bytes to
     /// count as a copy.
     burst_min: u64,
@@ -2071,6 +2082,15 @@ pub struct AutoSpeed {
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
+    /// The host's last estimates (`STEADY`).
+    estimates: VecDeque<u32>,
+    /// Measurements whose speed went above that measurement's estimate,
+    /// held up by the steadier one (`STEADY`), for `/api/stats`.
+    estimate_dips: u64,
+    /// In the measurement being decided, where the steadier estimate is
+    /// more than its own: the most its own would have allowed, and the
+    /// steadier one.
+    dipped: Option<(u32, u32)>,
     /// The frames of the measurement going on.
     frames: Frames,
     /// The flips' pacing since the speed was what it is (`UNEVEN`).
@@ -2223,6 +2243,9 @@ impl AutoSpeed {
             sparse_from: None,
             far_more: 0,
             slow_host: None,
+            estimates: VecDeque::new(),
+            estimate_dips: 0,
+            dipped: None,
             frames: Frames::default(),
             paced: Paced::default(),
             pool: VecDeque::new(),
@@ -2372,6 +2395,27 @@ impl AutoSpeed {
         self.sparse_from = None;
         self.far_more = 0;
         self.slow_host = None;
+        self.estimates.clear();
+    }
+
+    /// Measurements whose speed the steadier estimate (`STEADY`) held
+    /// above that measurement's own.
+    pub fn estimate_dips(&self) -> u64 {
+        self.estimate_dips
+    }
+
+    /// The host's estimate a speed it keeps up at is held to: `host_max`,
+    /// or the median of the last `STEADY` estimates where that is more.
+    fn steady_estimate(&mut self, host_max: u32) -> u32 {
+        if self.estimates.len() == STEADY {
+            self.estimates.pop_front();
+        }
+        self.estimates.push_back(host_max);
+        let mut last: Vec<u32> = self.estimates.iter().copied().collect();
+        last.sort_unstable();
+        let n = last.len();
+        let median = (last[(n - 1) / 2] as u64 + last[n / 2] as u64).div_ceil(2) as u32;
+        host_max.max(median)
     }
 
     /// While a program gets all the host has for its reads and writes, the
@@ -3132,7 +3176,18 @@ impl AutoSpeed {
     /// boost lasts, still get all the host has (#1820).
     pub fn decide(&mut self, current: u32, m: &Measurement, protected: bool, host_max: u32) -> u32 {
         let next = self.search(current, m, protected, host_max);
-        self.real_top(m, protected).map_or(next, |most| next.min(most))
+        let next = self.real_top(m, protected).map_or(next, |most| next.min(most));
+        // Above what this measurement's estimate would have allowed: the
+        // steadier estimate held it there (`STEADY`).
+        if let Some((most, steady)) = self.dipped.take()
+            && next > most
+        {
+            self.estimate_dips += 1;
+            if trace() {
+                eprintln!("[auto] estimate dipped to {host_max}, steady {steady}: {next}");
+            }
+        }
+        next
     }
 
     /// The most `decide` goes to for the CPU model (`real_most`): only a
@@ -3216,13 +3271,18 @@ impl AutoSpeed {
         // frames a second just after its level loaded, the estimate read
         // 45,000, and the speed went there, where the demo drew 36 to 48
         // frames a second until a heavier scene sent it up (#1530).
+        //
+        // Where the host kept up, the estimate is the steadier one
+        // (`STEADY`): one measurement's dip says nothing of what the host
+        // has. Behind, it is this measurement's, as above.
         let ran = (c * m.pace * KEPT_UP).round() as u32;
+        let steady = self.steady_estimate(host_max);
         let have = if m.pace < KEPT_UP {
             host_max.max(ran)
         } else if was_loaded || m.io >= LOADS {
-            host_max.max(current)
+            steady.max(current)
         } else {
-            host_max
+            steady
         };
         if lagged && !stalled {
             let cut = if again {
@@ -3340,6 +3400,19 @@ impl AutoSpeed {
         let past_fall = self.fell_at.map(|at| (at as f64 * FINE_STEP) as u32);
         let base = self.least(protected, past_fall.map_or(have, |most| most.min(have)));
         let top = have.max(base);
+        // What this measurement's own estimate would have allowed, for
+        // `estimate_dips`.
+        self.dipped = (m.pace >= KEPT_UP && steady > host_max).then(|| {
+            let own = if was_loaded || m.io >= LOADS {
+                host_max.max(current)
+            } else {
+                host_max
+            };
+            let own = self.lagged.map_or(own, |(most, _)| most.min(own));
+            let own = real_most.map_or(own, |most| own.min(most));
+            let own = past_fall.map_or(own, |most| most.min(own));
+            (own.max(self.least(protected, own)), steady)
+        });
         let clamp = |speed: f64| (speed.round() as u32).clamp(base, top);
         if m.polling >= WAITING {
             // A program that waits for the retrace for much of the time can
@@ -5764,6 +5837,42 @@ mod tests {
         };
         assert_eq!(auto.decide(140_000, &work, true, 130_000), 130_000);
         assert_eq!(auto.decide(130_000, &work, true, 500_000), 140_000);
+    }
+
+    /// The Sims scrolling its lot (#3397): a step from 618,009 to 677,245
+    /// gained nothing (45 frames a second, then 43.4), and goes back to
+    /// where it came from. That measurement's estimate read 457,594, under
+    /// the 618,000 to 690,000 of the three before, while the host kept up:
+    /// the steadier estimate (`STEADY`) lets the step go back to 618,009.
+    /// Estimates that stay low still bring it down.
+    #[test]
+    fn one_estimate_that_dipped_doesnt_cut_the_speed() {
+        let scroll = |_| Measurement {
+            fps: Some(43.4),
+            halted: 0.47,
+            refresh: 60.0,
+            ..STILL
+        };
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.step = Step::Raised {
+            from: 618_009,
+            fps: 45.0,
+            below: (618_009, 45.0),
+        };
+        auto.estimates = VecDeque::from([690_061, 618_009, 677_245]);
+        assert_eq!(auto.decide(677_245, &scroll(677_245), true, 457_594), 618_009);
+        assert_eq!(auto.estimate_dips(), 1);
+        // Estimates that stay low are what the host has: with the three
+        // before it lower still, the same step goes back to this one's.
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.step = Step::Raised {
+            from: 618_009,
+            fps: 45.0,
+            below: (618_009, 45.0),
+        };
+        auto.estimates = VecDeque::from([450_000, 452_000, 455_000]);
+        assert_eq!(auto.decide(677_245, &scroll(677_245), true, 457_594), 457_594);
+        assert_eq!(auto.estimate_dips(), 0);
     }
 
     #[test]
