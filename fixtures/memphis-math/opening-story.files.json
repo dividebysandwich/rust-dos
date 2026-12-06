@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "MEMPHIS/MEMPHIS.EXE": "dbed43f8c230d2d42441aa8a0deaeb26",
+   "MEMPHIS/MPHSLOGN.EXE": "00df3cfabbb0834298fd32d36c2fb315",
+   "MEMPHIS/MMAP.EXE": "399fcbdd2d9cb62a083d223be72ddb5a",
+   "MEMPHIS/WBTRCALL.DLL": "a28281d331a5c4b4b82f4e664da20664",
+   "MEMPHIS/AAPLAY.DLL": "67bad3c1bd638e898f2d235a4dc8ba2e",
+   "WINDOWS/WIN.INI": "72fb980f764c65b6d416e7241b97123f",
+   "WINDOWS/MEMPHIS.INI": "634e4cca1be7ffc1d3cbf07f390c0e03"
+  },
+  "disc": {
+   ".": "23550a55adc8c6693b20ef087465b031"
+  }
+ }
+}

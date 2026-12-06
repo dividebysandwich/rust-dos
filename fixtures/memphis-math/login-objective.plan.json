@@ -1,0 +1,125 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005000",
+   "input": [
+    {
+     "type": "type",
+     "text": "c:\n"
+    },
+    {
+     "type": "type",
+     "text": "cd \\memphis\n"
+    },
+    {
+     "type": "type",
+     "text": "memphis\n"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 40,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "s090000",
+   "input": [
+    {
+     "type": "type",
+     "text": "Tester"
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 346,
+     "y": 236
+    }
+   ]
+  },
+  {
+   "ms": 107000,
+   "shot": "s107000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 287,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 127000,
+   "shot": "s127000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 273,
+     "y": 335
+    }
+   ]
+  },
+  {
+   "ms": 137000,
+   "shot": "s137000"
+  },
+  {
+   "ms": 147000,
+   "shot": "s147000"
+  },
+  {
+   "ms": 167000,
+   "shot": "s167000"
+  }
+ ]
+}
