@@ -127,6 +127,12 @@ static APIS: &[Api] = &[
     // imports it, and its UPX stub exits when GetProcAddress doesn't
     // find it.
     stdcall("LookupAccountSidA", 172, 7, not_implemented),
+    // More of Windows 98's service stubs, which the same runtime imports.
+    stdcall("EnumServicesStatusA", 97, 8, not_implemented),
+    stdcall("QueryServiceStatus", 213, 2, not_implemented),
+    stdcall("StartServiceA", 298, 3, not_implemented),
+    stdcall("ControlService", 37, 3, not_implemented),
+    stdcall("GetServiceDisplayNameA", 140, 4, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process

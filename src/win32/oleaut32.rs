@@ -386,6 +386,14 @@ static APIS: &[Api] = &[
     stdcall("OleIconToCursor", 415, 2, ole_icon_to_cursor),
     stdcall("LHashValOfNameSys", 165, 3, hash::lhash_val_of_name_sys),
     stdcall("LHashValOfNameSysA", 166, 3, hash::lhash_val_of_name_sys_a),
+    // Setup Factory 7's runtime imports it by ordinal, and its UPX stub
+    // exits when it is missing.
+    stdcall(
+        "VariantTimeToSystemTime",
+        185,
+        3,
+        variant::variant_time_to_system_time,
+    ),
 ];
 
 /// The vtables, by their places in this list. ITypeLib's and ITypeInfo's
