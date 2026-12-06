@@ -686,7 +686,9 @@ fn wave_out(core: CoreMode, adpcm: bool) {
         a.jmp(fail)?;
         exit(a, l, &mut fail)
     });
-    let mut cpu = machine("wave_out", exe, core, &[]);
+    // Its own folder, as the PCM run on the same core runs at once.
+    let name = if adpcm { "wave_out_adpcm" } else { "wave_out" };
+    let mut cpu = machine(name, exe, core, &[]);
     let (code, left) = run(&mut cpu, 4000);
     assert!((24..=32).contains(&code), "exit code {code}");
     let (hz, peak) = pitch(&left);
