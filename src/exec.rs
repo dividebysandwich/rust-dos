@@ -583,6 +583,11 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     let (cmd, redirect) = take_redirections(cmd);
     let (command, args) = split_command(&cmd);
     if command.is_empty() {
+        // A line of blanks does nothing, but `""` names a program that
+        // isn't there.
+        if cmd.contains('"') {
+            bad_command(cpu);
+        }
         return;
     }
 
@@ -859,7 +864,14 @@ enum Started {
 /// the one running, which goes on after it.
 pub fn call(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    if command.is_empty() || CommandDispatcher::new().dispatch(cpu, command, args) {
+    if command.is_empty() {
+        // As `run_command_line` has it: `CALL ""` names no program.
+        if line.contains('"') {
+            bad_command(cpu);
+        }
+        return;
+    }
+    if CommandDispatcher::new().dispatch(cpu, command, args) {
         return;
     }
     if start(cpu, command, args.trim(), false, true).is_none() {

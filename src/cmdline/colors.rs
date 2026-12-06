@@ -36,6 +36,11 @@ fn ends_name(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'/' | b'=' | b',' | b';' | b'|' | b'<' | b'>')
 }
 
+/// Whether `name` is a drive (`D:`), which a command line switches to.
+fn is_drive(name: &str) -> bool {
+    name.len() == 2 && name.ends_with(':') && name.as_bytes()[0].is_ascii_alphabetic()
+}
+
 /// What each byte of `line` is: the command after the line's start and
 /// each `|`, its switches (`/X`) and its other words. `is_builtin` and
 /// `is_program` say what a command's name is.
@@ -59,6 +64,24 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
                 continue;
             }
             command = false;
+            // A name in quotes runs to the closing quote, spaces included
+            // (`"C:\Program Files\GAME.EXE"`), and its quotes take its
+            // colour.
+            if b == b'"' {
+                let close = line[i + 1..].iter().position(|&b| b == b'"').map(|n| i + 1 + n);
+                let name = dosstr::from_bytes(&line[i + 1..close.unwrap_or(line.len())]);
+                let end = close.map_or(line.len(), |n| n + 1);
+                let kind = if is_builtin(&name) {
+                    Kind::Command
+                } else if is_drive(&name) || is_program(&name) {
+                    Kind::Executable
+                } else {
+                    Kind::Unrecognized
+                };
+                kinds[i..end].fill(kind);
+                i = end;
+                continue;
+            }
             let mut end = i;
             while end < line.len() && !ends_name(line[end]) {
                 end += 1;
@@ -71,7 +94,7 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
             } else if short > i && is_builtin(&dosstr::from_bytes(&line[i..short])) {
                 end = short;
                 Kind::Command
-            } else if (name.len() == 2 && name.ends_with(':') && name.as_bytes()[0].is_ascii_alphabetic()) || is_program(&name) {
+            } else if is_drive(&name) || is_program(&name) {
                 Kind::Executable
             } else {
                 Kind::Unrecognized
@@ -241,6 +264,9 @@ mod tests {
         assert_eq!(kinds("nope a"), "uuuu a");
         assert_eq!(kinds("@echo off"), " cccc aaa");
         assert_eq!(kinds("d: x"), "xx a");
+        // A name in quotes, spaces and all.
+        assert_eq!(kinds("\"game.exe\" -x"), "xxxxxxxxxx aa");
+        assert_eq!(kinds("\"no pe\" a"), "uuuuuuu a");
     }
 
     #[test]

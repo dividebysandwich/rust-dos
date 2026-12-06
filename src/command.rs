@@ -732,7 +732,13 @@ impl ShellCommand for LoadHighCommand {
         while rest.starts_with('/') {
             rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
         }
-        let (program, program_args) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        // A program's name in quotes may hold spaces, as at the prompt
+        // (`split_command`).
+        let (program, program_args) = if rest.starts_with('"') {
+            split_command(rest)
+        } else {
+            rest.split_once(char::is_whitespace).unwrap_or((rest, ""))
+        };
         if program.is_empty() {
             print_string(cpu, "Required parameter missing\r\n");
             return;

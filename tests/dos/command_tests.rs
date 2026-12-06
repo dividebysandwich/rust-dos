@@ -568,10 +568,28 @@ fn a_program_named_in_quotes_runs_from_a_long_path() {
     clear_screen(&mut cpu);
     rust_dos::exec::run_command_line(&mut cpu, "\"C:\\Program Files\\My Game\\PLAY.COM\" /x");
     assert_eq!(screen(&cpu), "");
+    let loaded = |cpu: &Cpu| {
+        cpu.almanac
+            .last_program
+            .as_deref()
+            .is_some_and(|path| path.to_ascii_uppercase().ends_with("\\PLAY.COM"))
+    };
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
     // Without the quotes the name ends at the space.
     clear_screen(&mut cpu);
     rust_dos::exec::run_command_line(&mut cpu, "C:\\Program Files\\My Game\\PLAY.COM");
     assert_eq!(screen(&cpu), "Bad command or file name.");
+    // Quotes around no name name no program.
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "\"\"");
+    assert_eq!(screen(&cpu), "Bad command or file name.");
+
+    // LOADHIGH takes a name in quotes too.
+    let mut cpu = Cpu::new(base.join("c"));
+    clear_screen(&mut cpu);
+    rust_dos::exec::run_command_line(&mut cpu, "LH \"C:\\Program Files\\My Game\\PLAY.COM\" /x");
+    assert!(!screen(&cpu).contains("Bad command"), "{}", screen(&cpu));
+    assert!(loaded(&cpu), "{:?}", cpu.almanac.last_program);
 }
 
 #[test]
