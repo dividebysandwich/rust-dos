@@ -19490,6 +19490,126 @@ fn owner_drawn_popup_items_are_measured_drawn_and_selected_as_on_windows_98() {
 }
 
 #[test]
+fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
+    // A menu bar of two owner-drawn items, as Monster Truck Madness has
+    // (#3201). The window measures each in WM_MEASUREITEM (40 wide) and
+    // draws it in WM_DRAWITEM when its frame is painted: with
+    // ODA_DRAWENTIRE, a DC, and rcItem in window coordinates, as wide as
+    // the owner asked plus two of the menu font's average characters (6)
+    // and as high as the bar, the second item right of the first.
+    const WM_NCPAINT: i32 = 0x0085;
+    const WM_DRAWITEM: i32 = 0x002B;
+    const WM_MEASUREITEM: i32 = 0x002C;
+    const MF_OWNERDRAW: i32 = 0x0100;
+    const WS_OVERLAPPEDWINDOW: i32 = 0x00CF_0000;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "CreateMenu",
+        "AppendMenuA",
+        "SendMessageA",
+    ];
+    // What the window procedure saw: WM_MEASUREITEM's count at 0xA0,
+    // WM_DRAWITEM's at 0xA4, the last rcItem of the first item at 0xB0
+    // (left, top, right, bottom) and the second's left and right at 0xC0
+    // and 0xC4, and the last itemAction and hDC at 0xC8 and 0xCC.
+    let data = session_data(&[(0x10, "Bar")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_MEASUREITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(ecx + 12), 40)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_DRAWITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA4)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(ecx + 12))?;
+            a.mov(dword_ptr(l.at(0xC8)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 24))?;
+            a.mov(dword_ptr(l.at(0xCC)), eax)?;
+            let mut second = a.create_label();
+            let mut done = a.create_label();
+            a.cmp(dword_ptr(ecx + 8), 0x1234)?;
+            a.jne(second)?;
+            for k in 0..4u32 {
+                a.mov(eax, dword_ptr(ecx + 28 + 4 * k as i32))?;
+                a.mov(dword_ptr(l.at(0xB0 + 4 * k)), eax)?;
+            }
+            a.jmp(done)?;
+            a.set_label(&mut second)?;
+            a.mov(eax, dword_ptr(ecx + 28))?;
+            a.mov(dword_ptr(l.at(0xC0)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 36))?;
+            a.mov(dword_ptr(l.at(0xC4)), eax)?;
+            a.set_label(&mut done)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        a.call(f("CreateMenu"))?;
+        a.mov(edi, eax)?;
+        for (id, item) in [(0x1234, 0xCAFE), (0x1235, 0xBEEF)] {
+            push_args(a, &[MF_OWNERDRAW, id, item])?;
+            a.push(edi)?;
+            a.call(f("AppendMenuA"))?;
+        }
+        let class = l.at(0x10) as i32;
+        let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+        // hMenu between hWndParent and hInstance: the last arguments go
+        // first.
+        push_args(a, &[BASE as i32, 0])?;
+        a.push(edi)?;
+        push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[WM_NCPAINT, 1, 0])?;
+        a.push(esi)?;
+        a.call(f("SendMessageA"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, ae, 0)?;
+        a.mov(eax, dword_ptr(l.at(0xB8)))?;
+        a.sub(eax, dword_ptr(l.at(0xB0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 1)?;
+        a.mov(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, dword_ptr(l.at(0xB8)))?;
+        bit_if(a, eq, 2)?;
+        a.mov(eax, dword_ptr(l.at(0xBC)))?;
+        a.sub(eax, dword_ptr(l.at(0xB4)))?;
+        a.cmp(eax, 18)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0xC8)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0xCC)), 0)?;
+        bit_if(a, ne, 5)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.sub(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("owner_drawn_bar", &[("T.EXE", exe)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
 fn a_window_that_refuses_keeps_the_session_going() {
     // The second window asked refuses: ExitWindowsEx returns FALSE, the
     // first window learns that the session goes on, and the second isn't

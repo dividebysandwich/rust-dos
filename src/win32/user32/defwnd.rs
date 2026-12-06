@@ -216,10 +216,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (x, y) = super::point_of(lp);
             Some(super::input::hit_test(user(cpu), hwnd, x, y))
         }
-        WM_NCPAINT => {
-            nc_paint(cpu, hwnd, wp);
-            Some(0)
-        }
+        WM_NCPAINT => nc_paint_then(cpu, hwnd, wp, 0),
         WM_NCACTIVATE => {
             let state = user(cpu);
             if let Some(w) = state.window_mut(hwnd) {
@@ -230,7 +227,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
             }
             if state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -262,7 +259,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 w.text = text;
             }
             if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -509,7 +506,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 _ => 0,
             };
             if w.style & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, old);
             }
             Some(old)
         }
@@ -760,6 +757,17 @@ fn nc_dc(cpu: &mut Cpu, hwnd: u32, rgn: u32) -> u32 {
     }
     let flags = DCX_WINDOW | DCX_CACHE | DCX_CLIPSIBLINGS | DCX_INTERSECTRGN;
     paint::window_dc(cpu, hwnd, flags, Some(area))
+}
+
+/// Draw the non-client area of `hwnd` where the region `rgn` is, and
+/// return `result`. The window draws the owner-drawn items of its menu
+/// bar, so for one that has them a menu task sends the messages.
+fn nc_paint_then(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
+    if super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
+        return super::menu::paint_owner_drawn_bar(cpu, hwnd, rgn, result);
+    }
+    nc_paint(cpu, hwnd, rgn);
+    Some(result)
 }
 
 /// Draw the non-client area of `hwnd` where the region `rgn` (screen
