@@ -497,6 +497,8 @@ Doesn't reach:
 | | Actua Soccer 2 `fixtures/actua-soccer-2/d3d3-practice.plan.json`, 150000 (#3270) | a practice match at 640x400 on D3D 3, the RGB device, from 115 s | `[W32]` `IDirect3D2_CreateDevice` with `IID_IDirect3DRGBDevice` | yes |
 | Exclusive mode losing and getting back the activation | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | the main menu's Help opens the help viewer over the game in exclusive full-screen mode; the game is restored and sets its mode again | `[DDRAW] Window ... of exclusive mode` lines | yes |
 | | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
+| DirectDraw's exclusive mode around Glide on a Banshee or Voodoo3 (`display::take`, `give_back`) | Test Drive 4 (`TD4_3DFX.EXE`) to its language menu, `svga_voodoo3`, 150000 (#3331) | keeps exclusive mode through its Glide scenes and sets its 8-bit menu mode and palette through the same object afterwards; no plan yet | `[W32]` `GLIDE2X._grSstControl` and `DDRAW.IDirectDraw_SetDisplayMode` after it | no (a 75 s wall-clock run) |
+| | Hardcore 4x4 `fixtures/hardcore-4x4/quit-fade.plan.json`, setup `game` (#3331) | ten Glide races quit back to the menus, each ending in `grSstWinClose`; its object has gone back to the normal level (8) before Glide, so no exclusive mode comes back | `[W32]` `GLIDE2X._grSstWinClose` and `SetCooperativeLevel` lines | yes |
 
 Doesn't reach:
 
