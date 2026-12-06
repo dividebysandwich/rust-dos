@@ -807,6 +807,9 @@ Doesn't reach:
 | | The Sims 2 `fixtures/the-sims-2/neighborhood.plan.json`, `software`, 300000, from disc 1's bin/cue without the pregap (#3323) | READ CD MSF of LBA -73 to -3, user data only; it reaches its menus with `-pregap unreadable` and faults before its first window without it (#2925) | as above | yes |
 | Free space of a folder drive (GetDiskFreeSpaceA and Ex) | Silent Hill 2's CD setup (InstallShield 6), `fixtures/silent-hill-2/setup-space.plan.json`, C: holding 1.8 GB, 200000 (#3171) | checks "Movies on Hard Disk" (2.2 GB) with GetDiskFreeSpaceExA | the warning or the Select Program Folder page at 35 s; `[W32]` `KERNEL32.GetDiskFreeSpaceExA` | yes |
 | | Wages of War `fixtures/wages-of-war/setup.plan.json`, 100000 (#3171) | its InstallShield launcher calls GetDiskFreeSpaceA 10 times on an empty C: | `[W32]` `KERNEL32.GetDiskFreeSpaceA` | yes |
+| | The Sims 2 `fixtures/the-sims-2/lot.plan.json`, `software`, 300000 (#3404) | heavy: one GetDiskFreeSpaceExA as the lot loads counts the whole overlay C:, 255 host folders and 2,371 files statted without #3404 | `/api/stats` `free_space` (`folders`, `stats`) | yes |
+| | Beetle Crazy Cup `urock-race`, 150000 (#3404) | an overlay C: counted before 20 s: 17 host folders, 66 files statted without #3404 | as above | yes |
+| | Stratosphere `fixtures/stratosphere/setup.plan.json`, 150000 (#3404) | InstallShield 5 counts an overlay C: twice, 31 host folders, 36 files statted without #3404 | as above | yes |
 
 Doesn't reach:
 
@@ -1027,6 +1030,7 @@ totals.
 | Rage Rally (2000) | [README](../fixtures/rage-rally/README.md) | [`goldstone-race.plan.json`](../fixtures/rage-rally/goldstone-race.plan.json) | [`game.conf`](../fixtures/rage-rally/game.conf) | [`files.json`](../fixtures/rage-rally/files.json) |
 | Shipwreckers! (CD) | [README](../fixtures/shipwreckers/README.md) | [`harbour.plan.json`](../fixtures/shipwreckers/harbour.plan.json) | [`voodoo3.conf`](../fixtures/shipwreckers/voodoo3.conf) | [`files.json`](../fixtures/shipwreckers/files.json) |
 | The Sims (CD) | [README](../fixtures/the-sims/README.md) | [`live.plan.json`](../fixtures/the-sims/live.plan.json) | [`toadforce.conf`](../fixtures/the-sims/toadforce.conf) | [`files.json`](../fixtures/the-sims/files.json) |
+| The Sims 2 (US CD) | [README](../fixtures/the-sims-2/README.md) | [`neighborhood.plan.json`](../fixtures/the-sims-2/neighborhood.plan.json), [`lot.plan.json`](../fixtures/the-sims-2/lot.plan.json) | [`software.conf`](../fixtures/the-sims-2/software.conf), [`opengl.conf`](../fixtures/the-sims-2/opengl.conf) | [`files.json`](../fixtures/the-sims-2/files.json) |
 | SimTower demo | [README](../fixtures/simtower-demo/README.md) | [`setup.plan.json`](../fixtures/simtower-demo/setup.plan.json) | [`svga.conf`](../fixtures/simtower-demo/svga.conf) | [`files.json`](../fixtures/simtower-demo/files.json) |
 | Soldier of Fortune II: Double Helix Gold 1.03 (GOG) | [README](../fixtures/soldier-of-fortune-2/README.md) | [`opening-cutscenes.plan.json`](../fixtures/soldier-of-fortune-2/opening-cutscenes.plan.json) | [`toadforce.conf`](../fixtures/soldier-of-fortune-2/toadforce.conf) | [`files.json`](../fixtures/soldier-of-fortune-2/files.json) |
 | Sorry! (CD, 1998) | [README](../fixtures/sorry/README.md) | [`four-computers.plan.json`](../fixtures/sorry/four-computers.plan.json) | [`voodoo3.conf`](../fixtures/sorry/voodoo3.conf) | [`files.json`](../fixtures/sorry/files.json) |
