@@ -616,6 +616,26 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     let source =
         hostfs::canonicalize_plain(source).map_err(|e| format!("{}: {}", source.display(), e))?;
     let source = source.as_path();
+    // A profile of rust-dos's own, which the libretro core runs as it is
+    // (`content::plan`): the same profile, its paths taken from its folder,
+    // rather than what a DOSBox configuration's import keeps of it (no
+    // `windows=`, no `[drives]`).
+    if !hostfs::is_dir(source) {
+        let text = read_package_file(source)?;
+        if is_profile_text(&text) {
+            let stem = source.file_stem().map_or("Game".to_string(), |n| n.to_string_lossy().into_owned());
+            let from = source.parent().unwrap_or(Path::new("."));
+            let name = config::parse(&text, from, home).game_name.unwrap_or(stem);
+            let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
+            let id = slug(&name, &taken);
+            let path = dir.join(format!("{}.conf", id));
+            let text = set_game_value(&profile_moved(&text, from, dir, home), "uuid", None);
+            hostfs::create_dir_all(dir)
+                .and_then(|()| hostfs::write(&path, with_uuid(&text)))
+                .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+            return Ok((id, name, Vec::new()));
+        }
+    }
     let imported = if hostfs::is_dir(source) {
         crate::import::gog::import(source, home)?
     } else {
@@ -628,6 +648,43 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
         .and_then(|()| hostfs::write(&path, with_uuid(&imported.profile_text(home))))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
     Ok((id, imported.name, imported.warnings))
+}
+
+/// The profile `text`, whose relative paths are from the folder `from`,
+/// moved to the folder `to`: every setting, drive and manual it has, its
+/// paths made to name the same files from there. The rest of the text
+/// (`[game]`, `[gamepad]`, `[autoexec]`, comments) stays as it is.
+fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> String {
+    let there = config::parse(text, from, home);
+    let here = config::parse(text, to, home);
+    let drives: Vec<DriveChange> = there.drives.iter().map(|d| (d.drive, Some(d.clone()))).collect();
+    let text = config::update_text(
+        text,
+        &Settings::from_config(&here),
+        &Settings::from_config(&there),
+        &drives,
+        home,
+    );
+    // The manuals, which `[game]` lists one a line.
+    let mut in_game = false;
+    let mut out = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_game = trimmed.eq_ignore_ascii_case("[game]");
+        }
+        match trimmed.split_once('=') {
+            Some((key, value)) if in_game && key.trim().eq_ignore_ascii_case("manual") => {
+                let manual = crate::manuals::Manual::parse(value.trim(), from, home);
+                out.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
 }
 
 /// The name of a package's own configuration, at its root.
@@ -683,13 +740,20 @@ fn package_dosbox_conf(package: &Path) -> Option<String> {
     // [autoexec], which runs on the package as C:, and may have rust-dos's
     // own settings (`[rust-dos]`, `[emulator]`) over DOSBox's.
     let text = read_package_file(&beside.path).ok()?;
+    (!is_profile_text(&text)).then_some(text)
+}
+
+/// Whether `text` is a game profile of rust-dos's: a `[game]` or `[drives]`
+/// section, which DOSBox's configurations don't have, and none of DOSBox's
+/// own sections (`import::dosbox::is_dosbox_conf`).
+pub fn is_profile_text(text: &str) -> bool {
     let profile = text
         .lines()
         .filter_map(|l| l.trim().strip_prefix('[')?.strip_suffix(']'))
         .any(|name| {
             name.trim().eq_ignore_ascii_case("game") || name.trim().eq_ignore_ascii_case("drives")
         });
-    (crate::import::dosbox::is_dosbox_conf(&text) || !profile).then_some(text)
+    profile && !crate::import::dosbox::is_dosbox_conf(text)
 }
 
 /// The manuals and extras in the package `root` (a folder, or a zip or
@@ -1731,6 +1795,57 @@ mod tests {
         assert_eq!(prepared.warnings, ["line 2: invalid windows 'wine' (builtin or image)"]);
         assert!(starts_with_word("  Boot", "BOOT"));
         assert!(!starts_with_word("BOOTS", "BOOT"));
+    }
+
+    #[test]
+    fn importing_a_profile_keeps_every_key_and_drive() {
+        let root = crate::test_dir::path("games-import-profile");
+        let (from, games) = (root.join("Ace Ventura"), root.join("games"));
+        std::fs::create_dir_all(from.join("CD")).unwrap();
+        std::fs::create_dir_all(&games).unwrap();
+        let zip = crate::archive::zip::tests::zip(&[("Ace Ventura (1996).chd", b"not a CHD", false)]);
+        std::fs::write(from.join("disks.zip"), zip).unwrap();
+        std::fs::write(from.join("Manual.pdf"), b"%PDF").unwrap();
+        // The profile of issue #3227, its paths relative to its folder.
+        let text = "[game]\nname= Ace Ventura\nwindows=builtin\nmanual=Manual.pdf|The manual\n\n\
+            [emulator]\nmachine=svga_s3\ncpu=pentium_mmx\nmemsize=128\ncycles=auto\ncore=dynamic\nfpu=exact\n\
+            win32_version=95\nwin32_locale=it-IT\nwin32_depth=16\nwin32_desktop=800x600\n\n\
+            [sound]\nsbtype=awe32\nawe32ram=28672\ngus=true\nmidisynth=sc55\nsc55model=mk1-v1.21\nopl=opl3\n\n\
+            [network]\nne2000=true\nnicbase=300\nnicirq=10\n\n\
+            [mixer]\nmaster=100\nspeaker_filter=on\nsb_filter=auto\nsb_coupling=on\n\n\
+            [drives]\nC=\".\"\nD=\"disks.zip\\Ace Ventura (1996).chd\" cdrom\nE=\"CD\" cdrom\n\n\
+            [autoexec]\nSET TEMP=C:\\WINDOWS\\TEMP\nD:\nIF NOT EXIST C:\\7THLEVEL\\ACE\\ACE.EXE SETUP.EXE\nC:\n\
+            CD \\7THLEVEL\\ACE\\\nACE.EXE\n";
+        let conf = from.join("Ace Ventura.conf");
+        std::fs::write(&conf, text).unwrap();
+        assert!(is_profile_text(text));
+        let (id, name, warnings) = import(&games, &conf, None).unwrap();
+        assert_eq!((id.as_str(), name.as_str()), ("ace-ventura", "Ace Ventura"));
+        assert!(warnings.is_empty(), "{:?}", warnings);
+        let made = std::fs::read_to_string(games.join("ace-ventura.conf")).unwrap();
+        let from = hostfs::canonicalize_plain(&from).unwrap();
+        let (there, here) = (config::parse(text, &from, None), config::parse(&made, &games, None));
+        // The same settings, drives, commands and game as the profile where
+        // it was, read from the games folder.
+        assert_eq!(Settings::from_config(&here), Settings::from_config(&there), "{made}");
+        assert_eq!(here.drives, there.drives, "{made}");
+        assert_eq!(here.drives.len(), 3);
+        assert_eq!(here.autoexec, there.autoexec);
+        assert_eq!(here.game_windows.as_deref(), Some("builtin"));
+        assert_eq!(here.game_name, there.game_name);
+        let manual = crate::manuals::Manual::parse(&here.game_manuals[0], &games, None);
+        assert_eq!(manual.path, from.join("Manual.pdf"));
+        assert_eq!(manual.title, "The manual");
+        assert!(made.lines().any(|l| l.starts_with("uuid=")));
+        // Prepared as a launch does, it has the built-in Windows and the
+        // profile's Windows settings.
+        let prepared = prepare(&id, &Settings::default(), &made, &games, None).unwrap();
+        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
+        assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
+        // A DOSBox configuration still goes through the DOSBox import.
+        assert!(!is_profile_text("[dosbox]\nmemsize=16\n[autoexec]\nmount c .\n"));
+        assert!(!is_profile_text("[autoexec]\nmount c .\nc:\ngame\n"));
     }
 
     #[test]
