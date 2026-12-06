@@ -399,7 +399,8 @@ const FRESH: u32 = 2;
 /// that ends them in play (#3292). At 1.5 times they end 4 to 10
 /// measurements after they were set. A measurement with frames, the
 /// loading screen's half a frame a second included, or with less moved,
-/// keeps the rule of play and starts the count again.
+/// keeps the rule of play: one that doesn't meet it starts the count
+/// again.
 const LOAD_LIFT: f64 = 1.5;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
@@ -2100,8 +2101,12 @@ pub struct AutoSpeed {
     /// behind where the estimate reads far more all along: the host isn't
     /// any faster than when they fell behind.
     far_more: u32,
+    /// Whether a measurement of the run `far_more` counts met only the
+    /// rule of a load (`LOAD_LIFT`), not that of play.
+    far_in_load: bool,
     /// Limits ended in a load at `LOAD_LIFT` times them, since start, for
-    /// `/api/stats`.
+    /// `/api/stats`: those whose run of `far_more` had a measurement that
+    /// met only the rule of a load.
     load_lifts: u64,
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
@@ -2263,6 +2268,7 @@ impl AutoSpeed {
             retrace_losses: 0,
             sparse_from: None,
             far_more: 0,
+            far_in_load: false,
             load_lifts: 0,
             slow_host: None,
             since_reset: 0,
@@ -2303,6 +2309,7 @@ impl AutoSpeed {
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
+            load_lifts: self.load_lifts,
             ..Self::new(base, target_fps)
         }
     }
@@ -2415,6 +2422,7 @@ impl AutoSpeed {
         self.retrace_losses = 0;
         self.sparse_from = None;
         self.far_more = 0;
+        self.far_in_load = false;
         self.slow_host = None;
         self.since_reset = 0;
     }
@@ -2425,7 +2433,8 @@ impl AutoSpeed {
         self.fresh_lags
     }
 
-    /// Limits ended in a load at `LOAD_LIFT` times them, since start.
+    /// Limits ended in a load at `LOAD_LIFT` times them, since start. A
+    /// change of the base or the target (`with`) keeps the count.
     pub fn load_lifts(&self) -> u64 {
         self.load_lifts
     }
@@ -3096,6 +3105,7 @@ impl AutoSpeed {
         }
         let current = bus.clock.cycles_per_ms();
         self.far_more = 0;
+        self.far_in_load = false;
         self.fell_behind_at(current);
         let fine = (from as f64 * FINE_STEP).round() as u32;
         let next = if current as f64 > fine as f64 * 1.01 {
@@ -3316,6 +3326,7 @@ impl AutoSpeed {
             let slow = self.slow_host.filter(|_| self.lagged.is_some());
             self.lagged = (most > least).then_some((most, LAGGED_WINDOWS));
             self.far_more = 0;
+            self.far_in_load = false;
             self.slow_host = Some(slow.map_or(host_max, |h| h.min(host_max)));
         } else if let (false, Some((most, left))) = (lagged, self.lagged) {
             // The estimate dipping to the limit doesn't end it: only rising
@@ -3328,21 +3339,21 @@ impl AutoSpeed {
             };
         }
         // The limits end once the host has shown far more (`far_more`), or
-        // in a load `LOAD_LIFT` times them.
+        // in a load `LOAD_LIFT` times them. A measurement of a load that
+        // meets the rule of play meets a load's too, which asks less.
         if let Some((most, _)) = self.lagged {
-            let load = m.fps.is_none() && m.io >= LOADS;
-            let far = if load {
-                host_max as f64 >= most as f64 * LOAD_LIFT
-            } else {
-                host_max as f64 >= most as f64 * FIRST_STEP
-                    && self
-                        .slow_host
-                        .is_none_or(|h| host_max as f64 >= h as f64 * STALLED)
-            };
-            let more = !lagged && m.pace >= KEPT_UP && far;
+            let play = host_max as f64 >= most as f64 * FIRST_STEP
+                && self
+                    .slow_host
+                    .is_none_or(|h| host_max as f64 >= h as f64 * STALLED);
+            let load = m.fps.is_none()
+                && m.io >= LOADS
+                && host_max as f64 >= most as f64 * LOAD_LIFT;
+            let more = !lagged && m.pace >= KEPT_UP && (play || load);
             self.far_more = if more { self.far_more + 1 } else { 0 };
+            self.far_in_load = more && (self.far_in_load || !play);
             if self.far_more >= JUDGED {
-                if load {
+                if self.far_in_load {
                     self.load_lifts += 1;
                     if trace() {
                         eprintln!("[auto] limits at {most} end in a load: host {host_max}");
@@ -3360,6 +3371,7 @@ impl AutoSpeed {
         // along (see `far_more`).
         if self.lagged.is_none() {
             self.far_more = 0;
+            self.far_in_load = false;
             self.slow_host = None;
         }
         // A faster CPU model's least speed is only up to what the host has,
@@ -6905,20 +6917,29 @@ mod tests {
     /// In play the limits keep `FIRST_STEP`: frames drawn at an estimate
     /// 1.5 to 3.9 times the limits leave them, as an estimate that reads
     /// high only while the host keeps up would end them and fall behind
-    /// again (Omikron's dialogue).
+    /// again (Omikron's dialogue). So do the frames of a loading screen, at
+    /// half a frame a second with 2 MB a second moved on the drives.
     #[test]
     fn limits_in_play_hold_under_four_times_the_limit() {
         let program = game(1.0 / 4000.0, 1000.0);
-        for times in [1.5, 2.5, 3.9] {
+        let screen = Measurement {
+            fps: Some(0.5),
+            output: 2_000_000.0,
+            io: 2_000_000.0,
+            ..STILL
+        };
+        let cases = [1.5, 2.5, 3.9].map(|times| [(times, false), (times, true)]);
+        for (times, loading) in cases.into_iter().flatten() {
             let mut auto = past_start(AutoSpeed::new(3000, None));
             auto.lagged = Some((100_000, LAGGED_WINDOWS));
             auto.slow_host = Some(40_000);
             let host = (100_000.0 * times) as u32;
             let mut speed = 100_000;
             for _ in 0..2 * JUDGED {
-                speed = auto.decide(speed, &program(speed), true, host);
+                let m = if loading { screen } else { program(speed) };
+                speed = auto.decide(speed, &m, true, host);
             }
-            assert!(auto.lagged.is_some(), "{times}: {speed}");
+            assert!(auto.lagged.is_some(), "{times} {loading}: {speed}");
             assert_eq!(auto.load_lifts(), 0);
         }
     }

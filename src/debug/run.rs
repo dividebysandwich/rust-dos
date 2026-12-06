@@ -549,7 +549,9 @@ impl DebugHub {
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
             // `cycles=auto`: measurements behind right after a program
-            // started or a state loaded, which set no limit on the speed.
+            // started or a state loaded, which set no limit on the speed,
+            // and limits from falling behind that ended in a load at
+            // `LOAD_LIFT` times them.
             "auto": {
                 "fresh_lags": cpu.bus.activity.fresh_lags,
                 "load_lifts": cpu.bus.activity.load_lifts,

@@ -2182,11 +2182,13 @@ limit on the speed, as what a start does once (opening files, compiling
 code) says nothing of what the host has.
 
 `/api/stats` → `auto.load_lifts` counts the limits from a host that fell
-behind that ended during a load: four measurements in a row without
-frames, moving 256 KB a second or more on the drives, that kept up while
-the host's estimate read at least one and a half times the limit.
-Otherwise the limit ends only at four times, and twice the estimate it
-was set at.
+behind that ended during a load. They end after four measurements in a
+row that kept up while the host's estimate read at least four times the
+limit and twice the estimate it was set at, or, in a measurement without
+frames that moved 256 KB a second or more on the drives, one and a half
+times the limit. The count takes those whose four had a measurement that
+met only the second rule. With `RUST_DOS_AUTO_TRACE=1`, each prints
+`[auto] limits at N end in a load`.
 
 ### Where the emulator's time goes (profiling)
 
