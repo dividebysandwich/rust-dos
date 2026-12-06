@@ -1307,11 +1307,13 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
     let mut host_frames = 0u8;
     let mut sound = Vec::new();
     let mut snapshots = Vec::new();
-    let mut hot_batches = 0;
-    let steps = script().len();
-    for (step, (mut input, until_ms)) in script().into_iter().enumerate() {
-        // After the input before it: a wait holds back the input queued
-        // after it.
+    // The milliseconds run with the wait under way, so with the hook.
+    let mut hooked_ms = 0u64;
+    let script = script();
+    let steps = script.len();
+    for (step, (mut input, until_ms)) in script.into_iter().enumerate() {
+        // At the end of the last stop's input: a wait holds back the input
+        // queued after it.
         if extra == Extra::Wait && step == steps - 1 {
             input.push(InputEvent::WaitAddress {
                 lin: "0FFFFFF0".into(),
@@ -1331,10 +1333,17 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
                 break;
             }
             let hot = hub.begin_batch(&cpu);
-            hot_batches += usize::from(hot);
             let target = cpu.bus.clock.icount_at_ns(cpu.bus.clock.now_ns() + frames.next_ms() * 1_000_000);
             let end = mode.frame_end(&cpu, target);
             hub.run_deterministic(&mut cpu, &mut mode, hot, end, |cpu, hub, reached| {
+                // In deterministic mode `begin_batch` leaves a wait for an
+                // address out: `run_deterministic` turns the hook on for
+                // each millisecond that starts with one under way. The
+                // address is never reached, so one under way now was under
+                // way through the millisecond that just ran.
+                if hub.wants_address() {
+                    hooked_ms += 1;
+                }
                 if reached.tick {
                     hub.feed_input(cpu);
                     cpu.bus.apply_freezes();
@@ -1382,7 +1391,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
     }
     if extra == Extra::Wait {
         assert!(hub.wants_address(), "{}: the wait is still under way", name);
-        assert!(hot_batches > 0, "{}: the hook looked at instructions", name);
+        assert!(hooked_ms > 0, "{}: the hook looked at instructions", name);
     }
     if extra == Extra::Profile {
         let samples = hub.profile.as_ref().expect("the profile runs").samples();
