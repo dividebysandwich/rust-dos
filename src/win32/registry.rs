@@ -117,6 +117,11 @@ const SEED: &str = r#"REGEDIT4
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\ComputerName\ComputerName]
 "ComputerName"="RUSTDOS"
 
+[HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\FileSystem\CDFS]
+"CacheSize"=dword:0000026b
+"Prefetch"=dword:000000e4
+"PrefetchTail"=dword:00000080
+
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
 

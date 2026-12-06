@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Stratosphere/STRAT.EXE": "89220e0c96c6f7737b0b614684d8cbcd",
+   "Program Files/Stratosphere/SMACKW32.DLL": "6bda8359ca7ddca22e7c92a20ead12d8",
+   "Program Files/Stratosphere/DEFAULT.STR": "ebe96f63a21d268db0e966771a4bcde2",
+   "REGISTRY.REG": "8acfd07b1b9cebefba90128c5ae555a2"
+  },
+  "disc": {
+   ".": "0750b500641c648d6e20ba7fb461a3f4",
+   "Stratosphere - Conquest of the Skies.bin": "d7a0eb3bbfd07a54c3ee212e1c55977e"
+  }
+ }
+}

@@ -1,0 +1,1062 @@
+{
+ "cycles": 14000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "intro-10"
+  },
+  {
+   "ms": 20000,
+   "shot": "intro-20"
+  },
+  {
+   "ms": 30000,
+   "shot": "intro-30"
+  },
+  {
+   "ms": 45000,
+   "shot": "intro-45"
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 50100,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "menu"
+  },
+  {
+   "ms": 62000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 322,
+     "y": 297
+    }
+   ]
+  },
+  {
+   "ms": 62100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 319,
+     "y": 297
+    }
+   ]
+  },
+  {
+   "ms": 62200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 319,
+     "y": 297,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 62350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 319,
+     "y": 297,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 68000,
+   "input": [
+    {
+     "type": "type",
+     "text": "A"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "type",
+     "text": "v"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "type",
+     "text": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "type",
+     "text": "t"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "type",
+     "text": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "type",
+     "text": "r"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 70100,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 71000,
+   "shot": "name"
+  },
+  {
+   "ms": 72000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 180,
+     "y": 367
+    }
+   ]
+  },
+  {
+   "ms": 72100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 177,
+     "y": 367
+    }
+   ]
+  },
+  {
+   "ms": 72200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 177,
+     "y": 367,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 72350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 177,
+     "y": 367,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "start-ship"
+  },
+  {
+   "ms": 90000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 90100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 90200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 90350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 93100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 93200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 93350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 96000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 96100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 96200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 96350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 99000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 99100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 99200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 99350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 102100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 102200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 102350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 105100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 105200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 105350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 108000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 108100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 108200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 108350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 111000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 111100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 111200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 111350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 114000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 114100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 114200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 114350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 117000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 117100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 117200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 117350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 120100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 120200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 120350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 123000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 123100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 123200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 123350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 126000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 126100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 126200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 126350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 129000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 603,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 129100,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 600,
+     "y": 380
+    }
+   ]
+  },
+  {
+   "ms": 129200,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 129350,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 600,
+     "y": 380,
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 131000,
+   "shot": "start-free"
+  },
+  {
+   "ms": 133000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 560,
+     "y": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 560,
+     "y": 200,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 136000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 560,
+     "y": 200,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 136200,
+   "shot": "walk-e"
+  },
+  {
+   "ms": 136500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 360
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 360,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 139500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 360,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 139700,
+   "shot": "walk-s"
+  },
+  {
+   "ms": 140000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 80,
+     "y": 200
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 80,
+     "y": 200,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 143000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 80,
+     "y": 200,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 143200,
+   "shot": "walk-w"
+  },
+  {
+   "ms": 143500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 320,
+     "y": 40
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 40,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 146500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 40,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 146700,
+   "shot": "walk-n"
+  },
+  {
+   "ms": 147000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 560,
+     "y": 360
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 560,
+     "y": 360,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 560,
+     "y": 360,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 150200,
+   "shot": "walk-se"
+  },
+  {
+   "ms": 152500,
+   "shot": "walk-end"
+  }
+ ]
+}

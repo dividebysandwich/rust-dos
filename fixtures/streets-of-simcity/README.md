@@ -58,3 +58,53 @@ instruction counts are about 1.88 million higher at 20 to 80 s (the
 blits of the game's start take about 12.5 ms on the branch),
 13112748639 at 90 s and 14612728255 at 100 s, and the menu makes
 141,776 or 141,777 calls a second at each site.
+
+## Scene: drive
+
+    python fixtures/run.py fixtures/streets-of-simcity/drive.plan.json \
+        --setup voodoo3gl --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `STREETS.EXE` from power-on into the first drive
+  of a new career. At 100 s it clicks the main menu's new game, at
+  110 s types a name and confirms it, at 125 s picks the first
+  mission, at 130 s leaves the garage, and at 140 s holds the
+  accelerator for 20 s. The stops with pictures are at 20 and 60 s
+  (intro), 100 s (menu), 110 s (name), 125 s (missions), 130 s
+  (garage), 140 s (the drive's start) and every 5 s to 170 s while
+  the car drives.
+- **Setups:** `voodoo3`, as the menu scene's, drawn in software; and
+  `voodoo3gl`, the same with `renderer=opengl`, where the OpenGL
+  renderer records the card's drawing in a deterministic run too
+  (`video.voodoo.opengl` is true at every stop). The pictures of both
+  come from the card's own rasterizer, and the drawing reads nothing
+  back from the GPU (`video.voodoo.gpu_read_backs` stays 0). 150000
+  cycles, from 1999-06-01 12:00:00.
+- **What it reaches:** the drive draws its 3D view with Direct3D on
+  the Voodoo3 and its dashboard with writes to the linear frame buffer
+  through the pixel pipeline, about 200 frames in the first 5 s of
+  driving (`activity.flips`).
+- **Limits:** the inputs are at fixed times, so a build that loads the
+  game faster or slower can click another screen. Record waits for the
+  menus before comparing such a build.
+
+### Results
+
+Build: main at dd5c8f0d1, with the runner at dd5c8f0d1, setup
+`voodoo3gl`. One run from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 20000 | 20000000003 | 2907288672 | `b9070d5062b799157fa8a6c321c67c6c` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 60000 | 60000000003 | 8748243771 | `1aa7a6ec998c916a44b0e3d0fc365a01` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 100000 | 100005281036 | 12042003743 | `b9a04c3ad086938f0ffb941f0b81f8c0` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 110000 | 110003832496 | 12045138081 | `48e6879d26e538d590c9bf5ca0ecfe01` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 125000 | 125001655450 | 12431338671 | `fec2f8ffefa08280301198656acb60a2` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 130000 | 130005669243 | 12941579357 | `7be445830075498261e5382f8267dd50` | `0c7f48591788c1a0f661044114c4e9d1` |
+| 140000 | 140000000003 | 14076809362 | `c143a7d958c23690ff6c4db102508fdf` | `f5935f1b69423c2170a46e9933b5841b` |
+| 145000 | 145000000003 | 14749173687 | `b6ec7add9e1661e654813fce0da52637` | `54ac9cb13f6bb1d67423fd2d0e60b9dd` |
+| 150000 | 150007029863 | 15191755405 | `ebbdc3da8e2b1834881af09aa9fb8b71` | `66c252ed5aee4139616fe374f43a3eaf` |
+| 155000 | 155000001370 | 15543993558 | `084b23d1d963efc2cfb7ca6c67d86685` | `2ebe5a3eda00aac166135438248376f2` |
+| 160000 | 160000000003 | 15951610334 | `53aa573f539b5647138442980b9d8787` | `92184ec897149655ee952a7f302582d5` |
+| 165000 | 165004507196 | 16527081692 | `df9e498602e7dc77b6756ce9e847fa2b` | `a2e7126554cfd7d5ceef576cb90a4937` |
+| 170000 | 170009227350 | 17016589613 | `19f50df6b210ab85a088c0a799286c6f` | `7bc765353b9703889787123fcb4c9cb5` |

@@ -102,7 +102,6 @@ pub const ERROR_CLASS_DOES_NOT_EXIST: u32 = 1411;
 pub const ERROR_CLASS_HAS_WINDOWS: u32 = 1412;
 pub const ERROR_INVALID_INDEX: u32 = 1413;
 pub const ERROR_INVALID_ICON_HANDLE: u32 = 1414;
-pub const ERROR_TLW_WITH_WSCHILD: u32 = 1406;
 pub const ERROR_RESOURCE_NAME_NOT_FOUND: u32 = 1814;
 pub const ERROR_INVALID_FLAGS: u32 = 1004;
 pub const ERROR_NOT_ENOUGH_QUOTA: u32 = 1816;
@@ -250,17 +249,17 @@ impl State {
         self.window(hwnd).map_or(0, |w| w.parent)
     }
 
-    /// Whether `hwnd` is a child window (WS_CHILD, with a parent that
-    /// isn't the desktop).
+    /// Whether `hwnd` is a child window (WS_CHILD without WS_POPUP, with
+    /// a parent that isn't the desktop).
     pub fn is_child_window(&self, hwnd: u32) -> bool {
         self.window(hwnd)
-            .is_some_and(|w| w.style & window::WS_CHILD != 0 && w.parent != DESKTOP)
+            .is_some_and(|w| window::is_child_style(w.style) && w.parent != DESKTOP)
     }
 
     /// The top-level window `hwnd` is in, or itself.
     pub fn top_level(&self, mut hwnd: u32) -> u32 {
         while let Some(w) = self.window(hwnd) {
-            if w.parent == DESKTOP || w.parent == 0 || w.style & window::WS_CHILD == 0 {
+            if w.parent == DESKTOP || w.parent == 0 || !window::is_child_style(w.style) {
                 return hwnd;
             }
             hwnd = w.parent;
@@ -273,7 +272,7 @@ impl State {
     pub fn is_descendant(&self, parent: u32, child: u32) -> bool {
         let mut hwnd = child;
         while let Some(w) = self.window(hwnd) {
-            if w.style & window::WS_CHILD == 0 {
+            if !window::is_child_style(w.style) {
                 return false;
             }
             if w.parent == parent {
