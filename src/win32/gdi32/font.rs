@@ -1948,6 +1948,18 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
 /// DC `hdc` (the system's ANSI code page for a DC there isn't), '?' for a
 /// character it lacks, as Windows draws it with a raster font.
 fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>> {
+    let (units, page) = wide_in_font_page(cpu, hdc, at, count)?;
+    Some(page.encode(&units))
+}
+
+/// The Unicode text of a W function and the code page of the font of the
+/// DC `hdc`, which `ansi_of_wide` converts it to.
+fn wide_in_font_page(
+    cpu: &mut Cpu,
+    hdc: u32,
+    at: u32,
+    count: u32,
+) -> Option<(Vec<u16>, CodePage)> {
     if !cpu.bus.guest_probe(at, 2 * count as usize, false) {
         return None;
     }
@@ -1964,7 +1976,7 @@ fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>>
         Some(dc) => realized_of(cpu, &dc).page,
         None => nls::ansi(cpu),
     };
-    Some(page.encode(&units))
+    Some((units, page))
 }
 
 fn bytes_of(cpu: &mut Cpu, at: u32, count: u32) -> Option<Vec<u8>> {
@@ -2276,14 +2288,31 @@ pub fn text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(draw_text(cpu, args[0], pos, 0, None, &text, None) as u32)
 }
 
-fn ext_text_out_of(cpu: &mut Cpu, args: &[u32], text: Vec<u8>) -> Option<u32> {
+/// ExtTextOutA and ExtTextOutW: `text` in bytes, and for ExtTextOutW the
+/// number of bytes each character became (`sizes`), as `dx` has one
+/// advance a character there and one a byte in ExtTextOutA. A
+/// character of two bytes gives its advance to the lead byte and 0 to
+/// the trail byte, so the pair takes the character's advance.
+fn ext_text_out_of(
+    cpu: &mut Cpu,
+    args: &[u32],
+    text: Vec<u8>,
+    sizes: Option<Vec<usize>>,
+) -> Option<u32> {
     let [hdc, x, y, options, rect, _, count, dx] = args.try_into().unwrap();
     let rect = (rect != 0).then(|| Rect::read(cpu, rect));
     let dx = (dx != 0).then(|| {
-        read_words(cpu, dx, count as usize)
-            .into_iter()
-            .map(|d| d as i32)
-            .collect::<Vec<_>>()
+        let words = read_words(cpu, dx, count as usize);
+        match &sizes {
+            None => words.into_iter().map(|d| d as i32).collect::<Vec<_>>(),
+            Some(sizes) => words
+                .into_iter()
+                .zip(sizes)
+                .flat_map(|(d, &n)| {
+                    std::iter::once(d as i32).chain(std::iter::repeat_n(0, n - 1))
+                })
+                .collect(),
+        }
     });
     if cpu.bus.guest_faulted() {
         return None;
@@ -2299,17 +2328,25 @@ pub fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         bytes_of(cpu, args[5], args[6])?
     };
-    ext_text_out_of(cpu, args, text)
+    ext_text_out_of(cpu, args, text, None)
 }
 
 /// ExtTextOutW(hdc, x, y, options, rect, text, count, dx).
 pub fn ext_text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let text = if args[5] == 0 {
-        Vec::new()
-    } else {
-        ansi_of_wide(cpu, args[0], args[5], args[6])?
-    };
-    ext_text_out_of(cpu, args, text)
+    if args[5] == 0 {
+        return ext_text_out_of(cpu, args, Vec::new(), None);
+    }
+    let (units, page) = wide_in_font_page(cpu, args[0], args[5], args[6])?;
+    let mut text = Vec::with_capacity(units.len());
+    let mut sizes = Vec::with_capacity(units.len());
+    for &c in &units {
+        let before = text.len();
+        page.encoded(c)
+            .unwrap_or(nls::Encoded::One(b'?'))
+            .push_to(&mut text);
+        sizes.push(text.len() - before);
+    }
+    ext_text_out_of(cpu, args, text, Some(sizes))
 }
 
 /// GetCharWidthA(hdc, first, last, widths) and GetCharWidth32A: the
