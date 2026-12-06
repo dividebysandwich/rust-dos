@@ -26,6 +26,7 @@ mod d3d9;
 mod d3drm;
 mod dciman32;
 mod ddraw;
+mod dxdiagn;
 pub use ddraw::is_lost_cache;
 mod dinput;
 pub(crate) mod directories;

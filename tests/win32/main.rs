@@ -29,6 +29,7 @@ mod win32_dll_files_tests;
 mod win32_dmusic_tests;
 mod win32_dpnet_tests;
 mod win32_dshow_tests;
+mod win32_dxdiag_tests;
 mod win32_edit_tests;
 mod win32_file_lock_tests;
 mod win32_glide_tests;

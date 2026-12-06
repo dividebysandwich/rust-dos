@@ -185,6 +185,7 @@ pub static CLASSES: &[&[Class]] = &[
     super::dinput::CLASSES8,
     super::dshow::CLASSES,
     super::dpnet::CLASSES,
+    super::dxdiagn::CLASSES,
 ];
 
 /// The class with CLSID `clsid`, and its place in the list of all.
