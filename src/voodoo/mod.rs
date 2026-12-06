@@ -1185,17 +1185,6 @@ impl Voodoo {
         self.drawn_to.clear();
     }
 
-    /// `flush_in` with the rows read back left to the renderer: what
-    /// comes next there is drawn by the GPU, and the next read of them
-    /// reads them back again (`gpu_catch_up_in`).
-    pub(crate) fn flush_rows(&mut self, ranges: &[(u32, u32)]) {
-        for &range in ranges {
-            self.gpu_catch_up_in(Some(range));
-        }
-        self.catch_up_workers();
-        self.drawn_to.clear();
-    }
-
     /// Draw everything queued, and wait for it.
     pub(crate) fn catch_up(&self) {
         self.catch_up_in(None);

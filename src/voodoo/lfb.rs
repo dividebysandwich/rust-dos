@@ -87,7 +87,7 @@ impl Voodoo {
     /// of which `mem_mask` selects the halves written (`lfb_w`).
     pub(crate) fn lfb_write(&mut self, offset: u32, data: u32, mem_mask: u32) {
         self.mirror_sync();
-        self.lfb_write_with(offset, data, mem_mask, &mut None, offset);
+        self.lfb_write_with(offset, data, mem_mask, &mut None);
     }
 
     /// Whole dwords written to the frame buffer from dword `offset` of
@@ -97,36 +97,23 @@ impl Voodoo {
     /// state read once for all of them, as nothing between the writes
     /// changes either. For the same reason the OpenGL renderer's
     /// recording takes the buffers' layout once (`mirror_sync`).
-    pub(crate) fn lfb_write_run<I>(&mut self, offset: u32, data: I)
-    where
-        I: IntoIterator<Item = u32>,
-        I::IntoIter: ExactSizeIterator,
-    {
-        let data = data.into_iter();
-        let Some(last) = data.len().checked_sub(1) else {
-            return;
-        };
-        let last = offset.wrapping_add(last as u32);
+    pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         self.mirror_sync();
         let mut pipeline = None;
         for (i, value) in (0..).zip(data) {
-            self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline, last);
+            self.lfb_write_with(offset.wrapping_add(i), value, u32::MAX, &mut pipeline);
         }
     }
 
     /// `lfb_write`, with the pipeline's state from an earlier write of
-    /// the same run in `pipeline`, or put there. `last` is the dword
-    /// offset of the run's last write (`offset` for a single write): the
-    /// pipeline's first write brings the rows the run writes up to date.
+    /// the same run in `pipeline`, or put there.
     fn lfb_write_with(
         &mut self,
         offset: u32,
         mut data: u32,
         mut mem_mask: u32,
         pipeline: &mut Option<raster::RasterState>,
-        last: u32,
     ) {
-        let first = offset;
         let lfb_mode = self.reg[LFB_MODE];
         if lfb_mode & (1 << 12) != 0 {
             data = data.swap_bytes();
@@ -354,8 +341,7 @@ impl Voodoo {
                 None => {
                     let st = self.raster_state(dest, 0);
                     if raster::lfb_reads_buffers(&st) {
-                        let two = matches!(lfb_mode & 0xF, 0 | 1 | 2 | 15);
-                        self.lfb_pipeline_catch_up(dest, (first, last), two, fbz);
+                        self.flush();
                     }
                     pipeline.insert(st)
                 }
@@ -465,89 +451,6 @@ impl Voodoo {
         }
         for &(x, color, aux) in &written[..count] {
             self.mirror_pixel(dest, x, scry, color, aux);
-        }
-    }
-
-    /// Before the first write of a run through the pixel pipeline, which
-    /// reads the colour and auxiliary buffers where it writes: draw what
-    /// is queued, and with the OpenGL renderer read back only the rows
-    /// the run's dwords `first..=last` write (the bands of 32 they are
-    /// in), instead of the whole buffers. The rows stay with the renderer
-    /// (`flush_rows`): made hot, as a read's are, they would send every
-    /// triangle that crosses them to the software rasterizer, which in
-    /// Streets of SimCity, whose dashboard crosses the road, cost more
-    /// than the read-backs. `two`: two pixels a dword; `fbz`: fbzMode,
-    /// whose bit 17 counts the rows up from yOrigin and bit 0 clips.
-    ///
-    /// A pixel right of the buffer's width, which the pipeline writes
-    /// unless it clips, is in the memory of a row below (in tiles, of
-    /// the next band): the rows read back reach as far as the run's
-    /// rightmost pixel in its lowest row.
-    fn lfb_pipeline_catch_up(
-        &mut self,
-        dest: usize,
-        (first, last): (u32, u32),
-        two: bool,
-        fbz: u32,
-    ) {
-        let height = self.fbi.height;
-        // Without the renderer there is nothing to read back; a run that
-        // wraps reads them all.
-        if !self.recording() || last < first {
-            self.flush();
-            return;
-        }
-        // The window's rows: a Banshee's 2048 pixels apart, a Voodoo2's
-        // 1024. The run's first and last pixels.
-        let shift = if self.banshee.is_some() { 11 } else { 10 };
-        let xmask = (1u32 << shift) - 1;
-        let (first, last) = if two {
-            (first << 1, last << 1 | 1)
-        } else {
-            (first, last)
-        };
-        let row = |offset: u32| {
-            let y = ((offset >> shift) & xmask) as i32;
-            if fbz & (1 << 17) != 0 {
-                (self.fbi.yorigin as i32 - y) & self.fbi.ymask
-            } else {
-                y
-            }
-        };
-        let (a, b) = (row(first), row(last));
-        let (top, bottom) = (a.min(b), a.max(b));
-        // A run above or below the buffers reads them all.
-        if top < 0 || bottom as u32 >= height {
-            self.flush();
-            return;
-        }
-        let (top, bottom) = (top as u32, bottom as u32);
-        // Over more than one row of the window, the run writes each row's
-        // pixels up to the window's width, or left of clipRight.
-        let mut right = if first >> shift == last >> shift {
-            last & xmask
-        } else {
-            xmask
-        };
-        if fbz & 1 != 0 {
-            let clip = self.reg[CLIP_LEFT_RIGHT] & self.chip.clip_mask;
-            right = right.min(clip.saturating_sub(1));
-        }
-        let band = ((bottom / 32 + 1) * 32).min(height);
-        let top = top / 32 * 32;
-        let rows = |base: u32, stride: raster::Stride| {
-            let at = |row| super::mirror::span(stride, row) as u32 * 2;
-            let reach = (stride.row(bottom as usize) + stride.col(right as usize) + 1) as u32 * 2;
-            (
-                base.saturating_add(at(top)),
-                base.saturating_add(at(band).max(reach)),
-            )
-        };
-        let color = rows(dest as u32 * 2, self.fbi.stride);
-        if self.fbi.auxoffs == NONE {
-            self.flush_rows(&[color]);
-        } else {
-            self.flush_rows(&[color, rows(self.fbi.auxoffs, self.fbi.aux_stride)]);
         }
     }
 
