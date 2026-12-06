@@ -125,9 +125,11 @@ impl Voodoo {
     /// draws with: kept from the write before, as `kept_raster` keeps a
     /// triangle's, or made anew.
     pub(crate) fn lfb_raster(&mut self, dest: usize) -> Arc<RasterState> {
+        self.lfb_states.0 += 1;
         match &self.lfb_raster {
             Some((d, st)) if *d == dest => st.clone(),
             _ => {
+                self.lfb_states.1 += 1;
                 let st = Arc::new(self.raster_state(dest, 0));
                 self.lfb_raster = Some((dest, st.clone()));
                 st

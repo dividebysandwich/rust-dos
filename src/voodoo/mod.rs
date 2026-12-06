@@ -662,6 +662,9 @@ pub struct Voodoo {
     /// pipeline, with the colour buffer they write: Glide's
     /// `grLfbWriteRegion` writes a pixel at a time.
     lfb_raster: Option<(usize, std::sync::Arc<raster::RasterState>)>,
+    /// Pipeline writes that looked up the state they draw with, and
+    /// the states made for them.
+    lfb_states: (u64, u64),
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -844,6 +847,7 @@ impl Voodoo {
             kept_raster: None,
             raster_states: 0,
             lfb_raster: None,
+            lfb_states: (0, 0),
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -2744,6 +2748,8 @@ impl Voodoo {
         v["bus_writes"] = self.bus_writes.into();
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
+        v["lfb_states_wanted"] = self.lfb_states.0.into();
+        v["lfb_states_made"] = self.lfb_states.1.into();
         v["run_writes"] = self.run_writes.into();
         v
     }

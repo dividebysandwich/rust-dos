@@ -1771,6 +1771,9 @@ mod tests {
         v.lfb_write(100 << 9 | 5, 0x001F, 0xFFFF);
         v.catch_up_workers();
         assert_eq!(v.fbi.ram.get(at), 0x001F, "alpha 0, untested");
+        // The next write, with nothing written before it, keeps it.
+        v.lfb_write(100 << 9 | 6, 0x001F, 0xFFFF);
+        assert_eq!(v.lfb_states, (3, 2));
     }
 
     #[test]
