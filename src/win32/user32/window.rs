@@ -3527,10 +3527,13 @@ fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
         if is_child && c.style & WS_DISABLED != 0 {
             continue;
         }
-        if c.style & WS_DISABLED != 0 || c.style & WS_MINIMIZE != 0 {
-            return Some(child);
-        }
-        if state.screen_client(child).contains(x, y)
+        // A disabled top-level window is the window there, without a
+        // search of its children; so is a minimized window. A minimized
+        // child is asked for WM_NCHITTEST all the same, and one that
+        // answers HTTRANSPARENT is passed over below.
+        let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
+        if searched
+            && state.screen_client(child).contains(x, y)
             && let Some(found) = child_at(state, child, x, y)
         {
             return Some(found);

@@ -586,12 +586,15 @@ fn a_child_with_ws_ex_transparent_takes_the_point() {
 fn a_child_inside_a_transparent_static_takes_the_point() {
     use Arg::*;
     const WS_POPUP: u32 = 0x8000_0000;
+    const SS_NOTIFY: u32 = 0x100;
     // A popup without a frame at the screen's corner, with a static
     // control at 10,10 (no SS_NOTIFY, so HTTRANSPARENT) that holds a push
     // button at 10,10 of its own, as Adventure Pinball's start-up dialog
     // holds its buttons. Windows asks the static's children before the
     // static, so the point on the button is the button's; a point on the
-    // static beside it goes through to the popup.
+    // static beside it goes through to the popup. The popup is a static
+    // with SS_NOTIFY, which answers HTCLIENT: without it, Windows would
+    // pass over the popup too.
     let mut d = data();
     strings(&mut d);
     put(&mut d, FREE, b"Button\0");
@@ -621,7 +624,7 @@ fn a_child_inside_a_transparent_static_takes_the_point() {
                 I(0),
                 At(S_STATIC),
                 I(0),
-                I(WS_POPUP | WS_VISIBLE),
+                I(WS_POPUP | WS_VISIBLE | SS_NOTIFY),
                 I(0),
                 I(0),
                 I(200),
