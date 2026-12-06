@@ -138,10 +138,10 @@ fn run(args: &Args, make: MakeConfigArgs) -> Result<(), String> {
         }
         Profile::Exo | Profile::Package => None,
     };
-    // A configuration of the game's that is there already (eXo's, for
-    // the exo profile): its settings over the almanac's, its [game] lines,
-    // its [launch], and its [autoexec] as a [launch] where its commands
-    // are the collections' pattern.
+    // A configuration of the game's that is there already (the
+    // collection's, for exo-layout): its settings over the almanac's, its
+    // [game] lines, its [launch], and its [autoexec] as a [launch] where
+    // its commands are the collections' pattern.
     let existing = match make.profile {
         Profile::Exo => make_config::exo_conf_path(&dir),
         Profile::Package => Some(dir.join("rust-dos.conf")),

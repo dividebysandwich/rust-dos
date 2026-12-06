@@ -271,8 +271,8 @@ pub(crate) enum Command {
     Report(ReportArgs),
     /// Write a configuration for a game from its folder: the disc images
     /// and installer found there, and the settings almanac.rust-dos.com
-    /// has for the game, where a way of keeping games wants it (exo,
-    /// rust-dos or package)
+    /// has for the game, where a way of keeping games wants it
+    /// (exo-layout, rust-dos or package)
     MakeConfig(MakeConfigArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
@@ -283,17 +283,19 @@ pub(crate) enum Command {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct MakeConfigArgs {
-    /// Where the configuration goes: exo (eXo's Windows collections: the
-    /// .conf and .bat in eXoWin9x\!win9x\<year>\<game>), rust-dos (a
-    /// profile in the games folder beside rust-dos's configuration file)
-    /// or package (rust-dos.conf in the game's folder, which RetroArch's
-    /// core, Batocera and ROCKNIX load as a game)
+    /// Where the configuration goes: exo-layout, or exo (a collection
+    /// that follows the eXo layout, a popular convention: the .conf and
+    /// .bat in <collection>\!<name>\<year>\<game>, such as
+    /// eXoWin9x\!win9x\1998\<game>), rust-dos (a profile in the games
+    /// folder beside rust-dos's configuration file) or package
+    /// (rust-dos.conf in the game's folder, which RetroArch's core,
+    /// Batocera and ROCKNIX load as a game)
     #[arg(value_parser = parse_profile)]
     pub(crate) profile: rust_dos::make_config::Profile,
 
-    /// The game's folder, with its disc images; for exo, the one in
-    /// eXoWin9x\<year>. Its name gives the game's name and year when it
-    /// is written as `Name (Year)`
+    /// The game's folder, with its disc images; for exo-layout, the one
+    /// in <collection>\<year>. Its name gives the game's name and year
+    /// when it is written as `Name (Year)`
     pub(crate) dir: std::path::PathBuf,
 
     /// The game's name [default: from the folder's name]
@@ -324,8 +326,8 @@ pub(crate) struct MakeConfigArgs {
     pub(crate) discs: Vec<std::path::PathBuf>,
 
     /// The folder that is C:, where the installer puts the game
-    /// [default: Game in the folder for exo, installed for rust-dos; the
-    /// folder itself for package]
+    /// [default: Game in the folder for exo-layout, installed for
+    /// rust-dos; the folder itself for package]
     #[arg(long, value_name = "DIR")]
     pub(crate) installed: Option<std::path::PathBuf>,
 
@@ -343,7 +345,7 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long = "args", value_name = "ARGS", allow_hyphen_values = true)]
     pub(crate) game_args: Option<String>,
 
-    /// Close rust-dos when the game ends [default: yes for exo]
+    /// Close rust-dos when the game ends [default: yes for exo-layout]
     #[arg(long, value_name = "BOOL", value_parser = clap::builder::BoolishValueParser::new())]
     pub(crate) exit: Option<bool>,
 
@@ -363,7 +365,7 @@ pub(crate) struct MakeConfigArgs {
 
 fn parse_profile(value: &str) -> Result<rust_dos::make_config::Profile, String> {
     rust_dos::make_config::Profile::parse(value)
-        .ok_or_else(|| "exo, rust-dos or package (retroarch)".to_string())
+        .ok_or_else(|| "exo-layout (or exo), rust-dos or package (retroarch)".to_string())
 }
 
 #[derive(clap::Args, Debug)]

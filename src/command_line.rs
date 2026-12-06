@@ -756,4 +756,16 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn make_config_takes_exo_layout_and_its_alias_exo() {
+        let profile = |name: &str| {
+            let matches =
+                command().try_get_matches_from(["rust-dos", "make-config", name, "dir"]).unwrap();
+            let (_, sub) = matches.subcommand().unwrap();
+            *sub.get_one::<rust_dos::make_config::Profile>("profile").unwrap()
+        };
+        assert_eq!(profile("exo-layout"), rust_dos::make_config::Profile::Exo);
+        assert_eq!(profile("exo"), profile("exo-layout"));
+    }
 }
