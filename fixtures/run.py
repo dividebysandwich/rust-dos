@@ -3,18 +3,19 @@
 
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
-                           [--voodoo-workers 0|default]
+                           [--voodoo-workers 0|default] [--state-at MS
+                           [--state-cache CACHE | --no-state-cache]]
 
-It starts the emulator FILE with --deterministic, plays PLAN from power-on
-and saves the pictures, answers and records in DIR/NAME. compare.py
+It starts the emulator FILE with --deterministic, plays PLAN from power-on,
+or from a cached state (below), and saves the pictures, answers and
+records in DIR/NAME. compare.py
 compares two such folders. docs/test-resources.md has the rules for plans
 and their files. It needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
 It only does deterministic runs. It doesn't do live runs (OpenGL's timing,
-cycles=max or auto) yet, and has no cache of save states yet: it neither
-loads nor saves a state.
+cycles=max or auto) yet.
 
 PLAN is a JSON file. Beside it are files.json and, for each setup,
 NAME.conf. It has:
@@ -214,8 +215,53 @@ decides it. result.json and manifest.json save what was set: "0", or null
 where the variable was left out. The emulator doesn't report its workers,
 so they don't confirm it.
 
+--state-at MS starts the run from a state saved at the plan's stop MS,
+an "ms" stop that isn't the last and is followed by another "ms" stop,
+from a cache of states (docs/test-resources.md, "Save states"). The cache
+is the folder CACHE, or the one the environment variable
+RUST_DOS_STATE_CACHE names when --state-cache isn't given. It is outside
+any checkout, DIR and the --args. Without a cache, or with
+--no-state-cache, the run plays the plan from power-on. A check whose
+claim needs a run from power-on gives --no-state-cache.
+
+The cache holds one state for each set of everything that can change the
+run: the emulator, the runner, the plan, the configuration, files.json,
+the hashes and listing of the --args, the disc images' and the ROMs' paths
+(the cache's no-roms for a ROM no --arg gives), the run's command and
+environment (but for its folders, log and port), the stop, and the SDL
+libraries that the emulator loaded and, with toadforce_gl, /api/status's
+"display" (the GPU and its driver). A state that fits is loaded at the
+startup pause, with strict_match and check_files, onto new folders of the
+run: the overlay's copy goes in DIR/run/state-overlay-X, and a "copy"
+drive is copied again from the cache to DIR/run/state-copy-X. A load that
+is refused, or leaves a drive unchecked, ends that emulator, and the run
+starts again from power-on, with the state left as it is.
+
+Where no state fits, the run plays from power-on and saves one at the
+stop, before its input, with strict_match and check_files, in a new
+tmp-* folder of the cache, with a copy of each "copy" drive. The save
+needs every input sent before it delivered and every wait met. After
+the run, a fresh emulator loads the state, sends the stop's input and
+plays to the next stop, whose emulated time, instruction count and
+picture have to be the run's. Only then is the folder renamed into the
+cache in one step. A state that fails, or another run made first, is
+deleted. The runner never changes or deletes a state in the cache, and
+doesn't touch other runs' tmp-* folders.
+
+A run from a state has only the stops from the save on, and the inputs
+and waits before it from the record of the run that made it, with
+stops_before: the "after" of each stop it skipped.
+result.json's same.start is "power-on" or {"state_at_ms": MS}, and its
+"cache" says whether a state was used or made, and why not. compare.py
+compares only runs that started in the same way. Counters that a state
+doesn't hold start at the load, so the first stop's audio peak covers no
+sound.
+
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
+With a cache, each emulator the run starts has a --limit of its own: the
+run's, the one that starts again from power-on after a refused load, and
+the one that checks a new state.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -235,8 +281,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
+import types
 
 LATE_MS = 200  # Ours, not the emulator's: see the docstring.
 MS = 1_000_000
@@ -245,6 +293,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 ROMS = ("mt32roms", "sc55roms", "awe32rom")
 GLIDE = {"voodoo1": "GLIDE2X.OVL", "voodoo2": "GLIDE2X-VOODOO2.OVL"}
 KEPT_ENV = ("RUST_DOS_RUN_LOCK_HELD", "RUST_DOS_RUN_LOCK_DIR")
+# The state cache's folder when the caller gives none (--state-cache).
+CACHE_ENV = "RUST_DOS_STATE_CACHE"
 
 
 class Refused(Exception):
@@ -732,11 +782,19 @@ def drive_lines(drives, args, run):
     return lines, copies
 
 
-def write_config(text, lines, args, run):
-    """The run's configuration: what the runner sets, before [autoexec]."""
+def write_config(text, lines, args, run, no_roms=None):
+    """The run's configuration: what the runner sets, before [autoexec].
+    The ROMs' folders are written without quotes, which the emulator
+    would keep as part of a relative path (expand_host_path in
+    src/mount.rs, #3412). Without a ROM's --arg, its folder is
+    `no_roms`, an empty folder, by default the run's."""
     added = ["[drives]", *lines, "[shell]", "save_history=false", "[emulator]"]
     added += [f"capture_dir={quoted(run / 'capture')}", "[sound]"]
-    added += [f"{rom}={quoted(args.get(rom, run / 'no-roms'))}" for rom in ROMS]
+    no_roms = no_roms or run / "no-roms"
+    for rom in ROMS:
+        path = str(args.get(rom, no_roms))
+        need(path == path.strip() and quoted(path), f"{path} can't be a ROMs' folder")
+        added.append(f"{rom}={path}")
     out, done = [], False
     for line in text.splitlines():
         if not done and section_name(line) == "autoexec":
@@ -838,6 +896,43 @@ class Server:
             return json.loads(content)
         except ValueError:
             raise Incomplete(f"{method} {path}: the reply isn't JSON") from None
+
+    def state(self, action, body):
+        """POST /api/state/ACTION (save or load): its status and reply.
+        The request answers once the save or load is over, which can take
+        minutes, and gives up after 10 with a 504 while the emulator can
+        still finish (docs/llm-debugging.md, "Save states"; #2383). After
+        a 504, the machine answers again once it is over, and the
+        journal's state_saved entry with this request's X-Request-Id
+        says that a save went through. A load's reply can't be read
+        again, so a load that got a 504 counts as refused."""
+        request = f"run-py-{os.getpid()}-{time.monotonic_ns()}"
+        link = http.client.HTTPConnection(self.address, timeout=self.left(660.0) + 1)
+        try:
+            headers = {"Content-Type": "application/json", "X-Request-Id": request}
+            link.request("POST", f"/api/state/{action}", json.dumps(body), headers)
+            reply = link.getresponse()
+            content = reply.read()
+        except (OSError, http.client.HTTPException) as error:
+            self.left()
+            raise Incomplete(f"POST /api/state/{action}: {error!r}") from None
+        finally:
+            link.close()
+        try:
+            answer = json.loads(content)
+        except ValueError:
+            answer = {"error": content[:300].decode("utf-8", "replace")}
+        if reply.status != 504 or action != "save":
+            return reply.status, answer
+        while self.ask("GET", "/api/status", late=True) is None:
+            pass
+        entries = self.ask("GET", "/api/journal?after=0&type=state_saved&limit=1000")
+        found = [
+            entry
+            for entry in entries.get("entries") or ()
+            if isinstance(entry, dict) and entry.get("request_id") == request
+        ]
+        return (200, found[0]) if found else (504, answer)
 
     def wait(self, query, until=None):
         """The stop that the query waits for."""
@@ -1055,20 +1150,259 @@ def settled(events, settle):
     return out
 
 
-def play(server, plan, setup, files, folder, run, result, where="files.json"):
-    """Play the plan's stops, and save each in `result`."""
+class Unusable(Exception):
+    """The cached state can't be used, after the emulator has started:
+    the run starts again from power-on, with new copies of the drives."""
+
+
+class StateCache:
+    """The local cache of save states (docs/test-resources.md, "Save
+    states"). One state of a scene sits in FOLDER/KEY/host-HOST: KEY is
+    the hash of everything the rules list that the runner knows before
+    the emulator starts, HOST that of the SDL libraries it loaded and,
+    where OpenGL draws, the GPU and its driver. A state is made in a
+    folder tmp-* beside it and renamed to host-* in one step, once a
+    fresh emulator has loaded it and played on to the next stop as the
+    plan did. A run never writes in a host-* folder."""
+
+    def __init__(self, folder, plan, setup, at, key, context):
+        self.folder, self.plan, self.setup, self.at = folder, plan, setup, at
+        self.key = key
+        self.hash = text_hash(json.dumps(key, sort_keys=True))
+        self.context = context  # What a check of a new state needs.
+        self.host = None
+        self.entry = None  # The host-* folder of the state to load.
+        self.making = False  # Whether this run saves a state.
+        self.tmp = None
+        self.record = None
+        self.why = None  # Why the run didn't use or keep a state.
+        self.used = False
+        self.made = False
+        self.blocked = False  # The state didn't fit: play from power-on.
+
+    def drives(self):
+        """{letter: how} of the plan's writable folder drives."""
+        return {
+            letter: drive["how"]
+            for letter, drive in self.plan["drives"].items()
+            if drive["how"] in ("overlay", "copy")
+        }
+
+    def host_of(self, server, status):
+        """The hash of the host's part of the state, or None with
+        self.why when it can't be checked."""
+        sdl = loaded_sdl(server.child.pid)
+        if not sdl:
+            self.why = "the SDL libraries the emulator loaded can't be listed here"
+            return None
+        host = {"sdl": {os.path.basename(p): hash_file(p) for p in sdl}}
+        if self.plan["setups"][self.setup]["toadforce_gl"]:
+            display = status.get("display")
+            if not isinstance(display, str) or not display:
+                self.why = "OpenGL draws, and the status doesn't name the GPU and its driver"
+                return None
+            host["display"] = display
+        return text_hash(json.dumps(host, sort_keys=True)), host
+
+    def start(self, server, status, run):
+        """At the startup pause: whether a state fits and is loaded next.
+        Otherwise, whether this run makes one."""
+        if self.blocked:
+            return False
+        found = self.host_of(server, status)
+        if found is None:
+            return False
+        self.host, host = found
+        entry = self.folder / self.hash / f"host-{self.host}"
+        record = None
+        try:
+            record = read_json(entry / "record.json")
+        except (Refused, OSError):
+            pass
+        if (
+            isinstance(record, dict)
+            and record.get("key") == self.key
+            and record.get("host") == host
+            and record.get("stop") == self.at
+        ):
+            self.entry, self.record = entry, record
+            return True
+        if entry.exists() or self.why:
+            # A state that doesn't fit is kept as it is.
+            self.why = self.why or f"{entry.name} doesn't fit and is left as it is"
+            return False
+        self.making = True
+        self.record = {"key": self.key, "host": host, "stop": self.at}
+        return False
+
+    def load(self, server, run, result):
+        """Load the state with the checks on, and take what the run had
+        before it from its record. Returns the machine's status."""
+        body = load_body(self.entry, self.drives(), self.context, run)
+        code, reply = server.state("load", body)
+        if code != 200:
+            raise Unusable(f"the load was refused: {code} {str(reply.get('error'))[:300]}")
+        if reply.get("unchecked"):
+            raise Unusable(f"the load left drives unchecked: {reply['unchecked']}")
+        status, ns, icount = server.now()
+        if (ns, icount) != (self.record["ns"], self.record["icount"]):
+            raise Unusable(f"the state is at {ns} ns, {icount}, not as recorded")
+        for name in ("locks_cleared_ns",):
+            result["same"][name] = self.record[name]
+        result["inputs"] = [dict(entry) for entry in self.record["inputs"]]
+        result["waits"] = [dict(entry) for entry in self.record["waits"]]
+        result["stops_before"] = [dict(entry) for entry in self.record["stops_before"]]
+        result["same"]["start"] = {"state_at_ms": self.plan["stops"][self.at]["ms"]}
+        self.used = True
+        return status, ns, icount
+
+    def save(self, server, run, result, ns, icount):
+        """At the stop of the save, before its input: save the state in a
+        new tmp-* folder, with copies of the drives."""
+        self.making = False
+        undelivered = [e["stop"] for e in result["inputs"] if e["delivered_ns"] is None]
+        if undelivered:
+            self.why = f"the input of stop {undelivered[0]} wasn't delivered by the save"
+            return
+        pending = set(plan_waits(self.plan)) - {wait["label"] for wait in result["waits"]}
+        pending = {label for label in pending if plan_waits(self.plan)[label] < self.at}
+        if pending:
+            self.why = f"the wait {sorted(pending)[0]!r} wasn't met by the save"
+            return
+        (self.folder / self.hash).mkdir(parents=True, exist_ok=True)
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="tmp-", dir=self.folder / self.hash))
+        body = {"path": str(self.tmp / "scene.state"), "strict_match": True, "check_files": True}
+        code, reply = server.state("save", body)
+        if code != 200:
+            self.why = f"the save failed: {code} {str(reply.get('error'))[:300]}"
+            return
+        for letter, how in self.drives().items():
+            if how == "copy":
+                shutil.copytree(run / f"copy-{letter}", self.tmp / "copies" / letter)
+        self.record |= {"ns": ns, "icount": icount}
+        self.record["locks_cleared_ns"] = result["same"]["locks_cleared_ns"]
+        self.record["inputs"] = [dict(entry) for entry in result["inputs"]]
+        self.record["waits"] = [dict(entry) for entry in result["waits"]]
+        # What compare.py needs of the stops a run from the state skips:
+        # whether each counts from a wait.
+        before = result["stops"][: self.at]
+        self.record["stops_before"] = [
+            {"after": s["after"]} if "after" in s else {} for s in before
+        ]
+        self.making = True
+
+    def check_point(self, server, ns, icount):
+        """At the stop after the save: what a fresh emulator that loads
+        the state has to reach there."""
+        picture = server.ask("GET", "/api/screenshot", kind="image/png")
+        self.record["check"] = {"ns": ns, "icount": icount, "picture": bytes_hash(picture)}
+        self.making = False
+
+    def keep(self, check):
+        """After a complete run that saved a state: check it in a fresh
+        emulator (`check`, which gives (ns, icount, picture) at the stop
+        after the save), then put it in the cache in one step. A failure
+        here costs the state and leaves the run as complete as it was."""
+        try:
+            self.put(check)
+        except (OSError, Refused, Incomplete) as error:
+            self.why = f"the new state can't be kept: {error}"
+        finally:
+            self.discard()
+
+    def put(self, check):
+        """keep's check of the state, and its rename into the cache."""
+        if self.tmp is None or "check" not in self.record:
+            return
+        got = check(self)
+        want = self.record["check"]
+        if got[0] is None:
+            self.why = f"the check of the new state failed: {got[2]}"
+            return
+        if got != (want["ns"], want["icount"], want["picture"]):
+            self.why = f"a load of the new state reached {got[:2]}, not {want}"
+            return
+        verify = self.tmp / "check"
+        if verify.exists():
+            shutil.rmtree(verify)
+        write_json(self.tmp / "record.json", self.record)
+        target = self.folder / self.hash / f"host-{self.host}"
+        try:
+            self.tmp.rename(target)
+        except OSError:
+            self.why = f"{target.name} was made by another run first"
+            return
+        self.tmp, self.made = None, True
+
+    def discard(self):
+        """Delete this run's unfinished state, if any."""
+        if self.tmp is not None:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.tmp = None
+
+    def summary(self):
+        return {
+            "state_at_ms": self.plan["stops"][self.at]["ms"],
+            "used": self.used,
+            "made": self.made,
+            "why": self.why,
+        }
+
+
+def text_hash(text):
+    state = new_hash()
+    state.update(text.encode())
+    return state.hexdigest()
+
+
+def bytes_hash(data):
+    state = new_hash()
+    state.update(data)
+    return state.hexdigest()
+
+
+def load_body(entry, drives, context, run):
+    """The body of the load of the state in `entry` into the run in
+    `run`: each plain folder drive's folder, a new folder of the run for
+    each overlay, and a new copy of each copied drive."""
+    folders, overlays = dict(context["folders"]), {}
+    for letter, how in drives.items():
+        if how == "overlay":
+            overlays[letter] = str(run / f"state-overlay-{letter}")
+        else:
+            copy = run / f"state-copy-{letter}"
+            shutil.copytree(entry / "copies" / letter, copy)
+            folders[letter] = str(copy)
+    body = {"path": str(entry / "scene.state"), "strict_match": True, "check_files": True}
+    return body | {"folders": folders, "overlays": overlays}
+
+
+def play(server, plan, setup, files, folder, run, result, where="files.json", cache=None):
+    """Play the plan's stops, and save each in `result`. With `cache`
+    (a StateCache), start from its state where it has one that fits, and
+    save one where it hasn't."""
     start = server.wait("")
     need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
     status, ns, _ = server.now()
     result["deterministic"] = True
-    result["same"]["locks_cleared_ns"] = clear_locks(server)
+    first, loaded = 0, False
+    if cache is not None and cache.start(server, status, run):
+        # The machine is at the stop of the save, before its input.
+        status, ns, icount = cache.load(server, run, result)
+        first, loaded = cache.at, True
+    else:
+        result["same"]["locks_cleared_ns"] = clear_locks(server)
     result["same"]["glide"] = check_glide(status, files, folder, where)
     path, value = plan["setups"][setup]["renderer"]
     waits, cursor = plan_waits(plan), 0
     for number, stop in enumerate(plan["stops"]):
+        if number < first:
+            continue
         last = number == len(plan["stops"]) - 1
         target = None
-        if "break" in stop:
+        if loaded and number == first:
+            pass  # Reached by the load, at the plan's first stop too.
+        elif "break" in stop:
             status, ns, icount = stop_at_code(server, stop["break"], ns)
         elif "after" in stop:
             met = {wait["label"]: wait for wait in result["waits"]}
@@ -1098,6 +1432,11 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         saved["answers"] = f"answers-{number:03}.json"
         write_json(run / saved["answers"], answers)
         check_inputs(server, result["inputs"], last)
+        if cache is not None and cache.making:
+            if number == cache.at:
+                cache.save(server, run, result, ns, icount)
+            elif number == cache.at + 1:
+                cache.check_point(server, ns, icount)
         if "input" in stop:
             body = {"events": settled(stop["input"], plan.get("click_settle_ms", 0))}
             reply = server.ask("POST", "/api/input/batch?wait=false", body)
@@ -1181,6 +1520,19 @@ def environment(setup, workers):
     return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
 
+def remove(run):
+    """Delete the run's folder. A virus scanner can hold its files for a
+    while after the emulator has ended."""
+    for attempt in range(20):
+        try:
+            shutil.rmtree(run)
+            return
+        except OSError as error:
+            if attempt == 19:
+                raise Incomplete(f"{run} can't be deleted: {error}") from None
+            time.sleep(0.5)
+
+
 def rename(run, target):
     """Rename the run's folder. A virus scanner can hold it for a while."""
     for attempt in range(20):
@@ -1245,26 +1597,136 @@ def run_plan(options):
     tools |= {"config": conf_path, "files": files_path}
     hashes = {name: hash_file(path) for name, path in tools.items()}
     inputs, before = check_files(files, args, files_path.name), listing(args)
-    lines, copies = drive_lines(plan["drives"], args, run)
     env, added = environment(plan["setups"][options.setup], options.voodoo_workers)
+    run_ = types.SimpleNamespace(
+        options=options, plan=plan, exe=exe, args=args, text=text, tools=tools,
+        hashes=hashes, files=files, files_path=files_path, inputs=inputs, before=before,
+        env=env, added=added, run=run, target=target,
+    )
+    run_.cache = state_cache(run_, work)
     try:
-        run.mkdir()
+        try:
+            result = attempt(run_)
+        except Unusable as error:
+            # The state didn't fit after all. Start again from power-on,
+            # with new copies, and leave the state as it is.
+            run_.cache.why, run_.cache.blocked = str(error), True
+            remove(run)
+            result = attempt(run_)
+        if result["status"] == "complete" and run_.cache is not None:
+            run_.cache.keep(lambda cache: check_state(run_, cache))
+    finally:
+        if run_.cache is not None:
+            run_.cache.discard()
+    if run_.cache is not None:
+        result["cache"] = run_.cache.summary()
+    return finish(run_, result)
+
+
+def state_cache(run_, work):
+    """The run's StateCache, or None when it has no stop to save at or no
+    cache folder (docs/test-resources.md, "Save states")."""
+    options, plan, args = run_.options, run_.plan, run_.args
+    if options.state_at is None:
+        return None
+    stops = [stop.get("ms") for stop in plan["stops"]]
+    need(
+        options.state_at in stops[:-1],
+        f"--state-at {options.state_at} isn't a timed stop of the plan before its last",
+    )
+    at = stops.index(options.state_at)
+    need("ms" in plan["stops"][at + 1], "--state-at: the stop after it isn't a timed stop")
+    folder = options.state_cache
+    if folder is None and not options.no_state_cache:
+        folder = os.environ.get(CACHE_ENV) or None
+    if folder is None or options.no_state_cache:
+        return None
+    folder = pathlib.Path(folder).resolve()
+    need(folder.is_dir(), f"the state cache {folder} isn't a folder")
+    for parent in (folder, *folder.parents):
+        need(not (parent / ".git").exists(), f"the state cache is in the checkout {parent}")
+    for name, path in (("--work", work), *((f"--arg {k}", p) for k, p in args.items())):
+        need(
+            folder != path and folder not in path.parents and path not in folder.parents,
+            f"the state cache and {name} are in each other",
+        )
+    run = run_.run
+    # What the rules list, apart from what every run has of its own:
+    # its folders (written as {run}), log and port, and the run lock's
+    # variables, which environment() passes on and doesn't set.
+    command = command_for(run_.exe, plan, options.setup, run)[1:]
+    key = {
+        "runner": run_.hashes["runner"],
+        "exe": run_.hashes["exe"],
+        "plan": run_.hashes["plan"],
+        "config": run_.hashes["config"],
+        "files": run_.hashes["files"],
+        "setup": options.setup,
+        "platform": sys.platform,
+        "command": [part.replace(str(run), "{run}") for part in command],
+        "environment": run_.added,
+        "inputs": run_.inputs,
+        "listing": run_.before,
+        # A load mounts disc images from the paths in the state.
+        "images": {k: str(p) for k, p in sorted(args.items()) if p.is_file()},
+        # A strict-match load compares the ROMs' folders, as prepare()
+        # writes them, by their paths.
+        "roms": {rom: str(args.get(rom, folder / "no-roms")) for rom in ROMS},
+        "state_at_ms": options.state_at,
+    }
+    folders = {}
+    for letter, drive in plan["drives"].items():
+        source = args[drive_args(drive)[0]]
+        if not isinstance(drive["arg"], list) and source.is_dir() and drive["how"] != "copy":
+            folders[letter] = str(source)
+    return StateCache(folder, plan, options.setup, at, key, {"folders": folders})
+
+
+def command_for(exe, plan, setup, run):
+    command = [str(exe), "--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
+    command += ["--debug-server", "127.0.0.1:0", "--deterministic"]
+    command += ["--cycles", str(plan["cycles"]), "--start-time", plan["start_time"]]
+    command += ["--hidden"] if plan["setups"][setup]["window"] == "hidden" else []
+    return command
+
+
+def prepare(run_, run, sources=True):
+    """Fill a run's folder: the copied drives, the configuration. With a
+    cache, the ROMs that no --arg gives are looked for in its empty
+    no-roms folder, so that every run that loads its states has the same
+    settings: a strict-match load compares the ROMs' folders."""
+    lines, copies = drive_lines(run_.plan["drives"], run_.args, run)
+    no_roms = None
+    if run_.cache is not None:
+        no_roms = run_.cache.folder / "no-roms"
+        no_roms.mkdir(exist_ok=True)
+        need(not any(no_roms.iterdir()), f"{no_roms} isn't empty")
+    run.mkdir()
+    for source, copy in copies:
+        shutil.copytree(source, copy)
+    for name in ("no-roms", "capture"):
+        (run / name).mkdir()
+    write_config(run_.text, lines, run_.args, run, no_roms)
+    if sources:
+        for name in ("plan", "config", "files"):
+            path = run_.tools[name]
+            shutil.copyfile(path, run / f"source-{path.name}")
+
+
+def attempt(run_):
+    """Play the plan in the run's folder. Returns the result."""
+    options, plan, run = run_.options, run_.plan, run_.run
+    try:
+        prepare(run_, run)
     except FileExistsError:
         raise Refused(
             f"{run} exists: another run is using it, or one left it behind. "
             "Its owner decides what happens to it. This runner doesn't touch it."
         ) from None
-    for source, copy in copies:
-        shutil.copytree(source, copy)
-    for name in ("no-roms", "capture"):
-        (run / name).mkdir()
-    write_config(text, lines, args, run)
-    for name in ("plan", "config", "files"):
-        shutil.copyfile(tools[name], run / f"source-{tools[name].name}")
-    command = [str(exe), "--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-    command += ["--debug-server", "127.0.0.1:0", "--deterministic"]
-    command += ["--cycles", str(plan["cycles"]), "--start-time", plan["start_time"]]
-    command += ["--hidden"] if plan["setups"][options.setup]["window"] == "hidden" else []
+    command = command_for(run_.exe, plan, options.setup, run)
+    # Each emulator has --limit of its own, from after the copies.
+    deadline = time.monotonic() + options.limit
+    hashes = run_.hashes
     result = {
         "name": options.name,
         "status": "incomplete",
@@ -1277,55 +1739,110 @@ def run_plan(options):
             **{name: hashes[name] for name in ("runner", "plan", "config", "files")},
             "setup": options.setup,
             "platform": sys.platform,
-            "arguments": {key: str(path) for key, path in sorted(args.items())},
+            "arguments": {key: str(path) for key, path in sorted(run_.args.items())},
             "run": str(run),
             "command": command[1:],
-            "environment": added,
+            "environment": run_.added,
             "run_config": hash_file(run / "run.conf"),
-            "inputs": inputs,
-            "listing": before,
+            "inputs": run_.inputs,
+            "listing": run_.before,
+            "start": "power-on",
         },
         "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],
         "waits": [],
     }
-    manifest = {"exe": str(exe), "hashes": hashes, "listing": before, "command": command}
-    manifest["environment"] = added
+    manifest = {"exe": str(run_.exe), "hashes": hashes, "listing": run_.before}
+    manifest |= {"command": command, "environment": run_.added}
     write_json(run / "manifest.json", manifest)
-    deadline = time.monotonic() + options.limit
-    child = spawn([*command, "--exit-with-parent", str(os.getpid())], env, run)
+    child = spawn([*command, "--exit-with-parent", str(os.getpid())], run_.env, run)
     options.started = True
     server, quit_when_asked = None, False
+    folder = emulator_folder(run_.exe)
     try:
         server = find_server(child, run, deadline)
-        play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
+        where = run_.files_path.name
+        play(server, plan, options.setup, run_.files, folder, run, result, where, run_.cache)
         result["status"] = "complete"
+    except Unusable:
+        stop_child(child, server)
+        raise
     except Incomplete as error:
         result["why"] = str(error)
     except Exception:
         result["why"] = traceback.format_exc()
     finally:
-        quit_when_asked = stop_child(child, server)
+        if child.poll() is None:
+            quit_when_asked = stop_child(child, server)
     try:
         need(result["why"] is None, result["why"], Incomplete)
         need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
         # CONFIG -SET in [autoexec] can warn after the server has started.
         output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
         need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
-        for name, path in tools.items():
+        for name, path in run_.tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
             # listing() reads a CUE sheet again, and can refuse it too.
-            after, now = check_files(files, args, files_path.name), listing(args)
+            after = check_files(run_.files, run_.args, run_.files_path.name)
+            now = listing(run_.args)
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None
-        need(after == inputs, "an input changed during the run", Incomplete)
+        need(after == run_.inputs, "an input changed during the run", Incomplete)
+        before = run_.before
         changed = sorted(n for n in before.keys() | now.keys() if before.get(n) != now.get(n))
         why = f"a file's name, size or time changed in the run ({len(changed)}): {changed[:5]}"
         need(not changed, why, Incomplete)
     except (Incomplete, OSError) as error:
         result["status"], result["why"] = "incomplete", str(error)
+    return result
+
+
+def check_state(run_, cache):
+    """A new state's check: a fresh emulator, in a folder of its own
+    beside the state, loads it, sends the input of the stop of the save,
+    and runs to the next stop. Returns (ns, icount, picture hash) there."""
+    plan, setup = run_.plan, run_.options.setup
+    run = cache.tmp / "check"
+    try:
+        prepare(run_, run, sources=False)
+    except (Refused, OSError) as error:
+        return (None, None, str(error))
+    command = command_for(run_.exe, plan, setup, run)
+    deadline = time.monotonic() + run_.options.limit
+    child = spawn([*command, "--exit-with-parent", str(os.getpid())], run_.env, run)
+    server = None
+    try:
+        server = find_server(child, run, deadline)
+        start = server.wait("")
+        need(start.get("reason") == "startup", "there was no startup pause", Incomplete)
+        status, _, _ = server.now()
+        found = cache.host_of(server, status)
+        need(found is not None and found[0] == cache.host, "the host differs", Incomplete)
+        body = load_body(cache.tmp, cache.drives(), cache.context, run)
+        code, reply = server.state("load", body)
+        need(code == 200 and not reply.get("unchecked"), f"the load: {code} {reply}", Incomplete)
+        _, ns, icount = server.now()
+        saved = (cache.record["ns"], cache.record["icount"])
+        need((ns, icount) == saved, "not as saved", Incomplete)
+        stop = plan["stops"][cache.at]
+        if "input" in stop:
+            events = settled(stop["input"], plan.get("click_settle_ms", 0))
+            reply = server.ask("POST", "/api/input/batch?wait=false", {"events": events})
+            need(reply.get("held") is True, "the input wasn't held", Incomplete)
+        _, ns, icount = stop_at_time(server, plan["stops"][cache.at + 1]["ms"], ns)
+        picture = server.ask("GET", "/api/screenshot", kind="image/png")
+        return ns, icount, bytes_hash(picture)
+    except (Incomplete, Refused, OSError) as error:
+        return (None, None, str(error))
+    finally:
+        stop_child(child, server)
+
+
+def finish(run_, result):
+    """Save the result, name the run, and say whether it counts."""
+    run, target = run_.run, run_.target
     names = [s[key] for s in result["stops"] for key in ("shot", "answers") if key in s]
     result["saved"] = {name: hash_file(run / name) for name in names}
     write_json(run / "result.json", result)
@@ -1354,6 +1871,10 @@ def main(argv=None):
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
+    parser.add_argument("--state-at", type=int, metavar="MS")
+    cache = parser.add_mutually_exclusive_group()
+    cache.add_argument("--state-cache", type=pathlib.Path, metavar="DIR")
+    cache.add_argument("--no-state-cache", action="store_true")
     options = parser.parse_args(argv)
     options.started = False
     try:

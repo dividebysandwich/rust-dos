@@ -81,6 +81,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
     # The waits' entries still to come, the journal, the failed inputs
     # {op: (time, error, label)}, and the wait of the last stop.
     coming, journal, failures, ended = [], [], {}, None
+    # The journal's state_saved entries, and whether a state was loaded.
+    saved, loaded = [], False
 
     @classmethod
     def reach(cls, ns):
@@ -128,6 +130,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if path.startswith("/api/journal?"):
             # journal_page in src/debug/server.rs, for after= and type=.
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
+            if query["type"] == "state_saved":
+                return self.answer({"next": len(fake.saved), "entries": fake.saved})
             assert query["type"] == "wait_met", path
             after = int(query["after"])
             entries = [e for e in fake.journal if e["seq"] > after]
@@ -152,13 +156,18 @@ class Fake(http.server.BaseHTTPRequestHandler):
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
                     "activity": {"emulated_ns": fake.ns, "flips": faults.get("flips", 7)},
                     "video": {"toadforce": {"renderer": renderer}, "voodoo": card},
+                    # The log's [DISPLAY] line (src/debug/status.rs).
+                    "display": faults.get("display", "OpenGL 4.6 core, 1.0, Test GPU, Tester"),
                 }
             )
         if path == "/api/screenshot":
             if faults.get("text_picture"):
                 return self.answer({})
             # src/capture/png.rs: 8-bit RGBA.
-            row = bytes([0, 1, 2, faults.get("blue", 3), 255])
+            blue = faults.get("blue", 3)
+            if fake.loaded and "blue_after_load" in faults:
+                blue = faults["blue_after_load"]
+            row = bytes([0, 1, 2, blue, 255])
             return self.answer(png(1, 1, row, faults.get("level", 1)), kind="image/png")
         if path.startswith("/api/memory?addr=phys:417&"):
             # mem_get in src/debug/server.rs, with hex_bytes of trace.rs.
@@ -209,6 +218,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
         if self.path == "/api/breakpoints":
             fake.breakpoints = ["01000"]
             return self.answer({"breakpoints": ["01000"], "once": ["01000"]})
+        if self.path.startswith("/api/state/"):
+            return self.state(self.path.rsplit("/", 1)[1], body)
         Fake.operation += 1
         if self.path == "/api/input/batch?wait=false":
             # Cmd::Input in src/debug/dispatch.rs.
@@ -271,6 +282,38 @@ class Fake(http.server.BaseHTTPRequestHandler):
             fake.reach(max(at, ended) + late)
         fake.icount = fake.ns // 10
         return self.answer({"ok": True, "paused": False, "op": fake.operation})
+
+    def state(self, action, body):
+        """save_state and load_state in src/debug/dispatch.rs. The state
+        file holds the machine's time, count and lock byte; a save writes
+        an overlay's copy beside it (a.C.overlay)."""
+        fake, faults = Fake, Fake.faults
+        if "bodies" in faults:
+            with open(faults["bodies"], "a", encoding="utf-8") as file:
+                file.write(json.dumps({"action": action, **body}) + "\n")
+        state = pathlib.Path(body["path"])
+        if action == "save":
+            if faults.get("save_fails"):
+                return self.answer({"error": "the save failed"}, 400)
+            saved = {"ns": fake.ns, "icount": fake.icount, "locks": fake.locks}
+            state.write_text(json.dumps(saved), encoding="utf-8")
+            (state.parent / f"{state.stem}.C.overlay").mkdir()
+            if faults.get("save_504"):
+                # Cmd::SaveState's journal entry, after the request's 504.
+                request = self.headers.get("X-Request-Id")
+                fake.saved.append({"seq": 1, "type": "state_saved", "request_id": request})
+                return self.answer({"error": "timed out, the save may still finish"}, 504)
+            return self.answer({"saved": str(state), "header": {}})
+        if faults.get("load_refused"):
+            return self.answer({"error": "drive C: a file changed"}, 400)
+        saved = json.loads(state.read_text(encoding="utf-8"))
+        fake.ns, fake.icount, fake.loaded = saved["ns"], saved["icount"], True
+        fake.locks = saved["locks"]
+        fake.ns += faults.get("load_moves", 0)
+        reply = {"loaded": str(state), "header": {}, "debugger_reset": True}
+        if faults.get("unchecked"):
+            reply["unchecked"] = ["drive C: wasn't checked"]
+        return self.answer(reply)
 
     def body(self):
         return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
