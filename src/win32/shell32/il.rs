@@ -360,10 +360,7 @@ pub fn str_ret_to_str_n(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if at != 0 {
                 ole32::task_free(cpu, at);
             }
-            units
-                .iter()
-                .map(|&c| if c < 0x100 { c as u8 } else { b'?' })
-                .collect()
+            crate::win32::nls::ansi(cpu).encode(&units)
         }
         // STRRET_OFFSET, from the list's start.
         1 if list != 0 => {

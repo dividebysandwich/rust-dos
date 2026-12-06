@@ -548,7 +548,11 @@ pub(super) fn default_brush(cpu: &mut Cpu, hdc: u32, brush: u32, background: u32
 }
 
 /// A font's widths of each byte, its height and its average width (0 for
-/// the system font).
+/// the system font). In a font of a double-byte code page a lead byte's
+/// width is that of a whole character, and 256 more entries follow, 1
+/// for each lead byte, which `Edit::extent` steps over a character
+/// with. (A font of a single-byte code page has 256 entries, as a save
+/// state made before them has.)
 pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     let hdc = dc::create_compatible_dc(cpu, &[0]).unwrap_or(0);
     if hdc == 0 {
@@ -560,9 +564,21 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
         gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT)
     };
     dc::select_object(cpu, &[hdc, f]);
-    let widths = (0..=255u8)
+    let page = font::page_of(cpu, hdc);
+    let mut widths: Vec<i32> = (0..=255u8)
         .map(|b| font::text_extent(cpu, hdc, &[b]).map_or(0, |s| s.0))
         .collect();
+    if let Some(d) = page.dbcs() {
+        let mut lead = vec![0; 256];
+        for b in (0x80..=0xFFu8).filter(|&b| d.is_lead(b)) {
+            lead[b as usize] = 1;
+            // The width of the first character this lead byte starts.
+            if let Some(t) = (0x40..=0xFEu8).find(|&t| d.pair(b, t).is_some()) {
+                widths[b as usize] = font::text_extent(cpu, hdc, &[b, t]).map_or(0, |s| s.0);
+            }
+        }
+        widths.extend(lead);
+    }
     let m = font::metrics(cpu, hdc).unwrap_or_default();
     dc::delete_dc(cpu, &[hdc]);
     (widths, m.height.max(1), m.average_width.max(1))
@@ -734,6 +750,12 @@ impl Edit {
             .unwrap_or(self.char_width)
     }
 
+    /// Whether `b` starts a double-byte character in the font's code
+    /// page (see `measure`).
+    fn is_lead(&self, b: u8) -> bool {
+        self.widths.get(256 + b as usize).is_some_and(|&l| l != 0)
+    }
+
     fn line_height(&self) -> i32 {
         self.line_height.max(1)
     }
@@ -771,23 +793,34 @@ impl Edit {
     fn extent(&self, start: usize, from: usize, to: usize) -> i32 {
         let shown = self.shown();
         let to = to.min(shown.len());
-        if !self.ml() {
-            return shown[from.min(to)..to]
-                .iter()
-                .map(|&b| self.width_of(b))
-                .sum();
-        }
+        let ml = self.ml();
+        // A single-line edit has one line, from 0, and its tabs are
+        // characters of the font. The walk starts at the line's start, as
+        // only there is it known which bytes are trail bytes.
+        let start = if ml { start } else { 0 };
         let mut x = 0;
         let mut at_from = 0;
-        for (i, &b) in shown[start..to].iter().enumerate() {
-            if start + i == from {
+        let mut i = start;
+        while i < to {
+            if i == from {
                 at_from = x;
             }
-            x += if b == b'\t' {
-                self.tab(x)
+            let b = shown[i];
+            if b == b'\t' && ml {
+                x += self.tab(x);
+                i += 1;
+            } else if self.is_lead(b) && i + 1 < shown.len() {
+                // A double-byte character: its lead byte has its width,
+                // and a position at its trail byte is after it.
+                x += self.width_of(b);
+                if i + 1 == from {
+                    at_from = x;
+                }
+                i += 2;
             } else {
-                self.width_of(b)
-            };
+                x += self.width_of(b);
+                i += 1;
+            }
         }
         if from >= to {
             at_from = x;
@@ -3166,3 +3199,37 @@ crate::state_fields!(Edit {
     back,
     fore
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A font of 8 pixels a byte, where 82h is a lead byte whose
+    /// characters are 16 wide.
+    fn shift_jis_edit(text: &[u8]) -> Edit {
+        let mut widths = vec![8; 512];
+        widths[256..].fill(0);
+        widths[0x82] = 16;
+        widths[256 + 0x82] = 1;
+        Edit {
+            text: text.to_vec(),
+            widths,
+            ..Edit::default()
+        }
+    }
+
+    /// A double-byte character takes its own width once, and a position
+    /// at its trail byte is after it.
+    #[test]
+    fn a_double_byte_character_is_measured_once() {
+        // "a", あ (82h A0h), "b".
+        let e = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
+        assert_eq!(e.extent(0, 0, 4), 8 + 16 + 8);
+        assert_eq!(e.extent(0, 0, 3), 8 + 16);
+        assert_eq!(e.extent(0, 2, 4), 8);
+        // Without lead bytes each byte is a character.
+        let mut w = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
+        w.widths.truncate(256);
+        assert_eq!(w.extent(0, 0, 4), 8 + 16 + 8 + 8);
+    }
+}

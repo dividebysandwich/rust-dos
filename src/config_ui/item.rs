@@ -197,6 +197,8 @@ pub(super) enum Item {
     MouseMenuHold,
     /// A gamepad's Select and Start held opening the settings window.
     PadMenuHold,
+    /// A gamepad's Select and R held opening the on-screen keyboard.
+    PadKeyboardHold,
     /// The machine waiting while the settings window is open.
     PauseInSettings,
     ShellSuggestions,
@@ -429,6 +431,7 @@ impl Item {
             MouseCaptureMessages => "Mouse capture messages",
             MouseMenuHold => "Hold right button for settings",
             PadMenuHold => "Hold Select+Start for settings",
+            PadKeyboardHold => "Hold Select+R for keyboard",
             PauseInSettings => "Pause in settings window",
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
@@ -585,6 +588,7 @@ impl Item {
             // Only the program reads Select and Start held: the libretro
             // core and the browser would show a switch that does nothing.
             Item::PadMenuHold => frontend.window,
+            Item::PadKeyboardHold => frontend.osk,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
             // The browser has no sockets for a LAN.
@@ -701,7 +705,7 @@ impl Item {
             Scale | Fullscreen | Aspect | Vrr | FpsCap | Filter | Shader | CrtCurvature | CrtGlow | Composite | CompositeEra => {
                 Applies::Now
             }
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | ToadForceGamma
             | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
@@ -942,6 +946,7 @@ impl Item {
             MouseCaptureMessages => on_off(s.mouse_capture_messages),
             MouseMenuHold => on_off(s.mouse_menu_hold),
             PadMenuHold => on_off(s.pad_menu_hold),
+            PadKeyboardHold => on_off(s.pad_keyboard_hold),
             PauseInSettings => on_off(s.pause_in_settings),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),

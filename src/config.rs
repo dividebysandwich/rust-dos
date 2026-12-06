@@ -290,6 +290,9 @@ pub struct Config {
     /// Select and Start held together opening the settings window
     /// (`pad_menu_hold`).
     pub pad_menu_hold: Option<bool>,
+    /// Select and R held together opening the on-screen keyboard
+    /// (`pad_keyboard_hold`).
+    pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<bool>,

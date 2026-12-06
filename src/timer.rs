@@ -899,11 +899,13 @@ impl Pacer {
     /// state loaded): without this, emulated time ahead of the wall clock
     /// would stand still until the wall clock caught up, and time behind it
     /// would race to catch up. `Auto` starts over, and the bus forgets the
-    /// speed it had to go back to (`Bus::end_work_boost`).
+    /// speed it had to go back to (`Bus::end_work_boost`) and the status
+    /// reads and swap it judges retraces by (`Activity::jumped`).
     pub fn rebase(&mut self, bus: &mut Bus, now: Instant) {
         self.auto.reset();
         self.backlog.start_over();
         bus.activity.work_return = None;
+        bus.activity.jumped();
         self.anchor_to(&bus.clock, now);
     }
 

@@ -113,6 +113,16 @@ impl Ttf {
             .collect()
     }
 
+    /// The first font of the file `data` that `keep` takes. Each font is
+    /// parsed, with its own copy of the bytes, only as it is looked at,
+    /// so a collection (.ttc) of large fonts isn't copied once a font.
+    pub fn first_of_file(data: &[u8], keep: impl Fn(&Ttf) -> bool) -> Option<Ttf> {
+        (0..MOST_FONTS)
+            .map_while(|i| FontRef::from_index(data, i).ok().map(|_| i))
+            .filter_map(|i| Ttf::parse(data.to_vec(), i))
+            .find(keep)
+    }
+
     /// The font `index` of the file `data`, or None if it isn't a
     /// TrueType font GDI can draw.
     pub fn parse(data: Vec<u8>, index: u32) -> Option<Ttf> {
@@ -262,12 +272,27 @@ impl Ttf {
         }
     }
 
+    /// Whether the font has a glyph of the character `c`.
+    pub fn has_char(&self, c: u32) -> bool {
+        FontRef::from_index(&self.data, self.index)
+            .ok()
+            .and_then(|f| f.charmap().map(c))
+            .is_some()
+    }
+
     /// The glyphs of the 256 characters `chars` gives (a byte's Unicode
     /// character, or its byte in a symbol font; None for one the font
     /// draws with its missing glyph) at the size `m`.
     pub fn draw(&self, m: &Metrics, chars: impl Fn(u8) -> Option<u32>) -> Vec<Drawn> {
+        self.draw_chars(m, (0..=255u8).map(chars).collect())
+    }
+
+    /// The glyphs of the characters `chars` (None for one the font draws
+    /// with its missing glyph) at the size `m`.
+    pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
-            return (0..256)
+            return chars
+                .iter()
                 .map(|_| Drawn {
                     rows: Vec::new(),
                     advance: 0,
@@ -294,9 +319,10 @@ impl Ttf {
             .then(|| font.hdmx().ok()?.record_for_size(ppem as u8))
             .flatten();
         let stretch = x_ppem as f32 / ppem as f32;
-        (0..=255u8)
-            .map(|b| {
-                let id = chars(b)
+        chars
+            .into_iter()
+            .map(|c| {
+                let id = c
                     .and_then(|c| charmap.map(c))
                     .unwrap_or(GlyphId::NOTDEF);
                 let mut pen = Path::default();
