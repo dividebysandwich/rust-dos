@@ -38,8 +38,8 @@ driver's settings, or with *adaptive sync* on in the desktop. Leave this
 # Overlay size {#ui-scale}
 
 How many times bigger this window, the messages, the performance
-overlay, the sound visualizer and the gamepad wheel are drawn over the
-picture. **Auto** draws them bigger when the screen shows the
+overlay, the sound visualizer, the gamepad wheel and the on-screen
+keyboard are drawn over the picture. **Auto** draws them bigger when the screen shows the
 picture smaller than it is, as a 1024x768 picture on a 640x480 screen,
 so their text stays readable. **1x** to **4x** fix the size, as far as
 320x200 of the picture is left for them.

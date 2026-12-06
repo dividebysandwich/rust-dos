@@ -648,7 +648,7 @@ impl Core {
                 rust_dos::config_ui::wheel::draw(screen, view)
             });
         }
-        self.osk.draw(&mut self.screen);
+        self.osk.draw(&mut self.screen, self.ui.zoom());
 
         // With the frontend's OpenGL, the picture is drawn into its
         // framebuffer; before it made a context, the last one stays.

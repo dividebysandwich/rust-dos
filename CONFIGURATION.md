@@ -603,8 +603,9 @@ with them. The settings window has them on its **Display** page.
   is slower than the machine's rate, frames come at 60 Hz as without
   it. `--vrr` turns it on.
 * `ui_scale` sets how many times bigger the settings window, the
-  messages, the performance overlay, the sound visualizer and the gamepad
-  wheel are drawn over the picture: `auto` (the default) or `1` to `4`.
+  messages, the performance overlay, the sound visualizer, the gamepad
+  wheel and the [on-screen keyboard](#on-screen-keyboard) are drawn over
+  the picture: `auto` (the default) or `1` to `4`.
   `auto` draws them bigger when the screen shows the picture smaller
   than it is, after the desktop's scaling, so that their 8-pixel-wide
   letters take at least 6 points: twice for a 1024x768 picture on a

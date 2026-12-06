@@ -2690,7 +2690,7 @@ fn main() -> Result<ExitCode, String> {
                     rust_dos::config_ui::wheel::draw(screen, view)
                 });
             }
-            osk.draw(&mut screen);
+            osk.draw(&mut screen, ui.zoom());
             if capturing && record_ui {
                 capture!();
             }
