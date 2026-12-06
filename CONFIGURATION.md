@@ -5391,7 +5391,7 @@ The profile says where the files go and how they name the game's:
 
 | Profile | Files | C: |
 |---|---|---|
-| `exo-layout` (or `exo`) | `NAME.conf` and `NAME.bat` in `COLLECTION\!LAUNCHERS\YEAR\NAME` of a collection in the [eXo layout](#collections-in-the-exo-layout), with paths from there; `DIR` is `COLLECTION\YEAR\NAME`, and the batch file starts `Emulators\Rust-DOS\rust-dos.exe` at the tree's root | `Game` in `DIR` |
+| `exo-layout` (or `exo`) | `NAME.conf` and `NAME.bat` in `COLLECTION\!LAUNCHERS\YEAR\NAME` of a collection in the eXo layout (below), with paths from there; `DIR` is `COLLECTION\YEAR\NAME`, and the batch file starts `Emulators\Rust-DOS\rust-dos.exe` at the tree's root | `Game` in `DIR` |
 | `rust-dos` | `games/ID.conf` beside Rust-DOS's configuration file (`--config`'s, else [the usual one](#configuration-file)), a [game profile](#game-profiles) with `overlay=true`, started with `--game` | `installed` in `DIR` |
 | `package` | `rust-dos.conf` in `DIR`, which makes it a [game package](GAME-PACKAGES.md): the libretro core in RetroArch, Batocera or ROCKNIX loads the folder as a game | `DIR` itself, its changes in the saves folder |
 
