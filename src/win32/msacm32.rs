@@ -474,7 +474,7 @@ fn driver_priority(_: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The ADPCM format at `at`, if it is one the decoders take: MS ADPCM
 /// with its coefficients or IMA ADPCM, 4 bits a sample. Its rate is the
 /// second number.
-fn adpcm_format(cpu: &mut Cpu, at: u32) -> Option<(adpcm::Format, u32)> {
+pub(crate) fn adpcm_format(cpu: &mut Cpu, at: u32) -> Option<(adpcm::Format, u32)> {
     let tag = cpu.bus.guest_read_16(at);
     let mut len = adpcm::WAVEFORMATEX_SIZE + adpcm::extra_fields(tag)?;
     if !allows(cpu, at, len as u32, false) {
