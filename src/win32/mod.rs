@@ -484,9 +484,9 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
-    /// The block of its heap gethostbyname gives its HOSTENT in, once
-    /// it has made one (wsock32.rs).
-    pub(crate) hostent: crate::savestate::Since<{ wsock32::HOSTENT_SAVED }, Option<u32>>,
+    /// The block of its heap where gethostbyname gives its HOSTENT and
+    /// inet_ntoa its text, once one of them has made it (wsock32.rs).
+    pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
 }
 
 impl Process {
@@ -2373,7 +2373,7 @@ crate::state_fields!(Process {
     gdi_heap,
     atoms,
     olesvr,
-    hostent,
+    winsock_block,
 } skip {
     file_apis_oem,
     older_images,

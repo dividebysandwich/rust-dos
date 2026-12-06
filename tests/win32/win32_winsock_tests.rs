@@ -2,7 +2,8 @@
 //! "localhost" and dotted addresses resolve, as Winsock resolves them
 //! without a name server, and other names don't. Command & Conquer:
 //! Renegade looks up the name gethostname gives as it starts and reads
-//! the HOSTENT it gets without checking it for NULL.
+//! the HOSTENT it gets without checking it for NULL. inet_ntoa gives
+//! the text of an address, as programs show the one they looked up.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -14,7 +15,10 @@ use std::path::PathBuf;
 const BASE: u32 = 0x40_0000;
 
 const IMPORTS: &[(&str, &[&str])] = &[
-    ("WSOCK32.DLL", &["gethostname", "gethostbyname"]),
+    (
+        "WSOCK32.DLL",
+        &["gethostname", "gethostbyname", "inet_ntoa"],
+    ),
     ("KERNEL32.DLL", &["ExitProcess"]),
 ];
 
@@ -152,7 +156,8 @@ fn run(test: &str, files: &[(&str, Vec<u8>)]) -> u8 {
 /// (bit 0), of AF_INET with 4-byte addresses (bit 1) and no aliases
 /// (bit 2), named as gethostname names the host (bit 3); "localhost"
 /// is the loopback address too (bit 4), and a dotted address is its
-/// own (bit 5); a name only a name server knows gives NULL (bit 6).
+/// own (bit 5); a name only a name server knows gives NULL (bit 6); a
+/// NULL name is the local host (bit 7).
 #[test]
 fn gethostbyname_finds_the_local_host_and_dotted_addresses() {
     let exe = program(|a, l| {
@@ -183,9 +188,47 @@ fn gethostbyname_finds_the_local_host_and_dotted_addresses() {
         a.call(l.f("gethostbyname"))?;
         a.test(eax, eax)?;
         bit_if_equal(a, 6)?;
+        first_address(a, l, 0, [127, 0, 0, 1], 7)?;
         a.push(ebx)?;
         a.call(l.f("ExitProcess"))?;
         a.int3()
     });
-    assert_eq!(run("gethostbyname", &[("T.EXE", exe)]), 0x7F);
+    assert_eq!(run("gethostbyname", &[("T.EXE", exe)]), 0xFF);
+}
+
+/// inet_ntoa gives the text of 10.1.2.3 (bits 0 to 2, its 0 included)
+/// and leaves the HOSTENT of the lookup before it as it was (bit 3).
+#[test]
+fn inet_ntoa_gives_the_dotted_text() {
+    let exe = program(|a, l| {
+        let mut text_checked = a.create_label();
+        let mut checked = a.create_label();
+        a.xor(ebx, ebx)?;
+        a.push(l.at(0))?;
+        a.call(l.f("gethostbyname"))?;
+        a.mov(esi, eax)?;
+        a.push(u32::from_le_bytes([10, 1, 2, 3]) as i32)?;
+        a.call(l.f("inet_ntoa"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        a.jz(text_checked)?;
+        a.cmp(dword_ptr(edi), u32::from_le_bytes(*b"10.1") as i32)?;
+        bit_if_equal(a, 0)?;
+        a.cmp(dword_ptr(edi + 4), u32::from_le_bytes(*b".2.3") as i32)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(byte_ptr(edi + 8), 0)?;
+        bit_if_equal(a, 2)?;
+        a.set_label(&mut text_checked)?;
+        a.test(esi, esi)?;
+        a.jz(checked)?;
+        a.mov(eax, dword_ptr(esi + 12))?; // h_addr_list
+        a.mov(eax, dword_ptr(eax))?;
+        a.cmp(dword_ptr(eax), u32::from_le_bytes([127, 0, 0, 1]) as i32)?;
+        bit_if_equal(a, 3)?;
+        a.set_label(&mut checked)?;
+        a.push(ebx)?;
+        a.call(l.f("ExitProcess"))?;
+        a.int3()
+    });
+    assert_eq!(run("inet_ntoa", &[("T.EXE", exe)]), 0x0F);
 }

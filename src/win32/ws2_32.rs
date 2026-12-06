@@ -47,7 +47,7 @@ static APIS: &[Api] = &[
     stdcall("htons", 9, 1, w::swap16),
     stdcall("ioctlsocket", 10, 3, w::not_socket),
     stdcall("inet_addr", 11, 1, w::inet_addr),
-    stdcall("inet_ntoa", 12, 1, w::null),
+    stdcall("inet_ntoa", 12, 1, w::inet_ntoa),
     stdcall("listen", 13, 2, w::not_socket),
     stdcall("ntohl", 14, 1, w::swap32),
     stdcall("ntohs", 15, 1, w::swap16),

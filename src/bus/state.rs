@@ -45,14 +45,13 @@ const WIN32_VERSION: u16 = 151;
 /// up the screen, `ddraw::DEACTIVATED_SAVED`, 145's no animation
 /// controls, `comctl32::ANIMATE_SAVED`, 146's no 16-bit handles of the
 /// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, 147's
-/// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, and 148's
-/// no desktop's own depth beside the one it has,
-/// `version::OWN_DEPTH_SAVED`, and 150's no HOSTENT block of
-/// gethostbyname's, `wsock32::HOSTENT_SAVED`). A state saved before 136
-/// holds the built-in Windows' stubs in RAM with traps of 16-bit ids
-/// (`FE 3E lo hi`), which this one reads as 24-bit ones
-/// (`win32::trap`): the program would call other functions than its
-/// own, so the state doesn't load. States without a Windows program
+/// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, 148's no
+/// desktop's own depth beside the one it has, `version::OWN_DEPTH_SAVED`,
+/// and 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`). A
+/// state saved before 136 holds the built-in Windows' stubs in RAM with
+/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
+/// ones (`win32::trap`): the program would call other functions than
+/// its own, so the state doesn't load. States without a Windows program
 /// running have no W32 section and load as they did.
 const WIN32_LOADS: [u16; 16] = [
     136,
@@ -1342,7 +1341,7 @@ mod tests {
         (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
         (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
         (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
-        (151, 0x586E_5D56_A067_CE2F), // the HOSTENT block of gethostbyname's
+        (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
