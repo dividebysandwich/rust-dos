@@ -42,7 +42,9 @@ disc's CUE sheet and all 31 of its tracks.
     and 4,266 `Surface_Flip` calls by `menu`+30 s. A line such as `x57
     more` stands for that many more calls. `video.voodoo.triangles` is
     171,948 at `menu`+3 s (the menu draws with Direct3D too) and 948,629
-    at `menu`+30 s.
+    at `menu`+30 s. These counts are main's at a228473d. On main at
+    3ce399dde the log has 3,367 `Execute` calls, and the triangles are
+    878,351 at `menu`+30 s.
   - Flat shading and color keys in the execute buffers. A `--trace-3d`
     file of a play session of this install, at `cycles=auto` and not a
     run of the plan, counts `SHADEMODE` set to `FLAT` 4,121,245 times
@@ -64,29 +66,29 @@ disc's CUE sheet and all 31 of its tracks.
 
 ### Results
 
-Build: main at a228473d, whose `cargo -v` log passed
-`tools/build_origin.py`. Two runs from the work folder gave the same
-results (`compare.py --repeat`), and a third, from a checkout of this
-folder, the same table, with the runner at 813677de, which sets
-`RUST_DOS_VOODOO_THREADS` to `0`. The pictures show the first film at 6
-s, the menu at `menu`+3 s, the map at `menu`+6 s, the ship in the
-harbour at `menu`+14 s, and the ship sailing at `menu`+20, +27 and +30
-s.
+Builds: main at 3ce399dde and the branch of #3226 at 174f85616, release
+builds, with the runner at 99061c99f, which sets
+`RUST_DOS_VOODOO_THREADS` to `0`. The two runs gave the same results.
+Main at a228473d, the build the scene was recorded with, gave the same
+pictures at 6 s, `menu`+6 s and `menu`+14 s and other instruction
+counts at every stop. The pictures show the first film at 6 s, the menu
+at `menu`+3 s, the map at `menu`+6 s, the ship in the harbour at
+`menu`+14 s, and the ship sailing at `menu`+20, +27 and +30 s.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 6000 | 6000000003 | 892585815 | `052c2786416dfe71d14a71c4cdc89a2c` | `208d06250aa32cd65da494346ccfebb2` | 12459 |
-| 10000 | 10000000003 | 1478636801 | none | `4498cad9197425ab4aef3a1297236e34` | 16468 |
-| 14000 | 14000000003 | 2071641105 | none | `a91cd19267a3b4394b54cf250a4f3d7d` | 10050 |
-| menu+3000 | 17080000003 | 2524547920 | `2a354104a864ecb63db6bd6b2ce60f8d` | `ff7db3ea0092245b33ec5b723ad25ac9` | 6716 |
-| menu+6000 | 20080000010 | 2535584365 | `fcea6e15fcdebcd606e49b190d498da7` | `1c22e92ff1b27dc019ea9a11352b4753` | 6359 |
-| menu+14000 | 28080000003 | 3710891883 | `92d619d4448187456734a3823c6c6eb1` | `21fade89828bda0c850e78de94d98a33` | 7892 |
-| menu+20000 | 34080000003 | 4603092813 | `9e1c0812df03f2353e79662e0610138f` | `ac341279b5afff05598745ffbd53bbce` | 13338 |
-| menu+21000 | 35080000003 | 4751791127 | none | `5406d039d49a8d431323ca9b3b27883b` | 9291 |
-| menu+21300 | 35380000003 | 4796398005 | none | `06c0fe9ca614b0d487c3799aea7eb349` | 7597 |
-| menu+27000 | 41080000003 | 5643710809 | `9022ac6dd908754c7776d1f080983dde` | `f5f298a73a8629e7ea549d60d460070c` | 10096 |
-| menu+30000 | 44080000003 | 6088419793 | `a70bc7144da82ebafd17df16e497f020` | `922a4717eb1108d1d62bb1e626fae974` | 9580 |
+| 6000 | 6000000003 | 868298786 | `052c2786416dfe71d14a71c4cdc89a2c` | `208d06250aa32cd65da494346ccfebb2` | 12462 |
+| 10000 | 10000000003 | 1441683768 | none | `4498cad9197425ab4aef3a1297236e34` | 16465 |
+| 14000 | 14000000003 | 2021917966 | none | `a91cd19267a3b4394b54cf250a4f3d7d` | 10563 |
+| menu+3000 | 17080000003 | 2392677481 | `ec28586ee7e7bb9421276ad2c9b97e3a` | `ea5e7fbcc63f462863e406792dafb0b0` | 6716 |
+| menu+6000 | 20080594750 | 2404912984 | `fcea6e15fcdebcd606e49b190d498da7` | `eaf996d211b408f08b03e51fe401f537` | 6359 |
+| menu+14000 | 28080000003 | 3580050877 | `92d619d4448187456734a3823c6c6eb1` | `69f24987be6294e514c46b9766ac6305` | 7774 |
+| menu+20000 | 34080000003 | 4471839457 | `9103fdfa43d0d8ce63edad19ca6e06c1` | `52c5f59d4c196d1392549a26c05d1c70` | 13543 |
+| menu+21000 | 35080000003 | 4620465627 | none | `1c9cab5951ba1fe8eaa2ee50ec671694` | 8756 |
+| menu+21300 | 35380000003 | 4665052163 | none | `36e47aa1ddbebdab142765517963e320` | 7597 |
+| menu+27000 | 41080000003 | 5511910889 | `f28d4a813dd8b24e1914b87353db96fd` | `d25938140dfc623f655988dbf1e6951b` | 10088 |
+| menu+30000 | 44080000003 | 5956428487 | `ed9fa576956a424fa968d15e25eb6aef` | `8aa457ea27a1d4095d6023a455ca047d` | 9399 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| menu | wait_mode | 14080000003 | 2076453533 | 0 |
+| menu | wait_mode | 14080000003 | 2026515797 | 0 |
