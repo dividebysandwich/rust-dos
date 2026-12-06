@@ -103,7 +103,10 @@ rust-dos-inno = { path = "crates/inno" }
 oxideav-indeo = { path = "vendor/oxideav-indeo" }
 # MPEG-1 video and its Layer II audio, which MCI's MPEGVideo device
 # plays, and the framework's packet and frame types the audio decoder
-# takes. Pinned as oxideav-indeo is.
+# takes. Pinned to the exact versions: their API changes between 0.0.x
+# versions, and what they decode goes into deterministic runs, so a new
+# release comes in only by changing these lines, once its output is
+# checked.
 oxideav-mpeg12video = "=0.0.13"
 oxideav-mp2 = "=0.0.10"
 oxideav-core = "=0.1.42"

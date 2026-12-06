@@ -16,8 +16,10 @@ every frame (issue 3317). C and D are E and F without the horizontal
 doubling: each code gives a row of four pixels stored as a row pair,
 the first row the average with the row above, the second the row, and
 for D the deltas go onto both rows of the motion-compensated content.
-The change makes `body_8x8` a `body_pairs` that takes the width, and
-its helpers a `wide` flag.
+The change makes `body_8x8` a `body_pairs` that takes a `wide` flag,
+which picks 8 or 4 pixel wide blocks, and passes it to its helpers,
+which lose `doubled` from their names. The crate's own `README.md` is
+the release's, and still lists C and D as reported unsupported.
 
 Checked against FFmpeg's `indeo3` decoder as a reference, picture for
 picture (`-pix_fmt yuv410p`, the crate's planes against FFmpeg's): all

@@ -165,8 +165,8 @@ pub enum CellDecodeError {
     },
     /// A motion-compensated fetch left the strip buffer.
     McOutOfRange,
-    /// A family the fixtures do not exercise (C / D) — reported, not
-    /// guessed.
+    /// A family the decoder does not implement. No family returns it
+    /// since C / D are decoded; it stays for the API's sake.
     UnsupportedFamily {
         /// The mode byte.
         mode: u8,
@@ -820,7 +820,7 @@ impl<'a, 'b> Walker<'a, 'b> {
             let x0 = cell.x + step * c;
             if run_fill > 0 {
                 run_fill -= 1;
-                self.fill_doubled(cell.strip, y0, x0, 0, 4, own_predictor, wide);
+                self.fill_pairs(cell.strip, y0, x0, 0, 4, own_predictor, wide);
                 block += 1;
                 continue;
             }
@@ -838,7 +838,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                         continue;
                     }
                     if b == 0xFD {
-                        self.fill_doubled(cell.strip, y0, x0, pos, 4, own_predictor, wide);
+                        self.fill_pairs(cell.strip, y0, x0, pos, 4, own_predictor, wide);
                         pos = 4;
                         continue;
                     }
@@ -853,11 +853,11 @@ impl<'a, 'b> Walker<'a, 'b> {
                         };
                         let prev_row = y0 + 2 * i64::from(pos) - 1;
                         if own_predictor {
-                            // Family F: the doubled deltas add to the
-                            // motion-compensated content of both rows
-                            // of the pair, pixel by pixel.
+                            // Families D / F: the deltas (doubled for F)
+                            // add to the motion-compensated content of
+                            // both rows of the pair, pixel by pixel.
                             let row = y0 + 2 * i64::from(pos);
-                            let pred = self.pred_dword_doubled(cell.strip, row - 1, x0, true, wide);
+                            let pred = self.pred_dword_pair(cell.strip, row - 1, x0, true, wide);
                             let v = self.literal(table, b, pred)?;
                             let vb = v.to_le_bytes();
                             let pb = pred.to_le_bytes();
@@ -867,11 +867,11 @@ impl<'a, 'b> Walker<'a, 'b> {
                                 vb[2].wrapping_sub(pb[2]),
                                 vb[3].wrapping_sub(pb[3]),
                             ];
-                            self.add_doubled_deltas(cell.strip, row, x0, d, wide);
+                            self.add_pair_deltas(cell.strip, row, x0, d, wide);
                         } else {
-                            let pred = self.pred_dword_doubled(cell.strip, prev_row, x0, false, wide);
+                            let pred = self.pred_dword_pair(cell.strip, prev_row, x0, false, wide);
                             let v = self.literal(table, b, pred)?;
-                            self.store_doubled(cell.strip, y0 + 2 * i64::from(pos), x0, v, wide);
+                            self.store_pair(cell.strip, y0 + 2 * i64::from(pos), x0, v, wide);
                         }
                         pos += 1;
                     }
@@ -900,7 +900,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                             } else {
                                 0
                             };
-                            self.fill_doubled(cell.strip, y0, x0, pos, 4, own_predictor, wide);
+                            self.fill_pairs(cell.strip, y0, x0, pos, 4, own_predictor, wide);
                             run_fill = (fill + extra).saturating_sub(1);
                         } else {
                             run_mark = mark.saturating_sub(1);
@@ -911,7 +911,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                         if b == 0xFC {
                             self.sticky = !self.sticky;
                         }
-                        self.fill_doubled(cell.strip, y0, x0, pos, 4, own_predictor, wide);
+                        self.fill_pairs(cell.strip, y0, x0, pos, 4, own_predictor, wide);
                         if self.sticky {
                             self.r.pos -= 1;
                         }
@@ -924,7 +924,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                                 position: pos,
                             });
                         }
-                        self.fill_doubled(cell.strip, y0, x0, pos, 3, own_predictor, wide);
+                        self.fill_pairs(cell.strip, y0, x0, pos, 3, own_predictor, wide);
                         pos = 3;
                     }
                     0xFF => {
@@ -934,7 +934,7 @@ impl<'a, 'b> Walker<'a, 'b> {
                                 position: pos,
                             });
                         }
-                        self.fill_doubled(cell.strip, y0, x0, 0, 2, own_predictor, wide);
+                        self.fill_pairs(cell.strip, y0, x0, 0, 2, own_predictor, wide);
                         pos = 2;
                     }
                     0xF8 => {
@@ -977,7 +977,7 @@ impl<'a, 'b> Walker<'a, 'b> {
     /// The row-pair families' predictor: the row above, every other
     /// byte of it for `wide` (the doubled pixels' left halves).
     #[inline]
-    fn pred_dword_doubled(&self, strip: usize, y: i64, x: u32, own: bool, wide: bool) -> u32 {
+    fn pred_dword_pair(&self, strip: usize, y: i64, x: u32, own: bool, wide: bool) -> u32 {
         let s = &self.bufs.strips[strip];
         let i = PlaneBuffers::idx(if own { y + 1 } else { y }, x);
         if !wide {
@@ -989,7 +989,7 @@ impl<'a, 'b> Walker<'a, 'b> {
 
     /// Store a decoded 4-byte row, doubled horizontally for `wide`, as
     /// rows `y + 1` (the row) and `y` (the average with the row above).
-    fn store_doubled(&mut self, strip: usize, y: i64, x: u32, v: u32, wide: bool) {
+    fn store_pair(&mut self, strip: usize, y: i64, x: u32, v: u32, wide: bool) {
         if !wide {
             let s = &mut self.bufs.strips[strip];
             let above = PlaneBuffers::idx(y - 1, x);
@@ -1035,10 +1035,10 @@ impl<'a, 'b> Walker<'a, 'b> {
         s[i1..i1 + 8].copy_from_slice(&cur.to_le_bytes());
     }
 
-    /// Family F: add per-pixel deltas `(d0, d0, d1, d1, d2, d2, d3, d3)`
-    /// to the two rows of a pair over their own (motion-compensated)
-    /// content.
-    fn add_doubled_deltas(&mut self, strip: usize, y: i64, x: u32, d: [u8; 4], wide: bool) {
+    /// Families D / F: add per-pixel deltas `(d0, d1, d2, d3)`, for
+    /// `wide` (F) `(d0, d0, d1, d1, d2, d2, d3, d3)`, to the two rows of
+    /// a pair over their own (motion-compensated) content.
+    fn add_pair_deltas(&mut self, strip: usize, y: i64, x: u32, d: [u8; 4], wide: bool) {
         if !wide {
             let d = u32::from_le_bytes(d) & LOW7_32;
             let s = &mut self.bufs.strips[strip];
@@ -1064,7 +1064,7 @@ impl<'a, 'b> Walker<'a, 'b> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn fill_doubled(
+    fn fill_pairs(
         &mut self,
         strip: usize,
         y0: i64,
@@ -1080,8 +1080,8 @@ impl<'a, 'b> Walker<'a, 'b> {
         }
         for p in from..to {
             let y = y0 + 2 * i64::from(p);
-            let pred = self.pred_dword_doubled(strip, y - 1, x0, own, wide);
-            self.store_doubled(strip, y, x0, pred, wide);
+            let pred = self.pred_dword_pair(strip, y - 1, x0, own, wide);
+            self.store_pair(strip, y, x0, pred, wide);
         }
     }
 }
