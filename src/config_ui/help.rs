@@ -365,6 +365,7 @@ impl Item {
             MouseAutocapture => "mouse-autocapture",
             MouseCaptureMessages => "mouse-capture-messages",
             MouseMenuHold => "mouse-menu-hold",
+            PadMenuHold => "pad-menu-hold",
             PauseInSettings => "pause-in-settings",
             ShellSuggestions => "shell-suggestions",
             ShellColors => "shell-colors",

@@ -286,6 +286,9 @@ pub struct Config {
     /// The right button held still opening the settings window
     /// (`mouse_menu_hold`).
     pub mouse_menu_hold: Option<bool>,
+    /// Select and Start held together opening the settings window
+    /// (`pad_menu_hold`).
+    pub pad_menu_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<bool>,

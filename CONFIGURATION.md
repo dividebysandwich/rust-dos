@@ -103,13 +103,21 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 
 ## Settings window
 
-Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, or hold the right
-mouse button still for 1.5 seconds (`mouse_menu_hold`) to open the
-settings window over the running program. The program pauses while it is
-open, except on the Mixer page, where it plays on so you hear the volumes
-as you set them, and the Stats page, which shows it running; with
-`pause_in_settings` off, or in a LAN room, it never pauses. Ctrl+F12 or
-Esc closes it.
+Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
+mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
+gamepad's Select and Start together for a second (`pad_menu_hold`) to
+open the settings window over the running program. The program pauses
+while it is open, except on the Mixer page, where it plays on so you
+hear the volumes as you set them, and the Stats page, which shows it
+running; with `pause_in_settings` off, or in a LAN room, it never
+pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+
+With the gamepad, the D-pad or the left stick moves through the window,
+L and R change the page, and L2 and R2 scroll a page. The face buttons
+go by where they are, whatever their labels: the right one chooses (A
+on a Nintendo-style pad, B on an Xbox one), the bottom one goes back or
+closes, the left one shows the help on what is selected, and the top
+one saves (F2).
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -2272,6 +2280,15 @@ order.
   program sees the press, and a release as the window opens; moving the
   mouse while holding the button keeps it an ordinary press. Turn it off
   for a game that has you hold the right button still.
+* `pad_menu_hold` opens the settings window, and closes it, when the
+  first gamepad's Select and Start are held together for a second, for a
+  handheld or a TV with only a gamepad: `true` (the default) or `false`.
+  The game sees both buttons until the window opens or closes, and no
+  input of the pads from then until every input of the first is let go,
+  as after the window closes with any of them held; while the window is
+  open, the pads reach only the window. Turn it off for a game that has
+  you hold both buttons. The libretro core and the browser don't have
+  it.
 * `mouse_autocapture` captures the mouse as it moves over the focused
   window while a program uses the mouse driver (INT 33h), and lets it go
   as the program's cursor reaches the edge of the screen and the mouse
@@ -3054,8 +3071,8 @@ The actions, with their keys in the `rust-dos` profile:
   its mapper file, not in its configuration.
 * These keys stay as they are: Ctrl+Alt pressed and released alone
   (mouse capture), Ctrl+Shift with the mouse, Q and E in the 3D scene
-  (its camera), and the right mouse button held still
-  (`mouse_menu_hold`).
+  (its camera), the right mouse button held still (`mouse_menu_hold`),
+  and a gamepad's Select and Start held (`pad_menu_hold`).
 * A custom profile, saved from the settings window's Hotkeys page, is
   a file in the `hotkeys` folder of the per-user configuration directory
   (`%APPDATA%\rust-dos\hotkeys` on Windows, `~/.config/rust-dos/hotkeys`
