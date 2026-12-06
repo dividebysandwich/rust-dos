@@ -903,6 +903,7 @@ impl Core {
             }
         }
         self.wheel_view = None;
+        let mut osk_kept = false;
         for port in 0..2 {
             let device = self.ports[port];
             let buttons = (0..16).filter(|&id| cb.input(port as u32, RETRO_DEVICE_JOYPAD, 0, id) != 0).fold(0u16, |b, id| b | 1 << id);
@@ -918,12 +919,17 @@ impl Core {
             // The on-screen keyboard first: while it is open, or a hold of
             // Select and R has just opened or closed it, the first pad is
             // its own, and the game and the settings window see none of it.
-            if port == 0 && self.osk_pad(buttons, axes) {
-                if let Some(mapper) = &mut self.padmaps[0] {
+            // The second pad rests then too, as it does in the program and
+            // while the settings window is open.
+            if port == 0 {
+                osk_kept = self.osk_pad(buttons, axes);
+            }
+            if osk_kept {
+                if let Some(mapper) = &mut self.padmaps[port] {
                     mapper.release(&mut self.m.cpu.bus);
                 }
                 if device == DEVICE_GAMEPORT {
-                    self.m.cpu.bus.joystick.set_pad(0, Some(PadState::default()));
+                    self.m.cpu.bus.joystick.set_pad(port, Some(PadState::default()));
                 }
                 continue;
             }
