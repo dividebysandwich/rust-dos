@@ -247,3 +247,26 @@ point and wait while the program hasn't read the one before, while the
 pad's keys go in at once, so the keyboard plan's input ends 140 ms
 later (delivered at 13.47 s against 13.33 s) and its walk and turn last
 a little longer.
+
+## Scene: on-screen keyboard
+
+`osk.py` types with the on-screen keyboard (`src/config_ui/osk.rs`)
+and the debug server's virtual host gamepad alone (`POST
+/api/host/pad`), no key and no click:
+
+    python fixtures/doom/osk.py --exe RUST-DOS --game DIR --work WORK
+
+It starts the emulator hidden with `svga.conf` and C: on the game's
+folder with an overlay in WORK, holds Select and R to open the keyboard,
+types `DOOM` and Enter at the prompt, opens the menu with the keyboard's
+Esc and starts a game (New Game, the first episode, the default skill),
+then saves it in the first slot: Esc, the keyboard's Down three times,
+Enter twice, Backspace (the top button) to clear the slot's name, and
+`PAD` typed on the keyboard, then Enter. The bottom button closes the
+keyboard. It passes when `DOOMSAV0.DSG` in the overlay has the name
+`PAD`.
+
+The keyboard reads the pad at the host's frames and times its hold by
+the host's clock, so the run isn't deterministic: it waits for the
+prompt and for DOOM's graphics mode, and leaves time between the steps.
+The pictures it takes (`osk-*.png` in WORK) stay out of the repository.

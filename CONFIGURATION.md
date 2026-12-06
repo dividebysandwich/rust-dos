@@ -30,7 +30,8 @@ of them:
 ## Contents
 
 * Basics: [the configuration file](#configuration-file), where it is and
-  what it looks like, and [the settings window](#settings-window).
+  what it looks like, [the settings window](#settings-window) and [the
+  on-screen keyboard](#on-screen-keyboard).
 * The picture: [video and rendering](#video-and-rendering), which explains
   the video card the game sees, what draws its picture on your computer and
   how the window shows it; [video cards](#video-cards), each card in detail;
@@ -117,7 +118,8 @@ L and R change the page, and L2 and R2 scroll a page. The face buttons
 go by where they are, whatever their labels: the right one chooses (A
 on a Nintendo-style pad, B on an Xbox one), the bottom one goes back or
 closes, the left one shows the help on what is selected, and the top
-one saves (F2).
+one saves (F2). The [on-screen keyboard](#on-screen-keyboard) types
+into the window's text fields.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -230,6 +232,41 @@ the value they had without one. Comments, `[autoexec]`, the lines of the
 settings you didn't touch (and their spelling of paths) and command-line
 options you didn't change stay as they are, and drives that the startup
 commands mount aren't copied into `[drives]`.
+
+### On-screen keyboard
+
+Hold the first gamepad's Select and R together for a second
+(`pad_keyboard_hold`) to open a PC keyboard over the bottom of the
+picture, and again to close it. It types with a gamepad alone: a save's
+name, a serial key, a word from the manual, a command at the DOS prompt,
+or a key the game's mapping doesn't have. While the settings window is
+open, it types into the window's text fields; while the machine is
+paused, it types nothing. The libretro core has it too, on its first
+port.
+
+* The D-pad or the left stick moves over the keys. The right face
+  button presses the selected key and holds it down while the button is
+  held, so a game that reads a key held down, and the keyboard's own
+  repeat, see it held.
+* The bottom face button closes the keyboard, the top one is Backspace,
+  the left one Space, and Start Enter.
+* Shift, Ctrl and Alt latch: pressed on the keyboard, they stay down for
+  the next key and come up after it, so Ctrl+C is Ctrl, then C. L
+  latches Shift.
+* R, or the keyboard's Fn key, turns to its other page: F1 to F12, the
+  cursor block (Ins, Del, Home, End, Page Up and Down), Print Screen,
+  Scroll Lock, Num Lock and the keypad.
+* L2 moves the keyboard between the bottom and the top of the picture,
+  off the part of it that the program asks in.
+* A click or a tap on a key presses it, and holds it while the button
+  or the finger stays down.
+
+It sends the PC's scan codes, so the machine's `keyboard_layout` makes
+the characters, as it does for a real keyboard, and the keys show what
+that layout types with them. The pad's buttons don't reach the game
+while the keyboard is open, nor after Select and R open or close it
+until every button is let go; until the hold opens it, the game sees
+both buttons.
 
 ## Video and rendering
 
@@ -2294,6 +2331,10 @@ order.
   open, the pads reach only the window. Turn it off for a game that has
   you hold both buttons. The libretro core and the browser don't have
   it.
+* `pad_keyboard_hold` opens the [on-screen keyboard](#on-screen-keyboard),
+  and closes it, when the first gamepad's Select and R are held together
+  for a second: `true` (the default) or `false`. Turn it off for a game
+  that has you hold both buttons. The browser doesn't have it.
 * `mouse_autocapture` captures the mouse as it moves over the focused
   window while a program uses the mouse driver (INT 33h), and lets it go
   as the program's cursor reaches the edge of the screen and the mouse
@@ -3076,8 +3117,9 @@ The actions, with their keys in the `rust-dos` profile:
   its mapper file, not in its configuration.
 * These keys stay as they are: Ctrl+Alt pressed and released alone
   (mouse capture), Ctrl+Shift with the mouse, Q and E in the 3D scene
-  (its camera), the right mouse button held still (`mouse_menu_hold`),
-  and a gamepad's Select and Start held (`pad_menu_hold`).
+  (its camera), the right mouse button held still (`mouse_menu_hold`), a
+  gamepad's Select and Start held (`pad_menu_hold`), and its Select and R
+  held (`pad_keyboard_hold`).
 * A custom profile, saved from the settings window's Hotkeys page, is
   a file in the `hotkeys` folder of the per-user configuration directory
   (`%APPDATA%\rust-dos\hotkeys` on Windows, `~/.config/rust-dos/hotkeys`

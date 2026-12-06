@@ -1414,6 +1414,7 @@ fn changed_settings() -> Settings {
         mouse_capture_messages: false,
         mouse_menu_hold: false,
         pad_menu_hold: false,
+        pad_keyboard_hold: false,
         pause_in_settings: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,

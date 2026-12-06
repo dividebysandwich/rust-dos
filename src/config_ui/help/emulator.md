@@ -525,6 +525,29 @@ the **bottom** one goes back, the **left** one shows this help, and the
 **top** one saves (F2). Turn it **off** for a game that has you hold
 both buttons.
 
+# Hold Select+R for keyboard {#pad-keyboard-hold}
+
+When **on** (the default), holding a gamepad's **Select** and **R**
+together for **one second** opens an on-screen keyboard over the
+picture, and closes it again, to type with a gamepad alone: a save's
+name, a serial key, a word from the manual, or a key the game's mapping
+doesn't have. While this settings window is open, it types into the
+window's text fields.
+
+The D-pad or the left stick moves over the keys, and the **right** face
+button presses one, holding it down while the button is held. The
+**bottom** button closes the keyboard, the **top** one is Backspace, the
+**left** one Space, and **Start** Enter. **L** latches Shift, and Shift,
+Ctrl and Alt on the keyboard stay down for the next key, so Ctrl+C takes
+two presses. **R** or the **Fn** key turns to the function keys, the
+cursor block and the keypad, and **L2** moves the keyboard between the
+bottom and the top of the picture. A click or a tap on a key presses it
+too. The keys show what the machine's keyboard layout types with them.
+
+The game sees the two buttons until the keyboard opens, and no button of
+the pad while it is open. Turn it **off** for a game that has you hold
+both buttons.
+
 # Game fixes {#game-fixes}
 
 When **on** (the default), Rust-DOS fixes a few games that go wrong on

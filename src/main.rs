@@ -441,6 +441,10 @@ fn main() -> Result<ExitCode, String> {
     // The first gamepad's Select and Start held opening the settings
     // window (`pad_menu_hold`), and the pad moving through it.
     let mut pad_nav = rust_dos::config_ui::pad::PadNav::default();
+    // The on-screen keyboard, which the first gamepad's Select and R held
+    // open (`pad_keyboard_hold`), and whether a click on it holds a key.
+    let mut osk = rust_dos::config_ui::osk::Osk::default();
+    let mut osk_click = false;
     // A gamepad that the debug server plugs in and presses
     // (`/api/host/pad`), for checks with no pad at hand.
     let mut virtual_pad = input::VirtualPad::default();
@@ -572,6 +576,39 @@ fn main() -> Result<ExitCode, String> {
                 };
                 let current = settings.clone();
                 ui.open(&current, file, &host!());
+            }
+        };
+    }
+    // Where a key of the on-screen keyboard goes: the settings window
+    // while it is open, else the machine unless it is paused.
+    macro_rules! osk_target {
+        () => {
+            if ui.is_open() {
+                rust_dos::config_ui::osk::Target::Ui
+            } else if paused || dbg.paused {
+                rust_dos::config_ui::osk::Target::None
+            } else {
+                rust_dos::config_ui::osk::Target::Machine
+            }
+        };
+    }
+    // What the on-screen keyboard asks for: its keys go to the machine as
+    // the window's keys do (recorded, and in deterministic mode at the
+    // next input point), or to the settings window.
+    macro_rules! osk_out {
+        ($outs:expr) => {
+            for out in $outs {
+                match out {
+                    rust_dos::config_ui::osk::Out::Key { scan, extended, down } => {
+                        // The player takes over from the game's keys.
+                        if down && let Some(mut input) = autoinput.take() {
+                            input.stop(&mut cpu);
+                        }
+                        dbg.window_input(&mut cpu, debug::WindowInput::Key { scan, extended, down });
+                        dbg.host_input(&cpu);
+                    }
+                    rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
+                }
             }
         };
     }
@@ -786,7 +823,7 @@ fn main() -> Result<ExitCode, String> {
                     ..
                 } => display.redraw(),
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {
-                    release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
+                    release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                     ctrl_alt.reset();
                     focused = false;
                     capture_mouse!(false);
@@ -1001,7 +1038,7 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat {
                             paused = !paused;
                             if paused {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                                 capture_mouse!(false);
                                 let key = hotkeys.key_text(Action::Pause).unwrap_or_default();
                                 osd.show_lasting(format!("Paused ({} resumes)", key));
@@ -1029,7 +1066,7 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1323,6 +1360,19 @@ fn main() -> Result<ExitCode, String> {
                 }
                 Event::MouseButtonUp { mouse_btn: MouseButton::Left, x, y, .. }
                     if !mouse_captured && ui.sound_viz_hit(display.to_frame(x, y)).is_some() => {}
+                // A click or a tap on a key of the on-screen keyboard,
+                // over the settings window too.
+                Event::MouseButtonDown { mouse_btn: MouseButton::Left, x, y, .. }
+                    if !mouse_captured && osk.hit(display.to_frame(x, y)) =>
+                {
+                    osk_click = true;
+                    let outs = osk.click(display.to_frame(x, y), true, osk_target!());
+                    osk_out!(outs);
+                }
+                Event::MouseButtonUp { mouse_btn: MouseButton::Left, x, y, .. } if std::mem::take(&mut osk_click) => {
+                    let outs = osk.click(display.to_frame(x, y), false, osk_target!());
+                    osk_out!(outs);
+                }
                 Event::MouseButtonDown { mouse_btn: MouseButton::Left, x, y, .. } if ui.is_open() => {
                     let (fx, fy) = display.to_frame(x, y);
                     ui.click(fx, fy, &mut host!());
@@ -1728,7 +1778,7 @@ fn main() -> Result<ExitCode, String> {
                 dbg.window_released(&cpu);
                 held.clear();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1755,6 +1805,13 @@ fn main() -> Result<ExitCode, String> {
         // keyboard and mouse and pauses the machine in this frame.
         let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
         let now = std::time::Instant::now();
+        // The on-screen keyboard first: while it is open, or a hold of
+        // Select and R has just opened or closed it, the pad is its own,
+        // and the settings window sees none of it.
+        osk.set_layout(cpu.bus.kbd.layout);
+        let outs = osk.update(ui_pad, settings.pad_keyboard_hold, osk_target!(), now);
+        osk_out!(outs);
+        let ui_pad = if osk.keeps_pad() { 0 } else { ui_pad };
         for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
             match event {
                 rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
@@ -1769,7 +1826,7 @@ fn main() -> Result<ExitCode, String> {
             ui_shown = ui.is_open();
             dbg.settings_window(&cpu, ui_shown);
             if ui_shown {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap);
+                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 clipboard.stop_paste(&mut cpu);
                 clipboard.clear();
                 capture_mouse!(false);
@@ -1846,7 +1903,7 @@ fn main() -> Result<ExitCode, String> {
         }
         // While the window has the first pad (see above), the machine sees
         // none of its inputs, nor those of the second pad.
-        let pad_kept = pad_nav.keeps_pad(ui.is_open());
+        let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad();
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
         // The debug client's pad, once it has sent pad input, is the first
         // pad, before a VR headset's controllers while they are a gamepad,
@@ -2455,6 +2512,7 @@ fn main() -> Result<ExitCode, String> {
             && !ui.overlay_shown()
             && !ui.sound_viz_shown()
             && wheel_view.is_none()
+            && !osk.is_open()
             && osd.is_empty()
             && !screenshot
             && !recorder.is_active()
@@ -2475,6 +2533,7 @@ fn main() -> Result<ExitCode, String> {
                 || ui.sound_viz_shown()
                 || power_look.is_some()
                 || wheel_view.is_some()
+                || osk.is_open()
                 || !osd.is_empty()
                 || recorder.is_active()
                 || sound_recording.is_some()
@@ -2500,6 +2559,7 @@ fn main() -> Result<ExitCode, String> {
                 && !ui.sound_viz_shown()
                 && power_look.is_none()
                 && wheel_view.is_none()
+                && !osk.is_open()
                 && osd.is_empty()
                 && !recorder.is_active()
                 && sound_recording.is_none()
@@ -2599,6 +2659,7 @@ fn main() -> Result<ExitCode, String> {
             if let Some(view) = &wheel_view {
                 rust_dos::config_ui::wheel::draw(&mut screen, view);
             }
+            osk.draw(&mut screen);
             if capturing && record_ui {
                 capture!();
             }
