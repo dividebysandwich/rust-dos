@@ -548,6 +548,14 @@ impl DebugHub {
             // the translated code ran, and blocks that stopped at once for
             // the timer deadline, or because their code had changed
             // (stale) or changed under them (smc).
+            // `cycles=auto`: measurements behind right after a program
+            // started or a state loaded, which set no limit on the speed,
+            // and limits from falling behind that ended in a load at
+            // `LOAD_LIFT` times them.
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+                "load_lifts": cpu.bus.activity.load_lifts,
+            },
             "dynrec": {
                 "blocks": d.blocks,
                 "instructions": d.instructions,
@@ -612,6 +620,13 @@ impl DebugHub {
             // Guest instructions per wall-clock second, as the program sees it.
             "emulated_mips": (st.emulated_mips * 100.0).round() / 100.0,
             "decode_cache_hit_rate": (st.cache_hit_rate * 10000.0).round() / 10000.0,
+            // Frames whose time blocked in the host's file reads and opens
+            // `cycles=auto` left out of its estimate of the host, and that
+            // time in ms, since start (`Pacer::leave_out_blocked`).
+            "host_blocked": {
+                "frames": cpu.bus.host_blocked.frames,
+                "ms": (cpu.bus.host_blocked.time.as_secs_f64() * 1e4).round() / 10.0,
+            },
             "instructions": st.total_executed,
             "fps": (self.fps * 10.0).round() / 10.0,
             // The Stats page's numbers over the last quarter second, and

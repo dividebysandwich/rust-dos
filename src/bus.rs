@@ -482,6 +482,10 @@ pub struct Bus {
     /// at the other speeds, which don't use it, so that the functions
     /// aren't timed then. The host's, and left out of save states.
     pub service_time: Option<std::time::Duration>,
+    /// The frames whose time blocked in the host's file reads
+    /// `cycles=auto` left out of its estimate of the host, and that time
+    /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
+    pub host_blocked: crate::hostio::Kept,
     /// Writes logged so far to each port nothing emulates: a program
     /// polling for hardware that isn't there would flood the log.
     unhandled_writes: Vec<u8>,
