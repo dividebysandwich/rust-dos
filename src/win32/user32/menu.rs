@@ -1233,7 +1233,7 @@ fn item_at(state: &State, h: u32, x: i32, y: i32) -> Option<u32> {
 fn bar_menu(state: &State, hwnd: u32) -> u32 {
     state
         .window(hwnd)
-        .filter(|w| w.style & WS_CHILD == 0 && get(state, w.id).is_some())
+        .filter(|w| !super::window::is_child_style(w.style) && get(state, w.id).is_some())
         .map_or(0, |w| w.id)
 }
 
@@ -1248,7 +1248,7 @@ fn frame(w: &Window) -> Rect {
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
-    if w.style & (WS_CHILD | WS_MINIMIZE) != 0 || w.id == 0 {
+    if super::window::is_child_style(w.style) || w.style & WS_MINIMIZE != 0 || w.id == 0 {
         return None;
     }
     let o = frame(w);
