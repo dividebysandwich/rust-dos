@@ -779,6 +779,221 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Stratosphere's keys (STRAT.EXE), such as B for build mode, which it
+/// takes on the frame a key goes down. Its WH_KEYBOARD hook (004E0430)
+/// marks each key as down now (5EE0A0) and down this period (5EE1A0),
+/// and as released this period (5EE3B8) when it goes up. A snapshot
+/// (004E0980) moves this period's tables to the previous period's
+/// (5EE5C0, 5EE4B8) and starts a new period: the main loop takes one at
+/// 00424597 on every frame it draws, then reads the window messages
+/// (where the hook runs), then runs the frame. A key counts as pressed
+/// (004E4780) while it is down this period and wasn't down, unreleased,
+/// in the previous one, so for one frame.
+///
+/// Some keys are read in the frame, such as M for the map (004D0854),
+/// and some in the game's logic, such as B (004AEB10). The logic's steps
+/// run on a clock of 32 ms (004A3D40: `[5BD948]` holds how many the
+/// frame runs). A PC that draws faster than 31 frames a second, as one
+/// with a Voodoo3 does at 60, runs them on every other frame or less,
+/// and a press that comes in on a frame without a step is the previous
+/// period's on the next frame: no step sees it, and about half of the
+/// presses of B do nothing (#3308). Below 31 frames a second each frame
+/// runs a step, and the frame and the steps see each press once. Windows
+/// 98 SE, booted in rust-dos with a Voodoo3 and its driver, does the
+/// same: with the emulated CPU fast enough for 75 to 84 frames a second,
+/// 4 and 7 of 16 presses of B took; slowed to 25 frames, 11 of 12 did.
+///
+/// The fix keeps those presses for the next step and leaves the frame's
+/// reads as they were. Before a frame's steps (004A4038), a frame without
+/// any marks the keys pressed in its period in a table of its own
+/// (5FF600). While a frame's steps run (a flag at 5FF700), the press
+/// test finds a key marked there pressed. After the steps (004A4191),
+/// the table is cleared. After more than four frames in a row without
+/// a step (counted at 5FF701), as on a paused screen, the table is
+/// cleared instead of marked, so an old press doesn't wait for the
+/// logic to start again. The data is past .data's virtual size
+/// (1FF56Ch), in the section's last page, which the loader maps and
+/// zero-fills. The code is past the virtual sizes of .rdata (0053EB68)
+/// and .text (0053ABE0), in the zeros that pad the sections to their
+/// sizes in the file, which the loader maps and nothing uses.
+///
+/// Offsets are RVAs: the program loads at 400000h. STRAT.EXE of 2009088
+/// bytes, from the English CD, SHA-256
+/// 8f3caa8070ec4198cab3268c1dae2f367a45740225fd3f1b8450faf14b00a2a0.
+const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
+    checks: &[
+        // The step count: shr eax,5 / cmp eax,14h / mov [5BD948h],eax /
+        // fstp / jbe / mov eax,6 / mov [5BD948h],eax / cmp [56BC24h],ebx /
+        // jne / mov eax,1 / mov [5BD948h],eax.
+        Bytes {
+            at: 0xA3F41,
+            bytes: &[
+                0xC1, 0xE8, 0x05, 0x83, 0xF8, 0x14, 0xA3, 0x48, 0xD9, 0x5B, 0x00, 0xD9, 0x1D, 0x40,
+                0xD9, 0x5B, 0x00, 0x76, 0x0A, 0xB8, 0x06, 0x00, 0x00, 0x00, 0xA3, 0x48, 0xD9, 0x5B,
+                0x00, 0x39, 0x1D, 0x24, 0xBC, 0x56, 0x00, 0x75, 0x0A, 0xB8, 0x01, 0x00, 0x00, 0x00,
+                0xA3, 0x48, 0xD9, 0x5B, 0x00,
+            ],
+        },
+        // The steps' loop, after its step count: mov [5B3F74h],ebx /
+        // cmp edi,ebx / mov [574CD0h],ebx / jbe 004A4191h (no steps).
+        Bytes {
+            at: 0xA403E,
+            bytes: &[
+                0x89, 0x1D, 0x74, 0x3F, 0x5B, 0x00, 0x3B, 0xFB, 0x89, 0x1D, 0xD0, 0x4C, 0x57, 0x00,
+                0x0F, 0x86, 0x3F, 0x01, 0x00, 0x00,
+            ],
+        },
+        // Its end: mov eax,[574CD0h] / inc eax / cmp eax,edi /
+        // mov [574CD0h],eax / jb 004A4052h (the next step).
+        Bytes {
+            at: 0xA417E,
+            bytes: &[
+                0xA1, 0xD0, 0x4C, 0x57, 0x00, 0x40, 0x3B, 0xC7, 0xA3, 0xD0, 0x4C, 0x57, 0x00, 0x0F,
+                0x82, 0xC1, 0xFE, 0xFF, 0xFF,
+            ],
+        },
+        // xor esi,esi, after the loop's mov ecx,[5ACB90h].
+        Bytes {
+            at: 0xA4197,
+            bytes: &[0x33, 0xF6],
+        },
+        // The press test (004E4780), around its two reads of the
+        // previous period: one for a key the game maps through its
+        // table at 5EEEB0 (EDX not 0), one for the key as it is.
+        Bytes {
+            at: 0xE4780,
+            bytes: &[
+                0x51, 0x85, 0xD2, 0x88, 0x4C, 0x24, 0x00, 0x74, 0x6A, 0xA1, 0xFC, 0xEF, 0x5E, 0x00,
+                0x85, 0xC0, 0x74, 0x20, 0x33, 0xC0, 0x38, 0x88, 0xE8, 0xEF, 0x5E, 0x00, 0x75, 0x08,
+                0x38, 0x88, 0xEC, 0xEF, 0x5E, 0x00, 0x75, 0x0A, 0x40, 0x83, 0xF8, 0x04, 0x7C, 0xEA,
+                0x32, 0xC0, 0x59, 0xC3, 0xB0, 0x01, 0x59, 0xC3, 0x8B, 0x44, 0x24, 0x00, 0x25, 0xFF,
+                0x00, 0x00, 0x00, 0x8A, 0x88, 0xB0, 0xEE, 0x5E, 0x00, 0x88, 0x4C, 0x24, 0x00, 0x8B,
+                0x44, 0x24, 0x00, 0x25, 0xFF, 0x00, 0x00, 0x00,
+            ],
+        },
+        Bytes {
+            at: 0xE47D4,
+            bytes: &[
+                0x84, 0xC9, 0x74, 0x0A, 0x8A, 0x88, 0xB8, 0xE4, 0x5E, 0x00, 0x84, 0xC9, 0x74, 0x3F,
+                0x8A, 0x88, 0xA0, 0xE1, 0x5E, 0x00, 0x84, 0xC9, 0x74, 0x35, 0xB8, 0x01, 0x00, 0x00,
+                0x00, 0x59, 0xC3, 0x8B, 0x44, 0x24, 0x00, 0x25, 0xFF, 0x00, 0x00, 0x00,
+            ],
+        },
+        Bytes {
+            at: 0xE4802,
+            bytes: &[
+                0x84, 0xC9, 0x74, 0x0A, 0x8A, 0x88, 0xB8, 0xE4, 0x5E, 0x00, 0x84, 0xC9, 0x74, 0x11,
+                0x8A, 0x88, 0xA0, 0xE1, 0x5E, 0x00, 0x84, 0xC9, 0x74, 0x07, 0xB8, 0x01, 0x00, 0x00,
+                0x00, 0x59, 0xC3, 0x33, 0xC0, 0x59, 0xC3,
+            ],
+        },
+        // The snapshot, whole: it starts a period only if the caller's
+        // number (ECX) is the counter's, and gives the caller the new
+        // number either way.
+        Bytes {
+            at: 0xE0980,
+            bytes: &[
+                0x8B, 0x15, 0xD4, 0xE6, 0x5E, 0x00, 0x53, 0x8B, 0xD9, 0x39, 0x13, 0x75, 0x4C, 0x57,
+                0x56, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBE, 0xA0, 0xE1, 0x5E, 0x00, 0xBF, 0xC0, 0xE5,
+                0x5E, 0x00, 0x42, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBE, 0xB8, 0xE3, 0x5E,
+                0x00, 0xBF, 0xB8, 0xE4, 0x5E, 0x00, 0x33, 0xC0, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00,
+                0x00, 0xBE, 0xA0, 0xE0, 0x5E, 0x00, 0xBF, 0xA0, 0xE1, 0x5E, 0x00, 0x89, 0x15, 0xD4,
+                0xE6, 0x5E, 0x00, 0xF3, 0xA5, 0xB9, 0x40, 0x00, 0x00, 0x00, 0xBF, 0xB8, 0xE3, 0x5E,
+                0x00, 0xF3, 0xAB, 0x5E, 0x5F, 0x89, 0x13, 0x5B, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // 0053EB68, in .rdata's padding (P is 5FF600, INSTEP 5FF700, G
+        // 5FF701). Before the steps:
+        //   mov edi,[5BD948h] / test edi,edi / jz none
+        //   mov word [INSTEP],1 (INSTEP 1, G 0) / jmp 004A403Eh
+        // none: inc byte [G] / cmp byte [G],4 / ja stale
+        //   push ecx / xor ecx,ecx
+        // key: cmp byte [ecx+5EE1A0h],0 / je next
+        //   cmp byte [ecx+5EE5C0h],0 / je mark
+        //   cmp byte [ecx+5EE4B8h],0 / je next
+        // mark: mov byte [ecx+P],1
+        // next: inc cl / jnz key / pop ecx / jmp 004A403Eh
+        // stale: call clear / jmp 004A403Eh
+        // 0053EBC8, clear: push edi, ecx, eax / mov edi,P / mov ecx,40h /
+        //   xor eax,eax / rep stosd / pop eax, ecx, edi / ret
+        // 0053EBDD, the press test's reads:
+        //   cmp byte [INSTEP],0 / je old / cmp byte [eax+P],0 / je old
+        //   add esp,4 / mov eax,1 / pop ecx / ret (pressed)
+        // old: mov cl,[eax+5EE5C0h] / ret
+        (
+            Bytes {
+                at: 0x13EB68,
+                bytes: &[0x00; 152],
+            },
+            &[
+                0x8B, 0x3D, 0x48, 0xD9, 0x5B, 0x00, 0x85, 0xFF, 0x74, 0x0E, 0x66, 0xC7, 0x05, 0x00,
+                0xF7, 0x5F, 0x00, 0x01, 0x00, 0xE9, 0xBE, 0x54, 0xF6, 0xFF, 0xFE, 0x05, 0x01, 0xF7,
+                0x5F, 0x00, 0x80, 0x3D, 0x01, 0xF7, 0x5F, 0x00, 0x04, 0x77, 0x2F, 0x51, 0x31, 0xC9,
+                0x80, 0xB9, 0xA0, 0xE1, 0x5E, 0x00, 0x00, 0x74, 0x19, 0x80, 0xB9, 0xC0, 0xE5, 0x5E,
+                0x00, 0x00, 0x74, 0x09, 0x80, 0xB9, 0xB8, 0xE4, 0x5E, 0x00, 0x00, 0x74, 0x07, 0xC6,
+                0x81, 0x00, 0xF6, 0x5F, 0x00, 0x01, 0xFE, 0xC1, 0x75, 0xDA, 0x59, 0xE9, 0x80, 0x54,
+                0xF6, 0xFF, 0xE8, 0x05, 0x00, 0x00, 0x00, 0xE9, 0x76, 0x54, 0xF6, 0xFF, 0x57, 0x51,
+                0x50, 0xBF, 0x00, 0xF6, 0x5F, 0x00, 0xB9, 0x40, 0x00, 0x00, 0x00, 0x31, 0xC0, 0xF3,
+                0xAB, 0x58, 0x59, 0x5F, 0xC3, 0x80, 0x3D, 0x00, 0xF7, 0x5F, 0x00, 0x00, 0x74, 0x13,
+                0x80, 0xB8, 0x00, 0xF6, 0x5F, 0x00, 0x00, 0x74, 0x0A, 0x83, 0xC4, 0x04, 0xB8, 0x01,
+                0x00, 0x00, 0x00, 0x59, 0xC3, 0x8A, 0x88, 0xC0, 0xE5, 0x5E, 0x00, 0xC3,
+            ],
+        ),
+        // 0053ABE0, in .text's padding. After the steps:
+        //   cmp byte [INSTEP],0 / je on / mov byte [INSTEP],0 / call clear
+        // on: mov ecx,[5ACB90h] / jmp 004A4197h
+        (
+            Bytes {
+                at: 0x13ABE0,
+                bytes: &[0x00; 32],
+            },
+            &[
+                0x80, 0x3D, 0x00, 0xF7, 0x5F, 0x00, 0x00, 0x74, 0x0C, 0xC6, 0x05, 0x00, 0xF7, 0x5F,
+                0x00, 0x00, 0xE8, 0xD3, 0x3F, 0x00, 0x00, 0x8B, 0x0D, 0x90, 0xCB, 0x5A, 0x00, 0xE9,
+                0x97, 0x95, 0xF6, 0xFF,
+            ],
+        ),
+        // 004A4038: mov edi,[5BD948h] becomes jmp 0053EB68h, which does
+        // it and goes back to 004A403E.
+        (
+            Bytes {
+                at: 0xA4038,
+                bytes: &[0x8B, 0x3D, 0x48, 0xD9, 0x5B, 0x00],
+            },
+            &[0xE9, 0x2B, 0xAB, 0x09, 0x00, 0x90],
+        ),
+        // 004A4191, after the steps: mov ecx,[5ACB90h] becomes
+        // jmp 0053ABE0h, which does it and goes on at 004A4197.
+        (
+            Bytes {
+                at: 0xA4191,
+                bytes: &[0x8B, 0x0D, 0x90, 0xCB, 0x5A, 0x00],
+            },
+            &[0xE9, 0x4A, 0x6A, 0x09, 0x00, 0x90],
+        ),
+        // The press test's two reads of the previous period,
+        // mov cl,[eax+5EE5C0h], become call 0053EBDDh.
+        (
+            Bytes {
+                at: 0xE47CE,
+                bytes: &[0x8A, 0x88, 0xC0, 0xE5, 0x5E, 0x00],
+            },
+            &[0xE8, 0x0A, 0xA4, 0x05, 0x00, 0x90],
+        ),
+        (
+            Bytes {
+                at: 0xE47FC,
+                bytes: &[0x8A, 0x88, 0xC0, 0xE5, 0x5E, 0x00],
+            },
+            &[0xE8, 0xDC, 0xA3, 0x05, 0x00, 0x90],
+        ),
+    ],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -1024,6 +1239,17 @@ pub const FIXES: &[Fix] = &[
             program: "4X4.EXE",
             size: 565_248,
             code: &HARDCORE_4X4_QUIT_FADE,
+        },
+    },
+    Fix {
+        name: "stratosphere-key-presses",
+        game: "Stratosphere: Conquest of the Skies",
+        reason: "about half of the key presses in a mission, such as B for build mode, do \
+                 nothing when it draws faster than its logic runs",
+        kind: Kind::Win32 {
+            program: "STRAT.EXE",
+            size: 2_009_088,
+            code: &STRATOSPHERE_KEY_PRESSES,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
