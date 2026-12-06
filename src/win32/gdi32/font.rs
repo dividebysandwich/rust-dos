@@ -2048,6 +2048,15 @@ pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
     Some((to_logical_width(&dc, w), to_logical_height(&dc, f.height)))
 }
 
+/// The code page of the font selected on the DC `hdc`, which its text is
+/// drawn in (the system's ANSI code page for a DC there isn't).
+pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
+    match gdi(cpu).dc(hdc).cloned() {
+        Some(dc) => realized_of(cpu, &dc).page,
+        None => nls::ansi(cpu),
+    }
+}
+
 /// The metrics of the DC's font that USER lays text out with, in the
 /// DC's logical units.
 #[derive(Clone, Copy, Debug, Default)]
