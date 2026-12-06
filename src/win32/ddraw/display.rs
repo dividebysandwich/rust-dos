@@ -186,10 +186,16 @@ fn screen_len(cpu: &mut Cpu) -> u32 {
 }
 
 /// Set the mode `w` x `h` x `bpp` for the DirectDraw object `owner`.
-/// The surfaces in video memory are lost.
+/// The surfaces in video memory are lost. A mode set while Glide has the
+/// display ends Glide's, as `give_back` does, and exclusive mode resumes
+/// as there (`resume_exclusive`).
 pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32) -> u32 {
+    let from_glide = glide_has_display(cpu);
     if !modes(cpu).contains(&(w, h, bpp)) || set(cpu, owner, w, h, bpp, 60).is_none() {
         return DDERR_INVALIDMODE;
+    }
+    if from_glide {
+        resume_exclusive(cpu);
     }
     DD_OK
 }
@@ -210,6 +216,13 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode = (w, h, bpp);
     display.mode_owner = owner;
     display_changed(cpu, old);
+    // A mode DirectDraw changed has every window to paint again, with
+    // its frame and an erase, as Windows 98 SE gives them
+    // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
+    // screen has gives nothing to paint. Glide's picture isn't GDI's.
+    if owner != GLIDE && display_mode(cpu) != old {
+        crate::win32::user32::paint::redraw_screen(cpu);
+    }
     // After `display_changed`, which keeps the mouse on the screen as
     // Windows sees it: a mode Glide set can be larger.
     let mouse = &mut cpu.bus.mouse;
@@ -233,8 +246,10 @@ pub fn desktop_changed(cpu: &mut Cpu) {
 /// `h` x `bpp` (any the adapter has) at `hz` is set and its picture is
 /// at the start of video memory, which is Glide's until `give_back`. A
 /// mode DirectDraw set ends, and its surfaces in video memory are lost;
-/// GDI draws nowhere. None if the adapter has no such mode, and nothing
-/// changes then.
+/// GDI draws nowhere. The object in exclusive mode leaves it, and has it
+/// again when Glide's display ends (`resume_exclusive`), unless another
+/// object takes exclusive mode meanwhile. None if the adapter has no
+/// such mode, and nothing changes then.
 pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let mode = set(cpu, GLIDE, w, h, bpp, hz)?;
     state(cpu).display.exclusive = 0;
@@ -274,11 +289,58 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
 }
 
 /// Give back the display Glide took: the desktop's mode again, repainted,
-/// or text mode when there is no desktop.
+/// or text mode when there is no desktop. The DirectDraw object whose
+/// cooperative level is still exclusive and full-screen has exclusive
+/// mode again (`resume_exclusive`).
 pub fn give_back(cpu: &mut Cpu) {
     if glide_has_display(cpu) {
         restore(cpu);
+        resume_exclusive(cpu);
     }
+}
+
+/// After Glide had the display (`take`), the display's DirectDraw object
+/// whose cooperative level is still exclusive and full-screen has
+/// exclusive mode again, unless another object took it meanwhile. The
+/// program never left exclusive mode: Glide only had the screen for a
+/// while. Test Drive 4 sets exclusive mode, opens Glide, and after
+/// grSstControl gives the display back sets an 8-bit mode and a palette
+/// through that object. The palette's colours then go in the DAC, as in
+/// exclusive mode, and not through GDI's system palette (#3325).
+fn resume_exclusive(cpu: &mut Cpu) {
+    if state(cpu).display.exclusive == 0 {
+        let id = resumable(cpu);
+        state(cpu).display.exclusive = id;
+    }
+}
+
+/// The display's DirectDraw object that has exclusive mode again when
+/// Glide's display ends (`resume_exclusive`): the only one whose
+/// cooperative level is exclusive and full-screen, or 0.
+fn resumable(cpu: &mut Cpu) -> u32 {
+    use super::directdraw::{DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN};
+    const FULL: u32 = DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN;
+    let ids = state(cpu).ids(|o| {
+        o.ddraw
+            .as_ref()
+            .is_some_and(|d| !d.card && d.level & FULL == FULL)
+    });
+    match ids[..] {
+        [id] => id,
+        _ => 0,
+    }
+}
+
+/// The display's DirectDraw object in exclusive mode, 0 if none. While
+/// Glide has the display, that is the one that has it again when
+/// Glide's display ends (`resume_exclusive`), so that no other object
+/// sets a mode meanwhile, as none could while it had exclusive mode.
+pub fn exclusive_owner(cpu: &mut Cpu) -> u32 {
+    let exclusive = state(cpu).display.exclusive;
+    if exclusive != 0 || !glide_has_display(cpu) {
+        return exclusive;
+    }
+    resumable(cpu)
 }
 
 /// Give the screen back to the desktop, if DirectDraw has it. No
@@ -457,7 +519,11 @@ pub fn view(cpu: &mut Cpu) -> Option<u32> {
 /// does. GDI has the screen again: in a mode that stays, on a palette
 /// device, its system palette goes back in the DAC in place of the
 /// program's, as DirectDraw on Windows 95 and 98 has GDI put it there
-/// (with SetSystemPaletteUse), and every window is painted again.
+/// (with SetSystemPaletteUse), and every window is painted again in
+/// those colours. In a mode with more colours nothing is painted: on
+/// Windows 98 SE the windows have nothing to paint after
+/// SetCooperativeLevel with DDSCL_NORMAL
+/// (tests/win32/data/win98-ddraw-erase-order.c).
 pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
     let display = &mut state(cpu).display;
     if id == 0 || display.exclusive != id {
@@ -468,8 +534,10 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         restore(cpu);
         return;
     }
-    crate::win32::gdi32::palette::show_system_palette(cpu);
-    crate::win32::user32::paint::redraw_screen(cpu);
+    if crate::win32::gdi32::palette::palette_device(cpu) {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+        crate::win32::user32::paint::redraw_screen(cpu);
+    }
 }
 
 /// The DirectDraw object `id` goes: what it had of the display goes
@@ -524,3 +592,7 @@ crate::state_fields!(Polls {
     calls,
     count
 });
+
+#[cfg(test)]
+#[path = "glide_exclusive_tests.rs"]
+mod glide_exclusive_tests;

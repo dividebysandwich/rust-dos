@@ -289,10 +289,12 @@ impl Bus {
         if self.boot.is_some() { crate::keylayout::Layout::us() } else { self.kbd.layout }
     }
 
-    /// Take the disk speed and noise settings.
+    /// Take the disk speed and noise settings, and how CD drives read the
+    /// first pregap.
     pub fn set_disk_settings(&mut self, settings: crate::diskio::DiskSettings) {
         self.audio_catch_up();
         self.disk_io.settings = settings;
+        self.disk.set_cd_pregap(settings.cd_pregap);
         self.disknoise.set_modes(settings.floppy_disk_noise, settings.hard_disk_noise);
     }
 

@@ -1,0 +1,190 @@
+{
+ "cycles": 10000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "data",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2900,
+   "shot": "s002900"
+  },
+  {
+   "ms": 3000,
+   "shot": "s003000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "s012000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "s018000",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "s023000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 38000,
+   "shot": "s038000"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 2500
+    }
+   ]
+  },
+  {
+   "ms": 42600,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "ms": 42900,
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 1500
+    }
+   ]
+  },
+  {
+   "ms": 44500,
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 600
+    }
+   ]
+  },
+  {
+   "ms": 45200,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "s046000",
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 2500
+    }
+   ]
+  },
+  {
+   "ms": 48600,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "ms": 48900,
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 1500
+    }
+   ]
+  },
+  {
+   "ms": 50500,
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 600
+    }
+   ]
+  },
+  {
+   "ms": 51200,
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "s052000"
+  }
+ ]
+}

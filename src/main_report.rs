@@ -37,8 +37,11 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     };
     let mut about = About::default();
     let mut name = report.name.clone();
+    let mut drives = config.drives.clone();
     if let Some((entry, text, dir)) = &profile {
-        settings = games::prepare(&entry.id, &settings, text, dir, home.as_deref())?.settings;
+        let prepared = games::prepare(&entry.id, &settings, text, dir, home.as_deref())?;
+        settings = prepared.settings;
+        drives = prepared.drives;
         about = About::of_profile(text);
         name = name.or_else(|| Some(entry.name.clone()));
     }
@@ -106,6 +109,8 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         about.key = games::new_uuid();
         new_key = about.key.is_some();
     }
+    // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+    let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, settings.memory_mb(), home.as_deref());
     if report.dry_run {
         match &subject {

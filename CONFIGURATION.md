@@ -2263,6 +2263,9 @@ order.
 
 * `hard_disk_speed` and `floppy_disk_speed` slow the disks down to those
   of the time; see [Disk speed and noises](#disk-speed-and-noises).
+* `cd_pregap` (`zeros`, the default, or `unreadable`) is how CD drives
+  without a `-pregap` of their own read the first track's pregap where
+  the image doesn't keep it; see [CD images](#cd-images).
 * `ide_hard_disks`, `floppy_controller` and `boot_cdrom` set up the disks of
   a system booted from a disk image: see [booting a disk
   image](#booting-a-disk-image) and [host folders in a booted
@@ -3092,11 +3095,14 @@ The actions, with their keys in the `rust-dos` profile:
 
 ### `[drives]`
 
-Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace]`,
-the options as `MOUNT` takes them. `-boot` boots the disk image when
-Rust-DOS starts (see [Booting at startup](#booting-at-startup)). A drive number 0 to 3 instead of the
-letter gives the BIOS a disk image without a DOS drive (see [Booting a disk
-image](#booting-a-disk-image)).
+Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap zeros|unreadable]`,
+the options as `MOUNT` takes them. `-pregap unreadable` is for a CD
+whose first pregap can't be read, as `cd_pregap` is for every CD drive
+(see [CD images](#cd-images)). `-boot`
+boots the disk image when Rust-DOS starts (see [Booting at
+startup](#booting-at-startup)). A drive number 0 to 3 instead of the
+letter gives the BIOS a disk image without a DOS drive (see [Booting a
+disk image](#booting-a-disk-image)).
 
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
@@ -3680,6 +3686,7 @@ programs don't change.
 | `td4-intro-camera` | Test Drive 4 (version 1.2 only, on the built-in Windows) | At 60 frames a second the race is seen from just above the car, or at lower rates from too close or too far, for the whole race | Patches 3.EXE as it loads to move the intro's last camera shot by the game's ticks instead of its frames |
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
+| `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
@@ -3977,6 +3984,37 @@ a gap that the image doesn't store, still read as zeros.
 
 READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.
+
+The first track's pregap, the two seconds before sector 0 (00:00:00 to
+00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's.
+The drive doesn't reach its first 50 sectors, and reads the last 100. A
+CUE sheet that keeps sectors of the pregap before track 1's INDEX 01,
+and an Alcohol 120% or BlindWrite image that keeps them before sector 0,
+give the stored sectors; most images keep none of it, and then each of
+those 100 sectors reads as a sector of the track's mode with zero data,
+as they did from the pressed disc that a real drive was tested with. A
+disc can also hold sectors there that a drive can't read, and an image
+that leaves the pregap out doesn't show it. For such a disc, add
+`-pregap unreadable` to the drive's line (or to `MOUNT`): the sectors
+that the image doesn't keep then read as errors, as other sectors a
+drive can't read do.
+
+```ini
+[drives]
+D="~/game-files/game/disc 1.cue" cdrom -pregap unreadable
+```
+
+Or set `cd_pregap=unreadable` in `[emulator]`, for every CD drive
+whose line doesn't have `-pregap`. That setting is what the almanac
+takes and gives for a game, as it never stores drives. A drive's
+`-pregap zeros` or `-pregap unreadable` wins over it, and `zeros` is the
+default of both. A change of `cd_pregap` reaches the discs in the drives
+at once.
+
+```ini
+[emulator]
+cd_pregap=unreadable
+```
 
 The IDE drive also reads each sector's subchannel: READ CD returns it after
 the sector (raw P-W, formatted Q, or R-W), and READ SUB-CHANNEL reports the
@@ -5351,7 +5389,8 @@ size and checksums. The settings sent are the ones Rust-DOS would start
 the game with: the configuration file's (or `--config`'s), the options
 given before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
-only the machine's settings go: no drives, paths or commands.
+only the machine's settings go: no drives, paths or commands. A CD
+drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
