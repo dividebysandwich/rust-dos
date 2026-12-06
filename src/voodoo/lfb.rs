@@ -289,7 +289,10 @@ impl Voodoo {
         };
         let LfbPixels { mut mask, argb, depth, mut x, y } = pixels;
         if !banshee && (lfb_mode >> 4) & 3 > 1 {
-            self.log_once(LOG_RESERVED, "[3DFX] A frame buffer write to a reserved buffer is ignored");
+            self.log_once(
+                LOG_RESERVED,
+                "[3DFX] A frame buffer write to a reserved buffer is ignored",
+            );
             return;
         }
         let Some(dest) = self.lfb_dest(lfb_mode) else {
@@ -363,7 +366,11 @@ impl Voodoo {
                     let mut auxval = None;
                     let at = aux_row + aux_stride.col(x as usize);
                     if aux != NONE && at < ram.len() && (has_alpha || has_depth) {
-                        let value = if has_alpha { (argb[pix] >> 24) as u16 } else { depth[pix] as u16 };
+                        let value = if has_alpha {
+                            (argb[pix] >> 24) as u16
+                        } else {
+                            depth[pix] as u16
+                        };
                         put(at, value);
                         auxval = Some(value);
                     }
@@ -454,8 +461,8 @@ impl Voodoo {
         let recording = self.recording();
         let mut queue = self.writes_queue();
         let mut out = LfbOut {
-            words: Vec::new(),
-            shown: Vec::new(),
+            words: std::mem::take(&mut self.lfb_words),
+            shown: std::mem::take(&mut self.lfb_shown),
             stipple: self.reg[STIPPLE],
             stats: self.stats,
         };
@@ -506,6 +513,8 @@ impl Voodoo {
         }
         self.lfb_pipeline_out(dest, &mut out);
         self.lfb_pipeline_dwords += dwords;
+        // Empty now: their room for the next call.
+        (self.lfb_words, self.lfb_shown) = (out.words, out.shown);
     }
 
     /// What `lfb_pipeline_run` has written since it last came here, out:

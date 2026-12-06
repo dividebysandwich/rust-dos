@@ -735,10 +735,16 @@ pub struct Voodoo {
     /// Dwords written through a pixel pipeline that doesn't read the
     /// buffers (`lfb_pipeline_run`), and the times what they wrote went
     /// out to the queue, the recording and the display together
-    /// (`lfb_pipeline_out`): once for each dword written alone, and once
-    /// for each 4096 words or pixels of a string move.
+    /// (`lfb_pipeline_out`): once for each dword written alone; for a
+    /// string move, once every 4096 words or pixels, once before each
+    /// dword right of the row or below the buffer, and once at its end.
     lfb_pipeline_dwords: u64,
     lfb_pipeline_outs: u64,
+    /// `lfb_pipeline_run`'s lists of the words and the recording's pixels
+    /// it holds, kept empty between its calls so that their room stays:
+    /// a dword written alone would otherwise allocate both.
+    lfb_words: Vec<Word>,
+    lfb_shown: Vec<MirrorPixel>,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -883,6 +889,8 @@ impl Voodoo {
             run_writes: 0,
             lfb_pipeline_dwords: 0,
             lfb_pipeline_outs: 0,
+            lfb_words: Vec::new(),
+            lfb_shown: Vec::new(),
             software_picture: true,
             mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
