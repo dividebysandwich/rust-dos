@@ -419,6 +419,9 @@ const MSVC: u32 = u32::from_le_bytes(*b"MSVC");
 const CRAM: u32 = u32::from_le_bytes(*b"CRAM");
 /// Indeo 4's FourCC.
 const IV41: u32 = u32::from_le_bytes(*b"IV41");
+/// Indeo 3's FourCCs, both of its driver's.
+const IV31: u32 = u32::from_le_bytes(*b"IV31");
+const IV32: u32 = u32::from_le_bytes(*b"IV32");
 
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
@@ -502,8 +505,6 @@ fn ms_video_1_formats(
 /// biCompression `compression`: its own FourCC, which for Indeo 3's
 /// driver is either of IV31 and IV32.
 fn decodes(fourcc: u32, compression: u32) -> bool {
-    const IV31: u32 = u32::from_le_bytes(*b"IV31");
-    const IV32: u32 = u32::from_le_bytes(*b"IV32");
     let compression = codec::upper(compression);
     compression == fourcc || matches!((fourcc, compression), (IV31 | IV32, IV31 | IV32))
 }
@@ -922,7 +923,11 @@ fn decompress_ex(cpu: &mut Cpu, hic: u32, fourcc: u32, at: u32, size: u32) -> u3
 /// format the codec decompresses `input` to; else that format written
 /// at `output`: the stream's size, uncompressed, in the stream's bits
 /// with an 8-bit stream's 256 colours for Microsoft Video 1, and in 24
-/// bits for the other codecs, whose pictures codec.rs gives so.
+/// bits for the other codecs, whose pictures codec.rs gives so. Indeo
+/// 3's ir32_32.dll asks for the input's biSize and room for 256 colours,
+/// though it writes a 24-bit header: Windows 98 SE's adds 400h to the
+/// input's biSize. A Fork in the Tale allocates that, writes a colour
+/// table after the header it gets, and changes it to 8 bits (#1153).
 fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
     let source = match formats(cpu, fourcc, input, 0) {
         Ok((source, _)) => source,
@@ -932,7 +937,10 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
     let colours: u32 = if bits == 8 { 256 } else { 0 };
     let size = HEADER + 4 * colours;
     if output == 0 {
-        return size;
+        return match read_info(cpu, input) {
+            Some(info) if matches!(fourcc, IV31 | IV32) => info.size.wrapping_add(4 * 256),
+            _ => size,
+        };
     }
     if !allows(cpu, output, size, true) {
         return ICERR_BADPARAM;

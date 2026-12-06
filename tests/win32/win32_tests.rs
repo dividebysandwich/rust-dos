@@ -26015,6 +26015,41 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
     assert_eq!(code, 0, "the first check that failed");
 }
 
+/// ICM_DECOMPRESS_GET_FORMAT with no output asks Indeo 3 for the bytes
+/// of its output format: Windows 98 SE's ir32_32.dll answers the input's
+/// biSize and room for 256 colours, 40 + 400h, though the format it
+/// writes is a 24-bit header. A Fork in the Tale writes a colour table
+/// after that header (#1153). The program ends with the answer less
+/// 400h, as an exit code holds a byte.
+#[test]
+fn indeo_3s_output_format_has_room_for_a_colour_table() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    let data = bitmap_info(368, 252, 24, b"IV32");
+    const ICM_DECOMPRESS_GET_FORMAT: i32 = 0x400A;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, ICM_DECOMPRESS_GET_FORMAT, l.at(0) as i32, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICSendMessage"))?;
+        a.lea(ebx, dword_ptr(eax - 0x400))?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_format", &[("T.EXE", program)]);
+    assert_eq!(code, 40, "the size of the output format, less 400h");
+}
+
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
 /// structures Civilization II: Multiplayer Gold Edition sends before its
 /// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)
