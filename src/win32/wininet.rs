@@ -13,8 +13,10 @@
 //!
 //! The emulated PC has no network card and no dial-up networking, so
 //! there is neither a LAN connection nor a modem one, and no connection
-//! is set up: the connected-state functions return FALSE with no flags,
-//! as Windows 98 SE's do on such a machine.
+//! is set up: the connected-state functions return FALSE with no flags.
+//! Windows 98 SE's DLL also asks SENS whether a LAN is up, and may set
+//! INTERNET_CONNECTION_LAN where this sets nothing; a probe on Windows 98
+//! SE is to tell (#3378).
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;

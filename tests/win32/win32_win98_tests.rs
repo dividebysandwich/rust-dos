@@ -1777,12 +1777,12 @@ fn connected_state(function: &str, args: &[i32]) -> Vec<u8> {
     })
 }
 
-/// The emulated PC has no network card and no dial-up networking, so
-/// Windows 98 SE's WININET finds no connection to the Internet and none
-/// set up: InternetGetConnectedState returns FALSE with no flags, as
-/// does InternetGetConnectedStateExA (and InternetGetConnectedStateEx,
-/// the same function), which gives no connection name either. EA's
-/// EReg.exe asks it at the end of Need for Speed Underground 2's setup.
+/// The emulated PC has no network card and no dial-up networking, so the
+/// built-in WININET finds no connection to the Internet and none set up:
+/// InternetGetConnectedState returns FALSE with no flags, as does
+/// InternetGetConnectedStateExA (and InternetGetConnectedStateEx, the
+/// same function), which gives no connection name either. EA's EReg.exe
+/// asks it at the end of Need for Speed Underground 2's setup.
 #[test]
 fn wininet_finds_no_connection() {
     // Byte 8 isn't the function's: it stays CCh.
