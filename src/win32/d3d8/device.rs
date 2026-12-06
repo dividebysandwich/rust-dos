@@ -1424,10 +1424,13 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if flags & CLEAR_STENCIL != 0 && !has_stencil {
         return Some(D3DERR_INVALIDCALL);
     }
-    let Some(dev) = inner(cpu, id).cloned() else {
+    let Some(inner_id) = get(cpu, id).map(|d| d.inner) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let v = dev.viewport;
+    let Some((v, scissor)) = inner_device::get(cpu, inner_id).map(|i| (i.viewport, i.scissor))
+    else {
+        return Some(D3DERR_INVALIDCALL);
+    };
     let mut view = [
         v.x as i32,
         v.y as i32,
@@ -1436,7 +1439,7 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     ];
     // Direct3D 9's scissor test cuts a clear down too
     // (`d3d9::states::sync_scissor`).
-    if let Some(s) = dev.scissor {
+    if let Some(s) = scissor {
         let s = s.map(|v| v as i32);
         view = [
             view[0].max(s[0]),
@@ -1478,7 +1481,9 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         depth: (flags & CLEAR_ZBUFFER != 0).then(|| f32::from_bits(z).clamp(0.0, 1.0)),
         stencil: (flags & CLEAR_STENCIL != 0).then_some(stencil),
     };
-    hal::clear(cpu, &dev, &rects, fill);
+    // The inner device is lent, not copied: no HAL's clear looks it up
+    // by its id (`inner_device::lend`).
+    inner_device::lend(cpu, inner_id, |cpu, dev| hal::clear(cpu, dev, &rects, fill));
     Some(D3D_OK)
 }
 
