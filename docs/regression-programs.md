@@ -563,6 +563,8 @@ Doesn't reach:
 | | Adventure Pinball: Forgotten Island's setup (`SETUP.EXE` from its CD), `win32_version=98se`, `svga_toadforce`, `pentium_iii`, 128 MB, 60000 (#3196) | Unreal's `UWindowManager` asks GetClassInfoExA for RichEdit20A and RichEdit20W after loading RICHED20.DLL, and registers its own classes from them | `[W32]` `USER32.GetClassInfoExA` and `RegisterClassExA` after RICHED20.DLL loads | yes |
 | ShowWindow minimizing and restoring, ShowOwnedPopups | Windows 98 SE's Notepad, `fixtures/notepad-98se/minimize.plan.json`, 100000 (#3223) | its minimize button, then a double click on its minimized caption; no owned window | `[W32]` `USER32.ShowOwnedPopups` lines (2) | yes |
 | | Outpost 2, `fixtures/outpost-2/help.plan.json`, 150000 (#3223) | a full-screen popup owned by the minimized window, and a dialog that the popup owns, hidden and shown again | as above, and the help viewer's window on the screen at 45 s | yes |
+| CreateWindowEx and USER32's test of childness (WS_CHILD with or without WS_POPUP) | Galapagos `fixtures/galapagos/menu-open.plan.json`, setup `svga`, 150000 (#3311) | its launcher dialog, child buttons (50010000) and a top-level DirectDraw window; no window has both styles | `[W32]` `USER32.CreateWindowExA` lines | yes |
+| ShowWindow with SW_SHOWNORMAL of a shown window | The Sims `fixtures/the-sims/live.plan.json`, setup `toadforce`, 200000 (#3311) | calls ShowWindow(SW_SHOWNORMAL) three times on its main window, which it made visible | `[W32]` `USER32.ShowWindow(00000414, 00000001)` from 0053C4EB | yes |
 
 Doesn't reach:
 
@@ -594,6 +596,9 @@ Doesn't reach:
 - MSVCRT20's file streams: `DUKDLL95.DLL` also imports `ifstream`,
   `ofstream`, `fstream`, `stdiobuf` and `istream::read`, but
   BattleMage's intro to its menu calls none of them (5e211026).
+- USER: ShowWindow with SW_SHOWNORMAL of a shown window (#3311).
+  Galapagos `menu-open` and Civilization II Multiplayer Gold's `setup`
+  call it only on hidden windows.
 
 ## Win16
 

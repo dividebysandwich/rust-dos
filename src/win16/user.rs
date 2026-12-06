@@ -917,7 +917,6 @@ fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CW_USEDEFAULT as Windows 3.1 has it, and as Win32 does.
 const CW_USEDEFAULT16: u32 = 0xFFFF_8000;
 const CW_USEDEFAULT: u32 = 0x8000_0000;
-const WS_CHILD: u32 = 0x4000_0000;
 
 fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut all = vec![0];
@@ -936,7 +935,10 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             v
         }
     };
-    let menu = if style & WS_CHILD != 0 {
+    // The menu argument is a child window's id. WS_CHILD with WS_POPUP
+    // makes a top-level popup, which takes it as a menu, as USER32 does
+    // (Wine's win.c, the WS_CHILD | WS_POPUP windows with a menu).
+    let menu = if crate::win32::user32::window::is_child_style(style) {
         args[9]
     } else {
         menu32(args[9] as u16)

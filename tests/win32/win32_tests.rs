@@ -19184,6 +19184,132 @@ fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+#[test]
+fn a_child_window_with_ws_popup_is_a_top_level_popup() {
+    // As Windows 98 SE does (fixtures/probe-child-popup, #3181): a
+    // window with WS_CHILD and WS_POPUP is a top-level popup. Without a
+    // parent it is made, with no parent or owner, and clips its
+    // siblings; with one, that window owns it and it isn't its child.
+    // WS_CHILD alone still needs a parent, and the failure leaves the
+    // last error as it was.
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_CLIPSIBLINGS: i32 = 0x0400_0000;
+    const GWL_STYLE: i32 = -16;
+    const GW_OWNER: i32 = 4;
+    let kernel32 = ["ExitProcess", "GetLastError", "SetLastError"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetParent",
+        "GetWindow",
+        "GetWindowLongA",
+        "IsChild",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // The Urban Renewal Kit's window: D0C00000, no parent.
+        let both = WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CAPTION;
+        push_args(a, &[0, class, 0, both, 0xAA, 0, 0x12C, 0x64, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        bit_if(a, ne, 0)?;
+        a.push(edi)?;
+        a.call(f("GetParent"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 1)?;
+        a.push(GWL_STYLE)?;
+        a.push(edi)?;
+        a.call(f("GetWindowLongA"))?;
+        a.and(eax, WS_CLIPSIBLINGS)?;
+        bit_if(a, ne, 2)?;
+        // With a parent, which then owns it.
+        push_args(a, &[0, class, 0, both, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(edi)?;
+        a.call(f("GetWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(edi)?;
+        a.push(esi)?;
+        a.call(f("IsChild"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 4)?;
+        // WS_CHILD alone with no parent fails.
+        a.push(0x1234)?;
+        a.call(f("SetLastError"))?;
+        let child = WS_CHILD | WS_VISIBLE;
+        push_args(a, &[0, class, 0, child, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.call(f("GetLastError"))?;
+        a.cmp(eax, 0x1234)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("child_popup", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn show_normal_of_a_shown_popup_leaves_the_activation() {
+    // As Windows 98 SE does (fixtures/probe-child-popup's H, #3181):
+    // ShowWindow(SW_SHOWNORMAL) activates a hidden popup it shows, and
+    // leaves one that is shown already as it is, so the window that was
+    // activated since stays active.
+    const SW_SHOWNORMAL: i32 = 1;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetActiveWindow",
+        "SetActiveWindow",
+        "ShowWindow",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // A hidden palette the main window owns.
+        push_args(a, &[0, class, 0, WS_POPUP, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        for (bit, active) in [(0, edi), (1, esi)] {
+            a.push(esi)?;
+            a.call(f("SetActiveWindow"))?;
+            a.push(SW_SHOWNORMAL)?;
+            a.push(edi)?;
+            a.call(f("ShowWindow"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.cmp(eax, active)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.or(ebx, 0xFC)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("show_normal_shown", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
 const WM_QUERYENDSESSION: i32 = 0x0011;
 const WM_ENDSESSION: i32 = 0x0016;
 const EWX_REBOOT: i32 = 2;

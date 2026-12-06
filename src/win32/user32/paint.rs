@@ -753,7 +753,7 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
         .get(w.class as usize)
         .and_then(|c| c.as_ref())
         .map_or(0, |c| c.style);
-    w.style & super::window::WS_CHILD != 0 && class_style & super::class::CS_PARENTDC != 0
+    super::window::is_child_style(w.style) && class_style & super::class::CS_PARENTDC != 0
 }
 
 /// Invalidate the part `area` of the screen in `hwnd` and its children,
