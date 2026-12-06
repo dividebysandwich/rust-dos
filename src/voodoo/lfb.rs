@@ -98,7 +98,7 @@ impl Voodoo {
     /// done once too, as nothing between the writes changes either. For
     /// the same reason the OpenGL renderer's recording takes the buffers'
     /// layout once (`mirror_sync`).
-    pub(crate) fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
+    pub fn lfb_write_run(&mut self, offset: u32, data: impl IntoIterator<Item = u32>) {
         self.mirror_sync();
         let mut pipeline = None;
         for (i, value) in (0..).zip(data) {

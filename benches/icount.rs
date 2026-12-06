@@ -3,10 +3,11 @@
 //! block moves, a frame of the AWE32's 32 voices, a sprite drawn and
 //! rendered in three VGA modes, a VESA page flip rendered, the Voodoo 3's
 //! desktop drawn, triangles drawn through the built-in Glide on a
-//! Voodoo3, a triangle's scanlines through the Voodoo software
-//! rasterizer, a skinned mesh run through a vertex shader on the
-//! processor, the 3D cards' raster threads handing out a frame's rows,
-//! and the band of rows the window draws over their picture.
+//! Voodoo3, a sprite written into its linear frame buffer, a triangle's
+//! scanlines through the Voodoo software rasterizer, a skinned mesh run
+//! through a vertex shader on the processor, the 3D cards' raster threads
+//! handing out a frame's rows, and the band of rows the window draws over
+//! their picture.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -21,7 +22,7 @@ mod common;
 #[cfg(target_os = "linux")]
 mod counted {
     use crate::common::{
-        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, vga, vshader,
+        awe32, banshee, glide, guest, lfb, memory as mem, overlay, pool, raster, vga, vshader,
     };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
@@ -29,6 +30,7 @@ mod counted {
     use rust_dos::toadforce::raster::pool::Pool as ToadPool;
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
+    use rust_dos::voodoo::Voodoo;
     use rust_dos::voodoo::mem::Vram;
     use rust_dos::voodoo::raster::{RasterState, TriParams};
     use rust_dos::voodoo::workers::Pool as VoodooPool;
@@ -174,7 +176,22 @@ mod counted {
         triangle
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, voodoo_scanlines);
+    // A 160x64 sprite written into a Voodoo3's linear frame buffer
+    // through the pixel pipeline with a chroma key, a row at a time in
+    // one string move each, as Streets of SimCity draws its dashboard:
+    // drawn in software, and `recorded` for an OpenGL renderer too.
+    #[library_benchmark]
+    #[bench::software(lfb::sprite(false))]
+    #[bench::recorded(lfb::sprite(true))]
+    fn lfb_sprite(mut card: (Voodoo, Vec<Vec<u32>>)) -> (Voodoo, Vec<Vec<u32>>) {
+        lfb::draw(&mut card);
+        card
+    }
+
+    library_benchmark_group!(
+        name = voodoo;
+        benchmarks = glide_triangles, voodoo_scanlines, lfb_sprite
+    );
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's

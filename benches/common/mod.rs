@@ -11,6 +11,7 @@ pub mod awe32;
 pub mod banshee;
 pub mod glide;
 pub mod guest;
+pub mod lfb;
 pub mod memory;
 pub mod overlay;
 pub mod pool;
