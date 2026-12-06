@@ -93,15 +93,18 @@ pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
 /// with Ctrl or a fire button held down. The window's input still queued
 /// for the machine goes too, and `--record-input` records the releases.
 /// The gamepad's mapping lets go of what it holds first, so that it sends
-/// no second release later for a key or button already let go.
+/// no second release later for a key or button already let go, and the
+/// on-screen keyboard forgets the key it holds, for the same reason.
 pub(crate) fn release_input(
     cpu: &mut Cpu,
     held: &mut HashMap<Scancode, (u8, bool)>,
     dbg: &mut crate::debug::DebugHub,
     padmap: &mut Option<rust_dos::padmap::PadMapper>,
+    osk: &mut rust_dos::config_ui::osk::Osk,
 ) {
     dbg.window_released(cpu);
     held.clear();
+    osk.forget_held();
     if let Some(mapper) = padmap {
         mapper.release(&mut cpu.bus);
     }

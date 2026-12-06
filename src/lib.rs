@@ -63,6 +63,8 @@ pub mod ide;
 pub mod idle;
 pub mod import;
 pub mod install;
+pub mod launch;
+pub mod make_config;
 pub use rust_dos_gus as gus;
 pub use rust_dos_adlibgold as adlibgold;
 pub mod instr_cache;

@@ -1542,7 +1542,7 @@ fn directory(cpu: &Cpu, attrib: u32, spec: Option<&[u8]>, short: bool) -> Option
                 crate::dosstr::to_bytes(&e.name)
             };
             if short {
-                name = name.iter().map(|&b| text::ansi_case(acp, b, false)).collect();
+                name = text::ansi_case_text(acp, &name, false);
             }
             if a & 0x10 != 0 {
                 if attrib & DDL_DIRECTORY == 0 || e.name == "." {

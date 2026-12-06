@@ -41,7 +41,7 @@ const C_IMAGE: &str = "C.IMG";
 /// its text.
 const CONFIG_FILE: &str = "rust-dos.conf";
 /// The settings window has no window or files of the host's to offer here.
-const BROWSER: Frontend = Frontend { window: false, host_files: false };
+const BROWSER: Frontend = Frontend { window: false, host_files: false, osk: false };
 /// How often the text cursor blinks.
 const BLINK: Duration = Duration::from_millis(500);
 /// The Caps Lock key's scan code, and its bit at 40:17h.

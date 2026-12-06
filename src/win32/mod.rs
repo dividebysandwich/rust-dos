@@ -102,6 +102,7 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
+mod wininet;
 pub(crate) mod winmm;
 mod winspool;
 mod wnaspi32;
@@ -597,9 +598,17 @@ pub struct Win32 {
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
     /// of them started. Display Properties changes both
-    /// (`sysparams::set_desktop_depth`).
+    /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
+    /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
+    /// The desktop's own depth while the processes run: the setting's
+    /// when the first of them started, or the one Display Properties
+    /// set. ChangeDisplaySettings leaves it, and gives it back to
+    /// `desktop_depth` when its program ends (`screen::own_bpp`). Saved,
+    /// as the setting can change during the run and on a state's load;
+    /// an older state's is its `desktop_depth` (`version::loaded`).
+    own_depth: crate::savestate::Since<{ version::OWN_DEPTH_SAVED }, crate::config::DesktopDepth>,
     /// The desktop's own size (the `win32_desktop` setting), and the
     /// size the running processes have, the setting's when the first of
     /// them started.
@@ -618,7 +627,8 @@ pub struct Win32 {
     pub outlines: gdi32::outlines::Outlines,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
-    /// process that set it: None while it is its own (screen.rs).
+    /// process that set it: None while its size and depth are its own
+    /// (screen.rs). The depth it set is `desktop_depth`.
     desktop_size: Option<(u32, u32, u32)>,
     /// The built-in DLLs the system directory shows as files
     /// (dll_files.rs), as last shown.
@@ -2409,6 +2419,7 @@ crate::state_fields!(Win32 {
     boot,
     win16,
     desktop_depth,
+    own_depth,
     own_size,
     os_locale,
     atoms,

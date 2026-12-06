@@ -439,8 +439,9 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// time a program runs. Setup programs read the Start Menu's path there
 /// and go into it without making it (Zanzarah's), so a folder is made
 /// when a program reads its path, by RegQueryValueExA or RegEnumValueA,
-/// as SHELL32 makes one it is asked for, with the special folders the
-/// key names inside it.
+/// as SHELL32 makes one it is asked for: with the special folders the
+/// key names inside it, and the groups Windows Setup makes in Programs
+/// whenever Programs is made (shell32/folders.rs).
 fn make_shell_folder(cpu: &mut Cpu, key: u32, value: &registry::Value) {
     if value.kind == REG_SZ && registry::get(cpu).is_shell_folders(key) {
         super::shell32::make_folder(cpu, key, &value.text());

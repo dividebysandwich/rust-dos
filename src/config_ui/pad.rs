@@ -24,8 +24,8 @@ use std::time::{Duration, Instant};
 /// How long Select and Start are held together.
 pub const HOLD: Duration = Duration::from_millis(1000);
 /// How long a direction is held before it repeats, and how often then.
-const REPEAT_DELAY: Duration = Duration::from_millis(400);
-const REPEAT_EVERY: Duration = Duration::from_millis(100);
+pub(super) const REPEAT_DELAY: Duration = Duration::from_millis(400);
+pub(super) const REPEAT_EVERY: Duration = Duration::from_millis(100);
 
 /// What the pad did to the settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +103,11 @@ impl PadNav {
         }
         if self.claimed {
             self.claimed = inputs != 0;
+        } else if open && inputs & bits(&["select"]) != 0 {
+            // Select is half of the holds that open the settings window
+            // and the on-screen keyboard (osk.rs): the other buttons do
+            // nothing in the window while it is down.
+            self.repeat = None;
         } else if open {
             let pressed = inputs & !self.held;
             for (names, key) in KEYS {
@@ -232,6 +237,17 @@ mod tests {
             nav.update(bit("a"), false, true, t).is_empty(),
             "closed: the machine's"
         );
+    }
+
+    #[test]
+    fn buttons_with_select_held_are_no_keys() {
+        let t = Instant::now();
+        let mut nav = PadNav::default();
+        let select = bit("select");
+        assert!(nav.update(select, true, true, t).is_empty());
+        assert!(nav.update(select | bit("r"), true, true, t).is_empty());
+        nav.update(0, true, true, t);
+        assert_eq!(nav.update(bit("r"), true, true, t), vec![PadEvent::Key(UiKey::Tab)]);
     }
 
     #[test]

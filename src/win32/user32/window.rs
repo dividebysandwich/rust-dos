@@ -1963,6 +1963,53 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     Rect::sized(x, y, m(57), m(58))
 }
 
+/// The display's mode went from `old` to `new` (widths and heights): a
+/// minimized top-level window that was on the old screen and that the
+/// new one leaves partly off it moves back onto it, as little as it
+/// takes. On Windows 98 a minimized window is a button on the taskbar,
+/// which stays on the screen in any mode; the built-in Windows has no
+/// taskbar and shows the minimized caption (`minimize`) in its place, so
+/// the caption has to stay where it can be clicked. 3D Ultra Pinball:
+/// Thrillride minimizes its window in its 800x600 mode, which puts the
+/// caption at y = 576, and the desktop's 640x480 comes back as Notepad
+/// shows the game's readme: the caption was off the screen and the game
+/// couldn't be restored (#3248). It moves as DestroyWindow hides a
+/// window, with no messages to it; the window under the cursor gets the
+/// WM_MOUSEMOVE that SetWindowPos would give (`input::window_moved`). A
+/// hidden one moves too, unpainted: shown again while minimized
+/// (ShowWindow's SW_SHOW and the like leave it where it is), it shows
+/// there, as the taskbar's button of a window that shows again is on the
+/// screen.
+pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32)) {
+    let inside =
+        |r: &Rect, (w, h): (i32, i32)| r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h;
+    for hwnd in user(cpu).top_levels() {
+        let state = user(cpu);
+        let Some(w) = state.window(hwnd) else {
+            continue;
+        };
+        let r = w.rect;
+        if w.style & WS_MINIMIZE == 0 || !inside(&r, old) || inside(&r, new) {
+            continue;
+        }
+        let visible = w.style & WS_VISIBLE != 0;
+        let x = r.left.min(new.0 - r.width()).max(0);
+        let y = r.top.min(new.1 - r.height()).max(0);
+        let old_screen = state.screen_rect(hwnd);
+        let old_shown = super::paint::shown_region(state, hwnd);
+        let under = super::input::under_cursor(state);
+        let w = state.window_mut(hwnd).unwrap();
+        w.rect = w.rect.offset(x - r.left, y - r.top);
+        w.client = w.client.offset(x - r.left, y - r.top);
+        super::paint::tree_changed(cpu);
+        if visible {
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            super::paint::moved(cpu, hwnd, old_screen, &old_shown, true, true, flags);
+            super::input::window_moved(cpu, hwnd, under, true);
+        }
+    }
+}
+
 fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let state = user(cpu);
@@ -2041,6 +2088,18 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (cx, cy) = (cx as i32, cy as i32);
     let (cx, cy) = (cx.max(0), cy.max(0));
+    // Windows 98 SE doesn't move a minimized top-level window: MoveWindow
+    // and SetWindowPos leave it at 3000,3000, where its taskbar button
+    // stands for it (fixtures/probe-minimized-move). The built-in Windows
+    // shows its caption at the bottom left instead, and leaves it there
+    // too. Thrillride moves its minimized window 38 pixels down, as it
+    // hides a window's caption and menu above the screen, which put the
+    // caption below the screen (#3248). ShowWindow's own moves, as it
+    // minimizes or restores the window, carry SWP_STATECHANGED. A window
+    // with WS_CHILD and WS_POPUP is a top-level one (`is_child_style`).
+    if style & WS_MINIMIZE != 0 && !is_child_style(style) && state_changed == 0 {
+        flags |= SWP_NOMOVE;
+    }
     if rect.width() == cx && rect.height() == cy {
         flags |= SWP_NOSIZE;
     }
@@ -3493,12 +3552,15 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// deepest child there. As WindowFromPoint and the mouse's messages do,
 /// a child that answers WM_NCHITTEST with HTTRANSPARENT (a group box, a
 /// static control) is passed over for the windows below it, so the
-/// check boxes inside a group box get their clicks. WS_EX_TRANSPARENT
-/// changes only the order windows paint in: Windows passes the mouse
-/// through a window with it only when the window is layered too
-/// (Windows 2000's WS_EX_LAYERED), and Windows 98 has no layered
-/// windows. CyberStorm 2 sets it on every control of its dialogs, and
-/// they take clicks.
+/// check boxes inside a group box get their clicks. Its own children
+/// are searched first, as Windows asks a window's children before the
+/// window itself for WM_NCHITTEST: Adventure Pinball puts a dialog of
+/// buttons inside a static frame of its start-up dialog, and those
+/// buttons take clicks on Windows 98. WS_EX_TRANSPARENT changes only
+/// the order windows paint in: Windows passes the mouse through a
+/// window with it only when the window is layered too (Windows 2000's
+/// WS_EX_LAYERED), and Windows 98 has no layered windows. CyberStorm 2
+/// sets it on every control of its dialogs, and they take clicks.
 ///
 /// A disabled child is passed over too, with its children, as Wine's
 /// server and ReactOS search for the window at a point: a click on it
@@ -3506,37 +3568,41 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// with ChildWindowFromPoint. A disabled top-level window is the window
 /// there, and gets nothing.
 pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
-    let mut hwnd = DESKTOP;
-    'down: loop {
-        let Some(w) = state.window(hwnd) else {
-            return hwnd;
+    child_at(state, DESKTOP, x, y).unwrap_or(DESKTOP)
+}
+
+/// The deepest window at the screen point among `parent`'s children and
+/// theirs, as `window_at` finds it, or None if none of them is there.
+fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
+    let w = state.window(parent)?;
+    for &child in &w.children {
+        let Some(c) = state.window(child) else {
+            continue;
         };
-        for &child in &w.children {
-            let Some(c) = state.window(child) else {
-                continue;
-            };
-            if c.style & WS_VISIBLE == 0 {
-                continue;
-            }
-            if !state.screen_rect(child).contains(x, y) {
-                continue;
-            }
-            if is_child_style(c.style)
-                && (c.style & WS_DISABLED != 0 || super::controls::hit_transparent(state, child))
-            {
-                continue;
-            }
-            hwnd = child;
-            if c.style & WS_DISABLED != 0 || c.style & WS_MINIMIZE != 0 {
-                return hwnd;
-            }
-            if state.screen_client(child).contains(x, y) {
-                continue 'down;
-            }
-            return hwnd;
+        if c.style & WS_VISIBLE == 0 || !state.screen_rect(child).contains(x, y) {
+            continue;
         }
-        return hwnd;
+        let is_child = is_child_style(c.style);
+        if is_child && c.style & WS_DISABLED != 0 {
+            continue;
+        }
+        // A disabled top-level window is the window there, without a
+        // search of its children; so is a minimized window. A minimized
+        // child is asked for WM_NCHITTEST all the same, and one that
+        // answers HTTRANSPARENT is passed over below.
+        let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
+        if searched
+            && state.screen_client(child).contains(x, y)
+            && let Some(found) = child_at(state, child, x, y)
+        {
+            return Some(found);
+        }
+        if is_child && super::controls::hit_transparent(state, child) {
+            continue;
+        }
+        return Some(child);
     }
+    None
 }
 
 /// WindowFromPoint(x, y).

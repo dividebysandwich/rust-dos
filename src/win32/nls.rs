@@ -21,9 +21,11 @@
 //! are generated from the Unicode Consortium's mapping files (tables.rs).
 //! Every one of them is installed under every locale, as on a Windows 98
 //! with multilanguage support, so a program can convert text of any of
-//! them. The double-byte code pages of the East Asian Windows aren't
-//! here.
+//! them. So are the double-byte code pages of the East Asian Windows,
+//! 932, 936, 949 and 950 (dbcs.rs), in which a lead byte and the trail
+//! byte after it make one character.
 
+pub mod dbcs;
 pub mod locales;
 pub mod tables;
 
@@ -31,14 +33,40 @@ use crate::cpu::Cpu;
 
 pub use locales::{Info, LOCALES, Win32Locale};
 
-/// A code page of one byte a character: its number, the characters of
-/// its bytes from 80h on, and whether it is a DOS (OEM) code page, whose
-/// control characters have glyphs (MB_USEGLYPHCHARS).
+/// A code page: its number, its characters, and whether it is a DOS
+/// (OEM) code page, whose control characters have glyphs
+/// (MB_USEGLYPHCHARS).
 #[derive(Clone, Copy)]
 pub struct CodePage {
     number: u16,
-    high: &'static [u16; 128],
+    bytes: Bytes,
     oem: bool,
+}
+
+/// What a code page's bytes are: one byte a character, with the
+/// characters of its bytes from 80h on, or one or two, the double-byte
+/// code pages' tables being in dbcs.rs.
+#[derive(Clone, Copy)]
+enum Bytes {
+    Single(&'static [u16; 128]),
+    Double,
+}
+
+/// A character's bytes in a code page: one or two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoded {
+    One(u8),
+    Two(u8, u8),
+}
+
+impl Encoded {
+    /// Its bytes, one after the other.
+    pub fn push_to(self, out: &mut Vec<u8>) {
+        match self {
+            Encoded::One(b) => out.push(b),
+            Encoded::Two(lead, trail) => out.extend([lead, trail]),
+        }
+    }
 }
 
 impl PartialEq for CodePage {
@@ -56,11 +84,23 @@ impl std::fmt::Debug for CodePage {
 }
 
 const fn page(number: u16, high: &'static [u16; 128], oem: bool) -> CodePage {
-    CodePage { number, high, oem }
+    CodePage {
+        number,
+        bytes: Bytes::Single(high),
+        oem,
+    }
+}
+
+const fn double(number: u16) -> CodePage {
+    CodePage {
+        number,
+        bytes: Bytes::Double,
+        oem: false,
+    }
 }
 
 /// The code pages there are.
-const CODE_PAGES: [CodePage; 15] = [
+const CODE_PAGES: [CodePage; 19] = [
     page(1252, &tables::CP1252, false),
     page(1250, &tables::CP1250, false),
     page(1251, &tables::CP1251, false),
@@ -76,6 +116,10 @@ const CODE_PAGES: [CodePage; 15] = [
     page(857, &tables::CP857, true),
     page(866, &tables::CP866, true),
     page(869, &tables::CP869, true),
+    double(932),
+    double(936),
+    double(949),
+    double(950),
 ];
 
 /// CP_ACP, CP_OEMCP, CP_MACCP and CP_THREAD_ACP, which name the system's
@@ -106,14 +150,81 @@ impl CodePage {
         self.oem
     }
 
-    /// The character of `byte`. In the OEM code pages the control
-    /// characters stand for themselves, as Windows converts them unless
-    /// asked for their glyphs (`glyph`).
-    pub fn char(self, byte: u8) -> u16 {
-        match byte {
-            0..=0x7F => byte as u16,
-            _ => self.high[byte as usize - 0x80],
+    /// The tables of a double-byte code page.
+    pub fn dbcs(self) -> Option<&'static dbcs::Dbcs> {
+        match self.bytes {
+            Bytes::Single(_) => None,
+            Bytes::Double => dbcs::Dbcs::by_number(self.number),
         }
+    }
+
+    /// Whether `byte` is a lead byte, which makes a character with the
+    /// byte after it.
+    pub fn is_lead(self, byte: u8) -> bool {
+        self.dbcs().is_some_and(|d| d.is_lead(byte))
+    }
+
+    /// The most bytes a character has: 2 in a double-byte code page.
+    pub fn max_char_size(self) -> u32 {
+        match self.bytes {
+            Bytes::Single(_) => 1,
+            Bytes::Double => 2,
+        }
+    }
+
+    /// The character of the single byte `byte`. In the OEM code pages the
+    /// control characters stand for themselves, as Windows converts them
+    /// unless asked for their glyphs (`glyph`). A lead byte without its
+    /// trail byte is the code page's default character.
+    pub fn char(self, byte: u8) -> u16 {
+        match (byte, self.bytes) {
+            (0..=0x7F, _) => byte as u16,
+            (_, Bytes::Single(high)) => high[byte as usize - 0x80],
+            (_, Bytes::Double) => {
+                let d = self.dbcs().expect("a double-byte code page's tables");
+                match d.single(byte) {
+                    0 => d.default_char,
+                    c => c,
+                }
+            }
+        }
+    }
+
+    /// The character at the start of `bytes` and how many bytes it takes:
+    /// a lead byte and its trail byte make one in a double-byte code page.
+    /// A pair the code page leaves undefined is its default character,
+    /// and so is a lead byte that ends the text. Empty text is None.
+    pub fn char_at(self, bytes: &[u8]) -> Option<(u16, usize)> {
+        let &first = bytes.first()?;
+        let Some(d) = self.dbcs().filter(|d| d.is_lead(first)) else {
+            return Some((self.char(first), 1));
+        };
+        match bytes.get(1) {
+            Some(&trail) if trail != 0 => Some((d.pair(first, trail).unwrap_or(d.default_char), 2)),
+            _ => Some((d.default_char, 1)),
+        }
+    }
+
+    /// The bytes of the character `c`, if the code page has it.
+    pub fn encoded(self, c: u16) -> Option<Encoded> {
+        if let Some(d) = self.dbcs() {
+            return d.bytes(c).map(|b| match b {
+                0..=0xFF => Encoded::One(b as u8),
+                _ => Encoded::Two((b >> 8) as u8, b as u8),
+            });
+        }
+        self.byte(c).map(Encoded::One)
+    }
+
+    /// The number of characters `bytes` hold.
+    pub fn char_count(self, bytes: &[u8]) -> usize {
+        let mut count = 0;
+        let mut rest = bytes;
+        while let Some((_, n)) = self.char_at(rest) {
+            rest = &rest[n..];
+            count += 1;
+        }
+        count
     }
 
     /// The character of `byte` as the screen shows it: in an OEM code
@@ -126,13 +237,22 @@ impl CodePage {
         }
     }
 
-    /// The byte of the character `c`, if the code page has it. The OEM
-    /// code pages take the control characters' glyphs too.
+    /// The byte of the character `c`, if the code page has it as one
+    /// byte. The OEM code pages take the control characters' glyphs too.
     pub fn byte(self, c: u16) -> Option<u8> {
         if c < 0x80 {
             return Some(c as u8);
         }
-        if let Some(i) = self.high.iter().position(|&x| x == c) {
+        let high = match self.bytes {
+            Bytes::Single(high) => high,
+            Bytes::Double => {
+                return self
+                    .dbcs()
+                    .and_then(|d| d.bytes(c))
+                    .and_then(|b| u8::try_from(b).ok());
+            }
+        };
+        if let Some(i) = high.iter().position(|&x| x == c) {
             return Some(0x80 + i as u8);
         }
         if !self.oem {
@@ -150,12 +270,21 @@ impl CodePage {
     /// of the Unicode Consortium's MICSFT mappings) fits only the
     /// full-width forms, so À has no byte there.
     pub fn best_fit(self, c: u16) -> Option<u8> {
+        match self.best_fit_encoded(c)? {
+            Encoded::One(b) => Some(b),
+            Encoded::Two(..) => None,
+        }
+    }
+
+    /// The bytes of `c`, or of the best fit for it (`best_fit`), one or
+    /// two in a double-byte code page.
+    pub fn best_fit_encoded(self, c: u16) -> Option<Encoded> {
         if self.number == 1257 {
-            return self.byte(c);
+            return self.encoded(c);
         }
         let mut c = c;
         loop {
-            if let Some(b) = self.byte(c) {
+            if let Some(b) = self.encoded(c) {
                 return Some(b);
             }
             c = super::convert::decompose(c)?.0;
@@ -164,16 +293,28 @@ impl CodePage {
 
     /// `bytes` as UTF-16.
     pub fn decode(self, bytes: &[u8]) -> Vec<u16> {
-        bytes.iter().map(|&b| self.char(b)).collect()
+        if self.dbcs().is_none() {
+            return bytes.iter().map(|&b| self.char(b)).collect();
+        }
+        let mut units = Vec::with_capacity(bytes.len());
+        let mut rest = bytes;
+        while let Some((c, n)) = self.char_at(rest) {
+            units.push(c);
+            rest = &rest[n..];
+        }
+        units
     }
 
     /// `units` (UTF-16) in the code page, a character it lacks becoming
     /// '?'.
     pub fn encode(self, units: &[u16]) -> Vec<u8> {
-        units
-            .iter()
-            .map(|&c| self.byte(c).unwrap_or(b'?'))
-            .collect()
+        let mut out = Vec::with_capacity(units.len());
+        for &c in units {
+            self.encoded(c)
+                .unwrap_or(Encoded::One(b'?'))
+                .push_to(&mut out);
+        }
+        out
     }
 }
 
@@ -196,6 +337,10 @@ pub const RUSSIAN_CHARSET: u8 = 204;
 pub const GREEK_CHARSET: u8 = 161;
 pub const TURKISH_CHARSET: u8 = 162;
 pub const BALTIC_CHARSET: u8 = 186;
+pub const SHIFTJIS_CHARSET: u8 = 128;
+pub const HANGEUL_CHARSET: u8 = 129;
+pub const GB2312_CHARSET: u8 = 134;
+pub const CHINESEBIG5_CHARSET: u8 = 136;
 pub const OEM_CHARSET: u8 = 255;
 
 const fn set(charset: u8, code_page: u32, csb: u32, script: &'static str) -> Charset {
@@ -218,10 +363,10 @@ pub const CHARSETS: &[Charset] = &[
     set(178, 1256, 0x40, "Arabic"),
     set(BALTIC_CHARSET, 1257, 0x80, "Baltic"),
     set(222, 874, 0x1_0000, "Thai"),
-    set(128, 932, 0x2_0000, "Japanese"),
-    set(134, 936, 0x4_0000, "CHINESE_GB2312"),
-    set(129, 949, 0x8_0000, "Hangul"),
-    set(136, 950, 0x10_0000, "CHINESE_BIG5"),
+    set(SHIFTJIS_CHARSET, 932, 0x2_0000, "Japanese"),
+    set(GB2312_CHARSET, 936, 0x4_0000, "CHINESE_GB2312"),
+    set(HANGEUL_CHARSET, 949, 0x8_0000, "Hangul"),
+    set(CHINESEBIG5_CHARSET, 950, 0x10_0000, "CHINESE_BIG5"),
     set(SYMBOL_CHARSET, 42, 0x8000_0000, "Symbol"),
 ];
 
@@ -407,9 +552,46 @@ mod tests {
     fn code_pages_go_there_and_back() {
         for p in CODE_PAGES {
             for b in 0x80..=0xFFu8 {
+                if p.is_lead(b) {
+                    continue;
+                }
                 assert_eq!(p.byte(p.char(b)), Some(b), "{p:?} {b:#X}");
             }
         }
+        // Every pair of a double-byte code page, but the characters that
+        // code pages 932 and 950 have twice, which convert to one of
+        // their pairs.
+        for p in CODE_PAGES.into_iter().filter(|p| p.dbcs().is_some()) {
+            let d = p.dbcs().unwrap();
+            for lead in (0x80..=0xFFu8).filter(|&b| d.is_lead(b)) {
+                for trail in 0x40..=0xFFu8 {
+                    let Some(c) = d.pair(lead, trail) else {
+                        continue;
+                    };
+                    let back = p.encoded(c).unwrap();
+                    if back != Encoded::Two(lead, trail) {
+                        assert!([932, 950].contains(&p.number), "{lead:X}{trail:X}");
+                        assert_eq!(p.decode(&p.encode(&[c])), [c]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn double_bytes_decode_in_pairs() {
+        let p = CodePage::by_number(932).unwrap();
+        // "ソフト" (835Ch 8374h 8367h): the first trail byte is a
+        // backslash, and a lead byte at the end is the default character.
+        let bytes = [0x83, 0x5C, 0x83, 0x74, 0x83, 0x67, b'\\', 0x83];
+        let text: Vec<u16> = "ソフト\\・".encode_utf16().collect();
+        assert_eq!(p.decode(&bytes), text);
+        assert_eq!(p.encode(&text[..4]), bytes[..7]);
+        assert_eq!(p.char_count(&bytes), 5);
+        assert_eq!(p.char_at(&[0x83, 0]), Some((0x30FB, 1)));
+        // Half-width katakana are single bytes.
+        assert_eq!(p.decode(&[0xB1]), [0xFF71]);
+        assert!(p.is_lead(0x81) && !p.is_lead(0xA1) && p.is_lead(0xE0));
     }
 
     #[test]
@@ -449,7 +631,11 @@ mod tests {
     fn every_locale_has_its_code_pages_and_charset() {
         for l in &LOCALES {
             assert_eq!(charset(l.charset).unwrap().code_page, l.ansi, "{:?}", l.id);
-            assert!(l.oem().is_oem() && !l.ansi().is_oem());
+            // The East Asian Windows' OEM code page is the ANSI one.
+            match l.ansi().dbcs() {
+                Some(_) => assert_eq!(l.oem, l.ansi),
+                None => assert!(l.oem().is_oem() && !l.ansi().is_oem()),
+            }
             assert_eq!(by_lcid(l.lcid).unwrap().id, l.id);
         }
     }
@@ -473,6 +659,7 @@ mod tests {
         // The ISO 639 language of each primary language id.
         let languages = [
             (0x02, "bg"),
+            (0x04, "zh"),
             (0x05, "cs"),
             (0x06, "da"),
             (0x07, "de"),
@@ -483,6 +670,8 @@ mod tests {
             (0x0C, "fr"),
             (0x0E, "hu"),
             (0x10, "it"),
+            (0x11, "ja"),
+            (0x12, "ko"),
             (0x13, "nl"),
             (0x14, "no"),
             (0x15, "pl"),
