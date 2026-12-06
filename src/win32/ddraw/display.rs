@@ -210,6 +210,13 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode = (w, h, bpp);
     display.mode_owner = owner;
     display_changed(cpu, old);
+    // A mode DirectDraw changed has every window to paint again, with
+    // its frame and an erase, as Windows 98 SE gives them
+    // (tests/win32/data/win98-ddraw-erase-order.c); setting the mode the
+    // screen has gives nothing to paint. Glide's picture isn't GDI's.
+    if owner != GLIDE && display_mode(cpu) != old {
+        crate::win32::user32::paint::redraw_screen(cpu);
+    }
     // After `display_changed`, which keeps the mouse on the screen as
     // Windows sees it: a mode Glide set can be larger.
     let mouse = &mut cpu.bus.mouse;
@@ -457,7 +464,11 @@ pub fn view(cpu: &mut Cpu) -> Option<u32> {
 /// does. GDI has the screen again: in a mode that stays, on a palette
 /// device, its system palette goes back in the DAC in place of the
 /// program's, as DirectDraw on Windows 95 and 98 has GDI put it there
-/// (with SetSystemPaletteUse), and every window is painted again.
+/// (with SetSystemPaletteUse), and every window is painted again in
+/// those colours. In a mode with more colours nothing is painted: on
+/// Windows 98 SE the windows have nothing to paint after
+/// SetCooperativeLevel with DDSCL_NORMAL
+/// (tests/win32/data/win98-ddraw-erase-order.c).
 pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
     let display = &mut state(cpu).display;
     if id == 0 || display.exclusive != id {
@@ -468,8 +479,10 @@ pub fn leave_exclusive(cpu: &mut Cpu, id: u32, restore_mode: bool) {
         restore(cpu);
         return;
     }
-    crate::win32::gdi32::palette::show_system_palette(cpu);
-    crate::win32::user32::paint::redraw_screen(cpu);
+    if crate::win32::gdi32::palette::palette_device(cpu) {
+        crate::win32::gdi32::palette::show_system_palette(cpu);
+        crate::win32::user32::paint::redraw_screen(cpu);
+    }
 }
 
 /// The DirectDraw object `id` goes: what it had of the display goes

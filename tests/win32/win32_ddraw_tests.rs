@@ -5519,3 +5519,135 @@ fn surfaces_made_in_mixed_sizes_leave_memory_for_others() {
     let surfaces: Vec<_> = (0..SURFACES).map(|i| all[7 * i % SURFACES]).collect();
     surface_rounds("mixed", &surfaces);
 }
+
+// What DirectDraw's calls leave a window to paint, and when SetWindowPos
+// erases it: Windows 98 SE's order, which
+// `tests/win32/data/win98-ddraw-erase-order.c` recorded there (#3321).
+
+const ERASE_USER32: (&str, &[&str]) = (
+    "USER32.DLL",
+    &[
+        "CreateWindowExA",
+        "UpdateWindow",
+        "GetUpdateRect",
+        "InvalidateRect",
+        "SetWindowPos",
+    ],
+);
+const E_CREATE_WINDOW: usize = 0;
+const E_UPDATE_WINDOW: usize = 1;
+const E_GET_UPDATE_RECT: usize = 2;
+const E_INVALIDATE_RECT: usize = 3;
+const E_SET_WINDOW_POS: usize = 4;
+const E_DIRECT_DRAW_CREATE: usize = 5;
+const HWND_TOPMOST: u32 = 0xFFFF_FFFF;
+const SWP_NOSIZE: u32 = 0x1;
+const SWP_NOMOVE: u32 = 0x2;
+const SWP_NOACTIVATE: u32 = 0x10;
+
+/// A 640x480 popup on an 800x600 desktop, painted, and a DirectDraw
+/// object. Then, with GetUpdateRect after each: exclusive mode, the mode
+/// 640x480x16, painted again; the same mode once more; DDSCL_NORMAL,
+/// which keeps the mode and puts the window back among the others. Then
+/// the window invalidated with an erase and made topmost again with
+/// SetWindowPos, as DirectDraw's SetCooperativeLevel does, and
+/// GetUpdateRect.
+fn erase_order_program() -> (Vec<u8>, u32) {
+    program(&[ERASE_USER32, DDRAW], &data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        let window = [
+            Arg::I(0),
+            Arg::At(CLASS),
+            Arg::At(CLASS),
+            Arg::I(WS_POPUP | WS_VISIBLE),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(640),
+            Arg::I(480),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(BASE),
+            Arg::I(0),
+        ];
+        c.api(a, l, E_CREATE_WINDOW, &window)?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let dd = [Arg::I(0), Arg::At(DD), Arg::I(0)];
+        c.api(a, l, E_DIRECT_DRAW_CREATE, &dd)?;
+        let paint = [Arg::Val(HWND)];
+        let update = [Arg::Val(HWND), Arg::At(RECT), Arg::I(0)];
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        let mode = [Arg::I(640), Arg::I(480), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        c.api(a, l, E_UPDATE_WINDOW, &paint)?;
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        let normal = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &normal)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        let invalidate = [Arg::Val(HWND), Arg::I(0), Arg::I(1)];
+        c.api(a, l, E_INVALIDATE_RECT, &invalidate)?;
+        let flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE;
+        let raise = [
+            Arg::Val(HWND),
+            Arg::I(HWND_TOPMOST),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(flags),
+        ];
+        c.api(a, l, E_SET_WINDOW_POS, &raise)?;
+        c.api(a, l, E_GET_UPDATE_RECT, &update)?;
+        finish(a, l)
+    })
+}
+
+/// Run `erase_order_program` on an 800x600 desktop: its results and the
+/// window's paint flags at the end.
+fn erase_order(test: &str) -> (Vec<u32>, u32) {
+    use rust_dos::win32::user32;
+    let (program, data) = erase_order_program();
+    let mut cpu = machine_made(test, program, |base| {
+        let mut cpu = Cpu::new(base);
+        cpu.bus.win32.desktop = DesktopSize::Svga;
+        cpu
+    });
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 16);
+    let paint = user32::user(&mut cpu).window(r[0]).unwrap().paint;
+    (r, paint)
+}
+
+/// On Windows 98 SE a mode change leaves every window to paint, and
+/// setting the mode the screen has, or going back to DDSCL_NORMAL in a
+/// mode of more than 256 colours, leaves nothing.
+#[test]
+fn a_mode_change_leaves_the_window_to_paint_and_the_normal_level_doesnt() {
+    let (r, _) = erase_order("erase_order_modes");
+    assert_ne!(r[0], 0, "CreateWindowExA");
+    assert_eq!(r[1], 0, "DirectDrawCreate");
+    assert_eq!([r[3], r[5]], [0, 0], "SetCooperativeLevel, SetDisplayMode");
+    assert_eq!(r[6], 1, "something to paint after the mode changed");
+    assert_eq!(r[8], 0, "the same mode again");
+    assert_eq!(r[9], 0, "nothing to paint after it");
+    assert_eq!(r[10], 0, "DDSCL_NORMAL");
+    assert_eq!(r[11], 0, "nothing to paint after DDSCL_NORMAL");
+}
+
+/// On Windows 98 SE SetWindowPos erases a top-level window that changed
+/// (WM_NCPAINT and WM_ERASEBKGND before WM_WINDOWPOSCHANGED) when it had
+/// an erase to do, a z-order change included, and leaves its WM_PAINT
+/// for later.
+#[test]
+fn set_window_pos_erases_what_a_top_level_window_has_to_erase() {
+    use rust_dos::win32::user32::paint::PAINT_ERASE;
+    let (r, paint) = erase_order("erase_order_raise");
+    assert_eq!(r[12], 1, "InvalidateRect");
+    assert_eq!(r[13], 1, "SetWindowPos");
+    assert_eq!(r[14], 1, "the WM_PAINT waits");
+    assert_eq!(paint & PAINT_ERASE, 0, "erased within SetWindowPos");
+}
