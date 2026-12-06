@@ -12,9 +12,10 @@ disc.
   It is C: in the machine, with an overlay.
 - `--arg disc=FILE` is the CUE sheet of the CD, which is D:.
 
-On main since 56a379298 (#3163) the game takes a page fault before
-60 s and exits to the desktop, so this scene doesn't play there
-(#3323). Its results below are from the last main before that.
+From 56a379298 (#3163) until #3323 was fixed, main failed the game's
+reads of the first track's pregap, and the game took a page fault
+before 60 s and exited to the desktop. Its results below are from the
+last main before that, and the fix's branch repeats them at every stop.
 
 ## Scene: prologue
 
