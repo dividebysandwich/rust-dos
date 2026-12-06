@@ -750,26 +750,29 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {
-    /// The logic steps the frame runs, written to the step count after
-    /// the frame's snapshot; None for a screen that doesn't run them.
-    steps: Option<u8>,
-    /// B goes down (true) or up (false) after the snapshot, as the
-    /// keyboard hook marks it.
+    /// B goes down (true) or up (false), as the keyboard hook marks it
+    /// when the loop reads the window messages, after the snapshot.
     key: Option<bool>,
-    /// The frame reads whether B was pressed, after the step count.
-    read: bool,
+    /// The logic steps the frame runs; None for a screen that doesn't
+    /// run the logic.
+    steps: Option<u8>,
+    /// Each step reads whether B was pressed, as the logic reads B.
+    step_reads: bool,
+    /// The frame reads whether B was pressed after its steps, as it
+    /// reads M.
+    frame_reads: bool,
 }
 
 /// Run `frames` of Stratosphere's main loop in a program made of the
 /// `stratosphere-key-presses` fix's pieces, at their RVAs in a file of
-/// the size the fix wants, with `game_fixes` at `fixes`. Each frame
-/// calls the snapshot as the game's two callers do (00424592, then
-/// 004D08DD's ECX and call), with the step count, B's key and the read
-/// between them as `StratFrame` says. The step count starts at 1. The
-/// program ends with a bit for each read, the first in bit 0: set when
-/// the game's test (004E4780) finds B pressed, down this period and not
-/// down, unreleased, in the previous one.
-fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
+/// the size the fix wants, with `game_fixes` at `fixes`, in a folder
+/// named after `test`. Each frame takes the snapshot (00424592), marks
+/// B as `StratFrame` says, runs the steps' loop (004A4038 to 004A4197,
+/// with a step that reads B through the game's key table) and reads B
+/// as it is. The program ends with a bit for each read of B, in the
+/// frames' order, the first in bit 0: set when the game's test
+/// (004E4780) found B pressed, for a frame's steps by any of them.
+fn stratosphere_presses(test: &str, fixes: bool, frames: &[StratFrame]) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32 {
         program,
@@ -780,19 +783,30 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
         panic!("stratosphere-key-presses patches a Win32 program");
     };
     const TEXT: usize = 0x1000;
+    // The end of the pieces, in .rdata's padding, and of .data's page.
+    const END: usize = 0x13_F000;
+    const DATA_END: u32 = 0x20_0000;
     const STEPS: u64 = 0x5B_D948;
-    const B_NUMBER: u64 = 0x5B_9A20;
+    const OTHER_NUMBER: u64 = 0x5B_9A20;
+    // The bit of the frame whose steps run, and the bits they found B
+    // pressed in, in memory nothing else uses.
+    const STEP_BIT: u64 = 0x5F_0000;
+    const STEP_PRESSES: u64 = 0x5F_0004;
+    const B: u8 = 0x42;
     // B's entries in the tables: down now, down this period, released
-    // this period, down in the previous period, released in it.
-    const DOWN: u64 = 0x5E_E0A0 + 0x42;
-    const PERIOD: u64 = 0x5E_E1A0 + 0x42;
-    const RELEASED: u64 = 0x5E_E3B8 + 0x42;
-    const PREVIOUS: u64 = 0x5E_E5C0 + 0x42;
-    const PREVIOUS_RELEASED: u64 = 0x5E_E4B8 + 0x42;
+    // this period. The game's key table maps B to B.
+    const DOWN: u64 = 0x5E_E0A0 + B as u64;
+    const PERIOD: u64 = 0x5E_E1A0 + B as u64;
+    const RELEASED: u64 = 0x5E_E3B8 + B as u64;
+    const MAP: u64 = 0x5E_EEB0 + B as u64;
     let mut a = CodeAssembler::new(32).unwrap();
     a.push(ebx).unwrap();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.push(ebp).unwrap();
     a.xor(ebx, ebx).unwrap();
-    a.mov(byte_ptr(STEPS), 1).unwrap();
+    a.xor(ebp, ebp).unwrap();
+    a.mov(byte_ptr(MAP), B as u32).unwrap();
     let mut bit = 0;
     for frame in frames {
         a.call(0x42_4592).unwrap();
@@ -808,34 +822,54 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
             None => {}
         }
         if let Some(steps) = frame.steps {
-            a.mov(dword_ptr(STEPS), steps as u32).unwrap();
+            let mask = if frame.step_reads { 1u32 << bit } else { 0 };
+            bit += u32::from(frame.step_reads);
+            a.mov(dword_ptr(STEP_BIT), mask).unwrap();
+            a.mov(dword_ptr(STEPS), u32::from(steps)).unwrap();
+            a.call(0x4A_4038).unwrap();
         }
-        if frame.read {
-            // Pressed: down this period, and not (down in the previous
-            // one and not released in it).
+        if frame.frame_reads {
+            // The game's test of B as it is (EDX 0), as the frame reads M.
             let mut no = a.create_label();
-            let mut yes = a.create_label();
-            a.cmp(byte_ptr(PERIOD), 0).unwrap();
+            a.mov(cl, B as u32).unwrap();
+            a.xor(edx, edx).unwrap();
+            a.call(0x4E_4780).unwrap();
+            a.test(al, al).unwrap();
             a.je(no).unwrap();
-            a.cmp(byte_ptr(PREVIOUS), 0).unwrap();
-            a.je(yes).unwrap();
-            a.cmp(byte_ptr(PREVIOUS_RELEASED), 0).unwrap();
-            a.je(no).unwrap();
-            a.set_label(&mut yes).unwrap();
-            a.or(ebx, 1 << bit).unwrap();
+            a.or(ebp, 1 << bit).unwrap();
             a.set_label(&mut no).unwrap();
             bit += 1;
         }
-        a.mov(ecx, B_NUMBER as u32).unwrap();
+        a.mov(ecx, OTHER_NUMBER as u32).unwrap();
         a.call(0x4E_0980).unwrap();
     }
-    a.mov(eax, ebx).unwrap();
+    a.mov(eax, dword_ptr(STEP_PRESSES)).unwrap();
+    a.or(eax, ebp).unwrap();
+    a.pop(ebp).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
     a.pop(ebx).unwrap();
     a.ret().unwrap();
     let entry = a.assemble((BASE as usize + TEXT) as u64).unwrap();
 
-    let mut text = vec![0u8; 0xE_1000 - TEXT];
+    // A step, at 004A4052: the game's test of B through its key table
+    // (EDX not 0), as the logic reads B, then the loop's end.
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut no = s.create_label();
+    s.mov(cl, B as u32).unwrap();
+    s.mov(edx, 1).unwrap();
+    s.call(0x4E_4780).unwrap();
+    s.test(al, al).unwrap();
+    s.je(no).unwrap();
+    s.mov(eax, dword_ptr(STEP_BIT)).unwrap();
+    s.or(dword_ptr(STEP_PRESSES), eax).unwrap();
+    s.set_label(&mut no).unwrap();
+    s.jmp(0x4A_417E).unwrap();
+    let step = s.assemble(0x4A_4052).unwrap();
+
+    let mut text = vec![0u8; END - TEXT];
     text[..entry.len()].copy_from_slice(&entry);
+    text[0xA_4052 - TEXT..][..step.len()].copy_from_slice(&step);
     let pieces = code
         .checks
         .iter()
@@ -843,8 +877,12 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
     for b in pieces {
         text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
     }
-    // The first caller's call, after its mov ecx, and a ret after it.
-    text[0x2_4597 - TEXT..][..6].copy_from_slice(&[0xE8, 0xE4, 0xC3, 0x0B, 0x00, 0xC3]);
+    // The snapshot's caller: mov ecx,5EEFC8h / call 004E0980h / ret.
+    text[0x2_4592 - TEXT..][..11].copy_from_slice(&[
+        0xB9, 0xC8, 0xEF, 0x5E, 0x00, 0xE8, 0xE4, 0xC3, 0x0B, 0x00, 0xC3,
+    ]);
+    // A ret after the loop, at 004A4199.
+    text[0xA_4199 - TEXT] = 0xC3;
 
     let mut b = Builder::exe(BASE);
     b.subsystem(pe::SUBSYSTEM_CONSOLE);
@@ -856,9 +894,9 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
     assert_eq!(code_rva as usize, TEXT);
     let rva = b.next_rva();
     b.section_sized(
-        ".bss",
+        ".data",
         &[],
-        0x1F_0000 - rva,
+        DATA_END - rva,
         pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
     );
     b.entry(code_rva);
@@ -866,7 +904,7 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
     assert!(file.len() <= size);
     file.resize(size, 0);
 
-    let test = format!("stratosphere_presses_{fixes}_{}", frames.len());
+    let test = format!("{test}_{fixes}_{}", frames.len());
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
     cpu.bus.game_fixes = fixes;
@@ -877,51 +915,126 @@ fn stratosphere_presses(fixes: bool, frames: &[StratFrame]) -> u8 {
     cpu.errorlevel
 }
 
-#[test]
-fn stratosphere_keeps_a_press_for_its_next_logic_step() {
-    let frame = |steps, key, read| StratFrame { steps, key, read };
-    // Logic on every other frame, as at 60 frames a second. B goes down
-    // on a frame without a step and up two frames later; the steps read
-    // it on the next frame and the one after.
-    let frames = [
-        frame(Some(1), None, true),
-        frame(Some(0), Some(true), false),
-        frame(Some(1), None, true),
-        frame(Some(0), Some(false), false),
-        frame(Some(1), None, true),
-        frame(Some(0), None, false),
-        frame(Some(1), None, true),
-    ];
-    // The press counts once, on the step after it.
-    assert_eq!(stratosphere_presses(true, &frames), 0b0010);
-    // As the game shipped it, the frame without a step took a snapshot
-    // after the press, which made it the previous period's: no step saw
-    // it.
-    assert_eq!(stratosphere_presses(false, &frames), 0b0000);
+/// A frame for `stratosphere_presses` that reads B in its steps, if it
+/// runs any, and after them.
+fn strat_frame(key: Option<bool>, steps: Option<u8>) -> StratFrame {
+    StratFrame {
+        key,
+        steps,
+        step_reads: steps.is_some_and(|s| s > 0),
+        frame_reads: true,
+    }
 }
 
 #[test]
-fn stratosphere_takes_its_snapshots_on_screens_without_logic_steps() {
-    let frame = |key, read| StratFrame {
-        steps: None,
-        key,
-        read,
-    };
-    // The step count left at 0 by the first frame, as by a mission's
-    // last frame, then a screen that runs no steps and reads B on every
-    // frame: the second frame skips its snapshot, and the frames after
-    // take theirs. The press counts once, as without the fix.
+fn stratosphere_keeps_a_press_for_its_next_logic_step() {
+    // Logic on every other frame, as at 60 frames a second. B goes down
+    // on a frame without a step and up two frames later. Bits: frame 0's
+    // read, frame 1's, frame 2's steps, frame 2's read, frame 3's read.
     let frames = [
-        frame(None, false),
-        frame(Some(true), true),
-        frame(None, true),
-        frame(Some(false), true),
-        frame(None, true),
+        StratFrame {
+            step_reads: false,
+            ..strat_frame(None, Some(0))
+        },
+        strat_frame(Some(true), Some(0)),
+        strat_frame(None, Some(1)),
+        strat_frame(Some(false), Some(0)),
     ];
-    let mut zero = frames;
-    zero[0].steps = Some(0);
-    assert_eq!(stratosphere_presses(true, &zero), 0b0001);
-    assert_eq!(stratosphere_presses(false, &zero), 0b0001);
+    // The frame sees the press on its own frame, and the step on the
+    // next one. The frame doesn't see it again.
+    assert_eq!(
+        stratosphere_presses("strat_next_step", true, &frames),
+        0b00110
+    );
+    // As the game shipped it, the snapshot of the frame with the step
+    // made the press the previous period's: no step saw it.
+    assert_eq!(
+        stratosphere_presses("strat_next_step", false, &frames),
+        0b00010
+    );
+}
+
+#[test]
+fn stratosphere_presses_are_seen_once_with_a_step_on_each_frame() {
+    // Logic on each frame, as below 31 frames a second: the frame's
+    // steps and its read see the press on its own frame, with the fix
+    // and without. Bits: frame 0's steps and read, then frame 1's.
+    let frames = [
+        strat_frame(Some(true), Some(1)),
+        strat_frame(Some(false), Some(2)),
+    ];
+    assert_eq!(
+        stratosphere_presses("strat_each_frame", true, &frames),
+        0b0011
+    );
+    assert_eq!(
+        stratosphere_presses("strat_each_frame", false, &frames),
+        0b0011
+    );
+}
+
+#[test]
+fn stratosphere_drops_a_press_after_five_frames_without_a_step() {
+    // B goes down on a frame without a step, and four more frames run no
+    // step, as a paused screen does. The step after them doesn't see
+    // the press, as without the fix. Bits: the first frame's read, then
+    // the last frame's steps.
+    let quiet = StratFrame {
+        key: None,
+        steps: Some(0),
+        step_reads: false,
+        frame_reads: false,
+    };
+    let mut frames = [quiet; 6];
+    frames[0] = StratFrame {
+        key: Some(true),
+        frame_reads: true,
+        ..quiet
+    };
+    frames[5] = StratFrame {
+        steps: Some(1),
+        step_reads: true,
+        ..quiet
+    };
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", true, &frames),
+        0b01
+    );
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", false, &frames),
+        0b01
+    );
+    // After four frames without a step, the step sees it.
+    let mut four = frames;
+    four[4] = frames[5];
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", true, &four[..5]),
+        0b11
+    );
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", false, &four[..5]),
+        0b01
+    );
+}
+
+#[test]
+fn stratosphere_screens_without_logic_read_their_keys_as_shipped() {
+    // A screen that doesn't run the logic, B down and up: the press counts
+    // on its frame, with the fix and without.
+    let frames = [
+        strat_frame(None, None),
+        strat_frame(Some(true), None),
+        strat_frame(None, None),
+        strat_frame(Some(false), None),
+    ];
+    assert_eq!(
+        stratosphere_presses("strat_no_logic", true, &frames),
+        0b0010
+    );
+    assert_eq!(
+        stratosphere_presses("strat_no_logic", false, &frames),
+        0b0010
+    );
 }
 
 /// A texture descriptor of Cyberswine's film player, as the search for a
@@ -29195,3 +29308,4 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     let (code, out) = run("edit_colors_win32_plain", exe);
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
+
