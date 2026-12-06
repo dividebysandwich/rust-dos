@@ -14,7 +14,7 @@ use super::controls::listbox::{
     LB_GETTEXTLEN, LB_RESETCONTENT,
 };
 use super::message::WM_SETTEXT;
-use super::text::ansi_case;
+use super::text::ansi_case_text;
 use super::{FALSE, TRUE, address_of, bytes_at, copy_out, set_error};
 use crate::cpu::Cpu;
 use crate::win32::kernel32::{self, files};
@@ -122,7 +122,7 @@ fn list(cpu: &mut Cpu, args: &[u32], combo: bool) -> Option<u32> {
         _ => b"*.*".to_vec(),
     };
     let acp = crate::win32::nls::ansi(cpu);
-    let upper: Vec<u8> = mask.iter().map(|&b| ansi_case(acp, b, true)).collect();
+    let upper = ansi_case_text(acp, &mask, true);
     if spec.is_some() {
         let mut bytes = upper.clone();
         bytes.push(0);
@@ -178,10 +178,8 @@ fn list(cpu: &mut Cpu, args: &[u32], combo: bool) -> Option<u32> {
     if path != 0 {
         let at = address_of(cpu, "SendMessageA");
         calls.push([at, path, WM_SETTEXT, 0, PATH_AT, 1]);
-        folder = crate::dosstr::to_bytes(&files::current_directory(cpu))
-            .iter()
-            .map(|&b| ansi_case(acp, b, false))
-            .collect();
+        let dir = crate::dosstr::to_bytes(&files::current_directory(cpu));
+        folder = ansi_case_text(acp, &dir, false);
     }
 
     // The scratch space as it starts, which the first step writes.

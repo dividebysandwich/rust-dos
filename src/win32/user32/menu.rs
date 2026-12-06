@@ -676,8 +676,7 @@ fn parse_template(cpu: &mut Cpu, at: u32) -> Option<u32> {
 
 /// The UTF-16 string at `p`, in the ANSI code page, and what follows it.
 fn read_wide(cpu: &mut Cpu, p: u32) -> (Vec<u8>, u32) {
-    let acp = nls::ansi(cpu);
-    let mut text = Vec::new();
+    let mut units = Vec::new();
     let mut p = p;
     for _ in 0..0x1000 {
         let c = cpu.bus.guest_read_16(p);
@@ -685,9 +684,9 @@ fn read_wide(cpu: &mut Cpu, p: u32) -> (Vec<u8>, u32) {
         if c == 0 || cpu.bus.guest_faulted() {
             break;
         }
-        text.push(acp.byte(c).unwrap_or(b'?'));
+        units.push(c);
     }
-    (text, p)
+    (nls::ansi(cpu).encode(&units), p)
 }
 
 /// The items of a MENU template at `p` into `h`: where they end.

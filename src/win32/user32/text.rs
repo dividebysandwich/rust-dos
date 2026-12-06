@@ -1076,8 +1076,13 @@ fn ansi_char(page: CodePage, b: u8) -> char {
 
 /// The byte of the upper or lower case of the character `b` of the code
 /// page `page` (the system's ANSI one), or `b` itself when it has none in
-/// the code page.
+/// the code page. A lead byte of a double-byte code page stays as it is:
+/// alone it stands for the default character, which is '?' in code pages
+/// 936, 949 and 950 and would come back as 3Fh.
 pub(crate) fn ansi_case(page: CodePage, b: u8, upper: bool) -> u8 {
+    if page.is_lead(b) {
+        return b;
+    }
     let c = ansi_char(page, b);
     let mapped: Vec<char> = if upper {
         c.to_uppercase().collect()
@@ -1105,6 +1110,25 @@ fn wide_case(c: u16, upper: bool) -> u16 {
     }
 }
 
+/// The text `bytes` of the code page `page` in upper or lower case: each
+/// single byte as `ansi_case` gives it, and each double-byte character
+/// of an East Asian code page as it was, as Windows leaves them, so
+/// that a trail byte that is a letter's stays as it is.
+pub(crate) fn ansi_case_text(page: CodePage, bytes: &[u8], upper: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if page.is_lead(bytes[i]) && i + 1 < bytes.len() {
+            out.extend_from_slice(&bytes[i..i + 2]);
+            i += 2;
+        } else {
+            out.push(ansi_case(page, bytes[i], upper));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// CharUpperA and CharLowerA: a character in the low word, or a string
 /// changed where it is.
 fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
@@ -1113,7 +1137,7 @@ fn case_a(cpu: &mut Cpu, at: u32, upper: bool) -> Option<u32> {
         return Some(ansi_case(acp, at as u8, upper) as u32);
     }
     let bytes = bytes_at(cpu, at)?;
-    let new: Vec<u8> = bytes.iter().map(|&b| ansi_case(acp, b, upper)).collect();
+    let new = ansi_case_text(acp, &bytes, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(at)
 }
@@ -1139,7 +1163,7 @@ fn case_buff_a(cpu: &mut Cpu, at: u32, len: u32, upper: bool) -> Option<u32> {
         return None;
     }
     let acp = nls::ansi(cpu);
-    let new: Vec<u8> = b.iter().map(|&c| ansi_case(acp, c, upper)).collect();
+    let new = ansi_case_text(acp, &b, upper);
     cpu.bus.guest_write_bytes(at, &new);
     Some(len)
 }
@@ -1205,27 +1229,70 @@ pub fn char_lower_buff_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     case_buff_w(cpu, args[0], args[1], false)
 }
 
-/// CharNextA(p): the next character, or `p` at the string's end.
+/// CharNextA(p): the next character of the system's ANSI code page, or
+/// `p` at the string's end. A lead byte and its trail byte are one
+/// character, but a lead byte before the end is one by itself.
 pub fn char_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let p = args[0];
-    let c = cpu.bus.guest_read_8(p);
-    Some(if c != 0 { p + 1 } else { p })
+    let page = nls::ansi(cpu);
+    Some(next_char(cpu, page, args[0]))
 }
 
-/// CharPrevA(start, p).
-pub fn char_prev(_cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (start, p) = (args[0], args[1]);
-    Some(if p > start { p - 1 } else { start })
+/// CharPrevA(start, p): the character before `p`, or `start`.
+pub fn char_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let page = nls::ansi(cpu);
+    Some(prev_char(cpu, page, args[0], args[1]))
 }
 
-/// CharNextExA(codepage, p, flags).
+/// CharNextExA(codepage, p, flags): CharNextA in the code page.
 pub fn char_next_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_next(cpu, &[args[1]])
+    let page = ex_page(cpu, args[0]);
+    Some(next_char(cpu, page, args[1]))
 }
 
-/// CharPrevExA(codepage, start, p, flags).
+/// CharPrevExA(codepage, start, p, flags): CharPrevA in the code page.
 pub fn char_prev_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    char_prev(cpu, &[args[1], args[2]])
+    let page = ex_page(cpu, args[0]);
+    Some(prev_char(cpu, page, args[1], args[2]))
+}
+
+/// The code page of CharNextExA and CharPrevExA. Windows asks
+/// IsDBCSLeadByteEx, which finds no lead byte in a code page it doesn't
+/// know, so such a code page steps one byte at a time, as a single-byte
+/// one does.
+fn ex_page(cpu: &Cpu, number: u32) -> CodePage {
+    nls::code_page(cpu, number).unwrap_or(CodePage::WESTERN)
+}
+
+/// The character after the one at `p` in `page`, or `p` at the end.
+fn next_char(cpu: &mut Cpu, page: nls::CodePage, p: u32) -> u32 {
+    let c = cpu.bus.guest_read_8(p);
+    if c == 0 {
+        return p;
+    }
+    if page.is_lead(c) && cpu.bus.guest_read_8(p.wrapping_add(1)) != 0 {
+        return p.wrapping_add(2);
+    }
+    p.wrapping_add(1)
+}
+
+/// The start of the character before `p` in the text from `start`, or
+/// `start`. In a double-byte code page only a walk from `start` tells
+/// where the characters begin, as Windows walks.
+fn prev_char(cpu: &mut Cpu, page: nls::CodePage, start: u32, p: u32) -> u32 {
+    if p <= start {
+        return start;
+    }
+    if page.dbcs().is_none() {
+        return p - 1;
+    }
+    let mut at = start;
+    loop {
+        let next = next_char(cpu, page, at);
+        if next >= p || next == at {
+            return at;
+        }
+        at = next;
+    }
 }
 
 pub fn char_next_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1302,6 +1369,12 @@ fn convert(cpu: &mut Cpu, src: u32, dst: u32, len: Option<u32>, to_oem: bool) ->
     };
     let (ansi, oem) = (nls::ansi(cpu), nls::oem(cpu));
     let (from, to) = if to_oem { (ansi, oem) } else { (oem, ansi) };
+    // The East Asian Windows have one code page for both, whose double
+    // bytes go across as they are.
+    if from.number() == to.number() {
+        cpu.bus.guest_write_bytes(dst, &bytes);
+        return Some(TRUE);
+    }
     let out: Vec<u8> = bytes
         .iter()
         .map(|&b| {
@@ -1379,6 +1452,31 @@ mod tests {
         assert_eq!(format_one("%#x", 0x409), "0x409");
         assert_eq!(format_one("%04x", 0x9), "0009");
         assert_eq!(format_one("%05d", -42i32 as u32), "-0042");
+    }
+
+    /// Shift-JIS's ャ (83h 61h) has an 'a' for its trail byte, and ソ
+    /// (83h 5Ch) a backslash: both stay as they are.
+    #[test]
+    fn case_leaves_double_bytes_as_they_are() {
+        let sjis = CodePage::by_number(932).unwrap();
+        let text = [0x83, 0x61, b'a', 0x83, 0x5C, b'B'];
+        assert_eq!(
+            ansi_case_text(sjis, &text, true),
+            [0x83, 0x61, b'A', 0x83, 0x5C, b'B']
+        );
+        assert_eq!(
+            ansi_case_text(sjis, &text, false),
+            [0x83, 0x61, b'a', 0x83, 0x5C, b'b']
+        );
+    }
+
+    /// A lead byte alone, as CharUpperA's character or a buffer's last
+    /// byte, stays as it is, though GBK's default character is '?'.
+    #[test]
+    fn case_leaves_a_lone_lead_byte() {
+        let gbk = CodePage::by_number(936).unwrap();
+        assert_eq!(ansi_case(gbk, 0xD6, true), 0xD6);
+        assert_eq!(ansi_case_text(gbk, &[b'a', 0xD6], true), [b'A', 0xD6]);
     }
 
     #[test]

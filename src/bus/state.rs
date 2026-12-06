@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 149;
-/// The W32 versions this rust-dos loads: 136 to 148 and its own (138's
+const WIN32_VERSION: u16 = 150;
+/// The W32 versions this rust-dos loads: 136 to 149 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -53,7 +53,7 @@ const WIN32_VERSION: u16 = 149;
 /// program would call other functions than its own, so the state
 /// doesn't load. States without a Windows program running have no W32
 /// section and load as they did.
-const WIN32_LOADS: [u16; 14] = [
+const WIN32_LOADS: [u16; 15] = [
     136,
     137,
     138,
@@ -67,6 +67,7 @@ const WIN32_LOADS: [u16; 14] = [
     146,
     147,
     148,
+    149,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1338,6 +1339,7 @@ mod tests {
         (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
         (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
         (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
+        (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
