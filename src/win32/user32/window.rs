@@ -1790,7 +1790,18 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     _ => {
                         // SW_SHOWNOACTIVATE, SW_RESTORE, SW_SHOWNORMAL,
-                        // SW_SHOWDEFAULT and the rest.
+                        // SW_SHOWDEFAULT and the rest. A window shown
+                        // already, neither minimized nor maximized, is
+                        // left as it is: Windows 98 SE doesn't activate
+                        // it (fixtures/probe-child-popup's H), and Wine's
+                        // show_window returns there too. Streets of
+                        // SimCity's Urban Renewal Kit shows its palette
+                        // again each time its city window is activated,
+                        // and activating the palette each time made a
+                        // loop that ran out of stack (#3181).
+                        if was && style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
+                            return Next::Done(TRUE);
+                        }
                         if cmd == SW_SHOWNOACTIVATE {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
