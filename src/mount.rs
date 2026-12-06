@@ -20,8 +20,14 @@
 //!
 //! A mount spec, as `[drives]` takes it, is the same without the drive:
 //! `<host path> [more images] [type] [-t type] [-label NAME] [-ro]
-//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace]` where type is `floppy`
-//! (alias `fdd`), `hdd` (alias `dir`) or `cdrom` (alias `iso`).
+//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap unreadable]`
+//! where type is `floppy` (alias `fdd`), `hdd` (alias `dir`) or `cdrom`
+//! (alias `iso`).
+//!
+//! `-pregap unreadable` says that a CD's first pregap (the two seconds
+//! before sector 0) can't be read: the sectors of it that the image
+//! doesn't keep fail as unreadable sectors. Without it they read as a
+//! pressed disc's sectors of zeros (`CdImage::set_pregap_unreadable`).
 //!
 //! `-overlay DIR` leaves a host directory as it is: what DOS changes on
 //! the drive goes to DIR (`overlay`). A disk image's changes go to a delta
@@ -106,7 +112,18 @@ fn parse_size(value: &str) -> Result<Chs, String> {
 
 /// The options that take a value, and those that don't. A value can start
 /// with a dash (`-label -DISK-`), but can't be one of these.
-const VALUE_OPTIONS: &[&str] = &["-t", "-fs", "-label", "-chs", "-size", "-overlay", "-variant", "-freesize", "-usecd"];
+const VALUE_OPTIONS: &[&str] = &[
+    "-t",
+    "-fs",
+    "-label",
+    "-chs",
+    "-size",
+    "-overlay",
+    "-variant",
+    "-freesize",
+    "-usecd",
+    "-pregap",
+];
 const FLAGS: &[&str] =
     &["-u", "-ro", "-inplace", "-pr", "-boot", "-share", "-noshare", "-ide", "-ioctl", "-noioctl", "-ioctl_dio", "-ioctl_dx", "-ioctl_mci", "-aspi"];
 
@@ -177,6 +194,7 @@ fn missing_value(option: &str) -> String {
         "-chs" | "-size" => "a geometry",
         "-overlay" => "a directory",
         "-variant" => "a launch configuration's name",
+        "-pregap" => "zeros or unreadable",
         _ => "a number",
     };
     format!("{} needs {}", option, value)
@@ -198,6 +216,11 @@ fn option_value(option: &str, value: &str, args: &mut Arguments) -> Result<(), S
         "-variant" => opts.variant = Some(value.to_string()),
         "-chs" => opts.geometry = Some(parse_chs(value)?),
         "-size" => opts.geometry = Some(parse_size(value)?),
+        "-pregap" => match value.to_ascii_lowercase().as_str() {
+            "zeros" => opts.pregap_unreadable = false,
+            "unreadable" => opts.pregap_unreadable = true,
+            _ => return Err(format!("-pregap takes zeros or unreadable, not '{}'", value)),
+        },
         // DOSBox's free space reports and CD-ROM access: taken and ignored.
         _ => {}
     }
@@ -632,6 +655,9 @@ pub fn mount_spec_value(spec: &MountSpec, home: Option<&Path>) -> String {
     if spec.opts.in_place {
         value.push_str(" -inplace");
     }
+    if spec.opts.pregap_unreadable {
+        value.push_str(" -pregap unreadable");
+    }
     if let Some(chs) = spec.opts.geometry {
         value.push_str(&format!(" -chs {},{},{}", chs.cylinders, chs.heads, chs.sectors));
     }
@@ -822,6 +848,14 @@ mod tests {
         assert_eq!(mounted(mount("a disks -t FDD", cwd)).opts.kind, DriveKind::Floppy);
         assert_eq!(mount("c x -t overlay", cwd), Ok(MountCmd::Overlay(2, cwd.join("x"))));
         assert_eq!(mounted(mount("c game -overlay ../saves", cwd)).opts.overlay, Some(PathBuf::from("/saves")));
+        // -pregap says whether a CD's first pregap can be read, and the
+        // [drives] value keeps it.
+        let spec = mounted(mount("d cd.cue -t cdrom -pregap unreadable", cwd));
+        assert!(spec.opts.pregap_unreadable);
+        assert!(mount_spec_value(&spec, None).ends_with(" -pregap unreadable"));
+        assert!(!mounted(mount("d cd.cue -t cdrom -pregap ZEROS", cwd)).opts.pregap_unreadable);
+        assert!(!mounted(mount("d cd.cue -t cdrom", cwd)).opts.pregap_unreadable);
+        assert!(mount("d cd.cue -pregap maybe", cwd).unwrap_err().contains("zeros or unreadable"));
         // -inplace writes the image itself, and has no overlay folder.
         assert!(mounted(mount("c c.img -inplace", cwd)).opts.in_place);
         assert!(!mounted(mount("c c.img", cwd)).opts.in_place);

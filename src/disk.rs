@@ -381,6 +381,10 @@ pub struct MountOptions {
     /// The launch configuration of an archive's .dosc (its `[variant]`
     /// folder) over the archive (`-variant`).
     pub variant: Option<String>,
+    /// The CD's first pregap can't be read (`-pregap unreadable`): its
+    /// sectors that the image doesn't keep fail, where they otherwise read
+    /// as a pressed disc's zeros (`CdImage::set_pregap_unreadable`).
+    pub pregap_unreadable: bool,
 }
 
 impl Default for MountOptions {
@@ -397,6 +401,7 @@ impl Default for MountOptions {
             overlay: None,
             in_place: false,
             variant: None,
+            pregap_unreadable: false,
         }
     }
 }

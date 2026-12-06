@@ -197,7 +197,9 @@ impl DiskController {
         let found = diskimage::detect(path, opts.kind)?;
         if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            return Self::cd_storage(CdImage::open(path)?);
+            let mut image = CdImage::open(path)?;
+            image.set_pregap_unreadable(opts.pregap_unreadable);
+            return Self::cd_storage(image);
         }
         // A: and B: take a hard disk image without a partition table as a
         // floppy of its size.

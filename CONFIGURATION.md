@@ -3092,11 +3092,13 @@ The actions, with their keys in the `rust-dos` profile:
 
 ### `[drives]`
 
-Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace]`,
-the options as `MOUNT` takes them. `-boot` boots the disk image when
-Rust-DOS starts (see [Booting at startup](#booting-at-startup)). A drive number 0 to 3 instead of the
-letter gives the BIOS a disk image without a DOS drive (see [Booting a disk
-image](#booting-a-disk-image)).
+Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap unreadable]`,
+the options as `MOUNT` takes them. `-pregap unreadable` is for a CD
+whose first pregap can't be read (see [CD images](#cd-images)). `-boot`
+boots the disk image when Rust-DOS starts (see [Booting at
+startup](#booting-at-startup)). A drive number 0 to 3 instead of the
+letter gives the BIOS a disk image without a DOS drive (see [Booting a
+disk image](#booting-a-disk-image)).
 
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
@@ -3977,6 +3979,24 @@ a gap that the image doesn't store, still read as zeros.
 
 READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.
+
+The first track's pregap, the two seconds before sector 0 (00:00:00 to
+00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's.
+The drive doesn't reach its first 50 sectors, and reads the last 100. A
+CUE sheet that keeps sectors of the pregap before track 1's INDEX 01,
+and an Alcohol 120% or BlindWrite image that keeps them before sector 0,
+give the stored sectors; most images keep none of it, and then each of
+those 100 sectors reads as a sector of the track's mode with zero data,
+as on most discs. A disc can also hold sectors there that a drive can't
+read, and an image that leaves the pregap out doesn't show it. For such
+a disc, add `-pregap unreadable` to the drive's line (or to `MOUNT`):
+the sectors that the image doesn't keep then read as errors, as other
+sectors a drive can't read do. `-pregap zeros` is the default.
+
+```ini
+[drives]
+D="~/game-files/game/disc 1.cue" cdrom -pregap unreadable
+```
 
 The IDE drive also reads each sector's subchannel: READ CD returns it after
 the sector (raw P-W, formatted Q, or R-W), and READ SUB-CHANNEL reports the

@@ -164,6 +164,9 @@ pub struct MountDialog {
     /// Whether a hard disk image is written as it is (`-inplace`), which
     /// stays too unless the dialog gives it an overlay folder.
     in_place: bool,
+    /// Whether a CD's first pregap can't be read (`-pregap unreadable`),
+    /// which stays too.
+    pregap_unreadable: bool,
     /// The mount it changes.
     current: Option<MountSpec>,
 }
@@ -191,6 +194,7 @@ impl MountDialog {
             ide: None,
             share: None,
             in_place: false,
+            pregap_unreadable: false,
             current: None,
         })
     }
@@ -222,6 +226,7 @@ impl MountDialog {
             ide: opts.ide,
             share: opts.share,
             in_place: opts.in_place,
+            pregap_unreadable: opts.pregap_unreadable,
             current: info.mount.clone(),
         }
     }
@@ -452,6 +457,7 @@ impl MountDialog {
                 in_place: self.in_place && overlay.is_none(),
                 overlay,
                 variant: None,
+                pregap_unreadable: self.pregap_unreadable && self.kind == DriveKind::CdRom,
             },
         })
     }
@@ -569,6 +575,7 @@ mod tests {
             share: None,
             in_place: false,
             variant: None,
+            pregap_unreadable: false,
         };
         let mut d = MountDialog::change(&info, None);
         assert_eq!((d.path.text(), d.label.text(), d.read_only, d.kind), ("/x".into(), "D1".into(), true, DriveKind::Floppy));
