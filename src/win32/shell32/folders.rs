@@ -130,7 +130,6 @@ pub fn make_directories(cpu: &mut Cpu, path: &str) {
 /// inside it (Programs in Start Menu) or as the folder StartUp is in.
 pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
     make_directories(cpu, path);
-    let prefix = format!("{}\\", path.trim_end_matches('\\'));
     let user = {
         let registry = registry::get(cpu);
         match registry.open(HKEY_CURRENT_USER, 0) {
@@ -146,11 +145,7 @@ pub fn make_folder(cpu: &mut Cpu, key: Option<u32>, path: &str) {
         .flat_map(|k| registry.key(k).values.iter())
         .filter(|v| v.kind == REG_SZ)
         .map(|v| v.text())
-        .filter(|p| {
-            p.len() > prefix.len()
-                && p.is_char_boundary(prefix.len())
-                && p[..prefix.len()].eq_ignore_ascii_case(&prefix)
-        })
+        .filter(|p| is_within(p, path) && !is_within(path, p))
         .collect();
     let programs = keys
         .into_iter()
@@ -191,8 +186,10 @@ fn is_within(path: &str, dir: &str) -> bool {
 /// The groups Windows Setup makes in the Start Menu's Programs, besides
 /// StartUp, in Windows 95 OSR2.5 and Windows 98 SE alike. A setup that
 /// lists the folders in Programs for the player to pick one shows them.
-/// Their shortcuts are to Windows' own programs, which the built-in
-/// Windows hasn't got, so they stay empty.
+/// They are made empty. On Windows they hold shortcuts to the accessories
+/// and to the online services' setups, of which the built-in Windows has
+/// only Notepad (user32/notepad.rs), and no program is known to look
+/// inside them.
 const PROGRAM_GROUPS: [&str; 2] = ["Accessories", "Online Services"];
 
 /// The path of the special folder `csidl` on disk, made if it isn't
