@@ -1,13 +1,13 @@
-# Myth II: Soulblighter (2000)
+# Myth II: Soulblighter (1998)
 
 ## Release and setup
 
 The CD, installed with its setup, patched to 1.3, then with Project
 Magma's 1.8.5 update. `files.json` has the XXH3-128 of the two programs
 the update leaves (`Myth II.exe`, the 1.8.5 one, and `Myth II old.exe`),
-the install's `REGISTRY.REG` and the disc. Nothing else in the install
-is checked, and that includes the game's preferences, so another install
-can give other results.
+the three files in `PREFERENCES` (the plan's clicks need its 640x480
+interface), the install's `REGISTRY.REG` and the disc. Nothing else in
+the install is checked, so another install can give other results.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\Myth II` and `REGISTRY.REG`. It is C: in the machine, with an
@@ -21,7 +21,8 @@ can give other results.
         --arg game=DIR --arg disc=FILE
 
 - **What it runs:** `MYTHII~3.EXE`, the 1.8.5 program, from power-on.
-  Space at 20.01 s skips the intro, New Game at 28.01 s, OK at 33.16 s
+  Space at 20.01 s, which finds the main menu already up (it is there
+  at 15 s, with no intro film), New Game at 28.01 s, OK at 33.16 s
   (Willow Creek on Normal), Enter at 53.31 s leaves the briefing, a
   click at 78.31 s that comes while the level is still loading, and
   Enter at 88.46 s closes the mission's objectives. The mission then
@@ -33,8 +34,8 @@ can give other results.
 - **What it reaches:** the menus, the briefing's map, the level's
   loading at 75 s, and Willow Creek through Direct3D on the ToadForce,
   with the objectives over it at 85 s and in play from 95 s.
-  `video.toadforce.commands` counts 483,979 draws and 483 flips by
-  103.46 s.
+  `video.toadforce.commands` counts 483,979 draws and 483 flips by 95
+  s, and 735,036 draws and 703 flips by 103.46 s.
 - **Limits:** the input is at fixed times, with no waits. No unit gets
   an order.
 

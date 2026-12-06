@@ -5,7 +5,7 @@
 The CD (1.0.2), installed with its setup, then FlyingFlip's 1.3.1
 update. `files.json` has the XXH3-128 of `MYTH3.EXE`, the update's
 `PLUGINS\ffPatch.tag`, the files in `preferences` (so both scenes start
-with the same settings) and the disc.
+with the same settings), the install's `REGISTRY.REG` and the disc.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `PROGRAM
   FILES\MUMBOJUMBO\MYTH III - THE WOLF AGE` and `REGISTRY.REG`. It is C:

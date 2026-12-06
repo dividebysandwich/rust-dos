@@ -5,9 +5,9 @@
 The Age of Kings (1999) and The Conquerors expansion (2000) from their
 CDs, each installed with its own setup on the built-in Windows 98 SE.
 The versions are unknown: they aren't checked beyond the hashes in
-`files.json`, which has The Conquerors' program and the files beside it,
-the three `.drs` archives the menus and the game read, the install's
-`REGISTRY.REG`, and the expansion's disc.
+`files.json`, which has The Conquerors' program and the `age2_x1.icd`
+beside it, the three `.drs` archives the menus and the game read, the
+install's `REGISTRY.REG`, and the expansion's disc.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\Microsoft Games\Age of Empires II` and `REGISTRY.REG`. It is C:

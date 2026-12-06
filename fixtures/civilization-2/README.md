@@ -4,7 +4,8 @@
 
 The CD, installed with its own setup on the built-in Windows 98 SE,
 which also installed Video for Windows 1.1e. `C:\MPS\CIV2\CIV2.EXE` is
-the game, a 16-bit Windows program. `files.json` has the XXH3-128 of
+the game, a 16-bit Windows program. Its version is unknown: it isn't
+checked beyond the hashes in `files.json`, which has the XXH3-128 of
 `CIV2.EXE`, `CIV2ART.DLL`, `INTRO.DLL`, the install's `REGISTRY.REG` and
 the disc. Nothing else in the install is checked, so another install can
 give other results.
