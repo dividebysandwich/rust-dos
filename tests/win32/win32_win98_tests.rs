@@ -1785,8 +1785,9 @@ fn connected_state(function: &str, args: &[i32]) -> Vec<u8> {
 /// EReg.exe asks it at the end of Need for Speed Underground 2's setup.
 #[test]
 fn wininet_finds_no_connection() {
+    // Byte 8 isn't the function's: it stays CCh.
     let state = connected_state("InternetGetConnectedState", &[-1, 0]);
-    assert_eq!(run(Win98Se, "wininet_state", state).0, 0);
+    assert_eq!(run(Win98Se, "wininet_state", state).0, 4);
     let without_flags = connected_state("InternetGetConnectedState", &[0, 0]);
     // The data stays as it was.
     assert_eq!(run(Win98Se, "wininet_no_flags", without_flags).0, 6);
