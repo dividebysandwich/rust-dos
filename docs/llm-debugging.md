@@ -1999,6 +1999,11 @@ the software rasterizer's. A game that detects no card usually left
   that the machine has to act on first, such as one that waits for a
   full FIFO. The bus reads the held swap and the emulated time once for
   a run.
+- **Triangle state:** `raster_states` counts the triangles that made
+  what they draw with (the modes, colours, clip rectangle, fog table
+  and texture units) anew, from the card's creation. The others drew
+  with the state of the triangle before them, as no value of it had
+  changed since.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the

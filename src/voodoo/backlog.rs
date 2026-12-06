@@ -22,6 +22,7 @@ use super::raster::{RasterState, Stride, screen_y};
 use super::setup::render_triangle;
 use super::workers::{Buffer, Job, Word};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 /// Tiles per buffer side.
 const TILES: u32 = 32;
@@ -1327,9 +1328,13 @@ impl Backlog {
                     continue;
                 };
                 let fb = st.fb.clone();
-                let Some(t) = st.tmu[unit].as_mut().filter(|t| t.ram.same(&fb)) else {
+                if !st.tmu[unit].as_ref().is_some_and(|t| t.ram.same(&fb)) {
                     continue;
-                };
+                }
+                // The job's own copy of the state: the triangles that
+                // share it (`setup::KeptRaster`) go on reading the buffer.
+                let st = Arc::make_mut(st);
+                let Some(t) = st.tmu[unit].as_mut() else { continue };
                 let ram = copy
                     .get_or_insert_with(|| {
                         read_back(first, last);
@@ -1754,7 +1759,7 @@ mod tests {
         let verts = [(2.0, 2.0), (10.0, 2.0), (2.0, 10.0)];
         let l = layout();
         let triangle = || Job::Triangle {
-            st: st.clone(),
+            st: st.clone().into(),
             p: Default::default(),
             verts,
             texcount: 0,
@@ -1889,7 +1894,7 @@ mod tests {
         st.dest = 0x1C_0000;
         st.aux = Some(0);
         let job = |st: &RasterState| Job::Triangle {
-            st: st.clone(),
+            st: st.clone().into(),
             p: Default::default(),
             verts: [(0.0, 0.0); 3],
             texcount: 0,
@@ -1909,7 +1914,7 @@ mod tests {
         (st.dest, st.aux) = (0, Some(0x1C_0000));
         st.fbz_mode = 1 << 10;
         let fill = |st: &RasterState| Job::Fastfill {
-            st: st.clone(),
+            st: st.clone().into(),
             dither: [0; 16],
             x0: 0,
             x1: 640,
@@ -1922,7 +1927,7 @@ mod tests {
         // A triangle that only blends reads its colour buffer.
         st.alpha_mode = 1 << 4;
         f.add_writes(&Job::Triangle {
-            st: st.clone(),
+            st: st.clone().into(),
             p: Default::default(),
             verts: [(0.0, 0.0); 3],
             texcount: 0,
@@ -2123,7 +2128,7 @@ mod tests {
         let fb = st.fb.clone();
         let p = Default::default();
         let job = Job::Triangle {
-            st,
+            st: st.into(),
             p,
             verts: [(0.0, 0.0); 3],
             texcount: 1,

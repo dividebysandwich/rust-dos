@@ -91,7 +91,7 @@ fn worker_dispatch_matches_whole_triangle_drawing() {
         let verts = [(0.0, 0.0), (0.0, 16.0), (32.0, 16.0)];
         let mut expected = Stats::default();
         Job::Triangle {
-            st: reference,
+            st: reference.into(),
             p,
             verts,
             texcount: 2,
@@ -102,7 +102,7 @@ fn worker_dispatch_matches_whole_triangle_drawing() {
             let output = st.fb.clone();
             let pool = Pool::new(workers);
             pool.submit(Job::Triangle {
-                st,
+                st: st.into(),
                 p,
                 verts,
                 texcount: 2,

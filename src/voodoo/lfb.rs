@@ -355,7 +355,10 @@ impl Voodoo {
                 mask >>= 4;
                 pix += 1;
             }
-            self.reg[STIPPLE] = stipple;
+            if stipple != self.reg[STIPPLE] {
+                self.reg[STIPPLE] = stipple;
+                self.raster_changed();
+            }
             self.stats = stats;
             // What the pipeline left, from the memory.
             for &x in &written[..count] {
