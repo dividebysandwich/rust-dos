@@ -373,12 +373,27 @@ class Arguments(unittest.TestCase):
             (2, {"manifest": "[package]\nname = \"app-sound\"\n"}),
             (2, {"workspace": ""}),
             (2, {"workspace": "members = [\"parts/*\"]\n"}),
-            (2, {"workspace": "members = [\"crates/*\"]\nexclude = [\"old\"]\n"}),
         ):
             with self.subTest(options), tempfile.TemporaryDirectory() as folder:
                 code, text = self.run_main(folder, **options)
                 self.assertEqual(code, expected, text)
                 self.assertNotIn("PASS", text)
+
+    def test_an_excluded_folder_and_a_vendored_path_dependency(self):
+        # A member that the workspace's exclude names isn't a package; a
+        # path dependency of the root outside the workspace, as a crate
+        # copied into vendor/, is one, built from the worktree.
+        manifest = ("[package]\nname = \"app\"\n[dependencies]\n"
+                    "codec = { path = \"vendor/codec\" }\n")
+        workspace = "members = [\"crates/*\"]\nexclude = [\"crates/sound\", \"vendor/codec\"]\n"
+        with tempfile.TemporaryDirectory() as folder:
+            (pathlib.Path(folder) / "vendor" / "codec").mkdir(parents=True)
+            (pathlib.Path(folder) / "vendor" / "codec" / "Cargo.toml").write_text(
+                "[package]\nname = \"codec\"\n", encoding="utf-8")
+            code, text = self.run_main(folder, manifest=manifest, workspace=workspace)
+            self.assertEqual(code, 0, text)
+            self.assertEqual(build_origin.read_packages(pathlib.Path(folder)),
+                             {"app": ("", "app"), "codec": ("vendor/codec", "codec")})
 
     def test_text_that_the_output_cannot_take(self):
         error = "error: " + chr(0x141)
