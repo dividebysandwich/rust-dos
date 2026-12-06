@@ -820,7 +820,7 @@ mod tests {
             }
         }
         // A 320-pixel picture has the cells for it.
-        assert!(MAX_ROW + 2 <= 320 / 8);
+        const { assert!(MAX_ROW + 2 <= 320 / 8) };
     }
 
     #[test]
