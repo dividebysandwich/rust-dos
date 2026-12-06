@@ -479,6 +479,12 @@ fn map_view(
     if let Some(section) = cpu.bus.win32.sections[index].as_mut() {
         section.views.push((id, address, protect));
     }
+    if let Some((_, sft)) = section.file {
+        // The view's pages come from the file as they are touched: have
+        // the host read them ahead of that.
+        let len = if size == 0 { section.size - offset } else { size };
+        cpu.bus.disk.warm_host_file(sft, offset.into(), len.into());
+    }
     cpu.tlb.flush();
     Some(address)
 }
