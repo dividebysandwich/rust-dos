@@ -1,0 +1,16 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Microsoft Games/Age of Empires II/age2_x1/age2_x1.exe": "2d0285ed598d85951f29d99caf03aa9f",
+   "Program Files/Microsoft Games/Age of Empires II/age2_x1/age2_x1.icd": "245f2d3d5b4fbbcd772b7b5baa849357",
+   "Program Files/Microsoft Games/Age of Empires II/Data/graphics.drs": "5ee7e9a742e39fac5c212e7344ec1f6e",
+   "Program Files/Microsoft Games/Age of Empires II/Data/interfac.drs": "7a617ee047f5d5cfc45932bfa002aa22",
+   "Program Files/Microsoft Games/Age of Empires II/Data/sounds.drs": "7c61f51c7175f8d4cfe9a3d202042c05",
+   "REGISTRY.REG": "2f44d538b4557ab6f4d8cb5af1b96fbc"
+  },
+  "disc": {
+   ".": "71401ac99e4eb70e5db8378bbc435308",
+   "AGE2_X1.BIN": "edd394785a2ba443f5cf8c6b4aecf5b4"
+  }
+ }
+}
