@@ -10,8 +10,8 @@
 //! closes the keyboard, the top one is Backspace, the left one Space and
 //! Start Enter. L latches Shift, R turns to the other page (the function
 //! keys, the cursor block and the keypad), and L2 moves the keyboard to
-//! the other edge, off the part of the picture it hides. Shift, Ctrl and
-//! Alt latch until the next key, so that combinations work with one
+//! the other edge, off the part of the picture it hides. Shift, Ctrl, Alt
+//! and AltGr latch until the next key, so that combinations work with one
 //! button. A click or a tap on a key presses it too.
 //!
 //! It sends the PC's scan codes, so the machine's `keyboard_layout` makes
@@ -34,7 +34,7 @@ enum Cap {
     /// A PC key: its set-1 scan code, whether E0 comes first, and its
     /// label, or None for the character the layout types with it.
     Key(u8, bool, Option<&'static str>),
-    /// Shift, Ctrl or Alt, which latch until the next key.
+    /// Shift, Ctrl, Alt or AltGr, which latch until the next key.
     Mod(Modifier),
     /// Turn to the other page.
     Page,
@@ -45,16 +45,20 @@ enum Modifier {
     Shift,
     Ctrl,
     Alt,
+    /// The right Alt, which types the third character of a key in the
+    /// layouts that have one (a German keyboard's \, @, { and |).
+    AltGr,
 }
 
 impl Modifier {
-    const ALL: [Modifier; 3] = [Modifier::Ctrl, Modifier::Alt, Modifier::Shift];
+    const ALL: [Modifier; 4] = [Modifier::Ctrl, Modifier::Alt, Modifier::AltGr, Modifier::Shift];
 
     fn bit(self) -> u8 {
         match self {
             Modifier::Shift => 1,
             Modifier::Ctrl => 2,
             Modifier::Alt => 4,
+            Modifier::AltGr => 8,
         }
     }
 
@@ -62,8 +66,13 @@ impl Modifier {
         match self {
             Modifier::Shift => 0x2A,
             Modifier::Ctrl => 0x1D,
-            Modifier::Alt => 0x38,
+            Modifier::Alt | Modifier::AltGr => 0x38,
         }
+    }
+
+    /// Whether E0 comes first: the right Alt is a grey key.
+    fn extended(self) -> bool {
+        self == Modifier::AltGr
     }
 
     fn label(self) -> &'static str {
@@ -71,6 +80,7 @@ impl Modifier {
             Modifier::Shift => "Shift",
             Modifier::Ctrl => "Ctrl",
             Modifier::Alt => "Alt",
+            Modifier::AltGr => "AltGr",
         }
     }
 }
@@ -91,6 +101,7 @@ const fn grey(scan: u8, label: &'static str) -> Cap {
 const SHIFT: Cap = Cap::Mod(Modifier::Shift);
 const CTRL: Cap = Cap::Mod(Modifier::Ctrl);
 const ALT: Cap = Cap::Mod(Modifier::Alt);
+const ALTGR: Cap = Cap::Mod(Modifier::AltGr);
 const UP: Cap = grey(0x48, "\u{2191}");
 const DOWN: Cap = grey(0x50, "\u{2193}");
 const LEFT: Cap = grey(0x4B, "\u{2190}");
@@ -162,7 +173,7 @@ const MAIN: &[&[Cap]] = &[
         UP,
         Cap::Page,
     ],
-    &[CTRL, ALT, named(0x39, "  Space  "), LEFT, DOWN, RIGHT],
+    &[CTRL, ALT, named(0x39, "  Space  "), ALTGR, LEFT, DOWN, RIGHT],
 ];
 
 /// The function keys, the cursor block and the keypad.
@@ -370,6 +381,14 @@ impl Osk {
         self.held = None;
     }
 
+    /// Let go of the key held, and of the modifiers it took, for a front
+    /// end that lets go of only the keys it knows of itself.
+    pub fn release_held(&mut self) -> Vec<Out> {
+        let mut out = Vec::new();
+        self.release(&mut out);
+        out
+    }
+
     /// Whether the pad's inputs are kept from the machine and from the
     /// settings window: while the keyboard is open, and after a hold
     /// opened or closed it until every input is let go.
@@ -418,6 +437,12 @@ impl Osk {
             let mask = bits(names);
             if pressed & mask != 0 {
                 self.pad_key(key, HeldBy::Pad(mask), target, &mut out);
+                if !self.open {
+                    // The bottom button closed it: a button pressed in the
+                    // same frame presses nothing, or its key would stay
+                    // down with no keyboard to let it go.
+                    return out;
+                }
                 if matches!(key, PadKey::Up | PadKey::Down | PadKey::Left | PadKey::Right) {
                     self.repeat = Some((key, now + REPEAT_DELAY));
                 }
@@ -483,7 +508,9 @@ impl Osk {
         let middle = self.middle(self.row, self.col);
         self.row = (self.row as isize + step).rem_euclid(rows as isize) as usize;
         let caps = self.rows()[self.row].len();
-        self.col = (0..caps).min_by_key(|&c| self.middle(self.row, c).abs_diff(middle)).unwrap_or(0);
+        self.col = (0..caps)
+            .min_by_key(|&c| self.middle(self.row, c).abs_diff(middle))
+            .unwrap_or(0);
     }
 
     fn move_col(&mut self, step: isize) {
@@ -506,7 +533,11 @@ impl Osk {
                 match target {
                     Target::Machine => {
                         for m in Modifier::ALL.iter().filter(|m| mods & m.bit() != 0) {
-                            out.push(Out::Key { scan: m.scan(), extended: false, down: true });
+                            out.push(Out::Key {
+                                scan: m.scan(),
+                                extended: m.extended(),
+                                down: true,
+                            });
                         }
                         out.push(Out::Key { scan, extended, down: true });
                         self.held = Some(Held { scan, extended, target, mods, by });
@@ -530,7 +561,7 @@ impl Osk {
         }
         out.push(Out::Key { scan: held.scan, extended: held.extended, down: false });
         for m in Modifier::ALL.iter().rev().filter(|m| held.mods & m.bit() != 0) {
-            out.push(Out::Key { scan: m.scan(), extended: false, down: false });
+            out.push(Out::Key { scan: m.scan(), extended: m.extended(), down: false });
         }
     }
 
@@ -609,11 +640,10 @@ impl Osk {
         if title.len() + hint.len() + 4 <= cols {
             g.text(cols - 1 - hint.len(), rows - 1, hint, draw::DIM);
         }
-        let shifted = self.latched & Modifier::Shift.bit() != 0;
         for (r, caps) in self.rows().iter().enumerate() {
             let mut col = 1 + row_offset(caps);
             for (c, cap) in caps.iter().enumerate() {
-                let text = label(*cap, shifted, layout);
+                let text = label(*cap, self.latched, layout);
                 let w = width_of(*cap);
                 let selected = (r, c) == (self.row, self.col);
                 let down = match *cap {
@@ -672,10 +702,14 @@ fn width_of(cap: Cap) -> usize {
     }
 }
 
-/// What `layout` types with a key of the main block, with Shift or
-/// without; None if nothing.
-fn typed(scan: u8, shift: bool, layout: &keylayout::Layout) -> Option<char> {
-    let mods = Mods { shift, ..Mods::default() };
+/// What `layout` types with a key of the main block, with the latched
+/// Shift and AltGr of `mods` (`Modifier::bit`); None if nothing.
+fn typed(scan: u8, mods: u8, layout: &keylayout::Layout) -> Option<char> {
+    let mods = Mods {
+        shift: mods & Modifier::Shift.bit() != 0,
+        altgr: mods & Modifier::AltGr.bit() != 0,
+        ..Mods::default()
+    };
     match layout.translate(scan, false, mods).0 {
         Typed::Char(b) => Some(CP437[b as usize]),
         Typed::Dead(accent) => Some(CP437[keylayout::spacing_accent(accent) as usize]),
@@ -683,11 +717,12 @@ fn typed(scan: u8, shift: bool, layout: &keylayout::Layout) -> Option<char> {
     }
 }
 
-/// A key's label: its name, or what the layout types with it.
-fn label(cap: Cap, shift: bool, layout: &keylayout::Layout) -> String {
+/// A key's label: its name, or what the layout types with it and the
+/// modifiers latched (`mods`).
+fn label(cap: Cap, mods: u8, layout: &keylayout::Layout) -> String {
     match cap {
         Cap::Key(_, _, Some(label)) => label.to_string(),
-        Cap::Key(scan, _, None) => typed(scan, shift, layout).unwrap_or(' ').to_string(),
+        Cap::Key(scan, _, None) => typed(scan, mods, layout).unwrap_or(' ').to_string(),
         Cap::Mod(m) => m.label().to_string(),
         Cap::Page => "Fn".to_string(),
     }
@@ -725,7 +760,7 @@ fn ui_key(cap: Cap, mods: u8, layout: &keylayout::Layout) -> Option<UiKey> {
         (0x37 | 0x4A | 0x4E | 0x47..=0x53, false) | (0x35, true) => {
             UiKey::Char(label?.chars().next()?)
         }
-        (_, false) if label.is_none() => UiKey::Char(typed(scan, shift, layout)?),
+        (_, false) if label.is_none() => UiKey::Char(typed(scan, mods, layout)?),
         _ => return None,
     })
 }
@@ -755,7 +790,8 @@ mod tests {
     /// Select the key with scan code `scan` on the page shown.
     fn select(osk: &mut Osk, scan: u8) {
         for (r, caps) in osk.rows().iter().enumerate() {
-            if let Some(c) = caps.iter().position(|cap| matches!(cap, Cap::Key(s, false, _) if *s == scan)) {
+            let at = caps.iter().position(|cap| matches!(cap, Cap::Key(s, false, _) if *s == scan));
+            if let Some(c) = at {
                 osk.row = r;
                 osk.col = c;
                 return;
@@ -863,11 +899,55 @@ mod tests {
             osk.update(0, true, Target::Machine, t);
             out
         };
-        assert_eq!(press(&mut osk, "x"), vec![Out::Key { scan: 0x0E, extended: false, down: true }]);
-        assert_eq!(press(&mut osk, "y"), vec![Out::Key { scan: 0x39, extended: false, down: true }]);
-        assert_eq!(press(&mut osk, "start"), vec![Out::Key { scan: 0x1C, extended: false, down: true }]);
+        let down = |scan| vec![Out::Key { scan, extended: false, down: true }];
+        assert_eq!(press(&mut osk, "x"), down(0x0E));
+        assert_eq!(press(&mut osk, "y"), down(0x39));
+        assert_eq!(press(&mut osk, "start"), down(0x1C));
         assert_eq!(press(&mut osk, "b"), vec![]);
         assert!(!osk.is_open(), "the bottom button closes it");
+    }
+
+    #[test]
+    fn buttons_pressed_with_the_closing_one_press_nothing() {
+        let (mut osk, t) = opened();
+        // Start comes after B in the buttons' order.
+        assert!(osk.update(bit("b") | bit("start"), true, Target::Machine, t).is_empty());
+        assert!(!osk.is_open());
+        assert!(osk.held.is_none(), "no key left down");
+    }
+
+    #[test]
+    fn altgr_latches_as_the_right_alt() {
+        let (mut osk, t) = opened();
+        osk.set_layout(keylayout::Layout::by_code("gr").unwrap());
+        let altgr = osk.rows()[4].iter().position(|c| *c == ALTGR).unwrap();
+        osk.row = 4;
+        osk.col = altgr;
+        osk.update(bit("a"), true, Target::Machine, t);
+        osk.update(0, true, Target::Machine, t);
+        select(&mut osk, 0x0C);
+        let down = osk.update(bit("a"), true, Target::Machine, t);
+        assert_eq!(
+            down,
+            vec![
+                Out::Key { scan: 0x38, extended: true, down: true },
+                Out::Key { scan: 0x0C, extended: false, down: true },
+            ]
+        );
+        let up = osk.update(0, true, Target::Machine, t);
+        assert_eq!(
+            up,
+            vec![
+                Out::Key { scan: 0x0C, extended: false, down: false },
+                Out::Key { scan: 0x38, extended: true, down: false },
+            ]
+        );
+        // The settings window gets the AltGr character.
+        osk.latched = Modifier::AltGr.bit();
+        assert_eq!(
+            osk.update(bit("a"), true, Target::Ui, t),
+            vec![Out::Ui(UiKey::Char('\\'))]
+        );
     }
 
     #[test]
@@ -952,9 +1032,11 @@ mod tests {
     fn labels_follow_the_layout() {
         let us = keylayout::Layout::us();
         let de = keylayout::Layout::by_code("gr").unwrap();
-        assert_eq!(label(key(0x15), false, us), "y");
-        assert_eq!(label(key(0x15), false, de), "z");
-        assert_eq!(label(key(0x03), true, us), "@");
+        assert_eq!(label(key(0x15), 0, us), "y");
+        assert_eq!(label(key(0x15), 0, de), "z");
+        assert_eq!(label(key(0x03), Modifier::Shift.bit(), us), "@");
+        // AltGr shows the third characters.
+        assert_eq!(label(key(0x0C), Modifier::AltGr.bit(), de), "\\");
         // The settings window gets what the layout types.
         assert_eq!(ui_key(key(0x15), 0, de), Some(UiKey::Char('z')));
         let (mut osk, t) = opened();

@@ -250,9 +250,10 @@ port.
   repeat, see it held.
 * The bottom face button closes the keyboard, the top one is Backspace,
   the left one Space, and Start Enter.
-* Shift, Ctrl and Alt latch: pressed on the keyboard, they stay down for
-  the next key and come up after it, so Ctrl+C is Ctrl, then C. L
-  latches Shift.
+* Shift, Ctrl, Alt and AltGr latch: pressed on the keyboard, they stay
+  down for the next key and come up after it, so Ctrl+C is Ctrl, then C.
+  L latches Shift. AltGr types a key's third character, such as a German
+  layout's `\` and `@`.
 * R, or the keyboard's Fn key, turns to its other page: F1 to F12, the
   cursor block (Ins, Del, Home, End, Page Up and Down), Print Screen,
   Scroll Lock, Num Lock and the keypad.

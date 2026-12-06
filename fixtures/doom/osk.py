@@ -41,7 +41,7 @@ MAIN = [
     [("tab", 3)] + [(c, 1) for c in "qwertyuiop[]\\"],
     [("caps", 4)] + [(c, 1) for c in "asdfghjkl;'"] + [("enter", 5)],
     [("shift", 5), ("<>", 1)] + [(c, 1) for c in "zxcvbnm,./"] + [("up", 1), ("fn", 2)],
-    [("ctrl", 4), ("alt", 3), ("space", 9), ("left", 1), ("down", 1), ("right", 1)],
+    [("ctrl", 4), ("alt", 3), ("space", 9), ("altgr", 5), ("left", 1), ("down", 1), ("right", 1)],
 ]
 
 

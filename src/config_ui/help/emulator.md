@@ -538,11 +538,13 @@ The D-pad or the left stick moves over the keys, and the **right** face
 button presses one, holding it down while the button is held. The
 **bottom** button closes the keyboard, the **top** one is Backspace, the
 **left** one Space, and **Start** Enter. **L** latches Shift, and Shift,
-Ctrl and Alt on the keyboard stay down for the next key, so Ctrl+C takes
-two presses. **R** or the **Fn** key turns to the function keys, the
-cursor block and the keypad, and **L2** moves the keyboard between the
-bottom and the top of the picture. A click or a tap on a key presses it
-too. The keys show what the machine's keyboard layout types with them.
+Ctrl, Alt and AltGr on the keyboard stay down for the next key, so
+Ctrl+C takes two presses; AltGr types a key's third character, such as
+a German layout's backslash and @. **R** or the **Fn** key turns to the
+function keys, the cursor block and the keypad, and **L2** moves the
+keyboard between the bottom and the top of the picture. A click or a tap
+on a key presses it too. The keys show what the machine's keyboard
+layout types with them.
 
 The game sees the two buttons until the keyboard opens, and no button of
 the pad while it is open. Turn it **off** for a game that has you hold

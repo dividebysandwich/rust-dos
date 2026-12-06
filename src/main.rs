@@ -604,7 +604,8 @@ fn main() -> Result<ExitCode, String> {
                         if down && let Some(mut input) = autoinput.take() {
                             input.stop(&mut cpu);
                         }
-                        dbg.window_input(&mut cpu, debug::WindowInput::Key { scan, extended, down });
+                        let key = debug::WindowInput::Key { scan, extended, down };
+                        dbg.window_input(&mut cpu, key);
                         dbg.host_input(&cpu);
                     }
                     rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
@@ -1350,6 +1351,15 @@ fn main() -> Result<ExitCode, String> {
                     swallowed_click = true;
                 }
                 Event::MouseButtonUp { mouse_btn: MouseButton::Left, .. } if std::mem::take(&mut swallowed_click) => {}
+                // The release of a click or a tap that went down on a key
+                // of the on-screen keyboard, wherever it is: the key goes
+                // up, and nothing else sees the release.
+                Event::MouseButtonUp { mouse_btn: MouseButton::Left, x, y, .. }
+                    if std::mem::take(&mut osk_click) =>
+                {
+                    let outs = osk.click(display.to_frame(x, y), false, osk_target!());
+                    osk_out!(outs);
+                }
                 // A click on the sound visualizer's controls.
                 Event::MouseButtonDown { mouse_btn: MouseButton::Left, x, y, .. }
                     if !mouse_captured && ui.sound_viz_hit(display.to_frame(x, y)).is_some() =>
@@ -1367,10 +1377,6 @@ fn main() -> Result<ExitCode, String> {
                 {
                     osk_click = true;
                     let outs = osk.click(display.to_frame(x, y), true, osk_target!());
-                    osk_out!(outs);
-                }
-                Event::MouseButtonUp { mouse_btn: MouseButton::Left, x, y, .. } if std::mem::take(&mut osk_click) => {
-                    let outs = osk.click(display.to_frame(x, y), false, osk_target!());
                     osk_out!(outs);
                 }
                 Event::MouseButtonDown { mouse_btn: MouseButton::Left, x, y, .. } if ui.is_open() => {
@@ -1777,6 +1783,8 @@ fn main() -> Result<ExitCode, String> {
                 // keys it held, whose key-ups won't come.
                 dbg.window_released(&cpu);
                 held.clear();
+                // The on-screen keyboard's key likewise.
+                osk.forget_held();
             } else {
                 release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
@@ -2483,12 +2491,16 @@ fn main() -> Result<ExitCode, String> {
         // The picture shown already, where nothing in it changed: neither
         // the machine's nor anything drawn over it. Composing it, comparing
         // it with the one shown and drawing it again would cost a weak
-        // host's memory bandwidth every frame for nothing.
+        // host's memory bandwidth every frame for nothing. The action
+        // wheel and the on-screen keyboard are in it, so that the frame
+        // after one closes erases it from a picture that stands still.
         let screen_key = (
             video::overlay::cursors_key(&cpu.bus, cursor_visible),
             settings.monochrome,
             clipboard.draws(&cpu.bus),
             osd.is_empty(),
+            wheel_view.is_some(),
+            osk.is_open(),
         );
         // The monitor follows the machine: a reset is a power on, another
         // frequency a resync.

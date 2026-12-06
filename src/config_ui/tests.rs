@@ -2049,7 +2049,8 @@ fn the_drives_page_makes_and_mounts_new_disk_images() {
     assert!(std::fs::metadata(&vhd).unwrap().len() < 8 << 20);
 
     // The browser doesn't offer it: it has no host files.
-    let mut browser = ConfigUi::for_frontend(Frontend { window: false, host_files: false, osk: false });
+    let mut browser =
+        ConfigUi::for_frontend(Frontend { window: false, host_files: false, osk: false });
     browser.open(&Settings::default(), None, &host);
     browser.show_page(Page::Drives);
     assert_eq!(browser.row_count(), browser.drives.len() + 1);

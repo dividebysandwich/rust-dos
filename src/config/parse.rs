@@ -496,7 +496,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "pad_keyboard_hold" => match parse_bool(value) {
                             Some(on) => config.pad_keyboard_hold = Some(on),
-                            None => warn(format!("invalid pad_keyboard_hold '{}' (true or false)", value)),
+                            None => warn(format!(
+                                "invalid pad_keyboard_hold '{}' (true or false)",
+                                value
+                            )),
                         },
                         "pause_in_settings" => match parse_bool(value) {
                             Some(on) => config.pause_in_settings = Some(on),

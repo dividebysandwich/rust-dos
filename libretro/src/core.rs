@@ -134,6 +134,9 @@ pub struct Core {
     /// holds a key.
     osk: Osk,
     osk_click: bool,
+    /// The pointer pressed at the last frame: only a touch or a click
+    /// that starts on a key of the on-screen keyboard presses it.
+    touched: bool,
     frames: u64,
     cursor_visible: bool,
     /// Keys the machine has down, by the frontend's key code.
@@ -286,6 +289,7 @@ impl Core {
             wheel_view: None,
             osk: Osk::default(),
             osk_click: false,
+            touched: false,
             frames: 0,
             cursor_visible: true,
             held: HashMap::new(),
@@ -857,6 +861,13 @@ impl Core {
         for (_, (scan, extended)) in self.held.drain() {
             keyboard::key_event(bus, scan, extended, false, None);
         }
+        // The on-screen keyboard's key too, with the modifiers it took:
+        // they aren't in `held`.
+        for out in self.osk.release_held() {
+            if let osk::Out::Key { scan, extended, down } = out {
+                keyboard::key_event(bus, scan, extended, down, None);
+            }
+        }
         for button in 0..3 {
             if bus.mouse.buttons & (1 << button) != 0 {
                 bus.mouse.button_up(button);
@@ -864,7 +875,6 @@ impl Core {
         }
         self.mouse_buttons = 0;
         self.wheel_view = None;
-        self.osk.forget_held();
     }
 
     /// The gamepads: the game port's joysticks, or keys, and the settings
@@ -985,7 +995,8 @@ impl Core {
         let target = self.osk_target();
         self.osk.set_layout(self.m.cpu.bus.kbd.layout);
         let inputs = pad_snapshot(buttons, axes).inputs();
-        let outs = self.osk.update(inputs, self.m.settings.pad_keyboard_hold, target, Instant::now());
+        let hold = self.m.settings.pad_keyboard_hold;
+        let outs = self.osk.update(inputs, hold, target, Instant::now());
         self.osk_out(outs);
         self.osk.keeps_pad()
     }
@@ -1071,13 +1082,15 @@ impl Core {
         // it, and holds it until it is let go; the game and the settings
         // window don't see it.
         let pointer = |id| cb.input(0, RETRO_DEVICE_POINTER, 0, id) as i32;
+        let touched = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0;
+        let was_touched = std::mem::replace(&mut self.touched, touched);
+        let touch_began = touched && !was_touched;
         if self.osk.is_open() || self.osk_click {
-            let touched = pointer(RETRO_DEVICE_ID_POINTER_PRESSED) != 0;
             let (w, h) = (self.screen.width as i32, self.screen.height as i32);
             let x = (pointer(RETRO_DEVICE_ID_POINTER_X) + 0x7FFF) * w / 0xFFFE;
             let y = (pointer(RETRO_DEVICE_ID_POINTER_Y) + 0x7FFF) * h / 0xFFFE;
             let target = self.osk_target();
-            if touched && !self.osk_click && self.osk.hit((x, y)) {
+            if touch_began && !self.osk_click && self.osk.hit((x, y)) {
                 self.osk_click = true;
                 let outs = self.osk.click((x, y), true, target);
                 self.osk_out(outs);
