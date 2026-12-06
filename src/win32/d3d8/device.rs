@@ -174,10 +174,9 @@ pub struct Device {
     /// hasn't: D3DTS_WORLDMATRIX(n) and the matrix.
     pub worlds: Vec<(u32, [u32; 16])>,
     /// The state blocks, by their handles less 1, and the one being
-    /// recorded.
-    /// A block is shared, so that applying it, or copying the device,
-    /// copies no changes.
-    pub blocks: Vec<Option<std::sync::Arc<Vec<inner_device::Change>>>>,
+    /// recorded. A block is shared, so that applying it, or copying the
+    /// device, copies no changes.
+    pub blocks: Vec<Option<Arc<Vec<inner_device::Change>>>>,
     pub recording: Option<Vec<inner_device::Change>>,
     /// Whether the cursor is shown, and whether it has an image.
     pub cursor_shown: bool,
@@ -282,11 +281,17 @@ pub fn read<T>(cpu: &mut Cpu, this: u32, f: impl FnOnce(&Device) -> T) -> Result
     Ok((id, f(d)))
 }
 
-/// The device `id` and its inner device, both where they are.
-pub fn with_inner(cpu: &mut Cpu, id: u32) -> Option<(&Device, &Inner)> {
+/// The device `id` and its inner device, both where they are: None
+/// for no device, and no inner device while its object has none, as
+/// before `create` makes it or while a draw has it lent out
+/// (`inner_device::lend`).
+pub fn with_inner(cpu: &mut Cpu, id: u32) -> Option<(&Device, Option<&Inner>)> {
     let w = &cpu.bus.win32;
     let d = w.d3d8.object(id)?.dev.as_ref()?;
-    let i = w.ddraw.object(d.inner)?.d3d.as_ref()?.device.as_ref()?;
+    let i = w
+        .ddraw
+        .object(d.inner)
+        .and_then(|o| o.d3d.as_ref()?.device.as_ref());
     Some((d, i))
 }
 
@@ -558,7 +563,10 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
             focus
         };
         let flags = DDSCL_NORMAL | DDSCL_NOWINDOWCHANGES;
-        ok(directdraw::set_cooperative_level(cpu, &[dd_iface, window, flags]))?;
+        ok(directdraw::set_cooperative_level(
+            cpu,
+            &[dd_iface, window, flags],
+        ))?;
         for _ in 0..p[PP_COUNT] {
             let (ids, root) = resource::make_dd(cpu, id, Role::Target, size, p[PP_FORMAT], 0)?;
             let s = resource::new_surface(

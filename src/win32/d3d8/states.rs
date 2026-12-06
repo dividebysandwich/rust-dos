@@ -12,7 +12,7 @@
 //! device's world matrices, and the others the device's own; geometry
 //! blending (`draw.rs`) takes them from both.
 
-use super::super::ddraw::d3d::device::{Change, Viewport7};
+use super::super::ddraw::d3d::device::{Change, Device as Inner, Viewport7};
 use super::super::ddraw::d3d::pipeline::{IDENTITY, Matrix, multiply};
 use super::super::ddraw::d3d::states as inner_states;
 use super::device::{
@@ -317,12 +317,14 @@ pub fn forget_in_blocks(d: &mut Device, id: u32) {
 
 /// The changes `list` as they are on the device `id` now.
 pub fn current_all(cpu: &mut Cpu, id: u32, list: &[Change]) -> Vec<Change> {
+    let all =
+        |d: &Device, i: &Inner| -> Vec<Change> { list.iter().map(|c| current(d, i, c)).collect() };
+    // The device's own states are read even while it has no inner
+    // device, whose states are then the defaults.
     match super::device::with_inner(cpu, id) {
-        Some((d, i)) => list.iter().map(|c| current(d, i, c)).collect(),
-        None => {
-            let (d, i) = Default::default();
-            list.iter().map(|c| current(&d, &i, c)).collect()
-        }
+        Some((d, Some(i))) => all(d, i),
+        Some((d, None)) => all(d, &Inner::default()),
+        None => all(&Device::default(), &Inner::default()),
     }
 }
 
@@ -394,8 +396,9 @@ fn current(d: &Device, i: &super::super::ddraw::d3d::device::Device, c: &Change)
 /// The matrix of the device `id`'s transform `t`.
 fn transform_of(cpu: &mut Cpu, id: u32, t: u32) -> [u32; 16] {
     match super::device::with_inner(cpu, id) {
-        Some((d, i)) => transform_words(d, i, t),
-        None => transform_words(&Device::default(), &Default::default(), t),
+        Some((d, Some(i))) => transform_words(d, i, t),
+        Some((d, None)) => transform_words(d, &Inner::default(), t),
+        None => transform_words(&Device::default(), &Inner::default(), t),
     }
 }
 
