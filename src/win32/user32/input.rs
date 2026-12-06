@@ -887,7 +887,7 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
                 if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
                     return;
                 }
-                if w.style & WS_CHILD == 0 {
+                if !window::is_child_style(w.style) {
                     break;
                 }
                 h = w.parent;
@@ -1053,7 +1053,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         }
         r.top += height;
     }
-    if style & WS_CHILD == 0 && w.id != 0 {
+    if !window::is_child_style(style) && w.id != 0 {
         if y < r.top + m(15) {
             return HTMENU;
         }
@@ -1570,7 +1570,7 @@ pub fn set_focus(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if w.style & (WS_MINIMIZE | WS_DISABLED) != 0 {
                 return Some(0);
             }
-            if w.parent == DESKTOP || w.parent == 0 || w.style & WS_CHILD == 0 {
+            if w.parent == DESKTOP || w.parent == 0 || !window::is_child_style(w.style) {
                 break;
             }
             top = w.parent;
@@ -1817,7 +1817,7 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         .window(h)
                         .is_some_and(|w| w.ex_style & WS_EX_TOPMOST == 0 || h == hwnd)
                 });
-                let is_top = state.window(hwnd).is_some_and(|w| w.style & WS_CHILD == 0);
+                let is_top = state.window(hwnd).is_some_and(|w| !window::is_child_style(w.style));
                 let foreground = state.input.foreground == queue;
                 if hwnd != 0 && is_top && foreground && first != Some(hwnd) {
                     let args = [
@@ -2107,7 +2107,7 @@ fn can_activate(state: &State, h: u32) -> bool {
     state.window(h).is_some_and(|w| {
         w.style & (WS_VISIBLE | WS_DISABLED | WS_MINIMIZE) == WS_VISIBLE
             && w.ex_style & WS_EX_TOOLWINDOW == 0
-            && w.style & WS_CHILD == 0
+            && !window::is_child_style(w.style)
     })
 }
 

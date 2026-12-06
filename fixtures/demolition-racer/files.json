@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Infogrames/Demolition Racer/DR.exe": "66f7b80604659f056e3bb1c25b343120",
+   "Program Files/Infogrames/Demolition Racer/binkw32.dll": "0e013d775dffbe92c5379f26a4d7bc65",
+   "WINDOWS/SYSTEM/wmaudsdk.dll": "cedc9335f330173e8eaacf56d3aac09b",
+   "WINDOWS/SYSTEM/msaud32.acm": "f861968461fd8b9d755f4e9015a3c721",
+   "REGISTRY.REG": "556e01f1ec6f847644555009e80ddc32"
+  },
+  "disc": {
+   ".": "67086cb0e2cc652b45aefb262f80f1a6",
+   "Demolition Racer (Europe) (En,Fr,De,Es,It).bin": "0bdaedc25b21c20e03335700b44d9698"
+  }
+ }
+}

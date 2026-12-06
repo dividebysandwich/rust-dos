@@ -1,0 +1,147 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  },
+  "voodoo3gl": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    true
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips",
+     "video.voodoo.gpu_read_backs"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060000"
+  },
+  {
+   "ms": 100000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 225,
+     "y": 96
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "type",
+     "text": "K"
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 311,
+     "y": 333
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "shot": "missions",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 255
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "garage",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 572,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "shot": "drive-start",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 20000
+    }
+   ]
+  },
+  {
+   "ms": 145000,
+   "shot": "s145000"
+  },
+  {
+   "ms": 150000,
+   "shot": "s150000"
+  },
+  {
+   "ms": 155000,
+   "shot": "s155000"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160000"
+  },
+  {
+   "ms": 165000,
+   "shot": "s165000"
+  },
+  {
+   "ms": 170000,
+   "shot": "s170000"
+  }
+ ]
+}

@@ -9,11 +9,6 @@ use crate::cpu::Cpu;
 use crate::win32::com;
 use crate::win32::gdi32::Rect;
 
-/// The device `this` is, with what it has.
-fn this_device(cpu: &mut Cpu, this: u32) -> Result<(u32, d3d8::Device), u32> {
-    d8device::this_device(cpu, this)
-}
-
 /// The device `this` is (`d8device::this_id`).
 fn this_id(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     d8device::this_id(cpu, this)
@@ -56,15 +51,17 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(this_device(cpu, this));
-    let mixed = d.behavior & d8device::CREATE_MIXED_VERTEXPROCESSING != 0;
+    let (_, (behavior, software)) = hr!(d8device::read(cpu, this, |d| {
+        (d.behavior, d.nine.as_ref().is_some_and(|n| n.software))
+    }));
+    let mixed = behavior & d8device::CREATE_MIXED_VERTEXPROCESSING != 0;
     let behavior = if !mixed {
-        d.behavior
-    } else if d.nine.as_ref().is_some_and(|n| n.software) {
-        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+        behavior
+    } else if software {
+        behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
             | d8device::CREATE_SOFTWARE_VERTEXPROCESSING
     } else {
-        d.behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
+        behavior & !d8device::CREATE_MIXED_VERTEXPROCESSING
             | d8device::CREATE_HARDWARE_VERTEXPROCESSING
     };
     let whose = d3d8::caps::Whose::Device { behavior };

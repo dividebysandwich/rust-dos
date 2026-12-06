@@ -42,13 +42,10 @@ pub fn swap_chain_present(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let (device, backs, params) = hr!(chain_of(cpu, this));
-    let Some(d) = d8device::get(cpu, device).cloned() else {
-        return Some(D3DERR_INVALIDCALL);
-    };
     let Some(&back) = backs.first() else {
         return Some(D3DERR_INVALIDCALL);
     };
-    d8device::present_buffer(cpu, &d, back, &params, src, dst, window)
+    d8device::present_buffer(cpu, device, back, &params, src, dst, window)
 }
 
 /// GetFrontBufferData(this, dest).
@@ -272,8 +269,8 @@ pub fn create_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, kind, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(d8device::this_device(cpu, this));
-    if d.recording.is_some() || !com::write_out(cpu, out, 0) {
+    let (id, recording) = hr!(d8device::read(cpu, this, |d| d.recording.is_some()));
+    if recording || !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
     let handle = hr!(d8states::capture_new_block(cpu, id, kind));
@@ -285,8 +282,8 @@ pub fn end_state_block(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (id, d) = hr!(d8device::this_device(cpu, this));
-    if d.recording.is_none() || !com::write_out(cpu, out, 0) {
+    let (id, recording) = hr!(d8device::read(cpu, this, |d| d.recording.is_some()));
+    if !recording || !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
     let Some(d) = d8device::get(cpu, id) else {
@@ -314,18 +311,12 @@ fn block_of(cpu: &mut Cpu, this: u32) -> Result<(u32, u32), u32> {
 /// Capture(this): the block takes the device's state for what it has.
 pub fn state_block_capture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (device, handle) = hr!(block_of(cpu, args[0]));
-    let Some(d) = d8device::get(cpu, device).cloned() else {
-        return Some(D3DERR_INVALIDCALL);
-    };
-    if d.recording.is_some() {
-        return Some(D3DERR_INVALIDCALL);
-    }
-    let Some(b) = d8states::block(&d, handle) else {
+    let Some(b) = d8states::block(cpu, device, handle) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let captured = d8states::current_all(cpu, device, &b);
     if let Some(d) = d8device::get(cpu, device) {
-        d.blocks[handle as usize - 1] = Some(captured);
+        d.blocks[handle as usize - 1] = Some(std::sync::Arc::new(captured));
     }
     Some(D3D_OK)
 }
@@ -333,16 +324,10 @@ pub fn state_block_capture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Apply(this).
 pub fn state_block_apply(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (device, handle) = hr!(block_of(cpu, args[0]));
-    let Some(d) = d8device::get(cpu, device).cloned() else {
+    let Some(b) = d8states::block(cpu, device, handle) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if d.recording.is_some() {
-        return Some(D3DERR_INVALIDCALL);
-    }
-    let Some(b) = d8states::block(&d, handle) else {
-        return Some(D3DERR_INVALIDCALL);
-    };
-    for c in &b {
+    for c in b.iter() {
         d8states::apply(cpu, device, c);
     }
     Some(D3D_OK)
@@ -426,11 +411,11 @@ pub fn get_vertex_shader(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, d) = hr!(d8device::this_device(cpu, this));
+    let vs = d8device::read(cpu, this, |d| d.nine.as_ref().map_or(0, |n| *n.vs));
+    let (_, vs) = hr!(vs);
     if !com::write_out(cpu, out, 0) {
         return Some(D3DERR_INVALIDCALL);
     }
-    let vs = d.nine.as_ref().map_or(0, |n| *n.vs);
     if vs != 0 {
         d3d8::give(cpu, vs, out);
     }

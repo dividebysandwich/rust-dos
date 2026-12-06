@@ -423,32 +423,34 @@ fn clear_with(
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let Some(d) = super::device::get(cpu, v.device).cloned() else {
-        return Some(D3D_OK);
-    };
-    if given.is_some()
-        && let Some(hr) = super::device::missing_buffer(cpu, &d, flags)
-    {
-        return Some(hr);
-    }
-    let stencil = given.map(|(_, stencil)| stencil);
-    let color = given.map(|(color, _)| color).unwrap_or_else(|| {
-        super::material::of_handle(cpu, &d, v.background)
-            .map_or(0, |m| super::pipeline::color(m.diffuse))
+    // The device is lent, not copied: neither `missing_buffer`, the
+    // material's lookup nor a HAL's clear looks it up by its id.
+    let hr = super::device::lend(cpu, v.device, |cpu, d| {
+        if given.is_some()
+            && let Some(hr) = super::device::missing_buffer(cpu, d, flags)
+        {
+            return hr;
+        }
+        let stencil = given.map(|(_, stencil)| stencil);
+        let color = given.map(|(color, _)| color).unwrap_or_else(|| {
+            super::material::of_handle(cpu, d, v.background)
+                .map_or(0, |m| super::pipeline::color(m.diffuse))
+        });
+        let area = [v.data[0], v.data[1], v.data[2], v.data[3]];
+        let list = super::device::read_rects(cpu, rects, count);
+        let list = super::device::clip_rects(list, if v.set { area } else { [0; 4] });
+        if count != 0 && list.is_empty() {
+            return D3D_OK;
+        }
+        let fill = super::hal::Fill {
+            target: (flags & super::device::CLEAR_TARGET != 0).then_some(color),
+            depth: (flags & super::device::CLEAR_ZBUFFER != 0).then_some(z),
+            stencil: stencil.filter(|_| flags & super::device::CLEAR_STENCIL != 0),
+        };
+        super::hal::clear(cpu, d, &list, fill);
+        D3D_OK
     });
-    let area = [v.data[0], v.data[1], v.data[2], v.data[3]];
-    let list = super::device::read_rects(cpu, rects, count);
-    let list = super::device::clip_rects(list, if v.set { area } else { [0; 4] });
-    if count != 0 && list.is_empty() {
-        return Some(D3D_OK);
-    }
-    let fill = super::hal::Fill {
-        target: (flags & super::device::CLEAR_TARGET != 0).then_some(color),
-        depth: (flags & super::device::CLEAR_ZBUFFER != 0).then_some(z),
-        stencil: stencil.filter(|_| flags & super::device::CLEAR_STENCIL != 0),
-    };
-    super::hal::clear(cpu, &d, &list, fill);
-    Some(D3D_OK)
+    Some(hr.unwrap_or(D3D_OK))
 }
 
 /// AddLight(this, light): up to 8 lights a viewport.
