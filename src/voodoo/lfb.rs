@@ -472,11 +472,12 @@ impl Voodoo {
     /// reads the colour and auxiliary buffers where it writes: draw what
     /// is queued, and with the OpenGL renderer read back only the rows
     /// the run's dwords `first..=last` write (the bands of 32 they are
-    /// in), which turn hot as a read's do (`lfb_read`). Read back for each
-    /// run, the whole buffers waited for the GPU several times a frame in
-    /// a game that draws sprites between its triangles (Streets of
-    /// SimCity). `two`: two pixels a dword; `fbz`: fbzMode, whose bit 17
-    /// counts the rows up from yOrigin and bit 0 clips.
+    /// in), instead of the whole buffers. The rows stay with the renderer
+    /// (`flush_rows`): made hot, as a read's are, they would send every
+    /// triangle that crosses them to the software rasterizer, which in
+    /// Streets of SimCity, whose dashboard crosses the road, cost more
+    /// than the read-backs. `two`: two pixels a dword; `fbz`: fbzMode,
+    /// whose bit 17 counts the rows up from yOrigin and bit 0 clips.
     ///
     /// A pixel right of the buffer's width, which the pipeline writes
     /// unless it clips, is in the memory of a row below (in tiles, of
@@ -544,9 +545,9 @@ impl Voodoo {
         };
         let color = rows(dest as u32 * 2, self.fbi.stride);
         if self.fbi.auxoffs == NONE {
-            self.flush_in(&[color]);
+            self.flush_rows(&[color]);
         } else {
-            self.flush_in(&[color, rows(self.fbi.auxoffs, self.fbi.aux_stride)]);
+            self.flush_rows(&[color, rows(self.fbi.auxoffs, self.fbi.aux_stride)]);
         }
     }
 
