@@ -528,6 +528,58 @@ fn read_cd_of_any_type_reads_each_mode_2_sector_s_own_fields() {
     assert_eq!(sense(&mut bus), (0x05, 0x64, 0x00));
 }
 
+/// A READ CD of any type that runs into a sector the image keeps without
+/// its sync fails there with a medium error, as a drive that can't find
+/// the sector doesn't read its header: the subheader the image keeps for
+/// it, which says Form 2 here, doesn't make the read one of the wrong
+/// type.
+#[test]
+fn read_cd_of_any_type_fails_at_a_sector_without_its_sync() {
+    let dir = cdimage::scratch("ide_mode2_no_sync");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track of XA Form 1 sectors (submode 08h), the file system
+    // then three more, the middle one kept as 20h bytes alone.
+    let mut image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let bad = image.len() / 2048 + 1;
+    image.extend(vec![0x55; 3 * 2048]);
+    let mut raw = Vec::new();
+    for (lba, data) in image.chunks(2048).enumerate() {
+        let f = lba as u32 + 150;
+        let bcd = |v: u32| (((v / 10) << 4) | (v % 10)) as u8;
+        raw.extend([0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]);
+        raw.extend([bcd(f / 75 / 60), bcd(f / 75 % 60), bcd(f % 75), 2]);
+        raw.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        raw.extend(data);
+        raw.extend([0u8; 280]);
+    }
+    raw[bad * 2352..(bad + 1) * 2352].fill(0x20);
+    fs::write(dir.join("GAME.BIN"), &raw).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, 0x10, 0, 0]
+    };
+    // The sector before it reads.
+    let data = packet(&mut bus, read_cd(bad - 1, 1), 0xFFFE).unwrap();
+    assert_eq!(data, image[(bad - 1) * 2048..bad * 2048]);
+    // From there over it: MEDIUM ERROR, L-EC UNCORRECTABLE ERROR, as
+    // when it is read alone.
+    for cdb in [read_cd(bad - 1, 3), read_cd(bad, 1)] {
+        assert_eq!(packet(&mut bus, cdb, 0xFFFE), Err(0x34), "{cdb:02X?}");
+        assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05), "{cdb:02X?}");
+    }
+}
+
 #[test]
 fn the_table_of_contents_and_capacity() {
     let (mut bus, image) = drive("toc");

@@ -1754,3 +1754,134 @@ fn launch_inf_section_installs() {
     let later = lines.iter().any(|l| l.contains("LATER.EXE"));
     assert!(!later, "the list after a failed one ran: {lines:#?}");
 }
+
+
+/// A call of `calls_del_node`: DelNodeRunDLL32's command line or
+/// DelNode's path, DelNode's flags, and what it returns.
+type DelNodeCall = (bool, &'static str, u32, u32);
+
+const E_FAIL: u32 = 0x8000_4005;
+
+/// Calls ADVPACK's DelNodeRunDLL32 or DelNode for each of `calls`; a bit
+/// of the exit code for each that returns what it should. Fewer than 8
+/// calls, so that FFh, an exception's exit code, is never a pass.
+fn calls_del_node(calls: &[DelNodeCall]) -> Vec<u8> {
+    assert!(calls.len() < 8);
+    let mut data = vec![0u8; calls.len() * 0x40];
+    for (i, (_, path, _, _)) in calls.iter().enumerate() {
+        put(&mut data, i * 0x40, format!("{path}\0").as_bytes());
+    }
+    let imports: &[(&str, &[&'static str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess"]),
+        ("ADVPACK.DLL", &["DelNode", "DelNodeRunDLL32"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (i, &(run_dll, _, flags, result)) in calls.iter().enumerate() {
+            let path = l.at(i as u32 * 0x40);
+            if run_dll {
+                call(a, l.import("DelNodeRunDLL32"), &[0, 0, path, 1])?;
+            } else {
+                call(a, l.import("DelNode"), &[path, flags])?;
+            }
+            a.cmp(eax, result as i32)?;
+            check(a, false, i as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// Runs `calls` on C: with `files`, checks that each returned what it
+/// should, and that each of `after` is there or not.
+fn del_node_case(
+    test: &str,
+    files: &[(&str, &[u8])],
+    calls: &[DelNodeCall],
+    after: &[(&str, bool)],
+) {
+    let (code, lines) = run_logged(test, None, files, calls_del_node(calls));
+    let all = (1u8 << calls.len()) - 1;
+    let failed = !code & all;
+    assert_eq!(code, all, "the calls that failed: {failed:08b}: {lines:#?}");
+    let base = PathBuf::from("target/test_win32_dll_files").join(test);
+    for &(path, there) in after {
+        assert_eq!(base.join(path).exists(), there, "{path}");
+    }
+}
+
+/// ADVPACK's DelNode deletes a file, or a folder with its files and
+/// subfolders, and DelNodeRunDLL32 does it for a RUNDLL32 command line,
+/// as Windows Installer's own setup runs it from RunOnce after the
+/// restart, to delete its temporary folder (Soldiers of Anarchy's setup
+/// runs that setup first). The flags, from Microsoft's documentation of
+/// DelNode: 1 deletes a folder only if it is empty, 2 keeps the
+/// subfolders, 4 keeps the folder itself. E_FAIL when something to
+/// delete stays, or there is nothing at the path.
+#[test]
+fn del_node_deletes_files_and_folders() {
+    let files: &[(&str, &[u8])] = &[
+        ("TREE/A.TXT", b"a"),
+        ("TREE/SUB/B.TXT", b"b"),
+        ("KEEP/C.TXT", b"c"),
+        ("KEEP/SUB/D.TXT", b"d"),
+        ("FULL/E.TXT", b"e"),
+        ("EMPTY/G.TXT", b"g"),
+        ("FILE.TXT", b"f"),
+    ];
+    let calls: &[DelNodeCall] = &[
+        (true, r#""C:\TREE""#, 0, 0),
+        (false, r"C:\KEEP", 2 | 4, 0),
+        (false, r"C:\FULL", 1, E_FAIL),
+        (false, r"C:\EMPTY\G.TXT", 0, 0),
+        (false, r"C:\EMPTY", 1, 0),
+        (false, r"C:\FILE.TXT", 0, 0),
+        (false, r"C:\NONE.TXT", 0, E_FAIL),
+    ];
+    let after = [
+        ("TREE", false),
+        ("KEEP", true),
+        ("KEEP/C.TXT", false),
+        ("KEEP/SUB/D.TXT", true),
+        ("FULL/E.TXT", true),
+        ("EMPTY", false),
+        ("FILE.TXT", false),
+    ];
+    del_node_case("advpack_del_node", files, calls, &after);
+}
+
+/// What Windows 98's DelNode does past Microsoft's documentation: it
+/// deletes the subfolders with the flags 0, so flag 4 keeps only the
+/// folder itself; with flag 2, a folder that its subfolders keep isn't
+/// a failure; and it takes only a path on a drive, and never Windows'
+/// own folders, the root of Windows' drive among them.
+#[test]
+fn del_node_does_what_windows_98s_does() {
+    let files: &[(&str, &[u8])] = &[
+        ("FOUR/F.TXT", b"f"),
+        ("FOUR/SUB/S.TXT", b"s"),
+        ("TWO/T.TXT", b"t"),
+        ("TWO/SUB/U.TXT", b"u"),
+        ("TWOE/V.TXT", b"v"),
+        ("REL/R.TXT", b"r"),
+    ];
+    let calls: &[DelNodeCall] = &[
+        (false, r"C:\FOUR", 4, 0),
+        (false, r"C:\TWO", 2, 0),
+        (true, r"C:\TWOE, 2", 0, 0),
+        (false, "REL", 0, E_FAIL),
+        (false, r"C:\", 0, E_FAIL),
+        (false, "", 0, E_FAIL),
+    ];
+    let after = [
+        ("FOUR", true),
+        ("FOUR/F.TXT", false),
+        ("FOUR/SUB", false),
+        ("TWO", true),
+        ("TWO/T.TXT", false),
+        ("TWO/SUB/U.TXT", true),
+        ("TWOE", false),
+        ("REL/R.TXT", true),
+    ];
+    del_node_case("advpack_del_node_windows_98", files, calls, &after);
+}

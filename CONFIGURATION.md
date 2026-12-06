@@ -602,6 +602,17 @@ with them. The settings window has them on its **Display** page.
   desktop (sway's `adaptive_sync on`, for example). Where the display
   is slower than the machine's rate, frames come at 60 Hz as without
   it. `--vrr` turns it on.
+* `ui_scale` sets how many times bigger the settings window, the
+  messages, the performance overlay, the sound visualizer, the gamepad
+  wheel and the [on-screen keyboard](#on-screen-keyboard) are drawn over
+  the picture: `auto` (the default) or `1` to `4`.
+  `auto` draws them bigger when the screen shows the picture smaller
+  than it is, after the desktop's scaling, so that their 8-pixel-wide
+  letters take at least 6 points: twice for a 1024x768 picture on a
+  640x480 handheld. A fixed size goes only as far as leaves them 320x200
+  pixels of the picture. In the libretro core and the browser, `auto`
+  keeps their size, since the frontend's scale is not known there, and
+  so does a `--deterministic` run, whose pictures have them in.
 * `filter` is how the picture is scaled up: `sharp` (the default),
   `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
   gives every pixel of the picture the same size on the screen. At a
@@ -4086,11 +4097,14 @@ volume descriptor, and warns when the image keeps only 2048 bytes of
 each sector (an ISO), which can't pass the check.
 
 A stored sector of a data track that is all zeros, its sync included,
-reads as the same error as a sector whose EDC doesn't match, from the
-track's INDEX 01 on. Every data sector on a disc starts with the sync,
-and dumpers that don't keep a sector they couldn't read as redumper does
-write zeros in its place. The pregap before INDEX 01, and the sectors of
-a gap that the image doesn't store, still read as zeros.
+or that doesn't start with the sync, reads as the same error as a sector
+whose EDC doesn't match, from the track's INDEX 01 on. Every data sector
+on a disc starts with the sync, by which a drive finds it. Dumpers that
+don't keep a sector they couldn't read as redumper does write zeros in
+its place, or the bytes the drive gave for it. The pregap before
+INDEX 01 reads its zeros and its sectors without the sync, as some dumps
+keep it that way, and the sectors of a gap that the image doesn't store
+read as zeros.
 
 READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.

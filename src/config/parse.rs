@@ -134,6 +134,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(aspect) => config.aspect = Some(aspect),
                             None => warn(format!("invalid aspect '{}' (none, 4:3, 5:4, 16:10 or 16:9)", value)),
                         },
+                        "ui_scale" => match value.to_ascii_lowercase().as_str() {
+                            "auto" => config.ui_scale = Some(0),
+                            v => match v.parse::<u8>() {
+                                Ok(n) if (1..=4).contains(&n) => config.ui_scale = Some(n),
+                                _ => warn(format!("invalid ui_scale '{}' (auto or 1 to 4)", value)),
+                            },
+                        },
                         "vrr" => match parse_bool(value) {
                             Some(on) => config.vrr = Some(on),
                             None => warn(format!("invalid vrr '{}' (true or false)", value)),

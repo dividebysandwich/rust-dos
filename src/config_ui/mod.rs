@@ -13,6 +13,7 @@ mod browser;
 mod cheats;
 mod dialog;
 mod draw;
+pub use draw::{zoom, zoomed};
 mod drives;
 mod games;
 mod glide;
@@ -198,9 +199,10 @@ impl Page {
                 Vfx1ViewSize, Vfx1Steer, Vfx1StereoBios,
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
-            Page::Display => {
-                &[Scale, Fullscreen, Aspect, Vrr, FpsCap, Filter, Shader, CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra]
-            }
+            Page::Display => &[
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
+                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+            ],
             Page::Emulator => &[
                 Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,
                 VoodooDither,
@@ -448,6 +450,8 @@ pub struct ConfigUi {
     /// Where the manuals were left, for opening them there again.
     manual_places: manual::Places,
     pixel_scale: (f32, f32),
+    /// How many frame pixels each of the overlays' takes (`set_zoom`).
+    zoom: usize,
     layered: bool,
     layer: Option<Layer>,
     layer_generation: u64,
@@ -569,6 +573,7 @@ impl ConfigUi {
             confirm_launch: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
+            zoom: 1,
             layered: false,
             layer: None,
             layer_generation: 0,

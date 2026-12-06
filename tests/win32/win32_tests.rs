@@ -22367,6 +22367,54 @@ fn a_cd_without_joliet_names_has_no_unicode_flag() {
     assert_eq!(cpu.errorlevel, 0xF, "{:?}", printed(&cpu));
 }
 
+/// GetVolumeInformationA gives a CD image's label as the disc has it,
+/// longer than 11 characters and in its case, as Windows 98's CDFS does:
+/// Command & Conquer: Renegade's setup looks for its disc in D: by the
+/// label "Renegade Game". DOS keeps its own label, cut to 11 characters
+/// and upper-cased. The program writes the label out; its exit code is
+/// what GetVolumeInformationA returned.
+#[test]
+fn get_volume_information_gives_a_cds_whole_label() {
+    let names: &[&str] = &["GetVolumeInformationA", "lstrlenA", "GetStdHandle", "WriteFile"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"D:\\\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        // The label into the 64 bytes at 0x40.
+        push_args(a, &[l.at(0) as i32, l.at(0x40) as i32, 64, 0, 0, 0, 0, 0])?;
+        a.call(l.import(0))?;
+        a.mov(edi, eax)?;
+        a.push(l.at(0x40) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.push(-11)?;
+        a.call(l.import(2))?;
+        push_args(a, &[0, l.at(0x40) as i32, 0, l.at(0x30) as i32, 0])?;
+        a.mov(dword_ptr(esp + 8), esi)?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(l.import(3))?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("cd_whole_label");
+    let image = cdimage::iso("Renegade Game", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let mut cpu = Cpu::new(scratch("cd_whole_label", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+    assert_eq!(cpu.bus.disk.volume_label(3).as_deref(), Some("RENEGADE GA"));
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{:?}", printed(&cpu));
+    assert_eq!(printed(&cpu), "Renegade Game");
+}
+
 /// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
 /// a disk in it, the root directory as the label: on the CD in D: it
 /// fails with ERROR_ACCESS_DENIED, and on C:, a host folder, with

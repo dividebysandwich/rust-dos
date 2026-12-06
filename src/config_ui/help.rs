@@ -289,6 +289,7 @@ impl Item {
             Fullscreen => "fullscreen",
             Aspect => "aspect",
             Vrr => "vrr",
+            UiScale => "ui-scale",
             FpsCap => "fps-cap",
             VrMode => "vr-mode",
             VrScene => "vr-scene",

@@ -1914,11 +1914,21 @@ fn a_browser_gets_what_it_has() {
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
     use UiKey::*;
 
-    // No window to scale or make fullscreen, no SoundFont to pick.
+    // No window to scale or make fullscreen, no SoundFont to pick. The
+    // overlays' size is the browser's to set too.
     ui.show_page(Page::Display);
     assert_eq!(
         ui.items(),
-        [Item::Aspect, Item::FpsCap, Item::Filter, Item::Shader, Item::Monochrome, Item::Composite, Item::CompositeEra]
+        [
+            Item::Aspect,
+            Item::UiScale,
+            Item::FpsCap,
+            Item::Filter,
+            Item::Shader,
+            Item::Monochrome,
+            Item::Composite,
+            Item::CompositeEra
+        ]
     );
     pick(&mut ui, &mut host, "16:9");
     assert_eq!(host.applied.last().unwrap().aspect, crate::config::AspectRatio::SixteenNine);

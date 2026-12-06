@@ -181,6 +181,11 @@ impl DiskController {
         Ok(Overlaid { layer: hostfs::add_layer(std::sync::Arc::new(overlay)), lower: display, upper })
     }
 
+    /// Whether the mount gives the drive its label (`label_for`).
+    fn names_label(opts: &MountOptions) -> bool {
+        opts.label.as_deref().is_some_and(|l| !normalize_label(l).is_empty())
+    }
+
     /// The label of a drive: the one the mount asks for, or else `default`.
     fn label_for(opts: &MountOptions, default: &str) -> String {
         opts.label
@@ -205,7 +210,7 @@ impl DiskController {
         let found = diskimage::detect(path, opts.kind)?;
         if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            return Self::cd_storage(CdImage::open(path)?, opts.pregap.unwrap_or(cd_pregap));
+            return Self::cd_storage(CdImage::open(path)?, opts, cd_pregap);
         }
         // A: and B: take a hard disk image without a partition table as a
         // floppy of its size.
@@ -367,20 +372,26 @@ impl DiskController {
     }
 
     /// The type, storage, volume label and writability of a CD drive with
-    /// `image` in it, which reads its first pregap as `pregap` says.
+    /// `image` in it, which reads its first pregap as `opts` say, else as
+    /// `cd_pregap` does.
     fn cd_storage(
         image: CdImage,
-        pregap: CdPregap,
+        opts: &MountOptions,
+        cd_pregap: CdPregap,
     ) -> Result<(DriveKind, Storage, String, bool), String> {
+        let pregap = opts.pregap.unwrap_or(cd_pregap);
         image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
-        // A disc of only audio tracks has no file system.
-        let (files, volume_label, sectors, joliet) = match image.data_track() {
+        // A disc of only audio tracks has no file system. Windows 98's
+        // CDFS calls it "Audio CD".
+        let (files, volume_label, win32_label, sectors, joliet) = match image.data_track() {
             Some(_) => {
                 let volume = crate::cdrom::iso9660::read_volume(&image)?;
-                (volume.files, volume.label, volume.sectors, volume.joliet)
+                (volume.files, volume.label, volume.win32_label, volume.sectors, volume.joliet)
             }
-            None => (MemFs::new(), "AUDIO_CD".to_string(), 0, false),
+            None => (MemFs::new(), "AUDIO_CD".to_string(), "Audio CD".to_string(), 0, false),
         };
+        // A label the mount names is the one Windows gives too.
+        let win32_label = (!Self::names_label(opts)).then_some(win32_label);
         let volume_label = if volume_label.is_empty() { "CDROM".to_string() } else { volume_label };
         // Which subchannel file beside the image it reads, and whether it
         // is a CopyLok disc, for the log.
@@ -392,6 +403,7 @@ impl DiskController {
             image: Some(Rc::new(image)),
             sectors,
             joliet,
+            win32_label,
         };
         Ok((DriveKind::CdRom, storage, volume_label, false))
     }
@@ -437,7 +449,7 @@ impl DiskController {
         let found = diskimage::detect_memory(name, &data, opts.kind)?;
         let (kind, storage, volume_label, writable) = if found == ImageKind::Cd {
             Self::check_cd_drive(drive)?;
-            Self::cd_storage(CdImage::from_memory(name, data)?, opts.pregap.unwrap_or(self.cd_pregap))?
+            Self::cd_storage(CdImage::from_memory(name, data)?, &opts, self.cd_pregap)?
         } else {
             let floppy = found == ImageKind::Floppy || drive < FLOPPY_DRIVES;
             let open = || DiskImage::from_memory(name, data, floppy, opts.geometry, opts.read_only);
@@ -665,7 +677,9 @@ impl DiskController {
             .map(|(&sft, _)| sft)
             .collect();
         for sft in gone {
-            self.open_files.remove(&sft);
+            if let Some(open) = self.open_files.remove(&sft) {
+                open.stamp_written();
+            }
             self.forget_locks(sft);
             self.mark_dirty(sft);
         }

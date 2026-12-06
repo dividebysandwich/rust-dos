@@ -2536,7 +2536,20 @@ fn main() -> Result<ExitCode, String> {
             && video_recording.is_none()
             && !dbg.wants_frame()
             && !display.wants_redraw();
-        ui.set_display(display.output_scale(), true);
+        let output_scale = display.output_scale();
+        ui.set_display(output_scale, true);
+        // This frame's size: `screen` takes it only when the composition
+        // below restores it, so after a change of mode it still has the
+        // last one's.
+        let frame_size = (width as usize, height as usize);
+        // In the screen's points, which its scaling sets bigger on a
+        // dense screen.
+        let density = display.window().display_scale().max(0.01);
+        let scale = (output_scale.0 as f32 / density, output_scale.1 as f32 / density);
+        // A deterministic run's pictures, which have the overlays in them,
+        // don't depend on the window: auto keeps their size there.
+        let scale = if det.is_some() { (1.0, 1.0) } else { scale };
+        ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {
             screen.track_overlays(settings.shader == video::shader::Shader::Xbrz);
@@ -2673,9 +2686,11 @@ fn main() -> Result<ExitCode, String> {
             }
             profile::set_host(Zone::FrameCompose);
             if let Some(view) = &wheel_view {
-                rust_dos::config_ui::wheel::draw(&mut screen, view);
+                rust_dos::config_ui::zoomed(&mut screen, ui.zoom(), |screen| {
+                    rust_dos::config_ui::wheel::draw(screen, view)
+                });
             }
-            osk.draw(&mut screen);
+            osk.draw(&mut screen, ui.zoom());
             if capturing && record_ui {
                 capture!();
             }
@@ -2700,7 +2715,9 @@ fn main() -> Result<ExitCode, String> {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
             }
-            osd.draw(&mut screen);
+            if !osd.is_empty() {
+                rust_dos::config_ui::zoomed(&mut screen, ui.zoom(), |screen| osd.draw(screen));
+            }
             // While OpenGL shows the 3dfx card's picture, the debugger's
             // is read back from it once it is drawn (below).
             if det.is_none() && !voodoo_gl {

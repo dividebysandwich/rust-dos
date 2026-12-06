@@ -151,6 +151,18 @@ impl ConfigUi {
         self.layered = layer;
     }
 
+    /// Draw the window and the overlays `zoom` times bigger (`draw::zoom`
+    /// says how much), and take clicks at that size. The frontend draws
+    /// its own overlays with `draw::zoomed` at `zoom()`.
+    pub fn set_zoom(&mut self, zoom: usize) {
+        self.zoom = zoom.max(1);
+    }
+
+    /// How many frame pixels each of the overlays' pixels takes.
+    pub fn zoom(&self) -> usize {
+        self.zoom
+    }
+
     /// The page shown over the picture, for the frontend to draw sharp.
     pub fn layer(&self) -> Option<&Layer> {
         self.layer.as_ref().filter(|_| self.open && self.manual_page_shown())
@@ -325,7 +337,9 @@ impl ConfigUi {
         }
         self.layout = None;
         self.hits.clear();
-        let (sx, sy) = self.pixel_scale;
+        // The page is drawn into a frame `zoom` times smaller.
+        let z = self.zoom as f32;
+        let (sx, sy) = (self.pixel_scale.0 * z, self.pixel_scale.1 * z);
         let layered = self.layered;
         if !layered {
             self.layer = None;
@@ -376,6 +390,8 @@ impl ConfigUi {
         let shown = (open.page, open.zoom, (picture.width, picture.height), part);
         if vx1 > vx0 && vy1 > vy0 {
             if layered {
+                // The layer is placed on the whole frame.
+                let rect = (rect.0 * z, rect.1 * z, rect.2 * z, rect.3 * z);
                 if open.shown != Some(shown) || self.layer.as_ref().is_none_or(|l| l.rect != rect) {
                     self.layer_generation += 1;
                     self.layer = Some(Layer {

@@ -1636,6 +1636,29 @@ fn a_joliet_cd_has_long_names() {
     assert!(disk.is_file("D:setup.ini"));
 }
 
+/// The built-in Windows gives a CD image's label as Windows 98's CDFS
+/// does, from the Joliet descriptor on a Joliet disc, where DOS has the
+/// primary descriptor's cut to 11 characters. A label the mount names
+/// is DOS's and Windows' both.
+#[test]
+fn a_cd_gives_windows_its_own_label() {
+    let mut disk = DiskController::new(scratch("cd_win32_label"));
+    let disc = crate::cdrom::iso9660::joliet_disc();
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.clone().into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("NETSTORM"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("NetStorm Data"));
+
+    let named = MountOptions {
+        label: Some("Games".to_string()),
+        ..cdrom()
+    };
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.into(), named)
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("GAMES"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("GAMES"));
+}
+
 #[test]
 fn z_drive_is_only_used_when_named() {
     let base = scratch("zdrive");
@@ -3864,4 +3887,71 @@ fn a_save_state_keeps_a_win32_open_past_dos_s_table() {
     assert!(lost.is_empty(), "{:?}", lost);
     assert_eq!(loaded.position(FILES), Some(2));
     assert_eq!(loaded.read_file(FILES, 4).unwrap(), b"ta");
+}
+
+/// A host file the guest makes and writes has the machine's time
+/// (`hosttime::now`), as a deterministic run fixes it, while it is open
+/// and after it is closed, not the host's: the host would stamp it with
+/// its own clock, so two runs would see other times (#3206).
+#[test]
+fn a_written_host_file_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("written_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    let handle = disk.create_file(r"C:\CACHE.DAT", PSP).unwrap();
+    disk.write_file(handle, b"data").unwrap();
+    // 12:00:04 on 15 September 2004.
+    let dos = (12 << 11 | 2, (2004 - 1980) << 9 | 9 << 5 | 15);
+    assert_eq!(disk.file_time(handle), Ok(dos));
+    // A search lists it with that time too, before the host file has it.
+    let listed = disk.list_directory(r"C:\*.*", 0).unwrap();
+    let found = listed.iter().find(|e| e.filename == "CACHE.DAT").unwrap();
+    assert_eq!((found.dos_time, found.dos_date), dos);
+    disk.close_file(handle);
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("CACHE.DAT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+    #[cfg(any(windows, target_vendor = "apple"))]
+    assert_eq!(host.created().unwrap(), std::time::SystemTime::from(local));
+}
+
+/// A file written whole with no time given, as an FCB's create or
+/// EDIT's save writes it, has the machine's time, as on a disk image,
+/// not the host's (#3206).
+#[test]
+fn a_file_written_whole_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("whole_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    disk.write_whole_file(r"C:\NOTES.TXT", b"data", None).unwrap();
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("NOTES.TXT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+    #[cfg(any(windows, target_vendor = "apple"))]
+    assert_eq!(host.created().unwrap(), std::time::SystemTime::from(local));
+}
+
+/// A file a process wrote through an FCB it never closed is stamped with
+/// the machine's time as the process ends and DOS closes it.
+#[test]
+fn an_fcb_file_closed_at_exit_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("fcb_exit_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    let handle = disk.create_file(r"C:\FCB.DAT", PSP).unwrap();
+    disk.set_fcb(handle);
+    disk.write_file(handle, b"data").unwrap();
+    disk.close_fcb_files(PSP);
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("FCB.DAT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
 }
