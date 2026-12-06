@@ -376,12 +376,13 @@ const STALLED: f64 = 2.0;
 /// The host estimates a speed the host keeps up at is held to: the median
 /// of the last this many, or the last one where that is more. One
 /// measurement's estimate swings with what the host does beside the
-/// emulator: The Sims scrolling its lot at an unchanged speed read 309,000
-/// to 776,000, and a step that gained nothing went back to 457,594, one
-/// measurement's estimate, instead of the 618,009 it came from, under a
-/// median of 677,000 (#3397). A host that has less for longer falls behind
-/// (`lagged`), or brings the median down: two lower estimates take it
-/// halfway to them, and three take it among them.
+/// emulator. The Sims scrolling its lot read 457,594 to 775,769 in six
+/// measurements in a row at one speed, and a step that gained nothing went
+/// back to 457,594, one measurement's estimate, instead of the 618,009 it
+/// came from, where the median of the last four was 647,627 (#3397). A
+/// host that has less for longer falls behind (`lagged`), or brings the
+/// median down: two lower estimates take it halfway to them, and three
+/// take it among them.
 const STEADY: usize = JUDGED as usize;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
