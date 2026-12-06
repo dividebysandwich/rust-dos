@@ -200,9 +200,7 @@ impl CodePage {
             return Some((self.char(first), 1));
         };
         match bytes.get(1) {
-            Some(&trail) if trail != 0 => {
-                Some((d.pair(first, trail).unwrap_or(d.default_char), 2))
-            }
+            Some(&trail) if trail != 0 => Some((d.pair(first, trail).unwrap_or(d.default_char), 2)),
             _ => Some((d.default_char, 1)),
         }
     }
@@ -248,7 +246,10 @@ impl CodePage {
         let high = match self.bytes {
             Bytes::Single(high) => high,
             Bytes::Double => {
-                return self.dbcs().and_then(|d| d.bytes(c)).and_then(|b| u8::try_from(b).ok());
+                return self
+                    .dbcs()
+                    .and_then(|d| d.bytes(c))
+                    .and_then(|b| u8::try_from(b).ok());
             }
         };
         if let Some(i) = high.iter().position(|&x| x == c) {
@@ -309,7 +310,9 @@ impl CodePage {
     pub fn encode(self, units: &[u16]) -> Vec<u8> {
         let mut out = Vec::with_capacity(units.len());
         for &c in units {
-            self.encoded(c).unwrap_or(Encoded::One(b'?')).push_to(&mut out);
+            self.encoded(c)
+                .unwrap_or(Encoded::One(b'?'))
+                .push_to(&mut out);
         }
         out
     }
