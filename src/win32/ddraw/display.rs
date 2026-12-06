@@ -45,6 +45,9 @@ const ALIGN: u32 = 64;
 /// is.
 pub const GLIDE: u32 = u32::MAX;
 
+/// The owner of the VGA's mode DISPDIB set (`take_vga`).
+pub const DISPDIB: u32 = u32::MAX - 1;
+
 #[derive(Clone, Debug, Default)]
 pub struct Display {
     /// The mode DirectDraw set: width, height and bits a pixel; all 0
@@ -145,7 +148,8 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
 /// while the display is the desktop's, or Glide's.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    (display.mode.0 != 0 && display.mode_owner != GLIDE).then_some(display.mode)
+    let own = display.mode_owner != GLIDE && display.mode_owner != DISPDIB;
+    (display.mode.0 != 0 && own).then_some(display.mode)
 }
 
 /// The modes DirectDraw offers, as width, height and bits a pixel, by
@@ -235,6 +239,32 @@ pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
     let mode = set(cpu, GLIDE, w, h, bpp, hz)?;
     state(cpu).display.exclusive = 0;
     Some(mode)
+}
+
+/// Take the display for DISPDIB (`user32::dispdib`), which puts the
+/// VGA in its 320-pixel mode of `h` lines itself: the mode DirectDraw
+/// or Glide set ends, the surfaces in video memory are lost, and GDI
+/// draws nowhere until `restore`. Windows' screen is the desktop's, as
+/// DISPDIB's mode is the VGA's and not the display driver's. So it
+/// keeps its size, and programs get no WM_DISPLAYCHANGE, unless
+/// DirectDraw had set a mode: then it takes the desktop's size again
+/// and the windows are told (`display_changed`), as `restore` expects
+/// that size at the end.
+pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
+    let old = display_mode(cpu);
+    super::surface::video_memory_to_change(cpu);
+    super::surface::video_memory_lost(cpu);
+    let display = &mut state(cpu).display;
+    display.blocks.clear();
+    display.mode = (w, h, 8);
+    display.mode_owner = DISPDIB;
+    display.exclusive = 0;
+    display_changed(cpu, old);
+}
+
+/// Whether DISPDIB has the display (`take_vga`).
+pub fn vga_taken(cpu: &mut Cpu) -> bool {
+    state(cpu).display.mode_owner == DISPDIB
 }
 
 /// Whether the display is the one Glide took (`take`), which a mode

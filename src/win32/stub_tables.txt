@@ -1774,6 +1774,7 @@ RestoreDefaultPalette
 ExitWindows16
 WinHelpMain
 Rundll32Main
+DisplayDibWndProc
 
 DLL GDI32.DLL
 GetStockObject
