@@ -495,11 +495,13 @@ pub struct Observe {
     pub stats: IdleStats,
     /// Since when the execution loop has been watching (one instruction
     /// at a time on the interpreter), with the clock's run count then
-    /// (`run_count`).
-    watch_since: Option<(web_time::Instant, u64)>,
-    /// The host time spent watching and the instructions run meanwhile,
+    /// (`run_count`) and the host's time blocked in its file reads so far
+    /// (`hostio::total`).
+    watch_since: Option<(web_time::Instant, u64, std::time::Duration)>,
+    /// The host time spent watching, the instructions run meanwhile, and of
+    /// that time what the host spent blocked in its file reads (`hostio`),
     /// since `take_watched`.
-    watched: (std::time::Duration, u64),
+    watched: (std::time::Duration, u64, std::time::Duration),
 }
 
 /// Chances to arm `head` to let pass (`left`), after `in_row` failed proofs
@@ -571,7 +573,7 @@ impl Default for Observe {
             turn_at: None,
             stats: IdleStats::default(),
             watch_since: None,
-            watched: (std::time::Duration::ZERO, 0),
+            watched: (std::time::Duration::ZERO, 0, std::time::Duration::ZERO),
         }
     }
 }
@@ -594,15 +596,17 @@ impl Observe {
     /// `run`.
     #[cold]
     pub fn watch_from(&mut self, run: u64) {
-        self.watch_since.get_or_insert_with(|| (web_time::Instant::now(), run));
+        self.watch_since
+            .get_or_insert_with(|| (web_time::Instant::now(), run, crate::hostio::total()));
     }
 
     /// The execution loop stopped watching, at run count `run`.
     #[cold]
     pub fn watch_to(&mut self, run: u64) {
-        if let Some((since, from)) = self.watch_since.take() {
+        if let Some((since, from, blocked)) = self.watch_since.take() {
             self.watched.0 += since.elapsed();
             self.watched.1 += run.saturating_sub(from);
+            self.watched.2 += crate::hostio::total().saturating_sub(blocked);
         }
     }
 
@@ -618,7 +622,10 @@ impl Observe {
     /// instruction than running the code does, and comes with timer events
     /// rather than with the instructions a frame runs: the host speed
     /// estimate counts it as a frame's fixed work (`Pacer::end_cpu_frame`).
-    pub fn take_watched(&mut self) -> (std::time::Duration, u64) {
+    /// The third is what of that time the host spent blocked in its file
+    /// reads (`hostio`), which `Auto` may have left out of the frame's time
+    /// already (`Pacer::leave_out_blocked`).
+    pub fn take_watched(&mut self) -> (std::time::Duration, u64, std::time::Duration) {
         std::mem::take(&mut self.watched)
     }
 
