@@ -1497,8 +1497,8 @@ mod tests {
         assert_eq!(layer(&base, &[&russian], None).win32_locale, Win32Locale::RuRu);
         // A locale the built-in Windows doesn't have leaves the base's, as
         // the configuration file's parser warns and keeps it.
-        let japanese = locale("ja-JP");
-        assert_eq!(layer(&base, &[&japanese], None).win32_locale, Win32Locale::PlPl);
+        let thai = locale("th-TH");
+        assert_eq!(layer(&base, &[&thai], None).win32_locale, Win32Locale::PlPl);
         let reported = report_settings(&base, base.memory_mb(), None);
         assert_eq!(reported["emulator"]["win32_locale"], "pl-PL");
         // Every locale goes through by its name and is reported by it.
