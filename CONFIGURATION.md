@@ -2173,8 +2173,10 @@ order.
   3dfx's driver offers. An adapter without the depth asked for has its
   own True Color depth instead, and the log says so: the S3 ViRGE has
   only 24, the others (the 3dfx cards and the ToadForce among them)
-  only 32. Like `win32_version`, a change takes effect for the next
-  program that starts when none runs.
+  only 32. A program can change the depth with ChangeDisplaySettings
+  while it runs, to 8 or 16 bits a pixel or the adapter's True Color;
+  its end gives this depth back. Like `win32_version`, a change takes
+  effect for the next program that starts when none runs.
 * `win32_desktop` is the size of the built-in Windows' desktop:
   `640x480` (the default), `800x600` or `1024x768`, as Display
   Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings
