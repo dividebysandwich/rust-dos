@@ -486,6 +486,7 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
+    let sets_dr = cpu.bus.guest_read_32(args[1]) & seh::CONTEXT_DEBUG_REGISTERS != 0;
     let mut dr = stopped_debug_registers(cpu, which);
     let thread = thread_at(cpu, which);
     let mut ctx = thread.ctx;
@@ -497,10 +498,16 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let thread = thread_at(cpu, which);
     thread.ctx = ctx;
-    thread.dr = seh::settable(&dr);
     if had_fpu || fpu != thread::INITIAL_FPU {
         thread.fpu = fpu.to_vec();
     }
+    // A context without the debug registers leaves them as they are:
+    // the thread's own, and the shared ones, which may be the processor's
+    // now and would lose the bits SetThreadContext can't set.
+    if !sets_dr {
+        return Some(TRUE);
+    }
+    thread.dr = seh::settable(&dr);
     // Shared ones are every task's, the running one's included.
     let (tid, dr) = (thread.id, thread.dr);
     let win32 = &mut cpu.bus.win32;

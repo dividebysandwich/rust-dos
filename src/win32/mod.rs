@@ -1589,29 +1589,64 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
 /// task go to (`Shim::is_task_only`).
 fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::Shims {
     let all = cpu.bus.win32.shims;
-    let names = shim_names(all, win16);
+    let finder = if win16 {
+        ShimFinder::Win16Process
+    } else {
+        ShimFinder::Win32
+    };
+    let names = finder.names(all);
     if !names.is_empty() {
         let set = shims::name_of(all).unwrap_or("?");
         cpu.bus.log_string(&format!("[W32] win32_shims={}: {} gets {}", set, path, names));
     }
-    all.union(fixed_shims(cpu, path, file.len(), win16))
+    all.union(fixed_shims(cpu, path, file.len(), finder))
 }
 
-/// The shims of `set` that a program finds, for the log: for a Win32
-/// program (`win16` false) without those checked on a Win16 task alone.
-fn shim_names(set: shims::Shims, win16: bool) -> String {
-    let names: Vec<_> = set
-        .iter()
-        .filter(|s| win16 || !s.is_task_only())
-        .map(|s| s.describe())
-        .collect();
-    names.join(", ")
+/// What a set of shims is given to, which decides the shims of it that
+/// change what a program finds, and so those the log names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShimFinder {
+    /// A Win32 process: those checked on the process, not those checked
+    /// on a Win16 task alone.
+    Win32,
+    /// The Win16 process: all of them, those checked on the process for
+    /// it and the others for its tasks, which start with its shims.
+    Win16Process,
+    /// A Win16 task: only those checked on the task. The others are
+    /// checked on the Win16 process, whose shims are the setting's.
+    Win16Task,
+}
+
+impl ShimFinder {
+    /// Whether `shim` changes what this one finds.
+    fn finds(self, shim: shims::Shim) -> bool {
+        match self {
+            ShimFinder::Win32 => !shim.is_task_only(),
+            ShimFinder::Win16Process => true,
+            ShimFinder::Win16Task => shim.is_task_only(),
+        }
+    }
+
+    /// The shims of `set` that this one finds, for the log.
+    fn names(self, set: shims::Shims) -> String {
+        let names: Vec<_> = set
+            .iter()
+            .filter(|&s| self.finds(s))
+            .map(|s| s.describe())
+            .collect();
+        names.join(", ")
+    }
 }
 
 /// The shims the game fixes give the program file of `size` bytes at
-/// `path`, a Win16 program's (`win16`) or a Win32 program's, each fix
-/// logged.
-pub(crate) fn fixed_shims(cpu: &mut Cpu, path: &str, size: usize, win16: bool) -> shims::Shims {
+/// `path`, which `finder` gets, each fix logged with the shims of it
+/// that change what `finder` finds.
+pub(crate) fn fixed_shims(
+    cpu: &mut Cpu,
+    path: &str,
+    size: usize,
+    finder: ShimFinder,
+) -> shims::Shims {
     let mut all = shims::Shims::NONE;
     if !cpu.bus.game_fixes {
         return all;
@@ -1620,7 +1655,7 @@ pub(crate) fn fixed_shims(cpu: &mut Cpu, path: &str, size: usize, win16: bool) -
     let found = crate::game_fixes::win32_shims(path, size, |fix| bus.game_fix_enabled(fix));
     for (fix, set) in found {
         all = all.union(set);
-        let names = shim_names(set, win16);
+        let names = finder.names(set);
         if names.is_empty() {
             continue;
         }
@@ -2492,3 +2527,20 @@ crate::state_fields!(Win32 {
     mappings_due,
     call_counts,
 });
+
+#[cfg(test)]
+mod shim_finder_tests {
+    use super::ShimFinder;
+    use super::shims::{Shim, Shims};
+
+    /// Each of the three names only the shims checked on it: a Win16
+    /// task's game fix with a shim of the process gets nothing of it.
+    #[test]
+    fn each_finder_names_the_shims_checked_on_it() {
+        let set = Shims::of(&[Shim::Win31GdiHeap, Shim::Win31Version]);
+        let (heap, version) = (Shim::Win31GdiHeap.describe(), Shim::Win31Version.describe());
+        assert_eq!(ShimFinder::Win32.names(set), heap);
+        assert_eq!(ShimFinder::Win16Task.names(set), version);
+        assert_eq!(ShimFinder::Win16Process.names(set), format!("{heap}, {version}"));
+    }
+}

@@ -304,7 +304,10 @@ fn create_task(
         module::release(cpu, m.handle);
         return Err(format!("{} is a part of Windows, not a program.", path));
     }
-    let parsed = module::parsed_of(cpu, &m).ok_or("The program can't be read.")?;
+    let Some(parsed) = module::parsed_of(cpu, &m) else {
+        module::release(cpu, m.handle);
+        return Err("The program can't be read.".to_string());
+    };
     let prev = cpu
         .bus
         .win32
@@ -397,7 +400,12 @@ fn create_task(
     // process's from now on.
     let shims = super::win16_ref(cpu)
         .map_or(crate::win32::shims::Shims::NONE, |p| *p.shims)
-        .union(crate::win32::fixed_shims(cpu, &m.path, m.file.len(), true));
+        .union(crate::win32::fixed_shims(
+            cpu,
+            &m.path,
+            m.file.len(),
+            crate::win32::ShimFinder::Win16Task,
+        ));
     let brings_vmm =
         shims.has(crate::win32::shims::Shim::Win31Vmm) && !*cpu.bus.win32.win16.win31_vmm;
     if brings_vmm && let Err(failure) = win31_vmm(cpu) {
