@@ -1,0 +1,79 @@
+Native Windows version 10.0.26300, build 26300
+DirectSoundCreate 00000000
+pcm 00000000 buffer
+normal 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+extra1 80070057 -
+larger23 00000000 buffer
+larger40 00000000 buffer
+  original size=00000000/58 full=00000000/58 tag=fffe extra=40 valid=16 mask=00000003 tail=40,51
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/58 full=00000000/58 tag=fffe extra=40 valid=16 mask=00000003 tail=40,51
+  short=80070057/0
+larger41 00000000 buffer
+nullguid 80070057 -
+valid17 80070057 -
+valid8 80070057 -
+valid12 80070057 -
+valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+mask0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000000 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000000 tail=00,00
+  short=80070057/0
+mask1 00000000 buffer
+badblock 80070057 -
+badavg 80070057 -
+stereo3d 00000000 buffer
+stereo3dpan 00000000 buffer
+DirectSoundCreate8 00000000
+pcm 00000000 buffer
+normal 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+extra1 80070057 -
+larger23 00000000 buffer
+larger40 00000000 buffer
+  original size=00000000/58 full=00000000/58 tag=fffe extra=40 valid=16 mask=00000003 tail=40,51
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/58 full=00000000/58 tag=fffe extra=40 valid=16 mask=00000003 tail=40,51
+  short=80070057/0
+larger41 00000000 buffer
+nullguid 80070057 -
+valid17 80070057 -
+valid8 80070057 -
+valid12 80070057 -
+valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000003 tail=00,00
+  short=80070057/0
+mask0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000000 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=16 mask=00000000 tail=00,00
+  short=80070057/0
+mask1 00000000 buffer
+badblock 80070057 -
+badavg 80070057 -
+stereo3d 80070057 -
+stereo3dpan 80070057 -
+capture8 class 00000000
+capture8 create 00000000

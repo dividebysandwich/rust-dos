@@ -329,6 +329,12 @@ const IID_BUF8: u32 = 0xD0;
 const DS_QUERY_INTERFACE: i32 = 0;
 const DS8_VERIFY_CERTIFICATION: i32 = 44;
 const DSB8_SET_FX: i32 = 84;
+const DS_DUPLICATE_SOUND_BUFFER: i32 = 20;
+const DSB_GET_FORMAT: i32 = 20;
+const DESC_EXTENDED_FORMAT: u32 = 0x100;
+const GOT_FORMAT: u32 = 0x180;
+const DUPE: u32 = 0x1C0;
+const EXTENDED_SIZE: i32 = 58;
 
 const DSBCAPS_CTRLFX: u32 = 0x200;
 
@@ -344,10 +350,30 @@ const IID_IDIRECTSOUNDBUFFER8: [u8; 16] = [
 /// gives IDirectSound8 and passes VerifyCertification, its buffer gives
 /// IDirectSoundBuffer8, on which SetFX with no effects succeeds, and the
 /// buffer plays the square wave of `looping_buffer`.
-fn directx8_buffer(core: CoreMode) {
+fn directx8_buffer(core: CoreMode, extensible: bool) {
     let samples = square(4410, 50);
     let len = samples.len() as u32;
     let mut data = ds_data(&samples, 22050, DSBCAPS_CTRLFX);
+    if extensible {
+        let start = DESC_EXTENDED_FORMAT as usize;
+        data.copy_within(FORMAT as usize..FORMAT as usize + 18, start);
+        let desc_format = (DESC + 16) as usize;
+        data[desc_format..desc_format + 4]
+            .copy_from_slice(&(BASE + 0x2000 + DESC_EXTENDED_FORMAT).to_le_bytes());
+        data[start..start + 2].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        data[start + 16..start + 18].copy_from_slice(&40u16.to_le_bytes());
+        // Valid bits 0 is normalized to the container's width. This is
+        // mono with a front-centre channel mask and the PCM subtype.
+        data[start + 20..start + 40].copy_from_slice(&[
+            4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71,
+        ]);
+        for (i, b) in data[start + 40..start + EXTENDED_SIZE as usize]
+            .iter_mut()
+            .enumerate()
+        {
+            *b = 0x40 + i as u8;
+        }
+    }
     data[IID_DS8 as usize..IID_DS8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUND8);
     data[IID_BUF8 as usize..IID_BUF8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUNDBUFFER8);
     let imports: &[(&str, &[&str])] = &[
@@ -374,6 +400,51 @@ fn directx8_buffer(core: CoreMode) {
         a.push(l.at(IID_BUF8) as i32)?;
         method(a, l.at(BUF), DSB_QUERY_INTERFACE)?;
         check(a, fail, 10)?;
+        if extensible {
+            // DuplicateSoundBuffer(ds, buf, &dupe).
+            a.push(l.at(DUPE) as i32)?;
+            a.push(dword_ptr(l.at(BUF)))?;
+            method(a, l.at(DS), DS_DUPLICATE_SOUND_BUFFER)?;
+            check(a, fail, 12)?;
+            // GetFormat(dupe, NULL, 0, &n1).
+            a.push(l.at(N1) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            check(a, fail, 13)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, EXTENDED_SIZE)?;
+            check(a, fail, 14)?;
+            // An undersized reply is invalid and writes a zero count.
+            a.push(l.at(N1) as i32)?;
+            a.push(18)?;
+            a.push(l.at(GOT_FORMAT) as i32)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            a.xor(eax, 0x8007_0057u32)?;
+            check(a, fail, 15)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            check(a, fail, 16)?;
+            a.push(l.at(N1) as i32)?;
+            a.push(EXTENDED_SIZE)?;
+            a.push(l.at(GOT_FORMAT) as i32)?;
+            method(a, l.at(DUPE), DSB_GET_FORMAT)?;
+            check(a, fail, 17)?;
+            a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, EXTENDED_SIZE)?;
+            check(a, fail, 18)?;
+            // Compare all bytes including the tail and valid-bit fixup.
+            a.mov(eax, dword_ptr(l.at(DESC_EXTENDED_FORMAT + 16)))?;
+            a.sub(eax, 40)?;
+            check(a, fail, 19)?;
+            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), 16)?;
+            a.mov(esi, l.at(DESC_EXTENDED_FORMAT) as u32)?;
+            a.mov(edi, l.at(GOT_FORMAT) as u32)?;
+            a.mov(ecx, EXTENDED_SIZE)?;
+            a.cld()?;
+            a.repe().cmpsb()?;
+            a.mov(ebx, 20)?;
+            a.jne(fail)?;
+        }
         // SetFX(buf8, 0, NULL, NULL): no effects.
         a.push(0)?;
         a.push(0)?;
@@ -385,7 +456,8 @@ fn directx8_buffer(core: CoreMode) {
         a.call(l.import(SLEEP))?;
         exit(a, l, &mut fail)
     });
-    let mut cpu = machine("directx8", exe, core, &[]);
+    let name = if extensible { "directx8_extensible" } else { "directx8" };
+    let mut cpu = machine(name, exe, core, &[]);
     let (code, left) = run(&mut cpu, 2000);
     assert_eq!(code, 0, "the program failed at step {code}");
     let (hz, peak) = pitch(&left);
@@ -397,7 +469,12 @@ fn directx8_buffer(core: CoreMode) {
 
 #[test]
 fn a_directx8_buffer_is_heard() {
-    directx8_buffer(CoreMode::Normal);
+    directx8_buffer(CoreMode::Normal, false);
+}
+
+#[test]
+fn an_extensible_directsound_buffer_keeps_its_format_and_is_heard() {
+    directx8_buffer(CoreMode::Normal, true);
 }
 
 // The streaming program's play cursor, write cursor and where it wrote
