@@ -835,6 +835,27 @@ mod tests {
         assert_eq!(screen_size(&cpu), (640, 480));
     }
 
+    /// Windows 95's Voodoo3 driver has 1280x1024 at 256 colors.
+    /// Age of Kings cannot select it unless DirectDraw lists it.
+    #[test]
+    fn a_voodoo3_offers_1280_by_1024_at_256_colors() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::display as ddraw;
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let mode = (1280, 1024, 8);
+        assert!(ddraw::modes(&cpu).contains(&mode), "DirectDraw must list the mode");
+        assert!(display_modes(&cpu).contains(&mode), "USER32 must list the mode");
+        assert_eq!(set_display_mode(&mut cpu, Some(mode)), DISP_CHANGE_SUCCESSFUL);
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+
+        assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), 0);
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+    }
+
     /// ChangeDisplaySettings changes the desktop's depth, which GDI then
     /// draws at, as Windows 98 does without a restart: Zoombinis Logical
     /// Journey sets 640x480 at 16 bits and refuses to run if
