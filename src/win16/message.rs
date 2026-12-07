@@ -77,6 +77,13 @@ const SBM_SETRANGE: u32 = 0x00E2;
 const SBM_GETRANGE: u32 = 0x00E3;
 const SBM_SETRANGEREDRAW: u32 = 0x00E6;
 
+/// The edit control's message that packs the selection differently:
+/// Windows 3.1's EM_SETSEL takes the start and the end in lParam's two
+/// words, a start of FFFFh to remove the selection, and in wParam
+/// whether to leave the caret out of view. Win32's takes them in wParam
+/// and lParam, -1 for FFFFh.
+const EM_SETSEL: u32 = 0x00B1;
+
 /// The controls' messages that take strings and other pointers.
 const EM_GETRECT: u32 = 0x00B2;
 const EM_SETRECT: u32 = 0x00B3;
@@ -621,6 +628,13 @@ fn to32(
             data.push(FIX_NONE);
             (msg, sx(lo(lp)), sx(hi(lp)))
         }
+        EM_SETSEL if msg16 != msg => {
+            // Win32's EM_SETSEL scrolls the caret into view whatever
+            // wParam is, so Windows 3.1's "don't scroll" isn't kept.
+            let pos = |v: u32| if v == 0xFFFF { u32::MAX } else { v };
+            data.push(FIX_NONE);
+            (msg, pos(lo(lp)), pos(hi(lp)))
+        }
         SBM_GETRANGE if msg16 != msg => {
             let range = stack.alloc(8);
             data.extend([FIX_RANGE, range, range + 4]);
@@ -980,6 +994,10 @@ pub(super) fn to16(
             data.push(FIX_NONE);
             let redraw = (msg == SBM_SETRANGEREDRAW) as u32;
             (control_msg16(cpu, hwnd, msg), redraw, make_long(wp, lp))
+        }
+        EM_SETSEL if class_name(cpu, hwnd) == "edit" => {
+            data.push(FIX_NONE);
+            (control_msg16(cpu, hwnd, msg), 0, make_long(lo(wp), lo(lp)))
         }
         SBM_GETRANGE if class_name(cpu, hwnd) == "scrollbar" => {
             data.extend([FIX_RANGE, wp, lp]);
@@ -1597,7 +1615,8 @@ pub(super) fn posted16(
 ) -> (u32, u32, u32) {
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
-        | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY => {
+        | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
+        | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,
