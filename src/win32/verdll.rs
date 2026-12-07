@@ -149,6 +149,9 @@ fn find_resource_in(read: &mut Read) -> Result<Resource, u32> {
         Some(b"NE") => ne_resource(read, header)
             .map(Resource::Ansi)
             .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND),
+        Some(b"LE") => vxd_resource(read, header)
+            .map(Resource::Ansi)
+            .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND),
         _ => Err(ERROR_BAD_FORMAT),
     }
 }
@@ -156,6 +159,40 @@ fn find_resource_in(read: &mut Read) -> Result<Resource, u32> {
 /// RT_VERSION, and the name of the version resource.
 const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
+
+/// Offset of the file offset and size of the Windows resource in an LE
+/// header, followed by the device ID and DDK version.
+pub(super) const VXD_VERSION_DIR: usize = 0xB8;
+/// The ordinal type and name of the LE version resource.
+pub(super) const VXD_VERSION_IDS: [u8; 6] = [
+    0xFF,
+    RT_VERSION as u8,
+    0,
+    0xFF,
+    VS_VERSION_INFO as u8,
+    0,
+];
+/// The version entry has a 6-byte type and name, flags and a data size.
+pub(super) const VXD_VERSION_ENTRY_LEN: usize = 12;
+
+/// The ANSI version resource in a Windows 9x LE virtual device file.
+fn vxd_resource(read: &mut Read, le: usize) -> Option<Vec<u8>> {
+    let dir = read(le.checked_add(VXD_VERSION_DIR)?, 8)?;
+    let offset = u32_at(&dir, 0)? as usize;
+    let size = u32_at(&dir, 4)? as usize;
+    if offset == 0 || size < VXD_VERSION_ENTRY_LEN {
+        return None;
+    }
+    let entry = read(offset, VXD_VERSION_ENTRY_LEN)?;
+    if !entry.starts_with(&VXD_VERSION_IDS) {
+        return None;
+    }
+    let len = u32_at(&entry, 8)? as usize;
+    if len < 4 || len > size - VXD_VERSION_ENTRY_LEN || len > u16::MAX as usize {
+        return None;
+    }
+    read(offset.checked_add(VXD_VERSION_ENTRY_LEN)?, len)
+}
 
 /// The version resource of a PE file whose header is at `pe`: of its
 /// first language.
@@ -444,6 +481,21 @@ const VOS_NT_WINDOWS32: u32 = 0x0004_0004;
 const VFT_APP: u32 = 1;
 const VFT_DLL: u32 = 2;
 const VFT_DRV: u32 = 3;
+const VFT_VXD: u32 = 5;
+
+/// The version and virtual device ID of the DirectSound driver Windows
+/// 98 SE has. Unlike the 32-bit DSOUND.DLL, this is a DirectX 6.1 file.
+pub(super) const DSOUND_VXD_DEVICE_ID: u16 = 0x357E;
+
+pub(super) fn dsound_vxd_version(windows: WindowsVersion) -> Vec<u8> {
+    write_ansi(&builtin_node(
+        "DSOUND.VXD",
+        "DSOUND",
+        windows,
+        VOS_DOS_WINDOWS16,
+        (VFT_VXD, DSOUND_VXD_DEVICE_ID as u32),
+    ))
+}
 
 /// The version resource, in the ANSI layout of 16-bit files, of the
 /// built-in 16-bit module whose file is `file` ("MMSYSTEM.DLL",
@@ -486,6 +538,7 @@ fn builtin_node(
     // version too.
     let directx = super::version::directx(windows).file;
     let version: [u16; 4] = match base.to_ascii_uppercase().as_str() {
+        "DSOUND" if name.eq_ignore_ascii_case("DSOUND.VXD") => [4, 6, 3, 518],
         "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET"
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
