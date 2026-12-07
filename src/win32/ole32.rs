@@ -28,6 +28,7 @@ mod moniker;
 mod propvariant;
 mod persist;
 mod rpc;
+mod run;
 pub(crate) mod storage;
 pub mod stream;
 
@@ -297,6 +298,7 @@ static APIS: &[Api] = &[
         6,
         storage::stg_open_storage_on_ilockbytes,
     ),
+    stdcall("OleRun", 207, 1, run::ole_run),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
