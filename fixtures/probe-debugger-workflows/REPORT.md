@@ -1,10 +1,12 @@
 # rust-dos debugger performance: DS benchmark rerun
 
-**Run:** 5 December 2026, macOS 27.2, Apple M1 Max (arm64).  This is a
+**Runs:** 5 December 2026 (rust-dos 1.9.5, retained) and 7 December 2026
+(rust-dos 1.10.0 rerun), macOS 27.2, Apple M1 Max (arm64).  This is a
 rerun of the performance workloads in DeepSeek's `MAINTAINER_REPORT.md`,
-using a current rust-dos 1.9.5 build and the same fDisBull DOSBox-X agent
-binary.  The retained raw samples and runnable harness are in this folder.
-The GOG Doom files stayed in a private working directory.
+using the same fDisBull DOSBox-X agent binary.  The retained 1.9.5 raw
+samples and runnable harness are in this folder; the 1.10.0 samples are
+under `data/1.10.0/`.  The GOG Doom files stayed in a private working
+directory.
 
 ## Verification of the packaged runner
 
@@ -49,6 +51,10 @@ repository.
 
 [the verification record]: data/verification-2026-12-07.json
 
+A separate 7 December run used the released rust-dos 1.10.0 binary with
+the same harness and agent; its results are in the
+[1.10.0 section](#rust-dos-1100-rerun).
+
 ## Result for maintainers
 
 The measurements suggest investigating the **interactive debug path**,
@@ -58,6 +64,8 @@ These results do not establish a general rust-dos instruction-throughput
 deficit.  The historical Doom debug times below are exit observations;
 positive completion was not retained, so their cross-emulator ratio is
 excluded from the verified comparison.
+
+A separate 1.10.0 rerun, below, did not materially change these conclusions.
 
 | Workload (lower wall time is better) | rust-dos batch | rust-dos debug | DOSBox-X agent | Debug / DOSBox-X |
 | --- | ---: | ---: | ---: | ---: |
@@ -157,10 +165,56 @@ debug, and **140.8 MB** DOSBox-X agent.  Three samples per path are in
 times are excluded from the speed table.  RSS is process resident
 memory, not total system memory or a game-suite memory qualification.
 
+## rust-dos 1.10.0 rerun
+
+On 7 December 2026 the same harness was run with rust-dos **1.10.0**
+(commit `34f144bbf`, binary SHA-256
+`fd570c3f0bc29dd90388acc42b736cd97f701310237a9efb29159b2875ac61cc`)
+and the same DOSBox-X agent.  The samples are in
+[`data/1.10.0/`](data/1.10.0/); the 1.9.5 samples remain in `data/`.
+
+One earlier 1.10.0 attempt was discarded because an unrelated background
+filesystem scan was active.  The retained run followed after that scan
+ended, but other desktop processes still exceeded the project's
+half-core limit: the lower-bound other-process load was **2.2–5.0 CPU
+seconds** during roughly 1.4-second B100 runs and **38–50 CPU seconds**
+during roughly 20-second Doom debug runs.  These are still diagnostic
+timings, not quiet-host release measurements.
+
+| Workload (lower wall time is better) | rust-dos 1.10.0 | DOSBox-X agent | 1.10.0 / DOSBox-X | 1.9.5 reference |
+| --- | ---: | ---: | ---: | ---: |
+| B100, about 200.02 million instructions, 5 rounds | 1.410 s batch; 2.236 s debug | 1.258 s | 1.12× batch; 1.78× debug | 1.386 / 2.236 / 1.364 s; 1.64× debug |
+| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds; debug exits unverified | 2.080 s batch; 19.837 s debug | 9.253 s* | 0.225× batch; 2.14× debug* | 2.078 / 19.923 / 9.534 s; 2.09× debug* |
+| Advance SPIN.COM by at least 5,000 ms guest time, 3 rounds | 5.017 s | 4.986 s normal; **0.197 s fast-forward** | 1.01× normal; **25.5× vs fast-forward** | 5.005 / 4.985 / 0.190 s; 26.4× vs fast-forward |
+| Paused single-step + registers + 4 KiB read, 32 triplets | 50.161 ms | 3.804 ms | 13.2× | 49.763 / 3.803 ms; 13.1× |
+| Paused GFX.COM screenshot RPC, 15 captures per emulator | 16.165 ms | 1.492 ms | 10.8× | 16.416 / 1.481 ms; 11.1× |
+
+\* The DOSBox-X Doom rows are exit observations, not verified timedemo
+completions; the 9.253 s value and its ratio are excluded from the
+verified comparison.  The Rust batch and debug routes completed the
+`timed 1710 gametics` check in all six runs.  B100 wrote its marker in
+15/15 runs, and GFX decoded all 30 captures.
+
+The 1.10.0 run did not remove the frame pacing: B100 debug remained at
+60 fps with 139–142 frames and a 16.61–16.65 ms median frame; Doom debug
+remained 1,024 frames at 16.63 ms.  Median startup-to-entry was **190 ms**
+rust-dos vs **414 ms** DOSBox-X.  Median sampled peak RSS was **28.4 MB**
+batch, **49.8 MB** debug, and **141.6 MB** DOSBox-X.
+
+Against 1.9.5, B100 debug was unchanged, Doom debug was 0.4% faster,
+paused inspection was 0.8% slower, GFX was 1.5% faster, and SPIN normal
+was 0.3% slower — all within run-to-run noise.  The B100 batch gap
+widened to 1.12× from 1.02×, but the rust batch was only 1.7% slower than
+its 1.9.5 value while the DOSBox-X agent was 7.8% faster; treat that
+change as host/run variance.  The interactive-debug recommendation is
+unchanged.
+
 ## Conditions and interpretation
 
 - rust-dos **1.9.5**, commit `dbd3362886cf7a43e02e4b8698cbc361f5d20ba3`,
   binary SHA-256 `10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629`.
+- rust-dos **1.10.0**, commit `34f144bbf`, binary SHA-256
+  `fd570c3f0bc29dd90388acc42b736cd97f701310237a9efb29159b2875ac61cc`.
 - DOSBox-X **2026.10.01**, fDisBull agent **0.33.0-bdd096f**,
   binary SHA-256 `df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e`.
   This is the patched agent, not stock DOSBox-X.  It used
@@ -174,20 +228,23 @@ memory, not total system memory or a game-suite memory qualification.
   coreaudio`.  rust-dos used its null audio output.  The interposer
   SHA-256 in the raw data identifies the exact local build.  The
   DOSBox-X mixer had `nosound=true`, matching the `-nosound` game run.
-- The host was **not quiet**.  Other processes consumed more than the
-  rust-dos project's half-core timing limit during measured windows:
-  for example, 2.5–4.8 CPU seconds during roughly 1.4-second B100
-  runs, and 41–57 CPU seconds during roughly 20-second Doom debug
-  runs.  These are lower bounds from process-time snapshots, not a
-  complete system load trace.  The consistent large gaps are useful
-  for directing profiling, but these are **diagnostic timings**, not
-  quiet-machine release or regression-acceptance numbers.  Rerun the
-  package on a quiet host before claiming an optimization gain.
+- The host was **not quiet** for either run.  Other processes consumed
+  more than the rust-dos project's half-core timing limit during
+  measured windows.  The 1.9.5 run had 2.5–4.8 CPU seconds during
+  roughly 1.4-second B100 runs and 41–57 CPU seconds during roughly
+  20-second Doom debug runs; the 1.10.0 rerun had 2.2–5.0 and 38–50
+  CPU seconds respectively.  These are lower bounds from process-time
+  snapshots, not a complete system load trace.  The consistent large
+  gaps are useful for directing profiling, but these are **diagnostic
+  timings**, not quiet-machine release or regression-acceptance
+  numbers.  Rerun the package on a quiet host before claiming an
+  optimization gain.
 
 DS's original 1.9.4 report gave different absolute times (for example
 3.82 s B100 debug and 46.2 s Doom debug).  Those values came from an
-earlier build and incomplete retained logs.  The table above contains
-only this rerun's 1.9.5 measurements.  The original DinoPark visual
+earlier build and incomplete retained logs.  The 1.9.5 table contains
+only that rerun's measurements; the 1.10.0 section reports the separate
+release check.  The original DinoPark visual
 comparison was not reproduced; GFX.COM covers the synthetic screenshot
 performance case.  Quake was not in DS's original matrix.  No sound,
 input latency, save/restore, or broad compatibility claim follows from

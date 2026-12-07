@@ -1,0 +1,321 @@
+{
+  "req": 1192,
+  "audio": {
+    "gus_synth": {
+      "gains": 48,
+      "voice_frames": 0
+    },
+    "speaker_parts": 4266,
+    "speaker_parts_held": 7249
+  },
+  "audio_driver": "null",
+  "core": "auto",
+  "decode_cache_hit_rate": 0.9979,
+  "dynrec": {
+    "blocks": 5814,
+    "calls": {
+      "dev": 1184583,
+      "fallback": 111311,
+      "fallback_top": [
+        [
+          "Iretd",
+          63271
+        ],
+        [
+          "Int",
+          25061
+        ],
+        [
+          "Movsw",
+          7930
+        ],
+        [
+          "Movsd",
+          6765
+        ],
+        [
+          "Lss",
+          4992
+        ],
+        [
+          "Jmp",
+          1837
+        ],
+        [
+          "Scasb",
+          963
+        ],
+        [
+          "Iret",
+          365
+        ],
+        [
+          "Stosb",
+          113
+        ],
+        [
+          "Lsl",
+          6
+        ],
+        [
+          "Cmpsb",
+          5
+        ],
+        [
+          "Movsb",
+          1
+        ],
+        [
+          "Stosd",
+          1
+        ],
+        [
+          "Stosw",
+          1
+        ]
+      ],
+      "fpu": 0,
+      "lar": 123000,
+      "load_seg": 950307,
+      "memref": 0,
+      "port": 2716433,
+      "revalidate": 3661224,
+      "slow": 0,
+      "smc_check": 4008
+    },
+    "code_bytes": 19689344,
+    "deadline": 3078,
+    "executed": 1540797550,
+    "exits": {
+      "after": 58388,
+      "deadline": 3078,
+      "stale": 10,
+      "unlinked": 279199
+    },
+    "flushes": 0,
+    "instructions": 53721,
+    "links": 7272,
+    "live_blocks": 5804,
+    "native": 53575,
+    "return_misses": 55091,
+    "runs": 340675,
+    "smc": 0,
+    "stale": 10,
+    "watched": 0
+  },
+  "emulated_mips": 78.34,
+  "fps": 60.2,
+  "fps_cap": {
+    "dropped_ms": 0.0,
+    "held": 0,
+    "late": 0,
+    "reanchors": 0,
+    "shown": 0
+  },
+  "frame": {
+    "cpu_use": 1.6,
+    "emulated_speed": 0.99,
+    "fps": 0.0,
+    "halted": 100.0,
+    "recompiled": 0.0,
+    "refresh_hz": 70.1,
+    "render_ms": 0.05
+  },
+  "frame_times": {
+    "frames": 1024,
+    "longest_ms": 20.68,
+    "p50_ms": 16.62,
+    "p90_ms": 18.45,
+    "p99_ms": 19.88,
+    "seconds": 17.06702
+  },
+  "idle_skip": {
+    "arms": 303,
+    "backed_off": 141,
+    "costly": 0,
+    "cut": 4,
+    "failed_by": {
+      "blocks": 3,
+      "device read": 1,
+      "device write": 2,
+      "limit": 1,
+      "port write": 12,
+      "service": 10
+    },
+    "failure": "port write",
+    "failures": 29,
+    "heads": [
+      {
+        "arms": 3,
+        "at": "F000:00001020",
+        "cut": 2,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 2
+      },
+      {
+        "arms": 7,
+        "at": "0008:00002C20",
+        "cut": 0,
+        "failure": "service",
+        "failures": 7,
+        "pe": true,
+        "proofs": 0,
+        "starts": 7
+      },
+      {
+        "arms": 94,
+        "at": "01EF:0025EC7F",
+        "cut": 0,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 63,
+        "starts": 63
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0025ECBE",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0025F158",
+        "cut": 0,
+        "failure": "device read",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 8,
+        "at": "01EF:002624E3",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 4,
+        "pe": true,
+        "proofs": 4,
+        "starts": 8
+      },
+      {
+        "arms": 2,
+        "at": "01EF:0025EC10",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 0,
+        "starts": 2
+      },
+      {
+        "arms": 1,
+        "at": "01EF:002624DA",
+        "cut": 0,
+        "failure": "blocks",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 7,
+        "at": "01EF:002624DF",
+        "cut": 1,
+        "failure": "port write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 4,
+        "starts": 7
+      },
+      {
+        "arms": 4,
+        "at": "01EF:0025EC15",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 2,
+        "starts": 4
+      },
+      {
+        "arms": 1,
+        "at": "01EF:002624E1",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 1,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 5,
+        "at": "01EF:0027AFF1",
+        "cut": 0,
+        "failure": "service",
+        "failures": 5,
+        "pe": true,
+        "proofs": 0,
+        "starts": 5
+      },
+      {
+        "arms": 1,
+        "at": "01EF:0027E1F1",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      },
+      {
+        "arms": 2,
+        "at": "01EF:0025EE27",
+        "cut": 0,
+        "failure": "device write",
+        "failures": 2,
+        "pe": true,
+        "proofs": 0,
+        "starts": 2
+      },
+      {
+        "arms": 166,
+        "at": "01EF:00260849",
+        "cut": 0,
+        "failure": "port write",
+        "failures": 1,
+        "pe": true,
+        "proofs": 165,
+        "starts": 166
+      }
+    ],
+    "modelled": 0,
+    "proofs": 238,
+    "proving": 100494,
+    "shaped": 0,
+    "skipped": 505790847,
+    "starts": 271
+  },
+  "instructions": 1546319801,
+  "mips": 536.77,
+  "recompiler": false,
+  "state_seq": 6,
+  "stop_seq": null,
+  "voodoo_renderer": null,
+  "win32_calls": {
+    "caller_reads": 0,
+    "calls": 0,
+    "device_polls": 0,
+    "device_reads": 0,
+    "mapping_sweeps": 0,
+    "traced": 0,
+    "with_mappings": 0
+  }
+}

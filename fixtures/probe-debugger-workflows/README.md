@@ -1,7 +1,8 @@
 # Reproduce the debugger benchmark
 
 Read [REPORT.md](REPORT.md) for the measured result and its limits.
-The retained 5 December JSON files contain that run's timing samples.
+The retained 5 December JSON files contain that run's timing samples;
+the 7 December 1.10.0 rerun is under `data/1.10.0/`.
 The scripts use
 one local GOG Ultimate Doom target plus the included synthetic B100,
 GFX, and generated SPIN COM programs.  B100 and GFX are assembled into
