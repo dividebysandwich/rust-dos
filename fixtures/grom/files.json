@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Grom/Run/Bin/COLDET.DLL": "d7e1002d4d21a1f1d2c44eedbdaa0268",
+   "Program Files/Grom/Run/Bin/D3D_RD.DLL": "f7073fda44fea69de97ec2cdbc590528",
+   "Program Files/Grom/Run/Bin/GRANNY.DLL": "379404c63b0e3fa8bb19e9ead872fbba",
+   "Program Files/Grom/Run/Bin/GROM.EXE": "46a88839cfebf111d796dbf64dce8c9f",
+   "Program Files/Grom/Run/Bin/LAUNCH.EXE": "47b8aec1daf797c879fcd8b629cd3ef6"
+  },
+  "disc": {
+   ".": "6f674a2331128ba90f2880c600bd1745",
+   "grom2.bin": "b47ea0e85474cc70803d2cb191a4d1ee"
+  }
+ }
+}

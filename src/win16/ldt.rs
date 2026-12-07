@@ -198,11 +198,17 @@ pub fn read(cpu: &Cpu, system: u32, selector: u16) -> u64 {
 
 /// Write the descriptor bits of `selector` and nothing else: no segment
 /// register changes. Used where Windows drops a selector without the
-/// DPMI free path (GlobalReAlloc shrinking its block).
+/// DPMI free path (GlobalReAlloc shrinking its block). A selector of the
+/// Win16 process's that Win32 processes were given changes in theirs too
+/// (`flat::reshare`).
 pub fn write_desc(cpu: &mut Cpu, system: u32, selector: u16, desc: u64) {
     let at = entry_phys(system, selector);
     cpu.bus.write_32(at, desc as u32);
     cpu.bus.write_32(at + 4, (desc >> 32) as u32);
+    let win16 = super::win16_ref(cpu).is_some_and(|p| p.system == system);
+    if win16 && index(selector) >= FIRST {
+        super::flat::reshare(cpu, selector);
+    }
 }
 
 /// Write the descriptor of `selector`. A data or stack segment register
