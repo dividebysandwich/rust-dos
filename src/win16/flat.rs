@@ -684,6 +684,97 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
     at.wrapping_add(offset)
 }
 
+// Win16 selectors in Win32 processes.
+
+/// The largest segment whose bytes a Win32 process gets a window of
+/// (`shared_desc`). A larger one, such as a selector for the whole
+/// address space, keeps its base.
+const SHARED_WINDOW: u32 = 0x100_0000;
+
+/// Code of the running Win32 process loaded the Win16 selector `sel`
+/// into a segment register, and its #GP named the selector, as the
+/// process's own LDT has nothing there. Windows 9x has one LDT for every
+/// process, so the 16-bit selectors a thunk hands to 32-bit code work
+/// there: SciTech's PMPRO32.DLL (WinQuake) copies to the block its 16-bit
+/// half got from GlobalDOSAlloc through that block's selector (#3410).
+/// The process's LDT gets the Win16 process's descriptor
+/// (`shared_desc`), and `reshare` keeps it the same from then on. True
+/// when the instruction can run again.
+pub fn share_selector(cpu: &mut Cpu, sel: u16) -> bool {
+    let sel = sel | 7;
+    let win16 = cpu.bus.win32.win16.pid;
+    let Some((pid, system)) = crate::win32::running(cpu).map(|p| (p.id, p.system)) else {
+        return false;
+    };
+    if win16 == 0 || pid == win16 || !cpu.bus.win32.win16.ldt.is_allocated(sel) {
+        return false;
+    }
+    // A descriptor there already isn't missing: the #GP has another cause.
+    if ldt::read(cpu, system, sel) != 0 {
+        return false;
+    }
+    let Some(desc) = shared_desc(cpu, pid, sel) else {
+        return false;
+    };
+    ldt::write_desc(cpu, system, sel, desc);
+    true
+}
+
+/// The descriptor the process `pid` gets for the Win16 selector `sel`:
+/// the Win16 process's, its base where the process sees the same bytes.
+/// The first megabyte and the shared arena are at the same addresses in
+/// both; a segment of the Win16 process's private memory is a window of
+/// the process's (`map_sl_for`), and one MapLS made of the process's own
+/// memory is at that memory. None when the selector isn't present.
+fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
+    let system = super::win16_ref(cpu)?.system;
+    let desc = ldt::read(cpu, system, sel);
+    if desc & 1 << 47 == 0 {
+        return None;
+    }
+    let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
+    let low = (base as u64 + limit as u64) < 0x10_0000;
+    let at = if low || base >= SHARED || limit >= SHARED_WINDOW {
+        base
+    } else {
+        match map_sl_for(cpu, pid, (sel as u32) << 16) {
+            0 => return None,
+            at => at,
+        }
+    };
+    let rest = desc & !(0xFFFF_0000 | 0xFF << 32 | 0xFF << 56);
+    let at = at as u64;
+    Some(rest | (at & 0xFFFF) << 16 | (at >> 16 & 0xFF) << 32 | (at >> 24) << 56)
+}
+
+/// The Win16 selector `sel`'s descriptor changed (`ldt::write_desc`): the
+/// Win32 processes that were given it (`share_selector`) get the new one,
+/// or none once it is freed, as all of them see Windows 9x's one LDT
+/// change. A process loads it again from its LDT when its thread runs
+/// next (`system::load_context`).
+pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
+    let win16 = cpu.bus.win32.win16.pid;
+    let processes: Vec<(u32, u32)> = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .filter(|p| p.id != win16 && p.system != 0)
+        .map(|p| (p.id, p.system))
+        .collect();
+    for (pid, system) in processes {
+        if ldt::read(cpu, system, sel) == 0 {
+            continue;
+        }
+        let desc = if cpu.bus.win32.win16.ldt.is_allocated(sel) {
+            shared_desc(cpu, pid, sel).unwrap_or(0)
+        } else {
+            0
+        };
+        ldt::write_desc(cpu, system, sel, desc);
+    }
+}
+
 // KERNEL32's functions.
 
 /// ThunkConnect32(thunk data, 16-bit thunk data's name, 16-bit DLL,
