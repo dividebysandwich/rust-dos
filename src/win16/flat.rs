@@ -283,8 +283,10 @@ fn alias(
             if let Some(e) = entry
                 && m.map(bus, window + i as u32 * PAGE, *e, e & WRITABLE | USER).is_none()
             {
-                for j in 0..i as u32 {
-                    m.set_entry(bus, window + j * PAGE, 0);
+                for (j, prior) in entries[..i].iter().enumerate() {
+                    if prior.is_some() {
+                        m.take_entry(bus, window + j as u32 * PAGE);
+                    }
                 }
                 m.unreserve(window);
                 return None;
@@ -331,10 +333,9 @@ fn unalias(cpu: &mut Cpu, i: usize) {
         let mut mapped = Vec::new();
         for page in 0..a.pages {
             let at = a.window + page * PAGE;
-            if let Some(e) = m.entry(bus, at).filter(|e| e & PRESENT != 0) {
+            if let Some(e) = m.take_entry(bus, at).filter(|e| e & PRESENT != 0) {
                 mapped.push((page, e & !(PAGE - 1)));
             }
-            m.set_entry(bus, at, 0);
         }
         m.unreserve(a.window);
         mapped
@@ -549,6 +550,33 @@ pub(super) fn release_block(cpu: &mut Cpu, base: u32) {
     release_users(cpu, |_, users| users.blocks.retain(|&b| b != base));
 }
 
+fn release_selector(cpu: &mut Cpu, pid: u32, sel: u16, keep: Option<u32>) {
+    release_users(cpu, |a, users| {
+        if a.owner == pid && Some(a.window) != keep {
+            users.selectors.retain(|&s| s != sel);
+        }
+    });
+}
+
+/// A new Win32 TIB owns its LDT entry now. Once there are enough
+/// threads, that entry can have held a shared Win16 selector before
+/// the thread was made. Its old window no longer has that user.
+pub(crate) fn replace_shared_selector(cpu: &mut Cpu, system: u32, sel: u16) {
+    let win16 = cpu.bus.win32.win16.pid;
+    if win16 == 0 || ldt::index(sel) < ldt::FIRST {
+        return;
+    }
+    let owner = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .find(|p| p.system == system && p.id != win16);
+    if let Some(pid) = owner.map(|p| p.id) {
+        release_selector(cpu, pid, sel | 7, None);
+    }
+}
+
 /// The windows of the aliases of the process `source`'s memory whose
 /// selectors are `sels` map what it has now, as a selector of Windows
 /// 95's one address space sees the memory as it is: a page committed
@@ -755,13 +783,16 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
         return base.wrapping_add(offset);
     }
     let len = limit.saturating_add(1);
-    let user = cpu
-        .bus
-        .win32
-        .win16
-        .heap
-        .containing_block(base, len)
-        .map_or(AliasUse::Flat, AliasUse::Block);
+    let heap = &cpu.bus.win32.win16.heap;
+    let block = if offset < len {
+        heap.containing_block(base, len).or_else(|| {
+            let (block, exact) = super::global::heap_tile(cpu, sel, base, limit)?;
+            (offset < exact && heap.containing_block(base, exact) == Some(block)).then_some(block)
+        })
+    } else {
+        None
+    };
+    let user = block.map_or(AliasUse::Flat, AliasUse::Block);
     alias_for(cpu, pid, base, len, user).map_or(0, |(at, _)| at.wrapping_add(offset))
 }
 
@@ -881,11 +912,7 @@ pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
             None
         };
         let keep = next.and_then(|(_, window)| window);
-        release_users(cpu, |a, users| {
-            if a.owner == pid && Some(a.window) != keep {
-                users.selectors.retain(|&s| s != sel);
-            }
-        });
+        release_selector(cpu, pid, sel, keep);
         // If a window wouldn't fit while the old one was still there,
         // try again once its now-unused reservation may be free.
         let next = if next.is_none() && allocated {
@@ -2537,7 +2564,9 @@ mod tests {
     use super::*;
     use crate::win16::global;
     use crate::win32::Process;
-    use crate::win32::memory::{Memory, PAGE_READWRITE, PRIVATE, init_test_pool, is_pageable};
+    use crate::win32::memory::{
+        Memory, PAGE_READWRITE, PRIVATE, exhaust_test_pool, init_test_pool, is_pageable,
+    };
     use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
 
     fn alias_machine() -> Box<Cpu> {
@@ -2637,6 +2666,126 @@ mod tests {
         assert!(is_pageable(&cpu.bus, cr3, b));
         assert!(cpu.bus.win32.win16.aliases.is_empty());
         assert_eq!(read(&mut cpu, 2, flat_b, 1), None);
+    }
+
+    /// A page-granular descriptor can reach past the end of its heap
+    /// block. Its real size identifies the owner even when a second
+    /// block uses the same window and outlives it.
+    #[test]
+    fn a_map_sl_window_tracks_a_global_block_with_a_rounded_limit() {
+        let mut cpu = alias_machine();
+        let heap = with_memory(&mut cpu, 1, |m, bus| {
+            crate::win32::heap::Heap::create(m, bus, 0, 0x40_0000).unwrap()
+        })
+        .unwrap();
+        cpu.bus.win32.win16.heap = heap;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        assert_ne!(global::alloc(&mut cpu, 0, 32, 0, false), 0);
+        let size = 0x10_0020;
+        let large = global::alloc(&mut cpu, 0, size, 0, false);
+        let (base, limit, _) = super::super::selector_base(&cpu, large).unwrap();
+        assert_ne!(base % PAGE, 0);
+        assert!(limit + 1 > size);
+
+        let neighbor = global::alloc(&mut cpu, 0, 32, 0, false);
+        let (after, _, _) = super::super::selector_base(&cpu, neighbor).unwrap();
+        assert_eq!((base + size - 1) / PAGE, after / PAGE);
+        assert!(write(&mut cpu, 1, after, &[17]));
+        let flat = map_sl_for(&mut cpu, 2, (large as u32) << 16);
+        let flat_neighbor = map_sl_for(&mut cpu, 2, (neighbor as u32) << 16);
+        assert_ne!(flat, 0);
+        assert_eq!(flat_neighbor - flat, after - base);
+
+        assert!(global::free(&mut cpu, large));
+        assert_eq!(read(&mut cpu, 2, flat_neighbor, 1), Some(vec![17]));
+        assert!(global::free(&mut cpu, neighbor));
+        assert!(is_pageable(&cpu.bus, cr3, base));
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+    }
+
+    /// Most of the window was unmapped. Returning the alias must not
+    /// allocate a page table for a gap in its reservation.
+    #[test]
+    fn a_sparse_alias_does_not_make_new_tables_when_released() {
+        const TABLE_LEN: u32 = 0x40_0000;
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, 2 * TABLE_LEN, PRIVATE, SHARED).unwrap();
+            m.commit_page(bus, base, PAGE_READWRITE).unwrap();
+            base
+        })
+        .unwrap();
+        let window = alias(&mut cpu, 1, base, 2 * TABLE_LEN, 2, 0).unwrap();
+        let client = Memory::tables(cpu.bus.win32.processes[1].memory.cr3);
+        let hole = window + TABLE_LEN;
+        assert!(client.translate(&cpu.bus, window).is_some());
+        assert!(client.entry_at(&cpu.bus, hole).is_none());
+
+        unalias(&mut cpu, 0);
+        assert!(client.translate(&cpu.bus, window).is_none());
+        assert!(client.entry_at(&cpu.bus, hole).is_none());
+        assert!(is_pageable(&cpu.bus, cpu.bus.win32.processes[0].memory.cr3, base));
+    }
+
+    /// There is already a table for the first page, but we run out of
+    /// tables at the second mapped page, past a hole. Undo the first
+    /// mapping, the reservation and both pins.
+    #[test]
+    fn a_failed_sparse_alias_rolls_back_its_entries_and_pins() {
+        const TWO_TABLES: u32 = 0x80_0000;
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, TWO_TABLES + PAGE, PRIVATE, SHARED).unwrap();
+            for at in [base, base + TWO_TABLES] {
+                m.commit_page(bus, at, PAGE_READWRITE).unwrap();
+            }
+            base
+        })
+        .unwrap();
+        with_memory(&mut cpu, 2, |m, bus| m.set_entry(bus, SHARED, 0).unwrap()).unwrap();
+        exhaust_test_pool(&mut cpu.bus);
+
+        assert_eq!(alias(&mut cpu, 1, base, TWO_TABLES + PAGE, 2, 0), None);
+        let client = &cpu.bus.win32.processes[1].memory;
+        assert_eq!(client.entry(&cpu.bus, SHARED), Some(0));
+        assert_eq!(client.entry(&cpu.bus, SHARED + TWO_TABLES / 2), None);
+        assert!(client.region(SHARED).is_none());
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        for at in [base, base + TWO_TABLES] {
+            assert!(is_pageable(&cpu.bus, cr3, at));
+        }
+    }
+
+    /// A Win32 process can create enough threads that their TIBs start
+    /// taking entries it previously used for shared Win16 selectors.
+    #[test]
+    fn a_new_tib_retires_the_shared_selector_it_overwrites() {
+        let mut cpu = alias_machine();
+        let base = with_memory(&mut cpu, 1, |m, bus| {
+            let base = m.reserve(None, PAGE, PRIVATE, SHARED).unwrap();
+            m.commit_page(bus, base, PAGE_READWRITE).unwrap();
+            base
+        })
+        .unwrap();
+        let source = &cpu.bus.win32.processes[0];
+        let (source_system, cr3) = (source.system, source.memory.cr3);
+        let client_system = cpu.bus.win32.processes[1].system;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        ldt::write_desc(
+            &mut cpu,
+            source_system,
+            sel,
+            ldt::segment(base, PAGE - 1, ldt::ACCESS_DATA),
+        );
+        assert!(share_selector(&mut cpu, sel));
+        assert!(!is_pageable(&cpu.bus, cr3, base));
+
+        let tib = PRIVATE + PAGE;
+        crate::win32::system::set_tib(&mut cpu, client_system, sel, tib);
+        assert_eq!(ldt::base_of(ldt::read(&cpu, client_system, sel)), tib);
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+        assert!(is_pageable(&cpu.bus, cr3, base));
     }
 
     /// Thunk-compiled 32-bit code returns its target's result in EAX

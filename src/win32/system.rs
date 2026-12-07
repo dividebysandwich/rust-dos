@@ -824,6 +824,7 @@ pub fn set_tib(cpu: &mut Cpu, phys: u32, selector: u16, tib: u32) {
         phys + LDT + (selector & !7) as u32,
         descriptor(tib, PAGE - 1, ACCESS_DATA3, BIG),
     );
+    crate::win16::flat::replace_shared_selector(cpu, phys, selector);
 }
 
 /// Put the processor in the program's context `ctx`, from wherever it is:
