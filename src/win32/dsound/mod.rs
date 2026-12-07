@@ -636,6 +636,9 @@ pub static CLASSES: &[com::Class] = &[
     },
 ];
 
+/// The first W32 state that saves DirectSound 8 and extended formats.
+pub const DIRECTSOUND8_SAVED: u16 = 153;
+
 /// A DirectSound object.
 #[derive(Clone, Debug, Default)]
 pub struct Sound {
@@ -644,6 +647,8 @@ pub struct Sound {
     /// Its IDirectSound, and that interface's reference count.
     pub iface: u32,
     pub refs: u32,
+    /// DirectSoundCreate8 or the DirectSound 8 class made this object.
+    pub dx8: crate::savestate::Since<DIRECTSOUND8_SAVED, bool>,
     /// Whether it has a device: DirectSoundCreate's have, CoCreateInstance's
     /// have once Initialize gave them one.
     pub initialized: bool,
@@ -657,9 +662,6 @@ pub struct Sound {
     pub listener: ds3d::Listener,
     pub deferred: Option<ds3d::Listener>,
 }
-
-/// The first W32 state that preserves a buffer's extended WAV format.
-pub const PCM_EXTENSION_SAVED: u16 = 153;
 
 /// A sound buffer: primary or secondary.
 #[derive(Clone, Debug, Default)]
@@ -675,7 +677,7 @@ pub struct Buffer {
     pub format: Format,
     /// The WAV format reported by GetFormat for an extensible buffer.
     /// The mixer uses the equivalent PCM container in `format`.
-    pub wave_format: crate::savestate::Since<PCM_EXTENSION_SAVED, Option<WaveFormat>>,
+    pub wave_format: crate::savestate::Since<DIRECTSOUND8_SAVED, Option<WaveFormat>>,
     /// Its bytes, and its samples' memory: by its id in `State::samples`,
     /// and its address.
     pub size: u32,
@@ -964,6 +966,7 @@ crate::state_fields!(Sound {
     pid,
     iface,
     refs,
+    dx8,
     initialized,
     level,
     hwnd,

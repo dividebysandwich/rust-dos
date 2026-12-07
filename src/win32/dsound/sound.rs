@@ -72,6 +72,7 @@ fn new_sound(cpu: &mut Cpu, initialized: bool, vtable: usize) -> Option<(u32, u3
         pid,
         iface,
         refs: 1,
+        dx8: crate::savestate::Since(vtable == SOUND8),
         initialized,
         listener: ds3d::Listener::default(),
         ..Sound::default()
@@ -151,11 +152,7 @@ fn sound_of(cpu: &mut Cpu, this: u32) -> Option<usize> {
 /// IDirectSound8.
 pub fn is_dx8(cpu: &mut Cpu, id: u32) -> bool {
     let ds = state(cpu);
-    let Some(i) = ds.sound(id) else {
-        return false;
-    };
-    let iface = ds.sounds[i].iface;
-    matches!(interface(cpu, iface), Some((SOUND8, _)))
+    ds.sound(id).is_some_and(|i| *ds.sounds[i].dx8)
 }
 
 /// QueryInterface on IDirectSound: IUnknown and IDirectSound, and

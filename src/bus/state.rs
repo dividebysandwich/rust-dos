@@ -50,7 +50,7 @@ const WIN32_VERSION: u16 = 153;
 /// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, and 151's
 /// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`, and
 /// 152's no extended PCM format of a DirectSound buffer,
-/// `dsound::PCM_EXTENSION_SAVED`). A state saved before 136 holds the
+/// `dsound::DIRECTSOUND8_SAVED`). A state saved before 136 holds the
 /// built-in Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
 /// ones (`win32::trap`): the program would call other functions than
 /// its own, so the state doesn't load. States without a Windows program
@@ -1351,7 +1351,7 @@ mod tests {
         (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
         (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
         (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
-        (153, 0x7BBF_5456_51F1_C14C), // DirectSound's extended PCM formats
+        (153, 0xDA5B_E246_1F0A_F5BC), // DirectSound 8 and extended PCM
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

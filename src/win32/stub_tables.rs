@@ -480,7 +480,7 @@ fn mend_appended_code(
     if free != at || at + code.len() as u32 > end {
         return Err(invalid());
     }
-    if w32_version.is_none_or(|v| v < super::dsound::PCM_EXTENSION_SAVED) {
+    if w32_version.is_none_or(|v| v < super::dsound::DIRECTSOUND8_SAVED) {
         let bytes = loader::peek(bus, &process.memory, at, code.len()).ok_or_else(invalid)?;
         if bytes != code {
             if bytes.iter().any(|&b| b != 0) {
