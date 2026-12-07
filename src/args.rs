@@ -363,6 +363,12 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
+    /// The folder the game runs in when it isn't its program's, a DOS
+    /// path such as C:\PREH: [launch]'s folder= (empty for the program's
+    /// own)
+    #[arg(long = "game-folder", value_name = "DOS_FOLDER")]
+    pub(crate) game_folder: Option<String>,
+
     /// The installer, a DOS path such as D:\SETUP.EXE [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
     #[arg(long, value_name = "DOS_PROGRAM")]
@@ -392,8 +398,8 @@ pub(crate) struct MakeConfigArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
-            "game_args",
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "game_folder",
+            "installer", "game_args",
         ]
     )]
     pub(crate) all: bool,

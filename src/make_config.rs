@@ -685,28 +685,33 @@ impl Place {
                 [d, b':', ..] => ((*d as char).to_ascii_uppercase(), target[2..].to_string()),
                 _ => (self.drive, target),
             };
-            let target = target.trim_end_matches('\\');
+            // `CD` and `CD C:` only show the folder: they don't move.
+            if target.is_empty() {
+                return;
+            }
             let folder = self.folders.entry(drive).or_default();
             *folder = match target.strip_prefix('\\') {
                 Some(absolute) => walk("", absolute),
-                None => walk(folder, target),
+                None => walk(folder, &target),
             };
         }
     }
 
     /// The full path of the program `name` from here, with its `.` and
-    /// `..` folders followed: `..\CDRUN` from `C:\PREH` is `C:\CDRUN`.
+    /// `..` folders followed: `..\CDRUN` from `C:\PREH` is `C:\CDRUN`,
+    /// and so is `C:\PREH\..\CDRUN`.
     fn path(&self, name: &str) -> String {
         let name = name.to_ascii_uppercase().replace('/', "\\");
-        if name.as_bytes().get(1) == Some(&b':') {
-            return name;
-        }
+        let (drive, name) = match name.as_bytes() {
+            [d, b':', ..] => (*d as char, &name[2..]),
+            _ => (self.drive, name.as_str()),
+        };
         let (folder, name) = match name.strip_prefix('\\') {
             Some(absolute) => ("", absolute),
-            None => (self.folders.get(&self.drive).map_or("", String::as_str), name.as_str()),
+            None => (self.folders.get(&drive).map_or("", String::as_str), name),
         };
         let (up, name) = name.rsplit_once('\\').unwrap_or(("", name));
-        full_path(self.drive, &walk(folder, up), name)
+        full_path(drive, &walk(folder, up), name)
     }
 
     /// Whether a CD changed the current drive's folder.
@@ -1658,6 +1663,37 @@ mod tests {
         // Without a CD, the program runs in its own folder, as before.
         let s = split("C:\nSUB\\GAME.EXE\n");
         assert_eq!((s.launch.game.as_str(), s.launch.folder), ("C:\\SUB\\GAME.EXE", None));
+        // A CD that names no folder shows the folder and goes nowhere.
+        let s = split("C:\nCD\nCD C:\nSUB\\GAME.EXE\n");
+        assert_eq!((s.launch.game.as_str(), s.launch.folder), ("C:\\SUB\\GAME.EXE", None));
+    }
+
+    #[test]
+    fn full_paths_follow_their_dots_too() {
+        // The `..` of a full path is followed as a relative one's is, so
+        // the install test and the program that `..` names match.
+        let s = split(
+            "C:\nCD PREH\nIF NOT EXIST C:\\PREH\\..\\CDRUN.COM D:\\SETUP.EXE\n..\\CDRUN PREH.SQZ\n",
+        );
+        assert_eq!(s.launch.game, "C:\\CDRUN.COM");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\PREH"));
+        let s = split("C:\nCD PREH\nC:\\PREH\\..\\CDRUN.COM PREH.SQZ\n");
+        assert_eq!(s.launch.game, "C:\\CDRUN.COM");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\PREH"));
+        // A path with a drive and no backslash starts at that drive's
+        // folder.
+        let s = split("D:\nCD \\SETUP\nC:\nCD GAME\nD:\nC:GAME.EXE\n");
+        assert_eq!(s.launch.game, "C:\\GAME\\GAME.EXE");
+        assert_eq!(s.launch.folder.as_deref(), Some("D:\\SETUP"));
+    }
+
+    #[test]
+    fn cd_to_the_root_goes_there() {
+        let s = split("C:\nCD PREH\nCD \\\nGAME\\GAME.EXE\n");
+        assert_eq!(s.launch.game, "C:\\GAME\\GAME.EXE");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\"));
+        let s = split("C:\nCD PREH\nCD C:\\\nCD GAME\\\nGAME.EXE\n");
+        assert_eq!((s.launch.game.as_str(), s.launch.folder), ("C:\\GAME\\GAME.EXE", None));
     }
 
     #[test]

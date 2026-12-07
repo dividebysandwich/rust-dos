@@ -5643,21 +5643,23 @@ C: is the folder the game installs to, and with `package`, the folder's
 Its settings go over the almanac's, so what was set for the game by hand
 stays, and so do its `[game]` lines other than `name`, `year` and
 `publisher`. A `[launch]` section in it stays, after its `[autoexec]`
-lines, with `--installer`, `--args` and `--exit` put over it; one that
-can't be read stops `make-config`. Else its `[autoexec]` becomes a
-`[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
-the game's program (its path in quotes or not) that runs the installer,
-with no arguments, the `C:` and `CD` lines to the program, the program
-itself (or `CALL` of a batch file), and an optional `EXIT`. A program
-outside the folder that a `CD` line went to, such as `..\CDRUN PREH.SQZ`
-after `CD PREH`, gives `[launch]` that folder as its `folder`, so the
-game runs where the lines ran it. The lines before that pattern, such as
-`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
-Commands that start the game in another way, from a CD's menu program,
-with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
-`make-config` says so. Commands that test for one program and start
-another on the same drive are a mistake, and `make-config` stops with
-both paths: give the right one with `--game-program`.
+lines, with `--installer`, `--game-folder`, `--args` and `--exit` put
+over it; one that can't be read stops `make-config`. Else its
+`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
+`IF NOT EXIST` test of the game's program (its path in quotes or not)
+that runs the installer, with no arguments, the `C:` and `CD` lines to
+the program, the program itself (or `CALL` of a batch file), and an
+optional `EXIT`. A program outside the folder that a `CD` line went to,
+such as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that
+folder as its `folder`, so the game runs where the lines ran it. The
+lines before that pattern, such as `SET TEMP=C:\`, stay in
+`[autoexec]`, with `--game-program` too. Commands that start the game in
+another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
+`BOOT`, stay as they are, and `make-config` says so. Commands that test
+for one program and start another on the same drive are a mistake, and
+`make-config` stops with both paths: give the right one with
+`--game-program`, and with `--game-folder` the folder it runs in when
+that isn't the program's.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5675,6 +5677,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
 | `--game-program PATH` | The game's program once installed, a DOS path, with long names or short ones: `[launch]`'s `game=` |
+| `--game-folder PATH` | The folder the game runs in, a DOS path, when it isn't its program's: `[launch]`'s `folder=`, over the one the commands give (empty for the program's own) |
 | `--installer PATH` | The installer, a DOS path (default: the one found on the first disc) |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
