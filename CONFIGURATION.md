@@ -3263,8 +3263,8 @@ runs `IF NOT EXIST "C:\PROGRAM FILES\MAXIS\THE SIMS\SIMS.EXE" SETUP.EXE`,
 in one path, and a path without a space makes the same commands as
 before, without quotes. A name that holds `+`, `,`, `;`, `=`, `[` or
 `]` has to be written as its short name, which `DIR` at the prompt
-shows. Keep `[autoexec]` for what has to happen before, such
-as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
+shows. Keep `[autoexec]` for what has to happen before, such as `SET`
+lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
 for a game that starts in another way (from its CD's menu program, or
 with a batch file that picks its options). A Windows setup run from the
 CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on

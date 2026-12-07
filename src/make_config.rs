@@ -620,6 +620,22 @@ fn quoted_words(line: &str) -> Vec<String> {
     words
 }
 
+/// The rest of `line` after its first word, as `quoted_words` finds that
+/// word, and as it is written: quotes and the spaces between them kept.
+/// `"Run Me.exe" -name "A  B"` is `-name "A  B"`.
+fn after_first_word(line: &str) -> &str {
+    let line = line.trim_start();
+    let mut quoted = false;
+    for (i, c) in line.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => return line[i..].trim(),
+            _ => {}
+        }
+    }
+    ""
+}
+
 /// Whether `line` only changes the drive or folder, or the screen: the
 /// lines between an install test and the program, or before the test.
 fn positions(line: &str) -> bool {
@@ -649,10 +665,10 @@ impl Place {
     fn after(&mut self, line: &str) {
         let line = line.trim().trim_start_matches('@');
         let word = first_word(line);
-        let rest = line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
         // A folder may be in quotes, whole or in part, as COMMAND.COM in
-        // Windows 95 and 98 takes it (`CD "\Program Files\Game"`).
-        let rest = rest.replace('"', "");
+        // Windows 95 and 98 takes it (`CD "\Program Files\Game"`), and
+        // keeps the spaces between them as they are.
+        let rest = after_first_word(line).replace('"', "");
         if word.len() == 2 && word.ends_with(':') && rest.is_empty() {
             self.drive = word.as_bytes()[0] as char;
         } else if word == "MOUNT" || word == "IMGMOUNT" {
@@ -738,18 +754,22 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     };
     let words = quoted_words(program_line);
     let name = words.first().map_or("", String::as_str);
+    // A name with a space was in quotes, which make it a program's: `"Set
+    // Up.exe"` isn't SET.
     let builtin = |word: &str| {
-        let word = first_word(word);
         let builtins = [
             "IF", "SET", "PATH", "MOUNT", "IMGMOUNT", "ECHO", "CLS", "CD", "CHDIR", "LOADFIX",
             "LH", "LOADHIGH", "EXIT", "CONFIG", "KEYB", "MIXER", "CALL", "GOTO",
         ];
-        builtins.contains(&word.as_str()) || word.contains('%')
+        let first = first_word(word);
+        let named = !word.contains(char::is_whitespace) && builtins.contains(&first.as_str());
+        named || word.contains('%')
     };
     if positions(program_line) || builtin(name) {
         return Ok(None);
     }
-    let args = words.get(1..).map_or(String::new(), |rest| rest.join(" "));
+    // The arguments as written, so that one in quotes stays one.
+    let args = after_first_word(program_line).to_string();
 
     // Back over the lines that move to the program, then an install test
     // and the lines that move to its installer.
@@ -1553,6 +1573,14 @@ mod tests {
         let s = split("C:\ncd \"\\My Game\"\n\"Run Me.exe\"\nexit");
         assert_eq!(s.launch.game, "C:\\MY GAME\\RUN ME.EXE");
         assert!(s.launch.args.is_none());
+        // Spaces in quotes stay as they are, in a folder and in an
+        // argument, and the argument keeps its quotes.
+        let s = split("C:\ncd \"\\My  Game\"\nGAME.EXE -name \"A  B\"\nexit");
+        assert_eq!(s.launch.game, "C:\\MY  GAME\\GAME.EXE");
+        assert_eq!(s.launch.args.as_deref(), Some("-name \"A  B\""));
+        // A program whose name starts with a command's is a program.
+        let s = split("C:\ncd \\GAME\n\"Set Up.exe\"\nexit");
+        assert_eq!(s.launch.game, "C:\\GAME\\SET UP.EXE");
     }
 
     #[test]
