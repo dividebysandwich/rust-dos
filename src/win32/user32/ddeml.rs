@@ -359,17 +359,18 @@ fn string_handle(cpu: &mut Cpu, text: &str) -> u32 {
 
 /// The Unicode string at `at` as ANSI.
 fn wide_at(cpu: &mut Cpu, at: u32) -> Option<String> {
-    let mut bytes = Vec::new();
+    let mut units = Vec::new();
     loop {
-        let p = at + 2 * bytes.len() as u32;
-        if bytes.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
+        let p = at + 2 * units.len() as u32;
+        if units.len() > 0x8000 || !cpu.bus.guest_probe(p, 2, false) {
             return None;
         }
         match cpu.bus.guest_read_16(p) {
             0 => break,
-            c => bytes.push(if c < 0x100 { c as u8 } else { b'?' }),
+            c => units.push(c),
         }
     }
+    let bytes = crate::win32::nls::ansi(cpu).encode(&units);
     Some(crate::dosstr::from_bytes(&bytes))
 }
 

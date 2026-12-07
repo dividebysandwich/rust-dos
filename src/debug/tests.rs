@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 mod overrides;
 mod capture;
 mod paging;
+mod swap;
 mod waits;
 mod win9x;
 
@@ -41,11 +42,40 @@ fn mouse_input(cpu: &mut Cpu, hub: &mut DebugHub, event: Value) -> (u16, u16, u1
 }
 
 #[test]
+fn pad_input_is_the_first_pad_from_its_first_event() {
+    use rust_dos::padmap::input_bit;
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    assert_eq!(hub.remote_pad(), None, "no pad before the client sends pad input");
+    let send = |cpu: &mut Cpu, hub: &mut DebugHub, event: Value| {
+        let event = serde_json::from_value(event).unwrap();
+        let sent = reply(cpu, hub, Cmd::Input { events: vec![event], wait: false });
+        hub.process_input(cpu);
+        sent
+    };
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start", "lstick_left"], "action": "down"})).unwrap();
+    let pad = hub.remote_pad().unwrap();
+    assert_eq!(pad.inputs(), input_bit("start").unwrap() | input_bit("lstick_left").unwrap());
+    assert_eq!(pad.axes, [-1.0, 0.0, 0.0, 0.0], "the stick pushed all the way");
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["start"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().unwrap().inputs(), input_bit("lstick_left").unwrap());
+    send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["lstick_left"], "action": "up"})).unwrap();
+    assert_eq!(hub.remote_pad().map(|pad| pad.inputs()), Some(0), "a pad at rest stays the first pad");
+    assert!(send(&mut cpu, &mut hub, json!({"type": "pad", "inputs": ["turbo"]})).is_err());
+}
+
+#[test]
 fn screen_mouse_uses_large_absolute_ranges_for_incremental_dragging() {
     // SEAL's polling driver uses eight coordinate units per picture pixel.
     let (mut cpu, mut hub) = mouse_machine(0x12, 5112, 3832);
     assert_eq!(crate::video::frame_size(&cpu.bus), (640, 480));
-    let event = |action, x, y| json!({"type":"mouse", "action":action, "x":x, "y":y, "button":"left", "coords":"screen"});
+    // With no settle_ms, the press that moves the pointer would wait 50 ms
+    // for it to rest, past this one call of process_input.
+    let event = |action, x, y| {
+        json!({
+            "type": "mouse", "action": action, "x": x, "y": y, "button": "left",
+            "coords": "screen", "settle_ms": 0
+        })
+    };
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("down", 260, 74)), (1, 2080, 592));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("move", 320, 180)), (1, 2560, 1440));
     assert_eq!(mouse_input(&mut cpu, &mut hub, event("up", 320, 180)), (0, 2560, 1440));

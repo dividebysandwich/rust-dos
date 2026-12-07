@@ -482,6 +482,10 @@ pub struct Bus {
     /// at the other speeds, which don't use it, so that the functions
     /// aren't timed then. The host's, and left out of save states.
     pub service_time: Option<std::time::Duration>,
+    /// The frames whose time blocked in the host's file reads
+    /// `cycles=auto` left out of its estimate of the host, and that time
+    /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
+    pub host_blocked: crate::hostio::Kept,
     /// Writes logged so far to each port nothing emulates: a program
     /// polling for hardware that isn't there would flood the log.
     unhandled_writes: Vec<u8>,
@@ -3321,6 +3325,9 @@ impl Bus {
                         self.update_vbe_start();
                         self.note_display_start();
                     }
+                    if matches!(port, 0x3D5 | 0x3B5) && self.vga.crtc_index == 0x13 {
+                        self.vbe_offset_written();
+                    }
                     // What the S3 shows depends on the VGA's registers too.
                     if self.s3() && !matches!(port, 0x3C6..=0x3C9 | 0x3DA | 0x3BA) {
                         self.s3_settle();
@@ -3938,6 +3945,41 @@ impl Bus {
         }
     }
 
+    /// Whether the generic Super VGA's VESA mode is on the screen, where
+    /// the VGA's Offset register (CRTC 13h) gives the line length. The
+    /// other cards with VESA modes have their own registers for it (an
+    /// S3's CR51, a Tseng's CR3F, the accelerator CRTCs).
+    fn generic_vesa_shown(&self) -> bool {
+        self.video_mode == VideoMode::Vesa
+            && *self.vga.adapter == crate::video::adapter::Adapter::Svga
+    }
+
+    /// Put the VESA mode's line length into the Offset register (CRTC
+    /// 13h), in units of 8 bytes, as Super VGA BIOSes program it: what a
+    /// program reads there before it writes its own.
+    pub fn vbe_offset_follow(&mut self) {
+        if self.generic_vesa_shown() {
+            self.vga.crtc_regs[0x13] = (self.vbe.pitch / 8) as u8;
+        }
+    }
+
+    /// A write of the Offset register (CRTC 13h) in a VESA mode: the line
+    /// length is the register's 8-byte units, as on real Super VGA cards.
+    /// Are You Afraid of the Dark scales it to 1024 bytes a line this way
+    /// and draws at that pitch. The units above the register's 8 bits,
+    /// which only pitches over 2040 bytes have, stay as they were.
+    fn vbe_offset_written(&mut self) {
+        if !self.generic_vesa_shown() {
+            return;
+        }
+        let high = (self.vbe.pitch / 8) & !0xFF;
+        let pitch = (high | self.vga.crtc_regs[0x13] as u32) * 8;
+        if pitch != self.vbe.pitch {
+            self.vbe.pitch = pitch;
+            self.vga.mark_dirty_full();
+        }
+    }
+
     /// In a VESA mode the Start Address registers and CRTC 69h give the
     /// display start in doublewords.
     fn update_vbe_start(&mut self) {
@@ -4088,9 +4130,14 @@ impl Bus {
     /// pass of a loop the idle skip skipped read it then: for the retraces
     /// it let pass unseen (`Activity::status_read`).
     fn note_status(&mut self, timing: &video::crt::CrtTiming, now: u64, status: u8) {
-        let retraces = timing.retraces(now);
+        let read = crate::autospeed::StatusRead {
+            ns: now,
+            retraces: timing.retraces(now),
+            icount: self.clock.icount,
+            waited: self.clock.stalled + self.clock.idle,
+        };
         let frame = timing.frame_ns();
-        self.activity.status_read(now, retraces, status & 0x08 != 0, frame);
+        self.activity.status_read(read, status & 0x08 != 0, frame);
     }
 
     /// For `idle`: the passes of a loop that reads port `port` (one

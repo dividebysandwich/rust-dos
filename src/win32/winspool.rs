@@ -3,7 +3,9 @@
 //! EnumPortsA, and Motocross Madness's licence screen EnumPrintersA, to
 //! offer its Print button. The ports are those Windows 98 SE lists on a
 //! machine without printers or a network, and the printers the built-in
-//! Windows' printer (gdi32/print.rs), while it has one.
+//! Windows' printer (gdi32/print.rs), while it has one. OpenPrinterA,
+//! ClosePrinter and DocumentPropertiesA open that printer and give its
+//! DEVMODEA; Setup Factory 7's runtime imports them.
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
@@ -38,6 +40,9 @@ const fn stdcall(
 static APIS: &[Api] = &[
     stdcall("EnumPortsA", 155, 6, enum_ports_a),
     stdcall("EnumPrintersA", 163, 7, enum_printers_a),
+    stdcall("OpenPrinterA", 183, 3, open_printer_a),
+    stdcall("ClosePrinter", 122, 1, close_printer),
+    stdcall("DocumentPropertiesA", 145, 6, document_properties_a),
 ];
 
 const ERROR_INVALID_LEVEL: u32 = 124;
@@ -259,6 +264,85 @@ fn enum_printers_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(returned, count);
     }
     Some(1)
+}
+
+/// The handle OpenPrinterA gives the printer. There is one printer and
+/// nothing is kept for an open handle, so every open gives the same one.
+const PRINTER_HANDLE: u32 = 0x5052_0001;
+
+const ERROR_INVALID_HANDLE: u32 = 6;
+const ERROR_INVALID_PRINTER_NAME: u32 = 1801;
+
+/// OpenPrinterA(name, handle, defaults): the printer's handle in
+/// `handle`, when the built-in Windows has a printer and `name` is its
+/// name (case ignored); else 0 there, and FALSE with
+/// ERROR_INVALID_PRINTER_NAME.
+fn open_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use super::gdi32::print::DEVICE;
+    let &[name, handle, _defaults] = args else {
+        unreachable!()
+    };
+    if handle == 0 || !cpu.bus.guest_probe(handle, 4, true) {
+        return fail(cpu, ERROR_NOACCESS);
+    }
+    let found = name != 0 && cpu.bus.windows_printer() && {
+        let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
+        crate::dosstr::from_bytes(&bytes).eq_ignore_ascii_case(DEVICE)
+    };
+    if !found {
+        cpu.bus.guest_write_32(handle, 0);
+        return fail(cpu, ERROR_INVALID_PRINTER_NAME);
+    }
+    cpu.bus.guest_write_32(handle, PRINTER_HANDLE);
+    Some(1)
+}
+
+/// ClosePrinter(handle): TRUE for the printer's handle, else FALSE with
+/// ERROR_INVALID_HANDLE.
+fn close_printer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] != PRINTER_HANDLE {
+        return fail(cpu, ERROR_INVALID_HANDLE);
+    }
+    Some(1)
+}
+
+/// DocumentPropertiesA's modes: copy the DEVMODEA to the output buffer,
+/// and take the input buffer's changes.
+const DM_OUT_BUFFER: u32 = 2;
+const DM_IN_BUFFER: u32 = 8;
+/// What it returns for a mode that changes or asks for nothing, and when
+/// it fails.
+const IDOK: u32 = 1;
+const FAILED: u32 = u32::MAX;
+
+/// DocumentPropertiesA(window, printer, device, output, input, mode): the
+/// size of the printer's DEVMODEA for mode 0; else IDOK, with the DEVMODEA
+/// in `output` for DM_OUT_BUFFER, its orientation the one of `input` for
+/// DM_IN_BUFFER. The printer has no settings dialog, so DM_IN_PROMPT shows
+/// none and gives IDOK. A handle that isn't the printer's gives -1, with
+/// ERROR_INVALID_HANDLE.
+fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use super::gdi32::print;
+    let &[_window, printer, _device, output, input, mode] = args else {
+        unreachable!()
+    };
+    if printer != PRINTER_HANDLE || !cpu.bus.windows_printer() {
+        super::set_last_error(cpu, ERROR_INVALID_HANDLE);
+        return Some(FAILED);
+    }
+    let landscape = mode & DM_IN_BUFFER != 0 && print::landscape(cpu, input);
+    let devmode = print::devmode(cpu, landscape);
+    if mode == 0 {
+        return Some(devmode.len() as u32);
+    }
+    if mode & DM_OUT_BUFFER != 0 {
+        if output == 0 || !cpu.bus.guest_probe(output, devmode.len(), true) {
+            super::set_last_error(cpu, ERROR_NOACCESS);
+            return Some(FAILED);
+        }
+        cpu.bus.guest_write_bytes(output, &devmode);
+    }
+    Some(IDOK)
 }
 
 fn fail(cpu: &mut Cpu, code: u32) -> Option<u32> {

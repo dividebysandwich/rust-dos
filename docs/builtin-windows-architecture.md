@@ -363,7 +363,7 @@ against that DLL's results in `undname_vc6.txt`).
   commands. Both kinds of work are files on drive C:, so work left when
   the emulator was closed runs at the next session.
 - A hard disk that is a host folder has no size of its own, so its free
-  space is made up: between 1.75 and 3.75 GB through
+  space is made up: between 2.75 and 3.75 GB through
   `GetDiskFreeSpaceExA` (`kernel32/win98.rs`), and at most just under 2
   GB through `GetDiskFreeSpaceA` (`kernel32/disk.rs`), as Windows 95 and
   98 give a real disk's space. It drops as files are written. DOS's own
@@ -398,26 +398,28 @@ against that DLL's results in `undname_vc6.txt`).
   and explicit conversions work for any of them. As with the version,
   the setting is read when the first process starts and kept in save
   states.
-- The built-in DLLs are files in the system directory, `C:\WINDOWS\SYSTEM`,
-  as Windows has its DLLs there: programs and setups that look for a DLL by
-  its file (`CreateFile` or `fopen` for reading, `OpenFile` with `OF_EXIST`,
-  `GetFileAttributes`, `FindFirstFile`) find the ones `LoadLibrary` loads
-  (`dll_files.rs`). Each file is the DLL's PE image: its headers, sections
-  and export directory as it is mapped in a process, with the functions the
+- The built-in DLLs are files in the system directory,
+  `C:\WINDOWS\SYSTEM`, as Windows has its DLLs there: programs and
+  setups that look for a DLL by its file (`CreateFile` or `fopen` for
+  reading, `OpenFile` with `OF_EXIST`, `GetFileAttributes`,
+  `FindFirstFile`) find the ones `LoadLibrary` loads (`dll_files.rs`).
+  Each file is the DLL's PE image: its headers, sections and export
+  directory as it is mapped in a process, with the functions the
   version of Windows has, and the version resource `GetFileVersionInfo`
-  gives for it. They are there while the built-in Windows is on, and follow
-  the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a 3dfx card alone
-  (`voodoo=true`, or a Banshee or Voodoo3 as the display adapter),
-  `MSIMG32.DLL` and `SHLWAPI.DLL` from Windows 98 on, and a DLL that
+  gives for it. They are there while the built-in Windows is on, and
+  follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
+  3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
+  display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
+  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
   `win32_dlls_replace` replaces with one of the folder's not at all.
-  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another kind
-  (`forwarders.rs`): no stubs, only an export directory whose every entry
-  forwards to `MSVCRT.DLL`'s function of the same name, but for the few
-  whose arguments the older runtime lays out otherwise. `MSVCRT20.DLL` also
-  forwards Visual C++ 2's iostream classes, which the built-in `MSVCRT.DLL`
-  has for it alone (`msvcrt/iostream.rs`). The loader loads them as DLL
-  files and follows the forwarders, so they are modules of their own
-  names.
+  `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
+  kind (`forwarders.rs`): no stubs, only an export directory whose
+  every entry forwards to `MSVCRT.DLL`'s function of the same name, but
+  for the few whose arguments the older runtime lays out otherwise.
+  `MSVCRT20.DLL` also forwards Visual C++ 2's iostream classes, which
+  the built-in `MSVCRT.DLL` has for it alone (`msvcrt/iostream.rs`).
+  The loader loads them as DLL files and follows the forwarders, so
+  they are modules of their own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game

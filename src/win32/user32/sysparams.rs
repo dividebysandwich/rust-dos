@@ -53,35 +53,41 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel, by size and then depth.
-pub fn display_modes() -> Vec<(u32, u32, u32)> {
-    screen::DESKTOP_SIZES
-        .iter()
-        .flat_map(|&(w, h)| [8, 16, 32].map(|bpp| (w, h, bpp)))
+/// as width, height and bits a pixel, by size and then depth: the
+/// adapter's desktop sizes (`screen::desktop_sizes`) at 8 and 16 bits a
+/// pixel and at its True Color depth (`screen::true_color`), 24 on an
+/// S3 ViRGE and 32 on the others, as DirectDraw lists them
+/// (`ddraw::display::modes`). The desktop's own depth is one of these.
+pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    let true_color = screen::true_color(cpu);
+    screen::desktop_sizes(cpu)
+        .into_iter()
+        .flat_map(|(w, h)| [8, 16, true_color].map(|bpp| (w, h, bpp)))
         .collect()
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
-/// `display_modes`, or one of their sizes at the desktop's own depth.
-fn settable(cpu: &Cpu, (w, h, bpp): (u32, u32, u32)) -> bool {
-    screen::DESKTOP_SIZES.contains(&(w, h))
-        && ([8, 16, 32].contains(&bpp) || bpp == screen::desktop(cpu).bpp)
+/// `display_modes`.
+fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
+    display_modes(cpu).contains(&mode)
 }
 
 /// Set the desktop's display mode, as ChangeDisplaySettings does, for
 /// the running process: `mode` is width, height and bits a pixel, one
-/// of `display_modes` or the desktop's own depth, and None gives the
-/// desktop's own mode back. DISP_CHANGE_SUCCESSFUL, or
-/// DISP_CHANGE_BADMODE for a mode there isn't, and nothing changes.
+/// of `display_modes`, and None gives the desktop's own mode back.
+/// DISP_CHANGE_SUCCESSFUL, or DISP_CHANGE_BADMODE for a mode there
+/// isn't, and nothing changes.
 ///
-/// The desktop takes the size: the adapter is set to it at once if the
-/// desktop is on the screen and DirectDraw doesn't have the display,
-/// and everything is painted again; else when the desktop next shows.
-/// Unless DirectDraw has the display, its surfaces in video memory are
-/// lost. GDI goes on drawing at the desktop's own depth, whatever depth
-/// was asked for. The screen's size and the metrics follow, and the
-/// windows are told (`display_changed`). The process's end gives the
-/// desktop's own mode back (`process_ended`).
+/// The desktop takes the size and the depth (`set_desktop_mode_for`):
+/// the adapter is set to them at once if the desktop is on the screen
+/// and DirectDraw doesn't have the display, and everything is painted
+/// again; else when the desktop next shows. Unless DirectDraw has the
+/// display, its surfaces in video memory are lost. GDI draws at the new
+/// depth, as Windows 98 changes it without a restart: Zoombinis Logical
+/// Journey sets 16 bits a pixel this way and refuses to run when
+/// GetDeviceCaps still says 32. The screen's size and the metrics
+/// follow, and the windows are told (`display_changed`). The process's
+/// end gives the desktop's own mode back (`process_ended`).
 pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     if mode.is_some_and(|m| !settable(cpu, m)) {
         return DISP_CHANGE_BADMODE;
@@ -89,7 +95,13 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
     let pid = super::current_pid(cpu);
-    screen::set_desktop_size(cpu, mode.map(|(w, h, _)| (w, h)), pid);
+    screen::set_desktop_mode_for(cpu, mode, pid);
+    let bpp = screen::desktop_bpp(cpu);
+    if bpp != before.bpp {
+        cpu.bus.log_string(&format!(
+            "[W32] ChangeDisplaySettings: the desktop is now {bpp} bits a pixel"
+        ));
+    }
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -108,8 +120,7 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
-    cpu.bus.win32.depth = depth;
-    cpu.bus.win32.desktop_depth = depth;
+    screen::set_own_depth(cpu, depth);
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -122,8 +133,9 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// The display's mode may have changed from `old` (`display_mode`). If
 /// it has, the desktop window takes the new size, the cursor stays on
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
-/// and each top-level window gets WM_DISPLAYCHANGE with the bits a pixel
-/// and the size. Windows sends it with SendNotifyMessage, which to the
+/// minimized windows stay on it (`window::keep_minimized_on_screen`), and
+/// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
+/// the size. Windows sends it with SendNotifyMessage, which to the
 /// broadcast address posts it.
 pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
@@ -136,6 +148,8 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
         d.client = d.rect;
     }
     super::input::screen_changed(cpu);
+    let before = (old.0 as i32, old.1 as i32);
+    super::window::keep_minimized_on_screen(cpu, before, (w, h));
     let lparam = super::make_long(w, h);
     let broadcast = super::message::HWND_BROADCAST;
     super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, mode.2, lparam]);
@@ -713,9 +727,9 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0xFFFF_FFFF => display_mode(cpu),
         0xFFFF_FFFE => {
             let (w, h) = crate::win32::version::own_size(&cpu.bus.win32);
-            (w, h, screen::desktop(cpu).bpp)
+            (w, h, screen::own_bpp(cpu))
         }
-        i => match display_modes().get(i as usize) {
+        i => match display_modes(cpu).get(i as usize) {
             Some(&m) => m,
             None => return Some(FALSE),
         },
@@ -773,6 +787,114 @@ pub fn get_thread_desktop(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The built-in Windows on `adapter`, its desktop on the screen.
+    fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
+        use crate::video::adapter::VideoSetup;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        super::super::init(&mut cpu);
+        user(&mut cpu).desktop = true;
+        cpu
+    }
+
+    /// On a ToadForce, ChangeDisplaySettings sets the sizes above
+    /// 1024x768 that its DirectDraw offers, and EnumDisplaySettings lists
+    /// them, as Windows takes both from the driver's one list: Kingpin's
+    /// 1152x864 and 1600x1200 were refused, and it went to a window
+    /// larger than the screen. A size neither list has (960x720) stays
+    /// refused, and the plain SVGA card has none of the larger ones.
+    #[test]
+    fn a_toadforce_desktop_takes_the_sizes_its_directdraw_offers() {
+        use crate::video::adapter::Adapter;
+        let mut cpu = desktop_on(Adapter::ToadForce);
+        let modes = display_modes(&cpu);
+        for size in screen::TOADFORCE_SIZES {
+            assert!(modes.contains(&(size.0, size.1, 32)), "{size:?} listed");
+        }
+        let refused = set_display_mode(&mut cpu, Some((960, 720, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(screen_size(&cpu), (640, 480));
+        let changed = set_display_mode(&mut cpu, Some((1152, 864, 32)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (1152, 864));
+        let changed = set_display_mode(&mut cpu, Some((1600, 1200, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (1600, 1200));
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (640, 480));
+
+        let mut cpu = desktop_on(Adapter::default());
+        assert!(!display_modes(&cpu).iter().any(|&(w, _, _)| w > 1024));
+        let refused = set_display_mode(&mut cpu, Some((1152, 864, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(screen_size(&cpu), (640, 480));
+    }
+
+    /// ChangeDisplaySettings changes the desktop's depth, which GDI then
+    /// draws at, as Windows 98 does without a restart: Zoombinis Logical
+    /// Journey sets 640x480 at 16 bits and refuses to run if
+    /// GetDeviceCaps' BITSPIXEL still says 32. A mode of the desktop's
+    /// own size and depth, or no mode, gives the desktop's own back.
+    #[test]
+    fn change_display_settings_sets_the_desktops_depth() {
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        assert_eq!(screen::desktop_bpp(&cpu), 32);
+        let changed = set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen::desktop_bpp(&cpu), 16);
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
+        assert!(screen::desktop_size_owner(&cpu).is_some());
+        set_display_mode(&mut cpu, Some((800, 600, 8)));
+        assert_eq!(display_mode(&cpu), (800, 600, 8));
+        set_display_mode(&mut cpu, Some((640, 480, 32)));
+        assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// An S3 ViRGE's True Color is 24 bits a pixel, so its modes have 24
+    /// where the other adapters' have 32, as its DirectDraw's do: 32 is
+    /// refused, and 24 after 16 gives the desktop's own mode back.
+    #[test]
+    fn a_virge_desktop_takes_24_bits_and_not_32() {
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::S3Virge);
+        assert_eq!(screen::desktop_bpp(&cpu), 24);
+        assert!(display_modes(&cpu).contains(&(640, 480, 24)));
+        assert!(!display_modes(&cpu).iter().any(|&(_, _, bpp)| bpp == 32));
+        let refused = set_display_mode(&mut cpu, Some((640, 480, 32)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(display_mode(&cpu), (640, 480, 24));
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
+        let changed = set_display_mode(&mut cpu, Some((640, 480, 24)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 24));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// Display Properties makes the depth it sets the desktop's own: a
+    /// mode ChangeDisplaySettings set at the own size is no longer
+    /// another mode, and the end of its process changes nothing.
+    #[test]
+    fn display_properties_takes_over_a_depth_change_at_the_own_size() {
+        use crate::config::DesktopDepth;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert!(screen::desktop_size_owner(&cpu).is_some());
+        set_desktop_depth(&mut cpu, DesktopDepth::HighColor);
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+        assert_eq!(screen::own_bpp(&cpu), 16);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(display_mode(&cpu), (640, 480, 16));
+    }
 
     #[test]
     fn overlapped_frame_is_windows_95s() {

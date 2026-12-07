@@ -134,17 +134,46 @@ fn builtin(name: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
 /// line after it, as COMMAND.COM splits them. The name ends at a space or
 /// tab, or at one of `/ = , ;` (DIR/W, PATH=C:\DOS), which the rest begins
 /// with. A built-in's name also ends at `.`, `\` or `:`, so CD.., CD\ and
-/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name.
+/// ECHO. work, while GAME.EXE and C:\GAME stay a program's name. Text in
+/// double quotes is part of the name, spaces included, as COMMAND.COM in
+/// Windows 95 and 98 takes it (`"C:\Program Files\Game\GAME.EXE" -x`),
+/// and so is what follows the closing quote up to the name's end
+/// (`"C:\Program Files"\GAME.EXE`). The name keeps its quotes, which a
+/// batch file's %0 has too: `unquote` gives the program's name. A name
+/// with quotes is never a built-in's, and only a drive (`"D:"`) runs
+/// (`CommandDispatcher::dispatch`).
 pub fn split_command(line: &str) -> (&str, &str) {
+    split_name(line, true)
+}
+
+/// `split_command`, where a built-in's name ends at `.`, `\` or `:` only
+/// with `builtins`: LOADHIGH's program is never a built-in, so
+/// `LH KEYB.COM "x"` runs KEYB.COM.
+fn split_name(line: &str, builtins: bool) -> (&str, &str) {
     let line = line.trim_start_matches([' ', '\t', ',', ';', '=']);
+    let mut quoted = false;
     for (i, c) in line.char_indices() {
         match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
             ' ' | '\t' | '/' | '=' | ',' | ';' => return (&line[..i], &line[i..]),
-            '.' | '\\' | ':' if builtin(&line[..i]).is_some() => return (&line[..i], &line[i..]),
+            '.' | '\\' | ':' if builtins && builtin(&line[..i]).is_some() => {
+                return (&line[..i], &line[i..]);
+            }
             _ => {}
         }
     }
     (line, "")
+}
+
+/// The command name `name` from `split_command` without its quotes:
+/// `"C:\Program Files"\GAME.EXE` is `C:\Program Files\GAME.EXE`.
+pub fn unquote(name: &str) -> std::borrow::Cow<'_, str> {
+    if name.contains('"') {
+        name.replace('"', "").into()
+    } else {
+        name.into()
+    }
 }
 
 /// Runs the built-in commands.
@@ -160,6 +189,12 @@ impl CommandDispatcher {
     /// left them. Returns true if the command was found and executed,
     /// false otherwise.
     pub fn dispatch(&self, cpu: &mut Cpu, command: &str, args: &str) -> bool {
+        // A name in quotes is a program's or a drive's: Windows 98's
+        // COMMAND.COM says "Bad command or file name" for `"ECHO" hi`
+        // and `"CD"`, and switches to D: for `"D:"`.
+        let quoted = command.contains('"');
+        let name = unquote(command);
+        let command = &*name;
         // "D:" switches the current drive
         if let (Some(drive), "") = parse_drive_prefix(command) {
             if cpu.bus.disk.is_mounted(drive) {
@@ -168,6 +203,9 @@ impl CommandDispatcher {
                 print_string(cpu, "Invalid drive specification\r\n");
             }
             return true;
+        }
+        if quoted {
+            return false;
         }
         // "PATH=C:\DOS" is PATH with its argument after the '='.
         if let Some((name, value)) = command.split_once('=')
@@ -726,8 +764,10 @@ impl ShellCommand for LoadHighCommand {
         while rest.starts_with('/') {
             rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
         }
-        let (program, program_args) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-        if program.is_empty() {
+        // The program's name ends where the prompt ends a program's, and
+        // keeps its quotes as there: a batch file's %0 has them.
+        let (program, program_args) = split_name(rest, false);
+        if unquote(program).is_empty() {
             print_string(cpu, "Required parameter missing\r\n");
             return;
         }
@@ -811,7 +851,9 @@ impl ShellCommand for ShiftCommand {
 /// with NOT, doesn't). ERRORLEVEL n holds for an exit code of n or more,
 /// and strings compare in their case. As in COMMAND.COM, commas,
 /// semicolons and equals signs separate the words of ERRORLEVEL and EXIST
-/// as spaces do: id's installers test `IF ERRORLEVEL == 1`.
+/// as spaces do: id's installers test `IF ERRORLEVEL == 1`. EXIST's path
+/// may hold spaces in double quotes, as COMMAND.COM in Windows 95 and 98
+/// takes `IF NOT EXIST "C:\Program Files\Game\GAME.EXE" SETUP.EXE`.
 struct IfCommand;
 impl ShellCommand for IfCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
@@ -823,7 +865,7 @@ impl ShellCommand for IfCommand {
             let (number, command) = first_word_in(rest, IF_DELIMITERS);
             number.parse::<u16>().ok().map(|n| (cpu.errorlevel as u16 >= n, command))
         } else if let Some(rest) = keyword_in(rest, "EXIST", IF_DELIMITERS) {
-            let (name, command) = first_word_in(rest, IF_DELIMITERS);
+            let (name, command) = first_quoted_word_in(rest, IF_DELIMITERS);
             Some((file_exists(cpu, name), command))
         } else if let Some((left, right)) = rest.split_once("==") {
             let (right, command) = first_word(right);
@@ -888,24 +930,54 @@ fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     text.split_once(delimiters).unwrap_or((text, ""))
 }
 
+/// `first_word_in`, where a delimiter between double quotes is part of
+/// the word, which keeps its quotes: `"C:\Program Files\A.EXE" X` is
+/// `"C:\Program Files\A.EXE"` and `X`.
+fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
+    let text = text.trim_start_matches(delimiters);
+    let mut quoted = false;
+    for (i, c) in text.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            c if !quoted && delimiters.contains(&c) => {
+                return (&text[..i], &text[i + c.len_utf8()..]);
+            }
+            _ => {}
+        }
+    }
+    (text, "")
+}
+
 /// Whether IF EXIST finds `name`: a file, or one matching its wildcards.
 /// `dir\NUL` exists when the directory does, which batch files test
-/// directories with.
-fn file_exists(cpu: &Cpu, name: &str) -> bool {
-    let name = name.trim_matches('"');
+/// directories with. Its quotes, whole or in part, go. A name without
+/// wildcards that DOS's 8.3 names don't find is looked for again by long
+/// names, as COMMAND.COM in Windows 95 and 98 finds `"C:\Program
+/// Files\Game\GAME.EXE"` on a disk image too.
+fn file_exists(cpu: &mut Cpu, name: &str) -> bool {
+    let name = &*name.replace('"', "");
+    let disk = &mut cpu.bus.disk;
+    exists_in(disk, name)
+        || (!name.contains(['*', '?']) && disk.long_name_call(|disk| exists_in(disk, name)))
+}
+
+/// `file_exists`, as the call running on `disk` finds names.
+fn exists_in(disk: &crate::disk::DiskController, name: &str) -> bool {
     let upper = name.to_ascii_uppercase();
     if upper == "NUL" || upper.ends_with("\\NUL") || upper.ends_with(":NUL") {
         let dir = &name[..name.len() - 3];
         return match dir.trim_end_matches('\\') {
             "" => true,
-            d if d.ends_with(':') => parse_drive_prefix(d).0.is_some_and(|drive| cpu.bus.disk.is_mounted(drive)),
-            d => cpu.bus.disk.is_directory(d),
+            d if d.ends_with(':') => {
+                parse_drive_prefix(d).0.is_some_and(|drive| disk.is_mounted(drive))
+            }
+            d => disk.is_directory(d),
         };
     }
     if name.contains(['*', '?']) {
-        cpu.bus.disk.matching_files(name).is_ok_and(|files| !files.is_empty())
+        disk.matching_files(name).is_ok_and(|files| !files.is_empty())
     } else {
-        cpu.bus.disk.is_file(name)
+        disk.is_file(name)
     }
 }
 
@@ -1201,7 +1273,12 @@ impl ShellCommand for CdCommand {
                 Some(cwd) => print_string(cpu, &format!("{}:\\{}\r\n", drive_letter(drive), cwd)),
                 None => print_string(cpu, "Invalid drive specification\r\n"),
             }
-        } else if cpu.bus.disk.set_current_directory(path) {
+        } else if cpu.bus.disk.set_current_directory(path)
+            // A folder that 8.3 names don't find, by its long name, as
+            // COMMAND.COM in Windows 95 and 98 finds `CD "\Program Files"`
+            // on a disk image too. DOS keeps the folder in DOS names.
+            || cpu.bus.disk.long_name_call(|disk| disk.set_current_directory(path))
+        {
             let drive = drive_spec.unwrap_or(cpu.bus.disk.get_current_drive());
             crate::dos_data::write_cds(&mut cpu.bus, drive);
         } else {
@@ -1443,5 +1520,39 @@ fn unmount(cpu: &mut Cpu, drive: u8) {
     match cpu.bus.unmount_drive(drive) {
         Ok(()) => print_string(cpu, &format!("Drive {} has been unmounted\r\n", drive_name(drive))),
         Err(e) => print_string(cpu, &format!("{}\r\n", e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exist_path_in_quotes_holds_spaces() {
+        let line = r#""C:\Program Files\Game\GAME.EXE" SETUP.EXE /S"#;
+        assert_eq!(
+            first_quoted_word_in(line, IF_DELIMITERS),
+            (r#""C:\Program Files\Game\GAME.EXE""#, "SETUP.EXE /S")
+        );
+        // A part in quotes, then a delimiter after it.
+        assert_eq!(
+            first_quoted_word_in(r#"C:\"Program Files"\A.EXE,X"#, IF_DELIMITERS),
+            (r#"C:\"Program Files"\A.EXE"#, "X")
+        );
+    }
+
+    #[test]
+    fn exist_path_without_quotes_ends_at_a_delimiter() {
+        // As before quotes were read: commas, semicolons and equals signs
+        // end it too.
+        for (line, word, rest) in [
+            (r"C:\PROGRA~1\GAME.EXE SETUP.EXE", r"C:\PROGRA~1\GAME.EXE", "SETUP.EXE"),
+            ("A.TXT,ECHO X", "A.TXT", "ECHO X"),
+            ("=A.TXT;ECHO X", "A.TXT", "ECHO X"),
+            ("A.TXT", "A.TXT", ""),
+        ] {
+            assert_eq!(first_quoted_word_in(line, IF_DELIMITERS), (word, rest), "{line}");
+            assert_eq!(first_word_in(line, IF_DELIMITERS), (word, rest), "{line}");
+        }
     }
 }

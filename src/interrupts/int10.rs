@@ -1043,14 +1043,10 @@ pub fn handle(cpu: &mut Cpu) {
 
             match char_code {
                 0x07 => play_sdl_beep(&mut cpu.bus), // Bell
-                0x08 => {
-                    // Backspace
-                    if col > 0 {
-                        col -= 1;
-                        // Visual erase
-                        write_page_char(cpu, page, col, row, 0x20, 0x07);
-                    }
-                }
+                // Backspace: a column left, in column 0 none. The IBM BIOS
+                // writes nothing, so the cell keeps its character and
+                // attribute.
+                0x08 => col = col.saturating_sub(1),
                 0x0D => {
                     // CR
                     col = 0;
@@ -1060,12 +1056,10 @@ pub fn handle(cpu: &mut Cpu) {
                     row += 1;
                 }
                 _ => {
-                    // Printable, in the attribute the cell has.
-                    let attr = match read_page_char(cpu, page, col, row).1 {
-                        _ if graphics => color,
-                        0 => 0x07,
-                        attr => attr,
-                    };
+                    // Printable, in the attribute the cell has, 00h too
+                    // (the IBM BIOS writes through AH=0Ah, which keeps
+                    // it).
+                    let attr = if graphics { color } else { read_page_char(cpu, page, col, row).1 };
                     write_page_char(cpu, page, col, row, char_code, attr);
                     col += 1;
                 }
@@ -1080,10 +1074,8 @@ pub fn handle(cpu: &mut Cpu) {
             // Handle Scrolling
             let rows = active_rows(cpu);
             if row >= rows {
-                // Scroll entire screen up by 1 line, keeping the bottom
-                // line's attribute (colour 0 in graphics modes).
-                let fill = if graphics { 0 } else { read_page_char(cpu, page, col.min(cols - 1), rows - 1).1 };
-                let fill = if fill == 0 && !graphics { 0x07 } else { fill };
+                // Scroll entire screen up by 1 line.
+                let fill = teletype_scroll_fill(cpu, page, col, cols, rows);
                 scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                 row = rows - 1;
             }
@@ -1566,15 +1558,8 @@ pub fn handle(cpu: &mut Cpu) {
                         // Line Feed
                         curr_row += 1;
                     }
-                    0x08 => {
-                        // Backspace
-                        if curr_col > 0 {
-                            curr_col -= 1;
-                            // Visual erase (Space + Light Gray)
-                            // Note: We ignore Page for write_char_at in this simple impl
-                            write_char_at(cpu, curr_col, curr_row, 0x20, 0x07);
-                        }
-                    }
+                    // Backspace: a column left, writing nothing, as AH=0Eh.
+                    0x08 => curr_col = curr_col.saturating_sub(1),
                     0x07 => {
                         // Bell
                         play_sdl_beep(&mut cpu.bus);
@@ -1596,8 +1581,11 @@ pub fn handle(cpu: &mut Cpu) {
                 // Handle Scrolling
                 let rows = active_rows(cpu);
                 if curr_row >= rows {
-                    // Scroll active area up
-                    scroll_area(cpu, true, 1, 0x07, 0, 0, rows - 1, cols - 1);
+                    // Scroll active area up, through the teletype as the
+                    // IBM BIOS does, in the attribute it reads.
+                    let active = active_page(cpu);
+                    let fill = teletype_scroll_fill(cpu, active, curr_col, cols, rows);
+                    scroll_area(cpu, true, 1, fill, 0, 0, rows - 1, cols - 1);
                     curr_row = rows - 1;
                 }
             }
@@ -1817,13 +1805,27 @@ fn read_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8) -> (u8, u8) {
     (cpu.bus.guest_read_8((addr) as u32), cpu.bus.guest_read_8((addr + 1) as u32))
 }
 
+/// The attribute the teletype scrolls the screen up in when the cursor
+/// passes the bottom row: in a text mode the one of the bottom row's cell
+/// in the cursor's column, 00h too, as the IBM BIOS reads it with AH=08h
+/// and passes it to AH=06h; colour 0 in a graphics mode.
+fn teletype_scroll_fill(cpu: &mut Cpu, page: u8, col: u8, cols: u8, rows: u8) -> u8 {
+    if char_graphics(cpu) {
+        return 0;
+    }
+    read_page_char(cpu, page, col.min(cols - 1), rows - 1).1
+}
+
 /// Reads a character and attribute from VRAM (Text Mode)
 fn read_char_at(cpu: &mut Cpu, col: u8, row: u8, page: u8) -> (u8, u8) {
     read_page_char(cpu, page, col, row)
 }
 
-/// Generic Scroll Function (Handles AH=06, AH=07, AH=00, AH=0E)
-/// lines=0 means "Clear Window"
+/// Scroll the window from (`col_start`, `row_start`) to (`col_end`,
+/// `row_end`) of the active page up or down by `lines` rows, filling the
+/// rows that come in with `attr`: INT 10h AH=06h and AH=07h, and the
+/// teletype output of AH=0Eh and AH=13h. A count of 0, or of the
+/// window's height or more, clears the window.
 #[allow(clippy::too_many_arguments)]
 fn scroll_area(
     cpu: &mut Cpu,
@@ -1853,21 +1855,17 @@ fn scroll_area(
     let r_end = (row_end as usize).min(rows.saturating_sub(1));
     let c_start = col_start as usize;
     let c_end = (col_end as usize).min(max_cols - 1);
-    let count = lines as usize;
-
-    // Standard Text Mode Clear/Scroll Logic
-    if count == 0 {
-        for r in r_start..=r_end {
-            for c in c_start..=c_end {
-                write_char_at(cpu, c as u8, r as u8, 0x20, attr);
-            }
-        }
+    if r_start > r_end || c_start > c_end {
         return;
     }
+    // A count of 0, or of the window's height or more, clears the whole
+    // window, and only the window changes (INT 10h AH=06h/07h).
+    let window = r_end - r_start + 1;
+    let count = if lines == 0 { window } else { (lines as usize).min(window) };
 
     if up {
         // Scroll Up (Copy Lower -> Upper)
-        for r in r_start..=(r_end.saturating_sub(count)) {
+        for r in r_start..r_end + 1 - count {
             for c in c_start..=c_end {
                 let (val, at) = read_page_char(cpu, page, c as u8, (r + count) as u8);
 
@@ -1876,7 +1874,7 @@ fn scroll_area(
             }
         }
         // Clear new bottom lines
-        let clear_start = (r_end.saturating_sub(count)) + 1;
+        let clear_start = r_end + 1 - count;
         for r in clear_start..=r_end {
             for c in c_start..=c_end {
                 write_char_at(cpu, c as u8, r as u8, 0x20, attr);

@@ -580,6 +580,20 @@ pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let found = with_process(cpu, |p, bus| loader::find_export(bus, p, module, &wanted));
     if found.is_none() {
+        // A program that stops for lack of a function often says nothing,
+        // so the log names what it asked for. Some programs ask for one
+        // Windows 98 lacks each time they need it, and cope, so only the
+        // first few failures of each module and function are logged.
+        if cpu.bus.logs() {
+            let dll = process(cpu)
+                .modules
+                .iter()
+                .find(|m| m.base == module)
+                .map_or_else(String::new, |m| m.name.clone());
+            cpu.bus.log_limited(("GetProcAddress", module, &wanted), || {
+                format!("[W32] GetProcAddress: {dll} has no {wanted}")
+            });
+        }
         set_error(cpu, ERROR_PROC_NOT_FOUND);
     }
     Some(found.unwrap_or(0))
@@ -837,6 +851,18 @@ pub(super) fn named_resource_data(
     name: u32,
 ) -> Option<Result<(u32, u32), u32>> {
     let name = res_arg(cpu, name, Chars::Ansi)?;
+    let kind = Res::Name(kind.to_string());
+    Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
+}
+
+/// `named_resource_data` with `name` a Unicode string, or an id.
+pub(super) fn named_resource_data_w(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: u32,
+) -> Option<Result<(u32, u32), u32>> {
+    let name = res_arg(cpu, name, Chars::Wide)?;
     let kind = Res::Name(kind.to_string());
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }

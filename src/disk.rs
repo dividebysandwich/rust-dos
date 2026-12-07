@@ -381,6 +381,11 @@ pub struct MountOptions {
     /// The launch configuration of an archive's .dosc (its `[variant]`
     /// folder) over the archive (`-variant`).
     pub variant: Option<String>,
+    /// How the CD reads its first pregap's sectors that the image doesn't
+    /// keep (`-pregap`): as a pressed disc's zeros, or failing as sectors
+    /// a drive can't read (`CdImage::set_pregap_unreadable`). None follows
+    /// `cd_pregap` (`DiskController::set_cd_pregap`).
+    pub pregap: Option<crate::diskio::CdPregap>,
 }
 
 impl Default for MountOptions {
@@ -397,6 +402,7 @@ impl Default for MountOptions {
             overlay: None,
             in_place: false,
             variant: None,
+            pregap: None,
         }
     }
 }
@@ -454,6 +460,11 @@ enum Storage {
         sectors: u32,
         /// The disc has a Joliet tree (`IsoVolume::joliet`).
         joliet: bool,
+        /// The label the built-in Windows gives for the disc in place of
+        /// DOS's, kept from when it went in (`IsoVolume::win32_label`, or
+        /// "Audio CD" for a disc of audio tracks alone). None without a
+        /// disc, and where the mount names the label.
+        win32_label: Option<String>,
     },
     /// The FAT file system of a floppy or hard disk image.
     Fat(Rc<FatVolume>),
@@ -648,6 +659,16 @@ impl OpenFile {
     fn key(&self) -> u64 {
         self.id.key()
     }
+
+    /// Give a host file the guest changed the time of that change by the
+    /// machine's clock (`HostFile::stamp_written`), for a file that goes
+    /// without a close call: a terminating process's FCBs, the files of
+    /// a drive taken away, or every file as the shell is reloaded.
+    fn stamp_written(&self) {
+        if let OpenData::Host(file, Some(_)) = &self.data {
+            file.stamp_written();
+        }
+    }
 }
 
 /// Empty a file a create call opened, which nothing has used yet.
@@ -702,8 +723,9 @@ enum OpenData {
 /// change to a folder does (`HostDirCache`).
 struct HostFile {
     file: File,
-    /// Whether anything was written or cut through it: only such a
-    /// handle is kept after the guest closes it (`ClosedFiles`).
+    /// Whether anything was written or cut through it, or the guest made
+    /// it with this handle (`note_made`): only such a handle is kept
+    /// after the guest closes it (`ClosedFiles`), and stamped then.
     wrote: Cell<bool>,
     /// None until it is asked for, and after a call that failed, which
     /// may have left the pointer anywhere.
@@ -711,6 +733,28 @@ struct HostFile {
     /// None until it is asked for, and after a write that may have left
     /// it anywhere.
     len: Cell<Option<KnownLen>>,
+    /// Whether the guest wrote to it or cut it since it was opened or its
+    /// time was set, and the time of that change by the machine's clock
+    /// (`hosttime::now`) once it was asked for: the time of its last
+    /// change while it is open, and the one it gets when it is closed
+    /// (`stamp_written`). The host would stamp it with its own clock,
+    /// which a deterministic run doesn't follow (#3206).
+    written: Cell<Written>,
+}
+
+/// The guest's change to a host file (`HostFile::written`).
+#[derive(Clone, Copy)]
+enum Written {
+    /// None since it was opened or its time was set.
+    No,
+    /// One whose time no one asked for yet. The clock is read when the
+    /// time is asked for or the file is closed, not at each write: a
+    /// program may write to a file thousands of times in a frame
+    /// (`HostFile`'s comment), and every write after the time was taken
+    /// comes back here.
+    Since,
+    /// One at this time.
+    At(std::time::SystemTime),
 }
 
 /// A host file's length as `HostFile` keeps it.
@@ -751,7 +795,46 @@ impl HostFile {
             wrote: Cell::new(false),
             pos: Cell::new(None),
             len: Cell::new(None),
+            written: Cell::new(Written::No),
         }
+    }
+
+    /// The guest changed the file.
+    fn note_written(&self) {
+        self.wrote.set(true);
+        self.written.set(Written::Since);
+    }
+
+    /// The time of the guest's last change, by the machine's clock, if
+    /// it changed the file (`Written`).
+    fn written_time(&self) -> Option<std::time::SystemTime> {
+        match self.written.get() {
+            Written::No => None,
+            Written::Since => {
+                let at = crate::hosttime::now().into();
+                self.written.set(Written::At(at));
+                Some(at)
+            }
+            Written::At(at) => Some(at),
+        }
+    }
+
+    /// The guest made the file now: it was made and changed at the
+    /// machine's time, not the host's.
+    fn note_made(&self) {
+        self.note_written();
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_stamp(crate::hostfs::Stamp::Created, at);
+        }
+    }
+
+    /// Give the host file the time of the guest's last change, if it
+    /// changed it: as the guest closes it.
+    fn stamp_written(&self) {
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_modified(at);
+        }
+        self.written.set(Written::No);
     }
 
     /// Where the next read or write goes.
@@ -800,18 +883,33 @@ impl HostFile {
     /// seldom cut a file, so that costs nothing that matters.
     fn set_len(&self, len: u64) -> std::io::Result<()> {
         self.pos.set(None);
-        self.wrote.set(true);
+        self.note_written();
         self.len.set(None);
         host_file_written();
         self.file.set_len(len)
     }
 
     fn modified(&self) -> Option<std::time::SystemTime> {
-        self.file.modified()
+        self.written_time().or_else(|| self.file.modified())
     }
 
+    /// Set the time of its last change, which the guest's writes after
+    /// it change again.
     fn set_modified(&self, time: std::time::SystemTime) -> std::io::Result<()> {
+        self.written.set(Written::No);
         self.file.set_modified(time)
+    }
+
+    fn stamp(&self, which: crate::hostfs::Stamp) -> Option<std::time::SystemTime> {
+        self.file.stamp(which)
+    }
+
+    fn set_stamp(
+        &self,
+        which: crate::hostfs::Stamp,
+        time: std::time::SystemTime,
+    ) -> std::io::Result<()> {
+        self.file.set_stamp(which, time)
     }
 }
 
@@ -825,7 +923,7 @@ impl Write for HostFile {
     /// A write that leaves the position known keeps the length known: it
     /// ends there or further on.
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.wrote.set(true);
+        self.note_written();
         let known = self
             .len
             .get()
@@ -1050,6 +1148,9 @@ pub struct DiskController {
     /// Whether the call running now is a long-name call
     /// (`long_name_call`).
     long_call: bool,
+    /// How CD drives mounted without `-pregap` read the first pregap
+    /// (`cd_pregap`, `set_cd_pregap`).
+    cd_pregap: crate::diskio::CdPregap,
     /// Whether the call running now is a Win32 open (`win32_open_call`).
     win32_open: bool,
 }
@@ -1107,6 +1208,7 @@ impl DiskController {
             system_files: Default::default(),
             long_call: false,
             win32_open: false,
+            cd_pregap: Default::default(),
         };
         disk.open_standard_devices();
         disk
@@ -1199,6 +1301,7 @@ impl DiskController {
                 image: None,
                 sectors: 0,
                 joliet: false,
+                win32_label: None,
             },
             current_dir: String::new(),
             label: normalize_label(label),

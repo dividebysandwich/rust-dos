@@ -1724,6 +1724,180 @@ fn shlwapi_dll_comes_with_windows_98() {
     assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
 }
 
+/// RICHED20.DLL, Rich Edit 2.0, is part of Windows 98 beside Rich Edit
+/// 1.0's RICHED32.DLL, which Windows 95 has alone. The built-in one
+/// exports no CreateTextServices, so the program ends with 3.
+#[test]
+fn riched20_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("RICHED20.DLL", "CreateTextServices");
+    assert_eq!(run(Win95, "riched20", finds()).0, 0);
+    assert_eq!(run(Win98, "riched20", finds()).0, 3);
+    assert_eq!(run(Win98Se, "riched20", finds()).0, 3);
+}
+
+/// WININET.DLL is part of Windows 98 SE, from Internet Explorer 5, and
+/// of Windows 95 only once Internet Explorer is installed, which the
+/// built-in Windows 95 has not.
+#[test]
+fn wininet_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("WININET.DLL", "InternetGetConnectedState");
+    assert_eq!(run(Win95, "wininet", finds()).0, 0);
+    assert_eq!(run(Win98, "wininet", finds()).0, 7);
+    assert_eq!(run(Win98Se, "wininet", finds()).0, 7);
+}
+
+/// A program that fills its data with CCh, calls `function` of WININET
+/// with `args` (where -1 stands for the data's address, -2 for byte 8 of
+/// it), and ends with its result in bit 0, bit 1 set when the flags in
+/// the first dword aren't 0, and bit 2 set when byte 8 isn't 0.
+fn connected_state(function: &str, args: &[i32]) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[("WININET.DLL", &[function])];
+    program(imports, &[0xCC; 0x20], |a, l| {
+        for &arg in args.iter().rev() {
+            match arg {
+                -1 => a.push(l.at(0) as i32)?,
+                -2 => a.push(l.at(8) as i32)?,
+                _ => a.push(arg)?,
+            }
+        }
+        a.call(l.import(0))?;
+        a.mov(ebx, eax)?;
+        a.and(ebx, 1)?;
+        a.cmp(dword_ptr(l.at(0)), 0)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 1)?;
+        a.or(ebx, eax)?;
+        a.cmp(byte_ptr(l.at(8)), 0)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 2)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// The emulated PC has no network card and no dial-up networking, so the
+/// built-in WININET finds no connection to the Internet and none set up:
+/// InternetGetConnectedState returns FALSE with no flags, as does
+/// InternetGetConnectedStateExA (and InternetGetConnectedStateEx, the
+/// same function), which gives no connection name either. EA's EReg.exe
+/// asks it at the end of Need for Speed Underground 2's setup.
+#[test]
+fn wininet_finds_no_connection() {
+    // Byte 8 isn't the function's: it stays CCh.
+    let state = connected_state("InternetGetConnectedState", &[-1, 0]);
+    assert_eq!(run(Win98Se, "wininet_state", state).0, 4);
+    let without_flags = connected_state("InternetGetConnectedState", &[0, 0]);
+    // The data stays as it was.
+    assert_eq!(run(Win98Se, "wininet_no_flags", without_flags).0, 6);
+    for function in ["InternetGetConnectedStateExA", "InternetGetConnectedStateEx"] {
+        let ex = connected_state(function, &[-1, -2, 16, 0]);
+        assert_eq!(run(Win98Se, "wininet_ex", ex).0, 0, "{function}");
+    }
+}
+
+/// Windows 98 SE's InternetGetConnectedStateExA checks its arguments
+/// before it writes anything: with a reserved argument that isn't 0 it
+/// fails and leaves the flags as they were. A name buffer it can write
+/// gets its 0 even when the length given is 0.
+#[test]
+fn wininet_checks_its_arguments_first() {
+    let reserved = connected_state("InternetGetConnectedState", &[-1, 1]);
+    assert_eq!(run(Win98Se, "wininet_reserved", reserved).0, 6);
+    let ex_reserved = connected_state("InternetGetConnectedStateExA", &[-1, -2, 16, 1]);
+    assert_eq!(run(Win98Se, "wininet_ex_reserved", ex_reserved).0, 6);
+    let no_length = connected_state("InternetGetConnectedStateExA", &[-1, -2, 0, 0]);
+    assert_eq!(run(Win98Se, "wininet_no_length", no_length).0, 0);
+}
+
+/// SHFOLDER.DLL is part of Windows 98 SE, from Internet Explorer 5, and
+/// of Windows 95 only once Internet Explorer 5 or a program's setup has
+/// brought it, which the built-in Windows 95 has not.
+#[test]
+fn shfolder_dll_comes_with_windows_98() {
+    let finds = || finds_system_dll("SHFOLDER.DLL", "SHGetFolderPathA");
+    assert_eq!(run(Win95, "shfolder", finds()).0, 0);
+    assert_eq!(run(Win98, "shfolder", finds()).0, 7);
+    assert_eq!(run(Win98Se, "shfolder", finds()).0, 7);
+}
+
+/// A program that calls SHGetFolderPathA(NULL, `csidl`, `token`, 0,
+/// buffer) and ends with the result's low 7 bits, and bit 7 set when the
+/// buffer then holds `expected` (lstrcmpiA).
+fn folder_path(csidl: i32, token: i32, expected: &str) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("SHFOLDER.DLL", &["SHGetFolderPathA"]),
+        ("KERNEL32.DLL", &["lstrcmpiA"]),
+    ];
+    let mut data = expected.as_bytes().to_vec();
+    data.push(0);
+    data.resize(0x400, 0xCC);
+    program(imports, &data, |a, l| {
+        a.push(l.at(0x200) as i32)?;
+        a.push(0)?;
+        a.push(token)?;
+        a.push(csidl)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, eax)?;
+        a.and(ebx, 0x7F)?;
+        a.push(l.at(0x200) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.setz(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE's SHGetFolderPathA: the shell's folders from
+/// SHGetSpecialFolderPathA; Local AppData, My Pictures and Common
+/// AppData from its own table, S_FALSE and no path for one that isn't
+/// there unless CSIDL_FLAG_CREATE asks for it to be made; the Windows
+/// and System folders; Program Files from the registry; and
+/// E_INVALIDARG with no path for a folder it doesn't know (Program
+/// Files' Common Files) or a token that isn't 0. Need for Speed
+/// Underground 2 imports it.
+#[test]
+fn shfolder_gives_the_folders_paths() {
+    const S_OK_SAME: u8 = 0x80;
+    const S_FALSE_EMPTY: u8 = 0x81;
+    const E_INVALIDARG_EMPTY: u8 = 0xD7;
+    let local = "C:\\WINDOWS\\Local Settings\\Application Data";
+    let cases: &[(&str, i32, i32, &str, u8)] = &[
+        ("shf_local", 0x1C, 0, "", S_FALSE_EMPTY),
+        ("shf_local_create", 0x801C, 0, local, S_OK_SAME),
+        (
+            "shf_common_appdata",
+            0x8023,
+            0,
+            "C:\\WINDOWS\\All Users\\Application Data",
+            S_OK_SAME,
+        ),
+        ("shf_windows", 0x24, 0, "C:\\WINDOWS", S_OK_SAME),
+        ("shf_system", 0x25, 0, "C:\\WINDOWS\\SYSTEM", S_OK_SAME),
+        ("shf_progfiles", 0x26, 0, "C:\\Program Files", S_OK_SAME),
+        ("shf_personal", 0x05, 0, "C:\\My Documents", S_OK_SAME),
+        (
+            "shf_pictures",
+            0x8027,
+            0,
+            "C:\\My Documents\\My Pictures",
+            S_OK_SAME,
+        ),
+        ("shf_common_files", 0x2B, 0, "", E_INVALIDARG_EMPTY),
+        ("shf_token", 0x24, 1, "", E_INVALIDARG_EMPTY),
+    ];
+    for &(test, csidl, token, expected, code) in cases {
+        let program = folder_path(csidl, token, expected);
+        assert_eq!(run(Win98Se, test, program).0, code, "{test}");
+    }
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

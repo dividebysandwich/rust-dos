@@ -198,6 +198,31 @@ class Run(Tools):
     def test_locks_on_at_the_end_stop_the_run(self):
         self.incomplete("is on at the end", locks_at_end=0x20)
 
+    def test_clicks_settle_as_the_plan_says(self):
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
+        move = {"type": "mouse", "action": "move", "x": 1, "y": 2}
+        press = {"type": "mouse", "action": "click", "button": "right"}
+        own = {**click, "settle_ms": 30}
+        up = {"type": "mouse", "action": "up", "dx": 5}
+        down = {"type": "mouse", "action": "down"}
+        key = {"type": "key", "key": "a"}
+        # Plans without click_settle_ms press in the frame of the move,
+        # as they were recorded, with no settle_ms that older builds
+        # refuse.
+        self.assertEqual(self.run.settled([click, key], 0), [move, press, key])
+        wait = {"type": "wait", "ms": 50}
+        self.assertEqual(
+            self.run.settled([click, own, up, down], 50), [move, wait, press, own, up, down]
+        )
+        relative = {"type": "mouse", "action": "down", "dx": 3, "dy": -1}
+        self.assertEqual(
+            self.run.settled([relative], 50),
+            [{"type": "mouse", "action": "move", "dx": 3, "dy": -1}, wait, down],
+        )
+        self.plan["click_settle_ms"] = 50
+        self.plan["stops"][0]["input"] = [click]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -719,6 +744,69 @@ class Run(Tools):
         self.arguments["disc"].write_bytes(data)
         self.files["args"]["disc"] = {".": self.run.hash_file(self.arguments["disc"])}
 
+    def disc_list(self, *names):
+        """Make D: a list of .iso discs, one argument each, and list them."""
+        self.plan["drives"]["D"] = {"arg": list(names), "how": "read-only", "options": "cdrom"}
+        for name in names:
+            path = self.root / f"{name}.iso"
+            path.write_bytes(name.encode())
+            self.arguments[name] = path
+            self.files["args"][name] = {".": self.run.hash_file(path)}
+
+    def test_a_list_of_discs_goes_on_one_drive_line_in_order(self):
+        self.disc_list("disc2", "disc1", "disc3")
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        discs = " ".join(f'"{self.root / name}.iso"' for name in ("disc2", "disc1", "disc3"))
+        self.assertIn(f"\nD={discs} cdrom\n", text)
+
+    def test_a_list_of_discs_needs_a_read_only_cd_drive_of_images(self):
+        for how, options in (
+            ("overlay", "cdrom"),
+            ("read-only", ""),
+            ("copy", "cdrom"),
+            ("read-only", "cdrom -label DISC"),
+            ("read-only", 7),
+        ):
+            with self.case(how=how, options=options):
+                self.disc_list("disc1", "disc2")
+                self.plan["drives"]["D"] |= {"how": how, "options": options}
+                self.refused("drive D: a list of discs needs read-only and cdrom, with no -label")
+        for arg, why in (
+            (["disc1"], "isn't a name or a list of two or more names"),
+            (["disc1", "disc1"], "names a disc twice"),
+        ):
+            with self.case(arg=arg):
+                self.disc_list("disc1", "disc2")
+                self.plan["drives"]["D"]["arg"] = arg
+                self.refused(why)
+        with self.case(folder=True):
+            self.disc_list("disc1", "disc2")
+            self.arguments["disc2"] = self.root / "game"
+            game = self.run.hash_file(self.root / "game" / "GAME.EXE")
+            self.files["args"]["disc2"] = {"GAME.EXE": game}
+            self.refused("drive D: game isn't an .iso or a .cue")
+
+    def test_a_swap_goes_to_the_emulator_with_the_input(self):
+        self.disc_list("disc1", "disc2")
+        swaps = [{"type": "swap"}, {"type": "swap", "drive": "D"}]
+        self.plan["stops"][1]["input"] = [*swaps, {"type": "key", "key": "enter"}]
+        self.complete()
+
+    def test_a_swap_that_would_change_nothing_is_refused(self):
+        with self.case(lists=False):
+            self.plan["stops"][1]["input"].append({"type": "swap"})
+            self.refused("a swap in a plan with no drive that has a list of discs")
+        for drive in ("C", "E", "d", 3):
+            with self.case(drive=drive):
+                self.disc_list("disc1", "disc2")
+                self.plan["stops"][1]["input"].append({"type": "swap", "drive": drive})
+                self.refused(f"a swap of drive {drive!r}: the plan's drives with a list are ['D']")
+        with self.case(field=True):
+            self.disc_list("disc1", "disc2")
+            self.plan["stops"][1]["input"].append({"type": "swap", "disc": 2})
+            self.refused("a swap has an unknown 'disc'")
+
     def test_a_subchannel_file_next_to_an_iso_is_refused(self):
         for name in ("DISC.SUB", "disc.subcode"):
             with self.case(name=name):
@@ -780,6 +868,27 @@ class Run(Tools):
     def test_drive_options_that_run_together_are_refused(self):
         self.plan["drives"]["C"]["options"] = "cdrom-label GAME"
         self.refused("options aren't supported")
+
+    def test_a_cd_drive_s_pregap_can_be_unreadable(self):
+        disc = bytes(0x8000) + b"\x01CD001\x01\0" + bytes(2040)
+        for options in ("-pregap unreadable", "cdrom -pregap zeros", "-pregap unreadable cdrom"):
+            with self.subTest(options=options):
+                self.iso_drive(disc)
+                self.plan["drives"]["D"]["options"] = options
+                self.refused("options aren't supported")
+        self.iso_drive(disc)
+        self.plan["drives"]["D"]["options"] = "cdrom -pregap unreadable"
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        self.assertIn(f'\nD="{self.root / "disc.iso"}" cdrom -pregap unreadable\n', text)
+
+    def test_a_list_of_discs_can_have_an_unreadable_pregap(self):
+        self.disc_list("disc1", "disc2")
+        self.plan["drives"]["D"]["options"] = "cdrom -pregap unreadable"
+        self.complete()
+        text = (self.root / "work" / "a" / "run.conf").read_text("utf-8")
+        discs = " ".join(f'"{self.root / name}.iso"' for name in ("disc1", "disc2"))
+        self.assertIn(f"\nD={discs} cdrom -pregap unreadable\n", text)
 
     def test_a_label_alone_is_an_option(self):
         self.plan["drives"]["C"]["options"] = "-label GAME"
@@ -1117,6 +1226,8 @@ class Run(Tools):
             (lambda plan: plan.update(answers={}), "each setup has its own instead"),
             (lambda plan: plan.update(start_time=5), "start_time"),
             (lambda plan: plan["drives"].pop("C"), "no drive C"),
+            (lambda plan: plan.update(click_settle_ms=-1), "click_settle_ms"),
+            (lambda plan: plan.update(click_settle_ms=50.0), "click_settle_ms"),
             (lambda plan: plan["drives"]["C"].update(how="write"), "overlay, copy or read-only"),
             (lambda plan: plan["setups"]["gl"].update(window="shown"), "hidden or none"),
             (

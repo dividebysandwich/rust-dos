@@ -122,6 +122,17 @@ static APIS: &[Api] = &[
     // 7 launcher of Devastation's v390 patch imports it, and its UPX stub
     // exits when GetProcAddress doesn't find it.
     stdcall("SetFileSecurityW", 279, 3, not_implemented),
+    // A stub on Windows 98, as the other account functions are. The
+    // Setup Factory 7 runtime (IRSETUP.EXE) of Rockman X8's setup
+    // imports it, and its UPX stub exits when GetProcAddress doesn't
+    // find it.
+    stdcall("LookupAccountSidA", 172, 7, not_implemented),
+    // More of Windows 98's service stubs, which the same runtime imports.
+    stdcall("EnumServicesStatusA", 97, 8, not_implemented),
+    stdcall("QueryServiceStatus", 213, 2, not_implemented),
+    stdcall("StartServiceA", 298, 3, not_implemented),
+    stdcall("ControlService", 37, 3, not_implemented),
+    stdcall("GetServiceDisplayNameA", 140, 4, not_implemented),
 ];
 
 /// The address of ADVAPI32's function `name` in the image a process
@@ -439,8 +450,9 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// time a program runs. Setup programs read the Start Menu's path there
 /// and go into it without making it (Zanzarah's), so a folder is made
 /// when a program reads its path, by RegQueryValueExA or RegEnumValueA,
-/// as SHELL32 makes one it is asked for, with the special folders the
-/// key names inside it.
+/// as SHELL32 makes one it is asked for: with the special folders the
+/// key names inside it, and the groups Windows Setup makes in Programs
+/// whenever Programs is made (shell32/folders.rs).
 fn make_shell_folder(cpu: &mut Cpu, key: u32, value: &registry::Value) {
     if value.kind == REG_SZ && registry::get(cpu).is_shell_folders(key) {
         super::shell32::make_folder(cpu, key, &value.text());

@@ -44,6 +44,13 @@ impl DiskController {
         Ok(old_space(spc, free, bps, total))
     }
 
+    /// The work of counting free space since the emulator started: the
+    /// host folders counted, and the files statted for their size.
+    pub fn free_space_work(&self) -> (u64, u64) {
+        let work = self.host_dirs.usage_work.get();
+        (work.folders, work.stats)
+    }
+
     /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h
     /// tells it: (sectors per cluster, free clusters, bytes per sector,
     /// total clusters), whatever their size.
@@ -96,7 +103,7 @@ impl DiskController {
             // free (`hard_disk_free`), in no more clusters than AH=36h
             // holds, so that it doesn't count in larger clusters
             // (`old_space`) and every 16 KB written shows. The built-in
-            // Windows sees between 1.75 and 3.75 GB free in 4 KB clusters
+            // Windows sees between 2.75 and 3.75 GB free in 4 KB clusters
             // (`windows_hard_disk_free`).
             DriveKind::HardDisk if windows => {
                 let spc = WINDOWS_SECTORS_PER_CLUSTER;
@@ -169,6 +176,7 @@ impl DiskController {
         let mut dirs = Vec::new();
         let mut files = HashMap::new();
         let mut complete = true;
+        let mut stats = 0;
         for entry in hostfs::read_dir(dir).unwrap_or_default() {
             if host_private(&entry.name.to_string_lossy()) {
                 continue;
@@ -178,7 +186,10 @@ impl DiskController {
             } else if let Some(len) = entry
                 .len
                 .filter(|_| !writing.contains(&entry.path.as_path()))
-                .or_else(|| entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len))
+                .or_else(|| {
+                    stats += 1;
+                    entry.metadata().ok().filter(|m| m.is_file()).map(|m| m.len)
+                })
             {
                 let taken = len.div_ceil(cluster_bytes);
                 clusters += taken;
@@ -193,6 +204,7 @@ impl DiskController {
             clusters,
             dirs: dirs.into(),
             files: complete.then_some(files),
+            stats,
         }
     }
 
@@ -920,6 +932,9 @@ impl DiskController {
             std::io::ErrorKind::NotFound => 0x03,
             _ => 0x05,
         })?;
+        // Files the guest changed through a handle still open, with the
+        // time that handle gives (`written_times`): seldom any.
+        let written = self.written_times();
         for (original_name, final_name) in entries.iter() {
             // The name decides first: a stat per entry is what a listing
             // costs, and a search for one name needs only its own.
@@ -928,7 +943,8 @@ impl DiskController {
             }
             // An entry the host won't stat (gone since the folder was
             // read, or its access denied) isn't listed.
-            let metadata = match hostfs::metadata(host_dir.join(original_name)) {
+            let host_path = host_dir.join(original_name);
+            let metadata = match hostfs::metadata(&host_path) {
                 Ok(metadata) => metadata,
                 Err(e) => {
                     if e.kind() != std::io::ErrorKind::NotFound {
@@ -955,7 +971,13 @@ impl DiskController {
                 continue;
             }
 
-            let (dos_time, dos_date) = system_time_to_dos(metadata.modified.unwrap_or(std::time::SystemTime::now()));
+            let modified = written
+                .iter()
+                .filter(|(path, _)| *path == host_path)
+                .map(|&(_, at)| at)
+                .max()
+                .or(metadata.modified);
+            let (dos_time, dos_date) = system_time_to_dos(modified.unwrap_or(std::time::SystemTime::now()));
 
             valid_entries.push(DosDirEntry {
                 filename: final_name.clone(),
@@ -1029,11 +1051,13 @@ const WINDOWS_SECTORS_PER_CLUSTER: u32 = 8;
 
 /// The free 4 KB clusters of a hard disk made of a host folder as the
 /// built-in Windows sees it (`windows_free_space`), `used` of them in
-/// use: 3.75 GB less what was written since the last 2 GB, so that free
+/// use: 3.75 GB less what was written since the last 1 GB, so that free
 /// space drops cluster by cluster as files are written and stays above
-/// 1.75 GB, whatever the folder holds. That is room for an install of
-/// 1.6 GB, Omikron's Full one, as a disk of the time had. It stays
-/// below 4 GB, so a program that reads only the low 32 bits of
+/// 2.75 GB, whatever the folder holds. That is room for any install of
+/// up to 2.75 GB, such as Silent Hill 2's 2.2 GB with its films on the
+/// hard disk (#3171) or Need for Speed Underground 2's 2 GB. A larger
+/// one fits only while less of the last 1 GB is in use. It stays below
+/// 4 GB, so a program that reads only the low 32 bits of
 /// GetDiskFreeSpaceExA's numbers still sees it all. GetDiskFreeSpaceA
 /// gives at most 2 GB of it (`old_space`), as Windows 95 and 98 do.
 pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
@@ -1044,9 +1068,9 @@ pub(super) fn windows_hard_disk_free(used: u64) -> u32 {
 /// 3.75 GB in 4 KB clusters (`windows_hard_disk_free`).
 const WINDOWS_FREE_MOST: u64 = 0xF_0000;
 
-/// How far that free space drops before it goes back up, 2 GB in 4 KB
+/// How far that free space drops before it goes back up, 1 GB in 4 KB
 /// clusters (`windows_hard_disk_free`).
-const WINDOWS_FREE_DROP: u64 = 0x8_0000;
+const WINDOWS_FREE_DROP: u64 = 0x4_0000;
 
 /// The sectors in a CD's cluster as Windows 95 and 98 report them, 32 KB
 /// of 2048-byte sectors (`windows_free_space`).

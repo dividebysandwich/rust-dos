@@ -24,6 +24,10 @@
 # when the machine draws it, at its own rate (70 Hz for VGA) rather than
 # a steady 60 Hz. VRR must be on in the graphics driver or desktop too.
 #vrr=false
+# How many times bigger the settings window, the messages and the
+# overlays are drawn: auto (bigger where the screen shows the picture
+# smaller than it is, as a handheld's does) or 1 to 4.
+#ui_scale=auto
 # The most frames a second a program may show, on any card: off, or 10 to
 # 240. A game that draws faster waits for each frame's turn; one that
 # draws slower keeps its own rate. It covers 3dfx swaps, DirectDraw
@@ -37,6 +41,12 @@
 # (smooth). Only without a CRT shader, which does its own scaling.
 # nearest is the old name of sharp.
 #filter=sharp
+# The OpenGL the window asks the graphics driver for, at the next start:
+#   auto     desktop OpenGL 3, and OpenGL ES 3.0 where there is none
+#   desktop  desktop OpenGL 3 only
+#   es       OpenGL ES 3.0 first, then desktop OpenGL 3 (for a device
+#            whose desktop OpenGL is slow or broken)
+#gl_api=auto
 # A CRT look for the picture:
 #   none       the pixels as they are (the default)
 #   scanlines  a flat screen with the scanlines of a VGA monitor
@@ -529,6 +539,16 @@
 # How far a stick moves before it counts, in percent of its travel (0 to
 # 90), so a controller at rest reads as centred.
 #deadzone=10
+# What the first game controller is for a game without a [gamepad]
+# mapping: auto (the default: the PC's keys while the computer has no
+# keyboard, as on a handheld, else the joystick), joystick, or keys (the
+# D-pad and the left stick are the cursor keys, B Ctrl, A Alt, Y Space, X
+# Shift, Start Enter, Select Esc, L and R Page Up and Page Down, L2 Tab and
+# R2 Backspace). A game's mapping wins.
+#pad=auto
+# While the controller is keys, the right stick moves the mouse, with L2
+# and R2 its right and left buttons in place of Tab and Backspace.
+#padmouse=false
 
 [network]
 # The IPX driver of the built-in DOS, for games that play over a network:

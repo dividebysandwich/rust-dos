@@ -1,0 +1,350 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "video.voodoo.triangles",
+     "activity.flips",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "f4338622f2f4ceed40e12f0b",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 53000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 315,
+     "y": 237
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 5000,
+    "limit_ms": 56000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 553,
+     "y": 460
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 8000,
+    "limit_ms": 59000
+   },
+   "shot": "game-options",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 213
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 11000,
+    "limit_ms": 62000
+   },
+   "shot": "performance",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 345,
+     "y": 323
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 13000,
+    "limit_ms": 64000
+   },
+   "shot": "driver-list",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 350,
+     "y": 369
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 66000
+   },
+   "shot": "primary-3d",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 389
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 18000,
+    "limit_ms": 69000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 323
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 21000,
+    "limit_ms": 72000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 78,
+     "y": 457
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 24000,
+    "limit_ms": 75000
+   },
+   "shot": "game-mode",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 315,
+     "y": 160
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 27000,
+    "limit_ms": 78000
+   },
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 280,
+     "y": 435
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 48000,
+    "limit_ms": 99000
+   },
+   "shot": "mission"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 58600,
+    "limit_ms": 109600
+   },
+   "shot": "before-b"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 62600,
+    "limit_ms": 113600
+   },
+   "shot": "b",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 48,
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "scancode": 48,
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 66600,
+    "limit_ms": 117600
+   },
+   "shot": "build"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 70000,
+    "limit_ms": 121000
+   },
+   "shot": "build-late",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "down",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 80000,
+    "limit_ms": 131000
+   },
+   "shot": "fly1",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 77,
+     "action": "down",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 82000,
+    "limit_ms": 133000
+   },
+   "input": [
+    {
+     "type": "key",
+     "scancode": 77,
+     "action": "up",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 90000,
+    "limit_ms": 141000
+   },
+   "shot": "fly2",
+   "input": [
+    {
+     "type": "key",
+     "scancode": 72,
+     "action": "up",
+     "extended": true
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 95000,
+    "limit_ms": 146000
+   },
+   "shot": "end"
+  }
+ ]
+}

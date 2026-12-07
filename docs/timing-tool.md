@@ -152,6 +152,22 @@ stopped has `stopped.txt`. A failed check ends the session. Nothing is
 moved after a failure, and no process is ended but the tool's own
 emulators.
 
+A timed run records the window's `host_seconds` and
+`host_cpu_seconds`. Its `cpu` is host CPU seconds per emulated
+second, not the main thread's sampled `frame.cpu_use` percentage.
+Its `guest_frames_drawn` is the change in `activity.frames_drawn`,
+and `guest_fps` divides that change by the same window's host
+seconds. That is game-drawn FPS, not monitor refresh or host frame
+loop FPS. With no frames drawn, an unavailable counter, or a counter
+reset, `guest_fps` is null. No scene field is needed for either metric.
+
+The printed verdict's "performance by build" section shows the
+median CPU and game-drawn FPS for main and branch over counted real
+runs, excluding control and discarded pairs. It shows null FPS for
+both builds if any of the counted real runs lacks FPS, so their
+medians never compare different sets of pairs. These figures are
+for reporting. They do not change the measure or verdict.
+
 ### A first pair
 
 `run --first-pair` is the first session on the program a speed change
@@ -223,8 +239,8 @@ when:
 - a process that started in it has used 1 s of processor time or more,
   such as a build, a test or an emulator; or
 - the other processes together, those that were running before it
-  included, have used more than half the other processes' limit over
-  the stretch: 0.25 cores, 30 s of processor time in 120 s, with the
+  included, have used more than 0.8 of the other processes' limit over
+  the stretch: 0.4 cores, 48 s of processor time in 120 s, with the
   default `--other-cpu`. This sum is the machine's busy time less the
   tool's own, so it counts processes that start and end between two
   looks too.
@@ -235,10 +251,15 @@ small tasks (taskhostw, SoftLandingTask). Measured on Windows,
 `git status`, `node -e 1`, `bash -c 'sleep 1'`, `gh pr list` and a
 `pwsh` start took 0.02 to 0.2 s each. Under the default limit, a pair
 whose window takes 60 s allows the other processes 30 s, so a process
-under 1 s takes at most about 3 % of that. The half-limit sum leaves
-room for what a pair adds to the other processes' time, such as the
-sound and display work that the emulator causes: in the counted pairs
-of a session in a quiet night, other processes used 0.13 to 0.37
+under 1 s takes at most about 3 % of that. The sum's limit sits above
+what an idle desktop uses and below the pairs' limit. A machine with
+nothing else to do used 0.25 to 0.35 cores (the desktop compositor, the
+antivirus' scanner, the agents' own sessions), so a limit of half the
+pairs' one, 0.25 cores, let no 120 s stretch pass and few 30 s ones.
+What a pair adds to the other processes' time, such as the sound and
+display work that the emulator causes, is judged in the pair itself,
+which runs again when the others go over the limit: in the counted
+pairs of a session in a quiet night, other processes used 0.13 to 0.37
 cores.
 
 A disturbance starts the 120 s again. The tool prints a line for each

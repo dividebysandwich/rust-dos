@@ -1,6 +1,7 @@
 //! Opening, reading, writing and closing files, and the SFT entries behind handles.
 
 use super::*;
+use crate::hostfs::Stamp;
 
 impl DiskController {
     // ========================================================================
@@ -94,8 +95,19 @@ impl DiskController {
 
     /// Open `filename` with access `mode`; `create` makes a missing file,
     /// as the create calls do. Opening alone never creates one: programs
-    /// probe for files by opening them read/write.
+    /// probe for files by opening them read/write. The host's time in it
+    /// counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
+        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+    }
+
+    fn open_or_create_untimed(
+        &mut self,
+        filename: &str,
+        mode: u8,
+        owner: u16,
+        create: bool,
+    ) -> Result<u16, u8> {
         // Devices open by name, whatever the directory; there's no file to
         // create.
         if let Some(device) = self.device(filename) {
@@ -256,7 +268,11 @@ impl DiskController {
                     self.file_id(filename)
                 };
                 let written = (writable && mode & 0x03 != 0).then_some(path);
-                let data = OpenData::Host(HostFile::new(file), written);
+                let host = HostFile::new(file);
+                if create && existing.is_none() {
+                    host.note_made();
+                }
+                let data = OpenData::Host(host, written);
                 let file = self.opened(data, drive, owner, id, filename, mode);
                 self.insert(handle, file);
                 Ok(handle)
@@ -459,18 +475,31 @@ impl DiskController {
         }
         // A read-only file isn't replaced, even where the host would let
         // us (root on Unix writes files without write permission).
-        if hostfs::metadata(&path).is_ok_and(|m| m.readonly) {
+        let existing = hostfs::metadata(&path).ok();
+        if existing.as_ref().is_some_and(|m| m.readonly) {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
-        let written = hostfs::write(&path, data);
+        // Without a time given, the file is dated by the machine's clock,
+        // as on a disk image, where the host would date it by its own
+        // (#3206). A file that wasn't there was made then too.
+        let now: std::time::SystemTime = crate::hosttime::now().into();
+        let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
+        let written = hostfs::File::create(&path).and_then(|mut file| {
+            file.write_all(data)?;
+            file.flush()?;
+            if existing.is_none() {
+                let _ = file.set_stamp(Stamp::Created, now);
+            }
+            if let Some(when) = when {
+                let _ = file.set_modified(when);
+            }
+            Ok(())
+        });
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
         self.host_aliases.touched(&path);
         written.map_err(|_| 0x05)?;
-        if let Some(when) = stamp.and_then(|(time, date)| dos_to_system_time(time, date)) {
-            let _ = OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(when));
-        }
         Ok(())
     }
 
@@ -706,11 +735,90 @@ impl DiskController {
             }
             OpenData::Device(_) => None,
         };
-        let t: DateTime<Local> = modified.map_or_else(crate::hosttime::now, DateTime::from);
-        let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
-        let year = (t.year().max(1980) - 1980) as u32;
-        let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+        let (time, date, _) = dos_time(modified);
         Ok((time, date))
+    }
+
+    /// The host files that the guest changed through a handle still open
+    /// (`HostFile::written`), each with the time of its last change by
+    /// the machine's clock: a search lists such a file with the time its
+    /// handle gives, where the host has the time by its own clock until
+    /// the file is closed.
+    pub(super) fn written_times(&self) -> Vec<(PathBuf, std::time::SystemTime)> {
+        self.open_files
+            .values()
+            .filter_map(|open| match &open.data {
+                OpenData::Host(file, Some(at)) => Some((at.clone(), file.written_time()?)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// INT 21h AX=5704h and 5706h: when an open file was last opened, or
+    /// made, as DOS time, DOS date and hundredths of a second (0 to 199,
+    /// in units of 10 ms). A file on a disk image keeps them in its
+    /// directory entry, which has only the date of the last opening, and
+    /// a host file as the host's times. A file with none of its own, in
+    /// memory, in an image's extent, a device, or a host file whose host
+    /// or backend keeps no such time, gives its last change, so that it
+    /// isn't made after it was last changed.
+    pub fn file_stamp(&self, handle: u16, which: Stamp) -> Result<(u16, u16, u8), u8> {
+        let open = self.open_files.get(&handle).ok_or(0x06)?;
+        let at = match &open.data {
+            OpenData::Host(f, _) => f.stamp(which).or_else(|| f.modified()),
+            OpenData::Fat { volume, at, .. } => {
+                let s = volume.stamps(*at)?;
+                let word = |i: usize| u16::from_le_bytes([s[i], s[i + 1]]);
+                return Ok(match which {
+                    Stamp::Accessed => (0, word(5), 0),
+                    Stamp::Created => (word(1), word(3), s[0]),
+                });
+            }
+            _ => {
+                let (time, date) = self.file_time(handle)?;
+                return Ok((time, date, 0));
+            }
+        };
+        let (time, date, hundredths) = dos_time(at);
+        Ok(match which {
+            Stamp::Accessed => (0, date, 0),
+            Stamp::Created => (time, date, hundredths),
+        })
+    }
+
+    /// INT 21h AX=5705h and 5707h: set when an open file was last opened
+    /// (the date only), or made. As with `set_file_time`, a file on a disk
+    /// image keeps them in its directory entry, and a host file opened for
+    /// writing as the host's times, where the host lets them be set.
+    pub fn set_file_stamp(
+        &mut self,
+        handle: u16,
+        which: Stamp,
+        (time, date, hundredths): (u16, u16, u8),
+    ) -> Result<(), u8> {
+        self.settle(handle);
+        match &self.open_files.get(&handle).ok_or(0x06u8)?.data {
+            OpenData::Fat { volume, at, .. } => volume.set_stamps(*at, |s| match which {
+                Stamp::Accessed => s[5..7].copy_from_slice(&date.to_le_bytes()),
+                Stamp::Created => {
+                    s[0] = hundredths;
+                    s[1..3].copy_from_slice(&time.to_le_bytes());
+                    s[3..5].copy_from_slice(&date.to_le_bytes());
+                }
+            }),
+            OpenData::Host(f, Some(_)) => {
+                let time = if which == Stamp::Accessed { 0 } else { time };
+                if let Some(mut t) = dos_to_system_time(time, date) {
+                    if which == Stamp::Created {
+                        t += std::time::Duration::from_millis(u64::from(hundredths) * 10);
+                    }
+                    // A host that refuses keeps the file's own time.
+                    let _ = f.set_stamp(which, t);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// INT 21h AX=5701h: set the time and date of an open file. A file
@@ -766,6 +874,7 @@ impl DiskController {
             {
                 self.host_dirs.touched(&path);
                 if file.wrote.get() {
+                    file.stamp_written();
                     self.host_dirs.closed.keep(path, file.file, mode & 0x03 != 1);
                 }
             }
@@ -807,7 +916,9 @@ impl DiskController {
         let gone: Vec<u16> =
             self.open_files.iter().filter(|(_, f)| f.fcb && f.owner == owner).map(|(&sft, _)| sft).collect();
         for sft in gone {
-            self.open_files.remove(&sft);
+            if let Some(open) = self.open_files.remove(&sft) {
+                open.stamp_written();
+            }
             self.forget_locks(sft);
             self.mark_dirty(sft);
         }
@@ -820,14 +931,22 @@ impl DiskController {
     /// booted next writes its disks without the guest's file calls, which
     /// would otherwise close them.
     pub fn close_all_files(&mut self) {
+        for open in self.open_files.values() {
+            open.stamp_written();
+        }
         self.open_files.clear();
         self.host_dirs.closed.clear();
         self.locks.clear();
         self.open_standard_devices();
     }
 
-    // INT 21h, AH=3Fh: Read from File
+    // INT 21h, AH=3Fh: Read from File. The host's time in it counts as
+    // blocked (`hostio`).
     pub fn read_file(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
+        crate::hostio::timed(|| self.read_file_untimed(handle, count))
+    }
+
+    fn read_file_untimed(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
         self.settle(handle);
         self.mark_moved(handle);
         if let Some(open) = self.open_files.get_mut(&handle) {
@@ -999,6 +1118,17 @@ impl DiskController {
         let _ = self.seek_file(handle, was as i64, 0);
         result
     }
+}
+
+/// A host time (or now, for none) as DOS time, DOS date and hundredths
+/// of a second past the 2-second step of the time (0 to 199).
+fn dos_time(at: Option<std::time::SystemTime>) -> (u16, u16, u8) {
+    let t: DateTime<Local> = at.map_or_else(crate::hosttime::now, DateTime::from);
+    let time = (t.hour() << 11 | t.minute() << 5 | (t.second() / 2)) as u16;
+    let year = (t.year().max(1980) - 1980) as u32;
+    let date = (year << 9 | t.month() << 5 | t.day()) as u16;
+    let hundredths = (t.second() % 2 * 100 + t.timestamp_subsec_millis() / 10) as u8;
+    (time, date, hundredths)
 }
 
 /// The host's time a DOS time and date give as the host's local time,

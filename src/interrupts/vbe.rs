@@ -444,6 +444,9 @@ pub fn enter_mode(bus: &mut Bus, mode: &VbeMode, lfb: bool, keep: bool) {
     bus.vga.set_video_mode(VideoMode::Vesa);
     bus.vga.set_fixed_timing(Some(mode.timing));
     bus.vga.mark_dirty_full();
+    // The Offset register has the mode's line length, which a program
+    // may read and change.
+    bus.vbe_offset_follow();
     // An S3's own registers say the same, as its BIOS sets them; a
     // mach64's accelerator CRTC shows the mode.
     if bus.vga.adapter.is_s3() {
@@ -494,6 +497,7 @@ fn save_restore_state(cpu: &mut Cpu) -> u16 {
                 }
                 cpu.bus.vbe.bank = cpu.bus.guest_read_32((addr + 2) as u32) % (VRAM_SIZE / WINDOW_SIZE) as u32;
                 cpu.bus.vbe.pitch = pitch;
+                cpu.bus.vbe_offset_follow();
                 cpu.bus.vbe.start = start;
                 cpu.bus.note_display_start();
                 cpu.bus.vga.mark_dirty_full();
@@ -580,6 +584,7 @@ fn scan_line_length(cpu: &mut Cpu) -> u16 {
             return INVALID_NOW;
         }
         cpu.bus.vbe.pitch = pitch;
+        cpu.bus.vbe_offset_follow();
         cpu.bus.vga.mark_dirty_full();
         cpu.bus.verite_crtc_follow();
         // A mach64's CRTC has the pitch in units of 8 pixels.

@@ -53,6 +53,15 @@ pub const WS_EX_CONTROLPARENT: u32 = 0x0001_0000;
 pub const WS_EX_STATICEDGE: u32 = 0x0002_0000;
 pub const WS_EX_APPWINDOW: u32 = 0x0004_0000;
 
+/// Whether a window of `style` is a child window. One with WS_POPUP as
+/// well as WS_CHILD is a top-level popup: Windows 98 SE makes it with
+/// no owner, or owned by the top-level window of the parent it was
+/// given, in the desktop's list of windows, at screen coordinates and
+/// with its menu bar (fixtures/probe-child-popup, #3181).
+pub fn is_child_style(style: u32) -> bool {
+    style & (WS_CHILD | WS_POPUP) == WS_CHILD
+}
+
 /// SetWindowPos's flags.
 pub const SWP_NOSIZE: u32 = 0x0001;
 pub const SWP_NOMOVE: u32 = 0x0002;
@@ -93,6 +102,11 @@ pub const SW_SHOWNA: u32 = 8;
 pub const SW_RESTORE: u32 = 9;
 pub const SW_SHOWDEFAULT: u32 = 10;
 pub const SW_FORCEMINIMIZE: u32 = 11;
+
+/// WM_SHOWWINDOW's lParam when ShowOwnedPopups hides or shows the
+/// window: its owner is minimized, or restored.
+pub const SW_PARENTCLOSING: u32 = 1;
+pub const SW_PARENTOPENING: u32 = 3;
 
 pub const CW_USEDEFAULT: u32 = 0x8000_0000;
 
@@ -167,6 +181,14 @@ pub const SIZE_SENT: u32 = 0x40;
 /// A palette was selected into a DC of it or of a descendant on a
 /// palette device (`palette::selected`). 0x80 is defwnd.rs's NC_ACTIVE.
 pub const HAS_PALETTE: u32 = 0x100;
+/// ShowOwnedPopups hid it as its owner was minimized, so it shows again
+/// as the owner is restored.
+pub const HIDDEN_BY_OWNER: u32 = 0x200;
+/// It is a scroll bar control: the ScrollBar class's procedure made it
+/// (WM_NCCREATE or WM_CREATE), also for a class of a program's own that
+/// passes its messages on to that procedure, as Delphi's TScrollBar
+/// does.
+pub const SCROLL_CONTROL: u32 = 0x400;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -296,7 +318,7 @@ pub fn adjust(r: Rect, style: u32, ex: u32, menu: bool) -> Rect {
 /// check that on Windows a maximized child with WS_CAPTION |
 /// WS_THICKFRAME fills its parent's client area exactly.
 fn max_frame(style: u32, ex: u32) -> Rect {
-    if style & WS_CHILD != 0 {
+    if is_child_style(style) {
         let framed = if style & WS_CAPTION == WS_CAPTION {
             style & !WS_BORDER
         } else {
@@ -326,7 +348,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = style & WS_CHILD == 0 && w.id != 0;
+    let menu = !is_child_style(style) && w.id != 0;
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
@@ -361,7 +383,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
 /// and WS_EX_WINDOWEDGE follows the frame.
 fn fix_styles(style: u32, ex: u32) -> (u32, u32) {
     let mut style = style;
-    if style & WS_CHILD == 0 {
+    if !is_child_style(style) {
         style |= WS_CLIPSIBLINGS;
         if style & WS_POPUP == 0 {
             style |= WS_CAPTION;
@@ -815,15 +837,21 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (style, x, y, cx, cy, menu)
     };
     let state = user(cpu);
+    // The CREATESTRUCT keeps the parent the window was given, also when
+    // that is a child window and the top-level window above it becomes
+    // the owner (G of fixtures/probe-child-popup).
+    let given_parent = parent;
     let mut parent = parent;
     let mut owner = 0;
     if parent == HWND_MESSAGE {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     }
-    if style & WS_CHILD != 0 {
+    if is_child_style(style) {
         if parent == 0 {
-            set_error(cpu, super::ERROR_TLW_WITH_WSCHILD);
+            // Windows 9x leaves the last error as it was
+            // (fixtures/probe-child-popup and Wine's win.c
+            // test_parent_owner); NT sets ERROR_TLW_WITH_WSCHILD.
             return Some(0);
         }
         if !state.is_window(parent) {
@@ -888,7 +916,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cy = 0;
         }
     }
-    let menu_handle = if style & WS_CHILD == 0 && menu == 0 && class_info.menu_name != 0 {
+    let menu_handle = if !is_child_style(style) && menu == 0 && class_info.menu_name != 0 {
         // A top-level window without a menu of its own gets its class's.
         let args = [class_info.instance, class_info.menu_name];
         super::menu::load_menu(cpu, &args).unwrap_or(0)
@@ -938,7 +966,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         instance,
         menu,
         if parent == DESKTOP {
-            if owner != 0 { owner } else { 0 }
+            if owner != 0 { given_parent } else { 0 }
         } else {
             parent
         },
@@ -1035,12 +1063,10 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The window's size is kept within what WM_GETMINMAXINFO
                 // says; the CREATESTRUCT keeps the size asked for.
                 let mm = read_words(cpu, t.scratch + CREATE_MINMAX, 10);
-                let (min_x, min_y, max_x, max_y) =
-                    (mm[6] as i32, mm[7] as i32, mm[8] as i32, mm[9] as i32);
                 let cx = cpu.bus.guest_read_32(cs + CS_CX) as i32;
                 let cy = cpu.bus.guest_read_32(cs + CS_CY) as i32;
-                let cx = cx.min(max_x).max(min_x).max(0);
-                let cy = cy.min(max_y).max(min_y).max(0);
+                let (cx, cy) = tracked_size(&mm, cx, cy, false);
+                let (cx, cy) = (cx.max(0), cy.max(0));
                 read_create_struct(cpu, hwnd, cs);
                 if (cx != 0 || cy != 0)
                     && let Some(w) = user(cpu).window_mut(hwnd)
@@ -1061,7 +1087,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 // In its parent's list now.
                 let state = user(cpu);
-                let after = if t.var(C_STYLE) & WS_CHILD != 0 {
+                let after = if is_child_style(t.var(C_STYLE)) {
                     HWND_BOTTOM
                 } else {
                     HWND_TOP
@@ -1171,7 +1197,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(0);
                 };
-                if w.style & WS_CHILD != 0 && w.ex_style & WS_EX_NOPARENTNOTIFY == 0 {
+                if is_child_style(w.style) && w.ex_style & WS_EX_NOPARENTNOTIFY == 0 {
                     let id = w.id;
                     let parent = w.parent;
                     t.set(C_NOTIFY, parent);
@@ -1186,7 +1212,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let at = t.var(C_NOTIFY);
                 match state.window(at) {
                     Some(p)
-                        if p.style & WS_CHILD != 0
+                        if is_child_style(p.style)
                             && p.ex_style & WS_EX_NOPARENTNOTIFY == 0
                             && p.parent != DESKTOP =>
                     {
@@ -1261,7 +1287,7 @@ pub fn write_min_max(cpu: &mut Cpu, hwnd: u32, at: u32) {
     // The maximized window's frame is off the screen.
     let frame = max_frame(style, ex);
     let (xinc, yinc) = (-frame.left, -frame.top);
-    let (max_w, max_h) = if style & WS_CHILD != 0 {
+    let (max_w, max_h) = if is_child_style(style) {
         let parent = state.window(w.parent).map(|p| p.client).unwrap_or_default();
         (parent.width() + 2 * xinc, parent.height() + 2 * yinc)
     } else {
@@ -1286,6 +1312,23 @@ pub fn write_min_max(cpu: &mut Cpu, hwnd: u32, at: u32) {
         max_track[1],
     ];
     write_words(cpu, at, &words);
+}
+
+/// The size `cx` by `cy` kept within the tracking limits of the
+/// MINMAXINFO `m` (its ten words): ptMaxTrackSize, and ptMinTrackSize
+/// unless the window is minimized. Wine's CreateWindowEx and its
+/// DefWindowProc's WM_WINDOWPOSCHANGING take these limits. ptMaxSize,
+/// the maximized size, limits neither: a program that wants a window
+/// bigger than SM_CXMAXTRACK by SM_CYMAXTRACK raises ptMaxTrackSize.
+pub fn tracked_size(m: &[u32], cx: i32, cy: i32, minimized: bool) -> (i32, i32) {
+    let (min_x, min_y) = (m[6] as i32, m[7] as i32);
+    let (max_x, max_y) = (m[8] as i32, m[9] as i32);
+    let (cx, cy) = (cx.min(max_x), cy.min(max_y));
+    if minimized {
+        (cx, cy)
+    } else {
+        (cx.max(min_x), cy.max(min_y))
+    }
 }
 
 /// Free the window `hwnd` and what it holds, with no messages: its
@@ -1349,7 +1392,7 @@ pub fn free_window(cpu: &mut Cpu, hwnd: u32) {
         state.caret = Default::default();
     }
     state.windows[slot] = None;
-    if w.style & WS_CHILD == 0 && w.id != 0 {
+    if !is_child_style(w.style) && w.id != 0 {
         super::menu::destroy(cpu, w.id);
     }
     if w.sysmenu != 0 {
@@ -1387,7 +1430,7 @@ pub fn destroy_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, 5);
         return Some(FALSE);
     }
-    let child = w.style & WS_CHILD != 0;
+    let child = is_child_style(w.style);
     task::start(cpu, TASK_DESTROY, vec![hwnd, child as u32, 0], 0)
 }
 
@@ -1413,7 +1456,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(TRUE);
                 };
-                if w.style & WS_CHILD != 0 && w.ex_style & WS_EX_NOPARENTNOTIFY == 0 {
+                if is_child_style(w.style) && w.ex_style & WS_EX_NOPARENTNOTIFY == 0 {
                     let wp = WM_DESTROY | (w.id & 0xFFFF) << 16;
                     let parent = w.parent;
                     t.set(D_AT, parent);
@@ -1427,7 +1470,7 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let id = state.window(hwnd).map_or(0, |w| w.id);
                 match state.window(at) {
                     Some(p)
-                        if p.style & WS_CHILD != 0
+                        if is_child_style(p.style)
                             && p.ex_style & WS_EX_NOPARENTNOTIFY == 0
                             && p.parent != DESKTOP =>
                     {
@@ -1624,6 +1667,9 @@ const S_MINMAX: usize = 8;
 /// Whether it minimizes a top-level window with a palette, whose
 /// palette is then to go (`palette`).
 const S_PALETTE: usize = 9;
+/// Whether it restores a minimized top-level window, whose owned
+/// windows are then to show again.
+const S_OWNED: usize = 10;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1688,7 +1734,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return Next::Done(was as u32);
                 };
                 let (style, rect) = (w.style, w.rect);
-                let child = style & WS_CHILD != 0;
+                let child = is_child_style(style);
                 let active = state.is_active(hwnd);
                 let mut swp = 0;
                 let mut new = rect;
@@ -1753,7 +1799,18 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     _ => {
                         // SW_SHOWNOACTIVATE, SW_RESTORE, SW_SHOWNORMAL,
-                        // SW_SHOWDEFAULT and the rest.
+                        // SW_SHOWDEFAULT and the rest. A window shown
+                        // already, neither minimized nor maximized, is
+                        // left as it is: Windows 98 SE doesn't activate
+                        // it (fixtures/probe-child-popup's H), and Wine's
+                        // show_window returns there too. Streets of
+                        // SimCity's Urban Renewal Kit shows its palette
+                        // again each time its city window is activated,
+                        // and activating the palette each time made a
+                        // loop that ran out of stack (#3181).
+                        if was && style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
+                            return Next::Done(TRUE);
+                        }
                         if cmd == SW_SHOWNOACTIVATE {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
@@ -1769,6 +1826,16 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                     }
                 }
+                // A window minimized hides the windows it owns before it
+                // moves, and one restored or maximized from minimized
+                // shows them again after its WM_SIZE, as on Windows 98
+                // SE (ShowOwnedPopups, fixtures/probe-ddraw-deactivate).
+                let mut hide_owned = false;
+                if swp & SWP_STATECHANGED != 0 && !child {
+                    let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                    hide_owned = now & WS_MINIMIZE != 0;
+                    t.set(S_OWNED, (!hide_owned && style & WS_MINIMIZE != 0) as u32);
+                }
                 t.set(S_FLAGS, swp);
                 t.set(S_RECT, new.left as u32);
                 t.set(S_RECT + 1, new.top as u32);
@@ -1781,6 +1848,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return send(cpu, hwnd, WM_SHOWWINDOW, show as u32, 0, 1);
                 }
                 t.step = 1;
+                if hide_owned {
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, FALSE], 1);
+                }
             }
             1 => {
                 if !user(cpu).is_window(hwnd) {
@@ -1789,7 +1859,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let mut swp = t.var(S_FLAGS) & !SWP_STATECHANGED;
                 let child = user(cpu)
                     .window(hwnd)
-                    .is_some_and(|w| w.style & WS_CHILD != 0);
+                    .is_some_and(|w| is_child_style(w.style));
                 if child && cmd != SW_MAXIMIZE {
                     swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                 }
@@ -1858,6 +1928,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 );
             }
             4 => {
+                if t.var(S_OWNED) != 0 {
+                    t.set(S_OWNED, 0);
+                    return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 4);
+                }
                 // A window with a palette was minimized. Windows 98 passes
                 // the window SW_MINIMIZE activates, and none for the other
                 // commands, which means the active window; the built-in
@@ -1894,6 +1968,53 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     Rect::sized(x, y, m(57), m(58))
 }
 
+/// The display's mode went from `old` to `new` (widths and heights): a
+/// minimized top-level window that was on the old screen and that the
+/// new one leaves partly off it moves back onto it, as little as it
+/// takes. On Windows 98 a minimized window is a button on the taskbar,
+/// which stays on the screen in any mode; the built-in Windows has no
+/// taskbar and shows the minimized caption (`minimize`) in its place, so
+/// the caption has to stay where it can be clicked. 3D Ultra Pinball:
+/// Thrillride minimizes its window in its 800x600 mode, which puts the
+/// caption at y = 576, and the desktop's 640x480 comes back as Notepad
+/// shows the game's readme: the caption was off the screen and the game
+/// couldn't be restored (#3248). It moves as DestroyWindow hides a
+/// window, with no messages to it; the window under the cursor gets the
+/// WM_MOUSEMOVE that SetWindowPos would give (`input::window_moved`). A
+/// hidden one moves too, unpainted: shown again while minimized
+/// (ShowWindow's SW_SHOW and the like leave it where it is), it shows
+/// there, as the taskbar's button of a window that shows again is on the
+/// screen.
+pub fn keep_minimized_on_screen(cpu: &mut Cpu, old: (i32, i32), new: (i32, i32)) {
+    let inside =
+        |r: &Rect, (w, h): (i32, i32)| r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h;
+    for hwnd in user(cpu).top_levels() {
+        let state = user(cpu);
+        let Some(w) = state.window(hwnd) else {
+            continue;
+        };
+        let r = w.rect;
+        if w.style & WS_MINIMIZE == 0 || !inside(&r, old) || inside(&r, new) {
+            continue;
+        }
+        let visible = w.style & WS_VISIBLE != 0;
+        let x = r.left.min(new.0 - r.width()).max(0);
+        let y = r.top.min(new.1 - r.height()).max(0);
+        let old_screen = state.screen_rect(hwnd);
+        let old_shown = super::paint::shown_region(state, hwnd);
+        let under = super::input::under_cursor(state);
+        let w = state.window_mut(hwnd).unwrap();
+        w.rect = w.rect.offset(x - r.left, y - r.top);
+        w.client = w.client.offset(x - r.left, y - r.top);
+        super::paint::tree_changed(cpu);
+        if visible {
+            let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
+            super::paint::moved(cpu, hwnd, old_screen, &old_shown, true, true, flags);
+            super::input::window_moved(cpu, hwnd, under, true);
+        }
+    }
+}
+
 fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let state = user(cpu);
@@ -1902,7 +2023,7 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     };
     let (style, ex, parent) = (w.style, w.ex_style, w.parent);
     let frame = max_frame(style, ex);
-    let area = if style & WS_CHILD != 0 {
+    let area = if is_child_style(style) {
         state.window(parent).map(|p| p.client).unwrap_or_default()
     } else {
         Rect::new(0, 0, sw, sh)
@@ -1972,6 +2093,18 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (cx, cy) = (cx as i32, cy as i32);
     let (cx, cy) = (cx.max(0), cy.max(0));
+    // Windows 98 SE doesn't move a minimized top-level window: MoveWindow
+    // and SetWindowPos leave it at 3000,3000, where its taskbar button
+    // stands for it (fixtures/probe-minimized-move). The built-in Windows
+    // shows its caption at the bottom left instead, and leaves it there
+    // too. Thrillride moves its minimized window 38 pixels down, as it
+    // hides a window's caption and menu above the screen, which put the
+    // caption below the screen (#3248). ShowWindow's own moves, as it
+    // minimizes or restores the window, carry SWP_STATECHANGED. A window
+    // with WS_CHILD and WS_POPUP is a top-level one (`is_child_style`).
+    if style & WS_MINIMIZE != 0 && !is_child_style(style) && state_changed == 0 {
+        flags |= SWP_NOMOVE;
+    }
     if rect.width() == cx && rect.height() == cy {
         flags |= SWP_NOSIZE;
     }
@@ -1989,7 +2122,7 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // first) is then shown. Hiding it adds nothing: Windows passes the
     // flags as they were (WM_WINDOWPOSCHANGING of Wine's
     // WmHideOverlappedSeq and WmSWP_HideOverlappedSeq).
-    if style & WS_CHILD == 0 && state.foreground_window() == hwnd && flags & SWP_HIDEWINDOW == 0 {
+    if !is_child_style(style) && state.foreground_window() == hwnd && flags & SWP_HIDEWINDOW == 0 {
         flags |= SWP_NOACTIVATE;
     }
     let mut after = after;
@@ -2324,7 +2457,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // msg.c's test_messages check it, on Windows 9x too).
                 let child = user(cpu)
                     .window(hwnd)
-                    .is_some_and(|w| w.style & WS_CHILD != 0);
+                    .is_some_and(|w| is_child_style(w.style));
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child {
                     return Next::call(address_of(cpu, "SetForegroundWindow"), &[hwnd], 4);
                 }
@@ -2354,13 +2487,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // nothing left to erase, so a page shown in the place of
                 // the one hidden, as a tab control's pages are, keeps what
                 // it drew. Only the parent erases: the siblings wait for
-                // their BeginPaint. A move, a resize or a frame change
+                // their BeginPaint. A child's move, resize or frame change
                 // erases nothing here: Windows sends no WM_NCPAINT or
                 // WM_ERASEBKGND within SetWindowPos then (msg.c's
                 // SetScrollRange sequence on a child, updown.c's buddy
                 // resized), and Windows 98 keeps a pending frame through a
-                // resize. A top-level window's frame change in place is
-                // step 7's.
+                // resize. A top-level window's erase is step 7's.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 t.step = 7;
                 let parent = user(cpu).parent(hwnd);
@@ -2387,7 +2519,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 let child = user(cpu)
                     .window(hwnd)
-                    .is_some_and(|w| w.style & WS_CHILD != 0);
+                    .is_some_and(|w| is_child_style(w.style));
                 if flags & SWP_SHOWWINDOW != 0
                     && flags & SWP_DEFERERASE == 0
                     && !child
@@ -2427,6 +2559,32 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     }
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
+                // Any other change to a visible top-level window erases
+                // now what it has to erase: an update region invalidated
+                // with an erase before the call, or the part a larger size
+                // uncovered (WM_NCPAINT, WM_ERASEBKGND before
+                // WM_WINDOWPOSCHANGED). Windows 98 SE does so for
+                // DirectDraw's SetWindowPos calls, z-order only ones
+                // included, and not for one that changes nothing
+                // (tests/win32/data/win98-ddraw-erase-order.c). An update
+                // without an erase, a frame invalidated alone included,
+                // waits for WM_PAINT as before: the probe recorded only
+                // windows with an erase pending. Prince of Persia 3D
+                // ignores the erases that come while it changes screens,
+                // and from the first one on all later ones too; one left
+                // for its WM_PAINT went to its back buffer (#3321).
+                let erase_pending = user(cpu)
+                    .window(hwnd)
+                    .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
+                if erase_pending
+                    && changes_something(flags)
+                    && flags & (SWP_DEFERERASE | SWP_NOREDRAW) == 0
+                    && !child
+                    && user(cpu).is_visible(hwnd)
+                {
+                    let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
                 t.step = 5;
             }
             5 => {
@@ -2434,16 +2592,6 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(TRUE);
                 }
                 let flags = cpu.bus.guest_read_32(winpos + 24);
-                const AGG: u32 = SWP_NOSIZE
-                    | SWP_NOMOVE
-                    | SWP_NOZORDER
-                    | SWP_SHOWWINDOW
-                    | SWP_HIDEWINDOW
-                    | SWP_FRAMECHANGED
-                    | SWP_NOCLIENTSIZE
-                    | SWP_NOCLIENTMOVE;
-                let nothing =
-                    SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
                 // SWP_NOSENDCHANGING leaves out WM_WINDOWPOSCHANGING
                 // only: WM_WINDOWPOSCHANGED still comes. Its WINDOWPOS
                 // holds the place and size this call gave the window,
@@ -2456,7 +2604,7 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // II's window thread learns that its window is active
                 // only from this message, after its main thread resizes
                 // the window with that flag.
-                if flags & AGG != nothing {
+                if changes_something(flags) {
                     let r = rect_var(t, P_WAS_VISIBLE + 1);
                     let place = [r.left, r.top, r.width(), r.height()];
                     write_words(cpu, winpos + 8, &place.map(|v| v as u32));
@@ -2467,6 +2615,22 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             _ => return Next::Done(TRUE),
         }
     }
+}
+
+/// Whether the SetWindowPos whose WINDOWPOS has `flags` (with
+/// SWP_NOCLIENTSIZE and SWP_NOCLIENTMOVE as it set them) changed the
+/// window: its place, size, z-order, frame, or whether it shows.
+fn changes_something(flags: u32) -> bool {
+    const AGG: u32 = SWP_NOSIZE
+        | SWP_NOMOVE
+        | SWP_NOZORDER
+        | SWP_SHOWWINDOW
+        | SWP_HIDEWINDOW
+        | SWP_FRAMECHANGED
+        | SWP_NOCLIENTSIZE
+        | SWP_NOCLIENTMOVE;
+    let nothing = SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOCLIENTSIZE | SWP_NOCLIENTMOVE;
+    flags & AGG != nothing
 }
 
 /// Whether SetWindowPos changed the frame of a window that was visible
@@ -2674,7 +2838,7 @@ pub fn parent_of(state: &State, hwnd: u32) -> u32 {
     };
     if w.style & WS_POPUP != 0 {
         w.owner
-    } else if w.style & WS_CHILD != 0 {
+    } else if is_child_style(w.style) {
         w.parent
     } else {
         0
@@ -2766,7 +2930,7 @@ fn set_parent_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             unlink(state, hwnd);
             if let Some(w) = state.window_mut(hwnd) {
                 w.parent = parent;
-                if parent == DESKTOP && w.style & WS_CHILD == 0 {
+                if parent == DESKTOP && !is_child_style(w.style) {
                     w.owner = 0;
                 }
             }
@@ -2931,10 +3095,11 @@ pub fn set_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if index == GWL_EXSTYLE {
                 // WS_EX_WINDOWEDGE follows the frame.
                 let style = w.style;
-                new = fix_styles(style | WS_CHILD, new).1;
-                if style & WS_CHILD == 0 {
-                    new = fix_styles(style, value).1;
-                }
+                new = if is_child_style(style) {
+                    fix_ex_style(style, value)
+                } else {
+                    fix_styles(style, value).1
+                };
             }
             return task::start(
                 cpu,
@@ -3174,8 +3339,17 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// FindWindowExA(parent, after, class, title).
+///
+/// It reads the window list and the windows' classes and titles, which
+/// only a call or a message of the thread running changes during an
+/// idle proof, as no other thread runs then (`idle::changes_object`), so
+/// a proof goes through it unless it made windows: USER's first ones
+/// (`init`) or Program Manager's. Monster Truck Madness's 16-bit setup
+/// waits for its 32-bit ACMSETUP.EXE in a loop of FindWindow and
+/// PeekMessage (#3197).
 pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (parent, after, class, title) = (args[0], args[1], args[2], args[3]);
+    let mut made = user(cpu).windows.is_empty();
     super::init(cpu);
     let class = if class == 0 {
         None
@@ -3198,7 +3372,11 @@ pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .is_some_and(|t| t.eq_ignore_ascii_case(super::progman::TITLE)),
     };
     if parent == DESKTOP && progman {
+        made |= super::progman::existing_server(cpu).is_none();
         super::progman::server(cpu);
+    }
+    if !made {
+        crate::idle::pure_call(cpu, None);
     }
     let state = user(cpu);
     let Some(p) = state.window(parent) else {
@@ -3379,12 +3557,15 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// deepest child there. As WindowFromPoint and the mouse's messages do,
 /// a child that answers WM_NCHITTEST with HTTRANSPARENT (a group box, a
 /// static control) is passed over for the windows below it, so the
-/// check boxes inside a group box get their clicks. WS_EX_TRANSPARENT
-/// changes only the order windows paint in: Windows passes the mouse
-/// through a window with it only when the window is layered too
-/// (Windows 2000's WS_EX_LAYERED), and Windows 98 has no layered
-/// windows. CyberStorm 2 sets it on every control of its dialogs, and
-/// they take clicks.
+/// check boxes inside a group box get their clicks. Its own children
+/// are searched first, as Windows asks a window's children before the
+/// window itself for WM_NCHITTEST: Adventure Pinball puts a dialog of
+/// buttons inside a static frame of its start-up dialog, and those
+/// buttons take clicks on Windows 98. WS_EX_TRANSPARENT changes only
+/// the order windows paint in: Windows passes the mouse through a
+/// window with it only when the window is layered too (Windows 2000's
+/// WS_EX_LAYERED), and Windows 98 has no layered windows. CyberStorm 2
+/// sets it on every control of its dialogs, and they take clicks.
 ///
 /// A disabled child is passed over too, with its children, as Wine's
 /// server and ReactOS search for the window at a point: a click on it
@@ -3392,37 +3573,41 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// with ChildWindowFromPoint. A disabled top-level window is the window
 /// there, and gets nothing.
 pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
-    let mut hwnd = DESKTOP;
-    'down: loop {
-        let Some(w) = state.window(hwnd) else {
-            return hwnd;
+    child_at(state, DESKTOP, x, y).unwrap_or(DESKTOP)
+}
+
+/// The deepest window at the screen point among `parent`'s children and
+/// theirs, as `window_at` finds it, or None if none of them is there.
+fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
+    let w = state.window(parent)?;
+    for &child in &w.children {
+        let Some(c) = state.window(child) else {
+            continue;
         };
-        for &child in &w.children {
-            let Some(c) = state.window(child) else {
-                continue;
-            };
-            if c.style & WS_VISIBLE == 0 {
-                continue;
-            }
-            if !state.screen_rect(child).contains(x, y) {
-                continue;
-            }
-            if c.style & WS_CHILD != 0
-                && (c.style & WS_DISABLED != 0 || super::controls::hit_transparent(state, child))
-            {
-                continue;
-            }
-            hwnd = child;
-            if c.style & WS_DISABLED != 0 || c.style & WS_MINIMIZE != 0 {
-                return hwnd;
-            }
-            if state.screen_client(child).contains(x, y) {
-                continue 'down;
-            }
-            return hwnd;
+        if c.style & WS_VISIBLE == 0 || !state.screen_rect(child).contains(x, y) {
+            continue;
         }
-        return hwnd;
+        let is_child = is_child_style(c.style);
+        if is_child && c.style & WS_DISABLED != 0 {
+            continue;
+        }
+        // A disabled top-level window is the window there, without a
+        // search of its children; so is a minimized window. A minimized
+        // child is asked for WM_NCHITTEST all the same, and one that
+        // answers HTTRANSPARENT is passed over below.
+        let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
+        if searched
+            && state.screen_client(child).contains(x, y)
+            && let Some(found) = child_at(state, child, x, y)
+        {
+            return Some(found);
+        }
+        if is_child && super::controls::hit_transparent(state, child) {
+            continue;
+        }
+        return Some(child);
     }
+    None
 }
 
 /// WindowFromPoint(x, y).
@@ -3565,7 +3750,7 @@ pub fn close_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(w) = get(cpu, args[0]) else {
         return Some(FALSE);
     };
-    if w.style & WS_CHILD != 0 {
+    if is_child_style(w.style) {
         return Some(FALSE);
     }
     show_window(cpu, &[args[0], SW_MINIMIZE]).map(|_| TRUE)
@@ -3649,11 +3834,61 @@ pub fn any_popup(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(any as u32)
 }
 
+/// ShowOwnedPopups(owner, show): the top-level windows `owner` owns, and
+/// those that they own in turn, are sent WM_SHOWWINDOW, which
+/// DefWindowProc acts on. Hiding goes to the visible ones
+/// (SW_PARENTCLOSING) and marks them; showing goes to the marked ones
+/// (SW_PARENTOPENING). ShowWindow calls it as it minimizes a window and
+/// as it restores one from minimized, so a full-screen popup that a
+/// minimized window owns doesn't cover the screen. On Windows 98 SE a
+/// popup owned by an owned popup gets the message too, before the popup
+/// below it (`fixtures/probe-ddraw-deactivate`), so the windows go from
+/// the top of the z-order down.
 pub fn show_owned_popups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if get(cpu, args[0]).is_none() {
+    let (owner, show) = (args[0], args[1] != 0);
+    if get(cpu, owner).is_none() {
         return Some(FALSE);
     }
-    Some(TRUE)
+    let send = address_of(cpu, "SendMessageA");
+    let state = user(cpu);
+    let mut calls = Vec::new();
+    for h in state.top_levels() {
+        if !owned_by(state, h, owner) {
+            continue;
+        }
+        let Some(w) = state.window_mut(h) else {
+            continue;
+        };
+        if show {
+            if w.flags & HIDDEN_BY_OWNER != 0 {
+                w.flags &= !HIDDEN_BY_OWNER;
+                calls.push((send, vec![h, WM_SHOWWINDOW, SW_SHOWNORMAL, SW_PARENTOPENING]));
+            }
+        } else if w.style & WS_VISIBLE != 0 {
+            w.flags |= HIDDEN_BY_OWNER;
+            calls.push((send, vec![h, WM_SHOWWINDOW, FALSE, SW_PARENTCLOSING]));
+        }
+    }
+    if calls.is_empty() {
+        return Some(TRUE);
+    }
+    super::defwnd::call_each(cpu, TRUE, &calls)
+}
+
+/// Whether `owner` is `hwnd`'s owner, or its owner's, and so on.
+fn owned_by(state: &State, hwnd: u32, owner: u32) -> bool {
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..state.windows.len() {
+        h = state.window(h).map_or(0, |w| w.owner);
+        if h == 0 {
+            return false;
+        }
+        if h == owner {
+            return true;
+        }
+    }
+    false
 }
 
 /// DeferWindowPos's handles hold the calls to make, which
@@ -3843,6 +4078,20 @@ crate::state_fields!(Window {
 mod tests {
     use super::*;
 
+    /// WS_POPUP with WS_CHILD makes a top-level popup, which clips its
+    /// siblings and gets WS_EX_WINDOWEDGE with a caption, as Windows 98
+    /// SE gave it D4C00000 and 100 for D0C00000 (#3181).
+    #[test]
+    fn a_child_style_with_ws_popup_is_top_level() {
+        assert!(is_child_style(WS_CHILD | WS_VISIBLE));
+        assert!(!is_child_style(WS_CHILD | WS_POPUP));
+        assert!(!is_child_style(WS_POPUP));
+        assert!(!is_child_style(WS_OVERLAPPED));
+        let asked = WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CAPTION;
+        assert_eq!(fix_styles(asked, 0), (asked | WS_CLIPSIBLINGS, WS_EX_WINDOWEDGE));
+        assert_eq!(fix_styles(WS_CHILD | WS_VISIBLE, 0), (WS_CHILD | WS_VISIBLE, 0));
+    }
+
     /// Windows 98 SE maximizes a WS_OVERLAPPEDWINDOW with a menu bar at
     /// (-4, -4), its 4-pixel thick frame off the screen, and its client
     /// area starts at (0, 38): Win32 and Win16 programs alike.
@@ -3912,6 +4161,34 @@ mod tests {
             (mm[2], mm[3], mm[4] as i32, mm[5] as i32),
             (646, 486, -3, -3)
         );
+    }
+
+    /// A window's size is held to the tracking size, SM_CXMAXTRACK by
+    /// SM_CYMAXTRACK (the screen's size and 12) unless WM_GETMINMAXINFO
+    /// raises it, and not to the smaller maximized size. A size between
+    /// the two stays as asked. Thrillride raises ptMaxTrackSize to fit a
+    /// captioned window with a menu whose client area fills the screen.
+    #[test]
+    fn a_window_is_held_to_its_tracking_size() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU,
+            id: 1,
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let at = 0x8000;
+        write_min_max(&mut cpu, hwnd, at);
+        let mut m = read_words(&mut cpu, at, 10);
+        assert_eq!((m[2], m[3]), (646, 486), "the maximized size");
+        assert_eq!((m[8], m[9]), (652, 492), "the tracking size");
+        assert_eq!(tracked_size(&m, 649, 489, false), (649, 489));
+        assert_eq!(tracked_size(&m, 900, 524, false), (652, 492));
+        assert_eq!(tracked_size(&m, 1, 1, false), (m[6] as i32, m[7] as i32));
+        assert_eq!(tracked_size(&m, 1, 1, true), (1, 1));
+        m[8] = 646;
+        m[9] = 524;
+        assert_eq!(tracked_size(&m, 646, 524, false), (646, 524));
     }
 
     /// A child with WS_CAPTION | WS_THICKFRAME, an MDI child say, is

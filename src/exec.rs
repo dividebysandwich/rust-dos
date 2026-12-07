@@ -9,7 +9,7 @@
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
 use crate::bus::{Bus, GEN_SHIFT};
-use crate::command::{CommandDispatcher, split_command};
+use crate::command::{CommandDispatcher, split_command, unquote};
 use crate::cpu::{ATTR_DB, CR0_PG, Cpu, CpuFlags, CpuState, Fault, IntSource, SHELL_SEGMENT, Seg};
 use crate::dynrec::{DynState, Run};
 use crate::instr_cache::InstrCache;
@@ -582,7 +582,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     }
     let (cmd, redirect) = take_redirections(cmd);
     let (command, args) = split_command(&cmd);
-    if command.is_empty() {
+    if names_nothing(cpu, command, args) {
         return;
     }
 
@@ -859,12 +859,30 @@ enum Started {
 /// the one running, which goes on after it.
 pub fn call(cpu: &mut Cpu, line: &str) {
     let (command, args) = split_command(line);
-    if command.is_empty() || CommandDispatcher::new().dispatch(cpu, command, args) {
+    if names_nothing(cpu, command, args) {
+        return;
+    }
+    if CommandDispatcher::new().dispatch(cpu, command, args) {
         return;
     }
     if start(cpu, command, args.trim(), false, true).is_none() {
         bad_command(cpu);
     }
+}
+
+/// Whether the command line that `split_command` split into `command`
+/// and `args` has no name to run, and then does what such a line does: a
+/// line of blanks, or one that starts with a switch (`/X`), does nothing,
+/// and so does `""` alone, as on Windows 98. `"" X` names a program that
+/// isn't there.
+fn names_nothing(cpu: &mut Cpu, command: &str, args: &str) -> bool {
+    if !unquote(command).is_empty() {
+        return false;
+    }
+    if !command.is_empty() && !args.trim().is_empty() {
+        bad_command(cpu);
+    }
+    true
 }
 
 /// Say that a command line's program wasn't found: on standard error on
@@ -909,6 +927,8 @@ fn start(cpu: &mut Cpu, command: &str, args: &str, high: bool, call: bool) -> Op
 /// program under another extension.
 pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     const RUNNABLE: [&str; 3] = [".COM", ".EXE", ".BAT"];
+    // A name from `split_command` may keep its quotes.
+    let command = &*unquote(command);
     let name = command.rsplit(['\\', '/', ':']).next().unwrap_or(command);
     // The extension from its dot on. Names are byte strings turned into
     // chars, so a fixed-length slice from the end can split a char.
@@ -934,11 +954,17 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
             .and_then(|file| file.read().ok())
             .is_some_and(|b| b.starts_with(b"MZ"))
     };
+    // A name that 8.3 names don't find on a disk image is looked for by
+    // its long name, and runs by its DOS path, as COMMAND.COM in Windows
+    // 95 and 98 runs `"Run Me.exe"`.
     let find = |dir: &str| {
-        names
-            .iter()
-            .map(|n| format!("{}{}", dir, n))
-            .find(|p| cpu.bus.disk.is_file(p) && (!is_scr || is_mz(p)))
+        names.iter().map(|n| format!("{}{}", dir, n)).find_map(|p| {
+            let path = match cpu.bus.disk.is_file(&p) {
+                true => p,
+                false => cpu.bus.disk.fat_file_by_long_name(&p)?,
+            };
+            (!is_scr || is_mz(&path)).then_some(path)
+        })
     };
     if let Some(path) = find("") {
         return Some(path);

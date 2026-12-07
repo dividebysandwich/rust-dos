@@ -43,9 +43,10 @@ pub use edit::{
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+pub(crate) use types::parse_bool;
 pub use types::{
-    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, MidiSynth, Mt32Model, Renderer,
-    SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
+    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
 };
 
 /// Written to the default location on first start.
@@ -132,8 +133,13 @@ pub struct Config {
     /// Show each of the machine's frames when it is due, for a display
     /// with a variable refresh rate (`vrr`).
     pub vrr: Option<bool>,
+    /// How many times bigger the settings window and the overlays are
+    /// drawn: 0 for auto, else 1 to 4 (`ui_scale`).
+    pub ui_scale: Option<u8>,
     /// How the picture is scaled to the window (`filter`).
     pub filter: Option<Filter>,
+    /// The OpenGL the window asks for first (`gl_api`).
+    pub gl_api: Option<GlApi>,
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,
@@ -284,6 +290,12 @@ pub struct Config {
     /// The right button held still opening the settings window
     /// (`mouse_menu_hold`).
     pub mouse_menu_hold: Option<bool>,
+    /// Select and Start held together opening the settings window
+    /// (`pad_menu_hold`).
+    pub pad_menu_hold: Option<bool>,
+    /// Select and R held together opening the on-screen keyboard
+    /// (`pad_keyboard_hold`).
+    pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<bool>,
@@ -384,6 +396,9 @@ pub struct Config {
     /// A game profile's `[install]` lines, keys lowercased (install.rs
     /// reads them).
     pub game_install: Vec<(String, String)>,
+    /// The `[launch]` section (launch.rs), whose commands are at the end
+    /// of `autoexec`.
+    pub launch: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
     /// Problems that keep the configuration from being used: rust-dos
@@ -550,6 +565,8 @@ enum Section {
     Gamepad,
     /// A game profile's installer archives (install.rs).
     Install,
+    /// The game's program and installer (launch.rs).
+    Launch,
     Unknown,
 }
 
@@ -574,6 +591,7 @@ impl Section {
             "game" => Section::Game,
             "gamepad" => Section::Gamepad,
             "install" => Section::Install,
+            "launch" => Section::Launch,
             _ => Section::Unknown,
         }
     }
@@ -598,6 +616,7 @@ impl Section {
             Section::Game => "game",
             Section::Gamepad => "gamepad",
             Section::Install => "install",
+            Section::Launch => "launch",
             Section::None | Section::Unknown => "",
         }
     }

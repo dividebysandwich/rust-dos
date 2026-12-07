@@ -814,7 +814,9 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             op.dst_key.is_some()
         ));
     }
-    if flags & DDBLT_DDFX != 0 {
+    // Rotation and mirroring operate on the source, so a fill has
+    // neither. Diplomacy supplies a rotation flag on its color clear.
+    if flags & DDBLT_DDFX != 0 && op.src.is_some() {
         let ddfx = cpu.bus.guest_read_32(fx + FX_DDFX);
         if ddfx & DDBLTFX_ROTATE != 0 {
             return Some(DDERR_NOROTATIONHW);

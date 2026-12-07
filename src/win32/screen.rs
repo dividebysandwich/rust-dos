@@ -35,8 +35,9 @@
 //! Color depth (`true_color`). Its own size is 640x480, or the one of
 //! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
 //! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the other `DESKTOP_SIZES` at the same depth, until it gives the
-//! desktop's own size back or the process that set it ends.
+//! of the adapter's other sizes (`desktop_sizes`), at 8 or 16 bits a
+//! pixel or the adapter's True Color depth, until it gives the
+//! desktop's own mode back or the process that set it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;
@@ -59,8 +60,10 @@ pub struct Mode {
     pub pitch: u32,
 }
 
-/// The sizes the desktop can have: the ones EnumDisplaySettings lists
-/// and ChangeDisplaySettings sets, those `win32_desktop` gives its own.
+/// The sizes the desktop can have on every adapter: those
+/// `win32_desktop` gives its own, which EnumDisplaySettings lists and
+/// ChangeDisplaySettings sets, with more on a ToadForce
+/// (`desktop_sizes`).
 pub const DESKTOP_SIZES: [(u32, u32); DesktopSize::ALL.len()] = {
     let mut sizes = [(0, 0); DesktopSize::ALL.len()];
     let mut i = 0;
@@ -84,6 +87,33 @@ pub const SIZES: [(u32, u32); 6] = [
 
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
+
+/// The sizes past 1024x768 that this adapter's DirectDraw offers and
+/// its desktop can take: `TOADFORCE_SIZES` on a ToadForce, none on the
+/// others. DirectDraw's list (`ddraw::display::modes`) and the
+/// desktop's (`desktop_sizes`) both take them from here, so the two
+/// stay in step.
+pub fn larger_sizes(cpu: &Cpu) -> &'static [(u32, u32)] {
+    if is_toadforce(cpu) {
+        &TOADFORCE_SIZES
+    } else {
+        &[]
+    }
+}
+
+/// The sizes the desktop can take on this adapter, which
+/// EnumDisplaySettings lists and ChangeDisplaySettings sets:
+/// `DESKTOP_SIZES`, and the larger ones its DirectDraw offers
+/// (`larger_sizes`). Windows takes the larger sizes for both lists from
+/// the display driver's one, so one that DirectDraw sets, the desktop
+/// can have too.
+pub fn desktop_sizes(cpu: &Cpu) -> Vec<(u32, u32)> {
+    DESKTOP_SIZES
+        .iter()
+        .chain(larger_sizes(cpu))
+        .copied()
+        .collect()
+}
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
 /// and modes the screen is in.
@@ -131,8 +161,9 @@ pub fn linear_memory(cpu: &mut Cpu) {
 }
 
 /// The desktop's mode: its size, its own (`win32_desktop`) unless
-/// ChangeDisplaySettings set another (`set_desktop_size`), at the bits a
-/// pixel of `win32_depth` (`desktop_bpp`).
+/// ChangeDisplaySettings set another (`set_desktop_mode_for`), at the
+/// bits a pixel of `win32_depth` or of the depth ChangeDisplaySettings
+/// set (`desktop_bpp`).
 pub fn desktop(cpu: &Cpu) -> Mode {
     let bpp = desktop_bpp(cpu);
     let (width, height) = desktop_size(&cpu.bus.win32);
@@ -149,8 +180,14 @@ pub fn desktop(cpu: &Cpu) -> Mode {
 /// (`true_color`), else the adapter's. With `auto` it is 16 on the
 /// card and the True Color depth on the others.
 pub fn desktop_bpp(cpu: &Cpu) -> u32 {
+    depth_bpp(cpu, cpu.bus.win32.desktop_depth)
+}
+
+/// The bits a pixel the desktop has at `depth` on this adapter
+/// (`desktop_bpp`).
+pub fn depth_bpp(cpu: &Cpu, depth: crate::config::DesktopDepth) -> u32 {
     use crate::config::DesktopDepth;
-    match cpu.bus.win32.desktop_depth {
+    match depth {
         DesktopDepth::Palette => 8,
         DesktopDepth::HighColor => 16,
         DesktopDepth::Adapter if is_card(cpu) => 16,
@@ -255,12 +292,55 @@ pub fn set_desktop_mode(cpu: &mut Cpu) {
     }
 }
 
-/// Make the desktop `size` (one of `DESKTOP_SIZES`) for the process
-/// `pid`, or with None its own size again. Only the setting changes:
-/// the caller sets the mode on the adapter if the desktop shows.
-pub fn set_desktop_size(cpu: &mut Cpu, size: Option<(u32, u32)>, pid: u32) {
+/// The bits a pixel of the desktop's own depth, which it has while
+/// ChangeDisplaySettings hasn't set another (`set_desktop_mode_for`):
+/// `win32_depth`'s, or the depth Display Properties set.
+pub fn own_bpp(cpu: &Cpu) -> u32 {
+    depth_bpp(cpu, *cpu.bus.win32.own_depth)
+}
+
+/// Make `depth` the desktop's own depth and the one it has, as Display
+/// Properties does (`sysparams::set_desktop_depth`). A size that
+/// ChangeDisplaySettings set stays with its owner, unless it is the
+/// desktop's own size, which then has nothing of another mode left.
+pub fn set_own_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
+    cpu.bus.win32.depth = depth;
+    cpu.bus.win32.desktop_depth = depth;
+    *cpu.bus.win32.own_depth = depth;
     let own = super::version::own_size(&cpu.bus.win32);
-    cpu.bus.win32.desktop_size = size.filter(|&s| s != own).map(|(w, h)| (w, h, pid));
+    if cpu.bus.win32.desktop_size.is_some_and(|(w, h, _)| (w, h) == own) {
+        cpu.bus.win32.desktop_size = None;
+    }
+}
+
+/// Make the desktop's mode `mode` (width, height and bits a pixel: one
+/// of `sysparams::display_modes`) for the process `pid`, or with None
+/// its own size and depth again. Windows 98 changes the depth at once,
+/// without a restart, so GDI then draws at the depth asked for, as for
+/// Display Properties' depth. Only the settings change: the caller sets
+/// the mode on the adapter if the desktop shows. The owner is kept
+/// while the size or the depth isn't the desktop's own.
+pub fn set_desktop_mode_for(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>, pid: u32) {
+    use crate::config::DesktopDepth;
+    let own_depth = *cpu.bus.win32.own_depth;
+    // 24 bits (an S3 ViRGE's) and 32 are the adapter's True Color.
+    let depth = match mode.map(|(_, _, bpp)| bpp) {
+        Some(8) => DesktopDepth::Palette,
+        Some(16) => DesktopDepth::HighColor,
+        Some(_) => DesktopDepth::TrueColor32,
+        None => own_depth,
+    };
+    // A depth that comes out as the desktop's own bits a pixel is its own.
+    let depth = if depth_bpp(cpu, depth) == own_bpp(cpu) {
+        own_depth
+    } else {
+        depth
+    };
+    cpu.bus.win32.desktop_depth = depth;
+    let own = super::version::own_size(&cpu.bus.win32);
+    cpu.bus.win32.desktop_size = mode
+        .filter(|&(w, h, _)| (w, h) != own || depth != own_depth)
+        .map(|(w, h, _)| (w, h, pid));
 }
 
 /// The desktop's size: the one ChangeDisplaySettings set, else its own.
@@ -903,8 +983,14 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 /// through the card's dacAddr and dacData into its lookup table, or in
 /// a ToadForce's `PALETTE`. Where that changes them, the picture shown
 /// changes with them, whatever bytes the next blit to it writes there
-/// (`Activity::recolored`).
+/// (`Activity::recolored`). While DISPDIB has the VGA, the DAC holds
+/// its colors and Windows' display driver is off, so GDI's and
+/// DirectDraw's palettes don't reach it: GDI's goes back in the DAC
+/// with the desktop's mode (`set_desktop_mode`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
+    if super::ddraw::display::vga_taken(cpu) {
+        return;
+    }
     let before = self::colors(cpu);
     put_colors(cpu, first, colors);
     if self::colors(cpu) != before {

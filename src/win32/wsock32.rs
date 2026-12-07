@@ -1,9 +1,11 @@
 //! WSOCK32.DLL: Windows Sockets 1.1 without a network. WSAStartup
 //! succeeds, so that programs that start Winsock with the rest of the
 //! game go on; a socket can't be made (WSAENETDOWN), the local host's
-//! name is the machine's and no other host's address is found. The byte
-//! order functions and inet_addr work. Programs import the functions by
-//! their ordinals, which are Windows 95's.
+//! name is the machine's, and gethostbyname finds the local host (by
+//! its name or as "localhost", at the loopback address) and dotted
+//! addresses, as Winsock does without a name server, and no other host.
+//! The byte order functions, inet_addr and inet_ntoa work. Programs
+//! import the functions by their ordinals, which are Windows 95's.
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
@@ -46,7 +48,7 @@ static APIS: &[Api] = &[
     stdcall("htonl", 8, 1, swap32),
     stdcall("htons", 9, 1, swap16),
     stdcall("inet_addr", 10, 1, inet_addr),
-    stdcall("inet_ntoa", 11, 1, null),
+    stdcall("inet_ntoa", 11, 1, inet_ntoa),
     stdcall("ioctlsocket", 12, 3, not_socket),
     stdcall("listen", 13, 2, not_socket),
     stdcall("ntohl", 14, 1, swap32),
@@ -60,7 +62,7 @@ static APIS: &[Api] = &[
     stdcall("shutdown", 22, 2, not_socket),
     stdcall("socket", 23, 3, socket),
     stdcall("gethostbyaddr", 51, 3, no_host),
-    stdcall("gethostbyname", 52, 1, no_host),
+    stdcall("gethostbyname", 52, 1, gethostbyname),
     stdcall("getprotobyname", 53, 1, no_host),
     stdcall("getprotobynumber", 54, 1, no_host),
     stdcall("getservbyname", 55, 2, no_host),
@@ -93,10 +95,6 @@ pub(super) fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-pub(super) fn null(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
-}
-
 /// What there is no socket for: SOCKET_ERROR, WSAENOTSOCK.
 pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, WSAENOTSOCK);
@@ -113,6 +111,112 @@ pub(super) fn socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 pub(super) fn no_host(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, WSAHOST_NOT_FOUND);
     Some(0)
+}
+
+/// The W32 version the processes' block of Winsock's answers
+/// (`Process::winsock_block`) came in.
+pub const BLOCK_SAVED: u16 = 151;
+
+/// The local host's address: the loopback one, which a Winsock with
+/// only the loopback interface gives for the machine's own name. What
+/// Windows 98 gives there with no network adapter isn't probed.
+const LOOPBACK: [u8; 4] = [127, 0, 0, 1];
+
+/// The layout of the block of Winsock's answers: the HOSTENT, the empty
+/// list of aliases, the list of addresses, the address and the name
+/// (gethostbyname's), then the text of inet_ntoa, which a lookup
+/// leaves as it is.
+const ALIASES: u32 = 16;
+const ADDRESSES: u32 = 20;
+const ADDRESS: u32 = 28;
+const NAME: u32 = 32;
+const NAME_SIZE: u32 = 256;
+const TEXT: u32 = NAME + NAME_SIZE;
+/// "255.255.255.255" and its 0.
+const TEXT_SIZE: u32 = 16;
+const BLOCK_SIZE: u32 = TEXT + TEXT_SIZE;
+const AF_INET: u16 = 2;
+
+/// The address of the dotted `text`, four decimal numbers of up to
+/// three digits each.
+fn dotted(text: &[u8]) -> Option<[u8; 4]> {
+    let mut address = [0u8; 4];
+    let mut parts = text.split(|&b| b == b'.');
+    for byte in &mut address {
+        let part = parts.next()?;
+        if part.is_empty() || part.len() > 3 || !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        let value = part.iter().fold(0u16, |v, &d| v * 10 + u16::from(d - b'0'));
+        *byte = u8::try_from(value).ok()?;
+    }
+    parts.next().is_none().then_some(address)
+}
+
+/// The address the host `name` has without a name server: the local
+/// host's for its own name, an empty one or "localhost", and a dotted
+/// address's own.
+fn local_address(name: &[u8]) -> Option<[u8; 4]> {
+    let own = &HOST_NAME[..HOST_NAME.len() - 1];
+    if name.is_empty() || name.eq_ignore_ascii_case(own) || name.eq_ignore_ascii_case(b"localhost")
+    {
+        return Some(LOOPBACK);
+    }
+    dotted(name)
+}
+
+/// The running process's block of Winsock's answers, made at the first
+/// call that needs it; None when its heap has no room.
+fn answer_block(cpu: &mut Cpu) -> Option<u32> {
+    if let Some(block) = super::process(cpu).winsock_block.0 {
+        return Some(block);
+    }
+    let block = super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, BLOCK_SIZE))?;
+    super::process(cpu).winsock_block.0 = Some(block);
+    Some(block)
+}
+
+/// gethostbyname(name): the HOSTENT of the host `name`, which a NULL or
+/// empty name makes the local host, as `local_address` finds it, in a
+/// block of the process's that the next call fills again (Winsock's is
+/// one for each thread); NULL with WSAHOST_NOT_FOUND for a host only a
+/// name server could find.
+pub(super) fn gethostbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = if args[0] == 0 {
+        Vec::new()
+    } else {
+        let name = cpu.bus.guest_read_asciiz(args[0], NAME_SIZE as usize - 1);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        name
+    };
+    let Some(address) = local_address(&name) else {
+        return no_host(cpu, args);
+    };
+    // The local host's name is the one gethostname gives.
+    let name = if name.is_empty() || address == LOOPBACK && !name.contains(&b'.') {
+        &HOST_NAME[..HOST_NAME.len() - 1]
+    } else {
+        &name[..]
+    };
+    let Some(block) = answer_block(cpu) else {
+        return no_host(cpu, args);
+    };
+    let mut data = vec![0u8; TEXT as usize];
+    let put = |data: &mut Vec<u8>, at: u32, bytes: &[u8]| {
+        data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut data, 0, &(block + NAME).to_le_bytes());
+    put(&mut data, 4, &(block + ALIASES).to_le_bytes());
+    put(&mut data, 8, &AF_INET.to_le_bytes());
+    put(&mut data, 10, &4u16.to_le_bytes());
+    put(&mut data, 12, &(block + ADDRESSES).to_le_bytes());
+    put(&mut data, ADDRESSES, &(block + ADDRESS).to_le_bytes());
+    put(&mut data, ADDRESS, &address);
+    put(&mut data, NAME, name);
+    cpu.bus.guest_write_bytes(block, &data);
+    Some(block)
 }
 
 pub(super) fn swap32(_: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -132,12 +236,22 @@ pub(super) fn inet_addr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let text = String::from_utf8_lossy(&bytes);
-    let parts: Vec<Option<u8>> = text.trim().split('.').map(|p| p.parse().ok()).collect();
-    match parts[..] {
-        [Some(a), Some(b), Some(c), Some(d)] => Some(u32::from_le_bytes([a, b, c, d])),
-        _ => Some(u32::MAX),
-    }
+    Some(dotted(bytes.trim_ascii()).map_or(u32::MAX, u32::from_le_bytes))
+}
+
+/// inet_ntoa(in): the dotted text of the address `in`, in the block of
+/// the process's that the next call fills again (Winsock's is one for
+/// each thread), apart from gethostbyname's HOSTENT; NULL when the heap
+/// has no room for the block.
+pub(super) fn inet_ntoa(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(block) = answer_block(cpu) else {
+        return Some(0);
+    };
+    let [a, b, c, d] = args[0].to_le_bytes();
+    let mut text = format!("{a}.{b}.{c}.{d}").into_bytes();
+    text.push(0);
+    cpu.bus.guest_write_bytes(block + TEXT, &text);
+    Some(block + TEXT)
 }
 
 /// gethostname(name, len).

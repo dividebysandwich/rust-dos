@@ -6,7 +6,10 @@ use serde_json::json;
 
 use super::journal::{Kind, OpState};
 use super::keys::{self, PcKey};
-use super::{Coords, DEFAULT_HOLD_MS, DebugHub, InputEvent, KeyAction, LowInput, MouseAction, UiInput};
+use super::{
+    Coords, DEFAULT_HOLD_MS, DEFAULT_SETTLE_MS, DebugHub, HostPadRequest, InputEvent, KeyAction,
+    LowInput, MouseAction, Reply, UiInput,
+};
 use crate::config_ui::UiKey;
 use crate::cpu::Cpu;
 use crate::keyboard;
@@ -94,7 +97,7 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 }
             }
         }
-        InputEvent::Mouse { action, x, y, dx, dy, button, coords, hold_ms } => {
+        InputEvent::Mouse { action, x, y, dx, dy, button, coords, hold_ms, settle_ms } => {
             match (x, y) {
                 (Some(x), Some(y)) => out.push(LowInput::MouseTo { x: *x, y: *y, coords: *coords }),
                 (None, None) => {}
@@ -102,6 +105,13 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
             }
             if dx.is_some() || dy.is_some() {
                 out.push(LowInput::MouseRel { dx: dx.unwrap_or(0.0), dy: dy.unwrap_or(0.0) });
+            }
+            // A press after a move waits for the program to see the
+            // pointer there, frames later, as a real mouse's does.
+            let moved = x.is_some() || dx.is_some() || dy.is_some();
+            let settle = settle_ms.unwrap_or(DEFAULT_SETTLE_MS);
+            if moved && settle > 0 && matches!(action, MouseAction::Down | MouseAction::Click) {
+                out.push(LowInput::Wait(Duration::from_millis(settle)));
             }
             let idx = match button.as_deref().unwrap_or("left") {
                 "left" | "l" | "0" => 0,
@@ -120,7 +130,35 @@ pub(super) fn expand_input(ev: &InputEvent, layout: &Layout, out: &mut Vec<LowIn
                 }
             }
         }
+        InputEvent::Pad { inputs, action, hold_ms } => {
+            let bits = inputs.iter().try_fold(0u32, |bits, name| {
+                let bit = rust_dos::padmap::input_bit(name).ok_or_else(|| {
+                    let valid = rust_dos::padmap::INPUTS.join(", ");
+                    format!("unknown pad input '{}'; valid inputs: {}", name, valid)
+                })?;
+                Ok::<u32, String>(bits | bit)
+            })?;
+            if matches!(action, KeyAction::Press | KeyAction::Down) {
+                out.push(LowInput::Pad { inputs: bits, down: true });
+            }
+            if *action == KeyAction::Press {
+                out.push(LowInput::Wait(Duration::from_millis(hold_ms.unwrap_or(DEFAULT_HOLD_MS))));
+            }
+            if matches!(action, KeyAction::Press | KeyAction::Up) {
+                out.push(LowInput::Pad { inputs: bits, down: false });
+            }
+        }
         InputEvent::Wait { ms } => out.push(LowInput::Wait(Duration::from_millis(*ms))),
+        InputEvent::Swap { drive } => {
+            let drive = match drive {
+                Some(name) => Some(
+                    crate::mount::parse_drive_name(name)
+                        .ok_or_else(|| format!("'{name}' isn't a drive letter or number"))?,
+                ),
+                None => None,
+            };
+            out.push(LowInput::Swap { drive });
+        }
         InputEvent::WaitAddress { .. }
         | InputEvent::WaitText { .. }
         | InputEvent::WaitMode { .. }
@@ -313,6 +351,29 @@ impl DebugHub {
                         cpu.bus.mouse.button_up(idx);
                     }
                 }
+                // The front end reads it as the first pad each frame.
+                LowInput::Pad { inputs, down } => {
+                    let held = self.remote_pad.get_or_insert(0);
+                    if down {
+                        *held |= inputs;
+                    } else {
+                        *held &= !inputs;
+                    }
+                }
+                // As Ctrl+F4 does, the settings window open or not.
+                LowInput::Swap { drive } => {
+                    let messages = cpu.bus.swap_images_in(drive);
+                    for message in &messages {
+                        cpu.bus.log_string(&format!("[DEBUG] {}", message));
+                    }
+                    let drive = drive.map(crate::disk::drive_key);
+                    let fields = json!({"messages": messages, "drive": drive});
+                    // Caused by the batch it came in, as a wait_met entry
+                    // is: the swap is off the queue, so the next end is
+                    // its batch's.
+                    let cause = self.queued_request();
+                    self.append(cpu, Kind::ImagesSwapped, cause, fields);
+                }
                 LowInput::End { req } => {
                     self.append_then(cpu, Kind::InputDelivered, Some(req), json!({}), |j, seq| {
                         j.end_op(req, OpState::Done, Some(seq));
@@ -359,6 +420,25 @@ impl DebugHub {
         }
     }
 
+    /// The debug client's gamepad as a front end reads a host's, once the
+    /// client has sent pad input: the front end plays it as the first pad.
+    /// A stick direction held pushes that stick all the way.
+    pub fn remote_pad(&self) -> Option<rust_dos::padmap::PadSnapshot> {
+        let held = self.remote_pad?;
+        let on = |name: &str| held & rust_dos::padmap::input_bit(name).unwrap_or(0) != 0;
+        let axis = |minus: &str, plus: &str| on(plus) as i32 as f32 - on(minus) as i32 as f32;
+        Some(rust_dos::padmap::PadSnapshot {
+            buttons: held & 0xFFFF,
+            axes: [
+                axis("lstick_left", "lstick_right"),
+                axis("lstick_up", "lstick_down"),
+                axis("rstick_left", "rstick_right"),
+                axis("rstick_up", "rstick_down"),
+            ],
+            triggers: [0.0; 2],
+        })
+    }
+
     /// Release the keys the remote client holds on the machine, as the
     /// settings window opens and takes the keyboard.
     pub fn release_keys(&mut self, cpu: &mut Cpu) {
@@ -370,6 +450,26 @@ impl DebugHub {
     /// Remote input for the settings window since the last call.
     pub fn take_ui_input(&mut self) -> Vec<UiInput> {
         std::mem::take(&mut self.ui_input)
+    }
+
+    /// The next change to the virtual host gamepad (`/api/host/pad`), for
+    /// the front end to carry out and answer with `host_pad_done`.
+    pub fn next_host_pad_request(&mut self) -> Option<HostPadRequest> {
+        (!self.host_pad_requests.is_empty()).then(|| self.host_pad_requests.remove(0))
+    }
+
+    /// The front end carried out `request`, or `result` says why it
+    /// couldn't.
+    pub fn host_pad_done(&mut self, request: HostPadRequest, result: Result<(), String>) {
+        let reply = match result {
+            Ok(()) => Reply::Json(json!({
+                "ok": true,
+                "plugged_in": request.held.is_some(),
+                "held": request.held.map_or_else(Vec::new, rust_dos::padmap::input_names),
+            })),
+            Err(e) => Reply::Error(500, format!("the virtual gamepad: {e}")),
+        };
+        self.answer(&request.ctx, request.reply, reply);
     }
 
     /// Whether a remote Ctrl+F12 came in since the last call.
@@ -424,4 +524,45 @@ fn ui_key(key: PcKey, ascii: u8, mods: u8) -> Option<UiKey> {
         _ if (0x20..0x7F).contains(&ascii) => Char(ascii as char),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The queued input for one mouse event.
+    fn low(event: serde_json::Value) -> Vec<LowInput> {
+        let ev: InputEvent = serde_json::from_value(event).unwrap();
+        let mut out = Vec::new();
+        expand_input(&ev, Layout::us(), &mut out).unwrap();
+        out
+    }
+
+    fn waits(low: &[LowInput]) -> Vec<u64> {
+        low.iter()
+            .filter_map(|l| match l {
+                LowInput::Wait(d) => Some(d.as_millis() as u64),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_click_that_moves_lets_the_pointer_rest_before_the_press() {
+        let click = low(json!({"type": "mouse", "action": "click", "x": 10, "y": 20}));
+        assert!(matches!(click[0], LowInput::MouseTo { x: 10, y: 20, .. }));
+        assert!(matches!(click[1], LowInput::Wait(_)));
+        assert!(matches!(click[2], LowInput::Button { idx: 0, down: true }));
+        assert_eq!(waits(&click), [DEFAULT_SETTLE_MS, DEFAULT_HOLD_MS]);
+        let down = low(json!({"type": "mouse", "action": "down", "dx": 2.0, "settle_ms": 30}));
+        assert_eq!(waits(&down), [30]);
+        // Pressed at once: with settle_ms 0, and where the event doesn't
+        // move the pointer.
+        let at_once =
+            low(json!({"type": "mouse", "action": "click", "x": 1, "y": 2, "settle_ms": 0}));
+        assert_eq!(waits(&at_once), [DEFAULT_HOLD_MS]);
+        assert!(matches!(at_once[1], LowInput::Button { idx: 0, down: true }));
+        assert_eq!(waits(&low(json!({"type": "mouse", "action": "click"}))), [DEFAULT_HOLD_MS]);
+        assert!(waits(&low(json!({"type": "mouse", "action": "up", "x": 1, "y": 2}))).is_empty());
+    }
 }

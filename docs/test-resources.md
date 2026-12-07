@@ -64,6 +64,14 @@ A program's folder holds:
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
   equal peaks don't show that the sound is the same.
+
+  A new plan sets `"click_settle_ms": 50`. A click or a press that moves
+  the pointer then leaves it there for 50 ms before the button goes
+  down, as a real mouse rests over a button before it clicks: some
+  programs act on a button only once they have seen the pointer over it.
+  Without the field the runner presses in the frame of the move, which
+  the plans written before the field were recorded with, so their
+  results stay as their READMEs give them.
 - The source of a probe program, and the patch of a build made only for
   a check (a counter, for example), with what it is for and the commit
   it applies to. Make the patch with `git diff`: `git format-patch` adds
@@ -109,8 +117,11 @@ of these, changed or not:
 In any file, the keys that a plan types and a patch included, never
 commit:
 
-- serial numbers, CD keys, tokens, or hashes of them. Do a setup step
-  that asks for one before the plan, in the installed program;
+- serial numbers, CD keys, the answers to a copy protection's
+  questions, tokens, or hashes of them. Typing them in the emulated
+  machine for a test needs no approval (`AGENTS.md`), but do a setup
+  step that asks for one before the plan, in the installed program, or
+  keep a plan that types one local;
 - people's names, email addresses, account names and host names, except
   in the text of a license that has to be included (below). Where a
   program asks for a player's name, the plan types a made-up one;
@@ -427,6 +438,40 @@ the runner counts Caps Lock (3Ah) and Num Lock (45h) going down. Then
 replace each `wait` that stood for the program getting ready with a
 wait for what the player waited for, so that the input keeps working
 when the timing changes.
+
+## Programs on more than one disc
+
+A CD-ROM drive (`"how": "read-only"`, `"options": "cdrom"`) can take a
+list of the runner's arguments, each an `.iso` or a CUE sheet, in place
+of one: the discs in order. The first is in the drive from power-on,
+and a `swap` event in a stop's input puts the next one in, as Ctrl+F4
+does for a player. `"drive"` limits it to one drive with a list. After
+the last disc comes the first again. Such a drive takes no `-label`,
+which would give every disc the same label, and a swap in a plan with
+no list to swap is refused. `files.json` lists each disc under its own
+argument:
+
+```json
+"drives": {"D": {"arg": ["disc1", "disc2", "disc3"], "how": "read-only",
+                 "options": "cdrom"}}
+```
+
+```json
+{"ms": 90000, "input": [
+  {"type": "wait_frame", "hash": "HASH OF THE DISC 2 DIALOG",
+   "label": "disc2", "timeout_ms": 600000},
+  {"type": "swap", "drive": "D"},
+  {"type": "wait", "ms": 1000},
+  {"type": "key", "key": "enter"}]}
+```
+
+The swap goes in at an input point, as a key does, so a run that swaps
+repeats. Wait for the setup's request for the disc before the swap,
+with a `wait_frame` of its dialog (or a `wait_text` on a text screen),
+as a player waits for it: a setup that reads the drive before it asks
+would read the next disc too early. The `images_swapped` journal entry
+gives each swap's messages. A `--record-input` recording doesn't have
+Ctrl+F4: add the `swap` events to the plan by hand.
 
 ## Checks that can't be deterministic
 

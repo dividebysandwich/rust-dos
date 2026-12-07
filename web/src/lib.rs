@@ -41,7 +41,7 @@ const C_IMAGE: &str = "C.IMG";
 /// its text.
 const CONFIG_FILE: &str = "rust-dos.conf";
 /// The settings window has no window or files of the host's to offer here.
-const BROWSER: Frontend = Frontend { window: false, host_files: false };
+const BROWSER: Frontend = Frontend { window: false, host_files: false, osk: false };
 /// How often the text cursor blinks.
 const BLINK: Duration = Duration::from_millis(500);
 /// The Caps Lock key's scan code, and its bit at 40:17h.
@@ -1192,9 +1192,16 @@ impl Machine {
         if self.ui.is_open() || self.ui.overlay_shown() {
             self.ui.set_stats(self.stats.view());
         }
+        let size = (self.screen.width as usize, self.screen.height as usize);
+        self.ui.set_zoom(rust_dos::config_ui::zoom(size, (1.0, 1.0), self.settings.ui_scale));
         self.ui.draw(&mut self.screen);
         self.ui.draw_overlay(&mut self.screen);
-        self.osd.draw(&mut self.screen);
+        if !self.osd.is_empty() {
+            let osd = &mut self.osd;
+            rust_dos::config_ui::zoomed(&mut self.screen, self.ui.zoom(), |screen| {
+                osd.draw(screen)
+            });
+        }
         let same_size =
             (self.next.width, self.next.height) == (self.screen.width, self.screen.height);
         let screen_rows = if !same_size {
@@ -1396,9 +1403,10 @@ impl Host for PageHost<'_> {
         if new.core != old.core {
             self.cpu.core = new.core;
         }
-        // Programs look for the host as they start.
+        // Programs look for the host as they start. The built-in Windows
+        // is the machine's (`Hardware::apply`), which waits for the program
+        // running to end.
         self.cpu.bus.dpmi.enabled = new.dpmi;
-        self.cpu.bus.win32.enabled = new.win32;
         self.cpu.bus.ide_hard_disks = new.ide_hard_disks;
         self.cpu.bus.boot_cdrom = new.boot_cdrom;
         self.cpu.bus.floppy_controller = new.floppy_controller;

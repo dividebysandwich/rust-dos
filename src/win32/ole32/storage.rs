@@ -595,6 +595,29 @@ fn file_name(cpu: &mut Cpu, name: u32) -> Result<String, u32> {
     Ok(files::full_path(cpu, &text))
 }
 
+/// StgCreateDocfileOnILockBytes(bytes, mode, reserved, out) and
+/// StgOpenStorageOnILockBytes(bytes, priority, mode, exclude, reserved,
+/// out): docfiles on a program's ILockBytes, which these don't make yet
+/// (#3384). They put NULL in `out` and fail with STG_E_INVALIDFUNCTION,
+/// so a program that tries one goes on without the storage. Setup
+/// Factory 7's runtime imports both, and its UPX stub exits when either
+/// is missing.
+pub fn stg_create_docfile_on_ilockbytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    no_storage(cpu, args[3])
+}
+
+pub fn stg_open_storage_on_ilockbytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    no_storage(cpu, args[5])
+}
+
+fn no_storage(cpu: &mut Cpu, out: u32) -> Option<u32> {
+    if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
+        return Some(STG_E_INVALIDPOINTER);
+    }
+    cpu.bus.guest_write_32(out, 0);
+    Some(STG_E_INVALIDFUNCTION)
+}
+
 /// StgCreateDocfile(name, mode, reserved, out): a new docfile in the file
 /// `name` (made anew with STGM_CREATE, else only if it isn't there), or
 /// in memory when there is no name.

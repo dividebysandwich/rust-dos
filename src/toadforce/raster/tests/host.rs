@@ -718,9 +718,9 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
         coords(
             "generated coordinates",
             &[(TSS_TEXCOORDINDEX, 0x1_0000)],
-            false,
+            true,
         ),
-        coords("texture matrix", &[(TSS_TEXTURETRANSFORMFLAGS, 2)], false),
+        coords("texture matrix", &[(TSS_TEXTURETRANSFORMFLAGS, 2)], true),
         draw("flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
         draw("wireframe", &[(RS_FILLMODE, 2)], 4, XYZ, &[], false),
         draw("corners", &[(RS_FILLMODE, 1)], 4, XYZ, &[], false),

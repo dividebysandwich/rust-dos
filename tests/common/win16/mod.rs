@@ -27,6 +27,8 @@ pub struct Code {
     calls: Vec<(u16, u16, u16)>,
     /// Other relocations of the segment.
     fixups: Vec<ne::Relocation>,
+    /// The memory the segment takes: 0 for the length of `bytes`.
+    pub alloc: u32,
 }
 
 impl Code {
@@ -176,7 +178,7 @@ fn build(
     let text = b.segment(ne::SegmentSpec {
         data: code.bytes.clone(),
         flags,
-        alloc: 0,
+        alloc: code.alloc,
         relocations,
     });
     let data = b.segment(ne::SegmentSpec {

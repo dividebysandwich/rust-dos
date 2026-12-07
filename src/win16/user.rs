@@ -11,7 +11,7 @@ use super::{comm, hook, kernel, message};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
 use crate::win32::user32::DESKTOP;
-use crate::win32::user32::text::ansi_case;
+use crate::win32::user32::text::{ansi_case, ansi_case_text};
 
 pub static MODULE: Def = Def {
     name: "USER",
@@ -266,7 +266,7 @@ static APIS: &[Api16] = &[
         "ArrangeIconicWindows",
         b'w',
     ),
-    win32("WinHelp", 171, "wpwl", U, "WinHelpA", b'b'),
+    rust("WinHelp", 171, "wpwl", win_help),
     win32("LoadCursor", 173, "nr", U, "LoadCursorA", b'i'),
     win32("LoadIcon", 174, "nr", U, "LoadIconA", b'i'),
     win32("LoadBitmap", 175, "nr", U, "LoadBitmapA", b'w'),
@@ -723,9 +723,14 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             return Some(proc16_of(cpu, value, kind));
         }
         P_INSTANCE => {
-            // A look-up of the module whose image of resources it is.
+            // A look-up of the module whose image of resources it is, or,
+            // for a window of a Win32 program WinExec started (d(1)), of
+            // the 16-bit handle of that program's module.
             crate::idle::pure_call(cpu, None);
             crate::idle::reads_arguments(cpu);
+            if let Some(alias) = super::task::exec32_instance(cpu, d(1), value) {
+                return Some(alias as u32);
+            }
             return Some(instance16(cpu, value) as u32);
         }
         P_ICON => return Some(icon16(value) as u32),
@@ -912,7 +917,6 @@ fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CW_USEDEFAULT as Windows 3.1 has it, and as Win32 does.
 const CW_USEDEFAULT16: u32 = 0xFFFF_8000;
 const CW_USEDEFAULT: u32 = 0x8000_0000;
-const WS_CHILD: u32 = 0x4000_0000;
 
 fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut all = vec![0];
@@ -931,7 +935,10 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             v
         }
     };
-    let menu = if style & WS_CHILD != 0 {
+    // The menu argument is a child window's id. WS_CHILD with WS_POPUP
+    // makes a top-level popup, which takes it as a menu, as USER32 does
+    // (Wine's win.c, the WS_CHILD | WS_POPUP windows with a menu).
+    let menu = if crate::win32::user32::window::is_child_style(style) {
         args[9]
     } else {
         menu32(args[9] as u16)
@@ -996,7 +1003,7 @@ fn get_window_long(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = match index {
         GWL_WNDPROC => vec![P_PROC16, KIND_WNDPROC as u32],
         DWL_DLGPROC if is_dialog(cpu, hwnd) => vec![P_PROC16, KIND_DLGPROC as u32],
-        GWL_HINSTANCE => vec![P_INSTANCE],
+        GWL_HINSTANCE => vec![P_INSTANCE, hwnd],
         GWL_EXSTYLE => vec![P_EX_STYLE],
         _ => Vec::new(),
     };
@@ -1044,7 +1051,12 @@ fn get_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, index) = (args[0], args[1]);
     match index {
         GWL_HINSTANCE if hwnd == DESKTOP => Some(user_instance(cpu) as u32),
-        GWL_HINSTANCE => go_post(cpu, "GetWindowLongA", &[hwnd, index], vec![P_INSTANCE]),
+        GWL_HINSTANCE => go_post(
+            cpu,
+            "GetWindowLongA",
+            &[hwnd, index],
+            vec![P_INSTANCE, hwnd],
+        ),
         i if i as i32 >= 0 => go(cpu, "GetWindowWord", &[hwnd, index]),
         _ => go(cpu, "GetWindowLongA", &[hwnd, index]),
     }
@@ -1672,6 +1684,23 @@ fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go(cpu, "SetWindowTextA", &[hwnd, text])
 }
 
+/// WinHelp(hwnd, file, command, data): WinHelpA's, with `data` a far
+/// pointer for the commands whose data is a string or a structure
+/// (HELP_KEY, HELP_PARTIALKEY, HELP_COMMAND, HELP_MULTIKEY and
+/// HELP_SETWINPOS) and a number for the others. The file's name comes
+/// flat already, as a `p` argument.
+///
+/// The two structures keep Win16's layout, whose UINT and int fields
+/// are words: MULTIKEYHELP's key letter is at 2 (4 in Win32's), and
+/// HELPWININFO's fields are words (doublewords in Win32's). WinHelpA
+/// reads neither yet; one that does has to convert them here first.
+fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (hwnd, file, command, data) = (args[0], args[1], args[2], args[3]);
+    let pointer = matches!(command & !0x8000, 0x0101 | 0x0102 | 0x0105 | 0x0201 | 0x0203);
+    let data = if pointer { super::linear(cpu, data) } else { data };
+    go(cpu, "WinHelpA", &[hwnd, file, command, data])
+}
+
 /// GetDlgItemText(dialog, id, buffer, size): GetWindowText of the
 /// control.
 fn get_dlg_item_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2185,9 +2214,7 @@ fn change_case(cpu: &mut Cpu, at: u32, len: usize, upper: bool) {
         s.truncate(n);
     }
     let acp = crate::win32::nls::ansi(cpu);
-    for b in s.iter_mut() {
-        *b = ansi_case(acp, *b, upper);
-    }
+    let s = ansi_case_text(acp, &s, upper);
     super::poke(cpu, at, &s);
 }
 
@@ -2217,9 +2244,8 @@ fn ansi_upper_buff(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[1] as usize
     };
-    let mut s = super::peek(cpu, args[0], len).unwrap_or_default();
-    let acp = crate::win32::nls::ansi(cpu);
-    s.iter_mut().for_each(|b| *b = ansi_case(acp, *b, true));
+    let s = super::peek(cpu, args[0], len).unwrap_or_default();
+    let s = ansi_case_text(crate::win32::nls::ansi(cpu), &s, true);
     super::poke(cpu, args[0], &s);
     Some(args[1])
 }
@@ -2230,29 +2256,51 @@ fn ansi_lower_buff(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         args[1] as usize
     };
-    let mut s = super::peek(cpu, args[0], len).unwrap_or_default();
-    let acp = crate::win32::nls::ansi(cpu);
-    s.iter_mut().for_each(|b| *b = ansi_case(acp, *b, false));
+    let s = super::peek(cpu, args[0], len).unwrap_or_default();
+    let s = ansi_case_text(crate::win32::nls::ansi(cpu), &s, false);
     super::poke(cpu, args[0], &s);
     Some(args[1])
 }
 
+/// AnsiNext(p): the next character of the system's ANSI code page, a
+/// lead byte and its trail byte being one, or `p` at the string's end.
 fn ansi_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let at = super::linear(cpu, args[0]);
-    let c = super::peek(cpu, at, 1).map_or(0, |b| b[0]);
-    Some(if c == 0 {
-        args[0]
-    } else {
-        args[0].wrapping_add(1)
-    })
+    Some(next_ansi(cpu, args[0]))
 }
 
-fn ansi_prev(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(if args[1] & 0xFFFF > args[0] & 0xFFFF {
-        args[1] - 1
-    } else {
-        args[0]
-    })
+/// The far pointer after the character at `p`, or `p` at the end.
+fn next_ansi(cpu: &Cpu, p: u32) -> u32 {
+    let at = super::linear(cpu, p);
+    let byte = |at: u32| super::peek(cpu, at, 1).map_or(0, |b| b[0]);
+    let c = byte(at);
+    if c == 0 {
+        return p;
+    }
+    if crate::win32::nls::ansi(cpu).is_lead(c) && byte(at.wrapping_add(1)) != 0 {
+        return p.wrapping_add(2);
+    }
+    p.wrapping_add(1)
+}
+
+/// AnsiPrev(start, p): the character before `p`, or `start`. In a
+/// double-byte code page a trail byte can look like a lead byte, so the
+/// characters are counted from `start`, as CharPrevA does.
+fn ansi_prev(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (start, p) = (args[0], args[1]);
+    if p & 0xFFFF <= start & 0xFFFF {
+        return Some(start);
+    }
+    if crate::win32::nls::ansi(cpu).dbcs().is_none() {
+        return Some(p - 1);
+    }
+    let mut at = start;
+    loop {
+        let next = next_ansi(cpu, at);
+        if next & 0xFFFF >= p & 0xFFFF || next == at {
+            return Some(at);
+        }
+        at = next;
+    }
 }
 
 #[cfg(test)]

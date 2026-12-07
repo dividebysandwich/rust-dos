@@ -35,8 +35,8 @@
 //! on Windows 95. Some import a function that has one by its ordinal, as
 //! GeoSafari Animals does MSVFW32's VideoForWindowsVersion (#2523). The
 //! built-in DLLs Windows 98 SE doesn't have (GLIDE2X, GLIDE3X, D3D8,
-//! DINPUT8, DPNET, WING32) number their functions as the DLLs they stand
-//! for do.
+//! DINPUT8, DPNET, DXDIAGN, WING32) number their functions as the DLLs
+//! they stand for do.
 
 use super::stubs::{DLLS, Dll};
 use std::collections::HashMap;
@@ -82,13 +82,16 @@ static LISTS: &[(&str, &str)] = &[
     ("OLESVR32.DLL", include_str!("ordinals/olesvr32_dll.txt")),
     ("OPENGL32.DLL", include_str!("ordinals/opengl32_dll.txt")),
     ("QUARTZ.DLL", include_str!("ordinals/quartz_dll.txt")),
+    ("RICHED20.DLL", include_str!("ordinals/riched20_dll.txt")),
     ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
     ("SHELL32.DLL", include_str!("ordinals/shell32_dll.txt")),
+    ("SHFOLDER.DLL", include_str!("ordinals/shfolder_dll.txt")),
     ("SHLWAPI.DLL", include_str!("ordinals/shlwapi_dll.txt")),
     ("TAPI32.DLL", include_str!("ordinals/tapi32_dll.txt")),
     ("USER32.DLL", include_str!("ordinals/user32_dll.txt")),
     ("VERSION.DLL", include_str!("ordinals/version_dll.txt")),
+    ("WININET.DLL", include_str!("ordinals/wininet_dll.txt")),
     ("WINMM.DLL", include_str!("ordinals/winmm_dll.txt")),
     ("WINSPOOL.DRV", include_str!("ordinals/winspool_drv.txt")),
     ("WNASPI32.DLL", include_str!("ordinals/wnaspi32_dll.txt")),
@@ -191,9 +194,9 @@ fn no_two_exports_of_a_dll_share_an_ordinal() {
 #[test]
 fn every_built_in_dll_windows_98_has_has_its_list() {
     // GLIDE2X and GLIDE3X are 3dfx's, D3D8, DINPUT8 and DPNET DirectX
-    // 8's, D3D9 DirectX 9's and WING32 WinG's, which games installed:
-    // none of them Windows 98 SE's. A DLL added to the built-in ones
-    // needs a list made by tools/win98_ordinals.py.
+    // 8's, D3D9 and DXDIAGN DirectX 9's and WING32 WinG's, which games
+    // installed: none of them Windows 98 SE's. A DLL added to the
+    // built-in ones needs a list made by tools/win98_ordinals.py.
     let others = [
         "GLIDE2X.DLL",
         "GLIDE3X.DLL",
@@ -201,6 +204,7 @@ fn every_built_in_dll_windows_98_has_has_its_list() {
         "D3D9.DLL",
         "DINPUT8.DLL",
         "DPNET.DLL",
+        "DXDIAGN.DLL",
         "WING32.DLL",
     ];
     for dll in DLLS {

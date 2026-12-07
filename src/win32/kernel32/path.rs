@@ -10,7 +10,7 @@
 
 use super::{
     ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER,
-    ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, TRUE, set_error, string_at,
+    ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, ReadAt, TRUE, set_error, string_at,
 };
 use crate::cpu::Cpu;
 use crate::disk::NameFilter;
@@ -656,15 +656,8 @@ type Whole = (Vec<u8>, (u16, u16), u16);
 
 /// The file `path`, read through DOS.
 pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
-    let psp = cpu.bus.win32.psp;
+    let sft = open_to_read(cpu, path)?;
     let disk = &mut cpu.bus.disk;
-    if disk.is_directory(path) {
-        return Err(ERROR_ACCESS_DENIED);
-    }
-    // As a Win32 open, which a full DOS file table doesn't stop.
-    let sft = disk
-        .win32_open_call(|disk| disk.open_file(path, 0x20, psp))
-        .map_err(|e| e as u32)?;
     let mut data = Vec::new();
     let result = loop {
         match disk.read_file(sft, 0x8000) {
@@ -677,6 +670,59 @@ pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
     disk.close_file(sft);
     let attr = disk.get_file_attribute(path).unwrap_or(0x20);
     result.map(|()| (data, stamp, attr))
+}
+
+/// The file `path` opened through DOS to read, others still free to
+/// write it: its file table entry.
+fn open_to_read(cpu: &mut Cpu, path: &str) -> Result<u16, u32> {
+    let psp = cpu.bus.win32.psp;
+    let disk = &mut cpu.bus.disk;
+    if disk.is_directory(path) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    // As a Win32 open, which a full DOS file table doesn't stop.
+    disk.win32_open_call(|disk| disk.open_file(path, 0x20, psp))
+        .map_err(|e| e as u32)
+}
+
+/// Run `parts` on the file at the DOS path `path`, opened as read_whole
+/// opens it, with a function that reads parts of it (`ReadAt`). The
+/// file is closed after. A seek or read that fails gives its error, as
+/// read_whole does, whatever `parts` made of the None it got.
+pub(super) fn read_parts<R>(
+    cpu: &mut Cpu,
+    path: &str,
+    parts: impl FnOnce(&mut ReadAt) -> R,
+) -> Result<R, u32> {
+    let sft = open_to_read(cpu, path)?;
+    let disk = &mut cpu.bus.disk;
+    let mut failed = None;
+    let mut read = |offset: usize, len: usize| -> Option<Vec<u8>> {
+        // An offset past what a seek takes is past the end of the file.
+        let to = i64::try_from(offset).ok()?;
+        if let Err(code) = disk.seek_file(sft, to, 0) {
+            failed.get_or_insert(code);
+            return None;
+        }
+        let mut data = Vec::with_capacity(len.min(1 << 20));
+        while data.len() < len {
+            match disk.read_file(sft, (len - data.len()).min(0x8000)) {
+                Ok(bytes) if !bytes.is_empty() => data.extend(bytes),
+                Ok(_) => return None,
+                Err(code) => {
+                    failed.get_or_insert(code);
+                    return None;
+                }
+            }
+        }
+        Some(data)
+    };
+    let result = parts(&mut read);
+    disk.close_file(sft);
+    match failed {
+        Some(code) => Err(code as u32),
+        None => Ok(result),
+    }
 }
 
 /// Copy the file `from` to `to` through DOS: its bytes, time and

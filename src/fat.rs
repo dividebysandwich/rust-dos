@@ -1511,6 +1511,29 @@ impl FatVolume {
         self.finish(&mut state).and(result)
     }
 
+    /// Bytes 13 to 19 of the entry at `at`: the hundredths of the second
+    /// it was made in (0 to 199, in units of 10 ms), the time and date it
+    /// was made, and the date it was last opened, as Windows 95 keeps them
+    /// (INT 21h AX=5704h to 5707h).
+    pub fn stamps(&self, at: EntryRef) -> Result<[u8; 7], u8> {
+        let buf = self.raw_entry(at)?;
+        let raw = &buf[at.index * ENTRY_SIZE..(at.index + 1) * ENTRY_SIZE];
+        if raw[0] == 0 || raw[0] == DELETED {
+            return Err(FILE_NOT_FOUND);
+        }
+        Ok(raw[13..20].try_into().expect("7 bytes"))
+    }
+
+    /// Change bytes 13 to 19 of the entry at `at` (`stamps`).
+    pub fn set_stamps(&self, at: EntryRef, change: impl FnOnce(&mut [u8; 7])) -> Result<(), u8> {
+        let mut state = self.state();
+        let result = self.update_entry(at, |raw| {
+            let stamps: &mut [u8; 7] = (&mut raw[13..20]).try_into().expect("7 bytes");
+            change(stamps);
+        });
+        self.finish(&mut state).and(result)
+    }
+
     /// A free entry slot in `dir`, growing a subdirectory (or FAT32's root
     /// directory) by a cluster when it's full. A FAT12 or FAT16 root
     /// directory can't grow: 05h.

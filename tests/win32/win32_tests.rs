@@ -747,6 +747,296 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// One frame of Stratosphere's main loop, for `stratosphere_presses`.
+#[derive(Clone, Copy)]
+struct StratFrame {
+    /// B goes down (true) or up (false), as the keyboard hook marks it
+    /// when the loop reads the window messages, after the snapshot.
+    key: Option<bool>,
+    /// The logic steps the frame runs; None for a screen that doesn't
+    /// run the logic.
+    steps: Option<u8>,
+    /// Each step reads whether B was pressed, as the logic reads B.
+    step_reads: bool,
+    /// The frame reads whether B was pressed after its steps, as it
+    /// reads M.
+    frame_reads: bool,
+}
+
+/// Run `frames` of Stratosphere's main loop in a program made of the
+/// `stratosphere-key-presses` fix's pieces, at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`, in a folder
+/// named after `test`. Each frame takes the snapshot (00424592), marks
+/// B as `StratFrame` says, runs the steps' loop (004A4038 to 004A4197,
+/// with a step that reads B through the game's key table) and reads B
+/// as it is. The program ends with a bit for each read of B, in the
+/// frames' order, the first in bit 0: set when the game's test
+/// (004E4780) found B pressed, for a frame's steps by any of them.
+fn stratosphere_presses(test: &str, fixes: bool, frames: &[StratFrame]) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("stratosphere-key-presses").unwrap().kind
+    else {
+        panic!("stratosphere-key-presses patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    // The end of the pieces, in .rdata's padding, and of .data's page.
+    const END: usize = 0x13_F000;
+    const DATA_END: u32 = 0x20_0000;
+    const STEPS: u64 = 0x5B_D948;
+    const OTHER_NUMBER: u64 = 0x5B_9A20;
+    // The bit of the frame whose steps run, and the bits they found B
+    // pressed in, in memory nothing else uses.
+    const STEP_BIT: u64 = 0x5F_0000;
+    const STEP_PRESSES: u64 = 0x5F_0004;
+    const B: u8 = 0x42;
+    // B's entries in the tables: down now, down this period, released
+    // this period. The game's key table maps B to B.
+    const DOWN: u64 = 0x5E_E0A0 + B as u64;
+    const PERIOD: u64 = 0x5E_E1A0 + B as u64;
+    const RELEASED: u64 = 0x5E_E3B8 + B as u64;
+    const MAP: u64 = 0x5E_EEB0 + B as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.push(ebx).unwrap();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.push(ebp).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.xor(ebp, ebp).unwrap();
+    a.mov(byte_ptr(MAP), B as u32).unwrap();
+    let mut bit = 0;
+    for frame in frames {
+        a.call(0x42_4592).unwrap();
+        match frame.key {
+            Some(true) => {
+                a.mov(byte_ptr(DOWN), 1).unwrap();
+                a.mov(byte_ptr(PERIOD), 1).unwrap();
+            }
+            Some(false) => {
+                a.mov(byte_ptr(DOWN), 0).unwrap();
+                a.mov(byte_ptr(RELEASED), 1).unwrap();
+            }
+            None => {}
+        }
+        if let Some(steps) = frame.steps {
+            let mask = if frame.step_reads { 1u32 << bit } else { 0 };
+            bit += u32::from(frame.step_reads);
+            a.mov(dword_ptr(STEP_BIT), mask).unwrap();
+            a.mov(dword_ptr(STEPS), u32::from(steps)).unwrap();
+            a.call(0x4A_4038).unwrap();
+        }
+        if frame.frame_reads {
+            // The game's test of B as it is (EDX 0), as the frame reads M.
+            let mut no = a.create_label();
+            a.mov(cl, B as u32).unwrap();
+            a.xor(edx, edx).unwrap();
+            a.call(0x4E_4780).unwrap();
+            a.test(al, al).unwrap();
+            a.je(no).unwrap();
+            a.or(ebp, 1 << bit).unwrap();
+            a.set_label(&mut no).unwrap();
+            bit += 1;
+        }
+        a.mov(ecx, OTHER_NUMBER as u32).unwrap();
+        a.call(0x4E_0980).unwrap();
+    }
+    a.mov(eax, dword_ptr(STEP_PRESSES)).unwrap();
+    a.or(eax, ebp).unwrap();
+    a.pop(ebp).unwrap();
+    a.pop(edi).unwrap();
+    a.pop(esi).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble((BASE as usize + TEXT) as u64).unwrap();
+
+    // A step, at 004A4052: the game's test of B through its key table
+    // (EDX not 0), as the logic reads B, then the loop's end.
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut no = s.create_label();
+    s.mov(cl, B as u32).unwrap();
+    s.mov(edx, 1).unwrap();
+    s.call(0x4E_4780).unwrap();
+    s.test(al, al).unwrap();
+    s.je(no).unwrap();
+    s.mov(eax, dword_ptr(STEP_BIT)).unwrap();
+    s.or(dword_ptr(STEP_PRESSES), eax).unwrap();
+    s.set_label(&mut no).unwrap();
+    s.jmp(0x4A_417E).unwrap();
+    let step = s.assemble(0x4A_4052).unwrap();
+
+    let mut text = vec![0u8; END - TEXT];
+    text[..entry.len()].copy_from_slice(&entry);
+    text[0xA_4052 - TEXT..][..step.len()].copy_from_slice(&step);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // The snapshot's caller: mov ecx,5EEFC8h / call 004E0980h / ret.
+    text[0x2_4592 - TEXT..][..11].copy_from_slice(&[
+        0xB9, 0xC8, 0xEF, 0x5E, 0x00, 0xE8, 0xE4, 0xC3, 0x0B, 0x00, 0xC3,
+    ]);
+    // A ret after the loop, at 004A4199.
+    text[0xA_4199 - TEXT] = 0xC3;
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    let rva = b.next_rva();
+    b.section_sized(
+        ".data",
+        &[],
+        DATA_END - rva,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("{test}_{fixes}_{}", frames.len());
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+/// A frame for `stratosphere_presses` that reads B in its steps, if it
+/// runs any, and after them.
+fn strat_frame(key: Option<bool>, steps: Option<u8>) -> StratFrame {
+    StratFrame {
+        key,
+        steps,
+        step_reads: steps.is_some_and(|s| s > 0),
+        frame_reads: true,
+    }
+}
+
+#[test]
+fn stratosphere_keeps_a_press_for_its_next_logic_step() {
+    // Logic on every other frame, as at 60 frames a second. B goes down
+    // on a frame without a step and up two frames later. Bits: frame 0's
+    // read, frame 1's, frame 2's steps, frame 2's read, frame 3's read.
+    let frames = [
+        StratFrame {
+            step_reads: false,
+            ..strat_frame(None, Some(0))
+        },
+        strat_frame(Some(true), Some(0)),
+        strat_frame(None, Some(1)),
+        strat_frame(Some(false), Some(0)),
+    ];
+    // The frame sees the press on its own frame, and the step on the
+    // next one. The frame doesn't see it again.
+    assert_eq!(
+        stratosphere_presses("strat_next_step", true, &frames),
+        0b00110
+    );
+    // As the game shipped it, the snapshot of the frame with the step
+    // made the press the previous period's: no step saw it.
+    assert_eq!(
+        stratosphere_presses("strat_next_step", false, &frames),
+        0b00010
+    );
+}
+
+#[test]
+fn stratosphere_presses_are_seen_once_with_a_step_on_each_frame() {
+    // Logic on each frame, as below 31 frames a second: the frame's
+    // steps and its read see the press on its own frame, with the fix
+    // and without. Bits: frame 0's steps and read, then frame 1's.
+    let frames = [
+        strat_frame(Some(true), Some(1)),
+        strat_frame(Some(false), Some(2)),
+    ];
+    assert_eq!(
+        stratosphere_presses("strat_each_frame", true, &frames),
+        0b0011
+    );
+    assert_eq!(
+        stratosphere_presses("strat_each_frame", false, &frames),
+        0b0011
+    );
+}
+
+#[test]
+fn stratosphere_drops_a_press_after_five_frames_without_a_step() {
+    // B goes down on a frame without a step, and four more frames run no
+    // step, as a paused screen does. The step after them doesn't see
+    // the press, as without the fix. Bits: the first frame's read, then
+    // the last frame's steps.
+    let quiet = StratFrame {
+        key: None,
+        steps: Some(0),
+        step_reads: false,
+        frame_reads: false,
+    };
+    let mut frames = [quiet; 6];
+    frames[0] = StratFrame {
+        key: Some(true),
+        frame_reads: true,
+        ..quiet
+    };
+    frames[5] = StratFrame {
+        steps: Some(1),
+        step_reads: true,
+        ..quiet
+    };
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", true, &frames),
+        0b01
+    );
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", false, &frames),
+        0b01
+    );
+    // After four frames without a step, the step sees it.
+    let mut four = frames;
+    four[4] = frames[5];
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", true, &four[..5]),
+        0b11
+    );
+    assert_eq!(
+        stratosphere_presses("strat_five_frames", false, &four[..5]),
+        0b01
+    );
+}
+
+#[test]
+fn stratosphere_screens_without_logic_read_their_keys_as_shipped() {
+    // A screen that doesn't run the logic, B down and up: the press counts
+    // on its frame, with the fix and without.
+    let frames = [
+        strat_frame(None, None),
+        strat_frame(Some(true), None),
+        strat_frame(None, None),
+        strat_frame(Some(false), None),
+    ];
+    assert_eq!(
+        stratosphere_presses("strat_no_logic", true, &frames),
+        0b0010
+    );
+    assert_eq!(
+        stratosphere_presses("strat_no_logic", false, &frames),
+        0b0010
+    );
+}
+
 /// A texture descriptor of Cyberswine's film player, as the search for a
 /// free one sees it.
 #[derive(Clone, Copy)]
@@ -1070,6 +1360,65 @@ fn a_program_cannot_reach_the_first_megabyte() {
         "{}",
         text
     );
+}
+
+/// Windows 98 leaves writable the pages of a read-only section that hold
+/// the import address table and the import descriptors, and only those
+/// (`data/win98-import-pages.c` and its results, #3279). MSVC's linker
+/// puts both in `.rdata`, the IAT at its start, and Autobahn Raser II
+/// writes to a constant on the IAT's page when a race starts. The
+/// program's `.rdata` has four pages: the IAT (and a constant), other
+/// constants, the descriptors, the lookup table and names. It ends with
+/// a bit for each page that VirtualQuery says is PAGE_READWRITE, after
+/// it has written the constant on the IAT's page.
+#[test]
+fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
+    const PAGE: u32 = 0x1000;
+    let mut b = Builder::exe(BASE);
+    let rva = b.next_rva();
+    let mut rdata = vec![0u8; 4 * PAGE as usize];
+    let put = |rdata: &mut [u8], at: u32, value: u32| {
+        rdata[at as usize..at as usize + 4].copy_from_slice(&value.to_le_bytes());
+    };
+    let (lookup, names) = (3 * PAGE, 3 * PAGE + 0x20);
+    for (i, name) in ["VirtualQuery", "ExitProcess"].iter().enumerate() {
+        let hint = names + 0x20 * i as u32;
+        put(&mut rdata, 4 * i as u32, rva + hint);
+        put(&mut rdata, lookup + 4 * i as u32, rva + hint);
+        let at = (hint + 2) as usize;
+        rdata[at..at + name.len()].copy_from_slice(name.as_bytes());
+    }
+    let dll = names + 0x80;
+    rdata[dll as usize..dll as usize + 12].copy_from_slice(b"KERNEL32.dll");
+    let descriptors = 2 * PAGE;
+    put(&mut rdata, descriptors, rva + lookup);
+    put(&mut rdata, descriptors + 12, rva + dll);
+    put(&mut rdata, descriptors + 16, rva);
+    b.section(".rdata", &rdata, pe::SCN_INITIALIZED_DATA | pe::SCN_READ);
+    b.directory(pe::DIR_IMPORT, rva + descriptors, 40);
+    b.directory(pe::DIR_IAT, rva, 12);
+    let (virtual_query, exit_process) = (BASE + rva, BASE + rva + 4);
+    let program = program_with(b, false, &[], &[0; 32], |a, l| {
+        a.xor(ebx, ebx)?;
+        for page in 0..4 {
+            let mut other = a.create_label();
+            a.push(28)?;
+            a.push(l.at(0) as i32)?;
+            a.push((BASE + rva + page * PAGE) as i32)?;
+            a.call(dword_ptr(virtual_query as u64))?;
+            a.cmp(dword_ptr(l.at(20)), 4)?;
+            a.jne(other)?;
+            a.or(ebx, 1 << page)?;
+            a.set_label(&mut other)?;
+            a.nop()?;
+        }
+        a.mov(byte_ptr((BASE + rva + 0x100) as u64), 1)?;
+        a.push(ebx)?;
+        a.call(dword_ptr(exit_process as u64))?;
+        a.int3()
+    });
+    let (code, text) = run("rdataiat", program);
+    assert_eq!(code, 0b0101, "{}", text);
 }
 
 /// CreateFontA reads the face name up to its zero and no further: a
@@ -1926,6 +2275,121 @@ fn a_peek_message_loop_that_sets_the_same_cursor_is_skipped() {
     // The two waits come to 100 ms; the passes run to prove the loops
     // are a small part of them.
     assert!(stats.skipped > 80 * ms, "{stats:?}");
+}
+
+/// Monster Truck Madness's 16-bit setup waits for the 32-bit program it
+/// started (#3197): FindWindowA for a window that isn't there, then a
+/// PeekMessageA that finds nothing, in every pass, here until 50 ms have
+/// gone by. FindWindowA only reads the windows, so the passes are
+/// skipped, and come out the same as when they all run.
+#[test]
+fn a_peek_message_loop_that_looks_for_a_window_is_skipped() {
+    let user32: &[&str] = &["PeekMessageA", "FindWindowA"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user32), ("WINMM.DLL", &["timeGetTime"])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..12].copy_from_slice(b"AcmSetupWnd\0");
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(user32.iter().position(|n| *n == name).unwrap());
+        let time = l.import(user32.len());
+        a.call(time)?;
+        a.mov(ebx, eax)?;
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.call(time)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(spin)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window", image);
+    // The wait is 50 ms; the passes run to prove the loop are a small
+    // part of it.
+    assert!(stats.skipped > 40 * ms, "{stats:?}");
+}
+
+/// The window Monster Truck Madness's setup waits for comes (#3197): a
+/// thread looks for a STATIC window with FindWindowA and PeekMessageA in
+/// every pass, as in the loop above, while the main thread sleeps 30 ms
+/// and then makes one. The passes are skipped while the main thread
+/// sleeps, and no further: the thread finds the window in the same pass
+/// as when they all run, and the program ends once it has.
+#[test]
+fn a_peek_message_loop_finds_the_window_another_thread_makes() {
+    let names: &[&str] = &[
+        "PeekMessageA",
+        "FindWindowA",
+        "CreateWindowExA",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..3]), ("KERNEL32.DLL", &names[3..])];
+    // The MSG at 0, the class's name at 0x20.
+    const CLASS: u32 = 0x20;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut over = a.create_label();
+        a.call(over)?;
+        // The thread: FindWindowA("STATIC", NULL) and PeekMessageA until
+        // the window is there.
+        let mut spin = a.create_label();
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.call(f("FindWindowA"))?;
+        a.mov(ebx, eax)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(ebx, ebx)?;
+        a.jz(spin)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP, 0, 0, 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x8000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.push(-1)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    });
+    let (stats, ms) = peek_lockstep("peek_find_window_made", image);
+    // Most of the main thread's 30 ms of sleep is skipped.
+    assert!(stats.skipped > 15 * ms, "{stats:?}");
 }
 
 /// A thread sets a timer on a window of the program's main thread, as Age
@@ -3395,6 +3859,7 @@ fn a_loop_that_polls_a_joystick_and_reads_its_state_is_skipped() {
         cpu.bus.set_joystick(rust_dos::joystick::JoystickSettings {
             kind: rust_dos::joystick::JoystickType::FourAxis,
             deadzone: 0,
+            ..Default::default()
         });
     });
     assert!(stats.proofs > 0, "{stats:?}");
@@ -11901,9 +12366,9 @@ fn msvcrt_has_what_msvcp60_msvcirt_and_mfc42_import() {
         a.add(esp, 28)?;
         a.cmp(eax, 2)?;
         check(a, false, 2)?;
-        // '7' is a digit (4), ' ' a space (8). In code page 932 the
-        // full-width digit 0x824F and space 0x8140 give 0 (and
-        // _setmbcp 0).
+        // '7' is a digit (4), ' ' a space (8). In code page 932
+        // (_setmbcp gives 0) the full-width digit 0x824F and space 0x8140
+        // give 1 each, as MSVCRT 6 has them from GetStringTypeA.
         call_with(a, c("_ismbcdigit"), &[I(0x37)])?;
         a.add(esp, 4)?;
         a.mov(esi, eax)?;
@@ -11919,7 +12384,7 @@ fn msvcrt_has_what_msvcp60_msvcirt_and_mfc42_import() {
         call_with(a, c("_ismbcspace"), &[I(0x8140)])?;
         a.add(esp, 4)?;
         a.add(eax, esi)?;
-        a.cmp(eax, 12)?;
+        a.cmp(eax, 14)?;
         check(a, false, 3)?;
         // stdout's handle in the first block, as _get_osfhandle has it.
         a.mov(eax, c("__pioinfo"))?;
@@ -15255,18 +15720,22 @@ fn eh_prolog_frames_hold_cxx_exceptions_on_both_cores() {
 enum Upd {
     /// SetWindowPos to this size, with SWP_NOREDRAW.
     Size(i32, i32),
-    /// SetWindowPos to the corner of the screen or parent, SWP_NOREDRAW.
-    MoveHome,
+    /// SetWindowPos to (x, y), optionally redrawing.
+    Move(i32, i32, bool),
     /// SetWindowRgn with a 50x50 region, or with none.
     Region,
     NoRegion,
     /// ValidateRect, of this rectangle or the client area.
     Validate(Option<[i32; 4]>),
+    /// InvalidateRect of this rectangle, without asking for an erase.
+    Invalidate([i32; 4]),
     /// RedrawWindow of the whole window with these flags.
     Redraw(i32),
     /// Dispatch what is queued, up to 20 WM_PAINTs, with the counts of
     /// `Sent` from zero. The procedure answers WM_PAINT with ValidateRect.
     Pump,
+    /// Paint synchronously with UpdateWindow, with the counts from zero.
+    PaintNow,
     /// GetUpdateRect says TRUE and gives this rectangle.
     Update([i32; 4]),
     /// GetUpdateRect says FALSE.
@@ -15317,7 +15786,8 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     const WM_NCPAINT: i32 = 0x0085;
     const PM_REMOVE: i32 = 1;
     const SWP_NOMOVE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001E;
-    const SWP_NOSIZE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001D;
+    const SWP_NOSIZE_NOZORDER_NOACTIVATE: i32 = 0x0015;
+    const SWP_NOREDRAW: i32 = 0x0008;
     const SWP_FRAMECHANGED_IN_PLACE: i32 = 0x0037;
     const LOOP_CAP: i32 = 20;
     const NULLREGION: i32 = 1;
@@ -15333,6 +15803,8 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
         "GetUpdateRgn",
         "PeekMessageA",
         "DispatchMessageA",
+        "UpdateWindow",
+        "InvalidateRect",
     ];
     let gdi: &[&str] = &["CreateRectRgn"];
     let kernel: &[&str] = &["ExitProcess"];
@@ -15416,9 +15888,10 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.push(ebx)?;
                     a.call(f("SetWindowPos"))?;
                 }
-                Upd::MoveHome => {
-                    let flags = SWP_NOSIZE_NOZORDER_NOACTIVATE_NOREDRAW;
-                    for value in [flags, 0, 0, 0, 0, 0] {
+                Upd::Move(x, y, redraw) => {
+                    let flags = SWP_NOSIZE_NOZORDER_NOACTIVATE
+                        | if redraw { 0 } else { SWP_NOREDRAW };
+                    for value in [flags, 0, 0, y, x, 0] {
                         a.push(value)?;
                     }
                     a.push(ebx)?;
@@ -15453,6 +15926,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.push(ebx)?;
                     a.call(f("ValidateRect"))?;
                 }
+                Upd::Invalidate(r) => {
+                    for (j, value) in r.into_iter().enumerate() {
+                        a.mov(dword_ptr(l.at(named + 4 * j as u32)), value)?;
+                    }
+                    a.push(0)?;
+                    a.push(l.at(named) as i32)?;
+                    a.push(ebx)?;
+                    a.call(f("InvalidateRect"))?;
+                }
                 Upd::Redraw(flags) => {
                     for value in [flags, 0, 0] {
                         a.push(value)?;
@@ -15479,6 +15961,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.call(f("DispatchMessageA"))?;
                     a.jmp(again)?;
                     a.set_label(&mut empty)?;
+                }
+                Upd::PaintNow => {
+                    a.mov(dword_ptr(l.at(paints)), 0)?;
+                    a.mov(dword_ptr(l.at(ncpaints)), 0)?;
+                    a.push(ebx)?;
+                    a.call(f("UpdateWindow"))?;
+                    a.test(eax, eax)?;
+                    a.mov(eax, number)?;
+                    a.je(done)?;
                 }
                 Upd::Update(r) => {
                     a.push(0)?;
@@ -15949,7 +16440,7 @@ fn the_screen_limits_what_is_reported_not_the_update_region() {
         at: (600, 0),
         ..WINDOW_100
     };
-    let script = [Update([0, 0, 40, 100]), MoveHome, Update([0, 0, 100, 100])];
+    let script = [Update([0, 0, 40, 100]), Move(0, 0, false), Update([0, 0, 100, 100])];
     assert_eq!(update_script("upd_screen", window, &script), 0);
 }
 
@@ -15963,7 +16454,7 @@ fn a_parent_limits_what_is_reported_of_a_child_and_not_its_update_region() {
         child: Some((80, 0, 60)),
         ..WINDOW_100
     };
-    let script = [Update([0, 0, 20, 60]), MoveHome, Update([0, 0, 60, 60])];
+    let script = [Update([0, 0, 20, 60]), Move(0, 0, false), Update([0, 0, 60, 60])];
     assert_eq!(update_script("upd_child_out", window, &script), 0);
 }
 
@@ -16001,6 +16492,104 @@ fn rdw_validate_with_rdw_frame_leaves_the_update_region() {
         Update([0, 0, 100, 100]),
     ];
     assert_eq!(update_script("upd_rdw_frame", WINDOW_100, &script), 0);
+}
+
+/// Windows 98 doesn't queue damage for a wholly offscreen popup.
+/// Moving it onscreen with no redraw doesn't create an update either.
+#[test]
+fn a_new_offscreen_popup_has_no_damage_to_paint() {
+    use Upd::*;
+    let window = UpdWindow {
+        at: (-150, -150),
+        ..WINDOW_100
+    };
+    let script = [
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Redraw(RDW_INVALIDATE),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Pump,
+        NoLoop,
+        Sent(0, 0),
+        Move(40, 40, false),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Move(-150, -150, false),
+        Move(40, 40, true),
+        Update([0, 0, 100, 100]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+    ];
+    assert_eq!(update_script("upd_wholly_offscreen", window, &script), 0);
+}
+
+/// Offscreen pixels of a partly visible popup cannot become dirty on
+/// their own. Its original update that touched the screen could paint.
+#[test]
+fn invalidation_entirely_outside_the_desktop_is_ignored() {
+    use Upd::*;
+    let window = UpdWindow {
+        at: (-50, 40),
+        ..WINDOW_100
+    };
+    let script = [
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Invalidate([0, 0, 25, 100]),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+    ];
+    assert_eq!(update_script("upd_offscreen_part", window, &script), 0);
+}
+
+/// A no-redraw move or shrink preserves existing damage even when the
+/// window can no longer draw it. Windows 98 still sends WM_PAINT, with
+/// an empty update rectangle, and growing the window back doesn't
+/// resurrect the validated damage.
+#[test]
+fn dirty_popups_keep_paint_pending_when_moved_or_shrunk_offscreen() {
+    use Upd::*;
+    let at = (40, 40);
+    let moved = UpdWindow { at, ..WINDOW_100 };
+    let moved_script = [
+        Update([0, 0, 100, 100]),
+        Move(-150, -150, false),
+        Update([0, 0, 0, 0]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Move(at.0, at.1, false),
+        NoUpdate,
+    ];
+    assert_eq!(update_script("upd_moved_offscreen", moved, &moved_script), 0);
+
+    let shrunk = UpdWindow {
+        at: (-150, 0),
+        size: (200, 100),
+        ..WINDOW_100
+    };
+    let shrunk_script = [
+        Update([150, 0, 200, 100]),
+        Size(100, 100),
+        Update([0, 0, 0, 0]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Pump,
+        Sent(0, 0),
+        Size(200, 100),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+    ];
+    assert_eq!(update_script("upd_shrunk_offscreen", shrunk, &shrunk_script), 0);
 }
 
 /// SetWindowRgn doesn't crop the update region, as on Windows 98 and
@@ -18829,6 +19418,74 @@ fn a_hidden_window_stays_active_until_it_goes_and_end_dialog_activates_the_owner
 }
 
 #[test]
+fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
+    // MessageBox(NULL, ..., MB_TASKMODAL) disables the thread's windows,
+    // so when the box ends there is no enabled window to activate; once
+    // they are enabled again, the window that was active before the box
+    // is active again. Rodent's Revenge asks "Ok to start new game?" this
+    // way and then reads its arrow keys in its own window.
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "IsWindowEnabled",
+    ];
+    const MB_TASKMODAL: i32 = 0x2000;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    let data = child_data(&[(0x10, "Static\0"), (0x20, "Ok to start new game?\0")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        let text = l.at(0x20) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[0, class, 0, WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 0)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the active window, the box.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        push_args(a, &[0, text, text, MB_TASKMODAL])?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 1)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 2)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("task_modal_box_reactivates", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
+#[test]
 fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
     // As Wine's test_dialog_parent checks on Windows: EndDialog enables
     // the owner DialogBox disabled, and DialogBox doesn't enable it
@@ -18938,6 +19595,132 @@ fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
         a.int3()
     });
     let code = run_family("dialog_box_owner", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_child_window_with_ws_popup_is_a_top_level_popup() {
+    // As Windows 98 SE does (fixtures/probe-child-popup, #3181): a
+    // window with WS_CHILD and WS_POPUP is a top-level popup. Without a
+    // parent it is made, with no parent or owner, and clips its
+    // siblings; with one, that window owns it and it isn't its child.
+    // WS_CHILD alone still needs a parent, and the failure leaves the
+    // last error as it was.
+    const WS_CHILD: i32 = 0x4000_0000;
+    const WS_CAPTION: i32 = 0x00C0_0000;
+    const WS_CLIPSIBLINGS: i32 = 0x0400_0000;
+    const GWL_STYLE: i32 = -16;
+    const GW_OWNER: i32 = 4;
+    let kernel32 = ["ExitProcess", "GetLastError", "SetLastError"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetParent",
+        "GetWindow",
+        "GetWindowLongA",
+        "IsChild",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // The Urban Renewal Kit's window: D0C00000, no parent.
+        let both = WS_POPUP | WS_CHILD | WS_VISIBLE | WS_CAPTION;
+        push_args(a, &[0, class, 0, both, 0xAA, 0, 0x12C, 0x64, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        bit_if(a, ne, 0)?;
+        a.push(edi)?;
+        a.call(f("GetParent"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 1)?;
+        a.push(GWL_STYLE)?;
+        a.push(edi)?;
+        a.call(f("GetWindowLongA"))?;
+        a.and(eax, WS_CLIPSIBLINGS)?;
+        bit_if(a, ne, 2)?;
+        // With a parent, which then owns it.
+        push_args(a, &[0, class, 0, both, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.push(GW_OWNER)?;
+        a.push(edi)?;
+        a.call(f("GetWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 3)?;
+        a.push(edi)?;
+        a.push(esi)?;
+        a.call(f("IsChild"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 4)?;
+        // WS_CHILD alone with no parent fails.
+        a.push(0x1234)?;
+        a.call(f("SetLastError"))?;
+        let child = WS_CHILD | WS_VISIBLE;
+        push_args(a, &[0, class, 0, child, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.call(f("GetLastError"))?;
+        a.cmp(eax, 0x1234)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("child_popup", &[("T.EXE", program)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn show_normal_of_a_shown_popup_leaves_the_activation() {
+    // As Windows 98 SE does (fixtures/probe-child-popup's H, #3181):
+    // ShowWindow(SW_SHOWNORMAL) activates a hidden popup it shows, and
+    // leaves one that is shown already as it is, so the window that was
+    // activated since stays active.
+    const SW_SHOWNORMAL: i32 = 1;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateWindowExA",
+        "GetActiveWindow",
+        "SetActiveWindow",
+        "ShowWindow",
+    ];
+    let data = child_data(&[(0x10, "Static")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let class = l.at(0x10) as i32;
+        a.xor(ebx, ebx)?;
+        let popup = WS_POPUP | WS_VISIBLE;
+        push_args(a, &[0, class, 0, popup, 0, 0, 100, 100, 0, 0, 0, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // A hidden palette the main window owns.
+        push_args(a, &[0, class, 0, WS_POPUP, 20, 30, 100, 50, 0, 0, 0, 0])?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        for (bit, active) in [(0, edi), (1, esi)] {
+            a.push(esi)?;
+            a.call(f("SetActiveWindow"))?;
+            a.push(SW_SHOWNORMAL)?;
+            a.push(edi)?;
+            a.call(f("ShowWindow"))?;
+            a.call(f("GetActiveWindow"))?;
+            a.cmp(eax, active)?;
+            bit_if(a, eq, bit)?;
+        }
+        a.or(ebx, 0xFC)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("show_normal_shown", &[("T.EXE", program)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
@@ -19243,6 +20026,126 @@ fn owner_drawn_popup_items_are_measured_drawn_and_selected_as_on_windows_98() {
         a.int3()
     });
     let code = run_family("owner_drawn_select", &[("T.EXE", exe)]);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
+    // A menu bar of two owner-drawn items, as Monster Truck Madness has
+    // (#3201). The window measures each in WM_MEASUREITEM (40 wide) and
+    // draws it in WM_DRAWITEM when its frame is painted: with
+    // ODA_DRAWENTIRE, a DC, and rcItem in window coordinates, as wide as
+    // the owner asked plus two of the menu font's average characters (6)
+    // and as high as the bar, the second item right of the first.
+    const WM_NCPAINT: i32 = 0x0085;
+    const WM_DRAWITEM: i32 = 0x002B;
+    const WM_MEASUREITEM: i32 = 0x002C;
+    const MF_OWNERDRAW: i32 = 0x0100;
+    const WS_OVERLAPPEDWINDOW: i32 = 0x00CF_0000;
+    fn ae(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setae(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "CreateMenu",
+        "AppendMenuA",
+        "SendMessageA",
+    ];
+    // What the window procedure saw: WM_MEASUREITEM's count at 0xA0,
+    // WM_DRAWITEM's at 0xA4, the last rcItem of the first item at 0xB0
+    // (left, top, right, bottom) and the second's left and right at 0xC0
+    // and 0xC4, and the last itemAction and hDC at 0xC8 and 0xCC.
+    let data = session_data(&[(0x10, "Bar")]);
+    let exe = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_MEASUREITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(dword_ptr(ecx + 12), 40)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_DRAWITEM)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA4)))?;
+            a.mov(ecx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(ecx + 12))?;
+            a.mov(dword_ptr(l.at(0xC8)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 24))?;
+            a.mov(dword_ptr(l.at(0xCC)), eax)?;
+            let mut second = a.create_label();
+            let mut done = a.create_label();
+            a.cmp(dword_ptr(ecx + 8), 0x1234)?;
+            a.jne(second)?;
+            for k in 0..4u32 {
+                a.mov(eax, dword_ptr(ecx + 28 + 4 * k as i32))?;
+                a.mov(dword_ptr(l.at(0xB0 + 4 * k)), eax)?;
+            }
+            a.jmp(done)?;
+            a.set_label(&mut second)?;
+            a.mov(eax, dword_ptr(ecx + 28))?;
+            a.mov(dword_ptr(l.at(0xC0)), eax)?;
+            a.mov(eax, dword_ptr(ecx + 36))?;
+            a.mov(dword_ptr(l.at(0xC4)), eax)?;
+            a.set_label(&mut done)?;
+            a.mov(eax, 1)?;
+            a.ret_1(16)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        a.call(f("CreateMenu"))?;
+        a.mov(edi, eax)?;
+        for (id, item) in [(0x1234, 0xCAFE), (0x1235, 0xBEEF)] {
+            push_args(a, &[MF_OWNERDRAW, id, item])?;
+            a.push(edi)?;
+            a.call(f("AppendMenuA"))?;
+        }
+        let class = l.at(0x10) as i32;
+        let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+        // hMenu between hWndParent and hInstance: the last arguments go
+        // first.
+        push_args(a, &[BASE as i32, 0])?;
+        a.push(edi)?;
+        push_args(a, &[0, class, class, style, 0, 0, 200, 100, 0])?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[WM_NCPAINT, 1, 0])?;
+        a.push(esi)?;
+        a.call(f("SendMessageA"))?;
+        a.xor(ebx, ebx)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, ae, 0)?;
+        a.mov(eax, dword_ptr(l.at(0xB8)))?;
+        a.sub(eax, dword_ptr(l.at(0xB0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 1)?;
+        a.mov(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, dword_ptr(l.at(0xB8)))?;
+        bit_if(a, eq, 2)?;
+        a.mov(eax, dword_ptr(l.at(0xBC)))?;
+        a.sub(eax, dword_ptr(l.at(0xB4)))?;
+        a.cmp(eax, 18)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(0xC8)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.cmp(dword_ptr(l.at(0xCC)), 0)?;
+        bit_if(a, ne, 5)?;
+        a.mov(eax, dword_ptr(l.at(0xC4)))?;
+        a.sub(eax, dword_ptr(l.at(0xC0)))?;
+        a.cmp(eax, 52)?;
+        bit_if(a, eq, 6)?;
+        a.or(ebx, 0x80)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("owner_drawn_bar", &[("T.EXE", exe)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
@@ -20237,6 +21140,130 @@ fn a_click_while_a_window_has_the_capture_activates_nothing() {
     });
     let code = run_family("click_with_capture", &[("T.EXE", program)]);
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+#[test]
+fn a_background_queues_capture_takes_only_the_clicks_on_its_window() {
+    // T.EXE's window A takes the capture and T.EXE starts C.EXE, whose
+    // window comes to the foreground. A click on C.EXE's window goes to
+    // it, and A gets nothing, though it keeps the capture; a double click
+    // on A goes to A as two presses, as A's class lacks CS_DBLCLKS. Only
+    // the foreground window captures the mouse: a window of a background
+    // queue that holds the capture gets the mouse's messages only while
+    // the cursor is over it (Microsoft's Mouse Input Overview, "Mouse
+    // Capture"). 3D Ultra Pinball: Thrillride keeps the capture while the
+    // Notepad it starts shows its readme (#3241).
+    const WM_LBUTTONDOWN: i32 = 0x0201;
+    const WM_TIMER: i32 = 0x0113;
+    const MOUSEEVENTF_LEFTDOWN: i32 = 0x0002;
+    const MOUSEEVENTF_LEFTUP: i32 = 0x0004;
+    let kernel32 = ["CreateProcessA", "TerminateProcess", "ExitProcess"];
+    let user32 = [
+        "WaitForInputIdle",
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "GetForegroundWindow",
+        "SetCapture",
+        "GetCapture",
+        "SetCursorPos",
+        "mouse_event",
+        "SetTimer",
+        "KillTimer",
+    ];
+    // A's WM_LBUTTONDOWN count at 0xA0, the timer's id at 0xB4, a MSG at
+    // 0xC0 and a WNDCLASSA at 0xE0, its procedure put in by the code.
+    let mut data = child_data(&[(0, "C.EXE"), (0x10, "Frame")]);
+    data.resize(0x110, 0);
+    data[0xF0..0xF4].copy_from_slice(&BASE.to_le_bytes());
+    let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_LBUTTONDOWN)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(0xA0)))?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(0xE4)), eax)?;
+        a.mov(dword_ptr(l.at(0xE0 + 36)), l.at(0x10) as i32)?;
+        a.push(l.at(0xE0) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        let class = l.at(0x10) as i32;
+        let style = WS_POPUP | WS_VISIBLE;
+        let instance = BASE as i32;
+        push_args(
+            a,
+            &[0, class, class, style, 100, 0, 50, 50, 0, 0, instance, 0],
+        )?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
+        create_child(a, l, f, 0)?;
+        idle(a, l, f, 5000)?;
+        pump(a, l, f, 0xC0)?;
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, ne, 0)?;
+        // `n` clicks at (x, y), then the messages until a timer's.
+        let click = |a: &mut CodeAssembler, x: i32, y: i32, n: usize| -> Result<(), IcedError> {
+            push_args(a, &[x, y])?;
+            a.call(f("SetCursorPos"))?;
+            for _ in 0..n {
+                for flags in [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP] {
+                    push_args(a, &[flags, 0, 0, 0, 0])?;
+                    a.call(f("mouse_event"))?;
+                }
+            }
+            push_args(a, &[0, 0, 500, 0])?;
+            a.call(f("SetTimer"))?;
+            a.mov(dword_ptr(l.at(0xB4)), eax)?;
+            let mut next = a.create_label();
+            let mut done = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.cmp(dword_ptr(l.at(0xC4)), WM_TIMER)?;
+            a.je(done)?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)?;
+            a.set_label(&mut done)?;
+            a.push(dword_ptr(l.at(0xB4)))?;
+            a.push(0)?;
+            a.call(f("KillTimer"))
+        };
+        // A click on C.EXE's window: A gets nothing.
+        click(a, 25, 25, 1)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 0)?;
+        bit_if(a, eq, 1)?;
+        a.call(f("GetCapture"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        // A double click on A: A gets two WM_LBUTTONDOWN.
+        click(a, 125, 25, 2)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, eq, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("TerminateProcess"))?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family(
+        "background_capture",
+        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
+    );
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
 }
 
 #[test]
@@ -21462,6 +22489,54 @@ fn a_cd_without_joliet_names_has_no_unicode_flag() {
     assert!(cpu.load_executable("T.EXE", None));
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 0xF, "{:?}", printed(&cpu));
+}
+
+/// GetVolumeInformationA gives a CD image's label as the disc has it,
+/// longer than 11 characters and in its case, as Windows 98's CDFS does:
+/// Command & Conquer: Renegade's setup looks for its disc in D: by the
+/// label "Renegade Game". DOS keeps its own label, cut to 11 characters
+/// and upper-cased. The program writes the label out; its exit code is
+/// what GetVolumeInformationA returned.
+#[test]
+fn get_volume_information_gives_a_cds_whole_label() {
+    let names: &[&str] = &["GetVolumeInformationA", "lstrlenA", "GetStdHandle", "WriteFile"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0, b"D:\\\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        // The label into the 64 bytes at 0x40.
+        push_args(a, &[l.at(0) as i32, l.at(0x40) as i32, 64, 0, 0, 0, 0, 0])?;
+        a.call(l.import(0))?;
+        a.mov(edi, eax)?;
+        a.push(l.at(0x40) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.push(-11)?;
+        a.call(l.import(2))?;
+        push_args(a, &[0, l.at(0x40) as i32, 0, l.at(0x30) as i32, 0])?;
+        a.mov(dword_ptr(esp + 8), esi)?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(l.import(3))?;
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let dir = cdimage::scratch("cd_whole_label");
+    let image = cdimage::iso("Renegade Game", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    let mut cpu = Cpu::new(scratch("cd_whole_label", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+    assert_eq!(cpu.bus.disk.volume_label(3).as_deref(), Some("RENEGADE GA"));
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 1, "{:?}", printed(&cpu));
+    assert_eq!(printed(&cpu), "Renegade Game");
 }
 
 /// SetVolumeLabelA, as Diablo's installer checks with it that a drive has
@@ -24521,6 +25596,20 @@ fn set_file_security_fails_as_windows_98_stubs_do() {
     assert_eq!(advapi("set_file_security_w", "SetFileSecurityW"), 6);
 }
 
+/// LookupAccountSidA, which Windows 98 SE exports as ordinal 172, is a
+/// stub here, as the other account functions are: it returns 0 with
+/// ERROR_CALL_NOT_IMPLEMENTED and writes nothing. The program imports it
+/// by name, so it starts only if ADVAPI32 exports it, and ends only if
+/// the stub takes its seven arguments off the stack. The Setup Factory 7
+/// runtime of Rockman X8's setup imports it, and its UPX stub exits when
+/// GetProcAddress doesn't find it.
+#[test]
+fn lookup_account_sid_fails_as_a_stub() {
+    let args = [0, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA, CALL_DATA];
+    let answer = stub_answer("lookup_account_sid", "ADVAPI32.DLL", "LookupAccountSidA", &args);
+    assert_eq!(answer, 6);
+}
+
 /// Windows 9x's GetHandleInformation and SetHandleInformation are stubs
 /// that fail with ERROR_CALL_NOT_IMPLEMENTED for any handle and leave
 /// the flags as they were, as a probe on Windows 95 showed
@@ -25526,6 +26615,166 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICM_DECOMPRESS_GET_FORMAT with no output asks Indeo 3 for the bytes
+/// of its output format: Windows 98 SE's ir32_32.dll answers the input's
+/// biSize and room for 256 colours, 40 + 400h, though the format it
+/// writes is a 24-bit header. A Fork in the Tale writes a colour table
+/// after that header (#1153). The program ends with the answer less
+/// 400h, as an exit code holds a byte, or FFh for an answer under 400h
+/// or over 4FFh, which that byte would wrap: 40 itself would end with
+/// 40 too.
+#[test]
+fn indeo_3s_output_format_has_room_for_a_colour_table() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    let data = bitmap_info(368, 252, 24, b"IV32");
+    const ICM_DECOMPRESS_GET_FORMAT: i32 = 0x400A;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, ICM_DECOMPRESS_GET_FORMAT, l.at(0) as i32, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICSendMessage"))?;
+        let mut fits = a.create_label();
+        a.lea(ebx, dword_ptr(eax - 0x400))?;
+        a.cmp(ebx, 0xFF)?;
+        a.jbe(fits)?;
+        a.mov(ebx, 0xFF)?;
+        a.set_label(&mut fits)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_format", &[("T.EXE", program)]);
+    assert_eq!(code, 40, "the size of the output format, less 400h");
+}
+
+/// ICM_DECOMPRESS_QUERY of Indeo 3 takes an 8-bit output of the frame's
+/// size or twice its width and height, which ir32_32.dll zooms the
+/// frame into, and refuses twice the size in 16 bits or twice only the
+/// width with ICERR_BADFORMAT (-2). A Fork in the Tale has its 268 by
+/// 172 films doubled into 8 bits (#1153). The program ends with a bit
+/// for each check that passed.
+#[test]
+fn indeo_3_zooms_by_two_into_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    // The input, then outputs, each 8-bit one with its 256 colours.
+    const SAME: usize = 0x40;
+    const DOUBLE: usize = 0x480;
+    const DOUBLE_16: usize = 0x8C0;
+    const WIDER: usize = 0x900;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    for (at, width, height, bits) in [
+        (SAME, 16, 16, 8),
+        (DOUBLE, 32, 32, 8),
+        (DOUBLE_16, 32, 32, 16),
+        (WIDER, 32, 16, 8),
+    ] {
+        data.resize(at, 0);
+        data.extend_from_slice(&bitmap_info(width, height, bits, &[0; 4]));
+    }
+    data.resize(WIDER + 0x440, 0);
+    const ICM_DECOMPRESS_QUERY: i32 = 0x400B;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [
+            (0, SAME, 0),
+            (1, DOUBLE, 0),
+            (2, DOUBLE_16, -2),
+            (3, WIDER, -2),
+        ] {
+            push_args(a, &[0, ICM_DECOMPRESS_QUERY, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_zoom", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that passed: {code:04b}");
+}
+
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 3 for an 8-bit output writes 256
+/// colours after its header, as ir32_32.dll does: the system's static
+/// ones, and its own from the eleventh, the first of them 818181h grey
+/// with PC_NOCOLLAPSE, and sets biClrUsed to 256 and biClrImportant to
+/// 0. For a 16-bit output it answers ICERR_BADFORMAT (-2). A Fork in the
+/// Tale builds its films' palette from it (#1153). The program ends with
+/// a bit for each check that passed.
+#[test]
+fn indeo_3_gives_its_palette_for_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const EIGHT: usize = 0x40;
+    const SIXTEEN: usize = 0x480;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    data.resize(EIGHT, 0);
+    let mut eight = bitmap_info(16, 16, 8, &[0; 4]);
+    eight[36..40].copy_from_slice(&7u32.to_le_bytes());
+    data.extend_from_slice(&eight);
+    data.resize(SIXTEEN, 0);
+    data.extend_from_slice(&bitmap_info(16, 16, 16, &[0; 4]));
+    data.resize(SIXTEEN + 0x40, 0);
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let field = |offset: usize| dword_ptr(l.at((EIGHT + offset) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        for (bit, output, answer) in [(0, EIGHT, 0), (1, SIXTEEN, -2)] {
+            push_args(a, &[0, ICM_DECOMPRESS_GET_PALETTE, at(0), at(output)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))?;
+            a.cmp(eax, answer)?;
+            bit_if_equal(a, bit)?;
+        }
+        a.cmp(field(32), 256)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(field(36), 0)?;
+        bit_if_equal(a, 3)?;
+        // The eleventh colour, as an RGBQUAD with PC_NOCOLLAPSE (4).
+        a.cmp(field(40 + 4 * 10), 0x0481_8181)?;
+        bit_if_equal(a, 4)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0x1F, "the checks that passed: {code:05b}");
 }
 
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
@@ -28531,3 +29780,4 @@ fn a_win32_program_for_windows_3_gets_edit_colors_for_a_read_only_edit() {
     let (code, out) = run("edit_colors_win32_plain", exe);
     assert_eq!(code, 1, "an edit that takes input: {out}");
 }
+

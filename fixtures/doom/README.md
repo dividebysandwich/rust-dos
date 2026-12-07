@@ -183,3 +183,90 @@ of the others differ.
 | `capture/capture.json` | `20d4499329a7146aea40c3abfa0c9274` |
 | `stop/stop.bin` | `67117d83d879387f0606e7cd4614aaa2` |
 | `stop/stop.json` | `209618f910a954fbe92b5fccead11ad9` |
+
+## Scene: pad
+
+For the gamepad as a keyboard (`[joystick] pad=keys`) and the debug
+server's `pad` input event
+([llm-debugging.md](../../docs/llm-debugging.md)). Two plans play the
+same game at the same moments:
+
+- `pad.plan.json` (setup `pad-keys`, whose `pad-keys.conf` is
+  `svga.conf` with `pad=keys`) sends `pad` events: Select (Esc) opens
+  the menu, Start (Enter) three times starts E1M1, then the D-pad's up
+  walks for 1.5 s, B (Ctrl) fires and the D-pad's left turns for 0.7 s.
+- `pad-keyboard.plan.json` (setup `svga`) sends the same keys as `key`
+  events, for a build without the `pad` event.
+
+Both wait for the prompt and for DOOM's video mode as the `waits` scene
+does, and run at 20000 cycles from 1995-04-11 12:34:56, with pictures at
+6, 10, 11, 12, 13 and 15 s.
+
+    python fixtures/run.py fixtures/doom/pad.plan.json --setup pad-keys \
+        --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+    python fixtures/run.py fixtures/doom/pad-keyboard.plan.json \
+        --setup svga --exe RUST-DOS --work WORK --name NAME --arg game=DIR
+
+A build without `pad` refuses `pad-keys.conf` ("unknown setting 'pad'")
+and the `pad` events.
+
+### Results
+
+Builds: the branch `feat/issue-3030-pad-keyboard` at 77a9f8ec, and main
+at 3fe3f1e2, release, on Windows. The branch's build log shows every
+workspace package compiled from that checkout, and none reused.
+
+`pad`, on the branch (two runs, identical):
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1 | 1010550 | 0 | none | `12e4b83d8baa7b832119af9bdf5d9f13` |
+| 6000 | 6000000000 | 99062741 | `ea0b78263d861af9476ddbea52ac39c3` | `709b3f124432bfcbe40764339755b483` |
+| 10000 | 10000000000 | 164666500 | `54e1d5a935fdd3eacb2197d2be7affab` | `709b3f124432bfcbe40764339755b483` |
+| 11000 | 11000000000 | 181618370 | `991acd9342929700314cb2b4bdcc4f22` | `709b3f124432bfcbe40764339755b483` |
+| 12000 | 12000000000 | 198448803 | `b6d24743d16afc2dbf490475cfe38fe3` | `709b3f124432bfcbe40764339755b483` |
+| 13000 | 13000000000 | 215163795 | `b90e79a0895c43f60ea22ec4b3740d95` | `709b3f124432bfcbe40764339755b483` |
+| 15000 | 15000000000 | 249473601 | `2c35f18623b3f85cb287f00f77611920` | `709b3f124432bfcbe40764339755b483` |
+
+`pad-keyboard`, on main and on the branch (identical):
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1 | 1010550 | 0 | none | `12e4b83d8baa7b832119af9bdf5d9f13` |
+| 6000 | 6000000000 | 99062776 | `ea0b78263d861af9476ddbea52ac39c3` | `709b3f124432bfcbe40764339755b483` |
+| 10000 | 10000000000 | 164666500 | `54e1d5a935fdd3eacb2197d2be7affab` | `709b3f124432bfcbe40764339755b483` |
+| 11000 | 11000000550 | 181608702 | `8e250a0f81bbd169c897a06575f0ebce` | `709b3f124432bfcbe40764339755b483` |
+| 12000 | 12000000000 | 198459766 | `2eaa785d4d33438f8fc8171843accd29` | `709b3f124432bfcbe40764339755b483` |
+| 13000 | 13000000000 | 215182985 | `d707b98e50dacfb17932522028609aca` | `709b3f124432bfcbe40764339755b483` |
+| 15000 | 15000000150 | 249446145 | `5b6d468d8b3eecd4e98432e53888c78e` | `709b3f124432bfcbe40764339755b483` |
+
+The two plans give the same menu at 6 s and the same start of E1M1 at
+10 s. From 11 s on the pictures differ, though they show the same walk,
+shot (49 bullets) and turn: `key` events go in one scan code per input
+point and wait while the program hasn't read the one before, while the
+pad's keys go in at once, so the keyboard plan's input ends 140 ms
+later (delivered at 13.47 s against 13.33 s) and its walk and turn last
+a little longer.
+
+## Scene: on-screen keyboard
+
+`osk.py` types with the on-screen keyboard (`src/config_ui/osk.rs`)
+and the debug server's virtual host gamepad alone (`POST
+/api/host/pad`), no key and no click:
+
+    python fixtures/doom/osk.py --exe RUST-DOS --game DIR --work WORK
+
+It starts the emulator hidden with `svga.conf` and C: on the game's
+folder with an overlay in WORK, holds Select and R to open the keyboard,
+types `DOOM` and Enter at the prompt, opens the menu with the keyboard's
+Esc and starts a game (New Game, the first episode, the default skill),
+then saves it in the first slot: Esc, the keyboard's Down three times,
+Enter twice, Backspace (the top button) to clear the slot's name, and
+`PAD` typed on the keyboard, then Enter. The bottom button closes the
+keyboard. It passes when `DOOMSAV0.DSG` in the overlay has the name
+`PAD`.
+
+The keyboard reads the pad at the host's frames and times its hold by
+the host's clock, so the run isn't deterministic: it waits for the
+prompt and for DOOM's graphics mode, and leaves time between the steps.
+The pictures it takes (`osk-*.png` in WORK) stay out of the repository.

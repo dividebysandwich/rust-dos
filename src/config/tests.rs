@@ -1108,6 +1108,10 @@ fn template_is_all_comments() {
 
 #[test]
 fn display_settings() {
+    for (value, scale) in [("Auto", Some(0)), ("3", Some(3)), ("5", None)] {
+        let config = parse(&format!("[emulator]\nui_scale={value}\n"), Path::new("/cfg"), None);
+        assert_eq!(config.ui_scale, scale);
+    }
     let text = "[emulator]\nfullscreen=yes\naspect=5:4\nvrr=on\nfilter=Linear\nshader=CRT\nmonochrome=Amber\ncrt_curvature=0\nCRT_Glow=45%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
@@ -1202,10 +1206,18 @@ fn joystick_settings() {
     let text = "[Joystick]\njoysticktype=4AXIS\ndeadzone=25%\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25 });
+    assert_eq!(config.joystick, JoystickSettings { kind: JoystickType::FourAxis, deadzone: 25, ..Default::default() });
     let text = "[joystick]\njoysticktype=fcs\ndeadzone=95\ntimed=false\n";
     let config = parse(text, Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 3, "{:?}", config.warnings);
+    assert_eq!(config.joystick, JoystickSettings::default());
+    let text = "[joystick]\npad=Keys\npadmouse=true\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+    assert_eq!((config.joystick.pad, config.joystick.pad_mouse), (crate::joystick::PadMode::Keys, true));
+    let text = "[joystick]\npad=keyboard\npadmouse=maybe\n";
+    let config = parse(text, Path::new("/cfg"), None);
+    assert_eq!(config.warnings.len(), 2, "{:?}", config.warnings);
     assert_eq!(config.joystick, JoystickSettings::default());
 }
 
@@ -1245,6 +1257,24 @@ fn audio_buffer_parses_and_saves() {
         assert_eq!(config.warnings.len(), 1, "{}: {:?}", line, config.warnings);
         assert_eq!(Settings::from_config(&config).audio_buffer, AudioBuffer::default());
     }
+}
+
+#[test]
+fn gl_api_parses_and_saves() {
+    assert_eq!(Settings::default().gl_api, GlApi::Auto);
+    for api in GlApi::ALL {
+        let text = format!("[emulator]\ngl_api={}\n", api.name());
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert_eq!(settings.gl_api, api);
+        let saved = update_text("", &Settings::default(), &settings, &[], None);
+        assert_eq!(Settings::from_config(&parse(&saved, Path::new("."), None)).gl_api, api);
+    }
+    let config = parse("[emulator]\ngl_api=vulkan\n", Path::new("."), None);
+    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert!(config.warnings[0].contains("auto, desktop or es"), "{:?}", config.warnings);
+    assert_eq!(Settings::from_config(&config).gl_api, GlApi::Auto);
 }
 
 #[test]
@@ -1319,8 +1349,10 @@ fn changed_settings() -> Settings {
         fullscreen: true,
         aspect: AspectRatio::FourThree,
         vrr: true,
+        ui_scale: 2,
         fps_cap: crate::frame_cap::Cap::Fps(30),
         filter: Filter::Linear,
+        gl_api: GlApi::Es,
         shader: Shader::Crt,
         crt: CrtSettings { curvature: 70, glow: 90 },
         monochrome: Monochrome::Green,
@@ -1386,6 +1418,8 @@ fn changed_settings() -> Settings {
         mouse_sensitivity: 2.3,
         mouse_capture_messages: false,
         mouse_menu_hold: false,
+        pad_menu_hold: false,
+        pad_keyboard_hold: false,
         pause_in_settings: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
@@ -1401,6 +1435,7 @@ fn changed_settings() -> Settings {
             floppy_disk_speed: DiskSpeed::Slow,
             hard_disk_noise: NoiseMode::On,
             floppy_disk_noise: NoiseMode::SeekOnly,
+            cd_pregap: crate::diskio::CdPregap::Unreadable,
         },
         mixer: {
             let mut mixer = MixerSettings::default();
@@ -1417,7 +1452,12 @@ fn changed_settings() -> Settings {
         },
         audio_output: crate::audio::OutputChoice::Null,
         audio_buffer: crate::audio::AudioBuffer { blocksize: 256, prebuffer: 10 },
-        joystick: JoystickSettings { kind: JoystickType::TwoAxis, deadzone: 20 },
+        joystick: JoystickSettings {
+            kind: JoystickType::TwoAxis,
+            deadzone: 20,
+            pad: crate::joystick::PadMode::Keys,
+            pad_mouse: true,
+        },
         network: crate::net::NetSettings {
             lan: Some("relay.example.com".into()),
             room: "doom".into(),
@@ -1734,7 +1774,7 @@ fn saving_all_fills_in_every_setting() {
     assert!(saved.starts_with("[emulator]\nscale = 2\ncycles=max\nfullscreen=false\n"), "{}", saved);
     assert!(saved.contains("shader=aperture\n") && saved.contains("gus=false\n"), "{}", saved);
     assert!(saved.contains("soundfont=sf/gm.sf2\n"), "{}", saved);
-    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\n\n[network]\nipx=auto\n"), "{}", saved);
+    assert!(saved.contains("\n[joystick]\njoysticktype=auto\ndeadzone=10\npad=auto\npadmouse=off\n\n[network]\nipx=auto\n"), "{}", saved);
     assert!(saved.contains("\nroom=lobby\n\n[serial]\nserial1=mouse\n"), "{}", saved);
     assert!(saved.contains("\nmodemtelnet=off\n\n[printer]\noutput=pdf\n"), "{}", saved);
     assert!(saved.contains("\ntimeout=3000\n\n[achievements]\nenabled=false\nhardcore=false\n\n[shell]\nautosuggest=true\n"), "{}", saved);
@@ -1876,6 +1916,7 @@ fn the_system_locale_is_read() {
         ("pl-PL", Win32Locale::PlPl),
         ("el-GR", Win32Locale::ElGr),
         ("lt-LT", Win32Locale::LtLt),
+        ("ja-JP", Win32Locale::JaJp),
     ] {
         let text = format!("[emulator]\nwin32_locale={value}\n");
         let config = parse(&text, Path::new("/cfg"), None);
@@ -1883,8 +1924,8 @@ fn the_system_locale_is_read() {
         assert_eq!(Settings::from_config(&config).win32_locale, locale);
     }
     assert_eq!(Settings::default().win32_locale, Win32Locale::EnUs);
-    // Japanese is a locale Windows 98 has, but not the built-in.
-    let config = parse("[emulator]\nwin32_locale=ja-JP\n", Path::new("/cfg"), None);
+    // Thai is a locale Windows 98 has, but not the built-in.
+    let config = parse("[emulator]\nwin32_locale=th-TH\n", Path::new("/cfg"), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(config.warnings[0].contains("ru-RU"), "{:?}", config.warnings);
 }

@@ -1,8 +1,8 @@
 //! The settings in effect, and every setting as the file writes it.
 
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, Section, SoundConfig,
-    Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Section,
+    SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -25,10 +25,15 @@ pub struct Settings {
     pub fullscreen: bool,
     pub aspect: AspectRatio,
     pub vrr: bool,
+    /// How many times bigger the settings window and the overlays are
+    /// drawn, 0 for auto (`ui_scale`, `config_ui::draw::zoom`).
+    pub ui_scale: u8,
     /// The most frames a second a program may show, on any card
     /// (`fps_cap`).
     pub fps_cap: crate::frame_cap::Cap,
     pub filter: Filter,
+    /// The OpenGL the window asks for first (`gl_api`).
+    pub gl_api: GlApi,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -139,6 +144,12 @@ pub struct Settings {
     /// The right mouse button held still for one and a half seconds opens the
     /// settings window.
     pub mouse_menu_hold: bool,
+    /// A gamepad's Select and Start held together for a second open the
+    /// settings window, and close it; the pad then moves through it.
+    pub pad_menu_hold: bool,
+    /// A gamepad's Select and R held together for a second open the
+    /// on-screen keyboard, and close it (config_ui/osk.rs).
+    pub pad_keyboard_hold: bool,
     /// The machine waits while the settings window is open (but for the
     /// Mixer and Stats pages); never while in a LAN room.
     pub pause_in_settings: bool,
@@ -193,8 +204,10 @@ impl Default for Settings {
             fullscreen: false,
             aspect: AspectRatio::None,
             vrr: false,
+            ui_scale: 0,
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
+            gl_api: GlApi::Auto,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -244,6 +257,8 @@ impl Default for Settings {
             mouse_sensitivity: 1.0,
             mouse_capture_messages: true,
             mouse_menu_hold: true,
+            pad_menu_hold: true,
+            pad_keyboard_hold: true,
             pause_in_settings: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
@@ -329,8 +344,10 @@ impl Settings {
             fullscreen: config.fullscreen.unwrap_or(default.fullscreen),
             aspect: config.aspect.unwrap_or(default.aspect),
             vrr: config.vrr.unwrap_or(default.vrr),
+            ui_scale: config.ui_scale.unwrap_or(default.ui_scale),
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
+            gl_api: config.gl_api.unwrap_or(default.gl_api),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -414,6 +431,8 @@ impl Settings {
             mouse_sensitivity: config.mouse_sensitivity.unwrap_or(default.mouse_sensitivity),
             mouse_capture_messages: config.mouse_capture_messages.unwrap_or(default.mouse_capture_messages),
             mouse_menu_hold: config.mouse_menu_hold.unwrap_or(default.mouse_menu_hold),
+            pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
+            pad_keyboard_hold: config.pad_keyboard_hold.unwrap_or(default.pad_keyboard_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
@@ -568,8 +587,10 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fullscreen", yes_no(settings.fullscreen)),
         (Emulator, "aspect", Some(settings.aspect.name().to_string())),
         (Emulator, "vrr", yes_no(settings.vrr)),
+        (Emulator, "ui_scale", Some(ui_scale_name(settings.ui_scale))),
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
+        (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
@@ -680,6 +701,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "mouse_sensitivity", Some(settings.mouse_sensitivity.to_string())),
         (Emulator, "mouse_capture_messages", yes_no(settings.mouse_capture_messages)),
         (Emulator, "mouse_menu_hold", yes_no(settings.mouse_menu_hold)),
+        (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
+        (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
         (Emulator, "pause_in_settings", yes_no(settings.pause_in_settings)),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
@@ -695,6 +718,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         ),
         (Emulator, "hard_disk_speed", Some(settings.disk.hard_disk_speed.name().to_string())),
         (Emulator, "floppy_disk_speed", Some(settings.disk.floppy_disk_speed.name().to_string())),
+        (Emulator, "cd_pregap", Some(settings.disk.cd_pregap.name().to_string())),
         (Sound, "sbtype", Some(sound.sb_type_name().to_string())),
         (Sound, "sbbase", Some(format!("{:X}", sb.base))),
         (Sound, "irq", Some(sb.irq.to_string())),
@@ -750,6 +774,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
     entries.extend([
         (Section::Joystick, "joysticktype", Some(settings.joystick.kind.name().to_string())),
         (Section::Joystick, "deadzone", Some(settings.joystick.deadzone.to_string())),
+        (Section::Joystick, "pad", Some(settings.joystick.pad.name().to_string())),
+        (Section::Joystick, "padmouse", on_off(settings.joystick.pad_mouse)),
     ]);
     entries.extend(settings.network.entries().into_iter().map(|(key, value)| (Section::Network, key, value)));
     entries.extend(settings.serial.entries().into_iter().map(|(key, value)| (Section::Serial, key, value)));
@@ -785,4 +811,12 @@ pub fn dll_names(value: &str) -> Vec<String> {
         .map(|name| name.strip_suffix(".dll").map(str::to_string).unwrap_or(name))
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+/// `ui_scale`'s value as the configuration writes it.
+pub fn ui_scale_name(scale: u8) -> String {
+    match scale {
+        0 => "auto".to_string(),
+        n => n.to_string(),
+    }
 }

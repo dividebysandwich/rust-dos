@@ -1,0 +1,176 @@
+{
+ "cycles": 300000,
+ "start_time": "2004-09-15 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom -pregap unreadable"
+  }
+ },
+ "setups": {
+  "software": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.flushes",
+     "dynrec.live_blocks",
+     "free_space.folders",
+     "free_space.stats"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "t020"
+  },
+  {
+   "ms": 40000,
+   "shot": "t040",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "t060",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "t080-chooser",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 326,
+     "y": 370
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "t090",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 470,
+     "y": 615
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "t100"
+  },
+  {
+   "ms": 130000,
+   "shot": "t130"
+  },
+  {
+   "ms": 150000,
+   "shot": "t150-neighborhood",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 512,
+     "y": 573
+    }
+   ]
+  },
+  {
+   "ms": 160000,
+   "shot": "t160",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 440,
+     "y": 600
+    }
+   ]
+  },
+  {
+   "ms": 170000,
+   "shot": "t170-lot-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 725,
+     "y": 617
+    }
+   ]
+  },
+  {
+   "ms": 180000,
+   "shot": "t180-lot"
+  },
+  {
+   "ms": 185000,
+   "shot": "t185-lot"
+  },
+  {
+   "ms": 190000,
+   "shot": "t190-lot"
+  },
+  {
+   "ms": 195000,
+   "shot": "t195-lot"
+  },
+  {
+   "ms": 200000,
+   "shot": "t200-lot"
+  },
+  {
+   "ms": 205000,
+   "shot": "t205-lot"
+  },
+  {
+   "ms": 210000,
+   "shot": "t210-lot"
+  },
+  {
+   "ms": 215000,
+   "shot": "t215-lot"
+  },
+  {
+   "ms": 220000,
+   "shot": "t220-lot"
+  },
+  {
+   "ms": 225000,
+   "shot": "t225-lot"
+  },
+  {
+   "ms": 230000,
+   "shot": "t230-lot"
+  }
+ ]
+}

@@ -150,6 +150,70 @@ impl Layout {
     }
 }
 
+/// The smallest a glyph's 8 pixels across may be on the host's screen
+/// before `zoom` draws the overlays bigger.
+const MIN_GLYPH_PIXELS: f32 = 6.0;
+
+/// How many frame pixels across and down each pixel of the overlays
+/// takes: `setting` (`ui_scale`), or with 0 (auto) the least that shows
+/// their 8-pixel-wide font at `MIN_GLYPH_PIXELS` or more where the screen
+/// shows each frame pixel at `output_scale` of its points (its pixels
+/// over its scaling), as a 640x480 screen shows a 1024x768 picture at
+/// 0.625. The overlays keep at least 320x200 of their pixels.
+pub fn zoom(frame: (usize, usize), output_scale: (f32, f32), setting: u8) -> usize {
+    let most = (frame.0 / 320).min(frame.1 / 200).max(1);
+    let wanted = match setting {
+        0 => {
+            let scale = output_scale.0.min(output_scale.1).max(0.01);
+            (MIN_GLYPH_PIXELS / (8.0 * scale)).ceil() as usize
+        }
+        n => n as usize,
+    };
+    wanted.clamp(1, most)
+}
+
+/// Run `draw` on `frame` at `zoom`: on a copy of it `zoom` times smaller,
+/// the pixels it draws there (those it marks as overlay) going back
+/// `zoom` times bigger. Where an overlay lets the picture through, as
+/// the wheel's ring and the performance overlay do, the picture there is
+/// the copy's, at 1/`zoom` of its pixels. `zoom` (auto) goes above 1
+/// only where the screen already shows under 3/4 of them.
+pub fn zoomed(frame: &mut Frame, zoom: usize, draw: impl FnOnce(&mut Frame)) {
+    if zoom <= 1 {
+        return draw(frame);
+    }
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    let (sw, sh) = (w / zoom, h / zoom);
+    if sw == 0 || sh == 0 {
+        return;
+    }
+    // Filled from the picture in one pass, as this runs every frame an
+    // overlay shows.
+    let mut rgba = Vec::with_capacity(sw * sh * 4);
+    for y in 0..sh {
+        let from = &frame.rgba[y * zoom * w * 4..][..w * 4];
+        for px in from.chunks_exact(zoom * 4).take(sw) {
+            rgba.extend_from_slice(&px[..4]);
+        }
+    }
+    let mut small = Frame::from_rgba(sw as u32, sh as u32, rgba);
+    small.track_overlays(true);
+    draw(&mut small);
+    let Some(mask) = small.overlay_mask() else { return };
+    for y in 0..sh {
+        for x in (0..sw).filter(|&x| mask[y * sw + x] != 0) {
+            let px: [u8; 4] = small.rgba[(y * sw + x) * 4..][..4].try_into().unwrap_or([0; 4]);
+            for row in y * zoom..(y + 1) * zoom {
+                let line = &mut frame.rgba[(row * w + x * zoom) * 4..][..zoom * 4];
+                for dst in line.as_chunks_mut::<4>().0 {
+                    *dst = px;
+                }
+            }
+            frame.mark_overlay_rect(x * zoom, y * zoom, zoom, zoom);
+        }
+    }
+}
+
 /// Draw `grid` onto `frame` at `layout`: the panel blended over the
 /// picture, then the cells' backgrounds and characters.
 pub fn render(grid: &Grid, layout: &Layout, frame: &mut Frame) {
@@ -377,6 +441,50 @@ mod tests {
         assert_eq!(px(x0 + w - 1, y0), [GOOD.0, GOOD.1, GOOD.2]);
         assert_eq!(px(x0, y0 + h - 1), blend([0xFF; 3], FIELD, 128));
         assert_eq!(px(x0, y0 + h - 1), [0x83, 0x87, 0x95]);
+    }
+
+    #[test]
+    fn the_zoom_keeps_the_font_readable() {
+        // A 640x400 picture at its size, or bigger, needs none.
+        assert_eq!(zoom((640, 400), (1.0, 1.0), 0), 1);
+        assert_eq!(zoom((640, 400), (2.0, 2.0), 0), 1);
+        // 1024x768 or 1600x1200 on a 640x480 screen: twice; 1600x1200
+        // on a 480x360 one, three times.
+        assert_eq!(zoom((1024, 768), (0.625, 0.625), 0), 2);
+        // 1024x768 on a 720x720 screen (0.703): twice; 640x400 there
+        // (1.125) and on 640x480 (1.0), not at all.
+        assert_eq!(zoom((1024, 768), (0.703, 0.703), 0), 2);
+        assert_eq!(zoom((640, 400), (1.125, 1.125), 0), 1);
+        assert_eq!(zoom((1600, 1200), (0.4, 0.4), 0), 2);
+        assert_eq!(zoom((1600, 1200), (0.3, 0.3), 0), 3);
+        // The setting, as far as 320x200 is left.
+        assert_eq!(zoom((640, 400), (1.0, 1.0), 2), 2);
+        assert_eq!(zoom((640, 400), (1.0, 1.0), 4), 2);
+        assert_eq!(zoom((320, 200), (0.1, 0.1), 0), 1);
+    }
+
+    #[test]
+    fn zoomed_drawing_comes_back_bigger() {
+        let mut frame = Frame::new(640, 400);
+        frame.track_overlays(true);
+        for (i, px) in frame.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *px = [(i % 640) as u8, 0, 0, 255];
+        }
+        zoomed(&mut frame, 2, |small| {
+            assert_eq!((small.width, small.height), (320, 200));
+            // The copy has every other pixel of the picture.
+            assert_eq!(small.rgba[4], 2);
+            small.rgba[(10 * 320 + 5) * 4..][..4].copy_from_slice(&[1, 2, 3, 255]);
+            small.mark_overlay(5, 10);
+        });
+        let px = |x: usize, y: usize| frame.rgba[(y * 640 + x) * 4..][..4].to_vec();
+        for (x, y) in [(10, 20), (11, 20), (10, 21), (11, 21)] {
+            assert_eq!(px(x, y), [1, 2, 3, 255]);
+        }
+        // What wasn't drawn over stays as it was.
+        assert_eq!(px(12, 20), [12, 0, 0, 255]);
+        let mask = frame.overlay_mask().unwrap();
+        assert_eq!((mask[21 * 640 + 11], mask[20 * 640 + 12]), (1, 0));
     }
 
     #[test]

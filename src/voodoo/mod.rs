@@ -375,6 +375,9 @@ pub struct Effect {
     /// A Banshee's video registers changed: the display's mode and timing
     /// need working out again.
     pub settle: bool,
+    /// The program made a swap that waits for a retrace: whether it came
+    /// late for the retrace it was due at (`Voodoo::late_swap`).
+    pub retrace_swap: Option<bool>,
 }
 
 /// Where jobs draw (`Voodoo::drawn`): colour buffers by their word
@@ -652,6 +655,12 @@ pub struct Voodoo {
     /// Nothing in the emulator reads them; tests tell from them whether
     /// a fill was the card's (`blt::depth_fill`).
     pub fastfills: u64,
+    /// What the last triangle drew with, kept until a register or a
+    /// setting it is made from changes (`raster_changed`), and the
+    /// triangles that made it anew, from the card's creation, for the
+    /// debugger.
+    kept_raster: Option<setup::KeptRaster>,
+    raster_states: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -790,6 +799,12 @@ const WORDS_A_JOB: usize = 4096;
 /// 640 KB a frame instead, and measured no faster.
 const WORDS_HELD: usize = 1 << 16;
 
+/// Retraces past the one it was due at that a swap may come and still be
+/// a frame that took too long (`Voodoo::late_swap`): a frame of a game
+/// that waits for each swap and draws 20 frames a second on a 60 Hz
+/// display comes two late.
+const LATE_RETRACES: u64 = 2;
+
 /// One-time log messages.
 const LOG_BYTE: u32 = 1;
 const LOG_RESERVED: u32 = 2;
@@ -831,6 +846,8 @@ impl Voodoo {
             showing: false,
             swapped: 0,
             fastfills: 0,
+            kept_raster: None,
+            raster_states: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -904,6 +921,7 @@ impl Voodoo {
     /// Change sampling for subsequent draws without altering guest registers.
     pub fn set_texture_sampling(&mut self, sampling: TextureSampling) {
         self.texture_sampling = sampling;
+        self.raster_changed();
     }
 
     /// A PCI reset: the power-on registers, the monitor given back to the
@@ -1496,6 +1514,9 @@ impl Voodoo {
             // emulator's thread; the workers only read it.
             if !shared && unsafe { self.tmu[unit].detach() } {
                 self.tmu_in_use.set(self.tmu_in_use.get() & !(1 << unit));
+                // The unit's memory is another now, and the RAM left to
+                // the jobs is free again once they are drawn.
+                self.raster_changed();
             } else {
                 self.flush();
             }
@@ -1531,6 +1552,7 @@ impl Voodoo {
     /// Where the buffers are, from the fbiInit registers (`recompute_video_memory`).
     pub(crate) fn recompute_video_memory(&mut self) {
         self.blt_queue_stale();
+        self.raster_changed();
         if self.banshee.is_some() {
             self.banshee_buffers();
             return;
@@ -1961,6 +1983,33 @@ impl Voodoo {
         }
     }
 
+    /// Draw the picture the card shows into `rgba`, as `render` does, once
+    /// the jobs that draw into what it shows have caught up, as for a
+    /// screenshot (`prepare_display` with the picture wanted from
+    /// memory), also while the OpenGL renderer draws it (#3326). The
+    /// debugger's frame hash takes it this way, at points in emulated
+    /// time where the workers may still be drawing, as far as the host's
+    /// speed took them. What `prepare_display` tells the window and the
+    /// renderer stays for them: the change, the Banshee's video
+    /// processor's, and the card taking the monitor (`showing`).
+    pub fn render_shown(&mut self, rgba: &mut [u8], width: usize) {
+        let showing = self.showing;
+        let changed = self.display_dirty;
+        let dirty = self.banshee.as_ref().is_some_and(|b| b.dirty);
+        let software = self.software_picture;
+        // Marked changed, so that the jobs drawing into it catch up.
+        self.software_picture = true;
+        self.display_dirty = true;
+        self.prepare_display();
+        self.software_picture = software;
+        self.showing = showing;
+        self.display_dirty |= changed;
+        if let Some(b) = &mut self.banshee {
+            b.dirty |= dirty;
+        }
+        self.render(rgba, width);
+    }
+
     /// Draw the picture the card's memory holds into `rgba`, as `render`
     /// does, held or not: a save state's thumbnail shows what a load of
     /// it shows, since a load lets the hold go.
@@ -2149,16 +2198,40 @@ impl Voodoo {
         k.saturating_sub(1) * self.timing.frame_ns() + self.timing.retrace_start as u64 * line
     }
 
-    /// The retrace a swap with the swapbufferCMD `data` made now waits
-    /// for: `bits 8:1` retraces after the last swap's and at least the
-    /// next. None for a swap without bit 0, which happens at once.
-    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+    /// The retrace a swap with the swapbufferCMD `data` is due at: the
+    /// interval in `bits 8:1` is the retraces to wait after the last
+    /// swap's, less one, as 3dfx's Glide writes it (`swap_cmd`) and as
+    /// 86Box swaps once its retrace count passes it. MAME swaps once its
+    /// count reaches the field, which puts fields 0 and 1 on the same
+    /// retrace and would make grBufferSwap(2) swap at every retrace:
+    /// Glide's encoding rules that out. None for a swap without bit 0,
+    /// which happens at once.
+    fn swap_due(&self, data: u32) -> Option<u64> {
         if data & 1 == 0 {
             return None;
         }
         let interval = ((data >> 1) & 0xFF) as u64;
         let after = self.swaps.back().map_or(self.last_swap, |s| s.retrace);
-        Some((self.retraces(now.ns) + 1).max(after + interval.max(1)))
+        Some(after + interval + 1)
+    }
+
+    /// The retrace a swap with the swapbufferCMD `data` made now waits
+    /// for: the one it is due at (`swap_due`), and at least the next.
+    /// None for a swap without bit 0, which happens at once.
+    pub(crate) fn swap_retrace(&self, data: u32, now: Now) -> Option<u64> {
+        self.swap_due(data).map(|due| due.max(self.retraces(now.ns) + 1))
+    }
+
+    /// For a swap with the swapbufferCMD `data` made now that waits for a
+    /// retrace, whether it came late: the retrace it was due at
+    /// (`swap_due`) had begun, so it shows one or more retraces after
+    /// that. Late by more than `LATE_RETRACES` is a program that stopped
+    /// swapping for a while (a menu, a load), not a frame that took a
+    /// little too long. None for a swap without bit 0.
+    fn late_swap(&self, data: u32, now: Now) -> Option<bool> {
+        let due = self.swap_due(data)?;
+        let begun = self.retraces(now.ns);
+        Some((due..=due + LATE_RETRACES).contains(&begun))
     }
 
     /// When a swap with the swapbufferCMD `data` made now would show, in
@@ -2184,6 +2257,7 @@ impl Voodoo {
     /// come at an even pace when it could draw them faster.
     pub(crate) fn swap(&mut self, data: u32, now: Now, effect: &mut Effect) {
         self.backlog.borrow_mut().swapped();
+        effect.retrace_swap = self.late_swap(data, now);
         let at = self.swap_shows_at(data, now);
         let turn = self.frame_cap.wait(at, self.swap_refresh_ns(data));
         if let Some(until) = turn {
@@ -2622,25 +2696,29 @@ impl Voodoo {
         let Some(mirror) = self.mirror.get_mut() else { return };
         let fbi = &self.fbi;
         // The recorded buffers' size: on a Banshee the 3D engine reaches
-        // further down than they go (`banshee_buffers`).
-        let key = mirror.layout().copied();
-        let size = |buffer: Option<u32>| match &key {
-            Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
-            None => (fbi.width, fbi.height),
+        // further down than they go (`banshee_buffers`). Read through a
+        // reference: the layout is large, and this runs for each pixel.
+        let dest = Some(dest as u32);
+        let (color_size, aux_size) = {
+            let key = mirror.layout();
+            let size = |buffer: Option<u32>| match key {
+                Some(k) => (k.buffer(buffer).map_or(k.width, |b| b.width), k.height),
+                None => (fbi.width, fbi.height),
+            };
+            (size(dest), size(None))
         };
         let inside = |(width, height): (u32, u32)| {
             x >= 0 && y >= 0 && (x as u32) < width && (y as u32) < height
         };
-        let dest = Some(dest as u32);
         if let Some(value) = color
-            && inside(size(dest))
+            && inside(color_size)
         {
-            mirror.pixel(dest, x as u32, y as u32, value, size(dest).0);
+            mirror.pixel(dest, x as u32, y as u32, value, color_size.0);
         }
         if let Some(value) = aux
-            && inside(size(None))
+            && inside(aux_size)
         {
-            mirror.pixel(None, x as u32, y as u32, value, size(None).0);
+            mirror.pixel(None, x as u32, y as u32, value, aux_size.0);
         }
     }
 
@@ -2721,6 +2799,7 @@ impl Voodoo {
         v["card_copies"] = self.card_copies.get().into();
         v["bus_writes"] = self.bus_writes.into();
         v["write_runs"] = self.runs.into();
+        v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
         v
     }

@@ -4,7 +4,7 @@ description = "rust-dos as a libretro core, for RetroArch and the other libretro
 authors = ["dividebysandwich"]
 repository = "https://github.com/dividebysandwich/rust-dos"
 license = "GPL-2.0-or-later"
-version = "1.9.5"
+version = "1.10.1"
 edition = "2024"
 publish = false
 
@@ -21,6 +21,13 @@ crate-type = ["cdylib", "rlib"]
 rust-dos = { path = "..", default-features = false, features = ["midi", "cdaudio", "chd", "sevenz", "manuals", "voodoo-gl"] }
 # The frontend's OpenGL (src/gl.rs), as rust-dos has it.
 glow = "0.18.0"
+
+[features]
+default = ["cjk-font"]
+# The glyphs of the East Asian code pages' characters (rust-dos's
+# feature of that name, about 500 KB). A build for a small device can
+# leave them out with --no-default-features.
+cjk-font = ["rust-dos/cjk-font"]
 
 [dev-dependencies]
 # To make a game's zip in the tests.

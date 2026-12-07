@@ -358,6 +358,7 @@ fn run(cpu: &mut Cpu, (p, t): At, used: u64) {
     seh::set_debug_registers(cpu, &dr);
     super::directories::switch(cpu, owner);
     super::system::enter_user(cpu, &ctx);
+    crate::win16::interrupt_calls16(cpu);
     arm_turn(cpu);
 }
 
@@ -664,6 +665,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
                 arm_turn(cpu);
             }
             super::system::enter_user(cpu, &ctx);
+            crate::win16::interrupt_calls16(cpu);
         }
     }
 }

@@ -604,6 +604,12 @@ IsValidAcl
 GetSecurityDescriptorLength
 GetLengthSid
 SetFileSecurityW
+LookupAccountSidA
+EnumServicesStatusA
+QueryServiceStatus
+StartServiceA
+ControlService
+GetServiceDisplayNameA
 
 DLL MSVCRT.DLL
 __getmainargs
@@ -1774,6 +1780,7 @@ RestoreDefaultPalette
 ExitWindows16
 WinHelpMain
 Rundll32Main
+DisplayDibWndProc
 
 DLL GDI32.DLL
 GetStockObject
@@ -2192,6 +2199,11 @@ IRunningObjectTable_EnumRunning
 CoDisconnectObject
 CoLoadLibrary
 CoFreeLibrary
+OleFlushClipboard
+OleIsCurrentClipboard
+StgCreateDocfileOnILockBytes
+StgOpenStorageOnILockBytes
+OleRun
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -3218,6 +3230,7 @@ TooltipsSubclassProc
 PropSheetDlgProc
 ListViewEditProc
 _TrackMouseEvent
+AnimateWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA
@@ -3800,6 +3813,9 @@ DispInvoke
 OleIconToCursor
 LHashValOfNameSys
 LHashValOfNameSysA
+VariantTimeToSystemTime
+DllRegisterServer
+DllUnregisterServer
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -3807,10 +3823,15 @@ NeedReboot
 NeedRebootInit
 LaunchINFSection
 LaunchINFSectionEx
+DelNode
+DelNodeRunDLL32
 
 DLL WINSPOOL.DRV
 EnumPortsA
 EnumPrintersA
+OpenPrinterA
+ClosePrinter
+DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
@@ -5808,6 +5829,35 @@ Validator9_Release
 Validator9_Begin
 Validator9_Instruction
 Validator9_End
+
+DLL RICHED20.DLL
+RichEditWndProc
+
+DLL DXDIAGN.DLL
+DllCanUnloadNow
+DllGetClassObject
+DllRegisterServer
+DllUnregisterServer
+IUnknown_QueryInterface
+IUnknown_AddRef
+IUnknown_Release
+Provider_Initialize
+Provider_GetRootContainer
+Container_GetNumberOfChildContainers
+Container_EnumChildContainerNames
+Container_GetChildContainer
+Container_GetNumberOfProps
+Container_EnumPropNames
+Container_GetProp
+
+DLL WININET.DLL
+InternetGetConnectedState
+InternetGetConnectedStateEx
+InternetGetConnectedStateExA
+
+DLL SHFOLDER.DLL
+SHGetFolderPathA
+SHGetFolderPathW
 
 MODULE KERNEL
 CallReturn16

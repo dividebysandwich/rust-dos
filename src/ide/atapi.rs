@@ -1144,6 +1144,22 @@ impl Atapi {
                     }
                 };
                 if fields.iter().map(|r| r.len()).sum::<usize>() != main {
+                    // A sector after the first that a drive can't find
+                    // (one the image keeps as zeros or without its sync)
+                    // fails as one, whatever type the bytes kept for it
+                    // would give, as the drive doesn't get to read its
+                    // header. One whose EDC fails has a header to read.
+                    if i > 0
+                        && let Err(e) = image.read_raw(lba, &mut [0u8; RAW_SECTOR])
+                        && let Some(kind) = crate::cdrom::image::unreadable_kind(&e)
+                            .filter(|&k| k != Unreadable::EdcFails)
+                    {
+                        self.log.push(format!("[IDE] CD-ROM read error: {}", e));
+                        unreadable = Some((lba, kind));
+                        self.lba_next = lba.wrapping_add(1);
+                        ok = false;
+                        break;
+                    }
                     // On the first sector, a combination of fields whose
                     // layout this drive doesn't make.
                     wrong_type = i > 0;

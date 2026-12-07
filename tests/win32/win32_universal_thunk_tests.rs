@@ -735,3 +735,184 @@ fn a_released_region_s_tiled_selectors_are_freed() {
     let (code, text) = run_as("region_released", name, exe, &more, true);
     assert_eq!(code, 0, "{}", text);
 }
+
+/// A Win32 program loads a selector of the Win16 process's LDT into a
+/// segment register and reaches its memory through it, as Windows 9x's
+/// one LDT lets it: SciTech's PMPRO32.DLL (WinQuake) copies to the block
+/// GlobalDOSAlloc gave its 16-bit half that way (#3410). The selectors
+/// here are MapLS's, of the program's own data. The second MapLS gets the
+/// selector UnMapLS freed, now for other bytes, and the program reaches
+/// those through it.
+#[test]
+fn a_win32_program_reaches_memory_through_a_win16_selector() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["MapLS", "UnMapLS", "ExitProcess"])];
+    let mut data = vec![0u8; 0x100];
+    data[0..4].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    data[0x10..0x14].copy_from_slice(&0x5566_7788u32.to_le_bytes());
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        // MapLS of the bytes at `at`, its 16:16 pointer at `to`, and ES
+        // its selector.
+        let map = |a: &mut CodeAssembler, at: u32, to: u32| {
+            a.push(l.at(at))?;
+            a.call(l.import(0))?;
+            a.mov(l.dword(to), eax)?;
+            a.shr(eax, 16)?;
+            a.mov(es, ax)
+        };
+        let unmap = |a: &mut CodeAssembler, from: u32| {
+            a.mov(ax, ds)?;
+            a.mov(es, ax)?;
+            a.push(l.dword(from))?;
+            a.call(l.import(1))
+        };
+        map(a, 0, 0x40)?;
+        a.mov(ebx, 1)?;
+        a.cmp(dword_ptr(0u64).es(), 0x1122_3344)?;
+        a.jne(fail)?;
+        a.mov(dword_ptr(0u64).es(), 0xAABB_CCDDu32)?;
+        a.mov(ebx, 2)?;
+        a.cmp(l.dword(0), 0xAABB_CCDDu32)?;
+        a.jne(fail)?;
+        unmap(a, 0x40)?;
+        map(a, 0x10, 0x44)?;
+        a.mov(ebx, 3)?;
+        a.mov(eax, l.dword(0x40))?;
+        a.cmp(eax, l.dword(0x44))?;
+        a.jne(fail)?;
+        a.mov(ebx, 4)?;
+        a.cmp(dword_ptr(0u64).es(), 0x5566_7788)?;
+        a.jne(fail)?;
+        unmap(a, 0x44)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.int3()
+    });
+    let (code, text) = run("win16_selector", exe, &[]);
+    assert_eq!(code, 0, "{}", text);
+}
+
+/// UT16.DLL for the GlobalDOSAlloc test: UTINIT returns 1, and
+/// UTPROC(buffer, value) returns GlobalDOSAlloc(16) for a value of 0, the
+/// segment in the high word and the selector in the low one; for any
+/// other value, the word at offset 0 of that value as a selector.
+fn ut_dll16_dos_alloc() -> Vec<u8> {
+    let mut b = ne::Builder::new("UT16", ne::LIBMODULE | ne::SINGLEDATA | ne::PROTMODE);
+    b.expected_version(0x0400);
+    let kernel = b.import_module("KERNEL");
+    let mut code = vec![
+        0xB8, 0x01, 0x00, // mov ax, 1
+        0x31, 0xD2, // xor dx, dx
+        0xCA, 0x08, 0x00, // retf 8
+    ];
+    code.resize(0x40, 0x90);
+    code.extend_from_slice(&[
+        0x55, // push bp
+        0x8B, 0xEC, // mov bp, sp
+        0x8B, 0x46, 0x06, // mov ax, [bp+6] (the value)
+        0x0B, 0xC0, // or ax, ax
+        0x75, 0x0A, // jnz read
+        0x66, 0x6A, 0x10, // push dword 10h
+    ]);
+    let dos_alloc = code.len() as u16 + 1;
+    code.extend_from_slice(&[
+        0x9A, 0xFF, 0xFF, 0x00, 0x00, // call far GlobalDOSAlloc
+        0xEB, 0x08, // jmp done
+        0x8E, 0xC0, // read: mov es, ax
+        0x26, 0xA1, 0x00, 0x00, // mov ax, es:[0]
+        0x31, 0xD2, // xor dx, dx
+        0x5D, // done: pop bp
+        0xCA, 0x08, 0x00, // retf 8
+    ]);
+    let text = b.segment(ne::SegmentSpec {
+        data: code,
+        flags: 0,
+        alloc: 0,
+        relocations: vec![ne::Relocation {
+            source: ne::ADDR_FARPTR,
+            additive: false,
+            offset: dos_alloc,
+            target: ne::Target::Ordinal {
+                module: kernel,
+                ordinal: 184,
+            },
+        }],
+    });
+    let data = b.segment(ne::SegmentSpec {
+        data: vec![0; 0x10],
+        flags: ne::SEG_DATA,
+        alloc: 0x100,
+        relocations: Vec::new(),
+    });
+    b.auto_data(data, 0, 0);
+    for (ordinal, name, offset) in [(1, "UTINIT", 0), (2, "UTPROC", 0x40)] {
+        b.entry(
+            ordinal,
+            ne::Entry::Code {
+                segment: text as u8,
+                offset,
+                flags: ne::ENTRY_EXPORTED,
+                moveable: false,
+            },
+        );
+        b.export(name, ordinal, true);
+    }
+    b.build()
+}
+
+/// The selector of a block GlobalDOSAlloc gave 16-bit code, which the
+/// 32-bit side of a thunk writes through: PMPRO32.DLL's copy to its
+/// 16-bit half's block, which faulted in WinQuake (#3410). The 16-bit
+/// side reads what was written.
+#[test]
+fn a_win32_program_writes_through_a_global_dos_alloc_selector() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["UTRegister", "ExitProcess"])];
+    let exe = program(imports, &ut_data(), |a, l| {
+        let mut fail = a.create_label();
+        // UTPROC with the value `value`, its result in EAX.
+        let call = |a: &mut CodeAssembler, value: AsmRegister32| {
+            a.push(0)?;
+            a.push(value)?;
+            a.push(l.at(0x40))?;
+            a.call(l.dword(0x30))
+        };
+        a.push(l.at(0x40))?;
+        a.push(0)?;
+        a.push(l.at(0x30))?;
+        for name in [0x20, 0x10, 0] {
+            a.push(l.at(name))?;
+        }
+        a.push(BASE)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, 1)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.xor(ecx, ecx)?;
+        call(a, ecx)?;
+        a.mov(l.dword(0x50), eax)?;
+        a.mov(ebx, 2)?;
+        a.test(ax, ax)?;
+        a.jz(fail)?;
+        a.mov(es, ax)?;
+        a.mov(dword_ptr(0u64).es(), 0x1357_2468)?;
+        a.mov(ebx, 3)?;
+        a.cmp(dword_ptr(0u64).es(), 0x1357_2468)?;
+        a.jne(fail)?;
+        a.mov(ax, ds)?;
+        a.mov(es, ax)?;
+        a.movzx(ecx, word_ptr(l.at(0x50) as u64))?;
+        call(a, ecx)?;
+        a.mov(ebx, 4)?;
+        a.cmp(ax, 0x2468)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("dos_alloc", exe, &[("UT16.DLL", ut_dll16_dos_alloc())]);
+    assert_eq!(code, 0, "{}", text);
+}

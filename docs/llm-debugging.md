@@ -192,10 +192,14 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
-  the log's `[DISPLAY]` line: with OpenGL, its version, the graphics chip
-  (GL_RENDERER) and its vendor (GL_VENDOR), which on a laptop with two
-  chips says which one the driver gave the program; otherwise SDL's
-  renderer and why OpenGL 3 wasn't there.
+  the log's `[DISPLAY]` line: with OpenGL, the API and version the window
+  got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
+  the graphics chip (GL_RENDERER) and its vendor (GL_VENDOR), which on a
+  laptop with two chips says which one the driver gave the program;
+  otherwise SDL's renderer and why OpenGL 3 wasn't there. `display_gl`
+  has the API (`desktop` or `es`), the profile asked for (`core`,
+  `compatibility` or `es`) and the version apart, or null without
+  OpenGL (`gl_api` in CONFIGURATION.md).
 - **Check sound with `/api/status` → `audio`.** `driver` says what plays
   the sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's
   mute (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample since the
@@ -305,8 +309,18 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
 | Key combination | `key` `{"key":"x","mods":["alt"]}`. Ctrl+letter sends ASCII 1-26. |
 | Hold a key | `key` `{"key":"right","hold_ms":500}`, or `"action":"down"` then later `"up"` |
 | Click | `mouse` `{"action":"click","x":320,"y":200}` |
+| Gamepad | `pad` `{"inputs":["start"]}`, `"action":"down"` then `"up"` to hold |
 | Sequence | `batch` `[{"type":"type","text":"cd game\n"},{"type":"wait","ms":500},{"type":"type","text":"game\n"}]` |
+| Next disc | in a `batch`: `{"type":"swap"}`, or `{"type":"swap","drive":"D"}` for one drive |
 
+- **A click or a press that moves the pointer** (`x` and `y`, or `dx`
+  and `dy`, with `"action":"click"` or `"down"`) leaves it there for
+  `settle_ms` (50 by default) before the button goes down, and a click
+  holds the button for `hold_ms` (50). A real mouse rests over a button
+  for frames before it clicks, and programs that act on a button only
+  after they have seen the pointer over it (MtG BattleMage's menus)
+  ignore a press that comes in the frame of the move. `"settle_ms":0`
+  presses at once.
 - **Mouse coordinates** are pixels of the screenshot by default.
   Pass `"coords":"virtual"` to use the INT 33h driver's own coordinates.
   `"dx"` and `"dy"` instead move by that much, as a captured mouse does:
@@ -325,6 +339,16 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `type` string takes roughly 2 frames per character, or 4 for shifted
   characters.
 - **Unknown key names** return an error that lists all valid names.
+- **A gamepad** plugs in with the first `pad` event and stays the
+  first pad, before the host's controllers and a VR headset's, until
+  rust-dos exits, in deterministic mode too. `inputs` are the names a
+  game's `[gamepad]` mapping uses (`up`, `a`, `l2`, `start`,
+  `lstick_left`...; a stick's direction pushes it all the way), and it
+  plays as a host's pad would: through the game's mapping, as keys with
+  `pad=keys`, or as the game port's joystick. In deterministic mode,
+  `pad=auto` takes the host for one with a keyboard, so the pad is the
+  joystick there on every host, and what it holds stays held while the
+  machine is paused.
 - **Unknown fields** are refused with HTTP 400 naming the field and the
   ones the event has, and nothing in the request is queued:
   `{"key":"o","modifiers":["alt"]}` gets 400 and presses nothing, with
@@ -343,6 +367,24 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+- **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
+  plugs in an SDL virtual gamepad, as if one were plugged into the PC,
+  and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
+  `lstick_left`, `select` and the others of `[gamepad]`), letting go of
+  the rest; `{"held":[]}` lets go of all. `DELETE /api/host/pad` unplugs
+  it. The reply comes once the front end has set the pad, with the
+  inputs held, or with 500 and SDL's error when it can't make one. The
+  front end reads it as it reads a real pad, and puts it before any real
+  one, so it is the pad a game's `[gamepad]` mapping plays and the game
+  port's first (a VR headset's controllers still come before it). Like
+  a real pad, it does nothing while the machine is paused, nor in
+  `--deterministic` runs, and a `[gamepad]` mapping ignores it while the
+  settings window is open. It isn't input to the machine: it doesn't
+  queue, wait or go in recordings, and the machine sees it from the
+  front end's next frame. While it is plugged in, every pad's input
+  reaches the program whether or not its window has the focus (SDL's
+  `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
+  it. Only the program has it, not the libretro core.
 
 ### Scripts that wait for the machine
 
@@ -1147,6 +1189,18 @@ every drive with a list, as Ctrl+F4 does (`images` and `image_index` in
 `"type"` says, and refuse CD images. `DELETE /api/drive/D` unmounts a drive, and `GET /api/drive` lists
 them. At the DOS prompt, the `MOUNT` and `IMGMOUNT` commands do the same.
 
+`/api/drive/swap` runs when the request comes, which in deterministic
+mode is the pause the client sent it in. To change discs at a point of
+a script instead, between its keys and waits, put a `swap` event in the
+batch: `{"type":"swap"}` puts the next image in every drive with a
+list, and `{"type":"swap","drive":"D"}` in that drive alone. It goes in
+at an input point, as the events around it do, so a deterministic run
+that swaps repeats, and it adds an `images_swapped` journal entry with
+the swap's `messages` and its `drive` (null for every drive), whose
+`cause` is the batch's request. A drive with no list changes nothing,
+and a `drive` that isn't a drive letter or number refuses the whole
+batch with 400.
+
 ### Save states
 
 `POST /api/state/save {"path":"/abs/before-boss.state"}` saves the whole
@@ -1292,12 +1346,15 @@ A strict-match save or load guarantees:
   running machine's, or the state has no record of its media (a state
   saved by a rust-dos from before media were recorded). The hardware
   settings compared are those a state brings: `machine`, `cpu`,
-  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, and
-  the Voodoo and PowerVR cards, and `cycles` in deterministic mode, the
-  one mode a load brings it in. The deterministic mode counts as well: a
-  state saved with `--deterministic` differs from a machine without it,
-  and the other way round, and two `--start-time`s differ. The reply
-  lists every difference in the words a plain load uses:
+  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, the
+  Voodoo and PowerVR cards, a ToadForce's `toadforce_identity`, the
+  NE2000 (`ne2000`, `nicbase`, `nicirq`), the built-in Windows (`win32`),
+  and `cycles` in deterministic mode, the one mode a load brings it in. A
+  state saved before states recorded the NE2000 or `win32` loads with the
+  machine's, so it isn't compared on them. The deterministic mode counts
+  as well: a state saved with `--deterministic` differs from a machine
+  without it, and the other way round, and two `--start-time`s differ.
+  The reply lists every difference in the words a plain load uses:
 
   ```json
   {
@@ -1942,14 +1999,14 @@ it), `clock` (the video clock Glide turns on first), `base` (BAR0),
 drawn, the `fbiInit` registers and `init_enable`, `opengl` (true while
 OpenGL draws the window's picture again) and `renderer` (what draws the
 card's 3D now: `opengl`, or `software` where `renderer=software`, the window
-has no OpenGL 3.2, or `auto` is in a `--deterministic` run). `/api/stats`
-has the same value as `voodoo_renderer`. While it shows, `fps` counts its
-buffer swaps. With OpenGL (and `--hidden` or a window), `/api/screenshot`
-and the screen stream are OpenGL's picture, read back at the card's
-resolution; with `--deterministic`, and without OpenGL, they are the
-software rasterizer's. A game that detects no card usually left `fbiInit` at
-their power-on values (`00000410 00201102 80000040 001E4000 00000001`); one
-that drew nothing has `triangles` 0.
+has neither OpenGL 3 nor OpenGL ES 3.0, or `auto` is in a `--deterministic`
+run). `/api/stats` has the same value as `voodoo_renderer`. While it shows,
+`fps` counts its buffer swaps. With OpenGL (and `--hidden` or a window),
+`/api/screenshot` and the screen stream are OpenGL's picture, read back at
+the card's resolution; with `--deterministic`, and without OpenGL, they are
+the software rasterizer's. A game that detects no card usually left
+`fbiInit` at their power-on values (`00000410 00201102 80000040 001E4000
+00000001`); one that drew nothing has `triangles` 0.
 
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
@@ -1958,6 +2015,11 @@ that drew nothing has `triangles` 0.
   that the machine has to act on first, such as one that waits for a
   full FIFO. The bus reads the held swap and the emulated time once for
   a run.
+- **Triangle state:** `raster_states` counts the triangles that made
+  what they draw with (the modes, colours, clip rectangle, fog table
+  and texture units) anew, from the card's creation. The others drew
+  with the state of the triangle before them, as no value of it had
+  changed since.
 - **Read-backs:** with `voodoo_readback=gpu`, `gpu_read_backs` counts the
   times the card's memory was brought up to OpenGL's pictures, and
   `gpu_only_jobs` the triangles and fills left to OpenGL alone. What the
@@ -2085,9 +2147,12 @@ a window by the same rules and changed the picture), `repeats` (such bursts
 that changed nothing: the same picture shown again, which `auto` counts as
 frames only where no present came), `shown_windows` (the presents that were
 only a window's), `polls` (key checks that found nothing, idle calls),
-`status_reads` (port 3DAh) and `missed_retraces` (vertical retraces that
-began and ended between two reads of 3DAh less than a quarter of a frame
-apart: the program polled for one and an interrupt covered it), with
+`status_reads` (port 3DAh), `missed_retraces` (vertical retraces that began
+and ended between two reads of 3DAh less than a quarter of a frame apart:
+the program polled for one and an interrupt covered it) and
+`overran_retraces` (retraces that began while a program that had polled its
+way into the one before was still drawing its frame), both counted only
+where instructions ran for half the time between the reads or more, with
 `emulated_ns` to make rates of them. Sample it twice and divide: a game's
 frame rate at a few fixed speeds shows where it stops growing. `presents`
 count only what lands in the picture shown, not the copies to surfaces out
@@ -2100,6 +2165,24 @@ measurement (`none` in a frontend that doesn't time its frames), and each
 frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
+
+`/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
+in the first two after power-on, after a state was loaded or rewound to,
+or after the machine entered or left protected mode (a DOS extender or
+Windows starting, or the program ending). Those set no limit on the
+speed, as what a start does once (opening files, compiling code) says
+nothing of what the host has. A real-mode program started from the DOS
+prompt doesn't start the count over.
+
+A frame in which the host spent 4 ms or more blocked in its own file
+reads and opens (calls of 1 ms or more each: a file it doesn't have in
+its cache) leaves that time out of `auto`'s estimate of the host's speed
+and out of the frame's lag, so it counts as neither a slow host nor lag.
+The next frame catches the time up, as it does any other time behind the
+wall clock, or drops it past 50 ms without counting it as lost.
+`/api/stats` → `host_blocked` counts such frames since start (`frames`)
+and the time left out (`ms`). A program whose count stays at 0 never met
+it.
 
 ### Where the emulator's time goes (profiling)
 

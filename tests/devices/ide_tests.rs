@@ -9,6 +9,7 @@ use crate::cdimage;
 use cdimage::{file, iso, mixed_disc};
 use rust_dos::bus::Bus;
 use rust_dos::disk::MountOptions;
+use rust_dos::diskio::{CdPregap, DiskSettings};
 use std::fs;
 
 const DATA: u16 = 0x170;
@@ -28,12 +29,17 @@ const ERR: u8 = 0x01;
 /// A machine with a disc of a data track and a 10-sector audio track in
 /// D:, as a booted system has it on the IDE channel.
 fn drive(name: &str) -> (Bus, Vec<u8>) {
+    drive_with(name, MountOptions::default())
+}
+
+/// As `drive`, the disc mounted with `opts`.
+fn drive_with(name: &str, opts: MountOptions) -> (Bus, Vec<u8>) {
     let dir = cdimage::scratch(&format!("ide_{}", name));
     fs::create_dir_all(dir.join("c")).unwrap();
     let mut bus = Bus::new(dir.join("c"));
     let image = iso("TESTDISC", &[file("HELLO.TXT", b"hello"), file("DATA\\BIG.DAT", &[7; 9000])]);
     let cue = mixed_disc(&dir, &image, 10);
-    bus.mount_drive(3, &cue, MountOptions::default(), false).unwrap();
+    bus.mount_drive(3, &cue, opts, false).unwrap();
     bus.set_cycles_per_ms(1000);
     bus.attach_ide();
     (bus, image)
@@ -291,14 +297,108 @@ fn sectors_whose_edc_fails_are_read_errors() {
     assert_eq!(data, packet(&mut bus, read10(bad + 1, 1), 2048).unwrap());
 }
 
-/// The first track's pregap in an image that doesn't keep it, against
-/// an LG BU40N with a pressed disc (`data/cd-drive-pregap.md`): the drive
-/// reads LBA -100 to -1 and fails the 50 sectors before them. What the
-/// disc holds in those 100 isn't in the image, so they fail as sectors
-/// the drive can't read.
+/// The first track's pregap in an image that doesn't keep it, as an LG
+/// BU40N reads a pressed disc's (`data/cd-drive-pregap.md`): LBA -100 to
+/// -1 as Mode 1 sectors of zeros, by READ CD MSF, READ CD and READ(10),
+/// and the 50 sectors before them fail.
+#[test]
+fn the_first_track_s_pregap_that_the_image_doesn_t_keep_reads_as_zeros() {
+    let (mut bus, _) = drive("pregap_zeros");
+    let bcd = |v: u8| ((v / 10) << 4) | (v % 10);
+    for lba in [-100i32, -75, -73, -38, -3, -1] {
+        let msf = |lba: i32| {
+            let f = (lba + 150) as u8;
+            [0, f / 75, f % 75]
+        };
+        let (s, e) = (msf(lba), msf(lba + 1));
+        let read_cd_msf =
+            |fields: u8| [0xB9, 0, 0, s[0], s[1], s[2], e[0], e[1], e[2], fields, 0, 0];
+        let l = lba.to_be_bytes();
+        let read_cd = |fields: u8| [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, fields, 0, 0];
+        for cdb in [read_cd_msf(0x10), read_cd(0x10), read10(lba as u32, 1)] {
+            assert_eq!(packet(&mut bus, cdb, 0xFFFE), Ok(vec![0; 2048]), "{lba}: {cdb:02X?}");
+        }
+        for cdb in [read_cd_msf(0xF8), read_cd(0xF8)] {
+            let raw = packet(&mut bus, cdb, 0xFFFE).unwrap();
+            assert_eq!(raw.len(), 2352, "{lba}");
+            // The sector's address, Mode 1, zero data and the EDC of it.
+            assert_eq!(raw[12..16], [0, bcd(s[1]), bcd(s[2]), 1], "{lba}");
+            assert!(raw[16..2064].iter().all(|&b| b == 0), "{lba}");
+            let edc = rust_dos::cdrom::edc(&raw[..2064]).to_le_bytes();
+            assert_eq!(raw[2064..2068], edc, "{lba}");
+        }
+    }
+    for lba in [-150i32, -101] {
+        let l = lba.to_be_bytes();
+        let read_cd = [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, 1, 0x10, 0, 0];
+        assert_eq!(packet(&mut bus, read_cd, 0xFFFE), Err(0x34), "{lba}");
+        assert_eq!(sense(&mut bus), (0x03, 0x02, 0x00), "{lba}");
+    }
+    // A read from the pregap into sector 0 reads both.
+    let across = [0xB9, 0, 0, 0, 1, 74, 0, 2, 1, 0x10, 0, 0];
+    let data = packet(&mut bus, across, 0xFFFE).unwrap();
+    assert_eq!(data.len(), 2 * 2048);
+    assert!(data[..2048].iter().all(|&b| b == 0));
+}
+
+/// `cd_pregap=unreadable` makes a CD drive mounted without `-pregap` fail
+/// the pregap's sectors that its image doesn't keep, set before the mount
+/// or after it, and a drive's own `-pregap` wins over it.
+#[test]
+fn cd_pregap_reaches_the_drives_without_their_own_pregap() {
+    // READ CD of LBA -1, its user data.
+    let read = |bus: &mut Bus| {
+        let cdb = [0xBE, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0x10, 0, 0];
+        packet(bus, cdb, 0xFFFE).map(|data| data.len())
+    };
+    let unreadable = DiskSettings {
+        cd_pregap: CdPregap::Unreadable,
+        ..Default::default()
+    };
+    // Set after the mount, as the configuration is at startup.
+    let (mut bus, _) = drive("cd_pregap_after");
+    assert_eq!(read(&mut bus), Ok(2048));
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Err(0x34));
+    assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05));
+    bus.set_disk_settings(DiskSettings::default());
+    assert_eq!(read(&mut bus), Ok(2048));
+    // Set before the mount.
+    let dir = cdimage::scratch("ide_cd_pregap_before");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.set_disk_settings(unreadable);
+    let cue = mixed_disc(&dir, &iso("TESTDISC", &[file("A.TXT", b"a")]), 10);
+    let cdrom = MountOptions {
+        kind: rust_dos::disk::DriveKind::CdRom,
+        ..Default::default()
+    };
+    bus.mount_drive(3, &cue, cdrom, false).unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    assert_eq!(read(&mut bus), Err(0x34));
+    // A drive mounted with -pregap zeros keeps it.
+    let zeros = MountOptions {
+        pregap: Some(CdPregap::Zeros),
+        ..Default::default()
+    };
+    let (mut bus, _) = drive_with("cd_pregap_own", zeros);
+    bus.set_disk_settings(unreadable);
+    assert_eq!(read(&mut bus), Ok(2048));
+}
+
+/// The first track's pregap of a disc whose pregap can't be read
+/// (`-pregap unreadable`), in an image that doesn't keep it, against an
+/// LG BU40N with a pressed disc (`data/cd-drive-pregap.md`): the drive
+/// fails the 50 sectors before LBA -100 as on any disc, and LBA -100 to
+/// -1 fail as sectors the drive can't read.
 #[test]
 fn the_first_track_s_pregap_that_the_image_doesn_t_keep_fails() {
-    let (mut bus, _) = drive("pregap");
+    let opts = MountOptions {
+        pregap: Some(CdPregap::Unreadable),
+        ..Default::default()
+    };
+    let (mut bus, _) = drive_with("pregap", opts);
     let msf = |lba: i32| {
         let f = (lba + 150) as u32;
         [(f / 75 / 60) as u8, (f / 75 % 60) as u8, (f % 75) as u8]
@@ -426,6 +526,58 @@ fn read_cd_of_any_type_reads_each_mode_2_sector_s_own_fields() {
     let across = read_cd(form1 - 1, 2, 0x10);
     assert_eq!(packet(&mut bus, across, 0xFFFE), Err(0x54));
     assert_eq!(sense(&mut bus), (0x05, 0x64, 0x00));
+}
+
+/// A READ CD of any type that runs into a sector the image keeps without
+/// its sync fails there with a medium error, as a drive that can't find
+/// the sector doesn't read its header: the subheader the image keeps for
+/// it, which says Form 2 here, doesn't make the read one of the wrong
+/// type.
+#[test]
+fn read_cd_of_any_type_fails_at_a_sector_without_its_sync() {
+    let dir = cdimage::scratch("ide_mode2_no_sync");
+    fs::create_dir_all(dir.join("c")).unwrap();
+    // A Mode 2 track of XA Form 1 sectors (submode 08h), the file system
+    // then three more, the middle one kept as 20h bytes alone.
+    let mut image = iso("TESTDISC", &[file("HELLO.TXT", b"hello")]);
+    let bad = image.len() / 2048 + 1;
+    image.extend(vec![0x55; 3 * 2048]);
+    let mut raw = Vec::new();
+    for (lba, data) in image.chunks(2048).enumerate() {
+        let f = lba as u32 + 150;
+        let bcd = |v: u32| (((v / 10) << 4) | (v % 10)) as u8;
+        raw.extend([0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0]);
+        raw.extend([bcd(f / 75 / 60), bcd(f / 75 % 60), bcd(f % 75), 2]);
+        raw.extend([0, 0, 0x08, 0, 0, 0, 0x08, 0]);
+        raw.extend(data);
+        raw.extend([0u8; 280]);
+    }
+    raw[bad * 2352..(bad + 1) * 2352].fill(0x20);
+    fs::write(dir.join("GAME.BIN"), &raw).unwrap();
+    let cue = dir.join("GAME.CUE");
+    fs::write(
+        &cue,
+        "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n",
+    )
+    .unwrap();
+    let mut bus = Bus::new(dir.join("c"));
+    bus.mount_drive(3, &cue, MountOptions::default(), false)
+        .unwrap();
+    bus.set_cycles_per_ms(1000);
+    bus.attach_ide();
+    let read_cd = |lba: usize, count: u8| {
+        let l = (lba as u32).to_be_bytes();
+        [0xBE, 0, l[0], l[1], l[2], l[3], 0, 0, count, 0x10, 0, 0]
+    };
+    // The sector before it reads.
+    let data = packet(&mut bus, read_cd(bad - 1, 1), 0xFFFE).unwrap();
+    assert_eq!(data, image[(bad - 1) * 2048..bad * 2048]);
+    // From there over it: MEDIUM ERROR, L-EC UNCORRECTABLE ERROR, as
+    // when it is read alone.
+    for cdb in [read_cd(bad - 1, 3), read_cd(bad, 1)] {
+        assert_eq!(packet(&mut bus, cdb, 0xFFFE), Err(0x34), "{cdb:02X?}");
+        assert_eq!(sense(&mut bus), (0x03, 0x11, 0x05), "{cdb:02X?}");
+    }
 }
 
 #[test]

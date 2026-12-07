@@ -158,16 +158,24 @@ impl Bus {
     /// Put the next image in every drive mounted from a list of images, as
     /// Ctrl+F4 does. Returns what changed, and what went wrong.
     pub fn swap_images(&mut self) -> Vec<String> {
+        self.swap_images_in(None)
+    }
+
+    /// As `swap_images`, in drive `only` alone if it is given.
+    pub fn swap_images_in(&mut self, only: Option<u8>) -> Vec<String> {
         let mut messages = Vec::new();
+        let wanted = |drive: u8| only.is_none_or(|only| only == drive);
         // A booted system's disc made from a host folder is made again,
         // with what the folder holds now.
-        if let Some(drive) = self.booted_cd_drive().filter(|&d| self.boot.is_some() && self.disk.is_folder_cd(d)) {
+        let folder_cd =
+            self.booted_cd_drive().filter(|&d| self.boot.is_some() && self.disk.is_folder_cd(d));
+        if let Some(drive) = folder_cd.filter(|&d| wanted(d)) {
             match self.reinsert_cd(drive) {
                 Ok(message) => messages.push(message),
                 Err(e) => messages.push(e),
             }
         }
-        for drive in 0..DRIVE_SLOTS {
+        for drive in (0..DRIVE_SLOTS).filter(|&d| wanted(d)) {
             match self.disk.swap_image(drive) {
                 Ok(Some(message)) => {
                     self.image_changed(drive);

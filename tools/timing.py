@@ -57,7 +57,7 @@ SHOWN_CPU = 0.05  # s: a process that used less in a window is only summed
 # other processes may use in it, the processor time that one process
 # started in it may use, and how much longer than --settle it may wait
 # for a quiet stretch.
-SETTLE_SHARE, NEW_CPU, SETTLE_MORE = 0.5, 1.0, 600  # -, s, s
+SETTLE_SHARE, NEW_CPU, SETTLE_MORE = 0.8, 1.0, 600  # -, s, s
 THREADS = "RUST_DOS_VOODOO_THREADS"
 LOCK_ENV = {"RUST_DOS_RUN_LOCK_HELD", "RUST_DOS_RUN_LOCK_DIR"}
 PAIRS, T = 6, {4: 3.182, 6: 2.571, 8: 2.365}  # t of a 95% interval for n pairs
@@ -203,6 +203,9 @@ def plan_stops(plan, s):
                    "or its start time isn't the scene's")
     if not isinstance(plan.get("stops"), list):
         raise Stop("the plan has no stops")
+    settle = plan.get("click_settle_ms", 0)
+    if type(settle) is not int or settle < 0:
+        raise Stop("the plan's click_settle_ms isn't a whole number, 0 or more")
     out, last, down = [], 0, set()
     for stop in plan["stops"]:
         if "break" in stop:
@@ -230,6 +233,31 @@ def plan_stops(plan, s):
         out.append(stop)
     if down:
         raise Stop("still held at save_ms: %s" % sorted(down))
+    return out
+
+
+MOVE_FIELDS = ("x", "y", "dx", "dy", "coords")
+
+
+def settled(events, settle):
+    """fixtures/run.py's settled(): each click or down that moves the
+    pointer and gives no settle_ms of its own goes as the move, a wait of
+    `settle` ms (the plan's click_settle_ms) if that isn't 0, and the
+    press with no move. A plan without click_settle_ms presses in the
+    frame of the move, as it was recorded, on builds from before the
+    debug server let the pointer rest by itself too: they refuse
+    settle_ms."""
+    out = []
+    for e in events:
+        if e.get("type") != "mouse" or e.get("action") not in ("click", "down") \
+                or "settle_ms" in e or not any(k in e for k in ("x", "dx", "dy")):
+            out.append(e)
+            continue
+        out.append(dict({"type": "mouse", "action": "move"},
+                        **{k: v for k, v in e.items() if k in MOVE_FIELDS}))
+        if settle:
+            out.append({"type": "wait", "ms": settle})
+        out.append({k: v for k, v in e.items() if k not in MOVE_FIELDS})
     return out
 
 
@@ -670,7 +698,9 @@ def save_state(server, s, name, home):
             or field(first, "deterministic.start_time") != s["start_time"]:
         raise Stop("not paused at power-on, or another start time")
     cleared, stops, inputs = clear_locks(server), [], []
-    for stop in plan_stops(read_json(home_of(name) + "/plan.json"), s) + [{"ms": s["save_ms"]}]:
+    plan = read_json(home_of(name) + "/plan.json")
+    settle = plan.get("click_settle_ms", 0)
+    for stop in plan_stops(plan, s) + [{"ms": s["save_ms"]}]:
         t = stop["ms"]
         op = server.json("POST", "/api/control/resume", {"until_ms": t}).get("op")
         r = server.json("GET", "/api/control/wait?op=%d&timeout_ms=%d" % (op, WAIT_MS), limit=660)
@@ -682,7 +712,8 @@ def save_state(server, s, name, home):
         stops.append([t, ns, at["icount"]])
         check_inputs(server, inputs, t == s["save_ms"])
         if "input" in stop:
-            reply = server.json("POST", "/api/input/batch?wait=false", {"events": stop["input"]})
+            events = settled(stop["input"], settle)
+            reply = server.json("POST", "/api/input/batch?wait=false", {"events": events})
             if reply.get("held") is not True:
                 raise Stop("the input of the stop at %d ms wasn't held" % t)
             inputs.append({"ms": t, "op": field(reply, "op"), "sent_ns": ns, "delivered_ns": None})
@@ -723,6 +754,7 @@ def time_scene(p, server, s, state, home, timed):
         stats = server.json("GET", "/api/stats")
         check_setup(s, status, stats)
         host["cpu_use"] = field(stats, "frame.cpu_use")
+        host["frames_drawn"] = status.get("activity", {}).get("frames_drawn")
         ends.append(dict(host if timed else {}, ms=ms,
                          work={k: field(status, k) for k in s["work"]}))
     save_new(home + "/end.png", server.ask("GET", "/api/screenshot"))
@@ -743,6 +775,11 @@ def measure(a, b, timed):
                    other_cpu=(b["busy"] - a["busy"] - cpu) / host)
         if not all(math.isfinite(out[k]) and out[k] > 0 for k in ("speed", "cpu")):
             raise Stop("a measure isn't a positive number")
+        first, last = a.get("frames_drawn"), b.get("frames_drawn")
+        frames = (last - first if type(first) is int and type(last) is int
+                  and 0 <= first <= last else None)
+        out.update(host_seconds=host, host_cpu_seconds=cpu, guest_frames_drawn=frames,
+                   guest_fps=frames / host if frames else None)
     return out
 
 
@@ -1104,6 +1141,17 @@ def verdict(s, jobs, other_cpu, dropped, first_pair=False):
     out["pairs not counted (other_cpu of each run)"] = [
         [[r["side"], r["other_cpu"]] for r in j["runs"]] for j in dropped]
     out["frame.cpu_use at the ends"] = [[r["side"]] + r["frame.cpu_use at the ends"] for r in runs]
+    real_runs = [r for j in jobs if j["pair"] == "real" for r in j["runs"]]
+    has_fps = all(r.get("guest_fps") is not None for r in real_runs)
+    metrics = {}
+    for side in ("main", "branch"):
+        same = [r for r in real_runs if r["side"] == side]
+        metrics[side] = {
+            "host CPU seconds per emulated second": statistics.median(r["cpu"] for r in same),
+            "game-drawn frames per wall second": (
+                statistics.median(r["guest_fps"] for r in same) if has_fps else None),
+        }
+    out["performance by build (median of counted real runs)"] = metrics
     for name in ("speed", "cpu"):
         for pair in ("real", "control"):
             xs = changes(jobs, name, pair)

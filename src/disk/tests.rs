@@ -1110,19 +1110,20 @@ fn dos_free_space_stays_between_512_mb_and_1_gb() {
 }
 
 /// The built-in Windows's free space of a folder hard disk stays between
-/// 1.75 GB and 3.75 GB in 4 KB clusters, below 4 GB, however much the
-/// folder holds, and drops by each cluster written.
+/// 2.75 GB and 3.75 GB in 4 KB clusters, below 4 GB, however much the
+/// folder holds, and drops by each cluster written: room for Silent Hill
+/// 2's 2.2 GB install whatever the folder holds already (#3171).
 #[test]
-fn windows_free_space_stays_between_1_75_and_3_75_gb() {
+fn windows_free_space_stays_between_2_75_and_3_75_gb() {
     use super::search::windows_hard_disk_free as free;
     const GB: u64 = 1 << 18;
     assert_eq!(free(0), 0xF_0000);
     assert_eq!(free(1), 0xF_0000 - 1);
-    assert_eq!(free(2 * GB - 1), 0x7_0001);
-    assert_eq!(free(2 * GB), 0xF_0000);
+    assert_eq!(free(GB - 1), 0xB_0001);
+    assert_eq!(free(GB), 0xF_0000);
     for used in (0..20 * GB).step_by(12_345) {
         let f = free(used) as u64;
-        assert!((0x7_0001..=0xF_0000).contains(&f), "{used}: {f}");
+        assert!((0xB_0001..=0xF_0000).contains(&f), "{used}: {f}");
     }
 }
 
@@ -1450,6 +1451,26 @@ fn a_missing_file_or_folder_on_a_host_drive() {
 }
 
 #[test]
+fn a_file_on_an_image_is_found_by_its_long_name() {
+    let mut disk = DiskController::new(scratch("long-on-image"));
+    let c = DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+    disk.mount_disk_image(DRIVE_C, c, MountOptions::default()).unwrap();
+    disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+    let h = disk.long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", PSP)).unwrap();
+    disk.close_file(h);
+    // DOS's 8.3 names don't find it; its long name does, as its DOS path.
+    assert!(!disk.is_file(r"C:\MY GAME\RUN ME.EXE"));
+    assert_eq!(
+        disk.fat_file_by_long_name(r"C:\MY GAME\RUN ME.EXE").as_deref(),
+        Some(r"C:\MYGAME~1\RUNME~1.EXE")
+    );
+    assert!(disk.is_file(r"C:\MYGAME~1\RUNME~1.EXE"));
+    // A folder, or a name that isn't there, isn't a file.
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME"), None);
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME\NONE.EXE"), None);
+}
+
+#[test]
 fn images_held_in_memory() {
     let mut disk = DiskController::new(scratch("memimage"));
     // A hard disk made for C:, and files put on it.
@@ -1633,6 +1654,29 @@ fn a_joliet_cd_has_long_names() {
         Some("PROGRAM_")
     );
     assert!(disk.is_file("D:setup.ini"));
+}
+
+/// The built-in Windows gives a CD image's label as Windows 98's CDFS
+/// does, from the Joliet descriptor on a Joliet disc, where DOS has the
+/// primary descriptor's cut to 11 characters. A label the mount names
+/// is DOS's and Windows' both.
+#[test]
+fn a_cd_gives_windows_its_own_label() {
+    let mut disk = DiskController::new(scratch("cd_win32_label"));
+    let disc = crate::cdrom::iso9660::joliet_disc();
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.clone().into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("NETSTORM"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("NetStorm Data"));
+
+    let named = MountOptions {
+        label: Some("Games".to_string()),
+        ..cdrom()
+    };
+    disk.mount_memory_image(3, "JOLIET.ISO", disc.into(), named)
+        .unwrap();
+    assert_eq!(disk.volume_label(3).as_deref(), Some("GAMES"));
+    assert_eq!(disk.win32_volume_label(3).as_deref(), Some("GAMES"));
 }
 
 #[test]
@@ -2166,6 +2210,42 @@ fn waves_folder(name: &str, files: usize) -> (PathBuf, PathBuf) {
     }
     age(&root);
     (root, waves)
+}
+
+/// Counting an overlay drive's free space takes each file's size from
+/// its folder's listing, as it does on a plain folder, so no file is
+/// statted where the host lists sizes (Windows), and the count is the
+/// plain folder's (#3400).
+#[test]
+fn free_space_of_an_overlay_drive_takes_sizes_from_the_listings() {
+    let base = scratch("overlay_free_space");
+    fs::create_dir_all(base.join("c")).unwrap();
+    for game in ["game", "plain"] {
+        fs::create_dir_all(base.join(game).join("saves")).unwrap();
+        fs::write(base.join(game).join("GAME.EXE"), [0; 5000]).unwrap();
+        fs::write(base.join(game).join("saves/slot1.sav"), [0; 9000]).unwrap();
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let opts = MountOptions { overlay: Some(base.join("upper")), ..MountOptions::default() };
+    disk.mount(3, &base.join("game"), opts, false).unwrap();
+    disk.mount(4, &base.join("plain"), MountOptions::default(), false).unwrap();
+    // A file above, written through the drive.
+    let h = disk.create_file(r"D:\SAVES\SLOT2.SAV", PSP).unwrap();
+    disk.write_file(h, &[0; 3000]).unwrap();
+    disk.close_file(h);
+    let h = disk.create_file(r"E:\SAVES\SLOT2.SAV", PSP).unwrap();
+    disk.write_file(h, &[0; 3000]).unwrap();
+    disk.close_file(h);
+    disk.host_dirs.forget();
+
+    let (folders, stats) = disk.free_space_work();
+    let overlay = disk.windows_free_space(4).unwrap();
+    let (after_folders, after_stats) = disk.free_space_work();
+    assert_eq!(after_folders - folders, 2, "the root and SAVES");
+    if cfg!(windows) {
+        assert_eq!(after_stats, stats, "no file statted");
+    }
+    assert_eq!(overlay, disk.windows_free_space(5).unwrap(), "as the plain folder");
 }
 
 /// An installer asks for each file before it copies it (Fields of Fire's
@@ -3789,7 +3869,7 @@ impl hostfs::Backend for Unlistable {
     fn metadata(&self, _path: &Path) -> std::io::Result<hostfs::Meta> {
         Ok(hostfs::Meta { is_dir: true, len: 0, modified: None, readonly: false })
     }
-    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<(std::ffi::OsString, bool)>> {
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<hostfs::Listed>> {
         Err(std::io::ErrorKind::PermissionDenied.into())
     }
     fn create_dir(&self, _path: &Path) -> std::io::Result<()> {
@@ -3863,4 +3943,71 @@ fn a_save_state_keeps_a_win32_open_past_dos_s_table() {
     assert!(lost.is_empty(), "{:?}", lost);
     assert_eq!(loaded.position(FILES), Some(2));
     assert_eq!(loaded.read_file(FILES, 4).unwrap(), b"ta");
+}
+
+/// A host file the guest makes and writes has the machine's time
+/// (`hosttime::now`), as a deterministic run fixes it, while it is open
+/// and after it is closed, not the host's: the host would stamp it with
+/// its own clock, so two runs would see other times (#3206).
+#[test]
+fn a_written_host_file_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("written_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    let handle = disk.create_file(r"C:\CACHE.DAT", PSP).unwrap();
+    disk.write_file(handle, b"data").unwrap();
+    // 12:00:04 on 15 September 2004.
+    let dos = (12 << 11 | 2, (2004 - 1980) << 9 | 9 << 5 | 15);
+    assert_eq!(disk.file_time(handle), Ok(dos));
+    // A search lists it with that time too, before the host file has it.
+    let listed = disk.list_directory(r"C:\*.*", 0).unwrap();
+    let found = listed.iter().find(|e| e.filename == "CACHE.DAT").unwrap();
+    assert_eq!((found.dos_time, found.dos_date), dos);
+    disk.close_file(handle);
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("CACHE.DAT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+    #[cfg(any(windows, target_vendor = "apple"))]
+    assert_eq!(host.created().unwrap(), std::time::SystemTime::from(local));
+}
+
+/// A file written whole with no time given, as an FCB's create or
+/// EDIT's save writes it, has the machine's time, as on a disk image,
+/// not the host's (#3206).
+#[test]
+fn a_file_written_whole_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("whole_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    disk.write_whole_file(r"C:\NOTES.TXT", b"data", None).unwrap();
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("NOTES.TXT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
+    #[cfg(any(windows, target_vendor = "apple"))]
+    assert_eq!(host.created().unwrap(), std::time::SystemTime::from(local));
+}
+
+/// A file a process wrote through an FCB it never closed is stamped with
+/// the machine's time as the process ends and DOS closes it.
+#[test]
+fn an_fcb_file_closed_at_exit_has_the_machines_time() {
+    use chrono::TimeZone;
+    let base = scratch("fcb_exit_time");
+    let mut disk = DiskController::new(base.clone());
+    let at = chrono::NaiveDate::from_ymd_opt(2004, 9, 15).unwrap().and_hms_opt(12, 0, 4).unwrap();
+    crate::hosttime::fix(Some(at));
+    let handle = disk.create_file(r"C:\FCB.DAT", PSP).unwrap();
+    disk.set_fcb(handle);
+    disk.write_file(handle, b"data").unwrap();
+    disk.close_fcb_files(PSP);
+    crate::hosttime::fix(None);
+    let host = fs::metadata(base.join("FCB.DAT")).unwrap();
+    let local = chrono::Local.from_local_datetime(&at).unwrap();
+    assert_eq!(host.modified().unwrap(), std::time::SystemTime::from(local));
 }

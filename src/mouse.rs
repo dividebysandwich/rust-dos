@@ -154,7 +154,72 @@ pub struct MouseState {
     /// capturing the host's mouse by itself (`mouse_capture`).
     pub last_call_ns: Option<u64>,
     pub last_relative_ns: Option<u64>,
+    /// The graphics cursor the program defined (INT 33h AX=0009h) since
+    /// the last reset, or `None` for the driver's arrow. Saved in a
+    /// section of its own (bus/state.rs).
+    pub graphics_cursor: Option<GraphicsCursor>,
+    /// The cursor in text modes (INT 33h AX=000Ah). Saved in a section of
+    /// its own (bus/state.rs).
+    pub text_cursor: TextCursor,
 }
+
+/// The mouse driver's cursor in text modes (INT 33h AX=000Ah).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextCursor {
+    /// The cell under the cursor shows its character and attribute (the
+    /// attribute in the high byte) ANDed with `screen` and XORed with
+    /// `cursor`.
+    Software { screen: u16, cursor: u16 },
+    /// The CRTC's cursor, on scan lines `first` to `last` of the cell.
+    Hardware { first: u8, last: u8 },
+}
+
+impl Default for TextCursor {
+    /// The driver's after a reset: the cell's character as it is, its
+    /// attribute's colour bits inverted, and its intensity and blink bits
+    /// cleared.
+    fn default() -> Self {
+        TextCursor::Software { screen: 0x77FF, cursor: 0x7700 }
+    }
+}
+
+impl crate::savestate::State for TextCursor {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        let (kind, a, b) = match *self {
+            TextCursor::Software { screen, cursor } => (0u8, screen, cursor),
+            TextCursor::Hardware { first, last } => (1, first as u16, last as u16),
+        };
+        crate::savestate::State::save(&(kind, a, b), w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        let mut v = (0u8, 0u16, 0u16);
+        crate::savestate::State::load(&mut v, r)?;
+        *self = match v {
+            (0, screen, cursor) => TextCursor::Software { screen, cursor },
+            (1, first, last) => TextCursor::Hardware { first: first as u8, last: last as u8 },
+            _ => {
+                return Err(crate::savestate::StateError::Invalid(
+                    "a text cursor it doesn't know".into(),
+                ));
+            }
+        };
+        Ok(())
+    }
+}
+
+/// A graphics cursor a program defined (INT 33h AX=0009h). The driver
+/// ANDs the screen with `screen` and XORs `cursor` in: a 16-bit word a
+/// row, its leftmost pixel in bit 15. The hot spot is the pixel at the
+/// cursor's position, from the bitmap's top-left corner (-16 to 16).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct GraphicsCursor {
+    pub screen: [u16; 16],
+    pub cursor: [u16; 16],
+    pub hot_x: i16,
+    pub hot_y: i16,
+}
+
+crate::state_fields!(GraphicsCursor { screen, cursor, hot_x, hot_y });
 
 impl Default for MouseState {
     fn default() -> Self {
@@ -199,6 +264,8 @@ impl MouseState {
             motion: (0, 0),
             last_call_ns: None,
             last_relative_ns: None,
+            graphics_cursor: None,
+            text_cursor: TextCursor::default(),
         }
     }
 
@@ -339,6 +406,8 @@ impl MouseState {
         self.callback_cs = 0;
         self.callback_ip = 0;
         self.pending_callback_events = 0;
+        self.graphics_cursor = None;
+        self.text_cursor = TextCursor::default();
     }
 
     /// Move the cursor, clamped to the clipping window, and accumulate
@@ -1022,7 +1091,10 @@ crate::state_fields!(MouseState {
     mickey_x, mickey_y, mickey_accum_x, mickey_accum_y,
     callback_mask, callback_cs, callback_ip, pending_callback_events,
     unused, rest_x, rest_y, ps2, range_set,
-} skip { serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale });
+} skip {
+    serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale, graphics_cursor,
+    text_cursor,
+});
 
 /// The steps `mickey_accum_x` and `mickey_accum_y` count in: 1/1024 of a
 /// mickey.

@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "PROGRAM FILES/MAX PAYNE/MaxPayne.exe": "080921cc3e8739f62eec5cf36d1e736d",
+   "PROGRAM FILES/MAX PAYNE/e2driver/e2_d3d8_driver_mfc.dll": "55663b89ed93233fe0c09920e7142717",
+   "PROGRAM FILES/MAX PAYNE/e2mfc.dll": "c4bc5d6588fe99ead46d4c38a02c29e1",
+   "PROGRAM FILES/MAX PAYNE/rlmfc.dll": "08932e0d016f5fe86b6ba8cc2a6a30b7",
+   "PROGRAM FILES/MAX PAYNE/sndmfc.dll": "609226841837f13179ee4b9e3d8564b2",
+   "PROGRAM FILES/MAX PAYNE/grphmfc.dll": "891e2a859da7e551d6cb2949eb306b78",
+   "PROGRAM FILES/MAX PAYNE/MSVCRT.DLL": "cf5bc01d634c46595fddae456fc1101a"
+  },
+  "disc": {
+   ".": "27d4de4b97f902b6ebd24f7ca5240d8b",
+   "DINO-MAP.BIN": "56d622d1e87ba87cf7e47a83a0dcf6d1"
+  }
+ }
+}

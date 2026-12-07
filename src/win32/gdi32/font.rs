@@ -48,6 +48,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::cjk;
 use super::dc::{self, Dc, OPAQUE};
 use super::fnt::{AddedFile, Fnt};
 use super::outlines::{self, Outline};
@@ -1229,6 +1230,9 @@ pub struct Realized {
     /// spacing of: an added file's, or Arial, Times New Roman or Courier
     /// New, whose TEXTMETRIC doesn't say TrueType (`truetype`) here.
     truetype_face: bool,
+    /// The em of a TrueType face's font in its design units, 0 for a
+    /// raster font: OUTLINETEXTMETRIC's otmEMSquare.
+    em: i32,
     pub underline: bool,
     pub strike: bool,
     pub charset: u8,
@@ -1390,6 +1394,7 @@ fn realize_with(
         lean: log.italic,
         truetype: false,
         truetype_face: false,
+        em: 0,
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -1480,6 +1485,7 @@ fn realize_truetype(
         lean: log.italic && !glyphs.outlined,
         truetype: false,
         truetype_face: true,
+        em: truetype::units_per_em(size.style),
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -1579,6 +1585,7 @@ fn realize_file(
         lean: log.italic,
         truetype: false,
         truetype_face: false,
+        em: 0,
         underline: log.underline || f.underline,
         strike: log.strike || f.strike,
         charset: f.charset,
@@ -1732,6 +1739,7 @@ fn realize_added_truetype(
         lean: log.italic && !t.italic,
         truetype: true,
         truetype_face: true,
+        em: t.units_per_em(),
         underline: log.underline,
         strike: log.strike,
         charset,
@@ -1847,14 +1855,180 @@ fn to_logical_height(dc: &Dc, h: i32) -> i32 {
     (b - a).abs()
 }
 
-/// The device advances of `text` on the DC: the glyphs' and the DC's
-/// extra space between characters and at breaks.
-fn advances(dc: &Dc, f: &Realized, text: &[u8]) -> Vec<i32> {
+/// What draws a byte of a text.
+#[derive(Clone)]
+enum Cell {
+    /// The font's glyph of the byte.
+    Own,
+    /// The glyph of a character of an East Asian code page that the font
+    /// has none of its own for (`cjk_glyph`): of a double-byte character
+    /// at its first byte, or of a single byte.
+    Cjk(Rc<Glyph>),
+    /// The second byte of a double-byte character, which its first byte
+    /// draws and which moves on by nothing.
+    Trail,
+}
+
+/// What draws each byte of `text` in the font `f`. In a font of an East
+/// Asian code page, a double-byte character is one character, drawn at
+/// its first byte, as are the single bytes above 7Fh that have a glyph
+/// there; the font's own glyph of its lead byte draws a double-byte
+/// character that has none, as its default character.
+fn cells(cpu: &mut Cpu, f: &Realized, text: &[u8]) -> Vec<Cell> {
+    if f.page.dbcs().is_none() || text.iter().all(|&b| b < 0x80) {
+        return vec![Cell::Own; text.len()];
+    }
+    let added: Vec<Rc<Ttf>> = added_fonts_truetype(&gdi(cpu).font_files)
+        .cloned()
+        .collect();
+    let asked = outlines::Asked {
+        face: &f.face,
+        weight: f.weight,
+        italic: f.italic,
+    };
+    let outline = outlines::east_asian(cpu, f.page.number(), &asked, &added);
+    cells_with(f, text, outline.as_deref())
+}
+
+/// `cells`, with the TrueType font `outline` for the code page's
+/// characters, or Unifont where there is none.
+fn cells_with(f: &Realized, text: &[u8], outline: Option<&Outline>) -> Vec<Cell> {
+    if f.page.dbcs().is_none() {
+        return vec![Cell::Own; text.len()];
+    }
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        let Some((c, n)) = f.page.char_at(&text[i..]).filter(|_| text[i] >= 0x80) else {
+            out.push(Cell::Own);
+            i += 1;
+            continue;
+        };
+        out.push(cjk_glyph(f, c, n == 2, outline).map_or(Cell::Own, Cell::Cjk));
+        if n == 2 {
+            out.push(Cell::Trail);
+        }
+        i += n;
+    }
+    out
+}
+
+/// The glyphs `cjk_glyph` made, by their font (0 for Unifont), size,
+/// character and whether they fill a double-byte character's cell.
+type CjkGlyphs = HashMap<(u64, CjkSize, u16, bool), Option<Rc<Glyph>>>;
+
+thread_local! {
+    static CJK: RefCell<CjkGlyphs> = RefCell::new(HashMap::new());
+}
+
+/// The size of a font that a glyph of `cjk_glyph` fits: its em, cell
+/// height and ascent, and whether it is made bold.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CjkSize {
+    em: i32,
+    height: i32,
+    ascent: i32,
+    bold: bool,
+}
+
+/// The glyph of the character `c` of an East Asian code page in the font
+/// `f`, which has none of its own for it: drawn from `outline`, the
+/// TrueType font the emulated Windows has for the code page
+/// (`outlines::east_asian`), else from Unifont (`cjk`), scaled to the
+/// font's em and set on its baseline. A glyph of a double-byte
+/// character (`full`) that is narrower than the em is centred in a cell
+/// the em wide, as the East Asian fonts set their full-width forms.
+fn cjk_glyph(f: &Realized, c: u16, full: bool, outline: Option<&Outline>) -> Option<Rc<Glyph>> {
+    // A TrueType font's em is its height less its internal leading; a
+    // raster font's characters fill the cell, as the East Asian
+    // Windows' system fonts do.
+    let em = if f.em != 0 {
+        f.height - f.internal_leading
+    } else {
+        f.height
+    }
+    .clamp(1, 64);
+    let size = CjkSize {
+        em,
+        height: f.height,
+        ascent: f.ascent,
+        bold: f.weight >= 600,
+    };
+    let id = outline.map_or(0, |o| o.id);
+    if let Some(g) = CJK.with(|m| m.borrow().get(&(id, size, c, full)).cloned()) {
+        return g;
+    }
+    let g = match outline {
+        Some(o) => outline_cjk(&o.ttf, size, c),
+        None => unifont_cjk(size, c),
+    }
+    .map(|mut g| {
+        if full && g.advance < em {
+            g.offset += (em - g.advance) / 2;
+            g.advance = em;
+        }
+        Rc::new(g)
+    });
+    CJK.with(|m| m.borrow_mut().insert((id, size, c, full), g.clone()));
+    g
+}
+
+/// Unifont's glyph of `c` at the size `size`.
+fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
+    let b = cjk::bitmap(c)?;
+    let (width, scaled) = cjk::scaled(&b, size.em);
+    let top = size.ascent - (cjk::ASCENT * size.em + cjk::HEIGHT / 2) / cjk::HEIGHT;
+    let mut rows = vec![0u64; size.height.max(0) as usize];
+    for (y, &bits) in scaled.iter().enumerate() {
+        let row = top + y as i32;
+        if let Some(r) = usize::try_from(row).ok().and_then(|r| rows.get_mut(r)) {
+            *r = if size.bold { bits | bits << 1 } else { bits };
+        }
+    }
+    Some(Glyph {
+        rows,
+        advance: width + size.bold as i32,
+        offset: 0,
+    })
+}
+
+/// The glyph of `c` of the TrueType font `t` at the size `size`, None if
+/// the font lacks it. A bold face isn't made bolder.
+fn outline_cjk(t: &Ttf, size: CjkSize, c: u16) -> Option<Glyph> {
+    if !t.has_char(c as u32) {
+        return None;
+    }
+    let m = t.metrics(-size.em, 0, size.bold && t.weight < 600);
+    let d = t.draw_chars(&m, vec![Some(c as u32)]).pop()?;
+    let shift = size.ascent - m.ascent;
+    let mut rows = vec![0u64; size.height.max(0) as usize];
+    for (y, &bits) in d.rows.iter().enumerate() {
+        let row = shift + y as i32;
+        if let Some(r) = usize::try_from(row).ok().and_then(|r| rows.get_mut(r)) {
+            *r = bits;
+        }
+    }
+    Some(Glyph {
+        rows,
+        advance: d.advance,
+        offset: d.offset,
+    })
+}
+
+/// The device advances of `text` on the DC, whose bytes `cells` draw:
+/// the glyphs' and the DC's extra space between characters and at
+/// breaks.
+fn advances(dc: &Dc, f: &Realized, text: &[u8], cells: &[Cell]) -> Vec<i32> {
     let extra = dc.width_to_device(dc.attrs.char_extra);
     let (mut breaks_left, mut break_extra) = (dc.attrs.break_count, dc.attrs.break_extra);
     text.iter()
-        .map(|&b| {
-            let mut a = f.advance(b) + extra;
+        .zip(cells)
+        .map(|(&b, cell)| {
+            let mut a = match cell {
+                Cell::Own => f.advance(b) + extra,
+                Cell::Cjk(g) => g.advance + extra,
+                Cell::Trail => 0,
+            };
             if b == b' ' && breaks_left > 0 {
                 let share = break_extra / breaks_left;
                 a += share;
@@ -1869,8 +2043,18 @@ fn advances(dc: &Dc, f: &Realized, text: &[u8]) -> Vec<i32> {
 /// The size of `text` on the DC `hdc`, in its logical units.
 pub fn text_extent(cpu: &mut Cpu, hdc: u32, text: &[u8]) -> Option<(i32, i32)> {
     let (dc, f) = font_of(cpu, hdc)?;
-    let w: i32 = advances(&dc, &f, text).iter().sum();
+    let cells = cells(cpu, &f, text);
+    let w: i32 = advances(&dc, &f, text, &cells).iter().sum();
     Some((to_logical_width(&dc, w), to_logical_height(&dc, f.height)))
+}
+
+/// The code page of the font selected on the DC `hdc`, which its text is
+/// drawn in (the system's ANSI code page for a DC there isn't).
+pub fn page_of(cpu: &mut Cpu, hdc: u32) -> CodePage {
+    match gdi(cpu).dc(hdc).cloned() {
+        Some(dc) => realized_of(cpu, &dc).page,
+        None => nls::ansi(cpu),
+    }
 }
 
 /// The metrics of the DC's font that USER lays text out with, in the
@@ -1941,6 +2125,18 @@ fn text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
 /// DC `hdc` (the system's ANSI code page for a DC there isn't), '?' for a
 /// character it lacks, as Windows draws it with a raster font.
 fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>> {
+    let (units, page) = wide_in_font_page(cpu, hdc, at, count)?;
+    Some(page.encode(&units))
+}
+
+/// The Unicode text of a W function and the code page of the font of the
+/// DC `hdc`, which `ansi_of_wide` converts it to.
+fn wide_in_font_page(
+    cpu: &mut Cpu,
+    hdc: u32,
+    at: u32,
+    count: u32,
+) -> Option<(Vec<u16>, CodePage)> {
     if !cpu.bus.guest_probe(at, 2 * count as usize, false) {
         return None;
     }
@@ -1957,7 +2153,7 @@ fn ansi_of_wide(cpu: &mut Cpu, hdc: u32, at: u32, count: u32) -> Option<Vec<u8>>
         Some(dc) => realized_of(cpu, &dc).page,
         None => nls::ansi(cpu),
     };
-    Some(page.encode(&units))
+    Some((units, page))
 }
 
 fn bytes_of(cpu: &mut Cpu, at: u32, count: u32) -> Option<Vec<u8>> {
@@ -2094,7 +2290,8 @@ pub fn get_text_extent_ex_point(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut total = 0;
     let mut extents = Vec::with_capacity(text.len());
     let mut fits = 0;
-    for a in advances(&dc, &f, &text) {
+    let cells = cells(cpu, &f, &text);
+    for a in advances(&dc, &f, &text, &cells) {
         total += a;
         let l = to_logical_width(&dc, total);
         if l <= max as i32 {
@@ -2135,7 +2332,8 @@ pub fn draw_text(
         return false;
     };
     let align = dc.attrs.text_align;
-    let mut advance = advances(&dc, &f, text);
+    let cells = cells(cpu, &f, text);
+    let mut advance = advances(&dc, &f, text, &cells);
     if let Some(dx) = dx {
         for (a, &d) in advance.iter_mut().zip(dx) {
             *a = dc.width_to_device(d);
@@ -2212,8 +2410,15 @@ pub fn draw_text(
     let allowed = |x: i32, y: i32| clip.is_none_or(|r| r.contains(x, y));
     let mut gx = left + ox;
     let gy = top + oy;
-    for (&b, &a) in text.iter().zip(&advance) {
-        let g = f.glyph(b);
+    for ((&b, &a), cell) in text.iter().zip(&advance).zip(&cells) {
+        let g = match cell {
+            Cell::Own => f.glyph(b),
+            Cell::Cjk(g) => g,
+            Cell::Trail => {
+                gx += a;
+                continue;
+            }
+        };
         for (row, &bits) in g.rows.iter().enumerate() {
             if bits == 0 {
                 continue;
@@ -2269,14 +2474,31 @@ pub fn text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(draw_text(cpu, args[0], pos, 0, None, &text, None) as u32)
 }
 
-fn ext_text_out_of(cpu: &mut Cpu, args: &[u32], text: Vec<u8>) -> Option<u32> {
+/// ExtTextOutA and ExtTextOutW: `text` in bytes, and for ExtTextOutW the
+/// number of bytes each character became (`sizes`), as `dx` has one
+/// advance a character there and one a byte in ExtTextOutA. A
+/// character of two bytes gives its advance to the lead byte and 0 to
+/// the trail byte, so the pair takes the character's advance.
+fn ext_text_out_of(
+    cpu: &mut Cpu,
+    args: &[u32],
+    text: Vec<u8>,
+    sizes: Option<Vec<usize>>,
+) -> Option<u32> {
     let [hdc, x, y, options, rect, _, count, dx] = args.try_into().unwrap();
     let rect = (rect != 0).then(|| Rect::read(cpu, rect));
     let dx = (dx != 0).then(|| {
-        read_words(cpu, dx, count as usize)
-            .into_iter()
-            .map(|d| d as i32)
-            .collect::<Vec<_>>()
+        let words = read_words(cpu, dx, count as usize);
+        match &sizes {
+            None => words.into_iter().map(|d| d as i32).collect::<Vec<_>>(),
+            Some(sizes) => words
+                .into_iter()
+                .zip(sizes)
+                .flat_map(|(d, &n)| {
+                    std::iter::once(d as i32).chain(std::iter::repeat_n(0, n - 1))
+                })
+                .collect(),
+        }
     });
     if cpu.bus.guest_faulted() {
         return None;
@@ -2292,17 +2514,25 @@ pub fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         bytes_of(cpu, args[5], args[6])?
     };
-    ext_text_out_of(cpu, args, text)
+    ext_text_out_of(cpu, args, text, None)
 }
 
 /// ExtTextOutW(hdc, x, y, options, rect, text, count, dx).
 pub fn ext_text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let text = if args[5] == 0 {
-        Vec::new()
-    } else {
-        ansi_of_wide(cpu, args[0], args[5], args[6])?
-    };
-    ext_text_out_of(cpu, args, text)
+    if args[5] == 0 {
+        return ext_text_out_of(cpu, args, Vec::new(), None);
+    }
+    let (units, page) = wide_in_font_page(cpu, args[0], args[5], args[6])?;
+    let mut text = Vec::with_capacity(units.len());
+    let mut sizes = Vec::with_capacity(units.len());
+    for &c in &units {
+        let before = text.len();
+        page.encoded(c)
+            .unwrap_or(nls::Encoded::One(b'?'))
+            .push_to(&mut text);
+        sizes.push(text.len() - before);
+    }
+    ext_text_out_of(cpu, args, text, Some(sizes))
 }
 
 /// GetCharWidthA(hdc, first, last, widths) and GetCharWidth32A: the
@@ -2457,7 +2687,8 @@ pub fn get_character_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(0);
     };
-    let adv = advances(&dc, &f, &text);
+    let cells = cells(cpu, &f, &text);
+    let adv = advances(&dc, &f, &text, &cells);
     let total: i32 = adv.iter().sum();
     if results != 0 {
         let r = read_words(cpu, results, 9);
@@ -2589,9 +2820,283 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
     }
 }
 
-/// GetFontData and GetGlyphOutlineA: TrueType fonts' only.
+/// GetFontData: the font file's tables. It fails for every font. An
+/// added TrueType file's font and Arial, Times New Roman and Courier New
+/// drawn from outlines keep their file's bytes (`Ttf::data`), but a
+/// realized font (`Realized`) doesn't point to them, and the ROM glyphs
+/// they fall back to have no file.
 pub fn get_font_data(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
     Some(GDI_ERROR)
+}
+
+/// GetGlyphOutlineA's formats: the black box and the cell's advance, the
+/// glyph as a 1-bit bitmap, and as bitmaps of 5, 17 and 65 grey levels.
+const GGO_METRICS: u32 = 0;
+const GGO_BITMAP: u32 = 1;
+const GGO_GRAY2_BITMAP: u32 = 4;
+const GGO_GRAY4_BITMAP: u32 = 5;
+const GGO_GRAY8_BITMAP: u32 = 6;
+
+/// The identity MAT2: eM11 and eM22 1.0, eM12 and eM21 0, as FIXED
+/// values (a fraction word, then the integer word).
+const IDENTITY_MAT2: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+
+/// GetGlyphOutlineA(hdc, char, format, metrics, size, buffer, mat2): for
+/// a TrueType font (an added file's, or Arial, Times New Roman or
+/// Courier New) the GLYPHMETRICS of the byte `char` and, for the bitmap
+/// formats, its black box as TextOut draws the glyph (`glyph_bitmap`),
+/// each row's bytes padded to a DWORD: a bit a pixel for GGO_BITMAP,
+/// leftmost in the top bit, and a byte a pixel for the grey formats,
+/// at their most for a lit pixel and 0 for another. It returns the
+/// bitmap's size, which a call without a buffer asks for, and a
+/// nonzero value for GGO_METRICS. A glyph without ink, as the space's,
+/// has a black box of one pixel and a bitmap of none. The metrics are
+/// in device units, the bitmap's pixels, the advance too, as Wine's
+/// GetGlyphOutline gives them, whatever the DC's mapping mode.
+///
+/// A raster font has no outlines and fails, as on Windows 98, and so
+/// does a format with the outlines themselves (GGO_NATIVE, GGO_BEZIER),
+/// a glyph index (GGO_GLYPH_INDEX) or a transformation other than the
+/// identity, which the drawn glyphs don't have. Outpost 2 builds its
+/// own font from Arial's GGO_BITMAP glyphs.
+pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, ch, format, metrics, size, buffer, mat2] = args else {
+        unreachable!()
+    };
+    let Some((_, f)) = font_of(cpu, hdc) else {
+        return Some(GDI_ERROR);
+    };
+    let levels = match format {
+        GGO_METRICS | GGO_BITMAP => 0,
+        GGO_GRAY2_BITMAP => 4,
+        GGO_GRAY4_BITMAP => 16,
+        GGO_GRAY8_BITMAP => 64,
+        _ => return Some(GDI_ERROR),
+    };
+    if !f.truetype_face || metrics == 0 || mat2 == 0 {
+        return Some(GDI_ERROR);
+    }
+    let mut m = [0u8; 16];
+    cpu.bus.guest_read_bytes(mat2, &mut m);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if m != IDENTITY_MAT2 {
+        return Some(GDI_ERROR);
+    }
+    let g = f.glyph_bitmap(ch, false);
+    let (width, height) = if g.width == 0 {
+        (1, 1)
+    } else {
+        (g.width, g.height)
+    };
+    let origin = if g.width == 0 { (0, 0) } else { g.origin };
+    let gm = [
+        width,
+        height,
+        origin.0 as u32,
+        origin.1 as u32,
+        g.advance as u16 as u32,
+    ];
+    if !cpu.bus.guest_probe(metrics, 20, true) {
+        return None;
+    }
+    write_words(cpu, metrics, &gm);
+    if format == GGO_METRICS {
+        return Some(1);
+    }
+    let bits = glyph_rows(&g, levels);
+    if buffer == 0 || size == 0 {
+        return Some(bits.len() as u32);
+    }
+    if (size as usize) < bits.len() {
+        return Some(GDI_ERROR);
+    }
+    if !cpu.bus.guest_probe(buffer, bits.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(buffer, &bits);
+    Some(bits.len() as u32)
+}
+
+/// The glyph `g`'s black box as GetGlyphOutline's bitmap formats have it
+/// (`get_glyph_outline`): with `levels` 0 a bit a pixel, else a byte a
+/// pixel, `levels` for a lit one. Each row is padded to a DWORD. Empty
+/// for a glyph without ink.
+fn glyph_rows(g: &GlyphBitmap, levels: u8) -> Vec<u8> {
+    let (w, h) = (g.width as usize, g.height as usize);
+    let row = w.div_ceil(8);
+    let lit = |x: usize, y: usize| g.bits[y * row + x / 8] & 0x80 >> (x % 8) != 0;
+    if levels == 0 {
+        let pitch = w.div_ceil(32) * 4;
+        let mut out = vec![0u8; pitch * h];
+        for y in 0..h {
+            out[y * pitch..y * pitch + row].copy_from_slice(&g.bits[y * row..(y + 1) * row]);
+        }
+        return out;
+    }
+    let pitch = w.div_ceil(4) * 4;
+    let mut out = vec![0u8; pitch * h];
+    for y in 0..h {
+        for x in 0..w {
+            if lit(x, y) {
+                out[y * pitch + x] = levels;
+            }
+        }
+    }
+    out
+}
+
+/// The size of OUTLINETEXTMETRICA without the strings after it.
+const OUTLINETEXTMETRICA_SIZE: usize = 212;
+
+/// GetOutlineTextMetricsA(hdc, size, otm): for a TrueType font (an added
+/// file's, or Arial, Times New Roman or Courier New) the
+/// OUTLINETEXTMETRICA and its four names after it (`outline_text_metric`).
+/// Without a buffer it returns the size they take. With one it copies as
+/// much as `size` holds and returns how much that was, as Wine does: a
+/// program that asks for the structure alone (Outpost 2) gets it with
+/// the names' offsets past its end. A raster font has none, and the
+/// call returns 0, as on Windows 98.
+pub fn get_outline_text_metrics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, size, at] = args else {
+        unreachable!()
+    };
+    let Some((dc, f)) = font_of(cpu, hdc) else {
+        return Some(0);
+    };
+    if !f.truetype_face {
+        return Some(0);
+    }
+    let otm = outline_text_metric(&dc, &f);
+    if at == 0 {
+        return Some(otm.len() as u32);
+    }
+    let n = (size as usize).min(otm.len());
+    if !cpu.bus.guest_probe(at, n, true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(at, &otm[..n]);
+    Some(n as u32)
+}
+
+/// The OUTLINETEXTMETRICA of the TrueType font `f` in the DC `dc`,
+/// followed by the family's, the face's, the style's and the full name.
+/// Its TEXTMETRIC is GetTextMetricsA's and the em the font's own. The
+/// cap and x heights and the font box are measured from the glyphs as
+/// they are drawn ('H', 'x' and all of them), and the ascent, descent
+/// and line gap come from the TEXTMETRIC. Windows takes the rest from
+/// the font file's OS/2 and post tables, which a realized font doesn't
+/// reach (`get_font_data`): they get the proportions of Arial's
+/// (subscripts and superscripts at 70 %, the strikeout 26 % and the
+/// underscore 10 % of the em, both 5 % thick), and its PANOSE is that of
+/// Arial, Times New Roman or Courier New by the face's family.
+fn outline_text_metric(dc: &Dc, f: &Realized) -> Vec<u8> {
+    let lw = |w: i32| w.signum() * to_logical_width(dc, w.abs());
+    let lh = |h: i32| h.signum() * to_logical_height(dc, h.abs());
+    let ppem = f.height - f.internal_leading;
+    let of_em = |percent: i32| (ppem * percent + 50) / 100;
+    let bold = f.weight >= 600;
+    let style = match (bold, f.italic) {
+        (false, false) => "Regular",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (true, true) => "Bold Italic",
+    };
+    let full = if style == "Regular" {
+        f.face.to_string()
+    } else {
+        format!("{} {}", f.face, style)
+    };
+    // The glyphs' extent: the top of 'H' and 'x', and the box around all.
+    let top = |b: u8| {
+        let g = glyph_bitmap(f, b);
+        if g.width == 0 { 0 } else { g.origin.1 }
+    };
+    let (mut left, mut right, mut up, mut down) = (0, 0, 0, 0);
+    for b in 0x20..=0xFFu8 {
+        let g = glyph_bitmap(f, b);
+        if g.width != 0 {
+            left = left.min(g.origin.0);
+            right = right.max(g.origin.0 + g.width as i32);
+            up = up.max(g.origin.1);
+            down = down.min(g.origin.1 - g.height as i32);
+        }
+    }
+    let mut b = Vec::with_capacity(OUTLINETEXTMETRICA_SIZE + 64);
+    b.extend_from_slice(&[0; 4]);
+    b.extend(text_metric(dc, f));
+    b.resize(4 + TEXTMETRICA_SIZE, 0);
+    // otmFiller, then the PANOSE.
+    let panose: [u8; 10] = match f.pitch_family & FF_FAMILY {
+        FF_ROMAN => [2, 2, 6, 3, 5, 4, 5, 2, 3, 4],
+        FF_MODERN => [2, 7, 3, 9, 2, 2, 5, 2, 4, 4],
+        _ => [2, 11, 6, 4, 2, 2, 2, 2, 2, 4],
+    };
+    b.push(0);
+    b.extend_from_slice(&panose);
+    b.resize(72, 0);
+    let selection = f.italic as u32
+        | (f.underline as u32) << 1
+        | (f.strike as u32) << 4
+        | (bold as u32) << 5
+        | ((!bold && !f.italic) as u32) << 6;
+    let (rise, run, angle) = if f.italic { (100, 21, -120) } else { (1, 0, 0) };
+    let words: [i32; 35] = [
+        selection as i32,
+        0, // otmfsType
+        rise,
+        run,
+        angle,
+        f.em,
+        lh(ppem - f.descent),
+        -lh(f.descent),
+        lh(f.external_leading),
+        lh(top(b'H')),
+        lh(top(b'x')),
+        lw(left),
+        lh(up),
+        lw(right),
+        lh(down),
+        lh(f.ascent),
+        -lh(f.descent),
+        lh(f.external_leading),
+        9, // otmusMinimumPPEM
+        lw(of_em(70)),
+        lh(of_em(70)),
+        0,
+        lh(of_em(14)),
+        lw(of_em(70)),
+        lh(of_em(70)),
+        0,
+        lh(of_em(48)),
+        lh(of_em(5).max(1)),
+        lh(of_em(26)),
+        lh(of_em(5).max(1)),
+        -lh(of_em(10)),
+        0,
+        0,
+        0,
+        0,
+    ];
+    for w in words {
+        b.extend_from_slice(&w.to_le_bytes());
+    }
+    debug_assert_eq!(b.len(), OUTLINETEXTMETRICA_SIZE);
+    // The names, each ended by a 0, and their offsets.
+    let mut offsets = Vec::new();
+    for name in [&*f.face, &*full, style, &*full] {
+        offsets.push(b.len() as u32);
+        b.extend_from_slice(name.as_bytes());
+        b.push(0);
+    }
+    for (i, o) in offsets.iter().enumerate() {
+        let at = OUTLINETEXTMETRICA_SIZE - 16 + 4 * i;
+        b[at..at + 4].copy_from_slice(&o.to_le_bytes());
+    }
+    let size = b.len() as u32;
+    b[..4].copy_from_slice(&size.to_le_bytes());
+    b
 }
 
 /// GetRasterizerCaps(status, size): no TrueType.
@@ -3186,6 +3691,54 @@ mod tests {
         super::realize(log, &System::WESTERN, h, w)
     }
 
+    /// The Japanese Windows' system locale.
+    #[cfg(feature = "cjk-font")]
+    fn japanese() -> System {
+        System {
+            charset: nls::SHIFTJIS_CHARSET,
+            oem: CodePage::by_number(932).unwrap(),
+        }
+    }
+
+    /// In a font of Shift-JIS, a double-byte character is one glyph at
+    /// its first byte, which moves on by the em, and its second byte
+    /// draws nothing and moves on by nothing. ASCII keeps the font's own
+    /// glyphs, and a half-width katakana (B1h, ｱ) gets one half the em
+    /// wide.
+    #[cfg(feature = "cjk-font")]
+    #[test]
+    fn double_bytes_draw_one_glyph_the_em_wide() {
+        let f = super::realize(
+            &Log::of(&logfont(0, 0, 0, DEFAULT_CHARSET, 0, "System")),
+            &japanese(),
+            16,
+            0,
+        );
+        assert_eq!(f.page.number(), 932);
+        // 日 (93h FAh), 'A', ｱ.
+        let text = [0x93, 0xFA, b'A', 0xB1];
+        let cells = cells_with(&f, &text, None);
+        let Cell::Cjk(day) = &cells[0] else {
+            panic!("日 has no glyph of its own");
+        };
+        assert_eq!(day.advance, f.height + (f.weight >= 600) as i32);
+        assert!(day.rows.iter().any(|&r| r != 0));
+        assert!(matches!(cells[1], Cell::Trail));
+        assert!(matches!(cells[2], Cell::Own));
+        let Cell::Cjk(a) = &cells[3] else {
+            panic!("ｱ has no glyph");
+        };
+        assert_eq!(a.advance, f.height / 2 + (f.weight >= 600) as i32);
+    }
+
+    /// A Western font has only its own glyphs, whatever its bytes.
+    #[test]
+    fn a_western_font_has_only_its_own_glyphs() {
+        let f = realize(&Log::of(&logfont(0, 0, 0, 0, 0, "System")), 16, 0);
+        let cells = cells_with(&f, &[0x93, 0xFA], None);
+        assert!(cells.iter().all(|c| matches!(c, Cell::Own)));
+    }
+
     /// A TrueType font's ABC spacing (GetCharABCWidthsA's) adds up to
     /// the advance, and its B is the width of the ink TextOut draws: an
     /// "i" is narrower than an "M", and the space has a black box one
@@ -3216,6 +3769,60 @@ mod tests {
         for name in ["System", "MS Sans Serif", "Courier"] {
             assert!(!face(name).truetype_face, "{name}");
         }
+    }
+
+    /// GetGlyphOutlineA's bitmaps pad each row to a DWORD: a bit a pixel
+    /// for GGO_BITMAP and a byte a pixel for the grey formats, at the
+    /// format's top level where a pixel is lit.
+    #[test]
+    fn glyph_bitmaps_pad_their_rows_to_dwords() {
+        let f = realize(&Log::of(&logfont(-16, 0, 400, 0, 0, "Arial")), -16, 0);
+        let g = glyph_bitmap(&f, b'W');
+        let (w, h) = (g.width as usize, g.height as usize);
+        let mono = glyph_rows(&g, 0);
+        assert_eq!(mono.len(), w.div_ceil(32) * 4 * h);
+        let grey = glyph_rows(&g, 64);
+        let pitch = w.div_ceil(4) * 4;
+        assert_eq!(grey.len(), pitch * h);
+        let lit = g.bits.iter().map(|b| b.count_ones()).sum::<u32>() as usize;
+        assert_eq!(mono.iter().map(|b| b.count_ones()).sum::<u32>() as usize, lit);
+        assert_eq!(grey.iter().filter(|&&v| v == 64).count(), lit);
+        assert!(grey.iter().all(|&v| v == 0 || v == 64));
+        assert!(glyph_rows(&glyph_bitmap(&f, b' '), 0).is_empty());
+    }
+
+    /// OUTLINETEXTMETRICA starts with its size and GetTextMetricsA's
+    /// TEXTMETRIC, has the font's em at 92 and is followed by the
+    /// names its last four fields point to. Outpost 2 sizes its own font
+    /// from the TEXTMETRIC in it.
+    #[test]
+    fn outline_text_metrics_hold_the_text_metrics_and_the_names() {
+        let dc = Dc::new(dc::DISPLAY);
+        let mut log = logfont(-16, 0, 700, 0, 0, "Arial");
+        // lfItalic.
+        log[20] = 1;
+        let f = realize(&Log::of(&log), -16, 0);
+        let otm = outline_text_metric(&dc, &f);
+        let word = |at: usize| u32::from_le_bytes(otm[at..at + 4].try_into().unwrap());
+        assert_eq!(word(0) as usize, otm.len());
+        assert_eq!(&otm[4..4 + 53], &text_metric(&dc, &f)[..53]);
+        assert_eq!(word(4), f.height as u32);
+        assert_eq!(word(92), 2048);
+        // fsSelection: italic and bold.
+        assert_eq!(word(72), 0x21);
+        let name = |field: usize| {
+            let at = word(field) as usize;
+            let end = at + otm[at..].iter().position(|&b| b == 0).unwrap();
+            String::from_utf8(otm[at..end].to_vec()).unwrap()
+        };
+        assert_eq!(name(196), "Arial");
+        assert_eq!(name(200), "Arial Bold Italic");
+        assert_eq!(name(204), "Bold Italic");
+        assert_eq!(name(208), "Arial Bold Italic");
+        // The cap height is above the x height, and the font box holds both.
+        let int = |at: usize| word(at) as i32;
+        assert!(int(108) > int(112) && int(112) > 0);
+        assert!(int(120) >= int(108) && int(128) < 0);
     }
 
     /// Arial is drawn from Liberation Sans's outlines (#1337): a "t" has

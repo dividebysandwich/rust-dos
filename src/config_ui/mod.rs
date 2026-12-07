@@ -13,6 +13,7 @@ mod browser;
 mod cheats;
 mod dialog;
 mod draw;
+pub use draw::{zoom, zoomed};
 mod drives;
 mod games;
 mod glide;
@@ -25,6 +26,8 @@ mod item;
 mod launch;
 mod manual;
 pub mod osd;
+pub mod osk;
+pub mod pad;
 mod perf;
 mod render;
 mod rooms;
@@ -104,11 +107,13 @@ pub struct Frontend {
     /// images, and a SoundFont is picked from them. Without them (in the
     /// browser), the frontend picks disk images itself (`Host::choose_image`).
     pub host_files: bool,
+    /// The on-screen keyboard (osk.rs), which the first gamepad opens.
+    pub osk: bool,
 }
 
 impl Frontend {
     /// The rust-dos program.
-    pub const DESKTOP: Frontend = Frontend { window: true, host_files: true };
+    pub const DESKTOP: Frontend = Frontend { window: true, host_files: true, osk: true };
 }
 
 /// What a system booted from a disk image has of the drives.
@@ -194,18 +199,19 @@ impl Page {
                 Vfx1ViewSize, Vfx1Steer, Vfx1StereoBios,
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
-            Page::Display => {
-                &[Scale, Fullscreen, Aspect, Vrr, FpsCap, Filter, Shader, CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra]
-            }
+            Page::Display => &[
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
+                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+            ],
             Page::Emulator => &[
                 Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,
                 VoodooDither,
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
-                Deadzone, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
+                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
                 VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
@@ -444,6 +450,8 @@ pub struct ConfigUi {
     /// Where the manuals were left, for opening them there again.
     manual_places: manual::Places,
     pixel_scale: (f32, f32),
+    /// How many frame pixels each of the overlays' takes (`set_zoom`).
+    zoom: usize,
     layered: bool,
     layer: Option<Layer>,
     layer_generation: u64,
@@ -565,6 +573,7 @@ impl ConfigUi {
             confirm_launch: None,
             manual_places: manual::Places::default(),
             pixel_scale: (1.0, 1.0),
+            zoom: 1,
             layered: false,
             layer: None,
             layer_generation: 0,

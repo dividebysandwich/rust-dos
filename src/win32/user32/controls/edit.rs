@@ -189,11 +189,31 @@ const EF_CREATED: u32 = 0x4000;
 /// It is a rich edit control (`riched32`): it paints its background in
 /// its own color and sends no WM_CTLCOLOR* for it.
 const EF_RICH: u32 = 0x8000;
+/// A rich edit control with ES_DISABLENOSCROLL: its scroll bars stay,
+/// disabled, while its text fits.
+const EF_KEEP_BARS: u32 = 0x0001_0000;
+/// ES_DISABLENOSCROLL, a rich edit's style (ES_NUMBER's bit).
+const ES_DISABLENOSCROLL: u32 = 0x2000;
+/// A rich edit's event mask, the bits of it that ask for an edit's own
+/// notifications (`ENM_KEPT`), shifted up by this much.
+const EF_ENM_SHIFT: u32 = 17;
+/// Rich Edit's event mask bits for EN_CHANGE, EN_UPDATE and EN_HSCROLL
+/// with EN_VSCROLL.
+const ENM_CHANGE: u32 = 0x0001;
+const ENM_UPDATE: u32 = 0x0002;
+const ENM_SCROLL: u32 = 0x0004;
+/// The event mask bits a rich edit keeps: those of the notifications it
+/// sends. The rest ask for WM_NOTIFY messages it doesn't send.
+const ENM_KEPT: u32 = ENM_CHANGE | ENM_UPDATE | ENM_SCROLL;
 
 /// The W32 version that saves `Edit::back`.
 pub const BACK_SAVED: u16 = 130;
 /// `Edit::back` holds a color of its own.
 const BACK_SET: u32 = 0x0100_0000;
+/// The W32 version that saves `Edit::fore`.
+pub const FORE_SAVED: u16 = 144;
+/// `Edit::fore` holds a color of its own.
+const FORE_SET: u32 = 0x0100_0000;
 /// A rich edit control's text limit until EM_EXLIMITTEXT, as Rich Edit
 /// 1.0 has it.
 const RICH_LIMIT: u32 = 32767;
@@ -267,6 +287,9 @@ pub struct Edit {
     /// A rich edit control's background: 0 for the window color, else
     /// `BACK_SET` and the color EM_SETBKGNDCOLOR gave.
     pub back: crate::savestate::Since<BACK_SAVED, u32>,
+    /// A rich edit control's text color: 0 for the window text color,
+    /// else `FORE_SET` and the color of its text (`set_foreground`).
+    pub fore: crate::savestate::Since<FORE_SAVED, u32>,
 }
 
 // Calls a message makes after its work.
@@ -525,7 +548,11 @@ pub(super) fn default_brush(cpu: &mut Cpu, hdc: u32, brush: u32, background: u32
 }
 
 /// A font's widths of each byte, its height and its average width (0 for
-/// the system font).
+/// the system font). In a font of a double-byte code page a lead byte's
+/// width is that of a whole character, and 256 more entries follow, 1
+/// for each lead byte, which `Edit::extent` steps over a character
+/// with. (A font of a single-byte code page has 256 entries, as a save
+/// state made before them has.)
 pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
     let hdc = dc::create_compatible_dc(cpu, &[0]).unwrap_or(0);
     if hdc == 0 {
@@ -537,9 +564,21 @@ pub(super) fn measure(cpu: &mut Cpu, font: u32) -> (Vec<i32>, i32, i32) {
         gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT)
     };
     dc::select_object(cpu, &[hdc, f]);
-    let widths = (0..=255u8)
+    let page = font::page_of(cpu, hdc);
+    let mut widths: Vec<i32> = (0..=255u8)
         .map(|b| font::text_extent(cpu, hdc, &[b]).map_or(0, |s| s.0))
         .collect();
+    if let Some(d) = page.dbcs() {
+        let mut lead = vec![0; 256];
+        for b in (0x80..=0xFFu8).filter(|&b| d.is_lead(b)) {
+            lead[b as usize] = 1;
+            // The width of the first character this lead byte starts.
+            if let Some(t) = (0x40..=0xFEu8).find(|&t| d.pair(b, t).is_some()) {
+                widths[b as usize] = font::text_extent(cpu, hdc, &[b, t]).map_or(0, |s| s.0);
+            }
+        }
+        widths.extend(lead);
+    }
     let m = font::metrics(cpu, hdc).unwrap_or_default();
     dc::delete_dc(cpu, &[hdc]);
     (widths, m.height.max(1), m.average_width.max(1))
@@ -711,6 +750,12 @@ impl Edit {
             .unwrap_or(self.char_width)
     }
 
+    /// Whether `b` starts a double-byte character in the font's code
+    /// page (see `measure`).
+    fn is_lead(&self, b: u8) -> bool {
+        self.widths.get(256 + b as usize).is_some_and(|&l| l != 0)
+    }
+
     fn line_height(&self) -> i32 {
         self.line_height.max(1)
     }
@@ -748,23 +793,34 @@ impl Edit {
     fn extent(&self, start: usize, from: usize, to: usize) -> i32 {
         let shown = self.shown();
         let to = to.min(shown.len());
-        if !self.ml() {
-            return shown[from.min(to)..to]
-                .iter()
-                .map(|&b| self.width_of(b))
-                .sum();
-        }
+        let ml = self.ml();
+        // A single-line edit has one line, from 0, and its tabs are
+        // characters of the font. The walk starts at the line's start, as
+        // only there is it known which bytes are trail bytes.
+        let start = if ml { start } else { 0 };
         let mut x = 0;
         let mut at_from = 0;
-        for (i, &b) in shown[start..to].iter().enumerate() {
-            if start + i == from {
+        let mut i = start;
+        while i < to {
+            if i == from {
                 at_from = x;
             }
-            x += if b == b'\t' {
-                self.tab(x)
+            let b = shown[i];
+            if b == b'\t' && ml {
+                x += self.tab(x);
+                i += 1;
+            } else if self.is_lead(b) && i + 1 < shown.len() {
+                // A double-byte character: its lead byte has its width,
+                // and a position at its trail byte is after it.
+                x += self.width_of(b);
+                if i + 1 == from {
+                    at_from = x;
+                }
+                i += 2;
             } else {
-                self.width_of(b)
-            };
+                x += self.width_of(b);
+                i += 1;
+            }
         }
         if from >= to {
             at_from = x;
@@ -1155,7 +1211,21 @@ impl Ctx {
         self.out
     }
 
+    /// WM_COMMAND with `code` to the parent. A rich edit sends EN_CHANGE,
+    /// EN_UPDATE, EN_HSCROLL and EN_VSCROLL only when its event mask
+    /// asks for them, and the mask is empty at first.
     fn notify(&mut self, cpu: &Cpu, code: u32) {
+        if self.e.flags & EF_RICH != 0 {
+            let asks = match code {
+                EN_CHANGE => ENM_CHANGE,
+                EN_UPDATE => ENM_UPDATE,
+                EN_HSCROLL | EN_VSCROLL => ENM_SCROLL,
+                _ => 0,
+            };
+            if asks != 0 && (self.e.flags >> EF_ENM_SHIFT) & asks == 0 {
+                return;
+            }
+        }
         let lp = self.hwnd;
         let wp = self.id | code << 16;
         self.out.send(cpu, self.e.parent, WM_COMMAND, wp, lp);
@@ -1166,7 +1236,12 @@ impl Ctx {
         let e = &self.e;
         let mut bars = e.bars.clone();
         bars.resize(6, -1);
-        let mask = SIF_PAGE | SIF_POS | SIF_RANGE | SIF_DISABLENOSCROLL;
+        // A rich edit's scroll bars go while its text fits, unless it has
+        // ES_DISABLENOSCROLL; an edit's stay, disabled.
+        let mut mask = SIF_PAGE | SIF_POS | SIF_RANGE;
+        if e.flags & EF_RICH == 0 || e.flags & EF_KEEP_BARS != 0 {
+            mask |= SIF_DISABLENOSCROLL;
+        }
         if e.style & WS_VSCROLL != 0 {
             let v = [
                 lines.len() as i32 - 1,
@@ -2794,6 +2869,9 @@ fn draw(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, print: bool) {
     let e = w.control.edit.clone();
     let client = client_of(state, hwnd);
     let (brush, made) = edit_brush(cpu, hdc, brush, *e.back);
+    if *e.fore & FORE_SET != 0 {
+        dc::set_text_color(cpu, &[hdc, *e.fore & 0x00FF_FFFF]);
+    }
     let fill_all = !e.ml() || print;
     let enabled = e.flags & EF_DISABLED == 0;
     let rev = enabled && (e.flags & EF_FOCUSED != 0 || e.style & ES_NOHIDESEL != 0);
@@ -2917,11 +2995,30 @@ fn edit_brush(cpu: &mut Cpu, hdc: u32, brush: u32, back: u32) -> (u32, bool) {
 /// Make the edit `hwnd` a rich edit control (`riched32`), once its
 /// WM_NCCREATE has been: it paints its background itself, its text
 /// limit is Rich Edit 1.0's, and it has none of `CHAR_STYLES`.
-pub fn make_rich(cpu: &mut Cpu, hwnd: u32) {
+///
+/// A Rich Edit 1.0 control (`rich_10`) that is multi-line wraps its
+/// lines unless it asked for ES_AUTOHSCROLL: WS_HSCROLL alone doesn't
+/// stop it, as it does an edit's, and Rich Edit takes WS_HSCROLL out of
+/// such a control's style. Windows 98 SE's RICHED32 does that
+/// (`tests/win32/data/win98-richedit-wrap.md`), and Outpost 2's
+/// mission briefings need it (#3228). Rich Edit 2.0 takes WS_HSCROLL as
+/// ES_AUTOHSCROLL, as an edit does (Wine's RICHED20 host does so for
+/// all but its Rich Edit 1.0 emulation), so its control keeps the
+/// edit's style. The scroll bars of either show only while the text
+/// doesn't fit, unless the control has ES_DISABLENOSCROLL.
+pub fn make_rich(cpu: &mut Cpu, hwnd: u32, rich_10: bool) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
+        let asked = w.style;
         let e = &mut w.control.edit;
         if e.flags & EF_CREATED != 0 && e.flags & EF_RICH == 0 {
             e.flags |= EF_RICH;
+            if asked & ES_DISABLENOSCROLL != 0 {
+                e.flags |= EF_KEEP_BARS;
+            }
+            if rich_10 && e.style & ES_MULTILINE != 0 && asked & ES_AUTOHSCROLL == 0 {
+                e.style &= !(ES_AUTOHSCROLL | WS_HSCROLL);
+                w.style &= !WS_HSCROLL;
+            }
             e.style &= !CHAR_STYLES;
             if e.limit == BUFLIMIT_INITIAL {
                 e.limit = RICH_LIMIT;
@@ -2963,6 +3060,65 @@ pub fn set_background(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) -> u32 {
     **back = color.map_or(0, |c| BACK_SET | (c & 0x00FF_FFFF));
     paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
     old
+}
+
+/// EM_SETEVENTMASK for the rich edit `hwnd`: keeps the bits of `mask`
+/// that ask for notifications it sends (`ENM_KEPT`) and gives the mask
+/// it had, those bits of it.
+pub fn set_event_mask(cpu: &mut Cpu, hwnd: u32, mask: u32) -> u32 {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return 0;
+    };
+    let flags = &mut w.control.edit.flags;
+    let old = (*flags >> EF_ENM_SHIFT) & ENM_KEPT;
+    *flags = (*flags & !(ENM_KEPT << EF_ENM_SHIFT)) | ((mask & ENM_KEPT) << EF_ENM_SHIFT);
+    old
+}
+
+/// EM_GETEVENTMASK for the rich edit `hwnd`, as `set_event_mask` keeps it.
+pub fn event_mask(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu)
+        .window(hwnd)
+        .map_or(0, |w| (w.control.edit.flags >> EF_ENM_SHIFT) & ENM_KEPT)
+}
+
+/// Whether the edit `hwnd` has no text.
+pub fn is_empty(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu)
+        .window(hwnd)
+        .is_some_and(|w| w.control.edit.len() == 0)
+}
+
+/// Whether the selection of the edit `hwnd` holds all of its text, which
+/// it does in an empty edit too.
+pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
+    user(cpu).window(hwnd).is_some_and(|w| {
+        let e = &w.control.edit;
+        let (s, t) = order(e.sel_start, e.sel_end);
+        s == 0 && t as usize >= e.len()
+    })
+}
+
+/// The color the rich edit `hwnd` draws its text in (`set_foreground`),
+/// or None for the window text color.
+pub fn foreground(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
+    let fore = user(cpu).window(hwnd).map_or(0, |w| *w.control.edit.fore);
+    (fore & FORE_SET != 0).then_some(fore & 0x00FF_FFFF)
+}
+
+/// The rich edit `hwnd`'s text is drawn in `color`, or in the window
+/// text color for None: a rich edit's text color, as Rich Edit's
+/// character formats give it for all of its text. Repaints it if that
+/// changes.
+pub fn set_foreground(cpu: &mut Cpu, hwnd: u32, color: Option<u32>) {
+    let Some(w) = user(cpu).window_mut(hwnd) else {
+        return;
+    };
+    let fore = color.map_or(0, |c| FORE_SET | (c & 0x00FF_FFFF));
+    if *w.control.edit.fore != fore {
+        *w.control.edit.fore = fore;
+        paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
+    }
 }
 
 /// Draw `from` to `to` of the line starting at `start` at (`x`, `y`),
@@ -3040,5 +3196,40 @@ crate::state_fields!(Edit {
     word_break,
     handle,
     bars,
-    back
+    back,
+    fore
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A font of 8 pixels a byte, where 82h is a lead byte whose
+    /// characters are 16 wide.
+    fn shift_jis_edit(text: &[u8]) -> Edit {
+        let mut widths = vec![8; 512];
+        widths[256..].fill(0);
+        widths[0x82] = 16;
+        widths[256 + 0x82] = 1;
+        Edit {
+            text: text.to_vec(),
+            widths,
+            ..Edit::default()
+        }
+    }
+
+    /// A double-byte character takes its own width once, and a position
+    /// at its trail byte is after it.
+    #[test]
+    fn a_double_byte_character_is_measured_once() {
+        // "a", あ (82h A0h), "b".
+        let e = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
+        assert_eq!(e.extent(0, 0, 4), 8 + 16 + 8);
+        assert_eq!(e.extent(0, 0, 3), 8 + 16);
+        assert_eq!(e.extent(0, 2, 4), 8);
+        // Without lead bytes each byte is a character.
+        let mut w = shift_jis_edit(&[b'a', 0x82, 0xA0, b'b']);
+        w.widths.truncate(256);
+        assert_eq!(w.extent(0, 0, 4), 8 + 16 + 8 + 8);
+    }
+}

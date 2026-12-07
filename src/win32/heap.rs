@@ -470,6 +470,17 @@ impl Heap {
         self.find(at).map(|i| self.blocks[i].1)
     }
 
+    /// The start of an allocation that contains every byte of this
+    /// range, if there is one. Neighboring blocks can share a page.
+    pub(crate) fn containing_block(&self, at: u32, len: u32) -> Option<u32> {
+        let i = self
+            .blocks
+            .partition_point(|&(base, _)| base <= at)
+            .checked_sub(1)?;
+        let (base, size) = self.blocks[i];
+        (len != 0 && at as u64 + len as u64 <= base as u64 + size as u64).then_some(base)
+    }
+
     /// Change the size of the block at `at` to `size` where it is, if the
     /// next block leaves room, the whole pages a block that shrinks gives
     /// up zeroed as `free` zeroes them. False if it doesn't, or there is

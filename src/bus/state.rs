@@ -24,6 +24,8 @@ const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
+const MOUSE_CURSOR_VERSION: u16 = 1;
+const MOUSE_TEXT_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
@@ -32,19 +34,45 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 143;
-/// The W32 versions this rust-dos loads: 136 to 142 and its own (138's
+const WIN32_VERSION: u16 = 152;
+/// The W32 versions this rust-dos loads: 136 to 151 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
-/// `dshow::renderer::SAVED`, and 142's no AVI files open to write,
-/// `vfw::WRITER_SAVED`). A state saved before 136 holds the built-in
-/// Windows' stubs in RAM with traps of 16-bit ids (`FE 3E lo hi`), which
-/// this one reads as 24-bit ones (`win32::trap`): the program would call
-/// other functions than its own, so the state doesn't load. States
-/// without a Windows program running have no W32 section and load as
-/// they did.
-const WIN32_LOADS: [u16; 8] = [136, 137, 138, 139, 140, 141, 142, WIN32_VERSION];
+/// `dshow::renderer::SAVED`, 142's no AVI files open to write,
+/// `vfw::WRITER_SAVED`, 143's no rich edit's text color,
+/// `controls::edit::FORE_SAVED`, 144's no DirectDraw window that gave
+/// up the screen, `ddraw::DEACTIVATED_SAVED`, 145's no animation
+/// controls, `comctl32::ANIMATE_SAVED`, 146's no 16-bit handles of the
+/// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, 147's
+/// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, 148's no
+/// desktop's own depth beside the one it has, `version::OWN_DEPTH_SAVED`,
+/// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, and 151's
+/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`). A
+/// state saved before 136 holds the built-in Windows' stubs in RAM with
+/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
+/// ones (`win32::trap`): the program would call other functions than
+/// its own, so the state doesn't load. States without a Windows program
+/// running have no W32 section and load as they did.
+const WIN32_LOADS: [u16; 17] = [
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    147,
+    148,
+    149,
+    150,
+    151,
+    WIN32_VERSION,
+];
 const NET_VERSION: u16 = 2;
 const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
@@ -257,6 +285,7 @@ impl Bus {
             audio_underruns: _,
             host_frames: _,
             service_time: _,
+            host_blocked: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
@@ -401,6 +430,12 @@ impl Bus {
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
+        // The mouse cursor a program defined, in a section of its own so
+        // states saved before it load (with the driver's arrow).
+        w.section(b"MCUR", MOUSE_CURSOR_VERSION, |w| mouse.graphics_cursor.save(w));
+        // And its text cursor, for the same reason (with the driver's
+        // default, which inverts the cell's colours).
+        w.section(b"MTXT", MOUSE_TEXT_VERSION, |w| mouse.text_cursor.save(w));
         // The locked ranges of open files (INT 21h AH=5Ch), only with any,
         // so other states are as they were.
         if !disk.locks().is_empty() {
@@ -672,6 +707,7 @@ impl Bus {
             audio_underruns: _,
             host_frames: _,
             service_time: _,
+            host_blocked: _,
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
@@ -883,6 +919,14 @@ impl Bus {
         } else {
             *vcpi = crate::vcpi::Vcpi::default();
         }
+        mouse.graphics_cursor = None;
+        if r.next_is(b"MCUR") {
+            mouse.graphics_cursor.load(&mut r.section(b"MCUR", MOUSE_CURSOR_VERSION)?)?;
+        }
+        mouse.text_cursor = Default::default();
+        if r.next_is(b"MTXT") {
+            mouse.text_cursor.load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
+        }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();
             locks.load(&mut r.section(b"LOCK", LOCK_VERSION)?)?;
@@ -992,6 +1036,9 @@ impl Bus {
                 .is_some_and(|v| v < crate::win16::module::USERS_COUNTED)
             {
                 crate::win16::module::recount_users(&mut win32.win16.modules);
+            }
+            if let Some(version) = section.version() {
+                crate::win32::version::loaded(win32, version);
             }
         }
         // The extended memory they hold.
@@ -1291,6 +1338,15 @@ mod tests {
         (141, 0xDA85_10B0_234F_662B), // VxDs loaded from files, threads' run times
         (142, 0x68A8_DA16_219C_B5EA), // DirectShow's graph video renderer and IEnumRegFilters
         (143, 0xFE92_28A4_94BC_22B8), // AVI files open to write
+        (144, 0xE562_FA66_5CCC_D6B4), // a rich edit's text colour
+        (145, 0x5124_B676_6D05_EC96), // whether a DirectDraw window gave up the screen
+        (146, 0x8C0F_5ECD_DDDA_5ACE), // the animation controls
+        (147, 0x814D_1BCB_DD95_8BBD), // the 16-bit handles of the Win32 programs WinExec started
+        (148, 0x4BFA_4762_2170_EA74), // the ADPCM the wave mapper converts
+        (149, 0x8917_4D7D_2E58_8492), // the desktop's own depth beside the one it has
+        (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
+        (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
+        (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

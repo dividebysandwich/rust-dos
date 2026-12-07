@@ -499,6 +499,7 @@ impl DebugHub {
     pub(super) fn stats_json(&self, cpu: &Cpu) -> Value {
         let cap = cpu.bus.frame_cap.get().counters();
         let calls = cpu.bus.win32.call_counts;
+        let (free_folders, free_stats) = cpu.bus.disk.free_space_work();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
             const NAMES: [&str; 16] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
@@ -540,6 +541,12 @@ impl DebugHub {
             // the instructions now.
             "core": cpu.core.name(),
             "recompiler": cpu.dynamic_active(),
+            // `cycles=auto`: measurements behind right after a state loaded
+            // or the machine entered or left protected mode, which set no
+            // limit on the speed (`FRESH`).
+            "auto": {
+                "fresh_lags": cpu.bus.activity.fresh_lags,
+            },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call
             // their interpreter handlers), blocks translated now, their
@@ -612,6 +619,13 @@ impl DebugHub {
             // Guest instructions per wall-clock second, as the program sees it.
             "emulated_mips": (st.emulated_mips * 100.0).round() / 100.0,
             "decode_cache_hit_rate": (st.cache_hit_rate * 10000.0).round() / 10000.0,
+            // Frames whose time blocked in the host's file reads and opens
+            // `cycles=auto` left out of its estimate of the host, and that
+            // time in ms, since start (`Pacer::leave_out_blocked`).
+            "host_blocked": {
+                "frames": cpu.bus.host_blocked.frames,
+                "ms": (cpu.bus.host_blocked.time.as_secs_f64() * 1e4).round() / 10.0,
+            },
             "instructions": st.total_executed,
             "fps": (self.fps * 10.0).round() / 10.0,
             // The Stats page's numbers over the last quarter second, and
@@ -680,6 +694,14 @@ impl DebugHub {
                 "caller_reads": calls.caller_reads,
                 "device_reads": calls.device_reads,
                 "device_polls": calls.device_polls,
+            },
+            // The work of counting a folder drive's free space since the
+            // emulator started: the host folders listed and counted, and
+            // the files whose size took a stat instead of coming with
+            // their folder's listing.
+            "free_space": {
+                "folders": free_folders,
+                "stats": free_stats,
             },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).

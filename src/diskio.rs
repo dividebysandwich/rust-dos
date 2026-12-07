@@ -125,6 +125,37 @@ pub struct DiskSettings {
     pub floppy_disk_speed: DiskSpeed,
     pub hard_disk_noise: NoiseMode,
     pub floppy_disk_noise: NoiseMode,
+    /// How a CD drive reads the first track's pregap where its image
+    /// doesn't keep it, unless the drive's `-pregap` says (`cd_pregap`).
+    pub cd_pregap: CdPregap,
+}
+
+/// How a CD drive reads the sectors of the first track's pregap that its
+/// image doesn't keep (`cd_pregap`, or a drive's `-pregap`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CdPregap {
+    /// As a pressed disc's sectors of zeros.
+    #[default]
+    Zeros,
+    /// As sectors a drive can't read.
+    Unreadable,
+}
+
+impl CdPregap {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "zeros" => Some(CdPregap::Zeros),
+            "unreadable" => Some(CdPregap::Unreadable),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            CdPregap::Zeros => "zeros",
+            CdPregap::Unreadable => "unreadable",
+        }
+    }
 }
 
 impl DiskSettings {

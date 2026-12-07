@@ -45,6 +45,16 @@ impl Meta {
     }
 }
 
+/// A name in a backend's folder (`Backend::read_dir`): whether it is a
+/// folder, and a file's size where the listing gave it without another
+/// call, as `DirEntry::len` has it.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    pub name: OsString,
+    pub is_dir: bool,
+    pub len: Option<u64>,
+}
+
 /// An entry of a folder.
 #[derive(Clone, Debug)]
 pub struct DirEntry {
@@ -55,9 +65,11 @@ pub struct DirEntry {
     pub is_dir: bool,
     /// Its size, where it is a file (not a link) and the listing gave the
     /// size without another call: on Windows, which lists names with
-    /// their sizes. None elsewhere, where `metadata` tells it. NTFS may
-    /// leave out what a handle still open wrote, so for a file open for
-    /// writing `metadata` is the one to ask.
+    /// their sizes, and in an archive, whose entries have them, under an
+    /// overlay too (`Backend::read_dir`). None elsewhere, where
+    /// `metadata` tells it. NTFS may leave out what a handle still open
+    /// wrote, so for a file open for writing `metadata` is the one to
+    /// ask.
     pub len: Option<u64>,
 }
 
@@ -73,6 +85,16 @@ impl DirEntry {
     pub fn metadata(&self) -> io::Result<Meta> {
         metadata(&self.path)
     }
+}
+
+/// A file's time besides its last change, which INT 21h AX=5704h to
+/// 5707h read and set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    /// When it was last opened.
+    Accessed,
+    /// When it was made.
+    Created,
 }
 
 /// A file the backend opened.
@@ -93,8 +115,9 @@ pub trait Handle: Read + Write + Seek + Send + Sync {
 pub trait Backend {
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>>;
     fn metadata(&self, path: &Path) -> io::Result<Meta>;
-    /// The names in a folder, and which are folders.
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>>;
+    /// The names in a folder, which are folders, and the files' sizes
+    /// where the listing has them.
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>>;
     fn create_dir(&self, path: &Path) -> io::Result<()>;
     fn remove_file(&self, path: &Path) -> io::Result<()>;
     fn remove_dir(&self, path: &Path) -> io::Result<()>;
@@ -316,6 +339,41 @@ impl File {
         }
     }
 
+    /// When the file was last opened, or made (`Stamp`), where the host
+    /// keeps that. None for a backend's file.
+    pub fn stamp(&self, which: Stamp) -> Option<SystemTime> {
+        let File::Std(file) = self else {
+            return None;
+        };
+        let meta = file.metadata().ok()?;
+        match which {
+            Stamp::Accessed => meta.accessed().ok(),
+            Stamp::Created => meta.created().ok(),
+        }
+    }
+
+    /// Set when the file was last opened, or made. Windows and Apple's
+    /// systems let a file's creation time be set; on other hosts, and for
+    /// a backend's file, it keeps its own.
+    pub fn set_stamp(&self, which: Stamp, time: SystemTime) -> io::Result<()> {
+        let File::Std(file) = self else {
+            return Ok(());
+        };
+        match which {
+            Stamp::Accessed => file.set_times(fs::FileTimes::new().set_accessed(time)),
+            #[cfg(any(windows, target_vendor = "apple"))]
+            Stamp::Created => {
+                #[cfg(target_vendor = "apple")]
+                use std::os::darwin::fs::FileTimesExt;
+                #[cfg(windows)]
+                use std::os::windows::fs::FileTimesExt;
+                file.set_times(fs::FileTimes::new().set_created(time))
+            }
+            #[cfg(not(any(windows, target_vendor = "apple")))]
+            Stamp::Created => Ok(()),
+        }
+    }
+
     pub fn sync_all(&self) -> io::Result<()> {
         match self {
             File::Std(file) => file.sync_all(),
@@ -476,12 +534,12 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
         Some(backend) => Ok(backend
             .read_dir(path)?
             .into_iter()
-            .filter(|(name, _)| name != "." && name != "..")
-            .map(|(name, is_dir)| DirEntry {
-                path: path.join(&name),
-                name,
-                is_dir,
-                len: None,
+            .filter(|listed| listed.name != "." && listed.name != "..")
+            .map(|listed| DirEntry {
+                path: path.join(&listed.name),
+                name: listed.name,
+                is_dir: listed.is_dir,
+                len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
         None => Ok(fs::read_dir(path)?
@@ -775,10 +833,10 @@ pub mod tests {
             let m = fs::metadata(self.host(path))?;
             Ok(Meta { is_dir: m.is_dir(), len: m.len(), modified: None, readonly: false })
         }
-        fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+        fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>> {
             Ok(fs::read_dir(self.host(path))?
                 .filter_map(Result::ok)
-                .map(|e| (e.file_name(), e.path().is_dir()))
+                .map(|e| Listed { name: e.file_name(), is_dir: e.path().is_dir(), len: None })
                 .collect())
         }
         fn create_dir(&self, path: &Path) -> io::Result<()> {

@@ -1,0 +1,124 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "s005000",
+   "input": [
+    {
+     "type": "type",
+     "text": "c:\n"
+    },
+    {
+     "type": "type",
+     "text": "cd \\memphis\n"
+    },
+    {
+     "type": "type",
+     "text": "memphis\n"
+    }
+   ]
+  },
+  {
+   "ms": 5500,
+   "shot": "s005500"
+  },
+  {
+   "ms": 6000,
+   "shot": "s006000"
+  },
+  {
+   "ms": 6500,
+   "shot": "s006500"
+  },
+  {
+   "ms": 7000,
+   "shot": "s007000"
+  },
+  {
+   "ms": 7500,
+   "shot": "s007500"
+  },
+  {
+   "ms": 8000,
+   "shot": "s008000"
+  },
+  {
+   "ms": 8500,
+   "shot": "s008500"
+  },
+  {
+   "ms": 9000,
+   "shot": "s009000"
+  },
+  {
+   "ms": 9500,
+   "shot": "s009500"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 12000,
+   "shot": "s012000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 592,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "s013000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  }
+ ]
+}

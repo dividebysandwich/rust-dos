@@ -1827,6 +1827,26 @@ fn expanded_memory_changes_at_the_prompt() {
 }
 
 #[test]
+fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|&i| i == Item::Dpmi).unwrap();
+    ui.key(UiKey::Down, &mut host);
+    assert_eq!(ui.item(), Some(Item::Win32));
+    assert_eq!(Item::Win32.label(), "Built-in Windows");
+    // It takes away the system directory's DLLs a running Windows
+    // program may load (`win32::dll_files::sync`).
+    assert_eq!(Item::Win32.applies(), Applies::AtPrompt);
+    assert_eq!(ui.item().map(|i| i.value(&ui.settings, None)).as_deref(), Some("off"));
+    assert_eq!(listed(&mut ui, &mut host), ["off", "on"]);
+    pick(&mut ui, &mut host, "on");
+    assert!(host.applied.last().unwrap().win32);
+    pick(&mut ui, &mut host, "off");
+    assert!(!host.applied.last().unwrap().win32);
+}
+
+#[test]
 fn the_parallel_port_dac_changes_at_the_prompt() {
     use crate::lpt_dac::LptDacType;
     let mut host = FakeHost::new();
@@ -1880,7 +1900,7 @@ fn the_mixer_page_sets_the_sound_buffer() {
     assert_eq!(host.saved.last().unwrap().audio_buffer, AudioBuffer { blocksize: 256, prebuffer: 10 });
 
     // The libretro frontend and the browser buffer the sound themselves.
-    let mut ui = ConfigUi::for_frontend(Frontend { window: false, host_files: true });
+    let mut ui = ConfigUi::for_frontend(Frontend { window: false, host_files: true, osk: true });
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
     ui.show_page(Page::Mixer);
     assert!(!ui.items().contains(&Item::AudioBlocksize) && !ui.items().contains(&Item::AudioPrebuffer));
@@ -1888,17 +1908,27 @@ fn the_mixer_page_sets_the_sound_buffer() {
 
 #[test]
 fn a_browser_gets_what_it_has() {
-    let browser = Frontend { window: false, host_files: false };
+    let browser = Frontend { window: false, host_files: false, osk: false };
     let mut host = FakeHost::new();
     let mut ui = ConfigUi::for_frontend(browser);
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
     use UiKey::*;
 
-    // No window to scale or make fullscreen, no SoundFont to pick.
+    // No window to scale or make fullscreen, no SoundFont to pick. The
+    // overlays' size is the browser's to set too.
     ui.show_page(Page::Display);
     assert_eq!(
         ui.items(),
-        [Item::Aspect, Item::FpsCap, Item::Filter, Item::Shader, Item::Monochrome, Item::Composite, Item::CompositeEra]
+        [
+            Item::Aspect,
+            Item::UiScale,
+            Item::FpsCap,
+            Item::Filter,
+            Item::Shader,
+            Item::Monochrome,
+            Item::Composite,
+            Item::CompositeEra
+        ]
     );
     pick(&mut ui, &mut host, "16:9");
     assert_eq!(host.applied.last().unwrap().aspect, crate::config::AspectRatio::SixteenNine);
@@ -2029,7 +2059,8 @@ fn the_drives_page_makes_and_mounts_new_disk_images() {
     assert!(std::fs::metadata(&vhd).unwrap().len() < 8 << 20);
 
     // The browser doesn't offer it: it has no host files.
-    let mut browser = ConfigUi::for_frontend(Frontend { window: false, host_files: false });
+    let mut browser =
+        ConfigUi::for_frontend(Frontend { window: false, host_files: false, osk: false });
     browser.open(&Settings::default(), None, &host);
     browser.show_page(Page::Drives);
     assert_eq!(browser.row_count(), browser.drives.len() + 1);

@@ -14,8 +14,10 @@ renderer this scene uses. The 1.5 installer keeps the 1.3 program as
   machine, with `PROGRAM FILES\MYTH_TFL`, `WINDOWS` and `REGISTRY.REG`.
   No run of the game has written to it. It is C: with an overlay, so a
   run changes nothing in it. The game opens `TAGS\ARTSOUND.GOR` (about
-  320 MB), `TAGS.GOR` and `SCRAP.GOR` for writing, so each run copies
-  them into its own overlay: keep the work folder on a disk with room.
+  320 MB), `TAGS.GOR` and `SCRAP.GOR` for writing, and writes only
+  `SCRAP.GOR` in this scene, so a run copies that file (about 15 MB)
+  into its own overlay. The overlay copies a file up at its first
+  change (#2661).
 - `--arg disc=FILE` is the disc's cue sheet, with its bin file next to
   it. It is D:, a CD drive. The films are read from the disc.
 

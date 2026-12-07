@@ -242,6 +242,7 @@ impl Item {
             Fullscreen => on_off(|s, on| s.fullscreen = on),
             Aspect => each(s, AspectRatio::ALL, |s, aspect| s.aspect = aspect),
             Vrr => on_off(|s, on| s.vrr = on),
+            UiScale => each(s, 0..=4, |s, scale| s.ui_scale = scale),
             FpsCap => each(s, FPS_CAPS, |s, fps| s.fps_cap = fps),
             VrMode => each(s, crate::vr::VrMode::ALL, |s, mode| s.vr.mode = mode),
             VrControllers => each(s, crate::vr::VrControllers::ALL, |s, c| s.vr.controllers = c),
@@ -351,6 +352,7 @@ impl Item {
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
+            Win32 => on_off(|s, on| s.win32 = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),
@@ -370,6 +372,8 @@ impl Item {
             MouseAutocapture => on_off(|s, on| s.mouse_autocapture = on),
             MouseCaptureMessages => on_off(|s, on| s.mouse_capture_messages = on),
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
+            PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
+            PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
             PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
@@ -470,6 +474,8 @@ impl Item {
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),
+            PadMode => each(s, crate::joystick::PadMode::ALL, |s, mode| s.joystick.pad = mode),
+            PadMouse => on_off(|s, on| s.joystick.pad_mouse = on),
             SpeakerFilter => on_off(|s, on| s.mixer.speaker_filter = on),
             Item::SbFilter => {
                 use crate::mixer::SbFilter as Filter;

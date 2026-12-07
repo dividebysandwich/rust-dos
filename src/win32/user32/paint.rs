@@ -671,13 +671,17 @@ fn redraw_in(
     // pending WM_NCPAINT stay.
     let validates = flags & (RDW_INVALIDATE | RDW_VALIDATE | RDW_FRAME) == RDW_VALIDATE;
     let kept = validates.then(|| validated_area(state, hwnd, flags));
-    // It paints that part again, under the windows above it too.
-    if flags & RDW_INVALIDATE != 0 {
+    // Windows ignores new damage wholly outside the desktop. Keep the
+    // whole region when it does reach the screen: a no-redraw move or
+    // resize leaves previously recorded damage pending.
+    let damages_screen =
+        flags & RDW_INVALIDATE != 0 && part.overlaps(&state.screen_client(DESKTOP));
+    if damages_screen {
         stale_bits_under(state, hwnd, &part);
     }
     if let Some(w) = state.window_mut(hwnd) {
         if flags & RDW_INVALIDATE != 0 {
-            if !local.is_empty() {
+            if damages_screen {
                 w.update = w.update.or(&local);
                 if flags & RDW_ERASE != 0 {
                     w.paint |= PAINT_ERASE;
@@ -753,7 +757,7 @@ fn parent_dc(state: &State, hwnd: u32) -> bool {
         .get(w.class as usize)
         .and_then(|c| c.as_ref())
         .map_or(0, |c| c.style);
-    w.style & super::window::WS_CHILD != 0 && class_style & super::class::CS_PARENTDC != 0
+    super::window::is_child_style(w.style) && class_style & super::class::CS_PARENTDC != 0
 }
 
 /// Invalidate the part `area` of the screen in `hwnd` and its children,

@@ -489,6 +489,21 @@ Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
 
+GNU Unifont 18.0.02 (https://unifoundry.com/unifont/), whose glyphs
+draw the characters of the East Asian code pages on the built-in
+Windows where the emulated machine has no font for them, is in
+src/win32/gdi32/cjk.bin and inside the programs built with the
+cjk-font feature: the glyphs of the characters those code pages reach,
+unchanged, packed by tools/gen_cjk_font.py. Its copyright notice and
+licence, of which rust-dos takes the SIL Open Font License 1.1 below:
+
+Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
+Andrew Miller, Johnnie Weaver, David Corbett, Ælla Chiana Moskopp,
+Rebecca Bettencourt, Minseo Lee, Ho-Seok Ee, et al.
+License: SIL Open Font License version 1.1 and GPLv2+: GNU GPL version
+2 or later <http://gnu.org/licenses/gpl.html> with the GNU Font
+Embedding Exception.
+
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 
 PREAMBLE The goals of the Open Font License (OFL) are to stimulate
@@ -1104,7 +1119,10 @@ tools/third_party_notices.py.
 The source code of each crate, as the programs are built from it,
 is at https://crates.io/crates/<name>/<version>, with the name and
 version its entry gives. That is where the Source Code Form of the
-crates under the Mozilla Public License 2.0 is available.
+crates under the Mozilla Public License 2.0 is available. An entry
+that names a folder of vendor/ is a copy of the release in
+rust-dos's source, with the changes vendor/README.md describes,
+and the programs are built from that copy.
 
 ------------------------------------------------------------------------
 Crates: ab_glyph_rasterizer 0.1.10, sync_wrapper 1.0.2
@@ -5699,7 +5717,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ------------------------------------------------------------------------
-Crates: oxideav-core 0.1.42, oxideav-indeo 0.0.5, oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.13
+Crates: oxideav-core 0.1.42, oxideav-indeo 0.0.5 (vendor/oxideav-indeo), oxideav-mp2 0.0.10, oxideav-mpeg12video 0.0.13
 Licence: MIT
 
 MIT License

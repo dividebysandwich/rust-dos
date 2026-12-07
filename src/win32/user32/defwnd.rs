@@ -117,6 +117,11 @@ fn script(cpu: &mut Cpu, mode: u32, fixed: u32, calls: &[(u32, Vec<u32>)]) -> Op
     task::start(cpu, TASK_DEFWND, vars, 0)
 }
 
+/// Make the calls `calls` one after the other, then return `value`.
+pub fn call_each(cpu: &mut Cpu, value: u32, calls: &[(u32, Vec<u32>)]) -> Option<u32> {
+    script(cpu, R_FIXED, value, calls)
+}
+
 fn send_call(cpu: &Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> (u32, Vec<u32>) {
     send_call_to(address_of(cpu, "SendMessageA"), hwnd, msg, wp, lp)
 }
@@ -145,6 +150,21 @@ fn script_step(_cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         R_LAST_OR if value != 0 => value,
         _ => t.var(2),
     })
+}
+
+/// WM_SHOWWINDOW: an owned window that ShowOwnedPopups tells (lParam
+/// SW_PARENTCLOSING or SW_PARENTOPENING) hides, or shows without being
+/// activated, unless it is so already. The message ShowWindow sends
+/// (lParam 0) does nothing here, as in Wine.
+fn show_window_message(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
+    let Some(w) = user(cpu).window(hwnd) else {
+        return Some(0);
+    };
+    if lp == 0 || (w.style & WS_VISIBLE != 0) == (wp != 0) || w.owner == 0 {
+        return Some(0);
+    }
+    let cmd = if wp != 0 { window::SW_SHOWNOACTIVATE } else { window::SW_HIDE };
+    script(cpu, R_FIXED, 0, &[call(cpu, "ShowWindow", &[hwnd, cmd])])
 }
 
 /// DefWindowProcA's task.
@@ -196,10 +216,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let (x, y) = super::point_of(lp);
             Some(super::input::hit_test(user(cpu), hwnd, x, y))
         }
-        WM_NCPAINT => {
-            nc_paint(cpu, hwnd, wp);
-            Some(0)
-        }
+        WM_NCPAINT => nc_paint_then(cpu, hwnd, wp, 0),
         WM_NCACTIVATE => {
             let state = user(cpu);
             if let Some(w) = state.window_mut(hwnd) {
@@ -210,7 +227,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
             }
             if state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -242,7 +259,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 w.text = text;
             }
             if style_of(state, hwnd) & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, TRUE);
             }
             Some(TRUE)
         }
@@ -342,7 +359,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CLOSE => script(cpu, R_FIXED, 0, &[call(cpu, "DestroyWindow", &[hwnd])]),
         WM_MOUSEACTIVATE => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let ask = send_call(cpu, parent, WM_MOUSEACTIVATE, wp, lp);
                 return script(cpu, R_LAST_OR, MA_ACTIVATE, &[ask]);
@@ -365,7 +382,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let hit = lp & 0xFFFF;
             let sizing = (super::input::HTLEFT..=HTBOTTOMRIGHT).contains(&hit);
             let parent = state.parent(hwnd);
-            if style_of(state, hwnd) & WS_CHILD != 0 && !sizing && parent != DESKTOP {
+            if window::is_child_style(style_of(state, hwnd)) && !sizing && parent != DESKTOP {
                 return task::start(
                     cpu,
                     TASK_DEFWND,
@@ -413,7 +430,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         WM_CONTEXTMENU => {
             let state = user(cpu);
-            if style_of(state, hwnd) & WS_CHILD != 0 {
+            if window::is_child_style(style_of(state, hwnd)) {
                 let parent = state.parent(hwnd);
                 let send = send_call(cpu, parent, msg, wp, lp);
                 return script(cpu, R_FIXED, 0, &[send]);
@@ -454,7 +471,8 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(0)
         }
         WM_SYSCHAR => sys_char(cpu, hwnd, wp, lp),
-        WM_SHOWWINDOW | WM_PRINT => Some(0),
+        WM_SHOWWINDOW => show_window_message(cpu, hwnd, wp, lp),
+        WM_PRINT => Some(0),
         WM_CANCELMODE => {
             user(cpu).input.menu_keys = 0;
             if user(cpu).input.capture == hwnd {
@@ -488,7 +506,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 _ => 0,
             };
             if w.style & WS_CAPTION == WS_CAPTION && state.is_visible(hwnd) {
-                nc_paint(cpu, hwnd, 1);
+                return nc_paint_then(cpu, hwnd, 1, old);
             }
             Some(old)
         }
@@ -741,6 +759,17 @@ fn nc_dc(cpu: &mut Cpu, hwnd: u32, rgn: u32) -> u32 {
     paint::window_dc(cpu, hwnd, flags, Some(area))
 }
 
+/// Draw the non-client area of `hwnd` where the region `rgn` is, and
+/// return `result`. The window draws the owner-drawn items of its menu
+/// bar, so for one that has them a menu task sends the messages.
+fn nc_paint_then(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
+    if super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
+        return super::menu::paint_owner_drawn_bar(cpu, hwnd, rgn, result);
+    }
+    nc_paint(cpu, hwnd, rgn);
+    Some(result)
+}
+
 /// Draw the non-client area of `hwnd` where the region `rgn` (screen
 /// coordinates; 1 for all) is: WM_NCPAINT.
 pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
@@ -818,7 +847,7 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         }
     }
     // The menu bar.
-    if style & WS_CHILD == 0 && w.id != 0 && style & WS_MINIMIZE == 0 {
+    if !window::is_child_style(style) && w.id != 0 && style & WS_MINIMIZE == 0 {
         let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
         r.top += m(15);
         super::menu::draw_bar(cpu, hwnd, hdc, bar);
@@ -1075,7 +1104,7 @@ fn sys_char(cpu: &mut Cpu, hwnd: u32, wp: u32, lp: u32) -> Option<u32> {
         if wp == u32::from(b'\t') || wp == 0x1B {
             return Some(0);
         }
-        if wp == u32::from(b' ') && style & WS_CHILD != 0 {
+        if wp == u32::from(b' ') && window::is_child_style(style) {
             let parent = state.parent(hwnd);
             return script(
                 cpu,
@@ -1124,17 +1153,20 @@ fn pos_changing_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             window::send(cpu, hwnd, WM_GETMINMAXINFO, 0, mm, 1)
         }
         _ => {
-            let m = read_words(cpu, mm, 10);
-            let (max_x, max_y) = (m[2] as i32, m[3] as i32);
-            let (min_x, min_y) = (m[6] as i32, m[7] as i32);
-            let p = read_words(cpu, winpos, 7);
-            let (mut cx, mut cy) = (p[4] as i32, p[5] as i32);
-            cx = cx.min(max_x);
-            cy = cy.min(max_y);
-            if style_of(user(cpu), hwnd) & WS_MINIMIZE == 0 {
-                cx = cx.max(min_x);
-                cy = cy.max(min_y);
+            // A window gone by now left no MINMAXINFO to hold it to.
+            if !user(cpu).is_window(hwnd) {
+                return Next::Done(0);
             }
+            // The size is held to the tracking limits, as Wine's
+            // WINPOS_HandleWindowPosChanging holds it. Thrillride sizes
+            // its captioned window so that the caption and menu are off
+            // the screen, and raises ptMaxTrackSize in its
+            // WM_GETMINMAXINFO to let the window be that big. Held to
+            // ptMaxSize, its client area came out short of the screen.
+            let m = read_words(cpu, mm, 10);
+            let p = read_words(cpu, winpos, 7);
+            let minimized = style_of(user(cpu), hwnd) & WS_MINIMIZE != 0;
+            let (cx, cy) = window::tracked_size(&m, p[4] as i32, p[5] as i32, minimized);
             write_words(cpu, winpos + 16, &[cx as u32, cy as u32]);
             Next::Done(0)
         }

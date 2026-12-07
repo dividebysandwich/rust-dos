@@ -40,8 +40,9 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// machine a game runs on, the frame rate cap, which some games need
 /// (Test Drive 4 misbehaves above 60) and a benchmark's entry turns off,
 /// and what draws the 3D cards (`renderer`), as some games draw right
-/// with only one of OpenGL and software.
-pub const KEYS: [(&str, &str); 43] = [
+/// with only one of OpenGL and software, and how CD drives read the first
+/// pregap (`cd_pregap`), as some games run with only one of the two.
+pub const KEYS: [(&str, &str); 44] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -68,6 +69,7 @@ pub const KEYS: [(&str, &str); 43] = [
     ("emulator", "floppy_disk_speed"),
     ("emulator", "fps_cap"),
     ("emulator", "renderer"),
+    ("emulator", "cd_pregap"),
     ("sound", "sbtype"),
     ("sound", "sbbase"),
     ("sound", "irq"),
@@ -523,6 +525,22 @@ pub fn report_settings(
     map
 }
 
+/// `settings` with `cd_pregap=unreadable` where a CD drive of `drives`
+/// has `-pregap unreadable` and they don't say so themselves: the almanac
+/// takes no drives, and a profile may set the pregap on the drive's line
+/// alone.
+pub fn with_drives_pregap<'a>(
+    settings: &Settings,
+    drives: impl IntoIterator<Item = &'a crate::disk::MountOptions>,
+) -> Settings {
+    use crate::diskio::CdPregap;
+    let mut settings = settings.clone();
+    if drives.into_iter().any(|o| o.pregap == Some(CdPregap::Unreadable)) {
+        settings.disk.cd_pregap = CdPregap::Unreadable;
+    }
+    settings
+}
+
 /// `base` with `settings` over it, those of `KEYS` only, as a profile's
 /// are layered over the configuration's (games.rs's `prepare`). Each
 /// value goes through the configuration's parser, which ignores one it
@@ -703,6 +721,93 @@ pub fn matches(files: &[FileInfo], name: &str, with_names: bool) -> Result<Vec<C
     }
 }
 
+/// A game as `GET /games/{slug}` gives it: what a configuration made for
+/// it says of it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct GameInfo {
+    pub slug: String,
+    pub name: String,
+    #[serde(default)]
+    pub year: Option<i32>,
+    #[serde(default)]
+    pub publisher: Option<String>,
+}
+
+/// `client::search`, where this rust-dos asks the almanac.
+pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::search(query);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = query;
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// `client::game`, where this rust-dos asks the almanac.
+pub fn game(slug: &str) -> Result<GameInfo, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::game(slug);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = slug;
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// `client::recommendation`, where this rust-dos asks the almanac.
+pub fn recommendation(slug: &str, version: Option<i64>) -> Result<Recommendation, String> {
+    #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
+    return client::recommendation(slug, version);
+    #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
+    {
+        let _ = (slug, version);
+        Err(format!("This Rust-DOS doesn't ask {}", SITE))
+    }
+}
+
+/// The game of the almanac's search results `found` that has `name`
+/// (compared as `make_config::name_key` does) and came out in `year`:
+/// the one with that name and year, else the one with that name if only
+/// one has it, else the only game found. Else why none can be picked,
+/// with the games to choose from by slug.
+pub fn pick<'a>(
+    found: &'a [GameSummary],
+    name: &str,
+    year: Option<i32>,
+) -> Result<&'a GameSummary, String> {
+    let key = crate::make_config::name_key(name);
+    let named: Vec<&GameSummary> =
+        found.iter().filter(|g| crate::make_config::name_key(&g.name) == key).collect();
+    let dated: Vec<&GameSummary> =
+        named.iter().copied().filter(|g| year.is_some() && g.year == year).collect();
+    let only = match (dated.as_slice(), named.as_slice(), found) {
+        ([one], _, _) | ([], [one], _) => Some(*one),
+        (_, [], [one]) => Some(one),
+        _ => None,
+    };
+    if let Some(game) = only {
+        return Ok(game);
+    }
+    if found.is_empty() {
+        return Err(format!("{} has no game called {}", SITE, name));
+    }
+    let list: Vec<String> = found
+        .iter()
+        .take(10)
+        .map(|g| match g.year {
+            Some(y) => format!("  {}  {} ({})", g.slug, g.name, y),
+            None => format!("  {}  {}", g.slug, g.name),
+        })
+        .collect();
+    Err(format!(
+        "{} has several games for {}: give one with --slug\n{}",
+        SITE,
+        name,
+        list.join("\n")
+    ))
+}
+
 /// `client::report`, where this rust-dos asks the almanac.
 pub fn report(
     subject: &Subject,
@@ -855,6 +960,11 @@ pub mod client {
     /// The games whose names have the words of `query`.
     pub fn search(query: &str) -> Result<Vec<GameSummary>, String> {
         get(&format!("/games?q={}", escape(query.trim())))
+    }
+
+    /// The game `slug`.
+    pub fn game(slug: &str) -> Result<GameInfo, String> {
+        get(&format!("/games/{}", escape(slug)))
     }
 
     /// The settings recommended for the game `slug`, for its version
@@ -1428,6 +1538,42 @@ mod tests {
     }
 
     #[test]
+    fn cd_pregap_goes_to_the_almanac_and_back() {
+        use crate::disk::MountOptions;
+        use crate::diskio::CdPregap;
+        let setting = |value: &str| Setting {
+            section: "emulator".into(),
+            key: "cd_pregap".into(),
+            value: value.into(),
+        };
+        let default = Settings::default();
+        let reported = report_settings(&default, default.memory_mb(), None);
+        assert_eq!(reported["emulator"]["cd_pregap"], "zeros");
+        for p in [CdPregap::Zeros, CdPregap::Unreadable] {
+            let other = if p == CdPregap::Zeros { CdPregap::Unreadable } else { CdPregap::Zeros };
+            let mut base = Settings::default();
+            base.disk.cd_pregap = other;
+            let layered = layer(&base, &[&setting(p.name())], None);
+            assert_eq!(layered.disk.cd_pregap, p);
+            let reported = report_settings(&layered, layered.memory_mb(), None);
+            assert_eq!(reported["emulator"]["cd_pregap"], p.name());
+        }
+        let bad = setting("ones");
+        assert_eq!(layer(&default, &[&bad], None).disk.cd_pregap, CdPregap::Zeros);
+        // A profile that sets it on a CD drive's line alone reports it.
+        let line = |pregap| MountOptions {
+            pregap,
+            ..Default::default()
+        };
+        let drives = [line(None), line(Some(CdPregap::Unreadable))];
+        let with = with_drives_pregap(&default, &drives);
+        let reported = report_settings(&with, with.memory_mb(), None);
+        assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
+        let drives = [line(None), line(Some(CdPregap::Zeros))];
+        assert_eq!(with_drives_pregap(&default, &drives).disk.cd_pregap, CdPregap::Zeros);
+    }
+
+    #[test]
     fn layering_takes_the_system_locale_and_drops_an_unknown_one() {
         use crate::config::Win32Locale;
         let locale = |value: &str| Setting {
@@ -1443,8 +1589,8 @@ mod tests {
         assert_eq!(layer(&base, &[&russian], None).win32_locale, Win32Locale::RuRu);
         // A locale the built-in Windows doesn't have leaves the base's, as
         // the configuration file's parser warns and keeps it.
-        let japanese = locale("ja-JP");
-        assert_eq!(layer(&base, &[&japanese], None).win32_locale, Win32Locale::PlPl);
+        let thai = locale("th-TH");
+        assert_eq!(layer(&base, &[&thai], None).win32_locale, Win32Locale::PlPl);
         let reported = report_settings(&base, base.memory_mb(), None);
         assert_eq!(reported["emulator"]["win32_locale"], "pl-PL");
         // Every locale goes through by its name and is reported by it.

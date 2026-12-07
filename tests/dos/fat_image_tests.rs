@@ -368,6 +368,72 @@ fn host_file_times_are_kept() {
     assert!(age.as_secs() > 20 * 365 * 24 * 3600, "{:?}", modified);
 }
 
+#[test]
+fn the_dates_of_ms_dos_7_fail_on_dos_5_and_leave_the_files_time() {
+    // AL=02h and up are invalid (01h) before MS-DOS 7: AX=5704h, which
+    // used to set the file's time from CX and DX, changes nothing.
+    let dir = fatimage::scratch("time_dos5");
+    let image = floppy_with_files(&dir);
+    let mut cpu = cpu(&dir);
+    mount(&mut cpu, DRIVE_A, &image);
+    let handle = open(&mut cpu, "A:\\README.TXT", 2).unwrap();
+    for al in 0x02..=0x07 {
+        cpu.set_bx(handle);
+        cpu.set_cx(0x1234);
+        cpu.set_dx(0x2345);
+        int21(&mut cpu, 0x5700 | al);
+        assert_eq!((cf(&cpu), cpu.ax()), (true, 0x01), "AL={al:02X}h");
+    }
+    // DOS tests AL before the handle: a bad AL with a handle that isn't
+    // open fails with 01h.
+    cpu.set_bx(0x00FF);
+    int21(&mut cpu, 0x5704);
+    assert_eq!((cf(&cpu), cpu.ax()), (true, 0x01));
+    cpu.set_bx(handle);
+    int21(&mut cpu, 0x5700);
+    assert_eq!((cpu.cx(), cpu.dx()), (0x6000, 0x5021));
+    close(&mut cpu, handle);
+}
+
+#[test]
+fn ms_dos_7_keeps_a_files_last_opening_and_making_apart_from_its_change() {
+    // AX=5705h sets the date of the last opening (DX), AX=5707h the
+    // time it was made (CX, DX and SI's hundredths), in the directory
+    // entry; AX=5704h and 5706h read them back, and the time of the
+    // last change (AX=5700h) stays.
+    let dir = fatimage::scratch("time_dos7");
+    let image = floppy_with_files(&dir);
+    let mut cpu = cpu(&dir);
+    rust_dos::dos_data::set_version(&mut cpu.bus, rust_dos::config::DosVersion::new(7, 10));
+    mount(&mut cpu, DRIVE_A, &image);
+    let handle = open(&mut cpu, "A:\\README.TXT", 2).unwrap();
+    cpu.set_bx(handle);
+    cpu.set_cx(0);
+    cpu.set_dx(0x2B48);
+    int21(&mut cpu, 0x5705);
+    assert!(!cf(&cpu));
+    cpu.set_cx(0x9A80);
+    cpu.set_dx(0x2B47);
+    cpu.set_reg16(Register::SI, 150);
+    int21(&mut cpu, 0x5707);
+    assert!(!cf(&cpu));
+
+    cpu.set_cx(0xFFFF);
+    int21(&mut cpu, 0x5704);
+    assert_eq!((cf(&cpu), cpu.cx(), cpu.dx()), (false, 0, 0x2B48));
+    cpu.set_reg16(Register::SI, 0);
+    int21(&mut cpu, 0x5706);
+    assert_eq!((cpu.cx(), cpu.dx(), cpu.get_reg16(Register::SI)), (0x9A80, 0x2B47, 150));
+    int21(&mut cpu, 0x5700);
+    assert_eq!((cpu.cx(), cpu.dx()), (0x6000, 0x5021));
+    // AL=02h, 03h and 08h are still invalid.
+    for al in [0x02, 0x03, 0x08] {
+        int21(&mut cpu, 0x5700 | al);
+        assert_eq!((cf(&cpu), cpu.ax()), (true, 0x01), "AL={al:02X}h");
+    }
+    close(&mut cpu, handle);
+}
+
 /// Free clusters on `drive` (1-based, as AH=36h takes it).
 fn free_clusters(cpu: &mut Cpu, drive: u8) -> u16 {
     cpu.set_reg8(Register::DL, drive);

@@ -13,8 +13,15 @@ use crate::mount::contract_home;
 use crate::video::Frame;
 
 impl ConfigUi {
-    /// Draw the window over `frame`, if it is open.
+    /// Draw the window over `frame`, if it is open, at the zoom
+    /// (`set_zoom`).
     pub fn draw(&mut self, frame: &mut Frame) {
+        if self.open {
+            draw::zoomed(frame, self.zoom, |frame| self.draw_window(frame));
+        }
+    }
+
+    fn draw_window(&mut self, frame: &mut Frame) {
         if !self.open {
             return;
         }

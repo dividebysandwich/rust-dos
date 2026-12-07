@@ -86,6 +86,18 @@ fn parameters_and_variables_are_put_in() {
 }
 
 #[test]
+fn a_batch_file_named_in_quotes_has_them_in_its_name() {
+    // Windows 98's COMMAND.COM: `"C:\Program Files\T.BAT" e f` gives
+    // %0 its quotes, `"C:\Program Files\T.BAT"`.
+    let dir = scratch("quoted_name", &[("GO.BAT", b"@echo off\r\necho %0 [%1]\r\n")]);
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines(["@\"GO\" one"]);
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("\"GO\" [one]"), "{}", screen);
+}
+
+#[test]
 fn lines_are_echoed_at_the_prompt_unless_echo_is_off() {
     let dir = scratch("echo", &[("X.BAT", b"echo one\r\n@echo two\r\necho off\r\necho three\r\n")]);
     let mut cpu = machine(&dir);
@@ -238,6 +250,26 @@ fn if_compares_strings_and_finds_files() {
     let screen = screen(&cpu);
     assert!(screen.contains("x given\nnot y\nfound\nwild\nmissing\ndir"), "{}", screen);
     assert!(!screen.contains("no parameter"));
+}
+
+#[test]
+fn if_exist_takes_a_quoted_path_with_spaces() {
+    // As COMMAND.COM in Windows 95 and 98 does: the quotes keep the path
+    // one word, and the command after it runs.
+    let dir = scratch(
+        "if-quoted",
+        &[(
+            "T.BAT",
+            b"@echo off\r\nif exist \"Program Files\\Game\\GAME.EXE\" echo found\r\nif not exist \"Program Files\\Game\\NONE.EXE\" echo missing\r\nif exist \"Program Files\\Game\\NUL\" echo dir\r\nif exist \"Program Files\"\\Game\\GAME.EXE echo part\r\n",
+        )],
+    );
+    fs::create_dir_all(dir.join("Program Files").join("Game")).unwrap();
+    fs::write(dir.join("Program Files").join("Game").join("GAME.EXE"), b"").unwrap();
+    let mut cpu = machine(&dir);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("found\nmissing\ndir\npart"), "{}", screen);
 }
 
 #[test]

@@ -55,8 +55,9 @@ def plan(*stops, **more):
             "stops": list(stops), **more}
 
 
-def run(side, speed=0.5, cpu=2.0, icount=1000.0, other_cpu=0.1):
+def run(side, speed=0.5, cpu=2.0, icount=1000.0, other_cpu=0.1, guest_fps=None):
     return {"side": side, "speed": speed, "cpu": cpu, "other_cpu": other_cpu,
+            "guest_fps": guest_fps,
             "work": {"icount": icount}, "plan_cycles": 100000,
             "frame.cpu_use at the ends": [90, 91]}
 
@@ -86,11 +87,13 @@ class Maths(unittest.TestCase):
 
     def test_measure(self):
         a = {"ms": 5000, "wall": 10, "cpu": 4, "busy": 20, "cpu_use": 90,
-             "work": {"icount": 100, "x": 2**32 - 5}}
+             "frames_drawn": 300, "work": {"icount": 100, "x": 2**32 - 5}}
         b = {"ms": 15000, "wall": 30, "cpu": 24, "busy": 50, "cpu_use": 91,
-             "work": {"icount": 1100, "x": 5}}
+             "frames_drawn": 540, "work": {"icount": 1100, "x": 5}}
         out = t.measure(a, b, True)
         self.assertEqual((out["speed"], out["cpu"], out["other_cpu"]), (0.5, 2.0, 0.5))
+        self.assertEqual((out["host_seconds"], out["host_cpu_seconds"]), (20, 20))
+        self.assertEqual((out["guest_frames_drawn"], out["guest_fps"]), (240, 12))
         self.assertEqual(out["work"], {"icount": 100, "x": 1})
         self.assertEqual((out["from_ms"], out["to_ms"]), (5000, 15000))
         self.assertEqual(set(t.measure(a, b, False)), {"from_ms", "to_ms", "work"})
@@ -98,6 +101,18 @@ class Maths(unittest.TestCase):
             t.measure(a, dict(b, work={"icount": 100, "x": 5}), True)
         with self.assertRaisesRegex(t.Stop, "positive"):
             t.measure(a, dict(b, cpu=4), True)
+
+    def test_guest_fps_is_optional(self):
+        a = {"ms": 0, "wall": 10, "cpu": 4, "busy": 20, "cpu_use": 90,
+             "frames_drawn": 300, "work": {"icount": 100}}
+        b = {"ms": 10000, "wall": 30, "cpu": 24, "busy": 50, "cpu_use": 91,
+             "work": {"icount": 1100}}
+        for other, frames in ((b, None), (dict(b, frames_drawn=299), None),
+                              (dict(b, frames_drawn=300), 0)):
+            out = t.measure(a, other, True)
+            self.assertEqual(out["guest_frames_drawn"], frames)
+            self.assertIsNone(out["guest_fps"])
+            self.assertEqual(out["cpu"], 2.0)
 
 
 class Rules(unittest.TestCase):
@@ -195,6 +210,25 @@ class Rules(unittest.TestCase):
                          t.verdict(scene(work={"icount": None}), differs, 0.5, [])["verdict"])
         both = [pair({}, {}), pair({}, {"icount": 900.0}, "control")]
         self.assertIn("work differs", t.verdict(s, both, 0.5, [])["verdict"])
+
+    def test_build_metrics_use_counted_real_pairs_in_either_order(self):
+        jobs = [
+            pair({"cpu": 2.0, "guest_fps": 18}, {"cpu": 1.8, "guest_fps": 32}, swap=True),
+            pair({"cpu": 20, "guest_fps": 999}, {"cpu": 20, "guest_fps": 999}, "control"),
+            pair({"cpu": 2.4, "guest_fps": 22}, {"cpu": 1.6, "guest_fps": 28}),
+        ]
+        dropped = [pair({"cpu": 50, "guest_fps": 900}, {"cpu": 50, "guest_fps": 900})]
+        key = "performance by build (median of counted real runs)"
+        out = t.verdict(scene(), jobs, 0.5, dropped)
+        self.assertAlmostEqual(out[key]["main"]["host CPU seconds per emulated second"], 2.2)
+        self.assertAlmostEqual(out[key]["branch"]["host CPU seconds per emulated second"], 1.7)
+        self.assertEqual(out[key]["main"]["game-drawn frames per wall second"], 20)
+        self.assertEqual(out[key]["branch"]["game-drawn frames per wall second"], 30)
+        jobs[0]["runs"][0]["guest_fps"] = None
+        without_fps = t.verdict(scene(), jobs, 0.5, dropped)
+        self.assertEqual(without_fps["verdict"], out["verdict"])
+        for side in ("main", "branch"):
+            self.assertIsNone(without_fps[key][side]["game-drawn frames per wall second"])
 
     def test_a_verdict_reports_the_pairs_not_counted_but_not_their_figures(self):
         dropped = [pair({"other_cpu": 0.9}, {"cpu": 9.0})]
@@ -370,8 +404,9 @@ class FakeServer:
     """The replies of a run whose time moves 1 s a status."""
     frame = {"cpu_use": 95}
 
-    def __init__(self, **changed):
+    def __init__(self, *, frames_per_tick=None, **changed):
         self.ms, self.sent, self.changed = 1000, [], changed
+        self.frames_per_tick = frames_per_tick
 
     def ask(self, method, path, body=None, limit=30):
         self.sent.append((method, path))
@@ -381,7 +416,10 @@ class FakeServer:
         self.sent.append((method, path))
         if path == "/api/status":
             self.ms += 1000
-            return {"activity": {"emulated_ns": self.ms * 1_000_000}, "icount": self.ms * 10,
+            activity = {"emulated_ns": self.ms * 1_000_000}
+            if self.frames_per_tick is not None:
+                activity["frames_drawn"] = self.ms // 1000 * self.frames_per_tick
+            return {"activity": activity, "icount": self.ms * 10,
                     "paused": True, "deterministic": {"start_time": "1999-06-01 12:00:00"},
                     "video": {"fps_cap": None, "voodoo": {"opengl": False}}, **self.changed}
         return {"/api/stats": {"audio_driver": "wasapi", "frame": self.frame},
@@ -534,6 +572,15 @@ class Runs(unittest.TestCase):
         self.assertLess(server.sent.index(("POST", "/api/fps_cap")),
                         server.sent.index(("POST", "/api/control/resume")))
 
+    def test_a_timed_window_reads_game_frames_from_status(self):
+        out, _ = self.timed(FakeServer(frames_per_tick=30), True)
+        self.assertEqual((out["from_ms"], out["to_ms"]), (5000, 17000))
+        self.assertEqual((out["host_seconds"], out["host_cpu_seconds"]), (36, 12))
+        self.assertEqual((out["guest_frames_drawn"], out["guest_fps"]), (360, 10))
+        missing, _ = self.timed(FakeServer(), True)
+        self.assertIsNone(missing["guest_frames_drawn"])
+        self.assertIsNone(missing["guest_fps"])
+
     def test_a_window_records_the_other_processes(self):
         # The window runs from 5 to 17 s and status moves 1 s a call, so
         # the lists are at 5 s (the mark) and then once a host second.
@@ -581,6 +628,20 @@ class Runs(unittest.TestCase):
         self.assertEqual(bodies[-1][1], "/api/state/save")
         pictures = [x for x in server.sent if x[1] == "/api/screenshot"]
         self.assertEqual(len(pictures), 1)  # the plan's shots aren't taken
+
+    def test_save_settles_clicks_as_the_plan_says(self):
+        click = {"type": "mouse", "action": "click", "x": 1, "y": 2}
+        move = {"type": "mouse", "action": "move", "x": 1, "y": 2}
+        press = {"type": "mouse", "action": "click"}
+        own = dict(click, settle_ms=30)
+        for more, waits in (({}, []), ({"click_settle_ms": 50}, [{"type": "wait", "ms": 50}])):
+            os.remove(self.home + "/plan.json")
+            t.save_new(self.home + "/plan.json",
+                       json.dumps(plan({"ms": 500, "input": [click, own]}, **more)).encode())
+            server = SaveServer()
+            self.save(server)
+            sent = [x[2] for x in server.sent if "input" in x[1]]
+            self.assertEqual(sent, [{"events": [move, *waits, press, own]}])
 
     def test_save_stops(self):
         for text, changed in (
@@ -1136,7 +1197,7 @@ class Processes(unittest.TestCase):
             record = t.read_json(folder + "/settle.json")
         self.assertEqual((found, printed, looks), ([], "", 481))
         self.assertEqual((record["quiet"], record["disturbances"], record["other_cpu_limit"]),
-                         (True, [], 0.25))
+                         (True, [], 0.4))
 
     def test_a_process_over_its_budget_starts_the_settle_time_again(self):
         me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)
@@ -1174,13 +1235,13 @@ class Processes(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             found, printed, looks, _ = self.settle(folder, look)
-        # 30 s (a quarter core over 120 s) is passed in look 121.
-        self.assertEqual([d["after_s"] for d in found], [30.25])
+        # 48 s (0.4 cores over 120 s) is passed in look 193.
+        self.assertEqual([d["after_s"] for d in found], [48.25])
         self.assertEqual(found[0]["processes"][0]["name"], "rust-dos.exe")
         self.assertIs(found[0]["processes"][0]["new"], False)
-        self.assertIn("the other processes used 30.2 s of processor time, over 30.0 s",
+        self.assertIn("the other processes used 48.2 s of processor time, over 48.0 s",
                       printed)
-        self.assertEqual(looks, 122 + 1 + 480)
+        self.assertEqual(looks, 194 + 1 + 480)
 
     def test_with_no_quiet_stretch_it_stops_at_its_deadline(self):
         me, loop = proc(os.getpid(), "python.exe"), proc(8, "bash.exe", start=DAY - 9)

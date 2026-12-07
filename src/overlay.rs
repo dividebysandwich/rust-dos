@@ -1,9 +1,11 @@
 //! A drive's write overlay: its files as they are below (a folder, or an
 //! archive) with the changes made to them, which go to a folder of their
-//! own, the upper one. What is below is never written: a file written to
-//! is copied up first, and a file deleted below is hidden, by its name in
-//! the upper folder's `.rust-dos-deleted`. Deleting the upper folder
-//! takes the drive back to what is below.
+//! own, the upper one. What is below is never written: a file is copied
+//! up at its first change, and a file deleted below is hidden, by its name
+//! in the upper folder's `.rust-dos-deleted`. Deleting the upper folder
+//! takes the drive back to what is below. A file opened for writing and
+//! never written stays below: programs open their data that way to test
+//! it, as The Sims 2 does with 2 GB of it (#2661).
 //!
 //! An `Overlay` is a `hostfs` layer (`hostfs::add_layer`): the drive's
 //! root is the layer's `layerN:/`, and the drives' code reaches the files
@@ -11,14 +13,15 @@
 //! `hostfs::layer_path` has them, `A/B.TXT`; "" is the root.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::SystemTime;
 
-use crate::hostfs::{self, Backend, File, Handle, Meta, Mode, OpenOptions};
+use crate::hostfs::{self, Backend, File, Handle, Listed, Meta, Mode, OpenOptions};
 
 /// The upper folder's list of the names deleted below, one path a line.
 pub const DELETED: &str = ".rust-dos-deleted";
@@ -27,8 +30,9 @@ pub const DELETED: &str = ".rust-dos-deleted";
 pub trait Lower {
     /// "" is the root, which is a folder.
     fn metadata(&self, path: &str) -> io::Result<Meta>;
-    /// The names in a folder, and which are folders.
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>>;
+    /// The names in a folder, which are folders, and the files' sizes
+    /// where the listing has them.
+    fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>>;
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>>;
     /// A time that moves whenever the names in the folder `path` change
     /// (`hostfs::folder_time`); None for no folder, and where it can't be
@@ -67,8 +71,11 @@ impl Lower for Folder {
         hostfs::metadata(join(&self.0, path))
     }
 
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
-        Ok(hostfs::read_dir(join(&self.0, path))?.into_iter().map(|e| (e.name, e.is_dir)).collect())
+    fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>> {
+        Ok(hostfs::read_dir(join(&self.0, path))?
+            .into_iter()
+            .map(|e| Listed { name: e.name, is_dir: e.is_dir, len: e.len })
+            .collect())
     }
 
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>> {
@@ -89,6 +96,65 @@ pub struct Overlay {
     /// `fold`, each with the spelling it was deleted by (`below`), which
     /// the list keeps.
     deleted: RefCell<BTreeMap<String, String>>,
+    /// The files only below that have open handles, by `fold`: where
+    /// each one is now (`Place`), which its handles share (`Below`).
+    above: RefCell<HashMap<String, Weak<Mutex<Place>>>>,
+}
+
+/// Where a file that was only below when its handles opened it is now.
+/// Its open handles (`Below`) share it.
+enum Place {
+    /// Below still: nothing has changed it.
+    Below,
+    /// Copied up, to this path.
+    Above(PathBuf),
+    /// Deleted while open. Its handles go on reading what they have, and
+    /// can't change it: a copy above would bring the name back.
+    Deleted,
+}
+
+/// The size of the blocks a copy up reads and writes. A spinning disk
+/// with both folders on it seeks between the two files at each block, and
+/// 8 KiB blocks copied a 320 MB file in over 10 minutes (#2661).
+const COPY_BLOCK: usize = 4 << 20;
+
+/// `from` copied to `to` in blocks of `COPY_BLOCK`.
+fn copy_blocks(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
+    let mut block = vec![0; COPY_BLOCK];
+    loop {
+        match from.read(&mut block) {
+            Ok(0) => return to.flush(),
+            Ok(n) => to.write_all(&block[..n])?,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// `from`, at most `limit` bytes of it, copied to the new file `target`,
+/// which gets the date `modified`. A copy that fails is removed: a part
+/// of the file above would hide the whole one below.
+fn copy_file(
+    from: &mut dyn Read,
+    target: &Path,
+    modified: Option<SystemTime>,
+    limit: u64,
+) -> io::Result<()> {
+    let copied = File::create(target).and_then(|mut out| {
+        copy_blocks(&mut Read::take(from, limit), &mut out)?;
+        if let Some(time) = modified {
+            let _ = out.set_modified(time);
+        }
+        Ok(())
+    });
+    if copied.is_err() {
+        let _ = hostfs::remove_file(target);
+    }
+    copied
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The key a deleted path is kept and looked up by. Windows 9x matches
@@ -113,7 +179,12 @@ impl Overlay {
                 deleted.extend(paths.map(|p| (fold(p), p.to_string())));
             }
         }
-        Ok(Overlay { lower, upper, deleted: RefCell::new(deleted) })
+        Ok(Overlay {
+            lower,
+            upper,
+            deleted: RefCell::new(deleted),
+            above: RefCell::default(),
+        })
     }
 
     fn upper_path(&self, path: &str) -> Option<PathBuf> {
@@ -195,10 +266,10 @@ impl Overlay {
         let dir = self.below(parent(path))?;
         let leaf = fold(path.rsplit('/').next().unwrap_or(path));
         let names = self.lower.read_dir(&dir).ok()?;
-        let (name, _) = names
+        let found = names
             .into_iter()
-            .find(|(name, _)| fold(&name.to_string_lossy()) == leaf)?;
-        Some(child(&dir, &name.to_string_lossy()))
+            .find(|listed| fold(&listed.name.to_string_lossy()) == leaf)?;
+        Some(child(&dir, &found.name.to_string_lossy()))
     }
 
     fn hide(&self, path: &str) -> io::Result<()> {
@@ -231,8 +302,8 @@ impl Overlay {
         if self.lower.metadata(path).is_ok_and(|m| m.is_dir) {
             let names = self.lower.read_dir(path).unwrap_or_default();
             let mut deleted = self.deleted.borrow_mut();
-            for (name, _) in names {
-                let below = child(path, &name.to_string_lossy());
+            for listed in names {
+                let below = child(path, &listed.name.to_string_lossy());
                 deleted.insert(fold(&below), below);
             }
         }
@@ -247,22 +318,105 @@ impl Overlay {
     /// `path`, a file below, copied up with its date.
     fn copy_up(&self, path: &str, target: &Path) -> io::Result<()> {
         let mut source = self.lower.open(path)?;
-        let mut out = File::create(target)?;
-        io::copy(&mut source, &mut out)?;
-        out.flush()?;
-        if let Some(time) = self.lower.metadata(path).ok().and_then(|m| m.modified) {
-            let _ = out.set_modified(time);
-        }
+        let modified = self.lower.metadata(path).ok().and_then(|m| m.modified);
+        copy_file(&mut source, target, modified, u64::MAX)?;
+        self.copied_up(path, target);
         Ok(())
     }
 
-    /// The names in the folder `path`, from above and below; a name above
-    /// hides the one below in any case.
-    fn names(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
+    /// The place that the open handles of `path`, a file only below,
+    /// share.
+    fn above(&self, path: &str) -> Arc<Mutex<Place>> {
+        let mut above = self.above.borrow_mut();
+        let key = fold(path);
+        if let Some(slot) = above.get(&key).and_then(Weak::upgrade) {
+            return slot;
+        }
+        if above.len() >= 64 {
+            above.retain(|_, slot| slot.strong_count() > 0);
+        }
+        let slot = Arc::new(Mutex::new(Place::Below));
+        above.insert(key, Arc::downgrade(&slot));
+        slot
+    }
+
+    /// `path` has a file above now, at `upper`: the handles open on it
+    /// below go on there.
+    fn copied_up(&self, path: &str, upper: &Path) {
+        if let Some(slot) = self.above.borrow().get(&fold(path)).and_then(Weak::upgrade) {
+            *lock(&slot) = Place::Above(upper.to_path_buf());
+        }
+    }
+
+    /// `path` was deleted: its open handles keep what they read and can't
+    /// change it, and a file made again by its name is another file.
+    fn removed(&self, path: &str) {
+        let slot = self.above.borrow_mut().remove(&fold(path));
+        if let Some(slot) = slot.as_ref().and_then(Weak::upgrade) {
+            *lock(&slot) = Place::Deleted;
+        }
+    }
+
+    /// `from`, a file or a folder, renamed to `to`: the handles open on
+    /// it and on what is in it go with it, by the new name, and to where
+    /// its copy above is now. A case-only rename moves the copy above
+    /// (`recase`), and a handle that hasn't opened the copy yet would
+    /// look for it at the old path.
+    fn moved(&self, from: &str, to: &str) {
+        let (Some(old_upper), Some(new_upper)) = (self.upper_path(from), self.upper_path(to))
+        else {
+            return;
+        };
+        let (old, new) = (fold(from), fold(to));
+        let inside = format!("{old}/");
+        let mut above = self.above.borrow_mut();
+        let keys: Vec<String> = above
+            .keys()
+            .filter(|key| **key == old || key.starts_with(&inside))
+            .cloned()
+            .collect();
+        for key in keys {
+            let Some(slot) = above.remove(&key).as_ref().and_then(Weak::upgrade) else {
+                continue;
+            };
+            if let Place::Above(copy) = &mut *lock(&slot)
+                && let Ok(rest) = copy.strip_prefix(&old_upper)
+            {
+                *copy = if rest.as_os_str().is_empty() {
+                    new_upper.clone()
+                } else {
+                    new_upper.join(rest)
+                };
+            }
+            above.insert(format!("{new}{}", &key[old.len()..]), Arc::downgrade(&slot));
+        }
+    }
+
+    /// A handle of `path`, a file only below (`meta`), opened as `mode`
+    /// says. Without an upper folder nothing copies it up.
+    fn below_handle(&self, path: &str, meta: Meta, mode: Mode) -> io::Result<Box<dyn Handle>> {
+        let file = self.lower.open(path)?;
+        let Some(upper) = self.upper_path(path) else {
+            return Ok(file);
+        };
+        Ok(Box::new(Below {
+            file,
+            above: self.above(path),
+            upper,
+            modified: meta.modified,
+            mode,
+            up: false,
+        }))
+    }
+
+    /// The names in the folder `path`, from above and below, with the
+    /// sizes their listings give; a name above hides the one below in
+    /// any case.
+    fn names(&self, path: &str) -> io::Result<Vec<Listed>> {
         if !self.is_dir(path) {
             return Err(not_found());
         }
-        let mut names: Vec<(OsString, bool)> = Vec::new();
+        let mut names: Vec<Listed> = Vec::new();
         if self.lower_meta(path).is_some_and(|m| m.is_dir) {
             let deleted = self.deleted.borrow();
             let shown = |name: &OsString| {
@@ -273,7 +427,7 @@ impl Overlay {
                 self.lower
                     .read_dir(path)?
                     .into_iter()
-                    .filter(|(name, _)| shown(name)),
+                    .filter(|listed| shown(&listed.name)),
             );
         }
         if let Some(dir) = self.upper_path(path).filter(|p| hostfs::is_dir(p)) {
@@ -282,8 +436,8 @@ impl Overlay {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
-                names.retain(|(name, _)| name.to_string_lossy().to_lowercase() != upper);
-                names.push((entry.name, entry.is_dir));
+                names.retain(|listed| listed.name.to_string_lossy().to_lowercase() != upper);
+                names.push(Listed { name: entry.name, is_dir: entry.is_dir, len: entry.len });
             }
         }
         Ok(names)
@@ -295,7 +449,7 @@ impl Overlay {
         if self.is_dir(from) {
             hostfs::create_dir_all(&target)?;
             self.unhide(to)?;
-            for (name, _) in self.names(from)? {
+            for Listed { name, .. } in self.names(from)? {
                 let name = name.to_string_lossy();
                 self.copy_tree(&child(from, &name), &child(to, &name))?;
             }
@@ -321,7 +475,7 @@ impl Overlay {
         let target = self.writable(path)?;
         if self.is_dir(path) {
             self.upper_dir(path)?;
-            for (name, _) in self.names(path)? {
+            for Listed { name, .. } in self.names(path)? {
                 self.copy_up_whole(&child(path, &name.to_string_lossy()))?;
             }
         } else if !hostfs::is_file(&target) {
@@ -345,6 +499,7 @@ impl Overlay {
         let target = self.writable(to)?;
         self.copy_up_whole(from)?;
         hostfs::rename(self.writable(from)?, &target)?;
+        self.moved(from, to);
         self.hide(from)?;
         self.unhide(to)
     }
@@ -352,7 +507,7 @@ impl Overlay {
     /// `path`, a file or a folder and what's in it, deleted.
     fn remove_tree(&self, path: &str) -> io::Result<()> {
         if self.is_dir(path) {
-            for (name, _) in self.names(path)? {
+            for Listed { name, .. } in self.names(path)? {
                 self.remove_tree(&child(path, &name.to_string_lossy()))?;
             }
             self.remove_dir_at(path)
@@ -369,6 +524,7 @@ impl Overlay {
         if hostfs::is_file(&upper) {
             hostfs::remove_file(&upper)?;
         }
+        self.removed(path);
         self.hide(path)
     }
 
@@ -395,7 +551,7 @@ impl Backend for Overlay {
                 return Ok(Box::new(File::open(upper)?));
             }
             return match self.lower_meta(&path) {
-                Some(m) if !m.is_dir => self.lower.open(&path),
+                Some(m) if !m.is_dir => self.below_handle(&path, m, mode),
                 _ => Err(not_found()),
             };
         }
@@ -409,8 +565,12 @@ impl Backend for Overlay {
             return Err(not_found());
         }
         self.upper_dir(parent(&path))?;
-        if !hostfs::exists(&upper) && !mode.truncate && self.lower_meta(&path).is_some() {
-            self.copy_up(&path, &upper)?;
+        if !hostfs::exists(&upper) {
+            match self.lower_meta(&path) {
+                // Copied up at its first change, if there is one.
+                Some(m) if !mode.truncate => return self.below_handle(&path, m, mode),
+                _ => {}
+            }
         }
         self.unhide(&path)?;
         let file = OpenOptions::new()
@@ -418,7 +578,8 @@ impl Backend for Overlay {
             .write(mode.write)
             .create(mode.create)
             .truncate(mode.truncate)
-            .open(upper)?;
+            .open(&upper)?;
+        self.copied_up(&path, &upper);
         Ok(Box::new(file))
     }
 
@@ -426,7 +587,7 @@ impl Backend for Overlay {
         self.meta(&hostfs::layer_path(path))
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>> {
         self.names(&hostfs::layer_path(path))
     }
 
@@ -496,9 +657,12 @@ impl Backend for Overlay {
         // Nothing of it below: the upper folder's own rename.
         if self.lower_meta(&from).is_none() {
             hostfs::rename(&source, &target)?;
+            self.moved(&from, &to);
             return self.unhide(&to);
         }
         self.copy_tree(&from, &to)?;
+        // Before the delete, which would leave the handles behind.
+        self.moved(&from, &to);
         self.remove_tree(&from)
     }
 
@@ -515,6 +679,146 @@ impl Backend for Overlay {
             }
         }
         hostfs::set_readonly(&upper, readonly)
+    }
+}
+
+/// An open file that is only below. It reads below until the file is
+/// copied up, at this handle's first change or by another handle or the
+/// overlay, and then goes on above, at the same place. Windows shows each
+/// handle what the others wrote.
+struct Below {
+    /// The file below, then the copy above.
+    file: Box<dyn Handle>,
+    /// Where the file is now, shared by its open handles.
+    above: Arc<Mutex<Place>>,
+    /// Where this handle copies the file up to.
+    upper: PathBuf,
+    /// The date below, which the copy keeps.
+    modified: Option<SystemTime>,
+    mode: Mode,
+    /// Whether `file` is the copy above.
+    up: bool,
+}
+
+impl Below {
+    /// Go on above if the file has been copied up since.
+    fn follow(&mut self) -> io::Result<()> {
+        if self.up {
+            return Ok(());
+        }
+        let copy = match &*lock(&self.above) {
+            Place::Above(copy) => copy.clone(),
+            Place::Below | Place::Deleted => return Ok(()),
+        };
+        self.reopen(&copy)
+    }
+
+    /// The copy at `copy`, opened as this handle was, at its place. A
+    /// copy made read-only since (`set_readonly`) opens to read: a write
+    /// through it fails, where its reads would all fail otherwise.
+    fn reopen(&mut self, copy: &Path) -> io::Result<()> {
+        let at = self.file.stream_position()?;
+        let opened = OpenOptions::new()
+            .read(self.mode.read || !self.mode.write)
+            .write(self.mode.write)
+            .open(copy);
+        let mut file = match opened {
+            Err(e) if self.mode.write && e.kind() == io::ErrorKind::PermissionDenied => {
+                OpenOptions::new().read(true).open(copy)?
+            }
+            opened => opened?,
+        };
+        file.seek(SeekFrom::Start(at))?;
+        self.file = Box::new(file);
+        self.up = true;
+        Ok(())
+    }
+
+    /// The file above, copied up now unless it is already, before a
+    /// change. The copy takes no more than `limit` bytes, for a change
+    /// that cuts the file there. A handle opened to read changes nothing,
+    /// and nor does one on a file deleted since.
+    fn change(&mut self, limit: u64) -> io::Result<()> {
+        if !self.mode.write {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "opened to read"));
+        }
+        if self.up {
+            return Ok(());
+        }
+        let above = Arc::clone(&self.above);
+        let mut place = lock(&above);
+        if matches!(*place, Place::Below) {
+            let at = self.file.stream_position()?;
+            self.file.seek(SeekFrom::Start(0))?;
+            if let Some(folder) = self.upper.parent() {
+                hostfs::create_dir_all(folder)?;
+            }
+            let copied = copy_file(&mut self.file, &self.upper, self.modified, limit);
+            self.file.seek(SeekFrom::Start(at))?;
+            copied?;
+            *place = Place::Above(self.upper.clone());
+        }
+        let copy = match &*place {
+            Place::Above(copy) => copy.clone(),
+            Place::Below | Place::Deleted => {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, "deleted"));
+            }
+        };
+        drop(place);
+        self.reopen(&copy)
+    }
+}
+
+impl Read for Below {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        // As the copy above, opened the same way, would refuse.
+        if self.mode.write && !self.mode.read {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "opened to write"));
+        }
+        self.follow()?;
+        self.file.read(buf)
+    }
+}
+
+impl Write for Below {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.change(u64::MAX)?;
+        self.file.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if self.up { self.file.flush() } else { Ok(()) }
+    }
+}
+
+impl Seek for Below {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.follow()?;
+        self.file.seek(pos)
+    }
+}
+
+impl Handle for Below {
+    fn len(&mut self) -> io::Result<u64> {
+        self.follow()?;
+        self.file.len()
+    }
+
+    /// A create call that finds the file there empties it this way
+    /// (`empty_created`): the copy up takes only what is kept.
+    fn set_len(&mut self, len: u64) -> io::Result<()> {
+        self.change(len)?;
+        self.file.set_len(len)
+    }
+
+    fn modified(&mut self) -> Option<SystemTime> {
+        self.follow().ok()?;
+        self.file.modified().or(self.modified)
+    }
+
+    fn set_modified(&mut self, time: SystemTime) -> io::Result<()> {
+        self.change(u64::MAX)?;
+        self.file.set_modified(time)
     }
 }
 
@@ -543,6 +847,31 @@ mod tests {
             hostfs::read_dir(path).unwrap().into_iter().map(|e| e.name.to_string_lossy().into_owned()).collect();
         names.sort();
         names
+    }
+
+    /// A layer's listing gives each file's size, above and below, where
+    /// the host's listing does (Windows): counting a drive's free space
+    /// then stats no file (#3400).
+    #[test]
+    fn listings_give_the_sizes_above_and_below() {
+        let dir = scratch("sizes");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        hostfs::write(root.join("SAVES/SLOT2.SAV"), b"second").unwrap();
+        let mut sizes: Vec<(String, Option<u64>)> = hostfs::read_dir(root.join("SAVES"))
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.name.to_string_lossy().into_owned(), e.len))
+            .collect();
+        sizes.sort();
+        let listed = |n| cfg!(windows).then_some(n);
+        assert_eq!(
+            sizes,
+            [("SLOT1.SAV".to_string(), listed(3)), ("SLOT2.SAV".to_string(), listed(6))]
+        );
+        let root_dir = hostfs::read_dir(&root).unwrap();
+        let saves = root_dir.iter().find(|e| e.name == "SAVES").unwrap();
+        assert_eq!(saves.len, None, "a folder has no size");
     }
 
     #[test]
@@ -673,6 +1002,112 @@ mod tests {
         assert_eq!(hostfs::read(root.join("game.exe")).unwrap(), b"");
         assert!(hostfs::read(root.join("GAME.EXE")).unwrap_or_default().is_empty());
         assert!(!hostfs::exists(root.join("SAVES/SLOT1.SAV")));
+    }
+
+    /// An open for writing copies the file up at its first change, not
+    /// before: a program that opens its data to write and never writes
+    /// leaves it below (#2661).
+    #[test]
+    fn a_file_opened_to_write_is_copied_up_at_its_first_change() {
+        let dir = scratch("first_change");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let above = dir.join("upper/SAVES/SLOT1.SAV");
+        let mut open = OpenOptions::new();
+        let mut file = open.read(true).write(true).open(root.join("SAVES/SLOT1.SAV")).unwrap();
+        let mut read = [0; 2];
+        file.read_exact(&mut read).unwrap();
+        assert_eq!(&read, b"on");
+        drop(file);
+        assert!(!above.exists(), "opened and read, not written");
+
+        let mut file = open.open(root.join("SAVES/SLOT1.SAV")).unwrap();
+        file.seek(SeekFrom::Start(1)).unwrap();
+        file.write_all(b"NE").unwrap();
+        drop(file);
+        assert_eq!(std::fs::read(&above).unwrap(), b"oNE");
+        assert_eq!(std::fs::read(dir.join("lower/SAVES/SLOT1.SAV")).unwrap(), b"one");
+
+        let file = open.open(root.join("GAME.EXE")).unwrap();
+        file.set_len(2).unwrap();
+        drop(file);
+        assert_eq!(std::fs::read(dir.join("upper/GAME.EXE")).unwrap(), b"ga");
+    }
+
+    /// The handles open on a file below go on with the copy once one of
+    /// them writes, each at its own place, as Windows shows every handle
+    /// what the others wrote.
+    #[test]
+    fn handles_open_below_follow_the_copy_up() {
+        let dir = scratch("follow");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let path = root.join("SAVES/SLOT1.SAV");
+        let mut reader = OpenOptions::new().read(true).open(&path).unwrap();
+        let mut writer = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        let mut first = [0; 1];
+        reader.read_exact(&mut first).unwrap();
+        assert_eq!(&first, b"o");
+        writer.write_all(b"ONE").unwrap();
+        writer.flush().unwrap();
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest).unwrap();
+        assert_eq!(rest, b"NE");
+        assert!(reader.write_all(b"x").is_err(), "opened to read");
+        assert_eq!(hostfs::read(&path).unwrap(), b"ONE");
+    }
+
+    /// A file deleted while a handle is open on it below stays deleted:
+    /// the handle reads what it had, and a write through it can't copy
+    /// the file up and bring its name back.
+    #[test]
+    fn a_handle_open_below_does_not_bring_a_deleted_file_back() {
+        let dir = scratch("deleted_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let path = root.join("SAVES/SLOT1.SAV");
+        let mut file = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        hostfs::remove_file(&path).unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"one");
+        assert!(file.write_all(b"x").is_err(), "deleted");
+        drop(file);
+        assert!(!hostfs::exists(&path));
+        assert!(!dir.join("upper/SAVES/SLOT1.SAV").exists());
+    }
+
+    /// A handle open below follows its file through a rename that only
+    /// changes its case, which moves the copy above it made.
+    #[test]
+    fn a_handle_open_below_follows_a_change_of_case() {
+        let dir = scratch("recased_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let mut file = OpenOptions::new().read(true).open(root.join("SAVES/SLOT1.SAV")).unwrap();
+        hostfs::rename(root.join("SAVES/SLOT1.SAV"), root.join("SAVES/Slot1.sav")).unwrap();
+        let mut read = Vec::new();
+        file.read_to_end(&mut read).unwrap();
+        assert_eq!(read, b"one");
+        assert_eq!(names(root.join("SAVES")), ["Slot1.sav"]);
+    }
+
+    /// A handle open below to write still reads its file after the file
+    /// is made read-only, which copies it up.
+    #[test]
+    fn a_handle_open_below_reads_its_file_made_read_only() {
+        let dir = scratch("readonly_open");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        let path = root.join("SAVES/SLOT1.SAV");
+        let mut file = OpenOptions::new().read(true).write(true).open(&path).unwrap();
+        hostfs::set_readonly(&path, true).unwrap();
+        let mut read = Vec::new();
+        let result = file.read_to_end(&mut read);
+        drop(file);
+        hostfs::set_readonly(&path, false).unwrap();
+        result.unwrap();
+        assert_eq!(read, b"one");
     }
 
     #[test]

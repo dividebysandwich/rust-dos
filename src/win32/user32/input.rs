@@ -434,26 +434,34 @@ pub fn seen(cpu: &mut Cpu) -> Option<Seen> {
 
 /// Whether the program steers with the mouse's motion: DirectInput has
 /// the mouse exclusively (`acquired` is Some(true)), or it hid the cursor
-/// and has the capture, as games do that put the cursor back in the
-/// middle after each move (Unreal), or it hid the cursor and reads the
-/// mouse through DirectInput without taking it (Adrenix). The host's
-/// mouse then moves the emulated one by its motion
-/// (`MouseState::note_steering`); where the host's pointer is on the
-/// picture means nothing to such a program.
+/// and has a capture that takes the mouse wherever it is
+/// (`captures_mouse`), as games do that put the cursor back in the middle
+/// after each move (Unreal), or it hid the cursor and reads the mouse
+/// through DirectInput without taking it (Adrenix). The host's mouse then
+/// moves the emulated one by its motion (`MouseState::note_steering`);
+/// where the host's pointer is on the picture means nothing to such a
+/// program. A background queue's capture takes only the clicks on its
+/// own windows, so the pointer's place counts again.
 fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
     let state = user(cpu);
     let input = &state.input;
     match acquired {
         Some(true) => true,
         Some(false) => input.cursor_count < 0,
-        None => input.cursor_count < 0 && input.capture != 0 && state.is_window(input.capture),
+        None => {
+            let capture = input.capture;
+            input.cursor_count < 0
+                && capture != 0
+                && state.is_window(capture)
+                && captures_mouse(state, capture)
+        }
     }
 }
 
 /// Read the keyboard: whether a key went down since the last read.
 fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
     let held = cpu.bus.kbd.held_keys();
-    let pressed = cpu.bus.kbd.take_pressed();
+    let (pressed, struck) = cpu.bus.kbd.take_pressed();
     let any_pressed = pressed.iter().any(|&p| p != 0);
     let before = user(cpu).input.held;
     let mut events = Vec::new();
@@ -498,26 +506,64 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
         }
         keys
     });
+    let has = |keys: &[u64; 8], id: usize| keys[id / 64] >> (id % 64) & 1 != 0;
+    // The key of each keystroke. A grey key's keystroke can have 0 for its
+    // character where E0h would say which key it was: the extended key of
+    // the scan code, when that one went down since the last read (a repeat
+    // counts), was held at it or is held now, and the other key of the
+    // scan code is none of those. Each keystroke was typed since the last
+    // read, so its key is one of those, even when it is up again now: a
+    // grey arrow repeated and then let go, as happens when the cursor
+    // goes back and forth, is still the grey arrow, not the keypad's key,
+    // which types a digit with Num Lock on. A key held now counts for a
+    // state loaded since the key went down, which forgets `pressed`.
+    let known = |id: usize| has(&pressed, id) || has(&before, id) || has(&held, id);
+    let ids: Vec<usize> = strokes
+        .iter()
+        .filter_map(|&key| {
+            let scan = (key >> 8) as u8;
+            if scan == 0 || scan > 0x58 {
+                return None;
+            }
+            let id = scan as usize | ((key & 0xFF == 0xE0) as usize) << 8;
+            let grey = key & 0xFF == 0 && !known(id) && known(id | 0x100);
+            Some(if grey { id | 0x100 } else { id })
+        })
+        .collect();
+    // The keystrokes of a key that was held at the last read are its
+    // repeats, which came while it was down: before its release, when
+    // this read finds it up. A key that was let go and went down again
+    // since (`struck`) has its last keystroke from that new press, as a
+    // repeat comes only after the typematic delay.
+    let mut repeats = Vec::new();
+    let mut others = Vec::new();
+    for (i, &id) in ids.iter().enumerate() {
+        let new_press = has(&struck, id) && !ids[i + 1..].contains(&id);
+        if has(&before, id) && !new_press {
+            repeats.push(id);
+        } else {
+            others.push(id);
+        }
+    }
+    for id in repeats {
+        key_event(cpu, id as u8 & 0x7F, id >= 256, true, true);
+    }
     let mut fresh: Vec<usize> = events.iter().filter(|e| e.1).map(|e| e.0).collect();
     for &(id, down) in &events {
         key_event(cpu, id as u8 & 0x7F, id >= 256, down, false);
     }
-    for key in strokes {
-        let scan = (key >> 8) as u8;
-        if scan == 0 || scan > 0x58 {
-            continue;
-        }
-        let mut id = scan as usize | ((key & 0xFF == 0xE0) as usize) << 8;
-        // A grey key's keystroke can have 0 for its character where E0h
-        // would say which key it was: the extended key of the scan code,
-        // when that one went down or is held and the other isn't.
-        let known = |id: usize| fresh.contains(&id) || held[id / 64] >> (id % 64) & 1 != 0;
-        if key & 0xFF == 0 && !known(id) && known(id | 0x100) {
-            id |= 0x100;
-        }
+    for id in others {
+        let scan = id as u8 & 0x7F;
         if let Some(i) = fresh.iter().position(|&f| f == id) {
             fresh.remove(i);
-        } else if held[id / 64] >> (id % 64) & 1 != 0 {
+        } else if has(&held, id) && has(&before, id) {
+            // Held at the last read and now, and let go and down again
+            // between.
+            crate::win32::dinput::key(cpu, scan, id >= 256, false);
+            crate::win32::dinput::key(cpu, scan, id >= 256, true);
+            key_event(cpu, scan, id >= 256, false, false);
+            key_event(cpu, scan, id >= 256, true, false);
+        } else if has(&held, id) {
             key_event(cpu, scan, id >= 256, true, true);
         } else {
             // Down and up again since the keyboard was last read.
@@ -784,6 +830,21 @@ pub fn window_moved(cpu: &mut Cpu, hwnd: u32, before: u32, changed: bool) {
     }
 }
 
+/// Whether the capture window `capture` takes the mouse's messages
+/// wherever the cursor is: only the foreground queue's capture does. A
+/// window of a background queue that holds the capture gets them only
+/// while the cursor is over it ("Only the foreground window can capture
+/// mouse input", Microsoft's Mouse Input Overview), or over another
+/// window of its queue, whose thread takes them for its capture window
+/// (`mouse_event_at`). 3D Ultra Pinball: Thrillride keeps the capture on
+/// its window while the Notepad it starts shows its readme, and Notepad,
+/// in the foreground, takes its own clicks (#3241). With no foreground
+/// queue the capture keeps the mouse.
+fn captures_mouse(state: &State, capture: u32) -> bool {
+    let foreground = state.input.foreground;
+    foreground == 0 || state.window_queue(capture) == foreground
+}
+
 /// A mouse message (a client one) at the cursor, for the window that has
 /// the capture or the one under the cursor.
 fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
@@ -794,7 +855,8 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
     let state = user(cpu);
     let (x, y) = state.input.cursor;
     let capture = state.input.capture;
-    let captured = capture != 0 && state.is_window(capture);
+    let held = capture != 0 && state.is_window(capture);
+    let mut captured = held && captures_mouse(state, capture);
     let (hwnd, hit) = if captured {
         // The capture window gets the mouse's messages even where it, or
         // a window it is in, is disabled: Windows skips disabled windows
@@ -809,18 +871,29 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
         if hwnd == DESKTOP || hwnd == 0 {
             return;
         }
-        // A disabled window, or one in a disabled window, gets no input.
-        let mut h = hwnd;
-        while let Some(w) = state.window(h) {
-            if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
-                return;
+        // Over a window of the queue that holds the capture, the queue's
+        // thread takes the message for its capture window, as a client
+        // message (`asks_hit_test`): a background queue's capture gets
+        // the clicks on its own windows that way, and a class without
+        // CS_DBLCLKS gets no double click from them.
+        if held && state.window_queue(hwnd) == state.window_queue(capture) {
+            captured = true;
+            (capture, HTCLIENT)
+        } else {
+            // A disabled window, or one in a disabled window, gets no
+            // input.
+            let mut h = hwnd;
+            while let Some(w) = state.window(h) {
+                if w.style & WS_DISABLED != 0 && message != WM_MOUSEMOVE {
+                    return;
+                }
+                if !window::is_child_style(w.style) {
+                    break;
+                }
+                h = w.parent;
             }
-            if w.style & WS_CHILD == 0 {
-                break;
-            }
-            h = w.parent;
+            (hwnd, hit_test(state, hwnd, x, y))
         }
-        (hwnd, hit_test(state, hwnd, x, y))
     };
     let Some(w) = state.window(hwnd) else {
         return;
@@ -980,7 +1053,7 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         }
         r.top += height;
     }
-    if style & WS_CHILD == 0 && w.id != 0 {
+    if !window::is_child_style(style) && w.id != 0 {
         if y < r.top + m(15) {
             return HTMENU;
         }
@@ -1126,7 +1199,9 @@ pub fn message_taken(state: &mut State, msg: &Msg) {
 /// The WM_SETCURSOR Windows sends as the thread takes the mouse message
 /// `msg`: the window under the cursor, and the lParam, the hit-test code
 /// and the client mouse message. None for other messages, and while the
-/// mouse is captured, when Windows sends none.
+/// mouse is captured, when Windows sends none: by the foreground queue's
+/// capture (`captures_mouse`), or by a capture in the queue of `msg`'s
+/// window, which `mouse_event_at` gave the message to.
 pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
     let (hit, mouse) = match msg.message {
         m @ (WM_MOUSEMOVE..=0x0209) => (HTCLIENT, m),
@@ -1134,7 +1209,12 @@ pub fn sets_cursor(cpu: &mut Cpu, msg: &Msg) -> Option<(u32, u32)> {
         _ => return None,
     };
     let state = user(cpu);
-    if state.input.capture != 0 || !state.is_window(msg.hwnd) {
+    let capture = state.input.capture;
+    let captured = capture != 0
+        && state.is_window(capture)
+        && (captures_mouse(state, capture)
+            || state.window_queue(capture) == state.window_queue(msg.hwnd));
+    if captured || !state.is_window(msg.hwnd) {
         return None;
     }
     Some((msg.hwnd, super::make_long(hit as i32, mouse as i32)))
@@ -1490,7 +1570,7 @@ pub fn set_focus(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if w.style & (WS_MINIMIZE | WS_DISABLED) != 0 {
                 return Some(0);
             }
-            if w.parent == DESKTOP || w.parent == 0 || w.style & WS_CHILD == 0 {
+            if w.parent == DESKTOP || w.parent == 0 || !window::is_child_style(w.style) {
                 break;
             }
             top = w.parent;
@@ -1659,14 +1739,26 @@ fn activate_send(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32, step: u16
     window::send(cpu, hwnd, msg, wp, lp, step)
 }
 
-/// The top-level windows of the thread `tid`, each with WM_ACTIVATEAPP's
-/// wParam and lParam, for an activation's list.
-fn activate_app_list(state: &State, tid: u32, wp: u32, lp: u32, list: &mut Vec<u32>) {
-    if tid == 0 {
+/// The application of the window `hwnd` for WM_ACTIVATEAPP: its
+/// thread, or `winhelp::APP` for a top-level window of the help viewer
+/// or one that the viewer's windows own, as the viewer is a program of
+/// its own on Windows (`winhelp::is_viewer_window`); 0 for no window.
+fn app_of(state: &State, hwnd: u32) -> u32 {
+    match state.window(hwnd) {
+        Some(_) if super::winhelp::is_viewer_window(state, hwnd) => super::winhelp::APP,
+        Some(w) => w.tid,
+        None => 0,
+    }
+}
+
+/// The top-level windows of the application `app` (`app_of`), each with
+/// WM_ACTIVATEAPP's wParam and lParam, for an activation's list.
+fn activate_app_list(state: &State, app: u32, wp: u32, lp: u32, list: &mut Vec<u32>) {
+    if app == 0 {
         return;
     }
     for top in state.top_levels() {
-        if state.window(top).is_some_and(|w| w.tid == tid) {
+        if app_of(state, top) == app {
             list.extend([top, wp, lp]);
         }
     }
@@ -1725,7 +1817,7 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                         .window(h)
                         .is_some_and(|w| w.ex_style & WS_EX_TOPMOST == 0 || h == hwnd)
                 });
-                let is_top = state.window(hwnd).is_some_and(|w| w.style & WS_CHILD == 0);
+                let is_top = state.window(hwnd).is_some_and(|w| !window::is_child_style(w.style));
                 let foreground = state.input.foreground == queue;
                 if hwnd != 0 && is_top && foreground && first != Some(hwnd) {
                     let args = [
@@ -1756,17 +1848,19 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_ACTIVATEAPP: to the thread the foreground came to;
                 // in the foreground queue when the active window's thread
                 // changes, as when a window is activated where none was,
-                // or between the Win16 tasks in the queue they share.
+                // or between the Win16 tasks in the queue they share. The
+                // help viewer's windows count as another thread's
+                // (`app_of`).
                 let state = user(cpu);
-                let old_tid = state.window(previous).map_or(0, |w| w.tid);
-                let new_tid = state.window(hwnd).map_or(0, |w| w.tid);
+                let old_app = app_of(state, previous);
+                let new_app = app_of(state, hwnd);
                 let in_front = state.input.foreground == queue;
                 let mut list = Vec::new();
                 if t.var(A_FLAGS) & F_SWITCHED != 0 {
-                    activate_app_list(state, new_tid, TRUE, t.var(A_OTHER), &mut list);
-                } else if old_tid != new_tid && (old_tid != 0 || in_front) {
-                    activate_app_list(state, old_tid, FALSE, new_tid, &mut list);
-                    activate_app_list(state, new_tid, TRUE, old_tid, &mut list);
+                    activate_app_list(state, new_app, TRUE, t.var(A_OTHER), &mut list);
+                } else if old_app != new_app && (old_app != 0 || in_front) {
+                    activate_app_list(state, old_app, FALSE, new_app, &mut list);
+                    activate_app_list(state, new_app, TRUE, old_app, &mut list);
                 }
                 for (i, v) in list.into_iter().enumerate() {
                     t.set(A_LIST + i, v);
@@ -1876,9 +1970,12 @@ fn deactivate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
             2 => {
                 let running = current_tid(cpu);
                 let state = user(cpu);
-                let tid = state.window(t.var(D_ACTIVE)).map_or(running, |w| w.tid);
+                let app = match app_of(state, t.var(D_ACTIVE)) {
+                    0 => running,
+                    app => app,
+                };
                 let mut list = Vec::new();
-                activate_app_list(user(cpu), tid, FALSE, other, &mut list);
+                activate_app_list(state, app, FALSE, other, &mut list);
                 for (i, v) in list.into_iter().enumerate() {
                     t.set(D_LIST + i, v);
                 }
@@ -2010,7 +2107,7 @@ fn can_activate(state: &State, h: u32) -> bool {
     state.window(h).is_some_and(|w| {
         w.style & (WS_VISIBLE | WS_DISABLED | WS_MINIMIZE) == WS_VISIBLE
             && w.ex_style & WS_EX_TOOLWINDOW == 0
-            && w.style & WS_CHILD == 0
+            && !window::is_child_style(w.style)
     })
 }
 
@@ -3514,6 +3611,88 @@ mod tests {
             .map(|m| (m.message, m.lparam))
             .collect();
         assert_eq!(keys, [(WM_KEYDOWN, 0x0148_0001)]);
+    }
+
+    /// With Num Lock on, the grey Left repeats and goes up, and Right goes
+    /// down, before USER reads the keyboard: the repeat's keystroke, whose
+    /// character is 0, is the grey Left's repeat, before its release. It
+    /// isn't the keypad's 4, which would type a digit (issue 1193).
+    #[test]
+    fn a_grey_arrow_repeated_and_let_go_is_no_keypad_digit() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        // Num Lock on, in the BIOS's flags.
+        cpu.bus.write_8(0x417, 0x20);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4B, true, true, None);
+        poll(&mut cpu);
+        // The keyboard's typematic repeat of the held Left comes due.
+        cpu.bus.clock.icount += 100_000_000;
+        crate::keyboard::typematic(&mut cpu.bus);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4B, true, false, None);
+        crate::keyboard::key_event(&mut cpu.bus, 0x4D, true, true, None);
+        poll(&mut cpu);
+        let tid = user(&mut cpu).window(hwnd).map(|w| w.tid).unwrap_or(0);
+        let keys: Vec<(u32, u32, u32)> = user(&mut cpu)
+            .queue_mut(tid)
+            .input
+            .iter()
+            .map(|m| (m.message, m.wparam, m.lparam))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                (WM_KEYDOWN, 0x25, 0x014B_0001),
+                (WM_KEYDOWN, 0x25, 0x414B_0001),
+                (WM_KEYUP, 0x25, 0xC14B_0001),
+                (WM_KEYDOWN, 0x27, 0x014D_0001),
+            ]
+        );
+    }
+
+    /// A held at a read, then let go, pressed and let go again before the
+    /// next: the second press's keystroke is a new WM_KEYDOWN after A's
+    /// WM_KEYUP, not a repeat of the first press, which a program that
+    /// skips repeats would lose.
+    #[test]
+    fn a_key_pressed_again_before_the_read_is_no_repeat() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, true, None);
+        poll(&mut cpu);
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, false, None);
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, true, None);
+        crate::keyboard::key_event(&mut cpu.bus, 0x1E, false, false, None);
+        poll(&mut cpu);
+        let tid = user(&mut cpu).window(hwnd).map(|w| w.tid).unwrap_or(0);
+        let keys: Vec<(u32, u32, u32)> = user(&mut cpu)
+            .queue_mut(tid)
+            .input
+            .iter()
+            .map(|m| (m.message, m.wparam, m.lparam))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                (WM_KEYDOWN, 0x41, 0x001E_0001),
+                (WM_KEYUP, 0x41, 0xC01E_0001),
+                (WM_KEYDOWN, 0x41, 0x001E_0001),
+                (WM_KEYUP, 0x41, 0xC01E_0001),
+            ]
+        );
     }
 
     /// A program clips the cursor to its window at the desktop's 640x480,

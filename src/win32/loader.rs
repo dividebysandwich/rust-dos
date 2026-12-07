@@ -266,7 +266,8 @@ fn build(
         raised: Vec::new(),
     };
     loader.first_dir = directory_of(&loader.process.path);
-    match bind_imports(&mut loader, base, imports, &name) {
+    let descriptors = image.import_descriptors();
+    match bind_imports(&mut loader, base, imports, descriptors, &name) {
         Ok(deps) => loader.process.modules[0].deps = deps,
         Err(e) if e.code == ERROR_NOT_ENOUGH_MEMORY => return None,
         Err(e) => return Some(Err(e.message)),
@@ -473,7 +474,7 @@ pub(super) struct Loader<'a> {
 }
 
 /// A function a module exports, as it is asked for.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Hash)]
 pub(super) enum Wanted {
     Name(String),
     Ordinal(u16),
@@ -916,7 +917,8 @@ pub(super) fn load_module(
             code: ERROR_BAD_FORMAT,
             message: format!("{}'s imports can't be read: {}.", file, e),
         })?;
-        let deps = bind_imports(l, base, &imports, &file)?;
+        let descriptors = image.import_descriptors();
+        let deps = bind_imports(l, base, &imports, descriptors, &file)?;
         if let Some(m) = l.process.modules.iter_mut().find(|m| m.base == base) {
             m.deps = deps;
         }
@@ -1023,11 +1025,14 @@ pub(super) fn tls_blocks(bus: &mut Bus, process: &mut Process, tib: u32) -> Opti
 /// yet get stubs that say so, as do those of the system directory's
 /// forwarder files (`forwarders`); a DLL file without a function fails
 /// the load, as does a built-in DLL's function of Windows 98 under 95.
-/// The modules it took a reference on.
+/// The pages of the table and of the import descriptors (at
+/// `descriptors`) are left writable (`open_import_pages`). The modules
+/// it took a reference on.
 fn bind_imports(
     l: &mut Loader,
     base: u32,
     imports: &[pe::ImportedDll],
+    descriptors: Option<u32>,
     importer: &str,
 ) -> Result<Vec<u32>, LoadError> {
     let mut deps = Vec::new();
@@ -1114,7 +1119,44 @@ fn bind_imports(
                 })?;
         }
     }
+    open_import_pages(l, base, imports, descriptors);
     Ok(deps)
+}
+
+/// Leave writable the pages of the module at `base` that hold its import
+/// address table (each slot of `imports`) or its import descriptors (at
+/// `descriptors`, one for each DLL and the empty one after them), when
+/// they are in a read-only section, as Windows 98's loader leaves them
+/// once it has bound the imports. MSVC's linker puts both in `.rdata`, with
+/// the IAT at its start, so a program can write to a constant on the
+/// IAT's page and go on there. Windows 98 SE's VirtualQuery gives those
+/// pages PAGE_READWRITE and the section's other pages, the lookup tables'
+/// and names' among them, PAGE_READONLY, and a write there faults.
+fn open_import_pages(
+    l: &mut Loader,
+    base: u32,
+    imports: &[pe::ImportedDll],
+    descriptors: Option<u32>,
+) {
+    let slots = imports
+        .iter()
+        .flat_map(|dll| dll.functions.iter().map(|(slot, _)| (*slot, 4)));
+    let table = (imports.len() as u32 + 1).saturating_mul(pe::IMPORT_DESCRIPTOR_SIZE);
+    let ranges = slots.chain(descriptors.map(|rva| (rva, table)));
+    for (rva, len) in ranges {
+        let first = base.wrapping_add(rva) & !(PAGE - 1);
+        let last = base.wrapping_add(rva).wrapping_add(len - 1) & !(PAGE - 1);
+        let mut page = first;
+        loop {
+            if !l.memory.writable(l.bus, page, 1) {
+                l.memory.set_protection(l.bus, page, PAGE_READWRITE);
+            }
+            if page == last {
+                break;
+            }
+            page = page.wrapping_add(PAGE);
+        }
+    }
 }
 
 /// The built-in DLL the module `file` (as `module_file_name` gives it)
@@ -1125,8 +1167,9 @@ fn bind_imports(
 /// replaces OPENGL32.DLL: the built-in GLU32 draws through the built-in
 /// OPENGL32's contexts, which a program on another OpenGL32 doesn't have.
 /// GLIDE2X.DLL and GLIDE3X.DLL are there with a 3dfx card alone, as 3dfx's
-/// driver brings them, and MSIMG32.DLL and SHLWAPI.DLL from Windows 98
-/// on. The system directory shows the same DLLs as files (dll_files.rs).
+/// driver brings them, and the DLLs `from_windows_98` names from Windows
+/// 98 on. The system directory shows the same DLLs as files
+/// (dll_files.rs).
 pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     let index = stubs::find_dll(file);
     let win32 = &bus.win32;
@@ -1153,11 +1196,23 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         .filter(|&i| !from_windows_98(stubs::DLLS[i].name) || version.is_98())
 }
 
-/// Whether the built-in DLL `file` came with Windows 98, so that
-/// Windows 95 doesn't have it: MSIMG32.DLL, and SHLWAPI.DLL, which a
-/// Windows 95 machine has only with Internet Explorer 4 or later.
+/// Whether the built-in DLL `file` came with Windows 98, so that Windows 95
+/// doesn't have it: MSIMG32.DLL; SHLWAPI.DLL and WININET.DLL, which a
+/// Windows 95 machine has only once Internet Explorer is installed (4 or
+/// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
+/// has only with Internet Explorer 5 or a program's setup that brings
+/// it; and RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship
+/// beside its Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has
+/// it only from another product's setup.
 fn from_windows_98(file: &str) -> bool {
-    file == super::msimg32::DLL.name || file == super::shlwapi::DLL.name
+    [
+        super::msimg32::DLL.name,
+        super::shlwapi::DLL.name,
+        super::riched32::DLL20.name,
+        super::wininet::DLL.name,
+        super::shfolder::DLL.name,
+    ]
+    .contains(&file)
 }
 
 /// The DLL `file` in the host folder the `win32_dlls` setting names,

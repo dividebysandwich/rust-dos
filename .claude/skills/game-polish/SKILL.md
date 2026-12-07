@@ -402,20 +402,19 @@ paragraphs after this list say. For each one:
      prompt with the steps in the issue.
    - The finding is fixed only if it no longer happens, as often as it
      happened before (ten times for one that happened sometimes).
-   - For a performance finding, show the work the fix removes first:
-     deterministic runs of both builds, from states each build saved
-     itself or from power-on, with identical frames and a lower count
-     of that work (`/api/stats`, or the card's and its renderer's
-     counts under `video` in `/api/status`). Then put a number on it:
-     a `check` of `tools/timing.py` on a scene at that place, and give
-     its verdict and pairs ("Timing runs" in
-     `docs/comparing-builds.md`). A `series` is for a fix that makes
-     the same work faster with no counter to show it, a gain close to
-     the runs' spread, or a fix that trades one cost for another.
-     `AGENTS.md`'s "Checks in proportion to the change" says how much
-     checking each kind of change needs, and its "Comparing what two
-     builds draw" says how to reach a renderer's OpenGL path in the
-     deterministic runs.
+   - For a performance finding, compare both builds from states each
+     build saved itself or from power-on. Check the output with
+     deterministic runs and count any work the fix removes first
+     (`/api/stats`, or the card's and its renderer's counts under
+     `video` in `/api/status`). When counts suffice under "Removing
+     work" in `docs/comparing-builds.md`, a `check` on the same scene
+     can put a number on the gain, but the pull request doesn't wait
+     for timing. Otherwise follow "Timing runs" there for the timings
+     the change needs. Give the verdict and pairs for any timing.
+     `AGENTS.md`'s "Checks in proportion to the change" says which
+     comparisons each change needs. Its "Comparing what two builds
+     draw" also covers paths that can't run deterministically, such
+     as the Voodoo cards' OpenGL drawing.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
@@ -430,13 +429,42 @@ paragraphs after this list say. For each one:
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
-8. **Mark the pull request ready for review** once validation succeeds:
-   write what step 7 did and found under manual testing, then take it out
-   of draft. If validation fails, go back to step 2; the pull request
-   stays a draft until a pushed head passes. When a session runs as one
-   of several under a coordinator, don't mark it ready yourself: send the
-   coordinator a note that review, validation and evidence are done, and
-   it marks the pull request ready.
+8. **Write the evidence before marking the pull request ready.** Put
+   the positive comparison from step 7 in a dedicated `## Evidence`
+   section of the pull request description. Start with what improved on
+   the branch and how the comparison shows it. Give the main and
+   reviewed branch commits, the game and scene, the settings and
+   measurement window, and the trace or counter that shows the changed
+   path ran.
+
+   For a performance change, put the main and branch figures side by
+   side. Name the metric and its unit. If reporting a rate, show the
+   raw counts and what they are divided by. Report what stayed the
+   same in the output and explain any differences in matched live
+   frames. For a removed-work claim, explain what the counter counts
+   and where any new work runs, so the reader can see why counts
+   suffice under "Removing work" in `docs/comparing-builds.md`. Don't
+   call counts a host speed-up. If the change needs timing, include the
+   required timing verdict and figures. Counts and passing CI don't
+   substitute for a required timing.
+
+   For timed runs, report main and branch CPU use and FPS together
+   when meaningful, from the same matched measurement window. Say
+   what the CPU figure measures (for example, host CPU time per
+   emulated second), what frames the FPS counts, and whether a frame
+   cap applies. Keep these numbers with the performance comparison,
+   separate from the output check. If host timings were not taken,
+   say why. Don't infer CPU use or FPS from counts or add a timing
+   requirement to a change that qualifies on removed work alone.
+
+   Keep the target game's proof visible even when details are in a
+   fixture or log. `Manual testing` can list tests and procedure.
+   `Regression check` reports the other programs. Neither section
+   substitutes for the positive comparison. If evidence is missing,
+   say what's pending and keep the pull request a draft. If validation
+   fails, go back to step 2. When one session runs under a coordinator,
+   send the coordinator the evidence and let it mark the pull request
+   ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft

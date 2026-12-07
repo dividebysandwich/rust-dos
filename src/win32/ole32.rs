@@ -28,6 +28,7 @@ mod moniker;
 mod propvariant;
 mod persist;
 mod rpc;
+mod run;
 pub(crate) mod storage;
 pub mod stream;
 
@@ -281,7 +282,37 @@ static APIS: &[Api] = &[
     stdcall("CoDisconnectObject", 20, 2, compobj::co_disconnect_object),
     stdcall("CoLoadLibrary", 50, 2, compobj::co_load_library),
     stdcall("CoFreeLibrary", 25, 1, compobj::co_free_library),
+    // Setup Factory 7's runtime imports these four, and its UPX stub exits
+    // when one is missing.
+    stdcall("OleFlushClipboard", 187, 0, ole_flush_clipboard),
+    stdcall("OleIsCurrentClipboard", 194, 1, ole_is_current_clipboard),
+    stdcall(
+        "StgCreateDocfileOnILockBytes",
+        242,
+        4,
+        storage::stg_create_docfile_on_ilockbytes,
+    ),
+    stdcall(
+        "StgOpenStorageOnILockBytes",
+        251,
+        6,
+        storage::stg_open_storage_on_ilockbytes,
+    ),
+    stdcall("OleRun", 207, 1, run::ole_run),
 ];
+
+/// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
+/// so no data object is on the clipboard to render and release, and
+/// Windows answers S_OK then.
+fn ole_flush_clipboard(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    Some(S_OK)
+}
+
+/// OleIsCurrentClipboard(object): S_FALSE, since no data object of the
+/// program's is on the clipboard (see `ole_flush_clipboard`).
+fn ole_is_current_clipboard(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    Some(com::S_FALSE)
+}
 
 /// The vtables, by their places in this list.
 static VTABLES: &[Vtable] = &[

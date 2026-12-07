@@ -114,11 +114,12 @@ portable install they are beside the program. The first lines of the
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
 | A Windows game already installed (GOG, or copied from a PC) | [Already installed](#an-installed-windows-game-gog-or-a-copied-folder) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
-| A Windows game the built-in Windows doesn't run yet | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
+| A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
 
 DOS games run on Rust-DOS's own DOS. Windows games run on its built-in
 Windows first: it needs no copy of Windows, and most of the Windows
-tutorials use it. A game it doesn't run yet runs on a real Windows 98
+tutorials use it. A game that needs a real Windows driver, or a part of
+Windows the built-in one doesn't have, runs on a real Windows 98
 installed on a disk image, which takes a Windows CD and an hour or so
 of setting up ([win9x-howto.md](docs/win9x-howto.md)).
 
@@ -259,12 +260,9 @@ overlay=true
 C=~/game-files/descent-2/installed
 D=~/game-files/descent-2/disc.cue cdrom
 
-[autoexec]
-D:
-IF NOT EXIST C:\DESCENT2\DESCENT2.EXE INSTALL
-C:
-CD \DESCENT2
-DESCENT2
+[launch]
+game=C:\DESCENT2\DESCENT2.EXE
+installer=D:\INSTALL
 ```
 
 ```sh
@@ -277,10 +275,11 @@ game is. The game's files have a folder of their own,
 image sits beside it, so it doesn't show up on C:. Create `installed`
 yourself, as an empty folder, before the first start
 (`mkdir -p ~/game-files/descent-2/installed`): Rust-DOS doesn't create it.
-The first start runs the installer from the CD, which installs the game
-into it; the `IF NOT EXIST` line skips the installer on later starts.
-Install to `C:\DESCENT2` so the line finds the game. CD audio tracks play
-from the image.
+`[launch]` names the game's program and its installer
+([`[launch]`](CONFIGURATION.md#launch)): while `C:\DESCENT2\DESCENT2.EXE`
+isn't there, the first start runs `INSTALL` from the CD, which installs
+the game into it, and every start then runs the game. Install to
+`C:\DESCENT2` so `game=` finds it. CD audio tracks play from the image.
 
 Images that work: a CUE sheet with its BIN files (or with WAV, MP3, OGG or
 FLAC tracks), an ISO, a CHD, a CloneCD `.ccd`, an Alcohol 120% `.mds`, a
@@ -404,9 +403,9 @@ for Tomb Raider): 2, the default, gives 1280x960, 3 gives 1920x1440 and 4
 of the 3D shapes as well. With `voodoo_renderer=software` Rust-DOS draws
 the picture itself at the card's resolution, as the real card did.
 
-Your graphics card does this through OpenGL 3.2, which a graphics card or
+Your graphics card does this through OpenGL 3, which a graphics card or
 chip made in the last fifteen years has once its maker's driver is
-installed. Where OpenGL 3.2 isn't there (Windows' Basic Display Adapter,
+installed. Where OpenGL 3 isn't there (Windows' Basic Display Adapter,
 the browser version), the game still runs: Rust-DOS draws the picture at
 the card's resolution, `voodoo_scale` and `voodoo_msaa` do nothing, and a
 `[DISPLAY]` line at startup says why.
@@ -437,11 +436,10 @@ D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
-D:
-IF NOT EXIST C:\PROGRA~1\ENEMYI~1\EI.EXE SETUP.EXE
-C:
-CD \PROGRA~1\ENEMYI~1
-EI.EXE
+
+[launch]
+game=C:\Program Files\Enemy Infestation\EI.EXE
+installer=D:\SETUP.EXE
 ```
 
 ```sh
@@ -460,13 +458,17 @@ every Windows game wants: a Voodoo3 for Direct3D, OpenGL and Glide, a
 Pentium II for the instructions games of the time use, and Windows 98 SE.
 Add `memsize=128` for a 3D game from 1998 on.
 
-The `[autoexec]` lines run at the DOS prompt, so they use 8.3 names
-(`PROGRA~1` for `Program Files`). After the first install, `DIR C:\` at
-the prompt shows the names of the folders the setup made: put them in
-the `IF NOT EXIST` line and the last two lines. A setup that doesn't run
-on the built-in Windows can be unpacked instead, or the game copied from
-a PC where it is installed
-([getting the game installed](CONFIGURATION.md#getting-the-game-installed)).
+`[launch]` names the game's program and its setup: rust-dos runs the setup
+from the CD while the game's program isn't on C:, then the game
+([`[launch]`](CONFIGURATION.md#launch)). `game=` is the path the setup
+installs the program to, with its drive and the long names the setup
+shows, spaces included. The 8.3 names (`PROGRA~1` for `Program Files`)
+work too. The `SET TEMP` line in `[autoexec]` runs first and gives the
+setup a writable temporary folder: without it, a program that asks Windows
+for that folder gets the current one, the read-only CD. A setup that
+doesn't run on the built-in Windows can be unpacked instead, or the game
+copied from a PC where it is installed ([getting the game
+installed](CONFIGURATION.md#getting-the-game-installed)).
 
 If the game doesn't start, the
 [log](REFERENCE.md#log-file) says why, and [when a game doesn't
@@ -571,11 +573,10 @@ D=~/game-files/zanzarah/disc.iso cdrom
 
 [autoexec]
 SET TEMP=C:\WINDOWS\TEMP
-D:
-IF NOT EXIST C:\PROGRA~1\ZANZARAH\SYSTEM\ZANZARAH.EXE SETUP.EXE
-C:
-CD \PROGRA~1\ZANZARAH\SYSTEM
-ZANZARAH.EXE
+
+[launch]
+game=C:\Program Files\Zanzarah\System\zanzarah.exe
+installer=D:\SETUP.EXE
 ```
 
 ```sh
@@ -599,11 +600,12 @@ for what particular games need on it.
 
 ## A Windows game on a Windows 98 image, with its CD image
 
-For a game the built-in Windows doesn't run yet. This needs a hard disk
-image with Windows 98 SE and 3dfx's Voodoo3 driver installed:
-[win9x-howto.md](docs/win9x-howto.md) goes through making one, once.
-The game then gets a profile that boots the image with the game's CD in
-the drive, here Glover:
+For a game that needs a real Windows driver, or a part of Windows the
+built-in one doesn't have. This needs a hard disk image with Windows 98
+SE and 3dfx's Voodoo3 driver installed:
+[win9x-howto.md](docs/win9x-howto.md) goes through making one, once. The
+game then gets a profile that boots the image with the game's CD in the
+drive, here Glover:
 
 ```ini
 # games/glover-win98.conf

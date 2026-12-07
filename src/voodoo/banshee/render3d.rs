@@ -162,6 +162,16 @@ impl Voodoo {
             stride(self.reg[COL_BUFFER_STRIDE]),
             stride(self.reg[AUX_BUFFER_STRIDE]),
         );
+        // Drivers write these before each batch of triangles, mostly with
+        // the values they had: what a triangle draws with changes only if
+        // the buffers it reads do.
+        let fbi = &self.fbi;
+        let rowpixels = col_stride.pixels() as u32;
+        if (fbi.rgboffs, fbi.auxoffs, fbi.stride, fbi.aux_stride, fbi.rowpixels, fbi.ymask)
+            != ([col, col, NONE], aux, col_stride, aux_stride, rowpixels, -1)
+        {
+            self.raster_changed();
+        }
         let fbi = &mut self.fbi;
         fbi.rgboffs = [col, col, NONE];
         fbi.auxoffs = aux;
@@ -169,7 +179,7 @@ impl Voodoo {
         fbi.backbuf = 1;
         fbi.stride = col_stride;
         fbi.aux_stride = aux_stride;
-        fbi.rowpixels = col_stride.pixels() as u32;
+        fbi.rowpixels = rowpixels;
         fbi.ymask = -1;
         fbi.fifo_size = 0;
         // Rows below the buffer are other memory, not other rows.
@@ -252,8 +262,8 @@ impl Voodoo {
     }
 
     /// swapbufferCMD: the overlay shows leftOverlayBuf, now or with bit 0
-    /// at the retrace `bits 8:1` retraces after the last swap, and the
-    /// swap counts off swapPending's count then (86Box's
+    /// at the retrace it is due at (`Voodoo::swap_due`), and the swap
+    /// counts off swapPending's count then (86Box's
     /// `voodoo_reg_writel`). The address is taken now, so a program can
     /// set the next one while the swap waits for its retrace. A swap the
     /// frame rate cap holds back (`Voodoo::swap`) takes it when its turn
@@ -600,6 +610,45 @@ pub(crate) mod tests {
         assert_eq!(row, [5, 6]);
         open(&next);
         v.flush();
+    }
+
+    /// Drivers write the buffer registers before each batch of triangles,
+    /// mostly with the values they had (G-Police's, through Direct3D):
+    /// the triangles after them keep the state of those before. A stride
+    /// or the auxiliary buffer that changes, with the colour buffer where
+    /// it was, makes it anew.
+    #[test]
+    fn buffer_registers_written_again_keep_the_raster_state() {
+        let mut v = card();
+        let buffers = |v: &mut Voodoo, [col, col_stride, aux, aux_stride]: [u32; 4]| {
+            reg3d(v, COL_BUFFER_ADDR, col);
+            reg3d(v, COL_BUFFER_STRIDE, col_stride);
+            reg3d(v, AUX_BUFFER_ADDR, aux);
+            reg3d(v, AUX_BUFFER_STRIDE, aux_stride);
+        };
+        let first = [0x10_0000, 1280, 0x20_0000, 1280];
+        buffers(&mut v, first);
+        reg3d(&mut v, CLIP_LEFT_RIGHT, 640);
+        reg3d(&mut v, CLIP_LOW_Y_HIGH_Y, 480);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+        let made = v.raster_states;
+        buffers(&mut v, first);
+        rectangle(&mut v, (16.0, 0.0, 32.0, 16.0), (255.0, 0.0, 0.0));
+        assert_eq!(v.raster_states, made, "the same buffers again");
+        // The first three leave the colour buffer where it was, so only
+        // the check in `banshee_buffers` can make their state anew.
+        let changes = [
+            ([0x10_0000, 2560, 0x20_0000, 1280], "another colour stride"),
+            ([0x10_0000, 2560, 0x28_0000, 1280], "another auxiliary buffer"),
+            ([0x10_0000, 2560, 0x28_0000, 2560], "another auxiliary stride"),
+            ([0x18_0000, 2560, 0x28_0000, 2560], "another colour buffer"),
+        ];
+        for (n, (layout, what)) in changes.into_iter().enumerate() {
+            buffers(&mut v, layout);
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert_eq!(v.raster_states, made + 1 + n as u64, "{what}");
+        }
     }
 
     /// Without workers, or with none drawing, the move is made at once;
@@ -1306,6 +1355,79 @@ pub(crate) mod tests {
         }
     }
 
+    /// The debugger's frame hash (`scenario::frame`) takes the picture
+    /// with `render_shown` while the OpenGL renderer draws it (#3326).
+    #[test]
+    fn render_shown_catches_up_the_picture_the_opengl_renderer_draws() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+
+        for board in [Board::Banshee, Board::Voodoo3] {
+            let mut v = Voodoo::with_workers(board, 4);
+            v.write(VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, u32::MAX, Now::default());
+            v.write(VID_PROC_CFG, VIDPROC_ENABLE, u32::MAX, Now::default());
+            reg3d(&mut v, COL_BUFFER_ADDR, 0);
+            reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+            reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+            reg3d(&mut v, FBZ_MODE, 1 << 9);
+            v.set_mirror(true);
+            v.set_software_picture(false);
+            v.take_mirror();
+            v.prepare_display();
+            rectangle(&mut v, (0.0, 0.0, 16.0, 16.0), (255.0, 0.0, 0.0));
+            assert!(v.writes_queue());
+            assert!(v.display_dirty);
+            let mut rgba = vec![0; 640 * 480 * 4];
+            v.render_shown(&mut rgba, 640);
+            assert_eq!(v.fbi.ram.get(0), 0xF800, "the jobs caught up");
+            assert!(!v.picture_wanted(), "OpenGL still draws the picture");
+            assert!(v.display_dirty, "the change stays marked for the renderer");
+            // The card took the monitor since the window last looked.
+            v.showing = false;
+            v.render_shown(&mut rgba, 640);
+            assert!(v.prepare_display(), "the window still sees the switch");
+        }
+    }
+
+    /// The frame hash takes the picture shown once the jobs drawing into
+    /// it are drawn, in software too: at a deterministic run's input
+    /// point the workers may still be drawing them, as far as the host's
+    /// speed took them.
+    #[test]
+    fn render_shown_waits_for_the_jobs_drawing_the_picture_shown() {
+        use super::super::{VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT, VID_PROC_CFG, VIDPROC_ENABLE};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let a = 0x10_0000u32;
+        let mut v = Voodoo::with_workers(Board::Voodoo3, 2);
+        let write = |v: &mut Voodoo, reg, value| {
+            v.write(reg, value, u32::MAX, Now::default());
+        };
+        write(&mut v, VGA_INIT0, VGAINIT0_EXTENDED_SHIFT_OUT);
+        write(&mut v, VID_PROC_CFG, VIDPROC_ENABLE);
+        write(&mut v, VID_DESKTOP_START_ADDR, a);
+        assert!(v.output());
+        v.prepare_display();
+        // A job drawing into the desktop shown, held.
+        let gate = Gate::default();
+        v.submit_outside(Job::Hold(gate.clone()), None);
+        v.mark_drawn(a as usize / 2);
+        let returned = AtomicBool::new(false);
+        let mut rgba = vec![0; 640 * 480 * 4];
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                let early = returned.load(Ordering::SeqCst);
+                open(&gate);
+                assert!(!early, "the picture waits for the job");
+            });
+            v.render_shown(&mut rgba, 640);
+            returned.store(true, Ordering::SeqCst);
+        });
+        assert!(!v.pool.busy());
+        assert!(v.display_dirty, "the window still draws the change");
+    }
+
     #[test]
     fn triangles_draw_into_a_tiled_colour_buffer() {
         let mut v = card();
@@ -1440,7 +1562,7 @@ pub(crate) mod tests {
         for _ in 0..151 {
             v.service(at(now));
             let swap = 0x20_0000 + 4 * SWAPBUFFER_CMD as u32;
-            if let Some(due) = v.write(swap, 1 << 1 | 1, 0xFFFF_FFFF, at(now)).hold_to {
+            if let Some(due) = v.write(swap, 1, 0xFFFF_FFFF, at(now)).hold_to {
                 let ns = (due as u128 * 1_000_000_000 / PIT_HZ as u128) as u64;
                 v.service(Now { ns, ticks: due });
             }
@@ -1582,9 +1704,60 @@ pub(crate) mod tests {
         v.set_timing(CrtTiming::VGA_400, now);
         swap(&mut v, 0);
         v.set_timing(CrtTiming::VESA_480, now);
-        swap(&mut v, 1 << 1 | 1);
+        swap(&mut v, 1);
         let due = v.next_event().expect("the swap waits for a retrace");
         assert!(due - now.ticks < PIT_HZ / 30);
+    }
+
+    #[test]
+    fn a_swap_after_the_retrace_it_was_due_at_is_late() {
+        // A game that draws each frame after the last one showed: a frame
+        // that takes a little more than a retrace swaps after the next one
+        // began, and shows a retrace later.
+        use crate::timer::PIT_HZ;
+        use crate::video::crt::CrtTiming;
+        let mut v = card();
+        v.set_timing(CrtTiming::VESA_480, Now::default());
+        let at = |v: &Voodoo, k: u64, after_ns: u64| {
+            let ns = v.retrace_ns(k) + after_ns;
+            Now {
+                ns,
+                ticks: (ns as u128 * PIT_HZ as u128).div_ceil(1_000_000_000) as u64,
+            }
+        };
+        // A swap `after_ns` after retrace `k` began. (The time is worked
+        // out here: an argument that borrows `v` beside `&mut v` doesn't
+        // build.)
+        let swap = |v: &mut Voodoo, data: u32, k: u64, after_ns: u64| {
+            let now = at(&*v, k, after_ns);
+            v.write(0x20_0000 + 4 * SWAPBUFFER_CMD as u32, data, u32::MAX, now)
+                .retrace_swap
+        };
+        assert_eq!(swap(&mut v, 0, 1, 0), None, "a swap at once");
+        assert_eq!(swap(&mut v, 1, 1, 1000), Some(false));
+        // Shown at retrace 2. The next frame, drawn in 10 ms, is on time
+        // for retrace 3.
+        v.service(at(&v, 2, 0));
+        assert_eq!(swap(&mut v, 1, 2, 10_000_000), Some(false));
+        v.service(at(&v, 3, 0));
+        // Drawn in 18 ms: retrace 4 began first, and it shows at 5.
+        assert_eq!(swap(&mut v, 1, 3, 18_000_000), Some(true));
+        v.service(at(&v, 5, 0));
+        // A swap after a pause of a second is no late frame.
+        assert_eq!(swap(&mut v, 1, 70, 0), Some(false));
+        // A game that swaps every other retrace by design
+        // (grBufferSwap(2), which writes an interval of 1) and keeps to
+        // it: frames of 20 and 30 ms, past the retrace between, are on
+        // time for the one after it.
+        v.service(at(&v, 71, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 72, 0), Some(false));
+        v.service(at(&v, 73, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 73, 20_000_000), Some(false));
+        v.service(at(&v, 75, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 75, 30_000_000), Some(false));
+        // Past the second retrace: late.
+        v.service(at(&v, 77, 0));
+        assert_eq!(swap(&mut v, 1 << 1 | 1, 77, 35_000_000), Some(true));
     }
 
     /// A card recording for the OpenGL renderer, a desktop of 64 rows on

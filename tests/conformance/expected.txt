@@ -25,7 +25,7 @@ comctl32/header: skipped header.c:1017
 comctl32/header: skipped v6util.h:96
 comctl32/imagelist: imagelist: 1592 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/imagelist: skipped v6util.h:96
-comctl32/listview: listview: 1708 tests executed (0 marked as todo, 6 failures), 5 skipped.
+comctl32/listview: listview: 1702 tests executed (0 marked as todo, 6 failures), 5 skipped.
 comctl32/listview: failed listview.c:1485
 comctl32/listview: failed listview.c:1856
 comctl32/listview: failed listview.c:3284
@@ -179,8 +179,7 @@ gdi32/mapping: skipped mapping.c:470
 gdi32/palette: palette: 9 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi32/pen: pen: 668 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/alloc: alloc: 54 tests executed (0 marked as todo, 0 failures), 0 skipped.
-kernel32/codepage: codepage: 91 tests executed (0 marked as todo, 0 failures), 2 skipped.
-kernel32/codepage: skipped codepage.c:317 (x2)
+kernel32/codepage: codepage: 120 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/directory: directory: 52 tests executed (0 marked as todo, 0 failures), 4 skipped.
 kernel32/directory: skipped directory.c:66
 kernel32/directory: skipped directory.c:132
@@ -196,10 +195,10 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489797 tests executed (0 marked as todo, 0 failures), 16 skipped.
+kernel32/file: file: 489801 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
-kernel32/file: skipped file.c:924 (x2)
-kernel32/file: skipped file.c:926 (x3)
+kernel32/file: skipped file.c:926 (x2)
+kernel32/file: skipped file.c:924
 kernel32/file: skipped file.c:976
 kernel32/file: skipped file.c:1059
 kernel32/file: skipped file.c:1153
@@ -236,9 +235,9 @@ kernel32/module: skipped module.c:242
 kernel32/module: failed module.c:259
 kernel32/module: failed module.c:270
 kernel32/module: failed module.c:282
-kernel32/path: path: 1797 tests executed (0 marked as todo, 0 failures), 11 skipped.
+kernel32/path: path: 1804 tests executed (0 marked as todo, 0 failures), 12 skipped.
 kernel32/path: skipped path.c:1710
-kernel32/path: skipped path.c:926 (x3)
+kernel32/path: skipped path.c:926 (x4)
 kernel32/path: skipped path.c:1036
 kernel32/path: skipped path.c:1224
 kernel32/path: skipped path.c:1371
@@ -376,11 +375,11 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12274 tests executed (0 marked as todo, 431 failures), 6 skipped.
+user32/msg: msg: 12276 tests executed (0 marked as todo, 424 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x55)
+user32/msg: failed msg.c:10734 (x47)
 user32/msg: failed msg.c:10731 (x3)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
@@ -395,6 +394,7 @@ user32/msg: failed msg.c:4507
 user32/msg: failed msg.c:4515
 user32/msg: failed msg.c:4528
 user32/msg: failed msg.c:4558
+user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
 user32/msg: failed msg.c:4578 (x3)
@@ -402,7 +402,6 @@ user32/msg: failed msg.c:4588
 user32/msg: failed msg.c:3971 (x4)
 user32/msg: failed msg.c:4013 (x4)
 user32/msg: failed msg.c:4603
-user32/msg: failed msg.c:4674
 user32/msg: failed msg.c:4690
 user32/msg: failed msg.c:4693 (x7)
 user32/msg: failed msg.c:4711
@@ -558,24 +557,10 @@ user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
 user32/uitools: uitools: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/win: win: 10436 tests executed (0 marked as todo, 45 failures), 8 skipped.
+user32/win: win: 10474 tests executed (0 marked as todo, 29 failures), 8 skipped.
 user32/win: skipped win.c:5400
 user32/win: skipped win.c:2891
-user32/win: failed win.c:4616
-user32/win: failed win.c:4620
-user32/win: failed win.c:4638
-user32/win: failed win.c:4642
-user32/win: failed win.c:4660
-user32/win: failed win.c:4664
-user32/win: failed win.c:4682
-user32/win: failed win.c:4686
 user32/win: failed win.c:4436
-user32/win: failed win.c:154 (x2)
-user32/win: failed win.c:107 (x2)
-user32/win: failed win.c:112
-user32/win: failed win.c:114
-user32/win: failed win.c:118
-user32/win: failed win.c:120
 user32/win: skipped win.c:390
 user32/win: skipped win.c:469
 user32/win: failed win.c:496
@@ -606,8 +591,7 @@ user32/win: skipped win.c:5990
 user32/wsprintf: wsprintf: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
 version/info: info: 164 tests executed (0 marked as todo, 0 failures), 1 skipped.
 version/info: skipped info.c:335
-version/install: install: 17 tests executed (0 marked as todo, 1 failure), 0 skipped.
-version/install: failed install.c:162
+version/install: install: 17 tests executed (0 marked as todo, 0 failures), 0 skipped.
 winmm/capture: capture: 5 tests executed (0 marked as todo, 0 failures), 0 skipped.
 winmm/mci: mci: 79 tests executed (0 marked as todo, 0 failures), 4 skipped.
 winmm/mci: skipped mci.c:438

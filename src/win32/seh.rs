@@ -515,6 +515,15 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         super::system::enter_user(cpu, &ctx);
         return;
     }
+    // A selector of the Win16 process's LDT (bit 2 of the error code), an
+    // entry of Windows 9x's one LDT, given to the process now.
+    if vector == 13
+        && let Some(e) = error.filter(|e| e & 7 == 4)
+        && crate::win16::flat::share_selector(cpu, e as u16)
+    {
+        super::system::enter_user(cpu, &ctx);
+        return;
+    }
     if vector == 13
         && let Some(len) = simulated(cpu, error, ctx.eip)
     {

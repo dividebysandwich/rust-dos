@@ -36,6 +36,11 @@ fn ends_name(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'/' | b'=' | b',' | b';' | b'|' | b'<' | b'>')
 }
 
+/// Whether `name` is a drive (`D:`), which a command line switches to.
+fn is_drive(name: &str) -> bool {
+    name.len() == 2 && name.ends_with(':') && name.as_bytes()[0].is_ascii_alphabetic()
+}
+
 /// What each byte of `line` is: the command after the line's start and
 /// each `|`, its switches (`/X`) and its other words. `is_builtin` and
 /// `is_program` say what a command's name is.
@@ -59,9 +64,38 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
                 continue;
             }
             command = false;
+            // Text in quotes is part of the name, spaces included
+            // (`"C:\Program Files\GAME.EXE"`), and its quotes take its
+            // colour. A name with quotes is never a built-in's.
             let mut end = i;
-            while end < line.len() && !ends_name(line[end]) {
+            let mut quoted = false;
+            while end < line.len() && (quoted || !ends_name(line[end])) {
+                quoted ^= line[end] == b'"';
                 end += 1;
+            }
+            if let Some(quote) = line[i..end].iter().position(|&b| b == b'"') {
+                // A built-in's name before the quote still ends at '.',
+                // '\' or ':' (CD\"Program Files"), as `split_command`
+                // has it.
+                let short = line[i..i + quote]
+                    .iter()
+                    .position(|&b| matches!(b, b'.' | b'\\' | b':'))
+                    .filter(|&n| n > 0 && is_builtin(&dosstr::from_bytes(&line[i..i + n])));
+                if let Some(short) = short {
+                    kinds[i..i + short].fill(Kind::Command);
+                    i += short;
+                    continue;
+                }
+                let name: Vec<u8> = line[i..end].iter().copied().filter(|&b| b != b'"').collect();
+                let name = dosstr::from_bytes(&name);
+                let kind = if is_drive(&name) || !name.is_empty() && is_program(&name) {
+                    Kind::Executable
+                } else {
+                    Kind::Unrecognized
+                };
+                kinds[i..end].fill(kind);
+                i = end;
+                continue;
             }
             let name = dosstr::from_bytes(&line[i..end]);
             // A built-in's name also ends at '.', '\' or ':' (CD.., CD\).
@@ -71,7 +105,7 @@ pub fn classify(line: &[u8], is_builtin: impl Fn(&str) -> bool, mut is_program: 
             } else if short > i && is_builtin(&dosstr::from_bytes(&line[i..short])) {
                 end = short;
                 Kind::Command
-            } else if (name.len() == 2 && name.ends_with(':') && name.as_bytes()[0].is_ascii_alphabetic()) || is_program(&name) {
+            } else if is_drive(&name) || is_program(&name) {
                 Kind::Executable
             } else {
                 Kind::Unrecognized
@@ -241,6 +275,18 @@ mod tests {
         assert_eq!(kinds("nope a"), "uuuu a");
         assert_eq!(kinds("@echo off"), " cccc aaa");
         assert_eq!(kinds("d: x"), "xx a");
+        // A name in quotes, spaces and all.
+        assert_eq!(kinds("\"game.exe\" -x"), "xxxxxxxxxx aa");
+        assert_eq!(kinds("\"no pe\" a"), "uuuuuuu a");
+        // What follows the closing quote is part of the name, and a
+        // built-in's name in quotes is no built-in, as on Windows 98.
+        assert_eq!(kinds("\"ga\"me.exe x"), "xxxxxxxxxx a");
+        assert_eq!(kinds("\"dir\" x"), "uuuuu a");
+        assert_eq!(kinds("\"d:\""), "xxxx");
+        // A built-in's name ends before a quote that follows its '.',
+        // '\' or ':'.
+        assert_eq!(kinds("cd\\\"a b\""), "ccaaa aa");
+        assert_eq!(kinds("echo.\"a b\""), "ccccaaa aa");
     }
 
     #[test]

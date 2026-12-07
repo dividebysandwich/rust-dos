@@ -2,13 +2,19 @@ use crate::cpu::Cpu;
 use crate::mouse::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT};
 use iced_x86::Register;
 
-/// Bytes of driver state AX=16h saves: the event handler's mask and
-/// address, the show/hide counter and the position.
-const STATE_SIZE: usize = 12;
+/// Words of driver state AX=16h saves: the event handler's mask and
+/// address, the show/hide counter and the position (6), then whether the
+/// program defined a graphics cursor (AX=0009h), its hot spot and its
+/// two masks (35).
+const STATE_WORDS: u32 = 41;
+
+/// The mouse type AX=0024h (in CH) and AX=002Ah (in DX) report: PS/2.
+const MOUSE_TYPE: u8 = 4;
 
 /// The functions from AX=0025h to AX=0034h this driver answers, as
 /// AX=0032h reports them: bit 15 for AX=0025h down to bit 0 for AX=0034h.
-const ADVANCED_FUNCTIONS: u16 = advanced_bit(0x0026) | advanced_bit(0x0031) | advanced_bit(0x0032);
+const ADVANCED_FUNCTIONS: u16 =
+    advanced_bit(0x0026) | advanced_bit(0x002A) | advanced_bit(0x0031) | advanced_bit(0x0032);
 
 const fn advanced_bit(function: u16) -> u16 {
     1 << (0x0034 - function)
@@ -125,12 +131,32 @@ pub fn handle(cpu: &mut Cpu) {
         }
 
         0x0009 => {
-            // Set graphics cursor shape. ES:DX -> bitmap data (2 * 16 words).
-            // We don't draw a custom cursor, so accept and ignore.
+            // Define the graphics cursor: BX, CX = its hot spot, ES:DX =
+            // 16 words of screen mask, then 16 of cursor mask.
+            let addr = cpu.get_physical_addr(cpu.es(), cpu.dx()) as u32;
+            let words: Vec<u16> = (0..32).map(|i| cpu.bus.guest_read_16(addr + i * 2)).collect();
+            if cpu.bus.guest_faulted() {
+                return;
+            }
+            let mut shape = crate::mouse::GraphicsCursor {
+                hot_x: cpu.bx() as i16,
+                hot_y: cpu.cx() as i16,
+                ..Default::default()
+            };
+            shape.screen.copy_from_slice(&words[..16]);
+            shape.cursor.copy_from_slice(&words[16..]);
+            cpu.bus.mouse.graphics_cursor = Some(shape);
         }
 
         0x000A => {
-            // Set text cursor shape. Accept and ignore.
+            // Define the text cursor: BX=0000h the software cursor, the
+            // cell ANDed with CX and XORed with DX; BX=0001h the hardware
+            // cursor on scan lines CX to DX.
+            let (cx, dx) = (cpu.cx(), cpu.dx());
+            cpu.bus.mouse.text_cursor = match cpu.bx() {
+                0 => crate::mouse::TextCursor::Software { screen: cx, cursor: dx },
+                _ => crate::mouse::TextCursor::Hardware { first: cx as u8, last: dx as u8 },
+            };
         }
 
         0x000B => {
@@ -166,23 +192,32 @@ pub fn handle(cpu: &mut Cpu) {
 
         0x0015 => {
             // Size of the driver state that AX=16h/17h save and restore.
-            cpu.set_bx(STATE_SIZE as u16);
+            cpu.set_bx((STATE_WORDS * 2) as u16);
         }
 
         0x0016 | 0x0017 => {
             // Save the driver state to ES:DX, or restore it from there: the
-            // event handler, the cursor's visibility and position.
+            // event handler, the cursor's visibility and position, and the
+            // graphics cursor the program defined (`STATE_WORDS`), so a
+            // program that saves the state around a child's run gets its
+            // own cursor back with the rest.
             // The buffer is the caller's, through the page tables of a
             // Windows virtual machine.
             let addr = cpu.get_physical_addr(cpu.es(), cpu.dx()) as u32;
             if func == 0x0016 {
                 let m = &cpu.bus.mouse;
-                let words = [m.callback_mask, m.callback_cs, m.callback_ip, m.hide_counter as u16, m.x as u16, m.y as u16];
+                let shape = m.graphics_cursor.unwrap_or_default();
+                let mut words = vec![m.callback_mask, m.callback_cs, m.callback_ip];
+                words.extend([m.hide_counter as u16, m.x as u16, m.y as u16]);
+                words.extend([m.graphics_cursor.is_some() as u16, shape.hot_x as u16]);
+                words.push(shape.hot_y as u16);
+                words.extend(shape.screen.iter().chain(&shape.cursor));
                 for (i, w) in words.into_iter().enumerate() {
                     cpu.bus.guest_write_16(addr + i as u32 * 2, w);
                 }
             } else {
-                let w: Vec<u16> = (0..6).map(|i| cpu.bus.guest_read_16(addr + i * 2)).collect();
+                let w: Vec<u16> =
+                    (0..STATE_WORDS).map(|i| cpu.bus.guest_read_16(addr + i * 2)).collect();
                 if cpu.bus.guest_faulted() {
                     return;
                 }
@@ -190,6 +225,16 @@ pub fn handle(cpu: &mut Cpu) {
                 (m.callback_mask, m.callback_cs, m.callback_ip) = (w[0], w[1], w[2]);
                 m.hide_counter = w[3] as i16 as i32;
                 (m.x, m.y) = (w[4] as i16 as i32, w[5] as i16 as i32);
+                m.graphics_cursor = (w[6] != 0).then(|| {
+                    let mut shape = crate::mouse::GraphicsCursor {
+                        hot_x: w[7] as i16,
+                        hot_y: w[8] as i16,
+                        ..Default::default()
+                    };
+                    shape.screen.copy_from_slice(&w[9..25]);
+                    shape.cursor.copy_from_slice(&w[25..41]);
+                    shape
+                });
                 crate::mouse::clear_callback_busy(&mut cpu.bus);
             }
         }
@@ -226,13 +271,26 @@ pub fn handle(cpu: &mut Cpu) {
             cpu.set_ax(0xFFFF);
         }
 
+        0x002A => {
+            // Get the cursor's hot spot (7.02 on): AX = the show/hide
+            // counter, 0 where the cursor shows and less for each hide,
+            // BX, CX = the hot spot (AX=0009h), DX = the mouse type, as
+            // AX=0024h's CH.
+            let m = &cpu.bus.mouse;
+            let (hot_x, hot_y) = m.graphics_cursor.map_or((0, 0), |c| (c.hot_x, c.hot_y));
+            cpu.set_ax((-m.hide_counter) as u16);
+            cpu.set_bx(hot_x as u16);
+            cpu.set_cx(hot_y as u16);
+            cpu.set_dx(MOUSE_TYPE as u16);
+        }
+
         0x0024 => {
             // Get driver version, type and IRQ.
             // BX = version (high byte major, low byte minor) -> 8.20
             // CH = mouse type (4 = PS/2)
             // CL = IRQ (0 = PS/2)
             cpu.set_bx(0x0814);
-            cpu.set_reg8(Register::CH, 0x04);
+            cpu.set_reg8(Register::CH, MOUSE_TYPE);
             cpu.set_reg8(Register::CL, 0x00);
         }
 

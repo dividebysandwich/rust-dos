@@ -26,6 +26,7 @@ mod d3d9;
 mod d3drm;
 mod dciman32;
 mod ddraw;
+mod dxdiagn;
 pub use ddraw::is_lost_cache;
 mod dinput;
 pub(crate) mod directories;
@@ -81,6 +82,7 @@ mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
+mod shfolder;
 pub mod shims;
 mod shlwapi;
 pub mod snapshot;
@@ -101,6 +103,7 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
+mod wininet;
 pub(crate) mod winmm;
 mod winspool;
 mod wnaspi32;
@@ -377,7 +380,7 @@ pub struct Process {
     /// The system block's physical address (system.rs).
     pub(crate) system: u32,
     pub(crate) modules: Vec<Module>,
-    image_base: u32,
+    pub(crate) image_base: u32,
     /// The physical pages of the built-in DLLs' stubs: the traps there are
     /// theirs.
     pub(crate) stub_pages: Vec<u32>,
@@ -481,6 +484,9 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
+    /// The block of its heap where gethostbyname gives its HOSTENT and
+    /// inet_ntoa its text, once one of them has made it (wsock32.rs).
+    pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
 }
 
 impl Process {
@@ -596,9 +602,17 @@ pub struct Win32 {
     /// The depth of the desktop (the `win32_depth` setting), and the
     /// depth the running processes have, the setting's when the first
     /// of them started. Display Properties changes both
-    /// (`sysparams::set_desktop_depth`).
+    /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
+    /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
     desktop_depth: crate::config::DesktopDepth,
+    /// The desktop's own depth while the processes run: the setting's
+    /// when the first of them started, or the one Display Properties
+    /// set. ChangeDisplaySettings leaves it, and gives it back to
+    /// `desktop_depth` when its program ends (`screen::own_bpp`). Saved,
+    /// as the setting can change during the run and on a state's load;
+    /// an older state's is its `desktop_depth` (`version::loaded`).
+    own_depth: crate::savestate::Since<{ version::OWN_DEPTH_SAVED }, crate::config::DesktopDepth>,
     /// The desktop's own size (the `win32_desktop` setting), and the
     /// size the running processes have, the setting's when the first of
     /// them started.
@@ -617,7 +631,8 @@ pub struct Win32 {
     pub outlines: gdi32::outlines::Outlines,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
-    /// process that set it: None while it is its own (screen.rs).
+    /// process that set it: None while its size and depth are its own
+    /// (screen.rs). The depth it set is `desktop_depth`.
     desktop_size: Option<(u32, u32, u32)>,
     /// The built-in DLLs the system directory shows as files
     /// (dll_files.rs), as last shown.
@@ -821,6 +836,12 @@ impl Win32 {
     /// (grSstWinOpen), whose picture the card then shows.
     pub fn glide_open(&self) -> bool {
         self.glide.owner != 0
+    }
+
+    /// Whether DISPDIB has the VGA (`ddraw::display::take_vga`), which
+    /// Windows' display driver then doesn't draw on.
+    pub fn dispdib_shown(&self) -> bool {
+        self.ddraw.display.mode_owner == ddraw::display::DISPDIB
     }
 
     /// Whether DOS loaded a Win32 program that hasn't started yet.
@@ -1134,6 +1155,79 @@ pub fn pipeline_bench_run(b: &PipelineBench) -> u32 {
     counter.triangles
 }
 
+/// Draws as a Direct3D 1 execute buffer makes them, as G-Police's do:
+/// one array of transformed vertices (`D3DTLVERTEX`), then many
+/// TRIANGLE instructions of two triangles each, one for each texture,
+/// with flat and Gouraud shading in turn. Each instruction is a draw of
+/// its own over the whole array, as `execute` sends it. For the
+/// instruction-count benchmark of the pipeline (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct ExecuteBench {
+    setups: [ddraw::d3d::pipeline::Setup; 2],
+    vertices: Vec<ddraw::d3d::pipeline::Processed>,
+    draws: Vec<Vec<ddraw::d3d::pipeline::Prim>>,
+}
+
+/// An `ExecuteBench` of `quads` squares on the screen, four vertices
+/// each, every square a draw of two triangles, clockwise so that the
+/// default culling keeps them.
+#[doc(hidden)]
+pub fn execute_bench(quads: usize) -> ExecuteBench {
+    use ddraw::d3d::pipeline::{self, Layout, Prim, Setup, Vertex, ViewMap};
+    let setup = Setup {
+        view_map: ViewMap::dx7(0, 0, 640, 480, 0.0, 1.0),
+        ..Setup::default()
+    };
+    let flat = Setup {
+        shade: pipeline::SHADE_FLAT,
+        ..setup.clone()
+    };
+    let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
+    let input: Vec<Vertex> = (0..quads * 4)
+        .map(|k| {
+            let q = k / 4;
+            let (x, y) = ((q % 30) as f32 * 20.0, (q / 30 % 22) as f32 * 20.0);
+            let (dx, dy) = ((k & 1) as f32 * 16.0, (k >> 1 & 1) as f32 * 16.0);
+            let mut vertex = Vertex {
+                position: [x + dx, y + dy, 0.5, 0.5],
+                diffuse: Some(0xFF80_4000 | (k as u32 & 0xFF)),
+                specular: Some(0x0010_2030),
+                ..Vertex::default()
+            };
+            vertex.tex[0] = [dx / 16.0, dy / 16.0, 0.0, 1.0];
+            vertex
+        })
+        .collect();
+    let vertices = pipeline::process(&setup, &input, &layout);
+    let draws = (0..quads as u32)
+        .map(|q| {
+            let k = q * 4;
+            vec![
+                Prim::Triangle([k, k + 1, k + 2], k, 0),
+                Prim::Triangle([k + 2, k + 1, k + 3], k + 2, 0),
+            ]
+        })
+        .collect();
+    ExecuteBench {
+        setups: [setup, flat],
+        vertices,
+        draws,
+    }
+}
+
+/// Run each draw of `b` through the pipeline as an execute buffer's
+/// TRIANGLE instruction does, for a rasterizer that counts them. Gives
+/// the count of triangles drawn.
+#[doc(hidden)]
+pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
+    use ddraw::d3d::pipeline;
+    let mut counter = pipeline::Counter::default();
+    for (k, prims) in b.draws.iter().enumerate() {
+        pipeline::draw(&b.setups[k % 2], &b.vertices, prims, &mut counter);
+    }
+    counter.triangles
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)
@@ -1402,10 +1496,11 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
     }
 }
 
-/// Start `program` as the session's process, with DOS's environment: its
-/// process id, or a message for the user.
+/// Start `program` as the session's process, with DOS's environment and
+/// the temporary folder's variables Windows 98 adds to it: its process
+/// id, or a message for the user.
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
-    let environment = dos_environment(cpu, cpu.current_psp);
+    let environment = boot::with_temp_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
     let path = program.path;
     if program.win16 {
@@ -2278,6 +2373,7 @@ crate::state_fields!(Process {
     gdi_heap,
     atoms,
     olesvr,
+    winsock_block,
 } skip {
     file_apis_oem,
     older_images,
@@ -2328,6 +2424,7 @@ crate::state_fields!(Win32 {
     boot,
     win16,
     desktop_depth,
+    own_depth,
     own_size,
     os_locale,
     atoms,

@@ -104,6 +104,145 @@ fn teletype_keeps_the_cells_attribute() {
     assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
 }
 
+/// Mode 3 with each row's cells holding a letter of its own ('A' for row
+/// 0), attribute 1Eh, and 'Z' in the memory just past the 25th row.
+fn lettered_rows() -> Box<Cpu> {
+    let mut cpu = machine(0x03);
+    for offset in 0..4096u32 {
+        let row = (offset / 160) as u8;
+        let byte = if offset % 2 == 1 { 0x1E } else { b'A' + row };
+        cpu.bus.write_8(0xB8000 + offset as usize, byte);
+    }
+    cpu
+}
+
+/// The character and attribute at `col`, `row`.
+fn cell(cpu: &Cpu, col: usize, row: usize) -> (u8, u8) {
+    let at = 0xB8000 + row * 160 + col * 2;
+    (cpu.bus.read_8(at), cpu.bus.read_8(at + 1))
+}
+
+/// The character and attribute in the first column of `row`.
+fn row_start(cpu: &Cpu, row: usize) -> (u8, u8) {
+    cell(cpu, 0, row)
+}
+
+#[test]
+fn scrolling_by_the_windows_height_or_more_clears_only_the_window() {
+    // AX=0619h over the 25-row screen: every row is cleared, none takes
+    // the memory past the page.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0619, 0x0700, 0x0000, 0x184F);
+    for row in 0..25 {
+        assert_eq!(row_start(&cpu, row), (b' ', 0x07), "row {row}");
+    }
+    // Rows 10 to 12 scrolled up or down by 5: they are cleared, and the
+    // rows around them stay.
+    for ah in [0x06, 0x07] {
+        let mut cpu = lettered_rows();
+        int10(&mut cpu, ah << 8 | 5, 0x0700, 0x0A00, 0x0C4F);
+        for row in 0..25 {
+            let want = if (10..=12).contains(&row) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(row_start(&cpu, row), want, "AH={ah:02X}h, row {row}");
+        }
+    }
+    // Columns 5 to 9 of rows 10 to 12, up by 5: only those cells are
+    // cleared, and the columns beside them and the rows above keep theirs.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0605, 0x0700, 0x0A05, 0x0C09);
+    for row in 8..=13 {
+        for col in 3..=11 {
+            let want = if (10..=12).contains(&row) && (5..=9).contains(&col) {
+                (b' ', 0x07)
+            } else {
+                (b'A' + row as u8, 0x1E)
+            };
+            assert_eq!(cell(&cpu, col, row), want, "row {row}, column {col}");
+        }
+    }
+}
+
+#[test]
+fn scrolling_a_window_moves_its_rows_within_it() {
+    // Rows 10 to 12 up by 1: 11 and 12 move up, 12 is cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0601, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b'L', b'M', b' ', b'N']);
+    // And down by 2: 10 moves to 12, 10 and 11 are cleared.
+    let mut cpu = lettered_rows();
+    int10(&mut cpu, 0x0702, 0x0700, 0x0A00, 0x0C4F);
+    let rows: Vec<_> = (9..=13).map(|row| row_start(&cpu, row).0).collect();
+    assert_eq!(rows, [b'J', b' ', b' ', b'K', b'N']);
+}
+
+#[test]
+fn teletype_backspace_moves_the_cursor_and_writes_nothing() {
+    // 'X' in yellow on blue, then BS: the cursor goes back over it, and
+    // the cell keeps its character and colour. In column 0 BS stays.
+    let mut cpu = machine(0x03);
+    int10(&mut cpu, 0x0E58, 0, 0, 0);
+    cpu.bus.write_8(0xB8001, 0x1E);
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "the cursor's column");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'X', 0x1E));
+    int10(&mut cpu, 0x0E08, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "column 0 stays");
+    // AH=13h writes its string's BS the same way.
+    int10(&mut cpu, 0x0E59, 0, 0, 0);
+    cpu.bus.write_8(0x20000, 0x08);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1301, 0x0007, 1, 0x0001);
+    assert_eq!(cpu.bus.read_8(0x0450), 0, "AH=13h's cursor");
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'Y', 0x1E));
+}
+
+#[test]
+fn teletype_keeps_an_attribute_of_00h() {
+    // A cell cleared to black on black takes the character in black on
+    // black: the IBM BIOS writes it through AH=0Ah.
+    let mut cpu = machine(0x03);
+    cpu.bus.write_8(0xB8001, 0x00);
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x00));
+    // A line feed on the bottom row scrolls the screen up in the
+    // attribute of the cell at the cursor there, 00h too, which the IBM
+    // BIOS reads with AH=08h.
+    let row_24 = 0xB8000 + 24 * 160;
+    cpu.bus.write_8(row_24 + 1, 0x00);
+    int10(&mut cpu, 0x0200, 0, 0, 0x1800);
+    int10(&mut cpu, 0x0E0A, 0, 0, 0);
+    assert_eq!(cpu.bus.read_8(0x0451), 24, "the cursor's row");
+    assert_eq!(cpu.bus.read_8(row_24 + 1), 0x00);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x00);
+    // AH=13h's line feed scrolls through the teletype as well.
+    cpu.bus.write_8(row_24 + 1, 0x1E);
+    cpu.bus.write_8(0x20000, 0x0A);
+    cpu.set_es(0x2000);
+    cpu.set_reg16(Register::BP, 0);
+    int10(&mut cpu, 0x1300, 0x0007, 1, 0x1800);
+    assert_eq!(cpu.bus.read_8(row_24 + 79 * 2 + 1), 0x1E);
+}
+
+#[test]
+fn the_shell_after_a_graphics_mode_has_light_grey_cells() {
+    // A program ends in mode 13h, black on black left in the text
+    // memory. The shell's text screen is blank in light grey, as a mode
+    // set leaves it, so what the teletype writes there, keeping the
+    // cell's attribute, shows.
+    let mut cpu = machine(0x13);
+    cpu.bus.vga.vram_text[..4].copy_from_slice(&[b'Z', 0x00, b'Z', 0x00]);
+    cpu.load_shell();
+    int10(&mut cpu, 0x0E41, 0, 0, 0);
+    assert_eq!((cpu.bus.read_8(0xB8000), cpu.bus.read_8(0xB8001)), (b'A', 0x07));
+    assert_eq!((cpu.bus.read_8(0xB8002), cpu.bus.read_8(0xB8003)), (b' ', 0x07));
+}
+
 #[test]
 fn a_colour_vga_has_no_crtc_at_3b4() {
     let mut cpu = machine(0x03);

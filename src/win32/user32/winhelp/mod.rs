@@ -28,8 +28,11 @@ use layout::{Layout, Measure};
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::kernel32;
+use crate::win32::nls;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::user32::{DLL, address_of, current_tid, defwnd, paint, string_at, user};
+use crate::win32::user32::{
+    DLL, address_of, bytes_at, current_tid, defwnd, paint, string_at, text, user,
+};
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
 const WS_POPUP: u32 = 0x8000_0000;
@@ -93,6 +96,8 @@ const HELP_COMMAND: u32 = 0x0102;
 const HELP_HELPONHELP: u32 = 0x0004;
 const HELP_SETPOPUP_POS: u32 = 0x000D;
 const HELP_WM_HELP: u32 = 0x000C;
+const HELP_KEY: u32 = 0x0101;
+const HELP_PARTIALKEY: u32 = 0x0105;
 /// The flag a training card's call adds to its command.
 const HELP_TCARD: u32 = 0x8000;
 
@@ -100,6 +105,34 @@ const HELP_TCARD: u32 = 0x8000;
 pub const FRAME_CLASS: &str = "MS_WINHELP";
 pub const TOPIC_CLASS: &str = "MS_WINTOPIC";
 pub const POPUP_CLASS: &str = "MS_WINPOPUP";
+
+/// The application the viewer's windows belong to for WM_ACTIVATEAPP,
+/// in place of a thread id. On Windows the viewer is WINHLP32.EXE, a
+/// program of its own, so a program whose window gives the activation to
+/// the viewer's gets WM_ACTIVATEAPP, with the viewer's thread in lParam,
+/// and DirectDraw gives up the screen of a program in exclusive mode
+/// (#3220). The built-in viewer makes its windows on the caller's thread,
+/// so `input::app_of` tells them apart by this. No thread has this id.
+pub const APP: u32 = 0xFFFF_4850;
+
+/// Whether `hwnd` is a top-level window of the viewer: its frame, a
+/// popup, or a window that one of them owns, such as the message box of
+/// Version Information, which is WINHLP32's on Windows too.
+pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
+    let mut h = hwnd;
+    // A chain of owners has no loop, but each step is a window more.
+    for _ in 0..=state.windows.len() {
+        let Some(w) = state.window(h) else {
+            return false;
+        };
+        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
+        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+            return true;
+        }
+        h = w.owner;
+    }
+    false
+}
 
 /// The buttons: label and command, in order, and their size.
 const BUTTONS: [&str; 4] = ["&Contents", "&Back", "&<<", "&>>"];
@@ -298,10 +331,25 @@ pub fn win_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             pictures: HashMap::new(),
         });
     }
+    // HELP_KEY and HELP_PARTIALKEY name a keyword of the file's index.
+    let keyword = match command {
+        HELP_KEY | HELP_PARTIALKEY if data != 0 => bytes_at(cpu, data),
+        _ => None,
+    };
+    let acp = nls::ansi(cpu);
     let v = viewer(cpu)?;
     let contents = v.contents.unwrap_or_else(|| v.file.contents());
     let page = match command {
         HELP_CONTEXT => v.file.page_by_map(data).unwrap_or(contents),
+        // The keyword's topic. WinHelp offers a keyword of several
+        // topics, or one it doesn't have, in its Search dialog, which
+        // the viewer lacks: it shows the first topic, or the contents.
+        HELP_KEY | HELP_PARTIALKEY => keyword
+            .and_then(|k| {
+                let lower = |b| text::ansi_case(acp, b, false);
+                v.file.pages_by_keyword(&k, lower).first().copied()
+            })
+            .unwrap_or(contents),
         HELP_CONTEXTPOPUP => {
             let page = v.file.page_by_map(data).unwrap_or(contents);
             return show_popup(cpu, page);
