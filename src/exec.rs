@@ -954,11 +954,17 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
             .and_then(|file| file.read().ok())
             .is_some_and(|b| b.starts_with(b"MZ"))
     };
+    // A name that 8.3 names don't find on a disk image is looked for by
+    // its long name, and runs by its DOS path, as COMMAND.COM in Windows
+    // 95 and 98 runs `"Run Me.exe"`.
     let find = |dir: &str| {
-        names
-            .iter()
-            .map(|n| format!("{}{}", dir, n))
-            .find(|p| cpu.bus.disk.is_file(p) && (!is_scr || is_mz(p)))
+        names.iter().map(|n| format!("{}{}", dir, n)).find_map(|p| {
+            let path = match cpu.bus.disk.is_file(&p) {
+                true => p,
+                false => cpu.bus.disk.fat_file_by_long_name(&p)?,
+            };
+            (!is_scr || is_mz(&path)).then_some(path)
+        })
     };
     if let Some(path) = find("") {
         return Some(path);

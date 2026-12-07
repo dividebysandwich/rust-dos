@@ -3216,28 +3216,35 @@ devices and the resident programs start over, and the screen is cleared.
 ### `[launch]`
 
 The game's program and its installer, from which rust-dos writes the
-commands that install the game the first time and start it every time:
-the usual `IF NOT EXIST` pattern of a game installed from its CD.
+commands that install the game the first time and start it every time.
+This is the way to start a game installed from its CD:
 
 ```ini
+[game]
+name=Enemy Infestation
+windows=builtin
+
 [drives]
-C=~/game-files/monster-truck-madness-2/installed
-D=~/game-files/monster-truck-madness-2/disc.cue cdrom
+C=~/game-files/enemy-infestation/installed
+D=~/game-files/enemy-infestation/disc.iso cdrom
+
+[autoexec]
+SET TEMP=C:\WINDOWS\TEMP
 
 [launch]
-game=C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE
+game=C:\Program Files\Enemy Infestation\EI.EXE
 installer=D:\SETUP.EXE
 ```
 
-runs these commands, after the `[autoexec]` lines if there are any:
+runs these commands, after the `[autoexec]` lines:
 
 ```
 D:
 CD \
-IF NOT EXIST C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE SETUP.EXE
+IF NOT EXIST "C:\PROGRAM FILES\ENEMY INFESTATION\EI.EXE" SETUP.EXE
 C:
-CD \PROGRA~1\MICROS~1\MONSTE~1
-MONSTER.EXE
+CD "\PROGRAM FILES\ENEMY INFESTATION"
+EI.EXE
 ```
 
 | Setting | What it does |
@@ -3247,20 +3254,25 @@ MONSTER.EXE
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
-The paths are the game's as DOS sees them, with their drive, and can't
-hold spaces, since `IF EXIST` takes one word: write each folder's short
-name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
-install shows them. Keep `[autoexec]` for what has to happen before, such
-as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
-for a game that starts in another way (from its CD's menu program, or
-with a batch file that picks its options). A Windows setup run from the
-CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
-first start](#running-the-setup-on-first-start) says. The settings
-window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
-ones stay as they are in the file. A `[launch]` that names no `game`, or
-a path that isn't a full DOS path or holds a character DOS names can't
-(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
-nor launch a game whose profile has it.
+The paths are the game's as DOS sees them, with their drive, by the
+long names the setup shows, spaces included: the commands put a path
+with a space in double quotes, as COMMAND.COM in Windows 95 and 98 reads
+them. Short names (`PROGRA~1` for `Program Files`, as `DIR` at the
+prompt shows them) are accepted too, alone or mixed with long ones in
+one path, and a path without a space makes its commands without quotes.
+A name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as
+its short name. Keep `[autoexec]` for what has to happen before, such
+as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]`
+yourself for a game that starts in another way (from its CD's menu
+program, or with a batch file that picks its options). A Windows setup
+run from the CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the
+setup on first start](#running-the-setup-on-first-start) says. The
+settings window's Emulator page edits only the `[autoexec]` lines; the
+`[launch]` ones stay as they are in the file. A `[launch]` that names no
+`game`, or a path that isn't a full DOS path, names a folder, or holds a
+character such as `+`, `;` or `>`, is an error that says what to write
+instead: rust-dos doesn't start with it, nor launch a game whose profile
+has it.
 
 ## Game profiles
 
@@ -3391,7 +3403,7 @@ Windows. `windows=` in the profile's `[game]` picks which:
 | What runs the game | rust-dos's own Windows: the system DLLs are written into the emulator, and the game starts from the DOS prompt | A real Windows 95 or 98, installed on a disk image that the profile's `[autoexec]` boots |
 | What you need besides the game | Nothing | A Windows CD, and the time to install Windows and its drivers on an image ([docs/win9x-howto.md](docs/win9x-howto.md)) |
 | What it runs | Games that use what the built-in DLLs have: GDI, DirectDraw, DirectSound, DirectInput, DirectPlay and DirectMusic of DirectX 3 to 6, Direct3D 5, 6 and 8, OpenGL and Glide 2 and 3 | What ran on that Windows with its drivers |
-| State | Experimental: not every game runs yet | Depends on how well the emulated display, sound and 3D cards run their Windows drivers |
+| When to use it | The recommended way, for Windows 3.1 programs too | A game that needs a real Windows driver, or a part of Windows the built-in one doesn't have |
 
 Start with `windows=builtin`. If the game doesn't run there, see
 [when a game doesn't run](#when-a-game-doesnt-run), and please
@@ -3432,10 +3444,8 @@ win32_version=98se
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-C:
-CD \PROGRA~1\ENEMYI~1
-EI.EXE
+[launch]
+game=C:\Program Files\Enemy Infestation\EI.EXE
 ```
 
 The settings in `[emulator]` are the ones a Windows game cares about.
@@ -3452,13 +3462,16 @@ profile:
 | `win32_desktop` | `800x600` only for a game that says it needs that screen resolution | The desktop is 640x480 by default. A game that checks the desktop's size before it starts, such as Fields of Fire, needs `800x600` (or `1024x768`, if it asks for that), and so does one that opens a 640x480 window, for the window and its frame to fit. Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
-The `[autoexec]` lines run in the built-in DOS, so they use 8.3 names
-(`PROGRA~1` for `Program Files`; `DIR` at the prompt shows them).
-Windows programs get TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows
-98's own DOS sets them. A `SET` line there changes only the variable it
-names, and GetTempPathA, which most programs ask for the folder, reads
-TMP first: to move the temporary folder, set both, to a folder on a
-drive that can be written.
+`[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
+Lines written in `[autoexec]` run in the built-in DOS as a batch file's
+do: put a path with a space in double quotes
+(`CD "\Program Files\Game"`), or write its 8.3 name (`PROGRA~1` for
+`Program Files`, as `DIR` at the prompt shows it). Windows programs get
+TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows 98's own DOS sets
+them. A `SET` line there changes only the variable it names, and
+GetTempPathA, which most programs ask for the folder, reads TMP first:
+to move the temporary folder, set both, to a folder on a drive that can
+be written.
 
 #### Getting the game installed
 
@@ -3474,9 +3487,9 @@ be installed before they run. Try these in order:
 
 #### Running the setup on first start
 
-Put the setup in `[autoexec]` behind `IF NOT EXIST`, so it runs only
-while the game's program isn't there yet. The lines after it start the
-game once the setup has ended:
+Name the setup in [`[launch]`](#launch)'s `installer=`, so it runs only
+while the game's program isn't there yet. The game starts once the
+setup has ended:
 
 ```ini
 [game]
@@ -3493,11 +3506,11 @@ C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [autoexec]
-D:
-IF NOT EXIST C:\PROGRA~1\ENEMYI~1\EI.EXE SETUP.EXE
-C:
-CD \PROGRA~1\ENEMYI~1
-EI.EXE
+SET TEMP=C:\WINDOWS\TEMP
+
+[launch]
+game=C:\Program Files\Enemy Infestation\EI.EXE
+installer=D:\SETUP.EXE
 ```
 
 The setup asks its questions as it would on Windows, and writes its
@@ -3515,8 +3528,8 @@ are in
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
 says how an install differs from one on Windows 98. For a game on more
 than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. Run `DIR` at the
-prompt after the setup to find the 8.3 names of the folders it made.
+setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
+program in the folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -5609,15 +5622,15 @@ stays, and so do its `[game]` lines other than `name`, `year` and
 lines, with `--installer`, `--args` and `--exit` put over it; one that
 can't be read stops `make-config`. Else its `[autoexec]` becomes a
 `[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
-the game's program that runs the installer, with no arguments, the `C:`
-and `CD` lines to the program, the program itself (or `CALL` of a batch
-file), and an optional `EXIT`. The lines before that pattern, such as
-`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
-Commands that start the game in another way, from a CD's menu program,
-with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
-`make-config` says so. Commands that test for one program and start
-another on the same drive are a mistake, and `make-config` stops with
-both paths: give the right one with `--game-program`.
+the game's program (its path in quotes or not) that runs the installer,
+with no arguments, the `C:` and `CD` lines to the program, the program
+itself (or `CALL` of a batch file), and an optional `EXIT`. The lines
+before that pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with
+`--game-program` too. Commands that start the game in another way, from a
+CD's menu program, with `GOTO` and `CHOICE`, or with `BOOT`, stay as they
+are, and `make-config` says so. Commands that test for one program and
+start another on the same drive are a mistake, and `make-config` stops
+with both paths: give the right one with `--game-program`.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5634,7 +5647,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--offline` | Ask the almanac nothing: the profile's settings alone |
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
-| `--game-program PATH` | The game's program once installed, a DOS path: `[launch]`'s `game=` |
+| `--game-program PATH` | The game's program once installed, a DOS path, with long names or short ones: `[launch]`'s `game=` |
 | `--installer PATH` | The installer, a DOS path (default: the one found on the first disc) |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |

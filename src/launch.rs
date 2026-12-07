@@ -27,11 +27,21 @@
 //! `EXIT`, which closes rust-dos when the game ends. Without
 //! `installer=`, the game is started as it is.
 //!
-//! The paths are DOS paths with their drive and no spaces, since
-//! `IF EXIST` takes the path as one word: `PROGRA~1` for `Program Files`.
-//! Characters DOS names can't hold are an error too, as the command line
-//! reads some of them as redirection and `IF EXIST` others as the path's
-//! end.
+//! The paths are DOS paths with their drive. Their folders and files may
+//! have long names with spaces, which the commands put in double quotes,
+//! as COMMAND.COM in Windows 95 and 98 takes them:
+//!
+//! ```text
+//! IF NOT EXIST "C:\PROGRAM FILES\MAXIS\THE SIMS\SIMS.EXE" SETUP.EXE
+//! C:
+//! CD "\PROGRAM FILES\MAXIS\THE SIMS"
+//! SIMS.EXE
+//! ```
+//!
+//! A path without a space, short names such as `PROGRA~1` included, makes
+//! the same commands without quotes. Characters that the command line
+//! reads as redirection, or as the end of a path, are an error, with
+//! what to write in their place.
 
 /// A `[launch]` section, read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -101,18 +111,35 @@ pub fn dos_path(value: &str) -> Result<String, String> {
     if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
         return Err(format!("'{}' isn't a full DOS path, such as C:\\GAME\\GAME.EXE", value.trim()));
     }
-    if path.contains(char::is_whitespace) {
-        return Err(format!(
-            "'{}' has a space: write its folders' short names (PROGRA~1 for Program Files)",
-            value.trim()
-        ));
+    // Spaces go in quotes, but a tab or a line break would split the line.
+    if path.contains(|c: char| c.is_whitespace() && c != ' ') {
+        return Err(format!("'{}' has a tab or a line break: write spaces", value.trim()));
     }
     // The drive's colon is the only one a full path holds.
-    if let Some(c) = path[2..].chars().find(|c| r#"*?"<>|,;=+[]:"#.contains(*c)) {
-        return Err(format!("'{}' has a '{}', which DOS names can't hold", value.trim(), c));
+    if let Some(c) = path[2..].chars().find(|c| r#"*?"<>|:"#.contains(*c)) {
+        return Err(format!(
+            "'{}' has a '{}', which file names can't hold: write the name as DIR shows it",
+            value.trim(),
+            c
+        ));
+    }
+    // Long names may hold these and short names can't. Commands that
+    // don't read quotes take `,;=` for the end of a word and `+` for
+    // COPY's joining of files, so the short name works everywhere.
+    if let Some(c) = path[2..].chars().find(|c| ",;=+[]".contains(*c)) {
+        return Err(format!(
+            "'{}' has a '{}', which DOS names can't hold: write the short name of the \
+             folder or file that holds it, as DIR at the rust-dos prompt shows it",
+            value.trim(),
+            c
+        ));
     }
     if path.ends_with('\\') {
-        return Err(format!("'{}' is a folder, not a program", value.trim()));
+        return Err(format!(
+            "'{}' is a folder: name the program in it, such as {}GAME.EXE",
+            value.trim(),
+            path
+        ));
     }
     Ok(path)
 }
@@ -132,6 +159,13 @@ fn call(name: &str) -> &'static str {
 /// a variable, and `%%` for `%`.
 fn literal(text: &str) -> String {
     text.replace('%', "%%")
+}
+
+/// `text` in double quotes when it holds a space, so that the command
+/// line reads it as one word; else as it is, so that a path of short
+/// names makes the commands it always did.
+fn quoted(text: &str) -> String {
+    if text.contains(' ') { format!("\"{}\"", text) } else { text.to_string() }
 }
 
 /// `split`, for a path that may be empty.
@@ -158,14 +192,14 @@ impl Launch {
         if let Some(installer) = &self.installer {
             let (drive, folder, name) = split(installer);
             lines.push(drive.to_string());
-            lines.push(format!("CD {}", literal(folder)));
-            let (game, name) = (literal(&self.game), literal(name));
-            lines.push(format!("IF NOT EXIST {} {}{}", game, call(&name), name));
+            lines.push(format!("CD {}", quoted(&literal(folder))));
+            let (game, name) = (quoted(&literal(&self.game)), literal(name));
+            lines.push(format!("IF NOT EXIST {} {}{}", game, call(&name), quoted(&name)));
         }
         let (drive, folder, name) = split(&self.game);
         lines.push(drive.to_string());
-        lines.push(format!("CD {}", literal(folder)));
-        let program = format!("{}{}", call(name), literal(name));
+        lines.push(format!("CD {}", quoted(&literal(folder))));
+        let program = format!("{}{}", call(name), quoted(&literal(name)));
         lines.push(match &self.args {
             Some(args) => format!("{} {}", program, args),
             None => program,
@@ -293,6 +327,67 @@ mod tests {
     }
 
     #[test]
+    fn long_names_with_spaces_go_in_quotes() {
+        let (launch, warnings, errors) = parse(&lines(&[
+            ("game", r"C:\Program Files\Maxis\The Sims\Sims.exe"),
+            ("installer", r"D:\SETUP.EXE"),
+        ]));
+        assert!(warnings.is_empty() && errors.is_empty(), "{warnings:?} {errors:?}");
+        let launch = launch.unwrap();
+        assert_eq!(
+            launch.commands(),
+            [
+                "D:",
+                r"CD \",
+                r#"IF NOT EXIST "C:\PROGRAM FILES\MAXIS\THE SIMS\SIMS.EXE" SETUP.EXE"#,
+                "C:",
+                r#"CD "\PROGRAM FILES\MAXIS\THE SIMS""#,
+                "SIMS.EXE",
+            ]
+        );
+        assert_eq!(launch.command(), "SIMS.EXE");
+    }
+
+    #[test]
+    fn short_and_long_names_mix() {
+        let (launch, _, errors) = parse(&lines(&[
+            ("game", r"C:\PROGRA~1\Maxis\The Sims\SIMS.EXE"),
+            ("installer", r"D:\SETUP.EXE"),
+        ]));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            launch.unwrap().commands()[2..],
+            [
+                r#"IF NOT EXIST "C:\PROGRA~1\MAXIS\THE SIMS\SIMS.EXE" SETUP.EXE"#,
+                "C:",
+                r#"CD "\PROGRA~1\MAXIS\THE SIMS""#,
+                "SIMS.EXE",
+            ]
+        );
+    }
+
+    #[test]
+    fn program_and_installer_names_with_spaces_go_in_quotes() {
+        let (launch, _, errors) = parse(&lines(&[
+            ("game", r"C:\My Game\Run Me.bat"),
+            ("installer", r"D:\Install Me.exe"),
+            ("args", "-x"),
+        ]));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            launch.unwrap().commands(),
+            [
+                "D:",
+                r"CD \",
+                r#"IF NOT EXIST "C:\MY GAME\RUN ME.BAT" "INSTALL ME.EXE""#,
+                "C:",
+                r#"CD "\MY GAME""#,
+                r#"CALL "RUN ME.BAT" -x"#,
+            ]
+        );
+    }
+
+    #[test]
     fn install_test_needs_the_extension() {
         let (launch, _, errors) =
             parse(&lines(&[("game", r"C:\GAME\GAME"), ("installer", r"D:\SETUP.EXE")]));
@@ -303,10 +398,11 @@ mod tests {
     fn bad_paths_are_errors() {
         for (value, part) in [
             (r"GAME.EXE", "full DOS path"),
-            (r"C:\Program Files\Game\GAME.EXE", "space"),
             (r"C:\GAME\", "folder"),
             (r"C:\GAME>NUL\GAME.EXE", "can't hold"),
-            (r"C:\GAME\A;B.EXE", "can't hold"),
+            (r"C:\GAME\A;B.EXE", "short name"),
+            (r"C:\MY+GAME\GAME.EXE", "short name"),
+            ("C:\\MY\tGAME\\GAME.EXE", "tab"),
         ] {
             let (launch, _, errors) = parse(&lines(&[("game", value)]));
             assert!(launch.is_none(), "{value}");
@@ -333,13 +429,16 @@ mod tests {
 
     #[test]
     fn section_reads_back() {
-        let launch = Launch {
-            game: r"C:\SIERRA\OUTPOST2\OUTPOST2.EXE".to_string(),
-            installer: Some(r"D:\SETUP.EXE".to_string()),
-            args: Some("-nocd".to_string()),
-            exit: true,
-        };
-        let config = crate::config::parse(&launch.to_section(), std::path::Path::new("/"), None);
-        assert_eq!(config.launch.as_ref(), Some(&launch));
+        for game in [r"C:\SIERRA\OUTPOST2\OUTPOST2.EXE", r"C:\PROGRAM FILES\THE GAME\GAME.EXE"] {
+            let launch = Launch {
+                game: game.to_string(),
+                installer: Some(r"D:\SETUP.EXE".to_string()),
+                args: Some("-nocd".to_string()),
+                exit: true,
+            };
+            let text = launch.to_section();
+            let config = crate::config::parse(&text, std::path::Path::new("/"), None);
+            assert_eq!(config.launch.as_ref(), Some(&launch), "{text}");
+        }
     }
 }

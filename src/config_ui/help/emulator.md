@@ -379,9 +379,10 @@ try: those games then run as on plain DOS.
 Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
 it **on**, type a Windows program's name at the DOS prompt, as for a DOS
 program, and it runs on rust-dos's own Windows. With it **off**, the
-program's DOS stub runs instead and says it needs Windows. It is
-experimental, and runs fewer programs than a Windows booted from a disk
-image. A change takes effect at the DOS prompt.
+program's DOS stub runs instead and says it needs Windows. It is the
+recommended way to run Windows games; one that needs a real Windows
+driver runs on a Windows booted from a disk image instead. A change
+takes effect at the DOS prompt.
 
 # Reported DOS version {#dos-version}
 

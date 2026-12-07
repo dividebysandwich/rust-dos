@@ -359,7 +359,7 @@ pub(crate) struct MakeConfigArgs {
     pub(crate) installed: Option<std::path::PathBuf>,
 
     /// The game's program once installed, a DOS path such as
-    /// C:\PROGRA~1\GAME\GAME.EXE: [launch]'s game=
+    /// "C:\Program Files\Game\GAME.EXE": [launch]'s game=
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
