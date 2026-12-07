@@ -685,11 +685,20 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
 /// padded with UCS-2 spaces.
 #[cfg(test)]
 pub(crate) fn joliet_disc() -> Vec<u8> {
-    joliet_disc_with_extra_depth(0)
+    joliet_disc_with_extra_depth(0, b"PROGRAM_")
+}
+
+/// A primary-only ISO 9660 disc with an identifier longer than eight
+/// characters, as found on level 2 CDs without Joliet.
+#[cfg(test)]
+pub(crate) fn primary_iso_disc() -> Vec<u8> {
+    let mut disc = joliet_disc_with_extra_depth(0, b"INSTALLDATA");
+    disc.copy_within(18 * DATA_SECTOR..19 * DATA_SECTOR, 17 * DATA_SECTOR);
+    disc
 }
 
 #[cfg(test)]
-fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
+fn joliet_disc_with_extra_depth(extra: u32, primary_dir: &[u8]) -> Vec<u8> {
     fn both(v: u32, bytes: usize) -> Vec<u8> {
         let le = v.to_le_bytes();
         let be = v.to_be_bytes();
@@ -734,7 +743,7 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
                 dir(b"GAMES_".to_vec(), 24),
                 file(b"LONGNAME.DOC;1".to_vec(), 35, 4),
                 file(b"NSENGLIS.DLL;1".to_vec(), 30, 5),
-                dir(b"PROGRAM_".to_vec(), 21),
+                dir(primary_dir.to_vec(), 21),
                 file(b"README.TXT;1".to_vec(), 31, 6),
             ],
         ),
@@ -888,7 +897,7 @@ mod tests {
 
     #[test]
     fn joliet_files_below_the_ninth_directory_are_visible() {
-        let disc = joliet_disc_with_extra_depth(7);
+        let disc = joliet_disc_with_extra_depth(7, b"PROGRAM_");
         let image = CdImage::from_memory("deep-joliet.iso", disc.into()).unwrap();
         let volume = read_volume(&image).unwrap();
         let mut components = vec!["Games Folder", "My Game"];
