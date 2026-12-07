@@ -403,14 +403,15 @@ impl Cpu {
     /// (DOS/4GW's code is 0070h), whose program is anything but idle. On a
     /// booted system there is no shell (and IO.SYS runs at 0070h). The
     /// IRET that INT 01h, 03h and 04h point at (`shell::dos_iret`) is in
-    /// the shell's code too, but whatever raised the interrupt runs it: a
-    /// program, or a resident program's handler while the shell waits at
-    /// its prompt. A command line taken there would run inside the handler.
+    /// the shell's first paragraph too, but whatever raised the interrupt
+    /// runs it: a program, or a resident program's handler while the shell
+    /// waits at its prompt. A command line taken there would run inside
+    /// the handler.
     pub fn in_shell_code(&self) -> bool {
         self.dos_mode()
             && self.cs() == SHELL_SEGMENT
             && self.bus.boot.is_none()
-            && self.ip() != crate::shell::labels().int_iret
+            && self.ip() != crate::shell::DOS_IRET_OFFSET
     }
 
     /// True while no program runs: the shell is at its prompt, or in the

@@ -101,7 +101,10 @@ fn a_handler_at_the_iret_is_not_the_shell() {
     cpu.queue_batch_lines(["REM"]);
 
     cpu.step();
-    assert_eq!((cpu.cs(), cpu.ip()), (SHELL_SEGMENT, shell::labels().int_iret));
+    assert_eq!(
+        (cpu.cs(), cpu.ip()),
+        (SHELL_SEGMENT, shell::DOS_IRET_OFFSET)
+    );
     assert!(!cpu.in_shell_code());
     assert!(!cpu.at_shell_prompt());
     assert!(!cpu.shell_idle());

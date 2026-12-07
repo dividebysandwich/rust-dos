@@ -507,9 +507,10 @@ pub fn install(bus: &mut Bus) {
     write_rom(bus, 0xFFF5, b"01/10/92");
     set_machine_id(bus);
 
-    // The IRET INT 01h, 03h and 04h point at is in the shell's code, which
-    // the shell puts there again each time it loads; this one is for a
-    // program that runs before it does.
+    // The IRET that INT 01h, 03h and 04h point at is in the shell's first
+    // paragraph (`shell::dos_iret`), which the program chain never hands
+    // out; stamp it here and whenever the shell image loads, which clears
+    // the region.
     let dos_iret = crate::shell::dos_iret();
     bus.write_8(((dos_iret >> 16) as usize) * 16 + (dos_iret as u16) as usize, 0xCF);
     write_ivt(bus, &default_ivt());

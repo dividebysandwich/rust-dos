@@ -1909,6 +1909,25 @@ impl Cpu {
         self.bus
             .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
 
+        // The clearing above covers the shell's first paragraph, where the
+        // IRET that INT 01h, 03h and 04h point at lives (`shell::dos_iret`),
+        // so stamp it with the shell as the old code image carried it. On a
+        // booted system the region is the guest's DOS's, not ours.
+        if !booted {
+            let iret = crate::shell::dos_iret();
+            let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
+            self.bus.guest_write_bytes(at as u32, &[0xCF]);
+            // COMMAND.COM's hand-off: the shell takes the INT 01h, 03h and
+            // 04h vectors as it loads, as the resident COMMAND does on real
+            // DOS, where IO.SYS's boot-time vectors are its parent's and the
+            // live ones are its own. A program or a resident handler that
+            // changed one is answered here at the next prompt; loads of
+            // programs restore these vectors too (`install_bios_traps`).
+            for vector in [0x01u16, 0x03, 0x04] {
+                self.bus.write_32(vector as usize * 4, iret);
+            }
+        }
+
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
         // high, unlinked again.
@@ -2232,6 +2251,18 @@ impl Cpu {
             self.load_com(bytes, placement)
         };
         if loaded {
+            // The loaders of programs from the shell clear the DOS band,
+            // 0500h to the first MCB, which holds the IRET that INT 01h,
+            // 03h and 04h point at (`shell::dos_iret`), and a program
+            // relocating in low memory can reach it too, as the LOADGAME
+            // of James Bond: The Stealth Affair does. A program starts
+            // with the byte in place; MS-DOS's IO.SYS keeps its own region
+            // clear of both.
+            if self.bus.boot.is_none() {
+                let iret = crate::shell::dos_iret();
+                let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
+                self.bus.guest_write_bytes(at as u32, &[0xCF]);
+            }
             // A program starts with its DTA at PSP:0080h, over its command
             // tail.
             self.bus.dta_segment = self.current_psp;
