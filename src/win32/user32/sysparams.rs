@@ -53,17 +53,10 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel, by size and then depth: the
-/// adapter's desktop sizes (`screen::desktop_sizes`) at 8 and 16 bits a
-/// pixel and at its True Color depth (`screen::true_color`), 24 on an
-/// S3 ViRGE and 32 on the others, as DirectDraw lists them
-/// (`ddraw::display::modes`). The desktop's own depth is one of these.
+/// as width, height and bits a pixel. Like DirectDraw, they use the
+/// display driver's list. The desktop's own mode is one of these.
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    let true_color = screen::true_color(cpu);
-    screen::desktop_sizes(cpu)
-        .into_iter()
-        .flat_map(|(w, h)| [8, 16, true_color].map(|bpp| (w, h, bpp)))
-        .collect()
+    screen::modes_at_sizes(cpu, &screen::DESKTOP_SIZES)
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
@@ -790,13 +783,21 @@ mod tests {
 
     /// The built-in Windows on `adapter`, its desktop on the screen.
     fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
-        use crate::video::adapter::VideoSetup;
+        use crate::video::adapter::{Adapter, VideoSetup};
+        use crate::voodoo::Board;
+
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let setup = VideoSetup {
             adapter,
             ..Default::default()
         };
         crate::video::bios::install(&mut cpu.bus, setup);
+        // Installing the video BIOS doesn't attach the 3dfx device.
+        cpu.bus.configure_voodoo(match adapter {
+            Adapter::Banshee => Some(Board::Banshee),
+            Adapter::Voodoo3 => Some(Board::Voodoo3),
+            _ => None,
+        });
         super::super::init(&mut cpu);
         user(&mut cpu).desktop = true;
         cpu
@@ -833,6 +834,49 @@ mod tests {
         let refused = set_display_mode(&mut cpu, Some((1152, 864, 32)));
         assert_eq!(refused, DISP_CHANGE_BADMODE);
         assert_eq!(screen_size(&cpu), (640, 480));
+    }
+
+    /// Windows 95's Voodoo3 driver has 1280x1024 at 256 colors.
+    /// Age of Kings cannot select it unless DirectDraw lists it.
+    #[test]
+    fn a_voodoo3_offers_1280_by_1024_at_256_colors() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let desktop = screen::desktop(&cpu);
+        let mode = (1280, 1024, 8);
+        assert!(
+            ddraw::modes(&cpu).contains(&mode),
+            "DirectDraw must list the mode"
+        );
+        assert!(
+            display_modes(&cpu).contains(&mode),
+            "USER32 must list the mode"
+        );
+        assert_eq!(
+            set_display_mode(&mut cpu, Some(mode)),
+            DISP_CHANGE_SUCCESSFUL
+        );
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen::mode(&cpu), Some(desktop));
+
+        assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), DD_OK);
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+    }
+
+    #[test]
+    fn the_voodoo3_mode_is_not_added_to_the_banshee() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::display as ddraw;
+
+        let cpu = desktop_on(Adapter::Banshee);
+        let mode = (1280, 1024, 8);
+        assert!(!ddraw::modes(&cpu).contains(&mode));
+        assert!(!display_modes(&cpu).contains(&mode));
     }
 
     /// ChangeDisplaySettings changes the desktop's depth, which GDI then

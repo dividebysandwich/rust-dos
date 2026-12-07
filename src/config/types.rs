@@ -327,8 +327,8 @@ impl DesktopSize {
     }
 
     /// Its width and height in pixels. ChangeDisplaySettings sets the
-    /// sizes of `ALL` on every adapter (`screen::DESKTOP_SIZES`), and a
-    /// ToadForce's larger ones too (`screen::desktop_sizes`).
+    /// sizes of `ALL` on every adapter (`screen::DESKTOP_SIZES`) and can
+    /// also set modes specific to an adapter.
     pub const fn size(self) -> (u32, u32) {
         match self {
             Self::Vga => (640, 480),
