@@ -212,6 +212,28 @@ const KERNEL32: &[&str] = &[
 
 const DDRAW: &[u8] = b"C:\\WINDOWS\\SYSTEM\\DDRAW.DLL\0";
 
+/// LucasArts' launchers look for this file before starting the game.
+/// It is part of the installed DirectX, not a file the game supplies.
+#[test]
+fn finds_directsound_vxd_in_the_system_directory() {
+    let path = b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0";
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0, path);
+    let probe = program(&[("KERNEL32.DLL", KERNEL32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("FindFirstFileA"), &[l.at(0), l.at(0x40)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 0)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 1)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let code = run("dsound_vxd", None, &[], probe);
+    assert_eq!(code, 3, "the lookups that failed: {:02b}", !code & 3);
+}
+
 // The data of the program that reads DDRAW.DLL.
 const NAME: u32 = 0x40;
 const MODULE: u32 = 0x60;
