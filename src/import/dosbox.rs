@@ -257,12 +257,16 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     }
     let confs: Vec<Conf> = texts.iter().map(|t| parse(t)).collect();
     let mut gus_set = false;
+    // Whether a file has DOSBox Staging's `[voodoo] voodoo`, which no
+    // other DOSBox has.
+    let mut staging_voodoo = false;
     // DOSBox Staging's cycles, which the old `cycles` overrides, and the
     // palette of a monochrome machine.
     let (mut legacy_cycles, mut cpu_cycles, mut cpu_cycles_protected, mut palette) = (false, None, None, None);
     for conf in &confs {
         for (section, key, value) in &conf.values {
             gus_set |= section == "gus" && key == "gus";
+            staging_voodoo |= section == "voodoo" && key == "voodoo";
             match (section.as_str(), key.as_str()) {
                 ("cpu", "cycles") => legacy_cycles |= !value.is_empty(),
                 ("cpu", "cpu_cycles") => cpu_cycles = Some(value.to_ascii_lowercase()),
@@ -294,6 +298,22 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
         }
     }
     let machine = imported.settings.iter().find(|(_, k, _)| *k == "machine").map(|(_, _, v)| v.clone());
+    // DOSBox Staging puts its 3dfx card in only on an SVGA machine, its
+    // default one, and gives it 4 MB unless `voodoo_memsize` says 12,
+    // where rust-dos's card has 12.
+    let card_on = imported.settings.iter().any(|(_, k, v)| *k == "voodoo" && v == "true");
+    if staging_voodoo && card_on {
+        if machine.as_deref().is_some_and(|m| !m.starts_with("svga")) {
+            imported.settings.retain(|(_, k, _)| *k != "voodoo");
+            imported.warnings.push(
+                "[voodoo] voodoo=true isn't imported: DOSBox Staging has its 3dfx card only on an \
+                 SVGA machine"
+                    .to_string(),
+            );
+        } else if !imported.settings.iter().any(|(_, k, _)| *k == "voodoo_memory") {
+            imported.set("emulator", "voodoo_memory", "4");
+        }
+    }
     let mono = imported.settings.iter().any(|(_, k, _)| *k == "monochrome");
     if let Some(palette) = palette
         && (mono || machine.as_deref() == Some("hercules"))
@@ -717,14 +737,19 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
         // since CONFIG -SET voodoo= finds [voodoo] before [pci]. Staging
         // has the card on unless a file turns it off, and DOSBox-X's
         // `auto` is in every file it writes, so a profile gets the card
-        // only when the file asks for it in so many words.
+        // only when the file asks for it in so many words. A file that
+        // turns it off sets voodoo=false, which takes back what an
+        // earlier file or CONFIG -SET line turned on. Staging's card
+        // needs an SVGA machine and has 4 MB unless the file says 12
+        // (`import_from`).
         ("voodoo", "voodoo" | "voodoo_card") | ("pci", "voodoo") => match (bool_value(), first) {
-            (Some("true"), _) => imported.set("emulator", "voodoo", "true"),
-            (_, "software" | "opengl") => {
+            (Some(on), _) => imported.set("emulator", "voodoo", on),
+            (None, "none") => imported.set("emulator", "voodoo", "false"),
+            (None, "software" | "opengl") => {
                 imported.set("emulator", "voodoo", "true");
                 imported.set("emulator", "renderer", first);
             }
-            (Some(_), _) | (None, "auto" | "none") => {}
+            (None, "auto") => {}
             _ => unknown(imported),
         },
         ("voodoo", "voodoo_maxmem") | ("pci", "voodoo_maxmem") => match bool_value() {
@@ -736,6 +761,14 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
         ("voodoo", "voodoo_memsize") => match first {
             "4" | "12" => imported.set("emulator", "voodoo_memory", first),
             _ => unknown(imported),
+        },
+        // Staging's filtering off takes the nearest texel of every
+        // texture, as rust-dos's `unfiltered` does; on, its default,
+        // filters as the game asks, as rust-dos's `default` does.
+        ("voodoo", "voodoo_bilinear_filtering") => match bool_value() {
+            Some("true") => imported.set("emulator", "voodoo_texture_sampling", "default"),
+            Some(_) => imported.set("emulator", "voodoo_texture_sampling", "unfiltered"),
+            None => unknown(imported),
         },
         // DOSBox ECE's: standard (4 MB) or max (12 MB).
         ("pci", "voodoomem") => match first {
@@ -1382,9 +1415,26 @@ mod tests {
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         assert_eq!(config.voodoo, Some(true));
         assert_eq!(config.voodoo_memory, Some(crate::voodoo::Board::Max));
-        // Staging's card turned off, or left at its default, puts none in.
-        assert_eq!(get("[voodoo]\nvoodoo=false\n", "voodoo"), None);
+        assert_eq!(get(staging, "voodoo_texture_sampling").as_deref(), Some("default"));
+        // Staging's card turned off is off; left at its default, nothing
+        // is put in.
+        assert_eq!(get("[voodoo]\nvoodoo=false\n", "voodoo").as_deref(), Some("false"));
         assert_eq!(get("[dosbox]\nmachine=svga_s3\n", "voodoo"), None);
+        // A later file's off takes back an earlier one's on.
+        let off = "[voodoo]\nvoodoo=false\n";
+        let layered = import(&[staging, off], &[PathBuf::from("/")], "x", None);
+        let voodoo = layered.settings.iter().find(|(_, k, _)| k == "voodoo");
+        assert_eq!(voodoo.map(|(_, _, v)| v.as_str()), Some("false"));
+        // Staging's card has 4 MB unless the file says 12, and it has
+        // none on a machine that isn't SVGA.
+        assert_eq!(get("[voodoo]\nvoodoo=true\n", "voodoo_memory").as_deref(), Some("4"));
+        let ega = "[dosbox]\nmachine=ega\n[voodoo]\nvoodoo=true\n";
+        let ega = import(&[ega], &[PathBuf::from("/")], "x", None);
+        assert!(ega.settings.iter().all(|(_, k, _)| k != "voodoo"), "{:?}", ega.settings);
+        assert!(ega.warnings.iter().any(|w| w.contains("SVGA")), "{:?}", ega.warnings);
+        // Its filtering turned off takes the nearest texel.
+        let unfiltered = "[voodoo]\nvoodoo=true\nvoodoo_bilinear_filtering=false\n";
+        assert_eq!(get(unfiltered, "voodoo_texture_sampling").as_deref(), Some("unfiltered"));
         // Staging has no 8 MB card.
         let odd = import(&["[voodoo]\nvoodoo_memsize=8\n"], &[PathBuf::from("/")], "x", None);
         assert!(odd.settings.iter().all(|(_, k, _)| k != "voodoo_memory"));
@@ -1407,7 +1457,9 @@ mod tests {
         // With the setting's name alone, [voodoo] comes before [pci].
         assert_eq!(set(&["-set", "voodoo=true"], "voodoo").as_deref(), Some("true"));
         assert_eq!(set(&["-set", "voodoo=opengl"], "renderer").as_deref(), Some("opengl"));
-        assert_eq!(set(&["-set", "voodoo", "voodoo_memsize", "4"], "voodoo_memory").as_deref(), Some("4"));
+        assert_eq!(set(&["-set", "voodoo=false"], "voodoo").as_deref(), Some("false"));
+        let memsize = set(&["-set", "voodoo", "voodoo_memsize", "4"], "voodoo_memory");
+        assert_eq!(memsize.as_deref(), Some("4"));
     }
 
     /// A system booted from a disk image, as DOSBox runs Windows 95.
