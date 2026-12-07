@@ -154,7 +154,7 @@ fn mul_div(a: i32, b: i32, c: i32) -> i32 {
 
 /// Whether `hwnd` is a scroll bar control, whose state is its first
 /// `scroll`: a window of the ScrollBar class, or one whose WM_NCCREATE
-/// that class's procedure got (`adopt`).
+/// or WM_CREATE that class's procedure got (`adopt`).
 fn is_control(cpu: &mut Cpu, hwnd: u32) -> bool {
     if user(cpu)
         .window(hwnd)
@@ -166,13 +166,13 @@ fn is_control(cpu: &mut Cpu, hwnd: u32) -> bool {
     class::of(user(cpu), hwnd).is_some_and(|c| c.proc == proc)
 }
 
-/// The ScrollBar class's procedure gets a window's WM_NCCREATE: the
-/// window is a scroll bar control from then on, whatever its class.
-/// Windows ties a window to the control whose procedure it first goes
-/// to, so a superclass of SCROLLBAR (Delphi's TScrollBar, whose
+/// The ScrollBar class's procedure gets a window's WM_NCCREATE or
+/// WM_CREATE: the window is a scroll bar control from then on, whatever
+/// its class. So a superclass of SCROLLBAR (Delphi's TScrollBar, whose
 /// procedure passes on what it doesn't handle with CallWindowProc) is a
 /// scroll bar that SetScrollRange and SetScrollPos with SB_CTL set, and
-/// that its WM_PAINT draws.
+/// that its WM_PAINT draws, as Delphi's sliders are on Windows, also
+/// when its own procedure keeps WM_NCCREATE.
 fn adopt(cpu: &mut Cpu, hwnd: u32) {
     let control = is_control(cpu, hwnd);
     let Some(w) = user(cpu).window_mut(hwnd) else {
@@ -1037,7 +1037,10 @@ pub fn scrollbar_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             adopt(cpu, hwnd);
             defwnd::def_window_proc(cpu, args)
         }
-        WM_CREATE => create(cpu, hwnd, lp),
+        WM_CREATE => {
+            adopt(cpu, hwnd);
+            create(cpu, hwnd, lp)
+        }
         WM_ENABLE => {
             if let Some(mut si) = info(cpu, hwnd, SB_CTL, false) {
                 si.flags = if wp != 0 {

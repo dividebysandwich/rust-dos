@@ -418,8 +418,12 @@ fn a_superclass_of_scrollbar_is_a_scroll_bar_control() {
     // message on to SCROLLBAR's with CallWindowProc. Its window is a
     // scroll bar control, whose range SetScrollRange and GetScrollRange
     // with SB_CTL set and read. Exit code 1 when GetScrollRange gives 3
-    // and 90; 2 and 3 are calls that failed, 4 no window.
+    // and 90; 2 and 3 are calls that failed, 4 no window. SetScrollPos
+    // comes between the two, so that a minimum GetScrollRange doesn't
+    // get can't be read back from the 3 that SetScrollRange's call left
+    // on the 32-bit stack.
     const CS_GLOBALCLASS: u16 = 0x4000;
+    const SET_SCROLL_POS: u16 = 62;
     // The WNDCLASS at 20h, SCROLLBAR's procedure kept at 40h.
     const WC: u8 = 0x20;
     const BASE: u8 = 0x40;
@@ -461,6 +465,11 @@ fn a_superclass_of_scrollbar_is_a_scroll_bar_control() {
         .push(90)
         .push(0) // no redraw
         .call("USER", SET_SCROLL_RANGE)
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .push(50)
+        .push(0) // no redraw
+        .call("USER", SET_SCROLL_POS)
         .emit(&[0x56]) // push si
         .push(2) // SB_CTL
         .emit(&[0x1E]) // push ds

@@ -185,8 +185,9 @@ pub const HAS_PALETTE: u32 = 0x100;
 /// as the owner is restored.
 pub const HIDDEN_BY_OWNER: u32 = 0x200;
 /// It is a scroll bar control: the ScrollBar class's procedure made it
-/// (WM_NCCREATE), also for a class of a program's own that passes its
-/// messages on to that procedure, as Delphi's TScrollBar does.
+/// (WM_NCCREATE or WM_CREATE), also for a class of a program's own that
+/// passes its messages on to that procedure, as Delphi's TScrollBar
+/// does.
 pub const SCROLL_CONTROL: u32 = 0x400;
 
 /// A window.

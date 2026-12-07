@@ -257,9 +257,19 @@ fn copy_string(cpu: &mut Cpu, from: u32, to: u32) {
 }
 
 /// The class of the window `hwnd`, by the names USER32 gives the
-/// system's, lower case.
+/// system's, lower case. A scroll bar control of a program's own class
+/// (`SCROLL_CONTROL`, Delphi's TScrollBar) is a "scrollbar": USER32's
+/// SetScrollRange and GetScrollRange with SB_CTL send it SBM_SETRANGE
+/// and SBM_GETRANGE, whose two integers and pointers have to reach its
+/// 16-bit procedure packed as Windows 3.1's, as for SCROLLBAR's own.
 fn class_name(cpu: &Cpu, hwnd: u32) -> String {
     let user = &cpu.bus.win32.user;
+    if user
+        .window(hwnd)
+        .is_some_and(|w| w.flags & crate::win32::user32::window::SCROLL_CONTROL != 0)
+    {
+        return "scrollbar".into();
+    }
     user.window(hwnd)
         .and_then(|w| user.classes.get(w.class as usize))
         .and_then(|c| c.as_ref())
