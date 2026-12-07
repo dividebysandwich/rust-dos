@@ -530,8 +530,19 @@ fn load_file(
         if self_loading && i > 0 {
             break;
         }
-        let Ok(mut bytes) = seg.contents(&file) else {
-            continue;
+        let mut bytes = match seg.contents(&file) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                // Iterated records that run past the data or expand past
+                // 64 KB: the segment stays zeroed, and the log says why.
+                cpu.bus.log_string(&format!(
+                    "[W16] {}: segment {} not loaded: {}",
+                    name,
+                    i + 1,
+                    e
+                ));
+                continue;
+            }
         };
         bytes.resize((segments[i].size as usize).max(bytes.len()), 0);
         let relocations = seg.relocations(&file).unwrap_or_default();
