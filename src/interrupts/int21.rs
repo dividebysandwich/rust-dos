@@ -2100,7 +2100,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 crate::mcb::set_block(&mut cpu.bus, owner, segment, requested_size)
             };
             match resized {
-                Ok(()) => cpu.set_cpu_flag(CpuFlags::CF, false),
+                // On DOS the block's segment comes back in AX, and a
+                // program may read it as the call's plain result. The AX
+                // it brought has the function number in AH, so keeping
+                // it would hand the program a phantom 4Axx segment.
+                Ok(()) => {
+                    cpu.set_ax(segment);
+                    cpu.set_cpu_flag(CpuFlags::CF, false);
+                }
                 Err(err) => {
                     if let crate::mcb::ResizeError::Insufficient(max) = err {
                         cpu.set_reg16(Register::BX, max);
