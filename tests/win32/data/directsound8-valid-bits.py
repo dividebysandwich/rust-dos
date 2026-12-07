@@ -57,6 +57,19 @@ for name in ['DirectSoundCreate', 'DirectSoundCreate8']:
                             c.byref(got), c.sizeof(got), c.byref(written)) == 0
                 assert written.value == 40
                 row.append(f'{valid}->{got.valid}')
+                if (bits, valid) == (16, 16):
+                    for dst, size, count in [(got, 18, True),
+                                             (got, 0, True),
+                                             (None, 0, True),
+                                             (None, 18, True),
+                                             (None, 0, False)]:
+                        written = w.DWORD(0xdeadbeef)
+                        code = call(buf, 5, hr, (ptr, w.DWORD, ptr),
+                                    c.byref(dst) if dst is not None else None,
+                                    size, c.byref(written) if count else None)
+                        print(f'dst={dst is not None} len={size} count={count} '
+                              f'hr={code & 0xFFFFFFFF:08x} '
+                              f'written={written.value:08x}')
                 call(buf, 2, w.DWORD, ())
             else:
                 assert result & 0xFFFFFFFF == 0x80070057

@@ -395,12 +395,9 @@ pub fn get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let ds = state(cpu);
     if let Some(bytes) = ds.buffers[i].wave_format.as_ref().cloned() {
         let needed = bytes.len() as u32;
-        // DirectSound rejects a short destination for an extensible
-        // format rather than returning an incomplete description.
+        // A short extensible destination is rejected without changing
+        // either output.
         if at != 0 && (size < needed || !cpu.bus.guest_probe(at, bytes.len(), true)) {
-            if written != 0 {
-                com::write_out(cpu, written, 0);
-            }
             return Some(DSERR_INVALIDPARAM);
         }
         if written != 0 && !com::write_out(cpu, written, needed) {

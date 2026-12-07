@@ -362,9 +362,11 @@ fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
     let (bits, valid) = depth.unwrap_or((16, 16));
     let samples = square(4410, 50);
     let samples: Vec<_> = samples
-        .chunks_exact(2)
-        .flat_map(|sample| {
-            let bytes = [0, 0, sample[0], sample[1]];
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|&[lo, hi]| {
+            let bytes = [0, 0, lo, hi];
             bytes.into_iter().skip(4 - usize::from(bits / 8))
         })
         .collect();
@@ -439,7 +441,7 @@ fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
             a.mov(eax, dword_ptr(l.at(N1)))?;
             a.sub(eax, EXTENDED_SIZE)?;
             check(a, fail, 14)?;
-            // An undersized reply is invalid and writes a zero count.
+            // An undersized reply is invalid and leaves the count alone.
             a.push(l.at(N1) as i32)?;
             a.push(18)?;
             a.push(l.at(GOT_FORMAT) as i32)?;
@@ -447,6 +449,7 @@ fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
             a.xor(eax, 0x8007_0057u32)?;
             check(a, fail, 15)?;
             a.mov(eax, dword_ptr(l.at(N1)))?;
+            a.sub(eax, EXTENDED_SIZE)?;
             check(a, fail, 16)?;
             a.push(l.at(N1) as i32)?;
             a.push(EXTENDED_SIZE)?;
