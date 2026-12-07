@@ -558,23 +558,34 @@ fn release_selector(cpu: &mut Cpu, pid: u32, sel: u16, keep: Option<u32>) {
     });
 }
 
-/// A new Win32 TIB owns its LDT entry now. Once there are enough
-/// threads, that entry can have held a shared Win16 selector before
-/// the thread was made. Its old window no longer has that user.
+/// A new Win32 TIB can take an LDT entry that held a shared Win16
+/// selector. Keep its window if the running thread still has that
+/// selector cached. Installing a TIB doesn't reload the registers, and
+/// the thread can still use the old base until it reloads them.
 pub(crate) fn replace_shared_selector(cpu: &mut Cpu, system: u32, sel: u16) {
     let win16 = cpu.bus.win32.win16.pid;
     if win16 == 0 || ldt::index(sel) < ldt::FIRST {
         return;
     }
-    let owner = cpu
+    let Some(pid) = cpu
         .bus
         .win32
         .processes
         .iter()
-        .find(|p| p.system == system && p.id != win16);
-    if let Some(pid) = owner.map(|p| p.id) {
-        release_selector(cpu, pid, sel | 7, None);
+        .find_map(|p| (p.system == system && p.id != win16).then_some(p.id))
+    else {
+        return;
+    };
+    if cpu.pe()
+        && !cpu.v86()
+        && crate::win32::running(cpu).is_some_and(|p| p.id == pid)
+        && Seg::ALL
+            .iter()
+            .any(|&seg| cpu.seg_cache(seg).selector | 3 == sel | 3)
+    {
+        return;
     }
+    release_selector(cpu, pid, sel | 7, None);
 }
 
 /// The windows of the aliases of the process `source`'s memory whose
@@ -2757,10 +2768,9 @@ mod tests {
         }
     }
 
-    /// A Win32 process can create enough threads that their TIBs start
-    /// taking entries it previously used for shared Win16 selectors.
-    #[test]
-    fn a_new_tib_retires_the_shared_selector_it_overwrites() {
+    fn tib_overwrites_shared_selector(cached: bool) {
+        use crate::cpu::{CR0_PE, Descriptor, SegCache};
+
         let mut cpu = alias_machine();
         let base = with_memory(&mut cpu, 1, |m, bus| {
             let base = m.reserve(None, PAGE, PRIVATE, SHARED).unwrap();
@@ -2780,12 +2790,38 @@ mod tests {
         );
         assert!(share_selector(&mut cpu, sel));
         assert!(!is_pageable(&cpu.bus, cr3, base));
+        let prior = Descriptor(ldt::read(&cpu, client_system, sel));
+        if cached {
+            cpu.cr0 |= CR0_PE;
+            let cache = SegCache::from_descriptor(sel, prior.base(), prior.limit(), prior.attr());
+            cpu.set_seg_cache(Seg::ES, cache);
+        }
 
         let tib = PRIVATE + PAGE;
         crate::win32::system::set_tib(&mut cpu, client_system, sel, tib);
         assert_eq!(ldt::base_of(ldt::read(&cpu, client_system, sel)), tib);
-        assert!(cpu.bus.win32.win16.aliases.is_empty());
-        assert!(is_pageable(&cpu.bus, cr3, base));
+        if cached {
+            assert_eq!(cpu.seg_cache(Seg::ES).base, prior.base());
+            assert_eq!(read(&mut cpu, 2, prior.base(), 1), Some(vec![0]));
+            assert!(!is_pageable(&cpu.bus, cr3, base));
+        } else {
+            assert!(cpu.bus.win32.win16.aliases.is_empty());
+            assert!(is_pageable(&cpu.bus, cr3, base));
+        }
+    }
+
+    /// Making enough threads can overwrite a shared LDT entry with a
+    /// TIB. Retire the window if the running thread hasn't cached it.
+    #[test]
+    fn a_new_tib_retires_the_uncached_shared_selector_it_overwrites() {
+        tib_overwrites_shared_selector(false);
+    }
+
+    /// The descriptor's new owner doesn't invalidate a base that is
+    /// still in a segment register of the running thread.
+    #[test]
+    fn a_new_tib_preserves_the_overwritten_selectors_cached_window() {
+        tib_overwrites_shared_selector(true);
     }
 
     /// Thunk-compiled 32-bit code returns its target's result in EAX
