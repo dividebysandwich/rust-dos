@@ -74,6 +74,9 @@ pub const UT_REGISTER: u8 = 6;
 /// based at a Win32 process's memory (`Alias::based`).
 pub const SL_SAVED: u16 = 126;
 
+/// The W32 version that records what still uses a Win32 alias window.
+pub const ALIAS_USERS_SAVED: u16 = 152;
+
 /// The bytes of a thunk block's header: magic and checksum.
 const HEADER: usize = 8;
 /// What ThunkConnect32 reads of the 32-bit thunk data.
@@ -136,7 +139,8 @@ pub struct Request {
 /// at `address` of the process `source`: `pages` of them from `window`.
 /// A MapLS alias has the Win16 selector `selector`. A `based` one is the
 /// window of a selector whose base 16-bit code set to `address`
-/// (`based_window`), and the selector isn't the alias's to free.
+/// (`based_window`), and the selector isn't the alias's to free. A
+/// window into the Win16 process has no selector of its own.
 #[derive(Clone, Debug, Default)]
 pub struct Alias {
     pub owner: u32,
@@ -146,6 +150,33 @@ pub struct Alias {
     pub address: u32,
     pub selector: u16,
     pub based: crate::savestate::Since<SL_SAVED, bool>,
+    /// Old, untracked windows might have been returned by MapSL and
+    /// stay until the process exits, just as on the build that made
+    /// them. Windows in the Win16 process don't use this field.
+    users: crate::savestate::Since<ALIAS_USERS_SAVED, Option<AliasUsers>>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct AliasUsers {
+    /// MapSL returned a pointer with no known allocation lifetime.
+    flat: bool,
+    /// Bases of global heap allocations referred to by flat pointers.
+    blocks: Vec<u32>,
+    /// Selectors of the owning Win32 process that base here.
+    selectors: Vec<u16>,
+}
+
+impl AliasUsers {
+    fn is_empty(&self) -> bool {
+        !self.flat && self.blocks.is_empty() && self.selectors.is_empty()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum AliasUse {
+    Flat,
+    Block(u32),
+    Selector(u16),
 }
 
 /// A 16-bit to 32-bit thunk's data ThunkConnect16 joined: the 16-bit
@@ -249,8 +280,14 @@ fn alias(
     let window = with_memory(cpu, owner, |m, bus| {
         let window = m.reserve(None, pages * PAGE, SHARED, SYSTEM)?;
         for (i, entry) in entries.iter().enumerate() {
-            if let Some(e) = entry {
-                m.map(bus, window + i as u32 * PAGE, *e, e & WRITABLE | USER)?;
+            if let Some(e) = entry
+                && m.map(bus, window + i as u32 * PAGE, *e, e & WRITABLE | USER).is_none()
+            {
+                for j in 0..i as u32 {
+                    m.set_entry(bus, window + j * PAGE, 0);
+                }
+                m.unreserve(window);
+                return None;
             }
         }
         Some(window)
@@ -269,6 +306,7 @@ fn alias(
         address,
         selector,
         based: Default::default(),
+        users: Default::default(),
     });
     Some(window + (address & (PAGE - 1)))
 }
@@ -444,11 +482,19 @@ pub(super) fn unbase(cpu: &mut Cpu, sel: u16) -> Option<(u32, u32)> {
     set
 }
 
-/// The address in the process `owner` of `address` of the process
-/// `source`, if an alias without a selector has the whole of `len`
-/// bytes there.
-fn aliased(cpu: &Cpu, owner: u32, source: u32, address: u32, len: u32) -> Option<u32> {
-    cpu.bus.win32.win16.aliases.iter().find_map(|a| {
+/// Find or make the Win32 window of a range of Win16 bytes and record
+/// its new user. Return both the translated address and the window's
+/// page-aligned beginning. A selector and a flat pointer to the same
+/// range can share a single window and pin.
+fn alias_for(
+    cpu: &mut Cpu,
+    owner: u32,
+    address: u32,
+    len: u32,
+    user: AliasUse,
+) -> Option<(u32, u32)> {
+    let source = cpu.bus.win32.win16.pid;
+    let existing = cpu.bus.win32.win16.aliases.iter().enumerate().find_map(|(i, a)| {
         let first = a.address & !(PAGE - 1);
         let end = first as u64 + (a.pages * PAGE) as u64;
         (a.owner == owner
@@ -456,8 +502,51 @@ fn aliased(cpu: &Cpu, owner: u32, source: u32, address: u32, len: u32) -> Option
             && a.selector == 0
             && address >= first
             && address as u64 + len as u64 <= end)
-            .then(|| a.window + (address - first))
-    })
+            .then(|| (i, a.window + (address - first)))
+    });
+    let (i, at) = match existing {
+        Some(pair) => pair,
+        None => {
+            let at = alias(cpu, source, address, len, owner, 0)?;
+            let aliases = &mut cpu.bus.win32.win16.aliases;
+            let i = aliases.len() - 1;
+            *aliases[i].users = Some(AliasUsers::default());
+            (i, at)
+        }
+    };
+    let a = &mut cpu.bus.win32.win16.aliases[i];
+    if let Some(users) = a.users.as_mut() {
+        match user {
+            AliasUse::Flat => users.flat = true,
+            AliasUse::Block(base) if !users.blocks.contains(&base) => users.blocks.push(base),
+            AliasUse::Selector(sel) if !users.selectors.contains(&sel) => users.selectors.push(sel),
+            _ => {}
+        }
+    }
+    Some((at, a.window))
+}
+
+/// Remove a user from each applicable alias, returning an unused
+/// window's reservation and its pins to their respective processes.
+fn release_users(cpu: &mut Cpu, mut release: impl FnMut(&Alias, &mut AliasUsers)) {
+    for i in (0..cpu.bus.win32.win16.aliases.len()).rev() {
+        let a = &mut cpu.bus.win32.win16.aliases[i];
+        let Some(mut users) = a.users.take() else {
+            continue;
+        };
+        release(a, &mut users);
+        if users.is_empty() {
+            unalias(cpu, i);
+        } else {
+            *a.users = Some(users);
+        }
+    }
+}
+
+/// A global heap allocation is gone (or moved). MapSL pointers to it
+/// are no longer valid, but another allocation may share the same page.
+pub(super) fn release_block(cpu: &mut Cpu, base: u32) {
+    release_users(cpu, |_, users| users.blocks.retain(|&b| b != base));
 }
 
 /// The windows of the aliases of the process `source`'s memory whose
@@ -655,16 +744,8 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
     if sel == 0 {
         return 0;
     }
-    // A pointer MapLS made for the process's own memory, or a selector
-    // 16-bit code based there whose base is still its window (`in_use`):
-    // a window left over from an earlier base isn't the selector's.
-    if let Some(a) = cpu.bus.win32.win16.aliases.iter().find(|a| {
-        a.selector != 0
-            && a.selector | 3 == sel | 3
-            && a.source == pid
-            && (!*a.based || in_use(cpu, a))
-    }) {
-        return a.address.wrapping_add(offset);
+    if let Some(base) = base_in(cpu, pid, sel) {
+        return base.wrapping_add(offset);
     }
     let win16 = cpu.bus.win32.win16.pid;
     let Some((base, limit, _)) = super::selector_base(cpu, sel) else {
@@ -674,14 +755,29 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
         return base.wrapping_add(offset);
     }
     let len = limit.saturating_add(1);
-    let at = match aliased(cpu, pid, win16, base, len) {
-        Some(at) => at,
-        None => match alias(cpu, win16, base, len, pid, 0) {
-            Some(at) => at,
-            None => return 0,
-        },
-    };
-    at.wrapping_add(offset)
+    let user = cpu
+        .bus
+        .win32
+        .win16
+        .heap
+        .containing_block(base, len)
+        .map_or(AliasUse::Flat, AliasUse::Block);
+    alias_for(cpu, pid, base, len, user).map_or(0, |(at, _)| at.wrapping_add(offset))
+}
+
+/// A pointer MapLS made for `pid`'s own memory, or a selector 16-bit
+/// code based there whose base is still its window (`in_use`): a window
+/// left over from an earlier base isn't the selector's.
+fn base_in(cpu: &Cpu, pid: u32, sel: u16) -> Option<u32> {
+    let win16 = &cpu.bus.win32.win16;
+    win16.aliases.iter().find_map(|a| {
+        (a.owner == win16.pid
+            && a.selector != 0
+            && a.selector | 3 == sel | 3
+            && a.source == pid
+            && (!*a.based || in_use(cpu, a)))
+        .then_some(a.address)
+    })
 }
 
 // Win16 selectors in Win32 processes.
@@ -709,7 +805,7 @@ pub fn share_selector(cpu: &mut Cpu, sel: u16) -> bool {
     if ldt::read(cpu, system, sel) != 0 {
         return false;
     }
-    let Some(desc) = shared_desc(cpu, pid, sel) else {
+    let Some((desc, _)) = shared_desc(cpu, pid, sel) else {
         return false;
     };
     ldt::write_desc(cpu, system, sel, desc);
@@ -727,12 +823,13 @@ fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
 /// the Win16 process's, its base where the process sees the same bytes.
 /// The first megabyte is at the same addresses in both, and a segment
 /// based at 0 (a flat one) keeps its base. Any other segment is a window
-/// of the process's (`map_sl_for`), the shared arena included, as the
-/// Win16 process's segments and windows there are in its own page
-/// tables; one MapLS made of the process's own memory is at that memory.
+/// of the process's, the shared arena included, as the Win16 process's
+/// segments and windows there are in its own page tables; one MapLS
+/// made of the process's own memory is at that memory. The window, if
+/// one was used, is also returned.
 /// None when the selector isn't present, or when no window of its size
 /// fits in the process: its load then faults as before.
-fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
+fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> {
     let system = super::win16_ref(cpu)?.system;
     let desc = ldt::read(cpu, system, sel);
     if desc & 1 << 47 == 0 {
@@ -740,17 +837,20 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
     }
     let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
     let low = (base as u64 + limit as u64) < 0x10_0000;
-    let at = if low || base == 0 {
-        base
+    let (at, window) = if low || base == 0 {
+        (base, None)
+    } else if let Some(base) = base_in(cpu, pid, sel) {
+        (base, None)
     } else {
-        match map_sl_for(cpu, pid, (sel as u32) << 16) {
-            0 => return None,
-            at => at,
-        }
+        let sel = sel | 7;
+        let (at, window) =
+            alias_for(cpu, pid, base, limit.saturating_add(1), AliasUse::Selector(sel))?;
+        (at, Some(window))
     };
     let rest = desc & !(0xFFFF_0000 | 0xFF << 32 | 0xFF << 56);
     let at = at as u64;
-    Some(rest | (at & 0xFFFF) << 16 | (at >> 16 & 0xFF) << 32 | (at >> 24) << 56)
+    let translated = rest | (at & 0xFFFF) << 16 | (at >> 16 & 0xFF) << 32 | (at >> 24) << 56;
+    Some((translated, window))
 }
 
 /// The Win16 selector `sel`'s descriptor changed (`ldt::write_desc`): the
@@ -760,6 +860,7 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
 /// next (`system::load_context`). A process's own descriptor there (a
 /// thread's TIB, `owns_entry`) stays.
 pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
+    let sel = sel | 7;
     let win16 = cpu.bus.win32.win16.pid;
     let processes: Vec<(u32, u32)> = cpu
         .bus
@@ -773,11 +874,26 @@ pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
         if ldt::read(cpu, system, sel) == 0 {
             continue;
         }
-        let desc = if cpu.bus.win32.win16.ldt.is_allocated(sel) {
-            shared_desc(cpu, pid, sel).unwrap_or(0)
+        let allocated = cpu.bus.win32.win16.ldt.is_allocated(sel);
+        let next = if allocated {
+            shared_desc(cpu, pid, sel)
         } else {
-            0
+            None
         };
+        let keep = next.and_then(|(_, window)| window);
+        release_users(cpu, |a, users| {
+            if a.owner == pid && Some(a.window) != keep {
+                users.selectors.retain(|&s| s != sel);
+            }
+        });
+        // If a window wouldn't fit while the old one was still there,
+        // try again once its now-unused reservation may be free.
+        let next = if next.is_none() && allocated {
+            shared_desc(cpu, pid, sel)
+        } else {
+            next
+        };
+        let desc = next.map_or(0, |(desc, _)| desc);
         ldt::write_desc(cpu, system, sel, desc);
     }
 }
@@ -1845,9 +1961,9 @@ fn connect(cpu: &mut Cpu, c: usize) -> bool {
         };
         let at = super::linear(cpu, table16);
         let len = limit.saturating_add(1).saturating_sub(table16 & 0xFFFF);
-        let Some(table) =
-            aliased(cpu, pid, win16, at, len).or_else(|| alias(cpu, win16, at, len, pid, 0))
-        else {
+        // The generated code keeps the flat table address, not a
+        // selector whose rebasing could release the window.
+        let Some((table, _)) = alias_for(cpu, pid, at, len, AliasUse::Flat) else {
             return fail(cpu, "there is no room for its table of targets");
         };
         let qt = request.data32.wrapping_add(word(&data32, 0x1C));
@@ -2400,8 +2516,10 @@ crate::state_fields!(Alias {
     pages,
     address,
     selector,
-    based
+    based,
+    users
 });
+crate::state_fields!(AliasUsers { flat, blocks, selectors });
 crate::state_fields!(Link { data16, joined });
 crate::state_fields!(Back {
     client,
@@ -2417,6 +2535,109 @@ crate::state_fields!(Back {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win16::global;
+    use crate::win32::Process;
+    use crate::win32::memory::{Memory, PAGE_READWRITE, PRIVATE, Pool, is_pageable};
+    use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
+
+    fn alias_machine() -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        for id in [1, 2] {
+            let mut process = Process::default();
+            process.id = id;
+            process.memory = Memory::new(&mut cpu.bus).unwrap();
+            let pages = (LDT_OFFSET + LDT_ENTRIES * 8).div_ceil(PAGE);
+            process.system = process.memory.pages(&mut cpu.bus, pages).unwrap();
+            cpu.bus.win32.processes.push(process);
+        }
+        cpu.bus.win32.win16.pid = 1;
+        cpu.bus.win32.running = 1;
+        cpu
+    }
+
+    /// Rewriting the Win16 selector releases the old Win32 descriptor
+    /// window and its pin, but not a flat pointer MapSL has given out.
+    #[test]
+    fn a_rebased_shared_selector_releases_its_old_window() {
+        let mut cpu = alias_machine();
+        let a = with_memory(&mut cpu, 1, |m, bus| {
+            let a = m.reserve(None, 3 * PAGE, PRIVATE, SHARED).unwrap();
+            for i in 0..3 {
+                let at = a + i * PAGE;
+                m.commit_page(bus, at, PAGE_READWRITE).unwrap();
+                m.write(bus, at, &[(i + 1) as u8]).unwrap();
+            }
+            a
+        })
+        .unwrap();
+        let page_b = a + PAGE;
+        let page_c = a + 2 * PAGE;
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        let write = |cpu: &mut Cpu, base| {
+            ldt::write_desc(cpu, source, sel, ldt::segment(base, PAGE - 1, ldt::ACCESS_DATA));
+        };
+        write(&mut cpu, a);
+        assert!(share_selector(&mut cpu, sel));
+        assert!(!is_pageable(&cpu.bus, cr3, a));
+
+        write(&mut cpu, page_b);
+        assert!(is_pageable(&cpu.bus, cr3, a), "old window still pins its page");
+        assert!(!is_pageable(&cpu.bus, cr3, page_b));
+        let flat_b = map_sl_for(&mut cpu, 2, (sel as u32) << 16);
+        assert_eq!(flat_b, ldt::base_of(ldt::read(&cpu, client, sel)));
+        write(&mut cpu, page_c);
+        assert!(!is_pageable(&cpu.bus, cr3, page_b), "MapSL pointer was released");
+        let current = ldt::base_of(ldt::read(&cpu, client, sel));
+        assert_eq!(read(&mut cpu, 2, current, 1), Some(vec![3]));
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![2]));
+
+        ldt::write_desc(&mut cpu, source, sel, 0);
+        assert_eq!(ldt::read(&cpu, client, sel), 0);
+        assert!(is_pageable(&cpu.bus, cr3, page_c));
+        assert_eq!(read(&mut cpu, 2, current, 1), None);
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![2]));
+    }
+
+    /// Two allocations on one page can share the window and its pin.
+    /// Returning one cannot unmap the other block's live pointer.
+    #[test]
+    fn a_map_sl_window_releases_its_last_global_heap_block() {
+        let mut cpu = alias_machine();
+        let heap = with_memory(&mut cpu, 1, |m, bus| {
+            crate::win32::heap::Heap::create(m, bus, PAGE, PAGE).unwrap()
+        })
+        .unwrap();
+        cpu.bus.win32.win16.heap = heap;
+        let system = cpu.bus.win32.processes[0].system;
+        let cr3 = cpu.bus.win32.processes[0].memory.cr3;
+        let mut allocated = Vec::new();
+        for value in [7, 9] {
+            let base = global::take_memory(&mut cpu, 32).unwrap();
+            assert!(write(&mut cpu, 1, base, &[value]));
+            let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+            ldt::write_desc(&mut cpu, system, sel, ldt::segment(base, 31, ldt::ACCESS_DATA));
+            let flat = map_sl_for(&mut cpu, 2, (sel as u32) << 16);
+            assert_ne!(flat, 0);
+            allocated.push((base, flat));
+        }
+        let [(a, flat_a), (b, flat_b)] = allocated[..] else {
+            unreachable!();
+        };
+        assert_eq!(a / PAGE, b / PAGE);
+        assert_eq!(flat_b - flat_a, b - a);
+        assert_eq!(cpu.bus.win32.win16.aliases.len(), 1);
+        assert!(global::give_memory(&mut cpu, a));
+        assert!(!is_pageable(&cpu.bus, cr3, a));
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), Some(vec![9]));
+        assert!(global::give_memory(&mut cpu, b));
+        assert!(is_pageable(&cpu.bus, cr3, b));
+        assert!(cpu.bus.win32.win16.aliases.is_empty());
+        assert_eq!(read(&mut cpu, 2, flat_b, 1), None);
+    }
 
     /// Thunk-compiled 32-bit code returns its target's result in EAX
     /// across the UnMapSLFixArray call that follows it.
