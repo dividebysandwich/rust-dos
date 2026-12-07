@@ -164,19 +164,18 @@ pub fn is_dx8(cpu: &mut Cpu, id: u32) -> bool {
 /// of them are the one interface, whose vtable has IDirectSound8's
 /// methods on DirectX 8's.
 pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
-    let dx8 = is_dx8(cpu, id);
-    let ds = state(cpu);
-    let Some(i) = ds.sound(id) else {
+    let Some(i) = state(cpu).sound(id) else {
         return DSERR_INVALIDPARAM;
     };
     if *iid != com::IID_IUNKNOWN
         && *iid != IID_IDIRECTSOUND
-        && !(dx8 && *iid == IID_IDIRECTSOUND8)
+        && !(*iid == IID_IDIRECTSOUND8 && is_dx8(cpu, id))
     {
         return com::E_NOINTERFACE;
     }
-    ds.sounds[i].refs += 1;
-    let iface = ds.sounds[i].iface;
+    let sound = &mut state(cpu).sounds[i];
+    sound.refs += 1;
+    let iface = sound.iface;
     com::write_out(cpu, out, iface);
     DS_OK
 }
@@ -414,7 +413,10 @@ fn secondary_format(cpu: &mut Cpu, at: u32) -> Result<(Format, Option<WaveFormat
     }
 
     format.tag = WAVE_FORMAT_PCM;
-    check_format(&format)?;
+    if !matches!(format.bits, 8 | 16 | 24 | 32) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    check_geometry(&format)?;
     let header = WAVEFORMATEX_SIZE as usize;
     if !cpu.bus.guest_probe(at, header, false) {
         return Err(DSERR_INVALIDPARAM);
@@ -445,10 +447,16 @@ pub fn check_format(format: &Format) -> Result<(), u32> {
     if format.tag != WAVE_FORMAT_PCM {
         return Err(DSERR_BADFORMAT);
     }
-    if !matches!(format.bits, 8 | 16) || !matches!(format.channels, 1 | 2) {
+    if !matches!(format.bits, 8 | 16) {
         return Err(DSERR_INVALIDPARAM);
     }
-    if !(buffer::FREQUENCY_MIN..=buffer::FREQUENCY_MAX).contains(&format.rate) {
+    check_geometry(format)
+}
+
+fn check_geometry(format: &Format) -> Result<(), u32> {
+    if !matches!(format.channels, 1 | 2)
+        || !(buffer::FREQUENCY_MIN..=buffer::FREQUENCY_MAX).contains(&format.rate)
+    {
         return Err(DSERR_INVALIDPARAM);
     }
     Ok(())

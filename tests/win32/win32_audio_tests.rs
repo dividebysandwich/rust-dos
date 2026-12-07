@@ -36,7 +36,6 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
-    let mut b = Builder::exe(BASE);
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -46,7 +45,16 @@ fn program(
         .zip(&lists)
         .map(|((dll, _), list)| (*dll, list.as_slice()))
         .collect();
-    let iat = b.imports(&dlls).concat();
+    program_with_imports(&dlls, data, f)
+}
+
+fn program_with_imports(
+    dlls: &[(&str, &[Imp])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut b = Builder::exe(BASE);
+    let iat = b.imports(dlls).concat();
     let data_rva = b.section(
         ".data",
         data,
@@ -350,13 +358,26 @@ const IID_IDIRECTSOUNDBUFFER8: [u8; 16] = [
 /// gives IDirectSound8 and passes VerifyCertification, its buffer gives
 /// IDirectSoundBuffer8, on which SetFX with no effects succeeds, and the
 /// buffer plays the square wave of `looping_buffer`.
-fn directx8_buffer(core: CoreMode, extensible: bool) {
+fn directx8_buffer(core: CoreMode, depth: Option<u16>) {
+    let bits = depth.unwrap_or(16);
     let samples = square(4410, 50);
+    let samples: Vec<_> = samples
+        .chunks_exact(2)
+        .flat_map(|sample| {
+            let bytes = [0, 0, sample[0], sample[1]];
+            bytes.into_iter().skip(4 - usize::from(bits / 8))
+        })
+        .collect();
     let len = samples.len() as u32;
-    let mut data = ds_data(&samples, 22050, DSBCAPS_CTRLFX);
-    if extensible {
+    let flags = if depth.is_none() { DSBCAPS_CTRLFX } else { 0 };
+    let mut data = ds_data(&samples, 22050, flags);
+    if depth.is_some() {
         let start = DESC_EXTENDED_FORMAT as usize;
         data.copy_within(FORMAT as usize..FORMAT as usize + 18, start);
+        let block = bits / 8;
+        data[start + 8..start + 12].copy_from_slice(&(22050 * u32::from(block)).to_le_bytes());
+        data[start + 12..start + 14].copy_from_slice(&block.to_le_bytes());
+        data[start + 14..start + 16].copy_from_slice(&bits.to_le_bytes());
         let desc_format = (DESC + 16) as usize;
         data[desc_format..desc_format + 4]
             .copy_from_slice(&(BASE + 0x2000 + DESC_EXTENDED_FORMAT).to_le_bytes());
@@ -376,11 +397,12 @@ fn directx8_buffer(core: CoreMode, extensible: bool) {
     }
     data[IID_DS8 as usize..IID_DS8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUND8);
     data[IID_BUF8 as usize..IID_BUF8 as usize + 16].copy_from_slice(&IID_IDIRECTSOUNDBUFFER8);
-    let imports: &[(&str, &[&str])] = &[
-        ("KERNEL32.dll", KERNEL32),
-        ("DSOUND.dll", &["DirectSoundCreate8"]),
+    let kernel: Vec<_> = KERNEL32.iter().map(|name| Imp::Name(name)).collect();
+    let imports: &[(&str, &[Imp])] = &[
+        ("KERNEL32.dll", &kernel),
+        ("DSOUND.dll", &[Imp::Ordinal(11)]),
     ];
-    let exe = program(imports, &data, |a, l| {
+    let exe = program_with_imports(imports, &data, |a, l| {
         let mut fail = a.create_label();
         ds_setup(a, l, fail, len)?;
         // QueryInterface(ds, IID_IDirectSound8, &ds8).
@@ -400,7 +422,7 @@ fn directx8_buffer(core: CoreMode, extensible: bool) {
         a.push(l.at(IID_BUF8) as i32)?;
         method(a, l.at(BUF), DSB_QUERY_INTERFACE)?;
         check(a, fail, 10)?;
-        if extensible {
+        if depth.is_some() {
             // DuplicateSoundBuffer(ds, buf, &dupe).
             a.push(l.at(DUPE) as i32)?;
             a.push(dword_ptr(l.at(BUF)))?;
@@ -436,7 +458,7 @@ fn directx8_buffer(core: CoreMode, extensible: bool) {
             a.mov(eax, dword_ptr(l.at(DESC_EXTENDED_FORMAT + 16)))?;
             a.sub(eax, 40)?;
             check(a, fail, 19)?;
-            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), 16)?;
+            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), bits)?;
             a.mov(esi, l.at(DESC_EXTENDED_FORMAT) as u32)?;
             a.mov(edi, l.at(GOT_FORMAT) as u32)?;
             a.mov(ecx, EXTENDED_SIZE)?;
@@ -444,20 +466,21 @@ fn directx8_buffer(core: CoreMode, extensible: bool) {
             a.repe().cmpsb()?;
             a.mov(ebx, 20)?;
             a.jne(fail)?;
+        } else {
+            // SetFX(buf8, 0, NULL, NULL): no effects.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            method(a, l.at(BUF8), DSB8_SET_FX)?;
+            check(a, fail, 11)?;
         }
-        // SetFX(buf8, 0, NULL, NULL): no effects.
-        a.push(0)?;
-        a.push(0)?;
-        a.push(0)?;
-        method(a, l.at(BUF8), DSB8_SET_FX)?;
-        check(a, fail, 11)?;
         ds_play(a, l, fail)?;
         a.push(600)?;
         a.call(l.import(SLEEP))?;
         exit(a, l, &mut fail)
     });
-    let name = if extensible { "directx8_extensible" } else { "directx8" };
-    let mut cpu = machine(name, exe, core, &[]);
+    let name = format!("directx8_{depth:?}");
+    let mut cpu = machine(&name, exe, core, &[]);
     let (code, left) = run(&mut cpu, 2000);
     assert_eq!(code, 0, "the program failed at step {code}");
     let (hz, peak) = pitch(&left);
@@ -469,12 +492,14 @@ fn directx8_buffer(core: CoreMode, extensible: bool) {
 
 #[test]
 fn a_directx8_buffer_is_heard() {
-    directx8_buffer(CoreMode::Normal, false);
+    directx8_buffer(CoreMode::Normal, None);
 }
 
 #[test]
 fn an_extensible_directsound_buffer_keeps_its_format_and_is_heard() {
-    directx8_buffer(CoreMode::Normal, true);
+    for bits in [16, 24, 32] {
+        directx8_buffer(CoreMode::Normal, Some(bits));
+    }
 }
 
 // The streaming program's play cursor, write cursor and where it wrote

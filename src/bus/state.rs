@@ -1030,9 +1030,11 @@ impl Bus {
             dpmi.load_vm(&mut section, version)?;
         }
         win32.reset();
+        let mut w32_version = None;
         if r.next_is(b"W32 ") {
             let mut section = r.section_of(b"W32 ", &WIN32_LOADS)?;
             win32.load(&mut section)?;
+            w32_version = section.version();
             if section
                 .version()
                 .is_some_and(|v| v < crate::win16::module::USERS_COUNTED)
@@ -1087,7 +1089,7 @@ impl Bus {
         }
         // The processes' stubs from older tables call what their programs
         // were bound to.
-        crate::win32::stub_tables::mend(self)?;
+        crate::win32::stub_tables::mend(self, w32_version)?;
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);

@@ -279,20 +279,19 @@ pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
     let Some(i) = ds.buffer(id) else {
         return DSERR_INVALIDPARAM;
     };
-    let (sound, primary) = (ds.buffers[i].sound, ds.buffers[i].primary);
-    let dx8 = !primary && sound::is_dx8(cpu, sound);
-    let b = &state(cpu).buffers[i];
+    let b = &ds.buffers[i];
+    let (sound, primary) = (b.sound, b.primary);
     let three_d = b.flags & DSBCAPS_CTRL3D != 0;
     let kind = if *iid == com::IID_IUNKNOWN
         || *iid == IID_IDIRECTSOUNDBUFFER
-        || dx8 && *iid == IID_IDIRECTSOUNDBUFFER8
+        || *iid == IID_IDIRECTSOUNDBUFFER8 && !primary && sound::is_dx8(cpu, sound)
     {
         IFACE_BUFFER
-    } else if *iid == IID_IDIRECTSOUND3DBUFFER && three_d && !b.primary {
+    } else if *iid == IID_IDIRECTSOUND3DBUFFER && three_d && !primary {
         IFACE_3D
-    } else if *iid == IID_IDIRECTSOUND3DLISTENER && three_d && b.primary {
+    } else if *iid == IID_IDIRECTSOUND3DLISTENER && three_d && primary {
         IFACE_LISTENER
-    } else if *iid == IID_IDIRECTSOUNDNOTIFY && !b.primary {
+    } else if *iid == IID_IDIRECTSOUNDNOTIFY && !primary {
         IFACE_NOTIFY
     } else if *iid == IID_IKSPROPERTYSET {
         IFACE_PROPERTIES
@@ -1076,6 +1075,25 @@ pub fn render(bus: &mut crate::bus::Bus, first: u64, frames: usize) -> Option<Ve
     Some(out)
 }
 
+fn mix_voice<const WIDE: bool>(
+    v: &Voice,
+    reader: &mut Reader,
+    mix: &mut [(f32, f32)],
+    from: u64,
+    rate: u64,
+) {
+    for (n, out) in mix.iter_mut().enumerate() {
+        let pos = device::position(v.tick, v.pos, v.rate, from + n as u64, rate);
+        if !v.looping && pos >= (v.frames as u64) << 32 {
+            break;
+        }
+        let (l, r) =
+            device::interpolate_pcm::<WIDE>(reader, v.addr, &v.format, v.frames, v.looping, pos);
+        out.0 += l * v.gains.0;
+        out.1 += r * v.gains.1;
+    }
+}
+
 fn mix(
     bus: &crate::bus::Bus,
     first: u64,
@@ -1107,15 +1125,10 @@ fn mix(
     mix.resize((k1 - k0 + 1) as usize, (0.0f32, 0.0f32));
     for v in &voices {
         let mut reader = Reader::new(bus, v.pid);
-        for (n, out) in mix[reuse..].iter_mut().enumerate() {
-            let pos = device::position(v.tick, v.pos, v.rate, from + n as u64, rate);
-            if !v.looping && pos >= (v.frames as u64) << 32 {
-                break;
-            }
-            let (l, r) =
-                device::interpolate(&mut reader, v.addr, &v.format, v.frames, v.looping, pos);
-            out.0 += l * v.gains.0;
-            out.1 += r * v.gains.1;
+        if v.format.bits > 16 {
+            mix_voice::<true>(v, &mut reader, &mut mix[reuse..], from, rate);
+        } else {
+            mix_voice::<false>(v, &mut reader, &mut mix[reuse..], from, rate);
         }
     }
     for frame in mix[reuse..].iter_mut() {
