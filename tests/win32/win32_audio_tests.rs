@@ -458,7 +458,7 @@ fn directx8_buffer(core: CoreMode, depth: Option<u16>) {
             a.mov(eax, dword_ptr(l.at(DESC_EXTENDED_FORMAT + 16)))?;
             a.sub(eax, 40)?;
             check(a, fail, 19)?;
-            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), bits)?;
+            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), i32::from(bits))?;
             a.mov(esi, l.at(DESC_EXTENDED_FORMAT) as u32)?;
             a.mov(edi, l.at(GOT_FORMAT) as u32)?;
             a.mov(ecx, EXTENDED_SIZE)?;
