@@ -2791,8 +2791,8 @@ mod tests {
         assert!(share_selector(&mut cpu, sel));
         assert!(!is_pageable(&cpu.bus, cr3, base));
         let prior = Descriptor(ldt::read(&cpu, client_system, sel));
+        cpu.cr0 |= CR0_PE;
         if cached {
-            cpu.cr0 |= CR0_PE;
             let cache = SegCache::from_descriptor(sel, prior.base(), prior.limit(), prior.attr());
             cpu.set_seg_cache(Seg::ES, cache);
         }
@@ -2807,6 +2807,7 @@ mod tests {
         } else {
             assert!(cpu.bus.win32.win16.aliases.is_empty());
             assert!(is_pageable(&cpu.bus, cr3, base));
+            assert_eq!(read(&mut cpu, 2, prior.base(), 1), None);
         }
     }
 
