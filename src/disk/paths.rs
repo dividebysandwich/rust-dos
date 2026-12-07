@@ -481,6 +481,19 @@ impl DiskController {
         self.real_is_file(dos_path) || self.system_file(dos_path).is_some()
     }
 
+    /// The file `dos_path` names by long names on a drive mounted from a
+    /// disk image, as a full path in its DOS names, as COMMAND.COM in
+    /// Windows 95 and 98 finds a program named `"Run Me.exe"` there. None
+    /// if the path is on another drive or names no file.
+    pub fn fat_file_by_long_name(&self, dos_path: &str) -> Option<String> {
+        let (drive, volume, parts) = self.locate_fat(dos_path)?;
+        if !volume.find_long(&refs(&parts)).is_ok_and(|e| !e.is_dir()) {
+            return None;
+        }
+        let names = volume.dos_path(&refs(&parts)).ok()?;
+        Some(format!("{}:\\{}", drive_letter(drive), names.join("\\")))
+    }
+
     /// Whether a DOS path names an existing directory, on any drive, or a
     /// system directory.
     pub fn is_directory(&self, dos_path: &str) -> bool {

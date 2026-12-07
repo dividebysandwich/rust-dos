@@ -1451,6 +1451,26 @@ fn a_missing_file_or_folder_on_a_host_drive() {
 }
 
 #[test]
+fn a_file_on_an_image_is_found_by_its_long_name() {
+    let mut disk = DiskController::new(scratch("long-on-image"));
+    let c = DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+    disk.mount_disk_image(DRIVE_C, c, MountOptions::default()).unwrap();
+    disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+    let h = disk.long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", PSP)).unwrap();
+    disk.close_file(h);
+    // DOS's 8.3 names don't find it; its long name does, as its DOS path.
+    assert!(!disk.is_file(r"C:\MY GAME\RUN ME.EXE"));
+    assert_eq!(
+        disk.fat_file_by_long_name(r"C:\MY GAME\RUN ME.EXE").as_deref(),
+        Some(r"C:\MYGAME~1\RUNME~1.EXE")
+    );
+    assert!(disk.is_file(r"C:\MYGAME~1\RUNME~1.EXE"));
+    // A folder, or a name that isn't there, isn't a file.
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME"), None);
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME\NONE.EXE"), None);
+}
+
+#[test]
 fn images_held_in_memory() {
     let mut disk = DiskController::new(scratch("memimage"));
     // A hard disk made for C:, and files put on it.
