@@ -185,33 +185,24 @@ pub fn fill(cpu: &mut Cpu, id: u32, rects: &[[i32; 4]], exact: u32, value: u16) 
         let x1 = r[2].clamp(0, s.width as i32) as u32;
         let y0 = r[1].clamp(0, s.height as i32) as u32;
         let y1 = r[3].clamp(0, s.height as i32) as u32;
-        if x1 <= x0 {
+        if x1 <= x0 || y1 <= y0 {
             continue;
         }
         let n = (x1 - x0) as usize;
         let shadow_row: Vec<u8> = (0..n).flat_map(|_| value.to_le_bytes()).collect();
         let mut row = vec![0u8; n * bpp as usize];
-        let at = y0 * s.pitch + x0 * bpp;
-        let rows = y1.saturating_sub(y0);
-        surface::will_read_rows(cpu, &s, at, s.pitch, rows, row.len());
-        // The row reads and writes below need the renderer's 3D work
-        // first. Bring back its rows together, leaving other VRAM alone.
-        if rows > 1
+        // Only the shadow is a 3D buffer. Its writes must bring back
+        // the renderer's whole rows to preserve pixels beside the clear.
+        // Fetch those rows together before the first write.
+        if let Some((at, pitch)) = shadow
             && let Some(card) = cpu.bus.voodoo.as_ref()
         {
-            let band = |start: u32, pitch: u32, bytes: usize| {
-                let end = (rows - 1)
-                    .checked_mul(pitch)
-                    .and_then(|span| start.checked_add(span))
-                    .and_then(|last| last.checked_add(bytes as u32));
-                if let Some(end) = end {
-                    card.gpu_sync_buffers(start, end);
-                }
-            };
-            band(s.bits + at, s.pitch, row.len());
-            if let Some((at, pitch)) = shadow {
-                band(at + y0 * pitch + x0 * 2, pitch, shadow_row.len());
-            }
+            card.gpu_sync_buffer_rows(
+                at + y0 * pitch + x0 * 2,
+                pitch,
+                y1 - y0,
+                (x1 - x0) * 2,
+            );
         }
         for y in y0..y1 {
             let offset = y * s.pitch + x0 * bpp;

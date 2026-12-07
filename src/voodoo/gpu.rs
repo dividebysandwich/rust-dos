@@ -1129,9 +1129,24 @@ impl Voodoo {
     /// The rows of the 3D buffers within bytes `start..end` that are
     /// behind the renderer, read back hot (`gpu_sync`).
     #[inline]
-    pub(crate) fn gpu_sync_buffers(&self, start: u32, end: u32) {
+    fn gpu_sync_buffers(&self, start: u32, end: u32) {
         if self.gpu_behind.get() && self.gpu.borrow().tracker.buffers_in(start, end) {
             self.gpu_catch_up_rows(Some((start, end)), true);
+        }
+    }
+
+    /// Before writing a rectangle of a 3D buffer through linear video
+    /// memory, read back the affected rows in one band. A one-row
+    /// write does this itself. The 2D copy of memory isn't read here.
+    #[inline]
+    pub(crate) fn gpu_sync_buffer_rows(&self, start: u32, pitch: u32, rows: u32, len: u32) {
+        if rows <= 1 || !self.gpu_behind.get() {
+            return;
+        }
+        let end = u64::from(start) + u64::from(rows - 1) * u64::from(pitch) + u64::from(len);
+        let end = end.min(self.fbi.ram.bytes() as u64) as u32;
+        if start < end {
+            self.gpu_sync_buffers(start, end);
         }
     }
 
