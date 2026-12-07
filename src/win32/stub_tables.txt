@@ -2203,6 +2203,7 @@ OleFlushClipboard
 OleIsCurrentClipboard
 StgCreateDocfileOnILockBytes
 StgOpenStorageOnILockBytes
+OleRun
 
 DLL DDRAW.DLL
 DllCanUnloadNow
