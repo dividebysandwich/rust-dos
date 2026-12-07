@@ -1129,7 +1129,7 @@ impl Voodoo {
     /// The rows of the 3D buffers within bytes `start..end` that are
     /// behind the renderer, read back hot (`gpu_sync`).
     #[inline]
-    fn gpu_sync_buffers(&self, start: u32, end: u32) {
+    pub(crate) fn gpu_sync_buffers(&self, start: u32, end: u32) {
         if self.gpu_behind.get() && self.gpu.borrow().tracker.buffers_in(start, end) {
             self.gpu_catch_up_rows(Some((start, end)), true);
         }

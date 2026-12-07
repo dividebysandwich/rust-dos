@@ -192,7 +192,27 @@ pub fn fill(cpu: &mut Cpu, id: u32, rects: &[[i32; 4]], exact: u32, value: u16) 
         let shadow_row: Vec<u8> = (0..n).flat_map(|_| value.to_le_bytes()).collect();
         let mut row = vec![0u8; n * bpp as usize];
         let at = y0 * s.pitch + x0 * bpp;
-        surface::will_read_rows(cpu, &s, at, s.pitch, y1.saturating_sub(y0), row.len());
+        let rows = y1.saturating_sub(y0);
+        surface::will_read_rows(cpu, &s, at, s.pitch, rows, row.len());
+        // The row reads and writes below need the renderer's 3D work
+        // first. Bring back its rows together, leaving other VRAM alone.
+        if rows > 1
+            && let Some(card) = cpu.bus.voodoo.as_ref()
+        {
+            let band = |start: u32, pitch: u32, bytes: usize| {
+                let end = (rows - 1)
+                    .checked_mul(pitch)
+                    .and_then(|span| start.checked_add(span))
+                    .and_then(|last| last.checked_add(bytes as u32));
+                if let Some(end) = end {
+                    card.gpu_sync_buffers(start, end);
+                }
+            };
+            band(s.bits + at, s.pitch, row.len());
+            if let Some((at, pitch)) = shadow {
+                band(at + y0 * pitch + x0 * 2, pitch, shadow_row.len());
+            }
+        }
         for y in y0..y1 {
             let offset = y * s.pitch + x0 * bpp;
             surface::read_bytes(cpu, &s, offset, &mut row);
