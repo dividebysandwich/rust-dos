@@ -600,7 +600,7 @@ mod tests {
 
     #[test]
     fn old_dsound_vtables_and_hooks_stay_in_place_and_ordinal_11_can_be_bound() {
-        use super::super::memory::{Memory, SHARED, SYSTEM, USER};
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
 
@@ -624,7 +624,8 @@ mod tests {
             0x1000,
         );
         let old = PeImage::load(&old.build()).unwrap();
-        let mut cpu = Cpu::new(PathBuf::from("target/test_dsound_append"));
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
         cpu.bus.win32.os = version;
         let mut process = Process {
             memory: Memory::new(&mut cpu.bus).unwrap(),
