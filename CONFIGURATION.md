@@ -3247,10 +3247,23 @@ MONSTER.EXE
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
-The paths are the game's as DOS sees them, with their drive, and can't
-hold spaces, since `IF EXIST` takes one word: write each folder's short
-name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
-install shows them. Keep `[autoexec]` for what has to happen before, such
+The paths are the game's as DOS sees them, with their drive. Their
+folders and files may have long names with spaces, which the commands
+put in double quotes, as COMMAND.COM in Windows 95 and 98 reads them:
+
+```ini
+[launch]
+game=C:\Program Files\Maxis\The Sims\Sims.exe
+installer=D:\SETUP.EXE
+```
+
+runs `IF NOT EXIST "C:\PROGRAM FILES\MAXIS\THE SIMS\SIMS.EXE" SETUP.EXE`,
+`C:`, `CD "\PROGRAM FILES\MAXIS\THE SIMS"` and `SIMS.EXE`. Short names
+(`PROGRA~1` for `Program Files`) work too, alone or mixed with long ones
+in one path, and a path without a space makes the same commands as
+before, without quotes. A name that holds `+`, `,`, `;`, `=`, `[` or
+`]` has to be written as its short name, which `DIR` at the prompt
+shows. Keep `[autoexec]` for what has to happen before, such
 as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
 for a game that starts in another way (from its CD's menu program, or
 with a batch file that picks its options). A Windows setup run from the
@@ -3258,9 +3271,9 @@ CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
 first start](#running-the-setup-on-first-start) says. The settings
 window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
 ones stay as they are in the file. A `[launch]` that names no `game`, or
-a path that isn't a full DOS path or holds a character DOS names can't
-(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
-nor launch a game whose profile has it.
+a path that isn't a full DOS path, names a folder, or holds a character
+such as `+`, `;` or `>`, is an error that says what to write instead:
+rust-dos doesn't start with it, nor launch a game whose profile has it.
 
 ## Game profiles
 

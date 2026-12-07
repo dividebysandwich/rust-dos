@@ -461,8 +461,10 @@ Add `memsize=128` for a 3D game from 1998 on.
 
 `[launch]` names the game's program and its setup: rust-dos runs the
 setup from the CD while the game's program isn't on C:, then the game
-([`[launch]`](CONFIGURATION.md#launch)). The paths are DOS paths, so they
-use 8.3 names (`PROGRA~1` for `Program Files`). After the first install,
+([`[launch]`](CONFIGURATION.md#launch)). The paths are DOS paths with
+their drive. They may use the long names the setup shows, spaces
+included (`C:\Program Files\Enemy Infestation\EI.EXE`), or the 8.3
+names (`PROGRA~1` for `Program Files`). After the first install,
 `DIR C:\` at the prompt shows the names of the folders the setup made:
 put them in the `game=` line. The `SET TEMP` line in `[autoexec]` runs
 first and gives the setup a writable temporary folder: without it, a

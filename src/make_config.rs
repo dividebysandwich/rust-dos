@@ -599,6 +599,27 @@ fn first_word(line: &str) -> String {
     line.trim().trim_start_matches('@').split_whitespace().next().unwrap_or("").to_ascii_uppercase()
 }
 
+/// The words of `line`, split at white space outside double quotes,
+/// without their quotes: `"C:\Program Files\A.EXE" -x` is
+/// `C:\Program Files\A.EXE` and `-x`.
+fn quoted_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quoted = false;
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                word.get_or_insert_default();
+            }
+            c if c.is_whitespace() && !quoted => words.extend(word.take()),
+            c => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
 /// Whether `line` only changes the drive or folder, or the screen: the
 /// lines between an install test and the program, or before the test.
 fn positions(line: &str) -> bool {
@@ -629,6 +650,9 @@ impl Place {
         let line = line.trim().trim_start_matches('@');
         let word = first_word(line);
         let rest = line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+        // A folder may be in quotes, whole or in part, as COMMAND.COM in
+        // Windows 95 and 98 takes it (`CD "\Program Files\Game"`).
+        let rest = rest.replace('"', "");
         if word.len() == 2 && word.ends_with(':') && rest.is_empty() {
             self.drive = word.as_bytes()[0] as char;
         } else if word == "MOUNT" || word == "IMGMOUNT" {
@@ -712,7 +736,8 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
         "CALL" => program_line[4..].trim(),
         _ => program_line,
     };
-    let name = program_line.split_whitespace().next().unwrap_or("");
+    let words = quoted_words(program_line);
+    let name = words.first().map_or("", String::as_str);
     let builtin = |word: &str| {
         let word = first_word(word);
         let builtins = [
@@ -724,7 +749,7 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     if positions(program_line) || builtin(name) {
         return Ok(None);
     }
-    let args = program_line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+    let args = words.get(1..).map_or(String::new(), |rest| rest.join(" "));
 
     // Back over the lines that move to the program, then an install test
     // and the lines that move to its installer.
@@ -753,11 +778,11 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     for (at, line) in meaningful[..end - 1].iter().enumerate() {
         if Some(at) == test_at {
             let line = line.trim().trim_start_matches('@');
-            let words: Vec<&str> = line.split_whitespace().skip(3).collect();
+            let words = quoted_words(line);
             // `IF NOT EXIST <program> <installer>` and nothing more: the
             // installer's arguments, or a CALL or GOTO in its place, are
             // more than `[launch]`'s installer= says.
-            let [path, installer] = *words.as_slice() else { return Ok(None) };
+            let [_, _, _, path, installer] = words.as_slice() else { return Ok(None) };
             if builtin(installer) {
                 return Ok(None);
             }
@@ -1514,6 +1539,20 @@ mod tests {
         let config = crate::config::parse(&text, Path::new("/"), None);
         assert!(config.errors.is_empty(), "{:?}", config.errors);
         assert_eq!(config.launch, Some(s.launch));
+    }
+
+    #[test]
+    fn long_names_in_quotes_become_launch() {
+        let s = split(
+            "C:\nIF NOT EXIST \"C:\\Program Files\\Maxis\\The Sims\\Sims.exe\" D:\\SETUP.EXE\n\
+             C:\ncd \"\\Program Files\\Maxis\\The Sims\"\nSims.exe -w\nexit",
+        );
+        assert_eq!(s.launch.game, "C:\\PROGRAM FILES\\MAXIS\\THE SIMS\\SIMS.EXE");
+        assert_eq!(s.launch.installer.as_deref(), Some("D:\\SETUP.EXE"));
+        assert_eq!(s.launch.args.as_deref(), Some("-w"));
+        let s = split("C:\ncd \"\\My Game\"\n\"Run Me.exe\"\nexit");
+        assert_eq!(s.launch.game, "C:\\MY GAME\\RUN ME.EXE");
+        assert!(s.launch.args.is_none());
     }
 
     #[test]
