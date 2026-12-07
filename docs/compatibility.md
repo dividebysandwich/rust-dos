@@ -79,13 +79,17 @@ the setup installs, and `installer=` the setup, which runs while that
 program isn't there. `[autoexec]` keeps what has to come first, such as
 `SET TEMP`. A profile that writes its commands in `[autoexec]` instead
 does what `[launch]` can't say: it tests for one file and starts another
-(a batch file the installer writes), passes the installer arguments, or
-has steps between the install and the start, such as changing discs.
+(a batch file the installer writes), passes the installer arguments,
+starts the game from a folder other than its own (the CD's, as its
+shortcut does), or has steps between the install and the start, such as
+changing discs.
 
 A patch, a sound setup or another program that an entry runs after the
-install runs from the game's profile: add its line to the profile's
-`[autoexec]`, which runs before the game starts, for one start. Once
-the game has ended, the drives and settings from before it are back
+install runs from the game's profile: add its lines to the profile's
+`[autoexec]`, which runs before `[launch]`'s commands, for one start.
+Those lines don't start in the game's folder, so begin them with `C:`
+and a `CD` to the folder the program has to run in. Once the game has
+ended, the drives and settings from before it are back
 ([game profiles](../CONFIGURATION.md#game-profiles)), so at the prompt
 the game's C: is gone, and with `windows=builtin` so is the built-in
 Windows.
@@ -530,8 +534,8 @@ that names the game, its settings and what happened.
   ([Rendition Vérité](../CONFIGURATION.md#rendition-vérité)).
 * **Wolf** (the CD): the CD image on D: and an empty folder as C:. The
   first start runs the CD's `INSTALL.BAT`, which starts the installer
-  in the CD's `WOLF` folder; install to `C:\WOLF`, the folder the line
-  below checks. Later starts run `WOLF.EXE` there, with the CD in D:
+  in the CD's `WOLF` folder; install to `C:\WOLF`, the folder `game=`
+  below names. Later starts run `WOLF.EXE` there, with the CD in D:
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 
@@ -1180,9 +1184,10 @@ opcode, `win32_version=98se` when a message names the version, more
   and keep the Typical install into its default folder, which `game=` below
   names, then pick Quit on the disc's menu: the profile goes on and starts
   the game. The installer's 3D Setup picks the software renderer for a card
-  it doesn't know. For Direct3D, put a line `SETUP\3DSETUP.EXE` before
-  `FCOPLAPD.EXE` in the profile for one start, pick "Direct3D Device 1" and
-  accept the warning ([running the setup on first
+  it doesn't know. For Direct3D, add the lines `C:`,
+  `CD "\Program Files\Electronic Arts\Future Cop"` and `SETUP\3DSETUP.EXE`
+  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1"
+  and accept the warning ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -2105,8 +2110,8 @@ opcode, `win32_version=98se` when a message names the version, more
 * **Sorry!** (Hasbro Interactive's CD): the CD image on D:, and an empty
   folder as C:. The first start runs the CD's InstallShield 3 setup,
   `D:\SETUP\SETUP.EXE`. Take Next on its pages: the folder it offers
-  (`C:\Program Files\Hasbro Interactive\Sorry!`) is the one `game=` names,
-  and the program folder's list shows a lone "!"
+  (`C:\Program Files\Hasbro Interactive\Sorry!`) is the one the `IF` line
+  checks, and the program folder's list shows a lone "!"
   ([#2264](https://github.com/dividebysandwich/rust-dos/issues/2264)). Press
   OK at the performance test and leave the mouse and keyboard alone for its
   thirty seconds, then OK at "Setup is complete". A RUNDLL message, "Error
@@ -2115,10 +2120,10 @@ opcode, `win32_version=98se` when a message names the version, more
   ([#2271](https://github.com/dividebysandwich/rust-dos/issues/2271)): press
   OK, as the game uses the built-in DirectPlay. The setup asks for no
   restart and offers no DirectX choice. The game then starts, and later
-  starts go straight to it. It starts from the CD's `SORRY!` folder by its
-  short path, as a quoted long path at the prompt fails
-  ([#2266](https://github.com/dividebysandwich/rust-dos/issues/2266);
-  [running the setup on first
+  starts go straight to it. It starts from the CD's `SORRY!` folder, the
+  working folder of the shortcut the setup makes, which `[launch]` can't
+  say, so the profile writes its commands in `[autoexec]` ([running the
+  setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -2138,10 +2143,11 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [autoexec]
   SET TEMP=C:\WINDOWS\TEMP
-
-  [launch]
-  game=C:\Program Files\Hasbro Interactive\Sorry!\Play.exe
-  installer=D:\SETUP\SETUP.EXE
+  D:
+  CD \SETUP
+  IF NOT EXIST "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe" SETUP.EXE
+  CD \SORRY!
+  "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe"
   ```
 
 * **Star Trek: Deep Space Nine: The Fallen**:
@@ -2269,7 +2275,8 @@ opcode, `win32_version=98se` when a message names the version, more
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)). Copy
   `TD42UP.EXE` into that folder after the install, and for one start
-  put a line `TD42UP.EXE` before `TD4_3DFX.EXE` in the profile.
+  add the lines `C:`, `CD "\Program Files\Test Drive 4"` and
+  `TD42UP.EXE` to the profile's `[autoexec]`.
 
   ```ini
   [game]
@@ -2369,9 +2376,9 @@ opcode, `win32_version=98se` when a message names the version, more
   install points the game's data path at D: (in
   `C:\WINDOWS\TribalRage.ini`), so keep the CD there. Then update the
   game to 1.02: quit it, copy the patch's `TR_102.EXE` into the C:
-  folder, and for one start put a line `\TR_102.EXE` before
-  `TRIBAL~1.EXE` in the profile, which runs it from `C:\TRIBAL~1`.
-  Later starts run the game on the
+  folder, and for one start add the lines `C:`, `CD "\Tribal Rage"` and
+  `\TR_102.EXE` to the profile's `[autoexec]`, which run it from the
+  game's folder. Later starts run the game on the
   [ToadForce](../CONFIGURATION.md#toadforce)
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).

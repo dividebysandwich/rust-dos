@@ -114,11 +114,12 @@ portable install they are beside the program. The first lines of the
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
 | A Windows game already installed (GOG, or copied from a PC) | [Already installed](#an-installed-windows-game-gog-or-a-copied-folder) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
-| A Windows game that needs a real Windows driver | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
+| A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
 
 DOS games run on Rust-DOS's own DOS. Windows games run on its built-in
 Windows first: it needs no copy of Windows, and most of the Windows
-tutorials use it. A game it doesn't run yet runs on a real Windows 98
+tutorials use it. A game that needs a real Windows driver, or a part of
+Windows the built-in one doesn't have, runs on a real Windows 98
 installed on a disk image, which takes a Windows CD and an hour or so
 of setting up ([win9x-howto.md](docs/win9x-howto.md)).
 
