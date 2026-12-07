@@ -11,3 +11,7 @@ Q is QueryInterface for IRunnableObject. R is Run called on the
 returned interface with a null binding context. L is Release on the
 same interface. The probe returns different interface pointers so
 passing the controlling IUnknown to Run or Release would be detected.
+
+The vtable-swap scenario leaves the interface address unchanged when Run
+replaces its vtable. P denotes a call to the old Release method. The
+recorded results predate this added scenario.

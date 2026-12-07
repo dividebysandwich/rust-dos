@@ -12,6 +12,7 @@ static const GUID runnable_iid =
 
 static void **unknown;
 static void **runnable;
+static void **after_run;
 static HRESULT query_result;
 static HRESULT run_result;
 static char calls[16];
@@ -104,9 +105,16 @@ static ULONG WINAPI release(void *object)
     return 17;
 }
 
+static ULONG WINAPI old_release(void *object)
+{
+    mark(object == &runnable ? 'P' : '!');
+    return 17;
+}
+
 static HRESULT WINAPI run(void *object, void *bind)
 {
     mark(object == &runnable && bind == NULL ? 'R' : '!');
+    if (after_run) runnable = after_run;
     return run_result;
 }
 
@@ -135,6 +143,10 @@ void WINAPI probe_entry(void)
         {(void *)query, (void *)add_ref, (void *)release,
          (void *)get_running_class, (void *)run, (void *)is_running,
          (void *)lock_running, (void *)set_contained_object};
+    static void *before_run_table[] =
+        {(void *)query, (void *)add_ref, (void *)old_release,
+         (void *)get_running_class, (void *)run, (void *)is_running,
+         (void *)lock_running, (void *)set_contained_object};
     HMODULE ole = LoadLibraryA("OLE32.DLL");
     ole_initialize_fn initialize = (ole_initialize_fn)
         GetProcAddress(ole, "OleInitialize");
@@ -153,6 +165,9 @@ void WINAPI probe_entry(void)
     put("OleRun(NULL): ");
     hex(ole_run(NULL));
     put("\r\n");
+    runnable = before_run_table;
+    after_run = runnable_table;
+    scenario(ole_run, "Run swaps vtable", S_OK, S_OK);
     output[used] = 0;
     file = CreateFileA("A:\\OLEPROBE.TXT", GENERIC_WRITE, 0, NULL,
                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);

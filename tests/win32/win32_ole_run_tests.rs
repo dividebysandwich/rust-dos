@@ -18,6 +18,7 @@ const UNKNOWN: i32 = 16;
 const RUNNABLE: i32 = 20;
 const UNK_TABLE: i32 = 32;
 const RUN_TABLE: i32 = 48;
+const AFTER_RUN_TABLE: i32 = 80;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const E_FAIL: i32 = 0x8000_4005_u32 as i32;
 const E_NOINTERFACE: i32 = 0x8000_4002_u32 as i32;
@@ -55,7 +56,7 @@ fn program() -> Result<Vec<u8>, IcedError> {
     ]);
     let data = b.section(
         ".data",
-        &[0; 80],
+        &[0; 112],
         pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
     );
     let data = (BASE + data) as i32;
@@ -73,6 +74,8 @@ fn program() -> Result<Vec<u8>, IcedError> {
     let mut query_done = a.create_label();
     a.set_label(&mut query)?;
     a.cmp(dword_ptr(esp + 4), data + UNKNOWN)?;
+    a.jne(bad_arg)?;
+    a.cmp(mem(CALLS), 0)?;
     a.jne(bad_arg)?;
     a.mov(eax, dword_ptr(esp + 8))?;
     for (offset, value) in [(0, 0x126), (4, 0), (8, 0xC0), (12, 0x4600_0000)] {
@@ -95,6 +98,8 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.jne(bad_arg)?;
     a.cmp(mem(CALLS), 1)?;
     a.jne(bad_arg)?;
+    // Release must use the interface's vtable after Run returns.
+    a.mov(mem(RUNNABLE), data + AFTER_RUN_TABLE)?;
     a.mov(mem(CALLS), 12)?;
     a.mov(eax, mem(RUN_RESULT))?;
     a.ret_1(8)?;
@@ -124,19 +129,19 @@ fn program() -> Result<Vec<u8>, IcedError> {
         (UNK_TABLE, 0, query),
         (UNK_TABLE, 1, bad_arg),
         (UNK_TABLE, 2, release),
-        (RUN_TABLE, 0, query),
-        (RUN_TABLE, 1, bad_arg),
-        (RUN_TABLE, 2, release),
-        (RUN_TABLE, 3, bad_arg),
-        (RUN_TABLE, 4, run),
-        (RUN_TABLE, 5, bad_arg),
-        (RUN_TABLE, 6, bad_arg),
-        (RUN_TABLE, 7, bad_arg),
     ] {
         a.mov(mem(table + slot * 4), callbacks.label_ip(&label)? as i32)?;
     }
+    for (table, release) in [(RUN_TABLE, bad_arg), (AFTER_RUN_TABLE, release)] {
+        let slots = [query, bad_arg, release, bad_arg, run, bad_arg, bad_arg, bad_arg];
+        for (slot, label) in slots.into_iter().enumerate() {
+            a.mov(
+                mem(table + slot as i32 * 4),
+                callbacks.label_ip(&label)? as i32,
+            )?;
+        }
+    }
     a.mov(mem(UNKNOWN), data + UNK_TABLE)?;
-    a.mov(mem(RUNNABLE), data + RUN_TABLE)?;
     for (i, (qi_result, run_result, expected, calls)) in [
         (0, 0, 0, 123),
         (0, 1, 1, 123),
@@ -151,6 +156,7 @@ fn program() -> Result<Vec<u8>, IcedError> {
         a.mov(mem(QI_RESULT), qi_result)?;
         a.mov(mem(RUN_RESULT), run_result)?;
         a.mov(mem(CALLS), 0)?;
+        a.mov(mem(RUNNABLE), data + RUN_TABLE)?;
         a.push(data + UNKNOWN)?;
         a.call(ole_run)?;
         a.cmp(eax, expected)?;

@@ -13,8 +13,7 @@ const RUN: u32 = 4;
 const IFACE: u32 = 16;
 const UNKNOWN: usize = 1;
 const RUNNABLE: usize = 2;
-const RELEASE_ADDR: usize = 3;
-const RESULT: usize = 4;
+const RESULT: usize = 3;
 
 /// Query the object for IRunnableObject, run it without an IBindCtx,
 /// and release the queried interface.
@@ -39,22 +38,23 @@ pub(super) fn step(cpu: &mut Cpu, task: &mut Task, hr: u32) -> Next {
         1 if hr & 0x8000_0000 != 0 => Next::Done(S_OK),
         1 => {
             let runnable = cpu.bus.guest_read_32(task.scratch + IFACE);
-            let Some(release) = method(cpu, runnable, RELEASE).filter(|&ptr| ptr != 0) else {
-                return Next::Done(E_INVALIDARG);
-            };
             task.set(RUNNABLE, runnable);
-            task.set(RELEASE_ADDR, release);
             match method(cpu, runnable, RUN).filter(|&ptr| ptr != 0) {
                 Some(run) => Next::call(run, &[runnable, 0], 2),
-                None => release_after_run(task, E_INVALIDARG),
+                None => release_after_run(cpu, task, E_INVALIDARG),
             }
         }
-        2 => release_after_run(task, hr),
+        2 => release_after_run(cpu, task, hr),
         _ => Next::Done(task.var(RESULT)),
     }
 }
 
-fn release_after_run(task: &mut Task, hr: u32) -> Next {
+fn release_after_run(cpu: &mut Cpu, task: &mut Task, hr: u32) -> Next {
+    let runnable = task.var(RUNNABLE);
+    // Run can change the object's vtable. Look up Release at the call.
+    let Some(release) = method(cpu, runnable, RELEASE).filter(|&ptr| ptr != 0) else {
+        return Next::Done(E_INVALIDARG);
+    };
     task.set(RESULT, hr);
-    Next::call(task.var(RELEASE_ADDR), &[task.var(RUNNABLE)], 3)
+    Next::call(release, &[runnable], 3)
 }
