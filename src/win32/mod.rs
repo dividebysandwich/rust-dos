@@ -1553,7 +1553,18 @@ fn create_process(
     let file = cpu
         .read_program_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
-    create_process_from(cpu, path, line, &file, environment, inherited, std, startup, suspended)
+    create_process_from(
+        cpu,
+        path,
+        line,
+        &file,
+        environment,
+        inherited,
+        std,
+        startup,
+        suspended,
+        false,
+    )
 }
 
 /// The program file `file`, read from `path`, as a game fix patches it
@@ -1573,41 +1584,61 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The shims the program file `file`, read from `path`, gets: those of
-/// the `win32_shims` setting and of the game fixes for it.
-fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> shims::Shims {
-    let mut all = cpu.bus.win32.shims;
-    if !all.is_empty() {
-        let names: Vec<_> = all.iter().map(|s| s.describe()).collect();
+/// the `win32_shims` setting and of the game fixes for it. `win16` says
+/// whether it is the Win16 process, whose tasks the shims checked on a
+/// task go to (`Shim::is_task_only`).
+fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::Shims {
+    let all = cpu.bus.win32.shims;
+    let names = shim_names(all, win16);
+    if !names.is_empty() {
         let set = shims::name_of(all).unwrap_or("?");
-        cpu.bus.log_string(&format!(
-            "[W32] win32_shims={}: {} gets {}",
-            set,
-            path,
-            names.join(", ")
-        ));
+        cpu.bus.log_string(&format!("[W32] win32_shims={}: {} gets {}", set, path, names));
     }
+    all.union(fixed_shims(cpu, path, file.len(), win16))
+}
+
+/// The shims of `set` that a program finds, for the log: for a Win32
+/// program (`win16` false) without those checked on a Win16 task alone.
+fn shim_names(set: shims::Shims, win16: bool) -> String {
+    let names: Vec<_> = set
+        .iter()
+        .filter(|s| win16 || !s.is_task_only())
+        .map(|s| s.describe())
+        .collect();
+    names.join(", ")
+}
+
+/// The shims the game fixes give the program file of `size` bytes at
+/// `path`, a Win16 program's (`win16`) or a Win32 program's, each fix
+/// logged.
+pub(crate) fn fixed_shims(cpu: &mut Cpu, path: &str, size: usize, win16: bool) -> shims::Shims {
+    let mut all = shims::Shims::NONE;
     if !cpu.bus.game_fixes {
         return all;
     }
     let bus = &cpu.bus;
-    let found = crate::game_fixes::win32_shims(path, file.len(), |fix| bus.game_fix_enabled(fix));
+    let found = crate::game_fixes::win32_shims(path, size, |fix| bus.game_fix_enabled(fix));
     for (fix, set) in found {
-        let names: Vec<_> = set.iter().map(|s| s.describe()).collect();
+        all = all.union(set);
+        let names = shim_names(set, win16);
+        if names.is_empty() {
+            continue;
+        }
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} gets {}",
             fix.name,
             fix.game,
             fix.reason,
             path,
-            names.join(", ")
+            names
         ));
-        all = all.union(set);
     }
     all
 }
 
 /// `create_process` with the program's file `file`, read already (or
-/// made, as the Win16 process's is).
+/// made, as the Win16 process's is, which `win16` says: its memory
+/// keeps Windows 3.1's VMM's place free, `loader::WIN31_VMM`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn create_process_from(
     cpu: &mut Cpu,
@@ -1619,6 +1650,7 @@ pub(crate) fn create_process_from(
     std: Option<[u32; 3]>,
     startup: Vec<u8>,
     suspended: bool,
+    win16: bool,
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -1627,11 +1659,11 @@ pub(crate) fn create_process_from(
     // Test Drive 4's race camera).
     let patched = patch_at_load(cpu, path, file);
     let file = patched.as_deref().unwrap_or(file);
-    let loaded = loader::load(cpu, path, line, file, environment)?;
+    let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;
     // A program that a game fix gives an older Windows's behaviours
     // (Lunicus's, Win32s's).
-    *process.shims = shims_at_load(cpu, path, file);
+    *process.shims = shims_at_load(cpu, path, file, win16);
     // It starts in the current directories of the program that starts
     // it, which DOS has.
     process.directories.0 = Some(directories::Directories::now(cpu));

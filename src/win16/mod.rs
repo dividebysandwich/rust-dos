@@ -159,6 +159,9 @@ pub struct State {
     /// DOS's EXEC and that still run, with their modules' 16-bit handles
     /// (`task::alias_win32`).
     pub exec32: crate::savestate::Since<{ task::EXEC32_SAVED }, Vec<task::Exec32>>,
+    /// Whether the process has Windows 3.1's VMM, which a task with the
+    /// shim `Win31Vmm` gave it (`task::win31_vmm`).
+    pub win31_vmm: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, bool>,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -265,6 +268,12 @@ pub struct Task16 {
         { crate::win32::directories::DIRECTORIES_SAVED },
         Option<crate::win32::directories::Directories>,
     >,
+    /// The compatibility shims it runs with (win32/shims): the Win16
+    /// process's, which the `win32_shims` setting gave it, and those of
+    /// the game fixes for its program's file. Empty for a task that runs
+    /// a Win32 process's 16-bit calls.
+    pub shims:
+        crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, crate::win32::shims::Shims>,
 }
 
 /// A switch between a task's 16-bit and 32-bit code (thunk.rs).
@@ -711,7 +720,8 @@ crate::state_fields!(State {
     setupx,
     notifications,
     backs,
-    exec32
+    exec32,
+    win31_vmm
 });
 crate::state_fields!(Module16 {
     name,
@@ -758,7 +768,8 @@ crate::state_fields!(Task16 {
     yielding,
     vectors,
     inits,
-    directories
+    directories,
+    shims
 });
 crate::win32::state_variants!(Frame {
     To32 { ctx, post, data },

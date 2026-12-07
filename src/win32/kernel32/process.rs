@@ -399,6 +399,7 @@ fn spawn_windows(
         std,
         startup,
         suspended,
+        false,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));

@@ -1103,8 +1103,18 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
 /// turn).
 fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
     match w(ctx, EAX) {
-        // Windows' enhanced mode: 4.0, as Windows 95's.
-        0x1600 => set_w(ctx, EAX, 0x0004),
+        // Windows' enhanced mode: 4.0, as Windows 95's, or for a task with
+        // Windows 3.1's version (`Shim::Win31Version`) 3.10, as Windows
+        // 3.1's enhanced mode gives it: the major version in AL, the minor
+        // one in AH.
+        0x1600 => {
+            let version = if super::kernel::has_win31_version(cpu) {
+                0x0A03
+            } else {
+                0x0004
+            };
+            set_w(ctx, EAX, version);
+        }
         // In protected mode, under DPMI.
         0x1686 => set_w(ctx, EAX, 0),
         // Release the time slice: another task goes.

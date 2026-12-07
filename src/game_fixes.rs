@@ -29,10 +29,11 @@
 //!   patched as the built-in Windows loads it, such as Test Drive 4's.
 //!   Windows booted from a disk image loads its programs itself, and
 //!   they run as they are.
-//! - [`Kind::Win32Shims`]: a Win32 program by name and size that the
-//!   built-in Windows runs with some behaviours of an older Windows
-//!   (`win32::shims`), such as Win32s's for Lunicus. Its file isn't
-//!   changed, and other programs keep Windows 98's behaviour.
+//! - [`Kind::Win32Shims`]: a Windows program (Win32 or Win16) by name and
+//!   size that the built-in Windows runs with some behaviours of an older
+//!   Windows (`win32::shims`), such as Win32s's for Lunicus and Windows
+//!   3.1's version for the CHIP CD-ROM's shop. Its file isn't changed,
+//!   and other programs keep Windows 98's behaviour.
 //!
 //! The Sound Blaster fixes are for the driver of two Titus games of 1993
 //! with the same sound engine: Prehistorik 2 and Blues Brothers: Jukebox
@@ -60,11 +61,12 @@
 //! To add a fix: an entry in [`FIXES`] with a name of its own, a test that
 //! runs it (`tests/program/game_fixes_tests.rs`,
 //! `tests/dos/exec_tests.rs` for a program skipped at EXEC,
-//! `tests/win32/win32_tests.rs` for a Win32 program, or
-//! `tests/win32/win32_shims_tests.rs` for one given shims), and a line
-//! in CONFIGURATION.md's list of game fixes.
+//! `tests/win32/win32_tests.rs` for a Win32 program,
+//! `tests/win32/win32_shims_tests.rs` for one given shims, or
+//! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
+//! and a line in CONFIGURATION.md's list of game fixes.
 
-use crate::win32::shims::{Shims, win32s::WIN32S};
+use crate::win32::shims::{Shim, Shims, win32s::WIN32S};
 use memchr::memmem::Finder;
 use std::sync::OnceLock;
 
@@ -127,9 +129,13 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
-    /// A Win32 program that the built-in Windows runs with `shims`: its
-    /// file name and the file's size. Matched as [`Kind::Win32`] is, by
-    /// name and size alone, since the shims don't touch its code.
+    /// A Windows program, Win32 or Win16, that the built-in Windows runs
+    /// with `shims`: its file name and the file's size. Matched as
+    /// [`Kind::Win32`] is, by name and size alone, since the shims don't
+    /// touch its code. A Win16 program's shims are its task's, and only
+    /// those checked on the task ([`Shim::Win31Version`],
+    /// [`Shim::Win31Vmm`]) change what it finds: the others are checked
+    /// on the process, which the 16-bit programs share (`win32::shims`).
     Win32Shims {
         program: &'static str,
         size: usize,
@@ -1286,6 +1292,18 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "chip-esd-win31",
+        game: "CHIP CD-ROM (its shop, ESD.EXE)",
+        reason: "the shop stops with \"only under Windows 3.1x\" unless GetVersion gives 3.1x, \
+                 which Windows 95's 3.95 isn't (INT 2Fh 1600h follows), and needs Windows 3.1's \
+                 enhanced-mode VMM",
+        kind: Kind::Win32Shims {
+            program: "ESD.EXE",
+            size: 2_422_544,
+            shims: Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]),
+        },
+    },
+    Fix {
         name: "whales-voyage-vesa-intro",
         game: "Whale's Voyage",
         reason: "the CD intro plays in 320x200 instead of its 640x400 Super VGA version",
@@ -1486,9 +1504,9 @@ pub fn patch_win32(
     })
 }
 
-/// The fixes that give the Win32 program file of `size` bytes, which the
-/// built-in Windows loads from `path`, shims, each with its shims:
-/// `enabled` says whether a fix applies.
+/// The fixes that give the program file of `size` bytes, a Win32 or a
+/// Win16 program's, which the built-in Windows loads from `path`, shims,
+/// each with its shims: `enabled` says whether a fix applies.
 pub fn win32_shims(
     path: &str,
     size: usize,
