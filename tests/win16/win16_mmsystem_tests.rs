@@ -738,9 +738,9 @@ fn a_wave_callback_function_interrupts_a_task_that_asks_for_no_message() {
     // then spins on a count its function keeps, without asking for a
     // message. Here the task spins until the function has had MM_WOM_DONE
     // for a block played to its end, and the registers it had before the
-    // loop are still there after the call. Exit code 1; 8 for no call
-    // while the task spins, 9 and 10 for changed registers; 7 and 13 are
-    // calls that failed.
+    // loop are still there after the call, EAX's high word too. Exit code
+    // 1; 4 for another message, 8 for no call while the task spins, 9 to
+    // 11 for changed registers; 7 and 13 are calls that failed.
     let mut code = Code::new();
     for at in [CALLS, FIRST, SECOND, DONE_P1, DONE_P1 + 2] {
         set(&mut code, at, 0);
@@ -774,9 +774,11 @@ fn a_wave_callback_function_interrupts_a_task_that_asks_for_no_message() {
     header_call(&mut code, WAVE_OUT_PREPARE_HEADER, 7);
     header_call(&mut code, WAVE_OUT_WRITE, 7);
     // The loop: SI counts down from 40h, DI from FFFFh within each,
-    // until the function's second call. BX and DX keep marks.
+    // until the function's second call. BX, DX and EAX's high word keep
+    // marks.
     #[rustfmt::skip]
     code.emit(&[
+        0x66, 0xB8, 0x00, 0x00, 0xBC, 0x9A, // mov eax,9ABC0000h
         0xBB, 0x34, 0x12, // mov bx,1234h
         0xBA, 0x78, 0x56, // mov dx,5678h
         0xBE, 0x40, 0x00, // mov si,40h
@@ -797,7 +799,10 @@ fn a_wave_callback_function_interrupts_a_task_that_asks_for_no_message() {
         .emit(&[0xB0, 0x09, 0xB4, 0x4C, 0xCD, 0x21])
         .emit(&[0x81, 0xFA, 0x78, 0x56]) // cmp dx,5678h
         .emit(&[0x74, 0x06])
-        .emit(&[0xB0, 0x0A, 0xB4, 0x4C, 0xCD, 0x21]);
+        .emit(&[0xB0, 0x0A, 0xB4, 0x4C, 0xCD, 0x21])
+        .emit(&[0x66, 0x3D, 0x00, 0x00, 0xBC, 0x9A]) // cmp eax,9ABC0000h
+        .emit(&[0x74, 0x06])
+        .emit(&[0xB0, 0x0B, 0xB4, 0x4C, 0xCD, 0x21]);
     expect(&mut code, SECOND, MM_WOM_DONE, true, 4);
     code.emit(&[0xB0, 0x01]).exit_al();
     let callback = callback_function(&mut code, MM_WOM_DONE);

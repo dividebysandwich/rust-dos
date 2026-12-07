@@ -1744,24 +1744,10 @@ pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
 /// would call its function inside itself, where Windows 95's timer
 /// thread makes the calls one after another (winmm/timer.rs).
 fn make_call16(cpu: &mut Cpu, resume: Context) -> bool {
-    if cpu.bus.win32.win16.mmsystem.calls.is_empty() {
-        return false;
-    }
-    let Some(t) = super::current_task(cpu) else {
+    let Some(i) = next_call16(cpu) else {
         return false;
     };
-    let in_call = cpu.bus.win32.win16.tasks[t]
-        .frames
-        .iter()
-        .any(|f| matches!(f, super::Frame::To16 { then, .. } if *then == thunk::THEN_CALLS16));
-    if in_call {
-        return false;
-    }
-    let tid = cpu.bus.win32.win16.tasks[t].tid;
     let calls = &mut cpu.bus.win32.win16.mmsystem.calls;
-    let Some(i) = calls.iter().position(|c| c[0] == tid) else {
-        return false;
-    };
     let [_, function, handle, msg, instance, p1, p2] = calls.remove(i);
     // void CALLBACK f(HANDLE, UINT, DWORD, DWORD, DWORD), Pascal's.
     let words = [
@@ -1786,14 +1772,36 @@ fn make_call16(cpu: &mut Cpu, resume: Context) -> bool {
     true
 }
 
+/// The place in the queue of the call `make_call16` would make next for
+/// the running task: None when there is none, or when the task is in a
+/// function of the queue.
+fn next_call16(cpu: &Cpu) -> Option<usize> {
+    let calls = &cpu.bus.win32.win16.mmsystem.calls;
+    if calls.is_empty() {
+        return None;
+    }
+    let task = &cpu.bus.win32.win16.tasks[super::current_task(cpu)?];
+    let in_call = task
+        .frames
+        .iter()
+        .any(|f| matches!(f, super::Frame::To16 { then, .. } if *then == thunk::THEN_CALLS16));
+    if in_call {
+        return None;
+    }
+    calls.iter().position(|c| c[0] == task.tid)
+}
+
 /// A function `make_call16` called returned: the task's next call, or
-/// the context it was to go on with, DX and AX as they were there: the
-/// call may have interrupted the task anywhere (`interrupt_calls16`).
+/// the context it was to go on with, all its registers as they were
+/// there (`call_return16` puts the value given in EAX, and loads EDX
+/// and the rest from `ctx`): the call may have interrupted the task
+/// anywhere (`interrupt_calls16`), in code that keeps a value in EAX's
+/// high word.
 pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) -> Option<u32> {
     if make_call16(cpu, *ctx) {
         None
     } else {
-        Some(ctx.gpr[thunk::EDX] << 16 | ctx.gpr[thunk::EAX] & 0xFFFF)
+        Some(ctx.gpr[thunk::EAX])
     }
 }
 
@@ -1809,7 +1817,12 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
 /// so a task's CLI doesn't hold the calls back. True when a call is
 /// made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
-    if cpu.bus.win32.win16.mmsystem.calls.is_empty() || !super::in_16bit_code(cpu) {
+    // Most interrupts find nothing to call: the stack is touched only
+    // for a call the task is to make.
+    if cpu.bus.win32.win16.mmsystem.calls.is_empty()
+        || !super::in_16bit_code(cpu)
+        || next_call16(cpu).is_none()
+    {
         return false;
     }
     // The call's frame goes through the task's page tables, as the
@@ -1826,26 +1839,43 @@ pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
     made
 }
 
-/// Whether the call's frame, `CALL_FRAME` bytes below the stack of
-/// `ctx`, is there to be written: a page of it that the system would
-/// have to make room for, or grow the stack for, isn't, and the calls
-/// wait for the task to touch it or to ask for a message.
+/// Whether the call's frame, the `CALL_FRAME` words `call16` pushes
+/// below SS:SP of `ctx`, is there to be written: a page of it that the
+/// system would have to make room for, or grow the stack for, isn't,
+/// and the calls wait for the task to touch it or to ask for a message.
+/// Nor is a 32-bit stack whose ESP is above FFFFh, as `call16` pushes
+/// by SP alone and would write over what lies at SP's offset.
 fn stack_ready(cpu: &mut Cpu, ctx: &Context) -> bool {
     let ss = ctx.seg[crate::cpu::Seg::SS as usize];
-    let Some((base, _, _)) = super::selector_base(cpu, ss) else {
+    let Some((base, _, attr)) = super::selector_base(cpu, ss) else {
         return false;
     };
-    let sp = (ctx.gpr[thunk::ESP] as u16).wrapping_sub(CALL_FRAME as u16);
-    let at = base.wrapping_add(sp as u32);
-    let mut bytes = [0; CALL_FRAME];
-    cpu.bus.guest_read_bytes(at, &mut bytes);
-    cpu.bus.guest_write_bytes(at, &bytes);
-    cpu.bus.guest_fault.take().is_none()
+    let esp = ctx.gpr[thunk::ESP];
+    if attr & crate::cpu::ATTR_DB != 0 && esp > 0xFFFF {
+        return false;
+    }
+    // A fault a service left is its own: it isn't taken here.
+    if cpu.bus.guest_faulted() {
+        return false;
+    }
+    // Word by word, as `call16_regs` writes them: SP wraps within the
+    // segment.
+    let mut sp = esp as u16;
+    let mut ready = true;
+    for _ in 0..CALL_FRAME {
+        sp = sp.wrapping_sub(2);
+        if !cpu.bus.guest_probe(base.wrapping_add(sp as u32), 2, true) {
+            ready = false;
+            break;
+        }
+    }
+    cpu.bus.guest_fault = None;
+    ready
 }
 
-/// The bytes a call of `make_call16` pushes: its eight words of
+/// The words a call of `make_call16` pushes: its eight words of
 /// arguments and the far return address.
-const CALL_FRAME: usize = 20;
+const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
