@@ -703,10 +703,11 @@ const SHARED_WINDOW: u32 = 0x100_0000;
 pub fn share_selector(cpu: &mut Cpu, sel: u16) -> bool {
     let sel = sel | 7;
     let win16 = cpu.bus.win32.win16.pid;
-    let Some((pid, system)) = crate::win32::running(cpu).map(|p| (p.id, p.system)) else {
+    let Some(p) = crate::win32::running(cpu) else {
         return false;
     };
-    if win16 == 0 || pid == win16 || !cpu.bus.win32.win16.ldt.is_allocated(sel) {
+    let (pid, system, own) = (p.id, p.system, owns_entry(p, sel));
+    if win16 == 0 || pid == win16 || own || !cpu.bus.win32.win16.ldt.is_allocated(sel) {
         return false;
     }
     // A descriptor there already isn't missing: the #GP has another cause.
@@ -720,12 +721,20 @@ pub fn share_selector(cpu: &mut Cpu, sel: u16) -> bool {
     true
 }
 
+/// Whether the Win32 process `p` has its own descriptor at `sel`'s place
+/// in its LDT: the TIB selector of one of its threads, which run on past
+/// `ldt::FIRST` once it has more than 88 of them.
+fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
+    p.threads.iter().any(|t| t.selector | 7 == sel | 7)
+}
+
 /// The descriptor the process `pid` gets for the Win16 selector `sel`:
 /// the Win16 process's, its base where the process sees the same bytes.
-/// The first megabyte and the shared arena are at the same addresses in
-/// both; a segment of the Win16 process's private memory is a window of
-/// the process's (`map_sl_for`), and one MapLS made of the process's own
-/// memory is at that memory. None when the selector isn't present.
+/// The first megabyte is at the same addresses in both. Any other
+/// segment is a window of the process's (`map_sl_for`), the shared arena
+/// included, as the Win16 process's segments and windows there are in
+/// its own page tables; one MapLS made of the process's own memory is at
+/// that memory. None when the selector isn't present.
 fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
     let system = super::win16_ref(cpu)?.system;
     let desc = ldt::read(cpu, system, sel);
@@ -734,7 +743,7 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
     }
     let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
     let low = (base as u64 + limit as u64) < 0x10_0000;
-    let at = if low || base >= SHARED || limit >= SHARED_WINDOW {
+    let at = if low || limit >= SHARED_WINDOW {
         base
     } else {
         match map_sl_for(cpu, pid, (sel as u32) << 16) {
@@ -751,7 +760,8 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
 /// Win32 processes that were given it (`share_selector`) get the new one,
 /// or none once it is freed, as all of them see Windows 9x's one LDT
 /// change. A process loads it again from its LDT when its thread runs
-/// next (`system::load_context`).
+/// next (`system::load_context`). A process's own descriptor there (a
+/// thread's TIB, `owns_entry`) stays.
 pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
     let win16 = cpu.bus.win32.win16.pid;
     let processes: Vec<(u32, u32)> = cpu
@@ -759,7 +769,7 @@ pub(super) fn reshare(cpu: &mut Cpu, sel: u16) {
         .win32
         .processes
         .iter()
-        .filter(|p| p.id != win16 && p.system != 0)
+        .filter(|p| p.id != win16 && p.system != 0 && !owns_entry(p, sel))
         .map(|p| (p.id, p.system))
         .collect();
     for (pid, system) in processes {
