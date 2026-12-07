@@ -1716,7 +1716,7 @@ oplmode=opl3gold
         // DOSBox-X's empty mt32.romdir is the folder DOSBox runs in, with
         // munt's names for both ROMs; Staging's empty romdir isn't.
         let empty = "[midi]\nmt32.romdir=\n";
-        fs::write(dir.join("mt32_control.rom"), [0u8; 4]).unwrap();
+        fs::write(dir.join("MT32_CONTROL.ROM"), [0u8; 4]).unwrap();
         assert_eq!(get(&import(&[empty], bases, "x", None), "mt32roms"), None);
         fs::write(dir.join("MT32_PCM.ROM"), [0u8; 4]).unwrap();
         assert_eq!(mt32roms(&import(&[empty], bases, "x", None)), Some(dir.clone()));
