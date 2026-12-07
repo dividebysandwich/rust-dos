@@ -2,8 +2,8 @@
 //! or CoCreateInstance and then Initialize; its buffers; and
 //! DirectSoundEnumerate, which names the device.
 
-use super::buffer::{self, DSBCAPS_PRIMARYBUFFER};
-use super::device::{Format, WAVE_FORMAT_PCM};
+use super::buffer::{self, DSBCAPS_CTRL3D, DSBCAPS_CTRLPAN, DSBCAPS_PRIMARYBUFFER};
+use super::device::{Format, WAVE_FORMAT_PCM, WAVEFORMATEX_SIZE};
 use super::*;
 use crate::win32::task::{self, Next, Task};
 
@@ -366,6 +366,10 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DSERR_UNINITIALIZED);
     }
     let sound = state(cpu).sounds[i].id;
+    let dx8_spatial = flags & DSBCAPS_CTRL3D != 0 && is_dx8(cpu, sound);
+    if dx8_spatial && flags & DSBCAPS_CTRLPAN != 0 {
+        return Some(DSERR_INVALIDPARAM);
+    }
     let made = if flags & DSBCAPS_PRIMARYBUFFER != 0 {
         if format != 0 || bytes != 0 {
             return Some(DSERR_INVALIDPARAM);
@@ -375,16 +379,16 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if format == 0 {
             return Some(DSERR_INVALIDPARAM);
         }
-        let Some((format, _)) = Format::read(cpu, format) else {
-            return Some(DSERR_INVALIDPARAM);
+        let (format, wave_format) = match secondary_format(cpu, format) {
+            Ok(format) => format,
+            Err(e) => return Some(e),
         };
-        if let Err(e) = check_format(&format) {
-            return Some(e);
-        }
-        if !(buffer::SIZE_MIN..=buffer::SIZE_MAX).contains(&bytes) {
+        if (dx8_spatial && format.channels != 1)
+            || !(buffer::SIZE_MIN..=buffer::SIZE_MAX).contains(&bytes)
+        {
             return Some(DSERR_INVALIDPARAM);
         }
-        buffer::secondary(cpu, sound, flags, format, bytes)
+        buffer::secondary(cpu, sound, flags, format, wave_format, bytes)
     };
     match made {
         Ok(iface) => {
@@ -393,6 +397,46 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         Err(e) => Some(e),
     }
+}
+
+const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const PCM_SUBFORMAT: Guid = Guid::new(1, 0, 0x0010, [0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71]);
+const EXTENSIBLE_SIZE: usize = 22;
+
+/// Get the mixer's PCM format and, for an extensible format, the
+/// complete format to report back to the program. DirectSound accepts
+/// extra bytes beyond the fixed fields and keeps them in GetFormat.
+fn secondary_format(cpu: &mut Cpu, at: u32) -> Result<(Format, Option<WaveFormat>), u32> {
+    let (mut format, block) = Format::read(cpu, at).ok_or(DSERR_INVALIDPARAM)?;
+    if format.tag != WAVE_FORMAT_EXTENSIBLE {
+        check_format(&format)?;
+        return Ok((format, None));
+    }
+
+    format.tag = WAVE_FORMAT_PCM;
+    check_format(&format)?;
+    let header = WAVEFORMATEX_SIZE as usize;
+    if !cpu.bus.guest_probe(at, header, false) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    let extra = cpu.bus.guest_read_16(at + WAVEFORMATEX_SIZE - 2) as usize;
+    let size = header + extra;
+    if extra < EXTENSIBLE_SIZE || !cpu.bus.guest_probe(at, size, false) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    let mut wav = vec![0; size];
+    cpu.bus.guest_read_bytes(at, &mut wav);
+    let rate = u32::from_le_bytes(wav[8..12].try_into().unwrap());
+    let valid = u16::from_le_bytes(wav[header..header + 2].try_into().unwrap());
+    if block as u32 != format.block()
+        || rate != format.bytes_per_second()
+        || (valid != 0 && valid != format.bits)
+        || wav[header + 6..header + EXTENSIBLE_SIZE] != PCM_SUBFORMAT.0
+    {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    wav[header..header + 2].copy_from_slice(&format.bits.to_le_bytes());
+    Ok((format, Some(Arc::new(wav))))
 }
 
 /// Whether a secondary buffer can have the format `format`: Ok, or the

@@ -41,6 +41,10 @@ use super::com::{self, Guid};
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 use device::Format;
+use std::sync::Arc;
+
+/// The guest-supplied bytes of an extended PCM format, immutable once set.
+type WaveFormat = Arc<Vec<u8>>;
 pub use sound::enum_step;
 
 pub static DLL: Dll = Dll {
@@ -565,6 +569,12 @@ const fn dx5_guid(d1: u32) -> Guid {
     )
 }
 pub const CLSID_DIRECTSOUNDCAPTURE: Guid = dx5_guid(0xB021_0780);
+pub const CLSID_DIRECTSOUNDCAPTURE8: Guid = Guid::new(
+    0xE4BC_AC13,
+    0x7F99,
+    0x4908,
+    [0x9A, 0x8E, 0x74, 0xE3, 0xBF, 0x24, 0xB6, 0xE1],
+);
 pub const IID_IDIRECTSOUNDCAPTURE: Guid = dx5_guid(0xB021_0781);
 pub const IID_IDIRECTSOUNDNOTIFY: Guid = dx5_guid(0xB021_0783);
 pub const IID_IKSPROPERTYSET: Guid = Guid::new(
@@ -618,6 +628,12 @@ pub static CLASSES: &[com::Class] = &[
         name: "DirectSound 8.0",
         create: sound::create_instance8,
     },
+    com::Class {
+        clsid: CLSID_DIRECTSOUNDCAPTURE8,
+        dll: "DSOUND.DLL",
+        name: "DirectSoundCapture 8.0",
+        create: capture::create_instance,
+    },
 ];
 
 /// A DirectSound object.
@@ -642,6 +658,9 @@ pub struct Sound {
     pub deferred: Option<ds3d::Listener>,
 }
 
+/// The first W32 state that preserves a buffer's extended WAV format.
+pub const PCM_EXTENSION_SAVED: u16 = 153;
+
 /// A sound buffer: primary or secondary.
 #[derive(Clone, Debug, Default)]
 pub struct Buffer {
@@ -654,6 +673,9 @@ pub struct Buffer {
     pub flags: u32,
     /// A secondary buffer's format (the primary has the device's).
     pub format: Format,
+    /// The WAV format reported by GetFormat for an extensible buffer.
+    /// The mixer uses the equivalent PCM container in `format`.
+    pub wave_format: crate::savestate::Since<PCM_EXTENSION_SAVED, Option<WaveFormat>>,
     /// Its bytes, and its samples' memory: by its id in `State::samples`,
     /// and its address.
     pub size: u32,
@@ -971,7 +993,8 @@ crate::state_fields!(Buffer {
     seen,
     notes,
     params,
-    deferred
+    deferred,
+    wave_format
 });
 crate::state_fields!(Samples {
     id,

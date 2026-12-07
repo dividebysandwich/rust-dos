@@ -145,6 +145,7 @@ pub fn secondary(
     sound: u32,
     flags: u32,
     format: Format,
+    wave_format: Option<WaveFormat>,
     bytes: u32,
 ) -> Result<u32, u32> {
     let size = bytes.next_multiple_of(format.block());
@@ -155,6 +156,7 @@ pub fn secondary(
             sound,
             flags: flags & !(DSBCAPS_LOCDEFER | DSBCAPS_LOCHARDWARE) | DSBCAPS_LOCSOFTWARE,
             format,
+            wave_format: crate::savestate::Since(wave_format),
             size,
             samples,
             addr,
@@ -177,6 +179,7 @@ pub fn duplicate(cpu: &mut Cpu, sound: u32, original: u32) -> Result<u32, u32> {
         sound,
         flags: b.flags,
         format: b.format,
+        wave_format: b.wave_format.clone(),
         size: b.size,
         samples: b.samples,
         addr: b.addr,
@@ -391,6 +394,24 @@ pub fn get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DSERR_INVALIDPARAM);
     }
     let ds = state(cpu);
+    if let Some(bytes) = ds.buffers[i].wave_format.as_ref().cloned() {
+        let needed = bytes.len() as u32;
+        // DirectSound rejects a short destination for an extensible
+        // format rather than returning an incomplete description.
+        if at != 0 && (size < needed || !cpu.bus.guest_probe(at, bytes.len(), true)) {
+            if written != 0 {
+                com::write_out(cpu, written, 0);
+            }
+            return Some(DSERR_INVALIDPARAM);
+        }
+        if written != 0 && !com::write_out(cpu, written, needed) {
+            return Some(DSERR_INVALIDPARAM);
+        }
+        if at != 0 {
+            cpu.bus.guest_write_bytes(at, &bytes);
+        }
+        return Some(DS_OK);
+    }
     let bytes = bus_format(ds, &ds.buffers[i]).to_bytes();
     if at != 0 {
         let n = (size as usize).min(bytes.len());
