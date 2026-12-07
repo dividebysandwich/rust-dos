@@ -735,3 +735,61 @@ fn a_released_region_s_tiled_selectors_are_freed() {
     let (code, text) = run_as("region_released", name, exe, &more, true);
     assert_eq!(code, 0, "{}", text);
 }
+
+/// A Win32 program loads a selector of the Win16 process's LDT into a
+/// segment register and reaches its memory through it, as Windows 9x's
+/// one LDT lets it: SciTech's PMPRO32.DLL (WinQuake) copies to the block
+/// GlobalDOSAlloc gave its 16-bit half that way (#3410). The selectors
+/// here are MapLS's, of the program's own data. The second MapLS gets the
+/// selector UnMapLS freed, now for other bytes, and the program reaches
+/// those through it.
+#[test]
+fn a_win32_program_reaches_memory_through_a_win16_selector() {
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["MapLS", "UnMapLS", "ExitProcess"])];
+    let mut data = vec![0u8; 0x100];
+    data[0..4].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+    data[0x10..0x14].copy_from_slice(&0x5566_7788u32.to_le_bytes());
+    let exe = program(imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        // MapLS of the bytes at `at`, its 16:16 pointer at `to`, and ES
+        // its selector.
+        let map = |a: &mut CodeAssembler, at: u32, to: u32| {
+            a.push(l.at(at))?;
+            a.call(l.import(0))?;
+            a.mov(l.dword(to), eax)?;
+            a.shr(eax, 16)?;
+            a.mov(es, ax)
+        };
+        let unmap = |a: &mut CodeAssembler, from: u32| {
+            a.mov(ax, ds)?;
+            a.mov(es, ax)?;
+            a.push(l.dword(from))?;
+            a.call(l.import(1))
+        };
+        map(a, 0, 0x40)?;
+        a.mov(ebx, 1)?;
+        a.cmp(dword_ptr(0u64).es(), 0x1122_3344)?;
+        a.jne(fail)?;
+        a.mov(dword_ptr(0u64).es(), 0xAABB_CCDDu32)?;
+        a.mov(ebx, 2)?;
+        a.cmp(l.dword(0), 0xAABB_CCDDu32)?;
+        a.jne(fail)?;
+        unmap(a, 0x40)?;
+        map(a, 0x10, 0x44)?;
+        a.mov(ebx, 3)?;
+        a.mov(eax, l.dword(0x40))?;
+        a.cmp(eax, l.dword(0x44))?;
+        a.jne(fail)?;
+        a.mov(ebx, 4)?;
+        a.cmp(dword_ptr(0u64).es(), 0x5566_7788)?;
+        a.jne(fail)?;
+        unmap(a, 0x44)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.int3()
+    });
+    let (code, text) = run("win16_selector", exe, &[]);
+    assert_eq!(code, 0, "{}", text);
+}
