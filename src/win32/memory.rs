@@ -526,16 +526,7 @@ impl Memory {
     /// back to the pool unless a file mapping has it, or to the page file.
     /// Its physical address, if one was there.
     pub fn unmap(&mut self, bus: &mut Bus, lin: u32) -> Option<u32> {
-        let table = bus.read_32((self.cr3 + 4 * (lin >> 22)) as usize);
-        if table & PRESENT == 0 {
-            return None;
-        }
-        let pte = ((table & !0xFFF) + 4 * ((lin >> 12) & 0x3FF)) as usize;
-        let entry = bus.read_32(pte);
-        if entry == 0 {
-            return None;
-        }
-        bus.write_32(pte, 0);
+        let entry = self.take_entry(bus, lin)?;
         if is_paged(entry) {
             if let Some(pool) = bus.win32.pool.as_mut() {
                 pool.page_file.release(entry);
@@ -678,6 +669,18 @@ impl Memory {
     pub fn entry_at(&self, bus: &Bus, lin: u32) -> Option<usize> {
         let table = bus.read_32((self.cr3 + 4 * (lin >> 22)) as usize);
         (table & PRESENT != 0).then(|| ((table & !0xFFF) + 4 * ((lin >> 12) & 0x3FF)) as usize)
+    }
+
+    /// Remove and return an existing entry without creating page tables
+    /// or giving its page back. An alias doesn't own the pages it maps.
+    pub(crate) fn take_entry(&self, bus: &mut Bus, lin: u32) -> Option<u32> {
+        let at = self.entry_at(bus, lin)?;
+        let entry = bus.read_32(at);
+        if entry == 0 {
+            return None;
+        }
+        bus.write_32(at, 0);
+        Some(entry)
     }
 
     /// The reserved ranges, in order.
@@ -1678,6 +1681,22 @@ crate::state_fields!(Region {
     kind
 });
 crate::state_fields!(Memory { cr3, regions });
+
+/// Give a synthetic machine the same minimum workspace as our tests
+/// that construct page tables directly.
+#[cfg(test)]
+pub(crate) fn init_test_pool(bus: &mut Bus) {
+    bus.win32.pool = Some(Pool::take(bus, 0x40_0000).expect("a page pool"));
+}
+
+/// Leave a synthetic machine no pages for subsequent allocations.
+#[cfg(test)]
+pub(crate) fn exhaust_test_pool(bus: &mut Bus) {
+    let pool = bus.win32.pool.as_mut().expect("a page pool");
+    pool.len = pool.next;
+    pool.free.clear();
+    pool.page_file.size = 0;
+}
 
 #[cfg(test)]
 mod tests {
