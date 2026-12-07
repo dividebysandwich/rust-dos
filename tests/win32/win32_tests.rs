@@ -15720,18 +15720,22 @@ fn eh_prolog_frames_hold_cxx_exceptions_on_both_cores() {
 enum Upd {
     /// SetWindowPos to this size, with SWP_NOREDRAW.
     Size(i32, i32),
-    /// SetWindowPos to the corner of the screen or parent, SWP_NOREDRAW.
-    MoveHome,
+    /// SetWindowPos to (x, y), optionally redrawing.
+    Move(i32, i32, bool),
     /// SetWindowRgn with a 50x50 region, or with none.
     Region,
     NoRegion,
     /// ValidateRect, of this rectangle or the client area.
     Validate(Option<[i32; 4]>),
+    /// InvalidateRect of this rectangle, without asking for an erase.
+    Invalidate([i32; 4]),
     /// RedrawWindow of the whole window with these flags.
     Redraw(i32),
     /// Dispatch what is queued, up to 20 WM_PAINTs, with the counts of
     /// `Sent` from zero. The procedure answers WM_PAINT with ValidateRect.
     Pump,
+    /// Paint synchronously with UpdateWindow, with the counts from zero.
+    PaintNow,
     /// GetUpdateRect says TRUE and gives this rectangle.
     Update([i32; 4]),
     /// GetUpdateRect says FALSE.
@@ -15782,7 +15786,8 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
     const WM_NCPAINT: i32 = 0x0085;
     const PM_REMOVE: i32 = 1;
     const SWP_NOMOVE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001E;
-    const SWP_NOSIZE_NOZORDER_NOACTIVATE_NOREDRAW: i32 = 0x001D;
+    const SWP_NOSIZE_NOZORDER_NOACTIVATE: i32 = 0x0015;
+    const SWP_NOREDRAW: i32 = 0x0008;
     const SWP_FRAMECHANGED_IN_PLACE: i32 = 0x0037;
     const LOOP_CAP: i32 = 20;
     const NULLREGION: i32 = 1;
@@ -15798,6 +15803,8 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
         "GetUpdateRgn",
         "PeekMessageA",
         "DispatchMessageA",
+        "UpdateWindow",
+        "InvalidateRect",
     ];
     let gdi: &[&str] = &["CreateRectRgn"];
     let kernel: &[&str] = &["ExitProcess"];
@@ -15881,9 +15888,10 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.push(ebx)?;
                     a.call(f("SetWindowPos"))?;
                 }
-                Upd::MoveHome => {
-                    let flags = SWP_NOSIZE_NOZORDER_NOACTIVATE_NOREDRAW;
-                    for value in [flags, 0, 0, 0, 0, 0] {
+                Upd::Move(x, y, redraw) => {
+                    let flags = SWP_NOSIZE_NOZORDER_NOACTIVATE
+                        | if redraw { 0 } else { SWP_NOREDRAW };
+                    for value in [flags, 0, 0, y, x, 0] {
                         a.push(value)?;
                     }
                     a.push(ebx)?;
@@ -15918,6 +15926,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.push(ebx)?;
                     a.call(f("ValidateRect"))?;
                 }
+                Upd::Invalidate(r) => {
+                    for (j, value) in r.into_iter().enumerate() {
+                        a.mov(dword_ptr(l.at(named + 4 * j as u32)), value)?;
+                    }
+                    a.push(0)?;
+                    a.push(l.at(named) as i32)?;
+                    a.push(ebx)?;
+                    a.call(f("InvalidateRect"))?;
+                }
                 Upd::Redraw(flags) => {
                     for value in [flags, 0, 0] {
                         a.push(value)?;
@@ -15944,6 +15961,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.call(f("DispatchMessageA"))?;
                     a.jmp(again)?;
                     a.set_label(&mut empty)?;
+                }
+                Upd::PaintNow => {
+                    a.mov(dword_ptr(l.at(paints)), 0)?;
+                    a.mov(dword_ptr(l.at(ncpaints)), 0)?;
+                    a.push(ebx)?;
+                    a.call(f("UpdateWindow"))?;
+                    a.test(eax, eax)?;
+                    a.mov(eax, number)?;
+                    a.je(done)?;
                 }
                 Upd::Update(r) => {
                     a.push(0)?;
@@ -16414,7 +16440,7 @@ fn the_screen_limits_what_is_reported_not_the_update_region() {
         at: (600, 0),
         ..WINDOW_100
     };
-    let script = [Update([0, 0, 40, 100]), MoveHome, Update([0, 0, 100, 100])];
+    let script = [Update([0, 0, 40, 100]), Move(0, 0, false), Update([0, 0, 100, 100])];
     assert_eq!(update_script("upd_screen", window, &script), 0);
 }
 
@@ -16428,7 +16454,7 @@ fn a_parent_limits_what_is_reported_of_a_child_and_not_its_update_region() {
         child: Some((80, 0, 60)),
         ..WINDOW_100
     };
-    let script = [Update([0, 0, 20, 60]), MoveHome, Update([0, 0, 60, 60])];
+    let script = [Update([0, 0, 20, 60]), Move(0, 0, false), Update([0, 0, 60, 60])];
     assert_eq!(update_script("upd_child_out", window, &script), 0);
 }
 
@@ -16466,6 +16492,104 @@ fn rdw_validate_with_rdw_frame_leaves_the_update_region() {
         Update([0, 0, 100, 100]),
     ];
     assert_eq!(update_script("upd_rdw_frame", WINDOW_100, &script), 0);
+}
+
+/// Windows 98 doesn't queue damage for a wholly offscreen popup.
+/// Moving it onscreen with no redraw doesn't create an update either.
+#[test]
+fn a_new_offscreen_popup_has_no_damage_to_paint() {
+    use Upd::*;
+    let window = UpdWindow {
+        at: (-150, -150),
+        ..WINDOW_100
+    };
+    let script = [
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Redraw(RDW_INVALIDATE),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Pump,
+        NoLoop,
+        Sent(0, 0),
+        Move(40, 40, false),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Move(-150, -150, false),
+        Move(40, 40, true),
+        Update([0, 0, 100, 100]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+    ];
+    assert_eq!(update_script("upd_wholly_offscreen", window, &script), 0);
+}
+
+/// Offscreen pixels of a partly visible popup cannot become dirty on
+/// their own. Its original update that touched the screen could paint.
+#[test]
+fn invalidation_entirely_outside_the_desktop_is_ignored() {
+    use Upd::*;
+    let window = UpdWindow {
+        at: (-50, 40),
+        ..WINDOW_100
+    };
+    let script = [
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Invalidate([0, 0, 25, 100]),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+    ];
+    assert_eq!(update_script("upd_offscreen_part", window, &script), 0);
+}
+
+/// A no-redraw move or shrink preserves existing damage even when the
+/// window can no longer draw it. Windows 98 still sends WM_PAINT, with
+/// an empty update rectangle, and growing the window back doesn't
+/// resurrect the validated damage.
+#[test]
+fn dirty_popups_keep_paint_pending_when_moved_or_shrunk_offscreen() {
+    use Upd::*;
+    let at = (40, 40);
+    let moved = UpdWindow { at, ..WINDOW_100 };
+    let moved_script = [
+        Update([0, 0, 100, 100]),
+        Move(-150, -150, false),
+        Update([0, 0, 0, 0]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Move(at.0, at.1, false),
+        NoUpdate,
+    ];
+    assert_eq!(update_script("upd_moved_offscreen", moved, &moved_script), 0);
+
+    let shrunk = UpdWindow {
+        at: (-150, 0),
+        size: (200, 100),
+        ..WINDOW_100
+    };
+    let shrunk_script = [
+        Update([150, 0, 200, 100]),
+        Size(100, 100),
+        Update([0, 0, 0, 0]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+        Pump,
+        Sent(0, 0),
+        Size(200, 100),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+    ];
+    assert_eq!(update_script("upd_shrunk_offscreen", shrunk, &shrunk_script), 0);
 }
 
 /// SetWindowRgn doesn't crop the update region, as on Windows 98 and
