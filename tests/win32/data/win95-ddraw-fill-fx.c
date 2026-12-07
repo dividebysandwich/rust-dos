@@ -1,7 +1,8 @@
 /*
- * Probe DirectDraw 7 on Windows 95 OSR2.5. A color fill uses the
- * supplied color with or without a source rotation flag. A rotated
- * source copy returns DDERR_NOROTATIONHW on the tested Voodoo3.
+ * Probe legacy DirectDraw under DirectX 7 on Windows 95 OSR2.5.
+ * Distinct fill colors show whether a source rotation flag still
+ * lets the fill write. A rotated source copy checks what the driver
+ * does when there is a source.
  *
  * Build with 32-bit MinGW, -march=i386 -fno-builtin -nostdlib,
  * -Wl,--entry,_entry,--subsystem,windows -lddraw -lkernel32.
@@ -68,14 +69,15 @@ void entry(void)
     DDBLTFX fx;
     zero(&fx, sizeof(fx));
     fx.dwSize = sizeof(fx);
-    fx.dwFillColor = 0x001f;
     const DWORD variants[] = {0, DDBLTFX_ROTATE90};
+    const DWORD colors[] = {0x001f, 0x003f};
     const char *labels[] = {
         "fill without transform: ",
         "fill with rotate90: ",
     };
     for (unsigned i = 0; i < 2; ++i) {
         fx.dwDDFX = variants[i];
+        fx.dwFillColor = colors[i];
         hr = IDirectDrawSurface_Blt(dst, 0, 0, 0,
             DDBLT_COLORFILL | DDBLT_DDFX | DDBLT_WAIT, &fx);
         result(f, labels[i], hr);

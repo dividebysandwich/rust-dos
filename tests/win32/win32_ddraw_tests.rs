@@ -3847,11 +3847,11 @@ fn locked_pixels(cpu: &Cpu, data: u32, desc: u32, (w, h): (u32, u32), bytes: u32
     out
 }
 
-/// DirectDraw 7 under Windows 95 ignores source rotation on a solid
-/// fill but still rejects a rotated copy. See data/win95-ddraw-fill-fx.c.
+/// With DirectX 7 on Windows 95, a solid fill accepts a source
+/// rotation flag, but a rotated copy is rejected. See
+/// data/win95-ddraw-fill-fx.c.
 #[test]
 fn color_fill_ignores_source_rotation() {
-    const DDBLT_DDFX: u32 = 0x800;
     const DDBLTFX_ROTATE90: u32 = 0x40;
     const DDERR_NOROTATIONHW: u32 = 0x8876_0122;
     const COLOR: u32 = 0x0000_001F;

@@ -1,3 +1,7 @@
+# Windows 95 OSR2.5, DirectX 7, Voodoo3, using the original probe in
+# 6957713e13014eff8ed1020901f83ace3abd642f. Both fills requested 0x001f,
+# so the return codes distinguish the calls, but the pixel readback
+# does not establish that the second fill wrote anything.
 DirectDrawCreate: 00000000
 SetCooperativeLevel: 00000000
 CreateSurface(dst): 00000000
