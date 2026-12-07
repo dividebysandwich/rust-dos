@@ -441,7 +441,9 @@ fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
             a.mov(eax, dword_ptr(l.at(N1)))?;
             a.sub(eax, EXTENDED_SIZE)?;
             check(a, fail, 14)?;
-            // An undersized reply is invalid and leaves the count alone.
+            // An undersized reply touches neither output.
+            a.mov(dword_ptr(l.at(N1)), 0x1122_3344)?;
+            a.mov(dword_ptr(l.at(GOT_FORMAT)), 0x5566_7788)?;
             a.push(l.at(N1) as i32)?;
             a.push(18)?;
             a.push(l.at(GOT_FORMAT) as i32)?;
@@ -449,8 +451,11 @@ fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
             a.xor(eax, 0x8007_0057u32)?;
             check(a, fail, 15)?;
             a.mov(eax, dword_ptr(l.at(N1)))?;
-            a.sub(eax, EXTENDED_SIZE)?;
+            a.sub(eax, 0x1122_3344)?;
             check(a, fail, 16)?;
+            a.mov(eax, dword_ptr(l.at(GOT_FORMAT)))?;
+            a.sub(eax, 0x5566_7788)?;
+            check(a, fail, 21)?;
             a.push(l.at(N1) as i32)?;
             a.push(EXTENDED_SIZE)?;
             a.push(l.at(GOT_FORMAT) as i32)?;

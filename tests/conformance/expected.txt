@@ -150,13 +150,10 @@ dmusic/dmusic: skipped dmusic.c:67
 dmusic/dmusic: skipped dmusic.c:154
 dsound/capture: capture: 29 tests executed (0 marked as todo, 0 failures), 0 skipped.
 dsound/ds3d: ds3d: 849 tests executed (0 marked as todo, 0 failures), 0 skipped.
-dsound/ds3d8: ds3d8: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
-dsound/ds3d8: skipped ds3d8.c:1146
-dsound/dsound: dsound: 2040 tests executed (0 marked as todo, 0 failures), 48 skipped.
-dsound/dsound: skipped dsound.c:741 (x48)
-dsound/dsound8: dsound8: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
-dsound/dsound8: skipped dsound8.c:939
-dsound/propset: propset: 25 tests executed (0 marked as todo, 1 failure), 0 skipped.
+dsound/ds3d8: ds3d8: 865 tests executed (0 marked as todo, 0 failures), 0 skipped.
+dsound/dsound: dsound: 2616 tests executed (0 marked as todo, 0 failures), 0 skipped.
+dsound/dsound8: dsound8: 4174 tests executed (0 marked as todo, 0 failures), 0 skipped.
+dsound/propset: propset: 29 tests executed (0 marked as todo, 1 failure), 0 skipped.
 dsound/propset: failed propset.c:215
 gdi32/bitmap: bitmap: 4312 tests executed (0 marked as todo, 2 failures), 2 skipped.
 gdi32/bitmap: skipped bitmap.c:1894
