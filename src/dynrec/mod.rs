@@ -511,7 +511,8 @@ mod engine {
         front: Box<[Front]>,
         /// Places returns and indirect calls went to, for all blocks
         /// (`Return`, at a fixed address the code has), and the index + 1
-        /// of the block each leads to (0 for none).
+        /// of the block each leads to (0 for none). That block starts at
+        /// the entry's EIP, so retiring it clears that entry alone.
         returns: Box<[Return]>,
         return_blocks: Box<[u32]>,
         /// Per physical page, how often each byte was poked: changed where
@@ -839,6 +840,8 @@ mod engine {
                 // For the other returns there, and this one when its own
                 // links lead elsewhere.
                 let target = self.blocks[to as usize].as_mut().unwrap();
+                // `retire` clears only the entry under the block's own EIP.
+                debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
                 let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
                 self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
@@ -917,11 +920,13 @@ mod engine {
                 }
             }
             if block.returned_to {
-                for (i, to) in self.return_blocks.iter_mut().enumerate() {
-                    if *to == index + 1 {
-                        *to = 0;
-                        self.returns[i] = Return::NONE;
-                    }
+                // The table keeps a place under its EIP's low bits, and
+                // the block for it starts there: only that entry can lead
+                // here.
+                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                if self.return_blocks[i] == index + 1 {
+                    self.return_blocks[i] = 0;
+                    self.returns[i] = Return::NONE;
                 }
             }
             self.map.remove(&block.key);

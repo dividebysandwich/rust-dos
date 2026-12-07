@@ -373,6 +373,20 @@ const HEAVIER: f64 = 2.0;
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
 /// Falling behind once at less than the host estimate over this is a stall.
 const STALLED: f64 = 2.0;
+/// Measurements after a `reset` (a state loaded or rewound to, or the
+/// machine entered or left protected mode) whose lag sets no limits
+/// (`lagged`, `fell_at`): what the start does once, opening files and
+/// compiling code, leaves the host behind for a moment that says nothing of
+/// what it has. The Sims 2's lot load, from a state saved just after the
+/// click that starts it, fell behind in its first measurement (pace 0.57,
+/// host estimate 321,000), and the limit held the loading screen at
+/// 260,000 to 300,000 for a minute while the estimate read 366,000 to
+/// 850,000 (#3292). A host that stays behind falls behind again in the
+/// measurement after these, which sets them. A step up's watch
+/// (`falling_behind`) still sets them in these: it ends a step the search
+/// chose, and its limits end once the estimate reads `FIRST_STEP` times
+/// them, with no `slow_host` to pass.
+const FRESH: u32 = 2;
 /// A step up that the host doesn't keep up with shows it frame by frame,
 /// long before its measurement ends. Each frame runs the emulated time the
 /// one before it took on the wall clock, so a frame that takes longer than
@@ -752,6 +766,8 @@ pub struct Activity {
     /// it had all the host has for its reads and writes, which ended that
     /// at once (`Bus::end_work_boost`).
     pub work_cuts: u64,
+    /// `AutoSpeed::fresh_lags` as of the last frame, for `/api/stats`.
+    pub fresh_lags: u64,
     /// A burst's bytes to count as a frame, and its reach and bytes to
     /// count as a copy.
     burst_min: u64,
@@ -2071,6 +2087,12 @@ pub struct AutoSpeed {
     /// The least host estimate of the measurements that set `lagged` and
     /// `fell_at`, or None where a step up's watch alone set them.
     slow_host: Option<u32>,
+    /// Measurements since the last `reset`, up to `FRESH`: lag in those
+    /// sets no limits.
+    since_reset: u32,
+    /// Measurements behind that set no limits for coming too soon after a
+    /// start (`FRESH`), for `/api/stats`.
+    fresh_lags: u64,
     /// The frames of the measurement going on.
     frames: Frames,
     /// The flips' pacing since the speed was what it is (`UNEVEN`).
@@ -2223,6 +2245,8 @@ impl AutoSpeed {
             sparse_from: None,
             far_more: 0,
             slow_host: None,
+            since_reset: 0,
+            fresh_lags: 0,
             frames: Frames::default(),
             paced: Paced::default(),
             pool: VecDeque::new(),
@@ -2250,7 +2274,8 @@ impl AutoSpeed {
 
     /// The same search with another base and target, keeping what it knows
     /// of the machine (the CPU model's least and most speeds, whether the
-    /// system idles) and `busy_os`.
+    /// system idles), `busy_os` and the count `/api/stats` shows since
+    /// power-on (`fresh_lags`).
     pub fn with(&self, base: u32, target_fps: Option<u32>) -> Self {
         Self {
             protected_least: self.protected_least,
@@ -2259,6 +2284,7 @@ impl AutoSpeed {
             idles: self.idles,
             busy_os: self.busy_os,
             dpmi_client: self.dpmi_client,
+            fresh_lags: self.fresh_lags,
             ..Self::new(base, target_fps)
         }
     }
@@ -2372,6 +2398,13 @@ impl AutoSpeed {
         self.sparse_from = None;
         self.far_more = 0;
         self.slow_host = None;
+        self.since_reset = 0;
+    }
+
+    /// Measurements behind that set no limits because they came right
+    /// after a `reset` (`FRESH`).
+    pub fn fresh_lags(&self) -> u64 {
+        self.fresh_lags
     }
 
     /// While a program gets all the host has for its reads and writes, the
@@ -3174,6 +3207,7 @@ impl AutoSpeed {
         // from where a step up went too far would leave it behind for
         // many.
         let kept_up = self.pace >= KEPT_UP;
+        let pace_before = self.pace;
         self.pace = self.pace * 0.75 + m.pace * 0.25;
         // Behind again where it was a while ago (`AGAIN_WINDOWS`).
         let again_here = self.slipped.is_some_and(|(speed, _)| current >= speed);
@@ -3195,6 +3229,28 @@ impl AutoSpeed {
         // low, and that is no stall. A cap at the least speed holds nothing
         // but such work back either.
         let stalled = kept_up && self.lagged.is_none() && c * STALLED < top as f64;
+        // Right after a `reset` (a state loaded, or the machine entered or
+        // left protected mode), the host is busy with what the start does
+        // once (files opened, code compiled for the first time), and a
+        // limit set from that would hold the program long after: it ends
+        // only once the estimate reads `FIRST_STEP` times the limit and
+        // `STALLED` times the estimate it was set at, `JUDGED` times in a
+        // row (`far_more`). Such a measurement leaves nothing the next ones
+        // judge lag by either: the smoothed pace stays as it was, and the
+        // next one behind is the first (`behind`, `again`). Kept, the 0.57
+        // of the Sims 2's lot load would take the smoothed pace to 0.89,
+        // and a third measurement at 0.93, which after one on time says
+        // nothing of lag, would set a limit a step under its speed.
+        let fresh = self.since_reset < FRESH;
+        self.since_reset = self.since_reset.saturating_add(1);
+        if lagged && !stalled && fresh {
+            self.fresh_lags += 1;
+            self.pace = pace_before;
+            self.behind = false;
+            if trace() {
+                eprintln!("[auto] behind {:.2} right after a start: no limit", m.pace);
+            }
+        }
         // What the host has: its estimate, but no less than what it ran in a
         // measurement it fell behind in, and no more than the cap. The
         // estimate takes all of the host's time for the instructions', and
@@ -3224,7 +3280,7 @@ impl AutoSpeed {
         } else {
             host_max
         };
-        if lagged && !stalled {
+        if lagged && !stalled && !fresh {
             let cut = if again {
                 (m.pace * KEPT_UP).clamp(FAR_BEHIND, 1.0 / FINE_STEP)
             } else {
@@ -4040,6 +4096,13 @@ mod tests {
 
     const HOST: u32 = 800_000;
 
+    /// A search past the measurements right after its start (`FRESH`),
+    /// for tests of the limits that lag sets.
+    fn past_start(mut auto: AutoSpeed) -> AutoSpeed {
+        auto.since_reset = FRESH;
+        auto
+    }
+
     /// A measurement without frames, of a program that keeps real time.
     const STILL: Measurement = Measurement {
         fps: None,
@@ -4410,7 +4473,7 @@ mod tests {
         // A Pentium II's least speed, 112500, is the host's estimate while
         // that is less, and no more than the cap. Behind at 60000, the cap
         // is a step less, under the least speed the estimate gives.
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.set_protected_least(112_500);
         let behind = Measurement {
             pace: 0.5,
@@ -5591,6 +5654,57 @@ mod tests {
         assert_eq!(auto.working, None);
     }
 
+    /// The Sims 2's lot load (#3292): one measurement behind right after
+    /// the start sets no limit (`FRESH`), and the loading screen that
+    /// follows, with no frames, never halted and reading its files, gets
+    /// all the host has. Behind later, the limit is set as before.
+    #[test]
+    fn a_program_at_work_isnt_held_by_lag_right_after_its_start() {
+        let mut auto = AutoSpeed::new(3000, None);
+        let loading = Measurement {
+            output: 1e6,
+            io: 1e6,
+            ..STILL
+        };
+        let mut speed = auto.decide(300_000, &loading, true, 330_000);
+        let behind = Measurement {
+            pace: 0.6,
+            ..loading
+        };
+        speed = auto.decide(speed, &behind, true, 321_145);
+        assert_eq!(auto.lagged, None, "no limit right after the start");
+        assert_eq!(auto.fresh_lags(), 1);
+        for _ in 0..4 {
+            speed = auto.decide(speed, &loading, true, 650_000);
+        }
+        assert_eq!(speed, 650_000, "all the host has");
+        // Later, the same lag is the host's and sets a limit.
+        auto.decide(speed, &behind, true, 321_145);
+        assert!(auto.lagged.is_some());
+        assert_eq!(auto.fresh_lags(), 1);
+        // A state loaded starts it over.
+        auto.reset();
+        auto.decide(300_000, &behind, true, 321_145);
+        assert_eq!(auto.lagged, None);
+        assert_eq!(auto.fresh_lags(), 2);
+        // Another speed or frame rate starts a new search, and the count
+        // goes on.
+        assert_eq!(auto.with(3000, Some(30)).fresh_lags(), 2);
+        // The lag right after the start leaves nothing behind: a dip after
+        // it that wouldn't say the host lagged after a measurement on time
+        // doesn't either.
+        let mut auto = AutoSpeed::new(3000, None);
+        let speed = auto.decide(300_000, &loading, true, 330_000);
+        let speed = auto.decide(speed, &behind, true, 321_145);
+        let dip = Measurement {
+            pace: 0.93,
+            ..loading
+        };
+        auto.decide(speed, &dip, true, 321_145);
+        assert_eq!((auto.lagged, auto.fell_at), (None, None));
+        assert_eq!(auto.fresh_lags(), 1);
+    }
+
     #[test]
     fn a_program_given_all_the_host_has_follows_it_down_at_once() {
         let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
@@ -5771,7 +5885,7 @@ mod tests {
         // Unreal's 60 frame a second scene takes the estimate down with it,
         // under the 91,850 the host ran: the speed and the cap go to what it
         // ran, with `KEPT_UP`'s margin.
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.pace = 0.9;
         let behind = Measurement {
             pace: 0.8,
@@ -5781,7 +5895,7 @@ mod tests {
         assert_eq!(auto.lagged, Some((87_261, LAGGED_WINDOWS)));
         // An estimate above what it ran is the limit, and the cap a step
         // less than the speed.
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.pace = 0.9;
         assert_eq!(auto.decide(114_817, &behind, true, 95_000), 95_000);
         assert_eq!(auto.lagged, Some((99_841, LAGGED_WINDOWS)));
@@ -6725,7 +6839,7 @@ mod tests {
         // least. Then the stalls end, the estimate reads 500,000, and the
         // menu draws a frame a second for each 8000 instructions per ms.
         let least = crate::cpu::CpuModel::PentiumII.auto_least();
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.set_protected_least(least);
         let load = game(1.0 / 400.0, 1000.0);
         let mut speed = 199_249;
@@ -6762,7 +6876,7 @@ mod tests {
             pace: 0.6,
             ..program(speed)
         };
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.slow_host = Some(7_500);
         let mut speed = 100_000;
         auto.decide(speed, &program(speed), true, HOST);
@@ -6776,7 +6890,7 @@ mod tests {
         assert!(auto.lagged.is_some(), "{speed}");
         // Limits a heavier scene ended after that measurement's check: the
         // next fall behind starts its own slow host.
-        let mut auto = AutoSpeed::new(3000, None);
+        let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.slow_host = Some(7_500);
         auto.pace = 0.9;
         auto.decide(100_000, &behind(100_000), true, HOST);

@@ -1816,6 +1816,12 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                     synced = ix as i32;
                 }
                 g.synced[ix] = synced;
+                // A REP loop that sets flags keeps them in EBP from the
+                // start: its later iterations' faults and a count of 0
+                // find them there (`Uop::RepStart`).
+                if super::flags::rep_sets_flags(uops) {
+                    g.flags_ebp();
+                }
                 // Operations check what can fault before they change the
                 // flags: they are as at the instruction's start there.
                 g.dirty_at[ix] = g.dirty;
@@ -3138,9 +3144,16 @@ impl Gen<'_> {
                 );
                 self.rep_top = Some(top);
             }
-            Uop::RepEnd { t } => {
+            Uop::RepEnd { t, zf } => {
                 let top = self.rep_top.take().expect("RepStart before RepEnd");
-                dynasm!(self.ops ; .arch x64 ; test Rd(r(t)), Rd(r(t)) ; jnz =>top);
+                let out = self.ops.new_dynamic_label();
+                // The iteration's comparison left the flags in EBP.
+                match zf {
+                    Some(true) => dynasm!(self.ops ; .arch x64 ; test ebp, ZF as i32 ; jz =>out),
+                    Some(false) => dynasm!(self.ops ; .arch x64 ; test ebp, ZF as i32 ; jnz =>out),
+                    None => {}
+                }
+                dynasm!(self.ops ; .arch x64 ; test Rd(r(t)), Rd(r(t)) ; jnz =>top ; =>out);
             }
             Uop::FpuGuard { valid } => self.fpu_guard(valid),
             Uop::FBailPrecise { regs, when } => self.fpu_bail_precise(regs, when),
@@ -4887,7 +4900,8 @@ impl Gen<'_> {
     }
 
     /// The guest's arithmetic flags into EBP, if they aren't there, as
-    /// blocks start with them: for a link to another block.
+    /// blocks start with them: for a link to another block, and for a REP
+    /// loop that sets flags (`flags::rep_sets_flags`).
     fn flags_ebp(&mut self) {
         if !self.dirty {
             dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);

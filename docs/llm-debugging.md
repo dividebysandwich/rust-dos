@@ -2166,6 +2166,14 @@ frame of a step up's watch (`[auto] watch from`): how far behind the wall
 clock it left the host, the late frames in a row, whether the pacer dropped
 a backlog, and the frames on time in a row.
 
+`/api/stats` → `auto.fresh_lags` counts the measurements that fell behind
+in the first two after power-on, after a state was loaded or rewound to,
+or after the machine entered or left protected mode (a DOS extender or
+Windows starting, or the program ending). Those set no limit on the
+speed, as what a start does once (opening files, compiling code) says
+nothing of what the host has. A real-mode program started from the DOS
+prompt doesn't start the count over.
+
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in
 its cache) leaves that time out of `auto`'s estimate of the host's speed
