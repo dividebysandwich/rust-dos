@@ -44,6 +44,9 @@ pub struct IsoVolume {
 const FIRST_DESCRIPTOR: u32 = 16;
 /// ISO 9660 allows eight levels of directories.
 const MAX_DEPTH: usize = 8;
+/// Joliet does not cap directory depth at eight. Its path identifiers
+/// may total 240 bytes, with at least two bytes per UCS-2 identifier.
+const MAX_JOLIET_DEPTH: usize = 240 / 2;
 
 /// Which directory tree a record is from: names are d-characters in the
 /// primary tree and big-endian UCS-2 in Joliet's.
@@ -633,7 +636,12 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
             if let Some(long) = &entry.long {
                 files.set_long_name(&child, long);
             }
-            if entry.record.is_dir && depth < MAX_DEPTH {
+            let max_depth = if entry.joliet_dir.is_some() {
+                MAX_JOLIET_DEPTH
+            } else {
+                MAX_DEPTH
+            };
+            if entry.record.is_dir && depth < max_depth {
                 let primary = entry.in_primary.then_some(extent);
                 pending.push((child, primary, entry.joliet_dir, depth + 1));
             }
