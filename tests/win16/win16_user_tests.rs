@@ -692,6 +692,78 @@ fn em_setsel_takes_the_selection_in_lparam() {
 }
 
 #[test]
+fn a_posted_em_setsel_keeps_its_selection_in_lparam() {
+    // PostMessage(EM_SETSEL) queues Win32's message. PeekMessage gives
+    // it back as Windows 3.1's, the selection in lParam's words, and
+    // DispatchMessage takes it from there: select 2 to 4 of "hello!"
+    // and replace it with "XY". Exit code 1, or which check failed.
+    const EM_GETSEL16: u16 = 0x0400;
+    const EM_SETSEL16: u16 = 0x0401;
+    const EM_REPLACESEL16: u16 = 0x0412;
+    const EM_GETLINE16: u16 = 0x0414;
+    // Where the MSG goes, after BUFFER's 16 bytes.
+    const MSG: u16 = 0x40;
+    let expect_word = |code: &mut Code, at: u16, value: u16, fail: u8| {
+        let [at_lo, at_hi] = at.to_le_bytes();
+        let [v_lo, v_hi] = value.to_le_bytes();
+        code.emit(&[0x81, 0x3E, at_lo, at_hi, v_lo, v_hi]) // cmp word [at],value
+            .emit(&[0x74, 0x06])
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+    let expect_nonzero = |code: &mut Code, fail: u8| {
+        code.emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+    let mut p = Program::default();
+    p.create_window(b"EDIT\0", POPUP, [0, 0, 200, 20], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, EM_REPLACESEL16, 0, b"hello!\0");
+    p.code
+        .emit(&[0x56]) // push si
+        .push(EM_SETSEL16)
+        .push(0)
+        .push(4) // the end
+        .push(2) // the start
+        .call("USER", POST_MESSAGE);
+    expect_nonzero(&mut p.code, 2);
+    // PeekMessage(DS:MSG, SI, 0, 0, PM_REMOVE): a posted message comes
+    // before the edit control's WM_PAINT.
+    p.code
+        .emit(&[0x1E])
+        .push(MSG)
+        .emit(&[0x56])
+        .push(0)
+        .push(0)
+        .push(1)
+        .call("USER", PEEK_MESSAGE);
+    expect_nonzero(&mut p.code, 3);
+    expect_word(&mut p.code, MSG + 2, EM_SETSEL16, 4);
+    expect_word(&mut p.code, MSG + 6, 2, 5);
+    expect_word(&mut p.code, MSG + 8, 4, 6);
+    p.code
+        .emit(&[0x1E])
+        .push(MSG)
+        .call("USER", DISPATCH_MESSAGE);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"XY\0");
+    p.code
+        .emit(&[0x56])
+        .push(EM_GETSEL16)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE);
+    expect_ax(&mut p.code, 4, 7);
+    let [at_lo, at_hi] = BUFFER.to_le_bytes();
+    p.code.emit(&[0xC7, 0x06, at_lo, at_hi, 16, 0]); // mov word [BUFFER],16
+    send_buffer(&mut p, EM_GETLINE16, 0);
+    expect_ax(&mut p.code, 6, 8);
+    expect_buffer(&mut p.code, b"heXYo!", 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("edit_setsel16_posted", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
 fn a_window_procedure_gets_the_stack_in_ds_and_its_instance_in_ax() {
     // A window whose instance is a global block of its own, as Delphi
     // makes a TMemo's edit control. USER calls its procedure with DS the
