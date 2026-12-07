@@ -1,7 +1,8 @@
 # Reproduce the debugger benchmark
 
 Read [REPORT.md](REPORT.md) for the measured result and its limits.
-The `data/` JSON files contain every timing sample.  The scripts use
+The retained 5 December JSON files contain that run's timing samples.
+The scripts use
 one local GOG Ultimate Doom target plus the included synthetic B100,
 GFX, and generated SPIN COM programs.  B100 and GFX are assembled into
 private output by `run.sh`.  Game files are never included here.
@@ -31,8 +32,9 @@ Set the five paths below, choosing a **new private output directory**
 on a mounted drive.  The runner copies Doom into its isolated drives.
 Do not publish that private directory.  The runner uses
 `tools/run-lock.sh` from this checkout by default; `BENCH_RUN_LOCK` can
-select another compatible lock wrapper.  Every timing must hold the
-exclusive lock.
+select another compatible lock wrapper.  Preparation takes the shared
+lock; every timing takes the exclusive lock.  Use the native
+`rust-dos-lock` on `PATH` when other jobs on the host use that lock.
 
 ```bash
 export BENCH_RUST_BIN=/path/to/release/rust-dos
@@ -53,8 +55,15 @@ are not part of the speed comparison.
 delete or overwrite a prior run, and refuses output under the repository
 or an unmounted `/Volumes` path.  It makes private output with mode 0700.
 The scripts check guest completion, screenshot dimensions and stability,
-and the headless DOSBox-X log's `Audio coreaudio`
-line before accepting samples.  It builds a local DYLD interposer to
+and the headless DOSBox-X log's `Audio coreaudio` line.  Before timing
+GFX captures, both paths must read back all 64,000 gradient bytes.
+Rust Doom samples require the `timed 1710 gametics` completion marker
+in addition to the expected exit.  The installed DOSBox-X agent cannot
+return that marker after exit: its Doom rows are explicitly unverified
+diagnostics and are excluded from `medians_ms`.  An exit code of 1
+alone does not establish that the timedemo completed.
+
+The runner builds a local DYLD interposer to
 change the agent's forced `SDL_AUDIODRIVER=dummy` call to `coreaudio`;
 the installed agent binary itself is unchanged.  If macOS ignores the
 interposer, the run stops rather than silently measuring dummy audio.
@@ -89,11 +98,40 @@ timing, and debugger state only; they contain no game binary or save
 data.
 
 The retained three-round Doom timing data records guest exit but not
-the exit codes of both debug paths.  The runner now checks those codes
-on a fresh run; `data/doom-exit-audit.json` and `data/doom-stop.json`
-retain the separate earlier one-round agent check.  The runner also
-checks GFX dimensions and frame stability.  These added checks occur
-after the timed operations; the packaged runner has not yet been run
-end-to-end with them.
+positive completion for both debug paths.  `data/doom-exit-audit.json`
+and `data/doom-stop.json` retain the separate earlier one-round agent
+exit-code check.  Those files are unchanged historical observations;
+do not treat their debug-path times as verified equal-work samples.
+The current runner's positive Rust Doom checks happen after the timed
+operations.  The complete gradient check happens before screenshot
+timing, so a partial but stable frame cannot pass.
 
+## Harness checks
+
+The corrected package completed a fresh-checkout macOS run on
+7 December 2026 UTC, using the original executable and game hashes.
+The [verification record] contains the input hashes, workload counts,
+completion checks, cancellation results, and private result-file hashes.
+The original timing JSON is unchanged.  All 33 sampled execution
+windows exceeded the half-core background-load limit; this rerun
+verifies the harness and is not a performance acceptance result.
+
+The standard-library tests use short-lived Python children and authored
+data.  They need neither an emulator nor game files:
+
+```bash
+bash tools/run-lock.sh heavy debugger-probe-tests 60 -- \
+  python3 -B fixtures/probe-debugger-workflows/scripts/test_harness.py -v
+```
+
+Run this command from the repository root.  The focused workflow also
+runs it on Linux and macOS with Python 3.13 when the harness changes.
+The checks cover cancellation during startup and shutdown, compiler
+descendant cleanup, incomplete Doom/GFX results, and exclusion of
+unverified Doom rows from timing summaries.  The shell runner forwards
+cancellation and waits; the Python runners stop and reap their owned
+children before releasing the lock.  Rust debug launches also use
+`--exit-with-parent`.
+
+[verification record]: data/verification-2026-12-07.json
 [fDisBull backend build instructions]: https://github.com/seeker-cyber-maker/fDisBull/blob/90a7ba8e549b6d8c50a0dce86071a2578e407fde/experimental/dosbox-x/layers/README.md

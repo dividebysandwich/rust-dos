@@ -3,21 +3,66 @@
 **Run:** 5 December 2026, macOS 27.2, Apple M1 Max (arm64).  This is a
 rerun of the performance workloads in DeepSeek's `MAINTAINER_REPORT.md`,
 using a current rust-dos 1.9.5 build and the same fDisBull DOSBox-X agent
-binary.  All new raw samples and the runnable harness are in this folder.
+binary.  The retained raw samples and runnable harness are in this folder.
 The GOG Doom files stayed in a private working directory.
+
+## Verification of the packaged runner
+
+The corrected harness completed from a fresh checkout on
+7 December 2026 UTC, with exit code 0.  It used the same executable
+and game-file hashes as the retained run, macOS 27.2 arm64, and
+Python 3.13.18.  Preparation held the shared native run lock;
+measurement stages held it exclusively.  The source tree and
+input/result hashes are in [the verification record].
+
+| Check | Fresh-run result |
+| --- | --- |
+| Paused inspection | 32 step/register/4 KiB sequences per emulator passed |
+| Guest-time advance | All 9 runs reached the 5,000 ms threshold |
+| B100 | All 15 runs wrote the exact completion marker |
+| Rust Doom | 3 batch and 3 debug runs reported 1,710 gametics |
+| Native-agent Doom | 3 exit observations; explicitly unverified and excluded from the verified summary |
+| GFX | All 6 complete-gradient checks and 30 screenshot captures passed |
+| Separate memory sampling | All 9 runs completed with RSS samples |
+
+The 13 focused harness tests passed on Linux with Python 3.12.16 and
+on macOS with Python 3.13.18.  Additional real-emulator cancellation
+checks sent TERM to the native shared wrapper around a Rust SPIN run
+and HUP around the agent run.  Both stopped their owned children and
+returned the expected cancellation status before their holds ended.
+
+The native agent returned no `debug.output.read` messages after Doom
+exit and rejected output-redirection arguments.  Exit code 1 therefore
+remains an exit observation, not proof of the completed timedemo.  The
+runner now says so explicitly and omits those rows from `medians_ms`.
+Rust's positive checks read batch stdout or debug text-screen output
+after the timing window.  GFX reads back all 64,000 authored pixels
+before timing screenshots.
+
+This rerun is functional verification.  All 33 sampled execution
+windows exceeded the half-core background-load limit: the lower-bound
+other-process load ranged from 1.578 to 3.125 cores.  Its wall times
+are not substituted into the historical tables below and support no
+optimization or current-main performance claim.  The original JSON
+remains unchanged; private logs and game copies remain outside the
+repository.
+
+[the verification record]: data/verification-2026-12-07.json
 
 ## Result for maintainers
 
-The slower part is the **interactive debug path**, especially advancing
-guest time, servicing individual debugger commands, and returning screen
-images.  B100 batch execution is close to DOSBox-X, and Doom batch
-execution is faster, so these results do not point to a general rust-dos
-instruction-throughput deficit.
+The measurements suggest investigating the **interactive debug path**,
+especially advancing guest time, servicing individual debugger commands,
+and returning screen images.  B100 batch execution is close to DOSBox-X.
+These results do not establish a general rust-dos instruction-throughput
+deficit.  The historical Doom debug times below are exit observations;
+positive completion was not retained, so their cross-emulator ratio is
+excluded from the verified comparison.
 
 | Workload (lower wall time is better) | rust-dos batch | rust-dos debug | DOSBox-X agent | Debug / DOSBox-X |
 | --- | ---: | ---: | ---: | ---: |
 | B100, about 200.02 million instructions, 5 rounds | 1.386 s | 2.236 s | 1.364 s | 1.64× |
-| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds | 2.078 s | 19.923 s | 9.534 s | 2.09× |
+| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds; historical debug exits | 2.078 s | 19.923 s | 9.534 s | Excluded: completion unverified |
 | Advance SPIN.COM by at least 5,000 ms guest time, 3 rounds | — | 5.005 s | 4.985 s normal; **0.190 s fast-forward** | **26.4× vs fast-forward** |
 | Paused single-step + registers + 4 KiB read, 32 triplets | — | 49.763 ms | 3.803 ms | **13.1×** |
 | Paused GFX.COM screenshot RPC, 15 captures per emulator | — | 16.416 ms | 1.481 ms | **11.1×** |
@@ -47,7 +92,10 @@ agent **9.184, 9.662, 9.534**.  The batch stdout printed `timed 1710
 gametics` and exited with code 1 in every round.  The rust-dos debug
 log recorded guest exit code 1; a separate DOSBox-X audit observed the
 agent's `guest_exit.requested_exit_code = 1`.  The three timing rounds
-recorded guest exit, but did not retain that exit-code field.  Doom's
+recorded guest exit, but did not retain that exit-code field.  An exit
+code alone cannot distinguish timedemo completion from an error.  The
+current runner requires the positive marker for both Rust paths and
+excludes native-agent Doom rows from its verified summary.  Doom's
 own `realtics` are a guest-visible timer value and are not the host wall
 times in the table.
 

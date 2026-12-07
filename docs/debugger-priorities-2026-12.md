@@ -8,6 +8,15 @@ the same executables and reported similar gaps. The source paths
 discussed below were checked again at rust-dos 1.10.0 (`34f144bbf`);
 the timing measurements were **not** repeated on 1.10.0.
 
+The corrected packaged harness has since completed a fresh-checkout
+macOS run with the same 1.9.5 and agent executables. Its [verification
+record] covers positive completion, full-gradient capture readiness,
+process cleanup, and the native Doom result that remains unverified.
+The host exceeded the timing-load limit, so this validates the harness
+and does not update the performance comparisons below.
+
+[verification record]: ../fixtures/probe-debugger-workflows/data/verification-2026-12-07.json
+
 The rust-dos executable SHA-256 was
 `10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629`;
 the patched DOSBox-X executable SHA-256 was
@@ -28,7 +37,7 @@ sample origin was not independently reproduced. Lower is faster.
 | --- | ---: | ---: | --- |
 | Paused `step` + registers + 4 KiB read, 32 triplets | 49.763; 49.918 ms | 3.803; 3.832 ms | About 13 times slower for this interactive sequence |
 | Advance `SPIN.COM` by at least 5,000 ms guest time, 3 rounds | 5.005; 5.005 s | 0.190; 0.192 s with fast-forward | About 26 times slower for the threshold workflow |
-| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds, debug path | 19.923; 20.771 s | 9.534; 9.567 s | Roughly twice the wall time in this paced debug workflow |
+| GOG Ultimate Doom `-timedemo demo1 -nosound`, 3 rounds, debug path | 19.923; 20.771 s | 9.534; 9.567 s | Historical exit observations; completion unverified |
 | Same Doom timedemo, rust-dos `--batch` | 2.078; 2.062 s | — | Shows why the debug path merits separate profiling |
 | `B100.COM`, about 200 million instructions, 5 rounds, debug path | 2.236; 2.218 s | 1.364; 1.493 s | Smaller gap than the paced Doom workflow |
 | Mode 13h `GFX.COM` screenshot RPC, 15 calls | 16.416; 16.289 ms | 1.481; 1.640 ms | Different image sizes and response work |
@@ -38,7 +47,11 @@ The 5 December paused-call medians were 16.757 ms for one step,
 the agent's calls were 1.128, 1.250, and 1.401 ms, respectively.
 Every step and readback in that run passed its checks. Both dates used
 the same `EB FE` spin fixture. The Doom runs reported a guest exit;
-the 5 December audit separately checked the requested exit code.
+the 5 December audit separately checked the requested exit code. Neither
+establishes the positive timedemo completion marker for both debug
+paths, so the Doom cross-emulator ratio is excluded. The current runner
+requires the marker for both Rust paths and records native-agent Doom
+exits as unverified diagnostics outside its timing summary.
 
 For the 5 December rerun, individual elapsed samples were:
 
