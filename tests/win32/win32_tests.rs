@@ -15732,6 +15732,8 @@ enum Upd {
     /// Dispatch what is queued, up to 20 WM_PAINTs, with the counts of
     /// `Sent` from zero. The procedure answers WM_PAINT with ValidateRect.
     Pump,
+    /// Paint synchronously with UpdateWindow, with the counts from zero.
+    PaintNow,
     /// GetUpdateRect says TRUE and gives this rectangle.
     Update([i32; 4]),
     /// GetUpdateRect says FALSE.
@@ -15798,6 +15800,7 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
         "GetUpdateRgn",
         "PeekMessageA",
         "DispatchMessageA",
+        "UpdateWindow",
     ];
     let gdi: &[&str] = &["CreateRectRgn"];
     let kernel: &[&str] = &["ExitProcess"];
@@ -15944,6 +15947,15 @@ fn update_script(test: &str, window: UpdWindow, script: &[Upd]) -> u8 {
                     a.call(f("DispatchMessageA"))?;
                     a.jmp(again)?;
                     a.set_label(&mut empty)?;
+                }
+                Upd::PaintNow => {
+                    a.mov(dword_ptr(l.at(paints)), 0)?;
+                    a.mov(dword_ptr(l.at(ncpaints)), 0)?;
+                    a.push(ebx)?;
+                    a.call(f("UpdateWindow"))?;
+                    a.test(eax, eax)?;
+                    a.mov(eax, number)?;
+                    a.je(done)?;
                 }
                 Upd::Update(r) => {
                     a.push(0)?;
@@ -16466,6 +16478,35 @@ fn rdw_validate_with_rdw_frame_leaves_the_update_region() {
         Update([0, 0, 100, 100]),
     ];
     assert_eq!(update_script("upd_rdw_frame", WINDOW_100, &script), 0);
+}
+
+/// A wholly offscreen popup has no update to report or paint, even if
+/// explicitly invalidated. It keeps the update for when it moves back.
+#[test]
+fn an_offscreen_popup_does_not_paint_until_it_moves_back() {
+    use Upd::*;
+    let window = UpdWindow {
+        at: (-150, -150),
+        ..WINDOW_100
+    };
+    let script = [
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Redraw(RDW_INVALIDATE),
+        NoUpdate,
+        PaintNow,
+        Sent(0, 0),
+        Pump,
+        NoLoop,
+        Sent(0, 0),
+        MoveHome,
+        Update([0, 0, 100, 100]),
+        PaintNow,
+        Sent(1, 0),
+        NoUpdate,
+    ];
+    assert_eq!(update_script("upd_wholly_offscreen", window, &script), 0);
 }
 
 /// SetWindowRgn doesn't crop the update region, as on Windows 98 and
