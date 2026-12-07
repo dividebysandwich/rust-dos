@@ -530,10 +530,20 @@ fn load_file(
         if self_loading && i > 0 {
             break;
         }
-        let Ok(data) = seg.data(&file) else {
-            continue;
+        let mut bytes = match seg.contents(&file) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                // Iterated records that run past the data or expand past
+                // 64 KB: the segment stays zeroed, and the log says why.
+                cpu.bus.log_string(&format!(
+                    "[W16] {}: segment {} not loaded: {}",
+                    name,
+                    i + 1,
+                    e
+                ));
+                continue;
+            }
         };
-        let mut bytes = data.to_vec();
         bytes.resize((segments[i].size as usize).max(bytes.len()), 0);
         let relocations = seg.relocations(&file).unwrap_or_default();
         relocate(
@@ -1185,7 +1195,7 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
     let mut segments = m.segments.clone();
     segments[n - 1].handle = handle;
     segments[n - 1].selector = global::handle_to_sel(handle);
-    let mut bytes = seg.data(&m.file).unwrap_or(&[]).to_vec();
+    let mut bytes = seg.contents(&m.file).unwrap_or_default();
     bytes.resize(size as usize, 0);
     let relocations = seg.relocations(&m.file).unwrap_or_default();
     relocate(
