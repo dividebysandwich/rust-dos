@@ -44,8 +44,9 @@ pub struct IsoVolume {
 const FIRST_DESCRIPTOR: u32 = 16;
 /// ISO 9660 allows eight levels of directories.
 const MAX_DEPTH: usize = 8;
-/// Joliet does not cap directory depth at eight. Its path identifiers
-/// may total 240 bytes, with at least two bytes per UCS-2 identifier.
+/// Joliet allows more levels, but a recorded file's path has a budget
+/// of 240 bytes. Each non-root directory identifier takes at least two
+/// bytes, so this is a conservative walk bound, not a path length check.
 const MAX_JOLIET_DEPTH: usize = 240 / 2;
 
 /// Which directory tree a record is from: names are d-characters in the
@@ -636,14 +637,12 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
             if let Some(long) = &entry.long {
                 files.set_long_name(&child, long);
             }
-            let max_depth = if entry.joliet_dir.is_some() {
-                MAX_JOLIET_DEPTH
-            } else {
-                MAX_DEPTH
-            };
-            if entry.record.is_dir && depth < max_depth {
-                let primary = entry.in_primary.then_some(extent);
-                pending.push((child, primary, entry.joliet_dir, depth + 1));
+            if entry.record.is_dir {
+                let primary = (entry.in_primary && depth < MAX_DEPTH).then_some(extent);
+                let joliet = entry.joliet_dir.filter(|_| depth < MAX_JOLIET_DEPTH);
+                if primary.is_some() || joliet.is_some() {
+                    pending.push((child, primary, joliet, depth + 1));
+                }
             }
         }
     }
@@ -774,6 +773,9 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
         if extra != 0 {
             let report = if is_joliet { "Long Report.txt;1" } else { "REPORT.TXT;1" };
             dirs[parent_index].2.push(file(name(report), 37, 4));
+            if !is_joliet {
+                dirs[parent_index].2.push(file(name("PRIMARY.TXT;1"), 38, 4));
+            }
         }
     }
     let sectors = 40 + 2 * extra;
@@ -897,6 +899,12 @@ mod tests {
             volume.files.file(&path),
             Some(Node::Extent(e)) if (e.lba, e.size) == (37, 4)
         ));
+
+        // The paired primary directory is beyond its own walk bound.
+        components.pop();
+        components.push("PRIMARY.TXT");
+        let primary_path = volume.files.resolve(&components);
+        assert!(volume.files.file(&primary_path).is_none());
     }
 
     #[test]
