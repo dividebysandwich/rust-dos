@@ -1877,7 +1877,7 @@ fn a_blit_through_a_color_key_leaves_the_keyed_pixels() {
     let (program, data) = color_key_program(false);
     let mut cpu = machine("color_key", program);
     run_until_done(&mut cpu, data);
-    assert_eq!(results(&mut cpu, data, 11)[1..], [0; 10]);
+    assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11]);
     let pixels: Vec<u32> = (0..4).map(|i| peek(&cpu, data + PIXELS + 4 * i)).collect();
     assert_eq!(pixels, [0x0012_3456, 0xAA, 0x0012_3456, 0xBB00]);
 }
@@ -1887,7 +1887,9 @@ fn set_color_key_without_flags_or_key_succeeds_without_clearing_it() {
     let (program, data) = color_key_program(true);
     let mut cpu = machine("color_key_empty_clear", program);
     run_until_done(&mut cpu, data);
-    assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11]);
+    let statuses = results(&mut cpu, data, 13);
+    assert_eq!(statuses[8], 0, "SetColorKey(0, NULL)");
+    assert_eq!(statuses[1..], [0; 12]);
     let pixels: Vec<u32> = (0..4).map(|i| peek(&cpu, data + PIXELS + 4 * i)).collect();
     assert_eq!(pixels, [0x0012_3456, 0xAA, 0x0012_3456, 0xBB00]);
 }
