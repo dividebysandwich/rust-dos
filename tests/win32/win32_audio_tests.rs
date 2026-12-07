@@ -358,8 +358,8 @@ const IID_IDIRECTSOUNDBUFFER8: [u8; 16] = [
 /// gives IDirectSound8 and passes VerifyCertification, its buffer gives
 /// IDirectSoundBuffer8, on which SetFX with no effects succeeds, and the
 /// buffer plays the square wave of `looping_buffer`.
-fn directx8_buffer(core: CoreMode, depth: Option<u16>) {
-    let bits = depth.unwrap_or(16);
+fn directx8_buffer(core: CoreMode, depth: Option<(u16, u16)>) {
+    let (bits, valid) = depth.unwrap_or((16, 16));
     let samples = square(4410, 50);
     let samples: Vec<_> = samples
         .chunks_exact(2)
@@ -383,8 +383,10 @@ fn directx8_buffer(core: CoreMode, depth: Option<u16>) {
             .copy_from_slice(&(BASE + 0x2000 + DESC_EXTENDED_FORMAT).to_le_bytes());
         data[start..start + 2].copy_from_slice(&0xFFFEu16.to_le_bytes());
         data[start + 16..start + 18].copy_from_slice(&40u16.to_le_bytes());
-        // Valid bits 0 is normalized to the container's width. This is
-        // mono with a front-centre channel mask and the PCM subtype.
+        // Valid bits 0 is normalized to the container's width. Nonzero
+        // valid bits can leave unused bits in a wide PCM container.
+        data[start + 18..start + 20].copy_from_slice(&valid.to_le_bytes());
+        // Mono with a front-centre channel mask and the PCM subtype.
         data[start + 20..start + 40].copy_from_slice(&[
             4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71,
         ]);
@@ -456,9 +458,10 @@ fn directx8_buffer(core: CoreMode, depth: Option<u16>) {
             check(a, fail, 18)?;
             // Compare all bytes including the tail and valid-bit fixup.
             a.mov(eax, dword_ptr(l.at(DESC_EXTENDED_FORMAT + 16)))?;
-            a.sub(eax, 40)?;
+            a.sub(eax, 40 | (u32::from(valid) << 16))?;
             check(a, fail, 19)?;
-            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), i32::from(bits))?;
+            let reported = if valid == 0 { bits } else { valid };
+            a.mov(word_ptr(l.at(DESC_EXTENDED_FORMAT + 18)), i32::from(reported))?;
             a.mov(esi, l.at(DESC_EXTENDED_FORMAT) as u32)?;
             a.mov(edi, l.at(GOT_FORMAT) as u32)?;
             a.mov(ecx, EXTENDED_SIZE)?;
@@ -497,8 +500,8 @@ fn a_directx8_buffer_is_heard() {
 
 #[test]
 fn an_extensible_directsound_buffer_keeps_its_format_and_is_heard() {
-    for bits in [16, 24, 32] {
-        directx8_buffer(CoreMode::Normal, Some(bits));
+    for (bits, valid) in [(16, 0), (24, 20), (32, 24)] {
+        directx8_buffer(CoreMode::Normal, Some((bits, valid)));
     }
 }
 

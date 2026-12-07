@@ -427,14 +427,19 @@ fn secondary_format(cpu: &mut Cpu, at: u32) -> Result<(Format, Option<WaveFormat
     cpu.bus.guest_read_bytes(at, &mut wav);
     let rate = u32::from_le_bytes(wav[8..12].try_into().unwrap());
     let valid = u16::from_le_bytes(wav[header..header + 2].try_into().unwrap());
+    let valid = if valid == 0 { format.bits } else { valid };
+    // Windows accepts narrower widths in some 24- and 32-bit
+    // containers, and GetFormat reports the supplied width in that case.
+    let valid_bits =
+        valid == format.bits || matches!((format.bits, valid), (24 | 32, 20) | (32, 24));
     if block as u32 != format.block()
         || rate != format.bytes_per_second()
-        || (valid != 0 && valid != format.bits)
+        || !valid_bits
         || wav[header + 6..header + EXTENSIBLE_SIZE] != PCM_SUBFORMAT.0
     {
         return Err(DSERR_INVALIDPARAM);
     }
-    wav[header..header + 2].copy_from_slice(&format.bits.to_le_bytes());
+    wav[header..header + 2].copy_from_slice(&valid.to_le_bytes());
     Ok((format, Some(Arc::new(wav))))
 }
 

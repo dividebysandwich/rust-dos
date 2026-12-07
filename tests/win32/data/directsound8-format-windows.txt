@@ -1,4 +1,5 @@
-Native Windows version 10.0.26300, build 26300
+# Native Windows 10.0 (build 26300), x86 probe.
+
 DirectSoundCreate 00000000
 pcm 00000000 buffer
 normal 00000000 buffer
@@ -37,6 +38,24 @@ badblock 80070057 -
 badavg 80070057 -
 stereo3d 00000000 buffer
 stereo3dpan 00000000 buffer
+pcm24 00000000 buffer
+pcm32 00000000 buffer
+depth24 00000000 buffer
+depth32 00000000 buffer
+depth24valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=24 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=24 mask=00000003 tail=00,00
+  short=80070057/0
+depth32valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=32 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=32 mask=00000003 tail=00,00
+  short=80070057/0
+depth24valid20 00000000 buffer
+depth32valid24 00000000 buffer
 DirectSoundCreate8 00000000
 pcm 00000000 buffer
 normal 00000000 buffer
@@ -75,5 +94,35 @@ badblock 80070057 -
 badavg 80070057 -
 stereo3d 80070057 -
 stereo3dpan 80070057 -
+pcm24 00000000 buffer
+pcm32 00000000 buffer
+depth24 00000000 buffer
+depth32 00000000 buffer
+depth24valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=24 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=24 mask=00000003 tail=00,00
+  short=80070057/0
+depth32valid0 00000000 buffer
+  original size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=32 mask=00000003 tail=00,00
+  short=80070057/0
+  dupe=00000000
+  duplicate size=00000000/40 full=00000000/40 tag=fffe extra=22 valid=32 mask=00000003 tail=00,00
+  short=80070057/0
+depth24valid20 00000000 buffer
+depth32valid24 00000000 buffer
+effects buffer defer=0 00000000
+  acquire no effects=88780032
+  acquire wrong count=88780032 result=deadbeef
+  acquire bad flags=80070057
+  unknown effect=80040154 result=00000005
+  duplicate fx buffer=88780032
+effects buffer defer=1 00000000
+  acquire no effects=00000000
+  acquire wrong count=80070057 result=deadbeef
+  acquire bad flags=80070057
+  unknown effect=80040154 result=00000005
+  duplicate fx buffer=88780032
 capture8 class 00000000
 capture8 create 00000000

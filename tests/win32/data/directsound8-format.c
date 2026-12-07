@@ -38,7 +38,8 @@ static void format_info(const char *label, IDirectSoundBuffer *buf)
            (unsigned long)short_hr, (unsigned long)truncated);
 }
 
-static void buffer_case(IDirectSound *sound, const char *label, WORD tag,
+static void buffer_case(IDirectSound *sound, const char *label,
+                        WORD tag, WORD bits,
                         WORD extra, WORD valid, DWORD mask, int pcm_guid,
                         WORD block, DWORD bytes_per_sec, DWORD flags)
 {
@@ -58,7 +59,7 @@ static void buffer_case(IDirectSound *sound, const char *label, WORD tag,
     input.wf.Format.nSamplesPerSec = 22050;
     input.wf.Format.nAvgBytesPerSec = bytes_per_sec;
     input.wf.Format.nBlockAlign = block;
-    input.wf.Format.wBitsPerSample = 16;
+    input.wf.Format.wBitsPerSample = bits;
     input.wf.Format.cbSize = extra;
     input.wf.Samples.wValidBitsPerSample = valid;
     input.wf.dwChannelMask = mask;
@@ -67,13 +68,13 @@ static void buffer_case(IDirectSound *sound, const char *label, WORD tag,
 
     desc.dwSize = sizeof(desc);
     desc.dwFlags = flags;
-    desc.dwBufferBytes = 4096;
+    desc.dwBufferBytes = 4080;
     desc.lpwfxFormat = &input.wf.Format;
     hr = IDirectSound_CreateSoundBuffer(sound, &desc, &buf, NULL);
     printf("%s %08lx %s\n", label, (unsigned long)hr, buf ? "buffer" : "-");
     if (buf) {
         if (strcmp(label, "normal") == 0 || strcmp(label, "larger40") == 0 ||
-            strcmp(label, "valid0") == 0 || strcmp(label, "valid12") == 0 ||
+            strstr(label, "valid0") != NULL || strcmp(label, "valid12") == 0 ||
             strcmp(label, "valid8") == 0 ||
             strcmp(label, "mask0") == 0 || strcmp(label, "badavg") == 0) {
             format_info("original", buf);
@@ -105,25 +106,98 @@ static void modes(HMODULE mod, const char *name)
         return;
 
     IDirectSound_SetCooperativeLevel(sound, GetDesktopWindow(), DSSCL_NORMAL);
-    buffer_case(sound, "pcm", WAVE_FORMAT_PCM, 0, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "normal", 0xfffe, 22, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "extra1", 0xfffe, 1, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "larger23", 0xfffe, 23, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "larger40", 0xfffe, 40, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "larger41", 0xfffe, 41, 16, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "nullguid", 0xfffe, 22, 16, 3, 0, 4, 88200, flags);
-    buffer_case(sound, "valid17", 0xfffe, 22, 17, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "valid8", 0xfffe, 22, 8, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "valid12", 0xfffe, 22, 12, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "valid0", 0xfffe, 22, 0, 3, 1, 4, 88200, flags);
-    buffer_case(sound, "mask0", 0xfffe, 22, 16, 0, 1, 4, 88200, flags);
-    buffer_case(sound, "mask1", 0xfffe, 22, 16, 1, 1, 4, 88200, flags);
-    buffer_case(sound, "badblock", 0xfffe, 22, 16, 3, 1, 2, 88200, flags);
-    buffer_case(sound, "badavg", 0xfffe, 22, 16, 3, 1, 4, 44100, flags);
-    buffer_case(sound, "stereo3d", WAVE_FORMAT_PCM, 0, 16, 3, 1, 4, 88200,
+    buffer_case(sound, "pcm", WAVE_FORMAT_PCM, 16, 0, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "normal", 0xfffe, 16, 22, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "extra1", 0xfffe, 16, 1, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "larger23", 0xfffe, 16, 23, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "larger40", 0xfffe, 16, 40, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "larger41", 0xfffe, 16, 41, 16, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "nullguid", 0xfffe, 16, 22, 16, 3, 0, 4, 88200, flags);
+    buffer_case(sound, "valid17", 0xfffe, 16, 22, 17, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "valid8", 0xfffe, 16, 22, 8, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "valid12", 0xfffe, 16, 22, 12, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "valid0", 0xfffe, 16, 22, 0, 3, 1, 4, 88200, flags);
+    buffer_case(sound, "mask0", 0xfffe, 16, 22, 16, 0, 1, 4, 88200, flags);
+    buffer_case(sound, "mask1", 0xfffe, 16, 22, 16, 1, 1, 4, 88200, flags);
+    buffer_case(sound, "badblock", 0xfffe, 16, 22, 16, 3, 1, 2, 88200, flags);
+    buffer_case(sound, "badavg", 0xfffe, 16, 22, 16, 3, 1, 4, 44100, flags);
+    buffer_case(sound, "stereo3d", WAVE_FORMAT_PCM, 16, 0, 16, 3, 1, 4, 88200,
                 flags | DSBCAPS_CTRL3D);
-    buffer_case(sound, "stereo3dpan", WAVE_FORMAT_PCM, 0, 16, 3, 1, 4, 88200,
+    buffer_case(sound, "stereo3dpan", WAVE_FORMAT_PCM, 16, 0, 16, 3, 1, 4, 88200,
                 flags | DSBCAPS_CTRL3D | DSBCAPS_CTRLPAN);
+    buffer_case(sound, "pcm24", WAVE_FORMAT_PCM, 24, 0, 0, 3, 1, 6,
+                132300, flags);
+    buffer_case(sound, "pcm32", WAVE_FORMAT_PCM, 32, 0, 0, 3, 1, 8,
+                176400, flags);
+    buffer_case(sound, "depth24", 0xfffe, 24, 22, 24, 3, 1, 6, 132300, flags);
+    buffer_case(sound, "depth32", 0xfffe, 32, 22, 32, 3, 1, 8, 176400, flags);
+    buffer_case(sound, "depth24valid0", 0xfffe, 24, 22, 0, 3, 1, 6,
+                132300, flags);
+    buffer_case(sound, "depth32valid0", 0xfffe, 32, 22, 0, 3, 1, 8,
+                176400, flags);
+    buffer_case(sound, "depth24valid20", 0xfffe, 24, 22, 20, 3, 1, 6,
+                132300, flags);
+    buffer_case(sound, "depth32valid24", 0xfffe, 32, 22, 24, 3, 1, 8,
+                176400, flags);
+    IDirectSound_Release(sound);
+}
+
+/* Exercise the no-effects path without needing an effect installed. */
+static void effects(HMODULE mod)
+{
+    static const GUID unknown = {0x11223344, 0x1122, 0x3344, {0}};
+    device_create create = (device_create)GetProcAddress(mod, "DirectSoundCreate8");
+    WAVEFORMATEX wf = {WAVE_FORMAT_PCM, 1, 22050, 44100, 2, 16, 0};
+    DSEFFECTDESC effect = {0};
+    IDirectSound *sound = NULL;
+    IDirectSoundBuffer *buf = NULL, *dupe = NULL;
+    IDirectSoundBuffer8 *buf8 = NULL;
+    DSBUFFERDESC desc = {0};
+    HRESULT hr;
+    DWORD result;
+    unsigned n;
+
+    if (!create || FAILED(create(NULL, (void **)&sound, NULL)))
+        return;
+    IDirectSound_SetCooperativeLevel(sound, GetDesktopWindow(), DSSCL_NORMAL);
+    desc.dwSize = sizeof(desc);
+    desc.dwBufferBytes = 44100;
+    desc.lpwfxFormat = &wf;
+    effect.dwSize = sizeof(effect);
+    effect.guidDSFXClass = unknown;
+    for (n = 0; n < 2; ++n) {
+        desc.dwFlags = DSBCAPS_CTRLFX | (n ? DSBCAPS_LOCDEFER : DSBCAPS_LOCSOFTWARE);
+        hr = IDirectSound_CreateSoundBuffer(sound, &desc, &buf, NULL);
+        printf("effects buffer defer=%u %08lx\n", n, (unsigned long)hr);
+        if (!buf)
+            continue;
+        hr = IDirectSoundBuffer_QueryInterface(
+            buf, &IID_IDirectSoundBuffer8, (void **)&buf8);
+        if (buf8) {
+            hr = IDirectSoundBuffer8_AcquireResources(buf8, 0, 0, NULL);
+            printf("  acquire no effects=%08lx\n", (unsigned long)hr);
+            result = 0xdeadbeef;
+            hr = IDirectSoundBuffer8_AcquireResources(buf8, 0, 1, &result);
+            printf("  acquire wrong count=%08lx result=%08lx\n",
+                   (unsigned long)hr, (unsigned long)result);
+            hr = IDirectSoundBuffer8_AcquireResources(buf8, 0x80000000, 0, NULL);
+            printf("  acquire bad flags=%08lx\n", (unsigned long)hr);
+            result = 0xdeadbeef;
+            hr = IDirectSoundBuffer8_SetFX(buf8, 1, &effect, &result);
+            printf("  unknown effect=%08lx result=%08lx\n",
+                   (unsigned long)hr, (unsigned long)result);
+            IDirectSoundBuffer8_Release(buf8);
+            buf8 = NULL;
+        }
+        hr = IDirectSound_DuplicateSoundBuffer(sound, buf, &dupe);
+        printf("  duplicate fx buffer=%08lx\n", (unsigned long)hr);
+        if (dupe) {
+            IDirectSoundBuffer_Release(dupe);
+            dupe = NULL;
+        }
+        IDirectSoundBuffer_Release(buf);
+        buf = NULL;
+    }
     IDirectSound_Release(sound);
 }
 
@@ -140,6 +214,10 @@ int main(void)
 
     modes(mod, "DirectSoundCreate");
     modes(mod, "DirectSoundCreate8");
+    if (SUCCEEDED(CoInitialize(NULL))) {
+        effects(mod);
+        CoUninitialize();
+    }
 
     get = (get_class)GetProcAddress(mod, "DllGetClassObject");
     if (get) {
