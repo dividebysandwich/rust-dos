@@ -3847,6 +3847,66 @@ fn locked_pixels(cpu: &Cpu, data: u32, desc: u32, (w, h): (u32, u32), bytes: u32
     out
 }
 
+/// DirectDraw 7 under Windows 95 ignores source rotation on a solid
+/// fill but still rejects a rotated copy. See data/win95-ddraw-fill-fx.c.
+#[test]
+fn color_fill_ignores_source_rotation() {
+    const DDBLT_DDFX: u32 = 0x800;
+    const DDBLTFX_ROTATE90: u32 = 0x40;
+    const DDERR_NOROTATIONHW: u32 = 0x8876_0122;
+    const COLOR: u32 = 0x0000_001F;
+    let mut d = data();
+    desc(
+        &mut d,
+        DESC,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        4,
+        4,
+        0,
+    );
+    rgb32(&mut d, DESC);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, FX, 100);
+    put32(&mut d, FX + 4, DDBLTFX_ROTATE90);
+    put32(&mut d, FX + 0x50, COLOR);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for surface in [OFFSCREEN, SOURCE] {
+            let create = [Arg::At(DESC), Arg::At(surface), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        }
+        let fill = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(DDBLT_COLORFILL | DDBLT_DDFX | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &fill)?;
+        let copy = [
+            Arg::I(0),
+            Arg::Val(SOURCE),
+            Arg::I(0),
+            Arg::I(DDBLT_DDFX | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &copy)?;
+        find_pixels(a, l, &mut c, OFFSCREEN, LOCKED)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("color_fill_ignores_source_rotation", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 9);
+    assert_eq!(r[1..6], [0; 5], "DirectDraw creation through color fill");
+    assert_eq!(r[6], DDERR_NOROTATIONHW, "rotated source copy");
+    assert_eq!(r[7..], [0; 2], "lock and unlock");
+    assert_eq!(locked_pixels(&cpu, data, LOCKED, (4, 4), 4), [COLOR; 16]);
+}
+
 /// The probe's output: rows of hexadecimal pixels.
 fn probe_pixels(text: &str) -> Vec<u32> {
     text.split_whitespace()

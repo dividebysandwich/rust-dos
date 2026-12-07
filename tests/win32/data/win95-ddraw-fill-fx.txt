@@ -1,0 +1,9 @@
+DirectDrawCreate: 00000000
+SetCooperativeLevel: 00000000
+CreateSurface(dst): 00000000
+CreateSurface(src): 00000000
+fill without transform: 00000000
+first pixel low byte: 0000001F
+fill with rotate90: 00000000
+first pixel low byte: 0000001F
+source copy with rotate90: 88760122
