@@ -2088,6 +2088,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 
         // AH = 4Ah: Resize Memory Block
         //   ES = segment to resize, BX = new size in paragraphs
+        //   On success: AX = ES, the block's segment.
         //   On failure: AX = 0008, BX = largest size the block could be
         //   grown to, or AX = 0007 with BX kept when ES-1 holds no MCB.
         0x4A => {

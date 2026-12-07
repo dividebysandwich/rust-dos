@@ -164,7 +164,7 @@ fn free_and_resize_without_arena_header() {
 /// AH=4Ah answers with the resized block's segment in AX, which a program
 /// may read as the call's plain result. 15x15 (Nikita) does: its loader
 /// calls the resize with its segment already in AX, and jumps to what it
-/// gets back — a kept AX of 4Axx holds no module, and the program goes
+/// gets back. A kept AX of 4Axx holds no module, and the program goes
 /// silent on the zeroed memory there.
 #[test]
 fn resize_answers_with_the_block_segment() {
@@ -176,7 +176,7 @@ fn resize_answers_with_the_block_segment() {
     let seg = mcb::alloc(&mut cpu.bus, 0x1234, 0x100).unwrap();
 
     cpu.set_es(seg);
-    cpu.set_ax(0x4A00 | seg & 0xFF);
+    cpu.set_ax(0x4A00 | (seg & 0xFF));
     cpu.set_bx(0x50);
     cpu.set_cpu_flag(CpuFlags::CF, true);
     int21::handle(&mut cpu);
