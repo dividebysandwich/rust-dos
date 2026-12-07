@@ -1,0 +1,67 @@
+{
+ "cycles": 100000,
+ "start_time": "2002-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 15000,
+   "shot": "s015"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030"
+  },
+  {
+   "ms": 45000,
+   "shot": "s045"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090"
+  },
+  {
+   "ms": 105000,
+   "shot": "s105"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120"
+  }
+ ]
+}
