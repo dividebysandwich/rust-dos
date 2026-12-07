@@ -1410,6 +1410,47 @@ fn surface_caps_count_without_ddsd_caps() {
     assert_ne!(system & DDSCAPS_SYSTEMMEMORY, 0, "{system:08X}");
 }
 
+#[test]
+fn create_surface_refuses_nonlocal_video_memory_on_a_local_only_device() {
+    const NONLOCALVIDMEM: u32 = 0x2000_0000;
+    const DDERR_NONONLOCALVIDMEM: u32 = 0x8876_0276;
+    let mut d = data();
+    let flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT;
+    let nonlocal = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY | NONLOCALVIDMEM;
+    desc(&mut d, DESC, flags, nonlocal, 32, 32, 0);
+    let system = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY;
+    desc(&mut d, DESCS[0], flags, system, 32, 32, 0);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 640, 480))?;
+        c.com(
+            a,
+            l,
+            DD,
+            DD_SET_COOPERATIVE_LEVEL,
+            &[Arg::Val(HWND), Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN)],
+        )?;
+        for (desc, out) in [(DESC, FRONT), (DESCS[0], SOURCE)] {
+            c.com(
+                a,
+                l,
+                DD,
+                DD_CREATE_SURFACE,
+                &[Arg::At(desc), Arg::At(out), Arg::I(0)],
+            )?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine("nonlocal_surface", program);
+    run_until_done(&mut cpu, data);
+    assert_eq!(
+        results(&mut cpu, data, 5)[1..],
+        [0, 0, DDERR_NONONLOCALVIDMEM, 0]
+    );
+    assert_eq!(peek(&cpu, data + FRONT), 0);
+    assert_ne!(peek(&cpu, data + SOURCE), 0);
+}
+
 /// Where dx1_caps_program has GetCaps put the driver's caps and the
 /// emulation's, each a DDCAPS of DirectX 1's 172 bytes with a word
 /// after it that is left alone, and a DDCAPS of a size no DirectX has.
