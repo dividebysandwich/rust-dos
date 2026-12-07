@@ -678,6 +678,11 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
 /// padded with UCS-2 spaces.
 #[cfg(test)]
 pub(crate) fn joliet_disc() -> Vec<u8> {
+    joliet_disc_with_extra_depth(0)
+}
+
+#[cfg(test)]
+fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
     fn both(v: u32, bytes: usize) -> Vec<u8> {
         let le = v.to_le_bytes();
         let be = v.to_be_bytes();
@@ -712,7 +717,7 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
     type Dir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
     let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
     let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
-    let dirs: [Dir; 8] = [
+    let mut dirs: Vec<Dir> = vec![
         (
             20,
             20,
@@ -746,7 +751,25 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
         (26, 22, vec![dir(ucs2("My Game"), 27)]),
         (27, 26, vec![file(ucs2("game.exe;1"), 36, 9)]),
     ];
-    let mut disc = vec![0u8; 40 * DATA_SECTOR];
+    // Extend Games Folder / My Game in both trees when the test
+    // needs a file below the primary tree's usual depth limit.
+    for (index, is_joliet) in [(3, false), (7, true)] {
+        let name = |s: &str| if is_joliet { ucs2(s) } else { s.as_bytes().to_vec() };
+        let mut parent_index = index;
+        let start = 40 + u32::from(is_joliet) * extra;
+        for lba in start..start + extra {
+            let parent = dirs[parent_index].0;
+            dirs[parent_index].2.push(dir(name("NEST"), lba));
+            parent_index = dirs.len();
+            dirs.push((lba, parent, Vec::new()));
+        }
+        if extra != 0 {
+            let report = if is_joliet { "Long Report.txt;1" } else { "REPORT.TXT;1" };
+            dirs[parent_index].2.push(file(name(report), 37, 4));
+        }
+    }
+    let sectors = 40 + 2 * extra;
+    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
     for (lba, parent, records) in dirs {
         let mut sector = record(&[0], lba, 2048, true);
         sector.extend(record(&[1], parent, 2048, true));
@@ -769,7 +792,7 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
         }
         d[40..72].fill(b' ');
         d[40..48].copy_from_slice(b"NETSTORM");
-        d[80..88].copy_from_slice(&both(40, 4));
+        d[80..88].copy_from_slice(&both(sectors, 4));
         if kind == 2 {
             d[40..72].copy_from_slice(&ucs2(&format!("{:16}", "NetStorm Data")));
             d[88..91].copy_from_slice(b"%/@");
@@ -851,6 +874,21 @@ mod tests {
             files.resolve(&["Program Files", "missing.txt"]),
             "PROGRAM_\\MISSING.TXT"
         );
+    }
+
+    #[test]
+    fn joliet_files_below_the_ninth_directory_are_visible() {
+        let disc = joliet_disc_with_extra_depth(7);
+        let image = CdImage::from_memory("deep-joliet.iso", disc.into()).unwrap();
+        let volume = read_volume(&image).unwrap();
+        let mut components = vec!["Games Folder", "My Game"];
+        components.extend(["Nest"; 7]);
+        components.push("Long Report.txt");
+        let path = volume.files.resolve(&components);
+        assert!(matches!(
+            volume.files.file(&path),
+            Some(Node::Extent(e)) if (e.lba, e.size) == (37, 4)
+        ));
     }
 
     #[test]
