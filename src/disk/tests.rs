@@ -2192,6 +2192,42 @@ fn waves_folder(name: &str, files: usize) -> (PathBuf, PathBuf) {
     (root, waves)
 }
 
+/// Counting an overlay drive's free space takes each file's size from
+/// its folder's listing, as it does on a plain folder, so no file is
+/// statted where the host lists sizes (Windows), and the count is the
+/// plain folder's (#3400).
+#[test]
+fn free_space_of_an_overlay_drive_takes_sizes_from_the_listings() {
+    let base = scratch("overlay_free_space");
+    fs::create_dir_all(base.join("c")).unwrap();
+    for game in ["game", "plain"] {
+        fs::create_dir_all(base.join(game).join("saves")).unwrap();
+        fs::write(base.join(game).join("GAME.EXE"), [0; 5000]).unwrap();
+        fs::write(base.join(game).join("saves/slot1.sav"), [0; 9000]).unwrap();
+    }
+    let mut disk = DiskController::new(base.join("c"));
+    let opts = MountOptions { overlay: Some(base.join("upper")), ..MountOptions::default() };
+    disk.mount(3, &base.join("game"), opts, false).unwrap();
+    disk.mount(4, &base.join("plain"), MountOptions::default(), false).unwrap();
+    // A file above, written through the drive.
+    let h = disk.create_file(r"D:\SAVES\SLOT2.SAV", PSP).unwrap();
+    disk.write_file(h, &[0; 3000]).unwrap();
+    disk.close_file(h);
+    let h = disk.create_file(r"E:\SAVES\SLOT2.SAV", PSP).unwrap();
+    disk.write_file(h, &[0; 3000]).unwrap();
+    disk.close_file(h);
+    disk.host_dirs.forget();
+
+    let (folders, stats) = disk.free_space_work();
+    let overlay = disk.windows_free_space(4).unwrap();
+    let (after_folders, after_stats) = disk.free_space_work();
+    assert_eq!(after_folders - folders, 2, "the root and SAVES");
+    if cfg!(windows) {
+        assert_eq!(after_stats, stats, "no file statted");
+    }
+    assert_eq!(overlay, disk.windows_free_space(5).unwrap(), "as the plain folder");
+}
+
 /// An installer asks for each file before it copies it (Fields of Fire's
 /// setup 2,000 times a second): a name a recent folder lacks is looked up
 /// without reading the folder again, until `TRUST` has passed or the guest
@@ -3813,7 +3849,7 @@ impl hostfs::Backend for Unlistable {
     fn metadata(&self, _path: &Path) -> std::io::Result<hostfs::Meta> {
         Ok(hostfs::Meta { is_dir: true, len: 0, modified: None, readonly: false })
     }
-    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<(std::ffi::OsString, bool)>> {
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<hostfs::Listed>> {
         Err(std::io::ErrorKind::PermissionDenied.into())
     }
     fn create_dir(&self, _path: &Path) -> std::io::Result<()> {

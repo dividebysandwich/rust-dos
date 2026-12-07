@@ -24,6 +24,13 @@
     "/api/status": [
      "video.toadforce.commands",
      "activity.flips"
+    ],
+    "/api/stats": [
+     "dynrec.blocks",
+     "dynrec.flushes",
+     "dynrec.live_blocks",
+     "free_space.folders",
+     "free_space.stats"
     ]
    }
   }
