@@ -411,6 +411,101 @@ fn a_superclass_of_listbox_takes_windows_3_1s_list_box_messages() {
     assert_eq!(exit, 1, "{log}");
 }
 
+#[test]
+fn a_superclass_of_scrollbar_is_a_scroll_bar_control() {
+    // A class of the program's own made from SCROLLBAR, as Delphi makes
+    // TScrollBar: GetClassInfo, its window procedure passing every
+    // message on to SCROLLBAR's with CallWindowProc. Its window is a
+    // scroll bar control, whose range SetScrollRange and GetScrollRange
+    // with SB_CTL set and read. Exit code 1 when GetScrollRange gives 3
+    // and 90; 2 and 3 are calls that failed, 4 no window. SetScrollPos
+    // comes between the two, so that a minimum GetScrollRange doesn't
+    // get can't be read back from the 3 that SetScrollRange's call left
+    // on the 32-bit stack.
+    const CS_GLOBALCLASS: u16 = 0x4000;
+    const SET_SCROLL_POS: u16 = 62;
+    // The WNDCLASS at 20h, SCROLLBAR's procedure kept at 40h.
+    const WC: u8 = 0x20;
+    const BASE: u8 = 0x40;
+    let mut p = Program::default();
+    p.code.push(0);
+    p.push_string(b"SCROLLBAR\0");
+    p.code
+        .emit(&[0x1E]) // push ds
+        .push(WC as u16)
+        .call("USER", GET_CLASS_INFO)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06]) // or ax,ax; jnz over the next
+        .emit(&[0xB0, 2, 0xB4, 0x4C, 0xCD, 0x21])
+        .emit(&[0xA1, WC + 2, 0x00, 0xA3, BASE, 0x00]) // the procedure
+        .emit(&[0xA1, WC + 4, 0x00, 0xA3, BASE + 2, 0x00])
+        .emit(&[0xC7, 0x06, WC, 0x00])
+        .emit(&CS_GLOBALCLASS.to_le_bytes())
+        .emit(&[0x89, 0x3E, WC + 10, 0x00]); // mov [WC+10],di: the instance
+    let proc_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 2, 0x00, 0x00, 0x00]) // its procedure
+        .emit(&[0x8C, 0x0E, WC + 4, 0x00]); // mov [WC+4],cs
+    let name_at = p.code.here() + 4;
+    p.code
+        .emit(&[0xC7, 0x06, WC + 22, 0x00, 0x00, 0x00]) // its name
+        .emit(&[0x8C, 0x0E, WC + 24, 0x00])
+        .emit(&[0x1E])
+        .push(WC as u16)
+        .call("USER", REGISTER_CLASS)
+        .emit(&[0x0B, 0xC0, 0x75, 0x06])
+        .emit(&[0xB0, 3, 0xB4, 0x4C, 0xCD, 0x21]);
+    p.create_window(b"TSCROLL\0", POPUP, [0, 0, 100, 12], false, 0);
+    p.code
+        .emit(&[0x8B, 0xF0]) // mov si,ax
+        .emit(&[0x0B, 0xC0, 0x75, 0x06])
+        .emit(&[0xB0, 4, 0xB4, 0x4C, 0xCD, 0x21])
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .push(3)
+        .push(90)
+        .push(0) // no redraw
+        .call("USER", SET_SCROLL_RANGE)
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .push(50)
+        .push(0) // no redraw
+        .call("USER", SET_SCROLL_POS)
+        .emit(&[0x56]) // push si
+        .push(2) // SB_CTL
+        .emit(&[0x1E]) // push ds
+        .push(0x20)
+        .emit(&[0x1E]) // push ds
+        .push(0x22)
+        .call("USER", GET_SCROLL_RANGE)
+        .emit(&[
+            0xA1, 0x20, 0x00, // mov ax,[20h]
+            0x8B, 0x16, 0x22, 0x00, // mov dx,[22h]
+        ]);
+    exit_with_range(&mut p.code);
+    // The window procedure: CallWindowProc(SCROLLBAR's procedure, hwnd,
+    // msg, wParam, lParam).
+    let proc = p.code.here();
+    p.code
+        .emit(&[0x55, 0x8B, 0xEC]) // push bp; mov bp,sp
+        .emit(&[0xFF, 0x36, BASE + 2, 0x00]) // push word [BASE+2]
+        .emit(&[0xFF, 0x36, BASE, 0x00])
+        .emit(&[
+            0xFF, 0x76, 0x0E, // push [bp+0Eh] (hwnd)
+            0xFF, 0x76, 0x0C, // push [bp+0Ch] (msg)
+            0xFF, 0x76, 0x0A, // push [bp+0Ah] (wParam)
+            0xFF, 0x76, 0x08, // push [bp+8] (lParam)
+            0xFF, 0x76, 0x06, // push [bp+6]
+        ])
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[0x5D, 0xCA, 0x0A, 0x00]); // pop bp; retf 0Ah
+    p.code.patch(proc_at, proc);
+    let name = p.code.here();
+    p.code.emit(b"TSCROLL\0");
+    p.code.patch(name_at, name);
+    let (exit, log) = run("scrollbar_superclass", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
 /// Where the subclass tests keep a buffer in their data segment.
 const BUFFER: u16 = 0x20;
 
