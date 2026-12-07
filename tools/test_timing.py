@@ -55,8 +55,9 @@ def plan(*stops, **more):
             "stops": list(stops), **more}
 
 
-def run(side, speed=0.5, cpu=2.0, icount=1000.0, other_cpu=0.1):
+def run(side, speed=0.5, cpu=2.0, icount=1000.0, other_cpu=0.1, guest_fps=None):
     return {"side": side, "speed": speed, "cpu": cpu, "other_cpu": other_cpu,
+            "guest_fps": guest_fps,
             "work": {"icount": icount}, "plan_cycles": 100000,
             "frame.cpu_use at the ends": [90, 91]}
 
@@ -86,11 +87,13 @@ class Maths(unittest.TestCase):
 
     def test_measure(self):
         a = {"ms": 5000, "wall": 10, "cpu": 4, "busy": 20, "cpu_use": 90,
-             "work": {"icount": 100, "x": 2**32 - 5}}
+             "frames_drawn": 300, "work": {"icount": 100, "x": 2**32 - 5}}
         b = {"ms": 15000, "wall": 30, "cpu": 24, "busy": 50, "cpu_use": 91,
-             "work": {"icount": 1100, "x": 5}}
+             "frames_drawn": 540, "work": {"icount": 1100, "x": 5}}
         out = t.measure(a, b, True)
         self.assertEqual((out["speed"], out["cpu"], out["other_cpu"]), (0.5, 2.0, 0.5))
+        self.assertEqual((out["host_seconds"], out["host_cpu_seconds"]), (20, 20))
+        self.assertEqual((out["guest_frames_drawn"], out["guest_fps"]), (240, 12))
         self.assertEqual(out["work"], {"icount": 100, "x": 1})
         self.assertEqual((out["from_ms"], out["to_ms"]), (5000, 15000))
         self.assertEqual(set(t.measure(a, b, False)), {"from_ms", "to_ms", "work"})
@@ -98,6 +101,18 @@ class Maths(unittest.TestCase):
             t.measure(a, dict(b, work={"icount": 100, "x": 5}), True)
         with self.assertRaisesRegex(t.Stop, "positive"):
             t.measure(a, dict(b, cpu=4), True)
+
+    def test_guest_fps_is_optional(self):
+        a = {"ms": 0, "wall": 10, "cpu": 4, "busy": 20, "cpu_use": 90,
+             "frames_drawn": 300, "work": {"icount": 100}}
+        b = {"ms": 10000, "wall": 30, "cpu": 24, "busy": 50, "cpu_use": 91,
+             "work": {"icount": 1100}}
+        for other, frames in ((b, None), (dict(b, frames_drawn=299), None),
+                              (dict(b, frames_drawn=300), 0)):
+            out = t.measure(a, other, True)
+            self.assertEqual(out["guest_frames_drawn"], frames)
+            self.assertIsNone(out["guest_fps"])
+            self.assertEqual(out["cpu"], 2.0)
 
 
 class Rules(unittest.TestCase):
@@ -195,6 +210,25 @@ class Rules(unittest.TestCase):
                          t.verdict(scene(work={"icount": None}), differs, 0.5, [])["verdict"])
         both = [pair({}, {}), pair({}, {"icount": 900.0}, "control")]
         self.assertIn("work differs", t.verdict(s, both, 0.5, [])["verdict"])
+
+    def test_build_metrics_use_counted_real_pairs_in_either_order(self):
+        jobs = [
+            pair({"cpu": 2.0, "guest_fps": 18}, {"cpu": 1.8, "guest_fps": 32}, swap=True),
+            pair({"cpu": 20, "guest_fps": 999}, {"cpu": 20, "guest_fps": 999}, "control"),
+            pair({"cpu": 2.4, "guest_fps": 22}, {"cpu": 1.6, "guest_fps": 28}),
+        ]
+        dropped = [pair({"cpu": 50, "guest_fps": 900}, {"cpu": 50, "guest_fps": 900})]
+        key = "performance by build (median of counted real runs)"
+        out = t.verdict(scene(), jobs, 0.5, dropped)
+        self.assertAlmostEqual(out[key]["main"]["host CPU seconds per emulated second"], 2.2)
+        self.assertAlmostEqual(out[key]["branch"]["host CPU seconds per emulated second"], 1.7)
+        self.assertEqual(out[key]["main"]["game-drawn frames per wall second"], 20)
+        self.assertEqual(out[key]["branch"]["game-drawn frames per wall second"], 30)
+        jobs[0]["runs"][0]["guest_fps"] = None
+        without_fps = t.verdict(scene(), jobs, 0.5, dropped)
+        self.assertEqual(without_fps["verdict"], out["verdict"])
+        for side in ("main", "branch"):
+            self.assertIsNone(without_fps[key][side]["game-drawn frames per wall second"])
 
     def test_a_verdict_reports_the_pairs_not_counted_but_not_their_figures(self):
         dropped = [pair({"other_cpu": 0.9}, {"cpu": 9.0})]
