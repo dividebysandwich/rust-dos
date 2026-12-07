@@ -449,6 +449,15 @@ paragraphs after this list say. For each one:
    required timing verdict and figures. Counts and passing CI don't
    substitute for a required timing.
 
+   For timed runs, report main and branch CPU use and FPS together
+   when meaningful, from the same matched measurement window. Say
+   what the CPU figure measures (for example, host CPU time per
+   emulated second), what frames the FPS counts, and whether a frame
+   cap applies. Keep these numbers with the performance comparison,
+   separate from the output check. If host timings were not taken,
+   say why. Don't infer CPU use or FPS from counts or add a timing
+   requirement to a change that qualifies on removed work alone.
+
    Keep the target game's proof visible even when details are in a
    fixture or log. `Manual testing` can list tests and procedure.
    `Regression check` reports the other programs. Neither section
