@@ -47,6 +47,9 @@ pub const GLIDE: u32 = u32::MAX;
 
 /// The owner of the VGA's mode DISPDIB set (`take_vga`).
 pub const DISPDIB: u32 = u32::MAX - 1;
+/// The Win16 system VM took the VGA through the VDD (`take_vdd`).
+const VDD: u32 = u32::MAX - 2;
+pub const VDD_SAVED: u16 = 153;
 
 #[derive(Clone, Debug, Default)]
 pub struct Display {
@@ -68,6 +71,9 @@ pub struct Display {
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip or GetFlipStatus.
     pub flip_polls: Polls,
+    /// The Win16 task that took the display through the VDD, so its
+    /// exit can give the screen back even if it did not restore it.
+    vdd_tid: crate::savestate::Since<{ VDD_SAVED }, u32>,
 }
 
 /// Failed polls in a row of something the display does at a frame, by
@@ -148,7 +154,7 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
 /// while the display is the desktop's, or Glide's.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    let own = display.mode_owner != GLIDE && display.mode_owner != DISPDIB;
+    let own = display.mode_owner != GLIDE && !raw_vga_has_display(display.mode_owner);
     (display.mode.0 != 0 && own).then_some(display.mode)
 }
 
@@ -162,7 +168,7 @@ pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
 /// and bytes a line. The desktop's when DirectDraw hasn't set one.
 pub fn current(cpu: &mut Cpu) -> (u32, u32, u32, u32) {
     let (w, h, bpp) = state(cpu).display.mode;
-    if w != 0 {
+    if w != 0 && state(cpu).display.mode_owner != VDD {
         let pitch = screen::mode(cpu).map_or(w * bpp / 8, |m| m.pitch);
         return (w, h, bpp, pitch);
     }
@@ -206,6 +212,7 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.blocks.clear();
     display.mode = (w, h, bpp);
     display.mode_owner = owner;
+    *display.vdd_tid = 0;
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
@@ -257,15 +264,41 @@ pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
 /// and the windows are told (`display_changed`), as `restore` expects
 /// that size at the end.
 pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
+    take_raw_vga(cpu, (w, h, 8), DISPDIB, 0);
+}
+
+fn take_raw_vga(cpu: &mut Cpu, mode: (u32, u32, u32), owner: u32, tid: u32) {
     let old = display_mode(cpu);
     super::surface::video_memory_to_change(cpu);
     super::surface::video_memory_lost(cpu);
     let display = &mut state(cpu).display;
     display.blocks.clear();
-    display.mode = (w, h, 8);
-    display.mode_owner = DISPDIB;
+    display.mode = mode;
+    display.mode_owner = owner;
+    *display.vdd_tid = tid;
     display.exclusive = 0;
     display_changed(cpu, old);
+}
+
+/// The VDD hands the display to the Win16 task. Unlike DISPDIB, the
+/// program will set its own graphics mode, and GDI must not paint
+/// while it does that.
+pub fn take_vdd(cpu: &mut Cpu, tid: u32) {
+    take_raw_vga(cpu, (640, 400, 8), VDD, tid);
+    screen::set_text_mode(cpu);
+}
+
+/// A Win16 task that still owns the raw display has ended.
+pub fn end_vdd(cpu: &mut Cpu, tid: u32) {
+    let display = &cpu.bus.win32.ddraw.display;
+    if display.mode_owner == VDD && *display.vdd_tid == tid {
+        restore(cpu);
+    }
+}
+
+/// Whether Windows' display driver is displaced by raw VGA access.
+pub fn raw_vga_has_display(owner: u32) -> bool {
+    matches!(owner, DISPDIB | VDD)
 }
 
 /// Whether DISPDIB has the display (`take_vga`).
@@ -348,6 +381,7 @@ pub fn restore(cpu: &mut Cpu) {
     display.blocks.clear();
     display.mode = (0, 0, 0);
     display.mode_owner = 0;
+    *display.vdd_tid = 0;
     super::directdraw::modes_restored(cpu);
     // The desktop window takes the screen's size before it is painted.
     display_changed(cpu, old);
@@ -574,7 +608,8 @@ crate::state_fields!(Display {
     blocks,
     views,
     flip_at,
-    flip_polls
+    flip_polls,
+    vdd_tid
 });
 
 crate::state_fields!(Polls {

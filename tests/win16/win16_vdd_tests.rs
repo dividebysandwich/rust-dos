@@ -14,6 +14,14 @@ fn the_vdd_protected_mode_entry_keeps_the_callers_registers() {
     // The system VM's ID, then the VDD's ES:DI protected-mode pointer.
     let mut code = Code::new();
     code.emit(&[
+        0xB8, 0x13, 0x00, // mov ax,0013h
+        0xCD, 0x10, // int 10h: a graphics mode
+        0xB4, 0x0F, // mov ah,0Fh
+        0xCD, 0x10, // int 10h
+        0x3C, 0x13, // cmp al,13h
+    ]);
+    expect(&mut code, 0x74, 12);
+    code.emit(&[
         0xB8, 0x83, 0x16, // mov ax,1683h
         0xCD, 0x2F, // int 2Fh
         0x83, 0xFB, 0x01, // cmp bx,1
@@ -65,7 +73,14 @@ fn the_vdd_protected_mode_entry_keeps_the_callers_registers() {
     }
     code.emit(&[0x3B, 0xE5]); // cmp sp,bp
     expect(&mut code, 0x74, 11);
-    code.emit(&[0x5F, 0x07, 0xB0, 0x01]).exit_al();
+    code.emit(&[
+        0x5F, 0x07, // pop di; pop es
+        0xB4, 0x0F, // mov ah,0Fh
+        0xCD, 0x10, // int 10h
+        0x3C, 0x03, // cmp al,03h: text after the VDD takes over
+    ]);
+    expect(&mut code, 0x74, 13);
+    code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("vdd_pm_entry", program(&code, CODE));
     assert_eq!(exit, 1, "{log}");
 }

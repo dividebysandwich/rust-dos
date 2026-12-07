@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 152;
-/// The W32 versions this rust-dos loads: 136 to 151 and its own (138's
+const WIN32_VERSION: u16 = 153;
+/// The W32 versions this rust-dos loads: 136 to 152 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -47,14 +47,15 @@ const WIN32_VERSION: u16 = 152;
 /// Win32 programs WinExec started, `win16::task::EXEC32_SAVED`, 147's
 /// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, 148's no
 /// desktop's own depth beside the one it has, `version::OWN_DEPTH_SAVED`,
-/// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, and 151's
-/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`). A
+/// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, 151's
+/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`, and
+/// 152's no VDD display owner, `ddraw::display::VDD_SAVED`). A
 /// state saved before 136 holds the built-in Windows' stubs in RAM with
 /// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
 /// ones (`win32::trap`): the program would call other functions than
 /// its own, so the state doesn't load. States without a Windows program
 /// running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 17] = [
+const WIN32_LOADS: [u16; 18] = [
     136,
     137,
     138,
@@ -71,6 +72,7 @@ const WIN32_LOADS: [u16; 17] = [
     149,
     150,
     151,
+    152,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1347,6 +1349,7 @@ mod tests {
         (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
         (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
         (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
+        (153, 0x2A68_28B7_8793_3735), // Win16's VDD display owner
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

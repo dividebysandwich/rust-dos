@@ -325,6 +325,7 @@ static APIS: &[Api16] = &[
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
     rust("SwitchStackTo", 108, "www", switch_stack_to),
     rust("SwitchStackBack", 109, "", switch_stack_back),
+    register("VddPmApi", 0, super::vdd::call),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

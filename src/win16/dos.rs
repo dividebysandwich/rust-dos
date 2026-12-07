@@ -1115,11 +1115,14 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
         }
         // The MS-DOS extensions' entry point: none.
         0x168A => {}
-        // A VxD's API entry point (BX its id): 0:0, as for a VxD that
-        // isn't loaded. There are none to call.
+        // The Windows system VM: every Win16 task runs in it.
+        0x1683 => set_w(ctx, EBX, super::vdd::SYSTEM_VM),
+        // A VxD's protected-mode API in ES:DI. Other VxDs still
+        // return 0:0 as though not loaded.
         0x1684 => {
-            set_w(ctx, EDI, 0);
-            ctx.seg[Seg::ES as usize] = 0;
+            let entry = super::vdd::entry(cpu, w(ctx, EBX));
+            set_w(ctx, EDI, entry as u16);
+            ctx.seg[Seg::ES as usize] = (entry >> 16) as u16;
         }
         // XMS: none for protected-mode programs.
         0x4300 => set_al(ctx, 0),
