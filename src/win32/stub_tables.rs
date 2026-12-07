@@ -402,7 +402,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
             .modules
             .iter()
             .find(|m| m.base == dll.base && m.flags & loader::BUILTIN != 0);
-        let Some(module) = module else {
+        let Some(size) = module.map(|m| m.size) else {
             continue;
         };
         if dll.name == "DSOUND.DLL" {
@@ -411,7 +411,6 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         if !mended(Of::Dll(dll.name)) {
             continue;
         }
-        let size = module.size;
         let names: Vec<&'static str> = dll.apis.iter().map(|a| a.name).collect();
         let order = {
             let (bus, memory) = (&*bus, &process.memory);
