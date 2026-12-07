@@ -5,10 +5,12 @@ a copy of Windows. Its KERNEL32, USER32, GDI32, DirectX and the other
 system DLLs are written into the emulator, as its DOS is, and a game
 starts from the DOS prompt like a DOS game. No Windows files are needed.
 
-It is experimental: it runs fewer games than a Windows 95 or 98 image
-booted in the emulator ([win9x-howto.md](win9x-howto.md)). A program
-that calls a function the built-in DLLs don't have yet stops with a
-message naming it.
+It is the recommended way to run Windows games and programs. A
+program that calls a function the built-in DLLs don't have stops with a
+message naming it. A game that needs a real Windows driver, or a part
+of Windows the built-in one doesn't have, runs on a Windows 95 or 98
+image booted in the emulator instead
+([win9x-howto.md](win9x-howto.md)).
 
 This page is about using it. The games known to run, and what each
 needs, are in
@@ -52,13 +54,15 @@ gets onto the hard disk in one of three ways, which
 [Getting the game installed](../CONFIGURATION.md#getting-the-game-installed)
 describes:
 
-- **Run its setup** the first time the game starts. InstallShield 5,
-  InstallShield 3 with `_INST32I.EX_` beside `SETUP.EXE`, and Wise
-  setups run. InstallShield's `SETUP.EXE` is a 16-bit launcher that only
-  starts the 32-bit engine; the built-in Windows unpacks that engine
-  into `TEMP` and starts it itself, with the command line Windows 98
-  SE's launcher gives it. The launcher's clean-up program is 16-bit and
-  isn't run, so the engine's files stay in `TEMP`.
+- **Run its setup** the first time the game starts, from a
+  [`[launch]`](../CONFIGURATION.md#launch) section: `installer=` is the
+  setup and `game=` the program it installs, by the long names the setup
+  shows. InstallShield 5, InstallShield 3 with `_INST32I.EX_` beside
+  `SETUP.EXE`, and Wise setups run. InstallShield's `SETUP.EXE` is a
+  16-bit launcher that only starts the 32-bit engine; the built-in Windows
+  unpacks that engine into `TEMP` and starts it itself, with the command
+  line Windows 98 SE's launcher gives it. The launcher's clean-up program
+  is 16-bit and isn't run, so the engine's files stay in `TEMP`.
 - **Unpack the installer** with an
   [`[install]`](../CONFIGURATION.md#unpacking-the-installer) section,
   without running the setup: InstallShield 5 and 6 cabinets and
