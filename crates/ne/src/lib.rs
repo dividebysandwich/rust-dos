@@ -173,6 +173,36 @@ impl Segment {
             .ok_or(Error::Truncated("segment data"))
     }
 
+    /// What the loader puts at the start of the segment's memory: its data
+    /// in `file`, or for an iterated segment (`SEG_ITERATED`) the data its
+    /// records give. A record is a repeat count (a word), a byte count (a
+    /// word) and that many bytes, which the segment gets that many times
+    /// in a row. Relocations' offsets are in the expanded data.
+    pub fn contents(&self, file: &[u8]) -> Result<Vec<u8>> {
+        let data = self.data(file)?;
+        if self.flags & SEG_ITERATED == 0 {
+            return Ok(data.to_vec());
+        }
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < data.len() {
+            let (Some(repeat), Some(len)) = (u16_at(data, at), u16_at(data, at + 2)) else {
+                return Err(Error::Truncated("iterated record"));
+            };
+            let bytes = data
+                .get(at + 4..at + 4 + len as usize)
+                .ok_or(Error::Truncated("iterated record"))?;
+            if out.len() + bytes.len() * repeat as usize > 0x1_0000 {
+                return Err(Error::Invalid("iterated data over 64 KB".into()));
+            }
+            for _ in 0..repeat {
+                out.extend_from_slice(bytes);
+            }
+            at += 4 + len as usize;
+        }
+        Ok(out)
+    }
+
     /// Its relocations in `file`, which follow its data.
     pub fn relocations(&self, file: &[u8]) -> Result<Vec<Relocation>> {
         if !self.has_relocations() {
