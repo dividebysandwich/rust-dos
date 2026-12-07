@@ -2537,12 +2537,12 @@ mod tests {
     use super::*;
     use crate::win16::global;
     use crate::win32::Process;
-    use crate::win32::memory::{Memory, PAGE_READWRITE, PRIVATE, Pool, is_pageable};
+    use crate::win32::memory::{Memory, PAGE_READWRITE, PRIVATE, init_test_pool, is_pageable};
     use crate::win32::system::{LDT_ENTRIES, LDT_OFFSET};
 
     fn alias_machine() -> Box<Cpu> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        init_test_pool(&mut cpu.bus);
         for id in [1, 2] {
             let mut process = Process::default();
             process.id = id;

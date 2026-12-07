@@ -1679,6 +1679,13 @@ crate::state_fields!(Region {
 });
 crate::state_fields!(Memory { cr3, regions });
 
+/// Give a synthetic machine the same minimum workspace as our tests
+/// that construct page tables directly.
+#[cfg(test)]
+pub(crate) fn init_test_pool(bus: &mut Bus) {
+    bus.win32.pool = Some(Pool::take(bus, 0x40_0000).expect("a page pool"));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
