@@ -783,13 +783,21 @@ mod tests {
 
     /// The built-in Windows on `adapter`, its desktop on the screen.
     fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
-        use crate::video::adapter::VideoSetup;
+        use crate::video::adapter::{Adapter, VideoSetup};
+        use crate::voodoo::Board;
+
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let setup = VideoSetup {
             adapter,
             ..Default::default()
         };
         crate::video::bios::install(&mut cpu.bus, setup);
+        // Installing the video BIOS doesn't attach the 3dfx device.
+        cpu.bus.configure_voodoo(match adapter {
+            Adapter::Banshee => Some(Board::Banshee),
+            Adapter::Voodoo3 => Some(Board::Voodoo3),
+            _ => None,
+        });
         super::super::init(&mut cpu);
         user(&mut cpu).desktop = true;
         cpu
