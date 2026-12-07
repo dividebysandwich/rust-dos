@@ -404,8 +404,9 @@ class FakeServer:
     """The replies of a run whose time moves 1 s a status."""
     frame = {"cpu_use": 95}
 
-    def __init__(self, **changed):
+    def __init__(self, *, frames_per_tick=None, **changed):
         self.ms, self.sent, self.changed = 1000, [], changed
+        self.frames_per_tick = frames_per_tick
 
     def ask(self, method, path, body=None, limit=30):
         self.sent.append((method, path))
@@ -415,7 +416,10 @@ class FakeServer:
         self.sent.append((method, path))
         if path == "/api/status":
             self.ms += 1000
-            return {"activity": {"emulated_ns": self.ms * 1_000_000}, "icount": self.ms * 10,
+            activity = {"emulated_ns": self.ms * 1_000_000}
+            if self.frames_per_tick is not None:
+                activity["frames_drawn"] = self.ms // 1000 * self.frames_per_tick
+            return {"activity": activity, "icount": self.ms * 10,
                     "paused": True, "deterministic": {"start_time": "1999-06-01 12:00:00"},
                     "video": {"fps_cap": None, "voodoo": {"opengl": False}}, **self.changed}
         return {"/api/stats": {"audio_driver": "wasapi", "frame": self.frame},
@@ -567,6 +571,15 @@ class Runs(unittest.TestCase):
         self.assertEqual((out["frame.cpu_use at the ends"], read), ([95, 95], (True, True, True)))
         self.assertLess(server.sent.index(("POST", "/api/fps_cap")),
                         server.sent.index(("POST", "/api/control/resume")))
+
+    def test_a_timed_window_reads_game_frames_from_status(self):
+        out, _ = self.timed(FakeServer(frames_per_tick=30), True)
+        self.assertEqual((out["from_ms"], out["to_ms"]), (5000, 17000))
+        self.assertEqual((out["host_seconds"], out["host_cpu_seconds"]), (36, 12))
+        self.assertEqual((out["guest_frames_drawn"], out["guest_fps"]), (360, 10))
+        missing, _ = self.timed(FakeServer(), True)
+        self.assertIsNone(missing["guest_frames_drawn"])
+        self.assertIsNone(missing["guest_fps"])
 
     def test_a_window_records_the_other_processes(self):
         # The window runs from 5 to 17 s and status moves 1 s a call, so

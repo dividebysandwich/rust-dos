@@ -402,20 +402,19 @@ paragraphs after this list say. For each one:
      prompt with the steps in the issue.
    - The finding is fixed only if it no longer happens, as often as it
      happened before (ten times for one that happened sometimes).
-   - For a performance finding, show the work the fix removes first:
-     deterministic runs of both builds, from states each build saved
-     itself or from power-on, with identical frames and a lower count
-     of that work (`/api/stats`, or the card's and its renderer's
-     counts under `video` in `/api/status`). Then put a number on it:
-     a `check` of `tools/timing.py` on a scene at that place, and give
-     its verdict and pairs ("Timing runs" in
-     `docs/comparing-builds.md`). A `series` is for a fix that makes
-     the same work faster with no counter to show it, a gain close to
-     the runs' spread, or a fix that trades one cost for another.
-     `AGENTS.md`'s "Checks in proportion to the change" says how much
-     checking each kind of change needs, and its "Comparing what two
-     builds draw" says how to reach a renderer's OpenGL path in the
-     deterministic runs.
+   - For a performance finding, compare both builds from states each
+     build saved itself or from power-on. Check the output with
+     deterministic runs and count any work the fix removes first
+     (`/api/stats`, or the card's and its renderer's counts under
+     `video` in `/api/status`). When counts suffice under "Removing
+     work" in `docs/comparing-builds.md`, a `check` on the same scene
+     can put a number on the gain, but the pull request doesn't wait
+     for timing. Otherwise follow "Timing runs" there for the timings
+     the change needs. Give the verdict and pairs for any timing.
+     `AGENTS.md`'s "Checks in proportion to the change" says which
+     comparisons each change needs. Its "Comparing what two builds
+     draw" also covers paths that can't run deterministically, such
+     as the Voodoo cards' OpenGL drawing.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
