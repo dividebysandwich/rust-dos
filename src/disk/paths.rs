@@ -287,9 +287,9 @@ impl DiskController {
 
     /// The names of the entries of the directory `dos_dir`, as (long
     /// name, DOS name): the host's names are the long names Windows has,
-    /// and so are a CD's Joliet names; a disk image's are the long names
-    /// its long name entries hold, or the DOS name of an entry without
-    /// them. `dos_dir` may have long names, as a Win32 call gives them.
+    /// as are a CD's Joliet or original ISO 9660 names. A disk image's
+    /// long names come from its long name entries, or from the DOS name
+    /// of an entry without one. `dos_dir` may use Win32 long names.
     /// None for a directory that isn't there. A host folder's are its
     /// kept entries (`HostDirCache`), shared rather than copied:
     /// FindFirstFileA asks for them on each call.

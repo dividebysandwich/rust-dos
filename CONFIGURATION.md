@@ -4086,9 +4086,11 @@ can be ISO 9660 or High Sierra, the format of discs mastered before ISO
 9660. Audio tracks can be Ogg Vorbis, FLAC or MP3 files (FILE ... MP3, OGG
 or FLAC, or WAVE as many sheets call them), and WAVE files at other rates:
 they are decoded to CD audio as they play. Programs run from the image as
-from any other drive. DOS programs see the names of the disc's ISO 9660
-tree, as MSCDEX shows them; Windows programs on the built-in Windows see
-its Joliet long names where the disc has them, as on Windows 95.
+from any other drive. DOS programs see the disc's ISO 9660 names as
+MSCDEX shows them, using 8.3 aliases for longer names. Built-in Windows
+uses the disc's Joliet names where present. On ISO 9660 discs without
+Joliet, it shows the original primary names, including names longer
+than 8.3.
 
 An image of whole 2352-byte sectors (a BIN, a CHD, a CloneCD image, or a
 BlindWrite or Alcohol 120% image read in raw mode) keeps each data

@@ -1,6 +1,7 @@
 //! The ISO 9660 file system of a CD's data track, read into a directory
-//! tree of DOS names, as MSCDEX shows it to programs, with the long names
-//! of the disc's Joliet tree, which Windows 95 and later show.
+//! tree of DOS names, as MSCDEX shows it to programs. Windows 95 and
+//! later show the disc's Joliet names if it has them, or the primary
+//! ISO 9660 names, which can be longer than 8.3.
 //!
 //! A Joliet disc has two directory trees over the same files: the primary
 //! one, whose names DOS reads, and one with names of up to 64 UCS-2
@@ -541,16 +542,16 @@ fn pair(
     pairs
 }
 
-/// The entries of a directory, from its records in the primary tree
-/// (`tree`) and in Joliet's, either of which may be missing: the primary
-/// tree's with the DOS names programs see them by and the Joliet names of
-/// those Joliet has, then those only Joliet has, with DOS names made from
-/// theirs.
+/// The entries of a directory, from its records in the primary and
+/// Joliet trees, either of which may be missing. Joliet names are the
+/// long names where present. On an ISO 9660 disc with no Joliet tree,
+/// the primary identifiers are the long names instead.
 fn entries(
     image: &CdImage,
     tree: Tree,
     primary: Option<&Extent>,
     joliet: Option<&Extent>,
+    use_primary_names: bool,
 ) -> Vec<Entry> {
     let (primary_names, primary): (Vec<String>, Vec<Record>) = primary
         .map_or_else(Vec::new, |dir| dos_entries(image, tree, dir))
@@ -567,7 +568,7 @@ fn entries(
         }
     }
     // The names made for what only Joliet has don't take the primary
-    // tree's, which are 8.3 names and so stay as they are.
+    // tree's DOS names, whether original 8.3 names or generated aliases.
     let names: Vec<&str> = primary_names
         .iter()
         .map(String::as_str)
@@ -587,7 +588,13 @@ fn entries(
         .chain(in_joliet)
         .zip(dos_names)
         .map(|((record, long, in_primary, joliet_dir), name)| Entry {
-            long: long.filter(|long| *long != name),
+            long: long.filter(|long| *long != name).or_else(|| {
+                (use_primary_names
+                    && record.name != name
+                    && !record.name.is_empty()
+                    && !record.name.contains(['\\', '/']))
+                .then(|| record.name.clone())
+            }),
             name,
             record,
             in_primary,
@@ -615,6 +622,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let root = descriptors.root()?;
     files.insert_dir_record("", root);
     let joliet_root = descriptors.joliet_root();
+    let use_primary_names = tree == Tree::Primary && joliet_root.is_none();
     let mut visited = HashSet::new();
     let mut pending = vec![(String::new(), Some(root), joliet_root, 0)];
     while let Some((path, primary, joliet, depth)) = pending.pop() {
@@ -622,7 +630,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
         if !visited.insert((primary.map(|d| d.lba), joliet.map(|d| d.lba))) {
             continue;
         }
-        for entry in entries(image, tree, primary.as_ref(), joliet.as_ref()) {
+        for entry in entries(image, tree, primary.as_ref(), joliet.as_ref(), use_primary_names) {
             let child = if path.is_empty() {
                 entry.name
             } else {
