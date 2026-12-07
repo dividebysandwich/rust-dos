@@ -59,10 +59,10 @@ pub struct Mode {
     pub pitch: u32,
 }
 
-/// The sizes the desktop can have on every adapter: those
-/// `win32_desktop` gives its own, which EnumDisplaySettings lists and
-/// ChangeDisplaySettings sets, with more on a ToadForce
-/// (`desktop_sizes`).
+/// The desktop sizes common to every adapter, also available at
+/// startup through `win32_desktop`. EnumDisplaySettings and
+/// ChangeDisplaySettings also use the adapter's extensions
+/// (`modes_at_sizes`).
 pub const DESKTOP_SIZES: [(u32, u32); DesktopSize::ALL.len()] = {
     let mut sizes = [(0, 0); DesktopSize::ALL.len()];
     let mut i = 0;

@@ -833,20 +833,42 @@ mod tests {
     #[test]
     fn a_voodoo3_offers_1280_by_1024_at_256_colors() {
         use crate::video::adapter::Adapter;
-        use crate::win32::ddraw::display as ddraw;
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
 
         let mut cpu = desktop_on(Adapter::Voodoo3);
+        let desktop = screen::desktop(&cpu);
         let mode = (1280, 1024, 8);
-        assert!(ddraw::modes(&cpu).contains(&mode), "DirectDraw must list the mode");
-        assert!(display_modes(&cpu).contains(&mode), "USER32 must list the mode");
-        assert_eq!(set_display_mode(&mut cpu, Some(mode)), DISP_CHANGE_SUCCESSFUL);
+        assert!(
+            ddraw::modes(&cpu).contains(&mode),
+            "DirectDraw must list the mode"
+        );
+        assert!(
+            display_modes(&cpu).contains(&mode),
+            "USER32 must list the mode"
+        );
+        assert_eq!(
+            set_display_mode(&mut cpu, Some(mode)),
+            DISP_CHANGE_SUCCESSFUL
+        );
         let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
         assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen::mode(&cpu), Some(desktop));
 
-        assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), 0);
+        assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), DD_OK);
         let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
         assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+    }
+
+    #[test]
+    fn the_voodoo3_mode_is_not_added_to_the_banshee() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::display as ddraw;
+
+        let cpu = desktop_on(Adapter::Banshee);
+        let mode = (1280, 1024, 8);
+        assert!(!ddraw::modes(&cpu).contains(&mode));
+        assert!(!display_modes(&cpu).contains(&mode));
     }
 
     /// ChangeDisplaySettings changes the desktop's depth, which GDI then
