@@ -22,6 +22,8 @@ import fdisbull.dosbox_rpc as dr
 from fdisbull.screenshot_codecs import decode_screenshot
 from PIL import Image
 
+from bench_support import children, close_rust, require_gradient
+
 
 def drive_at(folder, fixture):
     folder.mkdir()
@@ -35,14 +37,14 @@ def rust(binary, fixture, folder, count):
     drive = drive_at(folder, fixture)
     log = folder / 'stdout.log'
     launch_started = time.perf_counter_ns()
-    command = [str(binary), '--no-config', '--hidden', '--mute',
+    command = [str(binary), '--no-config', '--hidden', '--mute', '--exit-with-parent',
                '--audio-output', 'null', '--debug-server', '127.0.0.1:0',
                '--core', 'normal', '--cycles', '10000', '--fps-cap', 'off',
                '-d', str(drive), '--log', str(folder / 'emulator.log')]
     env = {k: v for k, v in os.environ.items() if not k.startswith('SDL_')}
     env['SDL_VIDEO_DRIVER'] = 'dummy'
     with log.open('wb') as stream:
-        proc = subprocess.Popen(command, cwd=folder, env=env,
+        proc = children.start(command, cwd=folder, env=env,
                                 stdin=subprocess.DEVNULL, stdout=stream,
                                 stderr=subprocess.STDOUT)
     conn = None
@@ -80,6 +82,8 @@ def rust(binary, fixture, folder, count):
         time.sleep(.5)
         call('POST', '/api/control/pause', {})
         assert call('GET', '/api/status')['paused']
+        pixels = call('GET', '/api/memory?addr=phys:A0000&len=64000&format=raw', raw=True)
+        require_gradient(pixels)
         warm = call('GET', '/api/screenshot', raw=True)
         assert warm[:8] == b'\x89PNG\r\n\x1a\n'
         warm_image = Image.open(io.BytesIO(warm))
@@ -100,20 +104,11 @@ def rust(binary, fixture, folder, count):
                           'height': int.from_bytes(png[20:24], 'big'),
                           'png_mode': image.mode, 'sha256': digest})
         return {'path': 'rust-debug', 'shots': shots, 'audio_driver': 'null',
+                'gradient_verified': True,
                 'service_ready_ms': round(service_ready_ms, 3),
                 'entry_ready_ms': round(entry_ready_ms, 3)}
     finally:
-        if conn is not None and proc.poll() is None:
-            try:
-                call('POST', '/api/control/quit', {})
-                proc.wait(timeout=5)
-            except Exception:
-                proc.terminate()
-        if conn is not None:
-            conn.close()
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(timeout=5)
+        close_rust(proc, conn, lambda: call('POST', '/api/control/quit', {}))
 
 
 def dosbox(binary, shim, fixture, folder, count):
@@ -126,7 +121,7 @@ def dosbox(binary, shim, fixture, folder, count):
         idx = args.index('--agent-config')
         args[idx:idx] = ['-set', 'cpu cycles=max', '-set', 'cpu core=dynamic']
         kwargs['env']['DYLD_INSERT_LIBRARIES'] = str(shim)
-        return original(args, **kwargs)
+        return children.start(args, popen=original, **kwargs)
 
     dr.subprocess.Popen = patched
     try:
@@ -151,6 +146,11 @@ def dosbox(binary, shim, fixture, folder, count):
             'session_id': sid, 'operation_id': pause['operation_id'],
             'timeout_ms': 5000}, timeout_ms=6000)
         assert stopped['state'] == 'stopped' and stopped['stop_reason']['kind'] == 'pause', stopped
+        pixels = rpc.call('memory.read', {
+            'session_id': sid,
+            'address': {'space': 'segmented', 'segment': '0xA000', 'offset': '0x00000000'},
+            'length': 64000})
+        require_gradient(base64.b64decode(pixels['data_base64'], validate=True))
 
         def shot():
             return rpc.call('video.screenshot', {'session_id': sid})
@@ -180,6 +180,7 @@ def dosbox(binary, shim, fixture, folder, count):
                           'wire_bytes': len(wire),
                           'png_mode': image.mode, 'sha256': digest})
         return {'path': 'dosbox-agent', 'shots': shots,
+                'gradient_verified': True,
                 'audio_driver': 'coreaudio', 'video_driver': 'dummy',
                 'agent_ready_ms': round(agent_ready_ms, 3),
                 'entry_ready_ms': round(entry_ready_ms, 3)}
@@ -240,4 +241,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    with children:
+        main()

@@ -10,13 +10,14 @@ import os
 from pathlib import Path
 import re
 import shutil
-import statistics
 import subprocess
 import sys
 import tempfile
 import time
 
 import fdisbull.dosbox_rpc as dr
+
+from bench_support import children, close_rust, require_doom_marker, verified_doom_medians
 
 DOOM_ARGS = ['-timedemo', 'demo1', '-nosound']
 
@@ -62,18 +63,21 @@ def batch(binary, game_dir, folder):
                'DOOM.EXE', *DOOM_ARGS]
     before = cpu_times()
     started = time.perf_counter_ns()
-    proc = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL,
+    proc = children.start(command, cwd=folder, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         output, _ = proc.communicate(timeout=150)
         wall_ms = (time.perf_counter_ns() - started) / 1e6
         background = other_cpu(before, {os.getpid(), proc.pid})
         (folder / 'stdout.log').write_bytes(output)
-        if proc.returncode != 1 or b'timed 1710 gametics' not in output:
+        if proc.returncode != 1:
             raise RuntimeError(f'rust batch Doom timedemo did not complete: {proc.returncode}')
+        gametics = require_doom_marker(output.decode(errors='replace'))
         return {'path': 'rust-batch', 'wall_ms': round(wall_ms, 3),
                 'background_cpu_s_lower_bound': background,
-                'exit_code': proc.returncode, 'timedemo_verified': True}
+                'exit_code': proc.returncode, 'timedemo_verified': True,
+                'timedemo_gametics': gametics,
+                'completion_validation': 'stdout_marker'}
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -89,7 +93,7 @@ def dosbox(binary, shim, game_dir, folder):
         idx = args.index('--agent-config')
         args[idx:idx] = ['-set', 'cpu cycles=max', '-set', 'cpu core=dynamic']
         kwargs['env']['DYLD_INSERT_LIBRARIES'] = str(shim)
-        return original(args, **kwargs)
+        return children.start(args, popen=original, **kwargs)
 
     dr.subprocess.Popen = patched
     try:
@@ -125,10 +129,13 @@ def dosbox(binary, shim, game_dir, folder):
         guest_exit = result.get('stop_reason', {}).get('guest_exit', {})
         if guest_exit.get('requested_exit_code') != 1:
             raise RuntimeError(f'DOSBox-X Doom exit code not verified: {guest_exit}')
+        # The measured agent exposes neither its screen nor DOS text after
+        # exit. Keep this diagnostic out of marker-verified comparisons.
         return {'path': 'dosbox-agent', 'wall_ms': round(wall_ms, 3),
                 'background_cpu_s_lower_bound': background,
                 'exit_state': result['state'], 'guest_exit_code': 1,
-                'timedemo_exit_observed': True,
+                'guest_exit_observed': True, 'timedemo_verified': False,
+                'completion_validation': 'exit_only_no_completion_marker',
                 'audio_driver': 'coreaudio', 'video_driver': 'dummy'}
     finally:
         log = Path(rpc.temporary.name) / 'emulator.log'
@@ -140,14 +147,14 @@ def dosbox(binary, shim, game_dir, folder):
 def debug(binary, game_dir, folder):
     drive = drive_at(folder, game_dir)
     stdout = folder / 'stdout.log'
-    command = [str(binary), '--no-config', '--hidden', '--mute',
+    command = [str(binary), '--no-config', '--hidden', '--mute', '--exit-with-parent',
                '--audio-output', 'null', '--debug-server', '127.0.0.1:0',
                '--core', 'auto', '--cycles', 'max', '--fps-cap', 'off',
                '-d', str(drive), '--log', str(folder / 'emulator.log')]
     env = {k: v for k, v in os.environ.items() if not k.startswith('SDL_')}
     env['SDL_VIDEO_DRIVER'] = 'dummy'
     with stdout.open('wb') as log:
-        proc = subprocess.Popen(command, cwd=folder, env=env,
+        proc = children.start(command, cwd=folder, env=env,
                                 stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=subprocess.STDOUT)
     conn = None
@@ -204,11 +211,15 @@ def debug(binary, game_dir, folder):
                 or last_exit.get('resident') is not False
                 or last_exit.get('aborted') is not False):
             raise RuntimeError(f'rust debug Doom exit not verified: {last_exit}')
+        screen = api('GET', '/api/screen/text')
+        gametics = require_doom_marker('\n'.join(screen['lines']))
         stats = api('GET', '/api/stats')
         (folder / 'stats.json').write_text(json.dumps(stats, indent=2) + '\n')
         return {'path': 'rust-debug', 'wall_ms': round(wall_ms, 3),
                 'background_cpu_s_lower_bound': background,
                 'timedemo_exit_observed': True,
+                'timedemo_verified': True, 'timedemo_gametics': gametics,
+                'completion_validation': 'screen_text_marker',
                 'guest_exit_code': last_exit['code'],
                 'icount_entry': entry['icount'],
                 'icount_end': status['icount'],
@@ -216,17 +227,7 @@ def debug(binary, game_dir, folder):
                 'audio_driver': status['audio']['driver'],
                 'program_at_end': status.get('program')}
     finally:
-        if conn is not None and proc.poll() is None:
-            try:
-                api('POST', '/api/control/quit', {})
-                proc.wait(timeout=5)
-            except Exception:
-                proc.terminate()
-        if conn is not None:
-            conn.close()
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(timeout=5)
+        close_rust(proc, conn, lambda: api('POST', '/api/control/quit', {}))
 
 
 def main():
@@ -272,13 +273,14 @@ def main():
             results['runs'].append(row)
             (root / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
             print(json.dumps(row), flush=True)
-    results['medians_ms'] = {
-        path: round(statistics.median(r['wall_ms'] for r in results['runs']
-                                      if r['path'] == path), 3)
-        for path in ('rust-batch', 'rust-debug', 'dosbox-agent')}
+    results['medians_ms'] = verified_doom_medians(results['runs'])
+    results['unverified_paths'] = sorted({r['path'] for r in results['runs']
+                                         if r.get('timedemo_verified') is not True})
     (root / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
-    print(json.dumps({'medians_ms': results['medians_ms']}), flush=True)
+    print(json.dumps({'medians_ms': results['medians_ms'],
+                      'unverified_paths': results['unverified_paths']}), flush=True)
 
 
 if __name__ == '__main__':
-    main()
+    with children:
+        main()

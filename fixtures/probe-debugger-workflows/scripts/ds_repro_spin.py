@@ -23,6 +23,8 @@ SHIM = Path(os.environ['BENCH_AUDIO_SHIM']).resolve(strict=True)
 
 import fdisbull.dosbox_rpc as dr
 
+from bench_support import children, close_rust
+
 
 def median_ms(values):
     return round(statistics.median(values), 3)
@@ -65,7 +67,7 @@ class RustSession:
         drive = self.directory / 'drive'
         drive.mkdir()
         (drive / 'SPIN.COM').write_bytes(bytes.fromhex('ebfe'))
-        args = [str(binary), '--no-config', '--hidden', '--mute',
+        args = [str(binary), '--no-config', '--hidden', '--mute', '--exit-with-parent',
                 '--audio-output', 'null', '--debug-server', '127.0.0.1:0',
                 '--core', 'normal', '--cycles', '10000', '--fps-cap', 'off',
                 '-d', str(drive), '--log', str(self.directory / 'emulator.log')]
@@ -73,7 +75,7 @@ class RustSession:
         env['SDL_VIDEO_DRIVER'] = 'dummy'
         self.log = self.directory / 'stdout.log'
         with self.log.open('wb') as stream:
-            self.proc = subprocess.Popen(args, cwd=self.directory, env=env,
+            self.proc = children.start(args, cwd=self.directory, env=env,
                                          stdin=subprocess.DEVNULL, stdout=stream,
                                          stderr=subprocess.STDOUT)
         self.conn = None
@@ -112,20 +114,8 @@ class RustSession:
         return value if raw else json.loads(value)
 
     def close(self):
-        if self.conn is not None and self.proc.poll() is None:
-            try:
-                self.call('POST', '/api/control/quit', {})
-                self.proc.wait(timeout=5)
-            except Exception:
-                self.proc.terminate()
-        if self.conn is not None:
-            self.conn.close()
-        if self.proc.poll() is None:
-            try:
-                self.proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait(timeout=5)
+        close_rust(self.proc, self.conn,
+                   lambda: self.call('POST', '/api/control/quit', {}))
 
 
 class DosboxSession:
@@ -142,7 +132,7 @@ class DosboxSession:
             args[idx:idx] = ['-set', 'cpu cycles=max', '-set', f'cpu core={core}']
             kwargs['env']['SDL_AUDIODRIVER'] = 'coreaudio'
             kwargs['env']['DYLD_INSERT_LIBRARIES'] = str(SHIM)
-            return original(args, **kwargs)
+            return children.start(args, popen=original, **kwargs)
         dr.subprocess.Popen = patched
         try:
             self.rpc = dr.DOSBoxRPC(str(binary), str(drive), window=False)
@@ -332,4 +322,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    with children:
+        main()

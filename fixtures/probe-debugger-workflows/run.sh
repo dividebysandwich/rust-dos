@@ -41,37 +41,46 @@ mkdir -p "$out/fixtures"
 export TMPDIR="$out/tmp"
 export PYTHONPATH="$BENCH_FDISBULL_SITE${PYTHONPATH:+:$PYTHONPATH}"
 
-# Build the two authored COM fixtures into private output; no binary
-# program or compiled build is kept in this repository.
-nasm -f bin -DOUTER=10000 -o "$out/fixtures/B100.COM" \
-  "$here/fixtures/BENCH.ASM"
-nasm -f bin -o "$out/fixtures/GFX.COM" "$here/fixtures/GFX.ASM"
-python3 - "$out/fixtures/B100.COM" "$out/fixtures/GFX.COM" <<'PY'
-import hashlib
-import pathlib
-import sys
+# Keep the wrapper alive until its command has reaped its children, also
+# when cancellation targets this outer script rather than the wrapper.
+active_lock=
+starting_lock=0
+cancel_signal=0
+cancel() {
+  cancel_signal="$1"
+  [ "$starting_lock" = 0 ] || return
+  trap '' HUP INT TERM
+  if [ -n "$active_lock" ]; then
+    kill -TERM "$active_lock" 2>/dev/null || :
+    wait "$active_lock" || :
+  fi
+  exit "$((128 + cancel_signal))"
+}
+trap 'cancel 1' HUP
+trap 'cancel 2' INT
+trap 'cancel 15' TERM
 
-expected = (
-    "8d58ff9805ea5dcaa1c6acf7b09f886cc9a721929487e42839014bb4e923391a",
-    "5f3a5f4e1ab152b454203c347599bc35932a7bd2e5bb4afc0c21e1288581d7e8",
-)
-for path, digest in zip(sys.argv[1:], expected, strict=True):
-    actual = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
-    if actual != digest:
-        raise SystemExit(f"Fixture build differs: {path}: {actual}")
-PY
+run_locked() {
+  local result=0
+  starting_lock=1
+  bash "$BENCH_RUN_LOCK" "$@" &
+  active_lock=$!
+  starting_lock=0
+  [ "$cancel_signal" = 0 ] || cancel "$cancel_signal"
+  wait "$active_lock" || result=$?
+  active_lock=
+  return "$result"
+}
 
-sdl_lib_dir="$(pkg-config --variable=libdir sdl2)"
-clang -dynamiclib -O2 \
-  -o "$out/libheadless_coreaudio.dylib" \
-  "$here/scripts/headless_coreaudio_interpose.c" \
-  -L"$sdl_lib_dir" -lSDL2 -Wl,-rpath,"$sdl_lib_dir"
+# Compilation takes a shared hold; measurements take exclusive holds.
+run_locked heavy "ds-repro-prepare-$$" 600 -- \
+  python3 -B "$here/scripts/prepare.py" --root "$here" --out "$out"
 export BENCH_AUDIO_SHIM="$out/libheadless_coreaudio.dylib"
 
 measure() {
   local label="$1"
   shift
-  bash "$BENCH_RUN_LOCK" measure "ds-repro-$label" 600 -- "$@"
+  run_locked measure "ds-repro-$label-$$" 600 -- "$@"
 }
 
 measure spin python3 -B "$here/scripts/ds_repro_spin.py" \

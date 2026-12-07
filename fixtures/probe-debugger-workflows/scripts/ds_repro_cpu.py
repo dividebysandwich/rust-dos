@@ -19,6 +19,8 @@ import time
 
 import fdisbull.dosbox_rpc as dr
 
+from bench_support import children, close_rust
+
 MARKER = b'BENCH_DONE\r\n'
 SAMPLE_RSS = False
 
@@ -86,7 +88,7 @@ def batch(binary, fixture, folder):
                '--audio-output', 'null', 'run', '--dir', str(drive), 'B100.COM']
     before = cpu_times()
     started = time.perf_counter_ns()
-    proc = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL,
+    proc = children.start(command, cwd=folder, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     sampler = RssSampler(proc.pid) if SAMPLE_RSS else None
     try:
@@ -117,7 +119,7 @@ def dosbox(binary, shim, fixture, folder):
         idx = args.index('--agent-config')
         args[idx:idx] = ['-set', 'cpu cycles=max', '-set', 'cpu core=dynamic']
         kwargs['env']['DYLD_INSERT_LIBRARIES'] = str(shim)
-        return original(args, **kwargs)
+        return children.start(args, popen=original, **kwargs)
 
     dr.subprocess.Popen = patched
     try:
@@ -167,14 +169,14 @@ def dosbox(binary, shim, fixture, folder):
 def debug(binary, fixture, folder):
     drive = drive_at(folder, fixture)
     stdout = folder / 'stdout.log'
-    command = [str(binary), '--no-config', '--hidden', '--mute',
+    command = [str(binary), '--no-config', '--hidden', '--mute', '--exit-with-parent',
                '--audio-output', 'null', '--debug-server', '127.0.0.1:0',
                '--core', 'auto', '--cycles', 'max', '--fps-cap', 'off',
                '-d', str(drive), '--log', str(folder / 'emulator.log')]
     env = {k: v for k, v in os.environ.items() if not k.startswith('SDL_')}
     env['SDL_VIDEO_DRIVER'] = 'dummy'
     with stdout.open('wb') as log:
-        proc = subprocess.Popen(command, cwd=folder, env=env,
+        proc = children.start(command, cwd=folder, env=env,
                                 stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=subprocess.STDOUT)
     conn = None
@@ -240,17 +242,7 @@ def debug(binary, fixture, folder):
     finally:
         if 'sampler' in locals() and sampler and sampler.thread.is_alive():
             sampler.stop()
-        if conn is not None and proc.poll() is None:
-            try:
-                api('POST', '/api/control/quit', {})
-                proc.wait(timeout=5)
-            except Exception:
-                proc.terminate()
-        if conn is not None:
-            conn.close()
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait(timeout=5)
+        close_rust(proc, conn, lambda: api('POST', '/api/control/quit', {}))
 
 
 def main():
@@ -307,4 +299,5 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    with children:
+        main()
