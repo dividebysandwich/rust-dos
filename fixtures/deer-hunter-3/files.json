@@ -1,0 +1,45 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Deer Hunter 3/Deer Hunter 3.exe": "957b73de0366361a94e6a88f2d49a915",
+   "Program Files/Deer Hunter 3/Home/default.cfg": "bddc02d62c7557524530ec2f68c413e9",
+   "Program Files/Deer Hunter 3/Home/dh3data.ssc": "e9ca90a9a063e63968bb1166bfdc0938",
+   "Program Files/Deer Hunter 3/Home/STE3Client.dll": "ae21c6a0c352e426b4fbb9fe9f83c647",
+   "Program Files/Deer Hunter 3/Home/STE3Game.dll": "8bd364fd61ea862e5df34e7b990066f1",
+   "Program Files/Deer Hunter 3/Home/Hunter.cfg": null,
+   "Program Files/Deer Hunter 3/Home/DH3.cmd": null,
+   "Program Files/Deer Hunter 3/Home/splash.bmp": "d358125881e5adc0a0bffd5da618162d",
+   "Program Files/Deer Hunter 3/Home/splash.wav": "d514f7cdd369328176a88d72e62f8b05",
+   "Program Files/Deer Hunter 3/Home/Graphics/cursor.bmp": "e489be55a6a5d5c9372b933a7e9dbdf7",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm background.bmp": "3677e2c3635b2590242f3c1395e1a6f8",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn credits foc.bmp": "38f0084c2805b5367887a6f251712a50",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn credits nor.bmp": "3cf3486d910f0b5e123822bc4df74986",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn credits push.bmp": "11a13518805a62bf449ff2ad3c91c953",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn credits unav.bmp": "cb2757c057143fcc511562ebe6e1e75b",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn exit foc.bmp": "847cd1b383aa4ca0cb9a0b910aa4005f",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn exit nor.bmp": "deb1c9e4abcd517394fc3ecc2ff57336",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn exit push.bmp": "375596ff7eb7c293aa008b5522c3ca3b",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn exit unav.bmp": "9d0d1f0edaa2b201d5fe2b57d4807cfc",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn help foc.bmp": "fc99c47f32a05ba616bc9ba3353e31ed",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn help nor.bmp": "a07aafe0ab6bc23827a19c5966618d17",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn help push.bmp": "2d338fbc35ffb95e78cfd8a050566f7e",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn help unav.bmp": "09a8e486ff5b11e0d9d7f2c5d19c2590",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn multiplayer foc.bmp": "5cc36a678c383aebbd265eefeecbd918",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn multiplayer nor.bmp": "343e805fd73281e77eba5a4351cb1556",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn multiplayer push.bmp": "64d2846395f75e3dc7f8b56633390774",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn multiplayer unav.bmp": "b7525b32a80ad2af9ded87a9f63d7bfb",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn quick hunt foc.bmp": "7b36b939d1888adef68ad11d7f200383",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn quick hunt nor.bmp": "d8a2aa11964611e0da2f27cd141b2554",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn quick hunt push.bmp": "d25188a1216b67a92bac600057b9bdb1",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn quick hunt unav.bmp": "4365ab4edcb5229e71794fcea4cf5564",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn season foc.bmp": "2e5e257c1f6640821708e2a596d2b5e7",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn season nor.bmp": "75e8ec96e1b53e7bbd0e0d4468ab7e50",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn season push.bmp": "7a2797496bf60694919bc6e21e8eae3b",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm btn season unav.bmp": "c4c008e123c46e077663e718297256d7",
+   "Program Files/Deer Hunter 3/Home/Graphics/mm button palette.bmp": "19656b96accba65d492b2976791a41a2"
+  },
+  "disc": {
+   ".": "517636525216b0c953cf0e11447a0e1a"
+  }
+ }
+}
