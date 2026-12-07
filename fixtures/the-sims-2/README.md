@@ -86,28 +86,31 @@ Setup `opengl`:
         --setup software --exe RUST-DOS --work WORK --name NAME \
         --arg game=INSTALLED --arg disc=CUE
 
-- **What it runs:** `SIMS2.EXE` from power-on, as the neighborhood scene
-  up to the welcome. At 80 s it clicks Pleasantview, at 90 s Play, at
-  150 s the welcome's tick, at 160 s the Goths' house and at 170 s the
-  button on the family's card that enters the lot. The lot loads from
-  180 s and shows by 240 s, with the first page of the aspirations
-  tutorial. Stops every 10 s from 160 to 330 s, and at 20, 40, 60, 80,
-  90, 100, 130 and 150 s.
-- **Setups:** `software.conf`, as the neighborhood scene. The plan has
-  the neighborhood's `opengl` setup too, which hasn't been run on it.
-- **What it reaches:** the game's GetDiskFreeSpaceExA on C: as the lot
-  loads, which counts the free space of a folder drive with an overlay
-  (#3400): `free_space` in `/api/stats` counts the host folders and the
-  stats of that count. Then the lot itself, drawn in software.
-- **Limits:** it sends no input in the lot.
+- **What it runs:** `SIMS2.EXE` from power-on, in an install whose
+  game options are set to 1024x768: the clicks are at that size. Escape
+  at 40 s and 60 s skips the films. At 80 s it clicks Pleasantview on
+  the chooser, and at 90 s Play in its dialog. At 150 s it clicks the
+  welcome's tick, at 160 s the Goths' house, and at 170 s the button
+  of its dialog that enters the lot, which has loaded and shows its
+  first hint by 230 s.
+  Stops at 20, 40, 60, 80, 90, 100, 130 and 150 to 170 s every 10 s,
+  then every 5 s from 180 to 230 s.
+- **Setup:** `software` only, as in the neighborhood scene.
+- **What it reaches:** the lot load, with the game's three calls each of
+  VERSION's GetFileVersionInfoSizeA and GetFileVersionInfoA on its own
+  `Sims2.exe` (#3401), and the lot's first frames. Between 170 and
+  180 s, the game's one GetDiskFreeSpaceExA on C: counts the free space
+  of a folder drive with an overlay (#3400): `free_space` in
+  `/api/stats` counts the host folders read and the files statted.
+- **Limits:** it plays nothing on the lot.
 
 ### Results
 
 Build: #3404's branch at 6d8b523fa, a release build. Its one count of
-C:'s free space, between 170 and 180 s, reads 255 host folders and
-stats 309 files, all `.package` files and a temporary file that the
-game has open for writing. Its first commit, a632bc3eb, which adds only
-the counter, stats 2,371 and runs the same at every stop.
+C:'s free space reads 255 host folders and stats 309 files, all
+`.package` files and a temporary file that the game has open for
+writing. Its first commit, a632bc3eb, which adds only the counter,
+stats 2,371 and runs the same at every stop.
 
 Setup `software`:
 
@@ -124,18 +127,13 @@ Setup `software`:
 | 160000 | 160000000000 | 37245182235 | `9b9f25bc591ed775a24f7cadf075643c` | `0a22f8b3b2a52082bf1b0acbde56ff12` |
 | 170000 | 170000000000 | 40139549808 | `32331934516801e058e81d45bc748a2e` | `114556aa33dd808afbbb4b0cf024546c` |
 | 180000 | 180000000000 | 42913059390 | `93b042a6a63584cb81d9946e2149b878` | `da3dcac9c4fcf53b0599a107e2be00ed` |
+| 185000 | 185000000000 | 44343425081 | `9337dc332142483101c296e0b3b83bbe` | `d6a8e5315a8432e7ed64af32d3464bbd` |
 | 190000 | 190000000000 | 45834328528 | `9d715531d372454b1cd478e0334dc9aa` | `04491eda1f8992ad03b9f7b2a95005e4` |
+| 195000 | 195000000000 | 47108229657 | `75be96297afa773db18dd9e24cef152e` | `c382cd0e0ded79c5882f05064dda0173` |
 | 200000 | 200000000000 | 48602549812 | `2db404f4a049e0230a3cac3d08154c65` | `cec809cbf05bdf4add0703efb8c4f57e` |
+| 205000 | 205000000000 | 49989259111 | `4e6b08473afb0b07ebcae27ad7f43b3e` | `53cca8ab9f750b904799d4072ffa6133` |
 | 210000 | 210000000000 | 51272955258 | `70fc650bbc0064abecb8f02c36a88852` | `553396713a65ee00f717c9b39507e8eb` |
+| 215000 | 215000000000 | 52720573840 | `5a4308e42e4daa1434794b486b773df2` | `e004e409eecc982036f581664a1018ae` |
 | 220000 | 220000000000 | 54207193190 | `7ae509fbcf3548bd4007f9d9c1caec4b` | `efff38153fdc62f959c32c42a1ff2149` |
+| 225000 | 225000000000 | 55696172021 | `02257d50fca3d3e8f55e4ede038b29d0` | `757dec602b19ac728dbb5425dd107edf` |
 | 230000 | 230000000000 | 57115230078 | `5d1b4f6d0b78a41acaccb0a2d4ddf0dd` | `a359e6a88ebfa5b261bc60d974e82168` |
-| 240000 | 240000000000 | 59813346147 | `f78b2ec49c4574e323d501f6743242a3` | `bcec391ddbec2015adfe10d1c17d4cef` |
-| 250000 | 250000000000 | 62522021949 | `16ef387dd7d99f6b5c6f0b3b26bb1420` | `caae99191b912e53f189f9f556d1831f` |
-| 260000 | 260000000000 | 65216731527 | `db7270c53be70190958af9feac0a3e2b` | `7925098d49c00f59c68d2c627900fed1` |
-| 270000 | 270000000000 | 67906501492 | `3bfbcf0bfe2006fd25c91b9c8a2e7fe4` | `8a8f5ebc06a7bcd2c12640ee6ff67f31` |
-| 280000 | 280000000000 | 70596419086 | `ef72beded6c543868de8eccdc8eea1df` | `df35dbc106cfe3cf4ea4c3532f056196` |
-| 290000 | 290000000000 | 73284543467 | `a9a917ad849e21f2ca178cb2f686c984` | `5a524b2e7140aafafbf681c255ef9fbc` |
-| 300000 | 300000000000 | 75974006511 | `847447ea666f0abecd6787a7916f1d03` | `abd949fb3654c56199aac548876d833f` |
-| 310000 | 310000000000 | 78665767459 | `200e4e529456c24bf4825c5bbbc3f546` | `09a5b472b1e83fd838e43231d38a1d3f` |
-| 320000 | 320000000000 | 81357653826 | `da1d7e2c647f42a770fd486dbe84de61` | `cb542be61eeb85a30a3a91f16733937e` |
-| 330000 | 330000000000 | 84049048213 | `6e25b481561321d6061b641c301e4818` | `11eac2889f6ac86274d14daa027b9e10` |
