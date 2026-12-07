@@ -1671,8 +1671,12 @@ fn a_primary_iso_cd_keeps_its_long_names_for_windows() {
     let names = disk.list_directory(r"D:\*.*", 0x10).unwrap();
     assert!(names.iter().any(|entry| entry.filename == "INSTAL~1"));
     assert!(!names.iter().any(|entry| entry.filename == "INSTALLDATA"));
-    let dos_handle = disk.open_file(short, 0, PSP).unwrap();
-    assert_eq!(disk.read_file(dos_handle, 8).unwrap(), [33; 7]);
+    let alias = disk.open_file(short, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(alias, 8).unwrap(), [33; 7]);
+    // The same spelling follows the old DOS cutoff for an ordinary DOS
+    // open, but names INSTALLDATA when opened through the Windows path.
+    let dos = disk.open_file(long, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(dos, 8).unwrap(), [37; 5]);
 
     let entries = disk.long_names("D:\\").unwrap();
     assert!(entries.contains(&("INSTALLDATA".to_string(), "INSTAL~1".to_string())));

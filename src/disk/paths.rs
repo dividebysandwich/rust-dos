@@ -106,6 +106,12 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
+            Some(files) if !self.long_call && drive.image_without_joliet() => {
+                // A primary ISO name is visible to Windows and to DOS
+                // long-name calls, not to an ordinary DOS open. That
+                // open may name a different entry once cut to 8.3.
+                files.resolve_short(&refs(&components))
+            }
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
             None => components.join("\\").to_ascii_uppercase(),
         }
