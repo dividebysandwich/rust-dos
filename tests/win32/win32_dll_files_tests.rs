@@ -1195,13 +1195,13 @@ fn regsvr32_registers_a_dll() {
     assert_eq!(code, 0x7F, "the runs that failed: {:07b}", !code & 0x7F);
 }
 
-/// Reads REGSVR32.EXE's version resource with VERSION.DLL; a bit of the
-/// exit code for each check that passes.
-fn reads_regsvr32_version() -> Vec<u8> {
+/// Reads a system file's version resource with VERSION.DLL; a bit of
+/// the exit code for each check that passes.
+fn reads_file_version(path: &[u8], version: (u32, u32), kind: (u32, u32)) -> Vec<u8> {
     // The path at 0, the handle at 0x40, "\" at 0x48, the value's
     // address and length at 0x50 and 0x54, and the resource at 0x100.
     let mut data = vec![0u8; 0x2000];
-    put(&mut data, 0, b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0");
+    put(&mut data, 0, path);
     put(&mut data, 0x40, &u32::MAX.to_le_bytes());
     put(&mut data, 0x48, b"\\\0");
     let imports: &[(&str, &[&'static str])] = &[
@@ -1216,6 +1216,7 @@ fn reads_regsvr32_version() -> Vec<u8> {
         ),
     ];
     program(imports, &data, |a, l| {
+        let mut done = a.create_label();
         a.xor(ebx, ebx)?;
         let size = [l.at(0), l.at(0x40)];
         call(a, l.import("GetFileVersionInfoSizeA"), &size)?;
@@ -1234,15 +1235,20 @@ fn reads_regsvr32_version() -> Vec<u8> {
         let query = [l.at(0x100), l.at(0x48), l.at(0x50), l.at(0x54)];
         call(a, l.import("VerQueryValueA"), &query)?;
         a.test(eax, eax)?;
-        check(a, true, 3)?;
-        // VS_FIXEDFILEINFO: the file version at 8 and 12, the type at 36.
+        a.jz(done)?;
+        a.or(ebx, 1 << 3)?;
+        // VS_FIXEDFILEINFO: the version at 8 and 12, the type and
+        // subtype at 36 and 40.
         a.mov(esi, dword_ptr(l.at(0x50) as u64))?;
-        a.cmp(dword_ptr(esi + 8), 0x0005_0000)?;
+        a.cmp(dword_ptr(esi + 8), version.0 as i32)?;
         check(a, false, 4)?;
-        a.cmp(dword_ptr(esi + 12), 0x0632_0001)?;
+        a.cmp(dword_ptr(esi + 12), version.1 as i32)?;
         check(a, false, 5)?;
-        a.cmp(dword_ptr(esi + 36), 1)?;
+        a.cmp(dword_ptr(esi + 36), kind.0 as i32)?;
+        a.jne(done)?;
+        a.cmp(dword_ptr(esi + 40), kind.1 as i32)?;
         check(a, false, 6)?;
+        a.set_label(&mut done)?;
         a.push(ebx)?;
         a.call(l.import("ExitProcess"))
     })
@@ -1254,7 +1260,24 @@ fn reads_regsvr32_version() -> Vec<u8> {
 /// and type VFT_APP. Wine's version tests read it (info.c).
 #[test]
 fn regsvr32_has_a_version_resource() {
-    let code = run("regsvr32_version", None, &[], reads_regsvr32_version());
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0",
+        (0x0005_0000, 0x0632_0001),
+        (1, 0),
+    );
+    let code = run("regsvr32_version", None, &[], probe);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
+
+/// VERSION.DLL reads the version from the exposed LE file as well.
+#[test]
+fn directsound_vxd_has_a_version_resource() {
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0",
+        (0x0004_0006, 0x0003_0206),
+        (5, 0x357E),
+    );
+    let code = run("dsound_vxd_version", None, &[], probe);
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
