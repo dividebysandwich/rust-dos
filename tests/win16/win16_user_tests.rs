@@ -646,6 +646,52 @@ fn a_subclassed_edit_control_replaces_and_gives_back_a_line() {
 }
 
 #[test]
+fn em_setsel_takes_the_selection_in_lparam() {
+    // Windows 3.1's EM_SETSEL (WM_USER+1) takes the start and the end in
+    // lParam's two words, and wParam says whether to leave the caret out
+    // of view. Through a 16-bit window procedure, as Delphi's TMemo
+    // inserts a line: select 2 to 4 of "hello!" and replace it with
+    // "XY". Exit code 1, or which check failed.
+    const EM_GETSEL16: u16 = 0x0400;
+    const EM_SETSEL16: u16 = 0x0401;
+    const EM_REPLACESEL16: u16 = 0x0412;
+    const EM_GETLINE16: u16 = 0x0414;
+    let mut p = Program::default();
+    p.create_window(b"EDIT\0", POPUP, [0, 0, 200, 20], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let proc_at = subclass(&mut p);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"hello!\0");
+    p.code
+        .emit(&[0x56]) // push si
+        .push(EM_SETSEL16)
+        .push(1) // don't scroll
+        .push(4) // the end
+        .push(2) // the start
+        .call("USER", SEND_MESSAGE);
+    send_string(&mut p, EM_REPLACESEL16, 0, b"XY\0");
+    // The caret is after "XY": EM_GETSEL gives MAKELONG(4, 4).
+    p.code
+        .emit(&[0x56])
+        .push(EM_GETSEL16)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", SEND_MESSAGE);
+    expect_ax(&mut p.code, 4, 2);
+    p.code.emit(&[0x92]); // xchg ax,dx
+    expect_ax(&mut p.code, 4, 3);
+    let [at_lo, at_hi] = BUFFER.to_le_bytes();
+    p.code.emit(&[0xC7, 0x06, at_lo, at_hi, 16, 0]); // mov word [BUFFER],16
+    send_buffer(&mut p, EM_GETLINE16, 0);
+    expect_ax(&mut p.code, 6, 4);
+    expect_buffer(&mut p.code, b"heXYo!", 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    pass_on_procedure(&mut p, proc_at);
+    let (exit, log) = run("edit_setsel16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
 fn a_window_procedure_gets_the_stack_in_ds_and_its_instance_in_ax() {
     // A window whose instance is a global block of its own, as Delphi
     // makes a TMemo's edit control. USER calls its procedure with DS the
