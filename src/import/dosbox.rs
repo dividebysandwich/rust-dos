@@ -1653,9 +1653,17 @@ oplmode=opl3gold
         let bases = std::slice::from_ref(&dir);
         let roms = dir.join("ROMS").display().to_string();
         let mt32roms = |imported: &Imported| get(imported, "mt32roms").map(PathBuf::from);
-        // DOSBox Staging's, DOSBox-X's and the dashed spelling, relative to
-        // the game's folder or absolute.
-        for conf in ["[mt32]\nromdir=roms\n", "[midi]\nmt32.romdir=ROMS\n", &format!("[midi]\nmt32-romdir=\"{}\"\n", roms)] {
+        // DOSBox Staging's, DOSBox-X's, the dashed and the underscored
+        // spellings, in either section, relative to the game's folder or
+        // absolute.
+        let absolute = format!("[midi]\nmt32-romdir=\"{}\"\n", roms);
+        let confs = [
+            "[mt32]\nromdir=roms\n",
+            "[midi]\nmt32.romdir=ROMS\n",
+            "[mt32]\nmt32_romdir=ROMS\n",
+            &absolute,
+        ];
+        for conf in confs {
             let imported = import(&[conf], bases, "x", None);
             assert_eq!(mt32roms(&imported), Some(dir.join("ROMS")), "{}", conf);
             let config = crate::config::parse(&imported.profile_text(None), Path::new("/"), None);
@@ -1668,7 +1676,8 @@ oplmode=opl3gold
         assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
         let imported = import(&["[midi]\nmt32.romdir=nowhere\n"], bases, "x", None);
         assert_eq!(get(&imported, "mt32roms"), None);
-        assert!(imported.warnings.iter().any(|w| w.contains("mt32.romdir=nowhere")), "{:?}", imported.warnings);
+        let missing = |w: &String| w.contains("mt32.romdir=nowhere");
+        assert!(imported.warnings.iter().any(missing), "{:?}", imported.warnings);
         // rust-dos's own key in the same file goes over DOSBox's.
         let other = dir.join("DOSBOX");
         let conf = format!("[mt32]\nromdir={}\n[sound]\nmt32roms={}\n", roms, other.display());
