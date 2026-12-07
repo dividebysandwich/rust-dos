@@ -500,6 +500,44 @@ mod tests {
     }
 
     #[test]
+    fn clearing_a_shadow_reads_each_band_once() {
+        use crate::win32::ddraw::Object;
+
+        let (mut cpu, s, log) = renderer_drawn(640 * 4 + 64);
+        let id = 1;
+        state(&mut cpu).objects.push(Some(Object {
+            surface: Some(s.clone()),
+            ..Object::default()
+        }));
+        let len = s.width * s.height * 2;
+        state(&mut cpu).display.blocks.push((A, len));
+        shadows(&mut cpu).push(Shadow {
+            surface: id,
+            at: A,
+            len,
+            uniqueness: s.uniqueness,
+            ahead: false,
+        });
+
+        let seed = 0xA511_2233u32;
+        for (x, y) in [(10, 4), (11, 4), (19, 6), (19, 7)] {
+            surface::write_bytes(&mut cpu, &s, y * s.pitch + x * 4, &seed.to_le_bytes());
+        }
+        let (exact, value) = color_values(&s, 0xCC87_6543);
+        assert!(fill(&mut cpu, id, &[[11, 4, 20, 7]], exact, value));
+        assert_eq!(reads(&log), [format!("read Some({}) 4..7", A / 2)]);
+
+        for (x, y, changed) in [(10, 4, false), (11, 4, true), (19, 6, true), (19, 7, false)] {
+            let mut px = [0; 4];
+            surface::read_bytes(&mut cpu, &s, y * s.pitch + x * 4, &mut px);
+            assert_eq!(u32::from_le_bytes(px), if changed { 0xA587_6543 } else { seed });
+            let mut shadow = [0; 2];
+            screen::read(&mut cpu, A + (y * s.width + x) * 2, &mut shadow);
+            assert_eq!(u16::from_le_bytes(shadow), if changed { value } else { 0x1234 });
+        }
+    }
+
+    #[test]
     fn a_shadow_only_the_renderer_drew_is_loaded_at_once() {
         // Loading writes all the shadow's rows in one go, so the rows the
         // renderer is ahead on are caught up once.
