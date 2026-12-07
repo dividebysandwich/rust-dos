@@ -53,6 +53,11 @@ pub const LIBMODULE: u16 = 0x8000;
 
 /// The segment flags (`Segment::flags`).
 pub const SEG_DATA: u16 = 0x0001;
+/// The file holds the segment's data packed as records: a repeat count,
+/// a byte count and that many bytes, each (`Segment::contents`). Linkers
+/// set it on a data segment with runs of repeated bytes, as Delphi 1's
+/// does on its programs' automatic data segment.
+pub const SEG_ITERATED: u16 = 0x0008;
 pub const SEG_MOVEABLE: u16 = 0x0010;
 pub const SEG_SHAREABLE: u16 = 0x0020;
 pub const SEG_PRELOAD: u16 = 0x0040;

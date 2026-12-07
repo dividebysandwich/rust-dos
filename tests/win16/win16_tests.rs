@@ -161,6 +161,49 @@ fn a_32_bit_offset_is_relocated_whole() {
 }
 
 #[test]
+fn an_iterated_segment_loads_expanded_and_relocated() {
+    // The segment's data is three records: the code once, 5Ah 20h times,
+    // and a word relocated to offset 1234h. The relocation's offset is in
+    // the expanded data, as in Delphi 1's programs. Exit code 1 if the
+    // code reads both back: 1234h, and 5Ah at the run's last byte.
+    let mut code = Code::new();
+    code.emit(&[
+        0x2E, 0xA1, 0x00, 0x00, // mov ax,cs:[word]
+        0x3D, 0x34, 0x12, // cmp ax,1234h
+        0x75, 0x0C, // jne bad
+        0x2E, 0xA0, 0x00, 0x00, // mov al,cs:[run+1Fh]
+        0x3C, 0x5A, // cmp al,5Ah
+        0x75, 0x04, // jne bad
+        0xB0, 0x01, // mov al,1
+        0xEB, 0x02, // jmp over the next
+        0xB0, 0x00, // bad: mov al,0
+    ])
+    .exit_al();
+    let run_at = code.here();
+    let word = run_at + 0x20;
+    code.patch(2, word);
+    code.patch(11, run_at + 0x1F);
+    let record = |repeat: u16, bytes: &[u8]| {
+        let mut r = repeat.to_le_bytes().to_vec();
+        r.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+        r.extend_from_slice(bytes);
+        r
+    };
+    let mut packed = record(1, &code.bytes);
+    packed.extend(record(0x20, &[0x5A]));
+    packed.extend(record(1, &[0xFF, 0xFF]));
+    code.bytes = packed;
+    code.alloc = word as u32 + 2;
+    let target = ne::Target::Internal {
+        segment: 1,
+        offset: 0x1234,
+    };
+    code.fixup(word, ne::ADDR_OFFSET, target);
+    let (exit, log) = run("iterated", program(&code, CODE | ne::SEG_ITERATED));
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
 fn cli_and_sti_go_on_in_a_task() {
     // Windows virtualizes the interrupt flag of its protected-mode
     // programs: CLI and STI at level 3 go on. Exit code 7 if they did.
