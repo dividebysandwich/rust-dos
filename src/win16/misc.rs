@@ -1705,11 +1705,12 @@ pub type MmCall = [u32; 7];
 /// Queue the call of the 16-bit function `function` with `args` (the
 /// device's handle, the message, the instance and two parameters) for
 /// the task whose thread is `tid`. Windows 3.1 calls such a function at
-/// interrupt time, which tasks taking turns have no room for: the task
-/// makes the call when it next asks for a message (`call_queued16`), or
-/// before the MMSYSTEM function it is in returns (`return_after_calls`).
-/// A task that waits is given WM_NULL, so that it asks; one that has
-/// ended makes no calls.
+/// interrupt time, whatever the task is doing: the task makes the call
+/// when it next runs its own 16-bit code after an interrupt or a switch
+/// of threads (`interrupt_calls16`), when it asks for a message
+/// (`call_queued16`), or before the MMSYSTEM function it is in returns
+/// (`return_after_calls`). A task that waits is given WM_NULL, so that
+/// it asks; one that has ended makes no calls.
 pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
     let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, tid) else {
         return;
@@ -1786,14 +1787,65 @@ fn make_call16(cpu: &mut Cpu, resume: Context) -> bool {
 }
 
 /// A function `make_call16` called returned: the task's next call, or
-/// the context it was to go on with.
+/// the context it was to go on with, DX and AX as they were there: the
+/// call may have interrupted the task anywhere (`interrupt_calls16`).
 pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) -> Option<u32> {
     if make_call16(cpu, *ctx) {
         None
     } else {
-        Some(ctx.gpr[thunk::EAX])
+        Some(ctx.gpr[thunk::EDX] << 16 | ctx.gpr[thunk::EAX] & 0xFFFF)
     }
 }
+
+/// The running task goes on in its 16-bit code after an interrupt, or
+/// as its thread gets the processor back: it makes the calls queued for
+/// it (`queue_call16`) first, and then goes on where it was, with its
+/// registers as they were. Windows 3.1 makes them at interrupt time, so
+/// a task that spins on what its function sets, as WAVEMIX.DLL does
+/// after it writes its first buffers, sees the change without asking
+/// for a message. The function runs on the task's stack, below where
+/// the task's code left it, as a hardware interrupt's handler does.
+/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// so a task's CLI doesn't hold the calls back. True when a call is
+/// made.
+pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
+    if cpu.bus.win32.win16.mmsystem.calls.is_empty() || !super::in_16bit_code(cpu) {
+        return false;
+    }
+    // The call's frame goes through the task's page tables, as the
+    // task's own pushes would, also on the way back from real-mode code,
+    // where no service has them set.
+    let saved = cpu.bus.guest_paging;
+    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    let ctx = Context::of(cpu);
+    let made = stack_ready(cpu, &ctx) && make_call16(cpu, ctx);
+    cpu.bus.guest_paging = saved;
+    if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
+        cpu.tlb.flush();
+    }
+    made
+}
+
+/// Whether the call's frame, `CALL_FRAME` bytes below the stack of
+/// `ctx`, is there to be written: a page of it that the system would
+/// have to make room for, or grow the stack for, isn't, and the calls
+/// wait for the task to touch it or to ask for a message.
+fn stack_ready(cpu: &mut Cpu, ctx: &Context) -> bool {
+    let ss = ctx.seg[crate::cpu::Seg::SS as usize];
+    let Some((base, _, _)) = super::selector_base(cpu, ss) else {
+        return false;
+    };
+    let sp = (ctx.gpr[thunk::ESP] as u16).wrapping_sub(CALL_FRAME as u16);
+    let at = base.wrapping_add(sp as u32);
+    let mut bytes = [0; CALL_FRAME];
+    cpu.bus.guest_read_bytes(at, &mut bytes);
+    cpu.bus.guest_write_bytes(at, &bytes);
+    cpu.bus.guest_fault.take().is_none()
+}
+
+/// The bytes a call of `make_call16` pushes: its eight words of
+/// arguments and the far return address.
+const CALL_FRAME: usize = 20;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
