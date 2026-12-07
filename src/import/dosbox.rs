@@ -351,8 +351,13 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
     if let Some((section, key, value)) = romdir {
         let raw = value.trim().trim_matches('"');
         if !raw.is_empty() {
+            // `~` is the home folder only on its own or before a slash, as
+            // `expand_host_path` takes it; `~roms` is a folder's name.
+            let in_home = raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\");
             let dir = match home {
-                Some(home) if raw.starts_with('~') => crate::mount::expand_host_path(raw, Path::new(""), Some(home)),
+                Some(home) if in_home => {
+                    crate::mount::expand_host_path(raw, Path::new(""), Some(home))
+                }
                 _ => {
                     let notes = RefCell::new(Vec::new());
                     let dir = resolve(bases, raw, &notes);
@@ -1669,6 +1674,15 @@ oplmode=opl3gold
         let conf = format!("[mt32]\nromdir={}\n[sound]\nmt32roms={}\n", roms, other.display());
         let imported = import(&[&conf], bases, "x", None);
         assert_eq!(mt32roms(&imported), Some(other));
+        // `~` before a slash is the home folder; `~roms` is a folder of
+        // the game's.
+        fs::create_dir_all(dir.join("~ROMS")).unwrap();
+        let home = dir.join("DOSBOX");
+        fs::create_dir_all(home.join("roms")).unwrap();
+        let imported = import(&["[mt32]\nromdir=~/roms\n"], bases, "x", Some(&home));
+        assert_eq!(mt32roms(&imported), Some(home.join("roms")));
+        let imported = import(&["[mt32]\nromdir=~roms\n"], bases, "x", Some(&home));
+        assert_eq!(mt32roms(&imported), Some(dir.join("~ROMS")));
     }
 
     #[test]
