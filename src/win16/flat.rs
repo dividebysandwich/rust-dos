@@ -686,11 +686,6 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
 
 // Win16 selectors in Win32 processes.
 
-/// The largest segment whose bytes a Win32 process gets a window of
-/// (`shared_desc`). A larger one, such as a selector for the whole
-/// address space, keeps its base.
-const SHARED_WINDOW: u32 = 0x100_0000;
-
 /// Code of the running Win32 process loaded the Win16 selector `sel`
 /// into a segment register, and its #GP named the selector, as the
 /// process's own LDT has nothing there. Windows 9x has one LDT for every
@@ -730,11 +725,13 @@ fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
 
 /// The descriptor the process `pid` gets for the Win16 selector `sel`:
 /// the Win16 process's, its base where the process sees the same bytes.
-/// The first megabyte is at the same addresses in both. Any other
-/// segment is a window of the process's (`map_sl_for`), the shared arena
-/// included, as the Win16 process's segments and windows there are in
-/// its own page tables; one MapLS made of the process's own memory is at
-/// that memory. None when the selector isn't present.
+/// The first megabyte is at the same addresses in both, and a segment
+/// based at 0 (a flat one) keeps its base. Any other segment is a window
+/// of the process's (`map_sl_for`), the shared arena included, as the
+/// Win16 process's segments and windows there are in its own page
+/// tables; one MapLS made of the process's own memory is at that memory.
+/// None when the selector isn't present, or when no window of its size
+/// fits in the process: its load then faults as before.
 fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
     let system = super::win16_ref(cpu)?.system;
     let desc = ldt::read(cpu, system, sel);
@@ -743,7 +740,7 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<u64> {
     }
     let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
     let low = (base as u64 + limit as u64) < 0x10_0000;
-    let at = if low || limit >= SHARED_WINDOW {
+    let at = if low || base == 0 {
         base
     } else {
         match map_sl_for(cpu, pid, (sel as u32) << 16) {
