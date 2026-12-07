@@ -950,22 +950,34 @@ fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a
 
 /// Whether IF EXIST finds `name`: a file, or one matching its wildcards.
 /// `dir\NUL` exists when the directory does, which batch files test
-/// directories with. Its quotes, whole or in part, go.
-fn file_exists(cpu: &Cpu, name: &str) -> bool {
+/// directories with. Its quotes, whole or in part, go. A name without
+/// wildcards that DOS's 8.3 names don't find is looked for again by long
+/// names, as COMMAND.COM in Windows 95 and 98 finds `"C:\Program
+/// Files\Game\GAME.EXE"` on a disk image too.
+fn file_exists(cpu: &mut Cpu, name: &str) -> bool {
     let name = &*name.replace('"', "");
+    let disk = &mut cpu.bus.disk;
+    exists_in(disk, name)
+        || (!name.contains(['*', '?']) && disk.long_name_call(|disk| exists_in(disk, name)))
+}
+
+/// `file_exists`, as the call running on `disk` finds names.
+fn exists_in(disk: &crate::disk::DiskController, name: &str) -> bool {
     let upper = name.to_ascii_uppercase();
     if upper == "NUL" || upper.ends_with("\\NUL") || upper.ends_with(":NUL") {
         let dir = &name[..name.len() - 3];
         return match dir.trim_end_matches('\\') {
             "" => true,
-            d if d.ends_with(':') => parse_drive_prefix(d).0.is_some_and(|drive| cpu.bus.disk.is_mounted(drive)),
-            d => cpu.bus.disk.is_directory(d),
+            d if d.ends_with(':') => {
+                parse_drive_prefix(d).0.is_some_and(|drive| disk.is_mounted(drive))
+            }
+            d => disk.is_directory(d),
         };
     }
     if name.contains(['*', '?']) {
-        cpu.bus.disk.matching_files(name).is_ok_and(|files| !files.is_empty())
+        disk.matching_files(name).is_ok_and(|files| !files.is_empty())
     } else {
-        cpu.bus.disk.is_file(name)
+        disk.is_file(name)
     }
 }
 
@@ -1261,7 +1273,12 @@ impl ShellCommand for CdCommand {
                 Some(cwd) => print_string(cpu, &format!("{}:\\{}\r\n", drive_letter(drive), cwd)),
                 None => print_string(cpu, "Invalid drive specification\r\n"),
             }
-        } else if cpu.bus.disk.set_current_directory(path) {
+        } else if cpu.bus.disk.set_current_directory(path)
+            // A folder that 8.3 names don't find, by its long name, as
+            // COMMAND.COM in Windows 95 and 98 finds `CD "\Program Files"`
+            // on a disk image too. DOS keeps the folder in DOS names.
+            || cpu.bus.disk.long_name_call(|disk| disk.set_current_directory(path))
+        {
             let drive = drive_spec.unwrap_or(cpu.bus.disk.get_current_drive());
             crate::dos_data::write_cds(&mut cpu.bus, drive);
         } else {
