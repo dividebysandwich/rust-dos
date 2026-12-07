@@ -430,13 +430,33 @@ paragraphs after this list say. For each one:
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
-8. **Mark the pull request ready for review** once validation succeeds:
-   write what step 7 did and found under manual testing, then take it out
-   of draft. If validation fails, go back to step 2; the pull request
-   stays a draft until a pushed head passes. When a session runs as one
-   of several under a coordinator, don't mark it ready yourself: send the
-   coordinator a note that review, validation and evidence are done, and
-   it marks the pull request ready.
+8. **Write the evidence before marking the pull request ready.** Put
+   the positive comparison from step 7 in a dedicated `## Evidence`
+   section of the pull request description. Start with what improved on
+   the branch and how the comparison shows it. Give the main and
+   reviewed branch commits, the game and scene, the settings and
+   measurement window, and the trace or counter that shows the changed
+   path ran.
+
+   For a performance change, put the main and branch figures side by
+   side. Name the metric and its unit. If reporting a rate, show the
+   raw counts and what they are divided by. Report what stayed the
+   same in the output and explain any differences in matched live
+   frames. For a removed-work claim, explain what the counter counts
+   and where any new work runs, so the reader can see why counts
+   suffice under "Removing work" in `docs/comparing-builds.md`. Don't
+   call counts a host speed-up. If the change needs timing, include the
+   required timing verdict and figures. Counts and passing CI don't
+   substitute for a required timing.
+
+   Keep the target game's proof visible even when details are in a
+   fixture or log. `Manual testing` can list tests and procedure.
+   `Regression check` reports the other programs. Neither section
+   substitutes for the positive comparison. If evidence is missing,
+   say what's pending and keep the pull request a draft. If validation
+   fails, go back to step 2. When one session runs under a coordinator,
+   send the coordinator the evidence and let it mark the pull request
+   ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft
