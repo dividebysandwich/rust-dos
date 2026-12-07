@@ -152,19 +152,10 @@ pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     (display.mode.0 != 0 && own).then_some(display.mode)
 }
 
-/// The modes DirectDraw offers, as width, height and bits a pixel, by
-/// size and then depth.
+/// The modes DirectDraw offers, as width, height and bits a pixel,
+/// using the display driver's list.
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    // An S3 ViRGE's "24-bit" color is 3 bytes a pixel instead of 4.
-    let truecolor = screen::true_color(cpu);
-    let mut list = Vec::new();
-    // A ToadForce has the larger sizes too, which fit its memory.
-    for &(w, h) in screen::SIZES.iter().chain(screen::larger_sizes(cpu)) {
-        for bpp in [8, 16, truecolor] {
-            list.push((w, h, bpp));
-        }
-    }
-    list
+    screen::modes_at_sizes(cpu, &screen::SIZES)
 }
 
 /// The display's mode as programs see it: width, height, bits a pixel

@@ -53,17 +53,10 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel, by size and then depth: the
-/// adapter's desktop sizes (`screen::desktop_sizes`) at 8 and 16 bits a
-/// pixel and at its True Color depth (`screen::true_color`), 24 on an
-/// S3 ViRGE and 32 on the others, as DirectDraw lists them
-/// (`ddraw::display::modes`). The desktop's own depth is one of these.
+/// as width, height and bits a pixel. Like DirectDraw, they use the
+/// display driver's list. The desktop's own mode is one of these.
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    let true_color = screen::true_color(cpu);
-    screen::desktop_sizes(cpu)
-        .into_iter()
-        .flat_map(|(w, h)| [8, 16, true_color].map(|bpp| (w, h, bpp)))
-        .collect()
+    screen::modes_at_sizes(cpu, &screen::DESKTOP_SIZES)
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
