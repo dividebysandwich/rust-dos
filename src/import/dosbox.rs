@@ -344,13 +344,19 @@ fn import_from(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Path
             imported.warnings.push(format!("[fluidsynth] soundfont={} isn't there; rust-dos's own is used", name));
         }
     }
-    // The MT-32's ROMs, from the directory the file names. An empty value
-    // is the fork's own `mt32-roms` folder, which rust-dos looks in
-    // without `mt32roms` too. A `[sound] mt32roms` in the same files goes
-    // over it (`own_settings`).
+    // The MT-32's ROMs, from the directory the file names. DOSBox
+    // Staging's empty `romdir` is its own `mt32-roms` folder, which
+    // rust-dos looks in without `mt32roms` too. DOSBox-X's and DOSBox
+    // ECE's empty `mt32.romdir` is the folder DOSBox runs in, where they
+    // load the ROMs by munt's names (`munt_named_roms`). A `[sound]
+    // mt32roms` in the same files goes over it (`own_settings`).
     if let Some((section, key, value)) = romdir {
         let raw = value.trim().trim_matches('"');
-        if !raw.is_empty() {
+        if raw.is_empty() {
+            if key != "romdir" && let Some(dir) = munt_named_roms(bases) {
+                imported.set("sound", "mt32roms", dir.display().to_string());
+            }
+        } else {
             // `~` is the home folder only on its own or before a slash, as
             // `expand_host_path` takes it; `~roms` is a folder's name.
             let in_home = raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\");
@@ -415,6 +421,21 @@ fn is_mt32_romdir(section: &str, key: &str) -> bool {
         "midi" => named,
         _ => false,
     }
+}
+
+/// The folder DOSBox runs in (the first of `bases` that is there), if it
+/// holds a control ROM and a PCM ROM of one model under the names that
+/// munt's DOSBox patch, in DOSBox-X and DOSBox ECE, loads them by when
+/// `mt32.romdir` is empty: `CM32L_CONTROL.ROM` and `CM32L_PCM.ROM`, or
+/// `MT32_CONTROL.ROM` and `MT32_PCM.ROM`. Both have to be there, since
+/// `mt32roms` keeps rust-dos from looking anywhere else.
+fn munt_named_roms(bases: &[PathBuf]) -> Option<PathBuf> {
+    let dir = bases.iter().find(|base| crate::hostfs::is_dir(base))?;
+    let has = |name: String| crate::hostfs::is_file(host_path(dir, &name));
+    ["CM32L", "MT32"]
+        .iter()
+        .any(|model| has(format!("{model}_CONTROL.ROM")) && has(format!("{model}_PCM.ROM")))
+        .then(|| dir.clone())
 }
 
 /// Whether DOSBox's `machine` is its S3: `svga_s3`, the VESA variants of
@@ -1692,6 +1713,15 @@ oplmode=opl3gold
         assert_eq!(mt32roms(&imported), Some(home.join("roms")));
         let imported = import(&["[mt32]\nromdir=~roms\n"], bases, "x", Some(&home));
         assert_eq!(mt32roms(&imported), Some(dir.join("~ROMS")));
+        // DOSBox-X's empty mt32.romdir is the folder DOSBox runs in, with
+        // munt's names for both ROMs; Staging's empty romdir isn't.
+        let empty = "[midi]\nmt32.romdir=\n";
+        fs::write(dir.join("mt32_control.rom"), [0u8; 4]).unwrap();
+        assert_eq!(get(&import(&[empty], bases, "x", None), "mt32roms"), None);
+        fs::write(dir.join("MT32_PCM.ROM"), [0u8; 4]).unwrap();
+        assert_eq!(mt32roms(&import(&[empty], bases, "x", None)), Some(dir.clone()));
+        let staging = import(&["[mt32]\nromdir=\n"], bases, "x", None);
+        assert_eq!(get(&staging, "mt32roms"), None);
     }
 
     #[test]
