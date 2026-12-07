@@ -60,7 +60,8 @@ use std::collections::BTreeMap;
 pub use global::Arena;
 pub use ldt::Ldt;
 pub use misc::{
-    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, queue_call16,
+    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, interrupt_calls16,
+    queue_call16,
 };
 
 /// The Win16 tasks' state: the system's.
