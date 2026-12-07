@@ -711,20 +711,37 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             Some(_) => {}
             None => unknown(imported),
         },
-        // DOSBox-X's 3dfx card. Its default, auto, is in every config it
-        // writes, so only a card asked for by name is put in.
-        ("voodoo", "voodoo_card") | ("pci", "voodoo") => match first {
-            "software" | "opengl" => {
+        // The 3dfx card: DOSBox Staging's `[voodoo] voodoo`, on or off,
+        // and DOSBox-X's and DOSBox ECE's, named by its renderer
+        // (`voodoo_card`, or `[pci] voodoo`). One arm reads all of them,
+        // since CONFIG -SET voodoo= finds [voodoo] before [pci]. Staging
+        // has the card on unless a file turns it off, and DOSBox-X's
+        // `auto` is in every file it writes, so a profile gets the card
+        // only when the file asks for it in so many words.
+        ("voodoo", "voodoo" | "voodoo_card") | ("pci", "voodoo") => match (bool_value(), first) {
+            (Some("true"), _) => imported.set("emulator", "voodoo", "true"),
+            (_, "software" | "opengl") => {
                 imported.set("emulator", "voodoo", "true");
                 imported.set("emulator", "renderer", first);
             }
-            "auto" | "false" | "off" | "none" => {}
+            (Some(_), _) | (None, "auto" | "none") => {}
             _ => unknown(imported),
         },
         ("voodoo", "voodoo_maxmem") | ("pci", "voodoo_maxmem") => match bool_value() {
             Some("true") => imported.set("emulator", "voodoo_memory", "12"),
             Some(_) => imported.set("emulator", "voodoo_memory", "4"),
             None => unknown(imported),
+        },
+        // DOSBox Staging's card memory in MB, 4 or 12, as rust-dos's.
+        ("voodoo", "voodoo_memsize") => match first {
+            "4" | "12" => imported.set("emulator", "voodoo_memory", first),
+            _ => unknown(imported),
+        },
+        // DOSBox ECE's: standard (4 MB) or max (12 MB).
+        ("pci", "voodoomem") => match first {
+            "standard" => imported.set("emulator", "voodoo_memory", "4"),
+            "max" => imported.set("emulator", "voodoo_memory", "12"),
+            _ => unknown(imported),
         },
         ("ipx", "ipx") => match bool_value() {
             Some(b) => imported.set("network", "ipx", b),
@@ -1345,6 +1362,52 @@ mod tests {
         let config = crate::config::parse(&text, Path::new("/"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
         assert_eq!(config.voodoo_memory, Some(crate::voodoo::Board::Standard));
+    }
+
+    #[test]
+    fn dosbox_stagings_and_eces_3dfx_cards_are_put_in() {
+        let get = |conf: &str, key: &str| {
+            let imported = import(&[conf], &[PathBuf::from("/")], "x", None);
+            imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
+        };
+        // eXoDOS's Grand Theft Auto, a DOSBox Staging file (#3417).
+        let staging = "[dosbox]\nmachine=svga_s3\nmemsize=32\n[voodoo]\nvoodoo=true\n\
+                       voodoo_memsize=12\nvoodoo_threads=auto\nvoodoo_bilinear_filtering=true\n\
+                       [cpu]\ncore=auto\ncpu_cycles=150000\n";
+        assert_eq!(get(staging, "voodoo").as_deref(), Some("true"));
+        assert_eq!(get(staging, "voodoo_memory").as_deref(), Some("12"));
+        assert_eq!(get(staging, "renderer"), None);
+        let text = import(&[staging], &[PathBuf::from("/")], "x", None).profile_text(None);
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.voodoo, Some(true));
+        assert_eq!(config.voodoo_memory, Some(crate::voodoo::Board::Max));
+        // Staging's card turned off, or left at its default, puts none in.
+        assert_eq!(get("[voodoo]\nvoodoo=false\n", "voodoo"), None);
+        assert_eq!(get("[dosbox]\nmachine=svga_s3\n", "voodoo"), None);
+        // Staging has no 8 MB card.
+        let odd = import(&["[voodoo]\nvoodoo_memsize=8\n"], &[PathBuf::from("/")], "x", None);
+        assert!(odd.settings.iter().all(|(_, k, _)| k != "voodoo_memory"));
+        assert!(odd.warnings.iter().any(|w| w.contains("voodoo_memsize=8")), "{:?}", odd.warnings);
+        // eXoDOS's older files are DOSBox ECE's.
+        let ece = "[pci]\nvoodoo=software\nvoodoomem=max\n";
+        assert_eq!(get(ece, "voodoo").as_deref(), Some("true"));
+        assert_eq!(get(ece, "voodoo_memory").as_deref(), Some("12"));
+        let standard = "[pci]\nvoodoo=opengl\nvoodoomem=standard\n";
+        assert_eq!(get(standard, "voodoo_memory").as_deref(), Some("4"));
+    }
+
+    #[test]
+    fn config_set_takes_both_kinds_of_voodoo_value() {
+        let set = |args: &[&str], key: &str| {
+            let mut imported = Imported::default();
+            assert!(config_set_into(&mut imported, args), "{:?}", args);
+            imported.settings.iter().find(|(_, k, _)| *k == key).map(|(_, _, v)| v.clone())
+        };
+        // With the setting's name alone, [voodoo] comes before [pci].
+        assert_eq!(set(&["-set", "voodoo=true"], "voodoo").as_deref(), Some("true"));
+        assert_eq!(set(&["-set", "voodoo=opengl"], "renderer").as_deref(), Some("opengl"));
+        assert_eq!(set(&["-set", "voodoo", "voodoo_memsize", "4"], "voodoo_memory").as_deref(), Some("4"));
     }
 
     /// A system booted from a disk image, as DOSBox runs Windows 95.
