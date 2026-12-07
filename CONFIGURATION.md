@@ -3250,6 +3250,7 @@ EI.EXE
 | Setting | What it does |
 |---|---|
 | `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `folder` | The folder the game runs in, a full DOS path, for a game whose program is in another folder. The commands change to its drive and folder and run `game` by its full path. Without it, or when it is `game`'s own folder, the game runs in its program's folder. |
 | `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
@@ -3269,10 +3270,33 @@ run from the CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the
 setup on first start](#running-the-setup-on-first-start) says. The
 settings window's Emulator page edits only the `[autoexec]` lines; the
 `[launch]` ones stay as they are in the file. A `[launch]` that names no
-`game`, or a path that isn't a full DOS path, names a folder, or holds a
-character such as `+`, `;` or `>`, is an error that says what to write
-instead: rust-dos doesn't start with it, nor launch a game whose profile
-has it.
+`game`, or a path that isn't a full DOS path, names a folder in `game`
+or `installer`, or holds a character such as `+`, `;` or `>`, is an
+error that says what to write instead: rust-dos doesn't start with it,
+nor launch a game whose profile has it.
+
+Some games start from a batch file that changes to the folder with the
+game's files and runs a program from another folder there. The GOG
+release of Prehistorik starts with `CD PREH` and `..\CDRUN PREH.SQZ`:
+`CDRUN.COM` is in `C:\`, and the game has to run in `C:\PREH`. `folder`
+names that folder, and `game` the program's own path:
+
+```ini
+[launch]
+game=C:\CDRUN.COM
+folder=C:\PREH
+args=PREH.SQZ
+exit=true
+```
+
+runs these commands:
+
+```
+C:
+CD \PREH
+C:\CDRUN.COM PREH.SQZ
+EXIT
+```
 
 ## Game profiles
 
@@ -5624,13 +5648,16 @@ can't be read stops `make-config`. Else its `[autoexec]` becomes a
 `[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
 the game's program (its path in quotes or not) that runs the installer,
 with no arguments, the `C:` and `CD` lines to the program, the program
-itself (or `CALL` of a batch file), and an optional `EXIT`. The lines
-before that pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with
-`--game-program` too. Commands that start the game in another way, from a
-CD's menu program, with `GOTO` and `CHOICE`, or with `BOOT`, stay as they
-are, and `make-config` says so. Commands that test for one program and
-start another on the same drive are a mistake, and `make-config` stops
-with both paths: give the right one with `--game-program`.
+itself (or `CALL` of a batch file), and an optional `EXIT`. A program
+outside the folder that a `CD` line went to, such as `..\CDRUN PREH.SQZ`
+after `CD PREH`, gives `[launch]` that folder as its `folder`, so the
+game runs where the lines ran it. The lines before that pattern, such as
+`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
+Commands that start the game in another way, from a CD's menu program,
+with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
+`make-config` says so. Commands that test for one program and start
+another on the same drive are a mistake, and `make-config` stops with
+both paths: give the right one with `--game-program`.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \

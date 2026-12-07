@@ -352,6 +352,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (None, Some(program), installer) => {
             let launch = Launch {
                 game: launch::dos_path(program)?,
+                folder: None,
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),

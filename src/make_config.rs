@@ -687,41 +687,67 @@ impl Place {
             };
             let target = target.trim_end_matches('\\');
             let folder = self.folders.entry(drive).or_default();
-            if let Some(absolute) = target.strip_prefix('\\') {
-                *folder = absolute.to_string();
-            } else if target == ".." {
-                *folder = folder.rsplit_once('\\').map_or(String::new(), |(up, _)| up.to_string());
-            } else if !target.is_empty() && target != "." {
-                *folder = match folder.is_empty() {
-                    true => target.to_string(),
-                    false => format!("{}\\{}", folder, target),
-                };
-            }
+            *folder = match target.strip_prefix('\\') {
+                Some(absolute) => walk("", absolute),
+                None => walk(folder, target),
+            };
         }
     }
 
-    /// The full path of the program `name` from here.
+    /// The full path of the program `name` from here, with its `.` and
+    /// `..` folders followed: `..\CDRUN` from `C:\PREH` is `C:\CDRUN`.
     fn path(&self, name: &str) -> String {
         let name = name.to_ascii_uppercase().replace('/', "\\");
         if name.as_bytes().get(1) == Some(&b':') {
             return name;
         }
-        if let Some(absolute) = name.strip_prefix('\\') {
-            return format!("{}:\\{}", self.drive, absolute);
-        }
-        full_path(self.drive, self.folders.get(&self.drive).map_or("", String::as_str), &name)
+        let (folder, name) = match name.strip_prefix('\\') {
+            Some(absolute) => ("", absolute),
+            None => (self.folders.get(&self.drive).map_or("", String::as_str), name.as_str()),
+        };
+        let (up, name) = name.rsplit_once('\\').unwrap_or(("", name));
+        full_path(self.drive, &walk(folder, up), name)
     }
+
+    /// Whether a CD changed the current drive's folder.
+    fn moved(&self) -> bool {
+        self.folders.contains_key(&self.drive)
+    }
+
+    /// The current folder, a full DOS path: `C:\PREH`, or `C:\` for the
+    /// root.
+    fn folder(&self) -> String {
+        let folder = self.folders.get(&self.drive).map_or("", String::as_str);
+        format!("{}:\\{}", self.drive, folder)
+    }
+}
+
+/// The folder (from the root, no backslash first) that `path`, relative
+/// to `folder`, names, with its `.` and `..` folders followed.
+fn walk(folder: &str, path: &str) -> String {
+    let mut parts: Vec<&str> = folder.split('\\').filter(|p| !p.is_empty()).collect();
+    for part in path.split('\\') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("\\")
 }
 
 /// `[autoexec]` lines split into the setup and a [`Launch`], when they end
 /// with the collections' pattern: maybe `IF NOT EXIST <program>
-/// <installer>`, the changes of drive and folder to the program, the
-/// program (or `CALL` of a batch file) with its arguments, and maybe
-/// `EXIT`. None for lines that start the game another way: a menu
-/// (`GOTO`, `CHOICE`, labels), `BOOT`, a CD's own menu program run in
-/// place of the program the install test looks for. An error when the
-/// program the lines start isn't the one they test for, on the same
-/// drive, which is a mistake in them.
+/// <installer>`, the changes of drive and folder to the program (or to
+/// the folder it runs in, `[launch]`'s `folder`), the program (or `CALL`
+/// of a batch file) with its arguments, and maybe `EXIT`. None for lines
+/// that start the game another way: a menu (`GOTO`, `CHOICE`, labels),
+/// `BOOT`, a CD's own menu program run in place of the program the
+/// install test looks for. An error when the program the lines start
+/// isn't the one they test for, on the same drive, which is a mistake in
+/// them.
 pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     let meaningful: Vec<&String> = lines
         .iter()
@@ -840,11 +866,26 @@ pub fn split_autoexec(lines: &[String]) -> Result<Option<Split>, Mismatch> {
     // A `%` in a path came from a variable (`CD %GAMEDIR%`), which the
     // lines expand. `[launch]` writes `%` as `%%`, a `%` itself, so these
     // lines stay as they are.
-    let variable = program.contains('%') || installer.as_ref().is_some_and(|i| i.contains('%'));
+    // A program outside the folder that a CD went to (`..\CDRUN` after
+    // `CD PREH`) runs in that folder, where the game reads its files.
+    // Without a CD on its drive, the program runs in its own folder, as
+    // `[launch]` starts it.
+    let here = place.folder();
+    let own = program.rsplit_once('\\').map_or("", |(own, _)| own);
+    let elsewhere = own.trim_end_matches('\\') != here.trim_end_matches('\\');
+    let folder = (place.moved() && elsewhere).then_some(here);
+    let variable = program.contains('%')
+        || installer.as_ref().is_some_and(|i| i.contains('%'))
+        || folder.as_ref().is_some_and(|f| f.contains('%'));
     let Some(game) = launch::dos_path(&program).ok().filter(|_| !variable) else {
         return Ok(None);
     };
-    let launch = Launch { game, installer, args: (!args.is_empty()).then_some(args), exit };
+    let folder = match folder.map(|f| launch::dos_folder(&f)).transpose() {
+        Ok(folder) => folder,
+        Err(_) => return Ok(None),
+    };
+    let args = (!args.is_empty()).then_some(args);
+    let launch = Launch { game, folder, installer, args, exit };
     Ok(Some(Split { setup, launch }))
 }
 
@@ -1315,6 +1356,7 @@ mod tests {
             settings: Profile::Exo.base_settings("win32"),
             start: Start::Launch(Launch {
                 game: r"C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE".into(),
+                folder: None,
                 installer: Some(r"D:\SETUP.EXE".into()),
                 args: None,
                 exit: true,
@@ -1581,6 +1623,41 @@ mod tests {
         // A program whose name starts with a command's is a program.
         let s = split("C:\ncd \\GAME\n\"Set Up.exe\"\nexit");
         assert_eq!(s.launch.game, "C:\\GAME\\SET UP.EXE");
+    }
+
+    #[test]
+    fn a_program_named_from_the_folder_runs_there() {
+        // Prehistorik's TITUS.BAT, from GOG: CDRUN.COM is in C:\, and the
+        // game reads its files from C:\PREH.
+        let s = split("C:\nCD PREH\n..\\CDRUN PREH.SQZ\nEXIT");
+        assert_eq!(s.launch.game, "C:\\CDRUN");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\PREH"));
+        assert_eq!(s.launch.args.as_deref(), Some("PREH.SQZ"));
+        assert_eq!(s.launch.commands(), ["C:", "CD \\PREH", "CALL C:\\CDRUN PREH.SQZ", "EXIT"]);
+        let text = s.launch.to_section();
+        let config = crate::config::parse(&text, Path::new("/"), None);
+        assert!(config.errors.is_empty(), "{:?}", config.errors);
+        assert_eq!(config.launch, Some(s.launch));
+        // The install test names the program by its own path, and the
+        // `..` of a CD is followed.
+        let s = split(
+            "C:\nIF NOT EXIST C:\\TOOLS\\RUN.EXE D:\\SETUP.EXE\nCD \\GAME\\DATA\\..\\LEVELS\n\
+             ..\\..\\TOOLS\\RUN.EXE\n",
+        );
+        assert_eq!(s.launch.game, "C:\\TOOLS\\RUN.EXE");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\GAME\\LEVELS"));
+        assert_eq!(s.launch.installer.as_deref(), Some("D:\\SETUP.EXE"));
+        // A full path after a CD runs there too, and a path that ends
+        // where the lines are runs by its name.
+        let s = split("C:\nCD PREH\nC:\\CDRUN.COM PREH.SQZ\n");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\PREH"));
+        let s = split("C:\nCD \\\nSUB\\GAME.EXE\n");
+        assert_eq!(s.launch.folder.as_deref(), Some("C:\\"));
+        let s = split("C:\nCD GAME\n.\\GAME.EXE\n");
+        assert_eq!((s.launch.game.as_str(), s.launch.folder), ("C:\\GAME\\GAME.EXE", None));
+        // Without a CD, the program runs in its own folder, as before.
+        let s = split("C:\nSUB\\GAME.EXE\n");
+        assert_eq!((s.launch.game.as_str(), s.launch.folder), ("C:\\SUB\\GAME.EXE", None));
     }
 
     #[test]
