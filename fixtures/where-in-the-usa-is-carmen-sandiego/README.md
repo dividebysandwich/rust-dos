@@ -56,3 +56,31 @@ Exit highlighted at 18 s. The DOS prompt is back at 20 and 23 s.
 | 18000 | 18000000010 | 2672551 | `934856de93a072542836a748a6b82e3e` | `3e3e0df62fc26b4fc8cd965b541c5469` |
 | 20000 | 20000000010 | 2801754 | `f19a1c1d0ec3841c918e0d701c4dcbb6` | `3e3e0df62fc26b4fc8cd965b541c5469` |
 | 23000 | 23000000010 | 2805456 | `f19a1c1d0ec3841c918e0d701c4dcbb6` | `3e3e0df62fc26b4fc8cd965b541c5469` |
+
+## Scene: quicktime-install
+
+    python fixtures/run.py \
+        fixtures/where-in-the-usa-is-carmen-sandiego/quicktime-install.plan.json \
+        --setup quicktime-voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+This starts the stock `D:\INSTALL\_SETUP.EXE` from DOS, uses the program's
+default install choices with Broadcast disabled, and runs its original
+bundled QuickTime 2.1.2 installer. It accepts both installers' terms and
+skips QuickTime's existing-version scan on a clean drive. At 32 seconds
+both builds show QuickTime's Success dialog. The replay does not start
+the sample movie or access the network.
+
+The setup uses built-in Windows 98 SE, Voodoo3 in software, a Pentium II
+with 64 MB, the `800x600` desktop at 16 bits, and 100000 cycles. The
+discs and private C: overlays are the same kind as for setup-menu.
+
+The log in both runs reports 64,512, 16,384, and 32,768 for the first
+three LZCopy calls. For QTW32.CPL, main (`df0c9c814`) reports -4 and the
+branch build (`bc9e96b6d`) reports 341,504. Both files occupy 341,504
+bytes and their XXH3-128 hashes match. The log and file checks are
+separate from the frame comparison.
+
+`compare.py` found no differences at all 13 stops. At the final stop,
+both builds gave 32000000010 ns, 1435046847 instructions, and picture
+XXH3-128 `8eef7e36a82aae01bf7754bdb151b110`.
