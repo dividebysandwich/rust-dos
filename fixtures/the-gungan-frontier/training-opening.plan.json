@@ -20,18 +20,14 @@
   },
   "stops": [
     {"ms": 9000, "shot": "startup", "input": [{"type": "key", "key": "esc"}]},
-    {"ms": 16000, "shot": "title", "input": [
-      {"type": "mouse", "action": "click", "x": 320, "y": 250}
-    ]},
-    {"ms": 21000, "shot": "title-ready", "input": [
-      {"type": "mouse", "action": "click", "x": 158, "y": 379}
-    ]},
+    {"ms": 16000, "shot": "title"},
+    {"ms": 21000, "shot": "title-animation"},
     {"ms": 31000, "shot": "menu", "input": [
       {"type": "mouse", "action": "click", "x": 158, "y": 379}
     ]},
     {"ms": 50000, "shot": "crawl"},
     {"ms": 95000, "shot": "crawl-end"},
     {"ms": 125000, "shot": "training-film"},
-    {"ms": 140000, "shot": "briefing"}
+    {"ms": 140000, "shot": "training-film-city"}
   ]
 }
