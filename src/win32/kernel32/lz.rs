@@ -253,9 +253,19 @@ pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             (bytes, src)
         }
     };
-    match super::write_file(cpu, dest, &bytes) {
-        Ok(n) if n as usize == bytes.len() => {}
-        _ => return Some(LZERROR_WRITE as u32),
+    // The DOS write below this helper returns a 16-bit count.
+    // Keep each chunk small, including the zero-byte handle check.
+    let mut remaining = bytes.as_slice();
+    loop {
+        let (chunk, rest) = remaining.split_at(remaining.len().min(0x8000));
+        match super::write_file(cpu, dest, chunk) {
+            Ok(n) if n as usize == chunk.len() => {}
+            _ => return Some(LZERROR_WRITE as u32),
+        }
+        if rest.is_empty() {
+            break;
+        }
+        remaining = rest;
     }
     copy_time(cpu, real, dest);
     if opened {
@@ -413,6 +423,51 @@ mod tests {
         let (method, last, size) = header(&PACKED).unwrap();
         assert_eq!((method, last, size), (b'A', b't', 0x1475));
         assert_eq!(expand(&PACKED[HEADER..]), b"This is a test file.");
+    }
+
+    /// InstallShield can expand intermediate files larger than a DOS write
+    /// count. The returned size and every byte must survive the boundary.
+    #[test]
+    fn copies_an_expanded_file_larger_than_a_dos_write() {
+        let root = crate::test_dir::path("lz-copy-large");
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.processes.push(Default::default());
+
+        let expected: Vec<u8> = (0..0x1_0001u32)
+            .map(|i| (i ^ (i >> 7) ^ (i >> 15)) as u8)
+            .collect();
+        let mut packed = MAGIC.to_vec();
+        packed.extend_from_slice(b"At");
+        packed.extend_from_slice(&(expected.len() as u32).to_le_bytes());
+        for chunk in expected.chunks(8) {
+            // Eight literal bytes, or as many as are left.
+            packed.push(0xFF);
+            packed.extend_from_slice(chunk);
+        }
+        std::fs::write(root.join("SOURCE.DA_"), packed).unwrap();
+
+        let source = super::super::open_handle(
+            &mut cpu,
+            "C:\\SOURCE.DA_",
+            file::GENERIC_READ,
+            0,
+            file::OPEN_EXISTING,
+        )
+        .unwrap();
+        let dest = super::super::open_handle(
+            &mut cpu,
+            "C:\\RESULT.DAT",
+            file::GENERIC_WRITE,
+            0,
+            file::CREATE_ALWAYS,
+        )
+        .unwrap();
+        let source = lz_init(&mut cpu, &[source]).unwrap();
+        assert_eq!(source, FIRST_HANDLE);
+        assert_eq!(lz_copy(&mut cpu, &[source, dest]), Some(expected.len() as u32));
+        lz_close(&mut cpu, &[source]);
+        crate::win32::object::close(&mut cpu, dest);
+        assert_eq!(std::fs::read(root.join("RESULT.DAT")).unwrap(), expected);
     }
 
     #[test]
