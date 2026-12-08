@@ -100,8 +100,29 @@ fn gate_array_addr(bus: &Bus, layout: Layout, x: usize, y: usize, width: usize) 
     base + offset
 }
 
-/// The colour of pixel (`x`, `y`), or 0 off the screen.
+/// The base offset within a plane where the page a BIOS text write goes
+/// to begins: the byte offset the BIOS data area gives the active page
+/// (BDA 044Eh) for `None`, and `page` times the page stride (BDA 044Ch)
+/// for `Some`, as INT 10h AH=09h and 0Ah take it in BH. A real BIOS
+/// draws on the page BH names even when another is on the screen; the
+/// probe in `fixtures/probe-vga-int10-registers/` showed that on five
+/// vendors' BIOSes.
+fn page_base(bus: &Bus, page: Option<u8>) -> usize {
+    match page {
+        None => bus.read_16(0x044E) as usize,
+        Some(page) => page as usize * bus.read_16(0x044C) as usize,
+    }
+}
+
+/// The colour of pixel (`x`, `y`) of the active page, or 0 off the screen.
 pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
+    let base = page_base(bus, None);
+    pixel(bus, base, x, y)
+}
+
+/// The colour of pixel (`x`, `y`) on the page starting at byte `base`,
+/// or 0 off the screen.
+fn pixel(bus: &Bus, base: usize, x: usize, y: usize) -> u8 {
     let Some((layout, width, height)) = layout(bus) else { return 0 };
     if x >= width || y >= height {
         return 0;
@@ -120,7 +141,7 @@ pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
             (bus.ram()[at] >> bit & 1) | (bus.ram()[at + 1] >> bit & 1) << 1
         }
         Layout::Planar => {
-            let offset = planar_offset(bus, x, y, width);
+            let offset = planar_offset(bus, base, x, y, width);
             (0..4).map(|p| (vga.vram_graphics[p * vga.plane_size() + offset] >> (7 - x % 8) & 1) << p).sum()
         }
         Layout::Linear => {
@@ -130,9 +151,9 @@ pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
     }
 }
 
-fn planar_offset(bus: &Bus, x: usize, y: usize, width: usize) -> usize {
-    // The active page's (AH=05h) offset.
-    (bus.read_16(0x044E) as usize + y * width / 8 + x / 8) & (bus.vga.plane_size() - 1)
+fn planar_offset(bus: &Bus, base: usize, x: usize, y: usize, width: usize) -> usize {
+    // The page's byte offset within the plane, as `page_base` names it.
+    (base + y * width / 8 + x / 8) & (bus.vga.plane_size() - 1)
 }
 
 /// Whether `color` with bit 7 set is XORed onto the screen: in all but
@@ -146,9 +167,16 @@ fn xor_bit(bus: &Bus) -> u8 {
     if xors(bus, 0x80) { 0x80 } else { 0 }
 }
 
-/// Set pixel (`x`, `y`) to `color`, or with bit 7 set XOR it with the
-/// colour it has, as INT 10h AH=0Ch does.
+/// Set pixel (`x`, `y`) of the active page to `color`, or with bit 7 set
+/// XOR it with the colour it has, as INT 10h AH=0Ch does.
 pub fn put_pixel(bus: &mut Bus, x: usize, y: usize, color: u8) {
+    let base = page_base(bus, None);
+    put_pixel_page(bus, base, x, y, color);
+}
+
+/// Set pixel (`x`, `y`) of the page starting at byte `base`, or with
+/// bit 7 of `color` set XOR it with the colour it has.
+fn put_pixel_page(bus: &mut Bus, base: usize, x: usize, y: usize, color: u8) {
     let Some((layout, width, height)) = layout(bus) else { return };
     if x >= width || y >= height {
         return;
@@ -180,7 +208,7 @@ pub fn put_pixel(bus: &mut Bus, x: usize, y: usize, color: u8) {
             }
         }
         Layout::Planar => {
-            let offset = planar_offset(bus, x, y, width);
+            let offset = planar_offset(bus, base, x, y, width);
             let mask = 0x80u8 >> (x % 8);
             for plane in 0..4 {
                 let bits = if color >> plane & 1 != 0 { 0xFF } else { 0 };
@@ -229,23 +257,44 @@ fn glyph_address(bus: &Bus, ch: u8) -> usize {
     vector_address(bus, 0x43) + ch * height
 }
 
-/// Draw `ch` in the character cell at (`col`, `row`): the glyph's pixels
-/// in `color` and the rest in colour 0, or with bit 7 of `color` set the
-/// glyph's pixels XORed and the rest left alone.
-pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
-    // The EGA/VGA BIOS selects all four planes before it draws a
-    // character and leaves the sequencer's Map Mask there: its INT 10h
-    // character output writes 3C4h=2, 3C5h=0Fh first, the side effect
-    // DOSBox's `WriteChar` copies for its M_EGA modes ("Ultima 1
-    // colour bug"). Programs rely on it: one that follows a BIOS
-    // character write with its own planar copy expects to fill every
-    // plane. Drawing the glyph directly must leave the registers as
-    // the BIOS leaves them, so write them through the ports, which
-    // also leaves the sequencer index at 2.
+/// The EGA/VGA BIOS draws its characters and scrolls through all four
+/// display planes and leaves the sequencer's Map Mask there. The probe
+/// in `fixtures/probe-vga-int10-registers/` showed every one of five
+/// vendors' BIOSes leaving Map Mask 0Fh after INT 10h AH=06h, 07h, 09h,
+/// 0Ah and 0Eh; programs of the time rely on it, one that follows such a
+/// call with its own planar copy expecting to fill every plane (1st
+/// Person Pinball's name box, and the "Ultima 1 colour bug" comment in
+/// DOSBox's `WriteChar`, which copies the same side effect). Write it
+/// through the ports so the write takes the I/O time the real BIOS's
+/// does and leaves the sequencer index at 2, as the BIOS leaves it.
+fn select_all_planes(bus: &mut Bus) {
+    bus.io_write(0x3C4, 0x02);
+    bus.io_write(0x3C5, 0x0F);
+}
+
+/// Write a graphics controller register through the 3CEh/3CFh ports,
+/// leaving the graphics index at `index` as the BIOS's own writes do.
+fn gc_write(bus: &mut Bus, index: u8, value: u8) {
+    bus.io_write(0x3CE, index);
+    bus.io_write(0x3CF, value);
+}
+
+/// Draw `ch` in the character cell at (`col`, `row`) of `page`, or of the
+/// active page for `None`: the glyph's pixels in `color` and the rest in
+/// colour 0, or with bit 7 of `color` set the glyph's pixels XORed and
+/// the rest left alone. Like the real BIOS, and unlike the page on the
+/// screen, `Some(page)` draws on the page BH of AH=09h and 0Ah names.
+pub fn draw_char(bus: &mut Bus, page: Option<u8>, col: usize, row: usize, ch: u8, color: u8) {
+    // The same probe: after AH=09h, 0Ah and 0Eh the BIOSes leave the
+    // graphics controller's Data Rotate (index 3) at 00h and its Bit
+    // Mask, Enable Set/Reset and Mode as the program set them. Set/Reset
+    // and Enable Set/Reset differ by vendor - Cirrus and Trident clear
+    // them, IBM, Tseng and Paradise leave them - and we follow IBM.
     if let Some((Layout::Planar, _, _)) = layout(bus) {
-        bus.io_write(0x3C4, 0x02);
-        bus.io_write(0x3C5, 0x0F);
+        select_all_planes(bus);
+        gc_write(bus, 0x03, 0x00);
     }
+    let base = page_base(bus, page);
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let xor = xors(bus, color);
@@ -254,9 +303,9 @@ pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
         let bits = bus.read_8(glyph + y);
         for x in 0..8 {
             if bits & (0x80 >> x) != 0 {
-                put_pixel(bus, x0 + x, y0 + y, color);
+                put_pixel_page(bus, base, x0 + x, y0 + y, color);
             } else if !xor {
-                put_pixel(bus, x0 + x, y0 + y, 0);
+                put_pixel_page(bus, base, x0 + x, y0 + y, 0);
             }
         }
     }
@@ -280,9 +329,16 @@ pub fn read_char(bus: &Bus, col: usize, row: usize) -> u8 {
 
 /// Scroll the character cells from (`left`, `top`) to (`right`, `bottom`)
 /// up (or down) by `lines` rows, filling the rows that come in with
-/// `fill`; `lines` 0 clears the window.
+/// `fill`; `lines` 0 clears the window. Like the character draw, in the
+/// planar modes the BIOS scrolls through all four planes and leaves the
+/// Map Mask at 0Fh and the graphics controller's Mode (write mode) at
+/// 00h, as the probe in `fixtures/probe-vga-int10-registers/` showed.
 #[allow(clippy::too_many_arguments)]
 pub fn scroll(bus: &mut Bus, up: bool, lines: usize, fill: u8, top: usize, left: usize, bottom: usize, right: usize) {
+    if let Some((Layout::Planar, _, _)) = layout(bus) {
+        select_all_planes(bus);
+        gc_write(bus, 0x05, 0x00);
+    }
     let (cols, rows) = cells(bus);
     let height = char_height(bus);
     if top > bottom || left > right || top >= rows || left >= cols {

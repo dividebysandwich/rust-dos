@@ -1784,8 +1784,9 @@ fn write_char_at(cpu: &mut Cpu, col: u8, row: u8, char_code: u8, attr: u8) {
 /// Writes a character and attribute to text page `page`.
 fn write_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8, char_code: u8, attr: u8) {
     if char_graphics(cpu) {
-        // `attr` is the colour, XORed with bit 7.
-        pixels::draw_char(&mut cpu.bus, col as usize, row as usize, char_code, attr);
+        // `attr` is the colour, XORed with bit 7. The BIOS draws on the
+        // page the call names, not the one on the screen, so pass it.
+        pixels::draw_char(&mut cpu.bus, Some(page), col as usize, row as usize, char_code, attr);
         return;
     }
     if !char_text(cpu) {

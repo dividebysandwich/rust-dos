@@ -508,28 +508,79 @@ fn the_bios_writes_text_in_graphics_modes() {
 
 #[test]
 fn the_planar_bios_character_output_leaves_all_planes_selected() {
-    // The EGA/VGA BIOS character output selects all four planes before
-    // it draws and leaves the Map Mask and the sequencer index there,
-    // as DOSBox's WriteChar does; a program that follows the call with
-    // its own planar writes inherits 0Fh, and a stale single-plane
-    // mask loses them (1st Person Pinball's name box).
+    // The probe on five vendors' BIOSes, fixtures/probe-vga-int10-registers:
+    // after AH=09h, 0Ah and 0Eh every one leaves the Map Mask at 0Fh and
+    // Data Rotate at 00h, and Read Map Select and Bit Mask as the program
+    // set them. The index registers are left on the last register
+    // written, the path this takes through the ports.
     let mut cpu = machine(0x0D);
     cpu.bus.vga.sequencer_index = 0x00;
     cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_index = 0x00;
+    for (index, value) in [(0x01, 0x0F), (0x03, 0x0F), (0x04, 0x02), (0x05, 0x10), (0x08, 0x03)] {
+        cpu.bus.vga.graphics_regs[index] = value;
+    }
     int10(&mut cpu, 0x0941, 0x0007, 1, 0);
-    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "the Map Mask, as the BIOS leaves it");
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask, as every BIOS leaves it");
     assert_eq!(cpu.bus.vga.sequencer_index, 2, "the index, written with it");
+    assert_eq!(cpu.bus.vga.graphics_regs[3], 0x00, "Data Rotate is reset");
+    assert_eq!(cpu.bus.vga.graphics_index, 3, "and its index too");
+    assert_eq!(cpu.bus.vga.graphics_regs[4], 0x02, "Read Map Select is the program's");
+    assert_eq!(cpu.bus.vga.graphics_regs[8], 0x03, "Bit Mask is too");
+    assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0F, "and IBM's BIOS leaves Enable Set/Reset");
 
-    // Modes whose character output has no planes to select: CGA and
-    // mode 13h leave the sequencer alone.
+    // Modes whose character output has no planes to select: the CGA and
+    // mode 13h leave the sequencer and the graphics controller alone.
     for mode in [0x04, 0x13] {
         let mut cpu = machine(mode);
-        cpu.bus.vga.sequencer_index = 0x02;
+        cpu.bus.vga.sequencer_index = 0x00;
         cpu.bus.vga.sequencer_regs[2] = 0x08;
+        cpu.bus.vga.graphics_index = 0x00;
+        cpu.bus.vga.graphics_regs[3] = 0x0F;
         int10(&mut cpu, 0x0941, 0x0003, 1, 0);
         assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x08, "mode {mode:02X}");
-        assert_eq!(cpu.bus.vga.sequencer_index, 2, "mode {mode:02X}");
+        assert_eq!(cpu.bus.vga.sequencer_index, 0x00, "mode {mode:02X}");
+        assert_eq!(cpu.bus.vga.graphics_regs[3], 0x0F, "mode {mode:02X}");
+        assert_eq!(cpu.bus.vga.graphics_index, 0x00, "mode {mode:02X}");
     }
+}
+
+#[test]
+fn the_planar_bios_scroll_leaves_all_planes_selected_too() {
+    // The same probe: after AH=06h and 07h every BIOS leaves the Map
+    // Mask at 0Fh and the Mode register (write mode) at 00h, and Data
+    // Rotate and Bit Mask as the program set them. A program that clears
+    // a window with a scroll and then does its own planar copy depends
+    // on the mask, as much as after a character write.
+    let mut cpu = machine(0x0D);
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_regs[3] = 0x0F;
+    cpu.bus.vga.graphics_regs[5] = 0x10;
+    int10(&mut cpu, 0x0600, 0x0000, 0x0000, 0x1827);
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask, as every BIOS leaves it");
+    assert_eq!(cpu.bus.vga.graphics_regs[5], 0x00, "Mode: write mode 0");
+    assert_eq!(cpu.bus.vga.graphics_regs[3], 0x0F, "Data Rotate is the program's");
+
+    // A CGA scroll has no planes to select.
+    let mut cpu = machine(0x04);
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    int10(&mut cpu, 0x0600, 0x0000, 0x0000, 0x1827);
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x08);
+}
+
+#[test]
+fn the_bios_draws_a_graphics_character_on_the_page_it_names() {
+    // The probe: AH=09h with BH naming a hidden page in mode 0Dh draws
+    // on that page on every BIOS, not on the one on the screen.
+    let mut cpu = machine(0x0D);
+    let stride = cpu.bus.read_16(0x044C) as usize;
+    assert_ne!(stride, 0, "the BDA's page stride");
+    int10(&mut cpu, 0x0941, 0x0107, 1, 0);
+    let plane0 = |cpu: &mut Cpu, at: usize| cpu.bus.read_8(0xA0000 + at);
+    assert_eq!(plane0(&mut cpu, stride), 0x30, "the top row of 'A' is 00110000, on page 1");
+    assert_eq!(plane0(&mut cpu, 0), 0x00, "the page on the screen is untouched");
+    int10(&mut cpu, 0x0941, 0x0007, 1, 0);
+    assert_eq!(plane0(&mut cpu, 0), 0x30, "BH=0 draws on page 0, as before");
 }
 
 #[test]
