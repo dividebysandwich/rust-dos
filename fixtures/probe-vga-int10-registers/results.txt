@@ -1,0 +1,55 @@
+vga            72 bytes (IBM VGA)
+                 0: 02 03 0f 05 0a 00 02 02 3c
+                 1: 02 03 0f 05 0a 00 02 02 3c
+                 2: 02 03 0f 05 0a 00 02 02 3c
+                 3: 02 05 0f 05 0a 1b 02 00 3c
+                 4: 02 05 0f 05 0a 1b 02 00 3c
+                 5: 02 08 ff 05 0a 00 02 02 ff
+                 6: 02 03 0f 05 0a 00 02 02 3c
+                 7: 00 fc 00 00 00 00 00 00 00
+et4000ax       72 bytes (Tseng Labs ET4000AX)
+                 0: 02 03 0f 05 0a 00 02 02 3c
+                 1: 02 03 0f 05 0a 00 02 02 3c
+                 2: 02 03 0f 05 0a 00 02 02 3c
+                 3: 02 05 0f 05 0a 1b 02 00 3c
+                 4: 02 05 0f 05 0a 1b 02 00 3c
+                 5: 02 08 0f 05 0a 00 02 02 ff
+                 6: 02 03 0f 05 0a 00 02 02 3c
+                 7: 00 fc 00 00 00 00 00 00 00
+cl_gd5428_isa  72 bytes (Cirrus Logic GD5428)
+                 0: 00 07 0f 00 00 00 02 02 3c
+                 1: 00 07 0f 00 00 00 02 02 3c
+                 2: 02 01 0f 00 00 00 02 02 3c
+                 3: c0 06 0f 00 00 1b 02 00 3c
+                 4: c0 06 0f 00 00 1b 02 00 3c
+                 5: 02 01 0f 00 00 1b 02 02 ff
+                 6: 00 07 0f 00 00 00 02 02 3c
+                 7: 00 fc 00 00 00 00 00 00 00
+tvga8900d      72 bytes (Trident TVGA8900D)
+                 0: 02 01 0f 00 00 00 02 02 3c
+                 1: 02 01 0f 00 00 00 02 02 3c
+                 2: 02 01 0f 00 00 00 02 02 3c
+                 3: 02 01 0f 00 00 1b 02 00 3c
+                 4: 02 01 0f 00 00 1b 02 00 3c
+                 5: 00 01 08 00 00 1b 02 02 ff
+                 6: 02 01 0f 00 00 00 02 02 3c
+                 7: 00 fc 00 00 00 00 00 00 00
+pvga1a         72 bytes (Paradise PVGA1A)
+                 0: 02 03 0f 05 0a 00 02 02 3c
+                 1: 02 03 0f 05 0a 00 02 02 3c
+                 2: 02 03 0f 05 0a 00 02 02 3c
+                 3: 02 05 0f 05 0a 1b 02 00 3c
+                 4: 02 05 0f 05 0a 1b 02 00 3c
+                 5: 02 08 ff 05 0a 00 02 02 ff
+                 6: 02 03 0f 05 0a 00 02 02 3c
+                 7: 00 fc 00 00 00 00 00 00 00
+rust-dos       72 bytes (rust-dos)
+                 0: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 1: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 2: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 3: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 4: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 5: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 6: 00 07 08 05 0a 1b 02 02 3c  <- differs from every real BIOS
+                 7: fc 00 00 00 00 00 00 00 00  <- differs from every real BIOS
+The real BIOSes differ: say which one rust-dos follows, and why.
