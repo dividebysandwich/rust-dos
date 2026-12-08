@@ -528,8 +528,9 @@ fn the_ms_dos_extensions_give_the_ldt_alias_with_the_shim() {
     assert_eq!(exit, 0, "{log}");
 }
 
-/// The entry gives the alias, 00F7h, with CF clear, and nothing for
-/// another function (CF set).
+/// The entry gives the alias, 00F7h, with CF clear and ZF and PF set,
+/// as WfW 3.11's does (flags 0246h in `data/win31-vmm/results.txt`),
+/// and nothing for another function (CF set).
 #[test]
 fn the_ms_dos_extensions_entry_gives_00f7h_for_function_0100h() {
     let mut code = Code::new();
@@ -538,12 +539,17 @@ fn the_ms_dos_extensions_entry_gives_00f7h_for_function_0100h() {
         0x06, 0x57, 0x89, 0xE5, // push es; push di; mov bp,sp
         0xB8, 0x00, 0x02, 0xFF, 0x5E, 0x00, // mov ax,0200h; call far [bp]
         0xB2, 0x01, // mov dl,1
-        0x73, 0x13, // jnc end: function 0200h gave something
+        0x73, 0x21, // jnc end: function 0200h gave something
         0xB8, 0x00, 0x01, 0xFF, 0x5E, 0x00, // mov ax,0100h; call far [bp]
+        0x9C, 0x5B, // pushf; pop bx
         0xB2, 0x02, // mov dl,2
-        0x72, 0x09, // jc end
+        0x72, 0x15, // jc end
         0xB2, 0x03, // mov dl,3
         0x3D, 0xF7, 0x00, // cmp ax,00F7h
+        0x75, 0x0E, // jne end
+        0xB2, 0x04, // mov dl,4
+        0x81, 0xE3, 0x45, 0x00, // and bx,0045h: CF, PF, ZF
+        0x81, 0xFB, 0x44, 0x00, // cmp bx,0044h: PF and ZF set, CF clear
         0x75, 0x02, // jne end
     ]);
     code.emit(&[0xB2, 0x00, 0x88, 0xD0]); // mov dl,0; end: mov al,dl

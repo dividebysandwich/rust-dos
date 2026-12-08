@@ -41,7 +41,7 @@ started with `win <program>.exe`, one program per start of Windows:
   S3 driver it was installed with. It shows how rust-dos runs Windows,
   not what Windows does.
 
-W31DIR ran on 86Box only.
+W31DIR ran on 86Box and on the built-in Windows.
 
 ## What they found
 
@@ -66,6 +66,28 @@ W31DIR ran on 86Box only.
 - DR1, set by one task at level 0, is what every other task reads: a
   task started afterwards, and one started before that yields. Each
   task doesn't have its own. The same on the other two.
+
+## The built-in Windows
+
+The same programs, run on rust-dos's built-in Windows with
+`win32_shims=win31` (this branch, one program after another from the
+DOS prompt, so each starts a new Win16 process), are the `built-in`
+rows of `results.txt`, to be read against the 86Box row. They give the
+same values, apart from these:
+
+- The dword at 80001000h is 0: the shim's VMM pages are zeroed, as it
+  has no VMM data to give (`Win31Vmm` in `src/win32/shims/win31.rs`).
+- The alias is 00F7h, the selector's number the shim keeps; it varies
+  on Windows too. DS's base and the entry's address (ES:DI) are other
+  places in memory, and so are the physical addresses in the directory
+  entries.
+- VMM sets bit 9 of its directory entries (227h), one the processor
+  ignores and only VMM's own code reads; the built-in's are 027h.
+- The probe's NE header asks for an 0800h-byte stack. WfW 3.11 starts
+  the task with 1400h, its 5 KB minimum (BX, and DS 0C20h bytes bigger:
+  LSL 191Fh), the built-in Windows with the header's 0800h (LSL 0CFFh).
+  That is the built-in Windows' loader for every Win16 program, not the
+  shim (#3508).
 
 ## What isn't shown
 
