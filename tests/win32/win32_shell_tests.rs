@@ -798,7 +798,7 @@ fn find_window_finds_program_manager() {
 
 #[test]
 fn progman_has_an_empty_desktop_icon_view() {
-    let mut data = vec![0u8; 0x60];
+    let mut data = vec![0u8; 0x6C];
     put(&mut data, 0x00, b"Progman\0");
     put(&mut data, 0x10, b"Program Manager\0");
     put(&mut data, 0x20, b"SHELLDLL_DefView\0");
@@ -808,12 +808,31 @@ fn progman_has_an_empty_desktop_icon_view() {
         ("KERNEL32.dll", &["ExitProcess"]),
         (
             "USER32.dll",
-            &["FindWindowA", "FindWindowExA", "SendMessageA"],
+            &[
+                "FindWindowA",
+                "FindWindowExA",
+                "SendMessageA",
+                "EnumChildWindows",
+            ],
         ),
     ];
     let code = program(imports, &data, |a, l| {
+        // The callback records whether enumeration reached the list.
+        let mut start = a.create_label();
+        let mut next = a.create_label();
+        a.call(start)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.cmp(eax, dword_ptr(l.at(0x60) as u64))?;
+        a.jne(next)?;
+        a.mov(dword_ptr(l.at(0x64) as u64), 1)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut start)?;
+        a.pop(ebp)?;
         a.xor(ebx, ebx)?;
         call(a, l.import(1), &[l.at(0), l.at(0x10)])?;
+        a.mov(dword_ptr(l.at(0x68) as u64), eax)?;
         check_nonzero(a, 0)?;
         a.push(0)?;
         a.push(l.at(0x20))?;
@@ -828,6 +847,7 @@ fn progman_has_an_empty_desktop_icon_view() {
         a.call(l.import(2))?;
         check_nonzero(a, 2)?;
         a.mov(esi, eax)?;
+        a.mov(dword_ptr(l.at(0x60) as u64), esi)?;
         // The built-in desktop doesn't display icons.
         a.push(0)?;
         a.push(0)?;
@@ -852,12 +872,18 @@ fn progman_has_an_empty_desktop_icon_view() {
         a.jne(other)?;
         a.or(ebx, 1 << 5)?;
         a.set_label(&mut other)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(dword_ptr(l.at(0x68) as u64))?;
+        a.call(l.import(4))?;
+        a.mov(eax, dword_ptr(l.at(0x64) as u64))?;
+        check_eax(a, 1, 6)?;
         exit(a, l.import(0))
     });
     for core in CORES {
         let mut cpu = machine("progman_icon_view", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 63, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 127, "{core:?}: {}", printed(&cpu));
     }
 }
 
