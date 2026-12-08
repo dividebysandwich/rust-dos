@@ -75,16 +75,24 @@ before starting.
    games with findings (step 2 of Phase 4). If the user's instructions
    name a place for game data, use it.
 2. **Build** once, as `game-polish` Phase 0 step 3 says, and record the
-   commit (`$C`). Every session runs that `$BIN`, and every finding is
-   against `$C`. A survey that runs for days keeps one commit: a newer
-   build starts a new survey with a ledger of its own.
+   commit (`$C`) and `$BIN` in `$W/build.txt`. Every session runs that
+   `$BIN`, and every finding is against `$C`. A survey that runs for
+   days keeps one commit: a newer build starts a new survey with a
+   ledger of its own. `--resume` takes `$C` and `$BIN` from
+   `build.txt` and doesn't build the latest commit. If that build's
+   folder is gone, it builds `$C` again, with `$C` in place of
+   `origin/<default>` in `game-polish`'s commands.
 3. **Ledger.** `$W/ledger.tsv`, one row for each game found in Phase 1:
-   `id`, `name`, `year`, `layout`, `source` (its path in the
-   collection), `status` (`queued`, `running`, or an outcome from Phase
-   2 step 5), `issues` (numbers), `note`. The coordinator alone writes
-   it; sessions write `$W/games/<id>/result.json`, and the coordinator
-   copies each into the ledger when the session ends. `--resume` reads
-   it, puts every `running` row back to `queued`, and goes on.
+   `id` (a number in the order Phase 1 found the games, such as `0042`,
+   since two releases of a game share its name), `name`, `year`,
+   `layout`, `source` (its path in the collection), `status`
+   (`queued`, `running`, or an outcome from Phase 2 step 5), `issues`
+   (numbers), `note`. The coordinator alone writes it; sessions write
+   `$W/games/<id>/result.json`, and the coordinator copies each into
+   the ledger when the session ends. `--resume` reads it, and for every
+   `running` row stops the emulator by the PID in its folder's
+   `emu.pid` (the watcher ends with it), empties the folder, and puts
+   the row back to `queued`. Then it goes on.
 
 ## Phase 1: find the games
 
@@ -103,18 +111,18 @@ they hold, then show the user the counts by layout before playing.
    `Name (Year)`.
 2. **An archive or image per game.** A `.zip` or `.7z` file is a game
    package (`GAME-PACKAGES.md`) when it holds a configuration, else a
-   game's files. A disc image (`.iso`, `.cue` with its `.bin`, `.chd`,
-   `.img`) is a game on its own. Images that differ only by a disc
-   number (`(Disc 1)`, `(CD2)`, `Disk 1 of 3`) are one game, its discs
-   in order.
+   game's files. A CD image (`.iso`, `.cue` with its `.bin`, `.chd`)
+   or a floppy or hard disk image (`.img`, `.vhd`) is a game on its
+   own. Images that differ only by a disc number (`(Disc 1)`, `(CD2)`,
+   `Disk 1 of 3`) are one game, its discs in order.
 3. **A curated DOSBox collection.** Large collections made for DOSBox
    split each game in two:
    - The game's files: an archive per game, named `Name (Year).zip`, in
      a folder of the collection (`<root>/<tree>/<Collection>/`). The
      archive holds one top folder, the game's short name (eight
-     characters or fewer, such as `1000Migl`), with the game installed
-     in it, its disc images under `<short>/cd/` where it has any, and an
-     empty marker file named after the game.
+     characters or fewer, made from the game's name), with the game
+     installed in it, its disc images under `<short>/cd/` where it has
+     any, and an empty marker file named after the game.
    - The launchers: a separate metadata archive, in a `Content` folder
      at the collection's top, holds for every game
      `<tree>/<Collection>/!<kind>/<short>/` with the game's
@@ -139,7 +147,8 @@ they hold, then show the user the counts by layout before playing.
    (and some later ones for other emulators) keep each game in
    `<Collection>/YEAR/NAME/`, with `YEAR` four digits, and its launchers
    in `<Collection>/!<kind>/YEAR/NAME/`: `NAME.conf` and `NAME.bat`.
-   The `make-config` section of CONFIGURATION.md describes it.
+   "Making a game's configuration" (`make-config`) in CONFIGURATION.md
+   describes it.
 5. **Folders of folders.** A tree of categories, platforms or letters
    with games further down. Descend until one of the layouts above
    matches.
@@ -164,8 +173,10 @@ findings; they don't file issues (Phase 3 does).
    - Layouts 1 and 2: copy the folder, or unpack the archive, into
      `$G/c`. A package or a folder with a configuration is started by
      giving its path to `$BIN`, which imports it as a dropped file
-     would; else mount `$G/c` with `-d`. Disc images stay where they
-     are, mounted read-only.
+     would; else mount `$G/c` with `-d`. A CD image stays where it is,
+     since the emulator only reads it. Copy a floppy or hard disk image
+     into `$G` and start with the copy: the game and the emulator write
+     to it.
    - Layout 3: rebuild the part of the collection the game needs, with
      the same relative paths: unpack the game's archive into
      `$G/<tree>/<Collection>/`, its `!<kind>/<short>/` folder from the
@@ -178,6 +189,15 @@ findings; they don't file issues (Phase 3 does).
    - Layout 4: copy `YEAR/NAME` and `!<kind>/YEAR/NAME` into `$G` with
      the same relative paths, read `NAME.bat` for how it starts
      rust-dos, and start `$BIN` the same way.
+   - An import (a package, a folder with a configuration, a
+     `dosbox.conf`) writes a game profile into the `games` folder beside
+     the configuration file, and fails under `--no-config`. Without
+     `--config` that is the user's own configuration, whose settings
+     would also go under the game's. So write `$G/rust-dos.conf`, empty
+     but for `mt32roms` and `sc55roms` under `[sound]` where the machine
+     keeps those ROMs, and start every import with
+     `--config $G/rust-dos.conf`. Only a plain folder started with `-d`
+     takes `--no-config`, as in `game-polish`.
    - In every layout, add the debug server, the log and the output
      files of `game-polish` Phase 0 step 4, and start the watcher of its
      step 5. Use the configuration's own settings, `cycles` included:
@@ -193,7 +213,11 @@ findings; they don't file issues (Phase 3 does).
    3. a new game, played as a player would: move, act, open the map or
       inventory, die if that's quick, save, load the save;
    4. quit to DOS (or Windows) and check the screen and video mode that
-      come back.
+      come back. Save step 5's `end.*.json` first: where the
+      configuration's commands end with `EXIT`, rust-dos closes when the
+      game ends (the log's last line is `[SHELL] Exiting Emulator via
+      command...`). That is the expected end, not a crash, and leaves no
+      prompt to check.
 
    Work in the act-then-look loop of `debug-emulator`, and look at each
    screenshot. Every couple of minutes read the watcher's `alerts.log`
@@ -225,9 +249,10 @@ findings; they don't file issues (Phase 3 does).
    build is installed, run the same configuration there for a finding
    you aren't sure of, and write what it did.
 5. **End the session.** Save `/api/stats` and `/api/status` as
-   `$G/end.*.json`, quit the game, stop the watcher and the emulator by
-   their PIDs, and write `$G/result.json` with the outcome, the
-   minutes played, how far the game got, the findings with their
+   `$G/end.*.json` while the emulator runs (before the quit of step 2
+   when it closes rust-dos), quit the game, stop the watcher and the
+   emulator by their PIDs, and write `$G/result.json` with the outcome,
+   the minutes played, how far the game got, the findings with their
    signatures, the release and version, the SHA-256 of the main program
    and of each disc image, and the settings that ran (from `/api/status`
    or the log's import lines, as rust-dos settings). Outcomes:
@@ -239,10 +264,15 @@ findings; they don't file issues (Phase 3 does).
    - `blocked`: the game needs what the session can't give (a serial
      number the copy lacks, a second player, a network peer, a device
      the emulator has no way to attach), with what it needs;
+   - `setup`: not running when step 1's setup time ran out, for a
+     reason no finding shows (an installer or a launcher the session
+     couldn't get through in time), with how far it got;
    - `not-a-game`: found in Phase 1 by mistake.
 
    A game that doesn't start because rust-dos can't read its
-   configuration, image or archive has `findings`, not `copy`.
+   configuration, image or archive has `findings`, and so does a setup
+   that fails on the emulator (a crash, a hang, a call the log says is
+   unhandled).
 
 ## Phase 3: file the issues
 
@@ -261,10 +291,14 @@ only gains a game.
    the port, the message) and for each game's name:
    `gh issue list --state all --search "<words>" --limit 30`.
    - An open issue covers it: if a maintainer opened it, or this survey
-     did, comment with the new games and evidence. Otherwise write the
-     comment into the report for approval and post nothing.
-   - A closed issue covers it: that is a regression. File a new issue
-     and link the old one.
+     did (`gh issue view <n> --json author`), comment with the new games
+     and evidence. Otherwise write the comment into the report for
+     approval and post nothing.
+   - A closed issue covers it: if it was closed as fixed
+     (`gh issue view <n> --json stateReason` gives `COMPLETED`), that is
+     a regression. File a new issue and link the old one. If it was
+     closed as not planned or as a duplicate, file nothing for it: name
+     it in the report with the new games.
    - The game has issues of its own for other problems: link them from
      the new one.
 3. **Label.** Look at the repository's labels (`gh label list`) and
@@ -338,7 +372,8 @@ Write each issue's number into the ledger rows of its games and into
 1. **Stop** every session's emulator and watcher by PID, and any poll
    loop the coordinator started.
 2. **Clean up.** Delete `$G/c` and the rebuilt collection folders of
-   games whose outcome is `works`, `copy`, `blocked` or `not-a-game`.
+   games whose outcome is `works`, `copy`, `blocked`, `setup` or
+   `not-a-game`.
    For games with findings, keep `$G` whole (the copy, states and
    shots), since a fix session starts from it.
 3. **Report** to the user:
@@ -348,7 +383,8 @@ Write each issue's number into the ledger rows of its games and into
      when it is long;
    - a table of issues filed or commented on: number, title, games,
      priority;
-   - the `copy` and `blocked` games, each with what is wrong or missing;
+   - the `copy`, `blocked` and `setup` games, each with what is wrong,
+     missing or how far it got;
    - what waits for approval: each comment not posted, with its text
      and the issue, and each link the work needs;
    - the folders in `$W/unrecognised.txt`, if any;
