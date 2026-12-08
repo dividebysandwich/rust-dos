@@ -18,6 +18,7 @@ use crate::win32::process;
 
 /// LZERROR_*: what the functions return when they fail.
 const LZERROR_BADINHANDLE: i32 = -1;
+const LZERROR_BADOUTHANDLE: i32 = -2;
 const LZERROR_READ: i32 = -3;
 const LZERROR_WRITE: i32 = -4;
 const LZERROR_GLOBALLOC: i32 = -5;
@@ -216,13 +217,20 @@ pub(in crate::win32) fn lz_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(wanted as u32)
 }
 
-/// LZCopy(source, dest) and CopyLZFile: the source, expanded if it is
-/// compressed, written to `dest`, which gets the source's time: the
-/// count written, or an LZERROR.
+/// LZCopy writes in 32 KiB blocks, so a lock on a later block does not
+/// stop the earlier ones. This also keeps each DOS write count in range.
+const COPY_BLOCK: usize = 0x8000;
+
+/// LZCopy(source, dest) and CopyLZFile: copy from the start, preserving
+/// the LZ seek position for compressed files, and copy the file time.
+/// Return the full count or an LZERROR.
 pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[source, dest] = args else {
         unreachable!()
     };
+    if file::open_of(cpu, dest).is_none() {
+        return Some(LZERROR_BADINHANDLE as u32);
+    }
     let mut src = source;
     let mut opened = false;
     if lz_file(cpu, src).is_none() {
@@ -233,45 +241,54 @@ pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         opened = handle as u32 != src;
         src = handle as u32;
     }
-    let (bytes, real) = match lz_file(cpu, src) {
-        Some(f) => {
-            let end = (f.length as usize).min(f.data.len());
-            let from = (f.wanted as usize).min(end);
-            let bytes = f.data[from..end].to_vec();
-            f.wanted = end as u32;
-            (bytes, f.file)
-        }
-        None => {
-            let mut bytes = Vec::new();
-            loop {
-                match super::read_file(cpu, src, 0x8000) {
-                    Ok(chunk) if chunk.is_empty() => break,
-                    Ok(chunk) => bytes.extend_from_slice(&chunk),
-                    Err(_) => return Some(LZERROR_READ as u32),
-                }
-            }
-            (bytes, src)
-        }
+
+    let (result, real) = if let Some(f) = lz_file(cpu, src) {
+        let end = (f.length as usize).min(f.data.len());
+        let bytes = f.data[..end].to_vec();
+        let real = f.file;
+        (write_expanded(cpu, dest, &bytes), real)
+    } else {
+        (copy_plain(cpu, src, dest), src)
     };
-    // The DOS write below this helper returns a 16-bit count.
-    // Keep each chunk small, including the zero-byte handle check.
-    let mut remaining = bytes.as_slice();
+    match result {
+        Ok(count) => {
+            copy_time(cpu, real, dest);
+            if opened {
+                lz_close(cpu, &[src]);
+            }
+            Some(count)
+        }
+        Err(code) => Some(code as u32),
+    }
+}
+
+/// Write the expanded bytes without using the source's LZ seek position.
+/// Windows 98 reports a failed write of a compressed source as -2.
+fn write_expanded(cpu: &mut Cpu, dest: u32, bytes: &[u8]) -> Result<u32, i32> {
+    for chunk in bytes.chunks(COPY_BLOCK) {
+        let done = super::write_file(cpu, dest, chunk).map_err(|_| LZERROR_BADOUTHANDLE)?;
+        if done as usize != chunk.len() {
+            return Err(LZERROR_WRITE);
+        }
+    }
+    Ok(bytes.len() as u32)
+}
+
+/// Copy the raw source a block at a time. If its write fails, only the
+/// blocks read so far have advanced the source position.
+fn copy_plain(cpu: &mut Cpu, src: u32, dest: u32) -> Result<u32, i32> {
+    let mut count = 0;
     loop {
-        let (chunk, rest) = remaining.split_at(remaining.len().min(0x8000));
-        match super::write_file(cpu, dest, chunk) {
-            Ok(n) if n as usize == chunk.len() => {}
-            _ => return Some(LZERROR_WRITE as u32),
+        let bytes = super::read_file(cpu, src, COPY_BLOCK as u32).map_err(|_| LZERROR_READ)?;
+        if bytes.is_empty() {
+            return Ok(count);
         }
-        if rest.is_empty() {
-            break;
+        let done = super::write_file(cpu, dest, &bytes).map_err(|_| LZERROR_WRITE)?;
+        if done as usize != bytes.len() {
+            return Err(LZERROR_WRITE);
         }
-        remaining = rest;
+        count += done;
     }
-    copy_time(cpu, real, dest);
-    if opened {
-        lz_close(cpu, &[src]);
-    }
-    Some(bytes.len() as u32)
 }
 
 /// Give the file `to` the time of the last write of the file `from`.
@@ -425,18 +442,15 @@ mod tests {
         assert_eq!(expand(&PACKED[HEADER..]), b"This is a test file.");
     }
 
-    /// InstallShield can expand intermediate files larger than a DOS write
-    /// count. The returned size and every byte must survive the boundary.
-    #[test]
-    fn copies_an_expanded_file_larger_than_a_dos_write() {
-        let root = crate::test_dir::path("lz-copy-large");
-        std::fs::create_dir_all(&root).unwrap();
-        let mut cpu = Cpu::new(root.clone());
-        cpu.bus.win32.processes.push(Default::default());
-
-        let expected: Vec<u8> = (0..0x1_0001u32)
+    /// Our bytes, with a different value on each side of a block
+    /// boundary. A result containing just the last block can't pass.
+    fn large_file() -> Vec<u8> {
+        (0..0x1_0001u32)
             .map(|i| (i ^ (i >> 7) ^ (i >> 15)) as u8)
-            .collect();
+            .collect()
+    }
+
+    fn literal_szdd(expected: &[u8]) -> Vec<u8> {
         let mut packed = MAGIC.to_vec();
         packed.extend_from_slice(b"At");
         packed.extend_from_slice(&(expected.len() as u32).to_le_bytes());
@@ -445,8 +459,20 @@ mod tests {
             packed.push(0xFF);
             packed.extend_from_slice(chunk);
         }
-        std::fs::write(root.join("SOURCE.DA_"), packed).unwrap();
+        packed
+    }
 
+    /// InstallShield can expand an intermediate larger than 64 KiB.
+    /// The copy starts at the beginning, leaving its LZ seek alone.
+    #[test]
+    fn copies_an_expanded_file_larger_than_a_dos_write() {
+        let root = crate::test_dir::path("lz-copy-large");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.processes.push(Default::default());
+
+        let expected = large_file();
+        std::fs::write(root.join("SOURCE.DA_"), literal_szdd(&expected)).unwrap();
         let source = super::super::open_handle(
             &mut cpu,
             "C:\\SOURCE.DA_",
@@ -465,10 +491,78 @@ mod tests {
         .unwrap();
         let source = lz_init(&mut cpu, &[source]).unwrap();
         assert_eq!(source, FIRST_HANDLE);
+        assert_eq!(lz_seek(&mut cpu, &[source, 7, 0]), Some(7));
+        assert_eq!(
+            lz_copy(&mut cpu, &[source, 0x7fff_ffff]),
+            Some(LZERROR_BADINHANDLE as u32)
+        );
         assert_eq!(lz_copy(&mut cpu, &[source, dest]), Some(expected.len() as u32));
+        assert_eq!(lz_seek(&mut cpu, &[source, 0, 1]), Some(7));
         lz_close(&mut cpu, &[source]);
         crate::win32::object::close(&mut cpu, dest);
         assert_eq!(std::fs::read(root.join("RESULT.DAT")).unwrap(), expected);
+    }
+
+    /// Windows 98 keeps the first block when a lock stops the second.
+    /// A plain source has already read block two; an LZ source doesn't
+    /// change its logical seek position.
+    #[test]
+    fn keeps_only_the_blocks_written_before_a_conflicting_lock() {
+        for packed in [false, true] {
+            let name = if packed { "lz-lock-packed" } else { "lz-lock-plain" };
+            let root = crate::test_dir::path(name);
+            std::fs::create_dir_all(&root).unwrap();
+            let expected = large_file();
+            let bytes = if packed { literal_szdd(&expected) } else { expected.clone() };
+            std::fs::write(root.join("SOURCE.DA_"), bytes).unwrap();
+
+            let mut cpu = Cpu::new(root.clone());
+            cpu.bus.win32.processes.push(Default::default());
+            let source = super::super::open_handle(
+                &mut cpu,
+                "C:\\SOURCE.DA_",
+                file::GENERIC_READ,
+                0,
+                file::OPEN_EXISTING,
+            )
+            .unwrap();
+            let source = lz_init(&mut cpu, &[source]).unwrap();
+            let access = file::GENERIC_READ | file::GENERIC_WRITE;
+            let share = file::FILE_SHARE_READ | file::FILE_SHARE_WRITE;
+            let dest = super::super::open_handle(
+                &mut cpu,
+                "C:\\RESULT.DAT",
+                access,
+                share,
+                file::CREATE_ALWAYS,
+            )
+            .unwrap();
+            let locker = super::super::open_handle(
+                &mut cpu,
+                "C:\\RESULT.DAT",
+                access,
+                share,
+                file::OPEN_EXISTING,
+            )
+            .unwrap();
+            assert_eq!(file::lock_file(&mut cpu, &[locker, 49152, 0, 1, 0]), Some(1));
+
+            let error = if packed { LZERROR_BADOUTHANDLE } else { LZERROR_WRITE };
+            assert_eq!(lz_copy(&mut cpu, &[source, dest]), Some(error as u32));
+            let source_at = if packed { 0 } else { 2 * COPY_BLOCK as u32 };
+            assert_eq!(lz_seek(&mut cpu, &[source, 0, 1]), Some(source_at));
+            assert_eq!(
+                super::super::seek_file(&mut cpu, dest, 0, 1),
+                Ok(COPY_BLOCK as u64)
+            );
+            lz_close(&mut cpu, &[source]);
+            crate::win32::object::close(&mut cpu, locker);
+            crate::win32::object::close(&mut cpu, dest);
+            assert_eq!(
+                std::fs::read(root.join("RESULT.DAT")).unwrap(),
+                expected[..COPY_BLOCK]
+            );
+        }
     }
 
     #[test]
