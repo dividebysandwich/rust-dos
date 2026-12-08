@@ -58,18 +58,17 @@
 //! Enhanced mode's VMM (WIN386) runs every Windows program in one
 //! virtual machine, and some programs run code of their own at level 0
 //! in it, through descriptors and call gates they write in the LDT. On
-//! Windows for Workgroups 3.11, measured with probes
+//! Windows for Workgroups 3.11 on 86Box, measured with probes
 //! (tests/win16/data/win31-vmm/), they find:
 //!
-//! - an alias of the LDT, a level 3 data selector whose segment is the
-//!   LDT, through which descriptors written take effect at once, call
-//!   gates included. The "MS-DOS" extensions of INT 2Fh AX=168Ah give
-//!   it (function 0100h); its number isn't fixed (00A7h and 00CFh on two
-//!   machines);
-//! - VMM's pages from 80001000h on, which hold VMM's data, open to level
-//!   3 (80001000h was writable from there too), with VMM's page
-//!   directory among them, at 80038000h on one machine and 80039000h on
-//!   the other;
+//! - an alias of the LDT, a level 3 data selector whose segment is the LDT,
+//!   through which descriptors written take effect at once, call gates
+//!   included. The "MS-DOS" extensions of INT 2Fh AX=168Ah give it
+//!   (function 0100h); its number isn't fixed (00DFh on 86Box, 00A7h on
+//!   qemu);
+//! - VMM's pages from 80001000h on, which hold VMM's data, open to level 3
+//!   and writable from there, with VMM's page directory among them at
+//!   80038000h, which level 3 writes too;
 //! - one set of debug registers for every task: what one task's level 0
 //!   code writes in DR1 (the one probed) the other tasks read, one that
 //!   yields and one started afterwards alike.
@@ -77,11 +76,12 @@
 //! The built-in Windows is Windows 98's, whose VMM is at C0000000h, and
 //! each Win16 task here is a thread with debug registers of its own. The
 //! shim ([`super::Shim::Win31Vmm`]) gives the Win16 process these three
-//! when a task with it starts: the alias at 00F7h (`ldt::LDT_ALIAS`);
-//! zeroed pages in VMM's place, writable and open to level 3, since
-//! VMM's code isn't the built-in Windows', with the page directory at
-//! 80038000h; and shared debug registers. They stay until the process
-//! ends, as they are the machine's (`win16::task::win31_vmm`).
+//! when a task with it starts: the alias at 00F7h (`ldt::LDT_ALIAS`), which
+//! 168Ah's "MS-DOS" entry gives; zeroed pages in VMM's place, writable and
+//! open to level 3, since VMM's code isn't the built-in Windows', with the
+//! page directory at 80038000h, writable as Windows 3.1's is; and shared
+//! debug registers. They stay until the process ends, as they are the
+//! machine's (`win16::task::win31_vmm`).
 
 pub mod gdi_heap;
 

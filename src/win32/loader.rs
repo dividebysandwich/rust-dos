@@ -110,11 +110,10 @@ pub struct Loaded {
 /// Where Windows 3.1's VMM is in the Win16 process: the start of the
 /// shared arena, 80000000h, as WIN386 has it in enhanced mode (Windows
 /// 95 has its shared arena there instead). Measured on Windows for
-/// Workgroups 3.11 (tests/win16/data/win31-vmm/): VMM's pages, with its
-/// data, are there from 80001000h on, open to level 3 (80001000h
-/// writable from there too), VMM's page directory among them, at
-/// `WIN31_PAGE_DIRECTORY` on one machine and a page higher on the
-/// other. Windows 3.1 programs that run their own code at level 0 may
+/// Workgroups 3.11 on 86Box (tests/win16/data/win31-vmm/): VMM's pages,
+/// with its data, are there from 80001000h on, open to level 3 and
+/// writable from there, VMM's page directory among them at
+/// `WIN31_PAGE_DIRECTORY`. Windows 3.1 programs that run their own code at level 0 may
 /// read VMM's pages and walk the page directory there; the shim
 /// `Win31Vmm` gives them the pages up to the directory and the
 /// directory (`commit_win31_vmm`).
@@ -139,14 +138,16 @@ fn reserve_win31_vmm(memory: &mut Memory) -> Option<()> {
 /// Put Windows 3.1's VMM's pages in its place (`reserve_win31_vmm`):
 /// zeroed pages from 80001000h up to the page directory, and the
 /// process's own page directory at `WIN31_PAGE_DIRECTORY`, all writable
-/// and open to level 3. VMM's code isn't the built-in Windows', so its
-/// pages are zeros where Windows 3.1 has VMM's data; what a program can
-/// find is that they are there, and the page directory it walks. The
-/// pages come from the pool and never go out to the page file, as the
-/// system's own don't. `NoPlace` without the reservation, as in a
-/// process restored from a state saved before it, whose shared arena
-/// may have blocks there; `NoMemory`, having given back what it took,
-/// when the pool runs out. Each failure has a line in the log.
+/// and open to level 3, as Windows 3.1 maps them (an entry a task writes
+/// there maps what it says: #3489). VMM's code isn't the built-in
+/// Windows', so its pages are zeros where Windows 3.1 has VMM's data;
+/// what a program can find is that they are there, and the page
+/// directory it walks. The pages come from the pool and never go out to
+/// the page file, as the system's own don't. `NoPlace` without the
+/// reservation, as in a process restored from a state saved before it,
+/// whose shared arena may have blocks there; `NoMemory`, having given
+/// back what it took, when the pool runs out. Each failure has a line in
+/// the log.
 pub fn commit_win31_vmm(
     memory: &mut Memory,
     bus: &mut crate::bus::Bus,
@@ -154,23 +155,23 @@ pub fn commit_win31_vmm(
     let reserved = memory.region(WIN31_VMM).map(|r| (r.start, r.len));
     if reserved != Some((WIN31_VMM, WIN31_VMM_LEN)) {
         bus.log_string(
-            "[W16] Windows 3.1's VMM: its place at 80000000h isn't kept in this Win16 \
-             process (one restored from a state saved before it was), so a program with \
-             the shim Win31Vmm can't start in it",
+            "[W16] No Windows 3.1 VMM: its place at 80000000h isn't kept in this Win16 \
+             process, one restored from a state saved before it was",
         );
         return Err(Win31VmmFailure::NoPlace);
     }
-    let flags = WRITABLE | USER;
     let pages = WIN31_VMM + PAGE..WIN31_PAGE_DIRECTORY;
-    let done = memory.commit(bus, pages.start, pages.end - pages.start, flags).and_then(|_| {
-        let directory = memory.cr3;
-        memory.map(bus, WIN31_PAGE_DIRECTORY, directory, flags)
-    });
+    let done = memory
+        .commit(bus, pages.start, pages.end - pages.start, WRITABLE | USER)
+        .and_then(|_| {
+            let directory = memory.cr3;
+            memory.map(bus, WIN31_PAGE_DIRECTORY, directory, WRITABLE | USER)
+        });
     if done.is_none() {
         for page in pages.step_by(PAGE as usize) {
             memory.unmap(bus, page);
         }
-        bus.log_string("[W16] Windows 3.1's VMM: no memory left for its pages");
+        bus.log_string("[W16] No Windows 3.1 VMM: no memory left for its pages");
     }
     done.ok_or(Win31VmmFailure::NoMemory)
 }

@@ -2193,25 +2193,26 @@ order.
   counted. `all` writes every call, and `off` none. The debug server's
   `POST /api/win32 {"trace":"all"}` changes it while a program runs.
 * `win32_shims` gives every program the built-in Windows starts the
-  compatibility shims of an older Windows, the behaviours it had that
-  Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
-  Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
-  hGDISegment, with each bitmap's object and device BITMAP in it as Windows
-  3.1's GDI kept them, and GDI reading and drawing the bitmap's pixels where
-  its device BITMAP says, which a program may point at its own buffer,
-  Windows 3.1's version, 3.10, which a 16-bit program gets from GetVersion
-  and INT 2Fh AX=1600h instead of Windows 95's 3.95 and 4.0, and Windows
-  3.1's VMM, for 16-bit programs that run code of their own at level 0: an
-  alias of the LDT at 00F7h, VMM's pages at 80001000h with its page
-  directory at 80038000h, and one set of debug registers for all 16-bit
-  programs, which they keep until none of them runs. `win32s` has those,
-  Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
-  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
-  programs known to need them; the setting is for others. A 16-bit program
-  that asks for GDI's heap without the shim gets a line in the [log
-  file](REFERENCE.md#log-file) that names it. A change takes effect for the
-  next Win32 program that starts, and for 16-bit programs, which share one
-  process, once none of them runs.
+  compatibility shims of an older Windows, the behaviours it had that Windows
+  98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has Windows
+  3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as hGDISegment, with
+  each bitmap's object and device BITMAP in it as Windows 3.1's GDI kept them,
+  and GDI reading and drawing the bitmap's pixels where its device BITMAP
+  says, which a program may point at its own buffer, Windows 3.1's version,
+  3.10, which a 16-bit program gets from GetVersion and INT 2Fh AX=1600h
+  instead of Windows 95's 3.95 and 4.0, and Windows 3.1's VMM, for 16-bit
+  programs that run code of their own at level 0: an alias of the LDT at
+  00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives, VMM's pages at
+  80001000h with its page directory at 80038000h, and one set of debug
+  registers for all 16-bit programs, which they keep until none of them runs.
+  A 16-bit program that gets VMM from this setting alone starts without it
+  where it can't be given. `win32s` has those, Win32s's GlobalFlags, which
+  leaves out the lock count, and Win32s's UTLinearToSelectorOffset. The [game
+  fixes](#game-fixes) give them to the programs known to need them; the
+  setting is for others. A 16-bit program that asks for GDI's heap without the
+  shim gets a line in the [log file](REFERENCE.md#log-file) that names it. A
+  change takes effect for the next Win32 program that starts, and for 16-bit
+  programs, which share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256

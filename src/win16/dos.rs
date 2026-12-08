@@ -431,6 +431,18 @@ fn call_handler(cpu: &mut Cpu, mut ctx: Context, handler: u32) {
     resume(cpu, &ctx);
 }
 
+/// The "MS-DOS" vendor extensions' entry point (INT 2Fh AX=168Ah),
+/// far-called: AX=0100h gives the LDT's alias in AX, CF clear, as
+/// Windows 3.1's enhanced mode does; anything else sets CF.
+pub fn ms_dos_extensions(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let alias = cpu.ax() == 0x0100 && *cpu.bus.win32.win16.win31_vmm;
+    if alias {
+        cpu.set_ax(super::ldt::LDT_ALIAS);
+    }
+    cpu.set_cpu_flag(CpuFlags::CF, !alias);
+    None
+}
+
 /// KERNEL's handler of the vectors a task didn't set, which INT 21h
 /// AH=35h gives: an IRET.
 pub fn default_vector(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1123,8 +1135,21 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             super::task::yield_now(cpu, *ctx);
             return false;
         }
-        // The MS-DOS extensions' entry point: none.
-        0x168A => {}
+        // The vendor extensions' entry point, ES:DI, AL 0, for the
+        // vendor named at DS:SI. Windows 3.1's enhanced mode has
+        // "MS-DOS", whose function 0100h gives the LDT's alias: here a
+        // task finds it once the Win16 process has Windows 3.1's VMM
+        // (`task::win31_vmm`). Else none: AL stays 8Ah.
+        0x168A => {
+            let name = at(cpu, sel(ctx, Seg::DS), w(ctx, ESI));
+            let ms_dos = super::peek(cpu, name, 7).is_some_and(|b| b == b"MS-DOS\0");
+            let entry = super::builtin::stub_address(cpu, 0, "MsDosExtensions");
+            if let (true, true, Some(entry)) = (*cpu.bus.win32.win16.win31_vmm, ms_dos, entry) {
+                set_al(ctx, 0);
+                ctx.seg[Seg::ES as usize] = (entry >> 16) as u16;
+                set_w(ctx, EDI, entry as u16);
+            }
+        }
         // A VxD's API entry point (BX its id): 0:0, as for a VxD that
         // isn't loaded. There are none to call.
         0x1684 => {

@@ -485,9 +485,8 @@ impl Memory {
                 } else if entry != 0
                     && in_pool(entry & !0xFFF)
                     && !bus.win32.shared(entry & !0xFFF)
-                    // The directory mapped as a page (the Win16
-                    // process's, `loader::WIN31_PAGE_DIRECTORY`) goes
-                    // back once, below.
+                    // The directory mapped as a page (the Win16 process's,
+                    // `loader::WIN31_PAGE_DIRECTORY`) goes back once, below.
                     && entry & !0xFFF != self.cr3
                 {
                     pages.push(entry & !0xFFF);

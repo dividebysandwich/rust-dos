@@ -855,21 +855,21 @@ for Workgroups 3.11 shows such programs, measured there with probes
 (`tests/win16/data/win31-vmm/`), until the process ends, as it is the
 machine's there (`task::win31_vmm`):
 
-- The LDT's alias, a level 3 data selector whose segment is the LDT,
-  at 00F7h (`ldt::LDT_ALIAS`). Descriptors written through it take
-  effect at once, call gates included. Windows 3.1 gives it through
-  INT 2Fh AX=168Ah's "MS-DOS" extensions (function 0100h), and its
-  number isn't fixed (00A7h and 00CFh on two machines that ran one
-  copy); 00F7h is an entry nothing else uses here.
-- VMM's place at the start of the shared arena: zeroed, writable pages
-  from 80001000h on, and the process's own page directory mapped at
-  80038000h, as Windows 3.1's VMM maps its own among its pages there,
-  at 80038000h on one machine and 80039000h on the other
-  (`loader::commit_win31_vmm`). VMM's code isn't the built-in
-  Windows', so the pages hold zeros where Windows 3.1 has VMM's data.
-  The place itself, address space alone, is kept free in every Win16
-  process (`loader::reserve_win31_vmm`), since the program with the
-  shim may start after others.
+- The LDT's alias, a level 3 data selector whose segment is the LDT, at
+  00F7h (`ldt::LDT_ALIAS`). Descriptors written through it take effect at
+  once, call gates included. Windows 3.1 gives it through INT 2Fh AX=168Ah's
+  "MS-DOS" extensions (function 0100h), and its number isn't fixed (00DFh on
+  86Box, 00A7h on qemu); 00F7h is an entry nothing else uses here, and
+  168Ah's entry gives it as Windows 3.1's does (`dos::ms_dos_extensions`).
+- VMM's place at the start of the shared arena: zeroed pages from 80001000h
+  on, and the process's own page directory mapped at 80038000h, where
+  Windows for Workgroups 3.11 on 86Box maps its own among its pages
+  (`loader::commit_win31_vmm`). All are writable and open to level 3, as
+  there; a directory entry a task writes maps what it says (#3489). VMM's
+  code isn't the built-in Windows', so the pages hold zeros where Windows
+  3.1 has VMM's data. The place itself, address space alone, is kept free in
+  every Win16 process (`loader::reserve_win31_vmm`), since the program with
+  the shim may start after others.
 - One set of debug registers for all tasks. On Windows for
   Workgroups 3.11, what one task's level 0 code puts in DR1 (the one
   probed) is what the other tasks read: one started after it, and one

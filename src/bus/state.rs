@@ -1350,7 +1350,7 @@ mod tests {
         (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
         (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
         (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
-        (153, 0x6ADC_5F8F_DB88_3882), // each Win16 task's shims, Windows 3.1's VMM
+        (153, 0x9242_35C3_FA71_4772), // Win16 tasks' shims, Windows 3.1's VMM, last task
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

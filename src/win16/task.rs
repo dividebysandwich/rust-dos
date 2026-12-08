@@ -398,32 +398,29 @@ fn create_task(
     // gave it, and those of the game fixes for its file (CHIP's shop's
     // Windows 3.1). Windows 3.1's VMM, which it may bring, is the whole
     // process's from now on.
+    let fixed = crate::win32::fixed_shims(
+        cpu,
+        &m.path,
+        m.file.len(),
+        crate::win32::ShimFinder::Win16Task,
+    );
     let shims = super::win16_ref(cpu)
         .map_or(crate::win32::shims::Shims::NONE, |p| *p.shims)
-        .union(crate::win32::fixed_shims(
-            cpu,
-            &m.path,
-            m.file.len(),
-            crate::win32::ShimFinder::Win16Task,
-        ));
-    let brings_vmm =
-        shims.has(crate::win32::shims::Shim::Win31Vmm) && !*cpu.bus.win32.win16.win31_vmm;
-    if brings_vmm && let Err(failure) = win31_vmm(cpu) {
-        free_tdb(cpu, tdb, psp);
-        free_instance(cpu, instance, m.dgroup);
-        module::release(cpu, m.handle);
-        return Err(match failure {
-            crate::win32::loader::Win31VmmFailure::NoPlace => format!(
-                "{} needs Windows 3.1's VMM, which the 16-bit programs restored from a state \
-                 saved by an older Rust-DOS can't give it. Quit every Windows program, then \
-                 start it again.",
-                m.name
-            ),
-            crate::win32::loader::Win31VmmFailure::NoMemory => {
-                format!("There isn't enough memory to run {}.", m.name)
-            }
-        });
-    }
+        .union(fixed);
+    // The debug registers of the process's threads, which VMM's set
+    // replaces, to give back if the task doesn't start after all.
+    let own_registers: Vec<(u32, crate::win32::seh::DebugRegs)> = super::win16_ref(cpu)
+        .map(|p| p.threads.iter().map(|t| (t.id, t.dr)).collect())
+        .unwrap_or_default();
+    let brings_vmm = match bring_win31_vmm(cpu, shims, fixed, &m.name) {
+        Ok(brings) => brings,
+        Err(message) => {
+            free_tdb(cpu, tdb, psp);
+            free_instance(cpu, instance, m.dgroup);
+            module::release(cpu, m.handle);
+            return Err(message);
+        }
+    };
 
     // Its thread: the Win16 process's main thread for the first task,
     // else a new one.
@@ -439,7 +436,7 @@ fn create_task(
             Some(made) => made,
             None => {
                 if brings_vmm {
-                    drop_win31_vmm(cpu);
+                    drop_win31_vmm(cpu, &own_registers);
                 }
                 free_tdb(cpu, tdb, psp);
                 free_instance(cpu, instance, m.dgroup);
@@ -901,6 +898,7 @@ pub(crate) fn win31_vmm(cpu: &mut Cpu) -> Result<(), crate::win32::loader::Win31
         ),
     );
     *cpu.bus.win32.win16.win31_vmm = true;
+    start_sharing_debug_registers(cpu);
     cpu.bus.log_string(
         "[W16] Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers \
          for the tasks",
@@ -908,16 +906,85 @@ pub(crate) fn win31_vmm(cpu: &mut Cpu) -> Result<(), crate::win32::loader::Win31
     Ok(())
 }
 
+/// Give the Win16 process Windows 3.1's VMM (`win31_vmm`) for the task
+/// `name` that starts with `shims`, of which `fixed` are those a game
+/// fix gave it, if it has the shim and the process hasn't VMM yet.
+/// Whether it brought it. When VMM can't be given, a program a game fix
+/// gives it to doesn't start (the message for the user); one that has it
+/// from the setting `win32_shims` alone starts without it, as the
+/// setting gives every program the whole set and most need only the
+/// rest of it (the GDI heap).
+fn bring_win31_vmm(
+    cpu: &mut Cpu,
+    shims: crate::win32::shims::Shims,
+    fixed: crate::win32::shims::Shims,
+    name: &str,
+) -> Result<bool, String> {
+    use crate::win32::loader::Win31VmmFailure;
+    let vmm = crate::win32::shims::Shim::Win31Vmm;
+    if !shims.has(vmm) || *cpu.bus.win32.win16.win31_vmm {
+        return Ok(false);
+    }
+    match win31_vmm(cpu) {
+        Ok(()) => Ok(true),
+        Err(_) if !fixed.has(vmm) => {
+            cpu.bus.log_string(&format!(
+                "[W16] {} starts without Windows 3.1's VMM, which only win32_shims gave it",
+                name
+            ));
+            Ok(false)
+        }
+        Err(Win31VmmFailure::NoPlace) => Err(format!(
+            "{} needs Windows 3.1's VMM, which the 16-bit programs restored from a state \
+             saved by an older Rust-DOS can't give it. Quit every Windows program, then start \
+             it again.",
+            name
+        )),
+        Err(Win31VmmFailure::NoMemory) => {
+            Err(format!("There isn't enough memory to run {}.", name))
+        }
+    }
+}
+
+/// As the tasks start sharing their debug registers (`win31_vmm`), give
+/// them all one set, as Windows 3.1 has one for the machine: the running
+/// task's, which its level 0 code may have armed, else, when a Win32
+/// program started the task that brought VMM, those of the task that
+/// ran last.
+fn start_sharing_debug_registers(cpu: &mut Cpu) {
+    let win32 = &cpu.bus.win32;
+    let running = win32
+        .processes
+        .get(win32.running)
+        .and_then(|p| p.current_thread())
+        .map(|t| t.id)
+        .filter(|&id| super::is_task(win32, id));
+    let last = *win32.win16.last_task;
+    let dr = match running {
+        Some(_) => crate::win32::seh::debug_registers(cpu),
+        None => super::win16_ref(cpu)
+            .and_then(|p| p.threads.iter().find(|t| t.id == last))
+            .map_or_else(Default::default, |t| t.dr),
+    };
+    share_debug_registers(&mut cpu.bus.win32, running.unwrap_or(last), &dr);
+}
+
 /// Take Windows 3.1's VMM away again (`win31_vmm`), when the task that
 /// brought it couldn't start after all: its pages, the LDT's alias and
-/// the tasks' shared debug registers.
-fn drop_win31_vmm(cpu: &mut Cpu) {
+/// the tasks' shared debug registers, each thread getting back its own,
+/// `registers`, as they were before.
+fn drop_win31_vmm(cpu: &mut Cpu, registers: &[(u32, crate::win32::seh::DebugRegs)]) {
     let pid = cpu.bus.win32.win16.pid;
     super::with_win16(cpu, pid, |p, bus| {
         crate::win32::loader::release_win31_vmm(&mut p.memory, bus)
     });
     let system = super::win16(cpu).system;
     ldt::write(cpu, system, ldt::LDT_ALIAS, 0);
+    for thread in &mut super::win16(cpu).threads {
+        if let Some((_, dr)) = registers.iter().find(|(id, _)| *id == thread.id) {
+            thread.dr = *dr;
+        }
+    }
     *cpu.bus.win32.win16.win31_vmm = false;
     cpu.bus.log_string("[W16] Windows 3.1's VMM taken away: the task that brought it didn't start");
 }
@@ -944,13 +1011,20 @@ pub fn share_debug_registers(
     if !shares_debug_registers(win32, tid) {
         return false;
     }
-    // (Each thread switch of a task comes here: no list is made.)
+    // Each thread switch of a task comes here: the tasks that still run
+    // are looked up once, ended ones left out.
     let crate::win32::Win32 {
         processes, win16, ..
     } = win32;
+    let live: std::collections::HashSet<u32> = win16
+        .tasks
+        .iter()
+        .filter(|t| t.exit_code.is_none())
+        .map(|t| t.tid)
+        .collect();
     if let Some(process) = processes.iter_mut().find(|p| p.id == win16.pid) {
         for thread in &mut process.threads {
-            if win16.tasks.iter().any(|t| t.tid == thread.id) {
+            if thread.exit_code.is_none() && live.contains(&thread.id) {
                 thread.dr = *dr;
             }
         }
@@ -979,8 +1053,16 @@ pub fn debug_registers(cpu: &Cpu) -> crate::win32::seh::DebugRegs {
     let process = win32.processes.iter().find(|p| p.id == win32.win16.pid);
     process
         .and_then(|p| {
-            let task = |t: &&Thread| win32.win16.tasks.iter().any(|k| k.tid == t.id);
-            p.threads.iter().find(task)
+            // Every task that still runs has them; an ended one's may be
+            // older (`share_debug_registers` leaves it out).
+            let live = |t: &&Thread| {
+                t.exit_code.is_none()
+                    && (win32.win16.tasks.iter()).any(|k| k.tid == t.id && k.exit_code.is_none())
+            };
+            // With none left (a client's task ended last), the task that
+            // ran last has them.
+            let last = |t: &&Thread| t.id == *win32.win16.last_task;
+            p.threads.iter().find(live).or_else(|| p.threads.iter().find(last))
         })
         .map_or_else(Default::default, |t| t.dr)
 }
@@ -1047,6 +1129,7 @@ pub fn entered(win32: &mut crate::win32::Win32, tid: u32) {
     }
     if super::is_task(win32, tid) {
         win32.win16.lock = tid;
+        *win32.win16.last_task = tid;
     }
 }
 
@@ -1271,7 +1354,9 @@ pub fn close_process(cpu: &mut Cpu, started: &Started) {
 /// (`State::exec32`).
 pub const EXEC32_SAVED: u16 = 147;
 
-/// The W32 version whose saves have each task's shims (`Task16::shims`).
+/// The W32 version whose saves have each task's shims (`Task16::shims`),
+/// whether the Win16 process has Windows 3.1's VMM, and the task that
+/// ran last (`State::win31_vmm`, `State::last_task`).
 pub const TASK_SHIMS_SAVED: u16 = 153;
 
 /// A Win32 program `exec` started, and the 16-bit handle of its module.
@@ -1692,5 +1777,104 @@ mod tests {
         assert!(share_debug_registers(&mut cpu.bus.win32, 1, &TASK1));
         assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, TASK1);
         assert_eq!(debug_registers(&cpu), TASK1);
+    }
+
+    /// When the tasks start sharing their debug registers and a Win32
+    /// program runs (it started the task that brought VMM), they all get
+    /// those of the task that ran last, not those of the task listed
+    /// first; when a task runs, the processor's.
+    #[test]
+    fn sharing_starts_with_the_registers_of_the_task_that_ran_last() {
+        const ARMED: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        const RUNNING: DebugRegs = [0, 0xAAAA_0000, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        // Thread 1 runs and is no task's; task 2 is listed first, with
+        // clear registers; task 3 ran last, armed.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        cpu.bus.win32.processes[0].threads[2].dr = ARMED;
+        task_entered(&mut cpu, 3);
+        set_debug_registers(&mut cpu, &RUNNING);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, ARMED);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, ARMED);
+        assert_eq!(cpu.bus.win32.processes[0].threads[0].dr, DebugRegs::default());
+        // Thread 1 is a task now, running: the processor's.
+        let first = crate::win16::Task16 {
+            tid: 1,
+            ..Default::default()
+        };
+        cpu.bus.win32.win16.tasks.insert(0, first);
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, RUNNING);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, RUNNING);
+    }
+
+    /// In a Win16 process that doesn't keep VMM's place (one restored
+    /// from a state saved before it did), a task that has VMM from the
+    /// setting `win32_shims` alone starts without it, as on main; one a
+    /// game fix gives it to doesn't start.
+    #[test]
+    fn only_a_game_fix_s_vmm_stops_a_task_that_can_t_get_it() {
+        use crate::win32::shims::{Shim, Shims, win31::WIN31};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = lines.clone();
+        cpu.bus.log_hook = Some(Box::new(move |l: &str| sink.lock().unwrap().push(l.into())));
+        assert_eq!(bring_win31_vmm(&mut cpu, WIN31, Shims::NONE, "GAME"), Ok(false));
+        assert!(!*cpu.bus.win32.win16.win31_vmm);
+        let log = lines.lock().unwrap().join("\n");
+        assert!(log.contains("GAME starts without Windows 3.1's VMM"), "{log}");
+        let fixed = Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]);
+        let stopped = bring_win31_vmm(&mut cpu, WIN31, fixed, "ESD");
+        assert!(stopped.is_err_and(|m| m.contains("Quit every Windows program")));
+        // Without the shim nothing is tried.
+        assert_eq!(bring_win31_vmm(&mut cpu, Shims::NONE, Shims::NONE, "SOL"), Ok(false));
+    }
+
+    /// The thread `tid` runs, as `entered` hears of it.
+    fn task_entered(cpu: &mut Cpu, tid: u32) {
+        entered(&mut cpu.bus.win32, tid);
+        cpu.bus.win32.win16.lock = 0;
+    }
+
+    /// When no task runs any more (a client's task ended last, and the
+    /// Win16 process goes on), a new task starts with the registers of
+    /// the task that ran last, as Windows 3.1 keeps one set.
+    #[test]
+    fn with_every_task_ended_a_new_task_gets_the_last_one_s_registers() {
+        const LAST: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        // Thread 1 runs and is no task's; tasks 2 and 3 ended, 3 last.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        for t in &mut cpu.bus.win32.win16.tasks {
+            t.exit_code = Some(0);
+        }
+        for t in &mut cpu.bus.win32.processes[0].threads[1..] {
+            t.exit_code = Some(0);
+        }
+        cpu.bus.win32.processes[0].threads[2].dr = LAST;
+        task_entered(&mut cpu, 3);
+        assert_eq!(debug_registers(&cpu), LAST);
+    }
+
+    /// Ended tasks don't get the shared registers: their threads are
+    /// done, and a long session has many.
+    #[test]
+    fn ended_tasks_are_left_out_of_the_shared_registers() {
+        const TASK1: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        cpu.bus.win32.win16.tasks[1].exit_code = Some(0);
+        cpu.bus.win32.processes[0].threads[2].exit_code = Some(0);
+        assert!(share_debug_registers(&mut cpu.bus.win32, 1, &TASK1));
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, DebugRegs::default());
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, DebugRegs::default());
+        assert_eq!(cpu.bus.win32.processes[0].threads[0].dr, TASK1);
     }
 }

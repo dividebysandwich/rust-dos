@@ -6073,6 +6073,7 @@ CallProc32W
 _CallProcEx32W
 SwitchStackTo
 SwitchStackBack
+MsDosExtensions
 
 MODULE USER
 MessageBox

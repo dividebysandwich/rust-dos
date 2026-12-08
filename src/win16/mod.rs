@@ -162,6 +162,10 @@ pub struct State {
     /// Whether the process has Windows 3.1's VMM, which a task with the
     /// shim `Win31Vmm` gave it (`task::win31_vmm`).
     pub win31_vmm: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, bool>,
+    /// The thread id of the task that ran last, or 0: whose debug
+    /// registers every task gets when Windows 3.1's VMM comes and no
+    /// task runs (`task::win31_vmm`).
+    pub last_task: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, u32>,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -721,7 +725,8 @@ crate::state_fields!(State {
     notifications,
     backs,
     exec32,
-    win31_vmm
+    win31_vmm,
+    last_task
 });
 crate::state_fields!(Module16 {
     name,

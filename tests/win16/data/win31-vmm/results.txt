@@ -3,16 +3,19 @@ words or dwords as the program pushed them, listed here from the last
 pushed (the file's first bytes) to the first.
 
 VER.TXT (W31VER): AX after INT 2Fh 1600h, GetVersion's AX
+  86Box:    0A03 0A03
   qemu:     0A03 0A03
   rust-dos: 0A03 0A03
 
 V160A.TXT (W31V160A): AX BX CX after INT 2Fh 160Ah
+  86Box:    160A 1400 0400
   qemu:     160A 1400 0400
   rust-dos: 160A 1400 0400
 
 168A.TXT (W31168A): DS's descriptor through the alias (low, high
 dword), flags and AX after the entry's function 0100h, then AX DI ES
 after INT 2Fh 168Ah
+  86Box:    1540191F 0000F305  0246 00DF  1600 020A 003B
   qemu:     7540191F 0000F305  0246 00A7  1600 020A 003B
   rust-dos: 8B00191F 0000F305  0246 00CF  1600 020A 003B
   rust-dos, an earlier start: 8B00191F 0000F305  0246 009F  1600 020A 003B
@@ -21,16 +24,26 @@ after INT 2Fh 168Ah
 VMM.TXT (W31VMM): 1 once the write back didn't fault, the entries read
 at 80038000h + 4 * 200h (80000000h's), + 4 * 1E0h (78000000h's), + 4 *
 the program code's directory entry number, then the dword at 80001000h
+  86Box:    0001 003DE227 00000000 003DD227 000000C8
   qemu:     0001 00000000 00000000 1CA02E2F 000000C8
   rust-dos: 0001 003DE227 00000000 003DD227 000000C8
   (on qemu, 80038000h isn't the page directory: see README.md)
 
+DIR.TXT (W31DIR): the page directory's address, then its entries of
+the program code, of 78000000h and of 80000000h
+  86Box:    80038000 003DD227 00000000 003DE227
+DIRW.TXT (W31DIR): 1 once the write back to the directory didn't fault
+  86Box:    0001
+
 DRP.TXT (W31DRP): DR1 read back after setting it
+  86Box:    12345678
   qemu:     12345678
   rust-dos: 12345678
 DRC.TXT (W31DRC, started after W31DRP set DR1): DR1
+  86Box:    12345678
   qemu:     12345678
   rust-dos: 12345678
 DRT.TXT (W31DRT, started before W31DRS set DR1, after 20 yields): DR1
+  86Box:    12345678
   qemu:     12345678 (a fresh qemu machine, W31DRS alone)
   rust-dos: 12345678

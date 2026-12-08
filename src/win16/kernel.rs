@@ -326,6 +326,9 @@ static APIS: &[Api16] = &[
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
     rust("SwitchStackTo", 108, "www", switch_stack_to),
     rust("SwitchStackBack", 109, "", switch_stack_back),
+    // The system's own, after the exported ones, as the table only grows
+    // at its end.
+    register("MsDosExtensions", 0, dos::ms_dos_extensions),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -450,8 +453,8 @@ fn fatal_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetVersion: Windows 95's Windows version for 16-bit programs (3.95)
 /// in the low word, and in the high word the DOS version that INT 21h
-/// AH=30h gives. A task with the shim `Win31Version`
-/// (win32/shims/win31.rs) gets Windows 3.1's, 3.10.
+/// AH=30h gives. A task with the shim `Win31Version` gets Windows 3.1's,
+/// 3.10 (win32/shims/win31.rs).
 fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let dos = cpu.bus.dos_version;
     let windows = if has_win31_version(cpu) {

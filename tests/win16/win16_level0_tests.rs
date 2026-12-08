@@ -17,8 +17,12 @@ use rust_dos::win32::shims;
 use std::fs;
 use win16::{CODE, Code, program, program_named, run, run_command, run_with};
 
-/// The line the log has when the Win16 process gets Windows 3.1's VMM.
-const VMM_LINE: &str = "[W16] Windows 3.1's VMM:";
+/// The line the log has when the Win16 process gets Windows 3.1's VMM
+/// (the lines of a failure start differently).
+const VMM_LINE: &str = concat!(
+    "[W16] Windows 3.1's VMM: the LDT's alias, VMM's pages, ",
+    "one set of debug registers for the tasks"
+);
 
 /// The size of the CHIP CD-ROM's shop, ESD.EXE, which the game fix
 /// `chip-esd-win31` matches.
@@ -232,10 +236,11 @@ fn without_the_shim_there_is_no_ldt_alias_nor_vmm() {
 /// Check VMM's pages and page directory as the shim gives them: AL 0
 /// when they are there, else the number of the check that failed.
 /// Through a flat data selector, 80001000h reads as zeros (where Windows
-/// 3.1 has VMM's data), the page directory at 80038000h (where one of
-/// the two machines in tests/win16/data/win31-vmm/ had it) holds the
-/// directory entry of the program's own code (present, writable, level
-/// 3), and that of 78000000h, which that machine left free too, is 0.
+/// 3.1 has VMM's data), the page directory at 80038000h (where Windows
+/// for Workgroups 3.11 has it on 86Box, tests/win16/data/win31-vmm/)
+/// holds the directory entry of the program's own code (present,
+/// writable, level 3), and that of 78000000h, which the Win16 process
+/// leaves free, is 0.
 fn vmm_check(code: &mut Code) {
     code.emit(&[
         0x31, 0xC0, 0xB9, 0x01, 0x00, 0xCD, 0x31, // DPMI 0000h: one selector
@@ -272,6 +277,27 @@ fn vmm_s_pages_and_page_directory_are_at_80000000h() {
     vmm_check(&mut code);
     code.exit_al();
     let (exit, log) = run_win31("level0_vmm", program(&code, CODE), vec![]);
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// Level 3 writes the page directory, as on Windows for Workgroups 3.11
+/// on 86Box (W31DIR, tests/win16/data/win31-vmm/). After the checks
+/// pass (AL 0), the program writes the directory's first entry back as
+/// it is, and ends with 0 if that didn't fault.
+#[test]
+fn level_3_writes_the_page_directory() {
+    let mut code = Code::new();
+    vmm_check(&mut code);
+    code.emit(&[
+        0x84, 0xC0, // test al,al
+        0x75, 0x12, // jnz exit: a check failed
+        0x66, 0xBE, 0x00, 0x80, 0x03, 0x80, // mov esi,80038000h
+        0x26, 0x66, 0x67, 0x8B, 0x06, // mov eax,[es:esi]
+        0x26, 0x66, 0x67, 0x89, 0x06, // mov [es:esi],eax
+    ]);
+    code.emit(&[0xB0, 0x00]); // mov al,0
+    code.exit_al();
+    let (exit, log) = run_win31("level0_directory_write", program(&code, CODE), vec![]);
     assert_eq!(exit, 0, "{log}");
 }
 
@@ -468,6 +494,75 @@ fn save_stack(code: &mut Code, path: &str, count: u8) {
     code.patch(path_at, at);
 }
 
+/// INT 2Fh AX=168Ah with the vendor "MS-DOS": AL 0 and ES:DI the entry
+/// point when there is one, else AL stays 8Ah.
+fn ms_dos_extensions(code: &mut Code) {
+    let name_at = code.here() + 4;
+    code.emit(&[
+        0x1E, 0x0E, 0x1F, // push ds; push cs; pop ds
+        0xBE, 0xFF, 0xFF, // mov si,name
+        0xB8, 0x8A, 0x16, 0xCD, 0x2F, // mov ax,168Ah; int 2Fh
+        0x1F, // pop ds
+        0xEB, 0x07, // jmp past the name
+    ]);
+    let name = code.here();
+    code.emit(b"MS-DOS\0");
+    code.patch(name_at, name);
+}
+
+/// With the shim, a task finds the LDT's alias as on Windows 3.1:
+/// through 168Ah's "MS-DOS" entry with AX=0100h, and its level 0 code
+/// runs through descriptors written there (`level0_real`, as the probes
+/// do), keeping DR1.
+#[test]
+fn the_ms_dos_extensions_give_the_ldt_alias_with_the_shim() {
+    let mut code = Code::new();
+    load_value(&mut code);
+    level0_real(&mut code, &SET_DR1);
+    code.emit(&[0x66, 0x31, 0xFF]); // xor edi,edi
+    level0_real(&mut code, &GET_DR1);
+    compare_value(&mut code);
+    code.emit(&[0xB0, 0x00, 0x74, 0x02, 0xB0, 0x01]); // al = 0 if equal, else 1
+    code.exit_al();
+    let (exit, log) = run_win31("level0_168a", program(&code, CODE), vec![]);
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// The entry gives the alias, 00F7h, with CF clear, and nothing for
+/// another function (CF set).
+#[test]
+fn the_ms_dos_extensions_entry_gives_00f7h_for_function_0100h() {
+    let mut code = Code::new();
+    ms_dos_extensions(&mut code);
+    code.emit(&[
+        0x06, 0x57, 0x89, 0xE5, // push es; push di; mov bp,sp
+        0xB8, 0x00, 0x02, 0xFF, 0x5E, 0x00, // mov ax,0200h; call far [bp]
+        0xB2, 0x01, // mov dl,1
+        0x73, 0x13, // jnc end: function 0200h gave something
+        0xB8, 0x00, 0x01, 0xFF, 0x5E, 0x00, // mov ax,0100h; call far [bp]
+        0xB2, 0x02, // mov dl,2
+        0x72, 0x09, // jc end
+        0xB2, 0x03, // mov dl,3
+        0x3D, 0xF7, 0x00, // cmp ax,00F7h
+        0x75, 0x02, // jne end
+    ]);
+    code.emit(&[0xB2, 0x00, 0x88, 0xD0]); // mov dl,0; end: mov al,dl
+    code.exit_al();
+    let (exit, log) = run_win31("level0_168a_entry", program(&code, CODE), vec![]);
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// Without the shim there is no "MS-DOS" entry: AL stays 8Ah, as for
+/// any vendor (#3488 is about answering it for every program).
+#[test]
+fn without_the_shim_the_ms_dos_extensions_aren_t_there() {
+    let mut code = Code::new();
+    ms_dos_extensions(&mut code);
+    code.exit_al();
+    let (exit, log) = run("level0_no_168a", program(&code, CODE));
+    assert_eq!(exit, 0x8A, "{log}");
+}
+
 /// For the probes: `level0`, with the LDT's alias that Windows gives
 /// (INT 2Fh AX=168Ah "MS-DOS", its entry called with AX=0100h) in place
 /// of 00F7h, through GS. EDI is kept.
@@ -549,6 +644,98 @@ fn write_the_windows_3_11_probe_programs() {
     save_stack(&mut code, "C:\\VMM.TXT", 18);
     code.emit(&[0xB0, 0x00]).exit_al();
     write("W31VMM", &code);
+    // W31DIR finds the page directory among VMM's pages, wherever it
+    // is: the first page from 80001000h on whose 1024 dwords are all 0
+    // or present 4 KB directory entries, with those of the program's
+    // code (present, level 3) and of 80000000h present. To DIR.TXT: its
+    // address (0 if none), then its entries of the program's code, of
+    // 78000000h and of 80000000h. Then it writes the directory's first
+    // dword back from level 3, and writes a word 1 to DIRW.TXT if that
+    // didn't fault.
+    let mut code = Code::new();
+    code.emit(&[
+        0x31, 0xC0, 0xB9, 0x01, 0x00, 0xCD, 0x31, // DPMI 0000h: one selector
+        0x89, 0xC7, 0x89, 0xC3, // mov di,ax; mov bx,ax
+        0xB8, 0x07, 0x00, 0x31, 0xC9, 0x31, 0xD2, 0xCD, 0x31, // base 0
+        0x89, 0xFB, // mov bx,di
+        0xB8, 0x08, 0x00, 0xB9, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xCD, 0x31, // limit 4 GB
+        0x8C, 0xCB, 0xB8, 0x06, 0x00, 0xCD, 0x31, // CX:DX = CS's base
+        0x8E, 0xC7, // mov es,di
+        0xC1, 0xE9, 0x06, // shr cx,6: the directory entry's number
+        0x66, 0x0F, 0xB7, 0xD9, // movzx ebx,cx
+        0x66, 0xC1, 0xE3, 0x02, // shl ebx,2
+        0x66, 0xBE, 0x00, 0x10, 0x00, 0x80, // mov esi,80001000h
+    ]);
+    // Near jumps: the place of each rel16, patched to `to`.
+    let jump = |code: &mut Code, op: &[u8]| {
+        code.emit(op).emit(&[0xFF, 0xFF]);
+        code.here() - 2
+    };
+    let land = |code: &mut Code, at: u16, to: u16| code.patch(at, to.wrapping_sub(at + 2));
+    let scan = code.here();
+    code.emit(&[
+        0x26, 0x66, 0x67, 0x8B, 0x04, 0x1E, // mov eax,[es:esi+ebx]
+        0x24, 0x05, 0x3C, 0x05, // and al,5; cmp al,5: present, level 3
+    ]);
+    let not1 = jump(&mut code, &[0x0F, 0x85]); // jne next
+    code.emit(&[
+        0x26, 0x66, 0x67, 0x8B, 0x86, 0x00, 0x08, 0x00, 0x00, // mov eax,[es:esi+800h]
+        0xA8, 0x01, // test al,1
+    ]);
+    let not2 = jump(&mut code, &[0x0F, 0x84]); // jz next
+    code.emit(&[0x66, 0x31, 0xFF]); // xor edi,edi
+    let each = code.here();
+    code.emit(&[
+        0x26, 0x66, 0x67, 0x8B, 0x04, 0xBE, // mov eax,[es:esi+edi*4]
+        0x66, 0x85, 0xC0, // test eax,eax
+    ]);
+    let zero = jump(&mut code, &[0x0F, 0x84]); // jz fine
+    code.emit(&[0xA8, 0x01]); // test al,1
+    let not3 = jump(&mut code, &[0x0F, 0x84]); // jz next: not present, not 0
+    code.emit(&[0xA8, 0x80]); // test al,80h
+    let not4 = jump(&mut code, &[0x0F, 0x85]); // jnz next: a 4 MB page
+    let fine = code.here();
+    land(&mut code, zero, fine);
+    code.emit(&[0x47, 0x81, 0xFF, 0x00, 0x04]); // inc di; cmp di,400h
+    let again = jump(&mut code, &[0x0F, 0x82]); // jb each
+    land(&mut code, again, each);
+    let found = jump(&mut code, &[0xE9]); // jmp found
+    let next = code.here();
+    for at in [not1, not2, not3, not4] {
+        land(&mut code, at, next);
+    }
+    code.emit(&[
+        0x66, 0x81, 0xC6, 0x00, 0x10, 0x00, 0x00, // add esi,1000h
+        0x66, 0x81, 0xFE, 0x00, 0x00, 0x04, 0x80, // cmp esi,80040000h
+    ]);
+    let back = jump(&mut code, &[0x0F, 0x82]); // jb scan
+    land(&mut code, back, scan);
+    code.emit(&[0x66, 0x31, 0xF6]); // xor esi,esi: none
+    let end = code.here();
+    land(&mut code, found, end);
+    code.emit(&[
+        0x26, 0x66, 0x67, 0xFF, 0xB6, 0x00, 0x08, 0x00, 0x00, // push dword [es:esi+800h]
+        0x26, 0x66, 0x67, 0xFF, 0xB6, 0x80, 0x07, 0x00, 0x00, // push dword [es:esi+780h]
+        0x26, 0x66, 0x67, 0xFF, 0x34, 0x1E, // push dword [es:esi+ebx]
+        0x66, 0x56, // push esi
+        0x66, 0x89, 0xF5, // mov ebp,esi: kept past the save
+    ]);
+    save_stack(&mut code, "C:\\DIR.TXT", 16);
+    code.emit(&[
+        0x66, 0x89, 0xEE, // mov esi,ebp
+        0x66, 0x85, 0xF6, // test esi,esi
+    ]);
+    let none = jump(&mut code, &[0x0F, 0x84]); // jz done
+    code.emit(&[
+        0x26, 0x66, 0x67, 0x8B, 0x06, // mov eax,[es:esi]
+        0x26, 0x66, 0x67, 0x89, 0x06, // mov [es:esi],eax: faults if read-only
+        0x6A, 0x01, // push 1: it didn't
+    ]);
+    save_stack(&mut code, "C:\\DIRW.TXT", 2);
+    let done = code.here();
+    land(&mut code, none, done);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    write("W31DIR", &code);
     // W31DRP sets DR1, writes what it reads back to DRP.TXT, and starts
     // W31DRC, which writes the DR1 it finds to DRC.TXT.
     let mut child = Code::new();
