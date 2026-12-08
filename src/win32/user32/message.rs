@@ -2980,7 +2980,7 @@ pub(crate) mod tests {
         for tid in [1, 7] {
             user(&mut cpu).queue_mut(tid);
         }
-        thread::end(&mut cpu.bus.win32, 0, 1, 0);
+        thread::end(&mut cpu, 0, 1, 0);
         assert!(!has_queue(&cpu, 7));
         assert!(has_queue(&cpu, 1));
     }
@@ -3064,7 +3064,7 @@ pub(crate) mod tests {
     #[test]
     fn a_reply_to_a_thread_that_ended_makes_no_queue() {
         for route in ROUTES {
-            let cpu = reply_by(route, |cpu| thread::end(&mut cpu.bus.win32, 0, 1, 0));
+            let cpu = reply_by(route, |cpu| thread::end(cpu, 0, 1, 0));
             assert!(!has_queue(&cpu, 7), "{route:?}, the thread ended");
             let cpu = reply_by(route, |cpu| {
                 cpu.bus.win32.processes[0].threads.truncate(1);

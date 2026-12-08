@@ -6079,6 +6079,7 @@ CallProc32W
 _CallProcEx32W
 SwitchStackTo
 SwitchStackBack
+VddPmApi
 
 MODULE USER
 MessageBox

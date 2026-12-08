@@ -262,7 +262,7 @@ pub(super) fn exit_process(cpu: &mut Cpu, code: u32) {
     let current = win32.processes[p].current;
     for t in 0..win32.processes[p].threads.len() {
         if Some(t) != current {
-            thread::end(win32, p, t, code);
+            thread::end(cpu, p, t, code);
         }
     }
     let bases: Vec<u32> = process(cpu).modules.iter().rev().map(|m| m.base).collect();
