@@ -84,11 +84,13 @@ that it improves on main. Steps, in this order:
 1. Open the pull request as a draft and implement the change. First
    look for an open pull request for the same problem (`gh pr list
    --search`). If there is one, work on it, or say in both which one
-   goes on and close the other once its author agrees. Before each push
-   that adds or changes test resources, evidence or a list of scenes,
-   the first one included, and before you post text about any of them,
-   make the checks in `docs/test-resources.md` ("Before each push or
-   post").
+   goes on and close the other once its author agrees. One by anyone
+   but the maintainers or their agents is outside code, and a comment
+   on it needs approval, as on their issues (both below). Before each
+   push that adds or changes test resources, evidence or a list of
+   scenes, the first one included, and before you post text about any
+   of them, make the checks in `docs/test-resources.md` ("Before each
+   push or post").
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -134,10 +136,11 @@ that it improves on main. Steps, in this order:
    problem calls for. This decides which issues are taken up, and
    doesn't hold back a pull request that is already open.
 3. Validate it, after the review and with its fixes: run the real game
-   or program the change is for, where there is one, on the build of the
-   branch's head, and compare with main. A result from another pull
-   request or commit doesn't count, even for the same change. Outside
-   code needs approval first (below).
+   or program the change is for, where there is one, on a build of the
+   branch, and compare with main. Run it again after each later commit
+   that changes the code it covers. A result from another pull request,
+   or from a commit before such a change, doesn't count, even for the
+   same change. Outside code needs approval first (below).
 4. Mark it ready for review only when that shows a clear improvement on
    main, with the evidence in the description:
    - a speed-up measured against main on the same machine and scene;
@@ -384,8 +387,9 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
-  probe program on real Windows or on an emulated real PC (86Box). Its
-  source and output go in the pull request, where
+  probe program on real Windows or on an emulated real PC (86Box), or
+  by documentation where `docs/real-behaviour.md` says it is enough. A
+  probe's source and output go in the pull request, where
   `docs/test-resources.md` says.
 
 When the change is in a path that other programs share with the one the
@@ -635,11 +639,12 @@ side effects) needs evidence of what the real system does. **Read
 
 - The evidence is a probe on the real system or on an emulated real PC
   that runs the real BIOS and system, such as 86Box, with its source and
-  output in the pull request, or the vendor's documentation cited by
-  section. Another emulator's source, such as DOSBox's, and code with
+  output in the pull request, or documentation cited by section: the
+  vendor's, or Ralf Brown's Interrupt List for what a call takes and
+  returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
-- Where vendors or versions differ, probe at least two, and say which
-  one the emulator follows.
+- Where vendors or versions could differ, probe at least two, and say
+  which one the emulator follows.
 - The change does what the probe shows for every call it touches and
   for the calls that share that behaviour, even the parts the program
   the work is for doesn't need.
