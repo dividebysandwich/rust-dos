@@ -53,6 +53,8 @@ const NO_PARENT: u32 = u32::MAX;
 const FIRST_HANDLE: u32 = 0x100;
 
 /// The keys Windows 95 programs read, as a fresh installation has them.
+/// The ACM and ICM component records describe the built-in codec managers.
+/// Setups use them even when they never load a codec driver by filename.
 const SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Config\0001\Display\Settings]
@@ -113,6 +115,12 @@ const SEED: &str = r#"REGEDIT4
 "BootDir"="C:\\"
 "WinDir"="C:\\WINDOWS"
 "SysDir"="C:\\WINDOWS\\SYSTEM"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\acm]
+"Installed"="1"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\icm]
+"Installed"="1"
 
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\ComputerName\ComputerName]
 "ComputerName"="RUSTDOS"
