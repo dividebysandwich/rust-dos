@@ -312,6 +312,12 @@ jobs:
       - name: Test the BIOS probe runner
         run: '"$FIXTURE_PYTHON" tools/test_bios_probe.py -v'
 
+      # tools/guest_probe.py, fat_image.py, run_86box.py and
+      # window_shot.py's own logic, on made-up disk images, with no 86Box
+      # or rust-dos.
+      - name: Test the DOS and Windows probe runner
+        run: '"$FIXTURE_PYTHON" tools/test_guest_probe.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci
