@@ -12,6 +12,10 @@ worktrees, reviews, validation, regression list and report, so read
 `.claude/skills/game-polish/SKILL.md` first. This file says only what
 changes.
 
+For Windows games, follow `game-polish`'s built-in Windows rule for
+every phase, including original-disc installation, earlier issue
+rechecks, fix validation and fixture replay.
+
 ## Arguments
 
 - **game** (required): as in `game-polish`, or the game's disc image

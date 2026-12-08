@@ -1,6 +1,6 @@
 ---
 name: game-polish
-description: Play a DOS game in the rust-dos emulator for a set time (30 minutes by default), file a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
+description: Play a DOS or Windows game in the rust-dos emulator for a set time (30 minutes by default), using rust-dos's built-in Windows for all Windows game testing. File a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
 argument-hint: <game> [minutes] [--no-fix] [--no-issues]
 ---
 
@@ -15,12 +15,35 @@ Read `docs/llm-debugging.md` before you start the emulator, and follow it
 and the `debug-emulator` skill for launching, input and stopping. This
 skill covers what to do on top of that.
 
+## Windows games: use built-in Windows throughout
+
+Run every Windows game and its installer under rust-dos's built-in
+Windows. This applies to first launch, runtime setup, play, finding
+reproduction, fix validation, baseline comparisons, timing runs and
+regression fixtures. Use built-in DOS for DOS games.
+
+Read `docs/builtin-windows.md` before setup. Set `win32=true` for a
+prompt-based run, or use `windows=builtin` in the profile's `[game]`
+section and check that `win32=false` doesn't override it. Use the
+game's documented `win32_version` when it has one; otherwise start
+with `98se`. This setting selects the version reported by built-in
+Windows. It requires no Windows installation or boot disk image.
+
+Never boot a separate Windows installation to install the game, recover
+files or registry entries, play, or validate a fix. If the installer,
+launcher or game fails in built-in Windows, capture the failure and
+triage it there. A Windows install can only serve as a separate
+real-system reference when `docs/real-behaviour.md` calls for one.
+Record the built-in Windows settings with the findings and give this
+rule to any subagent that installs, runs or validates the game.
+
 ## Arguments
 
 - **game** (required): a directory with the game's files, a game package
-  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), or the name
-  of a game in the game suite (`tests/program/gamesuite/catalog.rs`,
-  for example `doom` or `keen1`). If none is given, ask which game.
+  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), a game
+  disc image, or the name of a game in the game suite
+  (`tests/program/gamesuite/catalog.rs`, for example `doom` or `keen1`).
+  If none is given, ask which game.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
 - **`--no-fix`**: skip Phase 3: file the issues, then go on with the
@@ -60,7 +83,14 @@ needs approval for each commit" in `AGENTS.md` too.
      so in the report.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
-     on the command line or with `--config $W/game.conf`.
+     on the command line or with `--config $W/game.conf`. For a Windows
+     game, configure built-in Windows even if the package boots a
+     Windows image.
+   - A game disc image: mount it read-only as a CD-ROM, using
+     `IMGMOUNT` or `PUT /api/drive/D` with `"type":"cdrom"` as
+     `docs/llm-debugging.md` describes. Run the game's installer from
+     the CD onto a private writable C: drive. For a Windows game,
+     enable built-in Windows before starting the installer.
 3. **Build** a release build of the default branch's latest commit,
    unless a shared build of that commit is already there; then use that
    one. The build goes into a folder named after the full commit hash,
@@ -100,7 +130,10 @@ needs approval for each commit" in `AGENTS.md` too.
    since the default branch moves during a long run and Windows can't
    replace a program that is running. Record the commit (`$C`): every
    finding is against it.
-4. **Launch** headless on a free port, with the log in `$W`:
+4. **Launch** headless on a free port, with the log in `$W`. For a
+   Windows game, replace `--no-config -d $W/c` below with
+   `--config "$W/game.conf"` containing the built-in Windows settings
+   and drive mounts from setup.
 
    ```sh
    : > $W/rust-dos.out
