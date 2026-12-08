@@ -1421,6 +1421,7 @@ fn changed_settings() -> Settings {
         pad_menu_hold: false,
         pad_keyboard_hold: false,
         pause_in_settings: false,
+        win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
         rewind: true,

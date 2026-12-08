@@ -247,6 +247,72 @@ pub fn profile_text(
     Ok(text)
 }
 
+/// The text of a new profile named `name` that starts `launch` (a
+/// program a setup installed in the built-in Windows): `windows=builtin`,
+/// its settings and drives as they differ from `base`, as `profile_text`
+/// writes them, and the `[launch]` section in place of `[autoexec]`
+/// commands.
+pub fn launch_profile_text(
+    name: &str,
+    base: &Settings,
+    current: &Settings,
+    drives: &[DriveChange],
+    home: Option<&Path>,
+    launch: &crate::launch::Launch,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("The game needs a name".to_string());
+    }
+    let mut text = format!(
+        "[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        name.trim()
+    );
+    if let Some(uuid) = new_uuid() {
+        text.push_str(&format!("uuid={}\n", uuid));
+    }
+    // `windows=builtin` turns the built-in Windows on while it plays.
+    let current = Settings {
+        win32: base.win32,
+        ..current.clone()
+    };
+    let settings = config::update_text("", base, &current, drives, home);
+    if !settings.is_empty() {
+        text.push('\n');
+        text.push_str(&settings);
+    }
+    text.push('\n');
+    text.push_str(&launch.to_section());
+    Ok(text)
+}
+
+/// Of the profiles `profiles` (each its id and text), the one that starts
+/// what the new profile `new` would: the same `[launch]` lines, and each
+/// of its `[drives]` lines among the profile's. A setup run again, or a
+/// program added twice, gets that one instead of a second.
+pub fn same_launch<'a>(profiles: &'a [(GameEntry, String)], new: &str) -> Option<&'a GameEntry> {
+    let lines = |text: &str, section: &str| -> Vec<String> {
+        let mut inside = false;
+        let mut found = Vec::new();
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                inside = line.eq_ignore_ascii_case(section);
+            } else if inside && !line.is_empty() && !line.starts_with(['#', ';']) {
+                found.push(line.to_ascii_lowercase());
+            }
+        }
+        found.sort();
+        found
+    };
+    let (launch, drives) = (lines(new, "[launch]"), lines(new, "[drives]"));
+    profiles
+        .iter()
+        .find(|(_, text)| {
+            lines(text, "[launch]") == launch
+                && drives.iter().all(|d| lines(text, "[drives]").contains(d))
+        })
+        .map(|(entry, _)| entry)
+}
+
 /// A profile ready to launch: the settings it plays with, its drives and
 /// the commands that start it.
 #[derive(Debug)]
@@ -1333,6 +1399,79 @@ mod tests {
     use super::*;
     use crate::timer::CpuSpeed;
     use std::path::PathBuf;
+
+    /// A profile that starts the same program from the same drives is
+    /// the one a program added again gets; another C: or program isn't.
+    #[test]
+    fn the_same_launch_is_found_among_the_profiles() {
+        let new = "[game]\nname=G\n\n[drives]\nC=~/c\nD=~/d.iso cdrom\n\n\
+                   [launch]\ngame=D:\\G.EXE\n";
+        let entry = |id: &str| GameEntry {
+            id: id.into(),
+            name: "G".into(),
+            command: String::new(),
+        };
+        let profile = |id: &str, text: &str| (entry(id), text.to_string());
+        let profiles = [
+            profile("other-c", &new.replace("~/c", "~/other")),
+            profile("other-game", &new.replace("G.EXE", "H.EXE")),
+            profile(
+                "same",
+                &format!(
+                    "# mine\n{}\n[emulator]\nscale=2\n",
+                    new.replace("C=~/c", "c=~/C")
+                ),
+            ),
+        ];
+        assert_eq!(
+            same_launch(&profiles, new).map(|e| e.id.as_str()),
+            Some("same")
+        );
+        assert_eq!(same_launch(&profiles[..2], new), None);
+    }
+
+    /// A profile made for a program a setup installed: `windows=builtin`
+    /// in place of a `win32` line, its drives, and its `[launch]`; it
+    /// reads back with them.
+    #[test]
+    fn a_launch_profile_has_its_drives_and_launch() {
+        let base = Settings::default();
+        let current = Settings {
+            win32: true,
+            ..Settings::default()
+        };
+        let spec = |drive, path: &str| MountSpec {
+            drive,
+            path: PathBuf::from(path),
+            opts: crate::disk::MountOptions::default(),
+        };
+        let drives = [
+            (2, Some(spec(2, "/games/c"))),
+            (3, Some(spec(3, "/games/d"))),
+        ];
+        let launch = crate::launch::Launch {
+            game: "D:\\GAME\\GAME.EXE".into(),
+            folder: Some("D:\\".into()),
+            ..Default::default()
+        };
+        let text = launch_profile_text("A Game", &base, &current, &drives, None, &launch).unwrap();
+        assert!(
+            text.starts_with("[game]\nname=A Game\nwindows=builtin\n"),
+            "{}",
+            text
+        );
+        assert!(!text.contains("win32="), "{}", text);
+        assert!(
+            text.contains("[launch]\ngame=D:\\GAME\\GAME.EXE\nfolder=D:\\\n"),
+            "{}",
+            text
+        );
+        let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
+        assert!(prepared.settings.win32, "windows=builtin turns it on");
+        let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3]);
+        assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
+    }
 
     fn keen() -> NewGame {
         NewGame {

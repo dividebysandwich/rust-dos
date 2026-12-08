@@ -404,6 +404,17 @@ impl Machine {
         if std::mem::take(&mut self.cpu.bus.config_ui_requested) && !self.ui.is_open() {
             self.toggle_settings();
         }
+        // WIN, or a setup typed at the prompt that installed programs and
+        // has ended: the Games page shows them.
+        let setup_list = self.settings.win32_setup_list;
+        let open = self.ui.is_open();
+        let request = rust_dos::win32::installed::take_request(&mut self.cpu, setup_list, open);
+        // Only the desktop program remembers installs: with the setting
+        // off (`Request::Remember`) there is nothing to do.
+        if let Some(rust_dos::win32::installed::Request::Show(added)) = request {
+            self.toggle_settings();
+            self.with_ui(|ui, host| ui.show_installed(host, &added));
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         if std::mem::take(&mut self.cpu.bus.mixer_changed) {
             self.settings.mixer = self.cpu.bus.mixer.settings();
@@ -699,6 +710,7 @@ impl Machine {
             self.ui.close();
         } else {
             let current = self.settings.clone();
+            rust_dos::win32::installed::refresh(&mut self.cpu);
             // While a game plays, F2 saves to its profile.
             let file = match &self.game {
                 Some(game) => format!("games/{}.conf", game.id),
@@ -1534,6 +1546,51 @@ impl Host for PageHost<'_> {
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {
         self.start_game(id)
+    }
+
+    fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+        self.cpu.bus.installed.groups.clone()
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        if self.program_running() {
+            return Err("A program is running: end it first, then start this one".to_string());
+        }
+        self.cpu.queue_batch_lines(item.launch().commands());
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let taken: Vec<String> = self.games.keys().cloned().collect();
+        let id = games::slug(&item.title, &taken);
+        let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
+        // The drives are the page's, as for a new game.
+        let launch = item.launch();
+        let text = games::launch_profile_text(&item.title, base, settings, &[], None, &launch)?;
+        let profiles: Vec<(GameEntry, String)> = self
+            .games
+            .iter()
+            .map(|(id, text)| (games::entry(id, text), text.clone()))
+            .collect();
+        if let Some(game) = games::same_launch(&profiles, &text) {
+            return Ok((
+                game.id.clone(),
+                format!("{} is in your games already", game.name),
+            ));
+        }
+        self.games.insert(id.clone(), text);
+        self.requests.games = true;
+        Ok((
+            id,
+            format!("{} is in your games: Enter launches it", item.title),
+        ))
     }
 
     fn create_game(&mut self, new: &NewGame, settings: &Settings) -> Result<String, String> {

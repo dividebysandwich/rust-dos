@@ -34,6 +34,8 @@ impl ConfigUi {
             self.toggle_help();
         } else if self.help.is_some() {
             self.help_key(key);
+        } else if self.suggest.is_some() {
+            self.suggest_key(key, host);
         } else if self.confirm_launch.is_some() {
             self.confirm_launch_key(key, host);
         } else if self.chooser.is_some() {

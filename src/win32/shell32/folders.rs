@@ -38,7 +38,7 @@ pub fn folder(csidl: u32) -> Option<Folder> {
     Some(match csidl & 0xFF {
         0x00 => Desktop,
         0x01 => Virtual(&[(PT_GUID, pidl::CLSID_INTERNET)]),
-        0x02 | 0x17 => Disk(Some("Programs"), "C:\\WINDOWS\\Start Menu\\Programs"),
+        0x02 | 0x17 => Disk(Some("Programs"), PROGRAMS),
         0x03 => Virtual(&[MY_COMPUTER, (PT_SHELLEXT, pidl::CLSID_CONTROL_PANEL)]),
         0x04 => Virtual(&[MY_COMPUTER, (PT_YAGUID, pidl::CLSID_PRINTERS)]),
         0x05 => Disk(Some("Personal"), "C:\\My Documents"),
@@ -204,6 +204,27 @@ pub fn path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     make_folder(cpu, None, &path);
     Some(path)
 }
+
+/// The Start Menu's Programs, where the registry says, read without
+/// making the folder or the registry's value as `path` does: for showing
+/// what is in it while no program runs.
+pub fn programs_folder(cpu: &Cpu) -> String {
+    registry::user_text(cpu, SHELL_FOLDERS, "Programs")
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| PROGRAMS.to_string())
+}
+
+/// `programs_folder` of a C: that isn't mounted, from its registry file
+/// `registry` (REGISTRY.REG), if it has one.
+pub fn programs_folder_in(cpu: &Cpu, registry: Option<&[u8]>) -> String {
+    registry
+        .and_then(|bytes| registry::user_text_in(bytes, cpu, SHELL_FOLDERS, "Programs"))
+        .filter(|path| !path.is_empty())
+        .unwrap_or_else(|| PROGRAMS.to_string())
+}
+
+/// Where Windows 95 Setup makes the Start Menu's Programs.
+const PROGRAMS: &str = "C:\\WINDOWS\\Start Menu\\Programs";
 
 /// The desktop's folder on disk.
 pub fn desktop(cpu: &mut Cpu) -> String {

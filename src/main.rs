@@ -65,6 +65,7 @@ use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
 use rust_dos::savestate::{self, slots};
+use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
@@ -579,6 +580,7 @@ fn main() -> Result<ExitCode, String> {
                     None => saved.file.clone(),
                 };
                 let current = settings.clone();
+                main_host::refresh_installed(&mut cpu, saved.file.as_deref());
                 ui.open(&current, file, &host!());
             }
         };
@@ -2198,6 +2200,27 @@ fn main() -> Result<ExitCode, String> {
         // DOSCONFIG asks for the settings window.
         if std::mem::take(&mut cpu.bus.config_ui_requested) && !ui.is_open() {
             toggle_ui!();
+        }
+        // WIN, or a setup started at the prompt that installed programs
+        // and has ended: the Games page shows them. With
+        // `win32_setup_list` off, the install is only remembered.
+        let setup_list = settings.win32_setup_list;
+        // A deterministic run (a recorded scene) plays as without this
+        // list: what its setup installs opens nothing and is remembered
+        // nowhere.
+        if det.is_some() {
+            cpu.bus.installed.added.clear();
+        }
+        match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            Some(Request::Show(added)) => {
+                toggle_ui!();
+                ui.show_installed(&mut host!(), &added);
+            }
+            Some(Request::Remember(added)) => {
+                main_host::refresh_installed(&mut cpu, saved.file.as_deref());
+                host!().remember_install(&added);
+            }
+            None => {}
         }
         // MIXER changed the mixer: the settings have it, to show and save.
         if std::mem::take(&mut cpu.bus.mixer_changed) {

@@ -384,6 +384,13 @@ recommended way to run Windows games; one that needs a real Windows
 driver runs on a Windows booted from a disk image instead. A change
 takes effect at the DOS prompt.
 
+# Show what a setup installed {#win32-setup-list}
+
+After a Windows setup typed at the DOS prompt makes shortcuts, the
+settings window opens at them on the Games page, under *Installed in
+Windows*. With it **off**, nothing opens; the Games page lists them
+either way, and `WIN` at the prompt opens it.
+
 # Reported DOS version {#dos-version}
 
 The DOS version games are told. **5.00** suits nearly everything. A

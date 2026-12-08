@@ -833,6 +833,35 @@ fn export_value(value: &Value) -> String {
     format!("{}={}\r\n", name, data)
 }
 
+/// The text of the current user's value `name` in the key `path`, read
+/// without changing anything: from the registry as programs left it when
+/// it is loaded, or else from its file on C:. None where it isn't there.
+pub fn user_text(cpu: &Cpu, path: &str, name: &str) -> Option<String> {
+    let full = format!(".Default\\{}", path);
+    let read = |registry: &Registry| {
+        let key = registry.find(USERS, &full)?;
+        let value = registry.value(key, name)?;
+        (value.kind == REG_SZ).then(|| value.text())
+    };
+    if cpu.bus.win32.registry.loaded {
+        return read(&cpu.bus.win32.registry);
+    }
+    let bytes = cpu.bus.disk.file_data(FILE)?.read().ok()?;
+    read(&Registry::seeded(
+        Some(&crate::dosstr::from_bytes(&bytes)),
+        cpu.bus.win32.os,
+    ))
+}
+
+/// `user_text` in the registry file `bytes` (a C:'s REGISTRY.REG that
+/// isn't mounted).
+pub fn user_text_in(bytes: &[u8], cpu: &Cpu, path: &str, name: &str) -> Option<String> {
+    let registry = Registry::seeded(Some(&crate::dosstr::from_bytes(bytes)), cpu.bus.win32.os);
+    let key = registry.find(USERS, &format!(".Default\\{}", path))?;
+    let value = registry.value(key, name)?;
+    (value.kind == REG_SZ).then(|| value.text())
+}
+
 /// The registry, read when a program first uses it.
 pub fn get(cpu: &mut Cpu) -> &mut Registry {
     if !cpu.bus.win32.registry.loaded {

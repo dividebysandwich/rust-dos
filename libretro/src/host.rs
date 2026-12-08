@@ -382,6 +382,56 @@ impl Host for Machine {
         games::launch_choices(&dir, &text)
     }
 
+    fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+        self.cpu.bus.installed.groups.clone()
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        if self.program_running() {
+            return Err("A program is running: end it first, then start this one".to_string());
+        }
+        self.cpu.queue_batch_lines(item.launch().commands());
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let dir = self.dirs.games();
+        let profiles = games::list(&dir);
+        let taken: Vec<String> = profiles.iter().map(|(e, _)| e.id.clone()).collect();
+        let id = games::slug(&item.title, &taken);
+        let base = self.game.as_ref().map_or(&self.saved, |g| &g.base);
+        // The drives are the content's, as for a new game.
+        let home = content::home();
+        let launch = item.launch();
+        let text =
+            games::launch_profile_text(&item.title, base, settings, &[], home.as_deref(), &launch)?;
+        if let Some(game) = games::same_launch(&profiles, &text) {
+            return Ok((
+                game.id.clone(),
+                format!("{} is in your games already", game.name),
+            ));
+        }
+        let path = dir.join(format!("{}.conf", id));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(&path, text))
+            .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Made the game profile {}",
+            path.display()
+        ));
+        Ok((
+            id,
+            format!("{} is in your games: Enter launches it", item.title),
+        ))
+    }
+
     fn create_game(&mut self, new: &NewGame, settings: &Settings) -> Result<String, String> {
         let dir = self.dirs.games();
         let taken: Vec<String> = games::list(&dir).into_iter().map(|(e, _)| e.id).collect();

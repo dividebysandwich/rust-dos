@@ -13,6 +13,7 @@
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::win32::installed;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -342,6 +343,8 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
         let text = String::from_utf8_lossy(&link);
         assert!(text.contains("C:\\T.EXE"), "{core:?}: {text:?}");
+        // Not in the Start Menu's Programs: no group for the Games page.
+        assert!(cpu.bus.installed.added.is_empty(), "{core:?}");
     }
 }
 
@@ -443,6 +446,74 @@ fn program_manager_makes_a_group_through_ddeml() {
         assert!(text.contains("C:\\WINDOWS\\WINHELP.EXE\0"), "{core:?}: {text:?}");
         assert!(text.contains("\x08\0C:\\T.HLP"), "{core:?}: {text:?}");
         assert!(!text.contains("EXE C:"), "{core:?}: {text:?}");
+        // The settings window's Games page lists the group the setup
+        // made (win32::installed), read from the machine's C: and from
+        // the folder of a C: that isn't mounted alike.
+        assert_eq!(cpu.bus.installed.added, ["Games"], "{core:?}");
+        let mounted = installed::list(&mut cpu);
+        let folder = scratch_path("progman");
+        let c = rust_dos::mount::MountSpec {
+            drive: 2,
+            path: folder.clone(),
+            opts: Default::default(),
+        };
+        let remembered = installed::list_host(&mut cpu, &c, std::slice::from_ref(&c), "there");
+        // A setup run while a profile played wrote to C:'s overlay: the
+        // links are there, not in the folder.
+        let empty = scratch_path("progman_empty");
+        fs::create_dir_all(&empty).unwrap();
+        let mut overlaid = c.clone();
+        overlaid.path = empty;
+        overlaid.opts.overlay = Some(folder.clone());
+        let in_overlay = installed::list_host(
+            &mut cpu,
+            &overlaid,
+            std::slice::from_ref(&overlaid),
+            "there",
+        );
+        for groups in [&mounted, &remembered, &in_overlay] {
+            let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+            assert_eq!(names, ["Games"], "{core:?}");
+            let game = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Game")
+                .expect("Game");
+            assert_eq!(game.path, "C:\\SUB DIR\\G.EXE", "{core:?}");
+            assert_eq!(game.arguments, "-x", "{core:?}");
+            assert!(game.program, "{core:?}");
+            let help = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Help")
+                .expect("Help");
+            assert_eq!(help.path, "C:\\WINDOWS\\WINHELP.EXE", "{core:?}");
+            assert_eq!(help.arguments, "C:\\T.HLP", "{core:?}");
+        }
+        assert_eq!(mounted[0].place, "", "{core:?}");
+        assert!(
+            mounted[0].items.iter().all(|i| i.drives.is_empty()),
+            "{core:?}"
+        );
+        assert_eq!(remembered[0].place, "there", "{core:?}");
+        assert!(
+            remembered[0].items.iter().all(|i| i.drives == [c.clone()]),
+            "{core:?}"
+        );
+        // The setup has ended at the prompt: with `win32_setup_list` off
+        // its install is only remembered, once.
+        let request = installed::take_request(&mut cpu, false, false);
+        let games = vec!["Games".to_string()];
+        assert_eq!(
+            request,
+            Some(installed::Request::Remember(games)),
+            "{core:?}"
+        );
+        assert_eq!(
+            installed::take_request(&mut cpu, false, false),
+            None,
+            "{core:?}"
+        );
     }
 }
 
