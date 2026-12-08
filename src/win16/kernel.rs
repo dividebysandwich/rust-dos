@@ -328,6 +328,7 @@ static APIS: &[Api16] = &[
     rust("SwitchStackBack", 109, "", switch_stack_back),
     // The system's own, after the exported ones, as the table only grows
     // at its end.
+    register("VddPmApi", 0, super::vdd::call),
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
 ];
 

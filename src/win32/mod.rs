@@ -28,6 +28,7 @@ mod dciman32;
 mod ddraw;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
+pub(crate) use ddraw::display::{end_vdd as end_win16_vga, take_vdd as take_win16_vga};
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
@@ -838,10 +839,9 @@ impl Win32 {
         self.glide.owner != 0
     }
 
-    /// Whether DISPDIB has the VGA (`ddraw::display::take_vga`), which
-    /// Windows' display driver then doesn't draw on.
-    pub fn dispdib_shown(&self) -> bool {
-        self.ddraw.display.mode_owner == ddraw::display::DISPDIB
+    /// Whether Windows' display driver is displaced by raw VGA access.
+    pub fn raw_vga_shown(&self) -> bool {
+        ddraw::display::raw_vga_has_display(self.ddraw.display.mode_owner)
     }
 
     /// Whether DOS loaded a Win32 program that hasn't started yet.
@@ -1980,8 +1980,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     let (name, threads) = (process.name.clone(), process.threads.len());
     let tids: Vec<u32> = process.threads.iter().map(|t| t.id).collect();
     for i in 0..threads {
-        thread::end(win32, index, i, code);
+        thread::end(cpu, index, i, code);
     }
+    let win32 = &mut cpu.bus.win32;
     let process = &mut win32.processes[index];
     let handles: Vec<u32> = process.handles.iter().map(|(_, id)| id).collect();
     let own = process.object;

@@ -1102,14 +1102,16 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
         super::exit(cpu, code);
         return;
     }
-    end(&mut cpu.bus.win32, p, t, code);
+    end(cpu, p, t, code);
     wake(cpu);
     reschedule(cpu);
 }
 
 /// The thread `t` of the process `p` ends with `code`: its object is
 /// signaled, its mutexes are abandoned, and it lets go of its object.
-pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
+/// A Win16 thread that owned the raw VGA gives the screen back.
+pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
+    let win32 = &mut cpu.bus.win32;
     let thread = &mut win32.processes[p].threads[t];
     if thread.exit_code.is_some() {
         return;
@@ -1145,6 +1147,7 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
+    super::end_win16_vga(cpu, tid);
 }
 
 crate::state_fields!(Wait {
@@ -1225,6 +1228,31 @@ mod tests {
     use crate::savestate::Lost;
     use crate::win32::loader::{TIB_LAST_ERROR, TIB_TLS_ARRAY, TLS_ARRAY, TLS_SLOTS};
     use crate::win32::memory::{PAGE, Pool, SYSTEM};
+
+    #[test]
+    fn ending_the_vdd_owner_gives_the_screen_back() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let owner = 42;
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![
+                Thread {
+                    id: owner,
+                    ..Thread::default()
+                },
+                Thread {
+                    id: 43,
+                    ..Thread::default()
+                },
+            ],
+            ..Default::default()
+        });
+        super::super::take_win16_vga(&mut cpu, owner);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 1, 0);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 0, 0);
+        assert!(!cpu.bus.win32.raw_vga_shown());
+    }
 
     /// What an older state has in slot `slot` of the TIB at `tib`.
     fn value(tib: u32, slot: u32) -> u32 {

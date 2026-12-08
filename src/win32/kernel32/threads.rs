@@ -283,7 +283,7 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(TRUE);
     }
-    thread::end(&mut cpu.bus.win32, p, t, args[1]);
+    thread::end(cpu, p, t, args[1]);
     thread::wake(cpu);
     Some(TRUE)
 }

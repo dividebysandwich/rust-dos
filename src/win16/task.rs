@@ -682,8 +682,9 @@ pub(super) fn end_client_task(cpu: &mut Cpu, tid: u32) {
             .iter()
             .position(|k| k.id == tid)
     {
-        crate::win32::thread::end(&mut cpu.bus.win32, p, i, 0);
+        crate::win32::thread::end(cpu, p, i, 0);
     }
+    crate::win32::end_win16_vga(cpu, tid);
     crate::win32::user32::destroy_thread_windows(cpu, tid);
     crate::win32::user32::ddeml::thread_ended(cpu, tid);
     super::comm::task_ended(cpu, task.handle);
@@ -1361,7 +1362,7 @@ pub const EXEC32_SAVED: u16 = 147;
 /// The W32 version whose saves have each task's shims (`Task16::shims`),
 /// whether the Win16 process has Windows 3.1's VMM, and the task that
 /// ran last (`State::win31_vmm`, `State::last_task`).
-pub const TASK_SHIMS_SAVED: u16 = 154;
+pub const TASK_SHIMS_SAVED: u16 = 155;
 
 /// A Win32 program `exec` started, and the 16-bit handle of its module.
 #[derive(Clone, Debug, Default)]
@@ -1608,6 +1609,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     }
     // A Win32 process's client: the threads that wait for it go on.
     super::flat::task_ending(cpu, task.tid);
+    crate::win32::end_win16_vga(cpu, task.tid);
     // The serial ports it left open close, the last task's too, so that
     // their lines drop.
     super::comm::task_ended(cpu, task.handle);
