@@ -1795,9 +1795,9 @@ fn avifile_defaults_to_rgb555_for_16_bit_video_one() {
         ],
         &data,
         |a, l| {
-            let mut open_failed = a.create_label();
-            let mut wrong_default = a.create_label();
-            let mut wrong_explicit = a.create_label();
+            let open_failed = a.create_label();
+            let wrong_default = a.create_label();
+            let wrong_explicit = a.create_label();
             a.call(l.import(1))?;
             call(
                 a,
