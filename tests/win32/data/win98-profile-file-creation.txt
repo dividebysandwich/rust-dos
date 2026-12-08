@@ -1,4 +1,6 @@
-Windows 98 SE, fresh files in the probe's C: root.
+Windows 98 SE booted in a full-system rust-dos guest, not built-in
+Windows. Fresh files in the probe's C: root. Supplementary observation,
+not an independent 86Box comparison.
 
 delete missing section: ok=1 err=2 exists=1
 delete missing key: ok=1 err=2 exists=1
