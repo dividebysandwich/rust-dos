@@ -483,8 +483,8 @@ const VFT_DLL: u32 = 2;
 const VFT_DRV: u32 = 3;
 const VFT_VXD: u32 = 5;
 
-/// The version and virtual device ID of the DirectSound driver Windows
-/// 98 SE has. Unlike the 32-bit DSOUND.DLL, this is a DirectX 6.1 file.
+/// The DirectSound driver's virtual device ID. The Microsoft DirectX
+/// 8.0 and 9.0c redistributables use it in DSOUND.VXD's file subtype.
 pub(super) const DSOUND_VXD_DEVICE_ID: u16 = 0x357E;
 
 pub(super) fn dsound_vxd_version(windows: WindowsVersion) -> Vec<u8> {
@@ -538,7 +538,6 @@ fn builtin_node(
     // version too.
     let directx = super::version::directx(windows).file;
     let version: [u16; 4] = match base.to_ascii_uppercase().as_str() {
-        "DSOUND" if name.eq_ignore_ascii_case("DSOUND.VXD") => [4, 6, 3, 518],
         "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET"
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
