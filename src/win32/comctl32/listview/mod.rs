@@ -170,6 +170,10 @@ pub(super) const LVS_NOSCROLL: u32 = 0x2000;
 pub(super) const LVS_NOCOLUMNHEADER: u32 = 0x4000;
 pub(super) const LVS_NOSORTHEADER: u32 = 0x8000;
 
+/// The icon view on Windows 98's desktop.
+pub(crate) const DESKTOP_STYLE: u32 =
+    LVS_SHAREIMAGELISTS | LVS_EDITLABELS | LVS_ALIGNLEFT | LVS_NOSCROLL;
+
 pub(super) const LV_VIEW_ICON: u32 = 0;
 pub(super) const LV_VIEW_DETAILS: u32 = 1;
 pub(super) const LV_VIEW_SMALLICON: u32 = 2;
@@ -1119,10 +1123,18 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
         return None;
     }
     let (parent, style) = (w[3], w[10]);
+    init_system(cpu, hwnd, parent, style, 0);
+    Some(())
+}
+
+/// Initialize a list view created by USER or by an application. For
+/// USER's desktop view, the parent and the header already exist.
+pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, header: u32) {
     let mut lv = ListView {
         notify: parent,
         format: header::NFR_ANSI,
         style,
+        header,
         clr_bk: gfx::sys_color(cpu, gfx::COLOR_WINDOW),
         clr_text: gfx::CLR_DEFAULT,
         clr_text_bk: gfx::CLR_DEFAULT,
@@ -1143,7 +1155,6 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
     layout::save_text_metrics(cpu, hwnd, &mut lv);
     put(cpu, hwnd, lv);
-    Some(())
 }
 
 /// WM_CREATE (LISTVIEW_Create): asks the parent for the format of the

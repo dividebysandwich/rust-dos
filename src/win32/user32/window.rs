@@ -702,7 +702,26 @@ pub fn link(state: &mut State, hwnd: u32, after: u32) {
 /// `w` with its class, style, parent, instance, procedure and flags set
 /// here, put at the bottom. Its handle, or 0 when there is no room.
 pub fn new_hidden(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
+    new_system(
+        state,
+        class_name,
+        proc,
+        Window {
+            style: WS_POPUP,
+            parent: DESKTOP,
+            ..w
+        },
+    )
+}
+
+/// A window owned by the system, with no guest thread. Its class,
+/// instance and procedure are set here, and it goes at the bottom of
+/// its parent's children.
+pub(super) fn new_system(state: &mut State, class_name: &str, proc: u32, w: Window) -> u32 {
     use super::class::{self, CS_GLOBALCLASS, Class};
+    if !state.is_window(w.parent) {
+        return 0;
+    }
     let class = match class::find_system(state, class_name) {
         Some(c) => c,
         None => {
@@ -720,12 +739,12 @@ pub fn new_hidden(state: &mut State, class_name: &str, proc: u32, w: Window) -> 
             state.classes.len() as u32 - 1
         }
     };
+    let c = state.classes[class as usize].as_ref().unwrap();
     let window = Window {
         class,
-        style: WS_POPUP,
-        parent: DESKTOP,
-        instance: super::DLL.base,
+        instance: c.instance,
         proc,
+        extra: vec![0; c.wnd_extra as usize],
         flags: LINKED,
         icon_pos: (-1, -1),
         ..w

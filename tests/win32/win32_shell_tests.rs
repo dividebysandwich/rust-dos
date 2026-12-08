@@ -797,6 +797,71 @@ fn find_window_finds_program_manager() {
 }
 
 #[test]
+fn progman_has_an_empty_desktop_icon_view() {
+    let mut data = vec![0u8; 0x60];
+    put(&mut data, 0x00, b"Progman\0");
+    put(&mut data, 0x10, b"Program Manager\0");
+    put(&mut data, 0x20, b"SHELLDLL_DefView\0");
+    put(&mut data, 0x38, b"SysListView32\0");
+    put(&mut data, 0x50, b"SysHeader32\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "USER32.dll",
+            &["FindWindowA", "FindWindowExA", "SendMessageA"],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0), l.at(0x10)])?;
+        check_nonzero(a, 0)?;
+        a.push(0)?;
+        a.push(l.at(0x20))?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 1)?;
+        a.push(0)?;
+        a.push(l.at(0x38))?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 2)?;
+        a.mov(esi, eax)?;
+        // The built-in desktop doesn't display icons.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x1004)?; // LVM_GETITEMCOUNT
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_eax(a, 0, 3)?;
+        a.push(0)?;
+        a.push(l.at(0x50))?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 4)?;
+        a.mov(edi, eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x101f)?; // LVM_GETHEADER
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        let mut other = a.create_label();
+        a.cmp(eax, edi)?;
+        a.jne(other)?;
+        a.or(ebx, 1 << 5)?;
+        a.set_label(&mut other)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("progman_icon_view", core, &[("T.EXE", code.clone())]);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 63, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+#[test]
 fn shfileoperation_copies_a_file() {
     const FO_COPY: u8 = 2;
     const FOF_SILENT_NOCONFIRMATION: u16 = 0x14;
