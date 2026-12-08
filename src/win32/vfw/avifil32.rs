@@ -1522,7 +1522,13 @@ fn set_format(cpu: &mut Cpu, slot: usize, wanted: u32) -> bool {
     let (width, height) = (width.unsigned_abs(), height.unsigned_abs());
     let source_bits = u16::from_le_bytes([format[14], format[15]]);
     let bits = if wanted == 0 || wanted == BESTDISPLAYFMT {
-        if compression == BI_RGB {
+        // A null request asks for the codec's default. Windows 98 SE
+        // gives 16-bit Microsoft Video 1 back as RGB555, not 24-bit RGB.
+        // Grand Prix World copies the returned pixels as 16-bit words.
+        let rgb555 = wanted == 0
+            && source_bits == 16
+            && matches!(&codec::upper(compression).to_le_bytes(), b"CRAM" | b"MSVC");
+        if compression == BI_RGB || rgb555 {
             source_bits
         } else {
             24
