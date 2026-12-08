@@ -2,7 +2,7 @@
 //! with a far call and its arguments in registers, not as a GDI export.
 
 use crate::cpu::Cpu;
-use crate::win32::ddraw::display;
+use crate::win32::take_win16_vga;
 
 const VDD_DEVICE: u16 = 0x000A;
 pub const SYSTEM_VM: u16 = 1;
@@ -22,7 +22,7 @@ pub fn call(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         (0x0081, SYSTEM_VM) => {
             if let Some(task) = super::current_task(cpu) {
                 let tid = cpu.bus.win32.win16.tasks[task].tid;
-                display::take_vdd(cpu, tid);
+                take_win16_vga(cpu, tid);
             }
         }
         (service, vm) => cpu.bus.log_string(&format!(

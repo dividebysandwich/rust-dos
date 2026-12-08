@@ -28,6 +28,7 @@ mod dciman32;
 mod ddraw;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
+pub(crate) use ddraw::display::{end_vdd as end_win16_vga, take_vdd as take_win16_vga};
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
