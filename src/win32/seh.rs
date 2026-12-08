@@ -90,7 +90,7 @@ const CONTEXT_CONTROL: u32 = 0x1;
 const CONTEXT_INTEGER: u32 = 0x2;
 const CONTEXT_SEGMENTS: u32 = 0x4;
 const CONTEXT_FLOATING_POINT: u32 = 0x8;
-const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
+pub(crate) const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
 /// Dr0-Dr3, Dr6 and Dr7, in this order.
 const CTX_DR0: u32 = 0x04;
 const CTX_FLOAT: u32 = 0x1C;

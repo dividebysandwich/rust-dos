@@ -6080,6 +6080,7 @@ _CallProcEx32W
 SwitchStackTo
 SwitchStackBack
 VddPmApi
+MsDosExtensions
 
 MODULE USER
 MessageBox

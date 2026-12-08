@@ -107,15 +107,106 @@ pub struct Loaded {
     pub stack: (u32, u32),
 }
 
+/// Where Windows 3.1's VMM is in the Win16 process: the start of the shared
+/// arena, 80000000h, as WIN386 has it in enhanced mode (Windows 95 has its
+/// shared arena there instead). Measured on Windows for Workgroups 3.11 on
+/// 86Box (tests/win16/data/win31-vmm/): VMM's pages, with its data, are
+/// there from 80001000h on, open to level 3 and writable from there, VMM's
+/// page directory among them at `WIN31_PAGE_DIRECTORY`. Windows 3.1
+/// programs that run their own code at level 0 may read and write VMM's
+/// pages and walk the page directory there; the shim `Win31Vmm` gives them
+/// the pages up to the directory and the directory (`commit_win31_vmm`).
+pub const WIN31_VMM: u32 = SHARED;
+
+/// Where Windows 3.1's VMM maps its page directory (`WIN31_VMM`).
+pub const WIN31_PAGE_DIRECTORY: u32 = WIN31_VMM + 0x3_8000;
+
+/// The linear address space `reserve_win31_vmm` reserves.
+const WIN31_VMM_LEN: u32 = 0x4_0000;
+
+/// Reserve Windows 3.1's VMM's place (`WIN31_VMM`) in the Win16
+/// process's memory, its address space alone: no page, no memory. The
+/// TIB and the other blocks the shared arena holds come after it, so it
+/// is free when a task with the shim `Win31Vmm` starts after others
+/// (`commit_win31_vmm`).
+fn reserve_win31_vmm(memory: &mut Memory) -> Option<()> {
+    memory.reserve(Some(WIN31_VMM), WIN31_VMM_LEN, SHARED, SYSTEM)?;
+    Some(())
+}
+
+/// Put Windows 3.1's VMM's pages in its place (`reserve_win31_vmm`): zeroed
+/// pages from 80001000h up to the page directory, and the process's own
+/// page directory at `WIN31_PAGE_DIRECTORY`, all writable and open to level
+/// 3, as Windows for Workgroups 3.11 maps them. A known problem comes with
+/// the writable directory: an entry a task writes there maps what it says,
+/// so a page mapped twice, or one of another process, can go back to the
+/// pool twice, or go out to the page file while another entry still maps it
+/// (#3489). VMM's code isn't the built-in Windows', so its pages are zeros
+/// where Windows 3.1 has VMM's data; what a program can find is that they
+/// are there, and the page directory it walks. The pages come from the pool
+/// and never go out to the page file, as the system's own don't. `NoPlace`
+/// without the reservation, as in a process restored from a state saved
+/// before it, whose shared arena may have blocks there; `NoMemory`, having
+/// given back what it took, when the pool runs out. Each failure has a line
+/// in the log.
+pub fn commit_win31_vmm(
+    memory: &mut Memory,
+    bus: &mut crate::bus::Bus,
+) -> Result<(), Win31VmmFailure> {
+    let reserved = memory.region(WIN31_VMM).map(|r| (r.start, r.len));
+    if reserved != Some((WIN31_VMM, WIN31_VMM_LEN)) {
+        bus.log_string(
+            "[W16] No Windows 3.1 VMM: its place at 80000000h isn't kept in this Win16 \
+             process, one restored from a state saved before it was",
+        );
+        return Err(Win31VmmFailure::NoPlace);
+    }
+    let pages = WIN31_VMM + PAGE..WIN31_PAGE_DIRECTORY;
+    let done = memory
+        .commit(bus, pages.start, pages.end - pages.start, WRITABLE | USER)
+        .and_then(|_| {
+            let directory = memory.cr3;
+            memory.map(bus, WIN31_PAGE_DIRECTORY, directory, WRITABLE | USER)
+        });
+    if done.is_none() {
+        for page in pages.step_by(PAGE as usize) {
+            memory.unmap(bus, page);
+        }
+        bus.log_string("[W16] No Windows 3.1 VMM: no memory left for its pages");
+    }
+    done.ok_or(Win31VmmFailure::NoMemory)
+}
+
+/// Why `commit_win31_vmm` couldn't put VMM's pages in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Win31VmmFailure {
+    /// The Win16 process doesn't keep VMM's place: it was restored from
+    /// a state saved before it did.
+    NoPlace,
+    /// The pool has no pages left for them.
+    NoMemory,
+}
+
+/// Take Windows 3.1's VMM's pages away again (`commit_win31_vmm`), the
+/// page directory's mapping too; its place stays kept.
+pub fn release_win31_vmm(memory: &mut Memory, bus: &mut crate::bus::Bus) {
+    for page in (WIN31_VMM + PAGE..=WIN31_PAGE_DIRECTORY).step_by(PAGE as usize) {
+        memory.unmap(bus, page);
+    }
+}
+
 /// Make the process of the program `path`, whose file is `file`, with
-/// `environment`, whose PATH the search for its DLLs goes through. Fails
-/// with a message for the user; then nothing is left taken.
+/// `environment`, whose PATH the search for its DLLs goes through; for
+/// the Win16 process (`win16`), with Windows 3.1's VMM's place
+/// (`WIN31_VMM`). Fails with a message for the user; then nothing is
+/// left taken.
 pub fn load(
     cpu: &mut Cpu,
     path: &str,
     line: &str,
     file: &[u8],
     environment: Vec<String>,
+    win16: bool,
 ) -> Result<Loaded, String> {
     let name = path
         .rsplit(['\\', '/', ':'])
@@ -145,7 +236,7 @@ pub fn load(
         environment,
         ..Process::default()
     };
-    let loaded = build(cpu, &mut memory, &mut process, line, &mut image, &imports);
+    let loaded = build(cpu, &mut memory, &mut process, line, &mut image, &imports, win16);
     match loaded {
         Some(Ok(mut loaded)) => {
             process.memory = memory;
@@ -171,9 +262,16 @@ fn build(
     line: &str,
     image: &mut pe::Image,
     imports: &[pe::ImportedDll],
+    win16: bool,
 ) -> Option<Result<Loaded, String>> {
     let name = process.name.clone();
     let bus = &mut cpu.bus;
+
+    // The Win16 process: Windows 3.1's VMM's place, before anything else
+    // takes the start of the shared arena.
+    if win16 {
+        reserve_win31_vmm(memory)?;
+    }
 
     // The thread's TIB, and the system's tables.
     let tib = memory.reserve(None, GRANULARITY, SHARED, SYSTEM)?;
