@@ -169,9 +169,8 @@ mod tests {
         assert!(verdll::find_resource(&file).is_err());
     }
 
-    /// Each file has the type Windows 98 SE's file has and a version
-    /// that is newer than DirectX 3's. DSOUND.VXD keeps the actual
-    /// driver version rather than using the DSOUND.DLL release number.
+    /// Each file has the type of the corresponding DirectX file and
+    /// the version of the installed runtime.
     #[test]
     fn the_files_have_the_directx_version() {
         for windows in [WindowsVersion::Win95, WindowsVersion::Win98Se] {
@@ -183,10 +182,7 @@ mod tests {
                     assert!(matches!(resource, Resource::Ansi(_)));
                     let header = u32::from_le_bytes(file[0x3C..0x40].try_into().unwrap()) as usize;
                     assert_eq!(&file[header..header + 2], b"LE");
-                    assert_eq!(
-                        version_of(resource),
-                        ((0x0004_0006, 0x0003_0206), (5, 0x357E))
-                    );
+                    assert_eq!(version_of(resource), (wanted, (5, 0x357E)));
                     continue;
                 }
                 let kind = if name == "DDRAW16.DLL" {

@@ -1269,12 +1269,13 @@ fn regsvr32_has_a_version_resource() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
-/// VERSION.DLL reads the version from the exposed LE file as well.
+/// VERSION.DLL reads the DirectX 8.0a version from the exposed LE file
+/// under the default built-in Windows 95.
 #[test]
 fn directsound_vxd_has_a_version_resource() {
     let probe = reads_file_version(
         b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0",
-        (0x0004_0006, 0x0003_0206),
+        (0x0004_0008, 0x0000_0190),
         (5, 0x357E),
     );
     let code = run("dsound_vxd_version", None, &[], probe);
