@@ -246,7 +246,7 @@ pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let end = (f.length as usize).min(f.data.len());
         let bytes = f.data[..end].to_vec();
         let real = f.file;
-        (write_expanded(cpu, dest, &bytes), real)
+        (write_copy_blocks(cpu, dest, &bytes, LZERROR_BADOUTHANDLE), real)
     } else {
         (copy_plain(cpu, src, dest), src)
     };
@@ -262,11 +262,16 @@ pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// Write the expanded bytes without using the source's LZ seek position.
-/// Windows 98 reports a failed write of a compressed source as -2.
-fn write_expanded(cpu: &mut Cpu, dest: u32, bytes: &[u8]) -> Result<u32, i32> {
+/// Write buffered contents a block at a time. Windows 98 reports a
+/// failed write of a compressed source as -2 rather than -4.
+fn write_copy_blocks(
+    cpu: &mut Cpu,
+    dest: u32,
+    bytes: &[u8],
+    write_error: i32,
+) -> Result<u32, i32> {
     for chunk in bytes.chunks(COPY_BLOCK) {
-        let done = super::write_file(cpu, dest, chunk).map_err(|_| LZERROR_BADOUTHANDLE)?;
+        let done = super::write_file(cpu, dest, chunk).map_err(|_| write_error)?;
         if done as usize != chunk.len() {
             return Err(LZERROR_WRITE);
         }
@@ -277,9 +282,27 @@ fn write_expanded(cpu: &mut Cpu, dest: u32, bytes: &[u8]) -> Result<u32, i32> {
 /// Copy the raw source a block at a time. If its write fails, only the
 /// blocks read so far have advanced the source position.
 fn copy_plain(cpu: &mut Cpu, src: u32, dest: u32) -> Result<u32, i32> {
+    let source = file::open_of(cpu, src).ok_or(LZERROR_READ)?;
+    let target = file::open_of(cpu, dest).ok_or(LZERROR_WRITE)?;
+    let disk = &cpu.bus.disk;
+    let eof = disk.file_size(source.sft).ok_or(LZERROR_READ)?;
+    if disk.handle_key(source.sft) == disk.handle_key(target.sft) {
+        // Preserve the original contents when these handles name one
+        // file, rather than overwriting part of the input as we read.
+        let bytes = read_all(cpu, src).map_err(|_| LZERROR_READ)?;
+        return write_copy_blocks(cpu, dest, &bytes, LZERROR_WRITE);
+    }
+
     let mut count = 0;
     loop {
-        let bytes = super::read_file(cpu, src, COPY_BLOCK as u32).map_err(|_| LZERROR_READ)?;
+        // Do not chase an extending file, even if its other handle
+        // has a different identity in the guest file table.
+        let at = cpu.bus.disk.position(source.sft).ok_or(LZERROR_READ)?;
+        let size = (eof as u64).saturating_sub(at).min(COPY_BLOCK as u64) as u32;
+        if size == 0 {
+            return Ok(count);
+        }
+        let bytes = super::read_file(cpu, src, size).map_err(|_| LZERROR_READ)?;
         if bytes.is_empty() {
             return Ok(count);
         }
@@ -553,7 +576,7 @@ mod tests {
             assert_eq!(lz_seek(&mut cpu, &[source, 0, 1]), Some(source_at));
             assert_eq!(
                 super::super::seek_file(&mut cpu, dest, 0, 1),
-                Ok(COPY_BLOCK as u64)
+                Ok(COPY_BLOCK as u32)
             );
             lz_close(&mut cpu, &[source]);
             crate::win32::object::close(&mut cpu, locker);
@@ -563,6 +586,46 @@ mod tests {
                 expected[..COPY_BLOCK]
             );
         }
+    }
+
+    /// Two handles can name one file. An overlapping destination one
+    /// block ahead must not become an infinite source of more input.
+    #[test]
+    fn plain_copy_preserves_an_overlapping_source() {
+        let root = crate::test_dir::path("lz-copy-overlap");
+        std::fs::create_dir_all(&root).unwrap();
+        let data = large_file();
+        let path = root.join("SOURCE.DAT");
+        std::fs::write(&path, &data).unwrap();
+        let mut cpu = Cpu::new(root);
+        cpu.bus.win32.processes.push(Default::default());
+        let share = file::FILE_SHARE_READ | file::FILE_SHARE_WRITE;
+        let src = super::super::open_handle(
+            &mut cpu,
+            "C:\\SOURCE.DAT",
+            file::GENERIC_READ,
+            share,
+            file::OPEN_EXISTING,
+        )
+        .unwrap();
+        let dest = super::super::open_handle(
+            &mut cpu,
+            "C:\\SOURCE.DAT",
+            file::GENERIC_WRITE,
+            share,
+            file::OPEN_EXISTING,
+        )
+        .unwrap();
+        assert_eq!(
+            super::super::seek_file(&mut cpu, dest, COPY_BLOCK as i64, 0),
+            Ok(COPY_BLOCK as u32)
+        );
+        assert_eq!(lz_copy(&mut cpu, &[src, dest]), Some(data.len() as u32));
+        crate::win32::object::close(&mut cpu, src);
+        crate::win32::object::close(&mut cpu, dest);
+        let result = std::fs::read(path).unwrap();
+        assert_eq!(&result[..COPY_BLOCK], &data[..COPY_BLOCK]);
+        assert_eq!(&result[COPY_BLOCK..], data);
     }
 
     #[test]
