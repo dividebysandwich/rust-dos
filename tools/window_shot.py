@@ -130,7 +130,8 @@ class Windows:
 
     def shot(self, pid, path):
         """Save the process's main window as a PNG. Returns False if the
-        process has no visible window."""
+        process has no visible window, and raises OSError if Windows
+        couldn't draw the window into the bitmap."""
         ctypes, w, u, g = self.ctypes, self.w, self.user, self.gdi
         hwnd = self.main_window(pid)
         if hwnd is None:
@@ -141,19 +142,24 @@ class Windows:
         wdc = u.GetWindowDC(hwnd)
         dc = g.CreateCompatibleDC(wdc)
         bitmap = g.CreateCompatibleBitmap(wdc, width, height)
-        old = g.SelectObject(dc, bitmap)
         try:
-            u.PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT)
-            # BITMAPINFOHEADER: 32 bits a pixel, a negative height for
-            # the top row first.
+            old = g.SelectObject(dc, bitmap)
+            try:
+                drawn = u.PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT)
+            finally:
+                g.SelectObject(dc, old)
+            # GetDIBits needs the bitmap out of every device context, so
+            # it runs once the bitmap is deselected. BITMAPINFOHEADER: 32
+            # bits a pixel, a negative height for the top row first.
             info = struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
             pixels = ctypes.create_string_buffer(width * height * 4)
-            g.GetDIBits(dc, bitmap, 0, height, pixels, info, 0)
+            rows = g.GetDIBits(dc, bitmap, 0, height, pixels, info, 0) if drawn else 0
         finally:
-            g.SelectObject(dc, old)
             g.DeleteObject(bitmap)
             g.DeleteDC(dc)
             u.ReleaseDC(hwnd, wdc)
+        if rows != height:
+            raise OSError(f"window {hwnd:#x}: PrintWindow or GetDIBits failed")
         with open(path, "wb") as f:
             f.write(png(width, height, pixels.raw))
         return True
@@ -197,8 +203,11 @@ def main():
         for hwnd, cls, title, visible, rect in win.windows(a.pid):
             print(f"{hwnd:#x} {'shown' if visible else 'hidden':6} {rect} {cls!r} {title!r}")
     elif a.command == "shot":
-        if not win.shot(a.pid, a.out):
-            sys.exit(f"process {a.pid} has no visible window")
+        try:
+            if not win.shot(a.pid, a.out):
+                sys.exit(f"process {a.pid} has no visible window")
+        except OSError as e:
+            sys.exit(str(e))
     elif a.command == "stop":
         if not win.stop(a.pid, a.grace):
             sys.exit(f"no process {a.pid}")

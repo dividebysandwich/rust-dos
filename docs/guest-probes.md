@@ -52,7 +52,9 @@ Each kind of system has one machine, set in `MACHINES` in the script:
 
 `--set SECTION.KEY=VALUE` changes one value of the configuration for a
 run, such as `--set Video.gfxcard=voodoo3_3k_pci` for a probe of a 3dfx
-card. Name such a change in the probe's README.
+card. Name such a change in the probe's README. The CMOS the script
+writes is the AX6BC's, so another board (`Machine.machine`) starts
+with 86Box's own CMOS and may stop at its BIOS's checksum error.
 
 ### The installed system
 
@@ -160,13 +162,15 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   `[autoexec]`: on its built-in Windows 98 SE for `--kind windows`, on
   its built-in DOS for `--kind dos`. `--no-86box` runs rust-dos alone.
 
-A run that ends with "no log" or "incomplete" exits with 1. Give
-`--shot FILE` to save a picture of 86Box's window as the script stops
-it: it shows where the system stopped, such as a BIOS message, ScanDisk,
-or a dialog that the probe or Windows opened. `tools/window_shot.py`
-takes such a picture of a running 86Box by its process ID, which the
-script prints, and lists or stops its windows. It never sends keys or
-clicks. Pictures stay local: they show the system's screen.
+A run that ends with "no log" or "incomplete" exits with 1, and leaves
+`--out` and `--rust-dos-out` as they were: only a complete log is
+written to them, and an incomplete one is only printed. Give `--shot FILE`
+to save a picture of 86Box's window as the script stops it: it shows
+where the system stopped, such as a BIOS message, ScanDisk, or a dialog
+that the probe or Windows opened. `tools/window_shot.py` takes
+such a picture of a running 86Box by its process ID, which the script
+prints, and lists or stops its windows. It never sends keys or clicks.
+Pictures stay local: they show the system's screen.
 
 `tools/fat_image.py` lists, reads and writes the files of a FAT disk
 image from the command line, such as the run's copy kept with

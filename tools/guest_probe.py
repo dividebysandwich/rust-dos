@@ -8,8 +8,8 @@
 
 The image is an installed system the user made once: Windows 98 SE on
 a hard disk image for --kind windows, MS-DOS on a hard disk or a floppy
-image for --kind dos (docs/real-behaviour.md, "DOS and Windows
-probes"). The script never changes it. It copies it into a work folder,
+image for --kind dos (docs/guest-probes.md says how to make it). The
+script never changes it. It copies it into a work folder,
 puts the probe's files in the copy (--put HOST=GUEST, as often as
 needed), deletes the log of an earlier run, and makes the system start
 the probe: the `run=` line of WIN.INI for Windows, a last line of
@@ -18,10 +18,12 @@ machine of that kind (MACHINES below), waits until the probe's log
 (--log) is on the image and complete, stops 86Box, and prints the log
 or writes it to --out, with CRLF turned into LF.
 
-A log is complete when it holds the text --done gives, or else once it
-has stayed the same for --settle seconds. The probe should write a last
-line such as "done" and close its file: Windows 98 writes a file's
-data to the disk some seconds after the program wrote it.
+A log is complete when one of its lines is the text --done gives, or
+else once it has stayed the same for --settle seconds. The probe should
+write a last line such as "done" and close its file: Windows 98 writes
+a file's data to the disk some seconds after the program wrote it. Only
+a complete log is written to --out, so a run that fails leaves the
+file there as it was.
 
 A hard disk image gets whole cylinders of 16 heads and 63 sectors, and
 the heads in its FAT boot sector are set to what the BIOS makes of
@@ -322,8 +324,17 @@ class Run:
         data = self.read()
         if data != self.last:
             self.last, self.since = data, now
-        if data and (done.encode() in data if done else now - self.since >= settle):
+        if data and (has_line(data, done) if done else now - self.since >= settle):
             self.log, self.complete = data, True
+
+
+def has_line(data, text):
+    """Whether one of the log's lines is `text`, leaving out the spaces
+    around it. A line with other text around it, as in "abandoned" or
+    "done: 3 of 5", doesn't count, so a log isn't taken as complete
+    early."""
+    want = text.strip().encode()
+    return any(line.strip() == want for line in data.splitlines())
 
 
 def wait(runs, timeout, done, settle, poll=2.0):
@@ -426,7 +437,7 @@ def parse(argv=None):
                    help="delete a file from the guest's copy, to make room on a floppy")
     p.add_argument("--run", help="the line that starts the probe, a command line of the guest's")
     p.add_argument("--log", help="the guest's path of the probe's log")
-    p.add_argument("--done", help="the text that ends a complete log, such as done")
+    p.add_argument("--done", help="the line that ends a complete log, such as done")
     p.add_argument("--settle", type=positive, default=15.0,
                    help="without --done, the seconds the log stays the same once complete "
                         "[%(default)s]")
@@ -508,12 +519,28 @@ def shot(proc, path):
         return
     import window_shot
 
-    if not window_shot.Windows().shot(proc.pid, path):
-        print(f"no window of 86Box to save in {path}", file=sys.stderr)
+    # A picture that fails mustn't cost the run its log.
+    try:
+        if not window_shot.Windows().shot(proc.pid, path):
+            print(f"no window of 86Box to save in {path}", file=sys.stderr)
+    except OSError as e:
+        print(f"no picture in {path}: {e}", file=sys.stderr)
+
+
+def emit(data):
+    """Write a guest's bytes to stdout as they are. Text decoded from
+    them can hold characters that the console's code page has no byte
+    for, such as a DOS program's cp437 letters at 80h to 9Fh, which
+    print() would stop at with UnicodeEncodeError."""
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
 
 
 def report(runs, a):
-    """Print and write each run's log, and how rust-dos's differs."""
+    """Print each run's log and how rust-dos's differs, and write each
+    complete log to its --out file. An incomplete one is only printed,
+    so it doesn't replace a committed result."""
     logs = {}
     for r in runs:
         data = r.log if r.complete else r.last
@@ -522,13 +549,13 @@ def report(runs, a):
         logs[r.name] = data
         state = "complete" if r.complete else "incomplete" if data else "no log"
         out = a.out if r.name == "86Box" else a.rust_dos_out
+        if out and r.complete:
+            out.write_bytes(data)
+        elif out:
+            state += f", {out} not written"
         print(f"== {r.name}: {state}")
         if data:
-            sys.stdout.write(data.decode("latin-1"))
-            if not data.endswith(b"\n"):
-                print()
-            if out:
-                out.write_bytes(data)
+            emit(data if data.endswith(b"\n") else data + b"\n")
     if logs.get("86Box") and logs.get("rust-dos"):
         diff = list(difflib.unified_diff(
             logs["86Box"].decode("latin-1").splitlines(),
@@ -536,8 +563,7 @@ def report(runs, a):
             "86Box", "rust-dos", lineterm="", n=1,
         ))
         print("== rust-dos against 86Box: " + ("the same" if not diff else "differ"))
-        for line in diff:
-            print(line)
+        emit("".join(line + "\n" for line in diff).encode("latin-1"))
     return all(r.complete for r in runs)
 
 

@@ -374,6 +374,7 @@ class Volume:
         return cluster
 
     def _mkdir(self, parent, name, when):
+        short_name(name)  # check the name before taking a cluster
         (n,) = self.allocate(1)
         parent_ref = 0 if parent in (0, self.root_cluster) else parent
         block = bytearray(self.csize)
@@ -404,12 +405,19 @@ class Volume:
         parts = split_path(path)
         if not parts:
             raise FatError("no file name")
+        # Check the names of what may be made before any folder is made
+        # or cluster taken. A part that is there already may have a long
+        # name only.
+        for i, part in enumerate(parts):
+            try:
+                short_name(part)
+            except FatError:
+                if self.lookup("/".join(parts[: i + 1])) is None:
+                    raise
         folder = self._folder(parts[:-1], True, when)
         old = self.find(folder, parts[-1])
         if old is not None and old.is_dir:
             raise FatError(f"{path} is a folder")
-        if old is None:
-            short_name(parts[-1])  # check the name before taking clusters
         if old is not None and old.cluster:
             self.free(old.cluster)
         clusters = self.allocate((len(data) + self.csize - 1) // self.csize) if data else []

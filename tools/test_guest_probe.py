@@ -6,7 +6,9 @@ own logic, on made-up disk images, with no 86Box, rust-dos or windows:
 """
 
 import argparse
+import contextlib
 import datetime
+import io
 import importlib.util
 import pathlib
 import struct
@@ -221,6 +223,16 @@ class FatVolumes(Images):
                 fat_image.short_name(bad)
         self.assertEqual(fat_image.short_name("chpop.exe"), b"CHPOP   EXE")
 
+    def test_a_bad_name_takes_no_cluster_and_makes_no_folder(self):
+        image = self.path()
+        make_image(image, 12)
+        with fat_image.Volume(image, write=True) as v:
+            for bad in ("NEW\\LONG NAME.TXT", "LONG FOLDER\\X.TXT"):
+                with self.assertRaises(fat_image.FatError, msg=bad):
+                    v.write_file(bad, b"x", WHEN)
+            self.assertEqual(v.entries(), [])
+            self.assertEqual(sum(1 for n in range(2, v.clusters + 2) if v.get(n)), 0)
+
     def test_the_active_fat_partition_is_used(self):
         image = self.path()
         make_image(image, 16, True)
@@ -367,6 +379,19 @@ class Arguments(unittest.TestCase):
         with self.assertRaises(argparse.ArgumentTypeError):
             guest_probe.put_arg(f"{f.name}")
 
+    def test_parse_refuses_runs_with_parts_missing(self):
+        base = ["--kind", "windows", "--86box", "86Box.exe", "--image", "w.img"]
+        for argv in (
+            base + ["--log", "C:\\L.TXT"],  # no --run
+            ["--kind", "dos", "--run", "P", "--log", "L", "--no-86box"],  # nothing to run
+            ["--kind", "dos", "--setup", "m"],  # --setup without --image
+        ):
+            with self.assertRaises(SystemExit, msg=argv), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                guest_probe.parse(argv)
+        a = guest_probe.parse(base + ["--run", "P", "--log", "L", "--done", "done"])
+        self.assertEqual((a.box, a.done, a.settle), ("86Box.exe", "done", 15.0))
+
     def test_set_takes_a_section_with_spaces(self):
         self.assertEqual(guest_probe.set_arg("Floppy and CD-ROM drives.fdd_02_type=35_2hd"),
                          ("Floppy and CD-ROM drives", "fdd_02_type", "35_2hd"))
@@ -383,6 +408,14 @@ class Waiting(unittest.TestCase):
         self.assertTrue(r.complete)
         self.assertEqual(r.log, b"a\r\ndone\r\n")
 
+    def test_done_has_to_be_a_line_of_its_own(self):
+        logs = iter([b"a\r\nabandoned\r\n", b"a\r\nabandoned\r\n  done \r\n"])
+        r = guest_probe.Run("86Box", None, lambda: next(logs))
+        r.check(0, "done", 15)
+        self.assertFalse(r.complete)
+        r.check(2, "done", 15)
+        self.assertTrue(r.complete)
+
     def test_without_done_the_log_has_to_settle(self):
         logs = iter([b"a", b"ab", b"ab", b"ab"])
         r = guest_probe.Run("86Box", None, lambda: next(logs))
@@ -392,6 +425,35 @@ class Waiting(unittest.TestCase):
         self.assertFalse(r.complete)
         r.check(7, None, 5)
         self.assertTrue(r.complete)
+
+
+class Report(Images):
+    def report(self, run):
+        out = self.path("out.txt")
+        out.write_bytes(b"kept\n")
+        a = argparse.Namespace(raw=False, out=out, rust_dos_out=None)
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with contextlib.redirect_stdout(stdout):
+            ok = guest_probe.report([run], a)
+        stdout.flush()
+        return ok, out.read_bytes(), stdout.buffer.getvalue()
+
+    def test_an_incomplete_log_is_printed_but_not_written(self):
+        r = guest_probe.Run("86Box", None, None)
+        r.last = b"half\r\n"
+        ok, out, printed = self.report(r)
+        self.assertFalse(ok)
+        self.assertEqual(out, b"kept\n")
+        self.assertIn(b"half\n", printed)
+
+    def test_a_complete_log_is_written_with_its_bytes(self):
+        r = guest_probe.Run("86Box", None, None)
+        # cp437's e acute, which cp1252 has no character for as latin-1
+        r.log, r.complete = b"caf\x82\r\ndone\r\n", True
+        ok, out, printed = self.report(r)
+        self.assertTrue(ok)
+        self.assertEqual(out, b"caf\x82\ndone\n")
+        self.assertIn(b"caf\x82\ndone\n", printed)
 
 
 class Png(unittest.TestCase):
