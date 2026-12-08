@@ -2232,7 +2232,8 @@ order.
   only 32. A program can change the depth with ChangeDisplaySettings
   while it runs, to 8 or 16 bits a pixel or the adapter's True Color;
   its end gives this depth back. Like `win32_version`, a change takes
-  effect for the next program that starts when none runs.
+  effect for the next program that starts when none runs. The settings
+  window has it on its Emulator page, as *Windows color depth*.
 * `win32_desktop` is the size of the built-in Windows' desktop:
   `640x480` (the default), `800x600` or `1024x768`, as Display
   Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings

@@ -177,6 +177,8 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    /// The built-in Windows' desktop depth (`win32_depth`).
+    Win32Depth,
     /// The DOS version programs are told.
     DosVersion,
     AnsiSys,
@@ -421,6 +423,7 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Depth => "Windows color depth",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -939,6 +942,14 @@ impl Item {
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
             Win32 => on_off(s.win32),
+            Win32Depth => match s.win32_depth {
+                crate::config::DesktopDepth::Adapter => "auto (the display card's)",
+                crate::config::DesktopDepth::Palette => "8-bit, 256 colors",
+                crate::config::DesktopDepth::HighColor => "16-bit High Color",
+                crate::config::DesktopDepth::TrueColor24 => "24-bit True Color",
+                crate::config::DesktopDepth::TrueColor32 => "32-bit True Color",
+            }
+            .to_string(),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
             IdeHardDisks => on_off(s.ide_hard_disks),

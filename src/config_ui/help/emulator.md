@@ -384,6 +384,17 @@ recommended way to run Windows games; one that needs a real Windows
 driver runs on a Windows booted from a disk image instead. A change
 takes effect at the DOS prompt.
 
+# Windows color depth {#win32-depth}
+
+The depth of the built-in Windows' desktop. **auto** is the display
+card's own, True Color on most. A game that says it needs 256 colors,
+or warns that the display is set for more, as The Vampire's Coffin
+does, needs **8-bit**; one that says it needs a 16-bit screen needs
+**16-bit**, and one that needs True Color on a card whose desktop is
+16 bits needs **32-bit**. Set it in the game's profile to keep it for
+that game. A change takes effect for the next Windows program that
+starts at the DOS prompt.
+
 # Reported DOS version {#dos-version}
 
 The DOS version games are told. **5.00** suits nearly everything. A

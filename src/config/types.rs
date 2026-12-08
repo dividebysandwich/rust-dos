@@ -227,6 +227,15 @@ pub enum DesktopDepth {
 }
 
 impl DesktopDepth {
+    /// Every depth, in the order the settings window lists them.
+    pub const ALL: [Self; 5] = [
+        Self::Adapter,
+        Self::Palette,
+        Self::HighColor,
+        Self::TrueColor24,
+        Self::TrueColor32,
+    ];
+
     /// "auto", "8", "16", "24" or "32".
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {

@@ -353,6 +353,9 @@ impl Item {
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
             Win32 => on_off(|s, on| s.win32 = on),
+            Win32Depth => each(s, crate::config::DesktopDepth::ALL, |s, depth| {
+                s.win32_depth = depth
+            }),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),

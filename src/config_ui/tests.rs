@@ -1846,6 +1846,47 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
     assert!(!host.applied.last().unwrap().win32);
 }
 
+/// The built-in Windows' desktop depth (`win32_depth`) follows it on the
+/// Emulator page, also while it is off (a game's profile turns it on),
+/// and changes at the prompt.
+#[test]
+fn the_windows_color_depth_follows_the_built_in_windows() {
+    use crate::config::DesktopDepth;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    assert!(
+        !ui.items().contains(&Item::Win32Depth),
+        "hidden with the built-in Windows off"
+    );
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "on");
+    ui.key(UiKey::Down, &mut host);
+    assert_eq!(ui.item(), Some(Item::Win32Depth));
+    assert_eq!(Item::Win32Depth.label(), "Windows color depth");
+    assert_eq!(Item::Win32Depth.applies(), Applies::AtPrompt);
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        [
+            "auto (the display card's)",
+            "8-bit, 256 colors",
+            "16-bit High Color",
+            "24-bit True Color",
+            "32-bit True Color"
+        ]
+    );
+    pick(&mut ui, &mut host, "8-bit, 256 colors");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Palette
+    );
+    pick(&mut ui, &mut host, "auto (the display card's)");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Adapter
+    );
+}
+
 #[test]
 fn the_parallel_port_dac_changes_at_the_prompt() {
     use crate::lpt_dac::LptDacType;
