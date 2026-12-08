@@ -110,7 +110,10 @@ fn gate_array_addr(bus: &Bus, layout: Layout, x: usize, y: usize, width: usize) 
 fn page_base(bus: &Bus, page: Option<u8>) -> usize {
     match page {
         None => bus.read_16(0x044E) as usize,
-        Some(page) => page as usize * bus.read_16(0x044C) as usize,
+        // The BIOS data area's page starts are 16-bit, so a page that
+        // doesn't fit in 64 KB wraps there; do the same on a card with
+        // bigger planes, where the multiplication alone would not.
+        Some(page) => (page as usize * bus.read_16(0x044C) as usize) & 0xFFFF,
     }
 }
 
@@ -257,23 +260,25 @@ fn glyph_address(bus: &Bus, ch: u8) -> usize {
     vector_address(bus, 0x43) + ch * height
 }
 
-/// The EGA/VGA BIOS draws its characters and scrolls through all four
-/// display planes and leaves the sequencer's Map Mask there. The probe
+/// The VGA BIOS draws its characters and scrolls through all four
+/// display planes and leaves the sequencer's Map Mask there: the probe
 /// in `fixtures/probe-vga-int10-registers/` showed every one of five
-/// vendors' BIOSes leaving Map Mask 0Fh after INT 10h AH=06h, 07h, 09h,
-/// 0Ah and 0Eh; programs of the time rely on it, one that follows such a
-/// call with its own planar copy expecting to fill every plane (1st
-/// Person Pinball's name box, and the "Ultima 1 colour bug" comment in
-/// DOSBox's `WriteChar`, which copies the same side effect). Write it
-/// through the ports so the write takes the I/O time the real BIOS's
-/// does and leaves the sequencer index at 2, as the BIOS leaves it.
+/// vendors' BIOSes leaving Map Mask 0Fh after INT 10h AH=06h, 07h,
+/// 09h, 0Ah and 0Eh. EGA itself is unprobed; rust-dos models EGA's
+/// CPU write planes with the same Map Mask, so the planar modes all
+/// get it. Programs of the time rely on the leftover: one that
+/// follows such a call with its own planar copy expects to fill every
+/// plane (1st Person Pinball's name box, and the "Ultima 1 colour
+/// bug" comment in DOSBox's `WriteChar`, which copies the same side
+/// effect). Write it through the ports, which leaves the sequencer
+/// index at 2 as IBM's BIOS leaves it.
 fn select_all_planes(bus: &mut Bus) {
     bus.io_write(0x3C4, 0x02);
     bus.io_write(0x3C5, 0x0F);
 }
 
 /// Write a graphics controller register through the 3CEh/3CFh ports,
-/// leaving the graphics index at `index` as the BIOS's own writes do.
+/// leaving the graphics index on the register written.
 fn gc_write(bus: &mut Bus, index: u8, value: u8) {
     bus.io_write(0x3CE, index);
     bus.io_write(0x3CF, value);
@@ -287,10 +292,14 @@ fn gc_write(bus: &mut Bus, index: u8, value: u8) {
 pub fn draw_char(bus: &mut Bus, page: Option<u8>, col: usize, row: usize, ch: u8, color: u8) {
     // The same probe: after AH=09h, 0Ah and 0Eh the BIOSes leave the
     // graphics controller's Data Rotate (index 3) at 00h and its Bit
-    // Mask, Enable Set/Reset and Mode as the program set them. Set/Reset
+    // Mask, Read Map Select and Mode as the program set them. Set/Reset
     // and Enable Set/Reset differ by vendor - Cirrus and Trident clear
-    // them, IBM, Tseng and Paradise leave them - and we follow IBM.
-    if let Some((Layout::Planar, _, _)) = layout(bus) {
+    // them, IBM, Tseng and Paradise leave them - and we follow IBM,
+    // which also leaves the graphics index at 3. The BIOS programs
+    // this once per call; rust-dos draws character by character, so
+    // with CX above 1 the guest clock moves a few port stalls more,
+    // and the register end state is the same.
+    if let Some((Layout::Planar, ..)) = layout(bus) {
         select_all_planes(bus);
         gc_write(bus, 0x03, 0x00);
     }
@@ -335,7 +344,7 @@ pub fn read_char(bus: &Bus, col: usize, row: usize) -> u8 {
 /// 00h, as the probe in `fixtures/probe-vga-int10-registers/` showed.
 #[allow(clippy::too_many_arguments)]
 pub fn scroll(bus: &mut Bus, up: bool, lines: usize, fill: u8, top: usize, left: usize, bottom: usize, right: usize) {
-    if let Some((Layout::Planar, _, _)) = layout(bus) {
+    if let Some((Layout::Planar, ..)) = layout(bus) {
         select_all_planes(bus);
         gc_write(bus, 0x05, 0x00);
     }

@@ -526,6 +526,7 @@ fn the_planar_bios_character_output_leaves_all_planes_selected() {
     assert_eq!(cpu.bus.vga.graphics_regs[3], 0x00, "Data Rotate is reset");
     assert_eq!(cpu.bus.vga.graphics_index, 3, "and its index too");
     assert_eq!(cpu.bus.vga.graphics_regs[4], 0x02, "Read Map Select is the program's");
+    assert_eq!(cpu.bus.vga.graphics_regs[5], 0x10, "and so is Mode");
     assert_eq!(cpu.bus.vga.graphics_regs[8], 0x03, "Bit Mask is too");
     assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0F, "and IBM's BIOS leaves Enable Set/Reset");
 
@@ -554,12 +555,16 @@ fn the_planar_bios_scroll_leaves_all_planes_selected_too() {
     // on the mask, as much as after a character write.
     let mut cpu = machine(0x0D);
     cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_regs[0] = 0x05;
+    cpu.bus.vga.graphics_regs[1] = 0x0A;
     cpu.bus.vga.graphics_regs[3] = 0x0F;
     cpu.bus.vga.graphics_regs[5] = 0x10;
     int10(&mut cpu, 0x0600, 0x0000, 0x0000, 0x1827);
     assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask, as every BIOS leaves it");
     assert_eq!(cpu.bus.vga.graphics_regs[5], 0x00, "Mode: write mode 0");
     assert_eq!(cpu.bus.vga.graphics_regs[3], 0x0F, "Data Rotate is the program's");
+    assert_eq!(cpu.bus.vga.graphics_regs[0], 0x05, "Set/Reset is the program's, as IBM leaves it");
+    assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0A, "and so is Enable Set/Reset");
 
     // A CGA scroll has no planes to select.
     let mut cpu = machine(0x04);
