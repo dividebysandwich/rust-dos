@@ -173,6 +173,13 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         },
         (None, None) => None,
     };
+    // The folder the game runs in, given: an empty one is the program's
+    // own, and takes the place of one the lines or a [launch] there give.
+    let game_folder = match make.game_folder.as_deref().map(str::trim) {
+        Some("") => Some(None),
+        Some(value) => Some(Some(launch::dos_folder(value)?)),
+        None => None,
+    };
 
     game.comments.push(format!("Made by rust-dos make-config {}.", env!("CARGO_PKG_VERSION")));
     let mut over: Vec<Setting> = Vec::new();
@@ -337,6 +344,9 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
             if make.installer.is_some() {
                 launch.installer = installer;
             }
+            if let Some(folder) = game_folder {
+                launch.folder = folder;
+            }
             (Start::Launch(launch), Outcome::Launch)
         }
         (Some(Err(mut lines)), _, _) => {
@@ -352,6 +362,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         (None, Some(program), installer) => {
             let launch = Launch {
                 game: launch::dos_path(program)?,
+                folder: game_folder.flatten(),
                 installer,
                 args: make.game_args.clone().filter(|a| !a.is_empty()),
                 exit: make.exit.unwrap_or(exits),
