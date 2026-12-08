@@ -1735,6 +1735,142 @@ fn avivideo_draws_its_frames_in_a_child_window() {
     }
 }
 
+/// A short AVI with a mark at its end, as Sting opens one. The guest
+/// checks the native time format, the posted message, and whether an
+/// existing mark can be replaced, cancelled or fired again.
+fn avi_signal_program() -> Vec<u8> {
+    const SIGNAL: u32 = 0xE0;
+    const MESSAGE: u32 = 0xF0;
+    const WINDOW: u32 = 0x110;
+    const ID: u32 = 0x114;
+    const MCI_SIGNAL: i32 = 0x875;
+    const MM_MCISIGNAL: i32 = 0x3CB;
+    let mut data = vec![0u8; 0x118];
+    put(&mut data, CLIP_NAME as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, STATIC as usize, b"Static\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["mciSendCommandA"]),
+        ("USER32.dll", &["CreateWindowExA", "PeekMessageA"]),
+    ];
+    program(imports, &data, |a, l| {
+        let send = |a: &mut CodeAssembler, msg, flags, parms| {
+            a.push(l.at(parms) as i32)?;
+            a.push(flags)?;
+            a.push(msg)?;
+            a.push(dword_ptr(l.at(ID)))?;
+            a.call(l.import(2))
+        };
+        let status = |a: &mut CodeAssembler, item| {
+            a.mov(dword_ptr(l.at(STATUS_PARMS + 8)), item)?;
+            send(a, 0x814, 0x100, STATUS_PARMS)?;
+            a.mov(eax, dword_ptr(l.at(STATUS_PARMS + 4)))
+        };
+        let expect = |a: &mut CodeAssembler, value, code| {
+            let mut ok = a.create_label();
+            a.cmp(eax, value)?;
+            a.je(ok)?;
+            call(a, l.import(1), &[code])?;
+            a.set_label(&mut ok)?;
+            a.nop()
+        };
+        let mark = |a: &mut CodeAssembler, flags, position, user| {
+            a.mov(dword_ptr(l.at(SIGNAL + 4)), position)?;
+            a.mov(dword_ptr(l.at(SIGNAL + 12)), user)?;
+            send(a, MCI_SIGNAL, flags, SIGNAL)
+        };
+        let play = |a: &mut CodeAssembler, code| {
+            send(a, 0x806, 2, PLAY_PARMS)?;
+            expect(a, 0, code)?;
+            call(a, l.import(0), &[60])?;
+            a.push(1)?;
+            a.push(MM_MCISIGNAL)?;
+            a.push(MM_MCISIGNAL)?;
+            a.push(dword_ptr(l.at(WINDOW)))?;
+            a.push(l.at(MESSAGE) as i32)?;
+            a.call(l.import(4))
+        };
+        call(
+            a,
+            l.import(3),
+            &[0, l.at(STATIC) as i32, 0, i32::MIN, 0, 0, 1, 1, 0, 0, 0, 0],
+        )?;
+        a.mov(dword_ptr(l.at(WINDOW)), eax)?;
+        a.mov(dword_ptr(l.at(SIGNAL)), eax)?;
+        a.mov(dword_ptr(l.at(OPEN_PARMS + 12)), l.at(CLIP_NAME) as i32)?;
+        send(a, 0x803, 0x200, OPEN_PARMS)?;
+        expect(a, 0, 1)?;
+        a.mov(eax, dword_ptr(l.at(OPEN_PARMS + 4)))?;
+        a.mov(dword_ptr(l.at(ID)), eax)?;
+        status(a, 6)?;
+        expect(a, 3, 2)?;
+        status(a, 1)?;
+        expect(a, 12, 3)?;
+        mark(a, 0x5_0000, 12, 0xCAFE)?;
+        expect(a, 0, 4)?;
+        play(a, 5)?;
+        expect(a, 1, 6)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 8)))?;
+        a.sub(eax, dword_ptr(l.at(ID)))?;
+        expect(a, 0, 7)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 8)?;
+
+        // The delivered mark does not fire again. It still owns the
+        // signal slot until its user value is cancelled or replaced.
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        expect(a, 0, 9)?;
+        play(a, 10)?;
+        expect(a, 0, 11)?;
+        mark(a, 0x5_0000, 6, 0x1234)?;
+        expect(a, 0x1_0200, 12)?;
+        mark(a, 0xC_0000, 0, 0x1234)?;
+        expect(a, 302, 13)?;
+        mark(a, 0xC_0000, 0, 0xCAFE)?;
+        expect(a, 0, 14)?;
+
+        // A mark can be expressed in milliseconds and can return its
+        // position rather than the application-supplied value.
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        expect(a, 0, 15)?;
+        a.mov(dword_ptr(l.at(STATUS_PARMS + 4)), 0)?;
+        send(a, 0x80D, 0x400, STATUS_PARMS)?;
+        expect(a, 0, 16)?;
+        mark(a, 0x11_0000, 200, 0)?;
+        expect(a, 0, 17)?;
+        play(a, 18)?;
+        expect(a, 1, 19)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 200, 20)?;
+
+        // Replacing a mark with the same user value is allowed. Cancel
+        // it before play and verify no message is posted.
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        expect(a, 0, 21)?;
+        mark(a, 0x11_0000, 400, 0)?;
+        expect(a, 0, 22)?;
+        mark(a, 0x8_0000, 0, 0)?;
+        expect(a, 0, 23)?;
+        play(a, 24)?;
+        expect(a, 0, 25)?;
+
+        send(a, 0x804, 0, CLOSE_PARMS)?;
+        expect(a, 0, 26)?;
+        call(a, l.import(1), &[0])?;
+        a.int3()
+    })
+}
+
+#[test]
+fn avivideo_posts_and_cancels_position_marks() {
+    for core in CORES {
+        let files = [("T.EXE", avi_signal_program()), ("CLIP.AVI", avi_clip())];
+        let mut cpu = machine("avi-signal", core, &files, |_| {});
+        run_to_exit(&mut cpu, 80_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 /// On a desktop of 256 colours, AVIVideo realizes a palette for the
 /// movie in the window before it draws, as MCIAVI's DrawDib does: an
 /// 8-bit movie's own colors, and the halftone palette for one of more

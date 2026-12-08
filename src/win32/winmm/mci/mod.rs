@@ -222,6 +222,9 @@ pub struct Parms {
     pub audio: u32,
     pub tempo: u32,
     pub port: u32,
+    /// MCI_DGV_SIGNAL_PARMS's position and application value.
+    pub signal_position: u32,
+    pub signal_value: u32,
     /// MCI_WAVE_SET_PARMS's format.
     pub format_tag: u32,
     pub channels: u32,
@@ -605,6 +608,8 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     if playing {
         callback::ensure_thread(cpu);
+    }
+    if playing || msg == video::MCI_SIGNAL {
         super::schedule(cpu);
     }
     0
@@ -756,6 +761,7 @@ fn open_kind(
     let id = free_id(cpu);
     let time_format = match kind {
         MCI_DEVTYPE_CD_AUDIO => MCI_FORMAT_MSF,
+        video::AVI_VIDEO => video::MCI_FORMAT_FRAMES,
         _ => MCI_FORMAT_MILLISECONDS,
     };
     mci(cpu).devices.push(Device {
@@ -933,7 +939,11 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let size: u32 = match msg {
         MCI_OPEN | MCI_SYSINFO => 20,
         video::MCI_UPDATE => 24,
-        MCI_STATUS | video::MCI_WINDOW | video::MCI_SETVIDEO | video::MCI_SETAUDIO => 16,
+        MCI_STATUS
+        | video::MCI_WINDOW
+        | video::MCI_SETVIDEO
+        | video::MCI_SETAUDIO
+        | video::MCI_SIGNAL => 16,
         MCI_PLAY | MCI_GETDEVCAPS | MCI_INFO => 12,
         MCI_SET | video::MCI_PUT | video::MCI_WHERE => 20,
         MCI_SEEK | MCI_STEP => 8,
@@ -999,6 +1009,10 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCI_SEEK => p.to = r(cpu, 4),
         MCI_STEP => p.number = r(cpu, 4),
+        video::MCI_SIGNAL => {
+            p.signal_position = r(cpu, 4);
+            p.signal_value = r(cpu, 12);
+        }
         video::MCI_WINDOW => {
             p.hwnd = r(cpu, 4);
             p.cmd_show = r(cpu, 8);
