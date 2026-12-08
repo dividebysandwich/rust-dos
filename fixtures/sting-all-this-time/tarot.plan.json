@@ -1,0 +1,107 @@
+{
+ "cycles": 30000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "east",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3-high-color": {
+   "window": "none",
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.adapter",
+     "video.scanout.bpp"
+    ]
+   },
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 282,
+     "y": 390,
+     "button": "left",
+     "coords": "screen"
+    }
+   ]
+  },
+  {
+   "ms": 31000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 320,
+     "y": 210,
+     "button": "left",
+     "coords": "screen"
+    }
+   ]
+  },
+  {
+   "ms": 31500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 320,
+     "y": 210,
+     "button": "left",
+     "coords": "screen"
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "tarot-map",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 282,
+     "y": 224,
+     "button": "left",
+     "coords": "screen"
+    }
+   ]
+  },
+  {
+   "ms": 50750,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 282,
+     "y": 224,
+     "button": "left",
+     "coords": "screen"
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "selected-card"
+  }
+ ]
+}
