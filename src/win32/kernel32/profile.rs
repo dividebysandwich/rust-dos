@@ -983,6 +983,7 @@ mod tests {
         );
         assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
         assert!(!cpu.bus.disk.exists(r"D:\ABSENT"));
+        set_error(&mut cpu, 0x1234);
         assert_eq!(
             write_private_profile_string_a(&mut cpu, &[section, key, value, file]),
             Some(FALSE)
