@@ -391,9 +391,13 @@ card's own, True Color on most. A game that says it needs 256 colors,
 or warns that the display is set for more, as The Vampire's Coffin
 does, needs **8-bit**; one that says it needs a 16-bit screen needs
 **16-bit**, and one that needs True Color on a card whose desktop is
-16 bits needs **32-bit**. Set it in the game's profile to keep it for
-that game. A change takes effect for the next Windows program that
-starts at the DOS prompt.
+16 bits needs **True Color**, 24 bits on an S3 ViRGE and 32 on the
+other cards. Set it in the game's profile to keep it for that game. A
+change takes effect for the next Windows program that starts at the
+DOS prompt.
+
+Display Properties, which some games open, sets this too: the depth
+picked there shows here, and is kept if you save.
 
 # Reported DOS version {#dos-version}
 

@@ -684,6 +684,12 @@ impl ConfigUi {
         self.settings.achievements.token = token.to_string();
     }
 
+    /// Display Properties picked the built-in Windows' desktop depth: the
+    /// window shows it as the setting (`Bus::win32_depth_changed`).
+    pub fn sync_win32_depth(&mut self, depth: crate::config::DesktopDepth) {
+        self.settings.win32_depth = depth;
+    }
+
     /// The mixer's settings changed outside the window (the MIXER
     /// command): show them as they are now, and change them from there.
     pub fn sync_mixer(&mut self, mixer: crate::mixer::MixerSettings) {

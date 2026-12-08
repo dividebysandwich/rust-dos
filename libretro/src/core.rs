@@ -475,6 +475,12 @@ impl Core {
             m.settings.mixer = m.cpu.bus.mixer.settings();
             self.ui.sync_mixer(m.settings.mixer);
         }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if std::mem::take(&mut m.cpu.bus.win32_depth_changed) {
+            m.settings.win32_depth = m.cpu.bus.win32.depth;
+            self.ui.sync_win32_depth(m.settings.win32_depth);
+        }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.
         let requests = rust_dos::shell::take_settings(&mut m.cpu);

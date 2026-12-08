@@ -409,6 +409,12 @@ impl Machine {
             self.settings.mixer = self.cpu.bus.mixer.settings();
             self.ui.sync_mixer(self.settings.mixer);
         }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if std::mem::take(&mut self.cpu.bus.win32_depth_changed) {
+            self.settings.win32_depth = self.cpu.bus.win32.depth;
+            self.ui.sync_win32_depth(self.settings.win32_depth);
+        }
         // A launched game that has ended: the settings from before it come
         // back.
         if !self.ui.is_open()

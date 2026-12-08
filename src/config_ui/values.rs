@@ -353,9 +353,22 @@ impl Item {
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
             Win32 => on_off(|s, on| s.win32 = on),
-            Win32Depth => each(s, crate::config::DesktopDepth::ALL, |s, depth| {
-                s.win32_depth = depth
-            }),
+            Win32Depth => {
+                // The depths Display Properties lists: the card has one
+                // True Color depth.
+                use crate::config::DesktopDepth;
+                let true_color = match s.machine.true_color_bits() {
+                    24 => DesktopDepth::TrueColor24,
+                    _ => DesktopDepth::TrueColor32,
+                };
+                let depths = [
+                    DesktopDepth::Adapter,
+                    DesktopDepth::Palette,
+                    DesktopDepth::HighColor,
+                    true_color,
+                ];
+                each(s, depths, |s, depth| s.win32_depth = depth)
+            }
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),

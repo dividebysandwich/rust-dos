@@ -107,13 +107,15 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 
 /// Make `depth` the desktop's depth, as Display Properties does when the
 /// user picks other colors: for the programs that run now, and as the
-/// `win32_depth` setting for those that start later in this run (the
-/// configuration file doesn't change). The windows are told and the
-/// desktop is set and painted again, as by `set_display_mode`.
+/// `win32_depth` setting for those that start later in this run, which
+/// the frontend takes over (`Bus::win32_depth_changed`): the settings
+/// window shows it, and saves it if asked to. The windows are told and
+/// the desktop is set and painted again, as by `set_display_mode`.
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
     screen::set_own_depth(cpu, depth);
+    cpu.bus.win32_depth_changed = true;
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -938,6 +940,20 @@ mod tests {
         assert_eq!(screen::own_bpp(&cpu), 16);
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 16));
+    }
+
+    /// Display Properties' depth goes to the frontend's `win32_depth`
+    /// setting; a program's ChangeDisplaySettings, its own while it
+    /// runs, doesn't.
+    #[test]
+    fn display_properties_depth_is_the_setting() {
+        use crate::config::DesktopDepth;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert!(!cpu.bus.win32_depth_changed);
+        set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        assert!(std::mem::take(&mut cpu.bus.win32_depth_changed));
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
     }
 
     #[test]

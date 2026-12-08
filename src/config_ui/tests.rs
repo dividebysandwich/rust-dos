@@ -1847,8 +1847,7 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
 }
 
 /// The built-in Windows' desktop depth (`win32_depth`) follows it on the
-/// Emulator page, also while it is off (a game's profile turns it on),
-/// and changes at the prompt.
+/// Emulator page while it is on, and changes at the prompt.
 #[test]
 fn the_windows_color_depth_follows_the_built_in_windows() {
     use crate::config::DesktopDepth;
@@ -1871,7 +1870,6 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
             "auto (the display card's)",
             "8-bit, 256 colors",
             "16-bit High Color",
-            "24-bit True Color",
             "32-bit True Color"
         ]
     );
@@ -1884,6 +1882,54 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
     assert_eq!(
         host.applied.last().unwrap().win32_depth,
         DesktopDepth::Adapter
+    );
+    // Display Properties' pick is the setting the window shows.
+    ui.sync_win32_depth(DesktopDepth::HighColor);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
+    pick(&mut ui, &mut host, "auto (the display card's)");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Adapter
+    );
+    ui.key(UiKey::Up, &mut host);
+    pick(&mut ui, &mut host, "off");
+    assert!(!ui.items().contains(&Item::Win32Depth));
+}
+
+/// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
+/// lists that one, as Display Properties does; 32 shows as the 24 the
+/// card has.
+#[test]
+fn the_windows_color_depth_lists_the_card_s_true_color() {
+    use crate::config::DesktopDepth;
+    use crate::video::adapter::Adapter;
+    let mut host = FakeHost::new();
+    let settings = Settings {
+        win32: true,
+        machine: Adapter::S3Virge,
+        win32_depth: DesktopDepth::TrueColor32,
+        ..Settings::default()
+    };
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui
+        .items()
+        .iter()
+        .position(|&i| i == Item::Win32Depth)
+        .unwrap();
+    assert_eq!(
+        Item::Win32Depth.value(&ui.settings, None),
+        "24-bit True Color"
+    );
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        [
+            "auto (the display card's)",
+            "8-bit, 256 colors",
+            "16-bit High Color",
+            "24-bit True Color"
+        ]
     );
 }
 
