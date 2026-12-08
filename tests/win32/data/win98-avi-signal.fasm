@@ -1,0 +1,193 @@
+; Windows 98 SE AVIVideo position signal probe.
+; Assemble with FASM. Run with the synthetic four-frame, 5 fps A:\SIG.AVI.
+format PE GUI 4.0
+entry start
+MCI_SEEK = 0807h
+MCI_SEEK_TO_START = 0100h
+macro win fn,[arg] {
+  reverse push arg
+  common call [fn]
+}
+macro mci command,flags,parms {
+  win Mci, [dev], command, flags, parms
+}
+macro mark flags,position,value {
+  mov [signal+4],position
+  mov [signal+12],value
+  mci 0875h,flags,signal
+}
+section '.text' code readable executable
+start:
+  win CreateWindowExA,0,static,0,80000000h,0,0,1,1,0,0,0,0
+  mov [signal],eax
+  call open_clip
+  mov [open_rc],eax
+  mov [status+8],6
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [unit],eax
+  mov [status+8],1
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [length],eax
+
+  mark 050000h,eax,0CAFEh
+  mov [mark_rc],eax
+  call play_and_read
+  mov [end_value],eax
+  mov [end_device],edx
+  mci MCI_SEEK,MCI_SEEK_TO_START,seek
+  mov [seek_rc],eax
+  call play_and_read
+  mov [replay_value],eax
+
+  ; A delivered mark still reserves its application value. A different
+  ; ID cannot replace it. The original owner can remove it.
+  mark 050000h,2,01234h
+  mov [conflict_rc],eax
+  mark 0C0000h,0,0CAFEh
+  mov [clear_rc],eax
+  call close_clip
+
+  ; Check a fresh mark in milliseconds, returning its position.
+  call open_clip
+  mov [status+4],0
+  mci 080Dh,0400h,status
+  mark 0110000h,400,0
+  mov [ms_rc],eax
+  call play_and_read
+  mov [ms_value],eax
+  call close_clip
+
+  ; A mismatched cancellation leaves the queued mark in place.
+  call open_clip
+  mark 050000h,2,01234h
+  mark 0C0000h,0,07777h
+  mov [wrong_rc],eax
+  call play_and_read
+  mov [wrong_value],eax
+  call close_clip
+
+  ; A matching cancellation prevents notification from a fresh mark.
+  call open_clip
+  mark 050000h,2,01234h
+  mark 0C0000h,0,01234h
+  mov [matching_rc],eax
+  call play_and_read
+  mov [matching_value],eax
+  call close_clip
+
+  push [matching_value]
+  push [matching_rc]
+  push [wrong_value]
+  push [wrong_rc]
+  push [ms_value]
+  push [ms_rc]
+  push [clear_rc]
+  push [conflict_rc]
+  push [replay_value]
+  push [seek_rc]
+  push [end_device]
+  push [end_value]
+  push [mark_rc]
+  push [length]
+  push [unit]
+  push [open_rc]
+  push format_str
+  push output
+  call [WPrintf]
+  add esp,72
+  win MessageBoxA,0,output,title,0
+  win ExitProcess,0
+
+open_clip:
+  win Mci,0,0803h,02200h,open
+  mov edx,[open+4]
+  mov [dev],edx
+  ret
+
+close_clip:
+  mci 0804h,0,play
+  ret
+
+play_and_read:
+  mci 0806h,2,play
+  win Sleep,50
+  win PeekMessageA,msg,[signal],03CBh,03CBh,1
+  test eax,eax
+  jz .none
+  mov eax,[msg+12]
+  mov edx,[msg+8]
+  ret
+.none:
+  mov eax,-1
+  xor edx,edx
+  ret
+
+section '.data' data readable writeable
+static db 'STATIC',0
+avi db 'avivideo',0
+file_name db 'A:\SIG.AVI',0
+open dd 0,0,avi,file_name,0,0,0
+status dd 0,0,0,0,0
+signal dd 0,0,0,0
+seek dd 0,0
+seek_rc dd 0
+play dd 0,0,0
+dev dd 0
+msg rd 7
+open_rc dd 0
+unit dd 0
+length dd 0
+mark_rc dd 0
+end_value dd 0
+end_device dd 0
+replay_value dd 0
+conflict_rc dd 0
+clear_rc dd 0
+ms_rc dd 0
+ms_value dd 0
+wrong_rc dd 0
+wrong_value dd 0
+matching_rc dd 0
+matching_value dd 0
+title db 'AVIVideo position signal probe',0
+format_str db 'open = %X, default = %u, length = %u',13,10
+ db 'set end = %X, user = %X, device = %X',13,10
+ db 'seek = %X, replay = %X, different ID = %X, clear = %X',13,10
+ db 'ms set = %X, position = %X',13,10
+ db 'wrong cancel = %X, user = %X',13,10
+ db 'matching cancel = %X, user = %X',0
+output rb 400
+section '.idata' import data readable writeable
+ dd 0,0,0,RVA name_kernel,RVA ExitProcess
+ dd 0,0,0,RVA name_user,RVA CreateWindowExA
+ dd 0,0,0,RVA name_winmm,RVA Mci
+ dd 0,0,0,0,0
+ ExitProcess dd RVA imp_exit
+ Sleep dd RVA imp_sleep
+ dd 0
+ CreateWindowExA dd RVA imp_create
+ PeekMessageA dd RVA imp_peek
+ WPrintf dd RVA imp_printf
+ MessageBoxA dd RVA imp_box
+ dd 0
+ Mci dd RVA imp_mci
+ dd 0
+ name_kernel db 'KERNEL32.DLL',0
+ name_user db 'USER32.DLL',0
+ name_winmm db 'WINMM.DLL',0
+ imp_exit dw 0
+ db 'ExitProcess',0
+ imp_sleep dw 0
+ db 'Sleep',0
+ imp_create dw 0
+ db 'CreateWindowExA',0
+ imp_peek dw 0
+ db 'PeekMessageA',0
+ imp_printf dw 0
+ db 'wsprintfA',0
+ imp_box dw 0
+ db 'MessageBoxA',0
+ imp_mci dw 0
+ db 'mciSendCommandA',0
