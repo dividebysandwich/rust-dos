@@ -591,7 +591,7 @@ fn send(
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     };
-    let (tid, proc) = (w.tid, w.proc);
+    let (tid, proc, class) = (w.tid, w.proc, w.class);
     let me = current_tid(cpu);
     if tid != me && hwnd != DESKTOP && tid != 0 {
         let sent = Sent {
@@ -603,7 +603,9 @@ fn send(
         };
         return send_other(cpu, tid, sent, timeout);
     }
-    if !callable(proc) {
+    // The shell's controls have no guest thread. Their procedure runs in
+    // the sender's process, which needn't link COMCTL32 itself.
+    if !callable(proc) || (tid == 0 && !super::class::map_dll(cpu, class)) {
         return Some(0);
     }
     let hooks = super::hook::has(cpu, WH_CALLWNDPROC) || super::hook::has(cpu, WH_CALLWNDPROCRET);

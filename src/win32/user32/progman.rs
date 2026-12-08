@@ -21,9 +21,10 @@
 //! topics, the "Folders" application) get no answer.
 
 use super::message::{self, Msg};
-use super::window::{self, Window};
+use super::window::{self, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_TABSTOP, WS_VISIBLE, Window};
 use super::{address_of, current_tid, user};
 use crate::cpu::Cpu;
+use crate::win32::comctl32;
 use crate::win32::task::{self, Next, Task};
 
 use super::ddeml::{
@@ -85,7 +86,68 @@ pub fn server(cpu: &mut Cpu) -> u32 {
         text: TITLE.to_vec(),
         ..Window::default()
     };
-    window::new_hidden(state, CLASS, proc, window)
+    let hwnd = window::new_hidden(state, CLASS, proc, window);
+    if hwnd != 0 {
+        desktop_view(cpu, hwnd);
+    }
+    hwnd
+}
+
+/// A state saved before the desktop view was added can already hold
+/// Progman's handle. Supply its children without replacing that window.
+pub(crate) fn restore_desktop_view(cpu: &mut Cpu) {
+    if let Some(hwnd) = existing_server(cpu)
+        && user(cpu).window(hwnd).is_some_and(|w| w.children.is_empty())
+    {
+        desktop_view(cpu, hwnd);
+    }
+}
+
+/// Explorer's desktop view is a child of Progman on Windows 98. A
+/// program preserving icon positions enumerates the shell view and
+/// then its ListView. The built-in desktop doesn't display icons, so
+/// its list starts empty. Progman stays hidden as before.
+fn desktop_view(cpu: &mut Cpu, progman: u32) {
+    const CHILD: u32 = WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_VISIBLE;
+    let def_proc = address_of(cpu, "DefWindowProcA");
+    let view = window::new_system(
+        user(cpu),
+        "SHELLDLL_DefView",
+        def_proc,
+        Window {
+            parent: progman,
+            style: CHILD | WS_TABSTOP,
+            ..Window::default()
+        },
+    );
+    let style = CHILD | comctl32::listview::DESKTOP_STYLE;
+    let list = window::new_system(
+        user(cpu),
+        "SysListView32",
+        comctl32::address_of("ListViewWndProc"),
+        Window {
+            parent: view,
+            style,
+            ..Window::default()
+        },
+    );
+    if list != 0 {
+        let header_style = WS_CHILD | comctl32::header::DESKTOP_STYLE;
+        let header = window::new_system(
+            user(cpu),
+            "SysHeader32",
+            comctl32::address_of("HeaderWndProc"),
+            Window {
+                parent: list,
+                style: header_style,
+                ..Window::default()
+            },
+        );
+        if header != 0 {
+            comctl32::header::init_system(cpu, header, list, header_style);
+        }
+        comctl32::listview::init_system(cpu, list, view, style, header);
+    }
 }
 
 /// ProgmanWndProc(hwnd, message, wParam, lParam): the window's
@@ -322,5 +384,43 @@ pub fn posted(cpu: &mut Cpu, hwnd: u32, msg: u32, client: u32, lp: u32) -> Optio
             Some(1)
         }
         _ => Some(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::savestate::machine;
+
+    #[test]
+    fn loading_restores_the_desktop_view_under_the_same_progman_handle() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // The machine only saves Win32's state while a program runs.
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.processes.push(Default::default());
+        super::super::init(&mut cpu);
+        let proc = proc_address(&cpu);
+        let hwnd = window::new_hidden(
+            user(&mut cpu),
+            CLASS,
+            proc,
+            Window {
+                text: TITLE.to_vec(),
+                ..Window::default()
+            },
+        );
+        assert_ne!(hwnd, 0);
+        assert!(user(&mut cpu).window(hwnd).unwrap().children.is_empty());
+
+        let old = machine::save(&cpu);
+        machine::load(&mut cpu, &old).unwrap();
+        assert_eq!(existing_server(&mut cpu), Some(hwnd));
+        let views = user(&mut cpu).window(hwnd).unwrap().children.clone();
+        assert_eq!(views.len(), 1);
+        assert_eq!(user(&mut cpu).window(views[0]).unwrap().children.len(), 1);
+
+        let updated = machine::save(&cpu);
+        machine::load(&mut cpu, &updated).unwrap();
+        assert_eq!(user(&mut cpu).window(hwnd).unwrap().children, views);
     }
 }
