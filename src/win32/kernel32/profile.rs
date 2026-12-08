@@ -766,8 +766,8 @@ fn write_string(cpu: &mut Cpu, args: [u32; 3], file: Option<Vec<u8>>) -> Option<
         return None;
     };
     let Some(section) = section else {
-        // With nothing but the file, Windows writes its cached copy: there
-        // is none.
+        // Keep the all-NULL case separate from the named private profile
+        // flush. The latter is handled by its caller.
         return Some((key.is_none() && value.is_none()) as u32);
     };
     store(cpu, file, |sections| {
@@ -779,6 +779,11 @@ pub(super) fn write_private_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Opt
     let Ok(file) = optional(cpu, args[3]) else {
         return None;
     };
+    if args[..3] == [0, 0, 0] && file.as_ref().is_some_and(|name| !name.is_empty()) {
+        // A filename alone requests a cache flush. It returns FALSE.
+        // We have no cache to flush, so leave the file and error alone.
+        return Some(FALSE);
+    }
     write_string(cpu, [args[0], args[1], args[2]], file)
 }
 
@@ -833,6 +838,39 @@ pub(super) fn write_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 mod tests {
     use super::*;
     use crate::printer::PrinterOutput;
+
+    #[test]
+    fn named_private_profile_flush_does_not_change_the_file_or_error() {
+        let dir = crate::test_dir::path("profile-write-flush");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let file = 0x80000;
+        let marker = 0x1234;
+        cpu.bus.guest_write_bytes(file, b"C:\\FLUSH.INI\0");
+
+        let path = dir.join("FLUSH.INI");
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert!(!path.exists());
+
+        let existing = b"; unchanged\n[Other]\nKey=1\n";
+        std::fs::write(&path, existing).unwrap();
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert_eq!(std::fs::read(path).unwrap(), existing);
+    }
 
     #[test]
     fn no_op_profile_writes_create_missing_files() {
