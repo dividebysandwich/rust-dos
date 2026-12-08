@@ -1352,7 +1352,8 @@ mod tests {
         let registry = Registry::seeded(None, Win98Se);
         for component in ["acm", "icm"] {
             let path = format!(
-                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\OptionalComponents\\{component}"
+                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\\
+                 OptionalComponents\\{component}"
             );
             let key = registry.find(LOCAL_MACHINE, &path).unwrap();
             let installed = registry.value(key, "Installed").unwrap();
