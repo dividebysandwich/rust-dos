@@ -205,14 +205,23 @@ findings; they don't file issues (Phase 3 does).
      step 5. Use the configuration's own settings, `cycles` included:
      they are what a player of the collection gets. Change one only to
      narrow a finding, and say so in the finding and in every finding
-     made after it. The import writes the game's profile again at each
-     launch, so an edit to the profile is lost: put the setting in a
-     `[rust-dos]` section of the copy's `dosbox.conf` (or the layout's
-     own configuration), and take it out again when it has served.
+     made after it. Change it in the configuration the launch reads, not
+     in the profile in `$G/games`: each launch of a `dosbox.conf` makes
+     a new profile from it, and a package's profile is made again when
+     its configuration changes. In a `dosbox.conf`, put the setting in a
+     `[rust-dos]` section. A configuration of rust-dos's own (a
+     package's `rust-dos.conf`, layout 4's `NAME.conf`) has no
+     `[rust-dos]` section and only warns about one: put the setting in
+     its own section there, such as `[emulator]` or `[sound]`. Take it
+     out again when it has served.
    - To reach a part of the game its launcher's menu doesn't offer, or
-     to run one of its programs by hand, edit the copy's batch file.
-     Leaving the launcher with Ctrl+C ends the game's profile and its
-     drives, and there is no way back into them but a new launch.
+     to run one of its programs by hand, edit the commands that run
+     inside the emulator: the copy's `[autoexec]` (or `[launch]`), or
+     the game's own batch file that they call. Layout 3's
+     `Name (Year).bat` runs on the host and starts DOSBox, so rust-dos
+     never reads it. Leaving the launcher with Ctrl+C ends the game's
+     profile and its drives, and there is no way back into them but a
+     new launch.
    - A launcher that shows a menu (sound card, video mode, language)
      gets its default choice first, or with no default the first one
      the configured machine can show (no Tandy graphics on a VGA
@@ -227,11 +236,15 @@ findings; they don't file issues (Phase 3 does).
    3. a new game, played as a player would: move, act, open the map or
       inventory, die if that's quick, save, load the save;
    4. quit to DOS (or Windows) and check the screen and video mode that
-      come back. Save step 5's `end.*.json` first: where the
-      configuration's commands end with `EXIT`, rust-dos closes when the
-      game ends (the log's last line is `[SHELL] Exiting Emulator via
-      command...`). That is the expected end, not a crash, and leaves no
-      prompt to check. A game with no way to quit ends with
+      come back. Save step 5's `end.*.json` first: where the commands
+      that run in the emulator reach `EXIT` (layout 4's `NAME.conf`
+      with `exit=true`, or a batch file of the game's that ends with
+      it), rust-dos closes when the game ends (the log's last line is
+      `[SHELL] Exiting Emulator via command...`). That is the expected
+      end, not a crash, and leaves no prompt to check. The import of a
+      `dosbox.conf` leaves out its own `EXIT`, so there the game's
+      profile ends instead: its drives go back and the prompt says the
+      game has ended. A game with no way to quit ends with
       `/api/control/reboot_shell`: say so in the result, and don't take
       the prompt that follows for the game's, since the profile has
       ended with it.
@@ -251,13 +264,17 @@ findings; they don't file issues (Phase 3 does).
    the instruction pointer and the interrupt, port or call where it
    goes wrong (`/api/log`, a short trace around it), the video mode and
    card fields, the audio fields. A failure that passes too fast for
-   screenshots (a program that quits within a second) is caught by
-   pausing on a `wait_mode` or `wait_text` event, or by lowering the
-   speed with `/api/speed`, before taking the pictures. For each
-   finding also write its
-   **signature**: the shortest line that another game showing the same
-   cause would share, such as `trouble: Unhandled INT 2Fh AX=1687h`,
-   `panic: <message>`, `invalid opcode 0F 0B at protected-mode entry`,
+   screenshots (a program that quits within a second) is caught with
+   the breakpoints that stop at each program's start or end
+   (`POST /api/breakpoints {"program_start":true}` or
+   `{"program_exit":true}`), or by lowering the speed with
+   `/api/speed`, before taking the pictures. A stop on a `wait_mode` or
+   `wait_text` event (`resume {"until_wait":...}`) needs
+   `--deterministic`, which a survey doesn't run with. For each finding
+   also write its **signature**: the shortest line that another game
+   showing the same cause would share, such as
+   `trouble: Unhandled INT 2Fh AX=1687h`, `panic: <message>`,
+   `invalid opcode 0F 0B at protected-mode entry`,
    `hang: tight loop polling port 3DAh bit 3`, or, when nothing better
    is known, the kind and the symptom (`graphics: palette black after
    mode 13h switch`).
@@ -336,8 +353,8 @@ only gains a game.
    `gh issue list --state all --search "<words>" --limit 30`.
    - An open issue covers it: if a maintainer opened it, or this survey
      did (`gh issue view <n> --json author`), comment with the new games
-     and evidence. Otherwise write the comment into the report for
-     approval and post nothing.
+     and evidence, once the comment's text has passed step 7. Otherwise
+     write the comment into the report for approval and post nothing.
    - A closed issue covers it: if it was closed as fixed
      (`gh issue view <n> --json stateReason` gives `COMPLETED`), that is
      a regression. File a new issue and link the old one. If it was
@@ -402,11 +419,15 @@ only gains a game.
    "Games" and "How to reproduce", which every issue has. The states
    and screenshots stay in `$W`. Name them in the report, never in the
    issue.
-7. **Check before posting.** Read the whole text as "Before each push
-   or post" in `docs/test-resources.md` says: no host paths (the log,
-   the state replies and pictures of the prompt carry them), no
-   collection names or short folder names, no serial numbers, nothing
-   about where the copy came from.
+7. **Check before posting.** Read the whole text of every issue and
+   comment, and of each comment written into the report for approval,
+   as "Before each push or post" in `docs/test-resources.md` says: no
+   host paths (the log, the state replies and pictures of the prompt
+   carry them), nothing of the survey's own files (the work folders,
+   their paths and the ledger's ids, the names of states, screenshots
+   and logs), no collection names, launcher names or short folder
+   names, no serial numbers, nothing about where the copy came from.
+   Describe what a file shows instead of naming it.
 8. **Pace.** GitHub limits how fast an account can create content.
    Leave a few seconds between issues and comments, and when `gh`
    reports a secondary rate limit, wait the time it gives before the
