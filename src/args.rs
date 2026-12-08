@@ -365,12 +365,11 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The emulated machine's current folder while the game runs (not a
-    /// folder on this computer), where the game looks for the files it
-    /// opens, when that isn't its program's folder: [launch]'s folder=.
-    /// A full DOS path on an emulated drive, such as C:\PREH (not a path
-    /// on this computer, nor one from the current folder); empty means
-    /// the program's own folder
+    /// The folder that is current while the game runs, as the emulated
+    /// machine sees it: a full DOS path from an emulated drive's root,
+    /// such as C:\PREH (not a path on this computer, nor one from the
+    /// current folder): [launch]'s folder=. The game looks for its files
+    /// there; empty means the program's own folder
     #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
     pub(crate) game_folder: Option<String>,
 
