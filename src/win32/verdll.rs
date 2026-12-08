@@ -483,15 +483,16 @@ const VFT_DLL: u32 = 2;
 const VFT_DRV: u32 = 3;
 const VFT_VXD: u32 = 5;
 
-/// The DirectSound driver's virtual device ID. The Microsoft DirectX
-/// 8.0 and 9.0c redistributables use it in DSOUND.VXD's file subtype.
+/// The DirectSound driver's virtual device ID, the file subtype of
+/// Windows 98 SE's DSOUND.VXD and of those in the DirectX 7, 8.0 and
+/// 9.0c runtimes (tests/win32/data/win98-directsound-vxd-version.txt).
 pub(super) const DSOUND_VXD_DEVICE_ID: u16 = 0x357E;
 
 /// DSOUND.VXD's version resource, with the version of the installed
 /// DirectX as the DLLs have it (builtin_node). A DirectX runtime ships
-/// the driver with its own version: the DirectX 7 runtime on Anakin's
-/// Speedway's disc has 4.07.00.0700, and the game rejects Windows 98
-/// SE's 4.06.03.0518 at startup (#3532).
+/// the driver with its own version, as the probe above recorded: the
+/// DirectX 7 runtime on Anakin's Speedway's disc has 4.07.00.0700, and
+/// the game rejects Windows 98 SE's 4.06.03.0518 at startup (#3532).
 pub(super) fn dsound_vxd_version(windows: WindowsVersion) -> Vec<u8> {
     write_ansi(&builtin_node(
         "DSOUND.VXD",
