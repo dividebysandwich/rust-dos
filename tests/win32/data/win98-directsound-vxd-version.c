@@ -1,6 +1,18 @@
-/* Run under Windows 98 SE with the DirectSound driver from each
- * Microsoft redistributable beside the probe in C:\ANAKPROB. The
- * Windows drivers are data inputs to VERSION.DLL. */
+/* Windows 98 SE in 86Box 6.0 (AX6BC, Pentium II, 128 MB) ran this
+ * probe from WIN.INI's run= line. The output is in the matching .txt.
+ *
+ * Copy DSOUND.VXD from each Microsoft redistributable to C:\ANAKPROB:
+ * DX7.VXD: DirectX 7 from Anakin's Speedway's DirectX.cab.
+ * DX8.VXD: Win9x DX80en.exe on Max Payne's CD (DXVER.INF 4.08.00.0400,
+ * the file version also used by the built-in Windows 95's DirectX 8.0a).
+ * DX9.VXD: 9.0c DirectX.cab (DXVER.INF 4.09.00.0904).
+ * The drivers are data inputs to VERSION.DLL.
+ *
+ * Visual Studio 2019 x86:
+ *   cl /O1 /GS- /Zl win98-directsound-vxd-version.c /link /NODEFAULTLIB
+ *      /ENTRY:entry /SUBSYSTEM:WINDOWS kernel32.lib user32.lib version.lib
+ * Set the two little-endian subsystem version words at offsets 48 and
+ * 50 of the PE optional header to 4 and 0, then run as PROBE.EXE. */
 #include <windows.h>
 
 static void line(HANDLE output, const char *text)
