@@ -366,7 +366,7 @@ pub(crate) struct MakeConfigArgs {
     /// The folder the game runs in when it isn't its program's, a DOS
     /// path such as C:\PREH: [launch]'s folder= (empty for the program's
     /// own)
-    #[arg(long = "game-folder", value_name = "DOS_FOLDER")]
+    #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
     pub(crate) game_folder: Option<String>,
 
     /// The installer, a DOS path such as D:\SETUP.EXE [default: the
