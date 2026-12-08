@@ -634,7 +634,7 @@ pub(super) fn end_client_task(cpu: &mut Cpu, tid: u32) {
             .iter()
             .position(|k| k.id == tid)
     {
-        crate::win32::thread::end(&mut cpu.bus.win32, p, i, 0);
+        crate::win32::thread::end(cpu, p, i, 0);
     }
     crate::win32::end_win16_vga(cpu, tid);
     crate::win32::user32::destroy_thread_windows(cpu, tid);

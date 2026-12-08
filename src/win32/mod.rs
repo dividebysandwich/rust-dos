@@ -1913,8 +1913,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     let (name, threads) = (process.name.clone(), process.threads.len());
     let tids: Vec<u32> = process.threads.iter().map(|t| t.id).collect();
     for i in 0..threads {
-        thread::end(win32, index, i, code);
+        thread::end(cpu, index, i, code);
     }
+    let win32 = &mut cpu.bus.win32;
     let process = &mut win32.processes[index];
     let handles: Vec<u32> = process.handles.iter().map(|(_, id)| id).collect();
     let own = process.object;
