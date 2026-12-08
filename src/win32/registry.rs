@@ -1339,6 +1339,20 @@ mod tests {
         assert_eq!(value("BootDir"), b"C:\\\0");
     }
 
+    #[test]
+    fn the_seed_reports_the_builtin_codec_components_as_installed() {
+        let registry = Registry::seeded(None, Win98Se);
+        for component in ["acm", "icm"] {
+            let path = format!(
+                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\OptionalComponents\\{component}"
+            );
+            let key = registry.find(LOCAL_MACHINE, &path).unwrap();
+            let installed = registry.value(key, "Installed").unwrap();
+            assert_eq!(installed.kind, REG_SZ);
+            assert_eq!(installed.data, b"1\0");
+        }
+    }
+
     /// Every installed Windows has a product id. Moto Racer's setup keeps
     /// a checksum of it, and the game says it is "incorrectly installed"
     /// when the checksum of the id it reads (or of "12345", without one)
