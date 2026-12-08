@@ -2,8 +2,8 @@
 //! or CoCreateInstance and then Initialize; its buffers; and
 //! DirectSoundEnumerate, which names the device.
 
-use super::buffer::{self, DSBCAPS_PRIMARYBUFFER};
-use super::device::{Format, WAVE_FORMAT_PCM};
+use super::buffer::{self, DSBCAPS_CTRL3D, DSBCAPS_CTRLPAN, DSBCAPS_PRIMARYBUFFER};
+use super::device::{Format, WAVE_FORMAT_PCM, WAVEFORMATEX_SIZE};
 use super::*;
 use crate::win32::task::{self, Next, Task};
 
@@ -61,16 +61,18 @@ pub fn check_device(cpu: &mut Cpu, at: u32) -> Result<(), u32> {
 }
 
 /// A new DirectSound object of the running process, with a device if
-/// `initialized`: its id and IDirectSound. None if the heap is full.
-fn new_sound(cpu: &mut Cpu, initialized: bool) -> Option<(u32, u32)> {
+/// `initialized`: its id and its interface, IDirectSound8 (`SOUND8`) for
+/// one of DirectX 8's, else IDirectSound. None if the heap is full.
+fn new_sound(cpu: &mut Cpu, initialized: bool, vtable: usize) -> Option<(u32, u32)> {
     let id = state(cpu).next_id();
-    let iface = new_interface(cpu, SOUND, id)?;
+    let iface = new_interface(cpu, vtable, id)?;
     let pid = crate::win32::user32::current_pid(cpu);
     state(cpu).sounds.push(Sound {
         id,
         pid,
         iface,
         refs: 1,
+        dx8: crate::savestate::Since(vtable == SOUND8),
         initialized,
         listener: ds3d::Listener::default(),
         ..Sound::default()
@@ -80,6 +82,18 @@ fn new_sound(cpu: &mut Cpu, initialized: bool) -> Option<(u32, u32)> {
 
 /// DirectSoundCreate(guid, out, outer).
 pub fn direct_sound_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create(cpu, args, SOUND)
+}
+
+/// DirectSoundCreate8(guid, out, outer): an object of DirectX 8, whose
+/// interface is IDirectSound8 and whose secondary buffers have
+/// IDirectSoundBuffer8.
+pub fn direct_sound_create8(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create(cpu, args, SOUND8)
+}
+
+/// DirectSoundCreate and DirectSoundCreate8, the interface `vtable`.
+fn create(cpu: &mut Cpu, args: &[u32], vtable: usize) -> Option<u32> {
     let [guid, out, outer] = args[..] else {
         return Some(DSERR_INVALIDPARAM);
     };
@@ -92,7 +106,7 @@ pub fn direct_sound_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Err(e) = check_device(cpu, guid) {
         return Some(e);
     }
-    let Some((_, iface)) = new_sound(cpu, true) else {
+    let Some((_, iface)) = new_sound(cpu, true, vtable) else {
         return Some(com::E_OUTOFMEMORY);
     };
     com::write_out(cpu, out, iface);
@@ -105,7 +119,20 @@ pub fn create_instance(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     if *iid != com::IID_IUNKNOWN && *iid != IID_IDIRECTSOUND {
         return com::E_NOINTERFACE;
     }
-    let Some((_, iface)) = new_sound(cpu, false) else {
+    let Some((_, iface)) = new_sound(cpu, false, SOUND) else {
+        return com::E_OUTOFMEMORY;
+    };
+    com::write_out(cpu, out, iface);
+    DS_OK
+}
+
+/// CLSID_DirectSound8's objects, for CoCreateInstance: DirectX 8's,
+/// without a device until Initialize.
+pub fn create_instance8(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    if ![com::IID_IUNKNOWN, IID_IDIRECTSOUND, IID_IDIRECTSOUND8].contains(iid) {
+        return com::E_NOINTERFACE;
+    }
+    let Some((_, iface)) = new_sound(cpu, false, SOUND8) else {
         return com::E_OUTOFMEMORY;
     };
     com::write_out(cpu, out, iface);
@@ -115,23 +142,37 @@ pub fn create_instance(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
 /// The object's index, and whether it has a device.
 fn sound_of(cpu: &mut Cpu, this: u32) -> Option<usize> {
     match interface(cpu, this)? {
-        (SOUND, id) => state(cpu).sound(id),
+        (SOUND | SOUND8, id) => state(cpu).sound(id),
         _ => None,
     }
 }
 
-/// QueryInterface on IDirectSound: IUnknown and IDirectSound (not
-/// IDirectSound8, which is DirectX 8's).
-pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
+/// Whether the DirectSound object `id` is one of DirectX 8's, made by
+/// DirectSoundCreate8 or as CLSID_DirectSound8: its interface is
+/// IDirectSound8.
+pub fn is_dx8(cpu: &mut Cpu, id: u32) -> bool {
     let ds = state(cpu);
-    let Some(i) = ds.sound(id) else {
+    ds.sound(id).is_some_and(|i| *ds.sounds[i].dx8)
+}
+
+/// QueryInterface on IDirectSound: IUnknown and IDirectSound, and
+/// IDirectSound8 on DirectX 8's objects only, as Wine's DSOUND has it:
+/// DirectSoundCreate's objects have IDirectSound's shorter vtable. All
+/// of them are the one interface, whose vtable has IDirectSound8's
+/// methods on DirectX 8's.
+pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
+    let Some(i) = state(cpu).sound(id) else {
         return DSERR_INVALIDPARAM;
     };
-    if *iid != com::IID_IUNKNOWN && *iid != IID_IDIRECTSOUND {
+    if *iid != com::IID_IUNKNOWN
+        && *iid != IID_IDIRECTSOUND
+        && !(*iid == IID_IDIRECTSOUND8 && is_dx8(cpu, id))
+    {
         return com::E_NOINTERFACE;
     }
-    ds.sounds[i].refs += 1;
-    let iface = ds.sounds[i].iface;
+    let sound = &mut state(cpu).sounds[i];
+    sound.refs += 1;
+    let iface = sound.iface;
     com::write_out(cpu, out, iface);
     DS_OK
 }
@@ -174,6 +215,19 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(e);
     }
     state(cpu).sounds[i].initialized = true;
+    Some(DS_OK)
+}
+
+/// IDirectSound8::VerifyCertification(this, out): DS_CERTIFIED (0) to
+/// `out`, as for a driver that passed Microsoft's tests. Without a device
+/// it fails with DSERR_UNINITIALIZED.
+pub fn verify_certification(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Err(e) = initialized(cpu, args[0]) {
+        return Some(e);
+    }
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(DSERR_INVALIDPARAM);
+    }
     Some(DS_OK)
 }
 
@@ -308,6 +362,10 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DSERR_UNINITIALIZED);
     }
     let sound = state(cpu).sounds[i].id;
+    let dx8_spatial = flags & DSBCAPS_CTRL3D != 0 && is_dx8(cpu, sound);
+    if dx8_spatial && flags & DSBCAPS_CTRLPAN != 0 {
+        return Some(DSERR_INVALIDPARAM);
+    }
     let made = if flags & DSBCAPS_PRIMARYBUFFER != 0 {
         if format != 0 || bytes != 0 {
             return Some(DSERR_INVALIDPARAM);
@@ -317,16 +375,16 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if format == 0 {
             return Some(DSERR_INVALIDPARAM);
         }
-        let Some((format, _)) = Format::read(cpu, format) else {
-            return Some(DSERR_INVALIDPARAM);
+        let (format, wave_format) = match secondary_format(cpu, format) {
+            Ok(format) => format,
+            Err(e) => return Some(e),
         };
-        if let Err(e) = check_format(&format) {
-            return Some(e);
-        }
-        if !(buffer::SIZE_MIN..=buffer::SIZE_MAX).contains(&bytes) {
+        if (dx8_spatial && format.channels != 1)
+            || !(buffer::SIZE_MIN..=buffer::SIZE_MAX).contains(&bytes)
+        {
             return Some(DSERR_INVALIDPARAM);
         }
-        buffer::secondary(cpu, sound, flags, format, bytes)
+        buffer::secondary(cpu, sound, flags, format, wave_format, bytes)
     };
     match made {
         Ok(iface) => {
@@ -337,16 +395,70 @@ pub fn create_sound_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+const WAVE_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const PCM_SUBFORMAT: Guid = Guid::new(1, 0, 0x0010, [0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71]);
+const EXTENSIBLE_SIZE: usize = 22;
+
+/// Get the mixer's PCM format and, for an extensible format, the
+/// complete format to report back to the program. DirectSound accepts
+/// extra bytes beyond the fixed fields and keeps them in GetFormat.
+fn secondary_format(cpu: &mut Cpu, at: u32) -> Result<(Format, Option<WaveFormat>), u32> {
+    let (mut format, block) = Format::read(cpu, at).ok_or(DSERR_INVALIDPARAM)?;
+    if format.tag != WAVE_FORMAT_EXTENSIBLE {
+        check_format(&format)?;
+        return Ok((format, None));
+    }
+
+    format.tag = WAVE_FORMAT_PCM;
+    if !matches!(format.bits, 8 | 16 | 24 | 32) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    check_geometry(&format)?;
+    let header = WAVEFORMATEX_SIZE as usize;
+    if !cpu.bus.guest_probe(at, header, false) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    let extra = cpu.bus.guest_read_16(at + WAVEFORMATEX_SIZE - 2) as usize;
+    let size = header + extra;
+    if extra < EXTENSIBLE_SIZE || !cpu.bus.guest_probe(at, size, false) {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    let mut wav = vec![0; size];
+    cpu.bus.guest_read_bytes(at, &mut wav);
+    let rate = u32::from_le_bytes(wav[8..12].try_into().unwrap());
+    let valid = u16::from_le_bytes(wav[header..header + 2].try_into().unwrap());
+    let valid = if valid == 0 { format.bits } else { valid };
+    // Windows accepts narrower widths in some 24- and 32-bit
+    // containers, and GetFormat reports the supplied width in that case.
+    let valid_bits =
+        valid == format.bits || matches!((format.bits, valid), (24 | 32, 20) | (32, 24));
+    if block as u32 != format.block()
+        || rate != format.bytes_per_second()
+        || !valid_bits
+        || wav[header + 6..header + EXTENSIBLE_SIZE] != PCM_SUBFORMAT.0
+    {
+        return Err(DSERR_INVALIDPARAM);
+    }
+    wav[header..header + 2].copy_from_slice(&valid.to_le_bytes());
+    Ok((format, Some(Arc::new(wav))))
+}
+
 /// Whether a secondary buffer can have the format `format`: Ok, or the
 /// HRESULT DirectX 5 and 6 fail with.
 pub fn check_format(format: &Format) -> Result<(), u32> {
     if format.tag != WAVE_FORMAT_PCM {
         return Err(DSERR_BADFORMAT);
     }
-    if !matches!(format.bits, 8 | 16) || !matches!(format.channels, 1 | 2) {
+    if !matches!(format.bits, 8 | 16) {
         return Err(DSERR_INVALIDPARAM);
     }
-    if !(buffer::FREQUENCY_MIN..=buffer::FREQUENCY_MAX).contains(&format.rate) {
+    check_geometry(format)
+}
+
+fn check_geometry(format: &Format) -> Result<(), u32> {
+    if !matches!(format.channels, 1 | 2)
+        || !(buffer::FREQUENCY_MIN..=buffer::FREQUENCY_MAX).contains(&format.rate)
+    {
         return Err(DSERR_INVALIDPARAM);
     }
     Ok(())

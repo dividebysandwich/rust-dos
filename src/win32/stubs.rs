@@ -325,7 +325,33 @@ pub fn function_name(id: u32) -> Option<String> {
 
 /// The address of the stub of function `api` of the DLL `dll`.
 pub fn stub_address(dll: usize, api: usize) -> u32 {
-    DLLS[dll].base + CODE_RVA + api as u32 * STUB
+    let dll = DLLS[dll];
+    dll.base + CODE_RVA + stub_offset(dll, api)
+}
+
+/// The DSOUND image in states made before the DirectSound 8 exports
+/// has this prefix. Both stub and COM vtable addresses are saved.
+const DSOUND_LEGACY_APIS: usize = 77;
+const DSOUND_LEGACY_VTABLES: usize = 7;
+
+fn methods_size(vtables: &[Vtable]) -> u32 {
+    4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
+}
+
+fn appended_offset(dll: &Dll) -> Option<u32> {
+    (dll.name == "DSOUND.DLL").then(|| {
+        (DSOUND_LEGACY_APIS as u32 * STUB
+            + methods_size(&dll.vtables[..DSOUND_LEGACY_VTABLES]))
+        .next_multiple_of(STUB)
+    })
+}
+
+fn stub_offset(dll: &Dll, api: usize) -> u32 {
+    if api >= DSOUND_LEGACY_APIS && let Some(after) = appended_offset(dll) {
+        after + (api - DSOUND_LEGACY_APIS) as u32 * STUB
+    } else {
+        api as u32 * STUB
+    }
 }
 
 /// Variables start at multiples of this in the data section.
@@ -334,8 +360,11 @@ const VAR_ALIGN: u32 = 8;
 /// Bytes the stubs of the DLL `dll` take, and the vtables after them:
 /// where the functions given as code start in the code section.
 fn stubs_size(dll: &Dll) -> u32 {
-    let methods: usize = dll.vtables.iter().map(|v| v.methods.len()).sum();
-    dll.apis.len() as u32 * STUB + 4 * methods as u32
+    if appended_offset(dll).is_some() {
+        stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[DSOUND_LEGACY_VTABLES..])
+    } else {
+        stub_offset(dll, dll.apis.len()) + methods_size(dll.vtables)
+    }
 }
 
 /// The code of each function of `dll` given as code (`Conv::Code`): its
@@ -368,20 +397,18 @@ fn data_rva(dll: &Dll) -> u32 {
 /// The address of the vtable `vtable` of the DLL `dll`.
 pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
     let d = DLLS[dll];
-    let before: usize = d.vtables[..vtable].iter().map(|v| v.methods.len()).sum();
-    d.base + CODE_RVA + d.apis.len() as u32 * STUB + 4 * before as u32
+    d.base + CODE_RVA + vtable_offset(d, vtable)
 }
 
-/// The place in `apis` of each method of the vtables of `dll`.
-fn vtable_methods(dll: &Dll) -> impl Iterator<Item = usize> + '_ {
-    dll.vtables.iter().flat_map(move |v| {
-        v.methods.iter().map(move |&m| {
-            dll.apis
-                .iter()
-                .position(|a| a.name == m)
-                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, m, v.name))
-        })
-    })
+fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
+    if appended_offset(dll).is_some() {
+        if vtable < DSOUND_LEGACY_VTABLES {
+            return DSOUND_LEGACY_APIS as u32 * STUB + methods_size(&dll.vtables[..vtable]);
+        }
+        return stub_offset(dll, dll.apis.len())
+            + methods_size(&dll.vtables[DSOUND_LEGACY_VTABLES..vtable]);
+    }
+    stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[..vtable])
 }
 
 /// The offset of each variable of `dll` in its data section, and the
@@ -470,28 +497,46 @@ const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
 const LANG_ENGLISH_US: u16 = 0x0409;
 
-/// The image of the built-in DLL `dll` as `image` has it, to build.
-fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+/// The code added after the original stubs and vtables, for restoring a
+/// saved image without moving the code or COM pointers it already has.
+pub(super) fn appended_code(index: usize) -> Option<(u32, Vec<u8>)> {
     let dll = DLLS[index];
-    let mut b = pe::Builder::dll(dll.base, dll.name);
+    let offset = appended_offset(dll)?;
+    let (mut code, _) = code_and_entries(index);
+    Some((dll.base + CODE_RVA + offset, code.split_off(offset as usize)))
+}
+
+fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
+    let dll = DLLS[index];
     // Where each function's export points: its stub, or its code.
-    let mut entries: Vec<u32> = (0..dll.apis.len() as u32)
-        .map(|i| CODE_RVA + i * STUB)
+    let mut entries: Vec<u32> = (0..dll.apis.len())
+        .map(|i| CODE_RVA + stub_offset(dll, i))
         .collect();
     for (i, offset, _) in functions_as_code(dll) {
         entries[i] = CODE_RVA + offset;
     }
-    let mut code: Vec<u8> = dll
-        .apis
-        .iter()
-        .enumerate()
-        .flat_map(|(i, api)| match api.conv {
-            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + i as u32 * STUB, entries[i]),
+    let mut code = vec![0; stubs_size(dll) as usize];
+    for (i, api) in dll.apis.iter().enumerate() {
+        let offset = stub_offset(dll, i);
+        let bytes = match api.conv {
+            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + offset, entries[i]),
             conv => stub(id(index, i), api.args, conv),
-        })
-        .collect();
-    for method in vtable_methods(dll) {
-        code.extend_from_slice(&stub_address(index, method).to_le_bytes());
+        };
+        let at = offset as usize;
+        code[at..at + bytes.len()].copy_from_slice(&bytes);
+    }
+    for (i, vtable) in dll.vtables.iter().enumerate() {
+        let start = vtable_offset(dll, i) as usize;
+        for (n, &name) in vtable.methods.iter().enumerate() {
+            let method = dll
+                .apis
+                .iter()
+                .position(|api| api.name == name)
+                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, name, vtable.name));
+            let addr = stub_address(index, method).to_le_bytes();
+            let at = start + n * addr.len();
+            code[at..at + addr.len()].copy_from_slice(&addr);
+        }
     }
     for (i, offset, function) in functions_as_code(dll) {
         debug_assert_eq!(code.len() as u32, offset);
@@ -504,6 +549,14 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
             code[at].copy_from_slice(&address.to_le_bytes());
         }
     }
+    (code, entries)
+}
+
+/// The image of the built-in DLL, ready to build.
+fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+    let dll = DLLS[index];
+    let mut b = pe::Builder::dll(dll.base, dll.name);
+    let (code, entries) = code_and_entries(index);
     let rva = b.section(
         ".text",
         &code,

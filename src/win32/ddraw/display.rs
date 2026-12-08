@@ -49,7 +49,7 @@ pub const GLIDE: u32 = u32::MAX;
 pub const DISPDIB: u32 = u32::MAX - 1;
 /// The Win16 system VM took the VGA through the VDD (`take_vdd`).
 const VDD: u32 = u32::MAX - 2;
-pub const VDD_SAVED: u16 = 153;
+pub const VDD_SAVED: u16 = 154;
 
 #[derive(Clone, Debug, Default)]
 pub struct Display {

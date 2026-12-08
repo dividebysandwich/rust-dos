@@ -1,0 +1,50 @@
+{
+  "cycles": 150000,
+  "start_time": "2001-08-18 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "toadforce": {
+      "window": "hidden",
+      "toadforce_gl": true,
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "shell_idle"
+        ]
+      },
+      "renderer": [
+        "video.toadforce.renderer",
+        "OpenGL"
+      ]
+    }
+  },
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "launch"
+    },
+    {
+      "ms": 15000,
+      "shot": "intro"
+    },
+    {
+      "ms": 25000,
+      "shot": "menu"
+    },
+    {
+      "ms": 35000,
+      "shot": "menu-later"
+    }
+  ]
+}
