@@ -47,6 +47,12 @@ class Results(unittest.TestCase):
         block = bios_probe.MAGIC + (3).to_bytes(2, "little") + b"\x01\x02\x03\x04"
         self.assertEqual(bios_probe.results(self.image(block)), b"\x01\x02\x03")
 
+    def test_a_count_past_the_results_sectors_is_an_error(self):
+        count = bios_probe.RESULT_MAX + 1
+        block = bios_probe.MAGIC + count.to_bytes(2, "little")
+        with self.assertRaises(ValueError):
+            bios_probe.results(self.image(block))
+
 
 class Report(unittest.TestCase):
     def test_it_marks_the_records_where_rust_dos_differs_from_every_bios(self):

@@ -38,6 +38,7 @@ MAGIC = b"RDPROBE1"
 IMAGE_SIZE = 1474560
 RESULT_OFFSET = 18 * 512
 RESULT_SECTORS = 8
+RESULT_MAX = RESULT_SECTORS * 512 - 10
 
 # 86Box's names of the cards, with what their BIOS is. Five vendors'
 # BIOSes, all ISA, all in 86Box's ROM set.
@@ -92,13 +93,17 @@ fdd_02_type = none
 
 
 def results(image):
-    """The probe's bytes from an image, or None before it has written them."""
+    """The probe's bytes from an image, or None before it has written them.
+    Raises ValueError if the probe stored more than the results' sectors
+    hold."""
     with open(image, "rb") as f:
         f.seek(RESULT_OFFSET)
         block = f.read(RESULT_SECTORS * 512)
     if not block.startswith(MAGIC):
         return None
     count = int.from_bytes(block[8:10], "little")
+    if count > RESULT_MAX:
+        raise ValueError(f"the probe stored {count} bytes, more than the {RESULT_MAX} it may")
     return block[10 : 10 + count]
 
 
@@ -128,6 +133,7 @@ def start_86box(box, work, card, code):
     proc = subprocess.Popen(
         [box, "-P", str(vm), "-N"],
         cwd=vm,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -139,9 +145,12 @@ def start_rust_dos(exe, work, code):
     folder.mkdir()
     image = folder / "probe.img"
     write_image(image, code)
+    # `rust-dos run` types its standard input at the emulated keyboard:
+    # give it none, so nothing from the caller's console reaches the probe.
     proc = subprocess.Popen(
         [exe, "run", "-d", str(folder), "BOOT", "probe.img"],
         cwd=folder,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -149,7 +158,8 @@ def start_rust_dos(exe, work, code):
 
 
 def wait_all(runs, timeout):
-    """Wait until each run's results are on its image, then stop it."""
+    """Wait until each run's results are on its image, then stop it. The
+    caller stops the runs still going if this raises."""
     found = {}
     start = time.monotonic()
     while len(found) < len(runs) and time.monotonic() - start < timeout:
@@ -165,17 +175,21 @@ def wait_all(runs, timeout):
                 proc.kill()
             elif proc.poll() is not None:
                 found[name] = None
+    stop_all(runs)
+    return {name: found.get(name) for name in runs}
+
+
+def stop_all(runs):
+    """Stop every run's process that is still going, and wait for it."""
     for proc, _ in runs.values():
         if proc.poll() is None:
             proc.kill()
         proc.wait()
-    return {name: found.get(name) for name in runs}
 
 
 def report(found, record, rust_name="rust-dos"):
-    """The table of results, one machine a block, `record` bytes a line,
-    with the lines where rust-dos differs from every real BIOS that
-    agrees marked."""
+    """The table of results, one machine a block, `record` bytes a line.
+    A line of rust-dos's is marked where it matches no real BIOS's."""
     lines = []
     real = {n: d for n, d in found.items() if n != rust_name and d is not None}
     width = max([len(n) for n in found] + [8])
@@ -203,6 +217,13 @@ def report(found, record, rust_name="rust-dos"):
     return "\n".join(lines) + "\n"
 
 
+def positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text} isn't 1 or more")
+    return value
+
+
 def main():
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -215,8 +236,9 @@ def main():
     p.add_argument("--cards", default=",".join(CARDS),
                    help="86Box's video cards, comma-separated [%(default)s]")
     p.add_argument("--nasm", default=shutil.which("nasm") or "nasm", help="NASM's program")
-    p.add_argument("--record", type=int, default=16, help="bytes a line [%(default)s]")
-    p.add_argument("--timeout", type=int, default=120, help="seconds a run may take [%(default)s]")
+    p.add_argument("--record", type=positive, default=16, help="bytes a line [%(default)s]")
+    p.add_argument("--timeout", type=positive, default=120,
+                   help="seconds a run may take [%(default)s]")
     p.add_argument("--out", type=pathlib.Path, help="also write the table to this file")
     p.add_argument("--keep", action="store_true", help="keep the work folder")
     a = p.parse_args()
@@ -227,19 +249,26 @@ def main():
         sys.exit("nothing to run: give --rust-dos")
 
     work = pathlib.Path(tempfile.mkdtemp(prefix="bios-probe-"))
+    runs = {}
     try:
         code = assemble(a.nasm, a.probe, work / "probe.bin")
-        runs = {}
         if not a.no_86box:
             for card in a.cards.split(","):
                 runs[card] = start_86box(a.box, work, card, code)
         if a.rust_dos:
             runs["rust-dos"] = start_rust_dos(a.rust_dos, work, code)
-        table = report(wait_all(runs, a.timeout), a.record)
+        try:
+            found = wait_all(runs, a.timeout)
+        except ValueError as e:
+            sys.exit(f"{a.probe}: {e}")
+        table = report(found, a.record)
         sys.stdout.write(table)
         if a.out:
             a.out.write_text(table, newline="\n")
     finally:
+        # Leave no emulator running after a failed start, an error or
+        # Ctrl+C.
+        stop_all(runs)
         if a.keep:
             print(f"work folder: {work}")
         else:

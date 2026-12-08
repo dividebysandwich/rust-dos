@@ -69,10 +69,12 @@ machine's configuration and CMOS itself, so 86Box needs no setting up.
 
 ### Writing one
 
-1. Copy `tools/bios_probe/template.asm` to `fixtures/probe-<name>/`.
-   `boot.inc` (beside the template) loads it and gives it the result
-   buffer, the `finish` that writes the results back, and macros to set
-   and read the VGA's indexed registers.
+1. Copy `tools/bios_probe/template.asm` to
+   `fixtures/probe-<name>/<name>.asm`. `boot.inc` (beside the template)
+   loads it and gives it the result buffer, the `finish` that writes the
+   results back, and macros to set and read the VGA's indexed registers.
+   Its header says what the probe can rely on and what the macros
+   clobber.
 2. For each call, set everything the call could change and the probe can
    read back to values that no BIOS would choose, make the call, and
    store what it left with `stosb`. For the VGA, that is the sequencer's
@@ -84,10 +86,14 @@ machine's configuration and CMOS itself, so 86Box needs no setting up.
    (AH=06h, 07h) and the pixels (AH=0Ch). Call each in every mode the
    change covers, and with every argument the emulator handles, such as a
    page in BH that isn't the one on the screen.
-4. Run it, with a build of the branch or of main:
+4. Run it, with a build of the branch or of main (on Windows with
+   `SDL3.dll` beside it or on `PATH`), under the run lock taken shared,
+   as every emulator run is (AGENTS.md, "The run lock"). rust-dos takes
+   the lock by itself, but 86Box doesn't:
 
    ```
-   python tools/bios_probe.py fixtures/probe-<name>/<name>.asm \
+   rust-dos-lock shared --name bios-probe-<name> -- \
+       python tools/bios_probe.py fixtures/probe-<name>/<name>.asm \
        --rust-dos path/to/rust-dos.exe --record N \
        --out fixtures/probe-<name>/results.txt
    ```
@@ -95,6 +101,18 @@ machine's configuration and CMOS itself, so 86Box needs no setting up.
    N is the bytes each test stores. The table gives each machine's bytes,
    one test a line, and marks the tests where rust-dos differs from
    every real BIOS.
+
+A machine listed with "no results" didn't write them before
+`--timeout`, or its program ended first. Run it again alone with
+`--keep`, which prints the work folder with each machine's
+configuration and image. For an 86Box machine, give `--cards <card>`
+and look at its window: "L" means the probe's code didn't load, "E" and
+two hex digits that writing the results failed with that INT 13h
+status, and "K00" that they were written. For rust-dos, give
+`--no-86box`, then run `rust-dos run -d <work folder>/rust-dos BOOT
+probe.img` yourself to see what it prints on its standard error, which
+the script discards. A rust-dos that exits at once on Windows is
+usually missing `SDL3.dll`.
 
 The code has to run on a 286: NASM refuses 80386 instructions, since
 `boot.inc` says `cpu 286`. A register that can't be read back, such as
@@ -150,9 +168,9 @@ issue.
 - A change to behaviour that programs working on main already rely on
   is in tier 1 of the regression check (AGENTS.md, "Checks in
   proportion to the change") where AGENTS.md lists it there, such as a
-  card's setup, and otherwise in tier 2, as Win32 behaviour would be.
-  The program another emulator made the same change for is a good
-  candidate, such as Ultima I for DOSBox's Map Mask in #3517.
+  card's setup, and otherwise in tier 2. The program another emulator
+  made the same change for is a good candidate, such as Ultima I for
+  DOSBox's Map Mask in #3517.
 - A run offered as evidence, a game-suite run included, counts only
   when a counter, a log or a probe build shows it reached the changed
   code. "Nothing changed" from a run that never made the call shows

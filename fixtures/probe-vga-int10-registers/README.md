@@ -28,8 +28,9 @@ and rust-dos at bb013a9bf. What it shows:
   Trident BIOSes clear them after these calls, and the IBM, Tseng and
   Paradise BIOSes leave them.
 - After AH=0Ch every BIOS leaves the Bit Mask at FFh. The Map Mask
-  differs: 0Fh (it reads back as FFh on the IBM and Paradise cards),
-  except on the Trident card, which leaves it as the program set it.
+  differs: 0Fh on the Tseng and Cirrus Logic cards, FFh on the IBM and
+  Paradise cards (which enables the same four planes), and as the
+  program set it on the Trident card.
 - AH=09h with BH=1 in mode 0Dh draws on page 1 on every BIOS.
 - rust-dos at bb013a9bf changes none of these registers, and draws the
   character on page 0.

@@ -19,15 +19,20 @@
 ; - the BIOS has done its POST: the video card is in mode 03h.
 ;
 ; `finish` writes the results to the image, prints "K00" (or "E" and
-; the INT 13h status) in mode 03h, and halts. Code for the 80286 and
-; older only: the machine is a 286, and an 80386 instruction hangs it.
-; `cpu 286` below makes NASM refuse one.
+; the INT 13h status of the write that failed) in mode 03h, and halts.
+; Code for the 80286 and older only: the machine is a 286, and an 80386
+; instruction hangs it. `cpu 286` below makes NASM refuse one.
+;
+; The macros at the end clobber DX and AL (save_port, save_indexed) or
+; AX (set_indexed), and the stores advance DI.
 ;
 ; Layout of the floppy (1.44 MB, 18 sectors a track):
 ;   LBA 0       this boot sector
 ;   LBA 1-16    the rest of the probe's code, loaded at 7E00h
 ;   LBA 18-25   the results: "RDPROBE1", a word with the count of
-;               bytes, then the bytes
+;               bytes, then the bytes. LBA 18, with the header, is
+;               written last, so the runner never reads the header
+;               before the bytes after it are on the image.
 
 cpu 286
 bits 16
@@ -39,6 +44,10 @@ RESULT_MAX      equ 8 * 512 - 10
 CODE_SECTORS    equ 16
 
 boot_entry:
+    ; Some BIOSes start a boot sector at 07C0:0000. Make CS 0, as the
+    ; labels' offsets assume.
+    jmp 0:.cs_zero
+.cs_zero:
     cli
     xor ax, ax
     mov ds, ax
@@ -80,7 +89,8 @@ boot_drive: db 0
     dw 0AA55h
 
 ; Write the results (RESULT_DATA up to DI) to LBA 18-25, which are
-; sectors 1-8 of cylinder 0, head 1, then show the status and halt.
+; sectors 1-8 of cylinder 0, head 1: sectors 2-8 first, then sector 1
+; with the header. Then show the status and halt.
 finish:
     xor ax, ax
     mov ds, ax
@@ -92,20 +102,15 @@ finish:
     mov word [RESULT + 2], 'PR'
     mov word [RESULT + 4], 'OB'
     mov word [RESULT + 6], 'E1'
-    mov bp, 3
-.write:
-    mov ax, 0308h
+    mov ax, 0307h
+    mov bx, RESULT + 512
+    mov cl, 2
+    call write_results
+    jc .written
+    mov ax, 0301h
     mov bx, RESULT
-    mov cx, 0001h
-    mov dh, 1
-    mov dl, [boot_drive]
-    int 13h
-    jnc .written
-    xor ax, ax
-    int 13h
-    dec bp
-    jnz .write
-    stc
+    mov cl, 1
+    call write_results
 .written:
     pushf
     push ax
@@ -125,6 +130,36 @@ finish:
     mov al, bh
     call print_hex_digit
     jmp boot_halt
+
+; Write AL sectors from ES:BX to sector CL of cylinder 0, head 1, with
+; AH = 03h, trying three times. Returns CF and AX as the last write left
+; them, so AH is the status of the write that failed. Clobbers CH, DX,
+; SI and BP.
+write_results:
+    mov bp, 3
+.try:
+    push ax
+    push bx
+    push cx
+    xor ch, ch
+    mov dh, 1
+    mov dl, [boot_drive]
+    int 13h
+    mov si, ax                  ; the status
+    pop cx
+    pop bx
+    pop ax
+    jnc .done
+    push ax
+    xor ax, ax                  ; reset the drive
+    int 13h
+    pop ax
+    dec bp
+    jnz .try
+    stc
+.done:
+    mov ax, si
+    ret
 
 ; Print the low four bits of AL as a hex digit.
 print_hex_digit:

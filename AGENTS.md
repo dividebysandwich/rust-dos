@@ -401,7 +401,8 @@ whether a program that works on main can take the changed path:
    the CPU, timers and the pacing of `cycles`, the heap, DOS's file
    calls, a card's setup or a renderer's common path.
 2. **One other program** that reaches the path, for a change to Win32 or
-   Win16 behaviour that working programs already rely on.
+   Win16 behaviour that working programs already rely on, and to such
+   BIOS, DOS or hardware behaviour that tier 1 doesn't list.
 3. **No other program**, for a change that only adds what was missing or
    failing, which no program that works on main can reach. A part that
    also changes a path working programs take is in tier 1 or 2,

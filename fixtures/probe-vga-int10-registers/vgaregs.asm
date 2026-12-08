@@ -2,7 +2,8 @@
 ; VGA's sequencer and graphics controller in planar modes, and which
 ; page AH=09h draws on (#3517). Run it with
 ;
-;     python tools/bios_probe.py fixtures/probe-vga-int10-registers/vgaregs.asm \
+;     python tools/bios_probe.py \
+;         fixtures/probe-vga-int10-registers/vgaregs.asm \
 ;         --rust-dos RUST_DOS --record 9
 ;
 ; Each test but the last stores 9 bytes, read after the call: the
@@ -44,8 +45,9 @@
 %endmacro
 
 ; Set mode %1, scramble the registers, make the call in AX, BX, CX, DX
-; and store the registers.
-%macro test 5
+; and store the registers. Not named `test`, which would shadow the
+; instruction.
+%macro probe_call 5
     mov ax, %1
     int 10h
     scramble
@@ -58,13 +60,13 @@
 %endmacro
 
 probe:
-    test 0012h, 0941h, 0007h, 1, 0      ; 0: mode 12h, AH=09h
-    test 0012h, 0A41h, 0007h, 1, 0      ; 1: mode 12h, AH=0Ah
-    test 0012h, 0E41h, 0007h, 0, 0      ; 2: mode 12h, AH=0Eh
-    test 0012h, 0601h, 0000h, 0, 1D4Fh  ; 3: mode 12h, AH=06h, one line up
-    test 0012h, 0701h, 0000h, 0, 1D4Fh  ; 4: mode 12h, AH=07h, one line down
-    test 0012h, 0C0Fh, 0000h, 5, 5      ; 5: mode 12h, AH=0Ch, a pixel
-    test 000Dh, 0941h, 0007h, 1, 0      ; 6: mode 0Dh, AH=09h
+    probe_call 0012h, 0941h, 0007h, 1, 0     ; 0: mode 12h, AH=09h
+    probe_call 0012h, 0A41h, 0007h, 1, 0     ; 1: mode 12h, AH=0Ah
+    probe_call 0012h, 0E41h, 0007h, 0, 0     ; 2: mode 12h, AH=0Eh
+    probe_call 0012h, 0601h, 0000h, 0, 1D4Fh ; 3: mode 12h, AH=06h, scroll up
+    probe_call 0012h, 0701h, 0000h, 0, 1D4Fh ; 4: mode 12h, AH=07h, scroll down
+    probe_call 0012h, 0C0Fh, 0000h, 5, 5     ; 5: mode 12h, AH=0Ch, a pixel
+    probe_call 000Dh, 0941h, 0007h, 1, 0     ; 6: mode 0Dh, AH=09h
 
     ; 7: mode 0Dh, AH=09h with BH=1 while page 0 shows. Stores the OR of
     ; the glyph's first 8 rows in plane 0 of page 0, then of page 1,
