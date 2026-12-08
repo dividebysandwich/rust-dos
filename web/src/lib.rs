@@ -1582,7 +1582,7 @@ impl Host for PageHost<'_> {
             .iter()
             .map(|(id, text)| (games::entry(id, text), text.clone()))
             .collect();
-        if let Some(game) = games::same_launch(&profiles, &text) {
+        if let Some(game) = games::same_launch(&profiles, &text, Path::new("/"), None) {
             return Ok((
                 game.id.clone(),
                 format!("{} is in your games already", game.name),

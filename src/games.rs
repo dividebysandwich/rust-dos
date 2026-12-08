@@ -285,30 +285,35 @@ pub fn launch_profile_text(
     Ok(text)
 }
 
-/// Of the profiles `profiles` (each its id and text), the one that starts
-/// what the new profile `new` would: the same `[launch]` lines, and each
-/// of its `[drives]` lines among the profile's. A setup run again, or a
-/// program added twice, gets that one instead of a second.
-pub fn same_launch<'a>(profiles: &'a [(GameEntry, String)], new: &str) -> Option<&'a GameEntry> {
-    let lines = |text: &str, section: &str| -> Vec<String> {
-        let mut inside = false;
-        let mut found = Vec::new();
-        for line in text.lines().map(str::trim) {
-            if line.starts_with('[') {
-                inside = line.eq_ignore_ascii_case(section);
-            } else if inside && !line.is_empty() && !line.starts_with(['#', ';']) {
-                found.push(line.to_ascii_lowercase());
-            }
-        }
-        found.sort();
-        found
+/// Of the profiles `profiles` (each its id and text, in the games folder
+/// `dir`), the one that starts what the new profile `new` would: the same
+/// `[launch]`, and each of its drives among the profile's, the same
+/// letter, options and folder, however the folder is spelt (`~/`, a
+/// relative path, case where the host ignores it). A setup run again, or
+/// a program added twice, gets that one instead of a second.
+pub fn same_launch<'a>(
+    profiles: &'a [(GameEntry, String)],
+    new: &str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Option<&'a GameEntry> {
+    let new = config::parse(new, dir, home);
+    let launch = new.launch.as_ref()?;
+    // The same folder, whatever its spelling (case, links).
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     };
-    let (launch, drives) = (lines(new, "[launch]"), lines(new, "[drives]"));
     profiles
         .iter()
         .find(|(_, text)| {
-            lines(text, "[launch]") == launch
-                && drives.iter().all(|d| lines(text, "[drives]").contains(d))
+            let have = config::parse(text, dir, home);
+            have.launch.as_ref() == Some(launch)
+                && new.drives.iter().all(|d| {
+                    have.drives
+                        .iter()
+                        .any(|h| h.drive == d.drive && h.opts == d.opts && same(&h.path, &d.path))
+                })
         })
         .map(|(entry, _)| entry)
 }
@@ -1401,7 +1406,8 @@ mod tests {
     use std::path::PathBuf;
 
     /// A profile that starts the same program from the same drives is
-    /// the one a program added again gets; another C: or program isn't.
+    /// the one a program added again gets, its drives however written
+    /// (`~/` or the full path); another C: or program isn't.
     #[test]
     fn the_same_launch_is_found_among_the_profiles() {
         let new = "[game]\nname=G\n\n[drives]\nC=~/c\nD=~/d.iso cdrom\n\n\
@@ -1419,15 +1425,16 @@ mod tests {
                 "same",
                 &format!(
                     "# mine\n{}\n[emulator]\nscale=2\n",
-                    new.replace("C=~/c", "c=~/C")
+                    new.replace("C=~/c", "c = /home/u/c")
                 ),
             ),
         ];
+        let (dir, home) = (Path::new("/games"), Some(Path::new("/home/u")));
         assert_eq!(
-            same_launch(&profiles, new).map(|e| e.id.as_str()),
+            same_launch(&profiles, new, dir, home).map(|e| e.id.as_str()),
             Some("same")
         );
-        assert_eq!(same_launch(&profiles[..2], new), None);
+        assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
     }
 
     /// A profile made for a program a setup installed: `windows=builtin`

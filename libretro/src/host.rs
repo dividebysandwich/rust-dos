@@ -415,7 +415,7 @@ impl Host for Machine {
         let launch = item.launch();
         let text =
             games::launch_profile_text(&item.title, base, settings, &[], home.as_deref(), &launch)?;
-        if let Some(game) = games::same_launch(&profiles, &text) {
+        if let Some(game) = games::same_launch(&profiles, &text, &dir, home.as_deref()) {
             return Ok((
                 game.id.clone(),
                 format!("{} is in your games already", game.name),
