@@ -644,6 +644,7 @@ Doesn't reach:
 | TOOLHELP | Outpost 1.51's setup (#2233) | `NotifyRegister` | `[W16]` `NotifyRegister` | yes |
 | | Outpost 1.1 from floppies (#1418) | `GlobalEntryHandle` for SmartHeap's owner check | `[W16]` `GlobalEntryHandle` | yes |
 | Program Manager DDE | Outpost 1.51's Sierra setup, the WinG SDK's setup (#2338) | AddItem | `[W16]` DDE | yes |
+| | The Magic School Bus Explores the Solar System's original CD setup, built-in 98 SE, Voodoo3, 64 MB, 80000 (#3510) | broadcasts the raw DDE initiation and adds three shortcuts | `[W32]` Program Manager DDE conversation and AddItem, then the three shortcuts | yes |
 | MMSYSTEM | Battle Beast (#1780) | MIDI output, `timeSetEvent`, waveIn | `[W16]` mmio and MCI calls | yes |
 | | The Magic School Bus Explores the Solar System (#2319, #2332) | mmio procedures; MCI `setvideo` | as above | yes |
 | | Civilization II `fixtures/civilization-2/civilopedia.plan.json` (#2339, #2357) | waveOut, Indeo 4 films | as above | yes |

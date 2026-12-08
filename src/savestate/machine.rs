@@ -80,6 +80,9 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
     }
     cpu.forget_caches();
     cpu.bus.after_load();
+    if loaded.is_ok() {
+        crate::win32::user32::progman::restore_desktop_view(cpu);
+    }
     for path in loaded.as_ref().map_or(&[][..], Vec::as_slice) {
         cpu.bus.log_string(&format!("[STATE] {} was open and can't be opened again", path));
     }
