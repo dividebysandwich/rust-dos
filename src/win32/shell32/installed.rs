@@ -306,7 +306,9 @@ fn kept_icon(cpu: &Cpu, key: &str, found: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let file = dir.join(format!("{}.rgba", name));
     match found {
         Some(icon) => {
-            if !file.exists() {
+            // Written again when it changed: a setup run again can give
+            // the shortcut another icon.
+            if std::fs::read(&file).ok().as_deref() != Some(icon.as_slice()) {
                 let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&file, &icon));
             }
             Some(icon)
@@ -887,5 +889,10 @@ mod tests {
             "the case of the key aside"
         );
         assert_eq!(kept_icon(&cpu, "b", None), None);
+        // A shortcut given another icon (its setup run again) keeps the
+        // new one.
+        let other = vec![9u8; 16 * 16 * 4];
+        kept_icon(&cpu, "a", Some(other.clone()));
+        assert_eq!(kept_icon(&cpu, "a", None), Some(other));
     }
 }

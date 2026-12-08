@@ -299,8 +299,9 @@ fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
     }
 }
 
-#[test]
-fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+/// A program that saves a link to C:\T.EXE as `link` through IShellLinkA
+/// and IPersistFile, ending with errorlevel 0xF when every call worked.
+fn shell_link_program(link: &str) -> Vec<u8> {
     // CLSID_ShellLink, IID_IShellLinkA and IID_IPersistFile.
     let guid = |d1: u32, d2: u16| -> Vec<u8> {
         let mut g = d1.to_le_bytes().to_vec();
@@ -314,12 +315,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
     put(&mut data, 0x20, &guid(0x0000_010B, 0));
     // 0x30: the link, 0x34: its IPersistFile.
     put(&mut data, 0x40, b"C:\\T.EXE\0");
-    put(&mut data, 0x60, &wide("C:\\T.LNK"));
+    put(&mut data, 0x60, &wide(link));
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     ];
-    let code = program(imports, &data, |a, l| {
+    program(imports, &data, |a, l| {
         const CLSCTX_INPROC_SERVER: i32 = 1;
         a.xor(ebx, ebx)?;
         call(a, l.import(1), &[0])?;
@@ -334,7 +335,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         call_method(a, l.at(0x34), 6, &[l.at(0x60), 1])?;
         check_eax(a, 0, 3)?;
         exit(a, l.import(0))
-    });
+    })
+}
+
+#[test]
+fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+    let code = shell_link_program("C:\\T.LNK");
     for core in CORES {
         let mut cpu = machine("link", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
@@ -345,6 +351,28 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         assert!(text.contains("C:\\T.EXE"), "{core:?}: {text:?}");
         // Not in the Start Menu's Programs: no group for the Games page.
         assert!(cpu.bus.installed.added.is_empty(), "{core:?}");
+    }
+}
+
+/// A link a setup saves through IShellLink in the Start Menu's Programs
+/// adds its group, and the Games page lists it with its program.
+#[test]
+fn a_shell_link_saved_in_programs_is_listed() {
+    let code = shell_link_program("C:\\WINDOWS\\Start Menu\\Programs\\Grp\\T.LNK");
+    for core in CORES {
+        let test = "link_programs";
+        let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+        let group = scratch_path(test).join("WINDOWS/Start Menu/Programs/Grp");
+        fs::create_dir_all(group).unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xF, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.bus.installed.added, ["Grp"], "{core:?}");
+        let groups = installed::list(&mut cpu);
+        let grp = groups.iter().find(|g| g.name == "Grp");
+        let grp = grp.unwrap_or_else(|| panic!("{core:?}: {groups:?}"));
+        assert_eq!(grp.items.len(), 1, "{core:?}");
+        assert_eq!(grp.items[0].path, "C:\\T.EXE", "{core:?}");
+        assert!(grp.items[0].program, "{core:?}");
     }
 }
 

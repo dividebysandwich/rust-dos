@@ -528,9 +528,11 @@ fn decode_dib(image: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
         0
     };
     let palette = header;
-    let xor = palette + colors * 4;
+    // The file's colour count can be anything: checked, as on a 32-bit
+    // target it could wrap.
+    let xor = palette.checked_add(colors.checked_mul(4)?)?;
     let stride = (w * bits).div_ceil(32) * 4;
-    let and = xor + stride * h;
+    let and = xor.checked_add(stride * h)?;
     let and_stride = w.div_ceil(32) * 4;
     // A 32-bit image whose alpha is 0 throughout has none (made before
     // icons had it): its AND mask says what is clear, as for the others.
