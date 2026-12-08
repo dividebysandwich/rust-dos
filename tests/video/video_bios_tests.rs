@@ -507,6 +507,32 @@ fn the_bios_writes_text_in_graphics_modes() {
 }
 
 #[test]
+fn the_planar_bios_character_output_leaves_all_planes_selected() {
+    // The EGA/VGA BIOS character output selects all four planes before
+    // it draws and leaves the Map Mask and the sequencer index there,
+    // as DOSBox's WriteChar does; a program that follows the call with
+    // its own planar writes inherits 0Fh, and a stale single-plane
+    // mask loses them (1st Person Pinball's name box).
+    let mut cpu = machine(0x0D);
+    cpu.bus.vga.sequencer_index = 0x00;
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    int10(&mut cpu, 0x0941, 0x0007, 1, 0);
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "the Map Mask, as the BIOS leaves it");
+    assert_eq!(cpu.bus.vga.sequencer_index, 2, "the index, written with it");
+
+    // Modes whose character output has no planes to select: CGA and
+    // mode 13h leave the sequencer alone.
+    for mode in [0x04, 0x13] {
+        let mut cpu = machine(mode);
+        cpu.bus.vga.sequencer_index = 0x02;
+        cpu.bus.vga.sequencer_regs[2] = 0x08;
+        int10(&mut cpu, 0x0941, 0x0003, 1, 0);
+        assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x08, "mode {mode:02X}");
+        assert_eq!(cpu.bus.vga.sequencer_index, 2, "mode {mode:02X}");
+    }
+}
+
+#[test]
 fn graphics_pixels_xor_and_scroll() {
     let mut cpu = machine(0x12);
     int10(&mut cpu, 0x0C05, 0, 10, 20);
