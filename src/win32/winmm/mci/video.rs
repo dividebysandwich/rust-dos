@@ -151,7 +151,7 @@ const WM_CLOSE: u32 = 0x0010;
 const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
 
-pub const SIGNAL_SAVED: u16 = 154;
+pub const SIGNAL_SAVED: u16 = 155;
 
 /// MCIAVI has one position mark. It remembers the window that asked
 /// for it, not necessarily the window the device paints.
