@@ -365,11 +365,11 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The folder to change to before the game's program starts, for a
-    /// game that reads its files from a folder other than its program's:
-    /// [launch]'s folder=. A full DOS path on an emulated drive, such as
-    /// C:\PREH (not a path on this computer, nor one from the current
-    /// folder); empty means the program's own folder
+    /// The current folder while the game runs, where it looks for the
+    /// files it opens, when that isn't its program's folder: [launch]'s
+    /// folder=. A full DOS path on an emulated drive, such as C:\PREH
+    /// (not a path on this computer, nor one from the current folder);
+    /// empty means the program's own folder
     #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
     pub(crate) game_folder: Option<String>,
 

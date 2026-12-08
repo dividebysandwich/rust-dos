@@ -3250,7 +3250,7 @@ EI.EXE
 | Setting | What it does |
 |---|---|
 | `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
-| `folder` | The folder to change to before `game` starts, a full DOS path (below). Set it for a game that reads its files from the folder it is started in, when that isn't the folder its program is in: Prehistorik's program, `CDRUN.COM`, is in `C:\`, and its files are in `C:\PREH` (example below). The commands change to this folder and run `game` by its full path. Without it, the commands change to `game`'s own folder. |
+| `folder` | The current folder while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
 | `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
@@ -3286,11 +3286,13 @@ or `installer`, or holds a character such as `+`, `;` or `>`, is an
 error that says what to write instead: rust-dos doesn't start with it,
 nor launch a game whose profile has it.
 
-Some games start from a batch file that changes to the folder with the
-game's files and runs a program from another folder there. The GOG
-release of Prehistorik starts with `CD PREH` and `..\CDRUN PREH.SQZ`:
-`CDRUN.COM` is in `C:\`, and the game has to run in `C:\PREH`. `folder`
-names that folder, and `game` the program's own path:
+Some games keep their program in one folder and their files in another.
+The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
+and its files, `PREH.SQZ` among them, in `C:\PREH`. Its own batch file
+starts it with `CD PREH` and then `..\CDRUN PREH.SQZ`, so that `C:\PREH`
+is the current folder and the game finds its files. Started from `C:\`,
+the game can't open `PREH.SQZ` and stops. `game` names the program and
+`folder` the folder that has to be current:
 
 ```ini
 [launch]
@@ -5669,8 +5671,8 @@ another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
 `BOOT`, stay as they are, and `make-config` says so. Commands that test
 for one program and start another on the same drive are a mistake, and
 `make-config` stops with both paths: give the right one with
-`--game-program`, and with `--game-folder` the folder to change to
-before it starts, when that isn't the program's own folder.
+`--game-program`, and with `--game-folder` the folder that has to be
+current while it runs, when that isn't the program's own folder.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5688,7 +5690,7 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
 | `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
-| `--game-folder PATH` | The folder to change to before the game's program starts, for a game that reads its files from a folder other than the one its program is in: `[launch]`'s `folder=`. A full DOS path from the root of a drive in `[drives]`, such as `C:\PREH`, and not a path on your computer or one from the current folder (`PREH`, `..\PREH`); [`[launch]`](#launch) says more. It replaces a folder that make-config found in the old commands or `[launch]`; empty means the program's own folder |
+| `--game-folder PATH` | The current folder while the game runs, `[launch]`'s `folder=`: where the game looks for the files it opens, when that isn't the folder its program is in. `--game-program` says which program starts; this says which folder is current when it does. A full DOS path from the root of a drive in `[drives]`, such as `C:\PREH`, and not a path on your computer or one from the current folder (`PREH`, `..\PREH`); [`[launch]`](#launch) says more. It replaces a folder that make-config found in the old commands or `[launch]`; empty means the program's own folder |
 | `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
