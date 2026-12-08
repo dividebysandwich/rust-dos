@@ -1,0 +1,12 @@
+Windows 98 SE, fresh files in the probe's C: root.
+
+delete missing section: ok=1 err=2 exists=1
+delete missing key: ok=1 err=2 exists=1
+delete section API: ok=1 err=2 exists=1
+write missing file: ok=1 err=2 exists=1
+flush missing file: ok=0 err=4660 exists=0
+delete missing parent: ok=0 err=3 exists=0
+
+The first three files are zero bytes. The positive write is 19 bytes.
+The marker for GetLastError is 4660. On successful writes last error
+is not part of the assertion.
