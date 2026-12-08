@@ -358,20 +358,24 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long, value_name = "DIR")]
     pub(crate) installed: Option<std::path::PathBuf>,
 
-    /// The game's program once installed, a full DOS path from its
-    /// drive's root, such as "C:\Program Files\Game\GAME.EXE" (not a
-    /// relative one): [launch]'s game=
+    /// The game's program once installed, as the emulated machine sees
+    /// it: a full DOS path from an emulated drive's root, such as
+    /// "C:\Program Files\Game\GAME.EXE" (not a path on this computer,
+    /// nor one from the current folder): [launch]'s game=
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The folder the game runs in when it isn't its program's, a full
-    /// DOS path from its drive's root, such as C:\PREH (not a relative
-    /// one): [launch]'s folder= (empty for the program's own)
+    /// The folder the game runs in when it isn't its program's, as the
+    /// emulated machine sees it: a full DOS path from an emulated drive's
+    /// root, such as C:\PREH (not a path on this computer, nor one from
+    /// the current folder): [launch]'s folder= (empty for the program's
+    /// own)
     #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
     pub(crate) game_folder: Option<String>,
 
-    /// The installer, a full DOS path from its drive's root, such as
-    /// D:\SETUP.EXE (not a relative one) [default: the
+    /// The installer, as the emulated machine sees it: a full DOS path
+    /// from an emulated drive's root, such as D:\SETUP.EXE (not a path
+    /// on this computer, nor one from the current folder) [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
     #[arg(long, value_name = "DOS_PROGRAM")]
     pub(crate) installer: Option<String>,

@@ -3249,15 +3249,26 @@ EI.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
-| `folder` | The folder the game runs in, a full DOS path, for a game whose program is in another folder. The commands change to its drive and folder and run `game` by its full path. Without it, or when it is `game`'s own folder, the game runs in its program's folder. |
-| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `folder` | The folder the game runs in, a full DOS path (below), for a game whose program is in another folder. The commands change to its drive and folder and run `game` by its full path. Without it, or when it is `game`'s own folder, the game runs in its program's folder. |
+| `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
-The paths are the game's as DOS sees them, with their drive, by the
-long names the setup shows, spaces included: the commands put a path
-with a space in double quotes, as COMMAND.COM in Windows 95 and 98 reads
+These paths are paths inside the emulated machine, as a program running
+in it sees them, and not paths on your computer. A full DOS path starts
+with a drive letter that `[drives]` gives the emulated machine and goes
+down from that drive's root. With `C=~/game-files/prehistorik` in
+`[drives]`, `C:\PREH` is the folder `~/game-files/prehistorik/PREH`
+on your computer, and `C:\CDRUN.COM` the file
+`~/game-files/prehistorik/CDRUN.COM`. Write `C:\PREH`, not the folder's
+place on your computer: on Windows, `D:\Games\Prehistorik\PREH` would
+be read as a folder on the emulated machine's drive D:. A path from the
+current folder, such as `PREH` or `..\CDRUN.COM`, is an error: write
+where it is from the drive's root.
+
+Write the paths by the long names the setup shows, spaces included:
+the commands put a path with a space in double quotes, as COMMAND.COM in Windows 95 and 98 reads
 them. Short names (`PROGRA~1` for `Program Files`, as `DIR` at the
 prompt shows them) are accepted too, alone or mixed with long ones in
 one path, and a path without a space makes its commands without quotes.
@@ -5676,9 +5687,9 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--offline` | Ask the almanac nothing: the profile's settings alone |
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
-| `--game-program PATH` | The game's program once installed, a full DOS path from its drive's root, such as `C:\GAME\GAME.EXE`, with long names or short ones: `[launch]`'s `game=`. A relative path (`GAME.EXE`, `..\GAME.EXE`) is an error |
-| `--game-folder PATH` | The folder the game runs in when it isn't its program's, a full DOS path from its drive's root, such as `C:\PREH`: `[launch]`'s `folder=`, over the one the commands give (empty for the program's own). A relative path (`PREH`, `..\PREH`) is an error |
-| `--installer PATH` | The installer, a full DOS path from its drive's root, such as `D:\SETUP.EXE` (default: the one found on the first disc). A relative path is an error |
+| `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
+| `--game-folder PATH` | The folder the game runs in when it isn't its program's, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\PREH`: `[launch]`'s `folder=`, over the one the commands give (empty for the program's own). A path on your computer or one from the current folder (`PREH`, `..\PREH`) doesn't work |
+| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
