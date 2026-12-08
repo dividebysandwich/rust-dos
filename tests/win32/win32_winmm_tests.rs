@@ -1743,6 +1743,11 @@ fn avi_signal_program() -> Vec<u8> {
     const MESSAGE: u32 = 0xF0;
     const WINDOW: u32 = 0x110;
     const ID: u32 = 0x114;
+    const MCI_SEEK: i32 = 0x807;
+    const MCI_SEEK_TO_START: i32 = 0x100;
+    const MCI_STATUS_POSITION: i32 = 2;
+    const MCI_STATUS_MODE: i32 = 4;
+    const MCI_MODE_PLAY: i32 = 0x20E;
     const MCI_SIGNAL: i32 = 0x875;
     const MM_MCISIGNAL: i32 = 0x3CB;
     let mut data = vec![0u8; 0x118];
@@ -1819,12 +1824,14 @@ fn avi_signal_program() -> Vec<u8> {
         a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
         expect(a, 0xCAFE, 8)?;
 
-        // The delivered mark does not fire again. It still owns the
-        // signal slot until its user value is cancelled or replaced.
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        // Seeking back before a delivered mark makes it fire again.
+        // The user value still owns the slot until cancellation.
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 9)?;
         play(a, 10)?;
-        expect(a, 0, 11)?;
+        expect(a, 1, 11)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 44)?;
         mark(a, 0x5_0000, 6, 0x1234)?;
         expect(a, 0x1_0200, 12)?;
         mark(a, 0xC_0000, 0, 0x1234)?;
@@ -1834,7 +1841,7 @@ fn avi_signal_program() -> Vec<u8> {
 
         // A mark can be expressed in milliseconds and can return its
         // position rather than the application-supplied value.
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 15)?;
         a.mov(dword_ptr(l.at(STATUS_PARMS + 4)), 0)?;
         send(a, 0x80D, 0x400, STATUS_PARMS)?;
@@ -1848,7 +1855,7 @@ fn avi_signal_program() -> Vec<u8> {
 
         // Replacing a mark with the same user value is allowed. Cancel
         // it before play and verify no message is posted.
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 21)?;
         mark(a, 0x11_0000, 400, 0)?;
         expect(a, 0, 22)?;
@@ -1860,7 +1867,7 @@ fn avi_signal_program() -> Vec<u8> {
         // Let the pending playback deadline pass while paused. The
         // silent AVI cannot rely on audio callbacks to wake it up, and
         // the untimed message wait cannot supply another deadline.
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 26)?;
         mark(a, 0x5_0000, 400, 0xBEEF)?;
         expect(a, 0, 27)?;
@@ -1881,24 +1888,35 @@ fn avi_signal_program() -> Vec<u8> {
         a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
         expect(a, 0xBEEF, 32)?;
 
-        // A mark registered behind the current playhead is accepted,
-        // but the device does not queue it now or on a later pass.
+        // Registration behind the active playhead skips this pass.
+        // It still delivers after seeking back before the mark.
         mark(a, 0xC_0000, 0, 0xBEEF)?;
         expect(a, 0, 33)?;
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 34)?;
         send(a, 0x806, 0, PLAY_PARMS)?;
         expect(a, 0, 35)?;
         call(a, l.import(0), &[220])?;
+        status(a, MCI_STATUS_MODE)?;
+        expect(a, MCI_MODE_PLAY, 42)?;
+        status(a, MCI_STATUS_POSITION)?;
+        let mut past_mark = a.create_label();
+        a.cmp(eax, 100)?;
+        a.ja(past_mark)?;
+        call(a, l.import(1), &[43])?;
+        a.set_label(&mut past_mark)?;
+        a.nop()?;
         mark(a, 0x5_0000, 100, 0xCAFE)?;
         expect(a, 0, 36)?;
         call(a, l.import(0), &[400])?;
         peek_signal(a)?;
         expect(a, 0, 37)?;
-        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        send(a, MCI_SEEK, MCI_SEEK_TO_START, CLOSE_PARMS)?;
         expect(a, 0, 38)?;
         play(a, 39)?;
-        expect(a, 0, 40)?;
+        expect(a, 1, 40)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xCAFE, 45)?;
 
         send(a, 0x804, 0, CLOSE_PARMS)?;
         expect(a, 0, 41)?;

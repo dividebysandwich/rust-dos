@@ -13,7 +13,7 @@ value of `FFFFFFFF` means no MM_MCISIGNAL was queued.
 
 The first device reports its length in frames without an explicit
 MCI_SET. It posts the application's value when playback crosses the
-end mark. Seeking to the start and playing again does not repeat that
+end mark. Seeking to the start and playing again posts the same
 message. A replacement with a different value still fails until the
 original mark is cancelled.
 
@@ -28,5 +28,5 @@ synthetic AVI through the position-boundary cases. Its Windows 98 SE
 output is in `win98-avi-signal-boundaries.txt`. A mark at frame zero,
 the exact play-from frame, or the exact paused position on resume does
 not fire just from starting play. A mark registered behind the live
-cursor was accepted, but produced no message on that pass or when
-seeking to the start and playing again.
+cursor was accepted in play mode (20E), but produced no message on
+that pass. Seeking to the start and playing again delivered the mark.

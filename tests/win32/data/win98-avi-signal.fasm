@@ -2,6 +2,8 @@
 ; Assemble with FASM. Run with the synthetic four-frame, 5 fps A:\SIG.AVI.
 format PE GUI 4.0
 entry start
+MCI_SEEK = 0807h
+MCI_SEEK_TO_START = 0100h
 macro win fn,[arg] {
   reverse push arg
   common call [fn]
@@ -34,7 +36,8 @@ start:
   call play_and_read
   mov [end_value],eax
   mov [end_device],edx
-  mci 0808h,0100h,seek
+  mci MCI_SEEK,MCI_SEEK_TO_START,seek
+  mov [seek_rc],eax
   call play_and_read
   mov [replay_value],eax
 
@@ -83,6 +86,7 @@ start:
   push [clear_rc]
   push [conflict_rc]
   push [replay_value]
+  push [seek_rc]
   push [end_device]
   push [end_value]
   push [mark_rc]
@@ -92,7 +96,7 @@ start:
   push format_str
   push output
   call [WPrintf]
-  add esp,68
+  add esp,72
   win MessageBoxA,0,output,title,0
   win ExitProcess,0
 
@@ -128,6 +132,7 @@ open dd 0,0,avi,file_name,0,0,0
 status dd 0,0,0,0,0
 signal dd 0,0,0,0
 seek dd 0,0
+seek_rc dd 0
 play dd 0,0,0
 dev dd 0
 msg rd 7
@@ -149,7 +154,7 @@ matching_value dd 0
 title db 'AVIVideo position signal probe',0
 format_str db 'open = %X, default = %u, length = %u',13,10
  db 'set end = %X, user = %X, device = %X',13,10
- db 'replay = %X, different ID = %X, clear = %X',13,10
+ db 'seek = %X, replay = %X, different ID = %X, clear = %X',13,10
  db 'ms set = %X, position = %X',13,10
  db 'wrong cancel = %X, user = %X',13,10
  db 'matching cancel = %X, user = %X',0

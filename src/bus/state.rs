@@ -1355,7 +1355,7 @@ mod tests {
         (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
         (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
         (153, 0xDA5B_E246_1F0A_F5BC), // DirectSound 8 and extended PCM
-        (154, 0xFB6E_C58E_77C5_6AAF), // MCIAVI position marks
+        (154, 0x918C_9470_F68A_0621), // MCIAVI position marks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

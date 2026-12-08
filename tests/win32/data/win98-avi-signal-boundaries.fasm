@@ -2,6 +2,8 @@
 ; Assemble with FASM. Run with the synthetic four-frame, 5 fps A:\SIG.AVI.
 format PE GUI 4.0
 entry start
+MCI_SEEK = 0807h
+MCI_SEEK_TO_START = 0100h
 macro win fn,[arg] {
   reverse push arg
   common call [fn]
@@ -56,6 +58,10 @@ start:
   mov [play+4],0
   mci 0806h,4,play
   win Sleep,430
+  mov [status+8],4
+  mci 0814h,0100h,status
+  mov eax,[status+4]
+  mov [behind_mode],eax
   mov [status+8],2
   mci 0814h,0100h,status
   mov eax,[status+4]
@@ -65,15 +71,18 @@ start:
   win Sleep,1000
   call read_signal
   mov [behind_event],eax
-  mci 0808h,0100h,seek
+  mci MCI_SEEK,MCI_SEEK_TO_START,seek
+  mov [seek_rc],eax
   call play_and_read
   mov [behind_replay],eax
   call close_clip
 
   push [behind_replay]
+  push [seek_rc]
   push [behind_event]
   push [behind_rc]
   push [behind_pos]
+  push [behind_mode]
   push [resume_event]
   push [resume_rc]
   push [pause_mark_rc]
@@ -86,7 +95,7 @@ start:
   push format_str
   push output
   call [WPrintf]
-  add esp,60
+  add esp,68
   win MessageBoxA,0,output,title,0
   win ExitProcess,0
 
@@ -123,6 +132,7 @@ open dd 0,0,avi,file_name,0,0,0
 status dd 0,0,0,0,0
 signal dd 0,0,0,0
 seek dd 0,0
+seek_rc dd 0
 play dd 0,0,0
 dev dd 0
 msg rd 7
@@ -136,6 +146,7 @@ pause_mark_rc dd 0
 resume_rc dd 0
 resume_event dd 0
 behind_pos dd 0
+behind_mode dd 0
 behind_rc dd 0
 behind_event dd 0
 behind_replay dd 0
@@ -143,8 +154,8 @@ title db 'AVIVideo position signal boundaries',0
 format_str db 'zero initial: set = %X event = %X',13,10
  db 'exact play from 2: set = %X event = %X',13,10
  db 'pause = %X pos = %X set = %X resume = %X event = %X',13,10
- db 'playing from 0: cursor = %X set at 1 = %X event = %X',13,10
- db 'seek to start and play again: event = %X',0
+ db 'playing from 0: mode = %X cursor = %X set at 1 = %X event = %X',13,10
+ db 'seek to start = %X, replay event = %X',0
 output rb 400
 section '.idata' import data readable writeable
  dd 0,0,0,RVA name_kernel,RVA ExitProcess

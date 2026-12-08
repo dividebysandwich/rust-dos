@@ -161,9 +161,12 @@ struct Signal {
     at: u32,
     user: u32,
     value: u32,
-    /// Delivered marks are not repeated on seek or replay. Their user
-    /// value stays reserved until the program cancels or replaces them.
+    /// Delivery consumes the mark until a seek before it. Its user
+    /// value stays reserved until the program cancels or replaces it.
     armed: bool,
+    /// The play during which the application registered a mark that
+    /// the live cursor had already reached.
+    skip_play: Option<u64>,
 }
 
 /// The device's state, in its `Device`.
@@ -597,7 +600,7 @@ pub fn end_at(d: &Device) -> Option<u64> {
 fn signal_due(v: &Video) -> Option<u64> {
     let started = v.started?;
     let mark = v.signal.0?;
-    (mark.armed && v.pos < mark.at && mark.at <= v.to)
+    (mark.armed && mark.skip_play != Some(started) && v.pos < mark.at && mark.at <= v.to)
         .then(|| started + u64::from(mark.at - v.pos) * 1000)
 }
 
@@ -952,15 +955,20 @@ fn signal(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         user
     };
     if !test {
-        // MCIAVI reserves a late mark's value but does not deliver it,
-        // even on replay. A stopped device still accepts a future mark.
-        let armed = video(cpu, i).started.is_none() || at > position(cpu, i);
+        // MCIAVI reserves a late mark's value without delivering it
+        // during the play that has already passed it.
+        let skip_play = if at <= position(cpu, i) {
+            video(cpu, i).started
+        } else {
+            None
+        };
         video(cpu, i).signal.0 = Some(Signal {
             hwnd: p.callback,
             at,
             user,
             value,
-            armed,
+            armed: true,
+            skip_play,
         });
     }
     0
@@ -995,6 +1003,12 @@ fn seek(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     let v = video(cpu, i);
     v.pos = to;
     v.paused = false;
+    if let Some(mark) = &mut v.signal.0
+        && to < mark.at
+    {
+        mark.armed = true;
+        mark.skip_play = None;
+    }
     draw(cpu, i, None);
     0
 }
@@ -1600,7 +1614,8 @@ crate::state_fields!(Signal {
     at,
     user,
     value,
-    armed
+    armed,
+    skip_play
 });
 
 crate::state_fields!(Call {
