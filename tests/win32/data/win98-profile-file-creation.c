@@ -70,6 +70,35 @@ void start(void)
     error = GetLastError();
     check("delete missing parent", ok, error, "C:\\RD3512Z\\NO.INI");
 
+    SetLastError(marker);
+    ok = WritePrivateProfileStringA(NULL, NULL, NULL, stored);
+    error = GetLastError();
+    check("flush existing file", ok, error, stored);
+
+    SetLastError(marker);
+    ok = WritePrivateProfileStringA(NULL, NULL, NULL, NULL);
+    error = GetLastError();
+    check("flush all NULL private", ok, error, "C:\\RD3512F.INI");
+
+    SetLastError(marker);
+    ok = WriteProfileStringA(NULL, NULL, NULL);
+    error = GetLastError();
+    check("flush all NULL global", ok, error, "C:\\RD3512F.INI");
+
+    SetLastError(marker);
+    ok = WritePrivateProfileStringA(NULL, NULL, NULL, "");
+    error = GetLastError();
+    check("flush empty filename", ok, error, "C:\\RD3512F.INI");
+
+    {
+        const char *path = GetDriveTypeA("D:\\") == DRIVE_FIXED
+            ? "D:\\RD3512Z\\NO.INI" : "C:\\RD3512Z\\NO.INI";
+        SetLastError(marker);
+        ok = WritePrivateProfileStringA("Test", "Key", "Value", path);
+        error = GetLastError();
+        check(path, ok, error, path);
+    }
+
     file = CreateFileA("C:\\RD3512.TXT", GENERIC_WRITE, 0, NULL,
                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file != INVALID_HANDLE_VALUE) {

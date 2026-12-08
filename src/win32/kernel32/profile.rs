@@ -670,18 +670,15 @@ fn store(
         return Some(FALSE);
     }
     let text = read_file(cpu, &path);
+    if matches!(text, Err(ERROR_PATH_NOT_FOUND)) {
+        // The whole-file writer makes missing directories on FAT
+        // images, but profile writes require the parent to exist.
+        set_error(cpu, ERROR_PATH_NOT_FOUND);
+        return Some(FALSE);
+    }
     let mut sections = parse(text.as_deref().unwrap_or_default());
-    if !change(&mut sections) {
-        match text {
-            Err(ERROR_FILE_NOT_FOUND) => {}
-            Err(ERROR_PATH_NOT_FOUND) => {
-                // The whole-file writer makes missing directories on
-                // FAT images, but this profile call must not make one.
-                set_error(cpu, ERROR_PATH_NOT_FOUND);
-                return Some(FALSE);
-            }
-            _ => return Some(TRUE),
-        }
+    if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
+        return Some(TRUE);
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
     let data = unparse(&sections);
@@ -766,9 +763,9 @@ fn write_string(cpu: &mut Cpu, args: [u32; 3], file: Option<Vec<u8>>) -> Option<
         return None;
     };
     let Some(section) = section else {
-        // Keep the all-NULL case separate from the named private profile
-        // flush. The latter is handled by its caller.
-        return Some((key.is_none() && value.is_none()) as u32);
+        // The all-NULL WIN.INI cache flush returns FALSE. We cache
+        // nothing and do not touch the file or last error.
+        return Some(FALSE);
     };
     store(cpu, file, |sections| {
         set_string(sections, &section, key.as_deref(), value.as_deref())
@@ -779,9 +776,12 @@ pub(super) fn write_private_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Opt
     let Ok(file) = optional(cpu, args[3]) else {
         return None;
     };
-    if args[..3] == [0, 0, 0] && file.as_ref().is_some_and(|name| !name.is_empty()) {
-        // A filename alone requests a cache flush. It returns FALSE.
-        // We have no cache to flush, so leave the file and error alone.
+    if args[..3] == [0, 0, 0] {
+        // Windows 98 rejects a NULL filename here. A supplied filename
+        // requests a cache flush, which returns FALSE without writing.
+        if file.is_none() {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
         return Some(FALSE);
     }
     write_string(cpu, [args[0], args[1], args[2]], file)
@@ -840,7 +840,7 @@ mod tests {
     use crate::printer::PrinterOutput;
 
     #[test]
-    fn named_private_profile_flush_does_not_change_the_file_or_error() {
+    fn profile_flush_results_and_last_error_match_windows() {
         let dir = crate::test_dir::path("profile-write-flush");
         std::fs::create_dir(&dir).unwrap();
         let mut cpu = Cpu::new(dir.clone());
@@ -870,6 +870,26 @@ mod tests {
         );
         assert_eq!(crate::win32::last_error(&mut cpu), marker);
         assert_eq!(std::fs::read(path).unwrap(), existing);
+
+        cpu.bus.guest_write_bytes(file, b"\0");
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, 0]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_INVALID_PARAMETER);
+
+        set_error(&mut cpu, marker);
+        assert_eq!(write_profile_string_a(&mut cpu, &[0, 0, 0]), Some(FALSE));
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert!(!dir.join("WINDOWS").join("WIN.INI").exists());
     }
 
     #[test]
@@ -927,7 +947,7 @@ mod tests {
     }
 
     #[test]
-    fn no_op_profile_write_does_not_make_missing_fat_directories() {
+    fn profile_writes_do_not_make_missing_fat_directories() {
         let dir = crate::test_dir::path("profile-write-fat");
         std::fs::create_dir(&dir).unwrap();
         let image = dir.join("profile.img");
@@ -951,10 +971,20 @@ mod tests {
         });
         let section = 0x80000;
         let file = section + 0x40;
+        let key = section + 0x80;
+        let value = section + 0xc0;
         cpu.bus.guest_write_bytes(section, b"Test\0");
+        cpu.bus.guest_write_bytes(key, b"Key\0");
+        cpu.bus.guest_write_bytes(value, b"Value\0");
         cpu.bus.guest_write_bytes(file, b"D:\\ABSENT\\NO.INI\0");
         assert_eq!(
             write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
+        assert!(!cpu.bus.disk.exists(r"D:\ABSENT"));
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, key, value, file]),
             Some(FALSE)
         );
         assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
