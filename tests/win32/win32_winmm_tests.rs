@@ -1720,6 +1720,150 @@ fn avi_clip_of(colors: &[[u8; 3]; 2], palette: &[[u8; 3]]) -> Vec<u8> {
     out
 }
 
+/// An indexed AVI of one 8-by-4 Video 1 frame, red on the left and
+/// green on the right, with one solid block of each RGB555 color.
+fn rgb555_avi() -> Vec<u8> {
+    fn chunk(tag: &[u8; 4], bytes: &[u8]) -> Vec<u8> {
+        let mut out = tag.to_vec();
+        out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(bytes);
+        out
+    }
+
+    let mut avih = [0; 56];
+    put(&mut avih, 0, &100_000u32.to_le_bytes());
+    put(&mut avih, 12, &16u32.to_le_bytes());
+    put(&mut avih, 16, &1u32.to_le_bytes());
+    put(&mut avih, 24, &1u32.to_le_bytes());
+    put(&mut avih, 32, &8u32.to_le_bytes());
+    put(&mut avih, 36, &4u32.to_le_bytes());
+    let mut strh = [0; 56];
+    put(&mut strh, 0, b"vidsMSVC");
+    put(&mut strh, 20, &1u32.to_le_bytes());
+    put(&mut strh, 24, &10u32.to_le_bytes());
+    put(&mut strh, 32, &1u32.to_le_bytes());
+    let mut format = [0; 40];
+    put(&mut format, 0, &40u32.to_le_bytes());
+    put(&mut format, 4, &8u32.to_le_bytes());
+    put(&mut format, 8, &4u32.to_le_bytes());
+    put(&mut format, 12, &[1, 0, 16, 0]);
+    put(&mut format, 16, b"CRAM");
+    put(&mut format, 20, &64u32.to_le_bytes());
+    let mut strl = b"strl".to_vec();
+    strl.extend(chunk(b"strh", &strh));
+    strl.extend(chunk(b"strf", &format));
+    let mut hdrl = b"hdrl".to_vec();
+    hdrl.extend(chunk(b"avih", &avih));
+    hdrl.extend(chunk(b"LIST", &strl));
+    let mut movi = b"movi".to_vec();
+    movi.extend(chunk(b"00dc", &[0x00, 0xFC, 0xE0, 0x83, 0, 0]));
+    let idx = *b"00dc\x10\0\0\0\x04\0\0\0\x06\0\0\0";
+    let mut body = b"AVI ".to_vec();
+    body.extend(chunk(b"LIST", &hdrl));
+    body.extend(chunk(b"LIST", &movi));
+    body.extend(chunk(b"idx1", &idx));
+    chunk(b"RIFF", &body)
+}
+
+/// Windows 98 SE's AVIFile gives 16-bit CRAM as RGB555 when the format
+/// pointer is null. An explicit 24-bit request still converts it.
+#[test]
+fn avifile_defaults_to_rgb555_for_16_bit_video_one() {
+    const STREAM: u32 = 12;
+    const WANTED: u32 = 16;
+    let mut data = [0; 56];
+    put(&mut data, 0, b"CLIP.AVI\0");
+    put(&mut data, WANTED as usize, &40u32.to_le_bytes());
+    put(&mut data, 20, &8u32.to_le_bytes());
+    put(&mut data, 24, &4u32.to_le_bytes());
+    put(&mut data, 28, &[1, 0, 24, 0]);
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess"]),
+            (
+                "AVIFIL32.dll",
+                &[
+                    "AVIFileInit",
+                    "AVIStreamOpenFromFileA",
+                    "AVIStreamGetFrameOpen",
+                    "AVIStreamGetFrame",
+                    "AVIStreamGetFrameClose",
+                    "AVIStreamRelease",
+                    "AVIFileExit",
+                ],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let open_failed = a.create_label();
+            let wrong_default = a.create_label();
+            let wrong_explicit = a.create_label();
+            a.call(l.import(1))?;
+            call(
+                a,
+                l.import(2),
+                &[l.at(STREAM) as i32, l.at(0) as i32, 0x7364_6976, 0, 0, 0],
+            )?;
+            a.test(eax, eax)?;
+            a.jne(open_failed)?;
+            for (wanted, depth, failed) in [
+                (0, 16, wrong_default),
+                (l.at(WANTED) as i32, 24, wrong_explicit),
+            ] {
+                a.push(wanted)?;
+                a.push(dword_ptr(l.at(STREAM)))?;
+                a.call(l.import(3))?;
+                a.test(eax, eax)?;
+                a.je(failed)?;
+                a.mov(esi, eax)?;
+                a.push(0)?;
+                a.push(eax)?;
+                a.call(l.import(4))?;
+                a.test(eax, eax)?;
+                a.je(failed)?;
+                a.cmp(word_ptr(eax + 14), depth)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(eax + 16), 0)?;
+                a.jne(failed)?;
+                if depth == 16 {
+                    a.cmp(word_ptr(eax + 40), 0x7C00)?;
+                    a.jne(failed)?;
+                    a.cmp(word_ptr(eax + 48), 0x03E0)?;
+                    a.jne(failed)?;
+                } else {
+                    // The RGB555 colors occupy the top five bits of
+                    // each channel in the explicit 24-bit output.
+                    a.mov(ecx, dword_ptr(eax + 40))?;
+                    a.and(ecx, 0x00F8_F8F8)?;
+                    a.cmp(ecx, 0x00F8_0000)?;
+                    a.jne(failed)?;
+                    a.mov(ecx, dword_ptr(eax + 52))?;
+                    a.and(ecx, 0x00F8_F8F8)?;
+                    a.cmp(ecx, 0x0000_F800)?;
+                    a.jne(failed)?;
+                }
+                a.push(esi)?;
+                a.call(l.import(5))?;
+            }
+            a.push(dword_ptr(l.at(STREAM)))?;
+            a.call(l.import(6))?;
+            a.call(l.import(7))?;
+            call(a, l.import(0), &[0])?;
+            for (mut label, exit) in [(open_failed, 1), (wrong_default, 2), (wrong_explicit, 3)] {
+                a.set_label(&mut label)?;
+                call(a, l.import(0), &[exit])?;
+            }
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("CLIP.AVI", rgb555_avi())];
+        let mut cpu = machine("avi-rgb555", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+    }
+}
+
 /// A file with the .AVI extension opens on AVIVideo, which plays it as
 /// MPEGVideo plays an MPEG-1 file.
 #[test]
