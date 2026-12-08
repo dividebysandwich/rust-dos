@@ -492,7 +492,16 @@ mod tests {
         let root = crate::test_dir::path("lz-copy-large");
         std::fs::create_dir_all(&root).unwrap();
         let mut cpu = Cpu::new(root.clone());
-        cpu.bus.win32.processes.push(Default::default());
+        let win32 = &mut cpu.bus.win32;
+        let id = win32.new_id();
+        let process = win32
+            .objects
+            .add(crate::win32::object::Kind::Process { id, exit_code: None }, None);
+        win32.processes.push(crate::win32::Process {
+            id,
+            object: process,
+            ..Default::default()
+        });
 
         let expected = large_file();
         std::fs::write(root.join("SOURCE.DA_"), literal_szdd(&expected)).unwrap();
@@ -516,7 +525,7 @@ mod tests {
         assert_eq!(source, FIRST_HANDLE);
         assert_eq!(lz_seek(&mut cpu, &[source, 7, 0]), Some(7));
         assert_eq!(
-            lz_copy(&mut cpu, &[source, 0x7fff_ffff]),
+            lz_copy(&mut cpu, &[source, crate::win32::object::CURRENT_PROCESS]),
             Some(LZERROR_BADINHANDLE as u32)
         );
         assert_eq!(lz_copy(&mut cpu, &[source, dest]), Some(expected.len() as u32));

@@ -18,8 +18,9 @@ booted from an installed disk in rust-dos, not built-in Win32 or
 86Box. The Windows version is `C0000A04`. Both names in LZ32 retain
 the entire first block when a lock stops the second. The plain
 source has read two blocks and reports -4. The packed source
-keeps its LZ seek position and reports -2. Bad output handles
-report -1. The two names were not exposed from KERNEL32 there.
+keeps its LZ seek position and reports -2. Passing the current-process
+pseudo-handle as output reports -1. The two names were not exposed
+from KERNEL32 there.
 
 The results contain only values observed by the probe from its
 own data. The 86Box reference is not inferred from this file.
