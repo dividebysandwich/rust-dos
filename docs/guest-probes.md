@@ -86,11 +86,11 @@ or a floppy image that boots MS-DOS (its system files and
 `COMMAND.COM`) will do. A floppy has little room: `--delete` removes
 files from the run's copy, such as `A:\QBASIC.HLP`.
 
-An installed image made for rust-dos works too. Windows 98 boots
-through the heads that its FAT boot sector gives, and rust-dos makes
-disks with 128 there, where 86Box's BIOS gives a 2 GB disk 64 in its
-LBA mode. The script sets them in the copy to what the BIOS gives, and
-says so.
+An installed image made for rust-dos can be used too. Its FAT boot
+sector gives 128 heads, where 86Box's BIOS gives a 2 GB disk 64 in its
+LBA mode, and a boot sector that reads by cylinder, head and sector
+needs the BIOS's. The script sets the heads in the copy to the BIOS's,
+and says so.
 
 Keep the image where it is safe from the runs: only copies of it
 change. Don't commit it or say where the installation media came from
