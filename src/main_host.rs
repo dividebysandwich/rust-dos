@@ -954,12 +954,9 @@ impl Host for MainHost<'_, '_> {
             .collect();
         for group in &groups {
             let mut letters = vec![2u8];
-            for item in &group.items {
-                if let Some(b) = item.path.bytes().next() {
-                    let d = b.to_ascii_uppercase().wrapping_sub(b'A');
-                    if !letters.contains(&d) {
-                        letters.push(d);
-                    }
+            for d in group.items.iter().filter_map(|item| item.drive()) {
+                if !letters.contains(&d) {
+                    letters.push(d);
                 }
             }
             let drives: Vec<config::DriveChange> = letters
@@ -998,6 +995,9 @@ impl Host for MainHost<'_, '_> {
     ) -> Result<String, String> {
         if self.program_running() {
             return Err("A program is running: end it first, then start this one".to_string());
+        }
+        if !self.cpu.bus.win32.enabled {
+            return Err(rust_dos::win32::installed::windows_off(item));
         }
         // An install from an earlier run is launched from a profile,
         // which mounts its drives and gives C: back after.
@@ -1045,12 +1045,7 @@ impl Host for MainHost<'_, '_> {
             drives.push((spec.drive, Some(spec.clone())));
         }
         let mounted = crate::config_file::mounted_drives(self.cpu);
-        let program = item
-            .path
-            .bytes()
-            .next()
-            .map(|b| b.to_ascii_uppercase().wrapping_sub(b'A'));
-        for drive in std::iter::once(2u8).chain(program) {
+        for drive in std::iter::once(2u8).chain(item.drive()) {
             if !drives.iter().any(|(d, _)| *d == drive)
                 && let Some(spec) = mounted.get(&drive)
             {

@@ -107,6 +107,15 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        // The offer to add what a setup installed takes its keys only: a
+        // tab clicked under it would change the page its Enter selects
+        // the new profile on.
+        if self.suggest.is_some() {
+            if let Target::Key(key) = target {
+                self.key(key, host);
+            }
+            return;
+        }
         if self.chooser.is_some() {
             self.chooser_clicked(target, host);
             return;

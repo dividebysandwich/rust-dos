@@ -393,6 +393,9 @@ impl Host for Machine {
         if self.program_running() {
             return Err("A program is running: end it first, then start this one".to_string());
         }
+        if !self.cpu.bus.win32.enabled {
+            return Err(rust_dos::win32::installed::windows_off(item));
+        }
         self.cpu.queue_batch_lines(item.launch().commands());
         Ok(format!("Starting {}", item.title))
     }

@@ -3689,3 +3689,38 @@ fn an_install_on_another_c_is_launched_from_its_profile() {
     ui.key(UiKey::Char('a'), &mut host);
     assert_eq!(host.added, ["The Game"]);
 }
+
+/// A tab clicked while the offer is open leaves the page as it is, and
+/// the offer's own keys still work.
+#[test]
+fn a_click_off_the_offer_s_keys_keeps_its_page() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    let mut frame = Frame::new(640, 400);
+    let layout = Layout::for_frame(640, 400);
+    let mut at = |ui: &mut ConfigUi, target: fn(&Target) -> bool| {
+        ui.draw(&mut frame);
+        let h = ui.hits.iter().find(|h| target(&h.target)).unwrap();
+        let x = layout.x + h.col * 8 + 4;
+        (x as i32, (layout.y + h.row * layout.cell_h + 4) as i32)
+    };
+    let (x, y) = at(&mut ui, |t| matches!(t, Target::Tab(Page::Drives)));
+    ui.click(x, y, &mut host);
+    assert_eq!(ui.page, Page::Games);
+    assert!(ui.suggest.is_some());
+    let (x, y) = at(&mut ui, |t| matches!(t, Target::Key(UiKey::Enter)));
+    ui.click(x, y, &mut host);
+    assert_eq!(host.added, ["The Game"]);
+    assert_eq!(ui.games.get(ui.row).map(|g| g.id.as_str()), Some("the game"));
+}
+
+/// WIN with nothing installed selects a row the page has.
+#[test]
+fn win_with_nothing_installed_selects_a_row_there_is() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    assert!(ui.row < ui.row_count());
+}

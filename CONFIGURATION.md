@@ -3617,8 +3617,11 @@ time, and `WIN PROGRAM` runs the program; in a batch file, or with the
 built-in Windows off, `WIN` and `PROGMAN` are unknown commands as
 before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
 
-- **Enter** starts the program, as its shortcut does. A shortcut to a
-  document, such as a README, isn't started.
+- **Enter** starts the program, as its shortcut does, with the built-in
+  Windows on. A shortcut to a PIF starts the DOS program the PIF names,
+  in its folder. A shortcut to a document, such as a README, isn't
+  started, nor is a program at a path a [`[launch]`](#launch) can't
+  take, such as one with a `[` in a long name.
 - **A** (or **Ins**) adds it to the games: a profile with
   `windows=builtin`, the drives it was installed on (C: and the CD; in
   the libretro core and the web page, the content's or the page's) and

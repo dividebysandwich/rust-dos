@@ -75,10 +75,9 @@ impl ConfigUi {
             Row::Item(g, _) => added.is_empty() || made(&self.installed[*g]),
             _ => false,
         });
-        self.row = base
-            + first
-                .or(rows.iter().position(|r| *r != Row::Header))
-                .unwrap_or(0);
+        // With nothing listed, the page's last row.
+        let at = first.or(rows.iter().position(|r| *r != Row::Header));
+        self.row = at.map_or(self.row_count().saturating_sub(1), |at| base + at);
         if added.is_empty() {
             if self.installed.is_empty() {
                 self.info("No Windows setup has installed programs yet");
@@ -157,12 +156,13 @@ impl ConfigUi {
                 }
             }
             // A document (a README.TXT) has no program to start it at
-            // the prompt.
+            // the prompt, nor has a program at a path a `[launch]` can't
+            // take.
             (Row::Item(g, i), UiKey::Enter | UiKey::Char('a' | 'A') | UiKey::Insert)
                 if !self.installed[g].items[i].program =>
             {
-                let title = &self.installed[g].items[i].title;
-                self.error(format!("{} is a document, not a program", title));
+                let why = self.installed[g].items[i].not_startable();
+                self.error(why);
             }
             // An install of another run, on a C: that isn't mounted: its
             // profile mounts its drives, and gives them back after.
