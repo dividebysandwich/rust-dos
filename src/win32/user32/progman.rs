@@ -395,6 +395,9 @@ mod tests {
     #[test]
     fn loading_restores_the_desktop_view_under_the_same_progman_handle() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // The machine only saves Win32's state while a program runs.
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.processes.push(Default::default());
         super::super::init(&mut cpu);
         let proc = proc_address(&cpu);
         let hwnd = window::new_hidden(
