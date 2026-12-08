@@ -949,8 +949,8 @@ fn bring_win31_vmm(
 /// As the tasks start sharing their debug registers (`win31_vmm`), give
 /// them all one set, as Windows 3.1 has one for the machine: the running
 /// task's, which its level 0 code may have armed, else, when a Win32
-/// program started the task that brought VMM, those of the task that
-/// ran last.
+/// program started the task that brought VMM, those of the task that ran
+/// last, or, before any task ran, the first live task's.
 fn start_sharing_debug_registers(cpu: &mut Cpu) {
     let win32 = &cpu.bus.win32;
     let running = win32
@@ -960,13 +960,17 @@ fn start_sharing_debug_registers(cpu: &mut Cpu) {
         .map(|t| t.id)
         .filter(|&id| super::is_task(win32, id));
     let last = *win32.win16.last_task;
+    let live = |t: &&Task16| t.exit_code.is_none();
+    let first = win32.win16.tasks.iter().find(live).map(|t| t.tid);
+    let from = running.or((last != 0).then_some(last)).or(first);
+    let Some(from) = from else { return };
     let dr = match running {
         Some(_) => crate::win32::seh::debug_registers(cpu),
         None => super::win16_ref(cpu)
-            .and_then(|p| p.threads.iter().find(|t| t.id == last))
+            .and_then(|p| p.threads.iter().find(|t| t.id == from))
             .map_or_else(Default::default, |t| t.dr),
     };
-    share_debug_registers(&mut cpu.bus.win32, running.unwrap_or(last), &dr);
+    share_debug_registers(&mut cpu.bus.win32, from, &dr);
 }
 
 /// Take Windows 3.1's VMM away again (`win31_vmm`), when the task that
@@ -1838,6 +1842,21 @@ mod tests {
     fn task_entered(cpu: &mut Cpu, tid: u32) {
         entered(&mut cpu.bus.win32, tid);
         cpu.bus.win32.win16.lock = 0;
+    }
+
+    /// Sharing that starts before any task ran (a Win32 program started
+    /// the task with the shim) takes the first live task's registers.
+    #[test]
+    fn sharing_before_any_task_ran_takes_the_first_live_task_s_registers() {
+        const FIRST: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        // Thread 1 runs and is no task's; tasks 2 and 3 never ran.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        cpu.bus.win32.processes[0].threads[1].dr = FIRST;
+        *cpu.bus.win32.win16.win31_vmm = true;
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, FIRST);
     }
 
     /// When no task runs any more (a client's task ended last, and the

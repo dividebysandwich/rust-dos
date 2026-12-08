@@ -50,13 +50,13 @@ const WIN32_VERSION: u16 = 154;
 /// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, 151's
 /// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`, 152's
 /// no extended PCM format or DirectSound 8 object type,
-/// `dsound::DIRECTSOUND8_SAVED`, and 153's no Win16 task's shims nor
-/// Windows 3.1's VMM, `win16::task::TASK_SHIMS_SAVED`). A state saved
-/// before 136 holds the built-in Windows' stubs in RAM with traps of
-/// 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit ones
-/// (`win32::trap`): the program would call other functions than its own,
-/// so the state doesn't load. States without a Windows program running
-/// have no W32 section and load as they did.
+/// `dsound::DIRECTSOUND8_SAVED`, and 153's no Win16 task's shims, VMM of
+/// Windows 3.1 or task that ran last, `win16::task::TASK_SHIMS_SAVED`). A
+/// state saved before 136 holds the built-in Windows' stubs in RAM with
+/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit ones
+/// (`win32::trap`): the program would call other functions than its own, so
+/// the state doesn't load. States without a Windows program running have no
+/// W32 section and load as they did.
 const WIN32_LOADS: [u16; 19] = [
     136,
     137,

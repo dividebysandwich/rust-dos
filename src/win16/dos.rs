@@ -433,7 +433,8 @@ fn call_handler(cpu: &mut Cpu, mut ctx: Context, handler: u32) {
 
 /// The "MS-DOS" vendor extensions' entry point (INT 2Fh AX=168Ah),
 /// far-called: AX=0100h gives the LDT's alias in AX, CF clear, as
-/// Windows 3.1's enhanced mode does; anything else sets CF.
+/// Windows for Workgroups 3.11's enhanced mode does; anything else sets
+/// CF.
 pub fn ms_dos_extensions(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let alias = cpu.ax() == 0x0100 && *cpu.bus.win32.win16.win31_vmm;
     if alias {

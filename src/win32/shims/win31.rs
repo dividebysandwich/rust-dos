@@ -79,9 +79,11 @@
 //! when a task with it starts: the alias at 00F7h (`ldt::LDT_ALIAS`), which
 //! 168Ah's "MS-DOS" entry gives; zeroed pages in VMM's place, writable and
 //! open to level 3, since VMM's code isn't the built-in Windows', with the
-//! page directory at 80038000h, writable as Windows 3.1's is; and shared
-//! debug registers. They stay until the process ends, as they are the
-//! machine's (`win16::task::win31_vmm`).
+//! page directory at 80038000h, writable as on Windows for Workgroups 3.11
+//! (#3489 is what that leaves open); and shared debug registers.
+//! `win16::task::win31_vmm` keeps them until the process ends, as they are
+//! the machine's. Where they can't be given, `win16::task::bring_win31_vmm`
+//! stops only a task that a game fix gives the shim to.
 
 pub mod gdi_heap;
 

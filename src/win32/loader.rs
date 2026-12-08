@@ -107,16 +107,15 @@ pub struct Loaded {
     pub stack: (u32, u32),
 }
 
-/// Where Windows 3.1's VMM is in the Win16 process: the start of the
-/// shared arena, 80000000h, as WIN386 has it in enhanced mode (Windows
-/// 95 has its shared arena there instead). Measured on Windows for
-/// Workgroups 3.11 on 86Box (tests/win16/data/win31-vmm/): VMM's pages,
-/// with its data, are there from 80001000h on, open to level 3 and
-/// writable from there, VMM's page directory among them at
-/// `WIN31_PAGE_DIRECTORY`. Windows 3.1 programs that run their own code at level 0 may
-/// read VMM's pages and walk the page directory there; the shim
-/// `Win31Vmm` gives them the pages up to the directory and the
-/// directory (`commit_win31_vmm`).
+/// Where Windows 3.1's VMM is in the Win16 process: the start of the shared
+/// arena, 80000000h, as WIN386 has it in enhanced mode (Windows 95 has its
+/// shared arena there instead). Measured on Windows for Workgroups 3.11 on
+/// 86Box (tests/win16/data/win31-vmm/): VMM's pages, with its data, are
+/// there from 80001000h on, open to level 3 and writable from there, VMM's
+/// page directory among them at `WIN31_PAGE_DIRECTORY`. Windows 3.1
+/// programs that run their own code at level 0 may read and write VMM's
+/// pages and walk the page directory there; the shim `Win31Vmm` gives them
+/// the pages up to the directory and the directory (`commit_win31_vmm`).
 pub const WIN31_VMM: u32 = SHARED;
 
 /// Where Windows 3.1's VMM maps its page directory (`WIN31_VMM`).
@@ -135,19 +134,21 @@ fn reserve_win31_vmm(memory: &mut Memory) -> Option<()> {
     Some(())
 }
 
-/// Put Windows 3.1's VMM's pages in its place (`reserve_win31_vmm`):
-/// zeroed pages from 80001000h up to the page directory, and the
-/// process's own page directory at `WIN31_PAGE_DIRECTORY`, all writable
-/// and open to level 3, as Windows 3.1 maps them (an entry a task writes
-/// there maps what it says: #3489). VMM's code isn't the built-in
-/// Windows', so its pages are zeros where Windows 3.1 has VMM's data;
-/// what a program can find is that they are there, and the page
-/// directory it walks. The pages come from the pool and never go out to
-/// the page file, as the system's own don't. `NoPlace` without the
-/// reservation, as in a process restored from a state saved before it,
-/// whose shared arena may have blocks there; `NoMemory`, having given
-/// back what it took, when the pool runs out. Each failure has a line in
-/// the log.
+/// Put Windows 3.1's VMM's pages in its place (`reserve_win31_vmm`): zeroed
+/// pages from 80001000h up to the page directory, and the process's own
+/// page directory at `WIN31_PAGE_DIRECTORY`, all writable and open to level
+/// 3, as Windows for Workgroups 3.11 maps them. A known problem comes with
+/// the writable directory: an entry a task writes there maps what it says,
+/// so a page mapped twice, or one of another process, can go back to the
+/// pool twice, or go out to the page file while another entry still maps it
+/// (#3489). VMM's code isn't the built-in Windows', so its pages are zeros
+/// where Windows 3.1 has VMM's data; what a program can find is that they
+/// are there, and the page directory it walks. The pages come from the pool
+/// and never go out to the page file, as the system's own don't. `NoPlace`
+/// without the reservation, as in a process restored from a state saved
+/// before it, whose shared arena may have blocks there; `NoMemory`, having
+/// given back what it took, when the pool runs out. Each failure has a line
+/// in the log.
 pub fn commit_win31_vmm(
     memory: &mut Memory,
     bus: &mut crate::bus::Bus,
