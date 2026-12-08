@@ -7,21 +7,28 @@ on the machine. AGENTS.md ("Behaviour: closer to the real machine beats
 unchanged results") has the short rules. Read this before you write or
 review such a change.
 
+Everything here runs on the agent's own machine, with no person and no
+real hardware: the real BIOSes and systems run in 86Box.
+
 #3517 is the example used below. 1st Person Pinball drew a box black
 because rust-dos's INT 10h character output didn't leave the VGA
-sequencer's Map Mask at 0Fh, as DOSBox's does. The first version cited
-only DOSBox's source for what the real BIOS does, changed only the Map
-Mask, and left the scroll, which is likely to share that side effect,
-unchanged without a probe.
+sequencer's Map Mask at 0Fh. The first version cited only DOSBox's
+source for what the real BIOS does, and changed only the Map Mask after
+character output. The probe in `fixtures/probe-vga-int10-registers/`
+then showed, on five vendors' BIOSes, that the scroll leaves the Map
+Mask at 0Fh too, that both reset one more graphics controller register
+each, that they leave the Bit Mask alone, and that rust-dos drew a
+character for a hidden page on the page on the screen.
 
 ## Sources of evidence
 
 These count as evidence of what the real system does, best first:
 
 1. A probe on the real system: a real PC, or real Windows.
-2. A probe on an emulated real PC, such as 86Box, that runs the real
-   BIOS ROM and the real DOS or Windows. The code that answers the call
-   is then the real system's.
+2. A probe on an emulated real PC that runs the real BIOS ROM and the
+   real DOS or Windows, in 86Box. The code that answers the call is then
+   the real system's. This is the one to use: the sections below say
+   how.
 3. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
@@ -38,33 +45,81 @@ These aren't evidence. They tell you what to probe:
 - assembly, a register dump or a quote with no named source;
 - the emulator's own behaviour, or a test that checks it.
 
-## Probes
+## BIOS probes
 
-A probe is a small program of our own that makes the call on the real
-system and records what it finds. For a change to a call's side
-effects:
+`tools/bios_probe.py` runs a probe on five vendors' VGA BIOSes at once
+(IBM, Tseng Labs, Cirrus Logic, Trident and Paradise), each on an AMI
+286 board in 86Box, and on a rust-dos build, and prints what each one
+left. A probe is a boot sector, so no DOS runs under it: it sees the
+BIOS alone. A run takes about half a minute and needs no input.
 
-- Before the call, set everything the call could change and the probe
-  can read back to values that the BIOS or system wouldn't choose: for
-  the VGA, the sequencer's and graphics controller's registers and their
-  index registers. After the call, read all of them back.
-- Make every call that the change touches, and the calls that do the
-  same kind of work in the real system and are likely to share its code.
-  For INT 10h text in a graphics mode, that is AH=09h, 0Ah and 0Eh, the
-  scroll (AH=06h, 07h) and the pixel calls (AH=0Ch, 0Dh). Call each in
-  every mode the change covers.
-- Test every argument the emulator handles, such as a page in BH that
-  isn't the page on the screen.
-- A register that can't be read back, such as the EGA's, is checked
-  through its effect: draw after the call and read the pixels back.
+### Setting up, once
 
-Where vendors or versions could differ, probe at least two and say
-which one the emulator follows and why: two VGA BIOSes (IBM's and a
-common SVGA card's, such as a Tseng ET4000 or an S3), two DOS versions,
-or Windows 95 and 98 where the behaviour could have changed between
-them. Follow IBM's BIOS or the Windows version the program needs,
-unless probes of more cards show that most cards of the program's time
-behave otherwise.
+- NASM, on `PATH` or given with `--nasm`: from https://www.nasm.us/ or
+  the system's package manager.
+- 86Box and its ROM set, of the same version: the program from
+  https://github.com/86Box/86Box/releases and the ROMs from
+  https://github.com/86Box/roms/releases. Unpack the ROM set so that
+  its folders (`machines`, `video` and the others) are in a folder named
+  `roms` beside the program. Set `RUST_DOS_86BOX` to the program's path,
+  or give it with `--86box`.
+
+The script has been used with 86Box 6.0 on Windows. It writes each
+machine's configuration and CMOS itself, so 86Box needs no setting up.
+
+### Writing one
+
+1. Copy `tools/bios_probe/template.asm` to `fixtures/probe-<name>/`.
+   `boot.inc` (beside the template) loads it and gives it the result
+   buffer, the `finish` that writes the results back, and macros to set
+   and read the VGA's indexed registers.
+2. For each call, set everything the call could change and the probe can
+   read back to values that no BIOS would choose, make the call, and
+   store what it left with `stosb`. For the VGA, that is the sequencer's
+   and graphics controller's registers and their index registers.
+   Give every test the same number of bytes.
+3. Make every call that the change touches, and the calls that do the
+   same kind of work and are likely to share the BIOS's code. For INT 10h
+   text in a graphics mode, that is AH=09h, 0Ah and 0Eh, the scroll
+   (AH=06h, 07h) and the pixels (AH=0Ch). Call each in every mode the
+   change covers, and with every argument the emulator handles, such as a
+   page in BH that isn't the one on the screen.
+4. Run it, with a build of the branch or of main:
+
+   ```
+   python tools/bios_probe.py fixtures/probe-<name>/<name>.asm \
+       --rust-dos path/to/rust-dos.exe --record N \
+       --out fixtures/probe-<name>/results.txt
+   ```
+
+   N is the bytes each test stores. The table gives each machine's bytes,
+   one test a line, and marks the tests where rust-dos differs from
+   every real BIOS.
+
+The code has to run on a 286: NASM refuses 80386 instructions, since
+`boot.inc` says `cpu 286`. A register that can't be read back, such as
+the EGA's, is checked through its effect: draw after the call and read
+the pixels back, as the probe in `fixtures/probe-vga-int10-registers/`
+does for the page.
+
+### Reading the results
+
+- Where the five BIOSes agree, rust-dos does what they do.
+- Where they differ, programs of their time couldn't rely on either
+  behaviour. Follow IBM's BIOS, unless the program the work is for needs
+  another one's, and say which in the code's comment and the pull
+  request. In #3517, Set/Reset and Enable Set/Reset are such a case.
+
+## DOS and Windows probes
+
+A probe of a DOS or Windows call runs once, in 86Box, on the version
+the program the work is for needs: MS-DOS 6.22 or 7.1 for a DOS program,
+Windows 98 SE for a Windows program, unless it needs another. One
+version is enough. The `fixtures/probe-*` folders with a
+`results-win98se-86box.txt`, such as `fixtures/probe-child-popup/`, are
+examples, and their READMEs say how each was run.
+
+## Where it goes
 
 The probe's source and its output go in the pull request, where
 [test-resources.md](test-resources.md) says. Its output is the values
@@ -74,10 +129,9 @@ the probe read, and nothing copied from the BIOS or the system.
 
 The change makes the emulator do what the probe showed for every call
 it touches, and for the calls that share that behaviour, even the parts
-the program the work is for doesn't need. In #3517 that means probing
-the scroll and the graphics controller's registers along with the
-character output's Map Mask, and fixing each one the probe shows the
-BIOS sets.
+the program the work is for doesn't need. In #3517 that means the
+scroll as well as character output, and the graphics controller
+registers each one resets, as well as the Map Mask.
 
 A confirmed review finding about those calls is fixed in the same pull
 request, including a bug main already had. A finding about a different

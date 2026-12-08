@@ -307,6 +307,11 @@ jobs:
       - name: Test the instruction-count tool
         run: '"$FIXTURE_PYTHON" tools/test_icount.py -v'
 
+      # tools/bios_probe.py's own logic, on made-up images and results,
+      # with no NASM, 86Box or rust-dos.
+      - name: Test the BIOS probe runner
+        run: '"$FIXTURE_PYTHON" tools/test_bios_probe.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci

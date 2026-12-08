@@ -638,13 +638,15 @@ side effects) needs evidence of what the real system does. **Read
 `docs/real-behaviour.md` before you write or review one.** In short:
 
 - The evidence is a probe on the real system or on an emulated real PC
-  that runs the real BIOS and system, such as 86Box, with its source and
+  that runs the real BIOS and system, in 86Box, with its source and
   output in the pull request, or documentation cited by section: the
   vendor's, or Ralf Brown's Interrupt List for what a call takes and
   returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
-- Where vendors or versions could differ, probe at least two, and say
-  which one the emulator follows.
+- A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
+  on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
+  the BIOSes differ, say which one the emulator follows. A DOS or
+  Windows call is probed once, on the version the program needs.
 - The change does what the probe shows for every call it touches and
   for the calls that share that behaviour, even the parts the program
   the work is for doesn't need.
