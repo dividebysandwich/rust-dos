@@ -507,6 +507,23 @@ fn the_bios_writes_text_in_graphics_modes() {
 }
 
 #[test]
+fn the_planar_bios_character_output_leaves_all_planes_selected() {
+    // The EGA/VGA BIOS's character output selects all four planes before
+    // it draws and leaves the Map Mask there. Programs that follow it with
+    // their own planar copies see 0Fh, as DOSBox's WriteChar leaves it.
+    let mut cpu = machine(0x0D);
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    int10(&mut cpu, 0x0941, 0x0007, 1, 0);
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F);
+
+    // The CGA's character output has no sequencer planes to select.
+    let mut cpu = machine(0x04);
+    cpu.bus.vga.sequencer_regs[2] = 0x08;
+    int10(&mut cpu, 0x0941, 0x0003, 1, 0);
+    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x08);
+}
+
+#[test]
 fn graphics_pixels_xor_and_scroll() {
     let mut cpu = machine(0x12);
     int10(&mut cpu, 0x0C05, 0, 10, 20);

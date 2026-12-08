@@ -233,6 +233,16 @@ fn glyph_address(bus: &Bus, ch: u8) -> usize {
 /// in `color` and the rest in colour 0, or with bit 7 of `color` set the
 /// glyph's pixels XORed and the rest left alone.
 pub fn draw_char(bus: &mut Bus, col: usize, row: usize, ch: u8, color: u8) {
+    // The EGA/VGA BIOS draws a character through all four planes and
+    // leaves the sequencer's Map Mask there: its INT 10h character output
+    // writes 3C4h, 2, then 3C5h, 0Fh first (DOSBox's `WriteChar` does the
+    // same for its M_EGA modes). Programs that follow a BIOS character
+    // write with their own planar copy see the mask 0Fh; drawing the
+    // glyph directly must leave the same register behind.
+    if let Some((Layout::Planar, _, _)) = layout(bus) {
+        bus.io_write(0x3C4, 0x02);
+        bus.io_write(0x3C5, 0x0F);
+    }
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let xor = xors(bus, color);
