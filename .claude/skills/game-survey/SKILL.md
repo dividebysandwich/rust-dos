@@ -169,7 +169,9 @@ findings; they don't file issues (Phase 3 does).
 
 1. **Make the copy** in `$G`, and limit setup to about 10 minutes. A
    game that isn't running by then gets the outcome `setup` or an issue
-   (step 5 says which).
+   (step 5 says which). A finding that stops setup is narrowed as step
+   3 says, and its few minutes don't count toward the 10. When a changed
+   setting gets past it, play the minutes with that setting.
    - Layouts 1 and 2: copy the folder, or unpack the archive, into
      `$G/c`. A package or a folder with a configuration is started by
      giving its path to `$BIN`, which imports it as a dropped file
@@ -202,7 +204,15 @@ findings; they don't file issues (Phase 3 does).
      files of `game-polish` Phase 0 step 4, and start the watcher of its
      step 5. Use the configuration's own settings, `cycles` included:
      they are what a player of the collection gets. Change one only to
-     narrow a finding, and say so in the finding.
+     narrow a finding, and say so in the finding and in every finding
+     made after it. The import writes the game's profile again at each
+     launch, so an edit to the profile is lost: put the setting in a
+     `[rust-dos]` section of the copy's `dosbox.conf` (or the layout's
+     own configuration), and take it out again when it has served.
+   - To reach a part of the game its launcher's menu doesn't offer, or
+     to run one of its programs by hand, edit the copy's batch file.
+     Leaving the launcher with Ctrl+C ends the game's profile and its
+     drives, and there is no way back into them but a new launch.
    - A launcher that shows a menu (sound card, video mode, language)
      gets its default choice first, or with no default the first one
      the configured machine can show (no Tandy graphics on a VGA
@@ -240,7 +250,11 @@ findings; they don't file issues (Phase 3 does).
    write how often it happens. Narrow it for a few minutes, not more:
    the instruction pointer and the interrupt, port or call where it
    goes wrong (`/api/log`, a short trace around it), the video mode and
-   card fields, the audio fields. For each finding also write its
+   card fields, the audio fields. A failure that passes too fast for
+   screenshots (a program that quits within a second) is caught by
+   pausing on a `wait_mode` or `wait_text` event, or by lowering the
+   speed with `/api/speed`, before taking the pictures. For each
+   finding also write its
    **signature**: the shortest line that another game showing the same
    cause would share, such as `trouble: Unhandled INT 2Fh AX=1687h`,
    `panic: <message>`, `invalid opcode 0F 0B at protected-mode entry`,
@@ -255,12 +269,21 @@ findings; they don't file issues (Phase 3 does).
    emulator's problem until something shows otherwise, the import of
    that configuration included. A copy that misses files, a launcher
    that names a file the archive doesn't have, a game that is broken on
-   real hardware too: those are the copy's or the game's. Don't run
-   the game in another emulator to compare: it takes input only through
-   its window on the host desktop, which sessions never type into or
-   click. Write down what is known instead (the collection's
-   configuration, the game's manual, how the hardware is documented to
-   behave), and say in the finding that it wasn't compared.
+   real hardware too: those are the copy's or the game's. Another
+   emulator can only be used for what it shows without input, since
+   sessions never type into or click a window on the host desktop:
+   started on a separate copy of the game (it writes to the game's
+   folder), whether it stays up or exits, and its console output. Its
+   picture isn't compared. Beyond that, write down what is known (the
+   collection's configuration, the game's manual, how the hardware is
+   documented to behave), and say in the finding what was compared.
+   - A Windows 3.x game started from its own folder runs the Windows
+     installed there, with the drivers it was installed with. Check
+     its video driver against the card the import chose ("machine" in
+     CONFIGURATION.md says when the import keeps DOSBox's S3), and
+     test each of its programs: a disc can mix 16-bit and Win32s ones,
+     which fail differently. Windows' mouse takes relative moves
+     (`dx`, `dy`), which its acceleration enlarges.
 5. **End the session.** Save `/api/stats` and `/api/status` as
    `$G/end.*.json` while the emulator runs (before the quit of step 2
    when it closes rust-dos), quit the game, stop the watcher and the
@@ -295,12 +318,19 @@ cause gets one issue across all the games that show it. File as results
 come in, rather than at the end: a cause that is already filed then
 only gains a game.
 
-1. **Group by cause.** Findings with the same signature are one cause.
+1. **Check each finding** against the files the session kept before
+   filing it: the log lines it quotes, the addresses, the hashes, and
+   each claim about the game's files. Sessions misread and mix up
+   runs. Leave out the log-only lines that the real BIOS or DOS
+   leaves unanswered too (a call the real system doesn't have is no
+   gap), and findings the session couldn't tell from the game's own
+   behaviour: list both in the report.
+2. **Group by cause.** Findings with the same signature are one cause.
    Findings with different signatures can be one too, when the narrowing
    points at the same place (one unhandled call that leaves three games
    with black screens). Keep `$W/causes.md`: signature, issue number,
    games.
-2. **Look for an issue first.** Search the repository's open and closed
+3. **Look for an issue first.** Search the repository's open and closed
    issues for the signature's key words (the interrupt and function,
    the port, the message) and for each game's name:
    `gh issue list --state all --search "<words>" --limit 30`.
@@ -315,18 +345,18 @@ only gains a game.
      it in the report with the new games.
    - The game has issues of its own for other problems: link them from
      the new one.
-3. **Label.** Look at the repository's labels (`gh label list`) and
+4. **Label.** Look at the repository's labels (`gh label list`) and
    invent none. Every issue gets `bug` (or `enhancement` for a feature
    the emulator lacks) and one priority label. A problem a player of a
    game meets (it doesn't start, crashes, hangs, draws or sounds wrong,
    loses input, runs below full speed) is `high-priority`. A gap seen
    only in the log that nothing visible depends on is `low-priority`,
    as step 2 of the pull request lifecycle in `AGENTS.md` says.
-4. **Title.** What goes wrong and where. For one game: "Lemmings
+5. **Title.** What goes wrong and where. For one game: "Lemmings
    (1991): level select screen draws in wrong colours (Tandy video)".
    For several: the shared cause or symptom and the count, such as
    "Unhandled INT 2Fh AX=1687h stops DPMI start-up in 4 games".
-5. **Body.**
+6. **Body.**
 
    ```markdown
    ## What happens
@@ -364,16 +394,20 @@ only gains a game.
    Found at <commit> in a survey of <N> games, <minutes> minutes each.
    ```
 
+   When an issue's steps only work past another finding (a setting
+   changed to get further), file that finding first and give its
+   number in "Settings", so each issue can be read alone.
+
    Leave a section out when it has nothing, apart from "What happens",
    "Games" and "How to reproduce", which every issue has. The states
    and screenshots stay in `$W`. Name them in the report, never in the
    issue.
-6. **Check before posting.** Read the whole text as "Before each push
+7. **Check before posting.** Read the whole text as "Before each push
    or post" in `docs/test-resources.md` says: no host paths (the log,
    the state replies and pictures of the prompt carry them), no
    collection names or short folder names, no serial numbers, nothing
    about where the copy came from.
-7. **Pace.** GitHub limits how fast an account can create content.
+8. **Pace.** GitHub limits how fast an account can create content.
    Leave a few seconds between issues and comments, and when `gh`
    reports a secondary rate limit, wait the time it gives before the
    next one.
