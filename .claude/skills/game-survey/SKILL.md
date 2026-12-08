@@ -118,27 +118,27 @@ they hold, then show the user the counts by layout before playing.
 3. **A curated DOSBox collection.** Large collections made for DOSBox
    split each game in two:
    - The game's files: an archive per game, named `Name (Year).zip`, in
-     a folder of the collection (`<root>/<tree>/<Collection>/`). The
+     a folder of the collection (`<top>/<tree>/<Collection>/`). The
      archive holds one top folder, the game's short name (eight
      characters or fewer, made from the game's name), with the game
      installed in it, its disc images under `<short>/cd/` where it has
      any, and an empty marker file named after the game.
-   - The launchers: a separate metadata archive, in a `Content` folder
-     at the collection's top, holds for every game
-     `<tree>/<Collection>/!<kind>/<short>/` with the game's
-     `dosbox.conf`, a launcher batch file `Name (Year).bat`,
+   - The launchers: a separate metadata archive, in `<top>/Content/`,
+     holds for every game `<tree>/<Collection>/!<kind>/<short>/` with
+     the game's `dosbox.conf`, a launcher batch file `Name (Year).bat`,
      `install.bat`, and `Extras/` (alternate launchers, manuals).
      `!<kind>` is a folder whose name starts with `!`, such as `!dos` or
      `!win3x`. The same layout may also be there unpacked.
-   - The `dosbox.conf`'s `[autoexec]` mounts paths relative to the
-     collection's top folder, the one above `<Collection>`:
-     `mount c .\<Collection>\` then `cd <short>`, or
-     `mount c .\<Collection>\<short>\` and `imgmount d
-     .\<Collection>\<short>\cd\<image> -t iso`.
-   - A collection of Windows 3.x games mounts a shared Windows folder
-     as well, which the collection keeps in an archive of its own under
-     `<tree>/util/`. The games' configurations start Windows from
-     there.
+   - The `dosbox.conf`'s `[autoexec]` mounts paths relative to
+     `<tree>`, the folder above `<Collection>`, which the launcher
+     changes to before it starts DOSBox: `mount c .\<Collection>\`
+     then `cd <short>`, or `mount c .\<Collection>\<short>\` and
+     `imgmount d .\<Collection>\<short>\cd\<image> -t iso`.
+   - A Windows 3.x game's archive carries the Windows it runs on, where
+     it needs one: a `WINDOWS` folder, `AUTOEXEC.BAT`, `CONFIG.SYS` and
+     a `run.bat` that the configuration calls. `<tree>/util/` holds
+     the collection's own DOSBox builds and helper programs in
+     archives, which a survey doesn't need.
 
    Match a game's files with its launchers by the short name: the top
    folder in the game's archive is the `<short>` folder in `!<kind>`.
@@ -180,12 +180,10 @@ findings; they don't file issues (Phase 3 does).
    - Layout 3: rebuild the part of the collection the game needs, with
      the same relative paths: unpack the game's archive into
      `$G/<tree>/<Collection>/`, its `!<kind>/<short>/` folder from the
-     metadata archive into `$G/<tree>/<Collection>/!<kind>/`, and for a
-     Windows 3.x game the shared Windows folder from `util` where the
-     configuration mounts it. Start `$BIN` with the path of that
-     `dosbox.conf`. If the log says a path "isn't there from any folder
-     it was looked for from", the rebuilt layout is wrong: fix the copy,
-     not the configuration.
+     metadata archive into `$G/<tree>/<Collection>/!<kind>/`. Start
+     `$BIN` with the path of that `dosbox.conf`. If the log says a path
+     "isn't there from any folder it was looked for from", the rebuilt
+     layout is wrong: fix the copy, not the configuration.
    - Layout 4: copy `YEAR/NAME` and `!<kind>/YEAR/NAME` into `$G` with
      the same relative paths, read `NAME.bat` for how it starts
      rust-dos, and start `$BIN` the same way.
@@ -198,14 +196,20 @@ findings; they don't file issues (Phase 3 does).
      keeps those ROMs, and start every import with
      `--config $G/rust-dos.conf`. Only a plain folder started with `-d`
      takes `--no-config`, as in `game-polish`.
-   - In every layout, add the debug server, the log and the output
+   - In every layout, start `$BIN` with `$G` as the working directory,
+     since once a game's profile ends the emulator's C: is the host
+     folder it started in. Add the debug server, the log and the output
      files of `game-polish` Phase 0 step 4, and start the watcher of its
      step 5. Use the configuration's own settings, `cycles` included:
      they are what a player of the collection gets. Change one only to
      narrow a finding, and say so in the finding.
    - A launcher that shows a menu (sound card, video mode, language)
-     gets its default choice first. Try others only to narrow a finding.
-2. **Play.** Cover, in this order, as far as the minutes go:
+     gets its default choice first, or with no default the first one
+     the configured machine can show (no Tandy graphics on a VGA
+     machine). Try others only to narrow a finding.
+2. **Play.** Once the game runs, write the time the minutes end to
+   `$G/end-at`, and check the clock against it rather than guessing.
+   Cover, in this order, as far as the minutes go:
    1. the start: the launcher, the installer or setup if it runs on the
       first start, and the game's own sound and video setup, with the
       configuration's sound card chosen;
@@ -217,15 +221,21 @@ findings; they don't file issues (Phase 3 does).
       configuration's commands end with `EXIT`, rust-dos closes when the
       game ends (the log's last line is `[SHELL] Exiting Emulator via
       command...`). That is the expected end, not a crash, and leaves no
-      prompt to check.
+      prompt to check. A game with no way to quit ends with
+      `/api/control/reboot_shell`: say so in the result, and don't take
+      the prompt that follows for the game's, since the profile has
+      ended with it.
 
    Work in the act-then-look loop of `debug-emulator`, and look at each
    screenshot. Every couple of minutes read the watcher's `alerts.log`
-   and `trouble.log`, and `/api/status`'s audio peak. Save a state at
+   and `trouble.log`, and `/api/status`'s audio peak. When keys do
+   nothing, find the game's controls before calling that a finding:
+   read its manual if the copy has one, or the scan codes its keyboard
+   handler compares (the INT 9 vector at `0000:0024`). Save a state at
    each new screen or area into `$G/states/`, with `/api/stats` and
    `/api/status` beside it, as `game-polish` asks.
 3. **Record each finding** as `game-polish`'s "Recording a finding"
-   says, into `$G/findings.md`, with the capture in `$G/shots/` and the
+   says, into `$G/findings.txt`, with the capture in `$G/shots/` and the
    log lines around it. Reproduce it once from the nearest state and
    write how often it happens. Narrow it for a few minutes, not more:
    the instruction pointer and the interrupt, port or call where it
@@ -245,14 +255,18 @@ findings; they don't file issues (Phase 3 does).
    emulator's problem until something shows otherwise, the import of
    that configuration included. A copy that misses files, a launcher
    that names a file the archive doesn't have, a game that is broken on
-   real hardware too: those are the copy's or the game's. If a DOSBox
-   build is installed, run the same configuration there for a finding
-   you aren't sure of, and write what it did.
+   real hardware too: those are the copy's or the game's. Don't run
+   the game in another emulator to compare: it takes input only through
+   its window on the host desktop, which sessions never type into or
+   click. Write down what is known instead (the collection's
+   configuration, the game's manual, how the hardware is documented to
+   behave), and say in the finding that it wasn't compared.
 5. **End the session.** Save `/api/stats` and `/api/status` as
    `$G/end.*.json` while the emulator runs (before the quit of step 2
    when it closes rust-dos), quit the game, stop the watcher and the
    emulator by their PIDs, and write `$G/result.json` with the outcome,
-   the minutes played, how far the game got, the findings with their
+   the minutes played, what was covered (the list of step 2's parts
+   reached, which says how much a `works` means), the findings with their
    signatures, the release and version, the SHA-256 of the main program
    and of each disc image, and the settings that ran (from `/api/status`
    or the log's import lines, as rust-dos settings). Outcomes:
