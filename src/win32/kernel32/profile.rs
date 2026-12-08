@@ -3,6 +3,7 @@
 //! Each call reads the file again, and a change writes it again whole,
 //! as "[section]" and "key=value" lines.
 
+use super::path::ERROR_FILE_NOT_FOUND;
 use super::text::{ansi_to_wide, read_string, read_wide_string, wide_to_ansi};
 use super::{ERROR_INVALID_PARAMETER, ERROR_PATH_NOT_FOUND, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
@@ -135,18 +136,18 @@ fn path_of(name: Option<&[u8]>) -> String {
     }
 }
 
-/// The text of the file at `path`, or None if it can't be read: also
-/// when a program has it open without FILE_SHARE_READ.
-fn read_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
+/// The text of the file at `path`, or the error opening it. A writer
+/// needs to distinguish an absent file from one it cannot read.
+fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
     if super::path::open_sharing(cpu, path).is_some_and(|s| s & FILE_SHARE_READ == 0) {
-        return None;
+        return Err(ERROR_SHARING_VIOLATION);
     }
     let owner = cpu.bus.win32.psp;
     let disk = &mut cpu.bus.disk;
     // As a Win32 open, which a full DOS file table doesn't stop.
     let handle = disk
         .win32_open_call(|disk| disk.open_file(path, 0, owner))
-        .ok()?;
+        .map_err(u32::from)?;
     let mut text = Vec::new();
     loop {
         match disk.read_file(handle, 0x8000) {
@@ -155,7 +156,7 @@ fn read_file(cpu: &mut Cpu, path: &str) -> Option<Vec<u8>> {
         }
     }
     disk.close_file(handle);
-    Some(text)
+    Ok(text)
 }
 
 /// The sections of the profile `file` (NULL for WIN.INI; "" is none).
@@ -647,8 +648,10 @@ pub(super) fn get_private_profile_section_names_a(cpu: &mut Cpu, args: &[u32]) -
     put_section_names(cpu, &sections, to, size)
 }
 
-/// Write the profile `file` back if `change` changed its sections:
-/// FALSE with DOS's error if it can't be written, or with
+/// Write the profile `file` back if `change` changed its sections or
+/// the file does not exist. Windows 98 creates an empty profile even
+/// when asked to delete a section or key that is not there. Return
+/// FALSE with DOS's error if the file can't be written, or with
 /// ERROR_SHARING_VIOLATION if a program has it open without sharing it
 /// for reading and writing.
 fn store(
@@ -666,8 +669,15 @@ fn store(
         set_error(cpu, ERROR_SHARING_VIOLATION);
         return Some(FALSE);
     }
-    let mut sections = parse(&read_file(cpu, &path).unwrap_or_default());
-    if !change(&mut sections) {
+    let text = read_file(cpu, &path);
+    if matches!(text, Err(ERROR_PATH_NOT_FOUND)) {
+        // The whole-file writer makes missing directories on FAT
+        // images, but profile writes require the parent to exist.
+        set_error(cpu, ERROR_PATH_NOT_FOUND);
+        return Some(FALSE);
+    }
+    let mut sections = parse(text.as_deref().unwrap_or_default());
+    if !change(&mut sections) && !matches!(text, Err(ERROR_FILE_NOT_FOUND)) {
         return Some(TRUE);
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
@@ -753,9 +763,9 @@ fn write_string(cpu: &mut Cpu, args: [u32; 3], file: Option<Vec<u8>>) -> Option<
         return None;
     };
     let Some(section) = section else {
-        // With nothing but the file, Windows writes its cached copy: there
-        // is none.
-        return Some((key.is_none() && value.is_none()) as u32);
+        // The all-NULL WIN.INI cache flush returns FALSE. We cache
+        // nothing and do not touch the file or last error.
+        return Some(FALSE);
     };
     store(cpu, file, |sections| {
         set_string(sections, &section, key.as_deref(), value.as_deref())
@@ -766,6 +776,14 @@ pub(super) fn write_private_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Opt
     let Ok(file) = optional(cpu, args[3]) else {
         return None;
     };
+    if args[..3] == [0, 0, 0] {
+        // Windows 98 rejects a NULL filename here. A supplied filename
+        // requests a cache flush, which returns FALSE without writing.
+        if file.is_none() {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
+        return Some(FALSE);
+    }
     write_string(cpu, [args[0], args[1], args[2]], file)
 }
 
@@ -820,6 +838,159 @@ pub(super) fn write_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 mod tests {
     use super::*;
     use crate::printer::PrinterOutput;
+
+    #[test]
+    fn profile_flush_results_and_last_error_match_windows() {
+        let dir = crate::test_dir::path("profile-write-flush");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let file = 0x80000;
+        let marker = 0x1234;
+        cpu.bus.guest_write_bytes(file, b"C:\\FLUSH.INI\0");
+
+        let path = dir.join("FLUSH.INI");
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert!(!path.exists());
+
+        let existing = b"; unchanged\n[Other]\nKey=1\n";
+        std::fs::write(&path, existing).unwrap();
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert_eq!(std::fs::read(path).unwrap(), existing);
+
+        cpu.bus.guest_write_bytes(file, b"\0");
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+
+        set_error(&mut cpu, marker);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[0, 0, 0, 0]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_INVALID_PARAMETER);
+
+        set_error(&mut cpu, marker);
+        assert_eq!(write_profile_string_a(&mut cpu, &[0, 0, 0]), Some(FALSE));
+        assert_eq!(crate::win32::last_error(&mut cpu), marker);
+        assert!(!dir.join("WINDOWS").join("WIN.INI").exists());
+    }
+
+    #[test]
+    fn no_op_profile_writes_create_missing_files() {
+        let dir = crate::test_dir::path("profile-write-create");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let section = 0x80000;
+        let key = section + 0x20;
+        let file = section + 0x40;
+        cpu.bus.guest_write_bytes(section, b"Test\0");
+        cpu.bus.guest_write_bytes(key, b"Key\0");
+
+        cpu.bus.guest_write_bytes(file, b"C:\\SECT.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(TRUE)
+        );
+        assert!(std::fs::read(dir.join("SECT.INI")).unwrap().is_empty());
+
+        cpu.bus.guest_write_bytes(file, b"C:\\KEY.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, key, 0, file]),
+            Some(TRUE)
+        );
+        assert!(std::fs::read(dir.join("KEY.INI")).unwrap().is_empty());
+
+        cpu.bus.guest_write_bytes(file, b"C:\\SECTAPI.INI\0");
+        assert_eq!(
+            write_private_profile_section_a(&mut cpu, &[section, 0, file]),
+            Some(TRUE)
+        );
+        assert!(std::fs::read(dir.join("SECTAPI.INI")).unwrap().is_empty());
+
+        let existing = b"; unchanged\n[Other]\nKey=1\n";
+        std::fs::write(dir.join("EXIST.INI"), existing).unwrap();
+        cpu.bus.guest_write_bytes(file, b"C:\\EXIST.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(TRUE)
+        );
+        assert_eq!(std::fs::read(dir.join("EXIST.INI")).unwrap(), existing);
+
+        cpu.bus.guest_write_bytes(file, b"C:\\ABSENT\\NO.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
+        assert!(!dir.join("ABSENT").exists());
+    }
+
+    #[test]
+    fn profile_writes_do_not_make_missing_fat_directories() {
+        let dir = crate::test_dir::path("profile-write-fat");
+        std::fs::create_dir(&dir).unwrap();
+        let image = dir.join("profile.img");
+        crate::diskimage::DiskImage::blank_hard_disk("profile.img", 8 << 20, Some("PROFILE"))
+            .unwrap()
+            .copy_to(&image)
+            .unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus
+            .disk
+            .mount(
+                crate::disk::DRIVE_D,
+                &image,
+                crate::disk::MountOptions::default(),
+                false,
+            )
+            .unwrap();
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let section = 0x80000;
+        let file = section + 0x40;
+        let key = section + 0x80;
+        let value = section + 0xc0;
+        cpu.bus.guest_write_bytes(section, b"Test\0");
+        cpu.bus.guest_write_bytes(key, b"Key\0");
+        cpu.bus.guest_write_bytes(value, b"Value\0");
+        cpu.bus.guest_write_bytes(file, b"D:\\ABSENT\\NO.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
+        assert!(!cpu.bus.disk.exists(r"D:\ABSENT"));
+        set_error(&mut cpu, 0x1234);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, key, value, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
+        assert!(!cpu.bus.disk.exists(r"D:\ABSENT"));
+    }
 
     /// What GetProfileStringA gives for `key` of `section` of WIN.INI,
     /// with "none" as the default, on a machine without a WIN.INI.
