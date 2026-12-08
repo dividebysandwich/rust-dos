@@ -38,3 +38,8 @@ Results with main at `cba122624e67f919678b2b057dd68c543934a27e`:
 On that build, an opaque black rectangle covers the center of the
 selected card. The surrounding artwork is visible and input continues
 to work.
+
+On branch `f3844faafd0b45d51f35222fff07a1a6d64311d8`, the selected
+card at the same emulated time is complete. Its frame hash is
+`5e38baa1ddada6c63f925812b524e4f1`. All 61,659 changed pixels are
+inside the previously obscured rectangle.
