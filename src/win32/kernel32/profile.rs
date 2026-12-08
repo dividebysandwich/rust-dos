@@ -671,9 +671,17 @@ fn store(
     }
     let text = read_file(cpu, &path);
     let mut sections = parse(text.as_deref().unwrap_or_default());
-    let missing = matches!(text, Err(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND));
-    if !change(&mut sections) && !missing {
-        return Some(TRUE);
+    if !change(&mut sections) {
+        match text {
+            Err(ERROR_FILE_NOT_FOUND) => {}
+            Err(ERROR_PATH_NOT_FOUND) => {
+                // The whole-file writer makes missing directories on
+                // FAT images, but this profile call must not make one.
+                set_error(cpu, ERROR_PATH_NOT_FOUND);
+                return Some(FALSE);
+            }
+            _ => return Some(TRUE),
+        }
     }
     // A new file's name keeps the case it is given, as on Windows 9x.
     let data = unparse(&sections);
@@ -878,6 +886,41 @@ mod tests {
         );
         assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
         assert!(!dir.join("ABSENT").exists());
+    }
+
+    #[test]
+    fn no_op_profile_write_does_not_make_missing_fat_directories() {
+        let dir = crate::test_dir::path("profile-write-fat");
+        std::fs::create_dir(&dir).unwrap();
+        let image = dir.join("profile.img");
+        crate::diskimage::DiskImage::blank_hard_disk("profile.img", 8 << 20, Some("PROFILE"))
+            .unwrap()
+            .copy_to(&image)
+            .unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus
+            .disk
+            .mount(
+                crate::disk::DRIVE_D,
+                &image,
+                crate::disk::MountOptions::default(),
+                false,
+            )
+            .unwrap();
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        let section = 0x80000;
+        let file = section + 0x40;
+        cpu.bus.guest_write_bytes(section, b"Test\0");
+        cpu.bus.guest_write_bytes(file, b"D:\\ABSENT\\NO.INI\0");
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, 0, 0, file]),
+            Some(FALSE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_PATH_NOT_FOUND);
+        assert!(!cpu.bus.disk.exists(r"D:\ABSENT"));
     }
 
     /// What GetProfileStringA gives for `key` of `section` of WIN.INI,
