@@ -1,6 +1,7 @@
 //! The ISO 9660 file system of a CD's data track, read into a directory
-//! tree of DOS names, as MSCDEX shows it to programs, with the long names
-//! of the disc's Joliet tree, which Windows 95 and later show.
+//! tree of DOS names, as MSCDEX shows it to programs. Windows 95 and
+//! later show the disc's Joliet names if it has them, or the primary
+//! ISO 9660 names, which can be longer than 8.3.
 //!
 //! A Joliet disc has two directory trees over the same files: the primary
 //! one, whose names DOS reads, and one with names of up to 64 UCS-2
@@ -541,16 +542,16 @@ fn pair(
     pairs
 }
 
-/// The entries of a directory, from its records in the primary tree
-/// (`tree`) and in Joliet's, either of which may be missing: the primary
-/// tree's with the DOS names programs see them by and the Joliet names of
-/// those Joliet has, then those only Joliet has, with DOS names made from
-/// theirs.
+/// The entries of a directory, from its records in the primary and
+/// Joliet trees, either of which may be missing. Joliet names are the
+/// long names where present. On an ISO 9660 disc with no Joliet tree,
+/// the primary identifiers are the long names instead.
 fn entries(
     image: &CdImage,
     tree: Tree,
     primary: Option<&Extent>,
     joliet: Option<&Extent>,
+    use_primary_names: bool,
 ) -> Vec<Entry> {
     let (primary_names, primary): (Vec<String>, Vec<Record>) = primary
         .map_or_else(Vec::new, |dir| dos_entries(image, tree, dir))
@@ -567,7 +568,7 @@ fn entries(
         }
     }
     // The names made for what only Joliet has don't take the primary
-    // tree's, which are 8.3 names and so stay as they are.
+    // tree's DOS names, whether original 8.3 names or generated aliases.
     let names: Vec<&str> = primary_names
         .iter()
         .map(String::as_str)
@@ -587,7 +588,13 @@ fn entries(
         .chain(in_joliet)
         .zip(dos_names)
         .map(|((record, long, in_primary, joliet_dir), name)| Entry {
-            long: long.filter(|long| *long != name),
+            long: long.filter(|long| *long != name).or_else(|| {
+                (use_primary_names
+                    && record.name != name
+                    && !record.name.is_empty()
+                    && !record.name.contains(['\\', '/']))
+                .then(|| record.name.clone())
+            }),
             name,
             record,
             in_primary,
@@ -615,6 +622,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
     let root = descriptors.root()?;
     files.insert_dir_record("", root);
     let joliet_root = descriptors.joliet_root();
+    let use_primary_names = tree == Tree::Primary && joliet_root.is_none();
     let mut visited = HashSet::new();
     let mut pending = vec![(String::new(), Some(root), joliet_root, 0)];
     while let Some((path, primary, joliet, depth)) = pending.pop() {
@@ -622,7 +630,7 @@ pub fn read_volume(image: &CdImage) -> Result<IsoVolume, String> {
         if !visited.insert((primary.map(|d| d.lba), joliet.map(|d| d.lba))) {
             continue;
         }
-        for entry in entries(image, tree, primary.as_ref(), joliet.as_ref()) {
+        for entry in entries(image, tree, primary.as_ref(), joliet.as_ref(), use_primary_names) {
             let child = if path.is_empty() {
                 entry.name
             } else {
@@ -685,11 +693,18 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
 /// padded with UCS-2 spaces.
 #[cfg(test)]
 pub(crate) fn joliet_disc() -> Vec<u8> {
-    joliet_disc_with_extra_depth(0)
+    test_iso_disc(0, true)
+}
+
+/// A primary-only ISO 9660 disc with a long directory identifier and
+/// a separate directory whose name matches its 8.3 cutoff.
+#[cfg(test)]
+pub(crate) fn primary_iso_disc() -> Vec<u8> {
+    test_iso_disc(0, false)
 }
 
 #[cfg(test)]
-fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
+fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
     fn both(v: u32, bytes: usize) -> Vec<u8> {
         let le = v.to_le_bytes();
         let be = v.to_be_bytes();
@@ -724,6 +739,11 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
     type Dir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
     let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
     let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
+    let primary_dir = if with_joliet {
+        b"PROGRAM_".as_slice()
+    } else {
+        b"INSTALLDATA"
+    };
     let mut dirs: Vec<Dir> = vec![
         (
             20,
@@ -734,7 +754,7 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
                 dir(b"GAMES_".to_vec(), 24),
                 file(b"LONGNAME.DOC;1".to_vec(), 35, 4),
                 file(b"NSENGLIS.DLL;1".to_vec(), 30, 5),
-                dir(b"PROGRAM_".to_vec(), 21),
+                dir(primary_dir.to_vec(), 21),
                 file(b"README.TXT;1".to_vec(), 31, 6),
             ],
         ),
@@ -778,6 +798,10 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
             }
         }
     }
+    if !with_joliet {
+        dirs[0].2.push(dir(b"INSTALLD".to_vec(), 28));
+        dirs.push((28, 20, vec![file(b"SETUP.INI;1".to_vec(), 37, 5)]));
+    }
     let sectors = 40 + 2 * extra;
     let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
     for (lba, parent, records) in dirs {
@@ -793,7 +817,15 @@ fn joliet_disc_with_extra_depth(extra: u32) -> Vec<u8> {
         let at = lba * DATA_SECTOR;
         disc[at..at + 8].fill(lba as u8);
     }
-    for (lba, kind, root) in [(16, 1, 20), (17, 2, 22), (18, 0xFF, 0)] {
+    if !with_joliet {
+        disc[37 * DATA_SECTOR..37 * DATA_SECTOR + 5].fill(37);
+    }
+    let descriptors: &[(usize, u8, u32)] = if with_joliet {
+        &[(16, 1, 20), (17, 2, 22), (18, 0xFF, 0)]
+    } else {
+        &[(16, 1, 20), (17, 0xFF, 0)]
+    };
+    for &(lba, kind, root) in descriptors {
         let d = &mut disc[lba * DATA_SECTOR..(lba + 1) * DATA_SECTOR];
         d[0] = kind;
         d[1..7].copy_from_slice(b"CD001\x01");
@@ -888,7 +920,7 @@ mod tests {
 
     #[test]
     fn joliet_files_below_the_ninth_directory_are_visible() {
-        let disc = joliet_disc_with_extra_depth(7);
+        let disc = test_iso_disc(7, true);
         let image = CdImage::from_memory("deep-joliet.iso", disc.into()).unwrap();
         let volume = read_volume(&image).unwrap();
         let mut components = vec!["Games Folder", "My Game"];
