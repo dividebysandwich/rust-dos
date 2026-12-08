@@ -1751,7 +1751,7 @@ fn avi_signal_program() -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
         ("WINMM.dll", &["mciSendCommandA"]),
-        ("USER32.dll", &["CreateWindowExA", "PeekMessageA"]),
+        ("USER32.dll", &["CreateWindowExA", "PeekMessageA", "GetMessageA"]),
     ];
     program(imports, &data, |a, l| {
         let send = |a: &mut CodeAssembler, msg, flags, parms| {
@@ -1779,16 +1779,19 @@ fn avi_signal_program() -> Vec<u8> {
             a.mov(dword_ptr(l.at(SIGNAL + 12)), user)?;
             send(a, MCI_SIGNAL, flags, SIGNAL)
         };
-        let play = |a: &mut CodeAssembler, code| {
-            send(a, 0x806, 2, PLAY_PARMS)?;
-            expect(a, 0, code)?;
-            call(a, l.import(0), &[60])?;
+        let peek_signal = |a: &mut CodeAssembler| {
             a.push(1)?;
             a.push(MM_MCISIGNAL)?;
             a.push(MM_MCISIGNAL)?;
             a.push(dword_ptr(l.at(WINDOW)))?;
             a.push(l.at(MESSAGE) as i32)?;
             a.call(l.import(4))
+        };
+        let play = |a: &mut CodeAssembler, code| {
+            send(a, 0x806, 2, PLAY_PARMS)?;
+            expect(a, 0, code)?;
+            call(a, l.import(0), &[60])?;
+            peek_signal(a)
         };
         call(
             a,
@@ -1854,8 +1857,51 @@ fn avi_signal_program() -> Vec<u8> {
         play(a, 24)?;
         expect(a, 0, 25)?;
 
-        send(a, 0x804, 0, CLOSE_PARMS)?;
+        // Let the pending playback deadline pass while paused. The
+        // silent AVI cannot rely on audio callbacks to wake it up, and
+        // the untimed message wait cannot supply another deadline.
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
         expect(a, 0, 26)?;
+        mark(a, 0x5_0000, 400, 0xBEEF)?;
+        expect(a, 0, 27)?;
+        send(a, 0x806, 0, PLAY_PARMS)?;
+        expect(a, 0, 28)?;
+        call(a, l.import(0), &[60])?;
+        send(a, 0x809, 0, CLOSE_PARMS)?;
+        expect(a, 0, 29)?;
+        call(a, l.import(0), &[600])?;
+        send(a, 0x855, 0, CLOSE_PARMS)?;
+        expect(a, 0, 30)?;
+        a.push(MM_MCISIGNAL)?;
+        a.push(MM_MCISIGNAL)?;
+        a.push(dword_ptr(l.at(WINDOW)))?;
+        a.push(l.at(MESSAGE) as i32)?;
+        a.call(l.import(5))?;
+        expect(a, 1, 31)?;
+        a.mov(eax, dword_ptr(l.at(MESSAGE + 12)))?;
+        expect(a, 0xBEEF, 32)?;
+
+        // A mark registered behind the current playhead is accepted,
+        // but the device does not queue it now or on a later pass.
+        mark(a, 0xC_0000, 0, 0xBEEF)?;
+        expect(a, 0, 33)?;
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        expect(a, 0, 34)?;
+        send(a, 0x806, 0, PLAY_PARMS)?;
+        expect(a, 0, 35)?;
+        call(a, l.import(0), &[220])?;
+        mark(a, 0x5_0000, 100, 0xCAFE)?;
+        expect(a, 0, 36)?;
+        call(a, l.import(0), &[400])?;
+        peek_signal(a)?;
+        expect(a, 0, 37)?;
+        send(a, 0x808, 0x100, CLOSE_PARMS)?;
+        expect(a, 0, 38)?;
+        play(a, 39)?;
+        expect(a, 0, 40)?;
+
+        send(a, 0x804, 0, CLOSE_PARMS)?;
+        expect(a, 0, 41)?;
         call(a, l.import(1), &[0])?;
         a.int3()
     })

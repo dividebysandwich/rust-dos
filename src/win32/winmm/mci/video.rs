@@ -413,6 +413,8 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
             if video(cpu, i).paused {
                 video(cpu, i).paused = false;
                 start(cpu, i);
+                // The old deadline may have expired while paused.
+                super::super::schedule(cpu);
             }
             0
         }
@@ -950,12 +952,15 @@ fn signal(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         user
     };
     if !test {
+        // MCIAVI reserves a late mark's value but does not deliver it,
+        // even on replay. A stopped device still accepts a future mark.
+        let armed = video(cpu, i).started.is_none() || at > position(cpu, i);
         video(cpu, i).signal.0 = Some(Signal {
             hwnd: p.callback,
             at,
             user,
             value,
-            armed: true,
+            armed,
         });
     }
     0

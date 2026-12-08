@@ -20,3 +20,13 @@ original mark is cancelled.
 Separate opens check that milliseconds can be requested explicitly,
 a nonmatching cancellation leaves the message intact, and a matching
 cancellation suppresses it.
+
+### Boundaries
+
+Assemble `win98-avi-signal-boundaries.fasm` instead to run the same
+synthetic AVI through the position-boundary cases. Its Windows 98 SE
+output is in `win98-avi-signal-boundaries.txt`. A mark at frame zero,
+the exact play-from frame, or the exact paused position on resume does
+not fire just from starting play. A mark registered behind the live
+cursor was accepted, but produced no message on that pass or when
+seeking to the start and playing again.

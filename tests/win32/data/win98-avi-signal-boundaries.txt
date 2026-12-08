@@ -1,0 +1,5 @@
+zero initial: set = 0 event = FFFFFFFF
+exact play from 2: set = 0 event = FFFFFFFF
+pause = 0 pos = 3 set = 0 resume = 0 event = FFFFFFFF
+playing from 0: cursor = 3 set at 1 = 0 event = FFFFFFFF
+seek to start and play again: event = FFFFFFFF

@@ -380,7 +380,7 @@ impl Bus {
         if vga.adapter.is_virge() {
             w.section(b"VIRG", VIRGE_VERSION, |w| virge.save(w));
         }
-        // The VÃ©ritÃ©'s registers and FIFO, only on one, likewise.
+        // The Vérité's registers and FIFO, only on one, likewise.
         if vga.adapter.is_verite() {
             w.section(b"VRTE", VERITE_VERSION, |w| verite.save(w));
         }
