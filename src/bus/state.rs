@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 152;
-/// The W32 versions this rust-dos loads: 136 to 151 and its own (138's
+const WIN32_VERSION: u16 = 153;
+/// The W32 versions this rust-dos loads: 136 to 152 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -48,13 +48,15 @@ const WIN32_VERSION: u16 = 152;
 /// no ADPCM the wave mapper converts, `wave::MAPPED_SAVED`, 148's no
 /// desktop's own depth beside the one it has, `version::OWN_DEPTH_SAVED`,
 /// 150's no block of Winsock's answers, `wsock32::BLOCK_SAVED`, and 151's
-/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`). A
-/// state saved before 136 holds the built-in Windows' stubs in RAM with
-/// traps of 16-bit ids (`FE 3E lo hi`), which this one reads as 24-bit
-/// ones (`win32::trap`): the program would call other functions than
-/// its own, so the state doesn't load. States without a Windows program
-/// running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 17] = [
+/// no list of alias window users, `win16::flat::ALIAS_USERS_SAVED`, and
+/// 152's no extended PCM format or DirectSound 8 object type,
+/// `dsound::DIRECTSOUND8_SAVED`). A state saved before 136 holds the
+/// built-in Windows' stubs in RAM with traps of 16-bit ids
+/// (`FE 3E lo hi`), which this one reads as 24-bit ones (`win32::trap`):
+/// the program would call other functions than its own, so the state
+/// doesn't load. States without a Windows program running have no W32
+/// section and load as they did.
+const WIN32_LOADS: [u16; 18] = [
     136,
     137,
     138,
@@ -71,6 +73,7 @@ const WIN32_LOADS: [u16; 17] = [
     149,
     150,
     151,
+    152,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1028,9 +1031,11 @@ impl Bus {
             dpmi.load_vm(&mut section, version)?;
         }
         win32.reset();
+        let mut w32_version = None;
         if r.next_is(b"W32 ") {
             let mut section = r.section_of(b"W32 ", &WIN32_LOADS)?;
             win32.load(&mut section)?;
+            w32_version = section.version();
             if section
                 .version()
                 .is_some_and(|v| v < crate::win16::module::USERS_COUNTED)
@@ -1085,7 +1090,7 @@ impl Bus {
         }
         // The processes' stubs from older tables call what their programs
         // were bound to.
-        crate::win32::stub_tables::mend(self)?;
+        crate::win32::stub_tables::mend(self, w32_version)?;
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
@@ -1347,6 +1352,7 @@ mod tests {
         (150, 0xADA1_AF28_2FD0_ED06), // the Chinese, Japanese and Korean locales
         (151, 0x5A06_52E6_66B5_2756), // the block of Winsock's answers
         (152, 0x0EA4_6EB8_689C_2B89), // Win32's alias window users
+        (153, 0xDA5B_E246_1F0A_F5BC), // DirectSound 8 and extended PCM
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

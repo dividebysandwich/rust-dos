@@ -380,31 +380,37 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. An image whose stubs are
+/// for the functions it lacks after its code. DSOUND also gets the
+/// newer vtables after its legacy ones. An image whose stubs are
 /// where no table had them fails the load, where it would call other
 /// functions than its program was bound to.
-pub(crate) fn mend(bus: &mut Bus) -> Result<()> {
+pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
         let mut process = std::mem::take(&mut bus.win32.processes[i]);
-        let mended = mend_process(bus, &mut process);
+        let mended = mend_process(bus, &mut process, w32_version);
         bus.win32.processes[i] = process;
         mended?;
     }
     crate::win16::builtin::mend_order(bus)
 }
 
-fn mend_process(bus: &mut Bus, process: &mut Process) -> Result<()> {
+fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) -> Result<()> {
     process.older_images.clear();
     for (d, dll) in stubs::DLLS.iter().enumerate() {
         let module = process
             .modules
             .iter()
             .find(|m| m.base == dll.base && m.flags & loader::BUILTIN != 0);
-        let (Some(module), true) = (module, mended(Of::Dll(dll.name))) else {
+        let Some(size) = module.map(|m| m.size) else {
             continue;
         };
-        let size = module.size;
+        if dll.name == "DSOUND.DLL" {
+            mend_appended_code(bus, process, d, w32_version)?;
+        }
+        if !mended(Of::Dll(dll.name)) {
+            continue;
+        }
         let names: Vec<&'static str> = dll.apis.iter().map(|a| a.name).collect();
         let order = {
             let (bus, memory) = (&*bus, &process.memory);
@@ -446,6 +452,50 @@ fn mend_process(bus: &mut Bus, process: &mut Process) -> Result<()> {
         }
         process.older_images.push(older);
     }
+    Ok(())
+}
+
+/// A built-in DLL's appended stubs and vtables fit in the original code
+/// page. Leave all existing code, including guest hooks, in place.
+fn mend_appended_code(
+    bus: &mut Bus,
+    process: &mut Process,
+    d: usize,
+    w32_version: Option<u16>,
+) -> Result<()> {
+    let dll = stubs::DLLS[d];
+    let (at, code) = stubs::appended_code(d).expect("a DLL with appended code");
+    let invalid = || {
+        StateError::Invalid(format!(
+            "cannot fit {}'s appended code in its saved image",
+            dll.name
+        ))
+    };
+    let (free, end) = free_space(bus, &process.memory, dll.base).ok_or_else(invalid)?;
+    if free >= at + code.len() as u32 {
+        // A full image already exports both sets of functions.
+        return Ok(());
+    }
+    if free != at || at + code.len() as u32 > end {
+        return Err(invalid());
+    }
+    if w32_version.is_none_or(|v| v < super::dsound::DIRECTSOUND8_SAVED) {
+        let bytes = loader::peek(bus, &process.memory, at, code.len()).ok_or_else(invalid)?;
+        if bytes != code {
+            if bytes.iter().any(|&b| b != 0) {
+                return Err(invalid());
+            }
+            process.memory.write(bus, at, &code).ok_or_else(invalid)?;
+        }
+    }
+    // A state saved after an earlier mend still has its original export
+    // table. Look up missing exports without rewriting its live stubs.
+    process.older_images.push(OlderImage {
+        dll: d,
+        stubs: (0..dll.apis.len())
+            .map(|api| Some(stubs::stub_address(d, api)))
+            .collect(),
+    });
     Ok(())
 }
 
@@ -546,6 +596,73 @@ mod tests {
     use super::*;
     use crate::win16::builtin::MODULES;
     use std::path::PathBuf;
+
+    #[test]
+    fn old_dsound_vtables_and_hooks_stay_in_place_and_ordinal_11_can_be_bound() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("DSOUND.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        // These are the addresses handed to programs by the original
+        // image, including a guest hook we install in a legacy stub.
+        let vtables = [0x1268, 0x1294, 0x12e8, 0x133c, 0x1384, 0x1394, 0x13ac];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+        }
+        assert_eq!(at, base + 0x13c8);
+        let mut original_code = current.data[0x1000..0x13c4].to_vec();
+        original_code[0] = 0xcc;
+        let mut old = Builder::dll(base, "DSOUND.DLL");
+        assert_eq!(
+            old.section(".text", &original_code, SCN_CODE | SCN_EXECUTE | SCN_READ),
+            0x1000,
+        );
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(152)).unwrap();
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
+            original_code,
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+        let ordinal = loader::Wanted::Ordinal(11);
+        assert_eq!(
+            loader::find_export(&mut cpu.bus, &mut process, base, &ordinal),
+            Some(at),
+        );
+        // A later restore of this same image still looks up appended
+        // exports, without removing a hook installed since the lift.
+        process.memory.write(&mut cpu.bus, at, &[0xcc]).unwrap();
+        process.older_images.clear();
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(153)).unwrap();
+        assert_eq!(loader::peek(&cpu.bus, &process.memory, at, 1).unwrap(), [0xcc]);
+        assert_eq!(
+            loader::find_export(&mut cpu.bus, &mut process, base, &ordinal),
+            Some(at),
+        );
+    }
 
     /// A table: what it is the table of ("DLL GDI32.DLL" or "MODULE
     /// GDI"), and its entries' names in order.
