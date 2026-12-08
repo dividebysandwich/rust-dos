@@ -430,6 +430,7 @@ mod tests {
     #[test]
     fn copies_an_expanded_file_larger_than_a_dos_write() {
         let root = crate::test_dir::path("lz-copy-large");
+        std::fs::create_dir_all(&root).unwrap();
         let mut cpu = Cpu::new(root.clone());
         cpu.bus.win32.processes.push(Default::default());
 
