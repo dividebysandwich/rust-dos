@@ -12,6 +12,10 @@ worktrees, reviews, validation, regression list and report, so read
 `.claude/skills/game-polish/SKILL.md` first. This file says only what
 changes.
 
+For Windows games, follow `game-polish`'s built-in Windows rule for
+every phase, including original-disc installation, earlier issue
+rechecks, fix validation and fixture replay.
+
 ## Arguments
 
 - **game** (required): as in `game-polish`, or the game's disc image
@@ -31,11 +35,10 @@ files and fixes every finding.
    from its disc on the emulated machine the way a player of the time
    did, when a disc image is available. A digital re-release can hide
    what the disc version needs (CD audio, the installer, a disc check,
-   a patch the re-release folds in). Start with an empty `$W/c`, mount
-   the image as a CD-ROM drive (`PUT /api/drive/D` with
-   `"type":"cdrom"`, or `IMGMOUNT` at the prompt, as
-   `docs/llm-debugging.md` says), and run its installer onto C:. If an
-   earlier session used another release, say which in the report.
+   a patch the re-release folds in). Start with an empty `$W/c` and
+   follow `game-polish`'s disc image setup to mount the disc and run its
+   installer onto C:. If an earlier session used another release, say
+   which in the report.
 2. **Earlier issues.** List the repository's open and closed issues
    that name the game
    (`gh issue list --state all --limit 500 --search "<name>"`; without
