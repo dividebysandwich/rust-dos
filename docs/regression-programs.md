@@ -695,6 +695,7 @@ Doesn't reach:
 | | Elvira, `scripts\fix-1703\` (`sbtype=gb`) | the only CMS / Game Blaster scene | as above | yes |
 | | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 | the game's Roland MT-32 driver (`RSOUND.CVL`) on the MPU-401, played on the Ultrasound patches with no MT-32 ROMs: 1 to 23 sounding voices at the opening's stops (a228473d) | `/api/status` `audio.midi_voices` | yes |
 | DirectSound | Omikron's name entry, 200000 (#1225) | | an audio capture of both builds | yes |
+| | LEGO Racers 2 (Windows CD), `fixtures/lego-racers-2/startup.plan.json`, 150000 | The game imports DSOUND.DLL ordinal 11 and reaches its main menu with music | `[W32]` `DirectSoundCreate8`, buffer creation and locks; `audio.peak` | yes |
 | | Rage Rally | | as above | yes |
 | | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | Smacker's sound and the game's: 19 `CreateSoundBuffer` and 1,799 buffer locks in 200 s, with 256 `waveOutWrite` beside them (f4c8e5f1) | `[W32]` DSOUND and `waveOut*` calls; `audio.peak` | yes |
 | | Diablo (CD, 2000 rerelease), `fixtures/diablo/tristram.plan.json`, 200000 (#2660) | the town's music and the hero's steps, mixed with the PC speaker silent: 22.4 million eighths of the speaker's level taken in by 75 s (188a4469) | `/api/stats` `audio.speaker_parts` and `audio.speaker_parts_held`; `fixtures/sound_capture.py` | yes |

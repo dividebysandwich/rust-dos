@@ -1,0 +1,11 @@
+640x480x16 exclusive setup 00000000
+System-to-system Create 00000000
+Initial destination: 0000 0000
+Init 00000000 Set 00000000 Clear(0,NULL) 00000000
+Get 00000000 key f81f Blt 00000000
+Read 00000000: 001f 07e0
+Video-to-video Create 00000000
+Initial destination: 0000 0000
+Init 00000000 Set 00000000 Clear(0,NULL) 00000000
+Get 00000000 key f81f Blt 00000000
+Read 00000000: 001f 07e0

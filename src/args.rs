@@ -358,12 +358,24 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long, value_name = "DIR")]
     pub(crate) installed: Option<std::path::PathBuf>,
 
-    /// The game's program once installed, a DOS path such as
-    /// "C:\Program Files\Game\GAME.EXE": [launch]'s game=
+    /// The game's program once installed, as the emulated machine sees
+    /// it: a full DOS path from an emulated drive's root, such as
+    /// "C:\Program Files\Game\GAME.EXE" (not a path on this computer,
+    /// nor one from the current folder): [launch]'s game=
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The installer, a DOS path such as D:\SETUP.EXE [default: the
+    /// The folder that is current while the game runs, as the emulated
+    /// machine sees it: a full DOS path from an emulated drive's root,
+    /// such as C:\PREH (not a path on this computer, nor one from the
+    /// current folder): [launch]'s folder=. The game looks for its files
+    /// there; empty means the program's own folder
+    #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
+    pub(crate) game_folder: Option<String>,
+
+    /// The installer, as the emulated machine sees it: a full DOS path
+    /// from an emulated drive's root, such as D:\SETUP.EXE (not a path
+    /// on this computer, nor one from the current folder) [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
     #[arg(long, value_name = "DOS_PROGRAM")]
     pub(crate) installer: Option<String>,
@@ -392,8 +404,8 @@ pub(crate) struct MakeConfigArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
-            "game_args",
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "game_folder",
+            "installer", "game_args",
         ]
     )]
     pub(crate) all: bool,

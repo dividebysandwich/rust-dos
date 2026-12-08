@@ -2598,6 +2598,12 @@ pub fn set_color_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if sublevel(cpu, vtable, id) {
         return Some(super::d3d::DDERR_NOTONMIPMAPSUBLEVEL);
     }
+    // Windows 98 SE succeeds without changing any key when both
+    // arguments are zero. Deer Hunter 3 uses this result when
+    // preparing its cursor's surface.
+    if flags == 0 && key == 0 {
+        return Some(DD_OK);
+    }
     let Some(place) = key_place(flags) else {
         return Some(DDERR_INVALIDPARAMS);
     };

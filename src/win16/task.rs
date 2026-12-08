@@ -1357,7 +1357,7 @@ pub const EXEC32_SAVED: u16 = 147;
 /// The W32 version whose saves have each task's shims (`Task16::shims`),
 /// whether the Win16 process has Windows 3.1's VMM, and the task that
 /// ran last (`State::win31_vmm`, `State::last_task`).
-pub const TASK_SHIMS_SAVED: u16 = 153;
+pub const TASK_SHIMS_SAVED: u16 = 154;
 
 /// A Win32 program `exec` started, and the 16-bit handle of its module.
 #[derive(Clone, Debug, Default)]

@@ -53,6 +53,8 @@ const NO_PARENT: u32 = u32::MAX;
 const FIRST_HANDLE: u32 = 0x100;
 
 /// The keys Windows 95 programs read, as a fresh installation has them.
+/// The ACM and ICM component records describe the built-in codec managers.
+/// Setups use them even when they never load a codec driver by filename.
 const SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Config\0001\Display\Settings]
@@ -113,6 +115,12 @@ const SEED: &str = r#"REGEDIT4
 "BootDir"="C:\\"
 "WinDir"="C:\\WINDOWS"
 "SysDir"="C:\\WINDOWS\\SYSTEM"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\acm]
+"Installed"="1"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\icm]
+"Installed"="1"
 
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\ComputerName\ComputerName]
 "ComputerName"="RUSTDOS"
@@ -1337,6 +1345,21 @@ mod tests {
         assert_eq!(value("WinDir"), b"C:\\WINDOWS\0");
         assert_eq!(value("SysDir"), b"C:\\WINDOWS\\SYSTEM\0");
         assert_eq!(value("BootDir"), b"C:\\\0");
+    }
+
+    #[test]
+    fn the_seed_reports_the_builtin_codec_components_as_installed() {
+        let registry = Registry::seeded(None, Win98Se);
+        for component in ["acm", "icm"] {
+            let path = format!(
+                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\\
+                 OptionalComponents\\{component}"
+            );
+            let key = registry.find(LOCAL_MACHINE, &path).unwrap();
+            let installed = registry.value(key, "Installed").unwrap();
+            assert_eq!(installed.kind, REG_SZ);
+            assert_eq!(installed.data, b"1\0");
+        }
     }
 
     /// Every installed Windows has a product id. Moto Racer's setup keeps

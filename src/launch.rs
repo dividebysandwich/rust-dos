@@ -27,6 +27,13 @@
 //! `EXIT`, which closes rust-dos when the game ends. Without
 //! `installer=`, the game is started as it is.
 //!
+//! `folder=` names the folder the game runs in, for a game whose program
+//! sits elsewhere: Prehistorik's `TITUS.BAT` goes to `C:\PREH` and starts
+//! `..\CDRUN PREH.SQZ` there. The commands change to that folder and
+//! start the program by its full path, so `game=C:\CDRUN.COM`,
+//! `folder=C:\PREH` and `args=PREH.SQZ` make `C:`, `CD \PREH` and
+//! `C:\CDRUN.COM PREH.SQZ`.
+//!
 //! The paths are DOS paths with their drive. Their folders and files may
 //! have long names with spaces, which the commands put in double quotes,
 //! as COMMAND.COM in Windows 95 and 98 takes them:
@@ -50,6 +57,9 @@ pub struct Launch {
     pub game: String,
     /// The installer, a DOS path with its drive, in upper case.
     pub installer: Option<String>,
+    /// The folder the game runs in, a DOS path with its drive, in upper
+    /// case, when it isn't the program's own.
+    pub folder: Option<String>,
     /// What follows the game's program on its line.
     pub args: Option<String>,
     /// Whether rust-dos closes when the game ends.
@@ -74,6 +84,11 @@ pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<St
             "installer" => match dos_path(value) {
                 Ok(path) => launch.installer = Some(path),
                 Err(e) => errors.push(format!("[launch] installer: {}", e)),
+            },
+            "folder" if value.is_empty() => launch.folder = None,
+            "folder" => match dos_folder(value) {
+                Ok(path) => launch.folder = Some(path),
+                Err(e) => errors.push(format!("[launch] folder: {}", e)),
             },
             "args" => launch.args = Some(value.clone()).filter(|v| !v.is_empty()),
             "exit" => match crate::config::parse_bool(value) {
@@ -106,10 +121,35 @@ pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<St
 /// `value` as a DOS path to a file: with its drive and a backslash after
 /// it, forward slashes made backslashes, in upper case.
 pub fn dos_path(value: &str) -> Result<String, String> {
+    let path = checked(value, r"C:\GAME\GAME.EXE")?;
+    if path.ends_with('\\') {
+        return Err(format!(
+            "'{}' is a folder: name the program in it, such as {}GAME.EXE",
+            value.trim(),
+            path
+        ));
+    }
+    Ok(path)
+}
+
+/// `value` as a DOS path to a folder, as `dos_path` reads a file's,
+/// without the backslash at its end unless it is the root (`C:\`).
+pub fn dos_folder(value: &str) -> Result<String, String> {
+    let path = checked(value, r"C:\GAME")?;
+    match path.trim_end_matches('\\') {
+        drive if drive.len() == 2 => Ok(format!("{}\\", drive)),
+        folder => Ok(folder.to_string()),
+    }
+}
+
+/// `value` as a full DOS path, forward slashes made backslashes, in upper
+/// case; an error, with `example` of a full path, for one that isn't, or
+/// that holds a character the commands can't take.
+fn checked(value: &str, example: &str) -> Result<String, String> {
     let path = value.trim().trim_matches('"').replace('/', "\\").to_ascii_uppercase();
     let bytes = path.as_bytes();
-    if bytes.len() < 4 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
-        return Err(format!("'{}' isn't a full DOS path, such as C:\\GAME\\GAME.EXE", value.trim()));
+    if bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
+        return Err(format!("'{}' isn't a full DOS path, such as {}", value.trim(), example));
     }
     // Spaces go in quotes, but a tab or a line break would split the line.
     if path.contains(|c: char| c.is_whitespace() && c != ' ') {
@@ -132,13 +172,6 @@ pub fn dos_path(value: &str) -> Result<String, String> {
              folder or file that holds it, as DIR at the rust-dos prompt shows it",
             value.trim(),
             c
-        ));
-    }
-    if path.ends_with('\\') {
-        return Err(format!(
-            "'{}' is a folder: name the program in it, such as {}GAME.EXE",
-            value.trim(),
-            path
         ));
     }
     Ok(path)
@@ -197,9 +230,18 @@ impl Launch {
             lines.push(format!("IF NOT EXIST {} {}{}", game, call(&name), quoted(&name)));
         }
         let (drive, folder, name) = split(&self.game);
+        // The game runs in its own folder, by its name, unless `folder`
+        // names another: there, by its full path.
+        let (drive, folder, program) = match self.runs_elsewhere() {
+            Some(other) => {
+                let (drive, folder) = other.split_at(2);
+                (drive, folder, self.game.as_str())
+            }
+            None => (drive, folder, name),
+        };
         lines.push(drive.to_string());
         lines.push(format!("CD {}", quoted(&literal(folder))));
-        let program = format!("{}{}", call(name), quoted(&literal(name)));
+        let program = format!("{}{}", call(name), quoted(&literal(program)));
         lines.push(match &self.args {
             Some(args) => format!("{} {}", program, args),
             None => program,
@@ -208,6 +250,14 @@ impl Launch {
             lines.push("EXIT".to_string());
         }
         lines
+    }
+
+    /// The folder the game runs in, from `folder`, when it isn't the one
+    /// that holds the game's program.
+    fn runs_elsewhere(&self) -> Option<&str> {
+        let folder = self.folder.as_deref()?;
+        let (drive, own, _) = split(&self.game);
+        (folder != format!("{}{}", drive, own)).then_some(folder)
     }
 
     /// The game's program's name and its arguments: the command the games
@@ -224,6 +274,9 @@ impl Launch {
     /// line.
     pub fn to_section(&self) -> String {
         let mut text = format!("[launch]\ngame={}\n", self.game);
+        if let Some(folder) = &self.folder {
+            text.push_str(&format!("folder={}\n", folder));
+        }
         if let Some(installer) = &self.installer {
             text.push_str(&format!("installer={}\n", installer));
         }
@@ -429,9 +482,15 @@ mod tests {
 
     #[test]
     fn section_reads_back() {
-        for game in [r"C:\SIERRA\OUTPOST2\OUTPOST2.EXE", r"C:\PROGRAM FILES\THE GAME\GAME.EXE"] {
+        for (game, folder) in [
+            (r"C:\SIERRA\OUTPOST2\OUTPOST2.EXE", None),
+            (r"C:\PROGRAM FILES\THE GAME\GAME.EXE", None),
+            (r"C:\CDRUN.COM", Some(r"C:\PREH")),
+            (r"C:\CDRUN.COM", Some(r"C:\")),
+        ] {
             let launch = Launch {
                 game: game.to_string(),
+                folder: folder.map(str::to_string),
                 installer: Some(r"D:\SETUP.EXE".to_string()),
                 args: Some("-nocd".to_string()),
                 exit: true,
@@ -439,6 +498,82 @@ mod tests {
             let text = launch.to_section();
             let config = crate::config::parse(&text, std::path::Path::new("/"), None);
             assert_eq!(config.launch.as_ref(), Some(&launch), "{text}");
+        }
+    }
+
+    #[test]
+    fn runs_in_another_folder() {
+        // Prehistorik's TITUS.BAT: CD PREH, then ..\CDRUN PREH.SQZ. The
+        // game reads its files from C:\PREH, and CDRUN.COM is in C:\.
+        let (launch, warnings, errors) = parse(&lines(&[
+            ("game", r"C:\CDRUN.COM"),
+            ("folder", r"c:/preh/"),
+            ("args", "PREH.SQZ"),
+            ("exit", "true"),
+        ]));
+        assert!(warnings.is_empty() && errors.is_empty(), "{warnings:?} {errors:?}");
+        let launch = launch.unwrap();
+        assert_eq!(launch.folder.as_deref(), Some(r"C:\PREH"));
+        assert_eq!(launch.commands(), ["C:", r"CD \PREH", r"C:\CDRUN.COM PREH.SQZ", "EXIT"]);
+        assert_eq!(launch.command(), "CDRUN.COM PREH.SQZ");
+    }
+
+    #[test]
+    fn another_folder_with_an_installer_and_long_names() {
+        // The install test looks for the program, the game runs in the
+        // folder, by the program's full path, in quotes for its space.
+        let (launch, _, errors) = parse(&lines(&[
+            ("game", r"C:\My Game\Bin\Run Me.bat"),
+            ("folder", r"C:\My Game\Data"),
+            ("installer", r"D:\SETUP.EXE"),
+        ]));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(
+            launch.unwrap().commands(),
+            [
+                "D:",
+                r"CD \",
+                r#"IF NOT EXIST "C:\MY GAME\BIN\RUN ME.BAT" SETUP.EXE"#,
+                "C:",
+                r#"CD "\MY GAME\DATA""#,
+                r#"CALL "C:\MY GAME\BIN\RUN ME.BAT""#,
+            ]
+        );
+    }
+
+    #[test]
+    fn folder_on_another_drive_or_the_root() {
+        let commands = |folder: &str| {
+            let (launch, _, errors) =
+                parse(&lines(&[("game", r"C:\GAME\GAME.EXE"), ("folder", folder)]));
+            assert!(errors.is_empty(), "{errors:?}");
+            launch.unwrap().commands()
+        };
+        assert_eq!(commands(r"D:\DATA"), ["D:", r"CD \DATA", r"C:\GAME\GAME.EXE"]);
+        assert_eq!(commands(r"C:\"), ["C:", r"CD \", r"C:\GAME\GAME.EXE"]);
+        // The program's own folder makes the commands it makes without
+        // folder=.
+        assert_eq!(commands(r"C:\GAME\"), ["C:", r"CD \GAME", "GAME.EXE"]);
+        let (launch, _, _) = parse(&lines(&[("game", r"C:\GAME.EXE"), ("folder", r"C:\")]));
+        assert_eq!(launch.unwrap().commands(), ["C:", r"CD \", "GAME.EXE"]);
+        // An empty folder= is the program's own.
+        let (launch, _, _) = parse(&lines(&[("game", r"C:\GAME\GAME.EXE"), ("folder", "")]));
+        assert_eq!(launch.unwrap().commands(), ["C:", r"CD \GAME", "GAME.EXE"]);
+    }
+
+    #[test]
+    fn bad_folders_are_errors() {
+        for (value, part) in [
+            (r"PREH", r"such as C:\GAME"),
+            (r"..\PREH", "full DOS path"),
+            (r"C:\A;B", "short name"),
+            (r"C:\A>B", "can't hold"),
+        ] {
+            let (launch, _, errors) =
+                parse(&lines(&[("game", r"C:\CDRUN.COM"), ("folder", value)]));
+            assert!(launch.is_none(), "{value}");
+            assert!(errors.len() == 1 && errors[0].contains(part), "{value}: {errors:?}");
+            assert!(errors[0].starts_with("[launch] folder:"), "{errors:?}");
         }
     }
 }
