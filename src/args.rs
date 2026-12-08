@@ -358,18 +358,20 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long, value_name = "DIR")]
     pub(crate) installed: Option<std::path::PathBuf>,
 
-    /// The game's program once installed, a DOS path such as
-    /// "C:\Program Files\Game\GAME.EXE": [launch]'s game=
+    /// The game's program once installed, a full DOS path from its
+    /// drive's root, such as "C:\Program Files\Game\GAME.EXE" (not a
+    /// relative one): [launch]'s game=
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The folder the game runs in when it isn't its program's, a DOS
-    /// path such as C:\PREH: [launch]'s folder= (empty for the program's
-    /// own)
+    /// The folder the game runs in when it isn't its program's, a full
+    /// DOS path from its drive's root, such as C:\PREH (not a relative
+    /// one): [launch]'s folder= (empty for the program's own)
     #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
     pub(crate) game_folder: Option<String>,
 
-    /// The installer, a DOS path such as D:\SETUP.EXE [default: the
+    /// The installer, a full DOS path from its drive's root, such as
+    /// D:\SETUP.EXE (not a relative one) [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
     #[arg(long, value_name = "DOS_PROGRAM")]
     pub(crate) installer: Option<String>,

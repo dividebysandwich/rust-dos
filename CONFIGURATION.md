@@ -5676,9 +5676,9 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--offline` | Ask the almanac nothing: the profile's settings alone |
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
-| `--game-program PATH` | The game's program once installed, a DOS path, with long names or short ones: `[launch]`'s `game=` |
-| `--game-folder PATH` | The folder the game runs in, a DOS path, when it isn't its program's: `[launch]`'s `folder=`, over the one the commands give (empty for the program's own) |
-| `--installer PATH` | The installer, a DOS path (default: the one found on the first disc) |
+| `--game-program PATH` | The game's program once installed, a full DOS path from its drive's root, such as `C:\GAME\GAME.EXE`, with long names or short ones: `[launch]`'s `game=`. A relative path (`GAME.EXE`, `..\GAME.EXE`) is an error |
+| `--game-folder PATH` | The folder the game runs in when it isn't its program's, a full DOS path from its drive's root, such as `C:\PREH`: `[launch]`'s `folder=`, over the one the commands give (empty for the program's own). A relative path (`PREH`, `..\PREH`) is an error |
+| `--installer PATH` | The installer, a full DOS path from its drive's root, such as `D:\SETUP.EXE` (default: the one found on the first disc). A relative path is an error |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
