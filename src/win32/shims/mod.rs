@@ -3,8 +3,13 @@
 //! behaves as Windows 98 does for every program but those a game fix
 //! names (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims`
 //! setting, every program a run starts: each of them gets a set of
-//! [`Shim`]s when it starts, which lives on its process, so other
-//! programs keep Windows 98's behaviour.
+//! [`Shim`]s when it starts, which lives on its process, or for a Win16
+//! program on its task (`win16::Task16::shims`), so other programs keep
+//! Windows 98's behaviour. The 16-bit programs share one process, whose
+//! shims are the setting's: of a game fix's shims, only those checked on
+//! the task change what a Win16 program finds: [`Shim::Win31Version`],
+//! and [`Shim::Win31Vmm`], which a task starting with it gives the whole
+//! Win16 process until it ends, as it is the machine's on Windows 3.1.
 //!
 //! A shim is checked at the functions whose behaviour it changes, where
 //! a comment points back here. The sets of the systems the shims come
@@ -41,6 +46,17 @@ pub enum Shim {
     /// program's memory a selector of the region's own tiled ones, as
     /// Win32s's did ([`win32s`]), not that of a 32 KB block.
     UtRegionSelectors = 2,
+    /// A Win16 task finds Windows 3.10, as on Windows 3.1 ([`win31`]),
+    /// not 3.95 (4.0 from INT 2Fh AX=1600h): from KERNEL's GetVersion and
+    /// INT 2Fh AX=1600h. Only a Win16 program's own task has it: the
+    /// 16-bit calls of a Win32 program don't.
+    Win31Version = 3,
+    /// Windows 3.1's VMM, for programs that run their own code at level
+    /// 0 ([`win31`]): the LDT's alias, VMM's pages and page directory
+    /// at 80000000h, and one set of debug registers for every task. A
+    /// Win16 task that starts with it gives them to the Win16 process,
+    /// all its tasks, until the process ends (`win16::task::win31_vmm`).
+    Win31Vmm = 4,
 }
 
 impl Shim {
@@ -49,6 +65,8 @@ impl Shim {
         Shim::GlobalFlagsWithoutLockCount,
         Shim::Win31GdiHeap,
         Shim::UtRegionSelectors,
+        Shim::Win31Version,
+        Shim::Win31Vmm,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -57,7 +75,18 @@ impl Shim {
             Shim::GlobalFlagsWithoutLockCount => "GlobalFlags without the lock count",
             Shim::Win31GdiHeap => "Windows 3.1's GDI heap",
             Shim::UtRegionSelectors => "UTLinearToSelectorOffset with region selectors",
+            Shim::Win31Version => "Windows 3.1's version, 3.10",
+            Shim::Win31Vmm => {
+                "Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers"
+            }
         }
+    }
+
+    /// Whether the shim is checked on a Win16 task alone
+    /// (`win16::Task16::shims`): a Win32 program given it finds nothing
+    /// of it, so the log doesn't say it gets it.
+    pub fn is_task_only(self) -> bool {
+        matches!(self, Shim::Win31Version | Shim::Win31Vmm)
     }
 
     const fn bit(self) -> u32 {

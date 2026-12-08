@@ -147,7 +147,9 @@ pub struct Thread {
     /// with SSE; None for a thread that hasn't run yet.
     pub sse: Option<([u128; 8], u32)>,
     /// Its debug registers while it doesn't run, as a CONTEXT has them:
-    /// each thread has its own breakpoints.
+    /// each thread has its own breakpoints, except that the Win16 tasks
+    /// share theirs under Windows 3.1's VMM
+    /// (`win16::task::share_debug_registers`).
     pub dr: seh::DebugRegs,
     /// Its last error in a state saved before its TIB held it (`TIB_98`),
     /// which the load puts there.
@@ -308,12 +310,15 @@ fn save(cpu: &mut Cpu, ctx: Context) {
     let Some(process) = win32.processes.get_mut(win32.running) else {
         return;
     };
-    if let Some(thread) = process.current_thread_mut() {
-        thread.ctx = ctx;
-        thread.fpu = fpu;
-        thread.sse = sse;
-        thread.dr = dr;
-    }
+    let Some(thread) = process.current_thread_mut() else {
+        return;
+    };
+    thread.ctx = ctx;
+    thread.fpu = fpu;
+    thread.sse = sse;
+    thread.dr = dr;
+    let tid = thread.id;
+    crate::win16::task::share_debug_registers(win32, tid, &dr);
 }
 
 /// Run the thread `at`, from its saved state, with a new turn.
@@ -1081,6 +1086,13 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
     let Some((p, t)) = current(&cpu.bus.win32) else {
         return;
     };
+    // A Win16 task that shares its debug registers leaves them to the
+    // others.
+    let (tid, dr) = (
+        cpu.bus.win32.processes[p].threads[t].id,
+        seh::debug_registers(cpu),
+    );
+    crate::win16::task::share_debug_registers(&mut cpu.bus.win32, tid, &dr);
     let others = cpu.bus.win32.processes[p]
         .threads
         .iter()
