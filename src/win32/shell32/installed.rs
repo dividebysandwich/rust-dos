@@ -461,16 +461,11 @@ pub fn list_host(
     drives: &[crate::mount::MountSpec],
     place: &str,
 ) -> Vec<InstalledGroup> {
-    let roots: Vec<&Path> = c
-        .opts
-        .overlay
-        .iter()
-        .map(|o| o.as_path())
-        .chain([c.path.as_path()])
-        .collect();
     let mut groups = Vec::new();
-    let registry = crate::win32::registry::FILE.trim_start_matches("C:\\");
-    let registry = host_path(&roots, registry).and_then(|(file, _)| std::fs::read(file).ok());
+    let Some(tree) = Tree::new(c) else {
+        return groups;
+    };
+    let registry = tree.read(crate::win32::registry::FILE.trim_start_matches("C:\\"));
     let folder = super::folders::programs_folder_in(cpu, registry.as_deref());
     // Only a Programs on its C: is in its folder.
     let Some(rest) = folder
@@ -482,7 +477,7 @@ pub fn list_host(
     };
     let host = Host {
         c_dir: &c.path,
-        roots: &roots,
+        c: &tree,
         drives,
     };
     host.folder(cpu, rest, "", &mut groups, 0);
@@ -492,36 +487,86 @@ pub fn list_host(
     groups
 }
 
-/// The host path of `rest` (a DOS path in C:, backslashes between its
-/// names) in the first of the folders `roots` that has it, each name
-/// matched without regard to case; and that folder's number.
-fn host_path(roots: &[&Path], rest: &str) -> Option<(PathBuf, usize)> {
-    roots.iter().enumerate().find_map(|(n, root)| {
-        let mut path = root.to_path_buf();
-        for name in rest.split('\\').filter(|n| !n.is_empty()) {
-            let found = std::fs::read_dir(&path)
-                .ok()?
-                .flatten()
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .find(|n| n.eq_ignore_ascii_case(name))?;
-            path.push(found);
+/// A drive's files on the host, as DOS sees them when it is mounted: its
+/// folder with the changes in its `-overlay` folder over it, a file or
+/// folder deleted there hidden (overlay.rs), read without writing.
+struct Tree(crate::overlay::Overlay);
+
+impl Tree {
+    /// The files of `spec`, a folder; None for an image.
+    fn new(spec: &crate::mount::MountSpec) -> Option<Tree> {
+        if !spec.path.is_dir() {
+            return None;
         }
-        Some((path, n))
-    })
+        // An overlay folder that isn't there has no changes, and isn't
+        // made by reading.
+        let upper = spec.opts.overlay.clone().filter(|o| o.is_dir());
+        let lower = crate::overlay::Folder(spec.path.clone());
+        crate::overlay::Overlay::new(Box::new(lower), upper)
+            .ok()
+            .map(Tree)
+    }
+
+    /// The path of `rest` (a DOS path in the drive, backslashes between
+    /// its names) as the tree spells it, each name matched without regard
+    /// to case; None where it isn't there.
+    fn find(&self, rest: &str) -> Option<String> {
+        use crate::hostfs::Backend;
+        let mut path = String::new();
+        for name in rest.split('\\').filter(|n| !n.is_empty()) {
+            let found = self
+                .0
+                .read_dir(Path::new(&path))
+                .ok()?
+                .into_iter()
+                .map(|e| e.name.to_string_lossy().into_owned())
+                .find(|n| n.eq_ignore_ascii_case(name))?;
+            if !path.is_empty() {
+                path.push('/');
+            }
+            path.push_str(&found);
+        }
+        Some(path)
+    }
+
+    /// The names in the folder `rest`, each with whether it is a folder.
+    fn names(&self, rest: &str) -> Vec<(String, bool)> {
+        use crate::hostfs::Backend;
+        self.find(rest)
+            .and_then(|path| self.0.read_dir(Path::new(&path)).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| (e.name.to_string_lossy().into_owned(), e.is_dir))
+            .collect()
+    }
+
+    /// The bytes of the file `rest`.
+    fn read(&self, rest: &str) -> Option<Vec<u8>> {
+        use crate::hostfs::Backend;
+        use std::io::Read;
+        let path = self.find(rest)?;
+        let mode = crate::hostfs::Mode {
+            read: true,
+            ..Default::default()
+        };
+        let mut file = self.0.open(Path::new(&path), mode).ok()?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
 }
 
-/// A remembered install's files on the host: its C: folder `c_dir`, the
-/// folders DOS sees as its C: (`roots`, its overlay first) and its drives.
+/// A remembered install's files on the host: its C: folder `c_dir`, its
+/// C: as DOS sees it (`c`) and its drives.
 struct Host<'a> {
     c_dir: &'a Path,
-    roots: &'a [&'a Path],
+    c: &'a Tree,
     drives: &'a [crate::mount::MountSpec],
 }
 
 impl Host<'_> {
     /// The groups of C:'s folder `dir` (a DOS path without `C:\\`), named
-    /// under `prefix`: its names in every root, the first root's where
-    /// two have one.
+    /// under `prefix`.
     fn folder(
         &self,
         cpu: &mut Cpu,
@@ -530,21 +575,7 @@ impl Host<'_> {
         groups: &mut Vec<InstalledGroup>,
         depth: usize,
     ) {
-        let mut names: Vec<(String, bool)> = Vec::new();
-        for root in self.roots {
-            let Some((path, _)) = host_path(&[root], dir) else {
-                continue;
-            };
-            let Ok(entries) = std::fs::read_dir(path) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if !names.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) {
-                    names.push((name, entry.path().is_dir()));
-                }
-            }
-        }
+        let mut names = self.c.names(dir);
         names.sort();
         let mut items = Vec::new();
         let mut folders = Vec::new();
@@ -553,8 +584,7 @@ impl Host<'_> {
             if is_dir {
                 folders.push((rest, name));
             } else if let Some(stem) = strip_lnk(&name)
-                && let Some((path, _)) = host_path(self.roots, &rest)
-                && let Some(item) = self.item(cpu, &path, &rest, stem)
+                && let Some(item) = self.item(cpu, &rest, stem)
             {
                 items.push(item);
             }
@@ -579,10 +609,9 @@ impl Host<'_> {
         }
     }
 
-    /// The link at the host path `path`, `C:\\` and `rest` to DOS, named
-    /// `title`.
-    fn item(&self, cpu: &mut Cpu, path: &Path, rest: &str, title: &str) -> Option<InstalledItem> {
-        let bytes = std::fs::read(path).ok()?;
+    /// The link at `C:\\` and `rest`, named `title`.
+    fn item(&self, cpu: &mut Cpu, rest: &str, title: &str) -> Option<InstalledItem> {
+        let bytes = self.c.read(rest)?;
         let data = link::parse(&bytes, crate::win32::nls::ansi(cpu))?;
         if data.path.is_empty() {
             return None;
@@ -641,18 +670,11 @@ impl Host<'_> {
         let drive = bytes[0].to_ascii_uppercase().wrapping_sub(b'A');
         let rest = &name[3..];
         if drive == 2 {
-            return std::fs::read(host_path(self.roots, rest)?.0).ok();
+            return self.c.read(rest);
         }
         let spec = self.drives.iter().find(|d| d.drive == drive)?;
-        if spec.path.is_dir() {
-            let roots: Vec<&Path> = spec
-                .opts
-                .overlay
-                .iter()
-                .map(|o| o.as_path())
-                .chain([spec.path.as_path()])
-                .collect();
-            return std::fs::read(host_path(&roots, rest)?.0).ok();
+        if let Some(tree) = Tree::new(spec) {
+            return tree.read(rest);
         }
         let same = cpu
             .bus
@@ -793,6 +815,55 @@ mod tests {
             cpu.bus.installed.added,
             ["Vendor", "Vendor\\Extras", "Programs"]
         );
+    }
+
+    /// A remembered install's C: is read as DOS sees it: a shortcut its
+    /// overlay deleted (an uninstaller's), or a group folder deleted
+    /// there, isn't listed, and names match whatever their case.
+    #[test]
+    fn a_shortcut_deleted_in_the_overlay_isn_t_listed() {
+        let dir = std::path::PathBuf::from("target/installed_overlay_deleted");
+        let _ = std::fs::remove_dir_all(&dir);
+        let (lower, upper) = (dir.join("c"), dir.join("upper"));
+        let programs = lower.join("Windows/START MENU/programs");
+        for group in ["Kept", "Gone"] {
+            std::fs::create_dir_all(programs.join(group)).unwrap();
+        }
+        let lnk = |path: &str| {
+            link::write(&link::LinkData {
+                path: path.to_string(),
+                ..Default::default()
+            })
+        };
+        std::fs::write(programs.join("Kept/Game.lnk"), lnk("C:\\G\\G.EXE")).unwrap();
+        std::fs::write(programs.join("Kept/Uninstall.lnk"), lnk("C:\\G\\U.EXE")).unwrap();
+        std::fs::write(programs.join("Gone/Other.lnk"), lnk("C:\\O\\O.EXE")).unwrap();
+        std::fs::create_dir_all(&upper).unwrap();
+        let deleted = "Windows/START MENU/programs/Kept/Uninstall.lnk\n\
+                       Windows/START MENU/programs/Gone\n";
+        std::fs::write(upper.join(crate::overlay::DELETED), deleted).unwrap();
+        let mut c = crate::mount::MountSpec {
+            drive: 2,
+            path: lower,
+            opts: Default::default(),
+        };
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let titles = |cpu: &mut Cpu, c: &crate::mount::MountSpec| {
+            list_host(cpu, c, std::slice::from_ref(c), "there")
+                .iter()
+                .map(|g| {
+                    let items: Vec<&str> = g.items.iter().map(|i| i.title.as_str()).collect();
+                    format!("{}: {}", g.name, items.join(", "))
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            titles(&mut cpu, &c),
+            ["Gone: Other", "Kept: Game, Uninstall"],
+            "without its overlay"
+        );
+        c.opts.overlay = Some(upper);
+        assert_eq!(titles(&mut cpu, &c), ["Kept: Game"]);
     }
 
     /// An icon read is kept, under its key, for when its file is gone.
