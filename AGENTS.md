@@ -81,8 +81,13 @@ it locally only when you can't use CI.
 A pull request opens as a draft and stays one until there is evidence
 that it improves on main. Steps, in this order:
 
-1. Open the pull request as a draft and implement the change. Before
-   each push that adds or changes test resources, evidence or a list of
+1. Open the pull request as a draft and implement the change. First
+   look for an open pull request for the same problem (`gh pr list
+   --search`). If there is one, work on it, or say in both which one
+   goes on and close the other once its author agrees. One by anyone
+   but the maintainers or their agents is outside code, and a comment
+   on it needs approval, as on their issues (both below). Before each
+   push that adds or changes test resources, evidence or a list of
    scenes, the first one included, and before you post text about any
    of them, make the checks in `docs/test-resources.md` ("Before each
    push or post").
@@ -107,6 +112,11 @@ that it improves on main. Steps, in this order:
    Disagreeing isn't evidence. List each rejected finding and its
    evidence in the comment that explains the review's judgement calls.
 
+   A change to what the emulated system does for a program fixes the
+   confirmed findings about the calls it changes, and about those that
+   share their behaviour, in the same pull request, bugs that main
+   already had included (`docs/real-behaviour.md`).
+
    For a confirmed finding the pull request doesn't fix, that comment
    explains why the code is right as it is, matching the real hardware
    or Windows. Otherwise the finding gets an issue, linked from the
@@ -126,9 +136,11 @@ that it improves on main. Steps, in this order:
    problem calls for. This decides which issues are taken up, and
    doesn't hold back a pull request that is already open.
 3. Validate it, after the review and with its fixes: run the real game
-   or program the change is for, where there is one, on the build of the
-   branch, and compare with main. Outside code needs approval first
-   (below).
+   or program the change is for, where there is one, on a build of the
+   branch, and compare with main. Run it again after each later commit
+   that changes the code it covers. A result from another pull request,
+   or from a commit before such a change, doesn't count, even for the
+   same change. Outside code needs approval first (below).
 4. Mark it ready for review only when that shows a clear improvement on
    main, with the evidence in the description:
    - a speed-up measured against main on the same machine and scene;
@@ -375,8 +387,9 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
-  probe program on real Windows or on an emulated real PC (86Box). Its
-  source and output go in the pull request, where
+  probe program on real Windows or on an emulated real PC (86Box), or
+  by documentation where `docs/real-behaviour.md` says it is enough. A
+  probe's source and output go in the pull request, where
   `docs/test-resources.md` says.
 
 When the change is in a path that other programs share with the one the
@@ -388,7 +401,8 @@ whether a program that works on main can take the changed path:
    the CPU, timers and the pacing of `cycles`, the heap, DOS's file
    calls, a card's setup or a renderer's common path.
 2. **One other program** that reaches the path, for a change to Win32 or
-   Win16 behaviour that working programs already rely on.
+   Win16 behaviour that working programs already rely on, and to such
+   BIOS, DOS or hardware behaviour that tier 1 doesn't list.
 3. **No other program**, for a change that only adds what was missing or
    failing, which no program that works on main can reach. A part that
    also changes a path working programs take is in tier 1 or 2,
@@ -618,6 +632,27 @@ recorded input play out. Don't hold it back, or bend it, to keep them.
   (`src/debug/determinism_tests.rs`) run one build twice with different
   host timing. A fix that makes them fail has made the emulator depend
   on that timing, which is a bug in the fix.
+
+A change to what the emulated BIOS, DOS, Windows or hardware does for a
+program (a call's result, what it leaves in registers and memory, its
+side effects) needs evidence of what the real system does. **Read
+`docs/real-behaviour.md` before you write or review one.** In short:
+
+- The evidence is a probe on the real system or on an emulated real PC
+  that runs the real BIOS and system, in 86Box, with its source and
+  output in the pull request, or documentation cited by section: the
+  vendor's, or Ralf Brown's Interrupt List for what a call takes and
+  returns. Another emulator's source, such as DOSBox's, and code with
+  no named source show what to probe, and don't count as evidence.
+- A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
+  on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
+  the BIOSes differ, say which one the emulator follows. A DOS or
+  Windows call is probed once, on the version the program needs.
+- The change does what the probe shows for every call it touches and
+  for the calls that share that behaviour, even the parts the program
+  the work is for doesn't need.
+- The description gives each claim about the real system with its
+  source.
 
 ## Game fixes: rust-dos patches the game as it runs
 
