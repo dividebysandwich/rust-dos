@@ -5,6 +5,9 @@ target
 /target-libretro
 *.asm
 *.ASM
+# Probe sources are ours, and kept.
+!fixtures/**/*.asm
+!tools/bios_probe/*.asm
 *.exe
 *.EXE
 *.com
