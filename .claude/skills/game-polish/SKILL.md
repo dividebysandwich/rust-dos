@@ -22,20 +22,30 @@ Windows. This applies to first launch, runtime setup, play, finding
 reproduction, fix validation, baseline comparisons, timing runs and
 regression fixtures. Use built-in DOS for DOS games.
 
-Read `docs/builtin-windows.md` before setup. Set `win32=true` for a
-prompt-based run, or use `windows=builtin` in the profile's `[game]`
-section and check that `win32=false` doesn't override it. Use the
-game's documented `win32_version` when it has one; otherwise start
-with `98se`. This setting selects the version reported by built-in
-Windows. It requires no Windows installation or boot disk image.
+Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
+before setup. For the headless `--config` launch below and for fixture
+replay, set `win32=true` explicitly under `[emulator]`. If you launch a
+game profile, use `windows=builtin` under `[game]` and check for a
+`win32=false` override. The profile setting takes effect only when the
+profile is launched. Use the hardware settings in "Windows games"
+and the game's documented `win32_version`, or start with `98se` if
+none is documented. The version controls the available Windows APIs
+and requires no Windows installation or boot disk image.
 
 Never boot a separate Windows installation to install the game, recover
 files or registry entries, play, or validate a fix. If the installer,
-launcher or game fails in built-in Windows, capture the failure and
-triage it there. A Windows install can only serve as a separate
-real-system reference when `docs/real-behaviour.md` calls for one.
-Record the built-in Windows settings with the findings and give this
-rule to any subagent that installs, runs or validates the game.
+launcher or game fails, follow "When a game doesn't run" in
+`CONFIGURATION.md` and save the last relevant `[W32]` or `[W16]` log
+lines. Check whether a DOS stub ran before diagnosing an installer
+launcher, installer engine or game failure. For a supported archive,
+you can continue play using files extracted with `rust-dos unpack` for
+a plain `--config` run. Keep the installer failure as a finding and
+record how you obtained the files used for play.
+
+A Windows install can only serve as a separate real-system reference
+when `docs/real-behaviour.md` calls for one. Record the built-in Windows
+settings with the findings and give this rule to any subagent that
+installs, runs or validates the game.
 
 ## Arguments
 
@@ -84,13 +94,16 @@ needs approval for each commit" in `AGENTS.md` too.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
      on the command line or with `--config $W/game.conf`. For a Windows
-     game, configure built-in Windows even if the package boots a
-     Windows image.
-   - A game disc image: mount it read-only as a CD-ROM, using
-     `IMGMOUNT` or `PUT /api/drive/D` with `"type":"cdrom"` as
-     `docs/llm-debugging.md` describes. Run the game's installer from
-     the CD onto a private writable C: drive. For a Windows game,
-     enable built-in Windows before starting the installer.
+     game, configure built-in Windows. Leave out Windows system disk
+     mounts, any drive's `-boot` flag, and any `[autoexec]` command
+     that boots an operating system.
+   - A game disc image: put a private writable C: drive and a read-only
+     CD-ROM mount (`D=<absolute disc path> cdrom -ro`) under `[drives]`
+     in `$W/game.conf`. You can also mount the CD after launch with
+     `IMGMOUNT` or `PUT /api/drive/D` with `"type":"cdrom"` and
+     `"read_only":true`, as `docs/llm-debugging.md` describes. Enable
+     built-in Windows in the launch config for a Windows game, then run
+     the installer from the mounted CD onto C:.
 3. **Build** a release build of the default branch's latest commit,
    unless a shared build of that commit is already there; then use that
    one. The build goes into a folder named after the full commit hash,
@@ -218,9 +231,11 @@ rate and the audio, and Phase 4 reads the card's, the recompiler's and
 ### What counts as a finding
 
 Report what is wrong in the emulator, not the game's own design. A good
-question to ask: would this happen on a real PC of the time, or in
-DOSBox? If it would, it isn't a finding, unless it is a known bug in the
-game that the emulator should work around the way real machines did.
+question to ask: would this happen on a real PC of the time? For
+Windows behavior, use real Windows or 86Box as specified in
+`docs/real-behaviour.md`. If the real system does the same, it isn't
+a finding, unless the game needs an emulator workaround for a known
+game bug under `AGENTS.md`'s "Game fixes" rules.
 
 | Kind | What to look for |
 |---|---|
