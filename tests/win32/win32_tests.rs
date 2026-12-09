@@ -14779,13 +14779,14 @@ fn message_table(entries: &[(u32, &str, bool)]) -> Vec<u8> {
 /// language is found as FindResourceExA finds it (not its primary
 /// language alone, nor another table for an id the table lacks), a
 /// Unicode entry comes out as ANSI, the entries of a block are counted
-/// from its first id, and FORMAT_MESSAGE_FROM_SYSTEM gives the system's
-/// message for an id the module lacks. A bit each in the exit code.
+/// from its first id, FORMAT_MESSAGE_FROM_SYSTEM gives the system's
+/// message for an id the module lacks, and a DLL's handle reads that
+/// DLL's table. A bit each in the exit code.
 #[test]
 fn format_message_reads_the_modules_message_table() {
     const RT_MESSAGETABLE: u16 = 11;
     const FROM_HMODULE_ARRAY: i32 = 0x2800;
-    let names: &[&str] = &["FormatMessageA", "GetLastError"];
+    let names: &[&str] = &["FormatMessageA", "GetLastError", "LoadLibraryA"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let english = message_table(&[
         (1, "Hi %1\r\n", false),
@@ -14794,20 +14795,37 @@ fn format_message_reads_the_modules_message_table() {
         (100, "Only\r\n", false),
     ]);
     let french = message_table(&[(1, "Salut %1\r\n", false), (2, "Ca \u{e9}\r\n", true)]);
-    // The insert "x" at 0x10, its array at 0x40, the buffer at 0x100.
+    let dll_table = message_table(&[(1, "DLL %1\r\n", false)]);
+    let entry = |a: &mut CodeAssembler, _: &Layout| {
+        a.mov(eax, 1)?;
+        a.ret_1(12)
+    };
+    let dll = module_image(
+        DLL_BASE,
+        Some("M.DLL"),
+        &[],
+        &[0; 4],
+        &[("", &entry)],
+        &[(RT_MESSAGETABLE, 1, 0x409, &dll_table)],
+    );
+    // The insert "x" at 0x10, the DLL's name at 0x20, the insert's array
+    // at 0x40, the buffer at 0x100.
     let mut data = vec![0u8; 0x200];
     data[0x10] = b'x';
+    data[0x20..0x26].copy_from_slice(b"M.DLL\0");
     let main = |a: &mut CodeAssembler, l: &Layout| {
         let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
         a.mov(dword_ptr(l.at(0x40)), l.at(0x10) as u32)?;
         a.xor(ebx, ebx)?;
+        // The module, in edi: NULL, the program, until the DLL's check.
+        a.xor(edi, edi)?;
         let call = |a: &mut CodeAssembler, flags: i32, id: i32, language: i32| {
             a.push(l.at(0x40) as i32)?;
             a.push(0x100)?;
             a.push(l.at(0x100) as i32)?;
             a.push(language)?;
             a.push(id)?;
-            a.push(0)?;
+            a.push(edi)?;
             a.push(flags)?;
             a.call(f("FormatMessageA"))
         };
@@ -14852,6 +14870,20 @@ fn format_message_reads_the_modules_message_table() {
         call(a, FROM_HMODULE_ARRAY, 3, 0x409)?;
         a.cmp(eax, 5)?;
         check(a, false, 5)?;
+        // "DLL x\r\n" from the table of the DLL whose handle is passed,
+        // as the game's WRAPPER.DLL reads its own.
+        a.push(l.at(0x20) as i32)?;
+        a.call(f("LoadLibraryA"))?;
+        a.mov(edi, eax)?;
+        call(a, FROM_HMODULE_ARRAY, 1, 0x409)?;
+        a.cmp(eax, 7)?;
+        a.sete(cl)?;
+        a.cmp(dword_ptr(l.at(0x100)), 0x204C_4C44)?;
+        a.sete(al)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 6)?;
+        a.or(ebx, eax)?;
         a.mov(eax, ebx)?;
         a.ret()
     };
@@ -14866,8 +14898,8 @@ fn format_message_reads_the_modules_message_table() {
             (RT_MESSAGETABLE, 1, 0x40C, &french),
         ],
     );
-    let (code, _) = run_files("format_module", &[("T.EXE", exe)]);
-    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+    let (code, _) = run_files("format_module", &[("T.EXE", exe), ("M.DLL", dll)]);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
 /// Data for a test program: strings and buffers, each at its offset.
