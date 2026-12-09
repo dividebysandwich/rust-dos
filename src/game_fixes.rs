@@ -1006,10 +1006,13 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// view is on: every frame while nothing is watched, 00496A30 clears it,
 /// and the check of each car (004960C0) sets it to the nearest that
 /// qualifies (00496271); while a car is watched, it keeps that car.
-/// Action 73, Y, picks the next opponent to watch (00494440), and stores
-/// the car both at 68BD80 and at 68BF54, the car Y picked last. Nothing
-/// clears 68BF54 when a race ends, so in the next race it can point at a
-/// car that has been freed.
+/// 68BF54 holds the opponent shown last. Action 73, Y, picks the next
+/// opponent to watch (00494440) and stores it both at 68BD80 and at
+/// 68BF54. In the HUD's modes 3 to 5 (5 is the default), the panel drawn
+/// every frame (00494710, called at 00495836) also copies 68BD80 to
+/// 68BF54 whenever that car is an opponent, +0Ch 6 (00494B47). Nothing
+/// clears 68BF54 when a race ends, so in the next race it can point at
+/// a car that has been freed, whether or not Y was pressed.
 ///
 /// When T turns watching on, the handler checks that 68BF54 holds a car
 /// (00494351), but takes the car for its message from 68BD80: in a
@@ -1021,102 +1024,130 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// The fault comes from the game's own pointers, so a real PC stops the
 /// same way.
 ///
-/// The fix has the handler's check test 68BD80, the car it goes on to
-/// read, in place of 68BF54. With no car near, T shows the game's
-/// message for no car to watch (string FAh), as it does when 68BF54 is
-/// 0, and watching stays off. With a car near, T works as the game
-/// shipped it. T no longer needs a press of Y first in a session: the
-/// game only checked 68BF54 for 0, which it never is again after the
-/// first press of Y. Reading the car from 68BF54 instead would fail
-/// too: in a race after the one where Y was pressed it can be a freed
-/// block, whose word at +80h can make the message's lookup (004AE620)
-/// return 0 for the string the handler then reads.
+/// The fix adds the missing check, for 68BD80, where the handler turns
+/// watching on. The 20 bytes from 00494366 that toggle 68BF58 become:
+///
+/// ```text
+/// mov eax,[68BF58]          ; watching?
+/// or eax,[68BD80]           ; or a car the view is on
+/// jz 0049435A               ; neither: the message for no car
+/// xor dword [68BF58],1      ; toggle watching
+/// ```
+///
+/// and the game's own `je 0049440C` that follows takes the toggle's
+/// zero flag, as it took that of the code it replaces. 68BF58 holds only
+/// 0 or 1: its writers store 0, 1, the SETE of this toggle, or 0 at the
+/// timeout (00496A96). The handler's ESI, which the replaced code loaded
+/// with the old flag, is written again before its next read (004943CC)
+/// and popped at the end. So T behaves as the game shipped it in every
+/// case but one: when it would turn watching on with 68BF54 set and
+/// 68BD80 0, the case that faulted, it shows the game's message for no
+/// car to watch (string FAh), the message T gives when 68BF54 is 0, and
+/// watching stays off. Making the existing check test 68BD80 in place
+/// of 68BF54 would also fix the fault, but would change T where 68BF54
+/// is 0 and a car is near, which the bug doesn't need. Reading the car
+/// from 68BF54 would fail too: in a race after the one that stored it,
+/// it can be a freed block, whose word at +80h can make the message's
+/// lookup (004AE620) return 0 for the string the handler then reads.
 ///
 /// Offsets are RVAs: the program loads at 400000h. CARMA2_HW.EXE of
 /// 2674688 bytes, from the European CD of Sold Out Software, SHA-256
 /// 4038dee5c0e66d6edad8664fb52d84fc2ee7fbed829ea697d39b9f9e19c3d746.
 const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
     checks: &[
-        // The handler's start: the check for a network game where the
-        // key does nothing (68A058, 749924).
+        // The handler's start, to the toggle: the check for a network game
+        // where the key does nothing (68A058, 749924), the check of
+        // 68BF54 and the message for no car (FAh), to 0049435A.
         Bytes {
             at: 0x94330,
             bytes: &[
                 0x8B, 0x0D, 0x58, 0xA0, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
                 0x56, 0x57, 0x74, 0x0F, 0xA1, 0x24, 0x99, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
-                0x84, 0xDB, 0x00, 0x00, 0x00,
+                0x84, 0xDB, 0x00, 0x00, 0x00, 0xA1, 0x54, 0xBF, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C,
+                0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00,
             ],
         },
-        // From the check's jnz to the read that faults: the message for no
-        // car (FAh), the toggle of 68BF58, the network game's mov
-        // ecx,[68BD80] / call 004A6750 / ... / jmp 004943BF, and the
-        // single-player game's mov edx,[68BD80] / xor ecx,ecx / mov
-        // cx,[edx+80h].
+        // After the toggle, to the read that faults: je 0049440C, the
+        // network game's mov ecx,[68BD80] / call 004A6750 / ... / jmp
+        // 004943BF, and the single-player game's mov edx,[68BD80] / xor
+        // ecx,ecx / mov cx,[edx+80h].
         Bytes {
-            at: 0x94356,
+            at: 0x9437A,
             bytes: &[
-                0x85, 0xC0, 0x75, 0x0C, 0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00,
-                0x00, 0x00, 0x8B, 0x35, 0x58, 0xBF, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94,
-                0xC0, 0x85, 0xC0, 0xA3, 0x58, 0xBF, 0x68, 0x00, 0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00,
-                0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x80, 0xBD, 0x68, 0x00, 0xE8, 0xC1, 0x23, 0x01,
-                0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83, 0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15,
-                0x80, 0xBD, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B, 0x8A, 0x80, 0x00, 0x00, 0x00,
+                0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x80, 0xBD,
+                0x68, 0x00, 0xE8, 0xC1, 0x23, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83,
+                0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15, 0x80, 0xBD, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B,
+                0x8A, 0x80, 0x00, 0x00, 0x00,
             ],
         },
     ],
     irq_handler: None,
-    // The check's mov eax,[68BF54] becomes mov eax,[68BD80].
+    // mov esi,[68BF58] / xor eax,eax / test esi,esi / sete al / test
+    // eax,eax / mov [68BF58],eax becomes the code above.
     patches: &[(
         Bytes {
-            at: 0x94351,
-            bytes: &[0xA1, 0x54, 0xBF, 0x68, 0x00],
+            at: 0x94366,
+            bytes: &[
+                0x8B, 0x35, 0x58, 0xBF, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85,
+                0xC0, 0xA3, 0x58, 0xBF, 0x68, 0x00,
+            ],
         },
-        &[0xA1, 0x80, 0xBD, 0x68, 0x00],
+        &[
+            0xA1, 0x58, 0xBF, 0x68, 0x00, 0x0B, 0x05, 0x80, 0xBD, 0x68, 0x00, 0x74, 0xE7, 0x83,
+            0x35, 0x58, 0xBF, 0x68, 0x00, 0x01,
+        ],
     )],
     data: &[],
 };
 
 /// The same fix for Carmageddon II's software version, Carma2_SW.exe,
 /// whose handler is at 00490E70: 685F88 plays the part of 68BD80, 68615C
-/// that of 68BF54, 686160 that of 68BF58, the check is at 00490E91 and
-/// the read that faults at 00490EE2.
+/// that of 68BF54, 686160 that of 68BF58, the toggle is at 00490EA6, the
+/// message for no car at 00490E9A and the read that faults at 00490EE2.
 ///
 /// Offsets are RVAs: the program loads at 400000h. Carma2_SW.exe of
 /// 2650624 bytes, from the same CD, SHA-256
 /// b42471023750c10835ff3ae9db61da72d790760dad8883405668b7dfdf1bb3c0.
 const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
     checks: &[
-        // The handler's start, as in CARMA2_HW.EXE: 684750 and 740184.
+        // The handler's start, to the toggle, as in CARMA2_HW.EXE: 684750,
+        // 740184 and 68615C.
         Bytes {
             at: 0x90E70,
             bytes: &[
                 0x8B, 0x0D, 0x50, 0x47, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
                 0x56, 0x57, 0x74, 0x0F, 0xA1, 0x84, 0x01, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
-                0x84, 0xDB, 0x00, 0x00, 0x00,
+                0x84, 0xDB, 0x00, 0x00, 0x00, 0xA1, 0x5C, 0x61, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C,
+                0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00,
             ],
         },
-        // From the check's jnz to the read that faults: 686160, call
-        // 004A2110, jmp 00490EFF and the reads of 685F88.
+        // After the toggle, to the read that faults: call 004A2110, jmp
+        // 00490EFF and the reads of 685F88.
         Bytes {
-            at: 0x90E96,
+            at: 0x90EBA,
             bytes: &[
-                0x85, 0xC0, 0x75, 0x0C, 0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00,
-                0x00, 0x00, 0x8B, 0x35, 0x60, 0x61, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94,
-                0xC0, 0x85, 0xC0, 0xA3, 0x60, 0x61, 0x68, 0x00, 0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00,
-                0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x88, 0x5F, 0x68, 0x00, 0xE8, 0x41, 0x12, 0x01,
-                0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83, 0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15,
-                0x88, 0x5F, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B, 0x8A, 0x80, 0x00, 0x00, 0x00,
+                0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x88, 0x5F,
+                0x68, 0x00, 0xE8, 0x41, 0x12, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83,
+                0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15, 0x88, 0x5F, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B,
+                0x8A, 0x80, 0x00, 0x00, 0x00,
             ],
         },
     ],
     irq_handler: None,
-    // mov eax,[68615C] becomes mov eax,[685F88].
+    // The toggle of 686160 becomes the check of 686160 or 685F88 and the
+    // toggle, with jz 00490E9A.
     patches: &[(
         Bytes {
-            at: 0x90E91,
-            bytes: &[0xA1, 0x5C, 0x61, 0x68, 0x00],
+            at: 0x90EA6,
+            bytes: &[
+                0x8B, 0x35, 0x60, 0x61, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85,
+                0xC0, 0xA3, 0x60, 0x61, 0x68, 0x00,
+            ],
         },
-        &[0xA1, 0x88, 0x5F, 0x68, 0x00],
+        &[
+            0xA1, 0x60, 0x61, 0x68, 0x00, 0x0B, 0x05, 0x88, 0x5F, 0x68, 0x00, 0x74, 0xE7, 0x83,
+            0x35, 0x60, 0x61, 0x68, 0x00, 0x01,
+        ],
     )],
     data: &[],
 };
