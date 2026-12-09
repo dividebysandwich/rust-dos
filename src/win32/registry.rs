@@ -243,6 +243,9 @@ pub struct Registry {
     /// or each close would while the file can't be written. Save states
     /// leave this out too: a loaded state's next close tries once more.
     save_failed: bool,
+    /// The printer setting last reflected in the registry. A restored
+    /// registry takes its printer setting from the running machine.
+    printer_present: Option<bool>,
 }
 
 /// What a handle names, or the error a function returns for it.
@@ -283,6 +286,53 @@ impl Registry {
         registry.import(&super::version::registry_values(version));
         registry.read_or_saved();
         registry
+    }
+
+    /// The printer registrations under HKCC and HKLM. Windows 98 SE
+    /// keeps the printer list and its `Default` value even with no
+    /// printer installed.
+    fn sync_printer(&mut self, present: bool) {
+        use super::gdi32::print::{DEVICE, DRIVER};
+
+        if self.printer_present == Some(present) {
+            return;
+        }
+        self.printer_present = Some(present);
+        const PRINTERS: &str = r"SYSTEM\CurrentControlSet\Control\Print\Printers";
+        let current_config = self.predefined(HKEY_CURRENT_CONFIG).unwrap();
+        let (printers, _) = self.create(current_config, PRINTERS);
+        let guest_default = self.value(printers, "Default").map(Value::text);
+        if guest_default
+            .as_deref()
+            .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case(DEVICE))
+        {
+            let name = if present { DEVICE } else { "" };
+            self.set_value(
+                printers,
+                "Default",
+                REG_SZ,
+                format!("{name}\0").into_bytes(),
+            );
+        }
+
+        let machine_path = format!(r"{PRINTERS}\{DEVICE}");
+        if present {
+            self.create(printers, DEVICE);
+            let (driver, _) = self.create(LOCAL_MACHINE, &machine_path);
+            self.set_value(
+                driver,
+                "Printer Driver",
+                REG_SZ,
+                format!("{DRIVER}\0").into_bytes(),
+            );
+        } else {
+            if let Some(key) = self.child(printers, DEVICE) {
+                self.delete(key);
+            }
+            if let Some(key) = self.find(LOCAL_MACHINE, &machine_path) {
+                self.delete(key);
+            }
+        }
     }
 
     /// Something changed, so the next close of a key saves.
@@ -835,6 +885,7 @@ fn export_value(value: &Value) -> String {
 
 /// The registry, read when a program first uses it.
 pub fn get(cpu: &mut Cpu) -> &mut Registry {
+    let printer_present = cpu.bus.windows_printer();
     if !cpu.bus.win32.registry.loaded {
         let file = cpu.bus.disk.file_data(FILE).and_then(|f| f.read().ok());
         let text = file.map(|bytes| crate::dosstr::from_bytes(&bytes));
@@ -856,8 +907,11 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
+        registry.sync_printer(printer_present);
         registry.read_or_saved();
         cpu.bus.win32.registry = registry;
+    } else {
+        cpu.bus.win32.registry.sync_printer(printer_present);
     }
     &mut cpu.bus.win32.registry
 }
@@ -1310,7 +1364,8 @@ crate::state_fields!(Registry {
     dirty
 } skip {
     file_current,
-    save_failed
+    save_failed,
+    printer_present
 });
 
 #[cfg(test)]

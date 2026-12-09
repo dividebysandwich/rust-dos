@@ -273,23 +273,25 @@ const PRINTER_HANDLE: u32 = 0x5052_0001;
 const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_PRINTER_NAME: u32 = 1801;
 
+fn names_printer(cpu: &mut Cpu, name: u32) -> bool {
+    name != 0 && cpu.bus.windows_printer() && {
+        let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
+        crate::dosstr::from_bytes(&bytes).eq_ignore_ascii_case(super::gdi32::print::DEVICE)
+    }
+}
+
 /// OpenPrinterA(name, handle, defaults): the printer's handle in
 /// `handle`, when the built-in Windows has a printer and `name` is its
 /// name (case ignored); else 0 there, and FALSE with
 /// ERROR_INVALID_PRINTER_NAME.
 fn open_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    use super::gdi32::print::DEVICE;
     let &[name, handle, _defaults] = args else {
         unreachable!()
     };
     if handle == 0 || !cpu.bus.guest_probe(handle, 4, true) {
         return fail(cpu, ERROR_NOACCESS);
     }
-    let found = name != 0 && cpu.bus.windows_printer() && {
-        let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
-        crate::dosstr::from_bytes(&bytes).eq_ignore_ascii_case(DEVICE)
-    };
-    if !found {
+    if !names_printer(cpu, name) {
         cpu.bus.guest_write_32(handle, 0);
         return fail(cpu, ERROR_INVALID_PRINTER_NAME);
     }
@@ -319,14 +321,19 @@ const FAILED: u32 = u32::MAX;
 /// size of the printer's DEVMODEA for mode 0; else IDOK, with the DEVMODEA
 /// in `output` for DM_OUT_BUFFER, its orientation the one of `input` for
 /// DM_IN_BUFFER. The printer has no settings dialog, so DM_IN_PROMPT shows
-/// none and gives IDOK. A handle that isn't the printer's gives -1, with
-/// ERROR_INVALID_HANDLE.
+/// none and gives IDOK. Windows 98 SE accepts a null handle with the
+/// printer's name. If that lookup fails it leaves last error alone.
+/// An invalid non-null handle gives -1 with ERROR_INVALID_HANDLE.
 fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use super::gdi32::print;
-    let &[_window, printer, _device, output, input, mode] = args else {
+    let &[_window, printer, device, output, input, mode] = args else {
         unreachable!()
     };
-    if printer != PRINTER_HANDLE || !cpu.bus.windows_printer() {
+    if printer == 0 {
+        if !names_printer(cpu, device) {
+            return Some(FAILED);
+        }
+    } else if printer != PRINTER_HANDLE || !cpu.bus.windows_printer() {
         super::set_last_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FAILED);
     }
