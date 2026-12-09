@@ -2033,7 +2033,7 @@ mod tests {
             pad: None,
             choose_after: false,
             saves_lock: None,
-            lan: false,
+            lan: None,
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));

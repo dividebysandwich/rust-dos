@@ -1396,6 +1396,7 @@ impl PageHost<'_> {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         });
         Ok(message)
     }
