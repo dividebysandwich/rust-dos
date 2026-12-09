@@ -1,0 +1,16 @@
+GetVersion C0000A04
+DirectDrawCreate 00000000
+SetCooperativeLevel 00000000
+CreateSurface x2 00000000
+Blt a surface flags 01000000: 00000000
+Blt a surface, ROP SRCCOPY flags 01020000: 00000000
+Blt NULL flags 01000000: 80070057
+Blt NULL, ROP SRCCOPY flags 01020000: 80070057
+Blt zeroed heap memory flags 01000000: 80070057
+Blt zeroed heap memory, ROP SRCCOPY flags 01020000: 80070057
+Blt 8Dh flags 01000000: 80070057
+Blt 8Dh, ROP SRCCOPY flags 01020000: 80070057
+Blt 63h, ROP SRCCOPY flags 01020000: 80070057
+Blt 7FFE0000h flags 01000000: 80070057
+BltFast a surface: 00000000
+BltFast NULL:
