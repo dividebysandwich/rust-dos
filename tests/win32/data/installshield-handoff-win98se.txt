@@ -1,0 +1,9 @@
+Windows 98 SE, 86Box 6.0, AX6BC, Pentium II 350 MHz, 128 MB.
+The Gungan Frontier v1.0 Windows CD is mounted read-only as D:.
+
+The probe's CreateProcessA call accepted the long CD path.
+In the engine handoff, the observed argument values were:
+  -f   D:\LUCASL~5\THEGUN~5\SETUP.INS
+  -x   C:\WINDOWS\TEMP\
+  -x1  D:\LUCASL~5\THEGUN~5\
+The probe found The Gungan Frontier Setup window.

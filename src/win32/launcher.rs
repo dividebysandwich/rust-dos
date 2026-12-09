@@ -247,7 +247,10 @@ pub fn engine(
     );
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
-    let arguments = engine_arguments(&setup_dir, &temp, later);
+    // The Win16 launcher gives the engine the source folder's short
+    // names so that spaces cannot split the unquoted -f and -x1 values.
+    let source = super::kernel32::path::short_path(cpu, &setup_dir);
+    let arguments = engine_arguments(&source, &temp, later);
     Some((engine, own_first(own_arguments, arguments)))
 }
 
