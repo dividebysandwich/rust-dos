@@ -94,13 +94,14 @@ impl Lan {
         read: u32,
         write: u32,
     ) -> impl Iterator<Item = (u32, Select, u32)> + '_ {
+        let sockets = &self.sockets;
         self.guests.iter_mut().filter_map(move |(&id, guest)| {
             let select = &mut guest.select;
             let armed = select.mask & select.armed & (read | write);
             if armed == 0 {
                 return None;
             }
-            let socket = self.sockets.get::<udp::Socket>(guest.handle);
+            let socket = sockets.get::<udp::Socket>(guest.handle);
             let ready = (if socket.can_recv() { read } else { 0 }
                 | if socket.is_open() && socket.can_send() {
                     write
