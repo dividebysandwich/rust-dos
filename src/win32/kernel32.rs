@@ -9,6 +9,7 @@ mod device;
 mod disk;
 mod env;
 mod file;
+pub(crate) use file::retry_at;
 mod global;
 mod locale;
 pub(crate) mod lz;

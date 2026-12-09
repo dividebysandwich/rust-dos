@@ -39,9 +39,10 @@ pub const MAX_ROOM: usize = 200;
 /// and a LAN party behind one NAT still fits.
 pub const MAX_MEMBERS: usize = 1000;
 pub const MAX_PER_ADDRESS: usize = 32;
-/// Source addresses one member may send from: its network card and its
-/// IPX driver, and a little more.
-pub const MAX_MACS: usize = 4;
+/// Source addresses one member may send from: its network card, its IPX
+/// driver and the built-in Windows' Winsock port, and room for the new
+/// ones a reinstalled driver or a new session brings.
+pub const MAX_MACS: usize = 8;
 /// Frames a member may send per second, and in a burst.
 const RATE_PER_S: f64 = 5000.0;
 const BURST: f64 = 10_000.0;
@@ -543,11 +544,12 @@ impl Relay {
             return;
         }
         let Some(member) = self.members.get(&sender) else { return };
-        let (room_name, index) = (member.room.clone(), member.index);
-        let Some(room) = self.rooms.get_mut(&room_name) else { return };
+        let (room_name, index) = (&member.room, member.index);
+        let Some(room) = self.rooms.get_mut(room_name) else { return };
         match room.macs.get(&source).copied() {
             Some(owner) if owner == sender => {}
             owner => {
+                let room_name = room_name.clone();
                 let member = self.members.get_mut(&sender).unwrap();
                 if member.macs.len() >= MAX_MACS {
                     if !member.warned {
@@ -571,22 +573,23 @@ impl Relay {
                 room.macs.insert(source, sender);
             }
         }
-        let targets: Vec<u64> = match room.macs.get(&destination) {
-            Some(&owner) if !destination.is_group() => vec![owner],
-            _ => room.members.clone(),
+        let targets = match room.macs.get(&destination) {
+            Some(owner) if !destination.is_group() => std::slice::from_ref(owner),
+            _ => room.members.as_slice(),
         };
         let pieces = frag::split(frame);
-        for target in targets {
+        let count = pieces.len() as u8;
+        for &target in targets {
             if target == sender {
                 continue;
             }
             let Some(member) = self.members.get(&target) else { continue };
-            for (i, piece) in pieces.iter().enumerate() {
+            for (i, piece) in pieces.clone().enumerate() {
                 let data = Message::Data {
                     source: index,
                     seq,
                     fragment: i as u8,
-                    count: pieces.len() as u8,
+                    count,
                     payload: piece.to_vec(),
                 };
                 out.push(Outgoing { to: member.addr, bytes: wire::encode(target, &data) });
@@ -816,9 +819,15 @@ mod tests {
     fn send(relay: &mut Relay, now: u64, from: SocketAddr, token: u64, seq: u16, frame: &[u8]) -> Vec<Outgoing> {
         let mut out = Vec::new();
         let pieces = frag::split(frame);
-        for (i, piece) in pieces.iter().enumerate() {
-            let data =
-                Message::Data { source: 0, seq, fragment: i as u8, count: pieces.len() as u8, payload: piece.to_vec() };
+        let count = pieces.len() as u8;
+        for (i, piece) in pieces.enumerate() {
+            let data = Message::Data {
+                source: 0,
+                seq,
+                fragment: i as u8,
+                count,
+                payload: piece.to_vec(),
+            };
             relay.handle(now, from, &wire::encode(token, &data), &mut out);
         }
         out

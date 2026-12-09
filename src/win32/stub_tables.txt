@@ -3314,6 +3314,9 @@ WSACleanup
 __WSAFDIsSet
 WSAIsBlocking
 WSACancelBlockingCall
+WSAAsyncGetHostByName
+WSAAsyncGetServByName
+WSACancelAsyncRequest
 
 DLL NTDLL.DLL
 _vsnprintf
@@ -4059,6 +4062,9 @@ WSASetLastError
 WSAStartup
 WSACleanup
 __WSAFDIsSet
+WSAAsyncGetHostByName
+WSAAsyncGetServByName
+WSACancelAsyncRequest
 
 DLL MSIMG32.DLL
 vSetDdrawflag

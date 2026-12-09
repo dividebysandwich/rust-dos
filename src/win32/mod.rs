@@ -491,9 +491,9 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
-    /// The block of its heap where gethostbyname gives its HOSTENT and
-    /// inet_ntoa its text, once one of them has made it (wsock32.rs).
+    /// The answer buffer in states that kept one per process.
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
 }
 
@@ -805,6 +805,10 @@ pub struct Win32 {
     /// the running thread's run time (`Thread::run_micros`), None while
     /// no Win32 program runs. Saved, so a load goes on counting from it.
     pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
+    pub(crate) winsock_next: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
+    /// The processes' Winsock datagram sockets (wsock32/udp.rs).
+    pub(crate) winsock_sockets:
+        crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
 }
 
 impl Win32 {
@@ -2056,6 +2060,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
+    wsock32::udp::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2455,6 +2460,7 @@ crate::state_fields!(Process {
     atoms,
     olesvr,
     winsock_block,
+    winsock_startups,
     d3dxof,
 } skip {
     file_apis_oem,
@@ -2519,6 +2525,8 @@ crate::state_fields!(Win32 {
     dosvm,
     directories,
     run_mark,
+    winsock_next,
+    winsock_sockets,
 } skip {
     enabled,
     guest_dlls,
