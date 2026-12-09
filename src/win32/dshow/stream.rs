@@ -229,9 +229,11 @@ pub fn create_audio_data(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     super::give_new(cpu, id, iid, out)
 }
 
-/// The multimedia stream `id` goes: its sound stops, its event goes.
+/// The multimedia stream `id` goes: its sound stops, the graph that ran
+/// it stops, as nothing is left in it to run, and its event goes.
 pub fn close(cpu: &mut Cpu, id: u32) {
     stop_sound(cpu, id);
+    graph_state(cpu, id, STATE_STOPPED);
     let event = multi(cpu, id).map_or((0, 0), |m| std::mem::take(&mut m.end_event));
     super::free_event(cpu, event);
 }
