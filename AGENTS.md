@@ -93,10 +93,11 @@ that it improves on main. Steps, in this order:
    push or post").
 
    The description opens with what a user notices, in plain words: what
-   the program does on main with which settings (it crashes, draws
-   wrong, plays no sound, runs slowly), and what it does with the
-   change. The mechanism, the tests and the evidence come after it. A
-   change that no user notices, such as a refactor, says that first.
+   happens on main, in which program with which settings (it crashes,
+   draws wrong, plays no sound, runs slowly, lacks a setting or a
+   feature), and what happens with the change. The mechanism, the tests
+   and the evidence come after it. A change that no user notices, such
+   as a refactor, says so first.
 2. Review it, with the fixes applied, by running this against it:
 
    ```
