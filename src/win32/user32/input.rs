@@ -151,17 +151,18 @@ pub struct Input {
     pub saver_timeout: u32,
     pub idle_since: u64,
     pub saver_due: u64,
-    /// ShowCursor's signed 16-bit count for each input queue. A queue
-    /// with no entry starts at zero.
-    cursor_counts: Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i16>>,
+    /// ShowCursor's count for each input queue, zero if absent. Counts
+    /// from old states keep their sign until ShowCursor steps them in
+    /// 16 bits.
+    cursor_counts: Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
 }
 
 impl Input {
-    fn cursor_count(&self, queue: u32) -> i16 {
+    fn cursor_count(&self, queue: u32) -> i32 {
         self.cursor_counts.get(&queue).copied().unwrap_or_default()
     }
 
-    pub(super) fn set_cursor_count(&mut self, queue: u32, count: i16) {
+    pub(super) fn set_cursor_count(&mut self, queue: u32, count: i32) {
         if count == 0 {
             self.forget_cursor_count(queue);
         } else {
@@ -478,7 +479,7 @@ fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
     let input = &state.input;
     match acquired {
         Some(true) => true,
-        Some(false) => input.cursor_count(foreground_cursor_queue(win32)) < 0,
+        Some(false) => input.cursor_count(fullscreen_cursor_queue(win32)) < 0,
         None => {
             let capture = input.capture;
             capture != 0
@@ -1400,35 +1401,57 @@ pub fn current_queue(cpu: &Cpu) -> u32 {
     user.queue_key(super::current_pid(cpu), current_tid(cpu))
 }
 
-/// The foreground queue. Without a foreground window, look up the
-/// fullscreen display's owner or the session's first process. The
-/// display count should not change when the scheduler switches threads.
-fn foreground_cursor_queue(win32: &Win32) -> u32 {
+fn process_cursor_queue(win32: &Win32, process: &crate::win32::Process) -> u32 {
     let state = &win32.user;
-    if state.input.foreground != 0 {
-        return state.input.foreground;
+    let foreground = state.input.foreground;
+    if foreground != 0
+        && process
+            .threads
+            .iter()
+            .any(|t| t.exit_code.is_none() && state.queue_key(process.id, t.id) == foreground)
+    {
+        return foreground;
     }
-    let display = win32.ddraw.object(win32.ddraw.display.mode_owner);
+    let thread = process.threads.iter().find(|t| t.exit_code.is_none());
+    state.queue_key(process.id, thread.map_or(0, |t| t.id))
+}
+
+/// The foreground queue, or a stable fallback when no window is active.
+fn foreground_cursor_queue(win32: &Win32) -> u32 {
+    let foreground = win32.user.input.foreground;
+    if foreground != 0 {
+        return foreground;
+    }
+    win32
+        .processes
+        .first()
+        .map_or(0, |process| process_cursor_queue(win32, process))
+}
+
+/// A program that owns the display can keep it while a different
+/// window acquires the foreground. Prefer the display's own window or
+/// process so that other programs cannot change its cursor count.
+fn fullscreen_cursor_queue(win32: &Win32) -> u32 {
+    let display = if win32.glide_open() {
+        None
+    } else {
+        win32.ddraw.object(win32.ddraw.display.mode_owner)
+    };
     if let Some(draw) = display.and_then(|object| object.ddraw.as_ref()) {
-        let queue = state.window_queue(draw.hwnd);
+        let queue = win32.user.window_queue(draw.hwnd);
         if queue != 0 {
             return queue;
         }
     }
-    let owner = if win32.glide.owner != 0 {
-        win32.glide.owner
-    } else {
-        display.map_or(0, |object| object.pid)
-    };
-    let process = if owner != 0 {
-        win32.processes.iter().find(|p| p.id == owner)
-    } else {
-        win32.processes.first()
-    };
-    process.map_or(0, |process| {
-        let thread = process.threads.iter().find(|t| t.exit_code.is_none());
-        state.queue_key(process.id, thread.map_or(0, |t| t.id))
-    })
+    let owner = display.map_or(win32.glide.owner, |object| object.pid);
+    win32
+        .processes
+        .iter()
+        .find(|process| owner != 0 && process.id == owner)
+        .map_or_else(
+            || foreground_cursor_queue(win32),
+            |process| process_cursor_queue(win32, process),
+        )
 }
 
 /// On the desktop, the pointer follows the queue of the window under
@@ -1439,17 +1462,18 @@ fn foreground_cursor_queue(win32: &Win32) -> u32 {
 fn display_cursor_queue(win32: &Win32) -> u32 {
     let state = &win32.user;
     if !state.desktop || win32.ddraw.display.mode.0 != 0 || win32.glide_open() {
-        return foreground_cursor_queue(win32);
+        return fullscreen_cursor_queue(win32);
     }
     state.window_queue(under_cursor(state))
 }
 
-pub(super) fn display_cursor_count(win32: &Win32) -> i16 {
+pub(super) fn display_cursor_count(win32: &Win32) -> i32 {
     win32.user.input.cursor_count(display_cursor_queue(win32))
 }
 
-/// Assign an older state's single count to the queue that displays
-/// the pointer. The state cannot say what the other queues had.
+/// Restore older cursor counts. A state with one count gives it to
+/// the pointer's queue, or the foreground application over the bare
+/// desktop. The state cannot say what the other queues had.
 pub(crate) fn mend_cursor_count(win32: &mut Win32) {
     if let Some(count) = win32.user.input.legacy_cursor_count.0.take() {
         let queue = display_cursor_queue(win32);
@@ -1458,7 +1482,7 @@ pub(crate) fn mend_cursor_count(win32: &mut Win32) {
         } else {
             queue
         };
-        win32.user.input.set_cursor_count(queue, count as i16);
+        win32.user.input.set_cursor_count(queue, count);
     }
 }
 
@@ -2971,9 +2995,9 @@ pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let queue = current_queue(cpu);
     let input = &mut user(cpu).input;
     let step = if args[0] != 0 { 1 } else { -1 };
-    let count = input.cursor_count(queue).wrapping_add(step);
+    let count = i32::from((input.cursor_count(queue) as i16).wrapping_add(step));
     input.set_cursor_count(queue, count);
-    Some(i32::from(count) as u32)
+    Some(count as u32)
 }
 
 /// GetDoubleClickTime.
@@ -3431,12 +3455,13 @@ mod tests {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(u32::MAX));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(0));
-        user(&mut cpu).input.set_cursor_count(0, i16::MIN);
+        user(&mut cpu).input.set_cursor_count(0, i32::from(i16::MIN));
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(32767));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(-32768i32 as u32));
         for start in [-1, -2, i32::from(i16::MIN), 0xF231_607C_u32 as i32] {
             user(&mut cpu).input.legacy_cursor_count = Lost(Some(start));
             mend_cursor_count(&mut cpu.bus.win32);
+            assert_eq!(display_cursor_count(&cpu.bus.win32), start);
             let calls = (1..=65536)
                 .find(|_| show_cursor(&mut cpu, &[0]).is_some_and(|c| (c as i32) >= 0))
                 .expect("the loop ends");
@@ -3500,6 +3525,50 @@ mod tests {
         assert_eq!(display_cursor_count(&cpu.bus.win32), 0);
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(-1i32 as u32));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(0));
+    }
+
+    #[test]
+    fn fullscreen_cursor_follows_the_display_owner() {
+        use crate::win32::{Process, ddraw, thread::Thread};
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let win32 = &mut cpu.bus.win32;
+        win32.processes = [(1, 10), (2, 20)]
+            .into_iter()
+            .map(|(id, tid)| Process {
+                id,
+                threads: vec![Thread {
+                    id: tid,
+                    ..Thread::default()
+                }],
+                ..Process::default()
+            })
+            .collect();
+        let state = &mut win32.user;
+        let hwnd = state
+            .new_window(window::Window {
+                pid: 2,
+                tid: 20,
+                ..Default::default()
+            })
+            .expect("a window");
+        state.desktop = true;
+        state.input.foreground = 10;
+        state.input.set_cursor_count(20, -1);
+
+        let mut draw = ddraw::Object {
+            pid: 2,
+            ..Default::default()
+        };
+        draw.ddraw.get_or_insert_with(Default::default).hwnd = hwnd;
+        win32.ddraw.objects.push(Some(draw));
+        win32.ddraw.display.mode = (640, 480, 16);
+        win32.ddraw.display.mode_owner = 1;
+        assert_eq!(display_cursor_count(win32), -1, "DirectDraw window");
+
+        win32.glide.owner = 1;
+        win32.user.input.foreground = 20;
+        assert_eq!(display_cursor_count(win32), 0, "Glide process");
     }
 
     #[test]
