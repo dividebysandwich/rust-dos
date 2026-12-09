@@ -24,6 +24,7 @@ pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
+mod d3dxof;
 mod dciman32;
 mod ddraw;
 mod dxdiagn;
@@ -491,6 +492,7 @@ pub struct Process {
     /// The block of its heap where gethostbyname gives its HOSTENT and
     /// inet_ntoa its text, once one of them has made it (wsock32.rs).
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
 }
 
 impl Process {
@@ -2445,6 +2447,7 @@ crate::state_fields!(Process {
     atoms,
     olesvr,
     winsock_block,
+    d3dxof,
 } skip {
     file_apis_oem,
     older_images,

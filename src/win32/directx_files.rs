@@ -19,10 +19,8 @@
 //! with a DllMain that returns TRUE and relocations, so that they load
 //! wherever there is room as the real ones do, DDRAW16.DLL a 16-bit DLL
 //! whose LibMain returns 1, DDHELP.EXE a program that ends at once, and
-//! DSOUND.VXD a version-only LE file. D3DXOF.DLL, DirectX's file format
-//! library, isn't among them: no built-in DLL has its DirectXFileCreate,
-//! and a file without it would only turn a missing DLL into a missing
-//! function. A setup puts its own there.
+//! DSOUND.VXD a version-only LE file. The loader makes D3DXOF.DLL from
+//! its built-in exports, including DirectXFileCreate.
 
 use super::verdll;
 use super::version::WindowsVersion;

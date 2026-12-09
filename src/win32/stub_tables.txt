@@ -5860,6 +5860,27 @@ DLL SHFOLDER.DLL
 SHGetFolderPathA
 SHGetFolderPathW
 
+DLL D3DXOF.DLL
+DirectXFileCreate
+XFile_QueryInterface
+XFile_AddRef
+XFile_Release
+XFile_CreateEnumObject
+XFile_CreateSaveObject
+XFile_RegisterTemplates
+XFileEnum_GetNextDataObject
+XFileEnum_GetDataObjectById
+XFileEnum_GetDataObjectByName
+XFileObject_GetName
+XFileObject_GetId
+XFileData_GetData
+XFileData_GetType
+XFileData_GetNextObject
+XFileData_AddDataObject
+XFileData_AddDataReference
+XFileData_AddBinaryObject
+XFileDataReference_Resolve
+
 MODULE KERNEL
 CallReturn16
 Thunk16
