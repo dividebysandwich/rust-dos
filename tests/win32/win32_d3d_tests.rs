@@ -1329,7 +1329,8 @@ fn quad(x0: f32, y0: f32, x1: f32, y1: f32, z: f32, color: u32) -> Vec<Tl> {
 enum Step {
     /// SetRenderState.
     State(u32, u32),
-    /// GetRenderState (Direct3D 7), with the output at a data offset.
+    /// GetRenderState (Direct3D 7), with the output at a data offset in
+    /// `SCENE_READS`.
     ReadState { state: u32, output: u32 },
     /// DrawPrimitive of a triangle list.
     Draw(Vec<Tl>),
@@ -1372,6 +1373,10 @@ enum Step {
     /// fills its z-buffer every frame.
     DepthFill(u32, Option<[i32; 4]>),
 }
+
+/// The words of a scene program's data that it leaves alone, for its
+/// ReadState steps' outputs.
+const SCENE_READS: std::ops::Range<u32> = BUFFER + 4..DONE;
 
 /// Which Direct3D draws a scene.
 #[derive(Clone, Copy, PartialEq)]
@@ -1549,8 +1554,20 @@ fn scene_program_with(
     let mut draws = Vec::new();
     let mut at = SCENE;
     for step in &scene.steps {
-        if matches!(step, Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }) {
+        if matches!(
+            step,
+            Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }
+        ) {
             assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
+        }
+        if let Step::ReadState { output, .. } = step {
+            let word = *output..*output + 4;
+            assert!(
+                word.start % 4 == 0
+                    && SCENE_READS.contains(&word.start)
+                    && word.end <= SCENE_READS.end,
+                "a ReadState output the program uses: {output:#X}"
+            );
         }
         if matches!(step, Step::ViewportClear(_)) {
             assert!(scene.api == Api::D3D6, "a Direct3D 6 step");
@@ -2022,6 +2039,25 @@ fn drew_on_the_card(cpu: &Cpu, scene: &Scene) {
 }
 
 fn clear_scene_on(test: &str, scene: &Scene, toadforce: bool) -> (Vec<u32>, Vec<u16>) {
+    let run = run_scene_on(test, scene, toadforce);
+    (run.cleared, run.pixels)
+}
+
+/// A scene that a program ran to its end.
+struct SceneRun {
+    cpu: Box<Cpu>,
+    /// Where the program's data is.
+    data: u32,
+    /// The results of the scene's Clear and ViewportClear steps.
+    cleared: Vec<u32>,
+    /// The render target's pixels, row after row, 5-6-5.
+    pixels: Vec<u16>,
+}
+
+/// `scene` run on a machine with its 3dfx card, or with a ToadForce
+/// that drew it with `toadforce`, once every call but its Clear and
+/// ViewportClear steps succeeded.
+fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
     let mut checked = Vec::new();
     let (exe, data) = scene_program_with(scene, 16, false, &mut checked);
     let mut cpu = if toadforce {
@@ -2043,7 +2079,13 @@ fn clear_scene_on(test: &str, scene: &Scene, toadforce: bool) -> (Vec<u32>, Vec<
             (peek(&cpu, at & !3) >> (8 * (at & 2))) as u16
         })
         .collect();
-    (checked.iter().map(|&i| r[i as usize]).collect(), pixels)
+    let cleared = checked.iter().map(|&i| r[i as usize]).collect();
+    SceneRun {
+        cpu,
+        data,
+        cleared,
+        pixels,
+    }
 }
 
 /// The render target's pixels after `scene` in a 32-bit mode, row
@@ -2987,14 +3029,18 @@ fn alpha_blending_mixes_with_the_target() {
     assert_rgb(&p, 48, 30, [0, 0, 255], 0);
 }
 
+/// ALPHABLENDENABLE is a BOOL, which Jane's Attack Squadron sets to 2
+/// and 3: GetRenderState gives back the value set, and every nonzero
+/// value blends as 1 does, on the device `api` picks (the HAL is a
+/// ToadForce's with `toadforce`, else the Voodoo3's).
 fn check_alpha_blend_enable(test: &str, api: Api, toadforce: bool) {
     const VALUES: [u32; 5] = [0, 1, 2, 3, u32::MAX];
-    const READBACKS: u32 = 0x40;
+    const READBACKS: u32 = SCENE_READS.start;
     const GUID_OFFSET: u32 = 0xC4;
     let mut steps = vec![
         // The first step with data puts the D3DDEVICEDESC7 at SCENE.
         Step::Call(DEV7_GET_CAPS, vec![], vec![0; 236 / 4]),
-        Step::State(RS_SRCBLEND, 5), // SRCALPHA
+        Step::State(RS_SRCBLEND, 5),  // SRCALPHA
         Step::State(RS_DESTBLEND, 6), // INVSRCALPHA
     ];
     for (i, value) in VALUES.into_iter().enumerate() {
@@ -3024,21 +3070,14 @@ fn check_alpha_blend_enable(test: &str, api: Api, toadforce: bool) {
         api,
         ..toadforce_scene(steps)
     };
-    let (exe, data) = scene_program(&scene);
-    let mut cpu = if toadforce {
-        machine_toadforce(test, exe)
-    } else {
-        machine(test, exe)
-    };
-    run_until_done(&mut cpu, data);
-    let calls = results(&cpu, data, peek(&cpu, data + CALLS));
-    assert!(calls[1..].iter().all(|&hr| hr == 0), "results: {calls:X?}");
+    // This checks that every call succeeded and that a ToadForce drew
+    // the scene on the card.
+    let run = run_scene_on(test, &scene, toadforce);
+    let (cpu, data) = (&run.cpu, run.data);
 
     let expected_guid = if api == Api::D3D7Rgb { RGB } else { HAL };
-    assert_eq!(peek(&cpu, data + SCENE + GUID_OFFSET), expected_guid);
-    if toadforce {
-        drew_on_the_card(&cpu, &scene);
-    } else {
+    assert_eq!(peek(cpu, data + SCENE + GUID_OFFSET), expected_guid);
+    if !toadforce {
         let card = cpu.bus.voodoo_status().expect("a Voodoo3");
         let drew_on_voodoo3 = card["triangles"].as_u64().unwrap() != 0;
         assert_eq!(drew_on_voodoo3, api == Api::D3D7);
@@ -3047,18 +3086,21 @@ fn check_alpha_blend_enable(test: &str, api: Api, toadforce: bool) {
     let mut pixels = [0u16; VALUES.len()];
     for (i, value) in VALUES.into_iter().enumerate() {
         assert_eq!(
-            peek(&cpu, data + READBACKS + 4 * i as u32),
+            peek(cpu, data + READBACKS + 4 * i as u32),
             value,
             "GetRenderState after setting ALPHABLENDENABLE to {value:#010X}"
         );
         // The same interior point in each triangle. Spacing the draws
         // by a multiple of four preserves their dither phase.
-        let x = 6 + 12 * i as u32;
-        pixels[i] = peek(&cpu, data + PIXELS + 2 * (22 * 64 + x)) as u16;
+        let x = 6 + 12 * i;
+        pixels[i] = run.pixels[22 * 64 + x];
     }
     assert_eq!(rgb565(pixels[0]), [255, 0, 0], "blending disabled");
     let blended = rgb565(pixels[1]);
-    assert!(near(blended, [128, 0, 127], 12), "blended pixel: {blended:?}");
+    assert!(
+        near(blended, [128, 0, 127], 12),
+        "blended pixel: {blended:?}"
+    );
     assert_ne!(pixels[0], pixels[1]);
     for (i, value) in VALUES.into_iter().enumerate().skip(2) {
         assert_eq!(
