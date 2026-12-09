@@ -30,11 +30,11 @@ python fixtures/run.py fixtures/nhl-2000/opening.plan.json \
     --arg installed=DIR --arg disc=FILE
 ```
 
-`NHL2K.EXE` starts from power-on. The plan skips the rest of the
-opening movie with Esc at 25 s and waits for the title image. It
-selects Exhibition once the main menu has had time to appear,
-assigns the keyboard to Dallas and advances past the lineup.
-The early-play stop switches skaters and holds Right.
+`NHL2K.EXE` starts from power-on. The plan skips the rest of the opening
+movie with Esc at 25 s and waits for the title image. It selects
+Exhibition once the main menu has had time to appear, assigns the
+keyboard to Dallas and advances past the lineup. The early-play stop
+switches skaters and holds Right.
 
 The 640x480 rink, skaters and boards draw through the built-in
 GLIDE3X.DLL. The plan checks the Voodoo3 renderer and collects triangle
