@@ -13,7 +13,7 @@
       "renderer": ["video.voodoo.opengl", false],
       "audio_peak": true,
       "answers": {
-        "/api/status": ["activity.presents"],
+        "/api/status": ["activity.presents", "video.name"],
         "/api/stats": ["win32_calls.calls"]
       }
     }
@@ -26,6 +26,6 @@
     {"ms": 33000, "shot": "crawl"},
     {"ms": 58000, "shot": "crawl-late"},
     {"ms": 78000, "shot": "movie"},
-    {"ms": 95000, "shot": "watto"}
+    {"ms": 95000, "shot": "arena-droid"}
   ]
 }

@@ -1,10 +1,13 @@
 {
   "args": {
     "installed": {
+      "REGISTRY.REG": "0a0f363ca5e648e54e279314ebe4142b",
+      "Program Files/Lucas Learning/Star Wars Pit Droids/Pit Droids Options.dat": null,
       "Program Files/Lucas Learning/Star Wars Pit Droids/Pit Droids.exe": "7fc880391b2b0d4f6af1436aded6f5f2",
       "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Library.dat": "aa720c95e8cf0b208a6266b7f5e1797c",
       "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Locale.dat": "00ba9da61880c123afff0ae0a53e4866",
       "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Rasters.dat": "e1912bc33e663502d38dfcc02d8ce8db",
+      "WINDOWS/SYSTEM/QuickTime.qtp": "a4a334fed70a93aeb0b32435a8d32bed",
       "WINDOWS/SYSTEM/QuickTime.qts": "13f205f4ff65fd844e722daa4b811937",
       "WINDOWS/SYSTEM/Indeo4.qtx": "bc534382bf0483a23aae16c98f68d8f8",
       "WINDOWS/SYSTEM/IR41_QC.dll": "98c2e06cd081109b36dd5b939c45a783",
