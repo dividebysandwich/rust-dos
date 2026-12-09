@@ -148,8 +148,7 @@ install and the registry keys they write are the same, apart from these:
 - The setup's own logs differ: InstallShield's uninstall log (`.isu`) is
   a few dozen bytes larger, with the names of the engine's dialog
   variables in it, and Wise's `INSTALL.LOG` differs in the time, the
-  CD's letter, a `Made Dir` line for `C:\Program Files` and the case of
-  names.
+  CD's letter and the case of names.
 - A file the setup writes the CD's letter into has the letter of the
   emulator's drive.
 - InstallShield 3's engine also makes an empty `HKLM\SharedDLLs`: it
