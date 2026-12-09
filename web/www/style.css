@@ -114,7 +114,7 @@ select {
 }
 #screen.smooth { image-rendering: auto; }
 #screen.captured,
-#screen.drawn-pointer { cursor: none; }
+#screen.hidden-pointer { cursor: none; }
 
 #stage:fullscreen { padding: 0; background: #000; }
 
