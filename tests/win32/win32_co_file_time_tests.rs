@@ -31,7 +31,8 @@ fn co_file_time_now_writes_the_system_time() {
             let result = cpu.errorlevel;
             drop(cpu);
             fs::remove_dir_all(path).unwrap();
-            // A program that misses an import ends with FF.
+            // A call of a function the built-in Windows doesn't have
+            // ends the program with FF.
             assert_eq!(result, 0, "CoFileTimeNow probe failed at check {result}");
             return;
         }
