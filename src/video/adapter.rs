@@ -220,6 +220,15 @@ impl Adapter {
         matches!(self, Adapter::S3Virge | Adapter::S3VirgeVx)
     }
 
+    /// The bits a pixel of the built-in Windows' True Color desktop on
+    /// this card: 24 (packed) on an S3 ViRGE, whose VESA BIOS has that
+    /// instead of 32, and 32 on the others. 3dfx's Banshee and Voodoo3
+    /// driver lists desktops of 8, 16 and 32 bits a pixel, and no 24,
+    /// though the card can show one; the ToadForce has no 24-bit format.
+    pub fn true_color_bits(self) -> u32 {
+        if self.is_virge() { 24 } else { 32 }
+    }
+
     /// Whether the BIOS has the VGA's functions: the display combination
     /// code (INT 10h AH=1Ah), the state information (AH=1Bh) and the DAC.
     pub fn vga_bios(self) -> bool {
