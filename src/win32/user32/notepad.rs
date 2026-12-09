@@ -23,6 +23,11 @@
 //!
 //! The text can be read, scrolled, selected, copied and changed, but not
 //! saved: Notepad's menus (File, Edit, Search, Help) aren't there.
+//!
+//! WRITE.EXE in C:\WINDOWS opens documents in WordPad on Windows 98.
+//! The built-in program uses the same window and message loop as Notepad
+//! with a WordPad caption and wrapped text. Its RTF reader is shared with
+//! Rich Edit. This is a text viewer for setup readmes.
 
 use super::{address_of, defwnd, string_at, user};
 use crate::cpu::Cpu;
@@ -37,6 +42,7 @@ const BASE: u32 = 0x40_0000;
 /// The window class, and the edit control's id in the window, as
 /// Windows 98's Notepad has them.
 const CLASS: &str = "Notepad";
+const WORDPAD_CLASS: &str = "WordPadClass";
 const ID_EDIT: u32 = 15;
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF_0000;
@@ -67,12 +73,14 @@ const K_FOCUS: u32 = 2;
 
 /// The open task's variables after its kind: the show command, the
 /// address of the text (with the title after it, in the same block),
-/// the window, the edit control and the address of the title.
+/// the window, the edit control, the address of the title, and whether
+/// to use the WordPad window and edit styles.
 const V_SHOW: usize = 1;
 const V_TEXT: usize = 2;
 const V_FRAME: usize = 3;
 const V_EDIT: usize = 4;
 const V_TITLE: usize = 5;
+const V_WORDPAD: usize = 6;
 
 /// The open task's scratch space: the WNDCLASSA and the class names.
 const SCRATCH: u32 = 80;
@@ -84,6 +92,10 @@ const S_EDIT_CLASS: u32 = 64;
 /// with the exit code of WM_QUIT.
 pub fn file(bus: &crate::bus::Bus) -> Vec<u8> {
     loop_program(bus, "NotepadMain")
+}
+
+pub fn write_file(bus: &crate::bus::Bus) -> Vec<u8> {
+    loop_program(bus, "WriteMain")
 }
 
 /// The file of a built-in program for the GUI subsystem whose code calls
@@ -155,25 +167,31 @@ pub(super) fn file_named(line: &str) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
-/// The window's title for the file `name`: its name without the
-/// directories, as Notepad shows it, or "Untitled".
-fn title(name: Option<&str>) -> String {
-    let file = name.map_or("Untitled", |n| {
-        n.rsplit(['\\', '/', ':']).next().unwrap_or(n)
-    });
-    format!("{} - Notepad", file)
+/// The file name without the directories, or the viewer's name for an
+/// unsaved document, followed by the application name.
+fn title(name: Option<&str>, wordpad: bool) -> String {
+    let (untitled, app) = if wordpad {
+        ("Document", "WordPad")
+    } else {
+        ("Untitled", "Notepad")
+    };
+    let file = name.map_or(untitled, |n| n.rsplit(['\\', '/', ':']).next().unwrap_or(n));
+    format!("{file} - {app}")
 }
 
-/// The text of the file `name`, up to a zero byte as the edit control
-/// takes it; a name without an extension that isn't there is tried with
-/// ".txt", as Notepad does. Empty for a file that can't be read.
-fn text_of(cpu: &mut Cpu, name: &str) -> Vec<u8> {
+/// Read the file as plain text or decode the RTF header WordPad accepts
+/// with any extension. Notepad tries ".txt" when a name without an
+/// extension isn't found. A file that can't be read gives empty text.
+fn text_of(cpu: &mut Cpu, name: &str, wordpad: bool) -> Vec<u8> {
     let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
     let mut read = kernel32::read_path(cpu, name);
-    if read.is_err() && !file.contains('.') {
+    if read.is_err() && !wordpad && !file.contains('.') {
         read = kernel32::read_path(cpu, &format!("{}.txt", name));
     }
     let mut bytes = read.map_or_else(|_| Vec::new(), |(bytes, _, _)| bytes);
+    if wordpad && bytes.starts_with(b"{\\rtf") {
+        bytes = crate::win32::riched32::rtf::read(&bytes, crate::win32::nls::ansi(cpu)).text;
+    }
     if let Some(end) = bytes.iter().position(|&b| b == 0) {
         bytes.truncate(end);
     }
@@ -197,13 +215,21 @@ fn write_str(cpu: &mut Cpu, at: u32, s: &str, max: usize) {
 /// NotepadMain(): the window, with the text of the file the command line
 /// names. TRUE once it is shown; FALSE if it couldn't be made.
 pub fn main(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    open(cpu, false)
+}
+
+pub fn write_main(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    open(cpu, true)
+}
+
+fn open(cpu: &mut Cpu, wordpad: bool) -> Option<u32> {
     let line = match crate::win32::process(cpu).command_line {
         0 => String::new(),
         at => string_at(cpu, at)?,
     };
     let name = file_named(&line).map(str::to_string);
     let text = match &name {
-        Some(name) => text_of(cpu, name),
+        Some(name) => text_of(cpu, name, wordpad),
         None => Vec::new(),
     };
     // The text and the title, each ended by a zero, in one block that
@@ -211,14 +237,14 @@ pub fn main(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let mut block = text;
     block.push(0);
     let title_offset = block.len() as u32;
-    block.extend(crate::dosstr::to_bytes(&title(name.as_deref())));
+    block.extend(crate::dosstr::to_bytes(&title(name.as_deref(), wordpad)));
     block.push(0);
     let Some(at) = kernel32::alloc_pages(cpu, block.len() as u32) else {
         return Some(0);
     };
     cpu.bus.guest_write_bytes(at, &block);
     let show = show_command(cpu);
-    let vars = vec![K_OPEN, show, at, 0, 0, at + title_offset];
+    let vars = vec![K_OPEN, show, at, 0, 0, at + title_offset, u32::from(wordpad)];
     task::start(cpu, task::NOTEPAD, vars, SCRATCH)
 }
 
@@ -267,15 +293,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// Open Notepad's window: register the class, make the window and the
+/// Open the viewer's window: register the class, make the window and the
 /// edit control, give it the text and the font, show the window.
 fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let instance = BASE;
     let create = address_of(cpu, "CreateWindowExA");
     let s = t.scratch;
+    let wordpad = t.var(V_WORDPAD) != 0;
     match t.step {
         0 => {
-            write_str(cpu, s + S_CLASS, CLASS, 16);
+            let class_name = if wordpad { WORDPAD_CLASS } else { CLASS };
+            write_str(cpu, s + S_CLASS, class_name, 16);
             write_str(cpu, s + S_EDIT_CLASS, "Edit", 16);
             let class = [
                 CS_HREDRAW | CS_VREDRAW,
@@ -320,14 +348,11 @@ fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let (w, h) = user(cpu)
                 .window(value)
                 .map_or((0, 0), |w| (w.client.width(), w.client.height()));
-            let style = WS_CHILD
-                | WS_VISIBLE
-                | WS_VSCROLL
-                | WS_HSCROLL
-                | ES_MULTILINE
-                | ES_AUTOVSCROLL
-                | ES_AUTOHSCROLL
-                | ES_NOHIDESEL;
+            let mut style =
+                WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL;
+            if !wordpad {
+                style |= WS_HSCROLL | ES_AUTOHSCROLL;
+            }
             let args = [
                 WS_EX_CLIENTEDGE,
                 s + S_EDIT_CLASS,
@@ -354,7 +379,12 @@ fn open_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 extra.copy_from_slice(&value.to_le_bytes());
             }
-            let font = gdi32::get_stock_object(cpu, &[gdi32::SYSTEM_FIXED_FONT]).unwrap_or(0);
+            let font = if wordpad {
+                gdi32::SYSTEM_FONT
+            } else {
+                gdi32::SYSTEM_FIXED_FONT
+            };
+            let font = gdi32::get_stock_object(cpu, &[font]).unwrap_or(0);
             let args = [value, WM_SETFONT, font, 0];
             Next::call(address_of(cpu, "SendMessageA"), &args, 4)
         }
@@ -398,9 +428,9 @@ mod tests {
     #[test]
     fn the_title_has_the_file_name_alone() {
         assert_eq!(
-            title(Some(r"C:\WarGames\readme.txt")),
+            title(Some(r"C:\WarGames\readme.txt"), false),
             "readme.txt - Notepad"
         );
-        assert_eq!(title(None), "Untitled - Notepad");
+        assert_eq!(title(None, false), "Untitled - Notepad");
     }
 }
