@@ -6344,7 +6344,7 @@ fn ended_threads_make_room_for_new_ones() {
             a.push(0)?;
             a.push(0)?;
             a.push(edi)?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.push(0)?;
             a.push(0)?;
             a.call(f("CreateThread"))?;
@@ -7419,7 +7419,7 @@ fn a_program_reserves_commits_and_protects_memory() {
             a.push(4)?;
             a.push(edi)?;
             a.call(f("IsBadWritePtr"))?;
-            a.mov(esi, eax)?;
+            a.mov(ebp, eax)?;
             a.push(4)?;
             a.push(edi)?;
             a.call(f("IsBadReadPtr"))?;
@@ -7670,13 +7670,13 @@ fn a_program_uses_heaps_global_memory_and_mappings() {
             // Two views of a mapping, at one address in the shared arena.
             push_args(a, &[-1, 0, PAGE_READWRITE, 0, 0x2000, 0])?;
             a.call(f("CreateFileMappingA"))?;
-            a.mov(esi, eax)?;
+            a.mov(ebp, eax)?;
             push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.call(f("MapViewOfFile"))?;
             a.mov(esi, eax)?;
             push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.call(f("MapViewOfFile"))?;
             a.mov(edi, eax)?;
             a.cmp(esi, edi)?;
@@ -7975,7 +7975,7 @@ fn a_read_write_mapping_writes_back_only_the_pages_it_read() {
         push_args(a, &[0, PAGE_READWRITE, 0, 0, 0])?;
         a.push(edi)?;
         a.call(f("CreateFileMappingA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
         a.push(ebp)?;
         a.call(f("MapViewOfFile"))?;
@@ -8120,7 +8120,7 @@ fn a_mapping_is_swept_after_a_call_only_when_something_went() {
         push_args(a, &[0, PAGE_READONLY, 0, 0, 0])?;
         a.push(edi)?;
         a.call(f("CreateFileMappingA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
         a.push(ebp)?;
         a.call(f("MapViewOfFile"))?;
@@ -8186,7 +8186,7 @@ fn an_event_that_goes_does_not_sweep_the_mappings() {
         push_args(a, &[0, PAGE_READONLY, 0, 0, 0])?;
         a.push(edi)?;
         a.call(f("CreateFileMappingA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         push_args(a, &[FILE_MAP_READ, 0, 0, 0])?;
         a.push(ebp)?;
         a.call(f("MapViewOfFile"))?;
@@ -8433,7 +8433,7 @@ fn a_read_write_mapping_larger_than_memory_writes_pages_to_its_file_as_they_leav
         a.push(0)?;
         a.push(edi)?;
         a.call(f("CreateFileMappingA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
         a.push(ebp)?;
         a.call(f("MapViewOfFile"))?;
@@ -8619,7 +8619,7 @@ fn a_read_finished_later_into_a_view_page_that_left_memory_reaches_it() {
         a.push(0)?;
         a.push(edi)?;
         a.call(f("CreateFileMappingA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         push_args(a, &[FILE_MAP_WRITE, 0, 0, 0])?;
         a.push(ebp)?;
         a.call(f("MapViewOfFile"))?;
@@ -13007,7 +13007,7 @@ fn the_last_free_of_msvcrt_takes_its_heap_and_leaves_its_streams() {
         a.push(edi)?;
         a.call(eax)?;
         a.add(esp, 4)?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         a.push(esi)?;
         a.call(f("FreeLibrary"))?;
         // The file is open still, and has none of the text.
@@ -15218,7 +15218,7 @@ fn a_program_uses_msvcrt_files_heap_and_callbacks() {
             a.mov(dword_ptr(l.at(scope + 16)), 0)?;
             a.mov(eax, at[4])?;
             a.mov(dword_ptr(l.at(scope + 20)), eax)?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.mov(ebp, esp)?;
             a.push(-1)?;
             a.push(l.at(scope) as i32)?;
@@ -15508,7 +15508,7 @@ fn a_program_catches_its_cxx_exceptions() {
             put(a, inner_handler + 12, at[3])?;
 
             // The outer function's frame, as MSVC makes it.
-            a.push(esi)?;
+            a.push(ebp)?;
             a.mov(ebp, esp)?;
             a.push(-1)?;
             a.mov(eax, at[0])?;
@@ -15562,7 +15562,7 @@ fn a_program_catches_its_cxx_exceptions() {
             a.int3()?;
 
             a.set_label(&mut inner_function)?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.mov(ebp, esp)?;
             a.push(-1)?;
             a.mov(eax, at[1])?;
@@ -17074,7 +17074,7 @@ fn translator_program(throws: bool, ehs: bool) -> Vec<u8> {
             a.or(dword_ptr(l.at(bits)), 1)?;
             a.set_label(&mut skip)?;
 
-            a.push(esi)?;
+            a.push(ebp)?;
             a.mov(ebp, esp)?;
             a.push(-1)?;
             a.mov(eax, at[0])?;
@@ -17396,7 +17396,7 @@ fn nested_frames_program(
 
             // A function with a try around what it does.
             let frame = |a: &mut CodeAssembler, thunk: u32| -> Result<(), IcedError> {
-                a.push(esi)?;
+                a.push(ebp)?;
                 a.mov(ebp, esp)?;
                 a.push(-1)?;
                 a.mov(eax, thunk)?;
@@ -21981,7 +21981,7 @@ fn a_dialog_selects_the_edit_text_it_gives_the_focus_as_windows_98_does() {
         let style = WS_POPUP | WS_VISIBLE;
         push_args(a, &[0, class, class, style, 300, 300, 50, 50, 0, 0, 0, 0])?;
         a.call(f("CreateWindowExA"))?;
-        a.mov(esi, eax)?;
+        a.mov(ebp, eax)?;
         // A dialog in the mode at 0x20, in ESI, its edit control in EDI.
         let dialog = |a: &mut CodeAssembler, mode: i32| -> Result<(), IcedError> {
             a.mov(dword_ptr(l.at(0x20)), mode)?;
@@ -22019,7 +22019,7 @@ fn a_dialog_selects_the_edit_text_it_gives_the_focus_as_windows_98_does() {
         };
         // Deactivated and activated again.
         let reactivate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
-            a.push(esi)?;
+            a.push(ebp)?;
             a.call(f("SetActiveWindow"))?;
             a.push(esi)?;
             a.call(f("SetActiveWindow"))
@@ -23562,7 +23562,7 @@ fn sl_thunk_machine(test: &str) -> (Box<Cpu>, std::rc::Rc<std::cell::RefCell<Vec
         for (label, n, args) in [(&mut ls0, 0u32, 4u32), (&mut ls1, 1, 4), (&mut ls2, 2, 0)] {
             a.set_label(label)?;
             a.mov(cl, n as i32)?;
-            a.push(esi)?;
+            a.push(ebp)?;
             a.mov(ebp, esp)?;
             a.push(ecx)?;
             a.sub(esp, 0x3C)?;
@@ -28008,7 +28008,7 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
             call_pushing(a, f("WinGCreateDC"), &[])?;
             a.mov(dc, eax)?;
             call_pushing(a, f("WinGCreateBitmap"), &[Reg(dc), at(info), at(out)])?;
-            a.mov(esi, eax)?;
+            a.mov(ebp, eax)?;
             call_pushing(a, f("SelectObject"), &[Reg(dc), Reg(ebp)])?;
         }
         call_pushing(a, f("WinGGetDIBPointer"), &[Reg(ebp), at(header)])?;
