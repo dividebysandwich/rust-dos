@@ -3,7 +3,8 @@
 The European multilingual rerelease CD, installed with its own setup
 under the built-in Windows 98 SE. Select the full installation with
 22 kHz speech and keep the installer-created files and registry. The
-exact game version is unknown.
+front end reports file version 1.0.1.7. The match executable reports no
+file version.
 
 - `--arg game=DIR` is the installed C: drive, with `Team17\Worms2`
   and `REGISTRY.REG`.

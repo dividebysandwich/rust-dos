@@ -1400,30 +1400,64 @@ pub fn current_queue(cpu: &Cpu) -> u32 {
     user.queue_key(super::current_pid(cpu), current_tid(cpu))
 }
 
-/// The foreground queue, or the running program's queue before it has
-/// a foreground window, as during a fullscreen mode change.
+/// The foreground queue. Without a foreground window, look up the
+/// fullscreen display's owner or the session's first process. The
+/// display count should not change when the scheduler switches threads.
 fn foreground_cursor_queue(win32: &Win32) -> u32 {
     let state = &win32.user;
     if state.input.foreground != 0 {
         return state.input.foreground;
     }
-    win32.processes.get(win32.running).map_or(0, |process| {
-        let thread = process
-            .current_thread()
-            .or_else(|| process.threads.iter().find(|t| t.exit_code.is_none()));
+    let display = win32.ddraw.object(win32.ddraw.display.mode_owner);
+    if let Some(draw) = display.and_then(|object| object.ddraw.as_ref()) {
+        let queue = state.window_queue(draw.hwnd);
+        if queue != 0 {
+            return queue;
+        }
+    }
+    let owner = if win32.glide.owner != 0 {
+        win32.glide.owner
+    } else {
+        display.map_or(0, |object| object.pid)
+    };
+    let process = if owner != 0 {
+        win32.processes.iter().find(|p| p.id == owner)
+    } else {
+        win32.processes.first()
+    };
+    process.map_or(0, |process| {
+        let thread = process.threads.iter().find(|t| t.exit_code.is_none());
         state.queue_key(process.id, thread.map_or(0, |t| t.id))
     })
 }
 
+/// On the desktop, the pointer follows the queue of the window under
+/// it, including a background window. Capture changes mouse message
+/// routing; the native probe shows that it leaves cursor visibility
+/// tied to the window under the pointer. Use the display owner when a
+/// program took the screen.
+fn display_cursor_queue(win32: &Win32) -> u32 {
+    let state = &win32.user;
+    if !state.desktop || win32.ddraw.display.mode.0 != 0 || win32.glide_open() {
+        return foreground_cursor_queue(win32);
+    }
+    state.window_queue(under_cursor(state))
+}
+
 pub(super) fn display_cursor_count(win32: &Win32) -> i16 {
-    win32.user.input.cursor_count(foreground_cursor_queue(win32))
+    win32.user.input.cursor_count(display_cursor_queue(win32))
 }
 
 /// Assign an older state's single count to the queue that displays
 /// the pointer. The state cannot say what the other queues had.
 pub(crate) fn mend_cursor_count(win32: &mut Win32) {
     if let Some(count) = win32.user.input.legacy_cursor_count.0.take() {
-        let queue = foreground_cursor_queue(win32);
+        let queue = display_cursor_queue(win32);
+        let queue = if queue == 0 {
+            foreground_cursor_queue(win32)
+        } else {
+            queue
+        };
         win32.user.input.set_cursor_count(queue, count as i16);
     }
 }
