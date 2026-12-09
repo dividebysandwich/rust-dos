@@ -509,14 +509,20 @@ impl Net {
         Ok(self.hub.as_ref().unwrap())
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn winsock_available(&self) -> bool {
+        self.winsock.is_some()
+            || self.settings.lan.is_some()
+            || self.settings.lan_host.is_some()
+            || self.status().joined().is_some()
+    }
+
     /// Attach built-in Windows to the same switch as the network card,
     /// but never attach it to the card's host-side router.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn winsock_lan(&mut self, now: u64) -> Result<&mut winsock::Lan, String> {
         if self.winsock.is_none() {
-            if self.settings.lan.is_none() && self.settings.lan_host.is_none()
-                && self.status().joined().is_none()
-            {
+            if !self.winsock_available() {
                 return Err("no virtual LAN room".into());
             }
             // Keep the address across guest and snapshot resets. The

@@ -529,7 +529,15 @@ pub(super) fn startup(
     data[261..261 + status.len()].copy_from_slice(status);
     // iMaxSockets and iMaxUdpDg.
     data[390..392].copy_from_slice(&64u16.to_le_bytes());
-    data[392..394].copy_from_slice(&512u16.to_le_bytes());
+    let max_udp = 512u16;
+    #[cfg(not(target_arch = "wasm32"))]
+    let max_udp = if used as u8 == 1 && cpu.bus.net.winsock_available() {
+        // Winsock 1.1 callers use this limit to size their datagrams.
+        crate::net::winsock::MAX_UDP_PAYLOAD as u16
+    } else {
+        max_udp
+    };
+    data[392..394].copy_from_slice(&max_udp.to_le_bytes());
     cpu.bus.guest_write_bytes(at, &data);
     let startups = &mut super::process(cpu).winsock_startups.0;
     *startups = startups.saturating_add(1);

@@ -382,9 +382,9 @@ mod tests {
     use crate::win32::user32::Window;
 
     const DATA: u32 = 0x80000;
-    const ADDR: u32 = 0x80100;
-    const ADDR_LEN: u32 = 0x80110;
-    const COUNT: u32 = 0x80120;
+    const ADDR: u32 = 0x80800;
+    const ADDR_LEN: u32 = 0x80810;
+    const COUNT: u32 = 0x80820;
 
     fn write_address(cpu: &mut Cpu, addr: Ipv4Addr, port: u16) {
         let mut bytes = [0; SOCKADDR_LEN];
@@ -405,6 +405,13 @@ mod tests {
             tib: 0x81000,
             ..Process::default()
         });
+        assert_eq!(
+            super::super::startup(&mut cpu, &[0x101, DATA], 0x101, 0x101, b"Winsock"),
+            Some(0)
+        );
+        assert_eq!(cpu.bus.guest_read_16(DATA + 392), 512);
+        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
+
         let lan = Lan::new(Mac([2, 0, 0, 11, 12, 13]), 0);
         assert_eq!(lan.address(), Ipv4Addr::new(10, 11, 12, 13));
         let own = lan.address();
@@ -426,6 +433,7 @@ mod tests {
                 super::super::startup(&mut cpu, &[0x101, DATA], 0x101, 0x101, b"Winsock"),
                 Some(0)
             );
+            assert_eq!(cpu.bus.guest_read_16(DATA + 392), MAX_UDP_PAYLOAD as u16);
         }
         let tx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
         let rx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
@@ -440,7 +448,8 @@ mod tests {
         assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
 
         write_address(&mut cpu, own, 4222);
-        for bytes in [&b"one"[..], &b"three"[..]] {
+        let large_datagram = [0x5a; 623];
+        for bytes in [&large_datagram[..], &b"three"[..]] {
             cpu.bus.guest_write_bytes(DATA, bytes);
             assert_eq!(
                 sendto(&mut cpu, &[tx, DATA, bytes.len() as u32, 0, ADDR, 16]),
@@ -448,7 +457,7 @@ mod tests {
             );
         }
         assert_eq!(ioctl(&mut cpu, &[rx, FIONREAD, COUNT]), Some(0));
-        assert_eq!(cpu.bus.guest_read_32(COUNT), 8);
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 628);
         poll(&mut cpu);
         poll(&mut cpu);
         let queue = cpu.bus.win32.user.queue_mut(tid);
@@ -460,15 +469,18 @@ mod tests {
         );
         cpu.bus.guest_write_32(ADDR_LEN, 16);
         assert_eq!(
-            recvfrom(&mut cpu, &[rx, DATA, 256, 0, ADDR, ADDR_LEN]),
-            Some(3)
+            recvfrom(
+                &mut cpu,
+                &[rx, DATA, MAX_UDP_PAYLOAD as u32, 0, ADDR, ADDR_LEN],
+            ),
+            Some(623)
         );
         let mut bytes = [0; 8];
         cpu.bus.guest_read_bytes(ADDR, &mut bytes);
         assert_eq!(bytes, [2, 0, 0x10, 0x0f, 10, 11, 12, 13]);
-        let mut payload = [0; 3];
+        let mut payload = [0; 623];
         cpu.bus.guest_read_bytes(DATA, &mut payload);
-        assert_eq!(&payload, b"one");
+        assert_eq!(payload, large_datagram);
         poll(&mut cpu);
         assert_eq!(cpu.bus.win32.user.queue_mut(tid).posted.len(), 1);
         assert_eq!(recv(&mut cpu, &[rx, DATA, 256, 0]), Some(5));
