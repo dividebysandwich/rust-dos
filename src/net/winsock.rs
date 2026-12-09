@@ -46,13 +46,10 @@ pub(crate) struct Lan {
 
 impl Lan {
     pub(crate) fn new(mac: Mac, now: u64) -> Self {
-        // A private, unrouted subnet. Use the same random node bytes to
-        // choose an address, reserving 10.0.0.0 and 10.255.255.255.
+        // Keep 24 bits of node identity in the private room, except
+        // the host octets a class-C application treats as special.
         let [_, _, _, a, b, c] = mac.0;
-        let addr = match (a, b, c) {
-            (0, 0, 0) | (255, 255, 255) => Ipv4Addr::new(10, a, b, 1),
-            _ => Ipv4Addr::new(10, a, b, c),
-        };
+        let addr = Ipv4Addr::new(10, a, b, c.clamp(1, 254));
         let queue = PortQueue::default();
         let mut link = Link {
             rx: &queue,
@@ -79,6 +76,42 @@ impl Lan {
 
     pub(crate) fn address(&self) -> Ipv4Addr {
         self.addr
+    }
+
+    /// Old games also construct a class-C broadcast by replacing the
+    /// last octet of their own address. Carry it as the room's limited
+    /// broadcast, not as a unicast that would wait for an ARP reply.
+    pub(crate) fn broadcast_destination(&self, destination: Ipv4Addr) -> bool {
+        let [a, b, c, _] = self.addr.octets();
+        destination.is_broadcast()
+            || destination == Ipv4Addr::new(10, 255, 255, 255)
+            || destination == Ipv4Addr::new(a, b, c, 255)
+    }
+
+    /// Only a notification that will be posted needs a list entry.
+    /// Check readiness in the same pass that disarms its selection.
+    pub(crate) fn take_ready(&mut self, read: u32, write: u32) -> Vec<(u32, Select, u32)> {
+        let mut notes = Vec::new();
+        for (&id, guest) in &mut self.guests {
+            let select = &mut guest.select;
+            let armed = select.mask & select.armed & (read | write);
+            if armed == 0 {
+                continue;
+            }
+            let socket = self.sockets.get::<udp::Socket>(guest.handle);
+            let ready = (if socket.can_recv() { read } else { 0 }
+                | if socket.is_open() && socket.can_send() {
+                    write
+                } else {
+                    0
+                })
+                & armed;
+            if ready != 0 {
+                select.armed &= !ready;
+                notes.push((id, *select, ready));
+            }
+        }
+        notes
     }
 
     pub(crate) fn open_udp(&mut self) -> SocketHandle {
@@ -231,6 +264,15 @@ impl Device for Link<'_> {
 mod tests {
     use super::*;
     use std::net::SocketAddrV4;
+
+    #[test]
+    fn recognizes_class_c_discovery_without_matching_unicast() {
+        let lan = Lan::new(Mac([2, 0, 0, 16, 32, 1]), 0);
+        assert!(lan.broadcast_destination(Ipv4Addr::new(10, 16, 32, 255)));
+        assert!(lan.broadcast_destination(Ipv4Addr::BROADCAST));
+        assert!(!lan.broadcast_destination(Ipv4Addr::new(10, 16, 32, 2)));
+        assert!(!lan.broadcast_destination(Ipv4Addr::new(10, 16, 33, 255)));
+    }
 
     #[test]
     fn broadcast_discovery_and_unicast_reply_on_the_virtual_link() {

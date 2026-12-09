@@ -141,7 +141,7 @@ pub(in crate::win32) fn sendto(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(e) => return fail(cpu, e),
     };
     let address = *endpoint.ip();
-    let broadcast = address.is_broadcast() || address == Ipv4Addr::new(10, 255, 255, 255);
+    let broadcast = cpu.bus.net.winsock.as_ref()?.broadcast_destination(address);
     if broadcast && !allow_broadcast {
         return fail(cpu, WSAEACCES);
     }
@@ -151,8 +151,9 @@ pub(in crate::win32) fn sendto(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !broadcast && address.octets()[0] != 10 {
         return fail(cpu, WSAENETUNREACH);
     }
-    let mut bytes = vec![0; size as usize];
-    cpu.bus.guest_read_bytes(data, &mut bytes);
+    let mut scratch = [0; MAX_UDP_PAYLOAD];
+    let bytes = &mut scratch[..size as usize];
+    cpu.bus.guest_read_bytes(data, bytes);
     if cpu.bus.guest_faulted() {
         return None;
     }
@@ -164,10 +165,15 @@ pub(in crate::win32) fn sendto(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let source = lan.udp(handle).endpoint().port;
         cpu.bus
             .net
-            .winsock_send_local(source, endpoint.port(), &bytes, cpu.bus.clock.now_micros());
+            .winsock_send_local(source, endpoint.port(), bytes, cpu.bus.clock.now_micros());
         return Some(size);
     }
-    if lan.udp(handle).send_slice(&bytes, endpoint).is_err() {
+    let destination = if broadcast {
+        SocketAddrV4::new(Ipv4Addr::BROADCAST, endpoint.port())
+    } else {
+        endpoint
+    };
+    if lan.udp(handle).send_slice(bytes, destination).is_err() {
         lan.guests.get_mut(&id)?.select.armed |= FD_WRITE;
         return fail(
             cpu,
@@ -224,8 +230,11 @@ fn receive(
             },
         );
     };
-    let truncated = packet.len() > size as usize;
-    let bytes = packet[..packet.len().min(size as usize)].to_vec();
+    let len = packet.len().min(size as usize).min(MAX_UDP_PAYLOAD);
+    let truncated = len < packet.len();
+    let mut scratch = [0; MAX_UDP_PAYLOAD];
+    let bytes = &mut scratch[..len];
+    bytes.copy_from_slice(&packet[..len]);
     let source = source.endpoint;
     if !range(data, bytes.len()) || from != 0 && (!range(from, SOCKADDR_LEN) || !range(from_len, 4))
     {
@@ -260,7 +269,7 @@ fn receive(
         cpu.bus.guest_write_32(from_len, SOCKADDR_LEN as u32);
     }
     if !bytes.is_empty() {
-        cpu.bus.guest_write_bytes(data, &bytes);
+        cpu.bus.guest_write_bytes(data, bytes);
     }
     if truncated {
         fail(cpu, WSAEMSGSIZE)
@@ -349,31 +358,7 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
     let Some(lan) = &mut cpu.bus.net.winsock else {
         return;
     };
-    let mut notes = Vec::new();
-    let interested: Vec<_> = lan
-        .guests
-        .iter()
-        .filter_map(|(&id, s)| {
-            let events = s.select.mask & s.select.armed;
-            (events != 0).then_some((id, s.handle, events))
-        })
-        .collect();
-    for (id, handle, events) in interested {
-        let udp = lan.udp(handle);
-        let events = (if udp.can_recv() { FD_READ } else { 0 }
-            | if udp.is_open() && udp.can_send() {
-                FD_WRITE
-            } else {
-                0
-            })
-            & events;
-        if events != 0 {
-            let select = &mut lan.guests.get_mut(&id).unwrap().select;
-            select.armed &= !events;
-            notes.push((id, *select, events));
-        }
-    }
-    for (id, select, events) in notes {
+    for (id, select, events) in lan.take_ready(FD_READ, FD_WRITE) {
         for event in [FD_READ, FD_WRITE] {
             if events & event != 0 {
                 crate::win32::user32::message::post_window_notification(
