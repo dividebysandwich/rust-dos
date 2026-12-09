@@ -193,6 +193,19 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
     .then(|| (input.cursor_image.at(since), input.cursor))
 }
 
+/// Whether Windows hides the cursor for a Win32 program while the
+/// desktop, a DirectDraw mode or Glide is on the screen: the program
+/// brought ShowCursor's count below 0, or DirectInput has the mouse
+/// exclusively, which hides it too (`shown`). Windows then shows no
+/// pointer at all: a program that draws its own cursor shows the only
+/// one, where it puts it, which need not be where Windows has the mouse
+/// (Test Drive: Off-Road 3's menus draw it lower, #3557).
+pub fn hidden(win32: &crate::win32::Win32) -> bool {
+    let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
+    let hides = win32.user.input.cursor_count < 0 || win32.dinput.mouse_taken();
+    win32.active() && on_screen && hides
+}
+
 /// The screen the host's pointer spans while the built-in Windows has
 /// the mouse, a Win32 program running with the desktop or a DirectDraw
 /// mode on the screen: Windows' screen (`screen_size`), which the
@@ -247,5 +260,28 @@ mod tests {
         assert_eq!(shown, [1, 1, 2, 2, 3, 3, 1]);
         let still = dot(7);
         assert_eq!(still.at(123_456), &still);
+    }
+
+    /// The cursor counts as hidden only while a program runs with the
+    /// desktop, a DirectDraw mode or Glide on the screen and
+    /// ShowCursor's count is below 0.
+    #[test]
+    fn a_program_hides_the_cursor_with_a_count_below_zero() {
+        let mut win32 = crate::win32::Win32::default();
+        win32.user.desktop = true;
+        win32.user.input.cursor_count = -1;
+        assert!(!hidden(&win32), "no program runs");
+        win32.processes.push(Default::default());
+        assert!(hidden(&win32));
+        win32.user.input.cursor_count = 0;
+        assert!(!hidden(&win32), "the count is 0");
+        win32.user.input.cursor_count = -1;
+        win32.user.desktop = false;
+        assert!(!hidden(&win32), "nothing of Windows is on the screen");
+        win32.ddraw.display.mode = (640, 480, 16);
+        assert!(hidden(&win32), "a DirectDraw mode is on the screen");
+        win32.ddraw.display.mode = (0, 0, 0);
+        win32.glide.owner = 1;
+        assert!(hidden(&win32), "Glide is on the screen");
     }
 }

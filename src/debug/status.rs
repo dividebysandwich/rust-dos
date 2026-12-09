@@ -245,6 +245,11 @@ impl DebugHub {
                 "x": cpu.bus.mouse.x, "y": cpu.bus.mouse.y,
                 "buttons": cpu.bus.mouse.buttons,
                 "visible": cpu.bus.mouse.hide_counter <= 0,
+                // Whether the machine asks the frontend to hide the
+                // host's pointer over the picture
+                // (`video::overlay::hides_host_pointer`). The settings
+                // window and the 3D scene keep the pointer all the same.
+                "hides_host_pointer": crate::video::overlay::hides_host_pointer(&cpu.bus),
                 "event_handler": format!(
                     "{:04X}:{:04X} mask {:04X}",
                     cpu.bus.mouse.callback_cs, cpu.bus.mouse.callback_ip, cpu.bus.mouse.callback_mask
