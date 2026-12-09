@@ -800,6 +800,9 @@ pub struct Win32 {
     /// no Win32 program runs. Saved, so a load goes on counting from it.
     pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
     pub(crate) winsock_next: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
+    /// The processes' Winsock datagram sockets (wsock32/udp.rs).
+    pub(crate) winsock_sockets:
+        crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
 }
 
 impl Win32 {
@@ -2050,7 +2053,6 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
-    #[cfg(not(target_arch = "wasm32"))]
     wsock32::udp::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
@@ -2517,6 +2519,7 @@ crate::state_fields!(Win32 {
     directories,
     run_mark,
     winsock_next,
+    winsock_sockets,
 } skip {
     enabled,
     guest_dlls,

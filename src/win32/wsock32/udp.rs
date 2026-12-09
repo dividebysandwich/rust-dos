@@ -1,91 +1,417 @@
-//! Winsock datagrams on the built-in Windows virtual LAN interface.
-//! The program's socket numbers and window messages stay in Win32;
-//! all Ethernet traffic uses the emulator switch, not host sockets.
+//! Winsock's datagram sockets: the program's socket numbers, their
+//! addresses, options and queued datagrams, and the window messages
+//! WSAAsyncSelect asks for. They are part of the machine and saved with
+//! it. Datagrams to the machine's own addresses (127.0.0.0/8 and its
+//! LAN address) go from socket to socket here. Others go to the LAN
+//! room through the emulator's switch (src/net/winsock.rs), which
+//! opens no host socket.
+//!
+//! What each call does, its errors and their order follow Windows 98
+//! SE's Winsock as `fixtures/probe-winsock-udp/` found it; the section
+//! of that probe is named where a choice rests on it.
 
 use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENETDOWN, WSAENOBUFS, WSAENOTSOCK, set_error};
 use crate::cpu::Cpu;
-use crate::net::winsock::{GuestSocket, MAX_UDP_PAYLOAD, Select};
 use crate::win32::user32::message::{Msg, queue_window_notification};
-use smoltcp::wire::IpAddress;
+use std::collections::{BTreeMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 const WSAEACCES: u32 = 10013;
-const WSAEMSGSIZE: u32 = 10040;
 const WSAEWOULDBLOCK: u32 = 10035;
-const WSAEOPNOTSUPP: u32 = 10045;
+const WSAEMSGSIZE: u32 = 10040;
 const WSAENOPROTOOPT: u32 = 10042;
+const WSAEOPNOTSUPP: u32 = 10045;
 const WSAEAFNOSUPPORT: u32 = 10047;
 const WSAEADDRINUSE: u32 = 10048;
 const WSAEADDRNOTAVAIL: u32 = 10049;
 const WSAENETUNREACH: u32 = 10051;
+const WSAEISCONN: u32 = 10056;
+const WSAENOTCONN: u32 = 10057;
+const WSAESHUTDOWN: u32 = 10058;
+const WSAETIMEDOUT: u32 = 10060;
+const WSANOTINITIALISED: u32 = 10093;
+
 const FD_READ: u32 = 1;
 const FD_WRITE: u32 = 2;
 const SOCKADDR_LEN: usize = 16;
 const MSG_PEEK: u32 = 2;
-const SOL_SOCKET: u32 = 0xffff;
-const SO_BROADCAST: u32 = 0x20;
+const MSG_DONTROUTE: u32 = 4;
 const FIONBIO: u32 = 0x8004_667e;
 const FIONREAD: u32 = 0x4004_667f;
+const SOCK_DGRAM: u32 = 2;
+
+/// The levels of options.
+const SOL_SOCKET: u32 = 0xffff;
+const IPPROTO_IP: u32 = 0;
+const IPPROTO_TCP: u32 = 6;
+const SO_DEBUG: u32 = 0x0001;
+const SO_REUSEADDR: u32 = 0x0004;
+const SO_DONTROUTE: u32 = 0x0010;
+const SO_BROADCAST: u32 = 0x0020;
+const SO_SNDBUF: u32 = 0x1001;
+const SO_RCVBUF: u32 = 0x1002;
+const SO_SNDTIMEO: u32 = 0x1005;
+const SO_RCVTIMEO: u32 = 0x1006;
+const SO_ERROR: u32 = 0x1007;
+const SO_TYPE: u32 = 0x1008;
+const SO_MAX_MSG_SIZE: u32 = 0x2003;
+const SO_PROTOCOL_INFOA: u32 = 0x2004;
+/// The size of WSAPROTOCOL_INFOA.
+const PROTOCOL_INFO: usize = 372;
+/// IPPROTO_IP's options as WSOCK32's winsock.h numbers them. WS2_32's
+/// ws2tcpip.h gives them other numbers, which `ws2_option` maps.
+const IP_MULTICAST_TTL: u32 = 3;
+const IP_MULTICAST_LOOP: u32 = 4;
+const IP_TTL: u32 = 7;
+
+/// The sockets all processes may have open at once here. Windows 98
+/// says 32767 in WSAStartup's iMaxSockets.
+const MAX_SOCKETS: usize = 1024;
+/// SO_RCVBUF and SO_SNDBUF: 8192 until set. SO_RCVBUF takes at most
+/// 0xFF00 (7); SO_SNDBUF keeps any value (18d).
+const BUFFER: u32 = 8192;
+const MAX_BUFFER: u32 = 0xFF00;
+/// The largest datagram sendto takes (10): what WS2_32's
+/// SO_MAX_MSG_SIZE says. Larger ones give WSAEINVAL.
+pub(super) const MAX_DATAGRAM: usize = 65_527;
+/// The largest datagram to the machine's own unicast address that
+/// arrives, whatever SO_RCVBUF is (18a); larger ones are sent and lost.
+/// Broadcasts of any size arrive (10).
+const MAX_LOCAL_UNICAST: usize = 12_280;
+/// The largest UDP payload an IPv4 packet carries: what goes to the
+/// room. sendto takes larger ones (up to MAX_DATAGRAM), which reach
+/// only the sockets of this machine.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_WIRE: usize = 65_507;
+/// SO_SNDTIMEO and SO_RCVTIMEO until set: no time limit (7). 0 means
+/// none too (18d).
+const NO_TIMEOUT: u32 = u32::MAX;
+/// The ports bind gives for port 0: Windows' from 1025 to 5000.
+const EPHEMERAL: std::ops::RangeInclusive<u16> = 1025..=5000;
+/// How often a thread blocked in recv or select looks again, by the
+/// clock's microseconds.
+const BLOCK_POLL: u64 = 1_000;
+
+/// A socket's window notification request. `armed` is the set of
+/// events that may post once before the program reenables them.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Select {
+    pub(crate) window: u32,
+    pub(crate) message: u32,
+    pub(crate) mask: u32,
+    pub(crate) armed: u32,
+}
+
+/// A datagram queued on a socket: where it came from and its bytes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Queued {
+    from: u32,
+    port: u16,
+    data: Vec<u8>,
+}
+
+/// A datagram socket. Addresses are IPv4 addresses as numbers.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Socket {
+    owner: u32,
+    /// Its address and port once bound, and when it was bound, among
+    /// the sockets that share a port: the last one takes the unicasts.
+    local: Option<(u32, u16)>,
+    bound_at: u32,
+    /// The address connect gave it: send's destination, and the only
+    /// source it takes datagrams from.
+    peer: Option<(u32, u16)>,
+    broadcast: bool,
+    nonblocking: bool,
+    reuse: bool,
+    debug: bool,
+    dont_route: bool,
+    no_send: bool,
+    no_receive: bool,
+    receive_buffer: u32,
+    send_buffer: u32,
+    receive_timeout: u32,
+    send_timeout: u32,
+    /// SO_ERROR, which setsockopt sets.
+    error: u32,
+    ttl: u32,
+    multicast_ttl: u32,
+    select: Select,
+    queue: VecDeque<Queued>,
+    queued: usize,
+}
+
+/// All processes' sockets, and the threads blocked in recv or select
+/// with the time they give up.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Sockets {
+    list: BTreeMap<u32, Socket>,
+    waits: Vec<(u32, u64)>,
+    next_port: u16,
+    binds: u32,
+}
+
+crate::state_fields!(Select {
+    window,
+    message,
+    mask,
+    armed
+});
+crate::state_fields!(Queued { from, port, data });
+crate::state_fields!(Socket {
+    owner,
+    local,
+    bound_at,
+    peer,
+    broadcast,
+    nonblocking,
+    reuse,
+    debug,
+    dont_route,
+    no_send,
+    no_receive,
+    receive_buffer,
+    send_buffer,
+    receive_timeout,
+    send_timeout,
+    error,
+    ttl,
+    multicast_ttl,
+    select,
+    queue,
+    queued,
+});
+crate::state_fields!(Sockets {
+    list,
+    waits,
+    next_port,
+    binds
+});
+
+/// Which sockets a datagram to the machine reaches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum To {
+    /// One socket: the last bound to the port at that address or at
+    /// 0.0.0.0.
+    Unicast,
+    /// Every socket on the port bound to 0.0.0.0 or to the LAN
+    /// address (11).
+    Broadcast,
+    /// 127.255.255.255: every socket on the port bound to 0.0.0.0 or
+    /// to a loopback address.
+    LoopbackBroadcast,
+}
+
+impl Sockets {
+    pub(super) fn contains(&self, id: u32) -> bool {
+        self.list.contains_key(&id)
+    }
+
+    /// Whether binding to `address`:`port` clashes with a socket bound
+    /// there: one at the same address, unless the new one has
+    /// SO_REUSEADDR (6). 0.0.0.0 and a given address don't clash.
+    fn port_in_use(&self, port: u16, address: u32, reuse: bool) -> bool {
+        !reuse && self.list.values().any(|s| s.local == Some((address, port)))
+    }
+
+    fn free_port(&mut self, address: u32) -> Option<u16> {
+        if !EPHEMERAL.contains(&self.next_port) {
+            self.next_port = *EPHEMERAL.start();
+        }
+        for _ in EPHEMERAL {
+            let port = self.next_port;
+            self.next_port = if port == *EPHEMERAL.end() {
+                *EPHEMERAL.start()
+            } else {
+                port + 1
+            };
+            let taken = self.list.values().any(|s| {
+                s.local
+                    .is_some_and(|(a, p)| p == port && (a == address || a == 0))
+            });
+            if !taken {
+                return Some(port);
+            }
+        }
+        None
+    }
+
+    /// Queue `data` from `from` on the sockets that take a datagram to
+    /// `to`. A socket keeps a datagram while it has at most SO_RCVBUF
+    /// bytes queued, and drops it once it has more (10).
+    fn deliver(&mut self, from: SocketAddrV4, to: SocketAddrV4, kind: To, own: u32, data: &[u8]) {
+        let (from_ip, to_ip) = (u32::from(*from.ip()), u32::from(*to.ip()));
+        let takes = |s: &Socket| {
+            let Some((a, p)) = s.local else { return false };
+            p == to.port()
+                && match kind {
+                    To::Unicast => a == 0 || a == to_ip,
+                    To::Broadcast => a == 0 || a == own,
+                    To::LoopbackBroadcast => a == 0 || Ipv4Addr::from(a).is_loopback(),
+                }
+                && s.peer.is_none_or(|peer| peer == (from_ip, from.port()))
+        };
+        let mut chosen = Vec::new();
+        if kind == To::Unicast {
+            let last = self
+                .list
+                .iter()
+                .filter(|(_, s)| takes(s))
+                .max_by_key(|(_, s)| (s.local.is_some_and(|(a, _)| a != 0), s.bound_at));
+            chosen.extend(last.map(|(&id, _)| id));
+        } else {
+            chosen.extend(
+                self.list
+                    .iter()
+                    .filter(|(_, s)| takes(s))
+                    .map(|(&id, _)| id),
+            );
+        }
+        for id in chosen {
+            let socket = self.list.get_mut(&id).unwrap();
+            if socket.queued > socket.receive_buffer as usize {
+                continue;
+            }
+            socket.queued += data.len();
+            socket.queue.push_back(Queued {
+                from: from_ip,
+                port: from.port(),
+                data: data.to_vec(),
+            });
+        }
+    }
+}
 
 fn fail(cpu: &mut Cpu, error: u32) -> Option<u32> {
     set_error(cpu, error);
     Some(SOCKET_ERROR)
 }
 
-fn owned(cpu: &mut Cpu, id: u32) -> Option<&mut GuestSocket> {
-    let owner = crate::win32::process(cpu).id;
-    cpu.bus
-        .net
-        .winsock
-        .as_mut()?
-        .guests
-        .get_mut(&id)
-        .filter(|s| s.owner == owner)
+fn sockets(cpu: &mut Cpu) -> &mut Sockets {
+    &mut cpu.bus.win32.winsock_sockets.0
 }
 
-pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
+fn started(cpu: &mut Cpu) -> bool {
+    crate::win32::process(cpu).winsock_startups.0 != 0
+}
+
+/// The socket `id` if the running process has it.
+fn owned(cpu: &mut Cpu, id: u32) -> Option<&mut Socket> {
     let owner = crate::win32::process(cpu).id;
-    let id = super::next_token(cpu);
-    let now = cpu.bus.clock.now_micros();
-    let Ok(lan) = cpu.bus.net.winsock_lan(now) else {
+    sockets(cpu).list.get_mut(&id).filter(|s| s.owner == owner)
+}
+
+/// The socket `id` of the running process, or the error: Winsock not
+/// started, or a socket it doesn't have (17).
+macro_rules! socket {
+    ($cpu:expr, $id:expr) => {{
+        if !started($cpu) {
+            return fail($cpu, WSANOTINITIALISED);
+        }
+        match owned($cpu, $id) {
+            Some(socket) => socket,
+            None => return fail($cpu, WSAENOTSOCK),
+        }
+    }};
+}
+
+/// The machine's address in the LAN room, while it is in one.
+fn lan_address(cpu: &mut Cpu) -> Option<Ipv4Addr> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return cpu.bus.net.winsock.as_ref().map(|lan| lan.address());
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cpu;
+        None
+    }
+}
+
+/// Whether `address` is a broadcast in the room: see
+/// `net::winsock::Lan::is_broadcast`.
+fn is_broadcast(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(lan) = &cpu.bus.net.winsock {
+        return lan.is_broadcast(address);
+    }
+    let _ = cpu;
+    address.is_broadcast()
+}
+
+/// Whether `address` is in the room's network.
+fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(lan) = &cpu.bus.net.winsock {
+        return lan.reaches(address);
+    }
+    let _ = (cpu, address);
+    false
+}
+
+/// Whether the machine is in a LAN room, with its endpoint made.
+fn in_room(cpu: &mut Cpu) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return cpu.bus.net.winsock_lan().is_ok();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cpu;
+        false
+    }
+}
+
+/// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room.
+pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
+    if !in_room(cpu) {
         return fail(cpu, WSAENETDOWN);
-    };
-    if lan.guests.values().filter(|s| s.owner == owner).count() >= 64 {
+    }
+    if sockets(cpu).list.len() >= MAX_SOCKETS {
         return fail(cpu, WSAENOBUFS);
     }
-    lan.open_guest(id, owner);
+    let owner = crate::win32::process(cpu).id;
+    let id = super::next_token(cpu);
+    sockets(cpu).list.insert(
+        id,
+        Socket {
+            owner,
+            receive_buffer: BUFFER,
+            send_buffer: BUFFER,
+            receive_timeout: NO_TIMEOUT,
+            send_timeout: NO_TIMEOUT,
+            ttl: 32,
+            multicast_ttl: 1,
+            ..Socket::default()
+        },
+    );
     Some(id)
 }
 
 pub(in crate::win32) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if owned(cpu, args[0]).is_none() {
-        return fail(cpu, WSAENOTSOCK);
-    }
-    cpu.bus.net.winsock.as_mut()?.close_guest(args[0]);
+    socket!(cpu, args[0]);
+    sockets(cpu).list.remove(&args[0]);
     Some(0)
 }
 
+/// The process's last WSACleanup, or its end: its sockets close.
 pub(in crate::win32) fn process_ended(cpu: &mut Cpu, owner: u32) {
-    if let Some(lan) = &mut cpu.bus.net.winsock {
-        lan.close_owner(owner);
-    }
+    sockets(cpu).list.retain(|_, s| s.owner != owner);
 }
 
 fn range(at: u32, size: usize) -> bool {
     size == 0 || at != 0 && at.checked_add((size - 1) as u32).is_some()
 }
 
-fn sockaddr(cpu: &mut Cpu, at: u32, size: u32) -> Result<SocketAddrV4, u32> {
+/// The SOCKADDR_IN at `at`, `size` bytes long. Err(None) when reading it
+/// faulted and the program gets the exception.
+fn read_sockaddr(cpu: &mut Cpu, at: u32, size: u32) -> Result<SocketAddrV4, Option<u32>> {
     if (size as i32) < SOCKADDR_LEN as i32 || !range(at, SOCKADDR_LEN) {
-        return Err(WSAEFAULT);
+        return Err(Some(WSAEFAULT));
     }
     let mut bytes = [0; SOCKADDR_LEN];
     cpu.bus.guest_read_bytes(at, &mut bytes);
     if cpu.bus.guest_faulted() {
-        return Err(WSAEFAULT);
+        return Err(None);
     }
     if u16::from_le_bytes([bytes[0], bytes[1]]) != super::AF_INET {
-        return Err(WSAEAFNOSUPPORT);
+        return Err(Some(WSAEAFNOSUPPORT));
     }
     Ok(SocketAddrV4::new(
         Ipv4Addr::new(bytes[4], bytes[5], bytes[6], bytes[7]),
@@ -93,99 +419,232 @@ fn sockaddr(cpu: &mut Cpu, at: u32, size: u32) -> Result<SocketAddrV4, u32> {
     ))
 }
 
-pub(in crate::win32) fn bind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(handle) = owned(cpu, args[0]).map(|socket| socket.handle) else {
-        return fail(cpu, WSAENOTSOCK);
-    };
-    let endpoint = match sockaddr(cpu, args[1], args[2]) {
-        Ok(a) => a,
-        Err(_) if cpu.bus.guest_faulted() => return None,
-        Err(e) => return fail(cpu, e),
-    };
-    let lan = cpu.bus.net.winsock.as_mut()?;
-    if lan.udp(handle).is_open() {
-        return fail(cpu, WSAEINVAL);
+/// Write `address` as a SOCKADDR_IN at `at`, and its length at
+/// `len_at`, which says how much room there is. None when the program
+/// gets an exception.
+fn write_sockaddr(cpu: &mut Cpu, at: u32, len_at: u32, address: SocketAddrV4) -> Option<u32> {
+    if !range(len_at, 4) || !range(at, SOCKADDR_LEN) {
+        return fail(cpu, WSAEFAULT);
     }
-    if !endpoint.ip().is_unspecified() && *endpoint.ip() != lan.address() {
-        return fail(cpu, WSAEADDRNOTAVAIL);
+    let room = cpu.bus.guest_read_32(len_at) as i32;
+    if cpu.bus.guest_faulted() {
+        return None;
     }
-    if !lan.bind_guest(handle, *endpoint.ip(), endpoint.port()) {
-        return fail(cpu, WSAEADDRINUSE);
+    if room < SOCKADDR_LEN as i32 {
+        return fail(cpu, WSAEFAULT);
     }
+    if !cpu.bus.guest_probe(len_at, 4, true) || !cpu.bus.guest_probe(at, SOCKADDR_LEN, true) {
+        return None;
+    }
+    let mut bytes = [0; SOCKADDR_LEN];
+    bytes[..2].copy_from_slice(&super::AF_INET.to_le_bytes());
+    bytes[2..4].copy_from_slice(&address.port().to_be_bytes());
+    bytes[4..8].copy_from_slice(&address.ip().octets());
+    cpu.bus.guest_write_bytes(at, &bytes);
+    cpu.bus.guest_write_32(len_at, SOCKADDR_LEN as u32);
     Some(0)
 }
 
+/// Bind socket `id` to `address`:`port`, a free port for port 0. Any
+/// loopback address and the LAN address can be bound (6).
+fn bind_to(cpu: &mut Cpu, id: u32, address: Ipv4Addr, port: u16) -> Result<(), u32> {
+    let own = lan_address(cpu);
+    if !address.is_unspecified() && !address.is_loopback() && Some(address) != own {
+        return Err(WSAEADDRNOTAVAIL);
+    }
+    let address = u32::from(address);
+    let sockets = sockets(cpu);
+    let reuse = sockets.list[&id].reuse;
+    let port = match port {
+        0 => sockets.free_port(address).ok_or(WSAENOBUFS)?,
+        port if sockets.port_in_use(port, address, reuse) => return Err(WSAEADDRINUSE),
+        port => port,
+    };
+    sockets.binds = sockets.binds.wrapping_add(1);
+    let bound_at = sockets.binds;
+    let socket = sockets.list.get_mut(&id).unwrap();
+    socket.local = Some((address, port));
+    socket.bound_at = bound_at;
+    Ok(())
+}
+
+pub(in crate::win32) fn bind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if socket!(cpu, args[0]).local.is_some() {
+        return fail(cpu, WSAEINVAL);
+    }
+    let endpoint = match read_sockaddr(cpu, args[1], args[2]) {
+        Ok(a) => a,
+        Err(e) => return e.and_then(|e| fail(cpu, e)),
+    };
+    match bind_to(cpu, args[0], *endpoint.ip(), endpoint.port()) {
+        Ok(()) => Some(0),
+        Err(e) => fail(cpu, e),
+    }
+}
+
+/// connect on a datagram socket: the address send uses and the only one
+/// it takes datagrams from, whatever it is (13). 0.0.0.0:0 forgets it.
+pub(in crate::win32) fn connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bound = socket!(cpu, args[0]).local.is_some();
+    let peer = match read_sockaddr(cpu, args[1], args[2]) {
+        Ok(a) => a,
+        Err(e) => return e.and_then(|e| fail(cpu, e)),
+    };
+    if !bound && let Err(e) = bind_to(cpu, args[0], Ipv4Addr::UNSPECIFIED, 0) {
+        return fail(cpu, e);
+    }
+    owned(cpu, args[0])?.peer = (peer != SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))
+        .then(|| (u32::from(*peer.ip()), peer.port()));
+    Some(0)
+}
+
+pub(in crate::win32) fn getsockname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((address, port)) = socket!(cpu, args[0]).local else {
+        return fail(cpu, WSAEINVAL);
+    };
+    write_sockaddr(
+        cpu,
+        args[1],
+        args[2],
+        SocketAddrV4::new(address.into(), port),
+    )
+}
+
+pub(in crate::win32) fn getpeername(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((address, port)) = socket!(cpu, args[0]).peer else {
+        return fail(cpu, WSAENOTCONN);
+    };
+    write_sockaddr(
+        cpu,
+        args[1],
+        args[2],
+        SocketAddrV4::new(address.into(), port),
+    )
+}
+
+/// sendto: a NULL address sends to a connected socket's peer, and any
+/// other address on a connected socket is WSAEISCONN (9, 13).
 pub(in crate::win32) fn sendto(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, data, size, flags, to, to_len] = args else {
         unreachable!()
     };
-    let Some((handle, allow_broadcast, nonblocking)) =
-        owned(cpu, id).map(|s| (s.handle, s.broadcast, s.nonblocking))
-    else {
-        return fail(cpu, WSAENOTSOCK);
+    let peer = socket!(cpu, id).peer;
+    if to == 0 {
+        let Some((address, port)) = peer else {
+            return fail(cpu, WSAENOTCONN);
+        };
+        let to = SocketAddrV4::new(address.into(), port);
+        return send_datagram(cpu, id, data, size, flags, to, true);
+    }
+    let to = match read_sockaddr(cpu, to, to_len) {
+        Ok(a) => a,
+        Err(e) => return e.and_then(|e| fail(cpu, e)),
     };
-    if flags != 0 {
+    if peer.is_some() {
+        return fail(cpu, WSAEISCONN);
+    }
+    send_datagram(cpu, id, data, size, flags, to, false)
+}
+
+pub(in crate::win32) fn send(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[id, data, size, flags] = args else {
+        unreachable!()
+    };
+    let Some((address, port)) = socket!(cpu, id).peer else {
+        return fail(cpu, WSAENOTCONN);
+    };
+    let to = SocketAddrV4::new(address.into(), port);
+    send_datagram(cpu, id, data, size, flags, to, true)
+}
+
+/// Send `size` bytes at `data` from socket `id` to `to`. A connected
+/// socket sends to its peer, a broadcast too, without SO_BROADCAST (13).
+fn send_datagram(
+    cpu: &mut Cpu,
+    id: u32,
+    data: u32,
+    size: u32,
+    flags: u32,
+    to: SocketAddrV4,
+    connected: bool,
+) -> Option<u32> {
+    let socket = owned(cpu, id)?;
+    let (no_send, allow_broadcast) = (socket.no_send, socket.broadcast);
+    if no_send {
+        return fail(cpu, WSAESHUTDOWN);
+    }
+    if flags & !MSG_DONTROUTE != 0 {
         return fail(cpu, WSAEOPNOTSUPP);
     }
-    if (size as i32) < 0 {
+    if size as usize > MAX_DATAGRAM {
         return fail(cpu, WSAEINVAL);
-    }
-    if size as usize > MAX_UDP_PAYLOAD {
-        return fail(cpu, WSAEMSGSIZE);
     }
     if !range(data, size as usize) {
         return fail(cpu, WSAEFAULT);
     }
-    let endpoint = match sockaddr(cpu, to, to_len) {
-        Ok(a) => a,
-        Err(_) if cpu.bus.guest_faulted() => return None,
-        Err(e) => return fail(cpu, e),
-    };
-    let address = *endpoint.ip();
-    let broadcast = cpu.bus.net.winsock.as_ref()?.broadcast_destination(address);
-    if broadcast && !allow_broadcast {
+    let address = *to.ip();
+    // Only the limited broadcast needs SO_BROADCAST; a subnet's goes
+    // without it (11).
+    if address.is_broadcast() && !allow_broadcast && !connected {
         return fail(cpu, WSAEACCES);
     }
-    if endpoint.port() == 0 || address.is_unspecified() {
-        return fail(cpu, WSAEADDRNOTAVAIL);
-    }
-    if !broadcast && address.octets()[0] != 10 {
+    let own = lan_address(cpu);
+    let to_room = is_broadcast(cpu, address) || in_network(cpu, address);
+    if !address.is_loopback() && !address.is_unspecified() && !to_room && Some(address) != own {
         return fail(cpu, WSAENETUNREACH);
     }
-    let mut scratch = [0; MAX_UDP_PAYLOAD];
-    let bytes = &mut scratch[..size as usize];
-    cpu.bus.guest_read_bytes(data, bytes);
+    let mut bytes = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(data, &mut bytes);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let lan = cpu.bus.net.winsock.as_mut()?;
-    if !lan.udp(handle).is_open() && !lan.bind_guest(handle, Ipv4Addr::UNSPECIFIED, 0) {
-        return fail(cpu, WSAEADDRINUSE);
+    if owned(cpu, id)?.local.is_none()
+        && let Err(e) = bind_to(cpu, id, Ipv4Addr::UNSPECIFIED, 0)
+    {
+        return fail(cpu, e);
     }
-    if address == lan.address() {
-        let source = lan.udp(handle).endpoint().port;
-        cpu.bus
-            .net
-            .winsock_send_local(source, endpoint.port(), bytes, cpu.bus.clock.now_micros());
-        return Some(size);
-    }
-    let destination = if broadcast {
-        SocketAddrV4::new(Ipv4Addr::BROADCAST, endpoint.port())
-    } else {
-        endpoint
+    let (bound, source_port) = owned(cpu, id)?.local?;
+    let bound = Ipv4Addr::from(bound);
+    let own_bits = own.map_or(0, u32::from);
+    // The source the receiver sees: the address the sender is bound
+    // to, else the one the datagram went to on this machine, else the
+    // LAN address (9, 11).
+    let source = |to: Ipv4Addr| {
+        let address = if !bound.is_unspecified() {
+            bound
+        } else if to == Ipv4Addr::new(127, 255, 255, 255) {
+            Ipv4Addr::LOCALHOST
+        } else if to.is_loopback() || Some(to) == own {
+            to
+        } else {
+            own.unwrap_or(Ipv4Addr::UNSPECIFIED)
+        };
+        SocketAddrV4::new(address, source_port)
     };
-    if lan.udp(handle).send_slice(bytes, destination).is_err() {
-        lan.guests.get_mut(&id)?.select.armed |= FD_WRITE;
-        return fail(
-            cpu,
-            if nonblocking {
-                WSAEWOULDBLOCK
-            } else {
-                WSAEOPNOTSUPP
-            },
-        );
+    if address.is_unspecified() || to.port() == 0 {
+        // Sent, and arrives nowhere (9).
+    } else if address == Ipv4Addr::new(127, 255, 255, 255) {
+        let kind = To::LoopbackBroadcast;
+        sockets(cpu).deliver(source(address), to, kind, own_bits, &bytes);
+    } else if address.is_loopback() || Some(address) == own {
+        if bytes.len() <= MAX_LOCAL_UNICAST {
+            sockets(cpu).deliver(source(address), to, To::Unicast, own_bits, &bytes);
+        }
+    } else if bound.is_loopback() {
+        // A socket bound to a loopback address reaches only this
+        // machine's other addresses (9, 11).
+    } else {
+        if is_broadcast(cpu, address) {
+            sockets(cpu).deliver(source(address), to, To::Broadcast, own_bits, &bytes);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if bytes.len() <= MAX_WIRE {
+            let now = cpu.bus.clock.now_micros();
+            cpu.bus.net.winsock_send(source_port, to, &bytes, now);
+        }
     }
-    cpu.bus.net.poll_winsock(cpu.bus.clock.now_micros());
+    // A thread of this machine may wait for what came.
+    crate::win32::thread::wake(cpu);
     Some(size)
 }
 
@@ -197,6 +656,52 @@ pub(in crate::win32) fn recvfrom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     receive(cpu, args[0], args[1], args[2], args[3], args[4], args[5])
 }
 
+fn current_tid(cpu: &mut Cpu) -> u32 {
+    crate::win32::process(cpu)
+        .current_thread()
+        .map_or(0, |thread| thread.id)
+}
+
+/// The running thread waits for something to arrive until `deadline`
+/// (None: for ever), and then calls the function again: false. True
+/// when the deadline has passed.
+fn block(cpu: &mut Cpu, deadline: Option<u64>) -> bool {
+    let tid = current_tid(cpu);
+    let now = cpu.bus.clock.now_micros();
+    let processes = &cpu.bus.win32.processes;
+    let alive = |id: u32| {
+        processes
+            .iter()
+            .flat_map(|p| &p.threads)
+            .any(|t| t.id == id && t.exit_code.is_none())
+    };
+    let sockets = &mut cpu.bus.win32.winsock_sockets.0;
+    sockets.waits.retain(|&(t, _)| alive(t));
+    let until = match sockets.waits.iter().find(|w| w.0 == tid) {
+        Some(&(_, until)) => until,
+        None => {
+            let until = deadline.unwrap_or(u64::MAX);
+            sockets.waits.push((tid, until));
+            until
+        }
+    };
+    if now >= until {
+        sockets.waits.retain(|w| w.0 != tid);
+        return true;
+    }
+    crate::win32::kernel32::retry_at(cpu, Some(until.min(now + BLOCK_POLL)));
+    false
+}
+
+/// The running thread's wait has ended.
+fn unblock(cpu: &mut Cpu) {
+    let tid = current_tid(cpu);
+    sockets(cpu).waits.retain(|w| w.0 != tid);
+}
+
+/// recv and recvfrom. MSG_PEEK is the only flag a datagram socket
+/// takes (9). A datagram longer than the buffer fills it, gives
+/// WSAEMSGSIZE and is lost, unless peeked at.
 fn receive(
     cpu: &mut Cpu,
     id: u32,
@@ -206,87 +711,159 @@ fn receive(
     from: u32,
     from_len: u32,
 ) -> Option<u32> {
-    let Some(socket) = owned(cpu, id) else {
-        return fail(cpu, WSAENOTSOCK);
-    };
-    let (handle, nonblocking) = (socket.handle, socket.nonblocking);
+    poll(cpu);
+    let socket = socket!(cpu, id);
     socket.select.armed |= FD_READ;
+    let (bound, no_receive, nonblocking, timeout) = (
+        socket.local.is_some(),
+        socket.no_receive,
+        socket.nonblocking,
+        socket.receive_timeout,
+    );
     if flags & !MSG_PEEK != 0 {
         return fail(cpu, WSAEOPNOTSUPP);
+    }
+    if !bound {
+        return fail(cpu, WSAEINVAL);
+    }
+    if no_receive {
+        return fail(cpu, WSAESHUTDOWN);
     }
     if (size as i32) < 0 {
         return fail(cpu, WSAEINVAL);
     }
-    let lan = cpu.bus.net.winsock.as_mut()?;
-    if !lan.udp(handle).is_open() {
-        return fail(cpu, WSAEINVAL);
-    }
-    let Ok((packet, source)) = lan.udp(handle).peek() else {
-        return fail(
-            cpu,
-            if nonblocking {
-                WSAEWOULDBLOCK
-            } else {
-                WSAEOPNOTSUPP
-            },
-        );
+    let front = owned(cpu, id)?.queue.front().cloned();
+    let Some(datagram) = front else {
+        if nonblocking {
+            return fail(cpu, WSAEWOULDBLOCK);
+        }
+        let now = cpu.bus.clock.now_micros();
+        let deadline =
+            (timeout != NO_TIMEOUT && timeout != 0).then(|| now + u64::from(timeout) * 1000);
+        if block(cpu, deadline) {
+            return fail(cpu, WSAETIMEDOUT);
+        }
+        return None;
     };
-    let len = packet.len().min(size as usize).min(MAX_UDP_PAYLOAD);
-    let truncated = len < packet.len();
-    let mut scratch = [0; MAX_UDP_PAYLOAD];
-    let bytes = &mut scratch[..len];
-    bytes.copy_from_slice(&packet[..len]);
-    let source = source.endpoint;
-    if !range(data, bytes.len()) || from != 0 && (!range(from, SOCKADDR_LEN) || !range(from_len, 4))
-    {
+    unblock(cpu);
+    let len = datagram.data.len().min(size as usize);
+    let truncated = len < datagram.data.len();
+    if !range(data, len) || from != 0 && (!range(from, SOCKADDR_LEN) || !range(from_len, 4)) {
         return fail(cpu, WSAEFAULT);
     }
-    if from != 0 {
-        let len = cpu.bus.guest_read_32(from_len) as i32;
-        if cpu.bus.guest_faulted() {
-            return None;
-        }
-        if len < SOCKADDR_LEN as i32 {
-            return fail(cpu, WSAEFAULT);
-        }
-        if !cpu.bus.guest_probe(from_len, 4, true) || !cpu.bus.guest_probe(from, SOCKADDR_LEN, true)
-        {
-            return None;
-        }
-    }
-    if !bytes.is_empty() && !cpu.bus.guest_probe(data, bytes.len(), true) {
+    if len != 0 && !cpu.bus.guest_probe(data, len, true) {
         return None;
     }
-    if flags & MSG_PEEK == 0 {
-        let _ = cpu.bus.net.winsock.as_mut()?.udp(handle).recv();
-    }
     if from != 0 {
-        let IpAddress::Ipv4(address) = source.addr;
-        let mut sockaddr = [0; SOCKADDR_LEN];
-        sockaddr[..2].copy_from_slice(&super::AF_INET.to_le_bytes());
-        sockaddr[2..4].copy_from_slice(&source.port.to_be_bytes());
-        sockaddr[4..8].copy_from_slice(&address.octets());
-        cpu.bus.guest_write_bytes(from, &sockaddr);
-        cpu.bus.guest_write_32(from_len, SOCKADDR_LEN as u32);
+        let source = SocketAddrV4::new(datagram.from.into(), datagram.port);
+        if write_sockaddr(cpu, from, from_len, source)? == SOCKET_ERROR {
+            return Some(SOCKET_ERROR);
+        }
     }
-    if !bytes.is_empty() {
-        cpu.bus.guest_write_bytes(data, bytes);
+    cpu.bus.guest_write_bytes(data, &datagram.data[..len]);
+    if flags & MSG_PEEK == 0 {
+        let socket = owned(cpu, id)?;
+        socket.queue.pop_front();
+        socket.queued -= datagram.data.len();
     }
     if truncated {
         fail(cpu, WSAEMSGSIZE)
     } else {
-        Some(bytes.len() as u32)
+        Some(len as u32)
     }
 }
 
+/// shutdown(s, how): SD_RECEIVE (0), SD_SEND (1) or SD_BOTH (2). After
+/// SD_RECEIVE datagrams still queue, but recv fails (14).
+pub(in crate::win32) fn shutdown(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let socket = socket!(cpu, args[0]);
+    let how = args[1];
+    if how > 2 {
+        return fail(cpu, WSAEINVAL);
+    }
+    socket.no_receive |= how != 1;
+    socket.no_send |= how != 0;
+    Some(0)
+}
+
+/// An option of a datagram socket, as Windows 98 has it (7). Flags read
+/// back as Windows keeps them: SO_DEBUG as 2, SO_REUSEADDR as 0x20,
+/// SO_DONTROUTE as 4.
+#[derive(Clone, Copy)]
+enum Opt {
+    Debug,
+    Reuse,
+    DontRoute,
+    Broadcast,
+    SendBuffer,
+    ReceiveBuffer,
+    SendTimeout,
+    ReceiveTimeout,
+    Error,
+    Type,
+    MaxMessage,
+    Ttl,
+    MulticastTtl,
+    MulticastLoop,
+}
+
+/// The option `name` of `level`, or the error for one that isn't there:
+/// WSAEINVAL for a level Windows doesn't know, else WSAENOPROTOOPT.
+/// `ws2` maps WS2_32's numbers for IPPROTO_IP to WSOCK32's.
+fn option(level: u32, name: u32, ws2: bool) -> Result<Opt, u32> {
+    let name = match (level, ws2, name) {
+        (IPPROTO_IP, true, 4) => IP_TTL,
+        (IPPROTO_IP, true, 10) => IP_MULTICAST_TTL,
+        (IPPROTO_IP, true, 11) => IP_MULTICAST_LOOP,
+        (IPPROTO_IP, true, _) => 0,
+        _ => name,
+    };
+    Ok(match (level, name) {
+        (SOL_SOCKET, SO_DEBUG) => Opt::Debug,
+        (SOL_SOCKET, SO_REUSEADDR) => Opt::Reuse,
+        (SOL_SOCKET, SO_DONTROUTE) => Opt::DontRoute,
+        (SOL_SOCKET, SO_BROADCAST) => Opt::Broadcast,
+        (SOL_SOCKET, SO_SNDBUF) => Opt::SendBuffer,
+        (SOL_SOCKET, SO_RCVBUF) => Opt::ReceiveBuffer,
+        (SOL_SOCKET, SO_SNDTIMEO) => Opt::SendTimeout,
+        (SOL_SOCKET, SO_RCVTIMEO) => Opt::ReceiveTimeout,
+        (SOL_SOCKET, SO_ERROR) => Opt::Error,
+        (SOL_SOCKET, SO_TYPE) => Opt::Type,
+        (SOL_SOCKET, SO_MAX_MSG_SIZE) => Opt::MaxMessage,
+        (IPPROTO_IP, IP_TTL) => Opt::Ttl,
+        (IPPROTO_IP, IP_MULTICAST_TTL) => Opt::MulticastTtl,
+        (IPPROTO_IP, IP_MULTICAST_LOOP) => Opt::MulticastLoop,
+        (SOL_SOCKET | IPPROTO_IP | IPPROTO_TCP, _) => return Err(WSAENOPROTOOPT),
+        _ => return Err(WSAEINVAL),
+    })
+}
+
 pub(in crate::win32) fn setsockopt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[id, level, option, at, size] = args else {
+    set_option(cpu, args, false)
+}
+
+pub(in crate::win32) fn ws2_setsockopt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_option(cpu, args, true)
+}
+
+pub(in crate::win32) fn getsockopt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_option(cpu, args, false)
+}
+
+pub(in crate::win32) fn ws2_getsockopt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_option(cpu, args, true)
+}
+
+fn set_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
+    let &[id, level, name, at, size] = args else {
         unreachable!()
     };
-    if owned(cpu, id).is_none() {
-        return fail(cpu, WSAENOTSOCK);
-    }
-    if level != SOL_SOCKET || option != SO_BROADCAST {
+    socket!(cpu, id);
+    let opt = match option(level, name, ws2) {
+        Ok(opt) => opt,
+        Err(e) => return fail(cpu, e),
+    };
+    if matches!(opt, Opt::Type | Opt::MaxMessage | Opt::MulticastLoop) {
         return fail(cpu, WSAENOPROTOOPT);
     }
     if (size as i32) < 4 || !range(at, 4) {
@@ -296,50 +873,161 @@ pub(in crate::win32) fn setsockopt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    owned(cpu, id)?.broadcast = value != 0;
+    let socket = owned(cpu, id)?;
+    let on = value != 0;
+    match opt {
+        Opt::Debug => socket.debug = on,
+        Opt::Reuse => socket.reuse = on,
+        Opt::DontRoute => socket.dont_route = on,
+        Opt::Broadcast => socket.broadcast = on,
+        Opt::SendBuffer => socket.send_buffer = value,
+        Opt::ReceiveBuffer => socket.receive_buffer = value.min(MAX_BUFFER),
+        Opt::SendTimeout => socket.send_timeout = value,
+        Opt::ReceiveTimeout => socket.receive_timeout = value,
+        Opt::Error => socket.error = value,
+        Opt::Ttl => socket.ttl = value,
+        Opt::MulticastTtl => socket.multicast_ttl = value,
+        Opt::Type | Opt::MaxMessage | Opt::MulticastLoop => unreachable!(),
+    }
     Some(0)
 }
 
+/// The WSAPROTOCOL_INFOA of Windows 98 SE's UDP provider, as WS2_32's
+/// getsockopt gives it (probe-winsock-udp, 7 and 18i). The catalog
+/// entry's number is one here; Windows' is some nonzero number.
+fn protocol_info() -> [u8; PROTOCOL_INFO] {
+    let mut info = [0; PROTOCOL_INFO];
+    let mut put = |at: usize, value: u32| info[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    put(0, 0x0002_0609); // dwServiceFlags1
+    put(16, 8); // dwProviderFlags
+    put(36, 1); // dwCatalogEntryId
+    put(40, 1); // ProtocolChain.ChainLen
+    put(72, 1); // iVersion
+    put(76, u32::from(super::AF_INET));
+    put(80, SOCKADDR_LEN as u32); // iMaxSockAddr
+    put(84, SOCKADDR_LEN as u32); // iMinSockAddr
+    put(88, SOCK_DGRAM);
+    put(92, 17); // iProtocol: IPPROTO_UDP
+    put(108, 1); // dwMessageSize
+    // ProviderId {FF017DE0-CAE9-11CF-8A99-00AA0062C609}.
+    info[20..36].copy_from_slice(&[
+        0xe0, 0x7d, 0x01, 0xff, 0xe9, 0xca, 0xcf, 0x11, 0x8a, 0x99, 0x00, 0xaa, 0x00, 0x62, 0xc6,
+        0x09,
+    ]);
+    let name = b"MS.w95.spi.udp";
+    info[116..116 + name.len()].copy_from_slice(name);
+    info
+}
+
+/// getsockopt(SO_PROTOCOL_INFOA) through WS2_32: the structure, or
+/// WSAEFAULT and its size in `optlen` when the room is short (18i).
+fn get_protocol_info(cpu: &mut Cpu, at: u32, len_at: u32) -> Option<u32> {
+    if !range(len_at, 4) {
+        return fail(cpu, WSAEFAULT);
+    }
+    let room = cpu.bus.guest_read_32(len_at) as i32;
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if room < PROTOCOL_INFO as i32 || !range(at, PROTOCOL_INFO) {
+        if !cpu.bus.guest_probe(len_at, 4, true) {
+            return None;
+        }
+        cpu.bus.guest_write_32(len_at, PROTOCOL_INFO as u32);
+        return fail(cpu, WSAEFAULT);
+    }
+    if !cpu.bus.guest_probe(at, PROTOCOL_INFO, true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(at, &protocol_info());
+    Some(0)
+}
+
+fn get_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
+    let &[id, level, name, at, len_at] = args else {
+        unreachable!()
+    };
+    let socket = socket!(cpu, id);
+    if ws2 && level == SOL_SOCKET && name == SO_PROTOCOL_INFOA {
+        return get_protocol_info(cpu, at, len_at);
+    }
+    let flag = |on: bool, value: u32| if on { value } else { 0 };
+    let value = match option(level, name, ws2) {
+        Ok(Opt::Debug) => flag(socket.debug, 2),
+        Ok(Opt::Reuse) => flag(socket.reuse, 0x20),
+        Ok(Opt::DontRoute) => flag(socket.dont_route, 4),
+        Ok(Opt::Broadcast) => flag(socket.broadcast, 1),
+        Ok(Opt::SendBuffer) => socket.send_buffer,
+        Ok(Opt::ReceiveBuffer) => socket.receive_buffer,
+        Ok(Opt::SendTimeout) => socket.send_timeout,
+        Ok(Opt::ReceiveTimeout) => socket.receive_timeout,
+        Ok(Opt::Error) => socket.error,
+        Ok(Opt::Type) => SOCK_DGRAM,
+        Ok(Opt::MaxMessage) => MAX_DATAGRAM as u32,
+        Ok(Opt::Ttl) => socket.ttl,
+        Ok(Opt::MulticastTtl) => socket.multicast_ttl,
+        Ok(Opt::MulticastLoop) => 1,
+        Err(e) => return fail(cpu, e),
+    };
+    if !range(len_at, 4) {
+        return fail(cpu, WSAEFAULT);
+    }
+    let room = cpu.bus.guest_read_32(len_at) as i32;
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if room < 4 || !range(at, 4) {
+        return fail(cpu, WSAEFAULT);
+    }
+    if !cpu.bus.guest_probe(at, 4, true) || !cpu.bus.guest_probe(len_at, 4, true) {
+        return None;
+    }
+    cpu.bus.guest_write_32(at, value);
+    cpu.bus.guest_write_32(len_at, 4);
+    Some(0)
+}
+
+/// ioctlsocket: FIONBIO, and FIONREAD, the size of the first datagram
+/// queued, which one recv reads (8). Other commands, SIOCATMARK
+/// included, give WSAEINVAL.
 pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, cmd, at] = args else { unreachable!() };
-    let Some(socket) = owned(cpu, id) else {
-        return fail(cpu, WSAENOTSOCK);
-    };
-    let (handle, selected) = (socket.handle, socket.select.mask != 0);
+    poll(cpu);
+    let socket = socket!(cpu, id);
+    let selected = socket.select.mask != 0;
+    let first = socket.queue.front().map_or(0, |d| d.data.len() as u32);
+    if cmd != FIONBIO && cmd != FIONREAD {
+        return fail(cpu, WSAEINVAL);
+    }
     if !range(at, 4) {
         return fail(cpu, WSAEFAULT);
     }
-    match cmd {
-        FIONBIO => {
-            let value = cpu.bus.guest_read_32(at);
-            if cpu.bus.guest_faulted() {
-                return None;
-            }
-            if value == 0 && selected {
-                return fail(cpu, WSAEINVAL);
-            }
-            owned(cpu, id)?.nonblocking = value != 0;
+    if cmd == FIONBIO {
+        let value = cpu.bus.guest_read_32(at);
+        if cpu.bus.guest_faulted() {
+            return None;
         }
-        FIONREAD => {
-            let lan = cpu.bus.net.winsock.as_mut()?;
-            let size = lan.udp(handle).recv_queue() as u32;
-            if !cpu.bus.guest_probe(at, 4, true) {
-                return None;
-            }
-            cpu.bus.guest_write_32(at, size);
+        if value == 0 && selected {
+            return fail(cpu, WSAEINVAL);
         }
-        _ => return fail(cpu, WSAEINVAL),
+        owned(cpu, id)?.nonblocking = value != 0;
+    } else {
+        if !cpu.bus.guest_probe(at, 4, true) {
+            return None;
+        }
+        cpu.bus.guest_write_32(at, first);
     }
     Some(0)
 }
 
-pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// WSAAsyncSelect(s, window, message, events). FD_WRITE posts once, at
+/// once, and FD_READ once for the datagrams that come until a recv
+/// (16).
+pub(in crate::win32) fn async_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, window, message, mask] = args else {
         unreachable!()
     };
-    if owned(cpu, id).is_none() {
-        return fail(cpu, WSAENOTSOCK);
-    }
+    socket!(cpu, id);
     if mask != 0 && cpu.bus.win32.user.window(window).is_none() {
         return fail(cpu, WSAEINVAL);
     }
@@ -355,14 +1043,127 @@ pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-pub(in crate::win32) fn poll(cpu: &mut Cpu) {
-    let Some(lan) = &mut cpu.bus.net.winsock else {
+/// The sockets in the fd_set at `at`, None if it can't be read (the
+/// program gets the exception).
+fn read_set(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
+    if at == 0 {
+        return Some(Vec::new());
+    }
+    let count = cpu.bus.guest_read_32(at);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let count = count.min(64) as usize;
+    let mut set = Vec::with_capacity(count);
+    for i in 0..count {
+        let id = cpu.bus.guest_read_32(at + 4 + 4 * i as u32);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        set.push(id);
+    }
+    Some(set)
+}
+
+fn write_set(cpu: &mut Cpu, at: u32, set: &[u32]) {
+    if at == 0 {
         return;
+    }
+    cpu.bus.guest_write_32(at, set.len() as u32);
+    for (i, &id) in set.iter().enumerate() {
+        cpu.bus.guest_write_32(at + 4 + 4 * i as u32, id);
+    }
+}
+
+/// select(nfds, readfds, writefds, exceptfds, timeout): nfds is
+/// ignored, as Windows Sockets says. A datagram socket is always ready
+/// to write, and never has an exception; each entry of a set counts,
+/// one listed twice too (15).
+pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[_, read_at, write_at, except_at, timeout_at] = args else {
+        unreachable!()
     };
-    for (id, select, events) in lan.take_ready(FD_READ, FD_WRITE) {
-        let time = (cpu.bus.clock.now_micros() / 1000) as u32;
+    if !started(cpu) {
+        return fail(cpu, WSANOTINITIALISED);
+    }
+    poll(cpu);
+    let mut sets = [Vec::new(), Vec::new(), Vec::new()];
+    for (set, at) in sets.iter_mut().zip([read_at, write_at, except_at]) {
+        *set = read_set(cpu, at)?;
+    }
+    if sets.iter().all(Vec::is_empty) {
+        return fail(cpu, WSAEINVAL);
+    }
+    for &id in sets.iter().flatten() {
+        if owned(cpu, id).is_none() {
+            return fail(cpu, WSAENOTSOCK);
+        }
+    }
+    let deadline = if timeout_at == 0 {
+        None
+    } else {
+        let seconds = cpu.bus.guest_read_32(timeout_at);
+        let micros = cpu.bus.guest_read_32(timeout_at + 4);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        Some(u64::from(seconds) * 1_000_000 + u64::from(micros))
+    };
+    let [read, write, _] = &sets;
+    let readable: Vec<u32> = read
+        .iter()
+        .copied()
+        .filter(|&id| owned(cpu, id).is_some_and(|s| !s.queue.is_empty()))
+        .collect();
+    let writable = write.clone();
+    let ready = readable.len() + writable.len();
+    if ready == 0 && deadline != Some(0) {
+        let now = cpu.bus.clock.now_micros();
+        if !block(cpu, deadline.map(|d| now + d)) {
+            return None;
+        }
+    }
+    unblock(cpu);
+    write_set(cpu, read_at, &readable);
+    write_set(cpu, write_at, &writable);
+    write_set(cpu, except_at, &[]);
+    Some(ready as u32)
+}
+
+/// __WSAFDIsSet(s, set): whether `s` is in the fd_set.
+pub(in crate::win32) fn fd_is_set(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(read_set(cpu, args[1])?.contains(&args[0]) as u32)
+}
+
+/// Queue on the sockets the datagrams the LAN room brought, and post
+/// the notifications WSAAsyncSelect asked for.
+pub(in crate::win32) fn poll(cpu: &mut Cpu) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let now = cpu.bus.clock.now_micros();
+        cpu.bus.net.poll_winsock(now);
+        let own = lan_address(cpu).map_or(0, u32::from);
+        while let Some(d) = cpu.bus.net.winsock_arrivals.pop_front() {
+            let kind = if u32::from(*d.to.ip()) == own {
+                To::Unicast
+            } else {
+                To::Broadcast
+            };
+            sockets(cpu).deliver(d.from, d.to, kind, own, &d.data);
+        }
+    }
+    let time = (cpu.bus.clock.now_micros() / 1000) as u32;
+    let sockets = &mut cpu.bus.win32.winsock_sockets.0;
+    for (&id, socket) in &mut sockets.list {
+        let select = &mut socket.select;
+        let readable = if socket.queue.is_empty() { 0 } else { FD_READ };
+        let ready = select.mask & select.armed & (readable | FD_WRITE);
+        if ready == 0 {
+            continue;
+        }
+        select.armed &= !ready;
         for event in [FD_READ, FD_WRITE] {
-            if events & event != 0 {
+            if ready & event != 0 {
                 queue_window_notification(
                     &mut cpu.bus.win32.user,
                     Msg {
@@ -378,7 +1179,6 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -391,6 +1191,8 @@ mod tests {
     const ADDR: u32 = 0x80800;
     const ADDR_LEN: u32 = 0x80810;
     const COUNT: u32 = 0x80820;
+    const SET: u32 = 0x80900;
+    const TIMEOUT: u32 = 0x80a00;
 
     fn write_address(cpu: &mut Cpu, addr: Ipv4Addr, port: u16) {
         let mut bytes = [0; SOCKADDR_LEN];
@@ -400,9 +1202,19 @@ mod tests {
         cpu.bus.guest_write_bytes(ADDR, &bytes);
     }
 
-    #[test]
-    fn guest_reads_rearm_notifications_and_survive_nonfinal_cleanup() {
-        let dir = crate::test_dir::path("winsock-guest-datagrams");
+    fn read_address(cpu: &mut Cpu) -> SocketAddrV4 {
+        let mut bytes = [0; 8];
+        cpu.bus.guest_read_bytes(ADDR, &mut bytes);
+        SocketAddrV4::new(
+            Ipv4Addr::new(bytes[4], bytes[5], bytes[6], bytes[7]),
+            u16::from_be_bytes([bytes[2], bytes[3]]),
+        )
+    }
+
+    /// A machine with a process, a window of its thread and a LAN
+    /// endpoint at 10.11.12.13, and Winsock started.
+    fn machine(name: &str) -> (Box<Cpu>, u32, u32) {
+        let dir = crate::test_dir::path(name);
         std::fs::create_dir(&dir).unwrap();
         let mut cpu = Cpu::new(dir);
         let (pid, tid) = (100, 101);
@@ -411,21 +1223,7 @@ mod tests {
             tib: 0x81000,
             ..Process::default()
         });
-        assert_eq!(
-            super::super::wsa_startup(&mut cpu, &[0x101, DATA]),
-            Some(0)
-        );
-        let mut description = [0; b"WinSock 1.1 (no network)\0".len()];
-        cpu.bus.guest_read_bytes(DATA + 4, &mut description);
-        assert_eq!(&description, b"WinSock 1.1 (no network)\0");
-        assert_eq!(cpu.bus.guest_read_16(DATA + 392), 512);
-        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
-
-        let lan = Lan::new(Mac([2, 0, 0, 11, 12, 13]), 0);
-        assert_eq!(lan.address(), Ipv4Addr::new(10, 11, 12, 13));
-        let own = lan.address();
-        assert!(lan.guests.is_empty());
-        cpu.bus.net.winsock = Some(lan);
+        cpu.bus.net.winsock = Some(Lan::new(Mac([2, 0, 0, 11, 12, 13])));
         let window = cpu
             .bus
             .win32
@@ -436,38 +1234,59 @@ mod tests {
                 ..Window::default()
             })
             .unwrap();
+        assert_eq!(
+            super::super::startup(&mut cpu, &[0x101, DATA], false, b"Winsock"),
+            Some(0)
+        );
+        (cpu, window, tid)
+    }
 
-        for _ in 0..2 {
-            assert_eq!(
-                super::super::startup(&mut cpu, &[0x101, DATA], 0x101, 0x101, b"Winsock"),
-                Some(0)
-            );
-            assert_eq!(cpu.bus.guest_read_16(DATA + 392), MAX_UDP_PAYLOAD as u16);
-        }
-        let tx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
-        let rx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
-        assert_ne!(tx, SOCKET_ERROR);
-        assert_ne!(rx, SOCKET_ERROR);
+    fn udp(cpu: &mut Cpu) -> u32 {
+        let id = open(cpu).unwrap();
+        assert_ne!(id, SOCKET_ERROR);
+        id
+    }
+
+    fn bound(cpu: &mut Cpu, address: Ipv4Addr, port: u16) -> u32 {
+        let id = udp(cpu);
+        write_address(cpu, address, port);
+        assert_eq!(bind(cpu, &[id, ADDR, 16]), Some(0));
+        id
+    }
+
+    fn send_to(cpu: &mut Cpu, id: u32, address: Ipv4Addr, port: u16, bytes: &[u8]) -> u32 {
+        cpu.bus.guest_write_bytes(DATA, bytes);
+        write_address(cpu, address, port);
+        sendto(cpu, &[id, DATA, bytes.len() as u32, 0, ADDR, 16]).unwrap()
+    }
+
+    fn error(cpu: &mut Cpu) -> u32 {
+        crate::win32::last_error(cpu)
+    }
+
+    #[test]
+    fn guest_reads_rearm_notifications_and_survive_nonfinal_cleanup() {
+        let (mut cpu, window, tid) = machine("winsock-guest-datagrams");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        assert_eq!(
+            super::super::startup(&mut cpu, &[0x101, DATA], false, b"Winsock"),
+            Some(0)
+        );
+        let tx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 4111);
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 4222);
         assert_ne!(tx, rx);
-        write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 4111);
-        assert_eq!(bind(&mut cpu, &[tx, ADDR, 16]), Some(0));
-        write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 4222);
-        assert_eq!(bind(&mut cpu, &[rx, ADDR, 16]), Some(0));
-        assert_eq!(select(&mut cpu, &[rx, window, 0x401, FD_READ]), Some(0));
+        assert_eq!(
+            async_select(&mut cpu, &[rx, window, 0x401, FD_READ]),
+            Some(0)
+        );
         assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
 
-        write_address(&mut cpu, own, 4222);
         let large_datagram = [0x5a; 607];
         for bytes in [&large_datagram[..], &b"three"[..]] {
-            cpu.bus.guest_write_bytes(DATA, bytes);
-            assert_eq!(
-                sendto(&mut cpu, &[tx, DATA, bytes.len() as u32, 0, ADDR, 16]),
-                Some(bytes.len() as u32)
-            );
+            assert_eq!(send_to(&mut cpu, tx, own, 4222, bytes), bytes.len() as u32);
         }
         assert_eq!(ioctl(&mut cpu, &[rx, FIONREAD, COUNT]), Some(0));
-        assert_eq!(cpu.bus.guest_read_32(COUNT), 612);
-        poll(&mut cpu);
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 607);
         poll(&mut cpu);
         let queue = cpu.bus.win32.user.queue_mut(tid);
         assert_eq!(queue.posted.len(), 1);
@@ -478,23 +1297,332 @@ mod tests {
         );
         cpu.bus.guest_write_32(ADDR_LEN, 16);
         assert_eq!(
-            recvfrom(
-                &mut cpu,
-                &[rx, DATA, MAX_UDP_PAYLOAD as u32, 0, ADDR, ADDR_LEN],
-            ),
+            recvfrom(&mut cpu, &[rx, DATA, 2000, 0, ADDR, ADDR_LEN]),
             Some(607)
         );
-        let mut bytes = [0; 8];
-        cpu.bus.guest_read_bytes(ADDR, &mut bytes);
-        assert_eq!(bytes, [2, 0, 0x10, 0x0f, 10, 11, 12, 13]);
+        assert_eq!(read_address(&mut cpu), SocketAddrV4::new(own, 4111));
         let mut payload = [0; 607];
         cpu.bus.guest_read_bytes(DATA, &mut payload);
         assert_eq!(payload, large_datagram);
+        // The read armed FD_READ again, and a datagram is still there.
         poll(&mut cpu);
         assert_eq!(cpu.bus.win32.user.queue_mut(tid).posted.len(), 1);
         assert_eq!(recv(&mut cpu, &[rx, DATA, 256, 0]), Some(5));
         assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
         assert_eq!(close(&mut cpu, &[rx]), Some(SOCKET_ERROR));
-        assert_eq!(crate::win32::last_error(&mut cpu), WSAENOTSOCK);
+        assert_eq!(error(&mut cpu), WSANOTINITIALISED);
+    }
+
+    #[test]
+    fn loopback_and_names_of_the_ends() {
+        let (mut cpu, _, _) = machine("winsock-loopback");
+        let rx = udp(&mut cpu);
+        cpu.bus.guest_write_32(ADDR_LEN, 16);
+        assert_eq!(
+            getsockname(&mut cpu, &[rx, ADDR, ADDR_LEN]),
+            Some(SOCKET_ERROR)
+        );
+        assert_eq!(error(&mut cpu), WSAEINVAL);
+        write_address(&mut cpu, Ipv4Addr::LOCALHOST, 0);
+        assert_eq!(bind(&mut cpu, &[rx, ADDR, 16]), Some(0));
+        assert_eq!(getsockname(&mut cpu, &[rx, ADDR, ADDR_LEN]), Some(0));
+        let name = read_address(&mut cpu);
+        assert_eq!(*name.ip(), Ipv4Addr::LOCALHOST);
+        assert!(EPHEMERAL.contains(&name.port()));
+        assert_eq!(
+            getpeername(&mut cpu, &[rx, ADDR, ADDR_LEN]),
+            Some(SOCKET_ERROR)
+        );
+        assert_eq!(error(&mut cpu), WSAENOTCONN);
+
+        let tx = udp(&mut cpu);
+        assert_eq!(
+            send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, name.port(), b"hi"),
+            2
+        );
+        cpu.bus.guest_write_32(ADDR_LEN, 16);
+        assert_eq!(
+            recvfrom(&mut cpu, &[rx, DATA, 16, 0, ADDR, ADDR_LEN]),
+            Some(2)
+        );
+        let from = read_address(&mut cpu);
+        assert_eq!(*from.ip(), Ipv4Addr::LOCALHOST);
+        // A socket bound to the loopback address sends to the LAN, and
+        // what it sends goes nowhere.
+        assert_eq!(
+            send_to(&mut cpu, rx, Ipv4Addr::new(10, 1, 1, 1), 9, b"x"),
+            1
+        );
+    }
+
+    #[test]
+    fn connected_sockets_send_to_and_take_only_their_peer() {
+        let (mut cpu, _, _) = machine("winsock-connected");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 5000);
+        let peer = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 5001);
+        let other = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 5002);
+        cpu.bus.guest_write_bytes(DATA, b"x");
+        assert_eq!(send(&mut cpu, &[rx, DATA, 1, 0]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAENOTCONN);
+        write_address(&mut cpu, own, 5001);
+        assert_eq!(connect(&mut cpu, &[rx, ADDR, 16]), Some(0));
+        assert_eq!(send_to(&mut cpu, other, own, 5000, b"no"), 2);
+        assert_eq!(send_to(&mut cpu, peer, own, 5000, b"yes"), 3);
+        assert_eq!(recv(&mut cpu, &[rx, DATA, 16, 0]), Some(3));
+        cpu.bus.guest_write_bytes(DATA, b"back");
+        assert_eq!(send(&mut cpu, &[rx, DATA, 4, 0]), Some(4));
+        assert_eq!(recv(&mut cpu, &[peer, DATA, 16, 0]), Some(4));
+        assert_eq!(shutdown(&mut cpu, &[rx, 1]), Some(0));
+        assert_eq!(send(&mut cpu, &[rx, DATA, 4, 0]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAESHUTDOWN);
+    }
+
+    #[test]
+    fn options_and_reuse_of_a_port() {
+        let (mut cpu, _, _) = machine("winsock-options");
+        let a = udp(&mut cpu);
+        let b = udp(&mut cpu);
+        for id in [a, b] {
+            cpu.bus.guest_write_32(COUNT, 1);
+            assert_eq!(
+                setsockopt(&mut cpu, &[id, SOL_SOCKET, SO_REUSEADDR, COUNT, 4]),
+                Some(0)
+            );
+            write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 6000);
+            assert_eq!(bind(&mut cpu, &[id, ADDR, 16]), Some(0));
+        }
+        let c = udp(&mut cpu);
+        write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 6000);
+        assert_eq!(bind(&mut cpu, &[c, ADDR, 16]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEADDRINUSE);
+        cpu.bus.guest_write_32(COUNT, 32768);
+        assert_eq!(
+            setsockopt(&mut cpu, &[c, SOL_SOCKET, SO_RCVBUF, COUNT, 4]),
+            Some(0)
+        );
+        cpu.bus.guest_write_32(ADDR_LEN, 4);
+        assert_eq!(
+            getsockopt(&mut cpu, &[c, SOL_SOCKET, SO_RCVBUF, COUNT, ADDR_LEN]),
+            Some(0)
+        );
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 32768);
+        assert_eq!(
+            getsockopt(&mut cpu, &[c, SOL_SOCKET, SO_TYPE, COUNT, ADDR_LEN]),
+            Some(0)
+        );
+        assert_eq!(cpu.bus.guest_read_32(COUNT), SOCK_DGRAM);
+        assert_eq!(
+            setsockopt(&mut cpu, &[c, SOL_SOCKET, 0x7777, COUNT, 4]),
+            Some(SOCKET_ERROR)
+        );
+        assert_eq!(error(&mut cpu), WSAENOPROTOOPT);
+    }
+
+    #[test]
+    fn select_polls_and_times_out() {
+        let (mut cpu, _, _) = machine("winsock-select");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7000);
+        let set = |cpu: &mut Cpu| {
+            cpu.bus.guest_write_32(SET, 1);
+            cpu.bus.guest_write_32(SET + 4, rx);
+        };
+        set(&mut cpu);
+        cpu.bus.guest_write_32(TIMEOUT, 0);
+        cpu.bus.guest_write_32(TIMEOUT + 4, 0);
+        assert_eq!(select(&mut cpu, &[0, SET, 0, 0, TIMEOUT]), Some(0));
+        assert_eq!(cpu.bus.guest_read_32(SET), 0);
+        assert_eq!(fd_is_set(&mut cpu, &[rx, SET]), Some(0));
+        assert_eq!(send_to(&mut cpu, rx, own, 7000, b"me"), 2);
+        set(&mut cpu);
+        assert_eq!(select(&mut cpu, &[0, SET, 0, 0, TIMEOUT]), Some(1));
+        assert_eq!(fd_is_set(&mut cpu, &[rx, SET]), Some(1));
+        assert_eq!(select(&mut cpu, &[0, 0, 0, 0, TIMEOUT]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEINVAL);
+    }
+
+    #[test]
+    fn sockets_are_saved_with_their_queues() {
+        let (mut cpu, _, _) = machine("winsock-saved");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7100);
+        assert_eq!(send_to(&mut cpu, rx, own, 7100, b"kept"), 4);
+        let mut w = crate::savestate::Writer::new();
+        crate::savestate::State::save(&cpu.bus.win32.winsock_sockets.0, &mut w);
+        let mut loaded = Sockets::default();
+        let mut r = crate::savestate::Reader::new(&w.buf);
+        crate::savestate::State::load(&mut loaded, &mut r).unwrap();
+        cpu.bus.win32.winsock_sockets.0 = loaded;
+        assert_eq!(recv(&mut cpu, &[rx, DATA, 16, 0]), Some(4));
+    }
+
+    fn option(cpu: &mut Cpu, id: u32, level: u32, name: u32) -> Result<u32, u32> {
+        cpu.bus.guest_write_32(ADDR_LEN, 4);
+        match getsockopt(cpu, &[id, level, name, COUNT, ADDR_LEN]) {
+            Some(0) => Ok(cpu.bus.guest_read_32(COUNT)),
+            _ => Err(error(cpu)),
+        }
+    }
+
+    fn set(cpu: &mut Cpu, id: u32, level: u32, name: u32, value: u32) -> Result<(), u32> {
+        cpu.bus.guest_write_32(COUNT, value);
+        match setsockopt(cpu, &[id, level, name, COUNT, 4]) {
+            Some(0) => Ok(()),
+            _ => Err(error(cpu)),
+        }
+    }
+
+    /// Options as Windows 98 SE has them (probe-winsock-udp, 7, 18d).
+    #[test]
+    fn options_read_back_as_windows_98_keeps_them() {
+        let (mut cpu, _, _) = machine("winsock-win98-options");
+        let s = udp(&mut cpu);
+        let defaults = [
+            (SOL_SOCKET, SO_SNDBUF, 8192),
+            (SOL_SOCKET, SO_RCVBUF, 8192),
+            (SOL_SOCKET, SO_RCVTIMEO, u32::MAX),
+            (SOL_SOCKET, SO_TYPE, SOCK_DGRAM),
+            (SOL_SOCKET, SO_MAX_MSG_SIZE, 65_527),
+            (IPPROTO_IP, IP_TTL, 32),
+            (IPPROTO_IP, IP_MULTICAST_TTL, 1),
+            (IPPROTO_IP, IP_MULTICAST_LOOP, 1),
+        ];
+        for (level, name, value) in defaults {
+            assert_eq!(option(&mut cpu, s, level, name), Ok(value), "{name:#x}");
+        }
+        for (name, back) in [(SO_DEBUG, 2), (SO_REUSEADDR, 0x20), (SO_DONTROUTE, 4)] {
+            assert_eq!(set(&mut cpu, s, SOL_SOCKET, name, 1), Ok(()));
+            assert_eq!(option(&mut cpu, s, SOL_SOCKET, name), Ok(back));
+        }
+        assert_eq!(set(&mut cpu, s, SOL_SOCKET, SO_RCVBUF, 1_000_000), Ok(()));
+        assert_eq!(option(&mut cpu, s, SOL_SOCKET, SO_RCVBUF), Ok(0xFF00));
+        assert_eq!(set(&mut cpu, s, SOL_SOCKET, SO_SNDBUF, 1_000_000), Ok(()));
+        assert_eq!(option(&mut cpu, s, SOL_SOCKET, SO_SNDBUF), Ok(1_000_000));
+        // SO_LINGER, SO_KEEPALIVE and TCP_NODELAY aren't a datagram
+        // socket's; SO_TYPE reads but doesn't set; a level Windows
+        // doesn't know is WSAEINVAL.
+        for (level, name) in [(SOL_SOCKET, 0x80), (SOL_SOCKET, 8), (IPPROTO_TCP, 1)] {
+            assert_eq!(option(&mut cpu, s, level, name), Err(WSAENOPROTOOPT));
+            assert_eq!(set(&mut cpu, s, level, name, 1), Err(WSAENOPROTOOPT));
+        }
+        assert_eq!(
+            set(&mut cpu, s, SOL_SOCKET, SO_TYPE, 1),
+            Err(WSAENOPROTOOPT)
+        );
+        assert_eq!(option(&mut cpu, s, 0x1234, SO_BROADCAST), Err(WSAEINVAL));
+        // WS2_32 numbers IP_TTL 4.
+        cpu.bus.guest_write_32(ADDR_LEN, 4);
+        assert_eq!(
+            ws2_getsockopt(&mut cpu, &[s, IPPROTO_IP, 4, COUNT, ADDR_LEN]),
+            Some(0)
+        );
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 32);
+        // SO_PROTOCOL_INFOA: WSAEFAULT and the size when the room is short.
+        cpu.bus.guest_write_32(ADDR_LEN, 100);
+        assert_eq!(
+            ws2_getsockopt(
+                &mut cpu,
+                &[s, SOL_SOCKET, SO_PROTOCOL_INFOA, DATA, ADDR_LEN]
+            ),
+            Some(SOCKET_ERROR)
+        );
+        assert_eq!(cpu.bus.guest_read_32(ADDR_LEN), PROTOCOL_INFO as u32);
+        assert_eq!(
+            ws2_getsockopt(
+                &mut cpu,
+                &[s, SOL_SOCKET, SO_PROTOCOL_INFOA, DATA, ADDR_LEN]
+            ),
+            Some(0)
+        );
+        let mut name = [0; 14];
+        cpu.bus.guest_read_bytes(DATA + 116, &mut name);
+        assert_eq!(&name, b"MS.w95.spi.udp");
+    }
+
+    /// Who gets a datagram to the machine, and what is kept
+    /// (probe-winsock-udp, 10, 11, 18a, 18e, 18f).
+    #[test]
+    fn local_datagrams_reach_sockets_as_on_windows_98() {
+        let (mut cpu, _, _) = machine("winsock-win98-delivery");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        // A socket on the own address takes what is sent there, in
+        // either order of binding, and the 0.0.0.0 one the rest.
+        let any = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7000);
+        let mine = bound(&mut cpu, own, 7000);
+        let tx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7001);
+        assert_eq!(send_to(&mut cpu, tx, own, 7000, b"own"), 3);
+        assert_eq!(send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, 7000, b"lo"), 2);
+        assert_eq!(recv(&mut cpu, &[mine, DATA, 64, 0]), Some(3));
+        assert_eq!(recv(&mut cpu, &[any, DATA, 64, 0]), Some(2));
+        // Up to 12280 bytes arrive at the own address; larger ones are
+        // sent and lost.
+        for (size, arrives) in [(12_280, true), (12_281, false)] {
+            let data = vec![1; size];
+            assert_eq!(send_to(&mut cpu, tx, own, 7000, &data), size as u32);
+            let queued = owned(&mut cpu, mine).unwrap().queue.len();
+            assert_eq!(queued == 1, arrives, "{size}");
+            owned(&mut cpu, mine).unwrap().queue.clear();
+            owned(&mut cpu, mine).unwrap().queued = 0;
+        }
+        // A queue takes datagrams until it holds more than SO_RCVBUF.
+        for _ in 0..32 {
+            assert_eq!(send_to(&mut cpu, tx, own, 7000, &[0; 1024]), 1024);
+        }
+        assert_eq!(owned(&mut cpu, mine).unwrap().queue.len(), 9);
+        // Only the limited broadcast needs SO_BROADCAST.
+        let subnet = Ipv4Addr::new(10, 255, 255, 255);
+        assert_eq!(send_to(&mut cpu, tx, subnet, 7002, b"x"), 1);
+        assert_eq!(
+            send_to(&mut cpu, tx, Ipv4Addr::BROADCAST, 7002, b"x"),
+            SOCKET_ERROR
+        );
+        assert_eq!(error(&mut cpu), WSAEACCES);
+        // A connected socket refuses another address in sendto.
+        write_address(&mut cpu, Ipv4Addr::LOCALHOST, 7000);
+        assert_eq!(connect(&mut cpu, &[tx, ADDR, 16]), Some(0));
+        assert_eq!(
+            send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, 7000, b"x"),
+            SOCKET_ERROR
+        );
+        assert_eq!(error(&mut cpu), WSAEISCONN);
+        assert_eq!(sendto(&mut cpu, &[tx, DATA, 1, 0, 0, 16]), Some(1));
+    }
+
+    /// WSAStartup's versions and limits (probe-winsock-udp, 1, 18c).
+    #[test]
+    fn startup_answers_versions_as_windows_98() {
+        let (mut cpu, _, _) = machine("winsock-win98-startup");
+        let start = |cpu: &mut Cpu, ws2: bool, version: u32| {
+            let result = super::super::startup(cpu, &[version, DATA], ws2, b"Winsock");
+            let mut data = [0; 400];
+            cpu.bus.guest_read_bytes(DATA, &mut data);
+            let word = |at: usize| u16::from_le_bytes([data[at], data[at + 1]]);
+            (result, word(0), word(2), word(390), word(392))
+        };
+        assert_eq!(
+            start(&mut cpu, false, 0x0101),
+            (Some(0), 0x0101, 0x0202, 32767, 65467)
+        );
+        assert_eq!(
+            start(&mut cpu, false, 0x0202),
+            (Some(0), 0x0202, 0x0202, 32767, 65467)
+        );
+        assert_eq!(
+            start(&mut cpu, false, 0x0303).0,
+            Some(super::super::WSAVERNOTSUPPORTED)
+        );
+        assert_eq!(
+            start(&mut cpu, true, 0x0303),
+            (Some(0), 0x0202, 0x0202, 0, 0)
+        );
+        assert_eq!(
+            start(&mut cpu, true, 0x0201),
+            (Some(0), 0x0101, 0x0202, 32767, 65467)
+        );
+        assert_eq!(
+            start(&mut cpu, true, 0x0002),
+            (Some(0), 0x0002, 0x0202, 0, 0)
+        );
     }
 }

@@ -39,9 +39,10 @@ pub const MAX_ROOM: usize = 200;
 /// and a LAN party behind one NAT still fits.
 pub const MAX_MEMBERS: usize = 1000;
 pub const MAX_PER_ADDRESS: usize = 32;
-/// Source addresses one member may send from: its network card and its
-/// IPX driver, and a little more.
-pub const MAX_MACS: usize = 4;
+/// Source addresses one member may send from: its network card, its IPX
+/// driver and the built-in Windows' Winsock port, and room for the new
+/// ones a reinstalled driver or a new session brings.
+pub const MAX_MACS: usize = 8;
 /// Frames a member may send per second, and in a burst.
 const RATE_PER_S: f64 = 5000.0;
 const BURST: f64 = 10_000.0;
@@ -820,7 +821,13 @@ mod tests {
         let pieces = frag::split(frame);
         let count = pieces.len() as u8;
         for (i, piece) in pieces.enumerate() {
-            let data = Message::Data { source: 0, seq, fragment: i as u8, count, payload: piece.to_vec() };
+            let data = Message::Data {
+                source: 0,
+                seq,
+                fragment: i as u8,
+                count,
+                payload: piece.to_vec(),
+            };
             relay.handle(now, from, &wire::encode(token, &data), &mut out);
         }
         out

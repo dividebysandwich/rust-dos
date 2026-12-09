@@ -432,6 +432,10 @@ pub struct Net {
     pub(crate) winsock: Option<winsock::Lan>,
     #[cfg(not(target_arch = "wasm32"))]
     winsock_queue: Arc<PortQueue>,
+    /// The datagrams the room brought for the built-in Windows' sockets
+    /// (win32/wsock32/udp.rs), until it takes them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) winsock_arrivals: std::collections::VecDeque<winsock::Datagram>,
     #[cfg(not(target_arch = "wasm32"))]
     winsock_mac: Option<frame::Mac>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -466,6 +470,8 @@ impl Net {
             winsock: None,
             #[cfg(not(target_arch = "wasm32"))]
             winsock_queue: Arc::new(PortQueue::default()),
+            #[cfg(not(target_arch = "wasm32"))]
+            winsock_arrivals: std::collections::VecDeque::new(),
             #[cfg(not(target_arch = "wasm32"))]
             winsock_mac: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -521,7 +527,7 @@ impl Net {
     /// Attach built-in Windows to the same switch as the network card,
     /// but never attach it to the card's host-side router.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn winsock_lan(&mut self, now: u64) -> Result<&mut winsock::Lan, String> {
+    pub(crate) fn winsock_lan(&mut self) -> Result<&mut winsock::Lan, String> {
         if self.winsock.is_none() {
             if !self.winsock_available() {
                 return Err("no virtual LAN room".into());
@@ -538,34 +544,52 @@ impl Net {
             });
             let queue = self.winsock_queue.clone();
             self.hub()?.send(hub::Command::Attach { port: Port::Winsock, mac, queue });
-            self.winsock = Some(winsock::Lan::new(mac, now));
+            self.winsock = Some(winsock::Lan::new(mac));
         }
         Ok(self.winsock.as_mut().unwrap())
     }
 
-    /// Advance the virtual stack and send its Ethernet frames to the
-    /// switch. Only the LAN relay, if joined, can see its traffic.
+    /// Take the frames the switch brought the built-in Windows' endpoint,
+    /// keep the datagrams they complete for its sockets, and send what
+    /// the endpoint has to say to the switch, where only the LAN room
+    /// sees it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn poll_winsock(&mut self, now: u64) {
+        /// Datagrams kept while no program takes them, oldest dropped.
+        const ARRIVALS: usize = 1024;
         let Some(lan) = &mut self.winsock else { return };
-        let outgoing = lan.poll(now, &self.winsock_queue);
-        for frame in outgoing {
+        let mut out = Vec::new();
+        while let Some(frame) = self.winsock_queue.pop() {
+            if let Some(datagram) = lan.receive(&frame, now, &mut out) {
+                if self.winsock_arrivals.len() == ARRIVALS {
+                    self.winsock_arrivals.pop_front();
+                }
+                self.winsock_arrivals.push_back(datagram);
+            }
+        }
+        lan.poll(now, &mut out);
+        for frame in out {
             self.send(Port::Winsock, frame);
         }
     }
 
-    /// Send to the guest's own LAN address without an ARP request on
-    /// the room. It takes the ordinary UDP receive path in the stack.
+    /// Send a datagram from the built-in Windows' port `source` to `to`
+    /// in the room. Nothing goes out outside one, as from a machine
+    /// whose network cable is unplugged.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn winsock_send_local(
-        &mut self, source: u16, destination: u16, bytes: &[u8], now: u64,
+    pub(crate) fn winsock_send(
+        &mut self,
+        source: u16,
+        to: std::net::SocketAddrV4,
+        data: &[u8],
+        now: u64,
     ) {
-        let Some(lan) = &self.winsock else { return };
-        let address = lan.address();
-        let mac = lan.mac();
-        let ip = nat::packet::build_udp(address, source, address, destination, bytes);
-        self.winsock_queue.push(frame::build(mac, mac, frame::ETHERTYPE_IPV4, &ip));
-        self.poll_winsock(now);
+        let Some(lan) = &mut self.winsock else { return };
+        let mut out = Vec::new();
+        lan.send(source, to, data, now, &mut out);
+        for frame in out {
+            self.send(Port::Winsock, frame);
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -575,8 +599,9 @@ impl Net {
                 hub.send(hub::Command::Detach(Port::Winsock));
             }
             // The hub can still write to its old queue until it handles
-            // Detach. Keep those frames out of the next guest's stack.
+            // Detach. Keep those frames out of the next room's endpoint.
             self.winsock_queue = Arc::new(PortQueue::default());
+            self.winsock_arrivals.clear();
         }
     }
 
@@ -950,18 +975,16 @@ mod tests {
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
-    fn leaving_the_room_drops_sockets_and_replaces_the_receive_queue() {
+    fn leaving_the_room_drops_the_endpoint_and_replaces_the_receive_queue() {
         let mut net = Net::new();
         net.settings.lan = Some("relay.example.com".into());
         net.room_selected = true;
-        let mut lan = winsock::Lan::new(frame::Mac([2, 0, 0, 1, 2, 3]), 0);
-        lan.open_guest(1, 1);
-        net.winsock = Some(lan);
+        net.winsock = Some(winsock::Lan::new(frame::Mac([2, 0, 0, 1, 2, 3])));
 
         let old_queue = net.winsock_queue.clone();
         net.leave();
         assert!(net.winsock.is_none());
-        assert!(net.winsock_lan(0).is_err());
+        assert!(net.winsock_lan().is_err());
         old_queue.push(vec![0; 60]);
         assert!(net.winsock_queue.pop().is_none());
     }

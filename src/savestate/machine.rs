@@ -72,10 +72,6 @@ pub fn load(cpu: &mut Cpu, data: &[u8]) -> Result<()> {
         load_sections(cpu, &before).expect("the state the machine was in loads back");
     }
     if loaded.is_ok() {
-        // The room connection is live; its guest sockets cannot be
-        // rewound to the saved guest's handles or message queue.
-        #[cfg(not(target_arch = "wasm32"))]
-        cpu.bus.net.reset_winsock();
         // The settings' variables, whatever the state's environment has.
         cpu.apply_env_rules();
         // The session's count of running programs goes with the state's

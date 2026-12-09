@@ -179,6 +179,8 @@ pub struct Thread {
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
     /// This thread's HOSTENT and inet_ntoa text, once either is needed.
     pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
+    /// This thread's SERVENT and PROTOENT, once either is needed.
+    pub(crate) winsock_database: Since<{ super::wsock32::SOCKETS_SAVED }, Option<u32>>,
 }
 
 impl Thread {
@@ -974,7 +976,6 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     super::dsound::tick(cpu);
     super::wnaspi32::tick(cpu);
     super::dplayx::poll(cpu);
-    #[cfg(not(target_arch = "wasm32"))]
     super::wsock32::udp::poll(cpu);
     // The change notifications the waiting threads wait for look at
     // their directories again.
@@ -1125,7 +1126,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
-    let winsock_block = thread.winsock_block.0.take();
+    let winsock_blocks = [thread.winsock_block.0.take(), thread.winsock_database.0.take()];
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
@@ -1153,9 +1154,11 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
-    if let Some(block) = winsock_block {
+    if winsock_blocks.iter().any(Option::is_some) {
         let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
-        process.heap.free(&process.memory, &mut cpu.bus, block);
+        for block in winsock_blocks.into_iter().flatten() {
+            process.heap.free(&process.memory, &mut cpu.bus, block);
+        }
         cpu.bus.win32.processes[p] = process;
     }
     super::end_win16_vga(cpu, tid);
@@ -1231,7 +1234,8 @@ crate::state_fields!(Thread {
     execution_state,
     run_micros,
     vxd_call,
-    winsock_block
+    winsock_block,
+    winsock_database
 });
 
 #[cfg(test)]
