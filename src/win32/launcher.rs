@@ -495,6 +495,34 @@ mod tests {
     }
 
     #[test]
+    fn a_later_launcher_keeps_a_spaced_source_path_in_one_argument() {
+        let root = crate::test_dir::path("is-launcher-spaced-source");
+        let setup = root.join("Setup Files").join("Quick Time");
+        std::fs::create_dir_all(&setup).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0432._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        std::fs::write(setup.join("_INST32I.EX_"), archive).unwrap();
+        let mut cpu = Cpu::new(root);
+        let (_, arguments) = engine(
+            &mut cpu,
+            "C:\\Setup Files\\Quick Time\\SETUP.EXE",
+            &launcher_with(&[" -x1"]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            concat!(
+                "-fC:\\SETUPF~1\\QUICKT~1\\SETUP.INS  -z1 -cx ",
+                "-xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUPF~1\\QUICKT~1\\"
+            )
+        );
+    }
+
+    #[test]
     fn gives_the_engine_the_launchers_command_line() {
         assert_eq!(
             engine_arguments("E:", "C:\\WINDOWS\\TEMP", LaterArguments::default()),
