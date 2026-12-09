@@ -1325,9 +1325,18 @@ pub struct ActiveGame {
     pub choose_after: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
-    /// It hosted or joined the LAN its profile names (`start_lan`), which
-    /// its end leaves (`end_lan`).
-    pub lan: bool,
+    /// What it did with the LAN its profile names (`start_lan`), which its
+    /// end undoes (`end_lan`).
+    pub lan: Option<GameLan>,
+}
+
+/// What a game's start did with the LAN its profile names (`start_lan`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameLan {
+    /// It hosted a relay (`lanhost`) and joined its room.
+    Hosted,
+    /// It joined a room on a relay (`lan`).
+    Joined,
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -1361,27 +1370,45 @@ pub fn tell_ended(cpu: &mut Cpu, name: &str) {
 /// machine. Nothing happens where the configuration names the same LAN,
 /// or the machine is in one already. `wanted` and `base` are the game's
 /// and the configuration's settings; `wanted` has reached the machine.
-/// Returns whether it started one (`ActiveGame::lan`) and the problems.
-pub fn start_lan(cpu: &mut Cpu, wanted: &Settings, base: &Settings) -> (bool, Vec<String>) {
+/// Returns what it started (`ActiveGame::lan`) and the problems.
+pub fn start_lan(
+    cpu: &mut Cpu,
+    wanted: &Settings,
+    base: &Settings,
+) -> (Option<GameLan>, Vec<String>) {
     let (net, was) = (&wanted.network, &base.network);
     let names = net.lan.is_some() || net.lan_host.is_some();
     let same = (&net.lan, net.lan_host) == (&was.lan, was.lan_host);
-    if !names || same || cpu.bus.net.hosting() || cpu.bus.net.joined().is_some() {
-        return (false, Vec::new());
+    if !names || same || in_lan(cpu) {
+        return (None, Vec::new());
     }
+    // `Bus::start_lan` hosts where `lanhost` is set, and joins otherwise.
+    let lan = if net.lan_host.is_some() { GameLan::Hosted } else { GameLan::Joined };
     let problems = cpu.bus.start_lan();
-    (problems.is_empty(), problems)
+    (problems.is_empty().then_some(lan), problems)
 }
 
-/// Leave the LAN a game hosted or joined (`start_lan`), as it ends.
-pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
-    if !game.lan {
-        return;
+/// Whether the machine is in a LAN: it runs a relay, or is in a room,
+/// on its way into one or looking for its relay. A host request that
+/// the network thread hasn't taken yet doesn't count.
+fn in_lan(cpu: &Cpu) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(hub) = cpu.bus.net.status().hub {
+        use crate::net::hub::LanState;
+        return hub.hosting.is_some() || !matches!(hub.lan, LanState::Off | LanState::Failed(_));
     }
-    if cpu.bus.net.hosting() {
-        cpu.bus.net.stop_hosting();
-    } else {
-        cpu.bus.net.leave();
+    #[cfg(target_arch = "wasm32")]
+    let _ = cpu;
+    false
+}
+
+/// Leave the LAN a game hosted or joined (`start_lan`), as it ends. The
+/// relay a game hosted stops, which takes the machine out of its room.
+pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
+    match game.lan {
+        Some(GameLan::Hosted) => cpu.bus.net.stop_hosting(),
+        Some(GameLan::Joined) => cpu.bus.net.leave(),
+        None => {}
     }
 }
 
