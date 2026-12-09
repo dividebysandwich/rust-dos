@@ -423,8 +423,8 @@ static APIS: &[Api] = &[
 
     // Files, directories, paths and the console.
     stdcall("CreateFileA", 185, 7, file::create_file),
-    // Windows 9x's shared stub (`shared`), which returns NULL.
-    stdcall("CreateFileW", 188, 7, not_implemented),
+    // Windows 9x's shared stub, which returns NULL.
+    shared("CreateFileW", 188, 0x07),
     stdcall("ReadFile", 638, 5, file::read_file),
     stdcall("SetFilePointer", 719, 4, file::set_file_pointer),
     stdcall("GetFileSize", 375, 2, file::get_file_size),
@@ -1678,7 +1678,7 @@ fn not_implemented_one(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// INVALID_HANDLE_VALUE on Windows 98 and NULL on Windows 95.
 fn create_named_pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
-    Some(if super::version::current(cpu).is_98() {
+    Some(if super::version::is_98(cpu) {
         INVALID_HANDLE_VALUE
     } else {
         0
