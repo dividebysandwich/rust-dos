@@ -154,16 +154,22 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    the formats the table names for its protection. A BIN made from an
    ISO, or one whose dumper rebuilt the sectors it couldn't read, fails
    in the same way.
-2. **The wrong disc:** a game on several CDs may check only one of them.
+2. **An image built from the disc's files:** a burning tool can make an
+   ISO from a folder of files, and such an image isn't the disc. A
+   SafeDisc disc's primary volume descriptor holds a record that the
+   protection looks for, and an image built from files has none. When
+   the log says that a SafeDisc image "was built from the disc's files",
+   rip the original disc.
+3. **The wrong disc:** a game on several CDs may check only one of them.
    Its readme or [compatibility.md](compatibility.md) says which.
-3. **A file missing beside the image:** a `.sub` or `.subcode` file has to
+4. **A file missing beside the image:** a `.sub` or `.subcode` file has to
    have the name of the CUE sheet, the `.mds` or a data file, and an image's
    data files (and BlindWrite's `.bwa` file) stay beside its descriptor. The
    log file says which subchannel file is read, the sectors it has, and why
    any other one found isn't read.
-4. **The other Windows:** a game that fails on the built-in Windows may
+5. **The other Windows:** a game that fails on the built-in Windows may
    pass on a Windows 98 image, and the other way round.
-5. **On the built-in Windows, a message naming a function or DLL:** the
+6. **On the built-in Windows, a message naming a function or DLL:** the
    check may have passed, and the game stops at something the built-in
    Windows doesn't have yet. The last `[W32]` lines of the [log
    file](../REFERENCE.md#log-file) name it.

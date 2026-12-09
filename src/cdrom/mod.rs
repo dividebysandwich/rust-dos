@@ -16,6 +16,7 @@ pub mod folder;
 pub mod image;
 pub mod iso9660;
 pub mod mds;
+pub mod safedisc;
 pub mod timing;
 
 /// Bytes of user data in a data sector.
