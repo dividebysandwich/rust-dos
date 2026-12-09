@@ -196,7 +196,10 @@ fn audio_from(img: &CdImage, from: u32) -> Option<u32> {
     if tracks.get(at)?.is_audio() {
         return Some(from);
     }
-    tracks[at..].iter().find(|t| t.is_audio() && t.start > from).map(|t| t.start)
+    tracks[at..]
+        .iter()
+        .find(|t| t.is_audio() && t.start > from)
+        .map(|t| t.start)
 }
 
 /// Stop the device's play, and keep where it was.
