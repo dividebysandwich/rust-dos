@@ -156,13 +156,76 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
 /// charging the drive for them. Kernel32's ReadFile and the C runtime's
 /// reads go so to the files they opened, so that `cycles=auto` sees a
 /// Windows program load as it sees a DOS one. A read at the file's end
-/// reads nothing and doesn't reach the drive.
+/// reads nothing and doesn't reach the drive. A file that a game fix
+/// patches as it is read (`game_fixes::Kind::Read`) reads patched.
 pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Vec<u8>, u16> {
-    let bytes = cpu.bus.disk.read_file(sft, count)?;
+    let mut bytes = cpu.bus.disk.read_file(sft, count)?;
     if !bytes.is_empty() {
+        patch_read(&mut cpu.bus, sft, &mut bytes);
         file_io(cpu, sft, bytes.len() as u32, Some(false));
     }
     Ok(bytes)
+}
+
+/// Patch `bytes`, just read from the open file `sft`, as the game fix of
+/// `game_fixes::Kind::Read` for the file does, if there is one and it is
+/// on. The first read of a file that could have one, by its name and
+/// size, reads the whole file to check it, and `Bus::read_fixes` keeps
+/// the answer. A read whose bytes show that a file found to be the
+/// game's was written since checks the file again. A whole file that
+/// can't be read is tried again at the next read.
+fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
+    if !bus.game_fixes {
+        return;
+    }
+    let Some(size) = bus.disk.file_size(sft) else {
+        return;
+    };
+    let Some(path) = crate::game_fixes::read_candidate(size as u64, || bus.disk.open_path(sft))
+    else {
+        return;
+    };
+    let (Some(key), Some(end)) = (bus.disk.handle_key(sft), bus.disk.position(sft)) else {
+        return;
+    };
+    let offset = end.saturating_sub(bytes.len() as u64);
+    let fix = match bus.read_fixes.get(&(key, size)).copied() {
+        Some(fix)
+            if fix.is_none_or(|fix| crate::game_fixes::read_unchanged(fix, offset, bytes)) =>
+        {
+            fix
+        }
+        _ => {
+            let Some(file) = whole_file(bus, sft, size) else {
+                return;
+            };
+            let fix = crate::game_fixes::read_fix(&path, &file);
+            bus.read_fixes.insert((key, size), fix);
+            if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
+                bus.log_string(&format!(
+                    "[game fix] {}: {} ({}): {} patched as DOS reads it",
+                    fix.name, fix.game, fix.reason, path
+                ));
+            }
+            fix
+        }
+    };
+    let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) else {
+        return;
+    };
+    crate::game_fixes::patch_read(fix, offset, bytes);
+}
+
+/// The `size` bytes of the open file `sft`, read without moving its
+/// position or charging the drive, or None if they can't be read.
+fn whole_file(bus: &mut crate::bus::Bus, sft: u16, size: u32) -> Option<Vec<u8>> {
+    let position = bus.disk.seek_file(sft, 0, 1).ok()?;
+    let read = bus
+        .disk
+        .seek_file(sft, 0, 0)
+        .and_then(|_| bus.disk.read_file(sft, size as usize));
+    let _ = bus.disk.seek_file(sft, position as i64, 0);
+    read.ok().filter(|file| file.len() == size as usize)
 }
 
 /// Read up to `count` bytes of the open file `sft` from `offset`, charging

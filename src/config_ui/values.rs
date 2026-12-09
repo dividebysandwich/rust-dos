@@ -16,6 +16,27 @@ use crate::timer::CpuSpeed;
 use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
 use std::path::Path;
 
+/// The display card's True Color depth as a `win32_depth` value: 24 bits
+/// on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
+fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.machine.true_color_bits() {
+        24 => DesktopDepth::TrueColor24,
+        _ => DesktopDepth::TrueColor32,
+    }
+}
+
+/// The `win32_depth` the Windows color depth row shows: a True Color
+/// depth the card lacks is the card's own, as the built-in Windows
+/// gives it.
+pub(super) fn win32_depth_shown(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.win32_depth {
+        DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32 => card_true_color(s),
+        depth => depth,
+    }
+}
+
 /// The value `dir` steps away from `current` in `values`, wrapping around.
 pub(super) fn cycle<T: PartialEq + Clone>(values: &[T], current: &T, dir: isize) -> T {
     let at = match values.iter().position(|v| v == current) {
@@ -353,6 +374,19 @@ impl Item {
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
             Win32 => on_off(|s, on| s.win32 = on),
+            Win32Depth => {
+                // The depths Display Properties lists: the card has one
+                // True Color depth, which picking writes, also over the
+                // other one from the configuration file.
+                use crate::config::DesktopDepth;
+                let depths = [
+                    DesktopDepth::Adapter,
+                    DesktopDepth::Palette,
+                    DesktopDepth::HighColor,
+                    card_true_color(s),
+                ];
+                each(s, depths, |s, depth| s.win32_depth = depth)
+            }
             Win32SetupList => on_off(|s, on| s.win32_setup_list = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
@@ -596,6 +630,14 @@ impl Item {
                 let r = s.vr.resolution.unwrap_or(100) as isize;
                 let next = if dir > 0 { (r / 10 + 1) * 10 } else { (r - 1) / 10 * 10 };
                 s.vr.resolution = Some(next.clamp(min, max) as u32);
+            }
+            // From the depth the row shows: a 24 or 32 the card lacks is
+            // its True Color.
+            Win32Depth => {
+                let mut current = s.clone();
+                current.win32_depth = win32_depth_shown(s);
+                let choices = self.choices(&current, drives, frontend);
+                *s = cycle(&choices, &current, dir);
             }
             // From the model the machine has, set or not.
             Cpu => {

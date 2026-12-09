@@ -1208,8 +1208,8 @@ fn emulate_mov_system(cpu: &mut Cpu, ctx: &mut Context) -> bool {
         }
         0x22 if !matches!(n, 0 | 2 | 3) && !(n == 4 && pentium) => return false,
         0x22 => {}
-        0x21 => ctx.gpr[reg] = cpu.dr[n],
-        _ => cpu.dr[n] = ctx.gpr[reg],
+        0x21 => ctx.gpr[reg] = cpu.read_debug_reg(n),
+        _ => cpu.write_debug_reg(n, ctx.gpr[reg]),
     }
     ctx.eip = ctx.eip.wrapping_add(at + 3);
     true

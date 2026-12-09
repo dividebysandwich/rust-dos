@@ -254,6 +254,10 @@ pub struct Bus {
     /// The MIXER command changed the mixer's settings, which the frontend
     /// takes over into its own.
     pub mixer_changed: bool,
+    /// Display Properties picked the built-in Windows' desktop depth
+    /// (`sysparams::set_desktop_depth`), which the frontend takes over
+    /// into its `win32_depth` setting.
+    pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).
     pub frames_drawn: u64,
@@ -412,6 +416,13 @@ pub struct Bus {
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
     pub game_fixes_off: Vec<String>,
+    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// that could have one (`game_fixes::read_candidate`), by the file's
+    /// key (`DiskController::handle_key`) and size: None when its bytes
+    /// aren't the game's. A cache of what the file holds, so save states
+    /// don't keep it.
+    pub read_fixes:
+        std::collections::HashMap<(u64, u32), Option<&'static crate::game_fixes::Fix>>,
     /// The ISA Plug and Play cards: the Sound Blaster when it is a
     /// ViBRA16C (`sbtype=sb16vibra`), None for the others.
     pub isapnp: Option<crate::isapnp::IsaPnp>,

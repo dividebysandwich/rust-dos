@@ -412,7 +412,9 @@ paragraphs after this list say. For each one:
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7.
+   issues; leave manual testing to be filled in after step 7. Its
+   description opens with what the player sees on main and with the
+   fix, as step 1 of `AGENTS.md`'s pull request lifecycle says.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
