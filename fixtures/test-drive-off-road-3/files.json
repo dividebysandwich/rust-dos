@@ -2,8 +2,16 @@
  "args": {
   "game": {
    "Program Files/Infogrames/Game/TDOR3.exe": "f76321713e8b07ba4dc4ed9fd0fa0acb",
+   "Program Files/Infogrames/Game/binkw32.dll": "1dbe015f95a7c2400afc589cf60eb677",
    "Program Files/Infogrames/Game/sr.dll": "9d678f7aa0c2e56d94ae18e9a144cf49",
    "Program Files/Infogrames/Game/srDD_Glide3x.dll": "44396ca473165ed9ed85087041f13203",
+   "Program Files/Infogrames/Game/srEXT_BINK.dll": "e6a6ceaa8dbb7fd198001bfdf8b04905",
+   "Program Files/Infogrames/Game/srVP_AMD3DNow.dll": "93af8c8d4a2bacadc0782a6bbc2f5442",
+   "Program Files/Infogrames/Game/srVP_Generic.dll": "a51d1b4c5c0f0d32cfbbdfbda6b31637",
+   "Program Files/Infogrames/Game/srVP_Pentium.dll": "9604a23e9b905c85e3a9be32a1e293a4",
+   "Program Files/Infogrames/Game/srVP_PentiumII.dll": "89d34407183c4ccf412bbb17e58bd134",
+   "Program Files/Infogrames/Game/srVP_PentiumMMX.dll": "7e2725f0b6870f2500d40cd5fe39864e",
+   "Program Files/Infogrames/Game/srVP_PentiumPro.dll": "138c5d1190680642bdda7212b7b06813",
    "Program Files/Infogrames/Game/tdor3.cfg": "7d6fa1b2915691b881fbee45c1dde381",
    "REGISTRY.REG": "67079dbebb3093695095a3f780c52a53"
   },

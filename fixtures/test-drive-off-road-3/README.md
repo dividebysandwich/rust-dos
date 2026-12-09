@@ -3,12 +3,15 @@
 ## Release and setup
 
 The CD, installed with its own InstallShield setup (the defaults) on the
-built-in Windows 98 SE. Its version is unknown. `files.json` has the
+built-in Windows 98 SE, on the machine of `voodoo3.conf`, where the game
+was then started once. Its version is unknown. `files.json` has the
 XXH3-128 of `TDOR3.exe`, of `sr.dll` and `srDD_Glide3x.dll` (the
-SurRender engine and its Glide 3 driver), of `tdor3.cfg` as the game
-wrote it at its first start (its `Driver` section lists Glide3x first,
-which picks the built-in GLIDE3X.DLL), of the install's `REGISTRY.REG`,
-and of the disc's CUE sheet and its BIN.
+SurRender engine and its Glide 3 driver), of SurRender's `srVP_*.dll`
+(one for each kind of CPU), of `binkw32.dll` and `srEXT_BINK.dll` (the
+intro films), of `tdor3.cfg` as the game wrote it at that first start
+(its `Driver` section lists Glide3x first, which picks the built-in
+GLIDE3X.DLL), of the install's `REGISTRY.REG`, and of the disc's CUE
+sheet and its BIN.
 
 - `--arg game=DIR` is the installed C: drive's folder, with `Program
   Files\Infogrames\Game` and `REGISTRY.REG`. It is C: in the machine,
@@ -33,13 +36,17 @@ drawn in software (checked at every stop), `pentium_ii`, 128 MB,
   Hummer) at 47, 52 and 56 s. The race starts with the camera's fly-in
   by 60 s, Up is held for 10 s from 68 s, and the last stop is at 84 s.
 - **What it reaches:** the menus and the race at 640x480 through the
-  built-in GLIDE3X.DLL, with CD audio playing through MCI.
-  `video.voodoo.triangles` counts 343,681 triangles by 60 s and
-  2,099,772 by 84 s.
+  built-in GLIDE3X.DLL. `video.voodoo.triangles` counts 343,681
+  triangles by 60 s and 2,099,772 by 84 s. In the race the CD plays
+  track 6 through MCI (`audio.cd`).
 - **Limits:** the input is at fixed times, with no waits. The game's
   menu cursor runs a fifteenth of the mouse's height below the mouse
   (#3557), so the plan's clicks on the check mark at y 430 hit the
-  button drawn at y 458.
+  button drawn at y 458. The menus are silent on main: the main menu
+  names a song, but the CD plays track 1, the data track, and the peaks
+  from 32 to 56 s are 0 (#3564). The plan doesn't name `audio.cd`, so
+  `compare.py` doesn't compare the track: read it in the saved
+  `/api/status` answers.
 
 ### Results
 
