@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "REBEL2/REBEL2.CFG": null
+  },
+  "disc1": {
+   ".": "1a9e2e08e1b3127487480c8a89ffc350",
+   "Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disk 1) (Rerelease) (19960125).bin": "6c25f1f98afc9b2234efc73076595bc0"
+  },
+  "disc2": {
+   ".": "83b089c581d3c3f37f0c1ed1997f2a74",
+   "Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disk 2) (Rerelease) (19960125).bin": "7e0815a5b5874d590c53e09522712805"
+  }
+ }
+}

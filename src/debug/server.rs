@@ -829,8 +829,14 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
     Ok(json_ok(&op_json(req, &end)))
 }
 
-async fn status(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+#[derive(Deserialize)]
+struct StatusQuery {
+    reset_peak: Option<bool>,
+}
+
+async fn status(State(s): State<AppState>, Query(q): Query<StatusQuery>) -> ApiResult {
+    let reset_peak = q.reset_peak.unwrap_or(false);
+    s.call_json(Cmd::Status { reset_peak }, DEFAULT_TIMEOUT).await
 }
 
 async fn frame_hash(State(s): State<AppState>) -> ApiResult {
@@ -2669,7 +2675,9 @@ REQUESTS AND THE JOURNAL
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
                                            and the journal: seq, first_seq, state_seq, stop, op,
-                                           quiescent, instance
+                                           quiescent, instance. audio.peak is the loudest sample since
+                                           the last ?reset_peak=true, which returns it and then sets
+                                           it back to 0; a plain read leaves it as it is
   GET  /api/stats                          execution speed (MIPS) and decode-cache hit rate, per ~1 s;
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
@@ -3134,13 +3142,21 @@ mod tests {
         let addr = super::spawn(addr, tx, Arc::new(Shared::new(std::time::Instant::now()))).unwrap();
         std::thread::spawn(move || {
             for req in rx {
-                let status = matches!(req.cmd, Cmd::Status);
-                let _ = req.reply.send(Answer { reply: Reply::Json(json!({"status": status})), meta: Meta::default() });
+                let (status, reset) = match req.cmd {
+                    Cmd::Status { reset_peak } => (true, reset_peak),
+                    _ => (false, false),
+                };
+                let reply = Reply::Json(json!({"status": status, "reset_peak": reset}));
+                let _ = req.reply.send(Answer { reply, meta: Meta::default() });
             }
         });
         let response = get(addr, "/api/status");
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.contains(r#""status":true"#), "{response}");
+        // A plain read leaves the audio peak; only the parameter resets it.
+        assert!(response.contains(r#""reset_peak":false"#), "{response}");
+        let response = get(addr, "/api/status?reset_peak=true");
+        assert!(response.contains(r#""reset_peak":true"#), "{response}");
     }
 
     #[test]

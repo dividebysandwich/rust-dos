@@ -153,9 +153,11 @@ impl DebugHub {
     /// Carry out a command the hub answers at once.
     fn dispatch(&mut self, cpu: &mut Cpu, cmd: Cmd) -> Reply {
         match cmd {
-            Cmd::Status => {
+            Cmd::Status { reset_peak } => {
                 let status = self.status(cpu);
-                cpu.bus.audio_peak = 0;
+                if reset_peak {
+                    cpu.bus.audio_peak = 0;
+                }
                 Reply::Json(status)
             }
             Cmd::Stats => Reply::Json(self.stats_json(cpu)),

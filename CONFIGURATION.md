@@ -2236,7 +2236,18 @@ order.
   only 32. A program can change the depth with ChangeDisplaySettings
   while it runs, to 8 or 16 bits a pixel or the adapter's True Color;
   its end gives this depth back. Like `win32_version`, a change takes
-  effect for the next program that starts when none runs.
+  effect for the next program that starts when none runs. The settings
+  window has it on its Emulator page, as *Windows color depth*, while
+  the built-in Windows is on, with the depths Display Properties lists.
+  A depth picked in Display Properties becomes this setting, as one
+  picked in the settings window does: the window shows it, and saves
+  it if asked to (into the game's profile while a game from the Games
+  page runs). It lasts for the rest of the run, also where settings
+  from before it come back (the end of a game or of a program the
+  almanac set up, a change of the libretro core's options), until the
+  depth is set again: in the settings window, with `CONFIG -SET`, or by
+  a `win32_depth` line in the profile of a game that starts or in the
+  almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop:
   `640x480` (the default), `800x600` or `1024x768`, as Display
   Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings
@@ -3864,13 +3875,14 @@ in `[emulator]` turns them all off, and `game_fixes_off` leaves out the
 ones it names. The log has a `[game fix]` line, with the fix's name,
 each time one applies.
 
-A fix recognises the game's files as one release shipped them, in
-general the last patched version, or the one GOG sells. Many games came
-out in several versions, each with its own executables, and a fix for
-every one of them would take a version of the game to test with and a
-patch of its own. If a fix doesn't apply to your copy (no `[game fix]`
-line in the log), install the game's last official patch, or use the
-GOG release.
+A fix is written for the game's files as its last patched version has
+them, with the last official patch installed (as the game shipped, if
+it had none), or as GOG's release has them. A fix for any other version
+is written only with a maintainer's approval. Many games came out in
+several versions, each with its own executables, and a fix for every one
+of them would take a version of the game to test with and a patch of its
+own. If a fix doesn't apply to your copy (no `[game fix]` line in the
+log), install the game's last official patch, or use the GOG release.
 
 We aim to fix as many of the games' own bugs as we can, in any game
 Rust-DOS runs, and a savegame or a [save state](REFERENCE.md#save-states)
@@ -3892,11 +3904,12 @@ the game starts again. Some patch a program's file as DOS loads it, from
 the shell or by EXEC, or as the built-in Windows loads a Win32 program,
 when every piece the fix checks is as the game shipped it; the file on
 the disk doesn't change. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. Others skip a
-program the game starts, with the exit code it would have given, or run
-a Win32 program on the built-in Windows with a few behaviours of the
-older Windows it was made for, such as Win32s's; its file and other
-programs don't change.
+programs itself, so the Win32 fixes don't reach it. One patches a
+32-bit program's file, which EXEC never loads, as its DOS extender
+reads it through DOS. Others skip a program the game starts, with the
+exit code it would have given, or run a Win32 program on the built-in
+Windows with a few behaviours of the older Windows it was made for, such
+as Win32s's; its file and other programs don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|
@@ -3905,6 +3918,7 @@ programs don't change.
 | `jukebox-mod-hang` | Blues Brothers: Jukebox Adventure | The game hangs about 75 seconds into the title screen's music | Takes out the jump to itself in front of the music player's position jump |
 | `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
+| `rebel2-gus-port` | Star Wars: Rebel Assault II (the US rerelease of January 1996) | On the first start the game offers to detect the hardware. With the emulator's default sound cards, answering Yes drops back to the DOS prompt and the game doesn't start (answering No and choosing the card by hand avoids it). A real PC with a Gravis UltraSound at 240h has the same bug: the detection sets the card's mixer through the wrong port, the system timer's, and the timer then runs so fast that the launcher crashes | Patches the launcher, `LAUNCH\RA2.EXE`, as DOS/4GW reads it, so the detection sets the mixer on the card. Detection then finishes and the game plays with UltraSound sound |
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
 | `td4-intro-camera` | Test Drive 4 (version 1.2 only, on the built-in Windows) | At 60 frames a second the race is seen from just above the car, or at lower rates from too close or too far, for the whole race | Patches 3.EXE as it loads to move the intro's last camera shot by the game's ticks instead of its frames |
@@ -3994,9 +4008,13 @@ found no official patch of the game.
 To add a fix: an entry in `FIXES` in `src/game_fixes.rs` with a name of its
 own, the game, the reason, and how to recognise it; a test that runs it
 (`tests/program/game_fixes_tests.rs`, `tests/dos/exec_tests.rs` for a
-program skipped as it starts, or `tests/win32/win32_tests.rs` for a Win32
-program); and a row in the table above. In general, write it for the
-game's last patched version, or for GOG's release where that differs.
+program skipped as it starts, `tests/win32/win32_tests.rs` for a Win32
+program, `tests/win32/win32_shims_tests.rs` for one given shims, or
+`tests/win16/win16_version_tests.rs` for a Win16 program given them); and
+a row in the table above. Write it for the game's last patched version,
+with the last official patch installed (as the game shipped, if it had
+none), or for GOG's release. A fix for any other version needs a
+maintainer's approval first.
 
 ## RetroAchievements
 

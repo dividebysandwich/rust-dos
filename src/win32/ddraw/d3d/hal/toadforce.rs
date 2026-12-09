@@ -924,11 +924,17 @@ fn takes(cpu: &mut Cpu, build: impl FnOnce(&mut Vec<u32>)) -> bool {
     level1::decode(opcode, &words, memory).is_ok()
 }
 
-/// A state's value for the card: the device's, or the state's reset
-/// value when the device's is none the card takes.
+/// A state's value for the card: the device's, or, when the card
+/// doesn't take the device's value, 1 for a Boolean state and the
+/// state's reset value for any other.
 fn checked(def: &Def, value: u32) -> u32 {
     if def.kind.takes(value) {
         value
+    } else if matches!(def.kind, states::Kind::Bool) {
+        // Direct3D's Boolean render states are BOOLs, which a program
+        // may set to any nonzero value for TRUE, as the software and
+        // Voodoo HALs take them. The card's take only 0 or 1.
+        1
     } else {
         def.reset
     }
@@ -2559,6 +2565,22 @@ mod tests {
     use super::*;
     use crate::toadforce::command;
     use crate::toadforce::level1::{Command, Indices, Vertices};
+
+    #[test]
+    fn nonzero_boolean_render_states_enable_the_toadforce_state() {
+        let blend = states::render(states::RS_ALPHABLENDENABLE).unwrap();
+        let z_write = states::render(states::RS_ZWRITEENABLE).unwrap();
+        let src_blend = states::render(states::RS_SRCBLEND).unwrap();
+        for state in [blend, z_write] {
+            assert_eq!(checked(state, 0), 0);
+            assert_eq!(checked(state, 1), 1);
+            assert_eq!(checked(state, 2), 1);
+            assert_eq!(checked(state, 3), 1);
+            assert_eq!(checked(state, u32::MAX), 1);
+        }
+        assert_eq!(checked(src_blend, 5), 5);
+        assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
+    }
 
     /// The triangles the commands in `words` draw, each as its
     /// vertices' x coordinates, which number the vertices here.

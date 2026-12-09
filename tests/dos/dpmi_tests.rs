@@ -451,6 +451,220 @@ fn word(cpu: &Cpu, psp: u16, offset: u16) -> u16 {
     cpu.bus.read_16(psp as usize * 16 + offset as usize)
 }
 
+/// A timer tick comes in real mode, and the client's protected-mode
+/// handler for it, on the locked stack, switches to the client's own stack
+/// and chains to the default handler. That takes the tick down to the
+/// BIOS, which calls INT 1Ch, whose protected-mode handler records the
+/// stack it runs on. The DPMI specification (1.0, section 4.3) switches to
+/// the locked stack only for the first interrupt from real mode: the
+/// nested one runs on the stack the client switched to.
+fn nested_tick_program(bits32: bool) -> Vec<u8> {
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        enter(a, bits32, fail)?;
+        // Ticks come only while the real-mode part waits for one.
+        a.cli()?;
+        // The default handler of IRQ 0, as a far pointer of the client's
+        // size at R+12, for the CALL FAR of the tick handler.
+        a.mov(ax, 0x0204)?;
+        a.mov(bl, 8)?;
+        a.int(0x31)?;
+        a.mov(dword_ptr(R + 12), edx)?;
+        if bits32 {
+            a.mov(word_ptr(R + 16), cx)?;
+        } else {
+            a.mov(word_ptr(R + 14), cx)?;
+        }
+        set_pm_tick_handler(a, fail)?;
+        a.mov(ax, 0x0205)?;
+        a.mov(bl, 0x1C)?;
+        a.mov(cx, cs)?;
+        a.mov(edx, CB_PROC as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        clear_struct(a, STRUCT)?;
+        a.mov(word_ptr(STRUCT + 0x2A), RM_PART as u32)?;
+        a.mov(ax, word_ptr(RMSEG))?;
+        a.mov(word_ptr(STRUCT + 0x2C), ax)?;
+        a.xor(edi, edi)?;
+        a.mov(di, STRUCT as u32)?;
+        a.xor(cx, cx)?;
+        a.mov(ax, 0x0301)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEE)
+    });
+    let tick = asm16(TICK_HANDLER, |a| {
+        a.push(ds)?;
+        a.push(ax)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R), ss)?;
+        a.mov(dword_ptr(R + 4), esp)?;
+        a.mov(ss, word_ptr(SSSEL))?;
+        a.mov(esp, 0xD000)?;
+        if bits32 {
+            a.pushfd()?;
+            // CALL FAR m16:32 [R+12]
+            a.db(&[0x66, 0xFF, 0x1E])?;
+        } else {
+            a.pushf()?;
+            // CALL FAR m16:16 [R+12]
+            a.db(&[0xFF, 0x1E])?;
+        }
+        a.dw(&[R + 12])?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(ss, word_ptr(R))?;
+        a.mov(esp, dword_ptr(R + 4))?;
+        a.pop(ax)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    let nested = asm16(CB_PROC, |a| {
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R + 2), ss)?;
+        a.mov(dword_ptr(R + 8), esp)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    // Wait for the nested handler: HLT also ends at other interrupts.
+    let real = asm16(RM_PART, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.sti()?;
+        a.hlt()?;
+        a.cli()?;
+        a.cmp(word_ptr(R + 2).cs(), 0)?;
+        a.je(wait)?;
+        a.retf()
+    });
+    com(&[(0x100, main), (TICK_HANDLER, tick), (CB_PROC, nested), (RM_PART, real)])
+}
+
+#[test]
+fn nested_real_mode_interrupts_run_on_the_stack_the_client_switched_to() {
+    for (name, bits32) in [("nested_tick16", false), ("nested_tick32", true)] {
+        let (mut cpu, psp) = machine(name, &[("T.COM", nested_tick_program(bits32))], "T.COM");
+        assert!(run_to_exit(&mut cpu, 2000), "{name} did not return to DOS");
+        assert_eq!(cpu.errorlevel, 0x2A, "{name}");
+        let client_stack = word(&cpu, psp, SSSEL);
+        assert_ne!(word(&cpu, psp, R), client_stack, "{name}: the tick's stack");
+        assert_eq!(word(&cpu, psp, R + 2), client_stack, "{name}: the nested stack");
+        // Just below the SS:ESP the tick handler went down to real mode
+        // with: D000h less its own frame and the nested handler's.
+        let nested_sp = word(&cpu, psp, R + 8);
+        assert!(
+            (0xD000 - 0x40..0xD000).contains(&nested_sp),
+            "{name}: the nested SP {nested_sp:04X}"
+        );
+    }
+}
+
+/// A #GP goes to the client's exception handler on the locked stack. The
+/// handler switches to the client's own stack and calls real mode, where
+/// a timer tick's INT 1Ch reaches the client's protected-mode handler.
+/// The exception's frame keeps the locked stack in use until the handler
+/// returns, so that nested handler runs on the stack the client switched
+/// to, and the frame the handler returns through stays as it was.
+fn nested_exception_program(bits32: bool) -> Vec<u8> {
+    let size: u16 = if bits32 { 4 } else { 2 };
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        enter(a, bits32, fail)?;
+        a.cli()?;
+        a.mov(ax, 0x0203)?;
+        a.mov(bl, 0x0D)?;
+        a.mov(cx, cs)?;
+        a.xor(edx, edx)?;
+        a.mov(dx, EXC_HANDLER as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        a.mov(ax, 0x0205)?;
+        a.mov(bl, 0x1C)?;
+        a.mov(cx, cs)?;
+        a.mov(edx, CB_PROC as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        clear_struct(a, STRUCT)?;
+        a.mov(word_ptr(STRUCT + 0x2A), RM_PART as u32)?;
+        a.mov(ax, word_ptr(RMSEG))?;
+        a.mov(word_ptr(STRUCT + 0x2C), ax)?;
+        // A selector that isn't there: #GP, which the handler skips.
+        a.mov(ax, 0x1234)?;
+        a.mov(es, ax)?;
+        a.cmp(word_ptr(EXCCOUNT), 1)?;
+        a.jne(fail)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEE)
+    });
+    let exc = asm16(EXC_HANDLER, |a| {
+        let mut done = a.create_label();
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R), ss)?;
+        a.mov(dword_ptr(R + 4), esp)?;
+        a.mov(ss, word_ptr(SSSEL))?;
+        a.mov(esp, 0xD000)?;
+        a.push(ds)?;
+        a.pop(es)?;
+        a.xor(edi, edi)?;
+        a.mov(di, STRUCT as u32)?;
+        a.xor(cx, cx)?;
+        a.mov(ax, 0x0301)?;
+        a.int(0x31)?;
+        a.mov(ss, word_ptr(R))?;
+        a.mov(esp, dword_ptr(R + 4))?;
+        a.jc(done)?;
+        a.inc(word_ptr(EXCCOUNT))?;
+        a.set_label(&mut done)?;
+        // On past the 2-byte instruction, through the frame above DS.
+        a.push(bp)?;
+        a.mov(bp, sp)?;
+        if bits32 {
+            a.add(dword_ptr(bp + (4 + 3 * size) as i32), 2)?;
+        } else {
+            a.add(word_ptr(bp + (4 + 3 * size) as i32), 2)?;
+        }
+        a.pop(bp)?;
+        a.pop(ds)?;
+        if bits32 { a.db(&[0x66, 0xCB]) } else { a.retf() }
+    });
+    let nested = asm16(CB_PROC, |a| {
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R + 2), ss)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    // Wait for the nested handler: HLT also ends at other interrupts.
+    let real = asm16(RM_PART, |a| {
+        let mut wait = a.create_label();
+        a.set_label(&mut wait)?;
+        a.sti()?;
+        a.hlt()?;
+        a.cli()?;
+        a.cmp(word_ptr(R + 2).cs(), 0)?;
+        a.je(wait)?;
+        a.retf()
+    });
+    com(&[(0x100, main), (EXC_HANDLER, exc), (CB_PROC, nested), (RM_PART, real)])
+}
+
+#[test]
+fn nested_interrupts_under_an_exception_handler_keep_its_frame() {
+    for (name, bits32) in [("nested_exc16", false), ("nested_exc32", true)] {
+        let (mut cpu, psp) = machine(name, &[("T.COM", nested_exception_program(bits32))], "T.COM");
+        assert!(run_to_exit(&mut cpu, 2000), "{name} did not return to DOS");
+        assert_eq!(cpu.errorlevel, 0x2A, "{name}");
+        let client_stack = word(&cpu, psp, SSSEL);
+        assert_ne!(word(&cpu, psp, R), client_stack, "{name}: the handler's stack");
+        assert_eq!(word(&cpu, psp, R + 2), client_stack, "{name}: the nested stack");
+    }
+}
+
 fn check_services(bits32: bool) {
     check_services_with(bits32, false);
 }

@@ -90,7 +90,17 @@ impl MainHost<'_, '_> {
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let base = self.saved.settings.clone();
-        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        // Display Properties' pick stays under the profile, which only a
+        // depth line of its own replaces (`hardware::keep_depth_pick`).
+        let mut over = base.clone();
+        let pick = rust_dos::hardware::keep_depth_pick(self.cpu, &mut over, self.settings);
+        let mut prepared = games::prepare(
+            id,
+            &over,
+            text,
+            dir,
+            rust_dos::hostdirs::home_dir().as_deref(),
+        )?;
         // A launcher's --fullscreen or --windowed holds for the whole run,
         // over the profile's `fullscreen` line too. The profile keeps its
         // line, as saving writes only what changed from these settings.
@@ -152,8 +162,25 @@ impl MainHost<'_, '_> {
         for warning in warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        *self.game =
-            Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: prepared.settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        let saved = rust_dos::hardware::profile_started(
+            self.cpu,
+            &prepared.settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
+        *self.game = Some(ActiveGame {
+            id: id.to_string(),
+            name: prepared.name,
+            saved,
+            base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            saves_lock: prepared.saves_lock,
+        });
         Ok(message)
     }
 
@@ -603,7 +630,10 @@ impl MainHost<'_, '_> {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
         self.cpu.bus.config_dir = config_dir(self.saved.file.as_deref());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
+        if let Err(e) = self.apply(&base) {
             config_warning(self.cpu, &e);
         }
         for e in games::restore_drives(self.cpu, game.replaced) {

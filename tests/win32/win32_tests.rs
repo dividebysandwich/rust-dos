@@ -1661,6 +1661,54 @@ fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
     assert_eq!(code, 0b0101, "{}", text);
 }
 
+/// The loader marks each import descriptor it binds as Windows 98's does
+/// (`fixtures/probe-suspended-process-win98`, #3636): TimeDateStamp gets
+/// the DLL's time stamp, which isn't 0, and ForwarderChain the DLL's
+/// base. Carmageddon II's SafeDisc 1 loader reads a descriptor with
+/// TimeDateStamp 0 as unbound. The program imports KERNEL32 and USER32,
+/// and returns two bits for each of their descriptors: one for a
+/// ForwarderChain that points at an image, one for a TimeDateStamp that
+/// is the one in that image's file header and Windows 98 SE's.
+#[test]
+fn bound_import_descriptors_hold_the_dll_s_time_stamp_and_base() {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["GetTickCount"]),
+        ("USER32.DLL", &["GetDesktopWindow"]),
+    ];
+    let exe = program(BASE, false, imports, &[0], |a, _| {
+        a.xor(ebx, ebx)?;
+        // The import descriptors, from the program's own headers.
+        a.mov(eax, dword_ptr((BASE + 0x3C) as u64))?;
+        a.mov(esi, dword_ptr(eax + (BASE + 0x80)))?;
+        a.add(esi, BASE as i32)?;
+        for (i, stamp) in [0x371F_C2B3u32, 0x3720_A1CD].into_iter().enumerate() {
+            let mut next = a.create_label();
+            let desc = 20 * i as u32;
+            // ForwarderChain: the DLL's base, whose image starts with "MZ".
+            a.mov(ecx, dword_ptr(esi + (desc + 8)))?;
+            a.test(ecx, ecx)?;
+            a.jz(next)?;
+            a.cmp(word_ptr(ecx), 0x5A4D)?;
+            a.jne(next)?;
+            a.or(ebx, 1 << (2 * i))?;
+            // TimeDateStamp: the one in the DLL's file header.
+            a.mov(eax, dword_ptr(ecx + 0x3C))?;
+            a.mov(eax, dword_ptr(ecx + eax + 8))?;
+            a.cmp(eax, stamp as i32)?;
+            a.jne(next)?;
+            a.cmp(dword_ptr(esi + (desc + 4)), eax)?;
+            a.jne(next)?;
+            a.or(ebx, 2 << (2 * i))?;
+            a.set_label(&mut next)?;
+            a.nop()?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let (code, text) = run("bound_descriptors", exe);
+    assert_eq!(code, 0b1111, "{}", text);
+}
+
 /// CreateFontA reads the face name up to its zero and no further: a
 /// name that ends in the last bytes of the committed memory, before a
 /// page that is only reserved, makes a font (Streets of SimCity's
