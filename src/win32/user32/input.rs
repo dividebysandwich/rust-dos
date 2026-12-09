@@ -173,9 +173,13 @@ impl Input {
         self.cursor_counts.remove(&queue);
     }
 
-    pub(super) fn forget_win16_cursor_count(&mut self, pid: u32) {
+    pub(super) fn forget_win16_queue(&mut self, pid: u32) {
         if self.win16 == pid {
             self.forget_cursor_count(WIN16_QUEUE);
+            self.queues.retain(|a| a.queue != WIN16_QUEUE);
+            if self.foreground == WIN16_QUEUE {
+                self.foreground = 0;
+            }
         }
     }
 
@@ -3462,6 +3466,31 @@ mod tests {
         assert_eq!(display_cursor_count(&cpu.bus.win32), 0);
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(-1i32 as u32));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(0));
+    }
+
+    #[test]
+    fn a_retired_win16_queue_no_longer_controls_the_cursor() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.processes.push(crate::win32::Process {
+            id: 2,
+            threads: vec![crate::win32::thread::Thread {
+                id: 20,
+                ..Default::default()
+            }],
+            current: Some(0),
+            ..Default::default()
+        });
+        let input = &mut user(&mut cpu).input;
+        input.win16 = 1;
+        input.foreground = WIN16_QUEUE;
+        input.set_cursor_count(WIN16_QUEUE, 1);
+        input.set_cursor_count(20, -1);
+        assert_eq!(display_cursor_count(&cpu.bus.win32), 1);
+
+        super::super::process_ended(&mut cpu, 1, &[]);
+
+        assert_eq!(user(&mut cpu).input.cursor_count(WIN16_QUEUE), 0);
+        assert_eq!(display_cursor_count(&cpu.bus.win32), -1);
     }
 
     /// GetAsyncKeyState reads the devices only when they have something
