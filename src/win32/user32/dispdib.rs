@@ -279,7 +279,7 @@ fn draw(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
 
 /// Put the VGA in the 320-pixel mode of `height` lines and clear it:
 /// mode 13h, unchained for 240 and 400 lines (Mode X's registers).
-fn set_vga_mode(cpu: &mut Cpu, height: u32) {
+pub(crate) fn set_vga_mode(cpu: &mut Cpu, height: u32) {
     crate::win32::dos(cpu, |cpu| {
         crate::interrupts::int10::set_mode(cpu, 0x13);
         if height == 200 {
