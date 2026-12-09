@@ -87,6 +87,21 @@ pub(crate) struct Lan {
     next_id: u16,
 }
 
+/// Whether `destination` is a broadcast for a machine at `own`: see
+/// `Lan::is_broadcast`.
+pub(crate) fn is_broadcast(own: Ipv4Addr, destination: Ipv4Addr) -> bool {
+    let [a, b, c, _] = own.octets();
+    destination.is_broadcast()
+        || destination == Ipv4Addr::new(10, 255, 255, 255)
+        || destination == Ipv4Addr::new(a, b, c, 255)
+}
+
+/// Whether `destination` is in the network of a machine at `own`.
+pub(crate) fn reaches(own: Ipv4Addr, destination: Ipv4Addr) -> bool {
+    let mask = u32::MAX << (32 - PREFIX);
+    u32::from(destination) & mask == u32::from(own) & mask
+}
+
 impl Lan {
     pub(crate) fn new(mac: Mac) -> Self {
         // Keep 24 bits of node identity in the private room, except
@@ -113,16 +128,12 @@ impl Lan {
     /// one, the 10/8 network's, or a class-C one made, as old games do,
     /// by putting 255 in the last octet of the machine's own address.
     pub(crate) fn is_broadcast(&self, destination: Ipv4Addr) -> bool {
-        let [a, b, c, _] = self.addr.octets();
-        destination.is_broadcast()
-            || destination == Ipv4Addr::new(10, 255, 255, 255)
-            || destination == Ipv4Addr::new(a, b, c, 255)
+        is_broadcast(self.addr, destination)
     }
 
     /// Whether `destination` is in the room's network.
-    pub(crate) fn reaches(&self, destination: Ipv4Addr) -> bool {
-        let mask = u32::MAX << (32 - PREFIX);
-        u32::from(destination) & mask == u32::from(self.addr) & mask
+    fn reaches(&self, destination: Ipv4Addr) -> bool {
+        reaches(self.addr, destination)
     }
 
     /// Send a UDP datagram from `source_port` to `to`, in fragments if

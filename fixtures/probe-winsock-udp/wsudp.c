@@ -2455,6 +2455,223 @@ static void t18k(void)
     P("18k inet_ntoa(1.2.3.4): %s \"%s\" err %d", s ? "nonnull" : "NULL", S(s), ev);
 }
 
+/* ---- 19: with the network cable unplugged ---- */
+
+/* Whether the command line has /linkdown. */
+static int asked_link_down(void)
+{
+    const char *c = GetCommandLineA();
+    const char *word = "/linkdown";
+    int i;
+    for (; *c; c++) {
+        for (i = 0; word[i] && c[i] == word[i]; i++)
+            ;
+        if (!word[i])
+            return 1;
+    }
+    return 0;
+}
+
+/* Section 19 is for a machine whose network cable is unplugged: 86Box
+   started with the link down, or the link pulled while 19u waits. The
+   addresses of SLiRP's network are written out, since the own address
+   may not be on it then. */
+
+static void dotted(char *b, u_long a)
+{
+    unsigned char *c = (unsigned char *)&a;
+    wsprintfA(b, "%d.%d.%d.%d", c[0], c[1], c[2], c[3]);
+}
+
+static void t19a(void)
+{
+    WSADATA d;
+    char buf[256], b[32];
+    struct hostent *h;
+    int i;
+    memset(&d, 0xCC, sizeof d);
+    d.szDescription[0] = d.szSystemStatus[0] = 0;
+    T(WSAStartup(0x0101, &d));
+    R("19a WSAStartup(0101)");
+    if (rv == 0)
+        show_wsadata("19a WSAStartup(0101)", &d);
+    memset(buf, 0, sizeof buf);
+    T(gethostname(buf, sizeof buf));
+    if (!own_name[0])
+        lstrcpyA(own_name, buf);
+    P("19a gethostname: ret %d err %d len %d", rv, ev, lstrlenA(buf));
+    h = (struct hostent *)T(gethostbyname(buf));
+    if (!h)
+        P("19a gethostbyname(own name): NULL err %d", ev);
+    else {
+        P("19a gethostbyname(own name): h_name \"%s\" h_length %d", nm(h->h_name), h->h_length);
+        for (i = 0; h->h_addr_list[i] && i < 8; i++) {
+            u_long a = *(u_long *)h->h_addr_list[i];
+            dotted(b, a);
+            P("19a   address %s", b);
+            if (i == 0) {
+                own_addr = a;
+                sub_bcast = a | htonl(0xFF);
+            }
+        }
+    }
+    h = (struct hostent *)T(gethostbyname("localhost"));
+    if (h)
+        P("19a gethostbyname(localhost): first address %s",
+          (dotted(b, *(u_long *)h->h_addr_list[0]), b));
+    else
+        P("19a gethostbyname(localhost): NULL err %d", ev);
+}
+
+static void t19b(void)
+{
+    SOCKET s, o;
+    s = T(socket(AF_INET, SOCK_DGRAM, 0));
+    P("19b socket: %s err %d", s == INVALID_SOCKET ? "INVALID" : "ok", ev);
+    bindp(s, INADDR_ANY, 0);
+    R("19b bind 0.0.0.0:0");
+    show_name("19b getsockname", s, 0);
+    o = udp();
+    bindp(o, own_addr, 0);
+    R("19b bind own:0");
+    show_name("19b getsockname own:0", o, 0);
+    closesocket(s);
+    closesocket(o);
+}
+
+static void t19c(void)
+{
+    struct target {
+        const char *name;
+        u_long addr;
+    } tg[8];
+    int n = 0, i, one = 1;
+    SOCKET s = udp(), r = udp();
+    u_short PR = BASE(19);
+    tg[n].name = "10.0.2.77 (no host)";
+    tg[n++].addr = inet_addr("10.0.2.77");
+    tg[n].name = "10.0.2.2 (gateway)";
+    tg[n++].addr = inet_addr("10.0.2.2");
+    tg[n].name = "255.255.255.255";
+    tg[n++].addr = INADDR_BROADCAST;
+    tg[n].name = "10.0.2.255";
+    tg[n++].addr = inet_addr("10.0.2.255");
+    if (sub_bcast != inet_addr("10.0.2.255")) {
+        tg[n].name = "own address | 0.0.0.255";
+        tg[n++].addr = sub_bcast;
+    }
+    if ((own_addr & htonl(0xFFFF0000)) == inet_addr("169.254.0.0")) {
+        tg[n].name = "169.254.255.255";
+        tg[n++].addr = inet_addr("169.254.255.255");
+    }
+    tg[n].name = "own address";
+    tg[n++].addr = own_addr;
+    tg[n].name = "127.0.0.1";
+    tg[n++].addr = htonl(INADDR_LOOPBACK);
+    bindp(s, INADDR_ANY, 0);
+    R("19c bind sender 0.0.0.0:0");
+    bindp(r, INADDR_ANY, PR);
+    R("19c bind receiver 0.0.0.0:PR");
+    T(setsockopt(s, SOL_SOCKET, SO_BROADCAST, (char *)&one, 4));
+    R("19c SO_BROADCAST on the sender");
+    fill(sbuf, 64, 19);
+    for (i = 0; i < n; i++) {
+        char l[96];
+        DWORD t = now();
+        sendto_(s, sbuf, 40 + i, 0, tg[i].addr, PR);
+        P("19c sendto %s: ret %d err %d, took %u ms", tg[i].name, rv, ev, now() - t);
+        wsprintfA(l, "19c   receiver after %s", tg[i].name);
+        recv_log(l, r, 1000, localport(s));
+    }
+    P("19c anything for the sender: %s", readable(s, 1000) ? "yes" : "no");
+    closesocket(s);
+    closesocket(r);
+}
+
+static void burst_gateway(const char *label, SOCKET s)
+{
+    int i, ok = 0, wb = 0, other = 0, lasterr = 0;
+    DWORD t = now();
+    for (i = 0; i < 50; i++) {
+        sendto_(s, sbuf, 100, 0, inet_addr("10.0.2.2"), BASE(19) + 1);
+        if (rv == 100)
+            ok++;
+        else if (ev == WSAEWOULDBLOCK)
+            wb++;
+        else {
+            other++;
+            lasterr = ev;
+        }
+    }
+    P("19d %s: 50 sendto to 10.0.2.2: %d ok, %d WSAEWOULDBLOCK, %d other (last err %d), %u ms",
+      label, ok, wb, other, lasterr, now() - t);
+}
+
+static void t19d(void)
+{
+    SOCKET s = udp(), b = udp();
+    u_long on = 1;
+    bindp(s, INADDR_ANY, 0);
+    fill(sbuf, 100, 19);
+    burst_gateway("blocking", s);
+    bindp(b, INADDR_ANY, 0);
+    ioctlsocket(b, FIONBIO, &on);
+    burst_gateway("nonblocking", b);
+    P("19d anything for the senders: blocking %s, nonblocking %s",
+      readable(s, 500) ? "yes" : "no", readable(b, 500) ? "yes" : "no");
+    closesocket(s);
+    closesocket(b);
+}
+
+/* 19u: waits until the network stops answering. A DNS query goes to
+   SLiRP's server 10.0.2.3 every 2 s; two misses in a row count as the
+   link being down. With the link down from power-on this ends at once.
+   On a machine started with the link up, a visible window says that the
+   probe waits, so the link can be pulled from 86Box's menu meanwhile. */
+static void t19u(void)
+{
+    static const unsigned char q[] = {0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 9, 'l', 'o',
+                                      'c', 'a', 'l', 'h', 'o', 's', 't', 0, 0, 1, 0, 1};
+    SOCKET s = udp();
+    HWND w;
+    DWORD t = now();
+    int miss = 0, polls = 0, answered = 0;
+    bindp(s, INADDR_ANY, 0);
+    w = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "wsudp 19: waiting for the link to go down",
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 520, 120, 0, 0, 0, 0);
+    while (miss < 2 && now() - t < 600000) {
+        sendto_(s, (const char *)q, sizeof q, 0, inet_addr("10.0.2.3"), 53);
+        if (polls == 0)
+            P("19u first DNS query: ret %d err %d", rv, ev);
+        polls++;
+        if (readable(s, 2000)) {
+            drain(s);
+            answered++;
+            miss = 0;
+            if (answered == 1)
+                P("19u DNS answered on poll %d", polls);
+        } else
+            miss++;
+        pump(10);
+    }
+    P("19u link %s after %d polls, %d answered", miss >= 2 ? "down" : "still up", polls,
+      answered);
+    if (w)
+        DestroyWindow(w);
+    closesocket(s);
+}
+
+static void t19(void)
+{
+    WSADATA d;
+    T(WSAStartup(0x0101, &d));
+    R("19 WSAStartup(0101) after 18k's WSACleanup");
+    t19u();
+    t19a();
+    t19b();
+    t19c();
+    t19d();
+}
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -2530,6 +2747,10 @@ void start(void)
     run("18i SO_PROTOCOL_INFOA", t18i, 20000);
     run("18j sendto on a connected socket", t18j, 20000);
     run("18k after the last WSACleanup", t18k, 20000);
+    /* Section 19 waits for the link to go down, so it runs only when
+       the command line asks for it with /linkdown. */
+    if (asked_link_down())
+        run("19 link down", t19, 700000);
     P("total %u ms", now() - t0);
     P("done");
     CloseHandle(logf);

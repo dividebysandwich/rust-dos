@@ -1393,7 +1393,7 @@ mod tests {
         (161, 0x8F7C_E737_7057_7E73), // DirectX file objects
         (162, 0xC736_5416_A689_F1D8), // Winsock startup refs and tokens
         (163, 0x097F_DC68_AF77_E7A8), // Winsock's per-thread answers
-        (164, 0xE136_BC3C_3633_7DD0), // Winsock datagram sockets
+        (164, 0xB46F_2404_CF23_16F0), // Winsock datagram sockets
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

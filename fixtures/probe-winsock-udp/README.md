@@ -6,7 +6,9 @@ Windows can do the same: startup data, host, service and protocol
 lookups, binding, socket options, `ioctlsocket`, loopback and broadcast
 traffic, datagram sizes, connected UDP, `shutdown`, `select`, blocking
 and asynchronous receives, and closed sockets. Section 18 follows up on
-some of the answers of sections 1 to 17.
+some of the answers of sections 1 to 17. Section 19 is for a machine
+whose network cable is unplugged, which is what leaving a LAN room is
+for rust-dos.
 
 `wsudp.c` uses WSOCK32 (Winsock 1.1, `WSAStartup(0x0101)`), and WS2_32
 only where a line says so. It needs no other machine: it sends over
@@ -56,6 +58,24 @@ microseconds), and a millisecond here and there in sections 12 and 15.
 Everything else was the same in all runs. Sections 10 and 15 gained
 lines after the first run. The port numbers in 18b depend on how many
 sockets were made before them since Windows started.
+
+Section 19 runs only when the command line has `/linkdown` (`--run
+'C:\PRB\WSUDP.EXE /linkdown'`), as it waits up to 10 minutes for the
+link to go down. It ran in two more runs, with the whole probe and a
+build from before that switch, which ran it always, and its lines are in
+`results-win98se-86box-link-down.txt`: first the whole log of a run with
+the link down from power-on, then section 19 of a run that started with
+the link up, where the link was pulled from 86Box's Media menu (NIC 1,
+Connected) while 19u waited. 19u sends a DNS query to SLiRP's 10.0.2.3
+every 2 s and goes on after two go unanswered. In 86Box 6.0 the link is
+down when `net_01_link` has bit 1 set (`NET_LINK_DOWN` is `1 << 1` in
+`src/include/86box/network.h`, and the DP8390 core that the NE2000 cards
+use neither sends nor receives frames then), so the first of those runs
+used `--set Network.net_01_link=2`; 1 sets no known bit and leaves the
+link up. 19u's log shows it: no DNS answer in that run, answers until
+the link was pulled in the other. The NE2000 has no link status
+register, and 86Box's NE2000 doesn't tell the driver about the link, so
+in these runs Windows never knew that the cable was out.
 
 ## Results
 
@@ -165,3 +185,20 @@ sockets were made before them since Windows started.
 - 18k: after the last `WSACleanup`, `gethostbyname`, `getservbyname`
   and `getprotobyname` fail with WSANOTINITIALISED, while `inet_addr`
   and `inet_ntoa` still work.
+- 19, link down, from power-on or pulled while running: Winsock behaves
+  as with the link up. Windows keeps 10.0.2.15 (from power-on, it kept
+  the address its DHCP lease gave it before), and `WSAStartup`,
+  `gethostname` and `gethostbyname` of the own name and "localhost"
+  give what they give with the link up. Binding 0.0.0.0:0 and the own
+  address works. Every `sendto` succeeds at once with the full length:
+  to the host that isn't there, to the gateway 10.0.2.2, to both
+  broadcasts, to the own address and to 127.0.0.1, and 50 in a row to
+  the gateway, blocking or not, with no WSAEWOULDBLOCK. Both broadcasts
+  and the own-address datagram still reach a socket bound to 0.0.0.0 on
+  the machine, with the own address as source, and the loopback one
+  with 127.0.0.1. Nothing comes back from the gateway.
+- With the link down from power-on, `gethostbyaddr` waits for the DNS
+  server that can't be reached: of an address with no name (18g) it
+  fails with WSANO_DATA after about 21.5 s, against 4.5 s with the link
+  up, and of the own address (section 2) it took longer than the
+  section's 20 s limit, where it answers at once with the link up.

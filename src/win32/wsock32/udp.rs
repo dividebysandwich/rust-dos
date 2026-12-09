@@ -149,6 +149,8 @@ pub(crate) struct Sockets {
     waits: Vec<(u32, u64)>,
     next_port: u16,
     binds: u32,
+    /// The machine's last LAN address, 0 before it had one.
+    address: u32,
 }
 
 crate::state_fields!(Select {
@@ -185,7 +187,8 @@ crate::state_fields!(Sockets {
     list,
     waits,
     next_port,
-    binds
+    binds,
+    address
 });
 
 /// Which sockets a datagram to the machine reaches.
@@ -328,33 +331,36 @@ fn lan(cpu: &mut Cpu) -> Option<&mut crate::net::winsock::Lan> {
     net.winsock_lan().ok()
 }
 
-/// The machine's address in the LAN room, while it is in one.
+/// The machine's LAN address: the endpoint's in the room, and the last
+/// one it had while it is out of the room, as a machine keeps its
+/// address when its network cable is pulled out. None before the
+/// machine was ever in a room.
 fn lan_address(cpu: &mut Cpu) -> Option<Ipv4Addr> {
     #[cfg(not(target_arch = "wasm32"))]
-    return lan(cpu).map(|lan| lan.address());
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = cpu;
-        None
+    if let Some(address) = lan(cpu).map(|lan| lan.address()) {
+        sockets(cpu).address = u32::from(address);
+        return Some(address);
     }
+    let last = sockets(cpu).address;
+    (last != 0).then(|| Ipv4Addr::from(last))
 }
 
-/// Whether `address` is a broadcast in the room: see
+/// Whether `address` is a broadcast for the machine: see
 /// `net::winsock::Lan::is_broadcast`.
 fn is_broadcast(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(lan) = lan(cpu) {
-        return lan.is_broadcast(address);
+    if let Some(own) = lan_address(cpu) {
+        return crate::net::winsock::is_broadcast(own, address);
     }
     let _ = cpu;
     address.is_broadcast()
 }
 
-/// Whether `address` is in the room's network.
+/// Whether `address` is in the machine's LAN network.
 fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(lan) = lan(cpu) {
-        return lan.reaches(address);
+    if let Some(own) = lan_address(cpu) {
+        return crate::net::winsock::reaches(own, address);
     }
     let _ = (cpu, address);
     false
@@ -1660,5 +1666,26 @@ mod tests {
             start(&mut cpu, true, 0x0002),
             (Some(0), 0x0002, 0x0202, 0, 0)
         );
+    }
+
+    /// Out of the room, the machine keeps its address, and sends to the
+    /// room's network go nowhere, as with the network cable pulled out
+    /// (probe-winsock-udp, 19).
+    #[test]
+    fn sockets_keep_sending_while_out_of_the_room() {
+        let (mut cpu, _, _) = machine("winsock-out-of-room");
+        let own = Ipv4Addr::new(10, 11, 12, 13);
+        let peer = Ipv4Addr::new(10, 1, 2, 3);
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7100);
+        let tx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7101);
+        assert_eq!(send_to(&mut cpu, tx, peer, 7100, b"in"), 2);
+        cpu.bus.net.winsock = None;
+        assert_eq!(send_to(&mut cpu, tx, peer, 7100, b"out"), 3);
+        // The machine's own address and its broadcasts still reach its
+        // sockets.
+        assert_eq!(send_to(&mut cpu, tx, own, 7100, b"own"), 3);
+        let subnet = Ipv4Addr::new(10, 11, 12, 255);
+        assert_eq!(send_to(&mut cpu, tx, subnet, 7100, b"all"), 3);
+        assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 2);
     }
 }
