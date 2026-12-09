@@ -18,6 +18,7 @@
 pub(crate) mod builtin;
 mod ddeml;
 pub(crate) mod comm;
+mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;

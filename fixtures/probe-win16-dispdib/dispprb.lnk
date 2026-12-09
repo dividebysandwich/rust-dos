@@ -1,0 +1,7 @@
+system nt_win
+file DISPPRB.OBJ
+name DISPPRB.EXE
+library user32,kernel32
+import '_LoadLibrary16@4' KERNEL32.35
+import '_FreeLibrary16@4' KERNEL32.36
+import '_GetProcAddress16@8' KERNEL32.37

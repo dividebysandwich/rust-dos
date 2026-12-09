@@ -185,7 +185,7 @@ pub struct Buffer {
     pub clipped: Since<CLIPPED_VERTICES_SAVED, Arc<BTreeMap<u32, Clipped>>>,
 }
 
-pub const CLIPPED_VERTICES_SAVED: u16 = 160;
+pub const CLIPPED_VERTICES_SAVED: u16 = 161;
 
 /// An additional swap chain: its back buffers and presentation
 /// parameters.

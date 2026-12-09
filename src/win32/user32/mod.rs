@@ -1499,6 +1499,8 @@ static APIS: &[Api] = &[
     stdcall("Rundll32Main", 0, 2, super::rundll32::main),
     // DISPDIB.DLL's full-screen window (dispdib.rs).
     stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
+    // C:\WINDOWS\WRITE.EXE: the RTF Read Me viewer (notepad.rs).
+    stdcall("WriteMain", 0, 0, notepad::write_main),
 ];
 
 crate::state_fields!(State {

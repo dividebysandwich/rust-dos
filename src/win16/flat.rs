@@ -51,7 +51,7 @@ use super::thunk::{self, EAX, EBX, ECX, EDI, EDX, ESI, ESP};
 use super::{ldt, module};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
-use crate::win32::memory::{PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
+use crate::win32::memory::{FIRST_USER_PAGE, PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
 use crate::win32::thread::Wait;
 
 /// What a request of a Win32 thread to its client is.
@@ -445,13 +445,14 @@ fn window_of(cpu: &Cpu, sel: u16) -> Option<usize> {
         .position(|a| *a.based && a.selector | 3 == sel | 3 && a.owner == win16.pid)
 }
 
-/// Whether the selector of the window `a` (`based_window`) still has it
-/// as its base. A descriptor written past `dpmi::set_base` (INT 31h
-/// 000Ch, PrestoChangoSelector, a free and an allocation of the
-/// selector that didn't go through `dpmi::free_selector`) has another,
-/// and the window is left over.
+/// Whether the selector still has the address recorded by the alias.
+/// A descriptor can be rebased while its old MapLS record remains.
 fn in_use(cpu: &Cpu, a: &Alias) -> bool {
-    let at = a.window + (a.address & (PAGE - 1));
+    let at = if a.pages == 0 {
+        a.address
+    } else {
+        a.window + (a.address & (PAGE - 1))
+    };
     super::selector_base(cpu, a.selector).is_some_and(|(base, _, _)| base == at)
 }
 
@@ -807,9 +808,8 @@ pub(super) fn map_sl_for(cpu: &mut Cpu, pid: u32, segptr: u32) -> u32 {
     alias_for(cpu, pid, base, len, user).map_or(0, |(at, _)| at.wrapping_add(offset))
 }
 
-/// A pointer MapLS made for `pid`'s own memory, or a selector 16-bit
-/// code based there whose base is still its window (`in_use`): a window
-/// left over from an earlier base isn't the selector's.
+/// The original address of a selector whose window still maps `pid`'s
+/// own memory.
 fn base_in(cpu: &Cpu, pid: u32, sel: u16) -> Option<u32> {
     let win16 = &cpu.bus.win32.win16;
     win16.aliases.iter().find_map(|a| {
@@ -817,7 +817,7 @@ fn base_in(cpu: &Cpu, pid: u32, sel: u16) -> Option<u32> {
             && a.selector != 0
             && a.selector | 3 == sel | 3
             && a.source == pid
-            && (!*a.based || in_use(cpu, a)))
+            && in_use(cpu, a))
         .then_some(a.address)
     })
 }
@@ -863,12 +863,14 @@ fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
 
 /// The descriptor the process `pid` gets for the Win16 selector `sel`:
 /// the Win16 process's, its base where the process sees the same bytes.
-/// The first megabyte is at the same addresses in both, and a segment
-/// based at 0 (a flat one) keeps its base. Any other segment is a window
-/// of the process's, the shared arena included, as the Win16 process's
-/// segments and windows there are in its own page tables; one MapLS
-/// made of the process's own memory is at that memory. The window, if
-/// one was used, is also returned.
+/// User pages in the first megabyte are at the same addresses in both.
+/// A bounded data segment covering BIOS data needs a window because
+/// those low pages are supervisor-only at their original linear
+/// addresses. A flat segment still keeps its base at zero. Other
+/// segments use a window too, the shared arena included, as the Win16
+/// process has its own page tables. A selector whose window still
+/// maps the process's own memory uses that memory's base. The window,
+/// if used, is also returned.
 /// None when the selector isn't present, or when no window of its size
 /// fits in the process: its load then faults as before.
 fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> {
@@ -879,7 +881,10 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> 
     }
     let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
     let low = (base as u64 + limit as u64) < 0x10_0000;
-    let (at, window) = if low || base == 0 {
+    // The limit describes the end only for an expand-up segment.
+    let data_up = (desc >> 40) & 0x1C == 0x10;
+    let guarded = low && data_up && base < FIRST_USER_PAGE * PAGE;
+    let (at, window) = if !guarded && (low || base == 0) {
         (base, None)
     } else if let Some(base) = base_in(cpu, pid, sel) {
         (base, None)
@@ -2594,6 +2599,92 @@ mod tests {
         cpu.bus.win32.win16.pid = 1;
         cpu.bus.win32.running = 1;
         cpu
+    }
+
+    #[test]
+    fn a_shared_bios_selector_reaches_the_data_behind_the_flat_guard() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        let limit = 0xFFFF;
+        let equipment = 0x410;
+        assert!(write(&mut cpu, 1, equipment, &[0x42]));
+        for base in [0, 0x400] {
+            let offset = equipment - base;
+            ldt::write_desc(
+                &mut cpu,
+                source,
+                sel,
+                ldt::segment(base, limit, ldt::ACCESS_DATA),
+            );
+            assert!(share_selector(&mut cpu, sel));
+
+            let desc = ldt::read(&cpu, client, sel);
+            let alias = ldt::base_of(desc);
+            assert_ne!(alias, base);
+            assert_eq!(ldt::limit_of(desc), limit);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), Some(vec![0x42]));
+            with_memory(&mut cpu, 2, |memory, bus| {
+                assert_eq!(memory.entry(bus, equipment).unwrap() & USER, 0);
+                assert_eq!(memory.entry(bus, alias).unwrap() & USER, USER);
+            });
+
+            ldt::write_desc(&mut cpu, source, sel, 0);
+            assert_eq!(ldt::read(&cpu, client, sel), 0);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), None);
+        }
+    }
+
+    #[test]
+    fn shared_video_and_flat_selectors_keep_their_bases() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        for (base, limit, big) in [(0xB8000, 0xFFFF, false), (0, u32::MAX, true)] {
+            let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+            let desc = ldt::segment_sized(base, limit, ldt::ACCESS_DATA, big);
+            ldt::write_desc(&mut cpu, source, sel, desc);
+
+            assert!(share_selector(&mut cpu, sel));
+            assert_eq!(ldt::read(&cpu, client, sel), desc);
+            assert!(cpu.bus.win32.win16.aliases.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_shared_map_ls_selector_uses_its_new_base_after_rebasing() {
+        let mut cpu = alias_machine();
+        let buffer = with_memory(&mut cpu, 2, |memory, bus| {
+            let buffer = memory.reserve(None, 0x1_0000, PRIVATE, SHARED).unwrap();
+            memory.commit_page(bus, buffer, PAGE_READWRITE).unwrap();
+            memory.write(bus, buffer + 0x10, &[0xA5]).unwrap();
+            buffer
+        })
+        .unwrap();
+        let sel = (map_ls_from(&mut cpu, 2, buffer) >> 16) as u16;
+        assert_ne!(sel, 0);
+        assert!(share_selector(&mut cpu, sel));
+        let client = cpu.bus.win32.processes[1].system;
+        assert_eq!(ldt::base_of(ldt::read(&cpu, client, sel)), buffer);
+
+        let win16_buffer = with_memory(&mut cpu, 1, |memory, bus| {
+            let at = memory.reserve(None, 0x1_0000, SHARED, SYSTEM).unwrap();
+            memory.commit_page(bus, at, PAGE_READWRITE).unwrap();
+            at
+        })
+        .unwrap();
+        for (base, value) in [(0x400, 0x42), (win16_buffer, 0x5C)] {
+            assert!(write(&mut cpu, 1, base + 0x10, &[value]));
+            assert!(crate::win16::dpmi::set_base(&mut cpu, sel, base));
+
+            let shared = ldt::base_of(ldt::read(&cpu, client, sel));
+            assert_eq!(read(&mut cpu, 2, shared + 0x10, 1), Some(vec![value]));
+            assert_eq!(
+                map_sl_for(&mut cpu, 2, (sel as u32) << 16 | 0x10),
+                shared + 0x10
+            );
+        }
     }
 
     /// Rewriting the Win16 selector releases the old Win32 descriptor
