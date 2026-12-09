@@ -488,6 +488,7 @@ pub struct Process {
     /// The block of its heap where gethostbyname gives its HOSTENT and
     /// inet_ntoa its text, once one of them has made it (wsock32.rs).
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
 }
 
 impl Process {
@@ -793,6 +794,7 @@ pub struct Win32 {
     /// the running thread's run time (`Thread::run_micros`), None while
     /// no Win32 program runs. Saved, so a load goes on counting from it.
     pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
+    pub(crate) winsock_next: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
 }
 
 impl Win32 {
@@ -2444,6 +2446,7 @@ crate::state_fields!(Process {
     atoms,
     olesvr,
     winsock_block,
+    winsock_startups,
 } skip {
     file_apis_oem,
     older_images,
@@ -2507,6 +2510,7 @@ crate::state_fields!(Win32 {
     dosvm,
     directories,
     run_mark,
+    winsock_next,
 } skip {
     enabled,
     guest_dlls,

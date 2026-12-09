@@ -1115,11 +1115,32 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Post `msg` to the queue of the thread `tid`.
 pub fn post(cpu: &mut Cpu, tid: u32, msg: Msg) {
+    queue_post(cpu, tid, msg);
+    thread::wake(cpu);
+}
+
+fn queue_post(cpu: &mut Cpu, tid: u32, msg: Msg) {
     let state = user(cpu);
     let q = state.queue_mut(tid);
     q.posted.push_back(msg);
     q.changed |= QS_POSTMESSAGE;
-    thread::wake(cpu);
+}
+
+/// Queue a device's window notification without recursing into the
+/// scheduler. A device polled in `thread::wake` already runs before
+/// the scheduler checks the receiving thread's wait.
+pub(in crate::win32) fn post_window_notification(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    message: u32,
+    wparam: u32,
+    lparam: u32,
+) -> bool {
+    let Some(window) = cpu.bus.win32.user.window(hwnd) else { return false };
+    let tid = window.tid;
+    let msg = stamp(cpu, Msg { hwnd, message, wparam, lparam, ..Msg::default() });
+    queue_post(cpu, tid, msg);
+    true
 }
 
 /// The time and cursor position a message posted now has.

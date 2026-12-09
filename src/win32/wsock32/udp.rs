@@ -44,7 +44,7 @@ fn owned(cpu: &mut Cpu, id: u32) -> Option<&mut GuestSocket> {
 
 pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
     let owner = crate::win32::process(cpu).id;
-    let id = cpu.bus.win32.new_id();
+    let id = super::next_token(cpu);
     let now = cpu.bus.clock.now_micros();
     let Ok(lan) = cpu.bus.net.winsock_lan(now) else {
         return fail(cpu, WSAENETDOWN);
@@ -159,6 +159,13 @@ pub(in crate::win32) fn sendto(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let lan = cpu.bus.net.winsock.as_mut()?;
     if !lan.udp(handle).is_open() && !lan.bind_guest(handle, Ipv4Addr::UNSPECIFIED, 0) {
         return fail(cpu, WSAEADDRINUSE);
+    }
+    if address == lan.address() {
+        let source = lan.udp(handle).endpoint().port;
+        cpu.bus
+            .net
+            .winsock_send_local(source, endpoint.port(), &bytes, cpu.bus.clock.now_micros());
+        return Some(size);
     }
     if lan.udp(handle).send_slice(&bytes, endpoint).is_err() {
         lan.guests.get_mut(&id)?.select.armed |= FD_WRITE;
@@ -305,10 +312,7 @@ pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         FIONREAD => {
             let lan = cpu.bus.net.winsock.as_mut()?;
-            let size = lan
-                .udp(handle)
-                .peek()
-                .map_or(0, |(packet, _)| packet.len() as u32);
+            let size = lan.udp(handle).recv_queue() as u32;
             if !cpu.bus.guest_probe(at, 4, true) {
                 return None;
             }
@@ -337,7 +341,7 @@ pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         mask,
         armed: mask,
     };
-    poll(cpu);
+    crate::win32::thread::wake(cpu);
     Some(0)
 }
 
@@ -371,12 +375,120 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
     }
     for (id, select, events) in notes {
         for event in [FD_READ, FD_WRITE] {
-            if events & event != 0 && cpu.bus.win32.user.window(select.window).is_some() {
-                let _ = crate::win32::user32::message::post_message(
+            if events & event != 0 {
+                crate::win32::user32::message::post_window_notification(
                     cpu,
-                    &[select.window, select.message, id, event],
+                    select.window,
+                    select.message,
+                    id,
+                    event,
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net::frame::Mac;
+    use crate::net::winsock::Lan;
+    use crate::win32::Process;
+    use crate::win32::user32::Window;
+
+    const DATA: u32 = 0x80000;
+    const ADDR: u32 = 0x80100;
+    const ADDR_LEN: u32 = 0x80110;
+    const COUNT: u32 = 0x80120;
+
+    fn write_address(cpu: &mut Cpu, addr: Ipv4Addr, port: u16) {
+        let mut bytes = [0; SOCKADDR_LEN];
+        bytes[..2].copy_from_slice(&2u16.to_le_bytes());
+        bytes[2..4].copy_from_slice(&port.to_be_bytes());
+        bytes[4..8].copy_from_slice(&addr.octets());
+        cpu.bus.guest_write_bytes(ADDR, &bytes);
+    }
+
+    #[test]
+    fn guest_reads_rearm_notifications_and_survive_nonfinal_cleanup() {
+        let dir = crate::test_dir::path("winsock-guest-datagrams");
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        let (pid, tid) = (100, 101);
+        cpu.bus.win32.processes.push(Process {
+            id: pid,
+            tib: 0x81000,
+            ..Process::default()
+        });
+        let lan = Lan::new(Mac([2, 0, 0, 11, 12, 13]), 0);
+        assert_eq!(lan.address(), Ipv4Addr::new(10, 11, 12, 13));
+        let own = lan.address();
+        assert!(lan.guests.is_empty());
+        cpu.bus.net.winsock = Some(lan);
+        let window = cpu
+            .bus
+            .win32
+            .user
+            .new_window(Window {
+                tid,
+                pid,
+                ..Window::default()
+            })
+            .unwrap();
+
+        for _ in 0..2 {
+            assert_eq!(
+                super::super::startup(&mut cpu, &[0x101, DATA], 0x101, 0x101, b"Winsock"),
+                Some(0)
+            );
+        }
+        let tx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
+        let rx = super::super::socket(&mut cpu, &[2, 2, 17]).unwrap();
+        assert_ne!(tx, SOCKET_ERROR);
+        assert_ne!(rx, SOCKET_ERROR);
+        assert_ne!(tx, rx);
+        write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 4111);
+        assert_eq!(bind(&mut cpu, &[tx, ADDR, 16]), Some(0));
+        write_address(&mut cpu, Ipv4Addr::UNSPECIFIED, 4222);
+        assert_eq!(bind(&mut cpu, &[rx, ADDR, 16]), Some(0));
+        assert_eq!(select(&mut cpu, &[rx, window, 0x401, FD_READ]), Some(0));
+        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
+
+        write_address(&mut cpu, own, 4222);
+        for bytes in [&b"one"[..], &b"three"[..]] {
+            cpu.bus.guest_write_bytes(DATA, bytes);
+            assert_eq!(
+                sendto(&mut cpu, &[tx, DATA, bytes.len() as u32, 0, ADDR, 16]),
+                Some(bytes.len() as u32)
+            );
+        }
+        assert_eq!(ioctl(&mut cpu, &[rx, FIONREAD, COUNT]), Some(0));
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 8);
+        poll(&mut cpu);
+        poll(&mut cpu);
+        let queue = cpu.bus.win32.user.queue_mut(tid);
+        assert_eq!(queue.posted.len(), 1);
+        let note = queue.posted.pop_front().unwrap();
+        assert_eq!(
+            (note.hwnd, note.message, note.wparam, note.lparam),
+            (window, 0x401, rx, FD_READ)
+        );
+        cpu.bus.guest_write_32(ADDR_LEN, 16);
+        assert_eq!(
+            recvfrom(&mut cpu, &[rx, DATA, 256, 0, ADDR, ADDR_LEN]),
+            Some(3)
+        );
+        let mut bytes = [0; 8];
+        cpu.bus.guest_read_bytes(ADDR, &mut bytes);
+        assert_eq!(bytes, [2, 0, 0x10, 0x0f, 10, 11, 12, 13]);
+        let mut payload = [0; 3];
+        cpu.bus.guest_read_bytes(DATA, &mut payload);
+        assert_eq!(&payload, b"one");
+        poll(&mut cpu);
+        assert_eq!(cpu.bus.win32.user.queue_mut(tid).posted.len(), 1);
+        assert_eq!(recv(&mut cpu, &[rx, DATA, 256, 0]), Some(5));
+        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
+        assert_eq!(close(&mut cpu, &[rx]), Some(SOCKET_ERROR));
+        assert_eq!(crate::win32::last_error(&mut cpu), WSAENOTSOCK);
     }
 }

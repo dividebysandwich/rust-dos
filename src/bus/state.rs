@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 156;
-/// The W32 versions this rust-dos loads: 136 to 155 and its own (138's
+const WIN32_VERSION: u16 = 157;
+/// The W32 versions this rust-dos loads: 136 to 156 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -53,13 +53,14 @@ const WIN32_VERSION: u16 = 156;
 /// `dsound::DIRECTSOUND8_SAVED`, 153's no VDD display owner,
 /// `ddraw::display::VDD_SAVED`, 154's no Win16 task's shims, VMM of
 /// Windows 3.1 or task that ran last, `win16::task::TASK_SHIMS_SAVED`,
-/// and 155's no MCIAVI position marks, `winmm::mci::video::SIGNAL_SAVED`).
+/// 155's no MCIAVI position marks, `winmm::mci::video::SIGNAL_SAVED`,
+/// and 156's no Winsock startup count or token, `wsock32::STARTUP_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 21] = [
+const WIN32_LOADS: [u16; 22] = [
     136,
     137,
     138,
@@ -80,6 +81,7 @@ const WIN32_LOADS: [u16; 21] = [
     153,
     154,
     155,
+    156,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1362,6 +1364,7 @@ mod tests {
         (154, 0xDB24_7AAA_3424_A63C), // Win16's VDD display owner
         (155, 0x9341_BE25_5D14_E9BF), // Win16 tasks' shims, Windows 3.1's VMM, last task
         (156, 0x565B_CDF0_8BF6_72B0), // MCIAVI position marks
+        (157, 0x834B_9170_F84A_AED1), // Winsock startup refs and tokens
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

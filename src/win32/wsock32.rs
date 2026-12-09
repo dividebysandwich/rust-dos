@@ -96,6 +96,7 @@ static APIS: &[Api] = &[
 const SOCKET_ERROR: u32 = u32::MAX;
 const WSAENOTSOCK: u32 = 10038;
 const WSAENETDOWN: u32 = 10050;
+const WSANOTINITIALISED: u32 = 10093;
 const WSAVERNOTSUPPORTED: u32 = 10092;
 const WSAHOST_NOT_FOUND: u32 = 11001;
 const WSAEFAULT: u32 = 10014;
@@ -121,6 +122,10 @@ pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// Built-in Windows only has a datagram provider on its virtual LAN.
 pub(super) fn socket(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    if super::process(cpu).winsock_startups.0 == 0 {
+        set_error(cpu, WSANOTINITIALISED);
+        return Some(SOCKET_ERROR);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if matches!(_args, [2, 2, 0 | 17]) {
         return udp::open(cpu);
@@ -129,11 +134,17 @@ pub(super) fn socket(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
     Some(SOCKET_ERROR)
 }
 
-pub(super) fn cleanup(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(super) fn cleanup(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let process = super::process(cpu);
+    let Some(remaining) = process.winsock_startups.0.checked_sub(1) else {
+        set_error(cpu, WSANOTINITIALISED);
+        return Some(SOCKET_ERROR);
+    };
+    process.winsock_startups.0 = remaining;
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let owner = super::process(_cpu).id;
-        udp::process_ended(_cpu, owner);
+    if remaining == 0 {
+        let owner = process.id;
+        udp::process_ended(cpu, owner);
     }
     Some(0)
 }
@@ -147,6 +158,21 @@ pub(super) fn no_host(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// The W32 version the processes' block of Winsock's answers
 /// (`Process::winsock_block`) came in.
 pub const BLOCK_SAVED: u16 = 151;
+/// The W32 version that records startup references and opaque tokens.
+pub const STARTUP_SAVED: u16 = 157;
+
+fn next_token(cpu: &mut Cpu) -> u32 {
+    loop {
+        let sequence = &mut cpu.bus.win32.winsock_next.0;
+        *sequence = sequence.wrapping_add(1) & 0x0fff_ffff;
+        let token = 0x6000_0000 | *sequence;
+        #[cfg(not(target_arch = "wasm32"))]
+        if cpu.bus.net.winsock.as_ref().is_some_and(|lan| lan.guests.contains_key(&token)) {
+            continue;
+        }
+        return token;
+    }
+}
 
 /// The local host's address: the loopback one, which a Winsock with
 /// only the loopback interface gives for the machine's own name. What
@@ -309,8 +335,13 @@ fn complete_lookup(
             (data.len() as u32, 0)
         }
     };
-    let task = cpu.bus.win32.new_id();
-    let _ = super::user32::message::post_message(cpu, &[hwnd, message, task, (error << 16) | size]);
+    let task = next_token(cpu);
+    if !super::user32::message::post_window_notification(cpu, hwnd, message, task, (error << 16) | size)
+    {
+        set_error(cpu, WSAEINVAL);
+        return Some(0);
+    }
+    super::thread::wake(cpu);
     Some(task)
 }
 
@@ -318,6 +349,10 @@ pub(super) fn async_gethostbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hwnd, message, name, buffer, capacity] = args else {
         unreachable!()
     };
+    if super::process(cpu).winsock_startups.0 == 0 {
+        set_error(cpu, WSANOTINITIALISED);
+        return Some(0);
+    }
     if name == 0 {
         set_error(cpu, WSAEFAULT);
         return Some(0);
@@ -369,6 +404,10 @@ fn servent(base: u32, name: &[u8], proto: &[u8], port: u16) -> Vec<u8> {
 
 pub(super) fn async_getservbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hwnd, message, name, proto, buffer, capacity] = args else { unreachable!() };
+    if super::process(cpu).winsock_startups.0 == 0 {
+        set_error(cpu, WSANOTINITIALISED);
+        return Some(0);
+    }
     if name == 0 {
         set_error(cpu, WSAEFAULT);
         return Some(0);
@@ -492,6 +531,8 @@ pub(super) fn startup(
     data[390..392].copy_from_slice(&64u16.to_le_bytes());
     data[392..394].copy_from_slice(&512u16.to_le_bytes());
     cpu.bus.guest_write_bytes(at, &data);
+    let startups = &mut super::process(cpu).winsock_startups.0;
+    *startups = startups.saturating_add(1);
     Some(0)
 }
 

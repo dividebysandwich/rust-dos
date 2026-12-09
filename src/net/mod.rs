@@ -433,6 +433,8 @@ pub struct Net {
     #[cfg(not(target_arch = "wasm32"))]
     winsock_queue: Arc<PortQueue>,
     #[cfg(not(target_arch = "wasm32"))]
+    winsock_mac: Option<frame::Mac>,
+    #[cfg(not(target_arch = "wasm32"))]
     hub: Option<hub::Hub>,
     /// The rooms asked of a relay last, and how many were asked for, so
     /// the answer to one asked before the last is dropped.
@@ -462,6 +464,8 @@ impl Net {
             winsock: None,
             #[cfg(not(target_arch = "wasm32"))]
             winsock_queue: Arc::new(PortQueue::default()),
+            #[cfg(not(target_arch = "wasm32"))]
+            winsock_mac: None,
             #[cfg(not(target_arch = "wasm32"))]
             hub: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -510,7 +514,21 @@ impl Net {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn winsock_lan(&mut self, now: u64) -> Result<&mut winsock::Lan, String> {
         if self.winsock.is_none() {
-            let mac = frame::Mac::random_local();
+            if self.settings.lan.is_none() && self.settings.lan_host.is_none()
+                && self.status().joined().is_none()
+            {
+                return Err("no virtual LAN room".into());
+            }
+            // Keep the address across guest and snapshot resets. The
+            // relay remembers the source addresses used by this member.
+            let mac = *self.winsock_mac.get_or_insert_with(|| {
+                self.settings.mac.map_or_else(frame::Mac::random_local, |frame::Mac(mut mac)| {
+                    // A distinct, locally administered port, with the
+                    // same configured node bytes for repeatable runs.
+                    mac[0] = ((mac[0] ^ 0x80) & 0xfc) | 2;
+                    frame::Mac(mac)
+                })
+            });
             let queue = self.winsock_queue.clone();
             self.hub()?.send(hub::Command::Attach { port: Port::Winsock, mac, queue });
             self.winsock = Some(winsock::Lan::new(mac, now));
@@ -527,6 +545,20 @@ impl Net {
         for frame in outgoing {
             self.send(Port::Winsock, frame);
         }
+    }
+
+    /// Send to the guest's own LAN address without an ARP request on
+    /// the room. It takes the ordinary UDP receive path in the stack.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn winsock_send_local(
+        &mut self, source: u16, destination: u16, bytes: &[u8], now: u64,
+    ) {
+        let Some(lan) = &self.winsock else { return };
+        let address = lan.address();
+        let mac = lan.mac();
+        let ip = nat::packet::build_udp(address, source, address, destination, bytes);
+        self.winsock_queue.push(frame::build(mac, mac, frame::ETHERTYPE_IPV4, &ip));
+        self.poll_winsock(now);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
