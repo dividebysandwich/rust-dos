@@ -65,10 +65,22 @@
   },
   {
    "ms": 110000,
-   "shot": "t110"
+   "shot": "t110",
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "0dd5fb5b19a28b8786a378d9",
+     "label": "menu",
+     "timeout_ms": 60000
+    }
+   ]
   },
   {
-   "ms": 120000,
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 182000
+   },
    "shot": "menu",
    "input": [
     {
@@ -80,7 +92,11 @@
    ]
   },
   {
-   "ms": 124000,
+   "after": {
+    "wait": "menu",
+    "ms": 6000,
+    "limit_ms": 186000
+   },
    "shot": "entry",
    "input": [
     {
@@ -92,7 +108,11 @@
    ]
   },
   {
-   "ms": 126000,
+   "after": {
+    "wait": "menu",
+    "ms": 8000,
+    "limit_ms": 188000
+   },
    "input": [
     {
      "type": "type",
@@ -105,7 +125,11 @@
    ]
   },
   {
-   "ms": 129000,
+   "after": {
+    "wait": "menu",
+    "ms": 11000,
+    "limit_ms": 191000
+   },
    "shot": "named",
    "input": [
     {
@@ -117,7 +141,11 @@
    ]
   },
   {
-   "ms": 133000,
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 195000
+   },
    "shot": "singlemenu",
    "input": [
     {
@@ -129,7 +157,11 @@
    ]
   },
   {
-   "ms": 137000,
+   "after": {
+    "wait": "menu",
+    "ms": 19000,
+    "limit_ms": 199000
+   },
    "shot": "learn",
    "input": [
     {
@@ -141,7 +173,11 @@
    ]
   },
   {
-   "ms": 141000,
+   "after": {
+    "wait": "menu",
+    "ms": 23000,
+    "limit_ms": 203000
+   },
    "shot": "goto",
    "input": [
     {
@@ -153,7 +189,11 @@
    ]
   },
   {
-   "ms": 146000,
+   "after": {
+    "wait": "menu",
+    "ms": 28000,
+    "limit_ms": 208000
+   },
    "shot": "airair",
    "input": [
     {
@@ -165,7 +205,11 @@
    ]
   },
   {
-   "ms": 149000,
+   "after": {
+    "wait": "menu",
+    "ms": 31000,
+    "limit_ms": 211000
+   },
    "shot": "wolfbat",
    "input": [
     {
@@ -177,52 +221,100 @@
    ]
   },
   {
-   "ms": 152000,
-   "shot": "tube152"
+   "after": {
+    "wait": "menu",
+    "ms": 34000,
+    "limit_ms": 214000
+   },
+   "shot": "tube034"
   },
   {
-   "ms": 155000,
-   "shot": "tube155"
+   "after": {
+    "wait": "menu",
+    "ms": 37000,
+    "limit_ms": 217000
+   },
+   "shot": "tube037"
   },
   {
-   "ms": 158000,
-   "shot": "tube158"
+   "after": {
+    "wait": "menu",
+    "ms": 40000,
+    "limit_ms": 220000
+   },
+   "shot": "tube040"
   },
   {
-   "ms": 161000,
-   "shot": "tube161"
+   "after": {
+    "wait": "menu",
+    "ms": 43000,
+    "limit_ms": 223000
+   },
+   "shot": "tube043"
   },
   {
-   "ms": 164000,
-   "shot": "tube164"
+   "after": {
+    "wait": "menu",
+    "ms": 46000,
+    "limit_ms": 226000
+   },
+   "shot": "tube046"
   },
   {
-   "ms": 167000,
-   "shot": "tube167"
+   "after": {
+    "wait": "menu",
+    "ms": 49000,
+    "limit_ms": 229000
+   },
+   "shot": "tube049"
   },
   {
-   "ms": 170000,
-   "shot": "tube170"
+   "after": {
+    "wait": "menu",
+    "ms": 52000,
+    "limit_ms": 232000
+   },
+   "shot": "tube052"
   },
   {
-   "ms": 173000,
-   "shot": "tube173"
+   "after": {
+    "wait": "menu",
+    "ms": 55000,
+    "limit_ms": 235000
+   },
+   "shot": "tube055"
   },
   {
-   "ms": 176000,
-   "shot": "tube176"
+   "after": {
+    "wait": "menu",
+    "ms": 58000,
+    "limit_ms": 238000
+   },
+   "shot": "tube058"
   },
   {
-   "ms": 179000,
-   "shot": "tube179"
+   "after": {
+    "wait": "menu",
+    "ms": 61000,
+    "limit_ms": 241000
+   },
+   "shot": "tube061"
   },
   {
-   "ms": 182000,
-   "shot": "tube182"
+   "after": {
+    "wait": "menu",
+    "ms": 64000,
+    "limit_ms": 244000
+   },
+   "shot": "tube064"
   },
   {
-   "ms": 185000,
-   "shot": "tube185"
+   "after": {
+    "wait": "menu",
+    "ms": 67000,
+    "limit_ms": 247000
+   },
+   "shot": "tube067"
   }
  ]
 }
