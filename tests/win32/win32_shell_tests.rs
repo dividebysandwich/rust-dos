@@ -1103,14 +1103,50 @@ fn no_application_bar_without_a_taskbar() {
 
 #[test]
 fn notepad_shows_a_readme_that_winexec_opens() {
+    check_readme_viewer(
+        "notepad",
+        "notepad.exe",
+        "notepad C:\\README.TXT",
+        "Notepad",
+        "README.TXT - Notepad",
+        ("README.TXT", b"Hello\r\nthere"),
+        "Hello\r\nthere",
+    );
+}
+
+#[test]
+fn write_shows_an_rtf_readme_with_a_wri_extension() {
+    check_readme_viewer(
+        "write",
+        "write.exe",
+        r#"write.exe "C:\Read Me.wri""#,
+        "WordPadClass",
+        "Read Me.wri - WordPad",
+        (
+            "Read Me.wri",
+            br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Hello\par there}",
+        ),
+        "Hello\r\nthere",
+    );
+}
+
+fn check_readme_viewer(
+    test: &str,
+    executable: &str,
+    command: &str,
+    class: &str,
+    title: &str,
+    (file, contents): (&str, &[u8]),
+    expected: &str,
+) {
     const WM_CLOSE: i32 = 0x10;
     let mut data = vec![0u8; 0x400];
-    put(&mut data, 0x00, b"C:\\WINDOWS\\NOTEPAD.EXE\0");
-    put(&mut data, 0x20, b"notepad.exe\0");
-    // Found where SearchPathA looks, ".exe" added.
-    put(&mut data, 0x30, b"notepad C:\\README.TXT\0");
-    put(&mut data, 0x50, b"Notepad\0");
-    put(&mut data, 0x60, b"README.TXT - Notepad\0");
+    let path = format!("C:\\WINDOWS\\{}", executable.to_ascii_uppercase());
+    put(&mut data, 0x00, path.as_bytes());
+    put(&mut data, 0x20, executable.as_bytes());
+    put(&mut data, 0x30, command.as_bytes());
+    put(&mut data, 0x60, class.as_bytes());
+    put(&mut data, 0x80, title.as_bytes());
     // 0x100: the path SearchPathA finds; 0x300: the edit control's
     // text; 0x3F0: bytes written.
     let imports: &[(&str, &[&str])] = &[
@@ -1141,14 +1177,14 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         call(a, l.import(1), &[l.at(0)])?;
         check_eax(a, 0x20, 0)?;
         call(a, l.import(2), &[0, l.at(0x20), 0, 0x104, l.at(0x100), 0])?;
-        check_eax(a, 22, 1)?;
-        // WinExec returns once Notepad waits for input, its window made.
+        check_eax(a, path.len() as i32, 1)?;
+        // WinExec returns after the viewer makes its window and waits.
         call(a, l.import(3), &[l.at(0x30), 1])?;
         check_eax(a, 33, 2)?;
-        call(a, l.import(6), &[l.at(0x50), l.at(0x60)])?;
+        call(a, l.import(6), &[l.at(0x60), l.at(0x80)])?;
         a.mov(esi, eax)?;
         check_nonzero(a, 3)?;
-        // The edit control, Notepad's 15, has the file's text.
+        // The built-in viewers share the edit control and its id.
         a.push(15)?;
         a.push(esi)?;
         a.call(l.import(7))?;
@@ -1166,7 +1202,7 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         a.push(l.at(0x300))?;
         a.push(eax)?;
         a.call(l.import(5))?;
-        // Closed, Notepad ends: the machine goes back to DOS only then.
+        // Close the viewer so the machine returns to DOS.
         a.push(0)?;
         a.push(0)?;
         a.push(WM_CLOSE)?;
@@ -1176,12 +1212,11 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         exit(a, l.import(0))
     });
     for core in CORES {
-        let readme = b"Hello\r\nthere".to_vec();
-        let files = [("T.EXE", code.clone()), ("README.TXT", readme)];
-        let mut cpu = machine("notepad", core, &files);
+        let files = [("T.EXE", code.clone()), (file, contents.to_vec())];
+        let mut cpu = machine(test, core, &files);
         run_to_exit(&mut cpu);
-        assert_eq!(printed(&cpu), "Hello\r\nthere", "{core:?}");
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}");
+        assert_eq!(printed(&cpu), expected, "{core:?}");
     }
 }
 
