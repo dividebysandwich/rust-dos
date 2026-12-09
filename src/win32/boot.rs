@@ -263,18 +263,18 @@ fn temp_directories(cpu: &mut Cpu) {
     }
 }
 
-/// The folders that the registry's ProgramFilesDir and CommonFilesDir
-/// name, made when they aren't there. Windows 98 SE's Setup leaves
-/// C:\Program Files on the disk with Common Files in it, and setups make
-/// their own folder in it with CreateDirectoryA, which fails without the
-/// parent: Test Drive: Off-Road 3's InstallShield setup then warns
-/// "CF_GetFullPath() error." (#3556). One that can't be made, on a drive
-/// that isn't there or can't be written, is logged. A value that isn't a
-/// full path, with its drive and the root's backslash, is passed over:
-/// made from DOS's current directory, it would land in the game's
-/// folder. The registry is read as for the RunOnce commands, and let go
-/// with no program running, so the program DOS started reads it again
-/// after WININIT.INI's work.
+/// The folders that the registry's ProgramFilesDir and CommonFilesDir name,
+/// made when they aren't there. Windows 98 SE's Setup leaves C:\Program
+/// Files on the disk with Common Files in it, and setups make their own
+/// folder in it with CreateDirectoryA, which fails without the parent: Test
+/// Drive: Off-Road 3's InstallShield setup then warns "CF_GetFullPath()
+/// error." (#3556). One that can't be made, on a drive that isn't there or
+/// can't be written, is logged. A value that isn't a full path below a
+/// root, with its drive and the root's backslash, is passed over: made from
+/// DOS's current directory, it would land in the game's folder. The
+/// registry is read as for the RunOnce commands, and let go with no program
+/// running, so the program DOS started reads it again after WININIT.INI's
+/// work.
 fn program_folders(cpu: &mut Cpu) {
     const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion";
     let values = registry::string_values(cpu, &[(HKEY_LOCAL_MACHINE, KEY)]);
@@ -283,16 +283,34 @@ fn program_folders(cpu: &mut Cpu) {
         let Some((_, folder)) = values.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) else {
             continue;
         };
-        let folder = folder.trim();
+        let folder = folder.trim().trim_end_matches('\\');
         let full = matches!(
             folder.as_bytes(),
-            [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic()
+            [drive, b':', b'\\', _, ..] if drive.is_ascii_alphabetic()
         );
-        if full && make_folder(cpu, folder).is_none() {
+        if full && !make_long_folder(cpu, folder) {
             let line = format!("[W32] Boot: the folder {folder} can't be made");
             cpu.bus.log_string(&line);
         }
     }
+}
+
+/// Make the folder `full` ("X:\..." below the root) and each folder on
+/// the way that isn't there, with the names in the case they are given,
+/// as CreateDirectoryA makes them: "Program Files" as on Windows 98 SE's
+/// disk, where `make_folder`'s DOS names would be "PROGRAM FILES".
+/// Whether the folder is there at the end.
+fn make_long_folder(cpu: &mut Cpu, full: &str) -> bool {
+    let disk = &mut cpu.bus.disk;
+    let mut ends: Vec<usize> = full.match_indices('\\').skip(1).map(|(i, _)| i).collect();
+    ends.push(full.len());
+    ends.into_iter().all(|end| {
+        let folder = &full[..end];
+        disk.is_directory(folder)
+            || disk
+                .long_name_call(|disk| disk.create_directory(folder))
+                .is_ok()
+    })
 }
 
 /// The temporary folder: TEMP's value, or TMP's, or the Windows folder's
