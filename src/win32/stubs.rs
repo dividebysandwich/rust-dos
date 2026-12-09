@@ -818,6 +818,7 @@ mod tests {
         "DXDIAGN.DLL",
         "WININET.DLL",
         "SHFOLDER.DLL",
+        "D3DXOF.DLL",
     ];
 
     #[test]
