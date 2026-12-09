@@ -1987,11 +1987,12 @@ fn miles_dll() -> Vec<u8> {
     a.ret().unwrap();
     let ip = at(TEXT);
     let assembled = a
-        .assemble_options(ip, iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS)
+        .assemble_options(
+            ip,
+            iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS,
+        )
         .unwrap();
-    let rva_of = |label| {
-        TEXT + assembled.label_ip(&label).unwrap() as usize - ip as usize
-    };
+    let rva_of = |label| TEXT + assembled.label_ip(&label).unwrap() as usize - ip as usize;
     let (probe, write, time) = (rva_of(probe), rva_of(write), rva_of(time));
     let entry = assembled.inner.code_buffer;
 

@@ -1580,22 +1580,6 @@ fn create_process(
     )
 }
 
-/// The program file `file`, read from `path`, as a game fix patches it
-/// before it loads, or None when no fix applies.
-fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
-    if !cpu.bus.game_fixes {
-        return None;
-    }
-    let bus = &cpu.bus;
-    let (fix, patched) =
-        crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
-    cpu.bus.log_string(&format!(
-        "[game fix] {}: {} ({}): {} patched as it loads",
-        fix.name, fix.game, fix.reason, path
-    ));
-    Some(patched)
-}
-
 /// The shims the program file `file`, read from `path`, gets: those of
 /// the `win32_shims` setting and of the game fixes for it. `win16` says
 /// whether it is the Win16 process, whose tasks the shims checked on a
@@ -1705,7 +1689,7 @@ pub(crate) fn create_process_from(
     }
     // A program whose file a game fix patches as it loads (`game_fixes`:
     // Test Drive 4's race camera).
-    let patched = patch_at_load(cpu, path, file);
+    let patched = loader::patch_at_load(&mut cpu.bus, path, file);
     let file = patched.as_deref().unwrap_or(file);
     let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;

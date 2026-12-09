@@ -697,9 +697,9 @@ fn read_file(bus: &mut Bus, path: &str) -> Option<crate::memfs::Bytes> {
     Some(bytes)
 }
 
-/// The DLL file `file`, read from `path`, as a game fix patches it
-/// before it loads, or None when no fix applies.
-fn patch_dll(bus: &mut Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
+/// The program or DLL file `file`, read from `path`, as a game fix
+/// patches it before it loads, or None when no fix applies.
+pub(super) fn patch_at_load(bus: &mut Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     if !bus.game_fixes {
         return None;
     }
@@ -926,7 +926,7 @@ pub(super) fn load_module(
             let bytes = read_file(l.bus, &path).ok_or_else(not_found)?;
             // A DLL whose file a game fix patches as it loads
             // (`game_fixes`: the Miles Sound System's WAIL32.DLL).
-            let bytes = match patch_dll(l.bus, &path, &bytes) {
+            let bytes = match patch_at_load(l.bus, &path, &bytes) {
                 Some(patched) => patched.into(),
                 None => bytes,
             };

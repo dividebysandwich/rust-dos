@@ -3900,15 +3900,15 @@ as it sets up, such as the mixing fixes, also waits for a driver that
 hasn't set itself up yet. The patch is part of the game's memory, so a
 save state keeps it, and a state saved without it stays unpatched until
 the game starts again. Some patch a program's file as DOS loads it, from
-the shell or by EXEC, or as the built-in Windows loads a Win32 program,
-when every piece the fix checks is as the game shipped it; the file on
-the disk doesn't change. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. One patches a
-32-bit program's file, which EXEC never loads, as its DOS extender
-reads it through DOS. Others skip a program the game starts, with the
-exit code it would have given, or run a Win32 program on the built-in
-Windows with a few behaviours of the older Windows it was made for, such
-as Win32s's; its file and other programs don't change.
+the shell or by EXEC, or as the built-in Windows loads a Win32 program
+or DLL, when every piece the fix checks is as the game shipped it; the
+file on the disk doesn't change. A Windows booted from a disk image
+loads its programs itself, so the Win32 fixes don't reach it. One
+patches a 32-bit program's file, which EXEC never loads, as its DOS
+extender reads it through DOS. Others skip a program the game starts,
+with the exit code it would have given, or run a Win32 program on the
+built-in Windows with a few behaviours of the older Windows it was made
+for, such as Win32s's; its file and other programs don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|
