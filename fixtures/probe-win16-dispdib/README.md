@@ -5,7 +5,10 @@ game does. It passes null image pointers and `DONTLOCKTASK` to the raw
 mode begins. For `DisplayDibEx`, it also passes nonzero coordinates.
 The probe reports mode registers, separate reads from two VGA planes
 mapped with `MapSL`, and DAC checksums before, during and after a raw
-mode. It checks nested begins, task activation, WEP and unloading.
+mode. It checks the export ordinals, nested begins, task activation,
+end with extra arguments, WEP and unloading. The separate popup
+measurement records the client and screen sizes for the resize
+described in #3555.
 
 Build with Open Watcom 2.0: set `WATCOM` to its installation directory
 and run `build.cmd` in this folder. Run with an installed Windows 98 SE
@@ -17,7 +20,8 @@ rust-dos-lock shared --name probe-win16-dispdib -- \
     python tools/guest_probe.py --kind windows --image w98se.img \
     --put fixtures/probe-win16-dispdib/DISPPRB.EXE='C:\PRB\PRB.EXE' \
     --run 'C:\PRB\PRB.EXE' --log 'C:\PRB\PRB.TXT' --done done \
-    --out fixtures/probe-win16-dispdib/results-win98se-86box.txt
+    --out fixtures/probe-win16-dispdib/results-win98se-86box.txt \
+    --rust-dos RUST-DOS --rust-dos-out RESULTS-RUST-DOS
 ```
 
 The explicit VGA modes have 200, 400 and 240 rows respectively. A

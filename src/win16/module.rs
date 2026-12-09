@@ -110,7 +110,14 @@ fn find_or_load(
     if let Some(i) = loaded {
         return Ok(i);
     }
-    if let Some(index) = builtin {
+    // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
+    // search for a native DLL, which can also display supplied bitmaps.
+    let file = if builtin.is_none_or(|i| builtin::MODULES[i].name == "DISPDIB") {
+        find_file(cpu, name, dir, builtin)
+    } else {
+        None
+    };
+    if let Some(index) = builtin.filter(|_| file.is_none()) {
         let image = builtin::image(cpu, index);
         let path = format!(
             "{}\\{}",
@@ -119,7 +126,7 @@ fn find_or_load(
         );
         return load_file(cpu, image, &path, Some(index as u16), dir, inits);
     }
-    let Some((path, file)) = find_file(cpu, name, dir) else {
+    let Some((path, file)) = file else {
         return Err(LoadError::new(
             ERROR_FILE_NOT_FOUND,
             format!("{} can't be found.", file_name),
@@ -334,12 +341,19 @@ fn with_extension(name: &str, ext: &str) -> String {
 
 /// The library `name` and its path, found where LoadLibrary looks for it
 /// (`search_paths`), with ".DLL" added to a name without an extension.
-/// Only an NE file is taken.
-fn find_file(cpu: &mut Cpu, name: &str, dir: &str) -> Option<(String, Vec<u8>)> {
+/// Only an NE file is taken. Skip the built-in file `fallback` during
+/// this search, so its SYSTEM entry does not hide a native DLL.
+fn find_file(
+    cpu: &mut Cpu,
+    name: &str,
+    dir: &str,
+    fallback: Option<usize>,
+) -> Option<(String, Vec<u8>)> {
     let name = with_extension(name, "DLL");
     search_paths(cpu, &name, dir).into_iter().find_map(|path| {
         let file = cpu.read_program_file(&path)?;
-        ne::is_ne(&file).then(|| (path, file.to_vec()))
+        (ne::is_ne(&file) && !fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
+            .then(|| (path, file.to_vec()))
     })
 }
 

@@ -51,14 +51,16 @@ fn display(cpu: &mut Cpu, info: u32, bits: u32, flags: u32) -> Option<u32> {
         return Some(INVALID_TASK);
     };
     let tid = cpu.bus.win32.win16.tasks[task].tid;
-    if info != 0 || bits != 0 {
-        return Some(NOT_SUPPORTED);
-    }
-    if flags == END {
+    // The end accepts NOWAIT and ignores the image arguments.
+    if flags & !NOWAIT == END {
         win32::end_win16_dispdib(cpu, tid);
         return Some(0);
     }
-    if flags & (BEGIN | DONTLOCKTASK) != (BEGIN | DONTLOCKTASK) || flags & !RAW_BEGIN != 0 {
+    if info != 0
+        || bits != 0
+        || flags & (BEGIN | DONTLOCKTASK) != (BEGIN | DONTLOCKTASK)
+        || flags & !RAW_BEGIN != 0
+    {
         return Some(NOT_SUPPORTED);
     }
     match win32::win16_dispdib_owner(cpu) {

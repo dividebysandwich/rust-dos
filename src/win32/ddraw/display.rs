@@ -273,6 +273,10 @@ pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
     take_raw_vga(cpu, (w, h, 8), DISPDIB, 0);
 }
 
+/// The Win16 task `tid` takes the VGA through DISPDIB's DisplayDib (the
+/// raw form, with no bitmap): the 320-pixel mode of `height` lines, set
+/// as for DisplayDibWindow. A begin while the task has it already only
+/// counts one more end to wait for, and keeps the mode.
 pub(crate) fn begin_win16_dispdib(cpu: &mut Cpu, height: u32, tid: u32) {
     if win16_dispdib_owner(cpu) == Some(tid) {
         let depth = &mut state(cpu).display.dispdib_depth;
@@ -284,6 +288,8 @@ pub(crate) fn begin_win16_dispdib(cpu: &mut Cpu, height: u32, tid: u32) {
     crate::win32::user32::dispdib::set_vga_mode(cpu, height);
 }
 
+/// Match an end to a begin from the task that owns the Win16 DISPDIB
+/// session. Its final end gives the screen back to the desktop.
 pub(crate) fn end_win16_dispdib(cpu: &mut Cpu, tid: u32) {
     if win16_dispdib_owner(cpu) != Some(tid) {
         return;
@@ -295,6 +301,8 @@ pub(crate) fn end_win16_dispdib(cpu: &mut Cpu, tid: u32) {
     }
 }
 
+/// The thread of the Win16 task that has the VGA through DISPDIB's
+/// 16-bit entry points (`begin_win16_dispdib`), if one has it.
 pub(crate) fn win16_dispdib_owner(cpu: &Cpu) -> Option<u32> {
     let display = &cpu.bus.win32.ddraw.display;
     (display.mode_owner == DISPDIB16).then_some(*display.vdd_tid)
@@ -658,3 +666,21 @@ crate::state_fields!(Polls {
 #[cfg(test)]
 #[path = "glide_exclusive_tests.rs"]
 mod glide_exclusive_tests;
+
+#[cfg(test)]
+#[test]
+fn win16_dispdib_keeps_the_first_mode_until_its_last_end() {
+    let mut cpu = Cpu::new(crate::test_dir::path("win16-dispdib-nesting"));
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 200, 1);
+    end_win16_dispdib(&mut cpu, 2);
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(state(&mut cpu).display.mode, (320, 240, 8));
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    end_win16_vga(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+}
