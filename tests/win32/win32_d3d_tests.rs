@@ -1237,6 +1237,7 @@ const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
 const DEV7_CLEAR: u32 = 10;
 const DEV7_SET_RENDER_STATE: u32 = 20;
+const DEV7_GET_RENDER_STATE: u32 = 21;
 const DEV7_DRAW_PRIMITIVE: u32 = 25;
 const DEV7_SET_TEXTURE: u32 = 35;
 const DEV7_SET_TEXTURE_STAGE_STATE: u32 = 37;
@@ -1328,6 +1329,8 @@ fn quad(x0: f32, y0: f32, x1: f32, y1: f32, z: f32, color: u32) -> Vec<Tl> {
 enum Step {
     /// SetRenderState.
     State(u32, u32),
+    /// GetRenderState (Direct3D 7), with the output at a data offset.
+    ReadState { state: u32, output: u32 },
     /// DrawPrimitive of a triangle list.
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
@@ -1766,6 +1769,12 @@ fn scene_program_with(
                 Step::State(s, v) => {
                     c.com(a, l, DEVICE, set_state, &[Arg::I(*s), Arg::I(*v)])?;
                 }
+                Step::ReadState { state, output } => {
+                    assert!(ex, "a Direct3D 7 step");
+                    a.mov(dword_ptr(l.at(*output)), 0xDEAD_BEEFu32)?;
+                    let args = [Arg::I(*state), Arg::At(*output)];
+                    c.com(a, l, DEVICE, DEV7_GET_RENDER_STATE, &args)?;
+                }
                 Step::Stage(s, v) => {
                     let args = [Arg::I(0), Arg::I(*s), Arg::I(*v)];
                     c.com(a, l, DEVICE, DEV7_SET_TEXTURE_STAGE_STATE, &args)?;
@@ -2054,7 +2063,11 @@ fn draw_scene32(test: &str, scene: &Scene) -> Vec<u32> {
 
 /// The 5-6-5 pixel at (x, y) as 8-bit red, green and blue.
 fn rgb(pixels: &[u16], x: usize, y: usize) -> [u32; 3] {
-    let p = pixels[y * 64 + x] as u32;
+    rgb565(pixels[y * 64 + x])
+}
+
+fn rgb565(pixel: u16) -> [u32; 3] {
+    let p = u32::from(pixel);
     let (r, g, b) = (p >> 11, (p >> 5) & 0x3F, p & 0x1F);
     [r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]
 }
@@ -2974,6 +2987,102 @@ fn alpha_blending_mixes_with_the_target() {
     assert_rgb(&p, 48, 30, [0, 0, 255], 0);
 }
 
+fn check_alpha_blend_enable(test: &str, api: Api, toadforce: bool) {
+    const VALUES: [u32; 5] = [0, 1, 2, 3, u32::MAX];
+    const READBACKS: u32 = 0x40;
+    const GUID_OFFSET: u32 = 0xC4;
+    let mut steps = vec![
+        // The first step with data puts the D3DDEVICEDESC7 at SCENE.
+        Step::Call(DEV7_GET_CAPS, vec![], vec![0; 236 / 4]),
+        Step::State(RS_SRCBLEND, 5), // SRCALPHA
+        Step::State(RS_DESTBLEND, 6), // INVSRCALPHA
+    ];
+    for (i, value) in VALUES.into_iter().enumerate() {
+        let x = 4.0 + 12.0 * i as f32;
+        let triangle = |color| {
+            Step::Draw(vec![
+                tl(x, 16.0, 0.5, color),
+                tl(x + 8.0, 16.0, 0.5, color),
+                tl(x, 40.0, 0.5, color),
+            ])
+        };
+        // Draw the blue background with blending disabled before each
+        // case. Even a backend that leaves the last draw's enable
+        // setting in place has to turn blending on for each nonzero.
+        steps.extend([
+            Step::State(RS_ALPHABLENDENABLE, 0),
+            triangle(BLUE),
+            Step::State(RS_ALPHABLENDENABLE, value),
+            Step::ReadState {
+                state: RS_ALPHABLENDENABLE,
+                output: READBACKS + 4 * i as u32,
+            },
+            triangle(0x80FF_0000),
+        ]);
+    }
+    let scene = Scene {
+        api,
+        ..toadforce_scene(steps)
+    };
+    let (exe, data) = scene_program(&scene);
+    let mut cpu = if toadforce {
+        machine_toadforce(test, exe)
+    } else {
+        machine(test, exe)
+    };
+    run_until_done(&mut cpu, data);
+    let calls = results(&cpu, data, peek(&cpu, data + CALLS));
+    assert!(calls[1..].iter().all(|&hr| hr == 0), "results: {calls:X?}");
+
+    let expected_guid = if api == Api::D3D7Rgb { RGB } else { HAL };
+    assert_eq!(peek(&cpu, data + SCENE + GUID_OFFSET), expected_guid);
+    if toadforce {
+        drew_on_the_card(&cpu, &scene);
+    } else {
+        let card = cpu.bus.voodoo_status().expect("a Voodoo3");
+        let drew_on_voodoo3 = card["triangles"].as_u64().unwrap() != 0;
+        assert_eq!(drew_on_voodoo3, api == Api::D3D7);
+    }
+
+    let mut pixels = [0u16; VALUES.len()];
+    for (i, value) in VALUES.into_iter().enumerate() {
+        assert_eq!(
+            peek(&cpu, data + READBACKS + 4 * i as u32),
+            value,
+            "GetRenderState after setting ALPHABLENDENABLE to {value:#010X}"
+        );
+        // The same interior point in each triangle. Spacing the draws
+        // by a multiple of four preserves their dither phase.
+        let x = 6 + 12 * i as u32;
+        pixels[i] = peek(&cpu, data + PIXELS + 2 * (22 * 64 + x)) as u16;
+    }
+    assert_eq!(rgb565(pixels[0]), [255, 0, 0], "blending disabled");
+    let blended = rgb565(pixels[1]);
+    assert!(near(blended, [128, 0, 127], 12), "blended pixel: {blended:?}");
+    assert_ne!(pixels[0], pixels[1]);
+    for (i, value) in VALUES.into_iter().enumerate().skip(2) {
+        assert_eq!(
+            pixels[i], pixels[1],
+            "ALPHABLENDENABLE={value:#010X} should blend like 1 (RGB565)"
+        );
+    }
+}
+
+#[test]
+fn alpha_blend_enable_voodoo3() {
+    check_alpha_blend_enable("alpha_blend_enable_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn alpha_blend_enable_toadforce() {
+    check_alpha_blend_enable("alpha_blend_enable_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn alpha_blend_enable_rgb() {
+    check_alpha_blend_enable("alpha_blend_enable_rgb", Api::D3D7Rgb, false);
+}
+
 /// The Voodoo3 has no source colour as a source factor. 3dfx's Voodoo3
 /// driver (4.11.01.1151) draws a SRCBLEND of SRCCOLOR as the card's
 /// code 2, the destination's colour there: Outlaw Racers' rain
@@ -3473,7 +3582,6 @@ fn the_specular_color_adds_to_textured_and_untextured_triangles() {
 const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
 const SURF_DELETE_ATTACHED_SURFACE: u32 = 8;
 const DEV7_SET_RENDER_TARGET: u32 = 8;
-const DEV7_GET_RENDER_STATE: u32 = 21;
 const D3DCMP_LESSEQUAL: u32 = 4;
 
 const DDSCAPS_SYSTEMMEMORY: u32 = 0x800;
