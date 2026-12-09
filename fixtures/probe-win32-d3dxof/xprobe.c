@@ -6,7 +6,7 @@ typedef HRESULT (WINAPI *Factory)(Dx *);
 typedef HRESULT (WINAPI *Query)(Dx, const GUID *, Dx *);
 typedef ULONG (WINAPI *Release)(Dx);
 typedef HRESULT (WINAPI *Register)(Dx, void *, DWORD);
-typedef HRESULT (WINAPI *OpenEnum)(Dx, const char *, DWORD, Dx *);
+typedef HRESULT (WINAPI *OpenEnum)(Dx, const void *, DWORD, Dx *);
 typedef HRESULT (WINAPI *DxGetObject)(Dx, Dx *);
 typedef HRESULT (WINAPI *GetType)(Dx, const GUID **);
 typedef HRESULT (WINAPI *GetName)(Dx, char *, DWORD *);
@@ -219,12 +219,62 @@ static void register_trial(Dx x, const char *label, DWORD size, int at, BYTE rep
     templates[at] = old;
 }
 
-static Dx open_enum(Dx x, const char *label, const char *path)
+static Dx open_source(Dx x, const char *label, const void *source, DWORD mode)
 {
     Dx e = MARKER;
-    HRESULT hr = METHOD(x, 3, OpenEnum)(x, path, 0, &e);
+    HRESULT hr = METHOD(x, 3, OpenEnum)(x, source, mode, &e);
     result(label, hr, e);
     return object_ok(hr, e) ? e : 0;
+}
+
+static Dx open_enum(Dx x, const char *label, const char *path)
+{
+    return open_source(x, label, path, 0);
+}
+
+static void source_options(Factory create, DWORD size)
+{
+    static char model[] = "xof 0302txt 0064\nProbeLeaf FromMemory { 3; 9.0;8.0;; }\n";
+    struct {
+        void *bytes;
+        DWORD length;
+    } memory = {model, sizeof model - 1};
+    struct {
+        HMODULE module;
+        LPCSTR name;
+        LPCSTR type;
+    } resource = {NULL, MAKEINTRESOURCEA(300), RT_RCDATA};
+    Dx x = NULL, e, data;
+
+    if (create(&x) < 0 || !x)
+        return;
+    status("Register for alternate sources", METHOD(x, 5, Register)(x, templates, size));
+    e = open_source(x, "Open from memory", &memory, 2);
+    if (e) {
+        data = fetch("Read object from memory", e, 3);
+        inspect("Memory object data", data, FALSE);
+        if (data)
+            DROP(data);
+        DROP(e);
+    }
+    memory.length = 15;
+    e = open_source(x, "Open short header from memory", &memory, 2);
+    if (e)
+        DROP(e);
+    resource.module = GetModuleHandleA(NULL);
+    e = open_source(x, "Open from PE resource", &resource, 1);
+    if (e) {
+        data = fetch("Read object from PE resource", e, 3);
+        inspect("Resource object data", data, FALSE);
+        if (data)
+            DROP(data);
+        DROP(e);
+    }
+    resource.name = MAKEINTRESOURCEA(301);
+    e = open_source(x, "Open missing PE resource", &resource, 1);
+    if (e)
+        DROP(e);
+    DROP(x);
 }
 
 static void malformed_inputs(Factory create, DWORD size)
@@ -498,6 +548,7 @@ void start(void)
     malformed_inputs(create, size);
     duplicate_and_bad(create, size);
     lookup(create, size);
+    source_options(create, size);
     explore(x, size);
     text("done");
     completed = TRUE;

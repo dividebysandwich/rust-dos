@@ -50,6 +50,37 @@ Lookup by object ID: 00000000, object
  ID lookup returns same interface: 1
 Lookup missing name: 88760357, null
 Read next after missing name lookup: 88760367, null
+Register for alternate sources: 00000000
+Open from memory: 00000000, object
+Read object from memory: 00000000, object
+Memory object data
+ name size query: 00000000, size=11
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=11, 'FromMemory'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 03 00 00 00 00 00 10 41 00 00 00 41
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 03 00 00 00
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 10 41 00 00 00 41
+Open short header from memory: 8876035D, null
+Open from PE resource: 00000000, object
+Read object from PE resource: 00000000, object
+Resource object data
+ name size query: 00000000, size=7
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=7, 'Packed'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 44 33 22 11 00 00 A0 3F 00 00 20 C0
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 44 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 A0 3F 00 00 20 C0
+Open missing PE resource: 8876035A, null
 Register binary templates: 00000000
 Open text objects: 00000000, object
 Get first top-level object: 00000000, object

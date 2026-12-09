@@ -50,3 +50,9 @@ by GUID still finds the first object and preserves its data interface
 pointer. A missing or differently cased object name returns
 `0x88760357` and leaves the enumerator exhausted. This differs from
 named members within an object, whose lookup ignores case.
+
+The same parser is reached by the source options in Microsoft's
+*DXFILE Constants*. A text object read from memory and a binary
+object read from a PE resource give their respective 12-byte
+payloads. A short header in memory gives `0x8876035D`, and a missing
+resource gives `0x8876035A`. Neither failure returns an enumerator.
