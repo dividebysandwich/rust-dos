@@ -187,7 +187,12 @@ fn dos_call(cpu: &mut Cpu, code: u32, input: u32, output: u32, returned: u32) ->
     for (i, reg) in regs.iter_mut().enumerate() {
         *reg = cpu.bus.guest_read_32(input + 4 * i as u32);
     }
-    if cpu.bus.guest_faulted() {
+    // The input and output can share storage. Check both destinations
+    // before an IOCTL writes anything, so a retry reads the same input.
+    if cpu.bus.guest_faulted()
+        || !cpu.bus.guest_probe(output, DIOC_SIZE as usize, true)
+        || (returned != 0 && !cpu.bus.guest_probe(returned, 4, true))
+    {
         return None;
     }
     let result = match code {
@@ -237,11 +242,15 @@ fn ioctl(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>> {
 }
 
 /// Windows 98 SE writes its swap-file pathname, returns the protected-mode
-/// pager type (AX=3), and splits the size in 4 KiB pages between CX and BX.
-/// It returns the same result for either category, regardless of BL.
+/// pager type (AX=3), and gives the size in 4 KiB pages in CX:BX. The
+/// probe found the same result for both categories and the drives tested.
 fn find_swap_file(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>> {
-    let path = b"C:\\WINDOWS\\WIN386.SWP\0";
-    cpu.bus.guest_write_bytes(regs[EDX], path);
+    let path = format!("{}\\WIN386.SWP\0", super::path::WINDOWS);
+    let at = regs[EDX];
+    if !cpu.bus.guest_probe(at, path.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(at, path.as_bytes());
     if cpu.bus.guest_faulted() {
         return None;
     }
@@ -320,7 +329,11 @@ fn drive_map_info(cpu: &mut Cpu, drive: u8, at: u32) -> Option<Result<u16, u16>>
     info[2] = unit;
     // dmiAssociatedDriveMap at 4 stays 0.
     info[7..15].copy_from_slice(&start.to_le_bytes());
-    cpu.bus.guest_write_bytes(at + 1, &info);
+    let at = at.wrapping_add(1);
+    if !cpu.bus.guest_probe(at, info.len(), true) {
+        return None;
+    }
+    cpu.bus.guest_write_bytes(at, &info);
     if cpu.bus.guest_faulted() {
         return None;
     }

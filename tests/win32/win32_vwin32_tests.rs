@@ -1,11 +1,12 @@
 //! VWIN32 through CreateFileA("\\.\VWIN32") and DeviceIoControl: Get
 //! Drive Map Info (INT 21h AX=440Dh, CX=086Fh), which Prince of Persia 3D
-//! asks for each drive, and the errors of the other control codes and
-//! handles. The expected values are those a probe program measured on
-//! Windows 98 SE booted from an IDE hard disk with a CD-ROM drive. The
-//! programs are PE files made with rust-dos-pe's builder, their code
-//! assembled with iced; each ends with exit code 100 when every check
-//! passed, or with the number of the check that failed.
+//! asks for each drive, Find Swap File (CX=086Eh or 486Eh), and the
+//! errors of other control codes and handles. The expected results come
+//! from probes on Windows 98 SE booted from an IDE disk with a CD-ROM
+//! drive, using the built-in pager's capacity for the reported size. The
+//! programs are PE files made with rust-dos-pe's builder and assembled
+//! with iced. Exit code 100 means every check passed; any other code
+//! identifies the check that failed.
 
 use crate::cdimage;
 use iced_x86::code_asm::*;
@@ -239,7 +240,7 @@ fn data() -> Vec<u8> {
 
 /// Run T.EXE in a folder of its own as C:, with a CD image on D:, to its
 /// end: its exit code and what it printed.
-fn run(test: &str, exe: Vec<u8>) -> (u8, String) {
+fn run(test: &str, exe: Vec<u8>, memory_mb: usize) -> (u8, String) {
     let base = PathBuf::from("target/test_win32").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -251,7 +252,7 @@ fn run(test: &str, exe: Vec<u8>) -> (u8, String) {
     let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
     fs::write(&cue, sheet).unwrap();
 
-    let mut cpu = Cpu::new(base);
+    let mut cpu = Cpu::with_memory(base, memory_mb);
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.bus
@@ -343,24 +344,25 @@ fn vwin32_gives_the_drive_map_windows_98_gives() {
         call_handle_close(a, l, 22)?;
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
-    let (code, text) = run("vwin32_drive_map", exe);
+    let (code, text) = run("vwin32_drive_map", exe, DEFAULT_MEMORY_MB);
     assert_eq!(code, PASSED, "{text}");
 }
 
 #[test]
 fn vwin32_finds_the_windows_swap_file() {
+    // Twice 129 MiB in 4 KiB pages puts a nonzero word in both CX and BX.
+    const MEMORY_MB: usize = 129;
     let exe = program(&data(), |a, l| {
         open_vwin32(a, l, 1)?;
-        let pages = DEFAULT_MEMORY_MB as u32 * 2 * 256;
         let path = b"C:\\WINDOWS\\WIN386.SWP\0";
 
-        for (category, exit) in [(0x086E, 2u8), (0x486E, 11)] {
+        for (category, drive, exit) in [(0x086E, 0xF118, 2u8), (0x486E, 3, 12)] {
             for offset in (0..32).step_by(4) {
                 a.mov(dword_ptr(l.at(INFO + offset) as u64), 0xA5A5_A5A5u32 as i32)?;
             }
             a.mov(dword_ptr(l.at(RETURNED) as u64), 0)?;
             a.mov(dword_ptr(l.at(REG_EAX) as u64), 0x440D)?;
-            a.mov(dword_ptr(l.at(REG_EBX) as u64), 0xF118)?;
+            a.mov(dword_ptr(l.at(REG_EBX) as u64), drive)?;
             a.mov(dword_ptr(l.at(REG_ECX) as u64), category)?;
             a.mov(dword_ptr(l.at(REG_EDX) as u64), l.at(INFO) as i32)?;
             a.mov(dword_ptr(l.at(REG_FLAGS) as u64), 0x8000)?;
@@ -371,19 +373,22 @@ fn vwin32_finds_the_windows_swap_file() {
             expect_error(a, l, 0x5A5A, exit + 1)?;
             expect_dword(a, l, RETURNED, 28, exit + 2)?;
             expect_dword(a, l, REG_EAX, 3, exit + 3)?;
-            expect_dword(a, l, REG_EBX, pages & 0xFFFF, exit + 4)?;
-            expect_dword(a, l, REG_ECX, pages >> 16, exit + 5)?;
+            expect_dword(a, l, REG_EBX, 0x0200, exit + 4)?;
+            expect_dword(a, l, REG_ECX, 0x0001, exit + 5)?;
             expect_dword(a, l, REG_FLAGS, 0x0246, exit + 6)?;
             for (offset, &byte) in path.iter().enumerate() {
                 expect_byte(a, l, INFO + offset as u32, byte, exit + 7)?;
             }
-            expect_byte(a, l, INFO + path.len() as u32, 0xA5, exit + 8)?;
+            for offset in path.len() as u32..32 {
+                expect_byte(a, l, INFO + offset, 0xA5, exit + 8)?;
+            }
+            expect_dword(a, l, REG_EDX, l.at(INFO), exit + 9)?;
         }
 
-        call_handle_close(a, l, 20)?;
+        call_handle_close(a, l, 22)?;
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
-    let (code, text) = run("vwin32_swap_file", exe);
+    let (code, text) = run("vwin32_swap_file", exe, MEMORY_MB);
     assert_eq!(code, PASSED, "{text}");
 }
 
@@ -434,6 +439,6 @@ fn device_io_control_fails_as_windows_98s_does() {
         expect_error(a, l, ERROR_INVALID_HANDLE, 18)?;
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
-    let (code, text) = run("vwin32_errors", exe);
+    let (code, text) = run("vwin32_errors", exe, DEFAULT_MEMORY_MB);
     assert_eq!(code, PASSED, "{text}");
 }

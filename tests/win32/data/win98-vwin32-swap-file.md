@@ -33,7 +33,9 @@ File the last field is the pathname when it was terminated with a NUL.
 
 Both categories report a protected-mode pager, with 1800h 4 KiB pages
 in this reference guest. The output ends with a NUL after the pathname.
-The tested drive numbers and input flags do not change the result.
-The built-in Windows reports the capacity of its emulated page file in
-the same units. The filename describes the guest page file; the emulator
-keeps its pages in memory.
+For CX=086Eh, the tested drive numbers and input flags do not change
+the result. The probe leaves ESI, EDI and the high words of EAX, EBX
+and ECX at zero on input. It does not show how Windows handles
+nonzero values there. The built-in Windows reports the capacity of
+its emulated page file in the same units. The filename describes the
+guest page file; the emulator keeps its pages in memory.
