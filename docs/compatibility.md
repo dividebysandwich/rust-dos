@@ -1412,20 +1412,25 @@ opcode, `win32_version=98se` when a message names the version, more
   The first start runs disc 1's `SETUP.EXE`, which its Gateway's
   Install button starts: keep High Detail Terrain and the folder it
   offers, `C:\JANES\LBGOLD`, dismiss its warning about the machine,
-  and skip DirectX. Later starts run `LBWIN.EXE`, which plays from
-  disc 2: when it asks for a disc, press Ctrl+F4 and then OK. The Korea
-  missions read disc 3, the next one Ctrl+F4 puts in
-  ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+  and skip DirectX ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)). The
+  game starts when the setup ends, still at 1.03F, and its opening film
+  can leave a black screen: close rust-dos then.
 
-  Then patch it: quit the game, copy `LBG104E.EXE` into
-  `C:\JANES\LBGOLD`, and for one start add the lines `C:`,
-  `CD \JANES\LBGOLD`, `LBG104E` and `PATCH` to the profile's
-  `[autoexec]`. From the host's shell in that folder,
-  `rust-dos run LBG104E.EXE` and then `rust-dos run PATCH.EXE` do the
-  same ([DOS tools from the host's
+  Patch it before playing: copy `LBG104E.EXE` into `C:\JANES\LBGOLD`,
+  and for one start add the lines `C:`, `CD \JANES\LBGOLD`, `LBG104E`
+  and `PATCH` to the profile's `[autoexec]`. `PATCH` reports "Patch
+  File Processing Complete" with 8 file patches applied, and the game
+  starts. Take the lines out again before the next start. From the
+  host's shell in that folder, `rust-dos run LBG104E.EXE` and then
+  `rust-dos run PATCH.EXE` do the same ([DOS tools from the host's
   shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
   Alt+V in the game then shows "Gold 1.04F".
+
+  Each start begins with disc 1 in the drive, and the game reaches the
+  airbase from it. When it asks for a CD, press Ctrl+F4 and then OK:
+  the first press puts in disc 2, which the training films play from,
+  and a second press disc 3, which the Korea campaign's films need.
 
   ```ini
   [game]
