@@ -60,11 +60,14 @@ rust-dos-lock shared --name guest-probe-llrel -- \
 ## What it shows
 
 - A relative path with a folder in it is appended to each folder of
-  the search path in turn: the program's folder (A, and G, where the
-  current directory has a file of that name too), the current
-  directory (D), the Windows folder (E) and the system folder (F). The
-  first file found loads, and GetModuleFileNameA gives its full path.
+  the search path in turn: the program's folder (A), the current
+  directory (D), the system folder (F) and the Windows folder (E). The
+  file found loads, and GetModuleFileNameA gives its full path.
   Microsoft's LoadLibraryEx reference says the same in its Remarks.
+- The program's folder comes before the current directory: G loads
+  the program's copy. No case has a file in two of the other folders,
+  so the probe doesn't show their order; the built-in Windows takes
+  them in the order of the search path for a bare name.
 - Loading the same name again gives the same module (B).
 - A path whose first folder is `.` names the current directory alone:
   C fails, although the program's folder has the file.
