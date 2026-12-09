@@ -217,8 +217,9 @@ pub(in crate::win32) fn lz_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(wanted as u32)
 }
 
-/// LZCopy writes in 32 KiB blocks, so a lock on a later block does not
-/// stop the earlier ones. This also keeps each DOS write count in range.
+/// LZCopy reads and writes 32 KiB blocks: as on Windows 98 SE
+/// (fixtures/probe-win32-lzcopy-wide), a lock on a later block leaves
+/// the earlier ones written.
 const COPY_BLOCK: usize = 0x8000;
 
 /// LZCopy(source, dest) and CopyLZFile: copy from the start, preserving
