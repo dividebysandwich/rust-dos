@@ -47,6 +47,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "TextOutA",
             "TextOutW",
             "GetTextCharset",
+            "GetFontLanguageInfo",
             "CreateFontA",
             "GetCharWidth32A",
             "GetCharWidth32W",
@@ -346,6 +347,39 @@ fn draw(test: &str, locale: Win32Locale, byte: u8, wide: u16) -> (Vec<u8>, u32) 
     let r = results(&cpu, at, calls.len());
     let bits = peek(&cpu, at + BITS);
     (peek_bytes(&cpu, bits, 64 * 16 * 4), r[7])
+}
+
+/// GetFontLanguageInfo of a memory DC with the system font, of a handle
+/// that isn't a DC's, and the DC's character set, under `locale`.
+fn font_language_info(test: &str, locale: Win32Locale) -> [u32; 3] {
+    use Arg::*;
+    let data = vec![0u8; DATA_SIZE];
+    let calls = vec![
+        call("CreateCompatibleDC", &[I(0)]),
+        call("GetFontLanguageInfo", &[Res(0)]),
+        call("GetFontLanguageInfo", &[I(0x1234)]),
+        call("GetTextCharset", &[Res(0)]),
+    ];
+    let (cpu, at) = run(test, locale, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    [r[1], r[2], r[3]]
+}
+
+/// GetFontLanguageInfo gives GCP_DBCS (6) for a font of a double-byte
+/// character set, such as a Japanese Windows's system font, no flags
+/// for a Western one, since the built-in fonts have no kerning pairs,
+/// and GCP_ERROR (8000h) for a handle that isn't a DC's. Director's
+/// TEXTXTRA.X32 calls it as it starts (#3658).
+#[test]
+fn get_font_language_info_flags_double_byte_fonts() {
+    assert_eq!(
+        font_language_info("font_language_us", Win32Locale::EnUs),
+        [0, 0x8000, 0]
+    );
+    assert_eq!(
+        font_language_info("font_language_ja", Win32Locale::JaJp),
+        [6, 0x8000, 128]
+    );
 }
 
 /// The lit pixels of the 16 columns from `x`, a row a u16.
