@@ -678,11 +678,15 @@ pub(super) fn gain(cpu: &mut Cpu, id: u32) -> (i32, i32) {
 
 /// The default renderer of the multimedia stream `id` plays at the
 /// volume and balance given: a sound that plays goes on from where the
-/// stream is at them.
+/// stream is at them. The values it has already, such as UltraFighters'
+/// put_Volume(0), leave the sound playing as it was.
 pub(super) fn set_gain(cpu: &mut Cpu, id: u32, volume: i32, balance: i32) {
     let Some(m) = multi(cpu, id) else {
         return;
     };
+    if *m.gain == (volume, balance) {
+        return;
+    }
     *m.gain = (volume, balance);
     if m.started.is_some() {
         stop_sound(cpu, id);
