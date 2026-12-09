@@ -62,6 +62,16 @@ pub fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
 }
 
 impl Machine {
+    /// Whether C:'s changes go to the saves folder: a game's, which
+    /// has what a setup installs there.
+    fn c_in_saves(&self) -> bool {
+        let saves = self.dirs.saves();
+        mounted_drives(&self.cpu)
+            .get(&2)
+            .and_then(|c| c.opts.overlay.as_ref())
+            .is_some_and(|overlay| overlay.starts_with(&saves))
+    }
+
     pub fn warn(&mut self, message: &str) {
         self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", message));
     }
@@ -400,11 +410,25 @@ impl Host for Machine {
         Ok(format!("Starting {}", item.title))
     }
 
+    fn refresh_installed(&mut self) {
+        rust_dos::win32::installed::refresh(&mut self.cpu);
+    }
+
+    /// Not while C:'s changes go to a game's saves (a package or a
+    /// profile playing): the install is that game's, and a profile of
+    /// its own would find none of it (`MainHost::game_saves`).
+    fn can_add_games(&self) -> bool {
+        !self.c_in_saves()
+    }
+
     fn add_installed_game(
         &mut self,
         item: &rust_dos::win32::installed::InstalledItem,
         settings: &Settings,
     ) -> Result<(String, String), String> {
+        if self.c_in_saves() {
+            return Err("It is in the saves of the game playing: launch that game".to_string());
+        }
         let dir = self.dirs.games();
         let profiles = games::list(&dir);
         let taken: Vec<String> = profiles.iter().map(|(e, _)| e.id.clone()).collect();

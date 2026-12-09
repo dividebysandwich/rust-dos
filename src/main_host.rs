@@ -941,8 +941,10 @@ impl Host for MainHost<'_, '_> {
         let made = |g: &&rust_dos::win32::installed::InstalledGroup| {
             g.place.is_empty() && added.iter().any(|a| a.eq_ignore_ascii_case(&g.name))
         };
-        // Each group with its own drives: C: and the drives its programs
-        // are on (its CD), as two setups on one C: can have two CDs.
+        // Each group with its own drives: C:, the drives its programs are
+        // on, and the CDs in the drives now, as the setup ran from one
+        // (the game may play from it, with nothing on it in its links).
+        let cds: Vec<u8> = cd_drives(&mounted);
         let groups: Vec<_> = self
             .cpu
             .bus
@@ -954,7 +956,12 @@ impl Host for MainHost<'_, '_> {
             .collect();
         for group in &groups {
             let mut letters = vec![2u8];
-            for d in group.items.iter().filter_map(|item| item.drive()) {
+            for d in group
+                .items
+                .iter()
+                .filter_map(|item| item.drive())
+                .chain(cds.iter().copied())
+            {
                 if !letters.contains(&d) {
                     letters.push(d);
                 }
@@ -1014,6 +1021,10 @@ impl Host for MainHost<'_, '_> {
         Ok(format!("Starting {}", item.title))
     }
 
+    fn refresh_installed(&mut self) {
+        refresh_installed(self.cpu, self.saved.file.as_deref());
+    }
+
     fn can_add_games(&self) -> bool {
         let mounted = crate::config_file::mounted_drives(self.cpu);
         let in_saves = mounted
@@ -1045,7 +1056,10 @@ impl Host for MainHost<'_, '_> {
             drives.push((spec.drive, Some(spec.clone())));
         }
         let mounted = crate::config_file::mounted_drives(self.cpu);
-        for drive in std::iter::once(2u8).chain(item.drive()) {
+        // C:, its program's drive, and the CDs in the drives now (the
+        // game may play from its CD, with nothing on it in its link).
+        let cds = cd_drives(&mounted);
+        for drive in std::iter::once(2u8).chain(item.drive()).chain(cds) {
             if !drives.iter().any(|(d, _)| *d == drive)
                 && let Some(spec) = mounted.get(&drive)
             {
@@ -1245,14 +1259,32 @@ pub(crate) fn installs_dir(config: Option<&std::path::Path>) -> Option<PathBuf> 
     Some(config?.parent()?.join("installed"))
 }
 
+/// The CD-ROM drives among the drives `mounted`.
+fn cd_drives(mounted: &std::collections::BTreeMap<u8, MountSpec>) -> Vec<u8> {
+    mounted
+        .iter()
+        .filter(|(_, spec)| spec.opts.kind == DriveKind::CdRom)
+        .map(|(&d, _)| d)
+        .collect()
+}
+
 /// Read the programs Windows setups installed again: those on the C:
 /// mounted now, their icons kept in the folder of installs beside the
 /// configuration file `config`, and those remembered from earlier runs.
+/// Icons are written there, and those of shortcuts gone deleted, only
+/// where installs are remembered: a host folder as C:, and a run that
+/// isn't deterministic (`Installed::remember`).
 pub(crate) fn refresh_installed(cpu: &mut Cpu, config: Option<&std::path::Path>) {
     cpu.bus.installed.cache = installs_dir(config).map(|d| d.join("icons"));
+    let c_folder = crate::config_file::mounted_drives(cpu)
+        .get(&2)
+        .is_some_and(|c| c.path.is_dir());
+    cpu.bus.installed.keep = cpu.bus.installed.remember && c_folder;
+    cpu.bus.installed.kept.clear();
     rust_dos::win32::installed::refresh(cpu);
     let more = remembered_installs(cpu, config);
     cpu.bus.installed.groups.extend(more);
+    rust_dos::win32::installed::prune_kept(cpu);
 }
 
 /// The installs remembered from earlier runs whose C: isn't the one

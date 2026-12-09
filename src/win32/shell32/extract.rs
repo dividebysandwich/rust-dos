@@ -521,13 +521,24 @@ fn decode_dib(image: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
     if w == 0 || h == 0 || w > 256 || h > 256 {
         return None;
     }
+    // The colours as `image_size` counts them: at most 1 << bits, and
+    // the bit fields' masks after a BITMAPINFOHEADER (BI_BITFIELDS).
     let used = dword(32)? as usize;
     let colors = if bits <= 8 {
-        if used != 0 { used } else { 1 << bits }
+        if used == 0 || used > 1 << bits {
+            1 << bits
+        } else {
+            used
+        }
     } else {
         0
     };
-    let palette = header;
+    let masks = if dword(16)? == 3 && header < 52 {
+        12
+    } else {
+        0
+    };
+    let palette = header + masks;
     // The file's colour count can be anything: checked, as on a 32-bit
     // target it could wrap.
     let xor = palette.checked_add(colors.checked_mul(4)?)?;
@@ -671,6 +682,22 @@ mod tests {
         assert_eq!(rgba.len(), 16 * 16 * 4);
         assert_eq!(&rgba[..4], &[0, 0, 0, 0], "the top row is clear");
         assert_eq!(&rgba[16 * 4..16 * 4 + 4], &[0, 0, 0, 255]);
+    }
+
+    /// A colour count over what the bits can index is 1 << bits, as
+    /// CreateIconFromResourceEx counts it (`image_size`): the pixels
+    /// come after two colours in a 1-bit image that says 256.
+    #[test]
+    fn a_colour_count_too_large_is_the_bits_own() {
+        let mut little = image(16);
+        // biClrUsed = 256; the second colour white.
+        little[32..36].copy_from_slice(&256u32.to_le_bytes());
+        // The XOR rows (all pixels colour 1), after the two colours.
+        let xor = 40 + 2 * 4;
+        little[xor..xor + 16 * 4].fill(0xFF);
+        let (w, h, rgba) = decode_dib(&little).unwrap();
+        assert_eq!((w, h), (16, 16));
+        assert_eq!(&rgba[..4], &[255, 255, 255, 255], "colour 1, white");
     }
 
     /// An icon with only a larger image is made 16 by 16 from it, every

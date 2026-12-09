@@ -82,6 +82,8 @@ struct FakeHost {
     /// What Windows setups installed, the programs started from it and
     /// added to the games, and how often an install was remembered.
     installed: Vec<crate::win32::installed::InstalledGroup>,
+    /// How many times the window asked to read them again.
+    refreshed: usize,
     started: Vec<String>,
     added: Vec<String>,
     remembered: usize,
@@ -136,6 +138,7 @@ impl FakeHost {
             added: vec![],
             remembered: 0,
             no_config: false,
+            refreshed: 0,
         }
     }
 }
@@ -155,6 +158,10 @@ impl Host for FakeHost {
 
     fn remember_install(&mut self, _groups: &[String]) {
         self.remembered += 1;
+    }
+
+    fn refresh_installed(&mut self) {
+        self.refreshed += 1;
     }
 
     fn can_add_games(&self) -> bool {
@@ -3523,6 +3530,71 @@ fn after_a_setup_the_window_offers_its_program_as_a_game() {
         Some("the game")
     );
     assert_eq!(status(&ui), ("The Game is in your games", false));
+}
+
+/// A setup's shortcut that opens a document in Windows' own viewer (a
+/// Read Me in Notepad, a help in WinHelp) isn't offered as the game,
+/// whichever comes first; the list still has it.
+#[test]
+fn the_offer_leaves_out_a_document_in_a_viewer() {
+    use crate::win32::installed::InstalledItem;
+    let mut host = FakeHost::new();
+    let mut group = installed_group("Vendor");
+    let viewer = |title: &str, path: &str, arguments: &str| InstalledItem {
+        title: title.to_string(),
+        path: path.to_string(),
+        arguments: arguments.to_string(),
+        program: true,
+        ..Default::default()
+    };
+    group.items.insert(
+        0,
+        viewer("Help", "C:\\WINDOWS\\WINHELP.EXE", "C:\\GAME\\GAME.HLP"),
+    );
+    group
+        .items
+        .insert(1, viewer("Notes", "C:\\WINDOWS\\notepad.exe", "README.TXT"));
+    group
+        .items
+        .push(viewer("Notepad", "C:\\WINDOWS\\NOTEPAD.EXE", ""));
+    host.installed = vec![group];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    let suggest = ui.suggest.as_ref().expect("the window offers the game");
+    let titles: Vec<&str> = suggest.items.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["The Game", "Notepad"],
+        "a viewer with no document stays"
+    );
+}
+
+/// The window reads what Windows setups installed when the Games page
+/// shows, once a time it opens: not on another page, and again after a
+/// setup added to it.
+#[test]
+fn the_installed_programs_are_read_when_the_games_page_shows() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    ui.page = Page::Emulator;
+    ui.open(&Settings::default(), None, &host);
+    ui.read_installed(&mut host);
+    assert_eq!(host.refreshed, 0, "not on the Emulator page");
+    ui.show_page(Page::Display);
+    while ui.page != Page::Games {
+        ui.key(UiKey::BackTab, &mut host);
+    }
+    assert_eq!(host.refreshed, 1, "read as the Games page shows");
+    ui.key(UiKey::Down, &mut host);
+    ui.key(UiKey::Tab, &mut host);
+    ui.key(UiKey::BackTab, &mut host);
+    assert_eq!(host.refreshed, 1, "once while the window is open");
+    ui.show_installed(&mut host, &[]);
+    assert_eq!(host.refreshed, 2, "again after a setup");
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.read_installed(&mut host);
+    assert_eq!(host.refreshed, 3, "again when the window opens on it");
 }
 
 /// Esc at the offer adds nothing and leaves the list.

@@ -89,6 +89,19 @@ impl GameDialog {
 
 impl ConfigUi {
     /// The profiles and the running game as the frontend has them now.
+    /// Read the programs Windows setups installed (`Host::
+    /// refresh_installed`), once a time the window opens, when the Games
+    /// page shows: reading them can mean reading programs whole for
+    /// their icons, which the other pages don't need.
+    pub fn read_installed(&mut self, host: &mut dyn Host) {
+        if self.open && self.page == super::Page::Games && !self.installed_read {
+            self.installed_read = true;
+            host.refresh_installed();
+            self.installed = host.installed_programs();
+            self.row = self.row.min(self.row_count().saturating_sub(1));
+        }
+    }
+
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();

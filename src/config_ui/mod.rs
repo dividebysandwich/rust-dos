@@ -480,6 +480,8 @@ pub struct ConfigUi {
     /// open, the suggestion of a `[launch]` game, and the icons the last
     /// frame drew, 16 by 16 RGBA at a cell.
     installed: Vec<crate::win32::installed::InstalledGroup>,
+    /// `installed` was read since the window opened (`read_installed`).
+    installed_read: bool,
     installed_open: Vec<String>,
     suggest: Option<installed::Suggest>,
     icons: Vec<((usize, usize), Vec<u8>)>,
@@ -595,6 +597,7 @@ impl ConfigUi {
             states_available: false,
             pictures: Vec::new(),
             installed: Vec::new(),
+            installed_read: false,
             installed_open: Vec::new(),
             suggest: None,
             icons: Vec::new(),
@@ -734,6 +737,7 @@ impl ConfigUi {
     /// Save writes, if there is a file.
     pub fn open(&mut self, settings: &Settings, config_file: Option<PathBuf>, host: &dyn Host) {
         self.open = true;
+        self.installed_read = false;
         self.settings = settings.clone();
         self.memory_mb = settings.memory_mb();
         self.drives = host.drives();

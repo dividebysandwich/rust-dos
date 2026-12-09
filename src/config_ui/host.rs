@@ -151,6 +151,10 @@ pub trait Host {
         let _ = groups;
     }
 
+    /// Read the programs Windows setups installed again, for
+    /// `installed_programs` (the Start Menu, the icons it names).
+    fn refresh_installed(&mut self) {}
+
     /// Whether `add_installed_game` can make profiles (a configuration
     /// file to put them beside).
     fn can_add_games(&self) -> bool {

@@ -39,7 +39,10 @@ impl InstalledItem {
     /// in upper case, its folder where that isn't the program's own, and
     /// its arguments.
     pub fn launch(&self) -> crate::launch::Launch {
-        let game = self.path.to_uppercase();
+        // As a `[launch]` reads it (`launch::dos_path`): ASCII letters
+        // upper-cased, the others as they are.
+        let game =
+            crate::launch::dos_path(&self.path).unwrap_or_else(|_| self.path.to_ascii_uppercase());
         // A folder without its last backslash, but a root as `D:\`.
         let folder_of = |path: &str| {
             let path = path.trim_end_matches('\\');
@@ -292,8 +295,8 @@ fn icon(cpu: &mut Cpu, name: &str, index: i32) -> Option<Vec<u8>> {
 /// icon also while its file's disc is out of the drive: `found` is
 /// written to the icon folder, and an icon not found now (its CD taken
 /// out) comes from there.
-fn kept_icon(cpu: &Cpu, key: &str, found: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    let Some(dir) = cpu.bus.installed.cache.as_ref() else {
+fn kept_icon(cpu: &mut Cpu, key: &str, found: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let Some(dir) = cpu.bus.installed.cache.clone() else {
         return found;
     };
     // FNV-1a of the key, case and the kind of slash ignored, for a
@@ -302,14 +305,17 @@ fn kept_icon(cpu: &Cpu, key: &str, found: Option<Vec<u8>>) -> Option<Vec<u8>> {
     for b in key.to_ascii_uppercase().replace('/', "\\").bytes() {
         hash = (hash ^ b as u64).wrapping_mul(0x100_0000_01b3);
     }
-    let name = format!("{:016x}", hash);
-    let file = dir.join(format!("{}.rgba", name));
+    let name = format!("{:016x}.rgba", hash);
+    let file = dir.join(&name);
+    cpu.bus.installed.kept.push(name);
     match found {
         Some(icon) => {
             // Written again when it changed: a setup run again can give
             // the shortcut another icon.
-            if std::fs::read(&file).ok().as_deref() != Some(icon.as_slice()) {
-                let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&file, &icon));
+            if cpu.bus.installed.keep
+                && std::fs::read(&file).ok().as_deref() != Some(icon.as_slice())
+            {
+                let _ = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, &icon));
             }
             Some(icon)
         }
@@ -331,6 +337,33 @@ pub struct Installed {
     /// The folder icons are kept in for when their files are gone (the
     /// CD out); None keeps none.
     pub cache: Option<std::path::PathBuf>,
+    /// Whether icons read are written there: only where installs are
+    /// remembered (a host folder as C:, not a deterministic run).
+    pub keep: bool,
+    /// The frontend remembers installs and keeps their icons: the
+    /// desktop program's, in a run that isn't deterministic.
+    pub remember: bool,
+    /// The files there of the icons the last listing looked up
+    /// (`prune_kept`).
+    pub kept: Vec<String>,
+}
+
+/// Delete the kept icons the last listing didn't look up: their
+/// shortcuts are gone.
+pub fn prune_kept(cpu: &Cpu) {
+    let installed = &cpu.bus.installed;
+    let Some(dir) = installed.cache.as_ref().filter(|_| installed.keep) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".rgba") && !installed.kept.contains(&name) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The name the list gives the group in the folder `folder` of
@@ -409,10 +442,9 @@ pub fn link_written(cpu: &mut Cpu, file: &str) {
         return;
     }
     let file = &long_path(cpu, file);
-    let programs = format!(
-        "{}\\",
-        super::folders::programs_folder(cpu).trim_end_matches('\\')
-    );
+    // The registry's Programs folder can name it by short names too.
+    let programs = long_path(cpu, &super::folders::programs_folder(cpu));
+    let programs = format!("{}\\", programs.trim_end_matches('\\'));
     let Some(rest) = file
         .get(..programs.len())
         .filter(|p| p.eq_ignore_ascii_case(&programs))
@@ -665,8 +697,10 @@ impl Host<'_> {
     /// that is a folder, or through the drive mounted now when that is
     /// the same image (its CD in the drive).
     fn file(&self, cpu: &mut Cpu, name: &str) -> Option<Vec<u8>> {
+        // A full path (`C:\\...`); a drive's own folder (`C:GAME.ICO`)
+        // has no meaning here.
         let bytes = name.as_bytes();
-        if bytes.len() < 3 || bytes[1] != b':' {
+        if bytes.len() < 3 || bytes[1] != b':' || bytes[2] != b'\\' {
             return None;
         }
         let drive = bytes[0].to_ascii_uppercase().wrapping_sub(b'A');
@@ -722,6 +756,10 @@ mod tests {
         let launch = item("D:\\SETUP.EXE", "D:", "").launch();
         assert_eq!(launch.folder, None, "D: is the root, the program's own");
         assert_eq!(item("C:\\G.EXE", "", "").launch().folder, None);
+        // ASCII letters upper-cased, as a `[launch]` has them: the others
+        // stay, so the path still names the file.
+        let launch = item("C:\\Spiele\\Große Schlacht\\game.exe", "", "").launch();
+        assert_eq!(launch.game, "C:\\SPIELE\\GROßE SCHLACHT\\GAME.EXE");
     }
 
     /// A PIF of `program`, `directory` and `parameters` (pif.rs's basic
@@ -875,24 +913,39 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let icon = vec![7u8; 16 * 16 * 4];
-        assert_eq!(kept_icon(&cpu, "a", Some(icon.clone())), Some(icon.clone()));
         assert_eq!(
-            kept_icon(&cpu, "a", None),
+            kept_icon(&mut cpu, "a", Some(icon.clone())),
+            Some(icon.clone())
+        );
+        assert_eq!(
+            kept_icon(&mut cpu, "a", None),
             None,
             "none is kept without a folder"
         );
         cpu.bus.installed.cache = Some(dir.clone());
-        kept_icon(&cpu, "a", Some(icon.clone()));
+        kept_icon(&mut cpu, "a", Some(icon.clone()));
         assert_eq!(
-            kept_icon(&cpu, "A", None),
-            Some(icon),
+            kept_icon(&mut cpu, "a", None),
+            None,
+            "none written without keep"
+        );
+        cpu.bus.installed.keep = true;
+        kept_icon(&mut cpu, "a", Some(icon.clone()));
+        assert_eq!(
+            kept_icon(&mut cpu, "A", None),
+            Some(icon.clone()),
             "the case of the key aside"
         );
-        assert_eq!(kept_icon(&cpu, "b", None), None);
+        assert_eq!(kept_icon(&mut cpu, "b", None), None);
+        // A listing that looks up only b's icon drops a's.
+        cpu.bus.installed.kept.clear();
+        kept_icon(&mut cpu, "b", Some(icon));
+        prune_kept(&cpu);
+        assert_eq!(kept_icon(&mut cpu, "a", None), None, "a's shortcut is gone");
         // A shortcut given another icon (its setup run again) keeps the
         // new one.
         let other = vec![9u8; 16 * 16 * 4];
-        kept_icon(&cpu, "a", Some(other.clone()));
-        assert_eq!(kept_icon(&cpu, "a", None), Some(other));
+        kept_icon(&mut cpu, "a", Some(other.clone()));
+        assert_eq!(kept_icon(&mut cpu, "a", None), Some(other));
     }
 }

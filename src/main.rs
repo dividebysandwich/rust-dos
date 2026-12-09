@@ -399,6 +399,9 @@ fn main() -> Result<ExitCode, String> {
     // has been set aside for it: paused, its keys released.
     let mut ui = ConfigUi::new();
     let mut ui_shown = false;
+    // Windows setups' installs are remembered, with their icons, in a run
+    // that isn't deterministic (a recorded scene plays the same anywhere).
+    cpu.bus.installed.remember = det.is_none();
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
@@ -580,8 +583,9 @@ fn main() -> Result<ExitCode, String> {
                     None => saved.file.clone(),
                 };
                 let current = settings.clone();
-                main_host::refresh_installed(&mut cpu, saved.file.as_deref());
                 ui.open(&current, file, &host!());
+                // The Start Menu is read when the Games page shows.
+                ui.read_installed(&mut host!());
             }
         };
     }
@@ -2205,10 +2209,12 @@ fn main() -> Result<ExitCode, String> {
         // and has ended: the Games page shows them. With
         // `win32_setup_list` off, the install is only remembered.
         let setup_list = settings.win32_setup_list;
-        // A deterministic run (a recorded scene) plays as without this
-        // list: what its setup installs opens nothing and is remembered
-        // nowhere.
-        if det.is_some() {
+        // A deterministic run (a recorded scene), one without a window,
+        // and one the debug server drives play as without this list:
+        // what a setup installs opens nothing and is remembered nowhere.
+        // A window that can't be seen would take the remote keys meant
+        // for the program, and write profiles nobody asked for.
+        if det.is_some() || headless || args.debug_server.is_some() {
             cpu.bus.installed.added.clear();
         }
         match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {

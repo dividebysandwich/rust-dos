@@ -710,13 +710,16 @@ impl Machine {
             self.ui.close();
         } else {
             let current = self.settings.clone();
-            rust_dos::win32::installed::refresh(&mut self.cpu);
             // While a game plays, F2 saves to its profile.
             let file = match &self.game {
                 Some(game) => format!("games/{}.conf", game.id),
                 None => CONFIG_FILE.to_string(),
             };
-            self.with_ui(|ui, host| ui.open(&current, Some(PathBuf::from(file)), &*host));
+            self.with_ui(|ui, host| {
+                ui.open(&current, Some(PathBuf::from(file)), &*host);
+                // The Start Menu is read when the Games page shows.
+                ui.read_installed(host);
+            });
         }
     }
 
@@ -1550,6 +1553,10 @@ impl Host for PageHost<'_> {
 
     fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
         self.cpu.bus.installed.groups.clone()
+    }
+
+    fn refresh_installed(&mut self) {
+        rust_dos::win32::installed::refresh(self.cpu);
     }
 
     fn start_installed(

@@ -760,8 +760,9 @@ impl Core {
             self.release_input();
             let current = self.m.settings.clone();
             let file = self.m.config_path();
-            rust_dos::win32::installed::refresh(&mut self.m.cpu);
             self.ui.open(&current, Some(file), &self.m);
+            // The Start Menu is read when the Games page shows.
+            self.ui.read_installed(&mut self.m);
         }
     }
 

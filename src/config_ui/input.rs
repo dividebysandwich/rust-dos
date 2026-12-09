@@ -18,6 +18,12 @@ impl ConfigUi {
     }
 
     pub fn key(&mut self, key: UiKey, host: &mut dyn Host) {
+        self.key_here(key, host);
+        // A key that went to the Games page shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
         if !self.open {
             return;
         }
@@ -88,6 +94,12 @@ impl ConfigUi {
 
     /// A left click at frame pixel (`x`, `y`).
     pub fn click(&mut self, x: i32, y: i32, host: &mut dyn Host) {
+        self.click_here(x, y, host);
+        // A click on the Games page's tab shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn click_here(&mut self, x: i32, y: i32, host: &mut dyn Host) {
         let (x, y) = (x.div_euclid(self.zoom as i32), y.div_euclid(self.zoom as i32));
         let hit = self.layout.and_then(|l| l.cell_at(x, y)).and_then(|(col, row)| {
             self.hits

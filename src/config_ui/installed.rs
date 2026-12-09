@@ -10,6 +10,19 @@ use super::{ConfigUi, Hit, Host, Target, UiKey, fit};
 use crate::video::Frame;
 use crate::win32::installed::{InstalledGroup, InstalledItem};
 
+/// Windows' own programs that show a document: a setup's shortcut to one
+/// with a file to open is a Read Me or a help, not the game.
+const VIEWERS: [&str; 8] = [
+    "NOTEPAD.EXE",
+    "WRITE.EXE",
+    "WORDPAD.EXE",
+    "WINHELP.EXE",
+    "WINHLP32.EXE",
+    "MPLAYER.EXE",
+    "PBRUSH.EXE",
+    "MSPAINT.EXE",
+];
+
 /// A row of the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Row {
@@ -53,6 +66,9 @@ impl ConfigUi {
     /// programs to the games.
     pub fn show_installed(&mut self, host: &mut dyn Host, added: &[String]) {
         self.show_page(super::Page::Games);
+        // Read again: the setup has just added to it.
+        self.installed_read = false;
+        self.read_installed(host);
         self.refresh_games(&*host);
         // The groups the setup made, on the C: mounted now, named as its
         // links' paths were, whose case can differ from the folder's.
@@ -86,11 +102,19 @@ impl ConfigUi {
         }
         host.remember_install(added);
         self.refresh_games(&*host);
+        // A shortcut that opens a document in Windows' own viewer (a Read
+        // Me in Notepad, a help file in WinHelp) isn't the game: the
+        // list has it, the offer doesn't.
+        let viewer = |i: &InstalledItem| {
+            let program = i.path.rsplit('\\').next().unwrap_or("");
+            !i.arguments.trim().is_empty()
+                && VIEWERS.iter().any(|v| program.eq_ignore_ascii_case(v))
+        };
         let items: Vec<InstalledItem> = self
             .installed
             .iter()
             .filter(|g| made(g))
-            .flat_map(|g| g.items.iter().filter(|i| i.program).cloned())
+            .flat_map(|g| g.items.iter().filter(|i| i.program && !viewer(i)).cloned())
             .collect();
         // Its game first: a setup's own shortcuts (to set it up again or
         // take it away) after the rest.
