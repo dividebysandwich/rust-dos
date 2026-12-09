@@ -40,6 +40,7 @@ use crate::win32::task::{self, Next, Task};
 use std::collections::BTreeMap;
 
 pub const CURSOR_COUNTS_SAVED: u16 = 158;
+pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -151,10 +152,13 @@ pub struct Input {
     pub saver_timeout: u32,
     pub idle_since: u64,
     pub saver_due: u64,
+    /// Version 158 wrote each queue's count as a signed 16-bit value.
+    narrow_cursor_counts:
+        Lost<WIDE_CURSOR_COUNTS_SAVED, Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i16>>>,
     /// ShowCursor's count for each input queue, zero if absent. Counts
     /// from old states keep their sign until ShowCursor steps them in
     /// 16 bits.
-    cursor_counts: Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
+    cursor_counts: Since<WIDE_CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
 }
 
 impl Input {
@@ -1475,7 +1479,14 @@ pub(super) fn display_cursor_count(win32: &Win32) -> i32 {
 /// the pointer's queue, or the foreground application over the bare
 /// desktop. The state cannot say what the other queues had.
 pub(crate) fn mend_cursor_count(win32: &mut Win32) {
-    if let Some(count) = win32.user.input.legacy_cursor_count.0.take() {
+    let input = &mut win32.user.input;
+    if let Some(Since(counts)) = input.narrow_cursor_counts.0.take() {
+        input.cursor_counts.0 = counts
+            .into_iter()
+            .map(|(queue, count)| (queue, i32::from(count)))
+            .collect();
+    }
+    if let Some(count) = input.legacy_cursor_count.0.take() {
         let queue = display_cursor_queue(win32);
         let queue = if queue == 0 {
             foreground_cursor_queue(win32)
@@ -3330,6 +3341,7 @@ crate::state_fields!(Input {
     saver_timeout,
     idle_since,
     saver_due,
+    narrow_cursor_counts,
     cursor_counts
 });
 crate::state_fields!(Activation {
@@ -3467,6 +3479,44 @@ mod tests {
                 .expect("the loop ends");
             assert!(calls <= 32768, "{calls} calls from {start}");
         }
+    }
+
+    #[test]
+    fn version_158_cursor_counts_load_and_round_trip() {
+        use crate::savestate::{Reader, State as _, Writer};
+
+        let tag = b"W32 ";
+        let mut saved = Writer::new();
+        saved.section(tag, CURSOR_COUNTS_SAVED, |w| {
+            Input::default().save(w);
+            // Replace the current empty map with the old map's encoding.
+            w.buf.truncate(w.buf.len() - size_of::<u64>());
+            BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
+            42u32.save(w);
+        });
+        let mut reader = Reader::new(&saved.buf).section(tag, CURSOR_COUNTS_SAVED).unwrap();
+        let mut win32 = Win32::default();
+        win32.user.input.load(&mut reader).unwrap();
+        let mut next = 0u32;
+        next.load(&mut reader).unwrap();
+        assert_eq!(next, 42, "the old map ends before the next field");
+        mend_cursor_count(&mut win32);
+        assert_eq!(win32.user.input.cursor_count(10), -2);
+        assert_eq!(win32.user.input.cursor_count(20), 3);
+
+        let legacy = 0xF231_607C_u32 as i32;
+        win32.user.input.set_cursor_count(30, legacy);
+        let mut saved = Writer::new();
+        saved.section(tag, WIDE_CURSOR_COUNTS_SAVED, |w| win32.user.input.save(w));
+        let mut reader = Reader::new(&saved.buf)
+            .section(tag, WIDE_CURSOR_COUNTS_SAVED)
+            .unwrap();
+        win32.user.input.load(&mut reader).unwrap();
+        assert!(reader.is_empty());
+        mend_cursor_count(&mut win32);
+        assert_eq!(win32.user.input.cursor_count(10), -2);
+        assert_eq!(win32.user.input.cursor_count(20), 3);
+        assert_eq!(win32.user.input.cursor_count(30), legacy);
     }
 
     #[test]
