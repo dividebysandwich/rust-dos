@@ -88,17 +88,22 @@ pub(super) fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
     machine_with(test, None, program)
 }
 
-/// A machine with a Voodoo3 as its display adapter or, given a `card`
-/// other than the Voodoo3, its usual adapter and that add-on card.
-fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
+/// A machine with a Voodoo3 or Banshee as its display adapter, or its
+/// usual adapter with an add-on 3dfx card.
+pub(super) fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
-    if card.is_none_or(|c| c == Board::Voodoo3) {
+    let adapter = match card.unwrap_or(Board::Voodoo3) {
+        Board::Voodoo3 => Some(Adapter::Voodoo3),
+        Board::Banshee => Some(Adapter::Banshee),
+        _ => None,
+    };
+    if let Some(adapter) = adapter {
         let setup = VideoSetup {
-            adapter: Adapter::Voodoo3,
+            adapter,
             mono_monitor: false,
         };
         rust_dos::video::bios::install(&mut cpu.bus, setup);
@@ -4804,6 +4809,89 @@ const D3D7_ENUM_DEVICES: u32 = 3;
 const DEV7_GET_CAPS: u32 = 3;
 /// Where the device's description is read to.
 const CAPS7: u32 = 0x600;
+
+fn check_guard_band_caps(test: &str, d3d7: bool) {
+    const ENUMERATED: u32 = 0x700;
+    const HAL_CAPS: u32 = 0x800;
+    const HEL_CAPS: u32 = 0x900;
+    let band_offset = if d3d7 { 0x98 } else { 0xD8 };
+    let mut d = data();
+    target_desc(&mut d, DESC, if d3d7 { 124 } else { 108 }, 64, 64);
+    for at in [HAL_CAPS, HEL_CAPS] {
+        put32(&mut d, at, 252);
+    }
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN)))?;
+        a.imul_3(ecx, ecx, 20)?;
+        if d3d7 {
+            a.mov(edx, dword_ptr(esp + 12))?;
+            a.mov(eax, dword_ptr(edx + 0xC4))?;
+        } else {
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.mov(edx, dword_ptr(esp + 20))?;
+            a.cmp(eax, HAL)?;
+            a.cmove(edx, dword_ptr(esp + 16))?;
+        }
+        a.mov(dword_ptr(ecx + l.at(ENUMERATED)), eax)?;
+        for i in [0, 4, 8, 12] {
+            a.mov(eax, dword_ptr(edx + band_offset + i))?;
+            a.mov(dword_ptr(ecx + l.at(ENUMERATED + 4 + i as u32)), eax)?;
+        }
+        a.inc(dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(if d3d7 { 16 } else { 24 })?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, d3d7, false)?;
+        let iid = if d3d7 { IID_D3D7 } else { IID_D3D3 };
+        c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
+        c.com(a, l, D3D, D3D7_ENUM_DEVICES, &[Arg::Val(ENUM_OK), Arg::I(0)])?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let create = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE), Arg::I(0)];
+        let caps = [Arg::At(HAL_CAPS), Arg::At(HEL_CAPS)];
+        if d3d7 {
+            c.com(a, l, D3D, D3D7_CREATE_DEVICE, &create[..3])?;
+            c.com(a, l, DEVICE, DEV7_GET_CAPS, &caps[..1])?;
+        } else {
+            c.com(a, l, D3D, D3D3_CREATE_DEVICE, &create)?;
+            c.com(a, l, DEVICE, 3, &caps)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    for (board, expected) in [
+        (Board::Banshee, [-2048.0, -2048.0, 2048.0, 2048.0]),
+        (Board::Voodoo3, [0.0; 4]),
+    ] {
+        let mut cpu = machine_with(test, Some(board), exe.clone());
+        run_until_done(&mut cpu, data);
+        let calls = results(&cpu, data, peek(&cpu, data + CALLS));
+        assert!(calls[1..].iter().all(|&hr| hr == 0), "{calls:X?}");
+        let read_band = |at| [0, 4, 8, 12].map(|i| peek_f32(&cpu, data + at + i));
+        assert_eq!(peek(&cpu, data + SEEN), 2);
+        assert_eq!(peek(&cpu, data + ENUMERATED), RGB);
+        assert_eq!(read_band(ENUMERATED + 4), [0.0; 4], "{board:?} RGB");
+        assert_eq!(peek(&cpu, data + ENUMERATED + 20), HAL);
+        let enumerated = read_band(ENUMERATED + 24);
+        let device = read_band(HAL_CAPS + band_offset as u32);
+        assert_eq!((enumerated, device), (expected, expected), "{board:?}: enum and device");
+    }
+}
+
+#[test]
+fn direct3d_6_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d6_guard_band_caps", false);
+}
+
+#[test]
+fn direct3d_7_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d7_guard_band_caps", true);
+}
 
 /// A program that lists Direct3D 7's devices, makes the T&L HAL
 /// device and reads its description: its results, with the machine

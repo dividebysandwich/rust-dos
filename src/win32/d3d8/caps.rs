@@ -32,6 +32,7 @@ pub const MAX_POINT_SIZE: f32 = 1.0;
 
 /// D3DCAPS8's size.
 const SIZE: usize = 53 * 4;
+const GUARD_BAND_WORDS: std::ops::Range<usize> = 29..33;
 
 /// The card of the display adapter that Direct3D 8 has its HAL device
 /// on: a ToadForce with level 1, a Banshee or a Voodoo3. None on a
@@ -131,10 +132,7 @@ pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     w[26] = card.texture_aspect;
     w[27] = card.anisotropy;
     w[28] = 65536.0f32.to_bits();
-    // The guard band, as Direct3D 7's HAL has it.
-    for (i, g) in card.guard_band.iter().enumerate() {
-        w[29 + i] = g.to_bits();
-    }
+    w[GUARD_BAND_WORDS].copy_from_slice(&card.guard_band.map(f32::to_bits));
     w[34] = card.stencil;
     // Eight sets of texture coordinates.
     w[35] = 8;
@@ -186,7 +184,12 @@ pub fn write(cpu: &mut Cpu, at: u32, whose: Whose) -> u32 {
     if at == 0 || !cpu.bus.guest_probe(at, SIZE, true) {
         return D3DERR_INVALIDCALL;
     }
-    let w = words(cpu, whose);
+    let mut w = words(cpu, whose);
+    // The Voodoo3 driver reports zero extents in Direct3D 8. Direct3D 9
+    // builds on `words` and keeps its existing caps until measured.
+    if card(cpu).is_some_and(|kind| hal::is_voodoo3(cpu, kind)) {
+        w[GUARD_BAND_WORDS].fill(0);
+    }
     for (i, v) in w.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }
