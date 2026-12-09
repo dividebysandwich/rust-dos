@@ -232,35 +232,50 @@ pub(in crate::win32) fn lz_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if file::open_of(cpu, dest).is_none() {
         return Some(LZERROR_BADINHANDLE as u32);
     }
-    let mut src = source;
-    let mut opened = false;
-    if lz_file(cpu, src).is_none() {
-        let handle = lz_init_handle(cpu, src);
-        if handle <= 0 {
-            return Some(0);
-        }
-        opened = handle as u32 != src;
-        src = handle as u32;
-    }
-
-    let (result, real) = if let Some(f) = lz_file(cpu, src) {
+    let (result, real) = if let Some(f) = lz_file(cpu, source) {
         let end = (f.length as usize).min(f.data.len());
         let bytes = f.data[..end].to_vec();
         let real = f.file;
         (write_copy_blocks(cpu, dest, &bytes, LZERROR_BADOUTHANDLE), real)
     } else {
-        (copy_plain(cpu, src, dest), src)
+        let result = match expand_raw(cpu, source) {
+            Ok(Some(bytes)) => write_copy_blocks(cpu, dest, &bytes, LZERROR_BADOUTHANDLE),
+            Ok(None) => copy_plain(cpu, source, dest),
+            Err(_) => return Some(0),
+        };
+        (result, source)
     };
     match result {
         Ok(count) => {
             copy_time(cpu, real, dest);
-            if opened {
-                lz_close(cpu, &[src]);
-            }
             Some(count)
         }
         Err(code) => Some(code as u32),
     }
+}
+
+/// The expanded contents of the file `file` when it is compressed, its
+/// pointer then at its end; None, its pointer at its start, when it
+/// isn't. On Windows 98 SE (fixtures/probe-win32-lzcopy-handles), LZCopy
+/// expands a file's own handle without taking an LZ handle, so it works
+/// with every LZ handle taken, and the file's handle stays open after a
+/// copy that works or fails.
+fn expand_raw(cpu: &mut Cpu, file: u32) -> Result<Option<Vec<u8>>, i32> {
+    let head = super::seek_file(cpu, file, 0, 0)
+        .and_then(|_| super::read_file(cpu, file, HEADER as u32))
+        .map_err(|_| LZERROR_BADINHANDLE)?;
+    let Some((method, _, length)) = header(&head) else {
+        let _ = super::seek_file(cpu, file, 0, 0);
+        return Ok(None);
+    };
+    if method != b'A' {
+        let _ = super::seek_file(cpu, file, 0, 0);
+        return Err(LZERROR_UNKNOWNALG);
+    }
+    let bytes = read_all(cpu, file).map_err(|_| LZERROR_BADINHANDLE)?;
+    let mut data = expand(&bytes[HEADER..]);
+    data.truncate(length as usize);
+    Ok(Some(data))
 }
 
 /// Write buffered contents a block at a time. Windows 98 reports a
@@ -595,6 +610,61 @@ mod tests {
                 std::fs::read(root.join("RESULT.DAT")).unwrap(),
                 expected[..COPY_BLOCK]
             );
+        }
+    }
+
+    /// As on Windows 98 SE (fixtures/probe-win32-lzcopy-handles), a copy
+    /// from a compressed file's own handle takes no LZ handle, works with
+    /// all of them taken, and leaves that handle open at the file's end,
+    /// whether the copy works or a lock stops it.
+    #[test]
+    fn copies_from_a_raw_handle_without_an_lz_handle() {
+        let root = crate::test_dir::path("lz-copy-raw");
+        std::fs::create_dir_all(&root).unwrap();
+        let expected = large_file();
+        let packed = literal_szdd(&expected);
+        std::fs::write(root.join("SOURCE.DA_"), &packed).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.processes.push(Default::default());
+        let open = |cpu: &mut Cpu, name: &str, access, disposition| {
+            let share = file::FILE_SHARE_READ | file::FILE_SHARE_WRITE;
+            super::super::open_handle(cpu, name, access, share, disposition).unwrap()
+        };
+
+        let mut taken = Vec::new();
+        loop {
+            let raw = open(&mut cpu, "C:\\SOURCE.DA_", file::GENERIC_READ, file::OPEN_EXISTING);
+            let handle = lz_init_handle(&mut cpu, raw);
+            if handle < 0 {
+                assert_eq!(handle, LZERROR_GLOBALLOC);
+                crate::win32::object::close(&mut cpu, raw);
+                break;
+            }
+            taken.push(handle as u32);
+        }
+        let in_use = process(&mut cpu).lz_files.len();
+
+        let access = file::GENERIC_READ | file::GENERIC_WRITE;
+        for locked in [false, true] {
+            let raw = open(&mut cpu, "C:\\SOURCE.DA_", file::GENERIC_READ, file::OPEN_EXISTING);
+            let dest = open(&mut cpu, "C:\\RESULT.DAT", access, file::CREATE_ALWAYS);
+            let locker = open(&mut cpu, "C:\\RESULT.DAT", access, file::OPEN_EXISTING);
+            if locked {
+                assert_eq!(file::lock_file(&mut cpu, &[locker, 0, 0, 1, 0]), Some(1));
+            }
+            let want = if locked { LZERROR_BADOUTHANDLE as u32 } else { expected.len() as u32 };
+            assert_eq!(lz_copy(&mut cpu, &[raw, dest]), Some(want));
+            assert_eq!(process(&mut cpu).lz_files.len(), in_use);
+            assert_eq!(super::super::seek_file(&mut cpu, raw, 0, 1), Ok(packed.len() as u32));
+            for handle in [raw, locker, dest] {
+                crate::win32::object::close(&mut cpu, handle);
+            }
+            if !locked {
+                assert_eq!(std::fs::read(root.join("RESULT.DAT")).unwrap(), expected);
+            }
+        }
+        for handle in taken {
+            lz_close(&mut cpu, &[handle]);
         }
     }
 
