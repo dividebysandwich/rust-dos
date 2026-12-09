@@ -1005,24 +1005,31 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// watching an opponent on and off (00494330). 68BD80 holds the car the
 /// view is on: every frame while nothing is watched, 00496A30 clears it,
 /// and the check of each car (004960C0) sets it to the nearest that
-/// qualifies (00496271); while a car is watched, it keeps that car.
-/// 68BF54 holds the opponent shown last. Action 73, Y, picks the next
-/// opponent to watch (00494440) and stores it both at 68BD80 and at
-/// 68BF54. In the HUD's modes 3 to 5 (5 is the default), the panel drawn
-/// every frame (00494710, called at 00495836) also copies 68BD80 to
-/// 68BF54 whenever that car is an opponent, +0Ch 6 (00494B47). Nothing
-/// clears 68BF54 when a race ends, so in the next race it can point at
-/// a car that has been freed, whether or not Y was pressed.
+/// qualifies (00496271); while a car is watched, it keeps that car. The
+/// one exception: while 68BF54 is set and 6587B0, which the panel below
+/// sets, is 8, 00496A30 keeps 68BD80 until 2500 ms after the time at
+/// 68BF60, and then clears 68BD80, 68BF54 and 68BF58 (00496A81). 68BF54
+/// holds the opponent shown last. Action 73, Y, picks the next opponent
+/// to watch (00494440), stores it both at 68BD80 and at 68BF54, and
+/// turns watching on. In the HUD's modes 3 to 5 (5 is the default), the
+/// panel drawn every frame (00494710, called at 00495836) also copies
+/// 68BD80 to 68BF54 whenever that car is an opponent, +0Ch 6 (00494B47).
+/// So once an opponent has been shown or picked, 68BF54 stays set after
+/// the car is out of range and 68BD80 is 0 again. Nothing clears 68BF54
+/// when a race ends either, so in the next race it can point at a car
+/// that has been freed, whether or not Y was pressed.
 ///
 /// When T turns watching on, the handler checks that 68BF54 holds a car
 /// (00494351), but takes the car for its message from 68BD80: in a
 /// single-player game `mov edx,[68BD80]` (0049439A) and the word at
 /// [edx+80h], in a network game `mov ecx,[68BD80]` (00494384) for a call
-/// that finds the car's player. With no car near, as at the start of the
-/// Boulder Dash race, which has no opponents, 68BD80 is 0 and the read
-/// at 004943A2 faults on address 80h: the game stops on the press of T.
-/// The fault comes from the game's own pointers, so a real PC stops the
-/// same way.
+/// that finds the car's player (004A6750). With no car near, as at the
+/// start of the Boulder Dash race, which has no opponents, 68BD80 is 0.
+/// In a single-player game the read at 004943A2 faults on address 80h.
+/// In a network game the call finds no player with that car and returns
+/// 0, and the read of the string at 0+28h (004943C4) faults. Either way
+/// the game stops on the press of T. The fault comes from the game's own
+/// pointers, so a real PC stops the same way.
 ///
 /// The fix adds the missing check, for 68BD80, where the handler turns
 /// watching on. The 20 bytes from 00494366 that toggle 68BF58 become:
@@ -1041,14 +1048,17 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// with the old flag, is written again before its next read (004943CC)
 /// and popped at the end. So T behaves as the game shipped it in every
 /// case but one: when it would turn watching on with 68BF54 set and
-/// 68BD80 0, the case that faulted, it shows the game's message for no
-/// car to watch (string FAh), the message T gives when 68BF54 is 0, and
-/// watching stays off. Making the existing check test 68BD80 in place
-/// of 68BF54 would also fix the fault, but would change T where 68BF54
-/// is 0 and a car is near, which the bug doesn't need. Reading the car
-/// from 68BF54 would fail too: in a race after the one that stored it,
-/// it can be a freed block, whose word at +80h can make the message's
-/// lookup (004AE620) return 0 for the string the handler then reads.
+/// 68BD80 0, it shows the game's message for no car to watch (string
+/// FAh), the message T gives when 68BF54 is 0, and watching stays off.
+/// The game as shipped faults in that case, except in a network game
+/// whose player table holds a slot with no car, where 004A6750 returns
+/// that slot for 0 and T turns watching on with no car. Making the
+/// existing check test 68BD80 in place of 68BF54 would also fix the
+/// fault, but would change T where 68BF54 is 0 and a car is near, which
+/// the bug doesn't need. Reading the car from 68BF54 would fail too: in
+/// a race after the one that stored it, it can be a freed block, whose
+/// word at +80h can make the message's lookup (004AE620) return 0 for
+/// the string the handler then reads.
 ///
 /// Offsets are RVAs: the program loads at 400000h. CARMA2_HW.EXE of
 /// 2674688 bytes, from the European CD of Sold Out Software, SHA-256
