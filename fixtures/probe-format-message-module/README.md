@@ -46,12 +46,15 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   inserts formatted, a Unicode entry turned into ANSI (é as E9h), the
   text up to its zero (id 3 has no line end and gets none).
 - The table's language is found as FindResourceExA finds a resource's:
-  0, 400h and 800h find the system's language (409h); a language no
-  table has, the primary language alone (9h, 7h) included, finds none.
-  A table that lacks the id gives no message, even when another
-  language's table has it, with 0 too.
-- Every failure returns 0 with ERROR_MR_MID_NOT_FOUND (317), the
-  missing language and the missing table included.
+  0, 400h and 800h find the English table (409h); a language no table
+  has, the primary language alone (9h, 7h) included, finds none. The
+  machine's user and system languages are both 409h, which is also US
+  English, so the run doesn't tell which of them 0, 400h and 800h
+  follow. A table that lacks the id gives no message, even when
+  another language's table has it, with 0 too.
+- Every call that finds no message returns 0 with
+  ERROR_MR_MID_NOT_FOUND (317), the missing language and the missing
+  table included.
 - NULL as the module is the program. KERNEL32's handle gives the
   system's messages; USER32, with no table, fails.
 - With FORMAT_MESSAGE_FROM_SYSTEM too, the module's message comes
@@ -59,7 +62,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   FROM_HMODULE.
 - The buffer too small: 0, ERROR_INSUFFICIENT_BUFFER (122).
 
-The built-in Windows on main (b2bd8c6ae) failed each FROM_HMODULE call
-with the program as the module with 317, except NULL, which gave the
-system's message 1 or 2. With #3649's fix its log is the 86Box log
-line for line.
+The built-in Windows on main (b2bd8c6ae) read no module's table. With
+FROM_HMODULE alone and the program's handle it failed with 317, and
+with NULL it gave the system's message 1 or 2. With FROM_SYSTEM added
+it gave the system's message, so id 1 came out as "Incorrect
+function." where the program's table has it. With #3649's fix its log
+is the 86Box log line for line.
