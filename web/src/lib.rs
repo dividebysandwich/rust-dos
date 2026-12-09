@@ -1377,8 +1377,7 @@ impl PageHost<'_> {
     /// A game has ended: the settings from before it.
     fn end_game(&mut self, game: ActiveGame) {
         let mut base = game.base;
-        // Display Properties' pick stays where these settings have the
-        // depth from before it (`hardware::keep_depth_pick`).
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
         rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
         if let Err(e) = self.apply(&base) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));

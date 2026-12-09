@@ -79,7 +79,17 @@ impl MainHost<'_, '_> {
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let base = self.saved.settings.clone();
-        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        // Display Properties' pick stays under the profile, which only a
+        // depth line of its own replaces (`hardware::keep_depth_pick`).
+        let mut over = base.clone();
+        let pick = rust_dos::hardware::keep_depth_pick(self.cpu, &mut over, self.settings);
+        let mut prepared = games::prepare(
+            id,
+            &over,
+            text,
+            dir,
+            rust_dos::hostdirs::home_dir().as_deref(),
+        )?;
         // A launcher's --fullscreen or --windowed holds for the whole run,
         // over the profile's `fullscreen` line too. The profile keeps its
         // line, as saving writes only what changed from these settings.
@@ -106,9 +116,6 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
-        // Display Properties' pick stays where these settings have the
-        // depth from before it (`hardware::keep_depth_pick`).
-        rust_dos::hardware::keep_depth_pick(self.cpu, &mut prepared.settings, self.settings);
         if let Err(e) = self.apply(&prepared.settings) {
             config_warning(self.cpu, &e);
         }
@@ -144,8 +151,18 @@ impl MainHost<'_, '_> {
         for warning in warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        *self.game =
-            Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: prepared.settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        *self.game = Some(ActiveGame {
+            id: id.to_string(),
+            name: prepared.name,
+            saved: rust_dos::hardware::saved_without_pick(&prepared.settings, &base, pick),
+            base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            saves_lock: prepared.saves_lock,
+        });
         Ok(message)
     }
 
@@ -596,8 +613,7 @@ impl MainHost<'_, '_> {
         self.achievements.game_ended();
         self.cpu.bus.config_dir = config_dir(self.saved.file.as_deref());
         let mut base = game.base.clone();
-        // Display Properties' pick stays where these settings have the
-        // depth from before it (`hardware::keep_depth_pick`).
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
         rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
         if let Err(e) = self.apply(&base) {
             config_warning(self.cpu, &e);

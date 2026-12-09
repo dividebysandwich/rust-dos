@@ -29,6 +29,7 @@ mod ddraw;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
 pub(crate) use ddraw::display::{end_vdd as end_win16_vga, take_vdd as take_win16_vga};
+pub(crate) use screen::depth_bpp;
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
@@ -606,11 +607,10 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
-    /// The `win32_depth` setting Display Properties' pick replaced in
-    /// the frontend's settings (`hardware::take_depth_pick`): settings
-    /// put back with it keep the pick (`hardware::keep_depth_pick`).
-    /// None without a pick, or after the setting changed since.
-    pub depth_pick: Option<crate::config::DesktopDepth>,
+    /// Display Properties' pick is the frontend's `win32_depth` setting
+    /// (`hardware::take_depth_pick`), and settings put back keep it
+    /// (`hardware::keep_depth_pick`), until the setting is set again.
+    pub depth_picked: bool,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -809,7 +809,7 @@ impl Win32 {
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
             depth: self.depth,
-            depth_pick: self.depth_pick,
+            depth_picked: self.depth_picked,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -2517,7 +2517,7 @@ crate::state_fields!(Win32 {
     guest_replace,
     version,
     depth,
-    depth_pick,
+    depth_picked,
     desktop,
     locale,
     shims,

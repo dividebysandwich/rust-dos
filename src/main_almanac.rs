@@ -48,7 +48,7 @@ impl AutoApply {
         {
             let mut base = base.clone();
             self.applied = None;
-            // Display Properties' pick during the program stays
+            // Display Properties' pick stays
             // (`hardware::keep_depth_pick`).
             rust_dos::hardware::keep_depth_pick(host.cpu, &mut base, host.settings);
             if let Err(e) = host.apply(&base) {

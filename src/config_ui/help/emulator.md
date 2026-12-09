@@ -398,7 +398,8 @@ DOS prompt.
 
 Display Properties, which some games open, sets this too: the depth
 picked there shows here and lasts for the run, until you change it
-here or a game's profile sets another one. Save to keep it.
+here or a game's profile sets a depth of its own. Save to keep it,
+for the game that runs if one does.
 
 # Reported DOS version {#dos-version}
 
