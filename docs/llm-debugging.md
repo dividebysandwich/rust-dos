@@ -209,22 +209,23 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `sound_blaster` is the card's BLASTER string for where it answers now,
   after a driver or a Plug and Play configuration moved it (null without a
   card, or while a ViBRA16C's audio device is inactive). To listen or
-  analyse, record `/ws/audio`: a JSON format header, then
-  s16le stereo PCM at 44.1 kHz
+  analyse, record `/ws/audio`: a JSON format header, then s16le stereo PCM
+  at 44.1 kHz
   (`curl -s --max-time 3 ws://localhost:8086/ws/audio -o audio.bin`).
   `ultrasound` is the ULTRASND string, and `midi_synth` says what plays the
   MPU-401 (`soundfont`, `gus` or `none`), with its active voices and any
   patches it couldn't load. `cd` shows the CD audio a CD image drive plays
   through MSCDEX: the drive, `playing`, `paused` or `stopped`, the track and
   the position (MM:SS:FF), or null when nothing was played; the log has a
-  `[MSCDEX] Play audio` line for each Play request.
+  `[MSCDEX] Play audio` line for each Play request. A read of
   `/api/status?reset_peak=true` returns `peak` and then sets it back to 0 in
   the same step, so no sound falls between the two. Plain reads leave it, so
   a watcher polling the status doesn't move another reader's window. For a
   scene's peak, read with `reset_peak=true` at its start and at its end, and
   let one reader reset it at a time (`fixtures/run.py` does at each stop of
-  a plan). Builds from before the parameter set the peak back to 0 at every
-  read, and their `audio` has no `peak_reset`.
+  a plan). `peak_reset` is `on_request` in a build that works this way.
+  Builds from before the parameter set the peak back to 0 at every read, and
+  their `audio` has no `peak_reset`.
 - **Find what ran the sound device dry with `/api/underruns`.** The queue
   is looked at once a video frame. `dry_checks` counts the looks that found
   it empty (`audio.underruns` of `/api/status`), and `events` the stretches

@@ -188,11 +188,13 @@ needs approval for each commit" in `AGENTS.md` too.
    ```
 
    It writes `stats.jsonl` (speed, frame rate, CPU use, video mode, audio
-   peak and underruns every 5 s), `alerts.log` (samples that ran slower
-   than real time or saturated the host thread) and `trouble.log` (log
-   lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does, after 4 hours, or when the quiet flag
-   is there. Start it again once the flag is gone.
+   peak and underruns every 5 s; the peak is the loudest sample since your
+   last `reset_peak=true` read, below, so it rises when sound starts and
+   stays up after the sound stops), `alerts.log` (samples that ran slower
+   than real time or saturated the host thread) and `trouble.log` (log lines
+   such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It stops when
+   the emulator does, after 4 hours, or when the quiet flag is there. Start
+   it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play

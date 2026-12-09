@@ -1300,6 +1300,12 @@ class Run(Tools):
                 lambda plan: plan["setups"]["gl"]["answers"].update({"http://x": ["a"]}),
                 "isn't a request",
             ),
+            (
+                lambda plan: plan["setups"]["gl"]["answers"].update(
+                    {"/api/status?reset_peak=true": ["audio.peak"]}
+                ),
+                "an answer can't reset the audio peak",
+            ),
             (stops(), "no stops"),
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),

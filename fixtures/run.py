@@ -442,6 +442,9 @@ def check_plan(plan, setup):
         need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
         for request, paths in value["answers"].items():
             need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            # It would end each stop's peak window before run.py's own
+            # read does, so every saved peak would be 0.
+            need("reset_peak" not in request, f"{request}: an answer can't reset the audio peak")
             need(
                 isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
                 f"{request} has no paths to compare",
