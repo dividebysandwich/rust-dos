@@ -7,10 +7,10 @@ English retail CD, volume `NBA2000`, with `NBAWIN.EXE` file version
 beside it. Run `D:\AUTORUN.EXE` in built-in Windows 98 SE, choose the
 Typical install and the default destination, and choose Register Later.
 The installer sees the built-in DirectX version and skips its own.
-Start `NBAWIN.EXE` once with the settings below. Proceed from the title
-to Controller Setup, open Config, and accept the default controls.
-Keep that C: folder once `NBA2000.INI` and `DEVCFGS.INI` have been
-written. The fixture checks both files.
+Start `NBAWIN.EXE` once on a Voodoo3 with a Pentium II and 128 MB.
+Proceed from the title to Controller Setup, open Config, and accept
+the default controls. Keep that C: folder once `NBA2000.INI` and
+`DEVCFGS.INI` have been written. The fixture checks both files.
 
 - `--arg installed=DIR` is the C: folder from setup, with
   `Program Files\EA SPORTS\NBA Live 2000` under it. The runner makes a
