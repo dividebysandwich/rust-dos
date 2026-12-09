@@ -6,4 +6,7 @@ init result: 00000000
 init written: 00000001
 init in range: 00000001
 local differs: 00000001
+null result: 80070057
+read-only page: 00000001
+read-only result: 80070057
 done

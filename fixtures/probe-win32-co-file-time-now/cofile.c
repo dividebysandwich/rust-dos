@@ -27,7 +27,7 @@ static int not_after(const FILETIME *a, const FILETIME *b)
 
 void __stdcall start(void)
 {
-    FILETIME before, now, after, local;
+    FILETIME before, now, after, local, *ro;
     DWORD written;
     HRESULT hr;
     int i;
@@ -56,6 +56,12 @@ void __stdcall start(void)
     FileTimeToLocalFileTime(&now, &local);
     line("local differs", local.dwHighDateTime != now.dwHighDateTime ||
                               local.dwLowDateTime != now.dwLowDateTime);
+    /* A null pointer, and a page that can't be written. */
+    line("null result", CoFileTimeNow(0));
+    ro = (FILETIME *)VirtualAlloc(0, 4096, MEM_COMMIT, PAGE_READONLY);
+    line("read-only page", ro != 0);
+    if (ro)
+        line("read-only result", CoFileTimeNow(ro));
     CoUninitialize();
     WriteFile(log_file, "done\r\n", 6, &written, 0);
     CloseHandle(log_file);

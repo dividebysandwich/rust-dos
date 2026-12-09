@@ -1,6 +1,7 @@
 //! CoFileTimeNow writes the time now, in UTC, as a FILETIME, with or
 //! without CoInitialize: between what GetSystemTimeAsFileTime gives
-//! before and after it. Compare against the Windows 98 SE probe in
+//! before and after it. A null pointer gets E_INVALIDARG. Compare
+//! against the Windows 98 SE probe in
 //! fixtures/probe-win32-co-file-time-now.
 
 use iced_x86::code_asm::*;
@@ -14,6 +15,7 @@ const BASE: u32 = 0x40_0000;
 const BEFORE: i32 = 0;
 const NOW: i32 = 8;
 const AFTER: i32 = 16;
+const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 
 #[test]
 fn co_file_time_now_writes_the_system_time() {
@@ -106,6 +108,12 @@ fn program() -> Result<Vec<u8>, IcedError> {
             a.set_label(&mut ok)?;
         }
     }
+    // A null pointer: E_INVALIDARG, check 7.
+    a.push(0)?;
+    a.call(co_file_time_now)?;
+    a.mov(ebx, 7)?;
+    a.cmp(eax, E_INVALIDARG)?;
+    a.jne(fail)?;
     a.xor(ebx, ebx)?;
     a.set_label(&mut fail)?;
     a.push(ebx)?;
