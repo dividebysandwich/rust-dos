@@ -3893,12 +3893,11 @@ the shell or by EXEC, or as the built-in Windows loads a Win32 program,
 when every piece the fix checks is as the game shipped it; the file on
 the disk doesn't change. A Windows booted from a disk image loads its
 programs itself, so the Win32 fixes don't reach it. One patches a
-32-bit program's file as its DOS extender reads it through DOS, which
-EXEC never loads. Others skip a
-program the game starts, with the exit code it would have given, or run
-a Win32 program on the built-in Windows with a few behaviours of the
-older Windows it was made for, such as Win32s's; its file and other
-programs don't change.
+32-bit program's file, which EXEC never loads, as its DOS extender
+reads it through DOS. Others skip a program the game starts, with the
+exit code it would have given, or run a Win32 program on the built-in
+Windows with a few behaviours of the older Windows it was made for, such
+as Win32s's; its file and other programs don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|

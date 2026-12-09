@@ -714,7 +714,10 @@ const RA2_PART: (usize, usize) = (0x4E600, 0x4EA00);
 fn rebel2_launcher() -> Vec<u8> {
     let (_, size, code) = rebel2_code();
     let mut file = vec![0u8; size];
-    let pieces = code.checks.iter().chain(code.patches.iter().map(|(old, _)| old));
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
     for b in pieces {
         file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
     }
@@ -833,17 +836,27 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     let file = rebel2_launcher();
     let unpatched = &file[RA2_PART.0..RA2_PART.1];
     for (name, setup) in [
-        ("rebel2_fixes_off", (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu)),
+        (
+            "rebel2_fixes_off",
+            (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu),
+        ),
         ("rebel2_fix_left_out", |cpu: &mut Cpu| {
             cpu.bus.game_fixes_off = vec!["rebel2-gus-port".to_string()];
         }),
     ] {
-        assert_eq!(read_rebel2_launcher(name, &file, setup), unpatched, "{name}");
+        assert_eq!(
+            read_rebel2_launcher(name, &file, setup),
+            unpatched,
+            "{name}"
+        );
     }
     // A file of another size isn't patched.
     let mut longer = file.clone();
     longer.push(0);
-    assert_eq!(read_rebel2_launcher("rebel2_other", &longer, |_| {}), unpatched);
+    assert_eq!(
+        read_rebel2_launcher("rebel2_other", &longer, |_| {}),
+        unpatched
+    );
     // The helpers read the timer's count and write it back with bits
     // changed: channel 0 gets a count made of what it held.
     assert_ne!(run_rebel2_calls(unpatched), 0x0F89);

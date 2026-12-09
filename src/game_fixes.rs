@@ -1018,14 +1018,6 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
     data: &[],
 };
 
-/// What the player sees: the CD edition's intro (the title, the story
-/// screens with the crew's portraits) was drawn twice, in 320x200 and in
-/// 640x400 Super VGA. Without the fix it always plays the 320x200
-/// version, blocky and with blurred small print, though the video card
-/// has the 640x400 mode; with it, the sharp 640x400 one, without the
-/// VESA driver the CD has for cards whose BIOS lacks VESA. The game
-/// after the intro is 320x200 either way.
-///
 /// One of the seven calls of Rebel Assault II's launcher that set or clear
 /// a bit of the Gravis UltraSound's mix control register (base + 0), at
 /// `at` in the file: xor eax,eax / push `bit` / mov al,[port] / push eax /
@@ -1094,23 +1086,52 @@ const REBEL2_GUS_PORT: CodePatch = CodePatch {
     checks: &[
         // The port's address (31B3Ch in object 3, before the fixup) /
         // push eax / call, after each call's patch.
-        Bytes { at: 0x4E61A, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E62C, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E63E, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E785, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E8A5, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E8B7, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
-        Bytes { at: 0x4E8C9, bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8] },
+        Bytes {
+            at: 0x4E61A,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E62C,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E63E,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E785,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E8A5,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E8B7,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
+        Bytes {
+            at: 0x4E8C9,
+            bytes: &[0x3C, 0x1B, 0x03, 0x00, 0x50, 0xE8],
+        },
         // The helpers around their patches: push ebx / push ebp /
         // mov ebp,esp, then mov edx,ebx / sub eax,eax / in al,dx / or
         // al,[ebp+10h] (the first) or mov ah,[ebp+10h] / not ah / and
         // al,ah (the second) / out dx,al / pop ebp / pop ebx / ret.
-        Bytes { at: 0x4E9C0, bytes: &[0x53, 0x55, 0x89, 0xE5] },
+        Bytes {
+            at: 0x4E9C0,
+            bytes: &[0x53, 0x55, 0x89, 0xE5],
+        },
         Bytes {
             at: 0x4E9C9,
-            bytes: &[0x89, 0xDA, 0x29, 0xC0, 0xEC, 0x0A, 0x45, 0x10, 0xEE, 0x5D, 0x5B, 0xC3],
+            bytes: &[
+                0x89, 0xDA, 0x29, 0xC0, 0xEC, 0x0A, 0x45, 0x10, 0xEE, 0x5D, 0x5B, 0xC3,
+            ],
         },
-        Bytes { at: 0x4E9E0, bytes: &[0x53, 0x55, 0x89, 0xE5] },
+        Bytes {
+            at: 0x4E9E0,
+            bytes: &[0x53, 0x55, 0x89, 0xE5],
+        },
         Bytes {
             at: 0x4E9E9,
             bytes: &[
@@ -1134,6 +1155,14 @@ const REBEL2_GUS_PORT: CodePatch = CodePatch {
     data: &[],
 };
 
+/// What the player sees: the CD edition's intro (the title, the story
+/// screens with the crew's portraits) was drawn twice, in 320x200 and in
+/// 640x400 Super VGA. Without the fix it always plays the 320x200
+/// version, blocky and with blurred small print, though the video card
+/// has the 640x400 mode; with it, the sharp 640x400 one, without the
+/// VESA driver the CD has for cards whose BIOS lacks VESA. The game
+/// after the intro is 320x200 either way.
+///
 /// The VESA check of Whale's Voyage's CD intro (INTRO.EXE in \WV, which
 /// WV.EXE starts). Addresses here are offsets in its code segment, which
 /// starts 10h bytes into the file's load module, at 210h in the file; the
@@ -1602,16 +1631,26 @@ pub fn patch_at_load(
     })
 }
 
-/// Whether a fix of [`Kind::Read`] could be for the file at `path`, going
-/// by its name and size alone: only then is the file worth reading whole
-/// for `read_fix`.
-pub fn read_candidate(path: &str, size: u64) -> bool {
-    FIXES.iter().any(|fix| match fix.kind {
-        Kind::Read { program, size: wanted, .. } => {
-            size == wanted as u64 && is_program(path, program, None, &|_| false)
-        }
-        _ => false,
-    })
+/// The path of a file of `size` bytes that a fix of [`Kind::Read`] could
+/// be for, going by its size and name alone: only such a file is worth
+/// reading whole for `read_fix`. DOS reads every file through this check,
+/// so `path` is only asked for when the size is a fix's.
+pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Option<String> {
+    let reads = move || {
+        FIXES.iter().filter_map(move |fix| match fix.kind {
+            Kind::Read {
+                program,
+                size: wanted,
+                ..
+            } if size == wanted as u64 => Some(program),
+            _ => None,
+        })
+    };
+    reads().next()?;
+    let path = path()?;
+    reads()
+        .any(|program| is_program(&path, program, None, &|_| false))
+        .then_some(path)
 }
 
 /// The fix of [`Kind::Read`] for the file `bytes` at `path`, whether or
@@ -1623,15 +1662,40 @@ pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
             program,
             size,
             code,
-        } => bytes.len() == size && is_program(path, program, None, &|_| false) && matches(bytes, 0, code),
+        } => {
+            bytes.len() == size
+                && is_program(path, program, None, &|_| false)
+                && matches(bytes, 0, code)
+        }
         _ => false,
+    })
+}
+
+/// Whether `buf`, read unpatched from `offset` of the file of `fix` (of
+/// [`Kind::Read`]), is as the game shipped it where it covers a piece of
+/// the fix's code. A file that `read_fix` found to be the game's can have
+/// been written since, and a read that finds it so has it checked again.
+pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
+    let Kind::Read { code, .. } = fix.kind else {
+        return false;
+    };
+    let end = offset + buf.len() as u64;
+    let mut pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    pieces.all(|b| {
+        b.bytes.iter().enumerate().all(|(i, &byte)| {
+            let at = (b.at + i) as u64;
+            !(offset..end).contains(&at) || buf[(at - offset) as usize] == byte
+        })
     })
 }
 
 /// What `fix` (of [`Kind::Read`]) changes in a read of `buf.len()` bytes
 /// from `offset` of its file: `buf` patched where the read covers the
-/// code. The fix has checked the whole file (`read_fix`), so a read of
-/// part of a piece gets that part.
+/// code. The fix has checked the whole file (`read_fix`), and the read
+/// (`read_unchanged`), so a read of part of a piece gets that part.
 pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     let Kind::Read { code, .. } = fix.kind else {
         return;
@@ -1920,9 +1984,9 @@ mod tests {
 
     #[test]
     fn only_memory_fixes_have_data() {
-        // `Kind::AtLoad` and `Kind::Win32` patch files and images, which
-        // never apply `CodePatch::data`: data listed there would do
-        // nothing.
+        // `Kind::AtLoad`, `Kind::Read` and `Kind::Win32` patch files and
+        // images, which never apply `CodePatch::data`: data listed there
+        // would do nothing.
         for fix in FIXES {
             let files: Vec<&CodePatch> = match fix.kind {
                 Kind::AtLoad { programs, .. } => programs.iter().map(|&(_, c)| c).collect(),
@@ -2132,7 +2196,10 @@ mod tests {
         for (fix, program, size, code) in read {
             let bytes = placed(code, 0, size);
             let path = format!("D:\\LAUNCH\\{}", program.to_ascii_lowercase());
-            assert!(read_candidate(&path, size as u64), "{}", fix.name);
+            let candidate = |path: &str, size: usize| {
+                read_candidate(size as u64, || Some(path.to_string())).is_some()
+            };
+            assert!(candidate(&path, size), "{}", fix.name);
             assert_eq!(read_fix(&path, &bytes).map(|f| f.name), Some(fix.name));
             // Read whole, and in pieces that cut through the patches, the
             // file comes out patched in the same places.
@@ -2144,24 +2211,33 @@ mod tests {
             let mut pieces_read = Vec::new();
             for (i, chunk) in bytes.chunks(4093).enumerate() {
                 let mut chunk = chunk.to_vec();
+                assert!(
+                    read_unchanged(fix, (i * 4093) as u64, &chunk),
+                    "{}",
+                    fix.name
+                );
                 patch_read(fix, (i * 4093) as u64, &mut chunk);
                 pieces_read.extend(chunk);
             }
             assert_eq!(pieces_read, whole, "{}", fix.name);
             // Patched once: the result isn't the file as the game shipped it.
             assert!(read_fix(&path, &whole).is_none());
-            // Not under another name, or of another size.
-            assert!(!read_candidate("D:\\LAUNCH\\OTHER.EXE", size as u64));
+            // Not under another name, or of another size, which doesn't
+            // ask for the path.
+            assert!(!candidate("D:\\LAUNCH\\OTHER.EXE", size));
             assert!(read_fix("D:\\LAUNCH\\OTHER.EXE", &bytes).is_none());
-            assert!(!read_candidate(&path, size as u64 + 1));
+            assert!(read_candidate(size as u64 + 1, || panic!("asked for the path")).is_none());
             let mut longer = bytes.clone();
             longer.push(0);
             assert!(read_fix(&path, &longer).is_none());
-            // Not when any piece differs.
+            // Not when any piece differs, and a read that covers the
+            // changed byte shows the file was written since its check.
             for b in pieces(code) {
                 let mut changed = bytes.clone();
                 changed[b.at] ^= 1;
                 assert!(read_fix(&path, &changed).is_none(), "{}", fix.name);
+                assert!(!read_unchanged(fix, b.at as u64, &changed[b.at..b.at + 1]));
+                assert!(read_unchanged(fix, 0, &changed[..b.at]), "{}", fix.name);
             }
         }
     }

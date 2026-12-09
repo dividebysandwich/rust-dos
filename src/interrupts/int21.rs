@@ -171,25 +171,35 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 /// `game_fixes::Kind::Read` for the file does, if there is one and it is
 /// on. The first read of a file that could have one, by its name and
 /// size, reads the whole file to check it, and `Bus::read_fixes` keeps
-/// the answer.
+/// the answer. A read whose bytes show that a file found to be the
+/// game's was written since checks the file again. A whole file that
+/// can't be read is tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;
     }
-    let (Some(path), Some(size), Some(key)) = (
-        bus.disk.open_path(sft),
-        bus.disk.file_size(sft),
-        bus.disk.handle_key(sft),
-    ) else {
+    let Some(size) = bus.disk.file_size(sft) else {
         return;
     };
-    if !crate::game_fixes::read_candidate(&path, size as u64) {
+    let Some(path) = crate::game_fixes::read_candidate(size as u64, || bus.disk.open_path(sft))
+    else {
         return;
-    }
-    let fix = match bus.read_fixes.get(&(key, size)) {
-        Some(&fix) => fix,
-        None => {
-            let fix = whole_file(bus, sft, size).and_then(|file| crate::game_fixes::read_fix(&path, &file));
+    };
+    let (Some(key), Some(end)) = (bus.disk.handle_key(sft), bus.disk.position(sft)) else {
+        return;
+    };
+    let offset = end.saturating_sub(bytes.len() as u64);
+    let fix = match bus.read_fixes.get(&(key, size)).copied() {
+        Some(fix)
+            if fix.is_none_or(|fix| crate::game_fixes::read_unchanged(fix, offset, bytes)) =>
+        {
+            fix
+        }
+        _ => {
+            let Some(file) = whole_file(bus, sft, size) else {
+                return;
+            };
+            let fix = crate::game_fixes::read_fix(&path, &file);
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
                 bus.log_string(&format!(
@@ -203,10 +213,7 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) else {
         return;
     };
-    let Some(end) = bus.disk.position(sft) else {
-        return;
-    };
-    crate::game_fixes::patch_read(fix, end - bytes.len() as u64, bytes);
+    crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
 /// The `size` bytes of the open file `sft`, read without moving its
