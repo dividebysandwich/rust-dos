@@ -135,7 +135,11 @@ pub struct Bus {
     /// What the program does that tells `cycles=auto` the speed it needs:
     /// the frames it draws into video memory and flips, its polling.
     pub activity: crate::autospeed::Activity,
-    ram: Vec<u8>, // System RAM, reallocated only by a state of another size
+    /// System RAM, reallocated only by a state of another size and by a
+    /// game's profile of another size started at the prompt
+    /// (`resize_ram`): the libretro core publishes its memory map again
+    /// when it moves.
+    ram: Vec<u8>,
     pub video_mode: VideoMode, // Current State
     pub disk: DiskController,
     /// The operating system booted from a disk image (BOOT), which has the

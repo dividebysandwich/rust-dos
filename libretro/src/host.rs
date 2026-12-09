@@ -124,7 +124,7 @@ impl Machine {
         if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
             self.warn(&format!("{}.conf: {}", id, e));
         }
-        let (lan, problems) = games::start_lan(&mut self.cpu, &settings, &base);
+        let (lan, problems) = games::start_lan(&mut self.cpu, &settings);
         for problem in problems {
             self.warn(&format!("{}.conf: {}", id, problem));
         }

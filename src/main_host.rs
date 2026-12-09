@@ -53,6 +53,10 @@ pub(crate) struct MainHost<'m, 'd> {
     /// profile doesn't override (`Args::fullscreen_choice`).
     pub(crate) fullscreen_arg: Option<bool>,
     pub(crate) clipboard: &'m sdl3::clipboard::ClipboardUtil,
+    /// The settings the window, the sound and the headset were opened
+    /// with, which a game's profile can't change until the next start
+    /// (`hardware::restart_settings`).
+    pub(crate) started: &'m Settings,
 }
 
 impl MainHost<'_, '_> {
@@ -127,7 +131,7 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
-        for name in rust_dos::hardware::restart_settings(self.settings, &prepared.settings) {
+        for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
             let warning =
                 format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
             config_warning(self.cpu, &warning);
@@ -138,7 +142,7 @@ impl MainHost<'_, '_> {
         if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, e));
         }
-        let (lan, problems) = games::start_lan(self.cpu, &prepared.settings, &base);
+        let (lan, problems) = games::start_lan(self.cpu, &prepared.settings);
         for problem in problems {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, problem));
         }

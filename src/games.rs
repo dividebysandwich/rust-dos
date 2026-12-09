@@ -1367,19 +1367,13 @@ pub fn tell_ended(cpu: &mut Cpu, name: &str) {
 /// Host or join the LAN a game's profile names (`lanhost`, `lan`) as
 /// the game starts: the program does so at startup (`Bus::start_lan`)
 /// with the configuration's settings only, before a game's reach the
-/// machine. Nothing happens where the configuration names the same LAN,
-/// or the machine is in one already. `wanted` and `base` are the game's
-/// and the configuration's settings; `wanted` has reached the machine.
-/// Returns what it started (`ActiveGame::lan`) and the problems.
-pub fn start_lan(
-    cpu: &mut Cpu,
-    wanted: &Settings,
-    base: &Settings,
-) -> (Option<GameLan>, Vec<String>) {
-    let (net, was) = (&wanted.network, &base.network);
-    let names = net.lan.is_some() || net.lan_host.is_some();
-    let same = (&net.lan, net.lan_host) == (&was.lan, was.lan_host);
-    if !names || same || in_lan(cpu) {
+/// machine, and the libretro core not at all. Nothing happens where the
+/// machine is in a LAN already, the configuration's included. `wanted`
+/// is the game's settings, which have reached the machine. Returns what
+/// it started (`ActiveGame::lan`) and the problems.
+pub fn start_lan(cpu: &mut Cpu, wanted: &Settings) -> (Option<GameLan>, Vec<String>) {
+    let net = &wanted.network;
+    if (net.lan.is_none() && net.lan_host.is_none()) || in_lan(cpu) {
         return (None, Vec::new());
     }
     // `Bus::start_lan` hosts where `lanhost` is set, and joins otherwise.
