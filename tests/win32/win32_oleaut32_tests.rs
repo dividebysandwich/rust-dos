@@ -1,0 +1,508 @@
+//! OLEAUT32's functions that the Visual Basic 5 runtime looks up by
+//! name when it starts: all of them are there, and the number parsing
+//! its Val() does through VarParseNumFromStr and VarNumFromParseNum
+//! gives the number. Each runs on the interpreter and on the dynamic
+//! recompiler. The programs are PE files made with rust-dos-pe's
+//! builder, their code assembled with iced. A program's exit code is 0,
+//! or the number of the first check that failed.
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+const CORES: [CoreMode; 2] = [CoreMode::Normal, CoreMode::Dynamic];
+
+/// Where a test program's data and imports are, for its code.
+struct Layout {
+    data: u32,
+    iat: Vec<u32>,
+}
+
+impl Layout {
+    /// The address of byte `offset` of the data.
+    fn at(&self, offset: u32) -> i32 {
+        (self.data + offset) as i32
+    }
+
+    /// The dword at byte `offset` of the data.
+    fn var(&self, offset: u32) -> AsmMemoryOperand {
+        dword_ptr((self.data + offset) as u64)
+    }
+
+    /// The import address table slot of the function `index`.
+    fn import(&self, index: usize) -> AsmMemoryOperand {
+        dword_ptr(self.iat[index] as u64)
+    }
+}
+
+/// A program importing `imports`, with `data` and the code `f` makes.
+fn program(
+    imports: &[(&str, &[&str])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let mut b = Builder::exe(BASE);
+    let lists: Vec<Vec<Imp>> = imports
+        .iter()
+        .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
+        .collect();
+    let dlls: Vec<(&str, &[Imp])> = imports
+        .iter()
+        .zip(&lists)
+        .map(|((dll, _), list)| (*dll, list.as_slice()))
+        .collect();
+    let iat = b.imports(&dlls).concat();
+    let data_rva = b.section(
+        ".data",
+        data,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    let layout = Layout {
+        data: BASE + data_rva,
+        iat,
+    };
+    let code_rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    f(&mut a, &layout).unwrap();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), code_rva);
+    b.entry(code_rva);
+    b.build()
+}
+
+/// Run `program` as C:\T.EXE on `core` with the built-in Windows, until
+/// it ends: its exit code, and what it printed.
+fn run(test: &str, core: CoreMode, program: &[u8]) -> (u8, String) {
+    let base = PathBuf::from("target/test_win32_oleaut32").join(test);
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("T.EXE"), program).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.core = core;
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..20_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            return (cpu.errorlevel, printed(&cpu));
+        }
+    }
+    panic!("the program didn't end: {:?}", printed(&cpu));
+}
+
+/// What the program printed, to standard output and error.
+fn printed(cpu: &Cpu) -> String {
+    let console = cpu.host_console.as_ref().unwrap();
+    let mut text = console.stdout.clone();
+    text.extend(&console.stderr);
+    String::from_utf8_lossy(&text).into_owned()
+}
+
+/// Put `bytes` at `offset` of `data`.
+fn put(data: &mut [u8], offset: usize, bytes: &[u8]) {
+    data[offset..offset + bytes.len()].copy_from_slice(bytes);
+}
+
+/// `text` as a zero-ended UTF-16 string.
+fn wide(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(|c| c.to_le_bytes())
+        .collect()
+}
+
+/// Call the import `slot` with `args`, pushed last first.
+fn call(a: &mut CodeAssembler, slot: AsmMemoryOperand, args: &[i32]) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(slot)
+}
+
+/// Check `n` (from 1): unless EAX is `value`, EBX becomes `n` if no
+/// check failed before.
+fn expect_eax(a: &mut CodeAssembler, value: i32, n: i32) -> Result<(), IcedError> {
+    let mut ok = a.create_label();
+    a.cmp(eax, value)?;
+    a.je(ok)?;
+    a.test(ebx, ebx)?;
+    a.jne(ok)?;
+    a.mov(ebx, n)?;
+    a.set_label(&mut ok)?;
+    a.nop()
+}
+
+/// Check `n`: the dword `at` is `value`.
+fn expect_var(
+    a: &mut CodeAssembler,
+    at: AsmMemoryOperand,
+    value: i32,
+    n: i32,
+) -> Result<(), IcedError> {
+    a.mov(eax, at)?;
+    expect_eax(a, value, n)
+}
+
+/// End the program with EBX as its exit code.
+fn exit(a: &mut CodeAssembler, slot: AsmMemoryOperand) -> Result<(), IcedError> {
+    a.push(ebx)?;
+    a.call(slot)?;
+    a.int3()
+}
+
+/// The functions the Visual Basic 5 runtime (MSVBVM50.DLL) looks up in
+/// OLEAUT32 at its start, in its order. It stops at the first that
+/// isn't there, and later calls VarParseNumFromStr's pointer for Val()
+/// without looking at it.
+const VB5_LOOKUPS: [&str; 15] = [
+    "DispCallFunc",
+    "LoadTypeLibEx",
+    "UnRegisterTypeLib",
+    "CreateTypeLib2",
+    "VarDateFromUdate",
+    "VarUdateFromDate",
+    "GetAltMonthNames",
+    "VarNumFromParseNum",
+    "VarParseNumFromStr",
+    "VarDecFromR4",
+    "VarDecFromR8",
+    "VarDecFromDate",
+    "VarDecFromI4",
+    "VarDecFromCy",
+    "VarR4FromDec",
+];
+
+/// GetProcAddress finds each of the names on OLEAUT32, as on Windows 98
+/// SE, whose OLEAUT32.DLL exports them all.
+#[test]
+fn get_proc_address_finds_what_the_vb5_runtime_looks_up() {
+    // 0x00: "OLEAUT32.DLL", then the names, 0x20 bytes each.
+    let mut data = vec![0u8; 0x20 + 0x20 * VB5_LOOKUPS.len()];
+    put(&mut data, 0, b"OLEAUT32.DLL\0");
+    for (i, name) in VB5_LOOKUPS.iter().enumerate() {
+        let mut bytes = name.as_bytes().to_vec();
+        bytes.push(0);
+        put(&mut data, 0x20 + 0x20 * i, &bytes);
+    }
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.dll",
+        &["ExitProcess", "LoadLibraryA", "GetProcAddress"],
+    )];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        a.mov(esi, eax)?;
+        for i in 0..VB5_LOOKUPS.len() {
+            a.push(l.at(0x20 + 0x20 * i as u32))?;
+            a.push(esi)?;
+            a.call(l.import(2))?;
+            // Fails when EAX is 0.
+            let mut ok = a.create_label();
+            a.test(eax, eax)?;
+            a.jne(ok)?;
+            a.test(ebx, ebx)?;
+            a.jne(ok)?;
+            a.mov(ebx, i as i32 + 1)?;
+            a.set_label(&mut ok)?;
+            a.nop()?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("lookups", core, &code);
+        let missing = (code as usize).checked_sub(1).map(|i| VB5_LOOKUPS[i]);
+        assert_eq!(code, 0, "{core:?}: {missing:?} is missing: {text}");
+    }
+}
+
+/// Check `n`: the 16-bit word `at` is `value`.
+fn expect_word(
+    a: &mut CodeAssembler,
+    at: AsmMemoryOperand,
+    value: i32,
+    n: i32,
+) -> Result<(), IcedError> {
+    a.movzx(eax, at)?;
+    expect_eax(a, value, n)
+}
+
+/// The two dwords of the double `f`, low first.
+fn halves(f: f64) -> (i32, i32) {
+    let b = f.to_bits();
+    (b as u32 as i32, (b >> 32) as u32 as i32)
+}
+
+/// Val() of the Visual Basic 5 runtime: VarParseNumFromStr with the
+/// NUMPARSE it fills (30 digits of room, dwInFlags 954h) and
+/// LOCALE_NOUSEROVERRIDE as the flags, then VarNumFromParseNum with
+/// VT_I2, VT_I4, VT_R8, VT_CY and VT_DECIMAL allowed, or VT_I4 alone for
+/// a hexadecimal number.
+#[test]
+fn val_parses_numbers_as_the_vb5_runtime_asks() {
+    // 0x00: "12.5", 0x10: "&HFF", 0x20: the NUMPARSE, 0x40: the digits,
+    // 0x60: the VARIANT.
+    let mut data = vec![0u8; 0x80];
+    put(&mut data, 0, &wide("12.5"));
+    put(&mut data, 0x10, &wide("&HFF"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &["VarParseNumFromStr", "VarNumFromParseNum"],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, value: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, value, n),
+                None => expect_eax(a, value, n),
+            }
+        };
+        for (text, bits, vt, lo, hi) in [(0, 0x406C, 5, 0, 0x4029_0000), (0x10, 8, 3, 0xFF, 0)] {
+            a.mov(l.var(0x20), 30)?;
+            a.mov(l.var(0x24), 0x954)?;
+            call(
+                a,
+                l.import(1),
+                &[
+                    l.at(text),
+                    0x409,
+                    0x8000_0000_u32 as i32,
+                    l.at(0x20),
+                    l.at(0x40),
+                ],
+            )?;
+            check(a, None, 0)?;
+            if text == 0 {
+                // Three digits, a decimal point, 4 characters, 10^-1.
+                check(a, Some(l.var(0x20)), 3)?;
+                check(a, Some(l.var(0x28)), 0x100)?;
+                check(a, Some(l.var(0x2C)), 4)?;
+                check(a, Some(l.var(0x30)), 0)?;
+                check(a, Some(l.var(0x34)), -1)?;
+                a.mov(eax, l.var(0x40))?;
+                a.and(eax, 0xFF_FFFF)?;
+                check(a, None, 0x05_0201)?;
+            } else {
+                // Two hexadecimal digits.
+                check(a, Some(l.var(0x20)), 2)?;
+                check(a, Some(l.var(0x28)), 0x40)?;
+                check(a, Some(l.var(0x30)), 4)?;
+                a.movzx(eax, word_ptr((l.data + 0x40) as u64))?;
+                check(a, None, 0x0F0F)?;
+            }
+            call(a, l.import(2), &[l.at(0x20), l.at(0x40), bits, l.at(0x60)])?;
+            check(a, None, 0)?;
+            a.movzx(eax, word_ptr((l.data + 0x60) as u64))?;
+            check(a, None, vt)?;
+            check(a, Some(l.var(0x68)), lo)?;
+            check(a, Some(l.var(0x6C)), hi)?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("val", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// DispCallFunc calls the program's functions, stdcall and cdecl, and a
+/// method through an object's vtable, with the arguments its VARIANTs
+/// hold, and puts what they return in the result: EAX for VT_I4, the
+/// FPU's top for VT_R8.
+#[test]
+fn disp_call_func_calls_the_programs_functions() {
+    // 0x00, 0x10, 0x20: the arguments' VARIANTs; 0x30: their VARTYPEs;
+    // 0x40: pointers to them; 0x50: the result; 0x60: an object whose
+    // vtable starts 8 bytes before its method 2 at 0x68, its field at
+    // 0x64; 0x74 and 0x78: the functions' addresses.
+    let mut data = vec![0u8; 0x80];
+    // VT_I4 7, VT_I2 8, VT_UI1 9.
+    put(&mut data, 0, &[3, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0]);
+    put(&mut data, 0x10, &[2, 0, 0, 0, 0, 0, 0, 0, 8, 0]);
+    put(&mut data, 0x20, &[17, 0, 0, 0, 0, 0, 0, 0, 9]);
+    put(&mut data, 0x30, &[3, 0, 2, 0, 17, 0]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLEAUT32.dll", &["DispCallFunc"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // Each function is skipped by a call over it, whose return
+        // address is the function's: 32-bit code can't take a label's
+        // address with LEA. They go to 0x74 (add), 0x78 (twice) and
+        // 0x68 (method).
+        let mut over = a.create_label();
+        a.call(over)?;
+        // LONG __stdcall add(LONG a, SHORT b, BYTE c): a*100 + b*10 + c.
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.imul_3(eax, eax, 100)?;
+        a.movsx(ecx, word_ptr(esp + 8))?;
+        a.imul_3(ecx, ecx, 10)?;
+        a.add(eax, ecx)?;
+        a.movzx(ecx, byte_ptr(esp + 12))?;
+        a.add(eax, ecx)?;
+        a.ret_1(12)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(l.var(0x74), eax)?;
+        let mut over = a.create_label();
+        a.call(over)?;
+        // double __cdecl twice(double): its argument doubled.
+        a.fld(qword_ptr(esp + 4))?;
+        a.fadd_2(st0, st0)?;
+        a.ret()?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(l.var(0x78), eax)?;
+        let mut over = a.create_label();
+        a.call(over)?;
+        // LONG __stdcall method(this, LONG a): the object's field + a.
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(eax, dword_ptr(eax + 4))?;
+        a.add(eax, dword_ptr(esp + 8))?;
+        a.ret_1(8)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(l.var(0x68), eax)?;
+
+        a.xor(ebx, ebx)?;
+        for i in 0..3 {
+            a.mov(l.var(0x40 + 4 * i), l.at(0x10 * i))?;
+        }
+        // add(7, 8, 9), stdcall (CC_STDCALL 4), VT_I4.
+        a.mov(eax, l.var(0x74))?;
+        a.push(l.at(0x50))?;
+        a.push(l.at(0x40))?;
+        a.push(l.at(0x30))?;
+        a.push(3)?;
+        a.push(3)?;
+        a.push(4)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        expect_eax(a, 0, 1)?;
+        expect_word(a, word_ptr((l.data + 0x50) as u64), 3, 2)?;
+        expect_var(a, l.var(0x58), 789, 3)?;
+        // twice(1.5), cdecl (CC_CDECL 1), VT_R8: 3.0.
+        let (lo, hi) = halves(1.5);
+        a.mov(l.var(0), 5)?;
+        a.mov(l.var(8), lo)?;
+        a.mov(l.var(12), hi)?;
+        a.mov(word_ptr((l.data + 0x30) as u64), 5)?;
+        a.mov(eax, l.var(0x78))?;
+        a.push(l.at(0x50))?;
+        a.push(l.at(0x40))?;
+        a.push(l.at(0x30))?;
+        a.push(1)?;
+        a.push(5)?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        expect_eax(a, 0, 4)?;
+        expect_word(a, word_ptr((l.data + 0x50) as u64), 5, 5)?;
+        let (lo, hi) = halves(3.0);
+        expect_var(a, l.var(0x58), lo, 6)?;
+        expect_var(a, l.var(0x5C), hi, 7)?;
+        // method 2 of the object at 0x60, with VT_I4 5: 1000 + 5.
+        a.mov(l.var(0), 3)?;
+        a.mov(l.var(8), 5)?;
+        a.mov(word_ptr((l.data + 0x30) as u64), 3)?;
+        a.mov(l.var(0x60), l.at(0x68 - 8))?;
+        a.mov(l.var(0x64), 1000)?;
+        call(
+            a,
+            l.import(1),
+            &[l.at(0x60), 8, 4, 3, 1, l.at(0x30), l.at(0x40), l.at(0x50)],
+        )?;
+        expect_eax(a, 0, 8)?;
+        expect_var(a, l.var(0x58), 1005, 9)?;
+        // A convention it doesn't make: E_INVALIDARG.
+        call(a, l.import(1), &[0, 0, 2, 3, 0, 0, 0, l.at(0x50)])?;
+        expect_eax(a, 0x8007_0057_u32 as i32, 10)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("dispcall", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// The UDATE, DECIMAL and month name functions take their arguments as
+/// Windows does: a DATE and a double as two dwords on the stack, a
+/// single as one.
+#[test]
+fn udate_decimal_and_month_name_functions() {
+    // 0x00: a UDATE, 0x20: a DATE, 0x30: a DECIMAL, 0x40: a single,
+    // 0x50: the table of month names.
+    let data = vec![0u8; 0x60];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &[
+                "VarUdateFromDate",
+                "VarDateFromUdate",
+                "VarDecFromR8",
+                "VarR4FromDec",
+                "VarDecFromI4",
+                "GetAltMonthNames",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        // 1 January 2000, 12:00: a Saturday, day 1 of the year.
+        let (lo, hi) = halves(36526.5);
+        call(a, l.import(1), &[lo, hi, 0, l.at(0)])?;
+        expect_eax(a, 0, 1)?;
+        expect_word(a, word_ptr(l.data as u64), 2000, 2)?;
+        expect_word(a, word_ptr((l.data + 4) as u64), 6, 3)?;
+        expect_word(a, word_ptr((l.data + 8) as u64), 12, 4)?;
+        expect_word(a, word_ptr((l.data + 16) as u64), 1, 5)?;
+        call(a, l.import(2), &[l.at(0), 0, l.at(0x20)])?;
+        expect_eax(a, 0, 6)?;
+        expect_var(a, l.var(0x20), lo, 7)?;
+        expect_var(a, l.var(0x24), hi, 8)?;
+        // 1.5: 15, scale 1.
+        let (lo, hi) = halves(1.5);
+        call(a, l.import(3), &[lo, hi, l.at(0x30)])?;
+        expect_eax(a, 0, 9)?;
+        expect_var(a, l.var(0x30), 0x0001_0000, 10)?;
+        expect_var(a, l.var(0x38), 15, 11)?;
+        call(a, l.import(4), &[l.at(0x30), l.at(0x40)])?;
+        expect_eax(a, 0, 12)?;
+        expect_var(a, l.var(0x40), 1.5f32.to_bits() as i32, 13)?;
+        // -1: 1, negative.
+        call(a, l.import(5), &[-1, l.at(0x30)])?;
+        expect_eax(a, 0, 14)?;
+        expect_var(a, l.var(0x30), 0x8000_0000_u32 as i32, 15)?;
+        expect_var(a, l.var(0x38), 1, 16)?;
+        // English (United States) has no other names; Polish has.
+        a.mov(l.var(0x50), 1)?;
+        call(a, l.import(6), &[0x409, l.at(0x50)])?;
+        expect_eax(a, 0, 17)?;
+        expect_var(a, l.var(0x50), 0, 18)?;
+        call(a, l.import(6), &[0x415, l.at(0x50)])?;
+        expect_eax(a, 0, 19)?;
+        a.mov(eax, l.var(0x50))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.movzx(eax, word_ptr(eax))?;
+        expect_eax(a, 's' as i32, 20)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("udate", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
