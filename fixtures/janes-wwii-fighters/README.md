@@ -5,8 +5,10 @@
 The OEM release displays version 1.03F (Nov 10 1998). Install from
 Disc 1 (`WWII_DISC1`) on built-in Windows 98 SE with `D:\SETUP.EXE`.
 Choose Full and the default destination and program group. Skip online
-registration. Keep the installation before launching the game so the
-scene starts with the game's default settings.
+registration. Keep the C: folder as setup leaves it, before the game's
+first start, so that the scene starts with the game's default settings
+and keys. `files.json` checks that `ww2.ini` and `AUTOEXEC.BAT` aren't
+there.
 
 - `--arg installed=DIR` is the C: folder from setup, with
   `Program Files\Jane's Combat Simulations\WWII Fighters` and
@@ -15,9 +17,9 @@ scene starts with the game's default settings.
   beside it. It has one `MODE2/2352` track and volume `WWII_DISC2`.
   The runner mounts it read-only as D:.
 
-The scene uses built-in Windows 98 SE, Voodoo3 with its software
-renderer, Pentium II, 128 MB and a US keyboard. It starts at
-2000-01-03 12:00:00 with 100000 cycles.
+The scene uses built-in Windows 98 SE with a 16-bit desktop, Voodoo3
+with its software renderer, Pentium II, 128 MB and a US keyboard. It
+starts at 2000-01-03 12:00:00 with 100000 cycles.
 
 ## Scene: Fly Now
 
@@ -27,12 +29,19 @@ python fixtures/run.py fixtures/janes-wwii-fighters/fly-now.plan.json \
     --arg installed=DIR --arg disc=FILE
 ```
 
-The plan starts the installation's Fly Now mission from power-on.
-It switches from the cockpit to the chase camera, banks left and
-opens the in-flight map. The scene draws through the built-in
-`GLIDE2X.DLL`. Over the ten emulated seconds from the chase view
-to the bank, the card draws 343,090 triangles and receives 626,957
-bus writes.
+The plan starts the installation's Fly Now mission from power-on, as
+`WW2.EXE -m fly_now.mis` in `[autoexec]`. Its keys are the game's
+defaults: F5 at 65 s switches from the cockpit to the chase camera,
+Left held for a second at 75 s banks left, and Escape at 85 s opens
+the in-flight map. All input is at fixed times, with no wait for the
+mission to load. The scene draws through the built-in `GLIDE2X.DLL`,
+which the log's `[W32]` `GLIDE2X` lines show.
+
+The named answers hold `video.voodoo.triangles` and
+`video.voodoo.bus_writes` from `/api/status` and `win32_calls.calls`
+from `/api/stats`, each a total since power-on. Between the stops at
+75 s and 85 s, from the chase view through the bank, the triangle
+count rises by 343,090 and the bus writes by 626,957.
 
 ### Results
 
