@@ -275,6 +275,9 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
+    /// Whether the profile has a `win32_depth` line of its own, which
+    /// ends Display Properties' pick (`hardware::profile_started`).
+    pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
 }
@@ -367,6 +370,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         install,
         registry,
         warnings,
+        own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
 }

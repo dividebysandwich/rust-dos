@@ -607,9 +607,10 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
-    /// Display Properties' pick is the frontend's `win32_depth` setting
-    /// (`hardware::take_depth_pick`), and settings put back keep it
-    /// (`hardware::keep_depth_pick`), until the setting is set again.
+    /// Whether the frontend's `win32_depth` setting is Display
+    /// Properties' pick (`hardware::take_depth_pick`), which settings
+    /// put back keep (`hardware::keep_depth_pick`) until the depth is
+    /// set again.
     pub depth_picked: bool,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's

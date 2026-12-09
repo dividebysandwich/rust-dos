@@ -151,10 +151,17 @@ impl MainHost<'_, '_> {
         for warning in warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
+        let saved = rust_dos::hardware::profile_started(
+            self.cpu,
+            &prepared.settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
         *self.game = Some(ActiveGame {
             id: id.to_string(),
             name: prepared.name,
-            saved: rust_dos::hardware::saved_without_pick(&prepared.settings, &base, pick),
+            saved,
             base,
             replaced,
             programs_before,

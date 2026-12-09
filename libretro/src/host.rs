@@ -151,10 +151,17 @@ impl Machine {
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
+        let saved = rust_dos::hardware::profile_started(
+            &mut self.cpu,
+            &settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
         self.game = Some(ActiveGame {
             id: id.to_string(),
             name: prepared.name,
-            saved: rust_dos::hardware::saved_without_pick(&settings, &base, pick),
+            saved,
             base,
             replaced,
             programs_before,

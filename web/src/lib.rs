@@ -1347,9 +1347,19 @@ impl PageHost<'_> {
         if !prepared.drives.is_empty() {
             self.cpu.bus.log_string("[CONFIG] Warning: a game's [drives] has no host directories in the browser");
         }
+        // The page's settings, Display Properties' pick in them, are what
+        // the profile is laid over.
+        let kept = self.cpu.bus.win32.depth_picked;
         if let Err(e) = self.apply(&prepared.settings) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
+        let saved = rust_dos::hardware::profile_started(
+            self.cpu,
+            &prepared.settings,
+            &self.saved.settings,
+            kept,
+            prepared.own_win32_depth,
+        );
         let programs_before = self.cpu.programs_loaded;
         let registry = prepared.registry.as_deref();
         for warning in games::start(self.cpu, &prepared.install, registry) {
@@ -1363,7 +1373,7 @@ impl PageHost<'_> {
             id: id.to_string(),
             name: prepared.name,
             base,
-            saved: prepared.settings,
+            saved,
             replaced: Vec::new(),
             programs_before,
             input: None,
