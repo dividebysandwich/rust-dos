@@ -23,7 +23,7 @@ ViRGE PCI, and Windows 98 SE 4.10.2222 A.
 
 `results.txt` contains only the probe's own observations. The menu
 descriptor is a 52-byte global allocation, and destroying it makes
-the handle invalid. The API also frees a block allocated by the
-caller. Destroying a null descriptor returns `E_HANDLE`.
-The probe checks the return from `OleSetMenuDescriptor`; it does not
-test dispatching menu messages.
+the handle invalid. The API also frees a zeroed moveable block of 52
+bytes that the caller allocated, which holds no menu. Destroying a null
+descriptor returns `E_HANDLE`. The probe checks the return from
+`OleSetMenuDescriptor`; it does not test dispatching menu messages.

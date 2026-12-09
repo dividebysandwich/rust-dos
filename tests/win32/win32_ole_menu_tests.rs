@@ -1,7 +1,8 @@
 //! OleCreateMenuDescriptor makes a moveable global block of 52 bytes for
 //! a combined menu and for a null one. OleDestroyMenuDescriptor frees
-//! global blocks and returns E_HANDLE for a null descriptor. Compare
-//! against the Windows 98 SE probe in data/win98-ole-menu.
+//! it, and a moveable block of the same size that the caller allocated,
+//! and returns E_HANDLE for a null descriptor. Compare against the
+//! Windows 98 SE probe in data/win98-ole-menu.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::Cpu;
