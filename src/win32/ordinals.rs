@@ -8,8 +8,9 @@
 //! `ordinals/<dll>.txt` lists the exports of the DLL as Windows 98 SE has
 //! it, made by `tools/win98_ordinals.py` from the DLLs on its CD (DirectX
 //! 6.1's DDRAW, DSOUND, DINPUT, D3DXOF and DirectMusic): a line an
-//! export, its ordinal and its name, or "-" for one exported by
-//! ordinal only.
+//! export, its ordinal and its name, or "-" for one exported by ordinal
+//! only.
+//!
 //! D3DRM's list is DirectX 5's D3DRM.DLL (4.05.00.0155), from a game's
 //! CD: Windows 98 SE's is in an LZX cabinet that wasn't unpacked when
 //! the DLL was added. DirectX 3's lists the same 21 exports under the
