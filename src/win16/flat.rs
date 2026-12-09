@@ -2596,6 +2596,41 @@ mod tests {
         cpu
     }
 
+    #[test]
+    fn a_shared_bios_selector_reaches_the_data_behind_the_flat_guard() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+        let limit = 0xFFFF;
+        let equipment = 0x410;
+        assert!(write(&mut cpu, 1, equipment, &[0x42]));
+        for base in [0, 0x400] {
+            let offset = equipment - base;
+            ldt::write_desc(
+                &mut cpu,
+                source,
+                sel,
+                ldt::segment(base, limit, ldt::ACCESS_DATA),
+            );
+            assert!(share_selector(&mut cpu, sel));
+
+            let desc = ldt::read(&cpu, client, sel);
+            let alias = ldt::base_of(desc);
+            assert_ne!(alias, base);
+            assert_eq!(ldt::limit_of(desc), limit);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), Some(vec![0x42]));
+            with_memory(&mut cpu, 2, |memory, bus| {
+                assert_eq!(memory.entry(bus, equipment).unwrap() & USER, 0);
+                assert_eq!(memory.entry(bus, alias).unwrap() & USER, USER);
+            });
+
+            ldt::write_desc(&mut cpu, source, sel, 0);
+            assert_eq!(ldt::read(&cpu, client, sel), 0);
+            assert_eq!(read(&mut cpu, 2, alias + offset, 1), None);
+        }
+    }
+
     /// Rewriting the Win16 selector releases the old Win32 descriptor
     /// window and its pin, but not a flat pointer MapSL has given out.
     #[test]
