@@ -134,9 +134,11 @@ level1-win:
 - **What it reaches:** `GetFileVersionInfoSizeA` and
   `GetFileVersionInfoA` on the system directory's files, called from
   DSETUP.DLL at 01732A82 and 01732AA4 (the log's `[W32]` lines).
-  `DSOUND.VXD` is among them, but the log groups repeated calls, so it
-  doesn't name each file. Setup queues the files it would replace in
-  `C:\WINDOWS\WININIT.INI`, which the run's C: overlay keeps.
+  At 14.110 emulated seconds, the return breakpoint at `lin:01732A82`
+  has `EAX=00000148` and the string at `lin:0051C868` is
+  `C:\WINDOWS\SYSTEM\DSOUND.VXD`. The trace's matching
+  `GetFileVersionInfoA` call succeeds with this path and size. Setup
+  queues the files it would replace in `C:\WINDOWS\WININIT.INI`.
 - **Limits:** the scene stops at the restart prompt, so nothing in
   `WININIT.INI` is carried out. `compare.py` doesn't compare the
   overlay, so hash `WININIT.INI` in both runs.

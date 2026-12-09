@@ -23,13 +23,14 @@ gauge lit. The setup is built-in Windows 98 SE, a Voodoo3 drawn in
 software (checked at every stop), Pentium II, 64 MB, 120,000 cycles
 and a start time of `1999-12-13 12:00:00`.
 
+The input is sent at the same emulated times on both builds. A wait for
+the title would time out on the build that stops at the error.
+
 On `00cebe3105511fbcb7792756a5cf697e7a5b1c82` (main), every stop shows
 the DirectX 7 error, the click misses its OK button, and there is no
 sound. On `0ef4a0c30bdddd52a451b471dc9b137493ddc4ab` the 30 s stop
 shows the title, the 45 s and 60 s stops show the track, and every
-stop has sound. Each build gave the same results twice: once with this
-plan, and once with a copy that differed only in the names of its setup
-and its last picture. `compare.py --table` gives them:
+stop has sound. `compare.py --table` gives the expected results:
 
 `00cebe310`:
 
