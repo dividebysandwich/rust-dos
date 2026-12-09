@@ -49,7 +49,7 @@ static int probe(void)
     HMODULE dll = LoadLibraryA("d3d8.dll");
     typedef Object *(WINAPI *Create8)(UINT);
     Create8 create = dll ? (Create8)GetProcAddress(dll, "Direct3DCreate8") : NULL;
-    Object *d3d = create ? create(120) : NULL; /* DirectX 8.0 SDK version. */
+    Object *d3d;
     HWND window = CreateWindowExA(0, "Static", "Clip probe", WS_POPUP,
         0, 0, 64, 64, NULL, NULL, GetModuleHandleA(NULL), NULL);
     Object *dev = NULL, *in = NULL, *out = NULL, *target = NULL;
@@ -63,6 +63,7 @@ static int probe(void)
         { 2.0f,   0.5f, 1.0f, 0xff00ff00},
         { 0.125f, -0.0625f, 0.125f, 0xff0000ff},
         {-0.5f,   1.0f, 6.0f, 0xffffffff},
+        {4000000.0f, 0.0f, 1.0f, 0xff00ffff},
     };
     /* Near=0.25, far=4, and homogeneous W=Z. The back vertex projects
      * above the other two despite lying behind the eye. */
@@ -74,9 +75,25 @@ static int probe(void)
     const Viewport viewports[] = {{0, 0, 64, 64, 0.0f, 1.0f},
                                  {8, 4, 48, 48, 0.25f, 0.75f}};
     const DWORD usages[] = {0, 0x20};
+    DWORD caps[64] = {0};
+    float guard[4];
     BYTE *data;
     UINT process_clip, draw_clip, processed, i, view, usage;
 
+#ifdef TRY_REFERENCE_DEVICE
+    {
+        DEVMODEA mode16 = {0};
+        LONG result;
+        mode16.dmSize = sizeof(mode16);
+        mode16.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+        mode16.dmBitsPerPel = 16;
+        mode16.dmPelsWidth = 640;
+        mode16.dmPelsHeight = 480;
+        result = ChangeDisplaySettingsA(&mode16, CDS_FULLSCREEN);
+        printf("request RGB16: %ld\n", (long)result);
+    }
+#endif
+    d3d = create ? create(120) : NULL; /* DirectX 8.0 SDK version. */
     if (!d3d && create)
         d3d = create(220);
     if (!d3d || !window) {
@@ -84,6 +101,12 @@ static int probe(void)
         return 1;
     }
     TRY(CALL(d3d, 8, TYPES(UINT, Mode *), 0, &mode));
+    {
+        HRESULT hr = CALL(d3d, 13, TYPES(UINT, UINT, DWORD *), 0, 1, caps);
+        memcpy(guard, caps + 29, sizeof(guard));
+        printf("HAL adapter caps: %08lx; guard band LTRB: %.4f %.4f %.4f %.4f\n",
+               (unsigned long)hr, guard[0], guard[1], guard[2], guard[3]);
+    }
     pp.width = pp.height = 64;
     pp.format = mode.format;
     pp.buffers = 1;
@@ -92,8 +115,30 @@ static int probe(void)
     pp.windowed = TRUE;
     pp.flags = 1; /* Lockable back buffer. */
     printf("format=%u\n", mode.format);
+#ifdef TRY_REFERENCE_DEVICE
+    {
+        UINT type;
+        for (type = 1; type <= 2; type++) {
+            HRESULT hr = CALL(d3d, 15, TYPES(UINT, UINT, HWND, DWORD, Presentation *, Object **),
+                0, type, window, 0x20, &pp, &dev);
+            printf("create device type=%u: %08lx\n", type, (unsigned long)hr);
+            if (SUCCEEDED(hr))
+                break;
+        }
+        if (!dev) {
+            puts("no D3D8 HAL or reference device");
+            puts("done");
+            return 1;
+        }
+    }
+#else
     TRY(CALL(d3d, 15, TYPES(UINT, UINT, HWND, DWORD, Presentation *, Object **),
         0, 1, window, 0x20, &pp, &dev));
+#endif
+    TRY(CALL(dev, 7, DWORD *, caps));
+    memcpy(guard, caps + 29, sizeof(guard));
+    printf("guard band LTRB: %.4f %.4f %.4f %.4f\n",
+           guard[0], guard[1], guard[2], guard[3]);
 
     TRY(CALL(dev, 23, TYPES(UINT, DWORD, DWORD, UINT, Object **),
         (UINT)sizeof(triangle), 0, xyz_fvf, 2, &in));

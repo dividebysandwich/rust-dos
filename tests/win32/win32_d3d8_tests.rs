@@ -366,18 +366,31 @@ const BACK: u32 = 0x20;
 /// D3DLOCKED_RECTs: the texture's and the back buffer's.
 const TEX_LOCKED: u32 = 0x28;
 const BACK_LOCKED: u32 = 0x30;
-fn process_clip_program() -> (Vec<u8>, u32) {
+fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
     let mut d = vec![0; DATA_SIZE];
     lockable_present(&mut d);
-    put32(&mut d, VIEW + 8, 64);
-    put32(&mut d, VIEW + 12, 64);
-    put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
-    // The positions and projection in the clip8.c probe. The projection
-    // makes the last vertex lie behind the eye.
-    for (i, position) in [[-0.75, -0.5, 1.0], [0.75, -0.5, 1.0], [0.0, -1.0, -2.0]]
-        .iter()
-        .enumerate()
-    {
+    let (viewport, depth) = if offset_viewport {
+        ([8, 4, 48, 48], [0.25, 0.75])
+    } else {
+        ([0, 0, 64, 64], [0.0, 1.0])
+    };
+    for (i, value) in viewport.into_iter().enumerate() {
+        put32(&mut d, VIEW + 4 * i as u32, value);
+    }
+    put_f32s(&mut d, VIEW + 16, &depth);
+    // The clip8.c probe's triangle crosses the eye. The remaining
+    // vertices are beyond a side, the near plane and the far plane.
+    let vertices = [
+        [-0.75, -0.5, 1.0],
+        [0.75, -0.5, 1.0],
+        [0.0, -1.0, -2.0],
+        [2.0, 0.5, 1.0],
+        [0.125, -0.0625, 0.125],
+        [-0.5, 1.0, 6.0],
+        [4_000_000.0, 0.0, 1.0],
+    ];
+    let count = vertices.len() as u32;
+    for (i, position) in vertices.iter().enumerate() {
         let at = VERTICES + 16 * i as u32;
         put_f32s(&mut d, at, position);
         put32(&mut d, at + 12, 0xFFFF_0000);
@@ -393,19 +406,31 @@ fn process_clip_program() -> (Vec<u8>, u32) {
     program(&[USER32, D3D8], &d, |a, l| {
         let mut c = Calls { next: 0 };
         create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        c.com(
+            a, l, D3D, D3D8_GET_DEVICE_CAPS,
+            &[Arg::I(0), Arg::I(D3DDEVTYPE_HAL), Arg::At(CAPS)],
+        )?;
+        c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &[Arg::At(DEVICE_CAPS)])?;
         c.com(a, l, DEVICE, DEV_SET_VIEWPORT, &[Arg::At(VIEW)])?;
         c.com(a, l, DEVICE, DEV_SET_TRANSFORM, &[Arg::I(3), Arg::At(MATRICES)])?;
         for (state, value) in [(136, 1), (D3DRS_LIGHTING, 0), (D3DRS_CULLMODE, 1), (7, 0)] {
             c.com(a, l, DEVICE, DEV_SET_RENDER_STATE, &[Arg::I(state), Arg::I(value)])?;
         }
-        for (fvf, size, buffer) in [(0x42, 48, SOURCE), (FVF_SCREEN, 80, DEST)] {
-            c.com(
-                a, l, DEVICE, DEV_CREATE_VERTEX_BUFFER,
-                &[Arg::I(size), Arg::I(0), Arg::I(fvf), Arg::I(D3DPOOL_SYSTEMMEM), Arg::At(buffer)],
-            )?;
+        for (fvf, size, buffer, usage) in [
+            (0x42, count * 16, SOURCE, 0),
+            (FVF_SCREEN, (count + 1) * 20, DEST, usage),
+        ] {
+            let args = [
+                Arg::I(size),
+                Arg::I(usage),
+                Arg::I(fvf),
+                Arg::I(D3DPOOL_SYSTEMMEM),
+                Arg::At(buffer),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_VERTEX_BUFFER, &args)?;
         }
         c.com(a, l, SOURCE, VB_LOCK, &[Arg::I(0), Arg::I(0), Arg::At(LOCKED), Arg::I(0)])?;
-        copy(a, l, VERTICES, LOCKED, 48)?;
+        copy(a, l, VERTICES, LOCKED, count * 16)?;
         c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
         let stream = |a: &mut CodeAssembler, c: &mut Calls, fvf, buffer, stride| {
             c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::I(fvf)])?;
@@ -417,17 +442,19 @@ fn process_clip_program() -> (Vec<u8>, u32) {
         // Write starting at vertex 1 to exercise a nonzero offset.
         c.com(
             a, l, DEVICE, DEV_PROCESS_VERTICES,
-            &[Arg::I(0), Arg::I(1), Arg::I(3), Arg::Val(DEST), Arg::I(0)],
+            &[Arg::I(0), Arg::I(1), Arg::I(count), Arg::Val(DEST), Arg::I(0)],
         )?;
+        let output_bytes = count * 20;
         let lock_dest = |a: &mut CodeAssembler, c: &mut Calls, flags| {
             c.com(
-                a, l, DEST, VB_LOCK, &[Arg::I(20), Arg::I(60), Arg::At(LOCKED), Arg::I(flags)],
+                a, l, DEST, VB_LOCK,
+                &[Arg::I(20), Arg::I(output_bytes), Arg::At(LOCKED), Arg::I(flags)],
             )
         };
         lock_dest(a, &mut c, 0x10)?;
         a.mov(esi, dword_ptr(l.at(LOCKED)))?;
         a.mov(edi, l.at(VERTICES1) as u32)?;
-        a.mov(ecx, 60)?;
+        a.mov(ecx, output_bytes)?;
         a.cld()?;
         a.rep().movsb()?;
         c.com(a, l, DEST, VB_UNLOCK, &[])?;
@@ -441,7 +468,7 @@ fn process_clip_program() -> (Vec<u8>, u32) {
                 // Rewrite exactly the same bytes after a discard. They
                 // now belong to the app and draw as screen positions.
                 lock_dest(a, &mut c, 0x2000)?;
-                copy(a, l, VERTICES1, LOCKED, 60)?;
+                copy(a, l, VERTICES1, LOCKED, output_bytes)?;
                 c.com(a, l, DEST, VB_UNLOCK, &[])?;
             }
             let clear = [
@@ -461,22 +488,57 @@ fn process_clip_program() -> (Vec<u8>, u32) {
 
 #[test]
 fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
-    let (exe, data) = process_clip_program();
-    let mut cpu = machine("d3d8_process_clip", exe);
-    run_until_done(&mut cpu, data);
-    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
-    let r = results(&cpu, data, calls);
-    assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    for (usage, shifted, inside, samples) in [
+        (
+            0,
+            false,
+            [[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]],
+            [0, 0, 0, 0xF800, 0xF800],
+        ),
+        (
+            0x20,
+            true,
+            [[14.0, 40.0, 0.65, 1.0], [50.0, 40.0, 0.65, 1.0]],
+            [0, 0, 0xF800, 0xF800, 0xF800],
+        ),
+    ] {
+        let (exe, data) = process_clip_program(usage, shifted);
+        let mut cpu = machine("d3d8_process_clip", exe);
+        run_until_done(&mut cpu, data);
+        let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+        let r = results(&cpu, data, calls);
+        assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+        for at in [CAPS, DEVICE_CAPS] {
+            assert_eq!(
+                [29, 30, 31, 32].map(|i| peek_f32(&cpu, data + at + 4 * i)),
+                [0.0; 4]
+            );
+        }
 
-    let back = data + VERTICES1 + 2 * 20;
-    let [x, y, z, w] = [0, 4, 8, 12].map(|offset| peek_f32(&cpu, back + offset));
-    assert_eq!([x, y, w], [-1.0, -1.5, -2.0]);
-    assert!((z + 2.4).abs() < 0.00001);
-    let pixels = |pass: u32| [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o));
-    let xyz = pixels(0);
-    assert_eq!(xyz, [0, 0, 0, 0xF800, 0xF800]);
-    assert_eq!(pixels(1), xyz);
-    assert_ne!(pixels(2), xyz);
+        let positions = [
+            inside[0],
+            inside[1],
+            [-1.0, -1.5, -2.4, -2.0],
+            [1.5, 0.75, 0.8, 1.0],
+            [0.125, 0.03125, -2.0 / 15.0, 0.125],
+            [2.75, 3.5, 92.0 / 15.0, 6.0],
+            [2_000_000.5, 0.5, 0.8, 1.0],
+        ];
+        for (i, want) in positions.into_iter().enumerate() {
+            let at = data + VERTICES1 + 20 * i as u32;
+            let got = [0, 4, 8, 12].map(|offset| peek_f32(&cpu, at + offset));
+            assert!(
+                got.into_iter().zip(want).all(|(g, w)| (g - w).abs() < 0.00001),
+                "vertex {i}, usage {usage:#x}: {got:?}, expected {want:?}"
+            );
+        }
+        let pixels = |pass: u32| {
+            [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
+        };
+        assert_eq!(pixels(0), samples);
+        assert_eq!(pixels(1), samples);
+        assert_ne!(pixels(2), samples);
+    }
 }
 
 /// The pixels the program reads from the back buffer.

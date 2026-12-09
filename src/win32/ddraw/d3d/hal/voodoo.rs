@@ -957,7 +957,7 @@ pub fn description() -> super::Description {
         filter: 0,
         address: 0,
         blend: 0,
-        guard_band: [-2048.0, -2048.0, 2048.0, 2048.0],
+        guard_band: GUARD_BAND_CAPS,
         stencil: 0,
         ops: OP_CAPS,
         // A stage for each texture unit; the caller knows how many.
@@ -1757,6 +1757,8 @@ fn encode(data: &mut Vec<u8>, format: u32, raw: u32, s: &Surface, pal: &[u32; 25
 /// high end for that and the half pixel Direct3D's vertices move by
 /// (`Card::centre`).
 pub const VERTEX_BAND: [f32; 4] = [-2047.0, -2047.0, 2046.0, 2046.0];
+
+pub const GUARD_BAND_CAPS: [f32; 4] = [-2048.0, -2048.0, 2048.0, 2048.0];
 
 /// The card as the pipeline's rasterizer.
 pub struct Raster<'a> {

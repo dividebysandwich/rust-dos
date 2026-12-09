@@ -49,14 +49,34 @@ pub enum Whose {
     Device { behavior: u32 },
 }
 
-/// D3DCAPS8's words, the adapter's or a device's.
-pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
+fn offer(cpu: &Cpu) -> hal::Offer {
     // `check_device` and `device::create` let only a machine with a card
     // here ask.
-    let offer = hal::adapter(cpu).unwrap_or(hal::Offer {
+    hal::adapter(cpu).unwrap_or(hal::Offer {
         kind: hal::Kind::Voodoo,
         units: 2,
-    });
+    })
+}
+
+/// The band reported to the program. The Voodoo3's DirectX 8.0a
+/// adapter and device both report no guard band (`clip8.c`).
+fn guard_band(offer: hal::Offer, version: u32) -> [f32; 4] {
+    match offer.kind {
+        hal::Kind::Voodoo if version == 8 && offer.units == 2 => [0.0; 4],
+        hal::Kind::Voodoo => hal::voodoo::GUARD_BAND_CAPS,
+        hal::Kind::ToadForce => hal::toadforce::VERTEX_BAND,
+        hal::Kind::Software => [0.0; 4],
+    }
+}
+
+pub(super) fn clip_band(cpu: &Cpu) -> [f32; 4] {
+    guard_band(offer(cpu), 8)
+}
+
+/// D3DCAPS8's words, the adapter's or a device's. Direct3D 9 also uses
+/// them to fill out the common part of D3DCAPS9.
+pub fn words(cpu: &Cpu, whose: Whose, version: u32) -> [u32; 53] {
+    let offer = offer(cpu);
     let (kind, tmus) = (offer.kind, offer.units);
     let card = hal::description(kind);
     // The vertex processing Direct3D does on the processor is a
@@ -131,8 +151,7 @@ pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     w[26] = card.texture_aspect;
     w[27] = card.anisotropy;
     w[28] = 65536.0f32.to_bits();
-    // The guard band, as Direct3D 7's HAL has it.
-    for (i, g) in card.guard_band.iter().enumerate() {
+    for (i, g) in guard_band(offer, version).iter().enumerate() {
         w[29 + i] = g.to_bits();
     }
     w[34] = card.stencil;
@@ -186,7 +205,7 @@ pub fn write(cpu: &mut Cpu, at: u32, whose: Whose) -> u32 {
     if at == 0 || !cpu.bus.guest_probe(at, SIZE, true) {
         return D3DERR_INVALIDCALL;
     }
-    let w = words(cpu, whose);
+    let w = words(cpu, whose, 8);
     for (i, v) in w.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }
