@@ -9,6 +9,7 @@
 
 use crate::cdimage;
 use iced_x86::code_asm::*;
+use rust_dos::bus::DEFAULT_MEMORY_MB;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -343,6 +344,46 @@ fn vwin32_gives_the_drive_map_windows_98_gives() {
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
     let (code, text) = run("vwin32_drive_map", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+#[test]
+fn vwin32_finds_the_windows_swap_file() {
+    let exe = program(&data(), |a, l| {
+        open_vwin32(a, l, 1)?;
+        let pages = DEFAULT_MEMORY_MB as u32 * 2 * 256;
+        let path = b"C:\\WINDOWS\\WIN386.SWP\0";
+
+        for (category, exit) in [(0x086E, 2u8), (0x486E, 11)] {
+            for offset in (0..32).step_by(4) {
+                a.mov(dword_ptr(l.at(INFO + offset) as u64), 0xA5A5_A5A5u32 as i32)?;
+            }
+            a.mov(dword_ptr(l.at(RETURNED) as u64), 0)?;
+            a.mov(dword_ptr(l.at(REG_EAX) as u64), 0x440D)?;
+            a.mov(dword_ptr(l.at(REG_EBX) as u64), 0xF118)?;
+            a.mov(dword_ptr(l.at(REG_ECX) as u64), category)?;
+            a.mov(dword_ptr(l.at(REG_EDX) as u64), l.at(INFO) as i32)?;
+            a.mov(dword_ptr(l.at(REG_FLAGS) as u64), 0x8000)?;
+            call(a, l, "SetLastError", &[0x5A5A])?;
+
+            device_io_control(a, l, VWIN32_DIOC_DOS_IOCTL, 28)?;
+            expect_eax(a, l, 1, exit)?;
+            expect_error(a, l, 0x5A5A, exit + 1)?;
+            expect_dword(a, l, RETURNED, 28, exit + 2)?;
+            expect_dword(a, l, REG_EAX, 3, exit + 3)?;
+            expect_dword(a, l, REG_EBX, pages & 0xFFFF, exit + 4)?;
+            expect_dword(a, l, REG_ECX, pages >> 16, exit + 5)?;
+            expect_dword(a, l, REG_FLAGS, 0x0246, exit + 6)?;
+            for (offset, &byte) in path.iter().enumerate() {
+                expect_byte(a, l, INFO + offset as u32, byte, exit + 7)?;
+            }
+            expect_byte(a, l, INFO + path.len() as u32, 0xA5, exit + 8)?;
+        }
+
+        call_handle_close(a, l, 20)?;
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (code, text) = run("vwin32_swap_file", exe);
     assert_eq!(code, PASSED, "{text}");
 }
 
