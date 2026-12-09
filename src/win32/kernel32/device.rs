@@ -10,8 +10,9 @@
 //! it leaves. It is meant for the IOCTLs (AH=44h), but Windows 98 runs
 //! whatever function AX names (AX=3000h gives the DOS version). Of those
 //! calls the built-in one has Get Drive Map Info (440Dh with CX=086Fh),
-//! which Prince of Persia 3D makes for each drive, and gives the others
-//! Invalid Function.
+//! which Prince of Persia 3D makes for each drive, and Find Swap File
+//! (440Dh with CX=086Eh or 486Eh), which Civilization: Call to Power's
+//! installer asks for. Other calls get Invalid Function.
 //!
 //! What Windows 98 SE gives was measured with a probe program on it,
 //! booted on an IDE hard disk with a CD-ROM drive: the opens, the drive
@@ -228,12 +229,32 @@ fn dos_call(cpu: &mut Cpu, code: u32, input: u32, output: u32, returned: u32) ->
 /// INT 21h AH=44h with `regs`: AX as it leaves it, or DOS's error. None
 /// if a page isn't there.
 fn ioctl(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>> {
-    let ax = regs[EAX] as u16;
-    let cx = regs[ECX] as u16;
-    if ax == 0x440D && cx == 0x086F {
-        return drive_map_info(cpu, regs[EBX] as u8, regs[EDX]);
+    match (regs[EAX] as u16, regs[ECX] as u16) {
+        (0x440D, 0x086F) => drive_map_info(cpu, regs[EBX] as u8, regs[EDX]),
+        (0x440D, 0x086E | 0x486E) => find_swap_file(cpu, regs),
+        _ => Some(Err(DOS_INVALID_FUNCTION)),
     }
-    Some(Err(DOS_INVALID_FUNCTION))
+}
+
+/// Windows 98 SE writes its swap-file pathname, returns the protected-mode
+/// pager type (AX=3), and splits the size in 4 KiB pages between CX and BX.
+/// It returns the same result for either category, regardless of BL.
+fn find_swap_file(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>> {
+    let path = b"C:\\WINDOWS\\WIN386.SWP\0";
+    cpu.bus.guest_write_bytes(regs[EDX], path);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+
+    let pages = cpu
+        .bus
+        .win32
+        .pool
+        .as_ref()
+        .map_or(0, |pool| pool.page_file.size);
+    regs[EBX] = pages & 0xFFFF;
+    regs[ECX] = pages >> 16;
+    Some(Ok(3))
 }
 
 /// Get Drive Map Info: the DRIVE_MAP_INFO of `drive` (1 for A:, 0 for
