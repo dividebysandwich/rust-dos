@@ -1,0 +1,14 @@
+{
+  "args": {
+    "disc": {
+      ".": "a61372b1648e12e943c2150047949613",
+      "PAINTBALL.BIN": "8c796bb7174e13cf6b4d3638ced06f16"
+    },
+    "game": {
+      "Games/LEMBALL/LEMBALL.EXE": "44c5e09f16241afbd98a2f7d5d2eff12",
+      "Games/LEMBALL/PBAIMOG.VSR": "9b6f6b82429ce488057abd99d9a3493f",
+      "Games/LEMBALL/DSPDIB16.DLL": "e90b105e97de7c59ade34458b8b476b1",
+      "Games/LEMBALL/DSPDIB32.DLL": "3cf44274efb00cd7af0d02dcbbe30287"
+    }
+  }
+}

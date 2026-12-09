@@ -1502,6 +1502,12 @@ pub fn active(cpu: &Cpu) -> u32 {
     cpu.bus.win32.user.activation(current_queue(cpu)).active
 }
 
+/// The active window of the input queue for `tid` in `pid`.
+pub(crate) fn active_in(cpu: &Cpu, pid: u32, tid: u32) -> u32 {
+    let user = &cpu.bus.win32.user;
+    user.activation(user.queue_key(pid, tid)).active
+}
+
 /// The running thread's focus.
 pub fn focus(cpu: &Cpu) -> u32 {
     cpu.bus.win32.user.activation(current_queue(cpu)).focus

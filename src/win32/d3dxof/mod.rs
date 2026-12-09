@@ -25,7 +25,7 @@ const PARSE_ERROR: u32 = 0x8876_0362;
 const BAD_DATA_REFERENCE: u32 = 0x8876_0365;
 const NO_MORE_OBJECTS: u32 = 0x8876_0367;
 const MAX_FILE_BYTES: u32 = 32 * 1024 * 1024;
-pub(super) const SAVED: u16 = 160;
+pub(super) const SAVED: u16 = 161;
 
 // CreateEnumObject's load options (DXFILELOAD_* of dxfile.h), which say
 // what its source points to.

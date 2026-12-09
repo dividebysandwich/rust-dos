@@ -7533,6 +7533,11 @@ _MCIWndRegisterClass
 GetOpenFileNamePreview
 GetSaveFileNamePreview
 
+MODULE DISPDIB
+DISPLAYDIB
+DISPLAYDIBEX
+WEP
+
 VARS MSVCRT.DLL
 _iob 640
 _environ 4
