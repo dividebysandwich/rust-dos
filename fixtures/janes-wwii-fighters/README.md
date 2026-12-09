@@ -4,11 +4,12 @@
 
 The OEM release displays version 1.03F (Nov 10 1998). Install from
 Disc 1 (`WWII_DISC1`) on built-in Windows 98 SE with `D:\SETUP.EXE`.
-Choose Full and the default destination and program group. Skip online
-registration. Keep the C: folder as setup leaves it, before the game's
-first start, so that the scene starts with the game's default settings
-and keys. `files.json` checks that `ww2.ini` and `AUTOEXEC.BAT` aren't
-there.
+Choose Full and the default destination and program group. Accept the
+desktop shortcuts and skip online registration. Keep the C: folder
+as setup leaves it, before the game's first start, so the scene starts
+with the game's default settings and keys. `files.json` checks the
+installer's `REGISTRY.REG` and requires `ww2.ini` and `AUTOEXEC.BAT`
+to be absent.
 
 - `--arg installed=DIR` is the C: folder from setup, with
   `Program Files\Jane's Combat Simulations\WWII Fighters` and
