@@ -30,8 +30,9 @@
 //!
 //! The Windows directory, C:\WINDOWS, has the programs of Windows that
 //! are built in the same way: NOTEPAD.EXE (user32/notepad.rs), which
-//! setups run to show a readme, REGEDIT.EXE (regedit.rs), which they
-//! run to import a registration file, WINHELP.EXE and WINHLP32.EXE
+//! setups run to show a readme, WRITE.EXE (also notepad.rs), which they
+//! run to show an RTF readme, REGEDIT.EXE (regedit.rs), which they run
+//! to import a registration file, WINHELP.EXE and WINHLP32.EXE
 //! (user32/winhelp/program.rs), which a shortcut runs to open a help
 //! file, and RUNDLL32.EXE (rundll32.rs), which a shortcut runs to call a
 //! function of a DLL. The system directory has REGSVR32.EXE
@@ -124,6 +125,10 @@ pub fn sync(bus: &mut Bus) {
             (
                 "NOTEPAD.EXE".to_string(),
                 super::user32::notepad::file(bus).into(),
+            ),
+            (
+                "WRITE.EXE".to_string(),
+                super::user32::notepad::write_file(bus).into(),
             ),
             ("REGEDIT.EXE".to_string(), super::regedit::file(bus).into()),
             (
