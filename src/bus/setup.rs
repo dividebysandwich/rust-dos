@@ -36,6 +36,7 @@ impl Bus {
             profile: None,
             video_cost: Default::default(),
             config_ui_requested: false,
+            installed: Default::default(),
             exit_requested: false,
             config_dir: None,
             cmos: crate::cmos::Cmos::new(((ram_len >> 10) - 1024) as u32),

@@ -87,6 +87,7 @@ mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
+pub use shell32::installed;
 mod shfolder;
 pub mod shims;
 mod shlwapi;
@@ -721,7 +722,7 @@ pub struct Win32 {
     /// The id of the process DOS started, whose exit code DOS gets.
     pub(crate) root: u32,
     /// The registry, which ADVAPI32's functions work on.
-    registry: registry::Registry,
+    pub(crate) registry: registry::Registry,
 
     /// The file mappings' memory, by the index their objects keep.
     sections: Vec<Option<mapping::Section>>,

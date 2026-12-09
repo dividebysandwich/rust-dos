@@ -453,6 +453,139 @@ pub fn extract_icon_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(make_icon(cpu, &icons, &icons.groups[start].1, cx, cy))
 }
 
+/// The icon `index` of the file `file` (a PE or NE file, or an .ICO
+/// file), as `index` picks it for ExtractIconA, made 16 by 16 RGBA for
+/// the settings window: the group's 16 by 16 image if it has one, else
+/// its largest made smaller. None where there is no such icon or its
+/// image can't be read.
+pub(super) fn rgba16(file: &[u8], index: i32) -> Option<Vec<u8>> {
+    let icons = parse(file)?;
+    let start = icons.start(index)?;
+    let (_, dir) = icons.groups.get(start)?;
+    let count = u16::from_le_bytes(dir.get(4..6)?.try_into().ok()?) as usize;
+    // Each entry: the width and height (0 for 256), its bits per pixel
+    // and the number of its image.
+    let mut best: Option<(u32, u16, u16)> = None;
+    for i in 0..count {
+        let e = GROUP_HEADER + GROUP_ENTRY * i;
+        let Some(entry) = dir.get(e..e + GROUP_ENTRY) else {
+            break;
+        };
+        let width = if entry[0] == 0 { 256 } else { entry[0] as u32 };
+        let bits = u16::from_le_bytes([entry[6], entry[7]]);
+        let id = u16::from_le_bytes([entry[12], entry[13]]);
+        // 16 first, then the nearest above it, the most colours.
+        let rank = |w: u32| {
+            if w == 16 {
+                0
+            } else if w > 16 {
+                w
+            } else {
+                1000 + w
+            }
+        };
+        let better = match best {
+            None => true,
+            Some((w, b, _)) => (rank(width), u16::MAX - bits) < (rank(w), u16::MAX - b),
+        };
+        if better && icons.images.contains_key(&id) {
+            best = Some((width, bits, id));
+        }
+    }
+    let (_, _, id) = best?;
+    let (w, h, rgba) = decode_dib(icons.images.get(&id)?)?;
+    let mut out = vec![0u8; 16 * 16 * 4];
+    for y in 0..16 {
+        for x in 0..16 {
+            let (sx, sy) = (x * w / 16, y * h / 16);
+            let from = (sy * w + sx) * 4;
+            out[(y * 16 + x) * 4..][..4].copy_from_slice(&rgba[from..from + 4]);
+        }
+    }
+    Some(out)
+}
+
+/// An icon image (a BITMAPINFOHEADER, its colours, the XOR bits and the
+/// AND mask) as its width, height and RGBA pixels from the top, the
+/// mask's pixels clear.
+fn decode_dib(image: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
+    let dword = |at: usize| Some(u32::from_le_bytes(image.get(at..at + 4)?.try_into().ok()?));
+    let word = |at: usize| Some(u16::from_le_bytes(image.get(at..at + 2)?.try_into().ok()?));
+    let header = dword(0)? as usize;
+    if header < 40 {
+        return None;
+    }
+    let w = dword(4)? as usize;
+    let h = (dword(8)? as usize) / 2;
+    let bits = word(14)? as usize;
+    if w == 0 || h == 0 || w > 256 || h > 256 {
+        return None;
+    }
+    // The colours as `image_size` counts them: at most 1 << bits, and
+    // the bit fields' masks after a BITMAPINFOHEADER (BI_BITFIELDS).
+    let used = dword(32)? as usize;
+    let colors = if bits <= 8 {
+        if used == 0 || used > 1 << bits {
+            1 << bits
+        } else {
+            used
+        }
+    } else {
+        0
+    };
+    let masks = if dword(16)? == 3 && header < 52 {
+        12
+    } else {
+        0
+    };
+    let palette = header + masks;
+    // The file's colour count can be anything: checked, as on a 32-bit
+    // target it could wrap.
+    let xor = palette.checked_add(colors.checked_mul(4)?)?;
+    let stride = (w * bits).div_ceil(32) * 4;
+    let and = xor.checked_add(stride * h)?;
+    let and_stride = w.div_ceil(32) * 4;
+    // A 32-bit image whose alpha is 0 throughout has none (made before
+    // icons had it): its AND mask says what is clear, as for the others.
+    let alpha = bits == 32
+        && (0..h).any(|y| {
+            let row = xor + y * stride;
+            (0..w).any(|x| image.get(row + x * 4 + 3).is_some_and(|&a| a != 0))
+        });
+    let mut out = vec![0u8; w * h * 4];
+    for y in 0..h {
+        let row = xor + (h - 1 - y) * stride;
+        let mask_row = and + (h - 1 - y) * and_stride;
+        for x in 0..w {
+            let (r, g, b, a) = match bits {
+                1 | 4 | 8 => {
+                    let bit = x * bits;
+                    let byte = *image.get(row + bit / 8)?;
+                    let i = (byte >> (8 - bits - bit % 8)) as usize & ((1 << bits) - 1);
+                    let c = image.get(palette + i * 4..palette + i * 4 + 4)?;
+                    (c[2], c[1], c[0], 255)
+                }
+                24 => {
+                    let c = image.get(row + x * 3..row + x * 3 + 3)?;
+                    (c[2], c[1], c[0], 255)
+                }
+                32 => {
+                    let c = image.get(row + x * 4..row + x * 4 + 4)?;
+                    (c[2], c[1], c[0], if alpha { c[3] } else { 255 })
+                }
+                _ => return None,
+            };
+            let masked = !alpha
+                && image
+                    .get(mask_row + x / 8)
+                    .is_some_and(|m| m & (0x80 >> (x % 8)) != 0);
+            let a = if masked { 0 } else { a };
+            out[(y * w + x) * 4..][..4].copy_from_slice(&[r, g, b, a]);
+        }
+    }
+    Some((w, h, out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,5 +649,111 @@ mod tests {
         assert!(image_fits(&big));
         assert!(!image_fits(&big[..big.len() - 1]));
         assert!(image_fits(b"short"));
+    }
+
+    /// An .ICO file of the images `images` (each its size and its bits).
+    fn ico(images: &[(u8, &[u8])]) -> Vec<u8> {
+        let mut file = vec![0, 0, 1, 0, images.len() as u8, 0];
+        let mut offset = 6 + 16 * images.len();
+        for (size, bits) in images {
+            file.extend_from_slice(&[*size, *size, 2, 0, 1, 0, 1, 0]);
+            file.extend_from_slice(&(bits.len() as u32).to_le_bytes());
+            file.extend_from_slice(&(offset as u32).to_le_bytes());
+            offset += bits.len();
+        }
+        for (_, bits) in images {
+            file.extend_from_slice(bits);
+        }
+        file
+    }
+
+    /// The settings window's picture of an icon is its 16 by 16 image
+    /// where it has one: black where the AND mask is clear, see-through
+    /// where it is set (the bottom row of the file is the top of the
+    /// picture).
+    #[test]
+    fn the_16_pixel_image_is_the_picture() {
+        let big = image(32);
+        let mut little = image(16);
+        let len = little.len();
+        // The mask's last row: the picture's top row, set.
+        little[len - 4..len - 2].copy_from_slice(&[0xFF, 0xFF]);
+        let rgba = rgba16(&ico(&[(32, &big), (16, &little)]), 0).unwrap();
+        assert_eq!(rgba.len(), 16 * 16 * 4);
+        assert_eq!(&rgba[..4], &[0, 0, 0, 0], "the top row is clear");
+        assert_eq!(&rgba[16 * 4..16 * 4 + 4], &[0, 0, 0, 255]);
+    }
+
+    /// A colour count over what the bits can index is 1 << bits, as
+    /// CreateIconFromResourceEx counts it (`image_size`): the pixels
+    /// come after two colours in a 1-bit image that says 256.
+    #[test]
+    fn a_colour_count_too_large_is_the_bits_own() {
+        let mut little = image(16);
+        // biClrUsed = 256; the second colour white.
+        little[32..36].copy_from_slice(&256u32.to_le_bytes());
+        // The XOR rows (all pixels colour 1), after the two colours.
+        let xor = 40 + 2 * 4;
+        little[xor..xor + 16 * 4].fill(0xFF);
+        let (w, h, rgba) = decode_dib(&little).unwrap();
+        assert_eq!((w, h), (16, 16));
+        assert_eq!(&rgba[..4], &[255, 255, 255, 255], "colour 1, white");
+    }
+
+    /// An icon with only a larger image is made 16 by 16 from it, every
+    /// other pixel of a 32 by 32 one.
+    #[test]
+    fn a_larger_image_is_made_smaller() {
+        let mut big = image(32);
+        let len = big.len();
+        // The mask's last row (4 bytes): its first two pixels set.
+        big[len - 4] = 0xC0;
+        let rgba = rgba16(&ico(&[(32, &big)]), 0).unwrap();
+        assert_eq!(rgba[3], 0, "the first pixel is clear");
+        assert_eq!(rgba[7], 255, "the next, from the third, isn't");
+    }
+
+    /// A 32-bit image keeps its alpha; one whose alpha is 0 throughout
+    /// has none, and its AND mask says what is clear.
+    #[test]
+    fn a_32_bit_image_without_alpha_uses_its_mask() {
+        let image32 = |alpha: u8| {
+            let mut b = Vec::new();
+            for v in [40u32, 16, 32] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            b.extend_from_slice(&1u16.to_le_bytes());
+            b.extend_from_slice(&32u16.to_le_bytes());
+            b.extend_from_slice(&[0; 24]);
+            for _ in 0..16 * 16 {
+                b.extend_from_slice(&[10, 20, 30, alpha]);
+            }
+            b.resize(b.len() + 4 * 16, 0);
+            b
+        };
+        let rgba = rgba16(&ico(&[(16, &image32(128))]), 0).unwrap();
+        assert_eq!(&rgba[..4], &[30, 20, 10, 128]);
+        let rgba = rgba16(&ico(&[(16, &image32(0))]), 0).unwrap();
+        assert_eq!(
+            &rgba[..4],
+            &[30, 20, 10, 255],
+            "opaque where the mask is clear"
+        );
+    }
+
+    /// The settings window's picture is of the icon the built-in
+    /// ExtractIconA picks for `index`: a negative one is a resource's
+    /// number, which an .ICO file's icon hasn't, not the first icon.
+    #[test]
+    fn the_picture_s_icon_is_the_one_extract_icon_picks() {
+        let file = ico(&[(16, &image(16))]);
+        let icons = parse(&file).unwrap();
+        for index in [0, 1, -1] {
+            assert_eq!(
+                rgba16(&file, index).is_some(),
+                icons.start(index).is_some(),
+                "{index}"
+            );
+        }
     }
 }

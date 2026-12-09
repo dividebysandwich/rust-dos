@@ -2118,6 +2118,10 @@ order.
   loaded OpenGL32's. It takes the folder's `glu32.dll` with it, if
   there is one, since the built-in GLU32.DLL draws only through the
   built-in OpenGL32.
+* `win32_setup_list`: after a Windows setup typed at the DOS prompt
+  makes shortcuts, the settings window opens at them on the Games page
+  ([a setup typed at the prompt](#a-setup-typed-at-the-prompt)): `true`
+  (the default) or `false`. The page lists them either way.
 * `win32_version` is the version of Windows the built-in Windows is:
   `95` (the default), `98` or `98se` (Windows 98 Second Edition). It is
   what GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222
@@ -3598,6 +3602,48 @@ If the setup doesn't run, look in [the log](REFERENCE.md#log-file):
   it ends early or with a message:** see
   [when a game doesn't run](#when-a-game-doesnt-run). If nothing there
   helps, unpack the installer or copy an installed game instead.
+
+#### A setup typed at the prompt
+
+A setup started at the DOS prompt, with the built-in Windows on, ends
+back at the prompt. The shortcuts it makes, in a Windows 3.1 Program
+Manager group or the Windows 95 Start Menu, are where the game is:
+*Installed in Windows* on the settings window's Games page lists them,
+by group, each with its icon; shortcuts in the Start Menu's Programs
+folder itself are in a group named Programs. After such a setup ends,
+the window opens there by itself (turn that off with
+[`win32_setup_list`](#emulator)). `WIN` typed at the prompt opens it any
+time, and `WIN PROGRAM` runs the program; in a batch file, or with the
+built-in Windows off, `WIN` and `PROGMAN` are unknown commands as
+before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
+
+- **Enter** starts the program, as its shortcut does, with the built-in
+  Windows on. A shortcut to a PIF starts the DOS program the PIF names,
+  in its folder. A shortcut to a document, such as a README, isn't
+  started, nor is a program at a path a [`[launch]`](#launch) can't
+  take, such as one with a `[` in a long name.
+- **A** (or **Ins**) adds it to the games: a profile with
+  `windows=builtin`, the drives it was installed on (C: and the CD; in
+  the libretro core and the web page, the content's or the page's) and
+  its shortcut as [`[launch]`](#launch). After the setup the window
+  offers this for the programs it installed, the setup's own shortcuts
+  last; **Esc** makes none. A game that starts the same program, with
+  the same drives, is selected instead of a second one made, and the
+  configuration file isn't changed. Without a configuration file
+  (`--no-config`) no profile can be made, and none is offered.
+- A setup run while a game profile plays, with its changes going to the
+  game's saves (`overlay=true`), installs into that game: it isn't made
+  a second profile, as resetting the game would take it away.
+
+The desktop program remembers each install's group and drives in
+`installed`, beside the configuration file, and each shortcut's icon in
+`installed/icons`, so the list shows the install in later runs too, when
+C: is another folder and the CD isn't in. Such a group names its C:
+folder; add its program to the games (**A**) and launch it from there,
+as the profile mounts that C: and its CD and gives the drives back
+after. An install on a C: that is a disk image isn't remembered; it is
+listed while that image is C:. A deterministic run (`--deterministic`)
+neither opens the window after a setup nor remembers the install.
 
 #### Unpacking the installer
 

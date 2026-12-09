@@ -85,7 +85,8 @@ enum ProgramFirst {
 }
 
 /// The commands that stand for programs DOSBox has on Z: or MS-DOS in
-/// C:\DOS (`z_program`), and where a program of their name comes first.
+/// C:\DOS, or Windows in C:\WINDOWS (WIN, PROGMAN) (`z_program`), and
+/// where a program of their name comes first.
 static Z_PROGRAMS: &[(&str, &(dyn ShellCommand + Sync), ProgramFirst)] = &[
     (
         "CONFIG",
@@ -97,6 +98,8 @@ static Z_PROGRAMS: &[(&str, &(dyn ShellCommand + Sync), ProgramFirst)] = &[
         &crate::mode_command::ModeCommand,
         ProgramFirst::OnPath,
     ),
+    ("WIN", &WinCommand, ProgramFirst::OnPath),
+    ("PROGMAN", &WinCommand, ProgramFirst::OnPath),
 ];
 
 /// `command` (a name, with .COM or not) as one of `Z_PROGRAMS`, unless a
@@ -108,9 +111,18 @@ fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sy
         .strip_suffix(".COM")
         .or_else(|| command.strip_suffix(".com"))
         .unwrap_or(command);
-    let &(_, program, first) = Z_PROGRAMS
+    let &(found_name, program, first) = Z_PROGRAMS
         .iter()
         .find(|(n, _, _)| n.eq_ignore_ascii_case(name))?;
+    // WIN and PROGMAN are the built-in Windows', typed at the prompt:
+    // without it, or in a batch file (an old AUTOEXEC.BAT that ends in
+    // WIN), they are unknown commands, as before there were these.
+    // (`dispatching`: a batch line runs, its last one too, after which no
+    // line waits and `is_active` is false.)
+    let in_batch = cpu.batch.dispatching || cpu.batch.is_active();
+    if matches!(found_name, "WIN" | "PROGMAN") && (!cpu.bus.win32.enabled || in_batch) {
+        return None;
+    }
     // `find_program` gives a program in the current directory without a
     // directory in front.
     let found = crate::exec::find_program(cpu, command)
@@ -120,8 +132,13 @@ fn z_program(cpu: &Cpu, command: &str) -> Option<&'static (dyn ShellCommand + Sy
 
 /// The names of the built-in commands, and of those that stand for
 /// programs (`Z_PROGRAMS`).
-pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    let programs = Z_PROGRAMS.iter().map(|&(name, _, _)| name);
+pub(crate) fn names(cpu: &Cpu) -> impl Iterator<Item = &'static str> {
+    // WIN and PROGMAN are there with the built-in Windows only.
+    let windows = cpu.bus.win32.enabled;
+    let programs = Z_PROGRAMS
+        .iter()
+        .map(|&(name, _, _)| name)
+        .filter(move |name| windows || !matches!(*name, "WIN" | "PROGMAN"));
     COMMANDS.iter().map(|&(name, _)| name).chain(programs)
 }
 
@@ -745,6 +762,32 @@ impl ShellCommand for PathCommand {
             }
         }
     }
+}
+
+/// WIN and PROGMAN: the built-in Windows has no desktop to start, so
+/// they open the settings window's Games page at the programs Windows
+/// setups installed (win32::installed). `WIN PROGRAM` runs the program,
+/// leaving out the switches before it (`/3`, `/S`, `:`). A real WIN.COM
+/// or PROGMAN.EXE on the PATH runs instead.
+struct WinCommand;
+impl ShellCommand for WinCommand {
+    fn execute(&self, cpu: &mut Cpu, args: &str) {
+        match win_program(args) {
+            Some(program) => crate::exec::run_command_line(cpu, program),
+            None => cpu.bus.installed.requested = true,
+        }
+    }
+}
+
+/// The program WIN's arguments `args` name, after WIN.COM's switches;
+/// None for none.
+fn win_program(args: &str) -> Option<&str> {
+    let mut rest = args.trim();
+    while rest.starts_with(['/', ':']) {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        rest = rest[end..].trim_start();
+    }
+    (!rest.is_empty()).then_some(rest)
 }
 
 /// DOSCONFIG: open the settings window, as Ctrl+F12 does.
@@ -1526,6 +1569,37 @@ fn unmount(cpu: &mut Cpu, drive: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WIN alone opens the list; WIN with a program runs it, WIN.COM's
+    /// switches passed over.
+    /// WIN is the built-in Windows', typed at the prompt: with it off,
+    /// or in a batch file (an old AUTOEXEC.BAT), it is unknown.
+    #[test]
+    fn win_is_only_known_at_the_prompt_with_windows_on() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.enabled = false;
+        assert!(z_program(&cpu, "WIN").is_none());
+        cpu.bus.win32.enabled = true;
+        assert!(z_program(&cpu, "win").is_some());
+        assert!(z_program(&cpu, "PROGMAN.COM").is_some());
+        // As a batch file's last line runs: no line waits any more.
+        cpu.batch.push_lines(&["WIN".to_string()]);
+        assert!(cpu.batch.next_line(&[]).is_some());
+        assert!(!cpu.batch.is_active());
+        cpu.batch.dispatching = true;
+        assert!(z_program(&cpu, "WIN").is_none());
+    }
+
+    #[test]
+    fn win_runs_the_program_it_names() {
+        assert_eq!(win_program(""), None);
+        assert_eq!(win_program("  /3 :"), None);
+        assert_eq!(win_program("SOL.EXE"), Some("SOL.EXE"));
+        assert_eq!(
+            win_program("/s C:\\GAME\\GAME.EXE -x "),
+            Some("C:\\GAME\\GAME.EXE -x")
+        );
+    }
 
     #[test]
     fn exist_path_in_quotes_holds_spaces() {

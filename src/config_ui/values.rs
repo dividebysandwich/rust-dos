@@ -353,6 +353,7 @@ impl Item {
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
             Win32 => on_off(|s, on| s.win32 = on),
+            Win32SetupList => on_off(|s, on| s.win32_setup_list = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),
