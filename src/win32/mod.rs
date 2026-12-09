@@ -1837,7 +1837,7 @@ pub(crate) fn create_process_from(
     // (Lunicus's, Win32s's).
     *process.shims = shims_at_load(cpu, path, file, win16);
     // A program whose code a game fix patches once a copy protection has
-    // decrypted it (Carmageddon II's 3dfx version).
+    // decrypted it (Carmageddon II's, under SafeDisc).
     process.decrypted_fix = decrypted_fix_at_load(cpu, path, file, process.image_base);
     // It starts in the current directories of the program that starts
     // it, which DOS has.

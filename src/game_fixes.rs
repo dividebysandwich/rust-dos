@@ -1100,24 +1100,24 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// ```
 ///
 /// and the game's own `je 004946D7` that follows takes the toggle's zero
-/// flag, as it took that of the code it replaces. 68D8C8 holds only 0 or
-/// 1: its writers are the SETE of this toggle (00494640), stores of 0
-/// (00494828, 004948A0), and the frame's store of ESI at 00496C46, which
-/// is 0 there (`xor esi,esi` at 00496BE6). The
-/// handler's ESI, which the replaced code loaded with the old flag, is
-/// written again before its next read (00494697) and popped at the end.
-/// So T behaves as the game shipped it in every case but one: when it
-/// would turn watching on with 68D8C4 set and 68D6F0 0, it shows the
-/// game's message for no car to watch (string FAh), the message T gives
-/// when 68D8C4 is 0, and watching stays off. The game as shipped faults
-/// in that case, except in a network game whose player table holds a
-/// slot with no car, where 004A69B0 returns that slot for 0 and T turns
-/// watching on with no car. Making the existing check test 68D6F0 in
-/// place of 68D8C4 would also fix the fault, but would change T where
-/// 68D8C4 is 0 and a car is near, which the bug doesn't need. Reading the
-/// car from 68D8C4 would fail too: in a race after the one that stored
-/// it, it can be a freed block, whose word at +80h can make the message's
-/// lookup (004AE880) return 0 for the string the handler then reads.
+/// flag, as it took that of the code it replaces. 68D8C8 holds only 0 or 1:
+/// its writers are the toggle's store of its SETE's result (00494640),
+/// stores of 0 (00494828, 004948A0), and the frame's store of ESI at
+/// 00496C46, which is 0 there (`xor esi,esi` at 00496BE6). The handler's
+/// ESI, which the replaced code loaded with the old flag, is written again
+/// before its next read (00494697) and popped at the end. So T behaves as
+/// the game shipped it in every case but one: when it would turn watching
+/// on with 68D8C4 set and 68D6F0 0, it shows the game's message for no car
+/// to watch (string FAh), the message T gives when 68D8C4 is 0, and
+/// watching stays off. The game as shipped faults in that case, except in a
+/// network game whose player table holds a slot with no car, where 004A69B0
+/// returns that slot for 0 and T turns watching on with no car. Making the
+/// existing check test 68D6F0 in place of 68D8C4 would also fix the fault,
+/// but would change T where 68D8C4 is 0 and a car is near, which the bug
+/// doesn't need. Reading the car from 68D8C4 would fail too: in a race
+/// after the one that stored it, it can be a freed block, whose word at
+/// +80h can make the message's lookup (004AE880) return 0 for the string
+/// the handler then reads.
 ///
 /// Offsets are RVAs: the program loads at 400000h. CARMA2_HW.ICD of
 /// 2679808 bytes, time stamp 3662D4F7h, whose .text (RVA 1000h) SafeDisc
@@ -1174,11 +1174,11 @@ const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
 /// The same fix for Carmageddon II's software version as Super Patch V2.0
 /// leaves it: CARMA2_SW.ICD, which CARMA2_SW.EXE starts as the 3dfx
 /// version's loader does. Its handler (004918F0) is the 3dfx one's, with
-/// its own globals: 685E60 and 741E44 for the network game, 68791C for
-/// the opponent shown last, 687920 for watching, 687748 for the car the
-/// view is on, and 004A2B30 for the call that finds the car's player.
-/// T faults the same way, at 0049196D. 687920's writers are as 68D8C8's
-/// are in the 3dfx version: the toggle's SETE (00491940), stores of 0
+/// its own globals: 685E60 and 741E44 for the network game, 68791C for the
+/// opponent shown last, 687920 for watching, 687748 for the car the view is
+/// on, and 004A2B30 for the call that finds the car's player. T faults the
+/// same way, at 0049196D. 687920's writers are as 68D8C8's are in the 3dfx
+/// version: the toggle's store of its SETE's result (00491940), stores of 0
 /// (00491B28, 00491BA0), and the frame's store of ESI (00493AE6), 0 from
 /// `xor esi,esi` at 00493A86. The patch is the same 20 bytes at 00491931.
 ///

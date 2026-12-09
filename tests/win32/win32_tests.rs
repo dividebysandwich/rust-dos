@@ -851,13 +851,13 @@ impl Default for Carma2Run {
 }
 
 /// Press T in Carmageddon II, in a program made of the pieces of the fix
-/// for `run.version` at their RVAs in a file of the
-/// size the fix wants, whose code starts encrypted, as SafeDisc leaves
-/// it in the file. The program starts in a section of its own, as
-/// SafeDisc's code does: it calls GetVersion 20 times from there, then
-/// `run.early_calls` times from its code section, then decrypts the
-/// pieces in place and calls the code section's main, which calls
-/// GetVersion once more, sets up the game's pointers and presses T.
+/// for `run.version` at their RVAs in a file of the size the fix wants,
+/// whose code starts encrypted, as SafeDisc leaves it in the file. The
+/// program starts in a section of its own, as SafeDisc's code does: it
+/// calls GetVersion 20 times from there, then `run.early_calls` times
+/// from its code section, then decrypts the pieces in place and calls the
+/// code section's main, which calls GetVersion once more, sets up the
+/// game's pointers and presses T.
 ///
 /// The handler's code past the pieces is replaced by code that ends the
 /// program: after the single-player game's read of the car's word at
