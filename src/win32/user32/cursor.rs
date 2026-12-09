@@ -184,7 +184,7 @@ fn picture(cpu: &mut Cpu, ic: &Icon) -> Option<CursorImage> {
 pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i32, i32))> {
     let user = &win32.user;
     let input = &user.input;
-    let shows = win32.active() && user.desktop && input.cursor_count >= 0;
+    let shows = win32.active() && user.desktop && super::input::display_cursor_count(win32) >= 0;
     let since = now.saturating_sub(*input.cursor_since);
     (shows
         && input.cursor_handle != 0
@@ -202,7 +202,7 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
 /// (Test Drive: Off-Road 3's menus draw it lower, #3557).
 pub fn hidden(win32: &crate::win32::Win32) -> bool {
     let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
-    let hides = win32.user.input.cursor_count < 0 || win32.dinput.mouse_taken();
+    let hides = super::input::display_cursor_count(win32) < 0 || win32.dinput.mouse_taken();
     win32.active() && on_screen && hides
 }
 
@@ -269,13 +269,13 @@ mod tests {
     fn a_program_hides_the_cursor_with_a_count_below_zero() {
         let mut win32 = crate::win32::Win32::default();
         win32.user.desktop = true;
-        win32.user.input.cursor_count = -1;
+        win32.user.input.set_cursor_count(0, -1);
         assert!(!hidden(&win32), "no program runs");
         win32.processes.push(Default::default());
         assert!(hidden(&win32));
-        win32.user.input.cursor_count = 0;
+        win32.user.input.set_cursor_count(0, 0);
         assert!(!hidden(&win32), "the count is 0");
-        win32.user.input.cursor_count = -1;
+        win32.user.input.set_cursor_count(0, -1);
         win32.user.desktop = false;
         assert!(!hidden(&win32), "nothing of Windows is on the screen");
         win32.ddraw.display.mode = (640, 480, 16);
