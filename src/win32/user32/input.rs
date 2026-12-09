@@ -33,9 +33,13 @@ use super::{
     current_tid, read_words, set_error, string_at, user, write_words,
 };
 use crate::cpu::Cpu;
-use crate::savestate::Since;
+use crate::savestate::{Lost, Since};
+use crate::win32::Win32;
 use crate::win32::gdi32::{self, Rect};
 use crate::win32::task::{self, Next, Task};
+use std::collections::BTreeMap;
+
+pub const CURSOR_COUNTS_SAVED: u16 = 158;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -112,14 +116,11 @@ pub struct Input {
     pub async_keys: Vec<u8>,
     /// ClipCursor's rectangle.
     pub clip: Option<Rect>,
-    /// SetCursor's cursor, its picture, and ShowCursor's count. The count
-    /// is a 16-bit value, as Windows 9x's USER keeps it, widened to 32
-    /// bits so that the saved state keeps its shape; `show_cursor` steps
-    /// it. A state saved before it wrapped at 16 bits can hold a count
-    /// outside that range until the next ShowCursor takes its low bits.
+    /// SetCursor's cursor and its picture.
     pub cursor_handle: u32,
     pub cursor_image: super::cursor::CursorImage,
-    pub cursor_count: i32,
+    /// The one display count an old state held for all input queues.
+    legacy_cursor_count: Lost<CURSOR_COUNTS_SAVED, i32>,
     /// When SetCursor last set another cursor, in emulated microseconds
     /// (`Clock::now_micros`): an animated cursor's steps count from it.
     pub cursor_since: Since<ANI_CURSORS, u64>,
@@ -150,9 +151,34 @@ pub struct Input {
     pub saver_timeout: u32,
     pub idle_since: u64,
     pub saver_due: u64,
+    /// ShowCursor's signed 16-bit count for each input queue. A queue
+    /// with no entry starts at zero.
+    cursor_counts: Since<CURSOR_COUNTS_SAVED, BTreeMap<u32, i16>>,
 }
 
 impl Input {
+    fn cursor_count(&self, queue: u32) -> i16 {
+        self.cursor_counts.get(&queue).copied().unwrap_or_default()
+    }
+
+    pub(super) fn set_cursor_count(&mut self, queue: u32, count: i16) {
+        if count == 0 {
+            self.forget_cursor_count(queue);
+        } else {
+            self.cursor_counts.insert(queue, count);
+        }
+    }
+
+    pub(crate) fn forget_cursor_count(&mut self, queue: u32) {
+        self.cursor_counts.remove(&queue);
+    }
+
+    pub(super) fn forget_win16_cursor_count(&mut self, pid: u32) {
+        if self.win16 == pid {
+            self.forget_cursor_count(WIN16_QUEUE);
+        }
+    }
+
     pub fn key(&self, vk: usize) -> u8 {
         self.keys.get(vk).copied().unwrap_or(0)
     }
@@ -443,17 +469,18 @@ pub fn seen(cpu: &mut Cpu) -> Option<Seen> {
 /// program. A background queue's capture takes only the clicks on its
 /// own windows, so the pointer's place counts again.
 fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
-    let state = user(cpu);
+    let win32 = &cpu.bus.win32;
+    let state = &win32.user;
     let input = &state.input;
     match acquired {
         Some(true) => true,
-        Some(false) => input.cursor_count < 0,
+        Some(false) => input.cursor_count(foreground_cursor_queue(win32)) < 0,
         None => {
             let capture = input.capture;
-            input.cursor_count < 0
-                && capture != 0
+            capture != 0
                 && state.is_window(capture)
                 && captures_mouse(state, capture)
+                && input.cursor_count(state.window_queue(capture)) < 0
         }
     }
 }
@@ -1367,6 +1394,34 @@ impl State {
 pub fn current_queue(cpu: &Cpu) -> u32 {
     let user = &cpu.bus.win32.user;
     user.queue_key(super::current_pid(cpu), current_tid(cpu))
+}
+
+/// The foreground queue, or the running program's queue before it has
+/// a foreground window, as during a fullscreen mode change.
+fn foreground_cursor_queue(win32: &Win32) -> u32 {
+    let state = &win32.user;
+    if state.input.foreground != 0 {
+        return state.input.foreground;
+    }
+    win32.processes.get(win32.running).map_or(0, |process| {
+        let thread = process
+            .current_thread()
+            .or_else(|| process.threads.iter().find(|t| t.exit_code.is_none()));
+        state.queue_key(process.id, thread.map_or(0, |t| t.id))
+    })
+}
+
+pub(super) fn display_cursor_count(win32: &Win32) -> i16 {
+    win32.user.input.cursor_count(foreground_cursor_queue(win32))
+}
+
+/// Assign an older state's single count to the queue that displays
+/// the pointer. The state cannot say what the other queues had.
+pub(crate) fn mend_cursor_count(win32: &mut Win32) {
+    if let Some(count) = win32.user.input.legacy_cursor_count.0.take() {
+        let queue = foreground_cursor_queue(win32);
+        win32.user.input.set_cursor_count(queue, count as i16);
+    }
 }
 
 /// The running thread's active window.
@@ -2868,17 +2923,19 @@ pub fn get_cursor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(user(cpu).input.cursor_handle)
 }
 
-/// ShowCursor(show): the count it then has. Windows 9x's USER32 thunks
-/// to 16-bit USER's ShowCursor, whose count is 16 bits: it wraps from
-/// -32768 to 32767, and USER32 returns it sign-extended. Warhammer: Dark
-/// Omen hides the cursor with a loop that calls ShowCursor(FALSE) while
-/// the count is below 0, which ends at the wrap after at most 32768
-/// calls; a 32-bit count would take 2^31.
+/// ShowCursor(show): the calling queue's count after the change.
+/// Windows 9x's USER32 thunks to 16-bit USER's ShowCursor, whose count
+/// wraps from -32768 to 32767. USER32 returns it sign-extended.
+/// Warhammer: Dark Omen calls ShowCursor(FALSE) while the count is
+/// below 0. The loop ends after at most 32768 calls; a 32-bit count
+/// would take 2^31.
 pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let queue = current_queue(cpu);
     let input = &mut user(cpu).input;
     let step = if args[0] != 0 { 1 } else { -1 };
-    input.cursor_count = (input.cursor_count as i16).wrapping_add(step) as i32;
-    Some(input.cursor_count as u32)
+    let count = input.cursor_count(queue).wrapping_add(step);
+    input.set_cursor_count(queue, count);
+    Some(i32::from(count) as u32)
 }
 
 /// GetDoubleClickTime.
@@ -3196,7 +3253,7 @@ crate::state_fields!(Input {
     clip,
     cursor_handle,
     cursor_image,
-    cursor_count,
+    legacy_cursor_count,
     cursor_since,
     held,
     device_pos,
@@ -3210,7 +3267,8 @@ crate::state_fields!(Input {
     saver_active,
     saver_timeout,
     idle_since,
-    saver_due
+    saver_due,
+    cursor_counts
 });
 crate::state_fields!(Activation {
     queue,
@@ -3335,16 +3393,75 @@ mod tests {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(u32::MAX));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(0));
-        user(&mut cpu).input.cursor_count = -32768;
+        user(&mut cpu).input.set_cursor_count(0, i16::MIN);
         assert_eq!(show_cursor(&mut cpu, &[0]), Some(32767));
         assert_eq!(show_cursor(&mut cpu, &[1]), Some(-32768i32 as u32));
         for start in [-1, -2, i32::from(i16::MIN), 0xF231_607C_u32 as i32] {
-            user(&mut cpu).input.cursor_count = start;
+            user(&mut cpu).input.legacy_cursor_count = Lost(Some(start));
+            mend_cursor_count(&mut cpu.bus.win32);
             let calls = (1..=65536)
                 .find(|_| show_cursor(&mut cpu, &[0]).is_some_and(|c| (c as i32) >= 0))
                 .expect("the loop ends");
             assert!(calls <= 32768, "{calls} calls from {start}");
         }
+    }
+
+    #[test]
+    fn show_cursor_counts_follow_the_calling_thread() {
+        use crate::win32::{
+            Process,
+            thread::{self, Thread},
+        };
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let parent = Process {
+            id: 1,
+            threads: vec![
+                Thread {
+                    id: 10,
+                    ..Thread::default()
+                },
+                Thread {
+                    id: 11,
+                    ..Thread::default()
+                },
+            ],
+            current: Some(0),
+            ..Process::default()
+        };
+        let child = Process {
+            id: 2,
+            threads: vec![Thread {
+                id: 20,
+                ..Thread::default()
+            }],
+            current: Some(0),
+            ..Process::default()
+        };
+        cpu.bus.win32.processes = vec![parent, child];
+        user(&mut cpu).input.foreground = 10;
+
+        assert_eq!(show_cursor(&mut cpu, &[1]), Some(1));
+        cpu.bus.win32.processes[0].current = Some(1);
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(-1i32 as u32));
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(-2i32 as u32));
+        assert_eq!(display_cursor_count(&cpu.bus.win32), 1);
+        thread::end(&mut cpu, 0, 1, 0);
+        assert_eq!(user(&mut cpu).input.cursor_count(11), 0);
+        cpu.bus.win32.processes[0].current = Some(0);
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(0));
+
+        cpu.bus.win32.running = 1;
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(-1i32 as u32));
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(-2i32 as u32));
+        user(&mut cpu).input.foreground = 20;
+        assert_eq!(display_cursor_count(&cpu.bus.win32), -2);
+        thread::end(&mut cpu, 1, 0, 0);
+        cpu.bus.win32.running = 0;
+        user(&mut cpu).input.foreground = 10;
+        assert_eq!(display_cursor_count(&cpu.bus.win32), 0);
+        assert_eq!(show_cursor(&mut cpu, &[0]), Some(-1i32 as u32));
+        assert_eq!(show_cursor(&mut cpu, &[1]), Some(0));
     }
 
     /// GetAsyncKeyState reads the devices only when they have something
@@ -3400,12 +3517,12 @@ mod tests {
         user(&mut cpu).input.capture = hwnd;
         poll(&mut cpu);
         assert!(!cpu.bus.mouse.in_use(now), "the cursor shows");
-        user(&mut cpu).input.cursor_count = -1;
+        user(&mut cpu).input.set_cursor_count(0, -1);
         poll(&mut cpu);
         assert!(cpu.bus.mouse.in_use(now) && cpu.bus.mouse.moves_by_motion(now));
         assert!(!cpu.bus.mouse.moves_by_motion(now + 2_000_000_000));
         let mut other = Cpu::new(std::path::PathBuf::from("."));
-        user(&mut other).input.cursor_count = -1;
+        user(&mut other).input.set_cursor_count(0, -1);
         poll(&mut other);
         assert!(!other.bus.mouse.in_use(now), "no capture");
     }
@@ -3422,11 +3539,11 @@ mod tests {
         dinput::acquired_mouse(&mut cpu, false);
         poll(&mut cpu);
         assert!(!cpu.bus.mouse.in_use(now), "the cursor shows");
-        user(&mut cpu).input.cursor_count = -1;
+        user(&mut cpu).input.set_cursor_count(0, -1);
         poll(&mut cpu);
         assert!(cpu.bus.mouse.in_use(now) && cpu.bus.mouse.moves_by_motion(now));
         let mut other = Cpu::new(std::path::PathBuf::from("."));
-        user(&mut other).input.cursor_count = -1;
+        user(&mut other).input.set_cursor_count(0, -1);
         poll(&mut other);
         assert!(!other.bus.mouse.in_use(now), "no DirectInput mouse");
         let mut taken = Cpu::new(std::path::PathBuf::from("."));
@@ -3442,7 +3559,7 @@ mod tests {
     fn steering_leaves_what_a_read_sees_as_it_was() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         crate::win32::dinput::acquired_mouse(&mut cpu, false);
-        user(&mut cpu).input.cursor_count = -1;
+        user(&mut cpu).input.set_cursor_count(0, -1);
         poll(&mut cpu);
         let before = seen(&mut cpu);
         poll(&mut cpu);
