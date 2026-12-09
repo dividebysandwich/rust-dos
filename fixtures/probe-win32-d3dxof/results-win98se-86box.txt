@@ -1,0 +1,188 @@
+Authored D3DXOF probe
+Factory is ordinal one: 1
+DirectXFileCreate: 00000000, object
+Authored binary template size: 415
+Open text before any templates were registered: 00000000, object
+Read object before any registration: 88760362, null
+Register short header: 8876035D
+Register wrong magic: 8876035D
+Register wrong version: 8876035E
+Register wrong encoding: 8876035D
+Register wrong float width: 8876035F
+Register one-byte truncation: 00000000
+Register truncated field declaration: 88760362
+Open text after truncated registration: 00000000, object
+Read first object after truncated registration: 00000000, object
+Open malformed header: 8876035D, null
+Open missing file: 88760359, null
+Register binary templates in another factory: 00000000
+Register same templates again: 00000000
+Open binary object: 00000000, object
+Read binary object: 00000000, object
+Binary data with 32-bit file floats
+ name size query: 00000000, size=7
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=7, 'Packed'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 44 33 22 11 00 00 A0 3F 00 00 20 C0
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 44 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 A0 3F 00 00 20 C0
+Open duplicate inline templates: 00000000, object
+Read object after duplicate inline templates: 00000000, object
+Open incomplete object: 00000000, object
+Read incomplete object: 88760362, null
+Register for lookup: 00000000
+Open lookup file: 00000000, object
+Lookup by name before enumeration: 00000000, object
+Get explicitly supplied object ID: 00000000
+object ID bytes: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 C0
+Read first lookup object: 00000000, object
+ name size query: 00000000, size=6
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=6, 'Scene'
+ first next result is named object: 0
+Lookup by mixed-case name: 88760357, null
+Lookup by object ID: 00000000, object
+ ID lookup returns same interface: 1
+Lookup missing name: 88760357, null
+Read next after missing name lookup: 88760367, null
+Register binary templates: 00000000
+Open text objects: 00000000, object
+Get first top-level object: 00000000, object
+First top-level data
+ name size query: 00000000, size=7
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=7, 'Shared'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 44 33 22 11 00 00 A0 3F 00 00 20 C0
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 44 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 A0 3F 00 00 20 C0
+Get second top-level object: 00000000, object
+Scene data before advancing the enum
+ name size query: 00000000, size=6
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=6, 'Scene'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 03
+ GetData all: 00000000, size=24, object, repeat=1
+ member tag: 00000000, size=4, object, offset=0
+ member bytes: 34 12 00 00
+ member count: 00000000, size=4, object, offset=4
+ member bytes: 02 00 00 00
+ member points: 00000000, size=16, object, offset=8
+ member bytes: 00 00 A0 3F 00 00 20 C0 00 00 70 40 00 00 90 40
+ member COUNT: 00000000, size=4, object, offset=4
+ member bytes: 02 00 00 00
+ member missing: 88760365, size=3735928559, untouched, offset=-1
+Scene QueryInterface(IUnknown): 00000000, object
+ Scene IUnknown is same pointer: 1
+ Scene release queried identity: 2
+Get first child: 00000000, object
+Get second child: 00000000, object
+Get exhausted child: 88760367, null
+Child QueryInterface(Data): 00000000, object
+ Child Data is same pointer: 0
+Release child object interface: 3
+Embedded child data
+ name size query: 00000000, size=9
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=9, 'Embedded'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 45 33 22 11 00 00 00 3F 00 00 80 BF
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 45 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 00 3F 00 00 80 BF
+ name size query: 00000000, size=0
+ short name buffer: 00000000, size=0, first=00
+ name: 00000000, size=0, ''
+Ref QueryInterface(Data): 80004002, null
+Ref QueryInterface(DataReference): 00000000, object
+Resolve the named reference: 00000000, object
+ Resolve returns same object as first top level: 1
+Get third top-level object: 00000000, object
+Unnamed top-level data
+ name size query: 00000000, size=0
+ short name buffer: 00000000, size=0, first=00
+ name: 00000000, size=0, ''
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 03 00 00 00 00 00 10 41 00 00 00 41
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 03 00 00 00
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 10 41 00 00 00 41
+Get WORD header object: 00000000, object
+Header whole result: 00000000, object
+ Header whole: 34 12 78 56 EF CD AB 89
+ member major: 00000000, size=2, object, offset=0
+ member bytes: 34 12
+ member minor: 00000000, size=2, object, offset=2
+ member bytes: 78 56
+ member flags: 00000000, size=4, object, offset=4
+ member bytes: EF CD AB 89
+Get string object: 00000000, object
+ member label: 00000000, size=4, object, offset=-1
+ label points to synthetic text: 1
+Get exhausted top-level object: 88760367, null
+Release enum; hold returned data: 0
+Release factory; hold returned data: 0
+Scene after releasing enum and factory
+ name size query: 00000000, size=6
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=6, 'Scene'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 03
+ GetData all: 00000000, size=24, object, repeat=1
+ member tag: 00000000, size=4, object, offset=0
+ member bytes: 34 12 00 00
+ member count: 00000000, size=4, object, offset=4
+ member bytes: 02 00 00 00
+ member points: 00000000, size=16, object, offset=8
+ member bytes: 00 00 A0 3F 00 00 20 C0 00 00 70 40 00 00 90 40
+ member COUNT: 00000000, size=4, object, offset=4
+ member bytes: 02 00 00 00
+ member missing: 88760365, size=3735928559, untouched, offset=-1
+Release scene; hold returned children: 0
+Embedded child after releasing its parent
+ name size query: 00000000, size=9
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=9, 'Embedded'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 45 33 22 11 00 00 00 3F 00 00 80 BF
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 45 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 00 3F 00 00 80 BF
+Resolved data after releasing the enum and scene
+ name size query: 00000000, size=7
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=7, 'Shared'
+ GetType: 00000000, object
+ type GUID, memory order: 01 F2 CB 84 B1 A0 B9 42 9D 0C 52 6A 63 A1 00 02
+ GetData all: 00000000, size=12, object, repeat=1
+ whole: 44 33 22 11 00 00 A0 3F 00 00 20 C0
+ member id: 00000000, size=4, object, offset=0
+ member bytes: 44 33 22 11
+ member pos: 00000000, size=8, object, offset=4
+ member bytes: 00 00 A0 3F 00 00 20 C0
+Release queried reference: 1
+Release reference object: 0
+Release embedded object: 0
+Release resolved object: 1
+Release first top-level object: 0
+Release unnamed object: 0
+done
