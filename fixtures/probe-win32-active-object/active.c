@@ -130,6 +130,7 @@ void __stdcall start(void)
 {
     DWORD cookie = 0, second = 0, weak = 0;
     IUnknown *found;
+    IRunningObjectTable *rot;
     HRESULT hr;
 
     CreateDirectoryA("C:\\ACTIVE", 0);
@@ -148,6 +149,12 @@ void __stdcall start(void)
     hr = GetActiveObject(&CLSID_PROBE, 0, &found);
     line("uninit get", hr);
     line("uninit get out", found == 0 ? 0 : found == &object ? 1 : 2);
+    line("uninit revoke", RevokeActiveObject(1, 0));
+    rot = (IRunningObjectTable *)1;
+    line("uninit rot", GetRunningObjectTable(0, &rot));
+    line("uninit rot out", rot == 0 ? 0 : rot == (IRunningObjectTable *)1 ? 1 : 2);
+    if (rot != 0 && rot != (IRunningObjectTable *)1)
+        rot->lpVtbl->Release(rot);
     refs = 0;
     asked_len = 0;
     asked[0] = 0;

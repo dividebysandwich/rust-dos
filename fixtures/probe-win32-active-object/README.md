@@ -10,10 +10,11 @@ Table keeps the object under, and how many references the table holds.
 logs the first field of each interface ID it is asked for, then logs
 to `C:\ACTIVE\RESULTS.TXT`:
 
-- `uninit`: RegisterActiveObject and GetActiveObject before
-  CoInitialize, with `found` set to a value that is neither null nor
-  the object (`get out` is 0 for null, 1 for the object, 2 for
-  anything else).
+- `uninit`: RegisterActiveObject, GetActiveObject, RevokeActiveObject
+  of cookie 1 and GetRunningObjectTable before CoInitialize, with
+  `found` and the table's pointer set to a value that is neither null
+  nor an object (`get out` is 0 for null, 1 for the object, 2 for
+  anything else; `rot out` 0 for null, 1 for the value set).
 - `get none`, `revoke none`, `revoke zero`: GetActiveObject of a class
   with no object, and RevokeActiveObject of cookies the table doesn't
   have.
@@ -49,9 +50,10 @@ flags, no handles or addresses.
 
 ## Results
 
-- Before CoInitialize, RegisterActiveObject and GetActiveObject return
-  CO_E_NOTINITIALIZED (800401F0), and GetActiveObject leaves `found`
-  as it was.
+- Before CoInitialize, all three return CO_E_NOTINITIALIZED
+  (800401F0), and GetActiveObject leaves `found` as it was.
+  GetRunningObjectTable returns it too, and writes null for the
+  table.
 - The table keeps the object under the item moniker "!" and the CLSID
   in braces, and finds it with the CLSID in lower case too.
   GetActiveObject gives the object itself with one reference more, and

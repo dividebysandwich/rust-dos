@@ -3,6 +3,9 @@ uninit cookie zero: 00000001
 uninit refs: 00000000
 uninit get: 800401F0
 uninit get out: 00000002
+uninit revoke: 800401F0
+uninit rot: 800401F0
+uninit rot out: 00000000
 CoInitialize: 00000000
 get none: 800401E3
 get none out: 00000000

@@ -1747,7 +1747,8 @@ fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
         let clsid = l.at(0x60);
         a.xor(ebx, ebx)?;
         // Before CoInitialize: CO_E_NOTINITIALIZED, and `found` as it
-        // was. A failure here is carried by ESI to the end.
+        // was. A failure here, and of a revoke of a cookie the table
+        // doesn't have, is carried by ESI to the end.
         a.xor(esi, esi)?;
         a.mov(l.var(0xB4), 1)?;
         call(a, get, &[clsid, 0, l.at(0xB4)])?;
@@ -1760,10 +1761,44 @@ fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
         a.set_label(&mut uninit_bad)?;
         a.inc(esi)?;
         a.set_label(&mut uninit)?;
+        // RegisterActiveObject fails as well, before it looks at the
+        // object, which the path stands in for.
+        call(a, register, &[l.at(0x80), clsid, 0, l.at(0xAC)])?;
+        let mut uninit_register = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_register)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_register)?;
+        // RevokeActiveObject too, and GetRunningObjectTable, which
+        // writes 0 for the table.
+        call(a, revoke, &[1, 0])?;
+        let mut uninit_revoke = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_revoke)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_revoke)?;
+        a.mov(l.var(0xA8), 1)?;
+        call(a, l.import(4), &[0, l.at(0xA8)])?;
+        let mut uninit_table = a.create_label();
+        let mut uninit_table_bad = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.jne(uninit_table_bad)?;
+        a.cmp(l.var(0xA8), 0)?;
+        a.je(uninit_table)?;
+        a.set_label(&mut uninit_table_bad)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_table)?;
         call(a, l.import(1), &[0])?;
         call(a, l.import(2), &[l.at(0x80), l.at(0xA0)])?;
         call(a, l.import(3), &[l.at(0), l.at(4), l.at(0xA4)])?;
         call(a, l.import(4), &[0, l.at(0xA8)])?;
+        // RevokeActiveObject of a cookie the table doesn't have.
+        call(a, revoke, &[0, 0])?;
+        let mut revoke_none = a.create_label();
+        a.cmp(eax, E_INVALIDARG)?;
+        a.je(revoke_none)?;
+        a.inc(esi)?;
+        a.set_label(&mut revoke_none)?;
         // GetActiveObject(clsid, 0, &found) before it is registered.
         a.mov(l.var(0xB4), 1)?;
         call(a, get, &[clsid, 0, l.at(0xB4)])?;
@@ -1827,8 +1862,8 @@ fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
         a.je(init_ok)?;
         a.xor(ebx, ebx)?;
         a.set_label(&mut init_ok)?;
-        // 0 when every check passed: a program that misses an import
-        // ends with FF.
+        // 0 when every check passed: a call of a function the built-in
+        // Windows doesn't have ends the program with FF.
         a.xor(ebx, 0xFF)?;
         exit(a, l.import(0))
     });

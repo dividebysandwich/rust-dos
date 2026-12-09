@@ -501,11 +501,17 @@ fn time_of_last_change(cpu: &mut Cpu, key: &(u32, String), out: u32) -> u32 {
 }
 
 /// GetRunningObjectTable(reserved, out): the process's interface of the
-/// machine's table, the same each time.
+/// machine's table, the same each time. On a thread that hasn't
+/// initialized COM, 0 and CO_E_NOTINITIALIZED, as Windows 98 SE gives
+/// (fixtures/probe-win32-active-object).
 pub fn get_running_object_table(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, out] = args else { unreachable!() };
     if out == 0 {
         return Some(E_INVALIDARG);
+    }
+    if !compobj::initialized(cpu) {
+        com::write_out(cpu, out, 0);
+        return Some(CO_E_NOTINITIALIZED);
     }
     let pid = current_pid(cpu);
     let found = rot(cpu).tables.iter().find(|t| t.0 == pid).map(|t| t.1);
@@ -682,18 +688,19 @@ pub fn rot_get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !is_table(cpu, this) {
         return Some(E_INVALIDARG);
     }
-    if out == 0 {
+    // An `out` that can't be written gets no object, which would keep
+    // the reference given with it.
+    if !com::write_out(cpu, out, 0) {
         return Some(E_POINTER);
     }
-    com::write_out(cpu, out, 0);
     let Some(key) = key(cpu, moniker) else {
         return Some(MK_E_UNAVAILABLE);
     };
     get_object(cpu, &key, out)
 }
 
-/// The object registered under `key` into `out`, which holds 0 until
-/// it is found.
+/// The object registered under `key` into `out`, which the caller has
+/// written 0 to, so it can be written.
 fn get_object(cpu: &mut Cpu, key: &(u32, String), out: u32) -> Option<u32> {
     let Some(e) = find(cpu, key) else {
         return Some(MK_E_UNAVAILABLE);
@@ -761,10 +768,12 @@ pub fn rot_enum_running(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
-// The active objects of OLEAUT32: RegisterActiveObject,
-// RevokeActiveObject and GetActiveObject, as Windows 98 SE has them
-// (fixtures/probe-win32-active-object). They fail with
-// CO_E_NOTINITIALIZED on a thread that hasn't initialized COM.
+// The active objects of OLEAUT32: RegisterActiveObject, RevokeActiveObject
+// and GetActiveObject, as Windows 98 SE has them
+// (fixtures/probe-win32-active-object). They fail with CO_E_NOTINITIALIZED
+// on a thread that hasn't initialized COM, as GetRunningObjectTable does.
+// Windows asks the object for IUnknown and standard marshaling's interfaces
+// as it registers it, which Register here doesn't (#3621).
 
 /// What the table finds a class's active object by: the item moniker
 /// whose delimiter is "!" and whose item is the class's CLSID in braces,
@@ -803,9 +812,8 @@ pub(crate) fn get_active(cpu: &mut Cpu, clsid: &Guid, out: u32) -> Option<u32> {
     if !compobj::initialized(cpu) {
         return Some(CO_E_NOTINITIALIZED);
     }
-    if out == 0 {
+    if !com::write_out(cpu, out, 0) {
         return Some(E_POINTER);
     }
-    com::write_out(cpu, out, 0);
     get_object(cpu, &active_key(clsid), out)
 }
