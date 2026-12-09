@@ -1,0 +1,155 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom -label CS_USA"
+  }
+ },
+ "setups": {
+  "quicktime-voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {}
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 6000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 7000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 319,
+     "y": 284
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 493,
+     "y": 454
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 457
+    }
+   ]
+  },
+  {
+   "ms": 19000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 370
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 395,
+     "y": 360
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 366,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 310,
+     "y": 378
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "quicktime-result"
+  }
+ ]
+}
