@@ -590,11 +590,24 @@ fn the_vga_dac_gives_all_256_entries_and_the_index_state() {
     let rig = Rig::new("vga-dac");
     let cs = rig.at_entry("DAC.COM");
     let run_to = |ip: &str| {
-        let resumed = rig.post("/api/control/resume", json!({"until": format!("{cs}:{ip}")})).json();
-        let wait = format!("/api/control/wait?after={}&timeout_ms=10000", resumed["seq"]);
+        let resumed = rig
+            .post(
+                "/api/control/resume",
+                json!({"until": format!("{cs}:{ip}")}),
+            )
+            .json();
+        let wait = format!(
+            "/api/control/wait?after={}&timeout_ms=10000",
+            resumed["seq"]
+        );
         let stop = rig.get(&wait).json();
         assert_eq!(stop["paused"], true, "{}", stop);
-        assert_eq!(rig.get("/api/status").json()["cs_ip"], format!("{cs}:{ip}"), "{}", stop);
+        assert_eq!(
+            rig.get("/api/status").json()["cs_ip"],
+            format!("{cs}:{ip}"),
+            "{}",
+            stop
+        );
     };
     run_to("0129");
     let read = rig.get("/api/vga/dac");
@@ -604,21 +617,44 @@ fn the_vga_dac_gives_all_256_entries_and_the_index_state() {
     assert_eq!(entries.len(), 256, "{}", dac);
     assert_eq!(entries[0x10], "003F00");
     assert_eq!(entries[0xC8], "3F0000", "an entry above 3Fh");
-    assert!(entries[0x20].as_str().unwrap().starts_with("15"), "{}", entries[0x20]);
-    assert_eq!((dac["present"].as_bool(), dac["bits"].as_u64()), (Some(true), Some(6)));
+    assert!(
+        entries[0x20].as_str().unwrap().starts_with("15"),
+        "{}",
+        entries[0x20]
+    );
+    assert_eq!(
+        (dac["present"].as_bool(), dac["bits"].as_u64()),
+        (Some(true), Some(6))
+    );
     assert_eq!(dac["mask"], "FF");
     // Entry 20h is half written: the next write to 3C9h is its green.
-    assert_eq!((dac["state"].as_str(), dac["write_index"].as_str()), (Some("write"), Some("20")));
+    assert_eq!(
+        (dac["state"].as_str(), dac["write_index"].as_str()),
+        (Some("write"), Some("20"))
+    );
     assert_eq!(dac["component"], 1);
     // A read index set and one component read: 3C9h reads from 30h next,
     // its green, as the two share the component.
     run_to("0131");
     let dac = rig.get("/api/vga/dac").json();
-    assert_eq!((dac["state"].as_str(), dac["read_index"].as_str()), (Some("read"), Some("30")));
-    assert_eq!((dac["write_index"].as_str(), dac["component"].as_u64()), (Some("20"), Some(1)));
+    assert_eq!(
+        (dac["state"].as_str(), dac["read_index"].as_str()),
+        (Some("read"), Some("30"))
+    );
+    assert_eq!(
+        (dac["write_index"].as_str(), dac["component"].as_u64()),
+        (Some("20"), Some(1))
+    );
     // The status keeps its 64 entries.
     let status = rig.get("/api/status").json();
-    assert_eq!(status["video"]["vga"]["dac"].as_str().unwrap().split(' ').count(), 64);
+    assert_eq!(
+        status["video"]["vga"]["dac"]
+            .as_str()
+            .unwrap()
+            .split(' ')
+            .count(),
+        64
+    );
 }
 
 #[test]

@@ -2732,6 +2732,7 @@ STATUS / SCREEN
                                            (writes), the component they share, state (what
                                            3C7h reads), adapter; reads move no index;
                                            "present":false without a DAC (EGA, CGA, ...)
+                                           (features has "vga_dac")
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the

@@ -201,7 +201,10 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   3C9h in the guest. An adapter without a DAC (EGA, CGA, Tandy, PCjr,
   Hercules) answers `"present": false`. A 3dfx Banshee's or Voodoo3's
   desktop and the ToadForce's 8-bit modes use the card's own palette,
-  which this doesn't show.
+  which this doesn't show. On an ET4000, 3C6h also reads the Sierra
+  command register (in `video.et4000`), and `mask` is only the pixel
+  mask. A Vérité's RAMDAC writes these entries, but keeps its own
+  index, component and mask, which the fields here don't show.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
   the log's `[DISPLAY]` line: with OpenGL, the API and version the window
   got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,

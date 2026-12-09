@@ -1980,7 +1980,13 @@ fn an_adapter_without_a_dac_answers_present_false() {
     let vga = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
     assert_eq!(vga["present"], true, "{}", vga);
     assert_eq!(vga["entries"].as_array().map(Vec::len), Some(256));
-    for adapter in [Adapter::Ega, Adapter::Cga, Adapter::Tandy, Adapter::Pcjr, Adapter::Hercules] {
+    for adapter in [
+        Adapter::Ega,
+        Adapter::Cga,
+        Adapter::Tandy,
+        Adapter::Pcjr,
+        Adapter::Hercules,
+    ] {
         *cpu.bus.vga.adapter = adapter;
         let v = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
         assert_eq!(v, json!({"adapter": adapter.name(), "present": false}));
