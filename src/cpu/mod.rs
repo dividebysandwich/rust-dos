@@ -539,7 +539,10 @@ pub struct Cpu {
     pub k6: K6Msrs,
     /// Debug registers. The instruction breakpoints DR7 enables raise
     /// debug exceptions (`instruction_breakpoint`); data and I/O
-    /// breakpoints are stored, with nothing behind them.
+    /// breakpoints are stored, with nothing behind them. DR6 and DR7
+    /// are held without the reserved bits the processor fixes, and MOV
+    /// reads them with those bits (`read_debug_reg`). DR4 and DR5 go
+    /// unused: MOV reaches DR6 and DR7 through them (`debug_reg_index`).
     pub dr: [u32; 8],
     pub gdtr: DescTable,
     pub idtr: DescTable,
