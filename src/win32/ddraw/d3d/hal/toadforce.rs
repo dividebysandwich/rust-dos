@@ -2560,6 +2560,22 @@ mod tests {
     use crate::toadforce::command;
     use crate::toadforce::level1::{Command, Indices, Vertices};
 
+    #[test]
+    fn nonzero_boolean_render_states_enable_the_toadforce_state() {
+        let blend = states::render(states::RS_ALPHABLENDENABLE).unwrap();
+        let z_write = states::render(states::RS_ZWRITEENABLE).unwrap();
+        let src_blend = states::render(states::RS_SRCBLEND).unwrap();
+        for state in [blend, z_write] {
+            assert_eq!(checked(state, 0), 0);
+            assert_eq!(checked(state, 1), 1);
+            assert_eq!(checked(state, 2), 1);
+            assert_eq!(checked(state, 3), 1);
+            assert_eq!(checked(state, u32::MAX), 1);
+        }
+        assert_eq!(checked(src_blend, 5), 5);
+        assert_eq!(checked(src_blend, u32::MAX), src_blend.reset);
+    }
+
     /// The triangles the commands in `words` draw, each as its
     /// vertices' x coordinates, which number the vertices here.
     fn triangles(words: &[u32]) -> Vec<[u32; 3]> {
