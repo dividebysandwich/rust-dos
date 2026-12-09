@@ -758,11 +758,11 @@ struct Carma2 {
     network: u32,
     /// The game's state, whose +74h is 7 where the key does nothing.
     game: u32,
-    /// The car the player picked to watch.
+    /// The car Y picked last.
     picked: u32,
     /// Whether a car is watched.
     watching: u32,
-    /// The nearest opponent.
+    /// The car the view is on: the nearest, or the one watched.
     nearest: u32,
     /// What the network game calls with the car, for its player.
     player: u32,
@@ -790,16 +790,34 @@ const CARMA2_SW: Carma2 = Carma2 {
     player: 0x4A_2110,
 };
 
+/// What T leads to in `carma2_watch_toggle`.
+#[derive(Debug, PartialEq)]
+enum Carma2Toggle {
+    /// Watching turned on, and the message read the car at 68BD80.
+    Watched,
+    /// The message for no car to watch, and watching left off.
+    NoCar,
+    /// The program stopped on a fault.
+    Fault,
+}
+
 /// Press T in Carmageddon II, in a program made of the fix's pieces for
 /// `game` at their RVAs in a file of the size the fix wants, with
-/// `game_fixes` at `fixes`, in a network game or not. The player has
-/// picked a car to watch, no opponent is near and no car is watched.
-/// The program ends after the handler has taken the car for its message,
-/// with 80h if a car is then watched, plus 21h, the word at the car's
-/// +80h that the single-player game reads, or 22h, the dword at its +0
-/// that stands in for the network game's player. A fault ends it with
-/// FFh.
-fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
+/// `game_fixes` at `fixes`, in a network game or not, with no car
+/// watched. `picked` says whether the car Y picked last is set (a
+/// stale one: no car is there), `near` whether a car is near (in the
+/// pointer to the car the view is on). The handler's code past the
+/// pieces is replaced by code that ends the program: after the
+/// single-player game's read of the car's word at +80h (21h here), after
+/// the network game's call for the car's player (here the dword at the
+/// car, 22h), and at the message for no car (FAh).
+fn carma2_watch_toggle(
+    game: &Carma2,
+    fixes: bool,
+    network: bool,
+    picked: bool,
+    near: bool,
+) -> Carma2Toggle {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32 {
         program,
@@ -811,16 +829,27 @@ fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
     };
     const TEXT: u32 = 0x1000;
     const CAR: u32 = 0x70_0000;
+    // A freed car: the dword at +80h gives no car's type and index.
+    const STALE: u32 = 0x70_0200;
     const STATE: u32 = 0x70_0100;
     let mut a = CodeAssembler::new(32).unwrap();
     a.mov(dword_ptr(u64::from(game.network)), u32::from(network))
         .unwrap();
     a.mov(dword_ptr(u64::from(game.game)), STATE).unwrap();
-    a.mov(dword_ptr(u64::from(game.picked)), CAR).unwrap();
-    a.mov(dword_ptr(u64::from(game.nearest)), 0).unwrap();
+    a.mov(
+        dword_ptr(u64::from(game.picked)),
+        if picked { STALE } else { 0 },
+    )
+    .unwrap();
+    a.mov(
+        dword_ptr(u64::from(game.nearest)),
+        if near { CAR } else { 0 },
+    )
+    .unwrap();
     a.mov(dword_ptr(u64::from(game.watching)), 0).unwrap();
     a.mov(dword_ptr(u64::from(CAR)), 0x22).unwrap();
     a.mov(word_ptr(u64::from(CAR + 0x80)), 0x21).unwrap();
+    a.mov(dword_ptr(u64::from(STALE + 0x80)), 0x0124).unwrap();
     a.call(u64::from(game.handler)).unwrap();
     a.ret().unwrap();
     let entry = a.assemble(u64::from(BASE + TEXT)).unwrap();
@@ -848,6 +877,14 @@ fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
     end(&mut a);
     let network_end = a.assemble(u64::from(joined)).unwrap();
     assert!(single + single_end.len() as u32 <= joined);
+    // The message's call, after push 0 and with its string in ECX: FAh
+    // ends the program with 0Ah.
+    let message = game.handler + 0xE3;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.add(esp, 4).unwrap();
+    a.lea(ecx, ptr(ecx - 0xF0)).unwrap();
+    end(&mut a);
+    let message_end = a.assemble(u64::from(message)).unwrap();
     // The call for the player: the dword at the car.
     let mut a = CodeAssembler::new(32).unwrap();
     a.mov(eax, dword_ptr(ecx)).unwrap();
@@ -859,6 +896,7 @@ fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
     text[..entry.len()].copy_from_slice(&entry);
     text[at(single)..][..single_end.len()].copy_from_slice(&single_end);
     text[at(joined)..][..network_end.len()].copy_from_slice(&network_end);
+    text[at(message)..][..message_end.len()].copy_from_slice(&message_end);
     text[at(game.player)..][..player.len()].copy_from_slice(&player);
     let pieces = code
         .checks
@@ -888,7 +926,7 @@ fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
     assert!(file.len() <= size);
     file.resize(size, 0);
 
-    let test = format!("{}_{fixes}_{network}", game.fix);
+    let test = format!("{}_{fixes}_{network}_{picked}_{near}", game.fix);
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
     cpu.bus.game_fixes = fixes;
@@ -896,19 +934,36 @@ fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
-    cpu.errorlevel
+    match (cpu.errorlevel, network) {
+        (0xA1, false) | (0xA2, true) => Carma2Toggle::Watched,
+        (0x0A, _) => Carma2Toggle::NoCar,
+        (0xFF, _) => Carma2Toggle::Fault,
+        (other, _) => panic!("{} ended with {other:02X}", game.fix),
+    }
 }
 
 #[test]
-fn carmageddon_2_s_opponent_view_shows_the_picked_car_with_no_opponent_near() {
+fn carmageddon_2_s_opponent_view_says_no_car_when_none_is_near() {
+    use Carma2Toggle::*;
     for game in [&CARMA2_HW, &CARMA2_SW] {
-        // The picked car is watched, and its message reads it.
-        assert_eq!(carma2_watch_toggle(game, true, false), 0xA1, "{}", game.fix);
-        assert_eq!(carma2_watch_toggle(game, true, true), 0xA2, "{}", game.fix);
-        // As the game shipped it, the handler reads through the nearest
-        // opponent, which is 0, and faults.
-        assert_eq!(carma2_watch_toggle(game, false, false), 0xFF, "{}", game.fix);
-        assert_eq!(carma2_watch_toggle(game, false, true), 0xFF, "{}", game.fix);
+        for network in [false, true] {
+            let toggle =
+                |fixes, picked, near| carma2_watch_toggle(game, fixes, network, picked, near);
+            let what = format!("{} network {network}", game.fix);
+            // A car picked with Y in an earlier race and none near: as the
+            // game shipped it, the handler reads through the null pointer
+            // to the car the view is on.
+            assert_eq!(toggle(true, true, false), NoCar, "{what}");
+            assert_eq!(toggle(false, true, false), Fault, "{what}");
+            // A car near: watched, with or without the fix.
+            assert_eq!(toggle(true, true, true), Watched, "{what}");
+            assert_eq!(toggle(false, true, true), Watched, "{what}");
+            // Before any press of Y, the game said no car even with one
+            // near; the fix watches it.
+            assert_eq!(toggle(true, false, true), Watched, "{what}");
+            assert_eq!(toggle(false, false, true), NoCar, "{what}");
+            assert_eq!(toggle(true, false, false), NoCar, "{what}");
+        }
     }
 }
 
