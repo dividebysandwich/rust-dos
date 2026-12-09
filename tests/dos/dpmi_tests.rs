@@ -451,6 +451,104 @@ fn word(cpu: &Cpu, psp: u16, offset: u16) -> u16 {
     cpu.bus.read_16(psp as usize * 16 + offset as usize)
 }
 
+/// A timer tick comes in real mode, and the client's protected-mode
+/// handler for it, on the locked stack, switches to the client's own stack
+/// and chains to the default handler. That takes the tick down to the
+/// BIOS, which calls INT 1Ch, whose protected-mode handler records the
+/// stack it runs on. The DPMI specification (1.0, section 4.3) switches to
+/// the locked stack only for the first interrupt from real mode: the
+/// nested one runs on the stack the client switched to.
+fn nested_tick_program(bits32: bool) -> Vec<u8> {
+    let main = asm16(0x100, |a| {
+        let mut fail = a.create_label();
+        enter(a, bits32, fail)?;
+        // Ticks come only while the real-mode part waits for one.
+        a.cli()?;
+        // The default handler of IRQ 0, as a far pointer of the client's
+        // size at R+12, for the CALL FAR of the tick handler.
+        a.mov(ax, 0x0204)?;
+        a.mov(bl, 8)?;
+        a.int(0x31)?;
+        a.mov(dword_ptr(R + 12), edx)?;
+        if bits32 {
+            a.mov(word_ptr(R + 16), cx)?;
+        } else {
+            a.mov(word_ptr(R + 14), cx)?;
+        }
+        set_pm_tick_handler(a, fail)?;
+        a.mov(ax, 0x0205)?;
+        a.mov(bl, 0x1C)?;
+        a.mov(cx, cs)?;
+        a.mov(edx, CB_PROC as u32)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        clear_struct(a, STRUCT)?;
+        a.mov(word_ptr(STRUCT + 0x2A), RM_PART as u32)?;
+        a.mov(ax, word_ptr(RMSEG))?;
+        a.mov(word_ptr(STRUCT + 0x2C), ax)?;
+        a.xor(edi, edi)?;
+        a.mov(di, STRUCT as u32)?;
+        a.xor(cx, cx)?;
+        a.mov(ax, 0x0301)?;
+        a.int(0x31)?;
+        a.jc(fail)?;
+        exit(a, 0x2A)?;
+        a.set_label(&mut fail)?;
+        exit(a, 0xEE)
+    });
+    let tick = asm16(TICK_HANDLER, |a| {
+        a.push(ds)?;
+        a.push(ax)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R), ss)?;
+        a.mov(dword_ptr(R + 4), esp)?;
+        a.mov(ss, word_ptr(SSSEL))?;
+        a.mov(esp, 0xD000)?;
+        if bits32 {
+            a.pushfd()?;
+            // CALL FAR m16:32 [R+12]
+            a.db(&[0x66, 0xFF, 0x1E])?;
+        } else {
+            a.pushf()?;
+            // CALL FAR m16:16 [R+12]
+            a.db(&[0xFF, 0x1E])?;
+        }
+        a.dw(&[R + 12])?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(ss, word_ptr(R))?;
+        a.mov(esp, dword_ptr(R + 4))?;
+        a.pop(ax)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    let nested = asm16(CB_PROC, |a| {
+        a.push(ds)?;
+        a.mov(ds, word_ptr(DSSEL).cs())?;
+        a.mov(word_ptr(R + 2), ss)?;
+        a.pop(ds)?;
+        if bits32 { a.iretd() } else { a.iret() }
+    });
+    let real = asm16(RM_PART, |a| {
+        a.sti()?;
+        a.hlt()?;
+        a.cli()?;
+        a.retf()
+    });
+    com(&[(0x100, main), (TICK_HANDLER, tick), (CB_PROC, nested), (RM_PART, real)])
+}
+
+#[test]
+fn nested_real_mode_interrupts_run_on_the_stack_the_client_switched_to() {
+    for (name, bits32) in [("nested_tick16", false), ("nested_tick32", true)] {
+        let (mut cpu, psp) = machine(name, &[("T.COM", nested_tick_program(bits32))], "T.COM");
+        assert!(run_to_exit(&mut cpu, 2000), "{name} did not return to DOS");
+        assert_eq!(cpu.errorlevel, 0x2A, "{name}");
+        let client_stack = word(&cpu, psp, SSSEL);
+        assert_ne!(word(&cpu, psp, R), client_stack, "{name}: the tick's stack");
+        assert_eq!(word(&cpu, psp, R + 2), client_stack, "{name}: the nested stack");
+    }
+}
+
 fn check_services(bits32: bool) {
     check_services_with(bits32, false);
 }
