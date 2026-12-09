@@ -53,17 +53,18 @@ resources").
 
 Make it once as [guest-probes.md](guest-probes.md) says ("The installed
 system"). An image made for rust-dos works too: its boot sector gives
-128 heads where the AX6BC's BIOS gives 64, and `--fix-heads` sets them
-in the image. Install the game's drivers in Windows as on a real PC:
-the Voodoo cards need 3dfx's drivers, the S3 cards and the Sound
-Blaster 16 PnP have drivers on the Windows 98 CD.
+128 heads, where the AX6BC's BIOS gives 16 to 255 by the disk's size
+(64 for a disk of 1 to 2 GB), and `--fix-heads` sets the BIOS's in the
+image. Install the game's drivers in Windows as on a real PC: the
+Voodoo cards need 3dfx's drivers, the S3 cards and the Sound Blaster 16
+PnP have drivers on the Windows 98 CD.
 
 ### DOS from a Windows 98 image (MS-DOS 7.1)
 
 The quickest DOS disk: a copy of the Windows 98 image, set to start at
-the DOS prompt. `--dos-config 7.1` does that (it sets `BootGUI=0` in
-`MSDOS.SYS`) and writes the start files, which use `HIMEM.SYS` and
-`EMM386.EXE` from `C:\WINDOWS` and `MSCDEX.EXE` from
+the DOS prompt. `--dos-config 7.1` does that (it sets `BootGUI=0` and
+`Logo=0` in `MSDOS.SYS`) and writes the start files, which use
+`HIMEM.SYS` and `EMM386.EXE` from `C:\WINDOWS` and `MSCDEX.EXE` from
 `C:\WINDOWS\COMMAND`. A game that needs MS-DOS 6.22 itself, or one
 that breaks on DOS 7.1's FAT32 or its larger kernel, takes the next
 kind.
@@ -103,9 +104,11 @@ the start files load them from fixed names:
   8.20 found both.
 
 `--copy-in` puts them there:
-`--copy-in OAKCDROM.SYS='C:\DRIVERS\CDROM.SYS'`. Without the CD
-driver, DOS says "Bad or missing" for it at the start, MSCDEX says it
-found no drive, and the rest still works.
+`--copy-in OAKCDROM.SYS='C:\DRIVERS\CDROM.SYS'`. A GUEST that ends
+with a backslash, or that is a folder on the image, takes the file
+under its own name. Without the CD driver, DOS says "Bad or missing"
+for it at the start, MSCDEX says it found no drive, and the rest still
+works.
 
 ## The DOS start files
 
@@ -118,7 +121,13 @@ starts with a menu, which picks its default after 3 seconds:
 | `EMS` (default) | `HIMEM.SYS`, `EMM386.EXE RAM I=B000-B7FF`, `DOS=HIGH,UMB` | 32 MB of EMS, 569K free below 640K | Most games. Games that ask for EMS (expanded memory) need it |
 | `NOEMS` | `HIMEM.SYS`, `EMM386.EXE NOEMS I=B000-B7FF`, `DOS=HIGH,UMB` | no EMS, 597K free | Games that need the most memory below 640K and no EMS |
 | `XMS` | `HIMEM.SYS`, `DOS=HIGH` | no EMS, no upper memory, 545K free | Games that won't start under a memory manager: "processor already in protected mode", "virtual 8086 mode", or a hang at the start (Ultima VII, some demos and own DOS extenders) |
-| `CLEAN` | nothing | 492K free | Games that fail with HIMEM.SYS too, and checks of what DOS alone does |
+| `CLEAN` | nothing (in 7.1, `DOS=NOAUTO`) | 492K free | Games that fail with HIMEM.SYS too, and checks of what DOS alone does |
+
+MS-DOS 7.1's IO.SYS loads `HIMEM.SYS`, `IFSHLP.SYS` and `SETVER.EXE`
+and sets `DOS=HIGH` by itself when CONFIG.SYS doesn't, as the Windows
+95 Resource Kit says, so the `CLEAN` item of 7.1 has `DOS=NOAUTO`, which
+stops that. The table's figures are from MS-DOS 6.22: `CLEAN` with
+`DOS=NOAUTO` hasn't been booted in 86Box yet.
 
 The CD-ROM driver loads in each of them. `I=B000-B7FF` gives the
 monochrome text memory to DOS as upper memory: a VGA card doesn't use

@@ -66,6 +66,9 @@ class Machines(Folders):
         disk = tmp / "c.img"
         make_image(disk, 16, partitioned=True, heads=128)
         cd, cd2, floppy = tmp / "game.iso", tmp / "two.cue", tmp / "a.img"
+        for image in (cd, cd2):
+            image.write_bytes(b"")
+        make_image(floppy, 12)
         out = tmp / "vm"
         quiet(game_86box.main, [
             "dos", str(out), "--disk", str(disk), "--cd", str(cd), "--cd2", str(cd2),
@@ -102,6 +105,24 @@ class Machines(Folders):
         out = self.folder()
         with self.assertRaises(SystemExit):
             quiet(game_86box.parse, ["dos", str(out)])
+
+    def test_a_floppy_isnt_a_hard_disk(self):
+        tmp = self.folder()
+        floppy = tmp / "a.img"
+        make_image(floppy, 12)
+        with self.assertRaises(SystemExit):
+            quiet(game_86box.parse, ["dos", str(tmp / "vm"), "--disk", str(floppy)])
+
+    def test_a_missing_cd_stops_it(self):
+        tmp = self.folder()
+        with self.assertRaises(SystemExit):
+            quiet(game_86box.parse, ["dos", str(tmp / "vm"), "--cd", str(tmp / "no.iso")])
+
+    def test_an_unformatted_disk_is_padded(self):
+        disk = self.folder() / "c.img"
+        disk.write_bytes(bytes(1000 * 1024))
+        self.assertIn("no FAT volume", game_86box.fit_disk(disk, False))
+        self.assertEqual(disk.stat().st_size, 2 * 16 * 63 * 512)
 
 
 class DosFiles(Folders):
@@ -150,6 +171,48 @@ class DosFiles(Folders):
             self.assertIn(b"Logo=0\r\n", msdos)
             self.assertEqual(v.read_file("\\GAME\\GAME.EXE"), b"MZ")
             self.assertEqual(v.read_file("\\GAME\\SUB\\DATA.DAT"), b"data")
+
+    def test_71_clean_turns_off_the_automatic_drivers(self):
+        config = dict(game_86box.dos_files("7.1", "dos"))["\\CONFIG.SYS"]
+        self.assertIn(b"[CLEAN]\r\nDOS=NOAUTO\r\n", config)
+        config = dict(game_86box.dos_files("6.22", "dos"))["\\CONFIG.SYS"]
+        self.assertIn(b"[CLEAN]\r\n\r\n[COMMON]", config)
+
+    def test_a_second_run_keeps_the_first_backup(self):
+        image = self.disk()
+        quiet(game_86box.main, ["--disk", str(image), "--dos-config", "6.22", "--boot", "XMS"])
+        quiet(game_86box.main, ["dos-486", "--disk", str(image), "--dos-config", "6.22"])
+        with fat_image.Volume(image) as v:
+            self.assertEqual(v.read_file("\\CONFIG.OLD"), b"FILES=20\r\n")
+            self.assertIn(b"I7", v.read_file("\\AUTOEXEC.BAT"))
+
+    def test_71_needs_msdos_sys(self):
+        image = self.folder() / "c.img"
+        make_image(image, 16, partitioned=True)
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("\\CONFIG.SYS", b"FILES=20\r\n")
+        with self.assertRaises(SystemExit):
+            quiet(game_86box.main, ["--disk", str(image), "--dos-config", "7.1"])
+        with fat_image.Volume(image) as v:
+            self.assertEqual(v.read_file("\\CONFIG.SYS"), b"FILES=20\r\n")
+
+    def test_a_file_into_a_folder(self):
+        image = self.disk()
+        host = self.folder() / "OAKCDROM.SYS"
+        host.write_bytes(b"cd")
+        quiet(game_86box.main, ["--disk", str(image), "--copy-in", f"{host}=C:\\DRIVERS\\",
+                                "--copy-in", f"{host}=C:\\DRIVERS\\CDROM.SYS",
+                                "--copy-in", f"{host}=C:\\DRIVERS"])
+        with fat_image.Volume(image) as v:
+            self.assertEqual(v.read_file("\\DRIVERS\\OAKCDROM.SYS"), b"cd")
+            self.assertEqual(v.read_file("\\DRIVERS\\CDROM.SYS"), b"cd")
+
+    def test_boot_needs_the_item(self):
+        image = self.disk()
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("\\CONFIG.SYS", b"[MENU]\r\nMENUDEFAULT=A,3\r\n[A]\r\n")
+        with self.assertRaises(SystemExit):
+            quiet(game_86box.main, ["--disk", str(image), "--boot", "EMS"])
 
     def test_long_names_stop_the_copy(self):
         image = self.disk()

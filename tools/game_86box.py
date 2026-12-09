@@ -18,11 +18,13 @@ image first if it has to stay as it is.
 upper memory without EMS, XMS only, no memory manager) and a Sound
 Blaster's BLASTER line into a disk or floppy image with MS-DOS 6.22 or
 7.1 installed, keeping the old files as CONFIG.OLD and AUTOEXEC.OLD.
-For 7.1, the DOS of Windows 95 and 98, it also sets BootGUI=0 in
-MSDOS.SYS, so the machine starts at the DOS prompt. --boot picks the
+For 7.1, the DOS of Windows 95 and 98, it also sets BootGUI=0 and
+Logo=0 in MSDOS.SYS, so the machine starts at the DOS prompt with no
+logo. A second run keeps the .OLD files of the first. --boot picks the
 menu's item that starts without a key, and --copy-in copies a game's
-files or folder onto the image. Without a folder, the script only makes
-these changes to the image.
+files or folder onto the image (a file into a folder when GUEST ends
+with a backslash or is a folder there). Without a folder, the script
+only makes these changes to the image.
 
 86Box has no headless mode, and doesn't take the run lock: start it
 under `rust-dos-lock shared`.
@@ -170,18 +172,31 @@ def sections(preset, disk, cds, floppy, overrides):
     return out
 
 
+def is_floppy(disk):
+    """Whether an image is a floppy's: a FAT volume with no partition
+    table, of a floppy's size."""
+    try:
+        return guest_probe.disk_kind(disk, disk.stat().st_size) == "floppy"
+    except fat_image.FatError:
+        return False
+
+
 def fit_disk(disk, fix_heads):
     """Pad a hard disk image to whole cylinders of 16 heads, as 86Box
     needs, and check the heads in its FAT boot sector against what the
     AX6BC's BIOS gives it. Returns a warning, or None. A floppy image
-    stays as it is."""
-    if guest_probe.disk_kind(disk, disk.stat().st_size) == "floppy":
+    stays as it is. A disk with no FAT volume is padded, and its heads
+    aren't checked."""
+    if is_floppy(disk):
         return None
     cyls = guest_probe.cylinders(disk.stat().st_size)
     heads = guest_probe.bios_heads(cyls)
     with open(disk, "r+b") as f:
         f.truncate(cyls * guest_probe.HEADS * guest_probe.SECTORS_PER_TRACK * 512)
-        offset = fat_image.find_volume(disk)
+        try:
+            offset = fat_image.find_volume(disk)
+        except fat_image.FatError as e:
+            return f"no FAT volume found ({e}): fine for a disk not yet formatted"
         f.seek(offset + 26)
         old = int.from_bytes(f.read(2), "little")
         if old in (0, heads):
@@ -196,7 +211,8 @@ def fit_disk(disk, fix_heads):
 
 
 # The DOS files that --dos-config writes. {dos} is the folder with
-# HIMEM.SYS and EMM386.EXE, {cmd} the one with MSCDEX.EXE.
+# HIMEM.SYS and EMM386.EXE, {cmd} the one with MSCDEX.EXE, and {clean}
+# what the CLEAN item holds.
 
 CONFIG_SYS = r"""[MENU]
 MENUITEM=EMS, EMS and XMS: most DOS games
@@ -220,7 +236,7 @@ DEVICE={dos}\HIMEM.SYS /TESTMEM:OFF
 DOS=HIGH
 
 [CLEAN]
-
+{clean}
 [COMMON]
 FILES=40
 BUFFERS=30
@@ -240,12 +256,18 @@ LH {cmd}\MSCDEX.EXE /D:MSCD001 /L:D
 
 BOOT_ITEMS = ["EMS", "NOEMS", "XMS", "CLEAN"]
 
+# The IO.SYS of MS-DOS 7.1 loads HIMEM.SYS, IFSHLP.SYS and SETVER.EXE
+# and sets DOS=HIGH by itself when CONFIG.SYS doesn't, unless CONFIG.SYS
+# says DOS=NOAUTO, as the Windows 95 Resource Kit says. So the CLEAN
+# item of 7.1 says it, and MS-DOS 6.22, which doesn't know it, gets an
+# empty CLEAN item.
 DOS_DIRS = {
-    "6.22": {"dos": "C:\\DOS", "cmd": "C:\\DOS", "path": "C:\\DOS"},
+    "6.22": {"dos": "C:\\DOS", "cmd": "C:\\DOS", "path": "C:\\DOS", "clean": ""},
     "7.1": {
         "dos": "C:\\WINDOWS",
         "cmd": "C:\\WINDOWS\\COMMAND",
         "path": "C:\\WINDOWS;C:\\WINDOWS\\COMMAND",
+        "clean": "DOS=NOAUTO\n",
     },
 }
 
@@ -267,23 +289,45 @@ def dos_files(version, preset):
     ]
 
 
+def ours(path, data):
+    """Whether `data` is a CONFIG.SYS or AUTOEXEC.BAT that dos_files
+    writes, for any version and preset, with any --boot item."""
+    default = re.compile(rb"(?im)^MENUDEFAULT=[^\r\n]*")
+    data = default.sub(b"MENUDEFAULT=", data)
+    return any(
+        default.sub(b"MENUDEFAULT=", written) == data
+        for version in DOS_DIRS
+        for preset in PRESETS
+        for name, written in dos_files(version, preset)
+        if name == path
+    )
+
+
 def write_dos_config(volume, version, preset):
     """Write CONFIG.SYS and AUTOEXEC.BAT into an open fat_image.Volume,
-    keeping the old ones as CONFIG.OLD and AUTOEXEC.OLD."""
+    keeping the old ones as CONFIG.OLD and AUTOEXEC.OLD. Files that this
+    script wrote before aren't kept, so a second run doesn't put its own
+    files over the system's in the .OLD ones."""
+    msdos = None
+    if version == "7.1":
+        try:
+            msdos = volume.read_file("\\MSDOS.SYS").decode("latin-1")
+        except fat_image.FatError:
+            sys.exit("no MSDOS.SYS on the image: 7.1 needs Windows 95 or 98 on it, "
+                     "and MS-DOS 6.22 takes --dos-config 6.22")
     for path, data in dos_files(version, preset):
         try:
             old = volume.read_file(path)
         except fat_image.FatError:
             old = None
-        if old is not None:
+        if old is not None and not ours(path, old):
             backup = path.rsplit(".", 1)[0] + ".OLD"
             volume.write_file(backup, old)
             print(f"kept the old {path[1:]} as {backup[1:]}")
         volume.write_file(path, data)
         print(f"wrote {path[1:]}")
-    if version == "7.1":
-        text = volume.read_file("\\MSDOS.SYS").decode("latin-1")
-        text, _ = guest_probe.set_ini_value(text, "Options", "BootGUI", "0")
+    if msdos is not None:
+        text, _ = guest_probe.set_ini_value(msdos, "Options", "BootGUI", "0")
         text, _ = guest_probe.set_ini_value(text, "Options", "Logo", "0")
         volume.write_file("\\MSDOS.SYS", text.encode("latin-1"))
         print("set BootGUI=0 and Logo=0 in MSDOS.SYS")
@@ -291,25 +335,41 @@ def write_dos_config(volume, version, preset):
 
 def set_boot(volume, item):
     """Make the CONFIG.SYS menu start `item` by itself after 3 seconds."""
-    text = volume.read_file("\\CONFIG.SYS").decode("latin-1")
+    try:
+        text = volume.read_file("\\CONFIG.SYS").decode("latin-1")
+    except fat_image.FatError:
+        text = ""
     new, n = re.subn(r"(?im)^MENUDEFAULT=[^\r\n]*", f"MENUDEFAULT={item},3", text)
-    if n == 0:
-        sys.exit("CONFIG.SYS has no MENUDEFAULT line: write it with --dos-config first")
+    if n == 0 or not re.search(rf"(?im)^\[{item}\][ \t\r]*$", text):
+        sys.exit(f"CONFIG.SYS has no MENUDEFAULT line or no [{item}] item: write it "
+                 "with --dos-config first")
     volume.write_file("\\CONFIG.SYS", new.encode("latin-1"))
     print(f"the boot menu starts {item}")
 
 
 def copy_in(volume, host, guest):
-    """Copy a host file, or a folder and everything in it, to `guest`."""
+    """Copy a host file, or a folder and everything in it, to `guest`. A
+    file whose `guest` ends with a backslash or names a folder on the
+    image goes into that folder under its own name."""
+    into = guest.endswith(("\\", "/"))
     guest = guest.rstrip("\\/")
-    files = [host] if host.is_file() else sorted(x for x in host.rglob("*") if x.is_file())
+    if host.is_file():
+        target = volume.lookup(guest) if fat_image.split_path(guest) else None
+        if into or not fat_image.split_path(guest) or (target and target.is_dir):
+            guest = f"{guest}\\{host.name}"
+        files = [host]
+    else:
+        files = sorted(x for x in host.rglob("*") if x.is_file())
     for f in files:
         rel = [] if f == host else list(f.relative_to(host).parts)
         path = "\\".join([guest] + rel)
         try:
             volume.write_file(path, f.read_bytes())
         except fat_image.FatError as e:
-            sys.exit(f"{f}: {e} (the guest takes 8.3 names: rename it on the host first)")
+            hint = ""
+            if "8.3" in str(e):
+                hint = " (the guest takes 8.3 names: rename it on the host first)"
+            sys.exit(f"{f}: {e}{hint}")
     print(f"copied {len(files)} file(s) to {guest}")
 
 
@@ -323,6 +383,13 @@ def copy_arg(text):
     return host, guest
 
 
+def megabytes(text):
+    value = int(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"{text} isn't more than 0")
+    return value
+
+
 def parse(argv=None):
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -334,7 +401,7 @@ def parse(argv=None):
     p.add_argument("--disk", type=pathlib.Path,
                    help="a hard disk image, the primary IDE master (C:); for the "
                    "changes below, a floppy image too")
-    p.add_argument("--new-disk-mb", type=int, metavar="MB",
+    p.add_argument("--new-disk-mb", type=megabytes, metavar="MB",
                    help="make --disk empty, of this size, for installing a system on it")
     p.add_argument("--fix-heads", action="store_true",
                    help="set the heads in the disk's FAT boot sector to the BIOS's")
@@ -369,6 +436,13 @@ def parse(argv=None):
         p.error("--new-disk-mb makes an empty disk, with nothing on it to change")
     if a.disk and not a.new_disk_mb and not a.disk.exists():
         p.error(f"{a.disk} isn't there: give --new-disk-mb to make it")
+    # 86Box starts with an empty drive, and says nothing, for an image
+    # that isn't there.
+    for name, image in (("--cd", a.cd), ("--cd2", a.cd2), ("--floppy", a.floppy)):
+        if image and not image.is_file():
+            p.error(f"{name}: no file {image}")
+    if a.folder and a.disk and not a.new_disk_mb and is_floppy(a.disk):
+        p.error(f"{a.disk} is a floppy image: give it to the machine with --floppy")
     return a
 
 
