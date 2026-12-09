@@ -22,5 +22,7 @@ keeps its LZ seek position and reports -2. Passing the current-process
 pseudo-handle as output reports -1. The two names were not exposed
 from KERNEL32 there.
 
-The results contain only values observed by the probe from its
-own data. The 86Box reference is not inferred from this file.
+The results contain only values observed by the probe from its own
+data. Built-in Windows at `8cab7c0a6` matched all 36 LZ32 rows.
+The independent 86Box attempt stopped at a Windows hardware setup
+prompt before the probe ran. No 86Box reference output was collected.

@@ -76,10 +76,12 @@ with 64 MB, the `800x600` desktop at 16 bits, and 100000 cycles. The
 discs and private C: overlays are the same kind as for setup-menu.
 
 The log in both runs reports 64,512, 16,384, and 32,768 for the first
-three LZCopy calls. For QTW32.CPL, main (`df0c9c814`) reports -4 and the
-branch build (`bc9e96b6d`) reports 341,504. Both files occupy 341,504
-bytes and their XXH3-128 hashes match. The log and file checks are
-separate from the frame comparison.
+three LZCopy calls. For QTW32.CPL, the control build (`15f8786dd`,
+runtime-equivalent to main at `2580568e1`) reports -4 and the branch
+build (`8cab7c0a6`) reports 341,504. Both installed files occupy
+341,504 bytes and match byte for byte, with XXH3-128
+`f3af771a1258712506f5899c5aa22dc0`. These checks are separate from
+the frame comparison.
 
 `compare.py` found no differences at all 13 stops. At the final stop,
 both builds gave 32000000010 ns, 1435046847 instructions, and picture
