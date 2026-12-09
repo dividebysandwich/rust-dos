@@ -9460,6 +9460,20 @@ fn the_temporary_folder_is_there_when_windows_starts() {
     assert_eq!(folder_at_start("blank_temp_at_start", &blank, r"C:\TMPDIR"), 1);
 }
 
+/// Windows 98 SE's Setup leaves C:\Program Files on the disk, with Common
+/// Files in it, which the registry's ProgramFilesDir and CommonFilesDir
+/// name. Test Drive: Off-Road 3's InstallShield setup makes its folder
+/// in Program Files with CreateDirectoryA, which fails without the
+/// parent, and warns "CF_GetFullPath() error." (#3556). The built-in
+/// Windows makes both folders when its session starts.
+#[test]
+fn program_files_is_there_when_windows_starts() {
+    let program_files = r"C:\Program Files";
+    assert_eq!(folder_at_start("program_files_at_start", &[], program_files), 1);
+    let common = r"C:\Program Files\Common Files";
+    assert_eq!(folder_at_start("common_files_at_start", &[], common), 1);
+}
+
 /// A file opened by its long name and by its 8.3 alias is one file, as
 /// on Windows 98, where VFAT finds the same directory entry through both
 /// names: on drive `drive` the program writes "Saved game one.dat",
