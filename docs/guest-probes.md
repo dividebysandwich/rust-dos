@@ -86,6 +86,14 @@ keep it as the base of every run:
    disk is left clean. A disk left in use makes ScanDisk run at the
    next start, which slows every run.
 
+An agent may make this image itself. While it does, it may send keys
+and clicks to the window of the 86Box process it started, found by
+that process's ID, and to no other window on the host's desktop.
+Windows can refuse to bring a window to the front, and input then goes
+to whichever window has the focus: check that 86Box's window has it
+before each key or click, and stop if it doesn't. Probe runs need no
+input, and the script sends none.
+
 For MS-DOS, a hard disk image made in the same way, with `--kind dos`,
 or a floppy image that boots MS-DOS (its system files and
 `COMMAND.COM`) will do. A floppy has little room: `--delete` removes
