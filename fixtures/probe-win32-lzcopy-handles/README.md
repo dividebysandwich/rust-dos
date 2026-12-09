@@ -60,5 +60,9 @@ Nothing in the log changes between runs.
   read, and the pointer stays at 0.
 - LZOpenFile gives 15 LZ handles, then -1. LZInit still gives an LZ
   handle then, and leaves the raw handle's pointer just past the
-  14-byte header. rust-dos gives 16 and then -5 (LZERROR_GLOBALLOC),
-  and reads the whole file in LZInit: #3548 has these.
+  14-byte header. rust-dos's LZOpenFile gives 16 LZ handles and then
+  the file's own handle, and its LZInit reads the whole file: #3548
+  has these.
+
+The built-in Windows 98 SE at `a32f2ac94` gives the same lines for
+every LZCopy and CopyLZFile call.

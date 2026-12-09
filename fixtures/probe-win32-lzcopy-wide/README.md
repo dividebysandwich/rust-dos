@@ -52,4 +52,4 @@ as the 86Box log's.
 - KERNEL32 exports neither name on Windows 98 SE.
 
 The results hold only values the probe observed from its own data.
-Built-in Windows at `8cab7c0a6` matched all 36 LZ32 rows.
+Built-in Windows at `a32f2ac94` matched all 36 LZ32 rows.

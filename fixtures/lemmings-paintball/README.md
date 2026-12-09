@@ -22,11 +22,11 @@ installer startup, not the rest of the wizard.
 Read the three counts in the emulator log. The control build
 `15f8786dd` has the same runtime source as main at `2580568e1`. Its
 first LZCopy returns 28,672 and the second returns -4. The picture
-shows setup initialization Error 104. At `8cab7c0a6`, the calls
+shows setup initialization Error 104. At `a32f2ac94`, the calls
 return 28,672 and 628,224. A third returns 23,216, and InstallShield
 shows the welcome page.
 
 | Build | Emulated time (ns) | Instructions | Picture (XXH3-128) |
 | --- | ---: | ---: | --- |
 | `15f8786dd` | 16000000010 | 49107 | `55de1c19388ea58d9ae0eeb3b14b310d` |
-| `8cab7c0a6` | 16000000000 | 1597435438 | `56b15fdac56cbc94c8015967a2a821a5` |
+| `a32f2ac94` | 16000000000 | 1597435438 | `56b15fdac56cbc94c8015967a2a821a5` |

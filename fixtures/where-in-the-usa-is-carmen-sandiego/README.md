@@ -78,7 +78,7 @@ discs and private C: overlays are the same kind as for setup-menu.
 The log in both runs reports 64,512, 16,384, and 32,768 for the first
 three LZCopy calls. For QTW32.CPL, the control build (`15f8786dd`,
 runtime-equivalent to main at `2580568e1`) reports -4 and the branch
-build (`8cab7c0a6`) reports 341,504. Both installed files occupy
+build (`a32f2ac94`) reports 341,504. Both installed files occupy
 341,504 bytes and match byte for byte, with XXH3-128
 `f3af771a1258712506f5899c5aa22dc0`. These checks are separate from
 the frame comparison.
