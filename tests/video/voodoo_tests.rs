@@ -1557,7 +1557,7 @@ fn the_opengl_renderer_gets_the_textures_as_the_card_reads_them() {
     let level = &decoded[0].levels[0];
     assert_eq!((level.width, level.height), (8, 8), "level 5 of a 256x256 texture");
     // Texel (3, 2): red 12 and blue 8 of 5-6-5, widened to 8 bits.
-    assert_eq!(level.argb[2 * 8 + 3], 0xFF63_0042);
+    assert_eq!(level.argb(2 * 8 + 3), 0xFF63_0042);
     let draw = frame.commands.iter().find_map(|c| if let Command::Draw(d) = c { Some(d) } else { None }).unwrap();
     let unit = draw.state.tmu[0].unwrap();
     assert_eq!((unit.texture, unit.first_level, unit.width, unit.height), (decoded[0].id, 5, 256, 256));
@@ -1572,7 +1572,7 @@ fn the_opengl_renderer_gets_the_textures_as_the_card_reads_them() {
     let again = textures(&take_mirror(&mut bus));
     assert_eq!(again.len(), 1);
     assert_eq!(again[0].id, decoded[0].id);
-    assert_eq!(again[0].levels[0].argb[0], 0xFFFF_FFFF);
+    assert_eq!(again[0].levels[0].argb(0), 0xFFFF_FFFF);
 }
 
 #[test]

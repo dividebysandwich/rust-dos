@@ -690,7 +690,6 @@ pub struct VoodooGl {
     staging: HashMap<Option<u32>, Staging>,
     staging_texture: glow::Texture,
     textures: HashMap<u32, GlTexture>,
-    texture_bytes: Vec<u8>,
     /// The gamma table as 256 entries a component, and the table it is.
     lut: glow::Texture,
     lut_of: Option<[u32; 33]>,
@@ -943,7 +942,6 @@ impl VoodooGl {
                 staging: HashMap::new(),
                 staging_texture,
                 textures: HashMap::new(),
-                texture_bytes: Vec::new(),
                 lut,
                 lut_of: None,
                 composite: None,
@@ -1705,13 +1703,6 @@ impl VoodooGl {
                 entry.levels.resize(texture.levels.len(), (0, 0));
             }
             for (i, level) in texture.levels.iter().enumerate() {
-                self.texture_bytes.clear();
-                self.texture_bytes.extend(
-                    level
-                        .argb
-                        .iter()
-                        .flat_map(|&c| [(c >> 16) as u8, (c >> 8) as u8, c as u8, (c >> 24) as u8]),
-                );
                 let size = (level.width, level.height);
                 if entry.levels[i] == size {
                     gl.tex_sub_image_2d(
@@ -1723,7 +1714,7 @@ impl VoodooGl {
                         level.height as i32,
                         glow::RGBA,
                         glow::UNSIGNED_BYTE,
-                        glow::PixelUnpackData::Slice(Some(&self.texture_bytes)),
+                        glow::PixelUnpackData::Slice(Some(&level.rgba)),
                     );
                 } else {
                     gl.tex_image_2d(
@@ -1735,7 +1726,7 @@ impl VoodooGl {
                         0,
                         glow::RGBA,
                         glow::UNSIGNED_BYTE,
-                        glow::PixelUnpackData::Slice(Some(&self.texture_bytes)),
+                        glow::PixelUnpackData::Slice(Some(&level.rgba)),
                     );
                     entry.levels[i] = size;
                 }
@@ -2974,11 +2965,7 @@ pub(crate) mod tests {
             (4, 4, 2, 0xFFAA_BBCC),
         ] {
             let levels: Vec<_> = (0..count)
-                .map(|i| Level {
-                    width: width >> i,
-                    height: height >> i,
-                    argb: vec![color; ((width >> i) * (height >> i)) as usize],
-                })
+                .map(|i| Level::solid(width >> i, height >> i, color))
                 .collect();
             renderer.upload(
                 &gl,
@@ -3176,11 +3163,7 @@ pub(crate) mod tests {
         let gl = t.gl;
         // Level 0 red, level 1 green; the triangles at level 1, point
         // sampled, the texel passed on (`mipmapped_texture`).
-        let level = |size: u32, argb: u32| Level {
-            width: size,
-            height: size,
-            argb: vec![argb; (size * size) as usize],
-        };
+        let level = |size: u32, argb: u32| Level::solid(size, size, argb);
         let texture = Texture {
             id: 1,
             levels: vec![level(8, 0xFFFF_0000), level(4, 0xFF00_FF00)],
