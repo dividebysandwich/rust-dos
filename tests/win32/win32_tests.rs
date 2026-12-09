@@ -9813,6 +9813,74 @@ fn move_file_renames_a_file_to_its_own_alias_on_a_host_drive() {
     );
 }
 
+/// MSVCRT's _access, _stat and _findfirst find a file by its long name,
+/// as they do on Windows through GetFileAttributesA and FindFirstFileA,
+/// and _findfirst gives the long name. Director's projectors look for
+/// their movies and casts, such as "atw_start.dcr", with _access
+/// (#3656). The alias still finds the file, and a missing name doesn't.
+/// Each check sets a bit of the exit code.
+#[test]
+fn msvcrt_finds_files_by_their_long_names() {
+    use Arg::{Esi, I};
+    let crt: &[&str] = &["_access", "_stat", "_findfirst", "_findclose", "strcmp"];
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", crt)];
+    let mut data = vec![0; 0x240];
+    put(&mut data, 0x00, b"long_movie.dcr\0");
+    put(&mut data, 0x20, b"LONG_M~1.DCR\0");
+    put(&mut data, 0x40, b"long_m*.dcr\0");
+    put(&mut data, 0x60, b"missing_movie.dcr\0");
+    const STAT: u32 = 0x80;
+    const FIND: u32 = 0x100;
+    // _finddata_t's name follows its attributes, three times and size.
+    const FIND_NAME: u32 = FIND + 20;
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let c = |name: &str| l.import(crt.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| I(l.at(offset) as u32);
+        a.xor(ebx, ebx)?;
+        call_with(a, c("_access"), &[at(0x00), I(0)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        call_with(a, c("_access"), &[at(0x20), I(0)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 1)?;
+        call_with(a, c("_stat"), &[at(0x00), at(STAT)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
+        call_with(a, c("_findfirst"), &[at(0x40), at(FIND)])?;
+        a.add(esp, 8)?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        check(a, true, 3)?;
+        call_with(a, c("strcmp"), &[at(FIND_NAME), at(0x00)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 4)?;
+        call_with(a, c("_findclose"), &[Esi])?;
+        a.add(esp, 4)?;
+        call_with(a, c("_access"), &[at(0x60), I(0)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, -1)?;
+        check(a, false, 5)?;
+        a.mov(eax, ebx)?;
+        a.or(eax, 0xC0)?;
+        a.ret()
+    });
+    let movie = ("long_movie.dcr", b"movie".to_vec());
+    let mut cpu = machine_with("msvcrt_long_names", &[("T.EXE", exe), movie]);
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    let code = cpu.errorlevel;
+    assert_eq!(
+        code,
+        0xFF,
+        "the checks that failed: {:08b} {}",
+        !code,
+        printed(&cpu)
+    );
+}
+
 /// Folders keep their 8.3 aliases as on Windows 98 SE (checked in 86Box):
 /// on drive `drive` the program makes "Parent zeta" (PARENT~1) and
 /// "Parent alpha" (PARENT~2), renames "Parent zeta" to "Parent moved",
