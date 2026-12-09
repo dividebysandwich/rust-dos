@@ -309,8 +309,16 @@ impl CdImage {
         } else {
             Self::open_bare(path)
         }?;
-        image.note_copylok();
+        image.note_protections();
         Ok(image)
+    }
+
+    /// Note the disc's copy protection, and whether the image can pass its
+    /// check, for the log. Every way of opening an image of a pressed disc
+    /// calls this, so that a new note reaches all of them.
+    fn note_protections(&mut self) {
+        self.note_copylok();
+        self.note_safedisc();
     }
 
     /// Note a disc that CopyLok protects (`super::copylok`), and whether
@@ -350,6 +358,33 @@ impl CdImage {
                 variant.describe()
             )
         });
+    }
+
+    /// Note a disc that SafeDisc protects (`super::safedisc`) when the
+    /// image can't pass its check: an image of 2048-byte sectors can't
+    /// keep the sectors the drive fails to read, and one built from the
+    /// disc's files lacks the record mastering writes into the primary
+    /// volume descriptor.
+    fn note_safedisc(&mut self) {
+        let Some(track) = self.data_track() else {
+            return;
+        };
+        let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
+        let mut pvd = [0u8; DATA_SECTOR];
+        if self.read_data(track.start + 16, &mut pvd).is_err() || &pvd[..6] != b"\x01CD001" {
+            return;
+        }
+        let protected = super::safedisc::MARKER_FILES
+            .iter()
+            .any(|name| super::iso9660::find_record(self, name).is_some());
+        if !protected {
+            return;
+        }
+        let shown = crate::mount::display_host_path(&self.path);
+        let record = super::safedisc::has_record(&pvd);
+        if let Some(note) = super::safedisc::note(&shown, raw, record) {
+            self.notes.push(note);
+        }
     }
 
     fn open_cue(path: &Path, sheet: CueSheet) -> Result<Self, String> {
@@ -814,7 +849,7 @@ impl CdImage {
         #[cfg(feature = "chd")]
         if is_chd_memory(&data) {
             let mut image = Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }))?;
-            image.note_copylok();
+            image.note_protections();
             return Ok(image);
         }
         let len = data.len();
@@ -825,7 +860,7 @@ impl CdImage {
             swap: false,
         };
         let mut image = Self::bare(Path::new(name), backing)?;
-        image.note_copylok();
+        image.note_protections();
         Ok(image)
     }
 
@@ -2705,6 +2740,103 @@ mod tests {
             "{:?}",
             image.notes()
         );
+    }
+
+    /// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
+    /// primary volume descriptor and one file, `name`, in its root.
+    fn iso_with_root_file(pvd: [u8; DATA_SECTOR], name: &[u8]) -> Vec<u8> {
+        fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
+            let mut r = vec![0u8; 33];
+            r[2..6].copy_from_slice(&lba.to_le_bytes());
+            r[6..10].copy_from_slice(&lba.to_be_bytes());
+            r[10..14].copy_from_slice(&size.to_le_bytes());
+            r[14..18].copy_from_slice(&size.to_be_bytes());
+            r[25] = if dir { 2 } else { 0 };
+            r[28] = 1;
+            r[31] = 1;
+            r[32] = id.len() as u8;
+            r.extend_from_slice(id);
+            if r.len() % 2 == 1 {
+                r.push(0);
+            }
+            r[0] = r.len() as u8;
+            r
+        }
+        let mut disc = vec![0u8; 20 * DATA_SECTOR];
+        let mut pvd = pvd;
+        let root = record(&[0], 18, DATA_SECTOR as u32, true);
+        pvd[156..156 + root.len()].copy_from_slice(&root);
+        pvd[80..84].copy_from_slice(&20u32.to_le_bytes());
+        pvd[84..88].copy_from_slice(&20u32.to_be_bytes());
+        pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
+        pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
+        disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
+        disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
+        let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
+        dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
+        let mut id = name.to_vec();
+        id.extend_from_slice(b";1");
+        dir.extend(record(&id, 19, 20, false));
+        disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
+        disc
+    }
+
+    /// `iso` as a BIN of whole Mode 1 sectors, with its CUE sheet, in `dir`.
+    fn write_bin(dir: &Path, iso: &[u8]) -> PathBuf {
+        let mut bin = Vec::new();
+        for (lba, data) in iso.chunks(DATA_SECTOR).enumerate() {
+            let mut raw = crate::cdrom::mode1_sector(lba as u32, 0);
+            raw[16..16 + DATA_SECTOR].copy_from_slice(data);
+            let edc = crate::cdrom::edc(&raw[..2064]);
+            raw[2064..2068].copy_from_slice(&edc.to_le_bytes());
+            bin.extend(raw);
+        }
+        fs::write(dir.join("disc.bin"), bin).unwrap();
+        fs::write(
+            dir.join("disc.cue"),
+            "FILE \"disc.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        dir.join("disc.cue")
+    }
+
+    fn safedisc_notes(path: &Path) -> String {
+        let image = CdImage::open(path).unwrap();
+        image.notes().iter().filter(|n| n.contains("SafeDisc")).cloned().collect()
+    }
+
+    #[test]
+    fn a_safedisc_disc_in_an_iso_is_noted_as_failing_the_check() {
+        let dir = scratch("safedisc_iso");
+        let mastered = crate::cdrom::safedisc::mastered_pvd();
+        fs::write(dir.join("disc.iso"), iso_with_root_file(mastered, b"00000001.TMP")).unwrap();
+        let notes = safedisc_notes(&dir.join("disc.iso"));
+        assert!(notes.contains("2352-byte") && !notes.contains("built from"), "{}", notes);
+    }
+
+    #[test]
+    fn a_safedisc_image_built_from_files_is_noted_as_such() {
+        let dir = scratch("safedisc_rebuilt");
+        let rebuilt = crate::cdrom::safedisc::pvd_with(b"ImgBurn v2.5.8.0");
+        let iso = iso_with_root_file(rebuilt, b"CLCD32.DLL");
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        let notes = safedisc_notes(&dir.join("disc.iso"));
+        assert!(notes.contains("built from") && notes.contains("2352-byte"), "{}", notes);
+        // A BIN made from it keeps whole sectors, but not the record.
+        let notes = safedisc_notes(&write_bin(&dir, &iso));
+        assert!(notes.contains("built from") && !notes.contains("doesn't keep"), "{}", notes);
+    }
+
+    #[test]
+    fn a_safedisc_rip_and_other_discs_have_no_note() {
+        let dir = scratch("safedisc_rip");
+        let mastered = crate::cdrom::safedisc::mastered_pvd();
+        let rip = iso_with_root_file(mastered, b"00000001.TMP");
+        assert_eq!(safedisc_notes(&write_bin(&dir, &rip)), "");
+        // A disc without SafeDisc's files, even with an empty field.
+        let plain = crate::cdrom::safedisc::pvd_with(&[]);
+        fs::write(dir.join("plain.iso"), iso_with_root_file(plain, b"SETUP.EXE")).unwrap();
+        assert_eq!(safedisc_notes(&dir.join("plain.iso")), "");
     }
 
     /// Raw sector `lba` of a BlindWrite data file: a Mode 1 sector whose
