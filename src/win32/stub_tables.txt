@@ -3817,6 +3817,9 @@ LHashValOfNameSysA
 VariantTimeToSystemTime
 DllRegisterServer
 DllUnregisterServer
+RegisterActiveObject
+RevokeActiveObject
+GetActiveObject
 
 DLL ADVPACK.DLL
 IsNTAdmin

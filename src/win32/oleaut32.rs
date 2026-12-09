@@ -1,14 +1,16 @@
 //! OLEAUT32.DLL: the BSTR functions and VARIANTs' simplest ones, which
 //! setup programs and OLE32's PROPVARIANTs use; type libraries
 //! (typelib.rs), which controls register themselves with; error objects
-//! (errorinfo.rs); changes of VARIANTs' types (variant.rs); OLE's
-//! standard font and picture objects (font.rs, picture.rs) and their
-//! connection points (connpt.rs); and OleTranslateColor. OLEPRO32 has the
-//! objects' functions and OleTranslateColor too (olepro32.rs). A BSTR is
-//! a string of Unicode characters whose length in bytes is in the 4 bytes
+//! (errorinfo.rs); changes of VARIANTs' types (variant.rs); OLE's standard
+//! font and picture objects (font.rs, picture.rs) and their connection
+//! points (connpt.rs); the classes' active objects in OLE32's Running
+//! Object Table (active.rs); and OleTranslateColor. OLEPRO32 has the
+//! objects' functions and OleTranslateColor too (olepro32.rs). A BSTR is a
+//! string of Unicode characters whose length in bytes is in the 4 bytes
 //! before it, and a zero after it, in a block of the task allocator, as
 //! Windows has it.
 
+mod active;
 mod connpt;
 mod desc;
 mod errorinfo;
@@ -396,6 +398,9 @@ static APIS: &[Api] = &[
     ),
     stdcall("DllRegisterServer", 320, 0, register_server),
     stdcall("DllUnregisterServer", 321, 0, register_server),
+    stdcall("RegisterActiveObject", 33, 4, active::register_active_object),
+    stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
+    stdcall("GetActiveObject", 35, 3, active::get_active_object),
 ];
 
 /// DllRegisterServer() and DllUnregisterServer(): S_OK, as the built-in

@@ -1,0 +1,50 @@
+uninit register: 800401F0
+uninit cookie zero: 00000001
+uninit refs: 00000000
+uninit get: 800401F0
+uninit get out: 00000002
+CoInitialize: 00000000
+get none: 800401E3
+get none out: 00000000
+revoke none: 80070057
+revoke zero: 80070057
+strong register: 00000000
+strong cookie zero: 00000000
+strong refs: 00000001
+strong asked: 00000008 00000003 0000001B 00000000 00000018 00000019
+item ! found: 00000001
+item none found: 00000000
+item lower found: 00000001
+other class found: 00000000
+get: 00000000
+get out: 00000001
+get refs: 00000002
+get asked:
+after release refs: 00000001
+get other: 800401E3
+get other out: 00000000
+again register: 000401E7
+again cookie zero: 00000000
+again cookie same: 00000000
+again refs: 00000001
+revoke: 00000000
+revoke refs: 00000000
+revoke again: 80070057
+get after revoke: 800401E3
+get after revoke out: 00000000
+revoke second: 00000000
+revoke second refs: 00000000
+get after both: 800401E3
+get after both out: 00000000
+weak register: 00000000
+weak refs: 00000001
+weak asked: 00000008 00000003 0000001B 00000000 00000018 00000019
+weak get: 00000000
+weak get out: 00000001
+weak revoke: 00000000
+weak revoke refs: 00000000
+flags 2 register: 00000000
+flags 2 refs: 00000001
+flags 2 revoke: 00000000
+flags 2 end refs: 00000000
+done

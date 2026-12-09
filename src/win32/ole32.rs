@@ -33,6 +33,7 @@ pub(crate) mod storage;
 pub mod stream;
 
 pub use calls::step;
+pub(super) use moniker::{get_active, register_active, revoke_active};
 pub(super) use propvariant::call_all;
 pub(super) use rpc::ndr;
 pub(super) use stream::method;

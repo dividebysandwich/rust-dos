@@ -9,6 +9,10 @@
 //! Two monikers are equal when they are of one class and their display
 //! names are equal but for case, as Windows compares paths and items.
 //!
+//! OLEAUT32's RegisterActiveObject, RevokeActiveObject and
+//! GetActiveObject keep a class's active object in the table, under an
+//! item moniker made of its CLSID (`register_active` and the two after).
+//!
 //! The Running Object Table is the machine's, as on Windows: a process
 //! registers an object under a moniker and another finds it there. An
 //! entry holds the object as an export (rpc.rs), with a reference COM
@@ -31,11 +35,12 @@
 //! Copyright 1999 Noomen Hamza
 //! Copyright 2007 Robert Shearman
 
-use super::compobj::{ADD_REF, RELEASE, call_each};
+use super::compobj::{self, ADD_REF, RELEASE, call_each};
 use super::{dll_index, rpc, state, task_alloc, vtable};
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK,
+    self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid,
+    IID_IUNKNOWN, S_FALSE, S_OK,
 };
 use crate::win32::user32::current_pid;
 
@@ -575,6 +580,12 @@ pub fn rot_register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         );
         return Some(E_NOTIMPL);
     };
+    register(cpu, key, object, out)
+}
+
+/// Put `object` in the table under `key`, held with a reference of the
+/// table's, and give `out` its cookie.
+fn register(cpu: &mut Cpu, key: (u32, String), object: u32, out: u32) -> Option<u32> {
     if !com::write_out(cpu, out, 0) {
         return Some(E_INVALIDARG);
     }
@@ -622,6 +633,11 @@ pub fn rot_revoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !is_table(cpu, this) {
         return Some(E_INVALIDARG);
     }
+    revoke(cpu, cookie)
+}
+
+/// Take the entry of `cookie`, one of this process's, out of the table.
+fn revoke(cpu: &mut Cpu, cookie: u32) -> Option<u32> {
     let pid = current_pid(cpu);
     let rot = rot(cpu);
     let Some(i) = rot
@@ -673,7 +689,13 @@ pub fn rot_get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(key) = key(cpu, moniker) else {
         return Some(MK_E_UNAVAILABLE);
     };
-    let Some(e) = find(cpu, &key) else {
+    get_object(cpu, &key, out)
+}
+
+/// The object registered under `key` into `out`, which holds 0 until
+/// it is found.
+fn get_object(cpu: &mut Cpu, key: &(u32, String), out: u32) -> Option<u32> {
+    let Some(e) = find(cpu, key) else {
         return Some(MK_E_UNAVAILABLE);
     };
     if e.pid == current_pid(cpu) {
@@ -737,4 +759,53 @@ pub fn rot_get_time_of_last_change(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn rot_enum_running(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     com::write_out(cpu, args[1], 0);
     Some(E_NOTIMPL)
+}
+
+// The active objects of OLEAUT32: RegisterActiveObject,
+// RevokeActiveObject and GetActiveObject, as Windows 98 SE has them
+// (fixtures/probe-win32-active-object). They fail with
+// CO_E_NOTINITIALIZED on a thread that hasn't initialized COM.
+
+/// What the table finds a class's active object by: the item moniker
+/// whose delimiter is "!" and whose item is the class's CLSID in braces,
+/// as StringFromGUID2 writes it.
+fn active_key(clsid: &Guid) -> (u32, String) {
+    (ITEM, format!("!{clsid}"))
+}
+
+/// Register `object` as the active object of `clsid`, its cookie into
+/// `out`. A weak registration (ACTIVEOBJECT_WEAK) holds the object as a
+/// strong one does in the process that made it: Windows 98 SE's table
+/// takes one reference for either.
+pub(crate) fn register_active(cpu: &mut Cpu, clsid: &Guid, object: u32, out: u32) -> Option<u32> {
+    if !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if object == 0 || out == 0 {
+        return Some(E_INVALIDARG);
+    }
+    register(cpu, active_key(clsid), object, out)
+}
+
+/// Revoke the active object registered with `cookie`: E_INVALIDARG for
+/// a cookie the table doesn't have.
+pub(crate) fn revoke_active(cpu: &mut Cpu, cookie: u32) -> Option<u32> {
+    if !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    revoke(cpu, cookie)
+}
+
+/// The active object of `clsid` into `out`, with a reference more; 0 and
+/// MK_E_UNAVAILABLE when the class has none. Without COM, `out` stays as
+/// it was.
+pub(crate) fn get_active(cpu: &mut Cpu, clsid: &Guid, out: u32) -> Option<u32> {
+    if !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if out == 0 {
+        return Some(E_POINTER);
+    }
+    com::write_out(cpu, out, 0);
+    get_object(cpu, &active_key(clsid), out)
 }
