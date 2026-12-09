@@ -57,12 +57,14 @@ enum Neighbor {
         mac: Mac,
         expires: u64,
     },
-    /// Asked for `tries` times, the last at `asked`; the IPv4 packets
-    /// that wait for the answer.
+    /// Asked for `tries` times, the last at `asked`; the datagrams that
+    /// wait for the answer, each as the IPv4 packets that carry it, so
+    /// a full queue drops a whole datagram and never some of its
+    /// fragments.
     Asking {
         tries: u8,
         asked: u64,
-        waiting: VecDeque<Vec<u8>>,
+        waiting: VecDeque<Vec<Vec<u8>>>,
     },
 }
 
@@ -144,36 +146,41 @@ impl Lan {
         let udp = udp_segment(self.addr, source_port, destination, to.port(), payload);
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
-        for packet in fragments(self.addr, destination, id, &udp) {
-            if broadcast {
+        let packets = fragments(self.addr, destination, id, &udp);
+        if broadcast {
+            for packet in packets {
                 out.push(frame::build(
                     Mac::BROADCAST,
                     self.mac,
                     ETHERTYPE_IPV4,
                     &packet,
                 ));
-            } else {
-                self.send_ip(destination, packet, now, out);
             }
+        } else {
+            self.send_ip(destination, packets.collect(), now, out);
         }
     }
 
+    /// Send the IPv4 `packets` of one datagram to `destination`, or keep
+    /// them until its address is known.
     fn send_ip(
         &mut self,
         destination: Ipv4Addr,
-        packet: Vec<u8>,
+        packets: Vec<Vec<u8>>,
         now: u64,
         out: &mut Vec<Vec<u8>>,
     ) {
         match self.neighbors.get_mut(&destination) {
             Some(Neighbor::Known { mac, expires }) if now < *expires => {
-                out.push(frame::build(*mac, self.mac, ETHERTYPE_IPV4, &packet));
+                for packet in &packets {
+                    out.push(frame::build(*mac, self.mac, ETHERTYPE_IPV4, packet));
+                }
             }
             Some(Neighbor::Asking { waiting, .. }) => {
                 if waiting.len() == ARP_QUEUE {
                     waiting.pop_front();
                 }
-                waiting.push_back(packet);
+                waiting.push_back(packets);
             }
             _ => {
                 self.neighbors.insert(
@@ -181,7 +188,7 @@ impl Lan {
                     Neighbor::Asking {
                         tries: 1,
                         asked: now,
-                        waiting: VecDeque::from([packet]),
+                        waiting: VecDeque::from([packets]),
                     },
                 );
                 out.push(self.arp(1, Mac::BROADCAST, Mac([0; 6]), destination));
@@ -270,7 +277,7 @@ impl Lan {
                 },
             );
             if let Some(Neighbor::Asking { waiting, .. }) = old {
-                for packet in waiting {
+                for packet in waiting.into_iter().flatten() {
                     out.push(frame::build(sender, self.mac, ETHERTYPE_IPV4, &packet));
                 }
             }
@@ -585,6 +592,20 @@ mod tests {
             assert_eq!(got.len(), 1, "size {size}");
             assert_eq!(got[0].data, &payload[..size]);
         }
+    }
+
+    #[test]
+    fn a_large_datagram_waits_whole_for_its_address() {
+        let (mut a, mut b) = (Lan::new(A), Lan::new(B));
+        let payload: Vec<u8> = (0..MAX_UDP_PAYLOAD).map(|i| i as u8).collect();
+        let mut out = Vec::new();
+        a.send(5, SocketAddrV4::new(b.address(), 6), &payload, 0, &mut out);
+        // An ARP request: the datagram's 45 fragments, more than
+        // ARP_QUEUE, wait for its answer.
+        assert_eq!(out.len(), 1);
+        let (_, got) = exchange(&mut a, &mut b, out, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].data, payload);
     }
 
     #[test]

@@ -59,7 +59,7 @@ static APIS: &[Api] = &[
     stdcall("setsockopt", 21, 5, w::udp::ws2_setsockopt),
     stdcall("shutdown", 22, 2, w::udp::shutdown),
     stdcall("socket", 23, 3, w::socket),
-    stdcall("gethostbyaddr", 51, 3, w::no_host),
+    stdcall("gethostbyaddr", 51, 3, w::gethostbyaddr),
     stdcall("gethostbyname", 52, 1, w::gethostbyname),
     stdcall("getprotobyname", 53, 1, w::getprotobyname),
     stdcall("getprotobynumber", 54, 1, w::getprotobynumber),

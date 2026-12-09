@@ -110,12 +110,12 @@ pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// Built-in Windows only has a datagram provider on its virtual LAN.
-pub(super) fn socket(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+pub(super) fn socket(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::process(cpu).winsock_startups.0 == 0 {
         set_error(cpu, WSANOTINITIALISED);
         return Some(SOCKET_ERROR);
     }
-    match _args {
+    match args {
         [2, 2, 0 | 17] => return udp::open(cpu),
         // A datagram socket of another protocol (probe-winsock-udp, 6).
         [2, 2, _] => {
@@ -178,8 +178,9 @@ pub(super) fn gethostbyaddr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
+    // The own address, as gethostbyname gives it, before any socket.
     #[cfg(not(target_arch = "wasm32"))]
-    let own = cpu.bus.net.winsock.as_ref().map(|lan| lan.address().octets());
+    let own = cpu.bus.net.winsock_lan().ok().map(|lan| lan.address().octets());
     #[cfg(target_arch = "wasm32")]
     let own: Option<[u8; 4]> = None;
     let name: &[u8] = if address == LOOPBACK {
@@ -681,7 +682,8 @@ pub(super) fn swap16(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((args[0] as u16).swap_bytes() as u32)
 }
 
-/// inet_addr: a dotted address in network order, or INADDR_NONE.
+/// inet_addr: a dotted address in network order, or INADDR_NONE. An
+/// empty string gives 0.0.0.0, as on Windows 98 (probe-winsock-udp, 2).
 pub(super) fn inet_addr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(u32::MAX);
@@ -689,6 +691,9 @@ pub(super) fn inet_addr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bytes = cpu.bus.guest_read_asciiz(args[0], 64);
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    if bytes.is_empty() {
+        return Some(0);
     }
     Some(dotted(bytes.trim_ascii()).map_or(u32::MAX, u32::from_le_bytes))
 }
@@ -755,12 +760,15 @@ pub(super) fn startup(cpu: &mut Cpu, args: &[u32], ws2: bool, text: &[u8]) -> Op
     const HIGHEST: u16 = 0x0202;
     let asked = version as u16;
     let used = match asked.to_le_bytes() {
-        [0, _] => return Some(WSAVERNOTSUPPORTED),
         [1, minor] if minor > 1 => 0x0101,
         [2, minor] if minor > 2 => HIGHEST,
         [1 | 2, _] => asked,
-        _ if ws2 => HIGHEST,
-        _ => return Some(WSAVERNOTSUPPORTED),
+        [major, _] if major != 0 && ws2 => HIGHEST,
+        // WSAGetLastError gives the error too (probe-winsock-udp, 1).
+        _ => {
+            set_error(cpu, WSAVERNOTSUPPORTED);
+            return Some(WSAVERNOTSUPPORTED);
+        }
     };
     if at == 0 {
         return Some(WSAEFAULT);

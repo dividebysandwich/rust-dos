@@ -315,10 +315,23 @@ macro_rules! socket {
     }};
 }
 
+/// The machine's endpoint in the LAN room, while it is in one. A change
+/// of room drops the endpoint (`Net::select_room`), and the next call
+/// that needs it makes it again, so the sockets that stay open reach
+/// the new room.
+#[cfg(not(target_arch = "wasm32"))]
+fn lan(cpu: &mut Cpu) -> Option<&mut crate::net::winsock::Lan> {
+    let net = &mut cpu.bus.net;
+    if !net.winsock_available() {
+        return None;
+    }
+    net.winsock_lan().ok()
+}
+
 /// The machine's address in the LAN room, while it is in one.
 fn lan_address(cpu: &mut Cpu) -> Option<Ipv4Addr> {
     #[cfg(not(target_arch = "wasm32"))]
-    return cpu.bus.net.winsock.as_ref().map(|lan| lan.address());
+    return lan(cpu).map(|lan| lan.address());
     #[cfg(target_arch = "wasm32")]
     {
         let _ = cpu;
@@ -330,7 +343,7 @@ fn lan_address(cpu: &mut Cpu) -> Option<Ipv4Addr> {
 /// `net::winsock::Lan::is_broadcast`.
 fn is_broadcast(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(lan) = &cpu.bus.net.winsock {
+    if let Some(lan) = lan(cpu) {
         return lan.is_broadcast(address);
     }
     let _ = cpu;
@@ -340,7 +353,7 @@ fn is_broadcast(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
 /// Whether `address` is in the room's network.
 fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(lan) = &cpu.bus.net.winsock {
+    if let Some(lan) = lan(cpu) {
         return lan.reaches(address);
     }
     let _ = (cpu, address);
@@ -350,7 +363,7 @@ fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
 /// Whether the machine is in a LAN room, with its endpoint made.
 fn in_room(cpu: &mut Cpu) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    return cpu.bus.net.winsock_lan().is_ok();
+    return lan(cpu).is_some();
     #[cfg(target_arch = "wasm32")]
     {
         let _ = cpu;
@@ -649,17 +662,38 @@ fn send_datagram(
 }
 
 pub(in crate::win32) fn recv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    receive(cpu, args[0], args[1], args[2], args[3], 0, 0)
+    may_wait(cpu, |cpu| receive(cpu, args[0], args[1], args[2], args[3], 0, 0))
 }
 
 pub(in crate::win32) fn recvfrom(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    receive(cpu, args[0], args[1], args[2], args[3], args[4], args[5])
+    may_wait(cpu, |cpu| receive(cpu, args[0], args[1], args[2], args[3], args[4], args[5]))
 }
 
 fn current_tid(cpu: &mut Cpu) -> u32 {
     crate::win32::process(cpu)
         .current_thread()
         .map_or(0, |thread| thread.id)
+}
+
+/// Run `call`, recv's or select's, for the running thread. Unless the
+/// call left the thread asleep until something arrives, the thread's
+/// wait ends with it. A call can end in an error while the thread
+/// waits, as when another thread closes the socket (probe-winsock-udp,
+/// 18d), and its deadline would otherwise be the next call's.
+fn may_wait(cpu: &mut Cpu, call: impl FnOnce(&mut Cpu) -> Option<u32>) -> Option<u32> {
+    let tid = current_tid(cpu);
+    let result = call(cpu);
+    let asleep = cpu
+        .bus
+        .win32
+        .processes
+        .iter()
+        .flat_map(|p| &p.threads)
+        .any(|t| t.id == tid && t.wait.is_some());
+    if !asleep {
+        sockets(cpu).waits.retain(|w| w.0 != tid);
+    }
+    result
 }
 
 /// The running thread waits for something to arrive until `deadline`
@@ -691,12 +725,6 @@ fn block(cpu: &mut Cpu, deadline: Option<u64>) -> bool {
     }
     crate::win32::kernel32::retry_at(cpu, Some(until.min(now + BLOCK_POLL)));
     false
-}
-
-/// The running thread's wait has ended.
-fn unblock(cpu: &mut Cpu) {
-    let tid = current_tid(cpu);
-    sockets(cpu).waits.retain(|w| w.0 != tid);
 }
 
 /// recv and recvfrom. MSG_PEEK is the only flag a datagram socket
@@ -745,7 +773,6 @@ fn receive(
         }
         return None;
     };
-    unblock(cpu);
     let len = datagram.data.len().min(size as usize);
     let truncated = len < datagram.data.len();
     if !range(data, len) || from != 0 && (!range(from, SOCKADDR_LEN) || !range(from_len, 4)) {
@@ -1080,6 +1107,10 @@ fn write_set(cpu: &mut Cpu, at: u32, set: &[u32]) {
 /// to write, and never has an exception; each entry of a set counts,
 /// one listed twice too (15).
 pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    may_wait(cpu, |cpu| select_sockets(cpu, args))
+}
+
+fn select_sockets(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[_, read_at, write_at, except_at, timeout_at] = args else {
         unreachable!()
     };
@@ -1123,7 +1154,6 @@ pub(in crate::win32) fn select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return None;
         }
     }
-    unblock(cpu);
     write_set(cpu, read_at, &readable);
     write_set(cpu, write_at, &writable);
     write_set(cpu, except_at, &[]);
@@ -1140,9 +1170,14 @@ pub(in crate::win32) fn fd_is_set(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(in crate::win32) fn poll(cpu: &mut Cpu) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // Sockets that stayed open while the room changed make the new
+        // room's endpoint, and so take what comes there.
+        if !sockets(cpu).list.is_empty() {
+            let _ = lan(cpu);
+        }
         let now = cpu.bus.clock.now_micros();
         cpu.bus.net.poll_winsock(now);
-        let own = lan_address(cpu).map_or(0, u32::from);
+        let own = cpu.bus.net.winsock.as_ref().map_or(0, |lan| u32::from(lan.address()));
         while let Some(d) = cpu.bus.net.winsock_arrivals.pop_front() {
             let kind = if u32::from(*d.to.ip()) == own {
                 To::Unicast
@@ -1612,6 +1647,7 @@ mod tests {
             start(&mut cpu, false, 0x0303).0,
             Some(super::super::WSAVERNOTSUPPORTED)
         );
+        assert_eq!(error(&mut cpu), super::super::WSAVERNOTSUPPORTED);
         assert_eq!(
             start(&mut cpu, true, 0x0303),
             (Some(0), 0x0202, 0x0202, 0, 0)

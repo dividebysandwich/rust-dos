@@ -412,19 +412,19 @@ queued datagrams, and they stay open when the room changes. A state
 made before the sockets were saved has none, so restart the program
 after loading one.
 
-DirectPlay 8 (DPNET.DLL), which DirectX 8
-games use, has no network either: none of its connections can start, so
-such a game finds no connection for network play and plays alone. TAPI32
-is there as on a machine with no modem installed: lineInitialize fails
-with LINEERR_NODEVICE, so a game that imports it starts, and its modem
-play says no modem is there. NETAPI32's Netbios answers as on a machine
-with no network installed: every command ends with NRC_OPENERR, so a
-game that links a NetBIOS transport, such as Enemy Nations, starts.
-IMM32 is there as Windows 95 and 98 have it outside their Chinese,
-Japanese and Korean editions, with no input methods: every function
-returns 0, but ImmGetCompositionString, which returns -1, and
-ImmGetVirtualKey, which returns VK_PROCESSKEY, so a game that turns the
-IME off for its window, such as Age of Empires, starts.
+DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
+none of its connections can start, so such a game finds no connection
+for network play and plays alone. TAPI32 is there as on a machine with
+no modem installed: lineInitialize fails with LINEERR_NODEVICE, so a
+game that imports it starts, and its modem play says no modem is there.
+NETAPI32's Netbios answers as on a machine with no network installed:
+every command ends with NRC_OPENERR, so a game that links a NetBIOS
+transport, such as Enemy Nations, starts. IMM32 is there as Windows 95
+and 98 have it outside their Chinese, Japanese and Korean editions, with
+no input methods: every function returns 0, but
+ImmGetCompositionString, which returns -1, and ImmGetVirtualKey, which
+returns VK_PROCESSKEY, so a game that turns the IME off for its window,
+such as Age of Empires, starts.
 
 ### Copy protection
 
