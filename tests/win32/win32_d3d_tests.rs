@@ -4833,8 +4833,11 @@ fn check_guard_band_caps(test: &str, d3d7: bool) {
             a.mov(eax, dword_ptr(esp + 4))?;
             a.mov(eax, dword_ptr(eax))?;
             a.mov(edx, dword_ptr(esp + 20))?;
+            let mut have_desc = a.create_label();
             a.cmp(eax, HAL)?;
-            a.cmove(edx, dword_ptr(esp + 16))?;
+            a.jne(have_desc)?;
+            a.mov(edx, dword_ptr(esp + 16))?;
+            a.set_label(&mut have_desc)?;
         }
         a.mov(dword_ptr(ecx + l.at(ENUMERATED)), eax)?;
         for i in [0, 4, 8, 12] {
