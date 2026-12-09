@@ -88,15 +88,17 @@ impl Lan {
             || destination == Ipv4Addr::new(a, b, c, 255)
     }
 
-    /// Only a notification that will be posted needs a list entry.
-    /// Check readiness in the same pass that disarms its selection.
-    pub(crate) fn take_ready(&mut self, read: u32, write: u32) -> Vec<(u32, Select, u32)> {
-        let mut notes = Vec::new();
-        for (&id, guest) in &mut self.guests {
+    /// Check readiness and disarm the events the caller is about to post.
+    pub(crate) fn take_ready(
+        &mut self,
+        read: u32,
+        write: u32,
+    ) -> impl Iterator<Item = (u32, Select, u32)> + '_ {
+        self.guests.iter_mut().filter_map(move |(&id, guest)| {
             let select = &mut guest.select;
             let armed = select.mask & select.armed & (read | write);
             if armed == 0 {
-                continue;
+                return None;
             }
             let socket = self.sockets.get::<udp::Socket>(guest.handle);
             let ready = (if socket.can_recv() { read } else { 0 }
@@ -106,12 +108,12 @@ impl Lan {
                     0
                 })
                 & armed;
-            if ready != 0 {
-                select.armed &= !ready;
-                notes.push((id, *select, ready));
+            if ready == 0 {
+                return None;
             }
-        }
-        notes
+            select.armed &= !ready;
+            Some((id, *select, ready))
+        })
     }
 
     pub(crate) fn open_udp(&mut self) -> SocketHandle {

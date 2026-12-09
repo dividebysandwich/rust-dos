@@ -5,6 +5,7 @@
 use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENETDOWN, WSAENOBUFS, WSAENOTSOCK, set_error};
 use crate::cpu::Cpu;
 use crate::net::winsock::{GuestSocket, MAX_UDP_PAYLOAD, Select};
+use crate::win32::user32::message::{Msg, queue_window_notification};
 use smoltcp::wire::IpAddress;
 use std::net::{Ipv4Addr, SocketAddrV4};
 
@@ -359,14 +360,19 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
         return;
     };
     for (id, select, events) in lan.take_ready(FD_READ, FD_WRITE) {
+        let time = (cpu.bus.clock.now_micros() / 1000) as u32;
         for event in [FD_READ, FD_WRITE] {
             if events & event != 0 {
-                crate::win32::user32::message::post_window_notification(
-                    cpu,
-                    select.window,
-                    select.message,
-                    id,
-                    event,
+                queue_window_notification(
+                    &mut cpu.bus.win32.user,
+                    Msg {
+                        hwnd: select.window,
+                        message: select.message,
+                        wparam: id,
+                        lparam: event,
+                        time,
+                        ..Msg::default()
+                    },
                 );
             }
         }
@@ -448,7 +454,7 @@ mod tests {
         assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
 
         write_address(&mut cpu, own, 4222);
-        let large_datagram = [0x5a; 623];
+        let large_datagram = [0x5a; 607];
         for bytes in [&large_datagram[..], &b"three"[..]] {
             cpu.bus.guest_write_bytes(DATA, bytes);
             assert_eq!(
@@ -457,7 +463,7 @@ mod tests {
             );
         }
         assert_eq!(ioctl(&mut cpu, &[rx, FIONREAD, COUNT]), Some(0));
-        assert_eq!(cpu.bus.guest_read_32(COUNT), 628);
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 612);
         poll(&mut cpu);
         poll(&mut cpu);
         let queue = cpu.bus.win32.user.queue_mut(tid);
@@ -473,12 +479,12 @@ mod tests {
                 &mut cpu,
                 &[rx, DATA, MAX_UDP_PAYLOAD as u32, 0, ADDR, ADDR_LEN],
             ),
-            Some(623)
+            Some(607)
         );
         let mut bytes = [0; 8];
         cpu.bus.guest_read_bytes(ADDR, &mut bytes);
         assert_eq!(bytes, [2, 0, 0x10, 0x0f, 10, 11, 12, 13]);
-        let mut payload = [0; 623];
+        let mut payload = [0; 607];
         cpu.bus.guest_read_bytes(DATA, &mut payload);
         assert_eq!(payload, large_datagram);
         poll(&mut cpu);

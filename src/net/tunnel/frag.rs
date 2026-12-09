@@ -14,8 +14,8 @@ const MAX_PENDING: usize = 64;
 pub const MAX_COUNT: u8 = 4;
 
 /// `frame` cut into pieces of at most `MAX_FRAGMENT` bytes.
-pub fn split(frame: &[u8]) -> Vec<&[u8]> {
-    frame.chunks(MAX_FRAGMENT).collect()
+pub fn split(frame: &[u8]) -> std::slice::Chunks<'_, u8> {
+    frame.chunks(MAX_FRAGMENT)
 }
 
 struct Pending {
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn splits_and_joins_in_any_order() {
         let long = frame(1514);
-        let pieces = split(&long);
+        let pieces: Vec<_> = split(&long).collect();
         assert_eq!(pieces.len(), 2);
         assert!(pieces.iter().all(|p| p.len() <= MAX_FRAGMENT));
         let mut r = Reassembler::new();
