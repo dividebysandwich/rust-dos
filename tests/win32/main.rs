@@ -14,6 +14,7 @@ mod win16;
 
 mod conformance_tests;
 mod win32_audio_tests;
+mod win32_co_file_time_tests;
 mod win32_comctl32_tests;
 mod win32_com_server_tests;
 mod win32_comm_tests;
@@ -41,6 +42,7 @@ mod win32_local_atom_tests;
 mod win32_locale_tests;
 mod win32_ole_menu_tests;
 mod win32_ole_run_tests;
+mod win32_oleaut32_tests;
 mod win32_olesvr_tests;
 mod win32_open_files_tests;
 mod win32_opengl_tests;

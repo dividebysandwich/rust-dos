@@ -1139,9 +1139,13 @@ fn bind_imports(
         .modules
         .iter()
         .any(|m| m.base == base && m.flags & GUEST != 0);
-    for dll in imports {
+    for (index, dll) in imports.iter().enumerate() {
         let dep = load_module(l, &dll.name, 0, importer)?;
         deps.push(dep);
+        if let Some(descriptors) = descriptors {
+            let at = base.wrapping_add(descriptors + pe::IMPORT_DESCRIPTOR_SIZE * index as u32);
+            mark_bound(l, at, dep);
+        }
         // A built-in DLL, or a forwarder file of the system directory,
         // whose functions the built-in DLL behind it lacks are as missing
         // as the built-in DLL's own.
@@ -1219,6 +1223,22 @@ fn bind_imports(
     }
     open_import_pages(l, base, imports, descriptors);
     Ok(deps)
+}
+
+/// Mark the import descriptor at `at` as bound to the DLL at `dll`, as
+/// Windows 98's loader does when it binds the descriptor's address table:
+/// its TimeDateStamp gets the DLL's time stamp, and its ForwarderChain the
+/// DLL's base (fixtures/probe-suspended-process-win98). Carmageddon II's
+/// SafeDisc 1 loader reads a descriptor whose TimeDateStamp is 0 as
+/// unbound, and takes the address table's entries for names (#3636).
+fn mark_bound(l: &mut Loader, at: u32, dll: u32) {
+    let header = peek_32(l.bus, l.memory, dll.wrapping_add(0x3C));
+    let stamp = header
+        .and_then(|pe| peek_32(l.bus, l.memory, dll.wrapping_add(pe).wrapping_add(8)))
+        .unwrap_or(0);
+    // A damaged table fails the binding of its entries, which says so.
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(4), stamp);
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(8), dll);
 }
 
 /// Leave writable the pages of the module at `base` that hold its import

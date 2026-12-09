@@ -190,13 +190,18 @@ impl Call {
         // A DECIMAL fills the whole VARIANT, its first field where the
         // VARIANT's type is.
         if vt == VT_DECIMAL {
-            if read16(cpu, src) != VT_DECIMAL {
-                return Err(DISP_E_TYPEMISMATCH);
-            }
-            for i in 0..4 {
-                let dword = read32(cpu, src + 4 * i);
-                self.stack.push(dword);
-            }
+            let bytes = if read16(cpu, src) == VT_DECIMAL {
+                let mut b = [0u8; 16];
+                cpu.bus.guest_read_bytes(src, &mut b);
+                b
+            } else {
+                match variant::change_from(cpu, src, VT_DECIMAL, 0)? {
+                    Out::Dec(d) => d.to_bytes(),
+                    _ => return Err(DISP_E_TYPEMISMATCH),
+                }
+            };
+            let (dwords, _) = bytes.as_chunks::<4>();
+            self.stack.extend(dwords.iter().map(|&d| u32::from_le_bytes(d)));
             return Ok(());
         }
         // The argument's own value, when it is of the type already.
@@ -220,6 +225,7 @@ impl Call {
                 self.stack.push(s);
             }
             Out::Iface(_, p) => self.stack.push(p),
+            Out::Dec(_) => return Err(DISP_E_TYPEMISMATCH),
         }
         Ok(())
     }
@@ -252,6 +258,12 @@ impl Call {
         let base = vt & !VT_BYREF;
         let value = match variant::change_from(cpu, src, base, 0)? {
             Out::Bits(_, bits) => bits,
+            // A DECIMAL* takes the whole changed DECIMAL.
+            Out::Dec(d) => {
+                cpu.bus.guest_write_bytes(slot, &d.to_bytes());
+                self.stack.push(slot);
+                return Ok(());
+            }
             Out::Str(units) => {
                 let s = new_bstr(cpu, &units)?;
                 self.bstrs.push(s);

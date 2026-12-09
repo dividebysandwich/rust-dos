@@ -188,11 +188,13 @@ needs approval for each commit" in `AGENTS.md` too.
    ```
 
    It writes `stats.jsonl` (speed, frame rate, CPU use, video mode, audio
-   peak and underruns every 5 s), `alerts.log` (samples that ran slower
-   than real time or saturated the host thread) and `trouble.log` (log
-   lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does, after 4 hours, or when the quiet flag
-   is there. Start it again once the flag is gone.
+   peak and underruns every 5 s; the peak is the loudest sample since your
+   last `reset_peak=true` read, below, so it rises when sound starts and
+   stays up after the sound stops), `alerts.log` (samples that ran slower
+   than real time or saturated the host thread) and `trouble.log` (log lines
+   such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It stops when
+   the emulator does, after 4 hours, or when the quiet flag is there. Start
+   it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play
@@ -216,8 +218,12 @@ than replaying one level. A useful order:
 Work in the act-then-look loop. Use `/api/screen/text` in text modes and
 `/api/screenshot` in graphics modes, and look at each screenshot rather
 than assuming what it shows. Every few minutes, `tail` the watcher's
-`alerts.log` and `trouble.log`, and read `/api/status` for the audio
-`peak` (0 while the game should make sound is a finding).
+`alerts.log` and `trouble.log`, and read the audio `peak` in
+`/api/status?reset_peak=true`: the loudest sample since your previous such
+read (plain reads, the watcher's included, leave it). 0 while the game
+should make sound is a lead. Before you file "no sound" or "silent",
+record `/ws/audio` over the scene and look for non-zero samples, since a
+peak can read 0 when the game made sound, as when another reader reset it.
 
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
@@ -412,7 +418,9 @@ paragraphs after this list say. For each one:
 5. **Open a draft pull request.** Commit in the repository's style, push
    the branch, and open the pull request as a draft. It follows
    `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7.
+   issues; leave manual testing to be filled in after step 7. Its
+   description opens with what the player sees on main and with the
+   fix, as step 1 of `AGENTS.md`'s pull request lifecycle says.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your

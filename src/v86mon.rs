@@ -347,13 +347,13 @@ fn emulate(cpu: &mut Cpu, instr: &iced_x86::Instruction) -> Emulated {
         }
         Code::Mov_r32_dr => {
             let n = instr.op1_register() as usize - Register::DR0 as usize;
-            let value = cpu.dr[n & 7];
+            let value = cpu.read_debug_reg(n);
             cpu.set_reg(instr.op0_register(), value);
             Emulated::Done
         }
         Code::Mov_dr_r32 => {
             let n = instr.op0_register() as usize - Register::DR0 as usize;
-            cpu.dr[n & 7] = cpu.reg(instr.op1_register());
+            cpu.write_debug_reg(n, cpu.reg(instr.op1_register()));
             Emulated::Done
         }
         _ => match instr.mnemonic() {

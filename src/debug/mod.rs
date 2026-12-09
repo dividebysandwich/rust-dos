@@ -309,7 +309,10 @@ pub struct TraceQuery {
 }
 
 pub enum Cmd {
-    Status,
+    /// `/api/status`. With `reset_peak`, `audio.peak` goes back to 0
+    /// after the reply has its value, so no sound falls between the read
+    /// and the reset. Without it, the peak keeps growing.
+    Status { reset_peak: bool },
     Stats,
     Underruns,
     /// The host's frames after the first `after` (`/api/frames`).
