@@ -51,15 +51,24 @@ NAME.conf. It has:
                 Each setup has its own, with the counters of its card:
                 a value that isn't there counts as a difference.
                 Optional "audio_peak": true saves the loudest sample of
-                the mixed sound (0 to 32768) at every stop: "audio.peak"
-                in the stop's first /api/status. Each /api/status sets
-                it back to 0, so it covers the time since the stop
-                before, or since the startup pause. 0 means silence,
-                and equal peaks don't show that the sound is the same.
-                In the "answers" it's always 0, because they come later
-                in the same pause. Leave monitor_effects off, as it is by
-                default: its sounds count too, and start at the host's
-                frames, so they could change a peak from run to run.
+                the mixed sound (0 to 32768) at every stop. It covers
+                the time since the stop before, or since the startup
+                pause: at the end of each pause, run.py reads
+                "audio.peak" with /api/status?reset_peak=true, which
+                sets it back to 0, and other readers of /api/status
+                don't change it. In the "answers", "audio.peak" is the
+                same running value, read earlier in the pause. 0 means
+                the mixer made only silence, and equal peaks don't show
+                that the sound is the same. result.json's
+                "audio_peak_reset" is "every_read" for a build from
+                before reset_peak, which sets the peak back to 0 at
+                every /api/status: its peaks come from the stop's first
+                status, its answers show 0, and anything else that read
+                /api/status during the run shortened its windows.
+                compare.py says when a run's build is one of those.
+                Leave monitor_effects off, as it is by default: its
+                sounds count too, and start at the host's frames, so
+                they could change a peak from run to run.
   "stops"       the stops in order, each with one of
                   "ms": N    emulated milliseconds since power-on
                   "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
@@ -433,6 +442,9 @@ def check_plan(plan, setup):
         need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
         for request, paths in value["answers"].items():
             need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            # It would end each stop's peak window before run.py's own
+            # read does, so every saved peak would be 0.
+            need("reset_peak" not in request, f"{request}: an answer can't reset the audio peak")
             need(
                 isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
                 f"{request} has no paths to compare",
@@ -972,6 +984,21 @@ def clear_locks(server):
     return after
 
 
+def end_peak_window(server):
+    """The status, read with the audio peak set back to 0 in the same
+    step, so that the next stop's peak counts from here."""
+    return server.ask("GET", "/api/status?reset_peak=true")
+
+
+def peak_reset(status):
+    """How the emulator sets the audio peak back to 0: "on_request",
+    or "every_read" for a build from before reset_peak, which does at
+    every /api/status and ignores the parameter."""
+    audio = status.get("audio")
+    on_request = isinstance(audio, dict) and audio.get("peak_reset") == "on_request"
+    return "on_request" if on_request else "every_read"
+
+
 def check_glide(status, files, folder, where="files.json"):
     """The Glide overlay that the card would use, checked."""
     card = at_path(status, "video.voodoo")
@@ -1147,6 +1174,8 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
     result["deterministic"] = True
     result["same"]["locks_cleared_ns"] = clear_locks(server)
     result["same"]["glide"] = check_glide(status, files, folder, where)
+    # The first stop's peak counts from the startup pause.
+    resets = result["audio_peak_reset"] = peak_reset(end_peak_window(server))
     path, value = plan["setups"][setup]["renderer"]
     waits, cursor = plan_waits(plan), 0
     for number, stop in enumerate(plan["stops"]):
@@ -1168,11 +1197,6 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         if target is not None:
             saved["after"] = {"wait": stop["after"]["wait"], "ms": stop["after"]["ms"]}
             saved["target_ms"] = target
-        if plan["setups"][setup].get("audio_peak"):
-            # From the stop's first status: asking again would give 0.
-            peak = saved["audio_peak"] = at_path(status, "audio.peak")
-            good = type(peak) is int and 0 <= peak <= 32768
-            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
         if "shot" in stop:
             picture = server.ask("GET", "/api/screenshot", kind="image/png")
             saved["shot"] = f"{stop['shot']}.png"
@@ -1181,6 +1205,15 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         answers = {request: server.ask("GET", request) for request in result["answers"]}
         saved["answers"] = f"answers-{number:03}.json"
         write_json(run / saved["answers"], answers)
+        # The read that ends the stop's window, after everything else
+        # in its pause. A build that sets the peak back to 0 at every
+        # read had its window end at the stop's first status.
+        ending = end_peak_window(server)
+        if plan["setups"][setup].get("audio_peak"):
+            read = ending if resets == "on_request" else status
+            peak = saved["audio_peak"] = at_path(read, "audio.peak")
+            good = type(peak) is int and 0 <= peak <= 32768
+            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
         check_inputs(server, result["inputs"], last)
         if "input" in stop:
             body = {"events": settled(stop["input"], plan.get("click_settle_ms", 0))}

@@ -64,7 +64,11 @@ A program's folder holds:
   isn't there as a difference. A setup with `audio_peak` also saves, at each
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
-  equal peaks don't show that the sound is the same.
+  equal peaks don't show that the sound is the same. `run.py` reads it with
+  `/api/status?reset_peak=true` at the end of each pause, so plain reads of
+  the status by anything else don't change it. A build from before
+  `reset_peak` sets the peak back to 0 at every status read, and `run.py`'s
+  help says what that does to its peaks; `compare.py` names such a run.
 
   A new plan sets `"click_settle_ms": 50`. A click or a press that moves
   the pointer then leaves it there for 50 ms before the button goes
