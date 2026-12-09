@@ -5,18 +5,21 @@
 //! too (invoke.rs); the Visual Basic runtimes call this to make them
 //! themselves.
 //!
-//! Microsoft's page on DispCallFunc gives the arguments: the object (or
-//! NULL), the offset of the method in its vtable (or the function's
-//! address with no object), a CALLCONV, the VARTYPE of the return value
-//! (VT_EMPTY for none), and each argument's VARTYPE and VARIANT. The
-//! arguments are pushed by the VARTYPEs given, as the x86 calling
-//! conventions lay them out, after the object when there is one: a
-//! VARIANT or a DECIMAL whole, an 8-byte value (VT_R8, VT_DATE, VT_CY,
-//! VT_I8, VT_UI8) as two dwords, anything else, a pointer (VT_BYREF)
-//! included, as the VARIANT's first dword of value. The return value
-//! comes from where x86 code returns it: VT_R4, VT_R8 and VT_DATE from
-//! the FPU's top, 8-byte integers and VT_CY from EDX:EAX, the rest from
-//! EAX.
+//! Microsoft's page on DispCallFunc gives the arguments: the object, the
+//! offset of the method in its vtable, a CALLCONV, the VARTYPE of the
+//! return value (VT_EMPTY for none), and each argument's VARTYPE and
+//! VARIANT. It says nothing of a call with no object, nor which
+//! conventions and return types are taken. Here a NULL object makes the
+//! offset the function's address, and the conventions and return types
+//! are those `disp_call_func` names; neither is checked against a real
+//! Windows yet. The arguments are pushed by the VARTYPEs given, as the
+//! x86 calling conventions lay them out, after the object when there is
+//! one: a VARIANT or a DECIMAL whole, an 8-byte value (VT_R8, VT_DATE,
+//! VT_CY, VT_I8, VT_UI8) as two dwords, anything else, a pointer
+//! (VT_BYREF) included, as the VARIANT's first dword of value. The
+//! return value comes from where x86 code returns it: VT_R4, VT_R8 and
+//! VT_DATE from the FPU's top, 8-byte integers and VT_CY from EDX:EAX,
+//! the rest from EAX.
 
 use crate::cpu::Cpu;
 use crate::win32::com::{E_INVALIDARG, S_OK};
@@ -76,7 +79,8 @@ pub fn disp_call_func(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     }
     // A VARIANT, a DECIMAL or a record comes back through a pointer the
-    // caller passes, which the arguments don't describe.
+    // caller passes, which the arguments don't describe. Where Windows
+    // puts that pointer waits for a probe (#3627).
     if matches!(vt_return, VT_VARIANT | VT_DECIMAL | VT_RECORD) {
         return Some(DISP_E_BADVARTYPE);
     }

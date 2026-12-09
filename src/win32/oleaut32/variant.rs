@@ -161,9 +161,13 @@ pub(crate) enum Num {
 /// A string as a number, as the Var<type>FromStr functions read one:
 /// VarParseNumFromStr's parser with all its features (NUMPRS_STD), as
 /// Microsoft's page on VarParseNumFromStr says VarI2FromStr reads it.
-fn parse_number(units: &[u16]) -> Option<Num> {
+/// DISP_E_OVERFLOW for what that parser or VarNumFromParseNum says is
+/// too big (too many hexadecimal digits, an exponent out of range, a
+/// hexadecimal number past 32 bits), else DISP_E_TYPEMISMATCH if it
+/// isn't a number.
+fn parse_number(units: &[u16]) -> Result<Num, u32> {
     use super::numparse;
-    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).ok()?;
+    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
     numparse::number(&p)
 }
 
@@ -179,7 +183,7 @@ fn number(v: &Val) -> Result<Num, u32> {
             Some(i) => Num::Int(i),
             None => Num::Real(d.to_f64()),
         },
-        Val::Str(s) => parse_number(s).ok_or(DISP_E_TYPEMISMATCH)?,
+        Val::Str(s) => parse_number(s)?,
         _ => return Err(DISP_E_TYPEMISMATCH),
     })
 }
@@ -286,7 +290,7 @@ fn to_decimal(v: &Val) -> Result<Decimal, u32> {
         }),
         Val::Str(s) => {
             use super::numparse::{self, NUMPRS_STD, Number};
-            let p = numparse::parse(s, NUMPRS_STD, 30).map_err(|_| DISP_E_TYPEMISMATCH)?;
+            let p = numparse::parse(s, NUMPRS_STD, 30).map_err(numparse::parse_error)?;
             match numparse::value(&p, 1 << VT_DECIMAL)? {
                 Number::Dec(d) => Ok(d),
                 Number::Bits(..) => Err(DISP_E_TYPEMISMATCH),
@@ -312,6 +316,11 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             if t.eq_ignore_ascii_case("false") {
                 return Ok(0);
             }
+        }
+        // A DECIMAL rounds by all its digits, which a double doesn't
+        // hold: 2.50000000000000000001 is 3.
+        if let Val::Dec(d) = v {
+            return Ok(integer(Num::Int(d.scaled(0)), min, max)? as u64);
         }
         Ok(integer(number(v)?, min, max)? as u64)
     };
@@ -348,9 +357,11 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         }
         VT_R8 | VT_DATE => bits(real(number(v)?).to_bits()),
         VT_CY => {
-            let c = match number(v)? {
-                Num::Int(i) => i.checked_mul(10000).ok_or(DISP_E_OVERFLOW)?,
-                Num::Real(f) => integer(Num::Real(f * 10000.0), i128::MIN, i128::MAX)?,
+            let c = match (v, number(v)?) {
+                // Exactly, as for the integers.
+                (Val::Dec(d), _) => d.scaled(4),
+                (_, Num::Int(i)) => i.checked_mul(10000).ok_or(DISP_E_OVERFLOW)?,
+                (_, Num::Real(f)) => integer(Num::Real(f * 10000.0), i128::MIN, i128::MAX)?,
             };
             if c < i64::MIN as i128 || c > i64::MAX as i128 {
                 return Err(DISP_E_OVERFLOW);
@@ -559,7 +570,7 @@ pub fn var_ui4_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn ui4(units: &[u16]) -> Result<u32, u32> {
-    let n = parse_number(units).ok_or(DISP_E_TYPEMISMATCH)?;
+    let n = parse_number(units)?;
     Ok(integer(n, 0, u32::MAX as i128)? as u32)
 }
 
@@ -857,13 +868,17 @@ fn date_of_udate(u: &Udate) -> Option<f64> {
 
 /// GetAltMonthNames(lcid, out): S_OK, with the address of the table of
 /// the locale's other month names at `out`, or NULL for a locale that
-/// has none. Microsoft's page on GetAltMonthNames names the locales
-/// that have them: Hijri (Arabic), Polish and Russian. Polish's and
-/// Russian's are the months' genitive forms, as in a date ("1 stycznia",
-/// "1 января"); Arabic's the months of the Hijri calendar. The table is
-/// 13 pointers, the 13th to an empty name, as LOCALE_SMONTHNAME13 is
-/// for a calendar of 12 months. The program doesn't free it, as Windows
-/// keeps it: each call makes a new one, which stays.
+/// has none. Microsoft's page on GetAltMonthNames says the function is
+/// "useful for Hijri, Polish and Russian alternate month names", and
+/// these three are the ones given here. Polish's and Russian's are the
+/// months' genitive forms, as in a date ("1 stycznia", "1 января");
+/// Arabic's the months of the Hijri calendar. The page's "TRUE on
+/// success" can't be right for a function declared as returning an
+/// HRESULT, whose success is S_OK, 0. The table is 13 pointers, the
+/// 13th to an empty name, as LOCALE_SMONTHNAME13 is for a calendar of
+/// 12 months. None of this, the names included, is checked against a
+/// real Windows. The program doesn't free it, as Windows keeps it: each
+/// call makes a new one, which stays (#3628).
 pub fn get_alt_month_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[lcid, out] = args else { unreachable!() };
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
@@ -1094,6 +1109,17 @@ mod tests {
             _ => panic!("no I4"),
         }
         assert_eq!(text(&Val::Dec(d(150, 2, true)), VT_DECIMAL), "-1.50");
+        // Integers and currency round by all of a DECIMAL's digits.
+        let just_over = Val::Dec(d(250_000_000_000_000_000_001, 20, false));
+        match change(&just_over, VT_I4, 0) {
+            Ok(Out::Bits(VT_I4, b)) => assert_eq!(b, 3),
+            _ => panic!("no I4"),
+        }
+        let big = Val::Dec(d(92_233_720_368_547_758_065, 5, true));
+        match change(&big, VT_CY, 0) {
+            Ok(Out::Bits(VT_CY, b)) => assert_eq!(b as i64, -9_223_372_036_854_775_806),
+            _ => panic!("no CY"),
+        }
     }
 
     #[test]
@@ -1109,6 +1135,18 @@ mod tests {
         assert_eq!(int("1.5e1"), Ok(15));
         assert_eq!(int("12abc"), Err(DISP_E_TYPEMISMATCH));
         assert_eq!(int(""), Err(DISP_E_TYPEMISMATCH));
+        // What the parser or VarNumFromParseNum finds too big is an
+        // overflow: a hexadecimal number past 32 bits, an exponent out
+        // of range, a number past a double's range.
+        assert_eq!(int("&H100000000"), Err(DISP_E_OVERFLOW));
+        assert_eq!(int("1e99999999999"), Err(DISP_E_OVERFLOW));
+        let r8 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0).err();
+        assert_eq!(r8("1e400"), Some(DISP_E_OVERFLOW));
+        assert_eq!(r8("&H100000000"), Some(DISP_E_OVERFLOW));
+        assert_eq!(r8("1e300"), None);
+        let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
+        assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
+        assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));
     }
 
     #[test]

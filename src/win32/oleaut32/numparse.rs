@@ -302,7 +302,13 @@ pub fn var_parse_num_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(p) => (S_OK, p),
         Err((e, p)) => (e, p),
     };
-    let count = if p.used == 0 { 0 } else { p.digits.len() };
+    // `parse` gives zero as one digit even with no room for it: the
+    // caller's array, which may be NULL then, gets no more than cDig.
+    let count = if p.used == 0 {
+        0
+    } else {
+        p.digits.len().min(room)
+    };
     cpu.bus.guest_write_bytes(digits, &p.digits[..count]);
     cpu.bus.guest_write_32(np + NP_DIGITS, count as u32);
     cpu.bus.guest_write_32(np + NP_OUT_FLAGS, p.out_flags);
@@ -515,16 +521,34 @@ fn integer_mask(vt: u16) -> u64 {
 
 /// The number `p` describes as `variant::parse_number` gives it: a
 /// whole number when it is one and fits, else the nearest double.
-pub fn number(p: &Parsed) -> Option<super::variant::Num> {
+/// DISP_E_OVERFLOW for a hexadecimal or octal number past 32 bits
+/// (`exact`), and for one past a double's range, which no type
+/// VarNumFromParseNum makes holds (`value`).
+pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     use super::variant::Num;
-    let (negative, m, pwr10) = exact(p).ok()?;
+    let (negative, m, pwr10) = exact(p)?;
     let sign = |i: i128| if negative { -i } else { i };
     match whole(m, pwr10) {
-        Some((w, true)) if w <= i128::MAX as u128 => Some(Num::Int(sign(w as i128))),
+        Some((w, true)) if w <= i128::MAX as u128 => Ok(Num::Int(sign(w as i128))),
         _ => {
             let f = to_f64(m, pwr10);
-            Some(Num::Real(if negative { -f } else { f }))
+            if !f.is_finite() {
+                return Err(DISP_E_OVERFLOW);
+            }
+            Ok(Num::Real(if negative { -f } else { f }))
         }
+    }
+}
+
+/// `parse`'s error as the Var<type>FromStr functions and
+/// VariantChangeType give it: DISP_E_OVERFLOW stays, as it is what
+/// VarParseNumFromStr returns for too many hexadecimal or octal digits
+/// or an exponent out of range, and the rest is DISP_E_TYPEMISMATCH.
+pub fn parse_error((hr, _): (u32, Parsed)) -> u32 {
+    if hr == DISP_E_OVERFLOW {
+        DISP_E_OVERFLOW
+    } else {
+        DISP_E_TYPEMISMATCH
     }
 }
 

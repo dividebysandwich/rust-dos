@@ -67,6 +67,26 @@ impl Decimal {
         })
     }
 
+    /// The number times 10^`scale`, rounded half to even: its value in
+    /// whole units for 0, in a currency's ten-thousandths for 4. Exact,
+    /// where a double would lose the digits past its 15th or 16th.
+    /// `scale` is at most 4, so the result is at most 2^96 × 10^4.
+    pub fn scaled(self, scale: u8) -> i128 {
+        debug_assert!(scale <= 4);
+        let m = if self.scale <= scale {
+            self.mantissa * 10u128.pow((scale - self.scale) as u32)
+        } else {
+            let div = 10u128.pow((self.scale - scale) as u32);
+            let (q, r) = (self.mantissa / div, self.mantissa % div);
+            q + (r > div / 2 || r == div / 2 && q % 2 == 1) as u128
+        };
+        if self.negative {
+            -(m as i128)
+        } else {
+            m as i128
+        }
+    }
+
     /// Its digits, with as many decimals as its scale, and a minus sign
     /// if it is negative and not 0.
     pub fn text(self) -> String {
@@ -102,15 +122,40 @@ impl Decimal {
 /// number doesn't fit in 96 bits.
 pub fn from_digits(negative: bool, mantissa: u128, pwr10: i32) -> Result<Decimal, u32> {
     let mut m = mantissa;
-    let mut pwr10 = pwr10;
+    // A caller's NUMPARSE can give any power of ten: zero is zero
+    // whatever it is, and it can't run the loops below for long.
+    let mut pwr10 = if m == 0 {
+        pwr10.clamp(-(MAX_SCALE as i32), 0)
+    } else {
+        pwr10
+    };
     while pwr10 > 0 {
         m = m.checked_mul(10).ok_or(DISP_E_OVERFLOW)?;
         pwr10 -= 1;
     }
-    // Too many decimals: drop them, rounding.
+    // Too many decimals: drop them, then round once, half to even, by
+    // the last digit dropped and whether any before it wasn't 0.
+    // Rounding at each digit would round 1251 to 125, then to 12.
+    // Rounding up can carry past 96 bits, which drops one more digit.
     while pwr10 < -(MAX_SCALE as i32) || m > MAX && pwr10 < 0 {
-        m = round_div10(m);
-        pwr10 += 1;
+        let (mut last, mut sticky) = (0, false);
+        while pwr10 < -(MAX_SCALE as i32) || m > MAX && pwr10 < 0 {
+            if m == 0 {
+                // Nothing is left to drop: what was dropped is below
+                // one half of the last place.
+                sticky |= last != 0;
+                last = 0;
+                pwr10 = -(MAX_SCALE as i32);
+                break;
+            }
+            sticky |= last != 0;
+            last = m % 10;
+            m /= 10;
+            pwr10 += 1;
+        }
+        if last > 5 || last == 5 && (sticky || m % 2 == 1) {
+            m += 1;
+        }
     }
     if m > MAX {
         return Err(DISP_E_OVERFLOW);
@@ -120,16 +165,6 @@ pub fn from_digits(negative: bool, mantissa: u128, pwr10: i32) -> Result<Decimal
         scale: (-pwr10) as u8,
         negative,
     })
-}
-
-/// `m` / 10, rounded half to even.
-fn round_div10(m: u128) -> u128 {
-    let (q, r) = (m / 10, m % 10);
-    if r > 5 || r == 5 && q % 2 == 1 {
-        q + 1
-    } else {
-        q
-    }
 }
 
 /// The DECIMAL at `at`, if it can be read.
@@ -278,6 +313,15 @@ mod tests {
     fn digits_round_half_to_even_past_the_scale() {
         assert_eq!(from_digits(false, 25, -29), Ok(dec(2, 28, false)));
         assert_eq!(from_digits(false, 35, -29), Ok(dec(4, 28, false)));
+        // Several digits dropped round once: 12.51 is 13, 13.49 is 13
+        // and 12.50 is 12.
+        assert_eq!(from_digits(false, 1251, -30), Ok(dec(13, 28, false)));
+        assert_eq!(from_digits(false, 1349, -30), Ok(dec(13, 28, false)));
+        assert_eq!(from_digits(false, 1250, -30), Ok(dec(12, 28, false)));
+        // A power of ten far out of range ends at once.
+        assert_eq!(from_digits(false, 7, i32::MIN), Ok(dec(0, 28, false)));
+        assert_eq!(from_digits(false, 0, i32::MAX), Ok(dec(0, 0, false)));
+        assert_eq!(from_digits(false, 1, i32::MAX), Err(DISP_E_OVERFLOW));
         assert_eq!(from_digits(true, 12, 2), Ok(dec(1200, 0, true)));
         assert_eq!(from_digits(false, MAX, 1), Err(DISP_E_OVERFLOW));
         // 30 digits with decimals lose the ones past 96 bits.
