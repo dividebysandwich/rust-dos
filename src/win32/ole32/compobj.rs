@@ -1178,7 +1178,6 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 const MENU_DESCRIPTOR_SIZE: usize = 52;
-const MENU_DESCRIPTOR_TAG: u32 = u32::from_le_bytes(*b"OMNU");
 
 /// OleCreateMenuDescriptor(combined menu, group widths): a global block
 /// of 52 bytes, as Windows 98 SE makes, for a null or invalid menu too.
@@ -1190,9 +1189,8 @@ const MENU_DESCRIPTOR_TAG: u32 = u32::from_le_bytes(*b"OMNU");
 pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[menu, widths] = args else { unreachable!() };
     let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
-    descriptor[..4].copy_from_slice(&MENU_DESCRIPTOR_TAG.to_le_bytes());
-    descriptor[4..8].copy_from_slice(&menu.to_le_bytes());
-    for (group, bytes) in descriptor[8..32].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+    descriptor[..4].copy_from_slice(&menu.to_le_bytes());
+    for (group, bytes) in descriptor[4..28].as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
         bytes.copy_from_slice(&width.to_le_bytes());
     }
@@ -1202,23 +1200,12 @@ pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
 }
 
-/// OleDestroyMenuDescriptor(descriptor) frees a descriptor that
-/// OleCreateMenuDescriptor made: S_OK. Windows 98 SE gives E_HANDLE for
-/// a null one. Any other handle that isn't a descriptor gets E_HANDLE
-/// too, and is left as it is.
+/// OleDestroyMenuDescriptor(descriptor) frees the global allocation.
+/// Windows 98 SE accepts other global blocks too, and returns E_HANDLE
+/// for a null descriptor.
 pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
-    let Some((at, size)) = kernel32::global_block(cpu, handle) else {
-        return Some(E_HANDLE);
-    };
-    if size != MENU_DESCRIPTOR_SIZE as u32 {
-        return Some(E_HANDLE);
-    }
-    let tag = cpu.bus.guest_read_32(at);
-    if cpu.bus.guest_faulted() {
-        return None;
-    }
-    if tag != MENU_DESCRIPTOR_TAG {
+    if kernel32::global_block(cpu, handle).is_none() {
         return Some(E_HANDLE);
     }
     kernel32::global_free(cpu, handle);

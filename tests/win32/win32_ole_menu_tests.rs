@@ -1,7 +1,7 @@
 //! OleCreateMenuDescriptor makes a moveable global block of 52 bytes for
-//! a combined menu and for a null one, OleDestroyMenuDescriptor frees it,
-//! and a null descriptor is E_HANDLE. Compare against the Windows 98 SE
-//! probe in data/win98-ole-menu.
+//! a combined menu and for a null one. OleDestroyMenuDescriptor frees
+//! global blocks and returns E_HANDLE for a null descriptor. Compare
+//! against the Windows 98 SE probe in data/win98-ole-menu.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::Cpu;
@@ -42,6 +42,7 @@ fn program() -> Result<Vec<u8>, IcedError> {
                 Imp::Name("ExitProcess"),
                 Imp::Name("GlobalFlags"),
                 Imp::Name("GlobalSize"),
+                Imp::Name("GlobalAlloc"),
             ],
         ),
         (
@@ -102,6 +103,23 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.push(0)?;
     a.call(func(2, 1))?;
     a.cmp(eax, 0x8007_0006u32 as i32)?;
+    a.jne(fail)?;
+
+    // Win98 SE also frees a moveable block the caller allocated itself.
+    a.mov(ebx, 5)?;
+    a.push(52)?;
+    a.push(0x42)?;
+    a.call(func(0, 3))?;
+    a.mov(edi, eax)?;
+    a.test(edi, edi)?;
+    a.jz(fail)?;
+    a.push(edi)?;
+    a.call(func(2, 1))?;
+    a.test(eax, eax)?;
+    a.jnz(fail)?;
+    a.push(edi)?;
+    a.call(func(0, 1))?;
+    a.cmp(eax, 0x8000)?;
     a.jne(fail)?;
     a.xor(ebx, ebx)?;
     a.set_label(&mut fail)?;

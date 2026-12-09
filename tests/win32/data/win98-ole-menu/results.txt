@@ -10,6 +10,9 @@ remove from frame 00000000
 destroy 00000000
 global handle freed 00000001
 create with null menu 00000001
+null menu global size 00000034
 destroy null 80070006
 create with invalid menu 00000001
+destroy unrelated global 00000000
+unrelated global still valid 00000000
 done

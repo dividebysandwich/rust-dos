@@ -4,7 +4,8 @@
 ordinal. It creates a descriptor for its own menu, sets and removes it
 on its own frame, and checks the global handle before and after
 destruction. It also checks creation with a null menu and an invalid
-menu handle, and destruction with a null descriptor.
+menu handle, and destruction with a null descriptor and a block
+allocated by the caller.
 
 Build with the x86 MSVC 2022 tools:
 
@@ -22,6 +23,7 @@ ViRGE PCI, and Windows 98 SE 4.10.2222 A.
 
 `results.txt` contains only the probe's own observations. The menu
 descriptor is a 52-byte global allocation, and destroying it makes
-the handle invalid. Destroying a null descriptor returns `E_HANDLE`.
+the handle invalid. The API also frees a block allocated by the
+caller. Destroying a null descriptor returns `E_HANDLE`.
 The probe checks the return from `OleSetMenuDescriptor`; it does not
 test dispatching menu messages.

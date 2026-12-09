@@ -36,6 +36,7 @@ void WINAPI probe(void)
     DestroyDescriptor destroy = (DestroyDescriptor)GetProcAddress(ole, "OleDestroyMenuDescriptor");
     SetDescriptor set = (SetDescriptor)GetProcAddress(ole, "OleSetMenuDescriptor");
     OLEMENUGROUPWIDTHS widths = {{1, 0, 0, 0, 0, 0}};
+    HGLOBAL unrelated;
     HMENU menu;
     HOLEMENU descriptor;
     HWND frame;
@@ -81,6 +82,8 @@ void WINAPI probe(void)
         WRITE("create with null menu ");
         value(log, descriptor != NULL);
         if (descriptor != NULL) {
+            WRITE("null menu global size ");
+            value(log, (DWORD)GlobalSize(descriptor));
             destroy(descriptor);
         }
         WRITE("destroy null ");
@@ -90,6 +93,14 @@ void WINAPI probe(void)
         value(log, descriptor != NULL);
         if (descriptor != NULL) {
             destroy(descriptor);
+        }
+        unrelated = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 52);
+        WRITE("destroy unrelated global ");
+        value(log, destroy(unrelated));
+        WRITE("unrelated global still valid ");
+        value(log, GlobalFlags(unrelated) != GMEM_INVALID_HANDLE);
+        if (GlobalFlags(unrelated) != GMEM_INVALID_HANDLE) {
+            GlobalFree(unrelated);
         }
         DestroyMenu(menu);
     }
