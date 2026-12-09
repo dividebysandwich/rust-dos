@@ -1,0 +1,55 @@
+{
+  "cycles": 100000,
+  "start_time": "2000-01-03 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.renderer", "software"],
+      "answers": {
+        "/api/status": ["video.voodoo.triangles", "video.voodoo.bus_writes"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 25000, "shot": "startup", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 150},
+      {"type": "wait_frame", "hash": "51ad5de5141d01c73b118418",
+       "timeout_ms": 65000, "label": "title"}
+    ]},
+    {"after": {"wait": "title", "ms": 0, "limit_ms": 91000},
+     "shot": "title"},
+    {"after": {"wait": "title", "ms": 10000, "limit_ms": 101000},
+     "shot": "main-menu", "input": [
+      {"type": "mouse", "action": "click", "x": 212, "y": 88, "hold_ms": 150}
+    ]},
+    {"after": {"wait": "title", "ms": 16000, "limit_ms": 107000},
+     "shot": "game-setup", "input": [
+      {"type": "mouse", "action": "click", "x": 590, "y": 438, "hold_ms": 150}
+    ]},
+    {"after": {"wait": "title", "ms": 22000, "limit_ms": 113000},
+     "shot": "controller-setup", "input": [
+      {"type": "key", "key": "right", "hold_ms": 150},
+      {"type": "mouse", "action": "click", "x": 590, "y": 438, "hold_ms": 150}
+    ]},
+    {"after": {"wait": "title", "ms": 28000, "limit_ms": 119000},
+     "shot": "lineup", "input": [
+      {"type": "mouse", "action": "click", "x": 590, "y": 438, "hold_ms": 150}
+    ]},
+    {"after": {"wait": "title", "ms": 60000, "limit_ms": 151000},
+     "shot": "arena"},
+    {"after": {"wait": "title", "ms": 88000, "limit_ms": 179000},
+     "shot": "early-play", "input": [
+      {"type": "key", "key": "c", "hold_ms": 200},
+      {"type": "key", "key": "right", "hold_ms": 1000}
+    ]},
+    {"after": {"wait": "title", "ms": 100000, "limit_ms": 191000},
+     "shot": "later-play"}
+  ]
+}
