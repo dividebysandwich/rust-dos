@@ -128,7 +128,8 @@ impl MainHost<'_, '_> {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
         for name in rust_dos::hardware::restart_settings(self.settings, &prepared.settings) {
-            let warning = format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
+            let warning =
+                format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
             config_warning(self.cpu, &warning);
         }
         if let Err(e) = self.apply(&prepared.settings) {
@@ -871,9 +872,11 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn close_program(&mut self) {
-        self.release_program();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         self.cpu.close_program();
         self.cpu.load_shell();
+        self.release_program();
     }
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {

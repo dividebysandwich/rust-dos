@@ -403,11 +403,13 @@ impl Host for Machine {
         self.confirm_launch = None;
         rust_dos::keyboard::release_all(&mut self.cpu.bus);
         self.cpu.bus.joystick.set_pad(0, None);
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {
