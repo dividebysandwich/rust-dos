@@ -1,0 +1,33 @@
+{
+  "cycles": 100000,
+  "start_time": "2000-01-03 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.renderer", "software"],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": ["video.voodoo.triangles", "video.voodoo.bus_writes"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 65000, "shot": "cockpit", "input": [
+      {"type": "key", "key": "f5", "hold_ms": 150}
+    ]},
+    {"ms": 75000, "shot": "chase", "input": [
+      {"type": "key", "key": "left", "hold_ms": 1000}
+    ]},
+    {"ms": 85000, "shot": "bank", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 150}
+    ]},
+    {"ms": 92000, "shot": "map"}
+  ]
+}

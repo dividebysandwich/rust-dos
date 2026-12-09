@@ -1170,7 +1170,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     reply(&mut cpu, &mut hub, Cmd::Resume { until: None, until_ms: Some(5000) }).unwrap();
     run_deterministic(&mut cpu, &mut hub, &mut mode, 10, 16);
     pause(&mut cpu, &mut hub);
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], 5000, "still pending while paused");
     // Input typed on emulated time: a wait under way and keys after it.
     hub.input_wait_ns = Some(cpu.bus.clock.now_ns() + 500_000_000);
@@ -1180,7 +1180,7 @@ fn a_strict_match_load_drops_a_pending_until_ms_and_input_waiting_on_emulated_ti
     assert_eq!(cleared["until_ms"], true, "{}", cleared);
     assert!(cleared["input"].as_u64().unwrap() > 0, "{}", cleared);
     assert_eq!((hub.stop_at_ns, hub.input_wait_ns), (None, None));
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["deterministic"]["until_ms"], serde_json::Value::Null);
     assert!(!hub.begin_batch(&cpu), "nothing is left to stop the machine");
 
@@ -1977,8 +1977,28 @@ fn a_linear_address_disassembles_as_the_running_code() {
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();
-    let status = reply(&mut cpu, &mut hub, Cmd::Status).unwrap();
+    let status = reply(&mut cpu, &mut hub, Cmd::Status { reset_peak: false }).unwrap();
     assert_eq!(status["display"], "OpenGL 3.3 on a chip (a vendor), Gl330");
+}
+
+#[test]
+fn only_a_status_that_asks_sets_the_audio_peak_back_to_0() {
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let mut peak = |cpu: &mut Cpu, reset_peak| {
+        let status = reply(cpu, &mut hub, Cmd::Status { reset_peak }).unwrap();
+        assert_eq!(status["audio"]["peak_reset"], "on_request");
+        status["audio"]["peak"].as_u64().unwrap()
+    };
+    cpu.bus.audio_peak = 1234;
+    // Another reader's plain reads leave it as it is.
+    assert_eq!(peak(&mut cpu, false), 1234);
+    assert_eq!(peak(&mut cpu, false), 1234);
+    // The reset's reply still has the value it clears.
+    assert_eq!(peak(&mut cpu, true), 1234);
+    assert_eq!(cpu.bus.audio_peak, 0);
+    assert_eq!(peak(&mut cpu, false), 0);
+    cpu.bus.audio_peak = 7;
+    assert_eq!(peak(&mut cpu, false), 7);
 }
 
 #[test]

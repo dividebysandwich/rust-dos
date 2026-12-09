@@ -17,7 +17,10 @@ fn audio_json(cpu: &Cpu) -> Value {
     json!({
         "driver": super::run::audio_driver(cpu),
         "muted": cpu.bus.mixer.muted,
+        // Since the last `?reset_peak=true` (Cmd::Status). Builds that set
+        // it back to 0 at every read don't have `peak_reset`.
         "peak": cpu.bus.audio_peak,
+        "peak_reset": "on_request",
         "underruns": cpu.bus.audio_underruns,
         "frames": cpu.bus.audio_frames(),
         "queued_frames": cpu.bus.audio_device.as_ref().map_or(0, |d| d.queued_frames()),

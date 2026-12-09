@@ -11,9 +11,9 @@
 //! colors in a list (256 Colors, High Color, and the adapter's True
 //! Color) and its size. OK or Apply makes the colors picked the
 //! desktop's depth at once, as Windows 98 does without a restart
-//! (`sysparams::set_desktop_depth`), for the programs that run and for
-//! those that start later in the run, as the `win32_depth` setting
-//! would. Another applet's name is logged, and nothing shows.
+//! (`sysparams::set_desktop_depth`), for the programs that run, and as
+//! the `win32_depth` setting for those that start later. Another
+//! applet's name is logged, and nothing shows.
 //!
 //! The dialog is made from a template in the task's scratch space, and
 //! its procedure is SHELL32's DisplayDialogProc, which runs as a task of
@@ -134,14 +134,19 @@ fn depth_of(bpp: u32) -> DesktopDepth {
     }
 }
 
-/// Make the list's `index`th depth the desktop's, and its own, if it
-/// isn't both: a depth ChangeDisplaySettings set becomes the own one
-/// when it is picked, so the end of the program that set it keeps it.
+/// Make the list's `index`th depth the desktop's, its own, and the one
+/// later programs start with, if it isn't all three: a depth
+/// ChangeDisplaySettings set becomes the own one when it is picked, so
+/// the end of the program that set it keeps it, and one the settings
+/// window picked for later programs gives way to it.
 fn apply(cpu: &mut Cpu, index: u32) {
     let Some(&bpp) = depths(cpu).get(index as usize) else {
         return;
     };
-    if screen::desktop_bpp(cpu) == bpp && screen::own_bpp(cpu) == bpp {
+    if screen::desktop_bpp(cpu) == bpp
+        && screen::own_bpp(cpu) == bpp
+        && screen::depth_bpp(cpu, cpu.bus.win32.depth) == bpp
+    {
         return;
     }
     crate::win32::user32::sysparams::set_desktop_depth(cpu, depth_of(bpp));
@@ -366,6 +371,20 @@ mod tests {
         // No entry: nothing changes.
         apply(&mut cpu, u32::MAX);
         assert_eq!(screen::desktop_bpp(&cpu), 32);
+    }
+
+    /// The depth the desktop has now, picked while the settings window
+    /// has another one for later programs: that one gives way, and the
+    /// frontend's setting is told.
+    #[test]
+    fn the_desktops_depth_picked_replaces_a_later_one() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(screen::desktop_bpp(&cpu), 32);
+        cpu.bus.win32.depth = DesktopDepth::Palette;
+        assert_eq!(screen::desktop_bpp(&cpu), 32);
+        apply(&mut cpu, 2);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::TrueColor32);
+        assert!(cpu.bus.win32_depth_changed);
     }
 
     #[test]

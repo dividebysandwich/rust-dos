@@ -795,6 +795,8 @@ fn store(cpu: &mut Cpu, heap: &mut Heap, dest: u32, out: Out) -> Result<(), Stop
             }
             (vt, p as u64)
         }
+        // OLE 2's VARIANTs have no VT_DECIMAL (`valid_vt`).
+        Out::Dec(_) => return Err(Stop::Fail(DISP_E_BADVARTYPE)),
     };
     clear(cpu, heap, dest);
     super::write_16(cpu, dest, vt);
@@ -1000,6 +1002,7 @@ fn var_from(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
             }
         },
         Ok(Out::Iface(..)) => Ok(DISP_E_TYPEMISMATCH),
+        Ok(Out::Dec(_)) => Ok(DISP_E_BADVARTYPE),
         Err(e) => Ok(e),
     }
 }

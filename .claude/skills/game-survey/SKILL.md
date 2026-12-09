@@ -251,8 +251,12 @@ findings; they don't file issues (Phase 3 does).
 
    Work in the act-then-look loop of `debug-emulator`, and look at each
    screenshot. Every couple of minutes read the watcher's `alerts.log`
-   and `trouble.log`, and `/api/status`'s audio peak. When keys do
-   nothing, find the game's controls before calling that a finding:
+   and `trouble.log`, and the audio peak in
+   `/api/status?reset_peak=true`, the loudest sample since your previous
+   such read. Before you file "no sound" or "silent", record `/ws/audio`
+   over the scene and look for non-zero samples, since a peak can read 0
+   when the game made sound, as when another reader reset it. When keys
+   do nothing, find the game's controls before calling that a finding:
    read its manual if the copy has one, or the scan codes its keyboard
    handler compares (the INT 9 vector at `0000:0024`). Save a state at
    each new screen or area into `$G/states/`, with `/api/stats` and
