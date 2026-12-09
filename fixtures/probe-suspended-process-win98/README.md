@@ -63,9 +63,9 @@ The logs are `results-win98se-86box.txt` and `results-rust-dos.txt`
   TimeDateStamp (KERNEL32 371FC2B3h, USER32 3720A1CDh, `SUSPDLL.DLL`
   its link time) and the DLL's base in ForwarderChain (BFF70000h,
   BFF50000h, 10000000h). rust-dos's main (9756c20c3) left both at 0;
-  this pull request writes them. Its built-in DLLs have Windows 98 SE
-  KERNEL32's time stamp in their headers, so the built-in USER32's
-  descriptor gets 371FC2B3h where the real one gives 3720A1CDh.
+  this pull request writes them. Its built-in KERNEL32 and USER32 have
+  Windows 98 SE's time stamps in their headers, and its other built-in
+  DLLs KERNEL32's.
 - The suspended thread's EIP is in KERNEL32 on both. Windows 98 SE has
   no register holding the entry point, and ECX and EDX above 2 GB;
   rust-dos has the entry point in EAX. Nothing changes that here.

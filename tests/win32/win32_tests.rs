@@ -1425,41 +1425,48 @@ fn the_pages_of_imports_in_a_read_only_section_stay_writable() {
 /// (`fixtures/probe-suspended-process-win98`, #3636): TimeDateStamp gets
 /// the DLL's time stamp, which isn't 0, and ForwarderChain the DLL's
 /// base. Carmageddon II's SafeDisc 1 loader reads a descriptor with
-/// TimeDateStamp 0 as unbound. The program returns a bit for each of the
-/// two that holds, for its first descriptor (KERNEL32's).
+/// TimeDateStamp 0 as unbound. The program imports KERNEL32 and USER32,
+/// and returns two bits for each of their descriptors: one for a
+/// ForwarderChain that points at an image, one for a TimeDateStamp that
+/// is the one in that image's file header and Windows 98 SE's.
 #[test]
 fn bound_import_descriptors_hold_the_dll_s_time_stamp_and_base() {
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetTickCount"])];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["GetTickCount"]),
+        ("USER32.DLL", &["GetDesktopWindow"]),
+    ];
     let exe = program(BASE, false, imports, &[0], |a, _| {
-        let mut not_base = a.create_label();
-        let mut done = a.create_label();
         a.xor(ebx, ebx)?;
-        // The first import descriptor, from the program's own headers.
+        // The import descriptors, from the program's own headers.
         a.mov(eax, dword_ptr((BASE + 0x3C) as u64))?;
         a.mov(esi, dword_ptr(eax + (BASE + 0x80)))?;
         a.add(esi, BASE as i32)?;
-        // ForwarderChain: KERNEL32's base, whose image starts with "MZ".
-        a.mov(ecx, dword_ptr(esi + 8))?;
-        a.test(ecx, ecx)?;
-        a.jz(done)?;
-        a.cmp(word_ptr(ecx), 0x5A4D)?;
-        a.jne(not_base)?;
-        a.or(ebx, 1)?;
-        a.set_label(&mut not_base)?;
-        // TimeDateStamp: the one in KERNEL32's file header, not 0.
-        a.mov(eax, dword_ptr(ecx + 0x3C))?;
-        a.mov(eax, dword_ptr(ecx + eax + 8))?;
-        a.test(eax, eax)?;
-        a.jz(done)?;
-        a.cmp(dword_ptr(esi + 4), eax)?;
-        a.jne(done)?;
-        a.or(ebx, 2)?;
-        a.set_label(&mut done)?;
+        for (i, stamp) in [0x371F_C2B3u32, 0x3720_A1CD].into_iter().enumerate() {
+            let mut next = a.create_label();
+            let desc = 20 * i as u32;
+            // ForwarderChain: the DLL's base, whose image starts with "MZ".
+            a.mov(ecx, dword_ptr(esi + (desc + 8)))?;
+            a.test(ecx, ecx)?;
+            a.jz(next)?;
+            a.cmp(word_ptr(ecx), 0x5A4D)?;
+            a.jne(next)?;
+            a.or(ebx, 1 << (2 * i))?;
+            // TimeDateStamp: the one in the DLL's file header.
+            a.mov(eax, dword_ptr(ecx + 0x3C))?;
+            a.mov(eax, dword_ptr(ecx + eax + 8))?;
+            a.cmp(eax, stamp as i32)?;
+            a.jne(next)?;
+            a.cmp(dword_ptr(esi + (desc + 4)), eax)?;
+            a.jne(next)?;
+            a.or(ebx, 2 << (2 * i))?;
+            a.set_label(&mut next)?;
+            a.nop()?;
+        }
         a.mov(eax, ebx)?;
         a.ret()
     });
     let (code, text) = run("bound_descriptors", exe);
-    assert_eq!(code, 3, "{}", text);
+    assert_eq!(code, 0b1111, "{}", text);
 }
 
 /// CreateFontA reads the face name up to its zero and no further: a
