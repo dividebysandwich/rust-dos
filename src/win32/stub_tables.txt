@@ -3831,6 +3831,9 @@ VarDecFromDate
 VarDecFromI4
 VarDecFromCy
 VarR4FromDec
+RegisterActiveObject
+RevokeActiveObject
+GetActiveObject
 
 DLL ADVPACK.DLL
 IsNTAdmin

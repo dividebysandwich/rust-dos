@@ -4,12 +4,14 @@
 //! (errorinfo.rs); changes of VARIANTs' types (variant.rs), DECIMALs
 //! (decimal.rs) and numbers read from strings (numparse.rs); DispCallFunc
 //! (dispcall.rs); OLE's standard font and picture objects (font.rs,
-//! picture.rs) and their connection points (connpt.rs); and
+//! picture.rs) and their connection points (connpt.rs); the classes'
+//! active objects in OLE32's Running Object Table (active.rs); and
 //! OleTranslateColor. OLEPRO32 has the objects' functions and
 //! OleTranslateColor too (olepro32.rs). A BSTR is a string of Unicode
 //! characters whose length in bytes is in the 4 bytes before it, and a zero
 //! after it, in a block of the task allocator, as Windows has it.
 
+mod active;
 mod connpt;
 mod decimal;
 mod desc;
@@ -415,6 +417,9 @@ static APIS: &[Api] = &[
     stdcall("VarDecFromI4", 192, 2, decimal::var_dec_from_i4),
     stdcall("VarDecFromCy", 196, 3, decimal::var_dec_from_cy),
     stdcall("VarR4FromDec", 216, 2, decimal::var_r4_from_dec),
+    stdcall("RegisterActiveObject", 33, 4, active::register_active_object),
+    stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
+    stdcall("GetActiveObject", 35, 3, active::get_active_object),
 ];
 
 /// CreateTypeLib2(kind, file, out): a type library to write, which the
