@@ -485,8 +485,7 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
-    /// The block of its heap where gethostbyname gives its HOSTENT and
-    /// inet_ntoa its text, once one of them has made it (wsock32.rs).
+    /// The answer buffer in states that kept one per process.
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
     pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
 }

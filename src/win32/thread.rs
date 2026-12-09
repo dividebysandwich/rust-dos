@@ -177,6 +177,8 @@ pub struct Thread {
     /// The VxD control procedure it called at level 0 and what goes on
     /// when that returns (vxdldr.rs).
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
+    /// This thread's HOSTENT and inet_ntoa text, once either is needed.
+    pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
 }
 
 impl Thread {
@@ -1123,6 +1125,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
+    let winsock_block = thread.winsock_block.0.take();
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     let objects = &mut win32.objects;
@@ -1149,6 +1152,11 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
+    if let Some(block) = winsock_block {
+        let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
+        process.heap.free(&process.memory, &mut cpu.bus, block);
+        cpu.bus.win32.processes[p] = process;
+    }
     super::end_win16_vga(cpu, tid);
 }
 
@@ -1221,7 +1229,8 @@ crate::state_fields!(Thread {
     apcs,
     execution_state,
     run_micros,
-    vxd_call
+    vxd_call,
+    winsock_block
 });
 
 #[cfg(test)]

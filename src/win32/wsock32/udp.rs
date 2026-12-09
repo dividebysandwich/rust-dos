@@ -412,9 +412,12 @@ mod tests {
             ..Process::default()
         });
         assert_eq!(
-            super::super::startup(&mut cpu, &[0x101, DATA], 0x101, 0x101, b"Winsock"),
+            super::super::wsa_startup(&mut cpu, &[0x101, DATA]),
             Some(0)
         );
+        let mut description = [0; b"WinSock 1.1 (no network)\0".len()];
+        cpu.bus.guest_read_bytes(DATA + 4, &mut description);
+        assert_eq!(&description, b"WinSock 1.1 (no network)\0");
         assert_eq!(cpu.bus.guest_read_16(DATA + 392), 512);
         assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
 

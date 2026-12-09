@@ -435,6 +435,8 @@ pub struct Net {
     #[cfg(not(target_arch = "wasm32"))]
     winsock_mac: Option<frame::Mac>,
     #[cfg(not(target_arch = "wasm32"))]
+    room_selected: bool,
+    #[cfg(not(target_arch = "wasm32"))]
     hub: Option<hub::Hub>,
     /// The rooms asked of a relay last, and how many were asked for, so
     /// the answer to one asked before the last is dropped.
@@ -466,6 +468,8 @@ impl Net {
             winsock_queue: Arc::new(PortQueue::default()),
             #[cfg(not(target_arch = "wasm32"))]
             winsock_mac: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            room_selected: false,
             #[cfg(not(target_arch = "wasm32"))]
             hub: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -511,10 +515,7 @@ impl Net {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn winsock_available(&self) -> bool {
-        self.winsock.is_some()
-            || self.settings.lan.is_some()
-            || self.settings.lan_host.is_some()
-            || self.status().joined().is_some()
+        self.room_selected || self.winsock.is_some()
     }
 
     /// Attach built-in Windows to the same switch as the network card,
@@ -573,7 +574,9 @@ impl Net {
             if let Some(hub) = &self.hub {
                 hub.send(hub::Command::Detach(Port::Winsock));
             }
-            self.winsock_queue.clear();
+            // The hub can still write to its old queue until it handles
+            // Detach. Keep those frames out of the next guest's stack.
+            self.winsock_queue = Arc::new(PortQueue::default());
         }
     }
 
@@ -615,6 +618,24 @@ impl Net {
         let _ = (port, frame);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn select_room(&mut self, command: hub::Command) -> Result<(), String> {
+        self.reset_winsock();
+        self.hub()?.send(command);
+        // Startup can ask for WSADATA while the hub is still joining.
+        self.room_selected = true;
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn deselect_room(&mut self, command: hub::Command) {
+        self.reset_winsock();
+        self.room_selected = false;
+        if let Some(hub) = &self.hub {
+            hub.send(command);
+        }
+    }
+
     /// Host LAN rooms on UDP `port` (0 for any free one), and join `room`.
     pub fn host(&mut self, port: u16, room: &str, password: &str) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -625,8 +646,11 @@ impl Net {
                 password: (!password.is_empty()).then(|| password.to_string()),
                 player: self.settings.player.clone(),
             };
-            self.hub()?.send(hub::Command::Host { port, join, share: false });
-            Ok(())
+            self.select_room(hub::Command::Host {
+                port,
+                join,
+                share: false,
+            })
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -651,8 +675,11 @@ impl Net {
                 password: (!password.is_empty()).then(|| password.to_string()),
                 player: self.settings.player.clone(),
             };
-            self.hub()?.send(hub::Command::Host { port: tunnel::wire::DEFAULT_PORT, join, share: true });
-            Ok(())
+            self.select_room(hub::Command::Host {
+                port: tunnel::wire::DEFAULT_PORT,
+                join,
+                share: true,
+            })
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -672,8 +699,7 @@ impl Net {
                 password: (!password.is_empty()).then(|| password.to_string()),
                 player: self.settings.player.clone(),
             };
-            self.hub()?.send(hub::Command::Join(request));
-            Ok(())
+            self.select_room(hub::Command::Join(request))
         }
         #[cfg(target_arch = "wasm32")]
         {
@@ -685,16 +711,12 @@ impl Net {
     /// End the room for everyone in it, as its host, and leave it.
     pub fn disband(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(hub) = &self.hub {
-            hub.send(hub::Command::Disband);
-        }
+        self.deselect_room(hub::Command::Disband);
     }
 
     pub fn leave(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(hub) = &self.hub {
-            hub.send(hub::Command::Leave);
-        }
+        self.deselect_room(hub::Command::Leave);
     }
 
     pub fn stop_hosting(&mut self) {
@@ -924,6 +946,24 @@ mod tests {
         assert_eq!((default.rooms_relay(), default.relay.as_str()), (None, DEFAULT_RELAY));
         assert!(n.set("modem", "on").is_err());
         assert_eq!(NetSettings::default().entries().iter().find(|e| e.0 == "password").unwrap().1, None);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn leaving_the_room_drops_sockets_and_replaces_the_receive_queue() {
+        let mut net = Net::new();
+        net.settings.lan = Some("relay.example.com".into());
+        net.room_selected = true;
+        let mut lan = winsock::Lan::new(frame::Mac([2, 0, 0, 1, 2, 3]), 0);
+        lan.open_guest(1, 1);
+        net.winsock = Some(lan);
+
+        let old_queue = net.winsock_queue.clone();
+        net.leave();
+        assert!(net.winsock.is_none());
+        assert!(net.winsock_lan(0).is_err());
+        old_queue.push(vec![0; 60]);
+        assert!(net.winsock_queue.pop().is_none());
     }
 
     #[cfg(not(target_arch = "wasm32"))]

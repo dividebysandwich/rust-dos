@@ -402,11 +402,12 @@ send unicast datagrams to room peers. It has no host network bridge,
 Internet route, DNS resolver, or TCP transport. The virtual interface
 assigns its own private IPv4 address. Send to that address for local
 delivery, not to the loopback address. In repeatable two-instance runs,
-give each a different last three bytes in `[network] macaddr` so the
-virtual interfaces have different addresses. A saved state does not
-preserve live Winsock sockets; restart the game's network session
-after loading. For a state made before this support was introduced,
-restart the program as well, so it can initialize Winsock again.
+give each a different last three bytes in `[network] macaddr`, with a
+last byte between 1 and 254. Leaving or switching rooms closes the live
+Winsock sockets. A saved state does not preserve those sockets; restart
+the game's network session after loading. For a state made before this
+support was introduced, restart the program as well, so it can
+initialize Winsock again.
 
 DirectPlay 8 (DPNET.DLL), which DirectX 8
 games use, has no network either: none of its connections can start, so
