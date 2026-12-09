@@ -20,6 +20,28 @@ pub const EXT: u32 = 1;
 /// DR6.BS: the debug exception was the single-step trap.
 pub const DR6_BS: u32 = 0x4000;
 
+/// DR6's reserved bits, which read as 1 (4-11 and 16-31) and as 0 (12),
+/// whatever was written: Intel SDM volume 3, "Debug Status Register
+/// (DR6)". With nothing set, DR6 reads FFFF0FF0h, its value at reset.
+const DR6_ONES: u32 = 0xFFFF_0FF0;
+const DR6_ZEROS: u32 = 0x0000_1000;
+/// DR7's reserved bits, which read as 1 (10) and as 0 (11, 12, 14 and
+/// 15): Intel SDM volume 3, "Debug Control Register (DR7)". With no
+/// breakpoint set, DR7 reads 400h, its value at reset.
+const DR7_ONES: u32 = 0x0000_0400;
+const DR7_ZEROS: u32 = 0x0000_D800;
+
+/// The debug register that MOV to or from DR`n` reaches: DR4 and DR5
+/// are DR6 and DR7, as they are while CR4.DE is clear, and the
+/// emulated CPU never sets it.
+pub const fn debug_reg_index(n: usize) -> usize {
+    match n & 7 {
+        4 => 6,
+        5 => 7,
+        n => n,
+    }
+}
+
 /// The instruction breakpoints DR7 `dr7` enables, a bit for each of DR0-DR3:
 /// L or G set, R/W 00 (break on execution) and LEN 00, as an instruction
 /// breakpoint must have.
@@ -531,6 +553,23 @@ impl Cpu {
         (0..4)
             .filter(|&n| mask >> n & 1 != 0 && self.dr[n] == lin)
             .fold(0, |hits, n| hits | 1 << n)
+    }
+
+    /// What MOV r32, DR`n` reads: the register `debug_reg_index` names,
+    /// with DR6's and DR7's reserved bits as the processor reads them.
+    pub fn read_debug_reg(&self, n: usize) -> u32 {
+        match debug_reg_index(n) {
+            6 => self.dr[6] & !DR6_ZEROS | DR6_ONES,
+            7 => self.dr[7] & !DR7_ZEROS | DR7_ONES,
+            n => self.dr[n],
+        }
+    }
+
+    /// MOV DR`n`, r32: `value` into the register `debug_reg_index`
+    /// names. The reserved bits are kept as written, and
+    /// `read_debug_reg` reads them as the processor does.
+    pub fn write_debug_reg(&mut self, n: usize, value: u32) {
+        self.dr[debug_reg_index(n)] = value;
     }
 
     /// Deliver the exception raised by an instruction. When its delivery

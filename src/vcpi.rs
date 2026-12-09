@@ -122,7 +122,7 @@ pub fn call(cpu: &mut Cpu) -> u8 {
         0x08 => {
             let at = cpu.real_linear(cpu.es(), cpu.di());
             for n in 0..8 {
-                let value = cpu.dr[n];
+                let value = cpu.read_debug_reg(n);
                 cpu.bus.guest_write_32(at + 4 * n as u32, value);
             }
             OK

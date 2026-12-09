@@ -197,7 +197,7 @@ pub fn mov_to_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
             cpu.tlb.flush();
         }
         Register::CR4 if cpu.model >= CpuModel::Pentium => set_cr4(cpu, value)?,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize] = value,
+        r if r.is_dr() => cpu.write_debug_reg(r as usize - Register::DR0 as usize, value),
         // TR6/TR7 (TLB test registers): accepted and ignored.
         r if r.is_tr() => {}
         _ => return Err(Fault::UD),
@@ -213,7 +213,7 @@ pub fn mov_from_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
         Register::CR2 => cpu.cr2,
         Register::CR3 => cpu.cr3,
         Register::CR4 if cpu.model >= CpuModel::Pentium => cpu.cr4,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize],
+        r if r.is_dr() => cpu.read_debug_reg(r as usize - Register::DR0 as usize),
         r if r.is_tr() => 0,
         _ => return Err(Fault::UD),
     };
