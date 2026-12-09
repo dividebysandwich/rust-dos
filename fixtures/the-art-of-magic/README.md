@@ -17,8 +17,8 @@ sequence. The Win32 trace counts 1,352 `DrawPrimitiveUP` calls with
 from buffers. It makes no `ProcessVertices` calls. These draws
 exercise the pipeline without retained clip coordinates.
 
-Main release build `de4e34d0f68de9670ca1724e847af990ef3e1cf3`
-and branch build `09d76d50c664dae09c5c545def5197c69e939db2`
+Main release build `ee37f3167fcc9e1f571c10854479c63f1470fa19`
+and branch build `a02ef512ceaf05e691c40f0a895d9baf67612007`
 matched all three stops, including the named answers and input
 times.
 

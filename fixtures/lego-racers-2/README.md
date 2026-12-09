@@ -56,17 +56,19 @@ at 150000 cycles with the Voodoo3 software renderer. The plan selects
 1 Player, Arcade, Sandy Bay, Dig-a-Brick, one lap, the default racer
 and the police car. It stops on the grid before the race starts.
 
-Main build `de4e34d0f68de9670ca1724e847af990ef3e1cf3` draws large
+Main build `ee37f3167fcc9e1f571c10854479c63f1470fa19` draws large
 flat polygons across the ground at 61000000003 ns, after 4324876174
 guest instructions. The clipping fix at
-`09d76d50c664dae09c5c545def5197c69e939db2` restores the textured
+`a02ef512ceaf05e691c40f0a895d9baf67612007` restores the textured
 ground and the police car's wheels at the same time and instruction
-count. The Win32 trace shows `ProcessVertices` and indexed draws.
+count. The Win32 trace shows `ProcessVertices` and indexed draws. The
+Voodoo3 reports no guard band through Direct3D 8, so the branch clips
+processed vertices to the viewport.
 
 | Build | Grid frame (XXH3-128) | Triangles by the grid |
 |---|---|---|
 | Main | `5aec64d2293d62d608f36d29739b3eb8` | 9266225 |
-| Branch | `38b1f8c1f9bc81474231eda4df54d61b` | 9064694 |
+| Branch | `38b1f8c1f9bc81474231eda4df54d61b` | 7684573 |
 
 ### Live OpenGL
 
@@ -78,8 +80,8 @@ replay uses the same fixed cycle count and menu choices, spaced
 1.5 emulated seconds apart with 200 ms key holds. It captures the
 grid every 125 ms of emulated time, allowing for the delay before
 the machine pauses. Both runs reported the Voodoo OpenGL renderer.
-The samples at 62669883470 ns on main and 62655793416 ns on the
-branch show the same starting grid. Main's flat polygons cover the
-ground and wheels; the branch restores them. About 14 ms separate
-the samples, with small differences around the arrow and moving
-trackside objects.
+The samples at 62789433550 ns on main and 62795801396 ns on the
+branch show the same starting grid, with the race clock at zero.
+Main's flat polygons cover the ground and wheels; the branch restores
+them. About 6 ms separate the samples, with small differences around
+the arrow and moving trackside objects.
