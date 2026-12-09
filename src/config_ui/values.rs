@@ -355,10 +355,14 @@ impl Item {
             Win32 => on_off(|s, on| s.win32 = on),
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
-                // True Color depth.
+                // True Color depth. A 24 or 32 the settings have already
+                // is the card's True Color, as the row shows it, so it
+                // stays as it is: the list selects it, and a step from it
+                // goes to the next depth.
                 use crate::config::DesktopDepth;
-                let true_color = match s.machine.true_color_bits() {
-                    24 => DesktopDepth::TrueColor24,
+                let true_color = match (s.win32_depth, s.machine.true_color_bits()) {
+                    (depth @ (DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32), _) => depth,
+                    (_, 24) => DesktopDepth::TrueColor24,
                     _ => DesktopDepth::TrueColor32,
                 };
                 let depths = [

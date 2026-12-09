@@ -312,10 +312,11 @@ desktop hasn't 256 colours. It shows the Settings page alone: the
 colours in a list (256 Colors, High Color, and the adapter's True
 Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
-started later in the run, and as the `win32_depth` setting, which the
-settings window shows as *Windows color depth*; to keep it the next
-time, save the settings. The other applets aren't there: their names
-go to the log.
+started later, as the `win32_depth` setting, which the settings window
+shows as *Windows color depth*. Like a change made in the window, it
+lasts until a game starts from the Games page or ends, unless the
+settings are saved. The other applets aren't there: their names go to
+the log.
 
 ### Text and dialogs
 

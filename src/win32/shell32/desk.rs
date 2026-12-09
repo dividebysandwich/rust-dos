@@ -11,9 +11,9 @@
 //! colors in a list (256 Colors, High Color, and the adapter's True
 //! Color) and its size. OK or Apply makes the colors picked the
 //! desktop's depth at once, as Windows 98 does without a restart
-//! (`sysparams::set_desktop_depth`), for the programs that run and for
-//! those that start later in the run, as the `win32_depth` setting
-//! would. Another applet's name is logged, and nothing shows.
+//! (`sysparams::set_desktop_depth`), for the programs that run, and as
+//! the `win32_depth` setting for those that start later. Another
+//! applet's name is logged, and nothing shows.
 //!
 //! The dialog is made from a template in the task's scratch space, and
 //! its procedure is SHELL32's DisplayDialogProc, which runs as a task of

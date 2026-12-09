@@ -2235,9 +2235,11 @@ order.
   effect for the next program that starts when none runs. The settings
   window has it on its Emulator page, as *Windows color depth*, while
   the built-in Windows is on, with the depths Display Properties lists.
-  A depth picked in Display Properties becomes this setting for the
-  rest of the run, which the settings window shows and saves if asked
-  to.
+  A depth picked in Display Properties becomes this setting, as one
+  picked in the settings window does: the window shows it and saves it
+  if asked to, and like the window's other changes that aren't saved,
+  it gives way to the saved settings when a game starts from the Games
+  page or ends.
 * `win32_desktop` is the size of the built-in Windows' desktop:
   `640x480` (the default), `800x600` or `1024x768`, as Display
   Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings

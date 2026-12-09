@@ -685,9 +685,14 @@ impl ConfigUi {
     }
 
     /// Display Properties picked the built-in Windows' desktop depth: the
-    /// window shows it as the setting (`Bus::win32_depth_changed`).
+    /// window shows it as the setting (`Bus::win32_depth_changed`). A
+    /// list open has the settings from before, which would take the depth
+    /// back if picked from: it closes, as for the mixer (`sync_mixer`).
     pub fn sync_win32_depth(&mut self, depth: crate::config::DesktopDepth) {
-        self.settings.win32_depth = depth;
+        if self.settings.win32_depth != depth {
+            self.settings.win32_depth = depth;
+            self.popup = None;
+        }
     }
 
     /// The mixer's settings changed outside the window (the MIXER

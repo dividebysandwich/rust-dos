@@ -1883,9 +1883,17 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
         host.applied.last().unwrap().win32_depth,
         DesktopDepth::Adapter
     );
-    // Display Properties' pick is the setting the window shows.
+    // Display Properties' pick is the setting the window shows. A list
+    // open then has the settings from before, and closes, so that
+    // nothing picked from it takes the depth back.
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.popup.is_some());
     ui.sync_win32_depth(DesktopDepth::HighColor);
     assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
+    assert!(ui.popup.is_none(), "the list from before closes");
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 2, "16-bit selected");
+    ui.key(UiKey::Esc, &mut host);
     pick(&mut ui, &mut host, "auto (the display card's)");
     assert_eq!(
         host.applied.last().unwrap().win32_depth,
@@ -1931,6 +1939,42 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
             "24-bit True Color"
         ]
     );
+    // The list selects the True Color the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    ui.key(UiKey::Esc, &mut host);
+}
+
+/// A 24 from the configuration file on a card whose True Color is 32
+/// shows as that, and the list and the steps go from there.
+#[test]
+fn the_windows_color_depth_steps_from_the_other_true_color() {
+    use crate::config::DesktopDepth;
+    let mut host = FakeHost::new();
+    let settings = Settings {
+        win32: true,
+        win32_depth: DesktopDepth::TrueColor24,
+        ..Settings::default()
+    };
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui
+        .items()
+        .iter()
+        .position(|&i| i == Item::Win32Depth)
+        .unwrap();
+    assert_eq!(
+        Item::Win32Depth.value(&ui.settings, None),
+        "32-bit True Color"
+    );
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    ui.key(UiKey::Esc, &mut host);
+    keys(&mut ui, &mut host, &[UiKey::Left]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
+    keys(&mut ui, &mut host, &[UiKey::Right, UiKey::Right]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::Adapter);
 }
 
 #[test]

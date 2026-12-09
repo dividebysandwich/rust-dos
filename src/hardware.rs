@@ -72,9 +72,10 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
     cpu.bus.win32.version = new.win32_version;
     // Display Properties may have picked the depth of the programs that
-    // start later (`sysparams::set_desktop_depth`): only a change of the
-    // setting itself replaces it, not the other settings' or a game's
-    // profile that keeps it.
+    // start later (`sysparams::set_desktop_depth`), which the frontend
+    // makes the setting at the end of its frame
+    // (`Bus::win32_depth_changed`): only a change of the setting itself
+    // replaces it, not settings applied before the frontend took it.
     if new.win32_depth != old.win32_depth {
         cpu.bus.win32.depth = new.win32_depth;
     }
