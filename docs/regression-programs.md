@@ -787,6 +787,7 @@ Doesn't reach:
 | | Memphis Math `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#3208) | the Windows 3.1 installer's AH=47h through Win16's translation, and real-mode ones | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 (#3208) | real-mode AH=47h from the installer only: DOS/4GW's game makes none through the DPMI host in the scene | as above | yes |
 | Registry | The DirectX 3 and 5 setups of Amok's CD menu and Beasts and Bumpkins' SETUP.EXE (#2245) | | `[W32]` `Reg*` calls | yes |
+| | Star Wars Jedi Knight: Dark Forces II, CD install, `JEDI.EXE` launcher from power-on, built-in 98 SE, Voodoo3 software, Pentium II, 64 MB, 80000 (#3542) | opens HKLM keys and queries their values in five calls by 15 s; the launcher matches with printer registration enabled | `[W32]` `RegOpenKeyExA` and `RegQueryValueExA`; the 15 s launcher frame | yes |
 | | Rage Rally (imports `RAGERALY.REG` with REGEDIT); Demolition Racer `installed-wma` (the ACM key); Memphis Math `install-vfw.plan.json` (`regedit /s`, #1816) | | as above | yes |
 | | Cyberswine, `fixtures/cyberswine/intro.plan.json`, 100000 (#2535) | the player sets values such as `Scene` and closes the key after each set: 2097 whole writes of `REGISTRY.REG` in 75 s on main (54be48dc) | `[W32]` `RegSetValueExA` and `RegCloseKey`; the writes counted with the README's patch | yes |
 | | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2535) | 2 writes of `REGISTRY.REG` on main: a new key, then a new value | as above | yes |
