@@ -29,10 +29,11 @@
 //!   patched, for the 32-bit code a DOS extender reads from the file
 //!   itself, such as Rebel Assault II's launcher under DOS/4GW. The file
 //!   on the disk isn't changed.
-//! - [`Kind::Win32`]: a Win32 program by name and size whose file is
-//!   patched as the built-in Windows loads it, such as Test Drive 4's.
-//!   Windows booted from a disk image loads its programs itself, and
-//!   they run as they are.
+//! - [`Kind::Win32`]: a Win32 program or DLL by name and size whose
+//!   file is patched as the built-in Windows loads it, such as Test
+//!   Drive 4's program and the Miles Sound System's WAIL32.DLL. Windows
+//!   booted from a disk image loads its programs itself, and they run
+//!   as they are.
 //! - [`Kind::Win32Shims`]: a Windows program (Win32 or Win16) by name and
 //!   size that the built-in Windows runs with some behaviours of an older
 //!   Windows (`win32::shims`), such as Win32s's for Lunicus and Windows
@@ -66,6 +67,7 @@
 //! runs it (`tests/program/game_fixes_tests.rs`,
 //! `tests/dos/exec_tests.rs` for a program skipped at EXEC,
 //! `tests/win32/win32_tests.rs` for a Win32 program,
+//! `tests/win32/win32_dll_files_tests.rs` for a DLL,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
 //! and a line in CONFIGURATION.md's list of game fixes.
@@ -138,10 +140,10 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
-    /// A Win32 program whose file is patched as the built-in Windows
-    /// loads it: its file name, the file's size, and its code, by RVA.
-    /// Only a file of that size where every piece is as the game shipped
-    /// it is patched.
+    /// A Win32 program or DLL whose file is patched as the built-in
+    /// Windows loads it: its file name, the file's size, and its code, by
+    /// RVA. Only a file of that size where every piece is as the game
+    /// shipped it is patched.
     Win32 {
         program: &'static str,
         size: usize,
@@ -1298,6 +1300,88 @@ const JUNGLE_JACK_OPL_DELAY: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The Miles Sound System 3.50 for Win32 (WAIL32.DLL) measures how long
+/// waveOut takes to play a block as it opens its digital driver. It
+/// writes a block of 32 bytes, reads timeGetTime into [ebp-4] and waits
+/// for the time to move on, then loops: if the header has WHDR_DONE it
+/// leaves the loop, otherwise it reads the time into [ebp-0Ch] and goes
+/// round again, for a second at most. After the loop the time taken is
+/// `[ebp-0Ch] - [ebp-4]`, from which it sets the driver's buffer sizes
+/// (HDIGDRIVER +60h, +64h and +74h).
+///
+/// A block that is done before the first pass leaves [ebp-0Ch] as the
+/// stack had it, and the buffer sizes come from whatever was there.
+/// Windows 98 SE marks such a block done at once: on a Sound Blaster
+/// 16, WHDR_DONE was set about 0.1 ms after waveOutWrite, before
+/// timeGetTime moved on, in 4 of 6 tries
+/// (`fixtures/probe-waveout-latency`). What the stack held depends on
+/// the code that ran there before, Windows' own DLLs among it, so it
+/// differs from one PC to another and from one run to the next. In
+/// Jane's Longbow Gold (#3619) a value left there makes
+/// AIL_minimum_sample_buffer_size overflow and give -30720. WRAPDLL.DLE
+/// then allocates and fills `(size + 400h) * 12` bytes for a movie's
+/// sound, and the fill runs past the heap: a page fault at the exit
+/// movie and at the end of a mission, after which the game is gone and
+/// the screen stays black.
+///
+/// The fix reads the time before it looks at WHDR_DONE, which is what
+/// the loop was for: a block done at once counts as the 1 ms the clock
+/// took to move on. The loop is rearranged in its own 49 bytes, with
+/// the call of timeGetTime where it was, so that the DLL's relocation
+/// still lands on the call's operand.
+///
+/// Offsets are RVAs: the DLL loads at 20000000h. WAIL32.DLL of 284672
+/// bytes, dated 1997-03-03, as Longbow Gold 1.03F ships it, SHA-256
+/// 7e11636f91df04bf88fd6787243059104a0d23716bc3e51754301755a2b170a2.
+const MILES_WAVEOUT_LATENCY: CodePatch = CodePatch {
+    checks: &[
+        // The block written, then the time: call [waveOutWrite] / call
+        // [timeGetTime] / mov [ebp-4],eax / call [timeGetTime] / cmp
+        // eax,[ebp-4] / jne to the loop / jmp back.
+        Bytes {
+            at: 0x3925,
+            bytes: &[
+                0xFF, 0x15, 0x4C, 0xD3, 0x02, 0x20, 0xFF, 0x15, 0x60, 0xD3, 0x02, 0x20, 0x89, 0x45,
+                0xFC, 0xFF, 0x15, 0x60, 0xD3, 0x02, 0x20, 0x3B, 0x45, 0xFC, 0x0F, 0x85, 0x05, 0x00,
+                0x00, 0x00, 0xE9, 0xEC, 0xFF, 0xFF, 0xFF,
+            ],
+        },
+        // After the loop: mov eax,[ebp-0Ch] / sub eax,[ebp-4] / mov
+        // [ebp-4],eax, the time taken.
+        Bytes {
+            at: 0x3979,
+            bytes: &[0x8B, 0x45, 0xF4, 0x2B, 0x45, 0xFC, 0x89, 0x45, 0xFC],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        Bytes {
+            at: 0x3948,
+            // mov eax,[ebp-18h] / test byte [eax+10h],1 / jne 3979h /
+            // call [timeGetTime] / mov [ebp-0Ch],eax / mov eax,[ebp-4] /
+            // add eax,1000 / cmp eax,[ebp-0Ch] / jae 3974h / jmp 3979h /
+            // jmp 3948h.
+            bytes: &[
+                0x8B, 0x45, 0xE8, 0xF6, 0x40, 0x10, 0x01, 0x0F, 0x85, 0x24, 0x00, 0x00, 0x00, 0xFF,
+                0x15, 0x60, 0xD3, 0x02, 0x20, 0x89, 0x45, 0xF4, 0x8B, 0x45, 0xFC, 0x05, 0xE8, 0x03,
+                0x00, 0x00, 0x3B, 0x45, 0xF4, 0x0F, 0x83, 0x05, 0x00, 0x00, 0x00, 0xE9, 0x05, 0x00,
+                0x00, 0x00, 0xE9, 0xCF, 0xFF, 0xFF, 0xFF,
+            ],
+        },
+        // jmp 3955h / 11 nops / call [timeGetTime] / mov [ebp-0Ch],eax /
+        // mov eax,[ebp-18h] / test byte [eax+10h],1 / jne 3979h / mov
+        // eax,[ebp-4] / add eax,1000 / cmp eax,[ebp-0Ch] / jae 3955h /
+        // jmp 3979h / 3 nops.
+        &[
+            0xEB, 0x0B, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0xFF,
+            0x15, 0x60, 0xD3, 0x02, 0x20, 0x89, 0x45, 0xF4, 0x8B, 0x45, 0xE8, 0xF6, 0x40, 0x10,
+            0x01, 0x75, 0x12, 0x8B, 0x45, 0xFC, 0x05, 0xE8, 0x03, 0x00, 0x00, 0x3B, 0x45, 0xF4,
+            0x73, 0xE1, 0xEB, 0x03, 0x90, 0x90, 0x90,
+        ],
+    )],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -1411,6 +1495,17 @@ pub const FIXES: &[Fix] = &[
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
+        },
+    },
+    Fix {
+        name: "miles-waveout-latency",
+        game: "Jane's Longbow Gold (Miles Sound System 3.50's WAIL32.DLL)",
+        reason: "the exit movie and the end of a mission can stop the game with a page fault \
+                 and leave a black screen",
+        kind: Kind::Win32 {
+            program: "WAIL32.DLL",
+            size: 284_672,
+            code: &MILES_WAVEOUT_LATENCY,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
@@ -1709,10 +1804,10 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
-/// The fix for the Win32 program file `bytes` that the built-in Windows
-/// loads from `path`, and the file as the fix patches it: `enabled` says
-/// whether a fix applies. None when no fix is for the program, or its
-/// file isn't as the game shipped it.
+/// The fix for the Win32 program or DLL file `bytes` that the built-in
+/// Windows loads from `path`, and the file as the fix patches it:
+/// `enabled` says whether a fix applies. None when no fix is for the
+/// file, or it isn't as the game shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],

@@ -118,6 +118,18 @@ fn run_logged(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (u8, Vec<String>) {
+    run_set_up(test, board, files, program, |_| {})
+}
+
+/// `run_logged`, on a machine that `set_up` changes before the program
+/// starts.
+fn run_set_up(
+    test: &str,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+    set_up: impl FnOnce(&mut Cpu),
+) -> (u8, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
@@ -128,6 +140,7 @@ fn run_logged(
     }));
     cpu.bus.win32.enabled = true;
     cpu.bus.configure_voodoo(board);
+    set_up(&mut cpu);
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -1930,4 +1943,118 @@ fn del_node_does_what_windows_98s_does() {
         ("REL/R.TXT", true),
     ];
     del_node_case("advpack_del_node_windows_98", files, calls, &after);
+}
+
+/// A WAIL32.DLL of the size the `miles-waveout-latency` fix wants, with
+/// the fix's pieces at their RVAs and an export, Probe, that runs them
+/// as the Miles Sound System's waveOut timing does, on a block that is
+/// done at once: it returns the time taken, `[ebp-0Ch] - [ebp-4]`, with
+/// [ebp-0Ch] left at 4144C8h as a stack can leave it. Its waveOutWrite
+/// does nothing and its timeGetTime counts 0, 1, 2 and on.
+fn miles_dll() -> Vec<u8> {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 { size, code, .. } = by_name("miles-waveout-latency").unwrap().kind else {
+        panic!("miles-waveout-latency patches a Win32 DLL");
+    };
+    const DLL_BASE: u32 = 0x2000_0000;
+    const TEXT: usize = 0x1000;
+    // The import slots the code calls through: waveOutWrite and
+    // timeGetTime. The clock's count and the header follow them.
+    const WAVE_OUT_WRITE: usize = 0x2_D34C;
+    const TIME_GET_TIME: usize = 0x2_D360;
+    const COUNT: usize = 0x2_D400;
+    const HEADER: usize = 0x2_D410;
+    let at = |rva: usize| (DLL_BASE as usize + rva) as u64;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut probe = a.create_label();
+    let mut write = a.create_label();
+    let mut time = a.create_label();
+    // DllMain.
+    a.mov(eax, 1).unwrap();
+    a.ret_1(12).unwrap();
+    a.set_label(&mut probe).unwrap();
+    a.push(ebp).unwrap();
+    a.mov(ebp, esp).unwrap();
+    a.sub(esp, 0x20).unwrap();
+    a.mov(dword_ptr(ebp - 0xC), 0x41_44C8).unwrap();
+    a.mov(dword_ptr(ebp - 0x18), at(HEADER) as u32).unwrap();
+    a.jmp(at(0x3925)).unwrap();
+    a.set_label(&mut write).unwrap();
+    a.ret().unwrap();
+    a.set_label(&mut time).unwrap();
+    a.mov(eax, dword_ptr(at(COUNT))).unwrap();
+    a.inc(dword_ptr(at(COUNT))).unwrap();
+    a.ret().unwrap();
+    let ip = at(TEXT);
+    let assembled = a
+        .assemble_options(ip, iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS)
+        .unwrap();
+    let rva_of = |label| {
+        TEXT + assembled.label_ip(&label).unwrap() as usize - ip as usize
+    };
+    let (probe, write, time) = (rva_of(probe), rva_of(write), rva_of(time));
+    let entry = assembled.inner.code_buffer;
+
+    let mut text = vec![0u8; HEADER + 0x20 - TEXT];
+    text[..entry.len()].copy_from_slice(&entry);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // After the time taken: mov eax,[ebp-4] / leave / ret.
+    text[0x3982 - TEXT..][..5].copy_from_slice(&[0x8B, 0x45, 0xFC, 0xC9, 0xC3]);
+    for (slot, rva) in [(WAVE_OUT_WRITE, write), (TIME_GET_TIME, time)] {
+        let target = DLL_BASE + rva as u32;
+        text[slot - TEXT..][..4].copy_from_slice(&target.to_le_bytes());
+    }
+    // The header's flags: WHDR_DONE.
+    text[HEADER + 16 - TEXT] = 1;
+
+    let mut b = Builder::dll(DLL_BASE, "WAIL32.DLL");
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+    assert_eq!(b.section(".text", &text, flags) as usize, TEXT);
+    b.export(Some("Probe"), 1, probe as u32);
+    b.entry(TEXT as u32);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+    file
+}
+
+/// The time taken that Probe in `miles_dll` returns, and whether the
+/// log says the fix patched the DLL, with `game_fixes` at `fixes`.
+fn miles_time_taken(fixes: bool) -> (u8, bool) {
+    let mut data = vec![0; 0x20];
+    put(&mut data, 0, b"WAIL32.DLL\0");
+    put(&mut data, 0x10, b"Probe\0");
+    let exe = program(&[("KERNEL32.DLL", KERNEL32)], &data, |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.push(l.at(0x10) as i32)?;
+        a.push(eax)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.call(eax)?;
+        a.ret()
+    });
+    let dll = miles_dll();
+    let test = format!("miles_waveout_latency_{fixes}");
+    let (code, log) = run_set_up(&test, None, &[("WAIL32.DLL", &dll)], exe, |cpu| {
+        cpu.bus.game_fixes = fixes;
+    });
+    let patched = log
+        .iter()
+        .any(|line| line.starts_with("[game fix] miles-waveout-latency:"));
+    (code, patched)
+}
+
+#[test]
+fn miles_times_a_waveout_block_done_at_once_by_the_clock() {
+    // The block is done when the clock first moves on, at 1: the fix
+    // reads the time, 2, before it looks.
+    assert_eq!(miles_time_taken(true), (2, true));
+    // As Miles shipped it, the time taken comes from what the stack held
+    // (4144C8h - 0; its low byte is the exit code).
+    assert_eq!(miles_time_taken(false), (0xC8, false));
 }

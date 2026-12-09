@@ -697,6 +697,21 @@ fn read_file(bus: &mut Bus, path: &str) -> Option<crate::memfs::Bytes> {
     Some(bytes)
 }
 
+/// The DLL file `file`, read from `path`, as a game fix patches it
+/// before it loads, or None when no fix applies.
+fn patch_dll(bus: &mut Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
+    if !bus.game_fixes {
+        return None;
+    }
+    let (fix, patched) =
+        crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
+    bus.log_string(&format!(
+        "[game fix] {}: {} ({}): {} patched as it loads",
+        fix.name, fix.game, fix.reason, path
+    ));
+    Some(patched)
+}
+
 /// The error a file that isn't an image Windows 95 can load gives: one
 /// with no PE header is in a bad format, and Windows 95 fails one whose
 /// PE header it can't take with ERROR_GEN_FAILURE, as Wine's tests found.
@@ -909,6 +924,12 @@ pub(super) fn load_module(
     let (path, bytes, guest) = match find_file(l, name, &file) {
         Some(path) => {
             let bytes = read_file(l.bus, &path).ok_or_else(not_found)?;
+            // A DLL whose file a game fix patches as it loads
+            // (`game_fixes`: the Miles Sound System's WAIL32.DLL).
+            let bytes = match patch_dll(l.bus, &path, &bytes) {
+                Some(patched) => patched.into(),
+                None => bytes,
+            };
             (path, bytes, false)
         }
         None if !has_path || in_system => {
