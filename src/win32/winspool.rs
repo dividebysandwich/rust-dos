@@ -349,3 +349,45 @@ fn fail(cpu: &mut Cpu, code: u32) -> Option<u32> {
     super::set_last_error(cpu, code);
     Some(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::printer::PrinterOutput;
+    use crate::win32::gdi32::print::{DEVICE, devmode};
+    use crate::win32::{Process, last_error, set_last_error};
+
+    #[test]
+    fn document_properties_finds_a_printer_by_name_without_a_handle() {
+        let mut cpu = Cpu::new(crate::test_dir::path("document-properties-printer-name"));
+        cpu.bus.win32.processes.push(Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        cpu.bus.printer_settings.output = PrinterOutput::Pdf;
+        let name = 0x7000;
+        let output = 0x8000;
+        cpu.bus
+            .guest_write_bytes(name, format!("{DEVICE}\0").as_bytes());
+        set_last_error(&mut cpu, 4242);
+        let size = document_properties_a(&mut cpu, &[0, 0, name, 0, 0, 0]).unwrap();
+        assert_eq!(size, devmode(&cpu, false).len() as u32);
+        assert_eq!(last_error(&mut cpu), 4242);
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0, name, output, 0, DM_OUT_BUFFER]),
+            Some(IDOK)
+        );
+        assert_eq!(last_error(&mut cpu), 4242);
+
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0, 0, 0, 0, 0]),
+            Some(FAILED)
+        );
+        assert_eq!(last_error(&mut cpu), 4242);
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0x1234, name, 0, 0, 0]),
+            Some(FAILED)
+        );
+        assert_eq!(last_error(&mut cpu), ERROR_INVALID_HANDLE);
+    }
+}

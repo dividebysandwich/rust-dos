@@ -1319,6 +1319,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_printer_keys_follow_the_configured_output() {
+        use crate::printer::PrinterOutput;
+        use crate::win32::gdi32::print::{DEVICE, DRIVER};
+
+        let dir = crate::test_dir::path("registry-default-printer");
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.os = Win98Se;
+        cpu.bus.printer_settings.output = PrinterOutput::Pdf;
+        let config_path = r"Config\0001\SYSTEM\CurrentControlSet\Control\Print\Printers";
+        let machine_path = r"SYSTEM\CurrentControlSet\Control\Print\Printers";
+
+        let registry = get(&mut cpu);
+        let config = registry.find(LOCAL_MACHINE, config_path).unwrap();
+        let machine = registry.find(LOCAL_MACHINE, machine_path).unwrap();
+        assert_eq!(registry.value(config, "Default").unwrap().text(), DEVICE);
+        assert!(registry.child(config, DEVICE).is_some());
+        let printer = registry.child(machine, DEVICE).unwrap();
+        assert_eq!(
+            registry.value(printer, "Printer Driver").unwrap().text(),
+            DRIVER
+        );
+
+        cpu.bus.printer_settings.output = PrinterOutput::None;
+        let registry = get(&mut cpu);
+        assert_eq!(registry.value(config, "Default").unwrap().text(), "");
+        assert!(registry.child(config, DEVICE).is_none());
+        assert!(registry.child(machine, DEVICE).is_none());
+    }
+
+    #[test]
     fn the_seed_has_windows_95s_version() {
         let registry = Registry::seeded(None, Win95);
         let key = registry
