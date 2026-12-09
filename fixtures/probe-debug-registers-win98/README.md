@@ -57,15 +57,17 @@ rust-dos-lock shared --name guest-probe-dr7 -- \
     --rust-dos-out fixtures/probe-debug-registers-win98/results-rust-dos.txt
 ```
 
-The logs are `results-win98se-86box.txt` and `results-rust-dos.txt`,
-with CRLF turned into LF.
+The logs are `results-win98se-86box.txt` and `results-rust-dos.txt`
+(this pull request's build), with CRLF turned into LF.
+`results-rust-dos-main.txt` is the same program on main ee37f3167's
+built-in Windows 98 SE, run before the fix.
 
 ## Results
 
 - Windows 98 SE sets no breakpoint: DR0 to DR3 read 0 both times, and
   DR7 reads 400h in 86Box, as the manual gives for no breakpoint set.
-  Main read 0 there, which broke Carmageddon II's loader; the fix
-  reads 400h.
+  Main read 0 there (every debug register read 0), which broke
+  Carmageddon II's loader; the fix reads 400h.
 - DR5 reads as DR7 in 86Box, so Windows 98 leaves CR4.DE clear.
 - DR6 and DR4 read 0 in 86Box, where the manual gives FFFF0FF0h. The
   processor here is 86Box's model of a Pentium II, which keeps DR6's
