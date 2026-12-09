@@ -1,3 +1,8 @@
+//! OleCreateMenuDescriptor makes a moveable global block of 52 bytes for
+//! a combined menu and for a null one, OleDestroyMenuDescriptor frees it,
+//! and a null descriptor is E_HANDLE. Compare against the Windows 98 SE
+//! probe in data/win98-ole-menu.
+
 use iced_x86::code_asm::*;
 use rust_dos::cpu::Cpu;
 use rust_dos::exec::{NoHook, StopReason, run_batch};

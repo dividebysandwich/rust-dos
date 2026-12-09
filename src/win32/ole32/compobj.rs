@@ -24,7 +24,7 @@
 use super::{CLSCTX_INPROC, calls, state};
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
+    self, CO_E_NOTINITIALIZED, E_HANDLE, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
 use crate::win32::kernel32;
@@ -1179,11 +1179,14 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 
 const MENU_DESCRIPTOR_SIZE: usize = 52;
 const MENU_DESCRIPTOR_TAG: u32 = u32::from_le_bytes(*b"OMNU");
-const E_HANDLE: u32 = 0x8007_0006;
 
-/// Windows 98 SE returns a global block even when the caller has no
-/// combined menu. Keep the menu and its six group widths in the
-/// descriptor so they follow the lifetime of the handle.
+/// OleCreateMenuDescriptor(combined menu, group widths): a global block
+/// of 52 bytes, as Windows 98 SE makes, for a null or invalid menu too.
+/// It is moveable, so that GlobalFlags finds its handle invalid once it
+/// is freed, as the probe saw. Keep the menu and its six group widths in
+/// the descriptor so they follow the lifetime of the handle. A page of
+/// the widths that isn't there runs the call again before any block is
+/// made.
 pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[menu, widths] = args else { unreachable!() };
     let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
@@ -1193,17 +1196,29 @@ pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
         bytes.copy_from_slice(&width.to_le_bytes());
     }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
 }
 
-/// OleDestroyMenuDescriptor frees an OLE menu descriptor. An invalid
-/// handle is reported as E_HANDLE without freeing another allocation.
+/// OleDestroyMenuDescriptor(descriptor) frees a descriptor that
+/// OleCreateMenuDescriptor made: S_OK. Windows 98 SE gives E_HANDLE for
+/// a null one. Any other handle that isn't a descriptor gets E_HANDLE
+/// too, and is left as it is.
 pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let Some((at, size)) = kernel32::global_block(cpu, handle) else {
         return Some(E_HANDLE);
     };
-    if size != MENU_DESCRIPTOR_SIZE as u32 || cpu.bus.guest_read_32(at) != MENU_DESCRIPTOR_TAG {
+    if size != MENU_DESCRIPTOR_SIZE as u32 {
+        return Some(E_HANDLE);
+    }
+    let tag = cpu.bus.guest_read_32(at);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if tag != MENU_DESCRIPTOR_TAG {
         return Some(E_HANDLE);
     }
     kernel32::global_free(cpu, handle);

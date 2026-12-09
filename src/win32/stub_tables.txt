@@ -2205,6 +2205,8 @@ OleIsCurrentClipboard
 StgCreateDocfileOnILockBytes
 StgOpenStorageOnILockBytes
 OleRun
+OleCreateMenuDescriptor
+OleDestroyMenuDescriptor
 
 DLL DDRAW.DLL
 DllCanUnloadNow
