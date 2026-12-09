@@ -771,6 +771,16 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Err(DDERR_SURFACEBUSY) if surface_of(cpu, src).is_ok_and(|(_, i)| i == dst_id) => {
                 return Some(DDERR_SURFACEBUSY);
             }
+            // A source that isn't a surface is DDERR_INVALIDPARAMS on
+            // Windows 98 SE, as NULL is, and a pointer to memory the
+            // program can't read raises no exception in it: Blt checks
+            // the pointer first (`fixtures/probe-ddraw-bad-surface`).
+            // BltFast doesn't, and faults. A page the system puts there
+            // keeps its fault, and the call runs again after it.
+            Err(DDERR_INVALIDOBJECT) => {
+                cpu.bus.take_access_violation();
+                return Some(DDERR_INVALIDPARAMS);
+            }
             Err(e) => return Some(e),
         };
         if s.compressed() || d.compressed() {
