@@ -632,6 +632,246 @@ fn a_multimedia_stream_gives_each_picture_at_its_time() {
     assert_eq!(code, 112, "{}", printed(&cpu));
 }
 
+const IID_IBASIC_AUDIO: [u8; 16] = quartz(0x56A8_68B3);
+const MSPID_PRIMARY_AUDIO: [u8; 16] = guid(
+    0xA35F_F56B,
+    0x9FDA,
+    0x11D0,
+    [0x8F, 0xDF, 0x00, 0xC0, 0x4F, 0xD9, 0x18, 0x9D],
+);
+const AMMSF_ADDDEFAULTRENDERER: u32 = 0x1;
+const MMS_GET_STATE: i32 = 24;
+const MMS_GET_FILTER_GRAPH: i32 = 52;
+const CONTROL_GET_STATE: i32 = 40;
+const AUDIO_PUT_VOLUME: i32 = 28;
+const AUDIO_GET_VOLUME: i32 = 32;
+const AUDIO_PUT_BALANCE: i32 = 36;
+const AUDIO_GET_BALANCE: i32 = 40;
+
+// The places the tests of a multimedia stream's graph add to the data.
+const G_AUDIO: u32 = 0x80;
+const G_IID_AUDIO: u32 = 0x90;
+const BASIC_AUDIO: u32 = 0x138;
+
+fn stream_graph_data() -> Vec<u8> {
+    let mut d = data();
+    d[G_AUDIO as usize..G_AUDIO as usize + 16].copy_from_slice(&MSPID_PRIMARY_AUDIO);
+    d[G_IID_AUDIO as usize..G_IID_AUDIO as usize + 16].copy_from_slice(&IID_IBASIC_AUDIO);
+    d
+}
+
+/// UltraFighters' movies: a multimedia stream with a DirectDraw stream
+/// for the pictures and the default audio renderer for the sound, opened
+/// on a file, then GetFilterGraph and the graph's IBasicAudio. The graph
+/// is the stream's own, which holds the renderer AddMediaStream added
+/// (DirectShow's reference: AddMediaStream with AMMSF_ADDDEFAULTRENDERER
+/// adds the DirectSound Renderer to the filter graph, and GetFilterGraph
+/// gives the graph the stream manages), so the volume and the balance
+/// are the renderer's: they are set, and read back.
+#[test]
+fn a_multimedia_streams_graph_sets_its_audio_renderers_volume() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_AUDIO), Imm(AMMSF_ADDDEFAULTRENDERER), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 6, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 7, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_AUDIO), Ptr(BASIC_AUDIO)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_PUT_VOLUME);
+        method(a, l, fail, 9, target, &[Imm(0)], S_OK)?;
+        method(a, l, fail, 10, target, &[Imm(-1000i32 as u32)], S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_GET_VOLUME);
+        method(a, l, fail, 11, target, &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 12, -1000i32 as u32)?;
+        let target = (BASIC_AUDIO, AUDIO_PUT_BALANCE);
+        method(a, l, fail, 13, target, &[Imm(2500)], S_OK)?;
+        let target = (BASIC_AUDIO, AUDIO_GET_BALANCE);
+        method(a, l, fail, 14, target, &[Ptr(VALUE)], S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 15, 2500)?;
+        // Out of range.
+        let target = (BASIC_AUDIO, AUDIO_PUT_VOLUME);
+        method(a, l, fail, 16, target, &[Imm(1)], E_INVALIDARG)?;
+        // The stream runs and stops with them.
+        method(a, l, fail, 17, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 18, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        // The stream and the program hold the graph.
+        method(a, l, fail, 19, (BASIC_AUDIO, RELEASE), &[], 2)?;
+        method(a, l, fail, 20, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 21, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-audio", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// IBasicAudio on a graph without an audio renderer: a new filter
+/// graph, and a multimedia stream's graph without the default renderer.
+/// Each of its methods returns E_NOTIMPL, the result DirectShow's
+/// reference gives for put_Volume, get_Volume, put_Balance and
+/// get_Balance when "the filter graph does not contain an audio
+/// renderer filter".
+#[test]
+fn a_graph_without_an_audio_renderer_has_no_volume() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 3, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        // The new graph, then the stream's, in CONTROL's place; how many
+        // references each has left once IBasicAudio is let go.
+        for (step, graph, left) in [(10, GRAPH, 1), (20, CONTROL, 2)] {
+            if graph == CONTROL {
+                let target = (MMS, MMS_GET_FILTER_GRAPH);
+                method(a, l, fail, step, target, &[Ptr(CONTROL)], S_OK)?;
+            }
+            let args = [Ptr(G_IID_AUDIO), Ptr(BASIC_AUDIO)];
+            method(a, l, fail, step + 1, (graph, QUERY_INTERFACE), &args, S_OK)?;
+            let calls = [
+                (AUDIO_PUT_VOLUME, Imm(0)),
+                (AUDIO_GET_VOLUME, Ptr(VALUE)),
+                (AUDIO_PUT_BALANCE, Imm(0)),
+                (AUDIO_GET_BALANCE, Ptr(VALUE)),
+            ];
+            for (k, (offset, arg)) in (2..).zip(calls) {
+                let target = (BASIC_AUDIO, offset);
+                method(a, l, fail, step + k, target, &[arg], E_NOTIMPL)?;
+            }
+            method(a, l, fail, step + 6, (BASIC_AUDIO, RELEASE), &[], left)?;
+        }
+        method(a, l, fail, 30, (CONTROL, RELEASE), &[], 1)?;
+        method(a, l, fail, 31, (MMS, RELEASE), &[], 0)?;
+        method(a, l, fail, 32, (GRAPH, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("graph-no-audio", exe, &[]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// The multimedia stream's graph is the one that runs it: IMediaControl
+/// on the graph GetFilterGraph gives runs, pauses and stops the stream,
+/// and the stream's SetState shows in the graph's state.
+#[test]
+fn a_multimedia_streams_graph_runs_and_stops_the_stream() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        // The graph's state (State_Stopped 0, State_Paused 1,
+        // State_Running 2) and the stream's (STREAMSTATE_STOP 0,
+        // STREAMSTATE_RUN 1).
+        let states = |a: &mut CodeAssembler, step: u32, graph: u32, stream: u32| {
+            let args = [Imm(0), Ptr(VALUE)];
+            method(a, l, fail, step, (CONTROL, CONTROL_GET_STATE), &args, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 1, graph)?;
+            let args = [Ptr(VALUE)];
+            method(a, l, fail, step + 2, (MMS, MMS_GET_STATE), &args, S_OK)?;
+            a.mov(eax, dword_ptr(l.at(VALUE)))?;
+            expect(a, fail, step + 3, stream)
+        };
+        states(a, 10, 0, 0)?;
+        method(a, l, fail, 20, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        states(a, 21, 2, 1)?;
+        // Paused, the stream's clock stops where it is.
+        method(a, l, fail, 30, (CONTROL, CONTROL_PAUSE), &[], S_OK)?;
+        states(a, 31, 1, 0)?;
+        method(a, l, fail, 40, (MMS, MMS_SET_STATE), &[Imm(1)], S_OK)?;
+        states(a, 41, 2, 1)?;
+        method(a, l, fail, 50, (CONTROL, CONTROL_STOP), &[], S_OK)?;
+        states(a, 51, 0, 0)?;
+        method(a, l, fail, 60, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        method(a, l, fail, 61, (MMS, MMS_SET_STATE), &[Imm(0)], S_OK)?;
+        states(a, 62, 0, 0)?;
+        method(a, l, fail, 70, (CONTROL, RELEASE), &[], 2)?;
+        method(a, l, fail, 71, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 72, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-control", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
+/// The graph that runs a multimedia stream completes with it: once the
+/// graph runs, WaitForCompletion returns EC_COMPLETE at the stream's
+/// end, as the graph's renderers have then all reached theirs (the
+/// DirectShow reference's EC_COMPLETE), rather than waiting for a
+/// device the graph doesn't have.
+#[test]
+fn a_multimedia_streams_graph_completes_at_the_streams_end() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        // The clip lasts under half a second: EC_COMPLETE (1) within
+        // five.
+        let args = [Imm(5000), Ptr(VALUE)];
+        let target = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        method(a, l, fail, 10, target, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 11, 1)?;
+        method(a, l, fail, 12, (EVENT, RELEASE), &[], 3)?;
+        method(a, l, fail, 13, (CONTROL, RELEASE), &[], 2)?;
+        method(a, l, fail, 14, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 15, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-complete", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 // A renderer filter of the program's own, as Omikron's "Psygnosis
 // Renderer" is: the places in its program's data.
 const R_IID_MEM_INPUT: u32 = 0x40;

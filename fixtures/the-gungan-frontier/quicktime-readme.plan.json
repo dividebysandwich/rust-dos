@@ -1,0 +1,52 @@
+{
+  "cycles": 150000,
+  "start_time": "1999-05-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "blank", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "quicktime-setup": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_s3"],
+      "answers": {"/api/status": ["shell_idle"]}
+    }
+  },
+  "stops": [
+    {"ms": 5000, "shot": "quicktime-welcome", "input": [
+      {"type": "mouse", "action": "click", "x": 419, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 6500, "input": [
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 8000, "input": [
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 9500, "input": [
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 11000, "input": [
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 12500, "input": [
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 25000},
+    {"ms": 33000},
+    {"ms": 42500, "shot": "quicktime-finish", "input": [
+      {"type": "mouse", "action": "click", "x": 241, "y": 229, "settle_ms": 50},
+      {"type": "wait", "ms": 250},
+      {"type": "mouse", "action": "click", "x": 418, "y": 396, "settle_ms": 50},
+      {"type": "wait", "ms": 250}
+    ]},
+    {"ms": 45200, "shot": "quicktime-readme"}
+  ]
+}

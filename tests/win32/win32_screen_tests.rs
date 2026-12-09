@@ -3950,8 +3950,8 @@ fn cursor_program() -> (Vec<u8>, u32) {
                 Arg::I(WS_POPUP | WS_VISIBLE),
                 Arg::I(0),
                 Arg::I(0),
-                Arg::I(64),
-                Arg::I(64),
+                Arg::I(200),
+                Arg::I(200),
                 Arg::I(0),
                 Arg::I(0),
                 Arg::I(BASE),
@@ -4000,17 +4000,17 @@ fn the_cursor_shows(test: &str, board: Option<Board>) {
     assert_ne!(r[0], 0, "CreateWindowExA");
     assert_ne!(r[1], 0, "LoadCursorA(IDC_ARROW)");
     assert_eq!(r[3], 1, "SetCursorPos");
-    let points = [(100, 100), (101, 102), (300, 300)];
+    let points = [(100, 100), (101, 102), (150, 150)];
     let shown = with_cursors(&cpu, &points);
     assert_eq!(shown[0], [0, 0, 0], "the arrow's tip");
     assert_eq!(shown[1], [0xFF, 0xFF, 0xFF], "the arrow's inside");
-    let desktop = shown[2];
-    assert_ne!(desktop, [0xFF, 0xFF, 0xFF], "the desktop isn't white");
+    let background = shown[2];
+    assert_ne!(background, [0xFF, 0xFF, 0xFF], "the background isn't white");
     go_on(&mut cpu, data);
     run_until(&mut cpu, data, 2);
     assert_eq!(results(&cpu, data, 5)[4], u32::MAX, "ShowCursor(FALSE)");
     let hidden = with_cursors(&cpu, &points);
-    assert_eq!(hidden[1], desktop, "no cursor over the desktop");
+    assert_eq!(hidden[1], background, "no cursor over the window");
 }
 
 #[test]

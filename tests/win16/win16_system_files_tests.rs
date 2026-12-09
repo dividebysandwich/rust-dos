@@ -159,18 +159,14 @@ fn a_copy_of_a_system_module_loads_the_built_in_module() {
     assert_eq!(exit, 2, "{log}");
 }
 
-/// LoadLibrary of a system module's file by its path in the system
-/// directory gives the built-in module, as its name alone does, even
-/// where a program put a file of its own of that name there: here an
-/// LZEXPAND.DLL that exports nothing. The program ends with 2 if the
-/// module it got has LZOpenFile, 3 if not, or 1 if the load failed.
-#[test]
-fn a_system_module_loads_by_its_path() {
+/// Exit with 2 if the library exports the given function, 3 if it
+/// does not, or 1 if the library failed to load.
+fn load_and_find(library: &str, function: &str) -> Vec<u8> {
     let mut code = Code::new();
     let mut texts = Vec::new();
     let at = code.here() + 2;
     code.push_far(0).call("KERNEL", LOAD_LIBRARY);
-    texts.push((at, "C:\\WINDOWS\\SYSTEM\\LZEXPAND.DLL"));
+    texts.push((at, library));
     code.emit(&[
         0x3D, 0x20, 0x00, // cmp ax,20h
         0x73, 0x06, // jae loaded
@@ -179,7 +175,7 @@ fn a_system_module_loads_by_its_path() {
     ]);
     let at = code.here() + 2;
     code.push_far(0).call("KERNEL", GET_PROC_ADDRESS);
-    texts.push((at, "LZOPENFILE"));
+    texts.push((at, function));
     code.emit(&[
         0x0B, 0xC2, // or ax,dx
         0xB0, 0x03, // mov al,3
@@ -188,7 +184,14 @@ fn a_system_module_loads_by_its_path() {
     ]);
     code.exit_al();
     strings(&mut code, &texts);
-    let (exit, log) = run_with("system_file_path", program(&code, CODE), |_, base| {
+    program(&code, CODE)
+}
+
+/// LZEXPAND loads as a built-in even with a file of that name in SYSTEM.
+#[test]
+fn a_system_module_loads_by_its_path() {
+    let exe = load_and_find("C:\\WINDOWS\\SYSTEM\\LZEXPAND.DLL", "LZOPENFILE");
+    let (exit, log) = run_with("system_file_path", exe, |_, base| {
         let mut b = ne::Builder::new("LZEXPAND", ne::LIBMODULE);
         b.segment(ne::SegmentSpec {
             data: vec![0xCB], // retf
@@ -201,6 +204,24 @@ fn a_system_module_loads_by_its_path() {
         fs::write(dir.join("LZEXPAND.DLL"), b.build()).unwrap();
     });
     assert_eq!(exit, 2, "{log}");
+}
+
+#[test]
+fn a_supplied_dispdib_loads_instead_of_the_builtin_fallback() {
+    let exe = load_and_find("DISPDIB.DLL", "DISPLAYDIB");
+    let (exit, log) = run("dispdib_fallback", exe.clone());
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("dispdib_native", exe, |_, base| {
+        let mut dll = ne::Builder::new("DISPDIB", ne::LIBMODULE);
+        dll.segment(ne::SegmentSpec {
+            data: vec![0xCB], // retf
+            flags: CODE,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        fs::write(base.join("DISPDIB.DLL"), dll.build()).unwrap();
+    });
+    assert_eq!(exit, 3, "{log}");
 }
 
 /// KERNEL, USER and GDI are programs by their files' flags, but WinExec

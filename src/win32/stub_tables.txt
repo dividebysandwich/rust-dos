@@ -1781,6 +1781,7 @@ ExitWindows16
 WinHelpMain
 Rundll32Main
 DisplayDibWndProc
+WriteMain
 
 DLL GDI32.DLL
 GetStockObject
@@ -7516,6 +7517,11 @@ _MCIWndCreate
 _MCIWndRegisterClass
 GetOpenFileNamePreview
 GetSaveFileNamePreview
+
+MODULE DISPDIB
+DISPLAYDIB
+DISPLAYDIBEX
+WEP
 
 VARS MSVCRT.DLL
 _iob 640

@@ -159,9 +159,9 @@ pub(super) fn no_host(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// (`Process::winsock_block`) came in.
 pub const BLOCK_SAVED: u16 = 151;
 /// The W32 version that records startup references and opaque tokens.
-pub const STARTUP_SAVED: u16 = 157;
+pub const STARTUP_SAVED: u16 = 161;
 /// The W32 version that keeps separate answer buffers for each thread.
-pub const ANSWER_BLOCK_SAVED: u16 = 158;
+pub const ANSWER_BLOCK_SAVED: u16 = 162;
 
 fn next_token(cpu: &mut Cpu) -> u32 {
     loop {

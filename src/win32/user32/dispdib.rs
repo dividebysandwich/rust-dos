@@ -4,8 +4,9 @@
 //! DISPDIB.DLL (`kernel32::process::load_module`), and the messages it
 //! takes. Windows 95 and 98 ship DISPDIB.DLL, a 16-bit DLL, in SYSTEM,
 //! and it registers the class as it loads. The built-in Windows has the
-//! class from the start, as one of the system's, and has no file of the
-//! DLL.
+//! class from the start, as one of the system's. Its DISPDIB.DLL in
+//! SYSTEM is the built-in 16-bit module (`win16::dispdib`), which has
+//! the DLL's entry points for the raw VGA modes and registers nothing.
 //!
 //! The program sends the format of its pictures (WM_COPYDATA with
 //! `DDM_SETFMT`: a BITMAPINFO of 8 bits a pixel, 320 pixels wide and
@@ -279,7 +280,7 @@ fn draw(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
 
 /// Put the VGA in the 320-pixel mode of `height` lines and clear it:
 /// mode 13h, unchained for 240 and 400 lines (Mode X's registers).
-fn set_vga_mode(cpu: &mut Cpu, height: u32) {
+pub(crate) fn set_vga_mode(cpu: &mut Cpu, height: u32) {
     crate::win32::dos(cpu, |cpu| {
         crate::interrupts::int10::set_mode(cpu, 0x13);
         if height == 200 {

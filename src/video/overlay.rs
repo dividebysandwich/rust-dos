@@ -336,6 +336,14 @@ pub fn draws_windows_cursor(bus: &Bus) -> bool {
     shown_windows_cursor(bus).is_some()
 }
 
+/// Whether the host's pointer is to be hidden over the picture: where
+/// the built-in Windows draws its cursor, which stands for it, and where
+/// a program has hidden Windows' cursor, as a real PC then shows no
+/// pointer but the one the program may draw itself.
+pub fn hides_host_pointer(bus: &Bus) -> bool {
+    draws_windows_cursor(bus) || cursor::hidden(&bus.win32)
+}
+
 /// What `draw_cursors` draws from, as one number: where it would draw the
 /// same, the number is the same.
 pub fn cursors_key(bus: &Bus, cursor_visible: bool) -> u64 {

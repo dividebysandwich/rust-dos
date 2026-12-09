@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 158;
-/// The W32 versions this rust-dos loads: 136 to 157 and its own (138's
+const WIN32_VERSION: u16 = 162;
+/// The W32 versions this rust-dos loads: 136 to 161 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -54,14 +54,19 @@ const WIN32_VERSION: u16 = 158;
 /// `ddraw::display::VDD_SAVED`, 154's no Win16 task's shims, VMM of
 /// Windows 3.1 or task that ran last, `win16::task::TASK_SHIMS_SAVED`,
 /// 155's no MCIAVI position marks, `winmm::mci::video::SIGNAL_SAVED`,
-/// 156's no Winsock startup references or tokens, `wsock32::STARTUP_SAVED`,
-/// and 157's no per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`).
+/// 156's no multimedia stream's renderer volume,
+/// `dshow::stream::GAIN_SAVED`, 157's one cursor count for all input
+/// queues, `user32::input::CURSOR_COUNTS_SAVED`, 158's 16-bit queue
+/// counts, `user32::input::WIDE_CURSOR_COUNTS_SAVED`, 159's no Win16
+/// DISPDIB nesting, `ddraw::display::DISPDIB16_SAVED`, 160's no Winsock
+/// startup references or tokens, `wsock32::STARTUP_SAVED`, and 161's no
+/// per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 23] = [
+const WIN32_LOADS: [u16; 27] = [
     136,
     137,
     138,
@@ -84,6 +89,10 @@ const WIN32_LOADS: [u16; 23] = [
     155,
     156,
     157,
+    158,
+    159,
+    160,
+    161,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1101,6 +1110,7 @@ impl Bus {
         // The processes' stubs from older tables call what their programs
         // were bound to.
         crate::win32::stub_tables::mend(self, w32_version)?;
+        crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
         // slots where Windows 98 has them.
         crate::win32::thread::mend_tibs(self);
@@ -1366,8 +1376,12 @@ mod tests {
         (154, 0xDB24_7AAA_3424_A63C), // Win16's VDD display owner
         (155, 0x9341_BE25_5D14_E9BF), // Win16 tasks' shims, Windows 3.1's VMM, last task
         (156, 0x565B_CDF0_8BF6_72B0), // MCIAVI position marks
-        (157, 0x834B_9170_F84A_AED1), // Winsock startup refs and tokens
-        (158, 0xCAD1_DF70_9CBA_F7FD), // Winsock's per-thread answers
+        (157, 0x6D21_55B3_C073_2A3F), // a multimedia stream's renderer volume
+        (158, 0x1521_DE86_D713_9854), // input queues' ShowCursor counts
+        (159, 0xA065_8A13_2C58_CDAB), // 32-bit cursor counts
+        (160, 0x8493_35C5_0C37_E3DE), // Win16 DISPDIB nesting
+        (161, 0x182C_0A75_E839_4BAB), // Winsock startup refs and tokens
+        (162, 0x4259_98DC_1629_9CC7), // Winsock's per-thread answers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

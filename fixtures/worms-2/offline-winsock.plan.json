@@ -7,7 +7,7 @@
   "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
  },
  "setups": {
-  "voodoo3": {
+  "voodoo3-offline": {
    "window": "none",
    "toadforce_gl": false,
    "renderer": ["video.voodoo.opengl", false],
