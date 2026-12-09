@@ -144,6 +144,23 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.je(fail)?;
     a.push(edi)?;
     a.call(func(0, 4))?;
+
+    // A fixed block of 8 bytes is freed too, as Win98 SE frees it.
+    a.mov(ebx, 8)?;
+    a.push(8)?;
+    a.push(0x40)?;
+    a.call(func(0, 3))?;
+    a.mov(edi, eax)?;
+    a.test(edi, edi)?;
+    a.jz(fail)?;
+    a.push(edi)?;
+    a.call(func(2, 1))?;
+    a.test(eax, eax)?;
+    a.jnz(fail)?;
+    a.push(edi)?;
+    a.call(func(0, 2))?;
+    a.test(eax, eax)?;
+    a.jnz(fail)?;
     a.xor(ebx, ebx)?;
     a.set_label(&mut fail)?;
     a.push(ebx)?;
