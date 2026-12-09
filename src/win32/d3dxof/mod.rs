@@ -11,10 +11,13 @@ use crate::cpu::Cpu;
 use parser::{Child, Object, Parser, Templates};
 use std::collections::BTreeMap;
 
-const BAD_ALLOC: u32 = 0x8876_0352;
+// DXFILEERR_* of dxfile.h: MAKE_DDHRESULT(850) is BADOBJECT, 851
+// BADVALUE and 854 BADALLOC.
 const BAD_VALUE: u32 = 0x8876_0353;
+const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
 const FILE_NOT_FOUND: u32 = 0x8876_0359;
+const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
 const BAD_FILE_FLOAT_SIZE: u32 = 0x8876_035F;
@@ -23,6 +26,14 @@ const BAD_DATA_REFERENCE: u32 = 0x8876_0365;
 const NO_MORE_OBJECTS: u32 = 0x8876_0367;
 const MAX_FILE_BYTES: u32 = 32 * 1024 * 1024;
 pub(super) const SAVED: u16 = 157;
+
+// CreateEnumObject's load options (DXFILELOAD_* of dxfile.h), which say
+// what its source points to.
+const LOAD_FROM_FILE: u32 = 0;
+const LOAD_FROM_RESOURCE: u32 = 1;
+const LOAD_FROM_MEMORY: u32 = 2;
+const LOAD_FROM_STREAM: u32 = 4;
+const LOAD_FROM_URL: u32 = 8;
 
 const FILE: usize = 0;
 const ENUM: usize = 1;
@@ -39,7 +50,7 @@ pub(super) static DLL: Dll = Dll {
         api("XFile_AddRef", 0, 1, add_ref),
         api("XFile_Release", 0, 1, release),
         api("XFile_CreateEnumObject", 0, 4, create_enum),
-        api("XFile_CreateSaveObject", 0, 4, unsupported),
+        api("XFile_CreateSaveObject", 0, 4, create_save_object),
         api("XFile_RegisterTemplates", 0, 3, register),
         api("XFileEnum_GetNextDataObject", 0, 2, next_data),
         api("XFileEnum_GetDataObjectById", 0, 3, by_id),
@@ -49,9 +60,9 @@ pub(super) static DLL: Dll = Dll {
         api("XFileData_GetData", 0, 4, get_data),
         api("XFileData_GetType", 0, 2, get_type),
         api("XFileData_GetNextObject", 0, 2, next_child),
-        api("XFileData_AddDataObject", 0, 2, unsupported),
-        api("XFileData_AddDataReference", 0, 3, unsupported),
-        api("XFileData_AddBinaryObject", 0, 6, unsupported),
+        api("XFileData_AddDataObject", 0, 2, add_data_object),
+        api("XFileData_AddDataReference", 0, 3, add_data_reference),
+        api("XFileData_AddBinaryObject", 0, 6, add_binary_object),
         api("XFileDataReference_Resolve", 0, 2, resolve),
     ],
     vars: &[],
@@ -402,11 +413,10 @@ fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iface) = interface_for(cpu, this, FILE) else {
         return Some(BAD_VALUE);
     };
-    if size > MAX_FILE_BYTES || at == 0 || !cpu.bus.guest_probe(at, size as usize, false) {
-        return Some(BAD_VALUE);
-    }
-    let mut bytes = vec![0; size as usize];
-    cpu.bus.guest_read_bytes(at, &mut bytes);
+    let bytes = match guest_bytes(cpu, at, size) {
+        Ok(bytes) => bytes,
+        Err(error) => return Some(error),
+    };
     let mut parser = match Parser::new(&bytes) {
         Ok(parser) => parser,
         Err(error) => return Some(parser_error(error)),
@@ -434,11 +444,76 @@ fn read_file(cpu: &mut Cpu, path: &str) -> Result<Vec<u8>, u32> {
                 return Ok(Vec::new());
             }
             kernel32::seek_file(cpu, handle, 0, 0)?;
-            kernel32::read_file(cpu, handle, len)
+            // A read can give fewer bytes than it was asked for.
+            let mut bytes = Vec::with_capacity(len as usize);
+            while bytes.len() < len as usize {
+                let chunk = kernel32::read_file(cpu, handle, len - bytes.len() as u32)?;
+                if chunk.is_empty() {
+                    break;
+                }
+                bytes.extend(chunk);
+            }
+            Ok(bytes)
         })
         .map_err(|_| BAD_FILE_TYPE);
     kernel32::files::close(cpu, handle);
     result
+}
+
+/// The `size` bytes of guest memory at `at`: templates, or an X file in
+/// memory or in a resource.
+fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
+    if size > MAX_FILE_BYTES || at == 0 || !cpu.bus.guest_probe(at, size as usize, false) {
+        return Err(BAD_VALUE);
+    }
+    let mut bytes = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(at, &mut bytes);
+    Ok(bytes)
+}
+
+/// The X file CreateEnumObject's `source` gives under the load option
+/// `flags`, or the error it returns. None when the program ends on an
+/// option that isn't written.
+fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
+    Some(match flags {
+        LOAD_FROM_FILE => match super::user32::string_at(cpu, source) {
+            Some(path) => read_file(cpu, &path),
+            None => Err(BAD_VALUE),
+        },
+        // A DXFILELOADRESOURCE: the module, the resource's name and its
+        // type, as FindResourceA takes them.
+        LOAD_FROM_RESOURCE => {
+            if source == 0 || !cpu.bus.guest_probe(source, 12, false) {
+                return Some(Err(BAD_VALUE));
+            }
+            let module = cpu.bus.guest_read_32(source);
+            let name = cpu.bus.guest_read_32(source + 4);
+            let kind = cpu.bus.guest_read_32(source + 8);
+            match kernel32::resource_data(cpu, module, kind, name) {
+                Some(Ok((at, size))) => guest_bytes(cpu, at, size),
+                Some(Err(_)) => Err(RESOURCE_NOT_FOUND),
+                None => Err(BAD_VALUE),
+            }
+        }
+        // A DXFILELOADMEMORY: the file's address and its size.
+        LOAD_FROM_MEMORY => {
+            if source == 0 || !cpu.bus.guest_probe(source, 8, false) {
+                return Some(Err(BAD_VALUE));
+            }
+            let at = cpu.bus.guest_read_32(source);
+            let size = cpu.bus.guest_read_32(source + 4);
+            guest_bytes(cpu, at, size)
+        }
+        LOAD_FROM_STREAM => {
+            let function = "IDirectXFile::CreateEnumObject from an IStream";
+            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
+        }
+        LOAD_FROM_URL => {
+            let function = "IDirectXFile::CreateEnumObject from a URL";
+            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
+        }
+        _ => Err(BAD_VALUE),
+    })
 }
 
 fn create_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -450,13 +525,7 @@ fn create_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iface) = interface_for(cpu, this, FILE) else {
         return Some(BAD_VALUE);
     };
-    if flags != 0 {
-        return Some(BAD_VALUE);
-    }
-    let Some(path) = super::user32::string_at(cpu, source) else {
-        return Some(BAD_VALUE);
-    };
-    let bytes = match read_file(cpu, &path) {
+    let bytes = match source_bytes(cpu, source, flags)? {
         Ok(bytes) => bytes,
         Err(error) => return Some(error),
     };
@@ -849,6 +918,12 @@ fn get_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-fn unsupported(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0x8000_4001)
+// The save side isn't written yet. Each method returns an HRESULT, so from
+// guest code it fails with E_NOTIMPL.
+super::not_written_handlers! {
+    DLL.name;
+    create_save_object: "IDirectXFile::CreateSaveObject" => com::E_NOTIMPL,
+    add_data_object: "IDirectXFileData::AddDataObject" => com::E_NOTIMPL,
+    add_data_reference: "IDirectXFileData::AddDataReference" => com::E_NOTIMPL,
+    add_binary_object: "IDirectXFileData::AddBinaryObject" => com::E_NOTIMPL,
 }
