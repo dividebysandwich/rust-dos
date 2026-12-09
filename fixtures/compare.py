@@ -36,7 +36,12 @@ At every stop, a stop with only input included, it compares:
   the audio peaks         for a setup with "audio_peak" (run.py says what
                           each covers). Runs of which only one has peaks
                           aren't comparable, and neither is a run that
-                          has them at only some of its stops.
+                          has them at only some of its stops. A run whose
+                          build set the peak back to 0 at every
+                          /api/status ("every_read" in run.py's help) is
+                          named in the report: another reader of the
+                          status during that run would have lowered its
+                          peaks.
 
 A stop "after" a wait (run.py) is compared by its time and instruction
 count since the wait was met, and so are the times at which its input
@@ -363,6 +368,13 @@ def compare(a, b, repeat, workers_differ):
     print(f"Named answers: {answers} of {count} stops differ.")
     if any("audio_peak" in stop for stop in stops[0]):
         print(f"Audio peaks: {peaks} of {count} stops differ.")
+        for run in (a, b):
+            # Records from before run.py saved it came from such builds.
+            if run.result.get("audio_peak_reset", "every_read") == "every_read":
+                print(
+                    f"{run.folder.name}: its build sets the audio peak back to 0 at every "
+                    "/api/status, so another reader of it during the run could have lowered its peaks."
+                )
     shifted = compare_waits(a, b)
     return bool(machine or answers or peaks or sent[0] != sent[1] or shifted)
 

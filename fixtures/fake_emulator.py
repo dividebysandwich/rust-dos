@@ -134,7 +134,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if faults.get("journal_gone"):
                 return self.answer({"error": "the entries after it are gone"}, 410)
             return self.answer({"next": len(fake.journal), "entries": entries})
-        if path == "/api/status":
+        if path in ("/api/status", "/api/status?reset_peak=true"):
             # DebugHub::status in src/debug/status.rs.
             renderer = "OpenGL"
             if faults.get("software_at") == fake.stops:
@@ -142,11 +142,17 @@ class Fake(http.server.BaseHTTPRequestHandler):
             card = {"model": faults["card"]} if "card" in faults else None
             if faults.get("clear_takes_time") and fake.stops == 0:
                 fake.ns += 1
-            # Cmd::Status in src/debug/dispatch.rs sets the peak back to 0.
-            peak, fake.peak = fake.peak, 0
+            # Cmd::Status in src/debug/dispatch.rs sets the peak back to 0
+            # when asked. Builds from before reset_peak did at every read,
+            # and their audio_json in src/debug/status.rs had no
+            # peak_reset.
+            peak, old = fake.peak, faults.get("every_read")
+            if old or path.endswith("reset_peak=true"):
+                fake.peak = 0
+            audio = {"peak": peak} if old else {"peak": peak, "peak_reset": "on_request"}
             return self.answer(
                 {
-                    "audio": {} if faults.get("no_peak") else {"peak": peak},
+                    "audio": {} if faults.get("no_peak") else audio,
                     "paused": not faults.get("not_paused"),
                     "icount": fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
@@ -242,7 +248,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
         fake.reach(planned + faults.get("late", {}).get(str(fake.stops), 0))
         fake.icount = fake.ns // 10
         # pump_audio in src/audio.rs keeps the loudest until a status sets
-        # it back to 0. From 0, any value a test gives is taken, so that
+        # it back to 0 (above). From 0, any value a test gives is taken, so that
         # it can be one that the emulator never gives.
         peaks = faults.get("peaks", [])
         peak = peaks[fake.stops - 1] if fake.stops <= len(peaks) else 0

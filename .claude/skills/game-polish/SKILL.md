@@ -216,8 +216,12 @@ than replaying one level. A useful order:
 Work in the act-then-look loop. Use `/api/screen/text` in text modes and
 `/api/screenshot` in graphics modes, and look at each screenshot rather
 than assuming what it shows. Every few minutes, `tail` the watcher's
-`alerts.log` and `trouble.log`, and read `/api/status` for the audio
-`peak` (0 while the game should make sound is a finding).
+`alerts.log` and `trouble.log`, and read the audio `peak` in
+`/api/status?reset_peak=true`: the loudest sample since your previous such
+read (plain reads, the watcher's included, leave it). 0 while the game
+should make sound is a lead. Before you file "no sound" or "silent",
+record `/ws/audio` over the scene and look for non-zero samples, since a
+peak can read 0 when the game made sound, as when another reader reset it.
 
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
