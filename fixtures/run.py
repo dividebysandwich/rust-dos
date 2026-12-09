@@ -139,10 +139,11 @@ refused too. So is one of up to 64 KiB that could be a CUE sheet: its
 lines' first words, without their quotes, include FILE and TRACK. With an
 .iso or a CUE sheet, the run is refused if there is a subchannel file
 (.sub or .subcode) that the emulator would look for. For a BlindWrite
-descriptor, list "." for the descriptor, each data file it names, and
-its .bwa file if present. Data filenames must be plain ASCII basenames
-in the descriptor's folder. In a drive's folder,
-the case of PATH doesn't matter, since the emulator's drives ignore it.
+descriptor (.b5t or .b6t), "." is the descriptor, and each data file it
+names and its .bwa file, if there is one, are listed too, by their
+names. Those files are next to the descriptor, and their names are
+ASCII, with no folders. In a drive's folder, the case of PATH doesn't
+matter, since the emulator's drives ignore it.
 If two names in a folder match one part of PATH, the run is refused. null
 means that there must be no such file. Other names that the emulator
 finds a file by, such as its 8.3 name, aren't checked. Each --arg that
@@ -568,6 +569,16 @@ CUE_WORDS = (
 )
 
 
+def plain_name(name):
+    """Whether a disc image's name for a file beside it is one that the
+    runner and the emulator find in the same place: printable ASCII, with
+    no folder or drive. Windows drops the dots and spaces at the end of a
+    name, so those are refused, and spaces at its start too."""
+    plain = bool(name) and name.isascii() and name.isprintable()
+    plain = plain and not re.search(r"[\\/:]", name)
+    return plain and name == name.strip(" ").rstrip(".")
+
+
 def cue_files(sheet):
     """The files that the CUE sheet names, as {name in lower case: path}.
     The emulator reads more kinds of sheet (sheet and find_file in
@@ -594,10 +605,7 @@ def cue_files(sheet):
             need(line.count('"') % 2 == 0, f"{where}: {line!r} has a quote that isn't closed")
             continue
         name = match[1] or match[2]
-        # Windows drops the dots and spaces at the end of a name.
-        plain = name.isascii() and name.isprintable() and not re.search(r"[\\/:]", name)
-        plain = plain and name == name.strip(" ").rstrip(".")
-        need(plain, f"{where}: {name!r} isn't a plain ASCII name")
+        need(plain_name(name), f"{where}: {name!r} isn't a plain ASCII name")
         path = in_any_case(sheet.parent, name, sheet.name)
         need(path and path.is_file(), f"{where}: {name} is missing")
         found[name.lower()] = path
@@ -622,19 +630,21 @@ def no_subchannel_files(image, names=()):
 
 
 def blindwrite_files(image):
-    """Read the data block names as src/cdrom/b6t.rs does.
-
-    Only support basenames so the emulator and the runner look for each
-    data file in the same folder. Track and session layout still belongs
-    to the emulator's image reader.
-    """
+    """The data files that the BlindWrite descriptor names, read as
+    parse in src/cdrom/b6t.rs reads them, and its .bwa file if there is
+    one (bwa_file in src/cdrom/image.rs), as {name in lower case: path}.
+    Only plain names are taken, so the runner and the emulator look for
+    each file in the descriptor's folder. The emulator checks the rest of
+    the descriptor, its sessions and tracks."""
+    need(image.name.isascii(), f"{image.name!r} isn't an ASCII name")
     limit = 1024 * 1024
     with image.open("rb") as file:
         data = file.read(limit + 1)
     why = f"{image.name}: invalid or oversized BlindWrite descriptor"
     need(
-        260 <= len(data) <= limit and data.startswith(b"BWT5 STREAM SIGN")
-        and data.endswith(b"BWT5 STREAM FOOT") and image.name.isascii(),
+        260 <= len(data) <= limit
+        and data.startswith(b"BWT5 STREAM SIGN")
+        and data.endswith(b"BWT5 STREAM FOOT"),
         why,
     )
     profile, = struct.unpack_from("<H", data, 48)
@@ -658,8 +668,7 @@ def blindwrite_files(image):
         name = data[offset:offset + name_len].decode("utf-16-le", errors="replace")
         name = name.rstrip("\0")
         offset += name_len + 4
-        plain = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_. -]*", name)
-        need(plain and name[-1] not in ". ", f"{image.name}: {name!r} isn't a plain ASCII name")
+        need(plain_name(name), f"{image.name}: {name!r} isn't a plain ASCII name")
         path = in_any_case(image.parent, name, image.name)
         need(path and path.is_file(), f"{image.name}: {name} is missing")
         exact = image.parent / name

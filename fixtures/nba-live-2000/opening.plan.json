@@ -11,7 +11,6 @@
       "window": "none",
       "toadforce_gl": false,
       "renderer": ["video.voodoo.renderer", "software"],
-      "audio_peak": true,
       "answers": {
         "/api/status": ["video.voodoo.triangles", "video.voodoo.bus_writes"],
         "/api/stats": ["win32_calls.calls"]
@@ -19,24 +18,35 @@
     }
   },
   "stops": [
-    {"ms": 210000, "shot": "main-menu", "input": [
+    {"ms": 178000, "input": [
+      {"type": "wait_frame", "hash": "e2112558afc36a93928384e6",
+       "timeout_ms": 37000, "label": "title"}
+    ]},
+    {"after": {"wait": "title", "ms": 13440, "limit_ms": 240000},
+     "shot": "main-menu", "input": [
       {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
     ]},
-    {"ms": 214000, "shot": "controller-setup", "input": [
+    {"after": {"wait": "title", "ms": 17440, "limit_ms": 244000},
+     "shot": "controller-setup", "input": [
       {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
     ]},
-    {"ms": 218000, "shot": "starting-lineup", "input": [
+    {"after": {"wait": "title", "ms": 21440, "limit_ms": 248000},
+     "shot": "starting-lineup", "input": [
       {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
     ]},
-    {"ms": 262000, "shot": "arena-opening"},
-    {"ms": 311000, "shot": "tipoff", "input": [
+    {"after": {"wait": "title", "ms": 65440, "limit_ms": 292000},
+     "shot": "arena-opening"},
+    {"after": {"wait": "title", "ms": 114440, "limit_ms": 341000},
+     "shot": "tipoff", "input": [
       {"type": "key", "key": "enter"}
     ]},
-    {"ms": 321000, "shot": "jump-ball", "input": [
+    {"after": {"wait": "title", "ms": 124440, "limit_ms": 351000},
+     "shot": "jump-ball", "input": [
       {"type": "key", "key": "rshift", "hold_ms": 180},
       {"type": "key", "key": "right", "hold_ms": 1200},
       {"type": "key", "key": "lctrl", "hold_ms": 160}
     ]},
-    {"ms": 333000, "shot": "first-quarter"}
+    {"after": {"wait": "title", "ms": 136440, "limit_ms": 363000},
+     "shot": "first-quarter"}
   ]
 }

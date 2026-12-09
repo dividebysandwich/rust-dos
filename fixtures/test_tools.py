@@ -738,7 +738,9 @@ class Run(Tools):
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
 
-    def blindwrite_drive(self, name="Disc.B6I"):
+    def blindwrite_drive(self, name="Disc.B6I", file="Disc.B6I"):
+        """Make D: a BlindWrite descriptor whose one data block is in the
+        file `name`, with the file `file` beside it, and list both."""
         sheet = self.root / "disc.b6t"
         header = bytearray(260)
         header[:16] = b"BWT5 STREAM SIGN"
@@ -748,7 +750,7 @@ class Run(Tools):
         sheet.write_bytes(
             header + struct.pack("<2I", 1, 0) + block + bytes(4) + b"BWT5 STREAM FOOT"
         )
-        track = self.root / "Disc.B6I"
+        track = self.root / file
         track.write_bytes(b"sectors")
         self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
         self.arguments["disc"] = sheet
@@ -773,9 +775,21 @@ class Run(Tools):
         names["DISC.BWA"] = self.run.hash_file(bwa)
         self.complete()
 
+    def test_blindwrite_takes_a_data_file_named_as_a_player_names_an_image(self):
+        # BlindWrite names the data file after the image.
+        name = "Game (Disc 1) [v1.1] & more.B6I"
+        self.blindwrite_drive(name, file=name)
+        self.complete()
+
     def test_blindwrite_rejects_names_outside_the_descriptors_folder(self):
         self.blindwrite_drive(r"..\Disc.B6I")
         self.refused("isn't a plain ASCII name")
+
+    def test_blindwrite_rejects_names_that_hosts_read_differently(self):
+        for name in ("Disc.B6I.", "Disc.B6I ", " Disc.B6I", "D:Disc.B6I", "Di\tsc.B6I"):
+            with self.case(name=name):
+                self.blindwrite_drive(name)
+                self.refused("isn't a plain ASCII name")
 
     def test_blindwrite_refuses_a_truncated_descriptor(self):
         self.blindwrite_drive()
