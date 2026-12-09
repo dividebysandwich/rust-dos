@@ -1,0 +1,42 @@
+{
+  "cycles": 100000,
+  "start_time": "2002-03-26 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "toadforce-gl": {
+      "window": "hidden",
+      "toadforce_gl": true,
+      "renderer": ["video.toadforce.renderer", "OpenGL"],
+      "answers": {
+        "/api/status": ["program", "video.toadforce.commands.draws"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 10000, "shot": "intro", "input": [
+      {"type": "key", "key": "esc", "hold_ms": 180}
+    ]},
+    {"ms": 18000, "shot": "title", "input": [
+      {"type": "mouse", "action": "click", "x": 353, "y": 503, "hold_ms": 120}
+    ]},
+    {"ms": 21000, "shot": "training", "input": [
+      {"type": "mouse", "action": "click", "x": 123, "y": 180, "hold_ms": 120}
+    ]},
+    {"ms": 23000, "shot": "briefing", "input": [
+      {"type": "mouse", "action": "click", "x": 643, "y": 552, "hold_ms": 120}
+    ]},
+    {"ms": 65000, "shot": "cockpit", "input": [
+      {"type": "key", "key": "f2", "hold_ms": 180}
+    ]},
+    {"ms": 68000, "shot": "forward", "input": [
+      {"type": "key", "key": "e", "hold_ms": 180},
+      {"type": "wait", "ms": 500},
+      {"type": "key", "key": "f3", "hold_ms": 180}
+    ]},
+    {"ms": 83000, "shot": "chase-engines"}
+  ]
+}
