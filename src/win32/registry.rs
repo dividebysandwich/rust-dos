@@ -288,9 +288,13 @@ impl Registry {
         registry
     }
 
-    /// The printer registrations under HKCC and HKLM. Windows 98 SE
-    /// keeps the printer list and its `Default` value even with no
-    /// printer installed.
+    /// The printer registrations under HKCC and HKLM, as Windows 98 SE
+    /// has them for its default printer (the probe in
+    /// tests/win32/data/win98-printer-name.c). Windows 98 SE keeps the
+    /// printer list and its `Default` value even with no printer
+    /// installed. Values that already hold what they should aren't set
+    /// again, so a registry restored from a state doesn't count as
+    /// changed and isn't written to the file for this.
     fn sync_printer(&mut self, present: bool) {
         use super::gdi32::print::{DEVICE, DRIVER};
 
@@ -307,24 +311,14 @@ impl Registry {
             .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case(DEVICE))
         {
             let name = if present { DEVICE } else { "" };
-            self.set_value(
-                printers,
-                "Default",
-                REG_SZ,
-                format!("{name}\0").into_bytes(),
-            );
+            self.keep_text(printers, "Default", name);
         }
 
         let machine_path = format!(r"{PRINTERS}\{DEVICE}");
         if present {
             self.create(printers, DEVICE);
             let (driver, _) = self.create(LOCAL_MACHINE, &machine_path);
-            self.set_value(
-                driver,
-                "Printer Driver",
-                REG_SZ,
-                format!("{DRIVER}\0").into_bytes(),
-            );
+            self.keep_text(driver, "Printer Driver", DRIVER);
         } else {
             if let Some(key) = self.child(printers, DEVICE) {
                 self.delete(key);
@@ -333,6 +327,17 @@ impl Registry {
                 self.delete(key);
             }
         }
+    }
+
+    /// Set the string value `name` of `key` to `text`, unless it holds
+    /// that already: unlike `set_value`, that is no change even when the
+    /// file may have other data.
+    fn keep_text(&mut self, key: u32, name: &str, text: &str) {
+        let data = format!("{text}\0").into_bytes();
+        if self.value(key, name).is_some_and(|v| v.kind == REG_SZ && v.data == data) {
+            return;
+        }
+        self.set_value(key, name, REG_SZ, data);
     }
 
     /// Something changed, so the next close of a key saves.
@@ -1944,6 +1949,9 @@ mod tests {
         cpu.bus.win32.reset();
         let mut state = Reader::new(&state.buf);
         State::load(&mut cpu.bus.win32.registry, &mut state).unwrap();
+        // A program's first registry call after the load puts the
+        // printer's keys in again, which the state already has.
+        get(&mut cpu);
         save(&mut cpu);
         assert!(saved("\"Scene\"=\"2\""), "the load itself changes nothing");
         set_scene(&mut cpu, "1");

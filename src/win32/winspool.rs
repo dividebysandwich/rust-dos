@@ -273,6 +273,8 @@ const PRINTER_HANDLE: u32 = 0x5052_0001;
 const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_PRINTER_NAME: u32 = 1801;
 
+/// Whether the string at `name` is the built-in Windows' printer's name
+/// (case ignored), while there is a printer.
 fn names_printer(cpu: &mut Cpu, name: u32) -> bool {
     name != 0 && cpu.bus.windows_printer() && {
         let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
@@ -322,8 +324,9 @@ const FAILED: u32 = u32::MAX;
 /// in `output` for DM_OUT_BUFFER, its orientation the one of `input` for
 /// DM_IN_BUFFER. The printer has no settings dialog, so DM_IN_PROMPT shows
 /// none and gives IDOK. Windows 98 SE accepts a null handle with the
-/// printer's name. If that lookup fails it leaves last error alone.
-/// An invalid non-null handle gives -1 with ERROR_INVALID_HANDLE.
+/// printer's name. If that lookup fails it leaves last error alone. An
+/// invalid non-null handle gives -1 with ERROR_INVALID_HANDLE
+/// (tests/win32/data/win98-printer-name.c).
 fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use super::gdi32::print;
     let &[_window, printer, device, output, input, mode] = args else {
