@@ -1684,6 +1684,7 @@ static APIS: &[Api] = &[
     stdcall("SetTextJustification", 413, 3, dc::set_text_justification),
     stdcall("GetTextCharset", 303, 1, font::get_text_charset),
     stdcall("GetTextCharsetInfo", 304, 3, font::get_text_charset_info),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
     stdcall("AddFontResourceA", 107, 1, font::add_font_resource),
     stdcall(
         "CreateScalableFontResourceA",
