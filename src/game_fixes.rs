@@ -1101,8 +1101,9 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 ///
 /// and the game's own `je 004946D7` that follows takes the toggle's zero
 /// flag, as it took that of the code it replaces. 68D8C8 holds only 0 or
-/// 1: in the Sold Out release its writers store 0, 1, the SETE of this
-/// toggle, or 0 when the view of a picked opponent times out. The
+/// 1: its writers are the SETE of this toggle (00494640), stores of 0
+/// (00494828, 004948A0), and the frame's store of ESI at 00496C46, which
+/// is 0 there (`xor esi,esi` at 00496BE6). The
 /// handler's ESI, which the replaced code loaded with the old flag, is
 /// written again before its next read (00494697) and popped at the end.
 /// So T behaves as the game shipped it in every case but one: when it
@@ -1165,6 +1166,64 @@ const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
         &[
             0xA1, 0xC8, 0xD8, 0x68, 0x00, 0x0B, 0x05, 0xF0, 0xD6, 0x68, 0x00, 0x74, 0xE7, 0x83,
             0x35, 0xC8, 0xD8, 0x68, 0x00, 0x01,
+        ],
+    )],
+    data: &[],
+};
+
+/// The same fix for Carmageddon II's software version as Super Patch V2.0
+/// leaves it: CARMA2_SW.ICD, which CARMA2_SW.EXE starts as the 3dfx
+/// version's loader does. Its handler (004918F0) is the 3dfx one's, with
+/// its own globals: 685E60 and 741E44 for the network game, 68791C for
+/// the opponent shown last, 687920 for watching, 687748 for the car the
+/// view is on, and 004A2B30 for the call that finds the car's player.
+/// T faults the same way, at 0049196D. 687920's writers are as 68D8C8's
+/// are in the 3dfx version: the toggle's SETE (00491940), stores of 0
+/// (00491B28, 00491BA0), and the frame's store of ESI (00493AE6), 0 from
+/// `xor esi,esi` at 00493A86. The patch is the same 20 bytes at 00491931.
+///
+/// Offsets are RVAs: the program loads at 400000h. CARMA2_SW.ICD of
+/// 2656768 bytes, time stamp 3662DDADh, whose .text SafeDisc decrypts
+/// before it jumps to the program's entry point, 00573F20.
+const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
+    checks: &[
+        // The handler's start, to the toggle, as in CARMA2_HW.ICD.
+        Bytes {
+            at: 0x918F0,
+            bytes: &[
+                0x8B, 0x0D, 0x60, 0x5E, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
+                0x56, 0x57, 0x74, 0x1A, 0xA1, 0x44, 0x1E, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
+                0x84, 0xE6, 0x00, 0x00, 0x00, 0x8B, 0x50, 0x44, 0x85, 0xD2, 0x0F, 0x84, 0xDB, 0x00,
+                0x00, 0x00, 0xA1, 0x1C, 0x79, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C, 0x6A, 0x00, 0xB9,
+                0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00,
+            ],
+        },
+        // After the toggle, to the read that faults (0049196D).
+        Bytes {
+            at: 0x91945,
+            bytes: &[
+                0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x48, 0x77,
+                0x68, 0x00, 0xE8, 0xD6, 0x11, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83,
+                0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15, 0x48, 0x77, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B,
+                0x8A, 0x80, 0x00, 0x00, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    // mov esi,[687920] / xor eax,eax / test esi,esi / sete al / test
+    // eax,eax / mov [687920],eax becomes mov eax,[687920] / or
+    // eax,[687748] / jz 00491925 / xor dword [687920],1.
+    patches: &[(
+        Bytes {
+            at: 0x91931,
+            bytes: &[
+                0x8B, 0x35, 0x20, 0x79, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85,
+                0xC0, 0xA3, 0x20, 0x79, 0x68, 0x00,
+            ],
+        },
+        &[
+            0xA1, 0x20, 0x79, 0x68, 0x00, 0x0B, 0x05, 0x48, 0x77, 0x68, 0x00, 0x74, 0xE7, 0x83,
+            0x35, 0x20, 0x79, 0x68, 0x00, 0x01,
         ],
     )],
     data: &[],
@@ -1567,13 +1626,24 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "carma2-hw-watch-toggle",
-        game: "Carmageddon II (3dfx version)",
+        game: "Carmageddon II with SCi's Super Patch V2.0 (3dfx version)",
         reason: "T, which shows an opponent's view, stops the game with a page fault when no \
-                 car is near",
+                 car is near; the fix needs the Super Patch V2.0 installed",
         kind: Kind::Win32Decrypted {
             program: "CARMA2_HW.ICD",
             size: 2_679_808,
             code: &CARMA2_HW_WATCH_TOGGLE,
+        },
+    },
+    Fix {
+        name: "carma2-sw-watch-toggle",
+        game: "Carmageddon II with SCi's Super Patch V2.0 (software version)",
+        reason: "T, which shows an opponent's view, stops the game with a page fault when no \
+                 car is near; the fix needs the Super Patch V2.0 installed",
+        kind: Kind::Win32Decrypted {
+            program: "CARMA2_SW.ICD",
+            size: 2_656_768,
+            code: &CARMA2_SW_WATCH_TOGGLE,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of

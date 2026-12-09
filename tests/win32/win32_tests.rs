@@ -747,26 +747,55 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
-/// Where Carmageddon II's 3dfx program after Patch 2.0, CARMA2_HW.ICD,
-/// keeps what its key for an opponent's view uses, for
-/// `carma2_watch_toggle`.
+/// Where Carmageddon II's programs after Patch 2.0, CARMA2_HW.ICD (3dfx)
+/// and CARMA2_SW.ICD (software), keep what their key for an opponent's
+/// view uses, for `carma2_watch_toggle`.
 mod carma2 {
-    /// The key's handler.
-    pub const HANDLER: u32 = 0x49_45F0;
-    /// Non-zero in a network game.
-    pub const NETWORK: u32 = 0x68_B918;
-    /// The game's state, whose +74h is 7 where the key does nothing in a
-    /// network game, and whose +44h is 0 where it does nothing either.
-    pub const GAME: u32 = 0x74_B784;
-    /// The opponent shown last: picked with Y, or copied from the car the
-    /// view is on by the HUD's panel.
-    pub const PICKED: u32 = 0x68_D8C4;
-    /// Whether a car is watched.
-    pub const WATCHING: u32 = 0x68_D8C8;
-    /// The car the view is on: the nearest, or the one watched.
-    pub const NEAREST: u32 = 0x68_D6F0;
-    /// What the network game calls with the car, for its player.
-    pub const PLAYER: u32 = 0x4A_69B0;
+    /// One program's fix and addresses.
+    #[derive(Debug)]
+    pub struct Version {
+        /// The fix's name.
+        pub fix: &'static str,
+        /// The key's handler.
+        pub handler: u32,
+        /// Non-zero in a network game.
+        pub network: u32,
+        /// The game's state, whose +74h is 7 where the key does nothing in
+        /// a network game, and whose +44h is 0 where it does nothing
+        /// either.
+        pub game: u32,
+        /// The opponent shown last: picked with Y, or copied from the car
+        /// the view is on by the HUD's panel.
+        pub picked: u32,
+        /// Whether a car is watched.
+        pub watching: u32,
+        /// The car the view is on: the nearest, or the one watched.
+        pub nearest: u32,
+        /// What the network game calls with the car, for its player.
+        pub player: u32,
+    }
+
+    pub const HW: Version = Version {
+        fix: "carma2-hw-watch-toggle",
+        handler: 0x49_45F0,
+        network: 0x68_B918,
+        game: 0x74_B784,
+        picked: 0x68_D8C4,
+        watching: 0x68_D8C8,
+        nearest: 0x68_D6F0,
+        player: 0x4A_69B0,
+    };
+
+    pub const SW: Version = Version {
+        fix: "carma2-sw-watch-toggle",
+        handler: 0x49_18F0,
+        network: 0x68_5E60,
+        game: 0x74_1E44,
+        picked: 0x68_791C,
+        watching: 0x68_7920,
+        nearest: 0x68_7748,
+        player: 0x4A_2B30,
+    };
 }
 
 /// What T leads to in `carma2_watch_toggle`.
@@ -785,6 +814,8 @@ enum Carma2Toggle {
 /// One run of `carma2_watch_toggle`.
 #[derive(Clone, Copy, Debug)]
 struct Carma2Run {
+    /// The program, 3dfx or software.
+    version: &'static carma2::Version,
     /// The `game_fixes` setting.
     fixes: bool,
     /// A network game.
@@ -807,6 +838,7 @@ struct Carma2Run {
 impl Default for Carma2Run {
     fn default() -> Self {
         Carma2Run {
+            version: &carma2::HW,
             fixes: true,
             network: false,
             picked: true,
@@ -818,8 +850,8 @@ impl Default for Carma2Run {
     }
 }
 
-/// Press T in Carmageddon II, in a program made of the
-/// `carma2-hw-watch-toggle` fix's pieces at their RVAs in a file of the
+/// Press T in Carmageddon II, in a program made of the pieces of the fix
+/// for `run.version` at their RVAs in a file of the
 /// size the fix wants, whose code starts encrypted, as SafeDisc leaves
 /// it in the file. The program starts in a section of its own, as
 /// SafeDisc's code does: it calls GetVersion 20 times from there, then
@@ -833,15 +865,15 @@ impl Default for Carma2Run {
 /// (here the dword at the car, 22h), and at the message for no car (FAh)
 /// or for watching ended (FCh).
 fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
-    use carma2::*;
+    let v = run.version;
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32Decrypted {
         program,
         size,
         code,
-    } = by_name("carma2-hw-watch-toggle").unwrap().kind
+    } = by_name(v.fix).unwrap().kind
     else {
-        panic!("carma2-hw-watch-toggle patches decrypted code");
+        panic!("{} patches decrypted code", v.fix);
     };
     const TEXT: u32 = 0x1000;
     const CAR: u32 = 0x70_0000;
@@ -851,7 +883,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     // Where the encrypted code's key goes: each byte is xor'd with it.
     const KEY: u8 = 0x5A;
     const STUB_LEN: u32 = 0x1000;
-    let text_len = PLAYER - BASE - TEXT + 0x10;
+    let text_len = v.player - BASE - TEXT + 0x10;
     let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
     // The sections: the code, the section that decrypts it, the imports,
     // and the .bss, which holds the game's variables and the car. Made
@@ -882,25 +914,25 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     let mut a = CodeAssembler::new(32).unwrap();
     let mut early = a.create_label();
     a.call(get_version()).unwrap();
-    a.mov(dword_ptr(u64::from(NETWORK)), u32::from(run.network))
+    a.mov(dword_ptr(u64::from(v.network)), u32::from(run.network))
         .unwrap();
-    a.mov(dword_ptr(u64::from(GAME)), STATE).unwrap();
+    a.mov(dword_ptr(u64::from(v.game)), STATE).unwrap();
     a.mov(dword_ptr(u64::from(STATE + 0x44)), 1).unwrap();
     a.mov(
-        dword_ptr(u64::from(PICKED)),
+        dword_ptr(u64::from(v.picked)),
         if run.picked { STALE } else { 0 },
     )
     .unwrap();
     a.mov(
-        dword_ptr(u64::from(NEAREST)),
+        dword_ptr(u64::from(v.nearest)),
         if run.near { CAR } else { 0 },
     )
     .unwrap();
-    a.mov(dword_ptr(u64::from(WATCHING)), u32::from(run.watching))
+    a.mov(dword_ptr(u64::from(v.watching)), u32::from(run.watching))
         .unwrap();
     a.mov(dword_ptr(u64::from(CAR)), 0x22).unwrap();
     a.mov(word_ptr(u64::from(CAR + 0x80)), 0x21).unwrap();
-    a.call(u64::from(HANDLER)).unwrap();
+    a.call(u64::from(v.handler)).unwrap();
     a.ret().unwrap();
     a.set_label(&mut early).unwrap();
     a.call(get_version()).unwrap();
@@ -947,7 +979,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     // The handler's end, from ECX: 80h if a car is watched, or'd in, and
     // the handler's frame taken down.
     let end = |a: &mut CodeAssembler| {
-        a.mov(eax, dword_ptr(u64::from(WATCHING))).unwrap();
+        a.mov(eax, dword_ptr(u64::from(v.watching))).unwrap();
         a.shl(eax, 7).unwrap();
         a.or(eax, ecx).unwrap();
         a.pop(edi).unwrap();
@@ -956,12 +988,12 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
         a.ret().unwrap();
     };
     // After the single-player game's read, with the word in ECX.
-    let single = HANDLER + 0x84;
+    let single = v.handler + 0x84;
     let mut a = CodeAssembler::new(32).unwrap();
     end(&mut a);
     let single_end = a.assemble(u64::from(single)).unwrap();
     // Where the network game jumps, with the call's result + 28h in EDI.
-    let joined = HANDLER + 0x9A;
+    let joined = v.handler + 0x9A;
     let mut a = CodeAssembler::new(32).unwrap();
     a.lea(ecx, ptr(edi - 0x28)).unwrap();
     end(&mut a);
@@ -969,7 +1001,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     assert!(single + single_end.len() as u32 <= joined);
     // The message's call, after push 0 and with its string in ECX: FAh
     // ends the program with 0Ah, FCh with 0Ch.
-    let message = HANDLER + 0xEE;
+    let message = v.handler + 0xEE;
     let mut a = CodeAssembler::new(32).unwrap();
     a.add(esp, 4).unwrap();
     a.lea(ecx, ptr(ecx - 0xF0)).unwrap();
@@ -979,7 +1011,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     let mut a = CodeAssembler::new(32).unwrap();
     a.mov(eax, dword_ptr(ecx)).unwrap();
     a.ret().unwrap();
-    let player = a.assemble(u64::from(PLAYER)).unwrap();
+    let player = a.assemble(u64::from(v.player)).unwrap();
 
     let mut text = vec![0u8; text_len as usize];
     let at = |va: u32| (va - BASE - TEXT) as usize;
@@ -991,7 +1023,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     // the toggle jumps when it turns watching off.
     let unwatched = [0x6A, 0x00, 0xB9, 0xFC, 0x00, 0x00, 0x00];
     text[at(message - 7)..][..7].copy_from_slice(&unwatched);
-    text[at(PLAYER)..][..player.len()].copy_from_slice(&player);
+    text[at(v.player)..][..player.len()].copy_from_slice(&player);
     let pieces = code
         .checks
         .iter()
@@ -1001,7 +1033,7 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     }
     if !run.shipped {
         // The low byte of the network game's call's displacement.
-        text[at(HANDLER + 0x66)] ^= 1;
+        text[at(v.handler + 0x66)] ^= 1;
     }
     for byte in &mut text[at(span.start)..at(span.end)] {
         *byte ^= KEY;
@@ -1015,8 +1047,15 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     file.resize(size, 0);
 
     let test = format!(
-        "carma2_{}_{}_{}_{}_{}_{}_{}",
-        run.fixes, run.network, run.picked, run.near, run.watching, run.early_calls, run.shipped
+        "carma2_{}_{}_{}_{}_{}_{}_{}_{}",
+        v.fix,
+        run.fixes,
+        run.network,
+        run.picked,
+        run.near,
+        run.watching,
+        run.early_calls,
+        run.shipped
     );
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
@@ -1037,9 +1076,15 @@ fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
 #[test]
 fn carmageddon_2_s_opponent_view_says_no_car_when_none_is_near() {
     use Carma2Toggle::*;
-    for network in [false, true] {
+    for (version, network) in [
+        (&carma2::HW, false),
+        (&carma2::HW, true),
+        (&carma2::SW, false),
+        (&carma2::SW, true),
+    ] {
         let toggle = |fixes, picked, near| {
             carma2_watch_toggle(Carma2Run {
+                version,
                 fixes,
                 network,
                 picked,
@@ -1047,7 +1092,7 @@ fn carmageddon_2_s_opponent_view_says_no_car_when_none_is_near() {
                 ..Carma2Run::default()
             })
         };
-        let what = format!("network {network}");
+        let what = format!("{} network {network}", version.fix);
         // An opponent shown in an earlier race and none near: as the game
         // shipped it, the handler reads through the null pointer to the
         // car the view is on.
@@ -1066,6 +1111,7 @@ fn carmageddon_2_s_opponent_view_says_no_car_when_none_is_near() {
         // also when the car the view is on has been cleared.
         let unwatch = |fixes, near| {
             carma2_watch_toggle(Carma2Run {
+                version,
                 fixes,
                 network,
                 near,
