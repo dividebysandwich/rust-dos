@@ -12,7 +12,7 @@
       "toadforce_gl": true,
       "renderer": ["video.toadforce.renderer", "OpenGL"],
       "answers": {
-        "/api/status": ["program", "video.toadforce.commands.draws"]
+        "/api/status": ["program", "video.toadforce.commands"]
       }
     }
   },
