@@ -189,6 +189,7 @@ impl DebugHub {
             // on where the host's frames end.
             || (self.deterministic.is_none() && self.wants_address())
             || self.capture.as_ref().is_some_and(|c| c.active())
+            || self.coverage.enabled
             // A `run`'s line waits: the hook runs while the shell's code
             // does, which is where the shell takes batch lines, and a batch
             // run without it ends before the shell takes any while the line
@@ -286,6 +287,15 @@ impl DebugHub {
             && capture.active()
         {
             capture.before_exec(cpu);
+        }
+
+        if self.coverage.enabled {
+            let cs = cpu.seg_cache(crate::cpu::Seg::CS);
+            let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
+            self.coverage.record(cs.base.wrapping_add(cpu.eip()), || {
+                let (bytes, len) = instruction_bytes(cpu, phys_ip, ram);
+                super::trace::instruction_len(&bytes[..len], code32)
+            });
         }
 
         if self.tracing_now {

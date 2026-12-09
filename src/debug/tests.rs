@@ -1974,6 +1974,16 @@ fn a_linear_address_disassembles_as_the_running_code() {
 }
 
 #[test]
+fn deterministic_mode_turns_coverage_on_and_off_only_while_paused() {
+    let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
+    hub.deterministic = Some(rust_dos::deterministic::default_start());
+    let on = || Cmd::CoverageSet { enabled: Some(true), clear: true };
+    assert_eq!(reply(&mut cpu, &mut hub, on()).unwrap_err().0, 409);
+    hub.pause_at_start(&cpu);
+    reply(&mut cpu, &mut hub, on()).unwrap();
+}
+
+#[test]
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();

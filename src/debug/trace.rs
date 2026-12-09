@@ -187,6 +187,14 @@ pub fn disasm_one(bytes: &[u8], ip: u32, code32: bool) -> (usize, String) {
     (instr.len(), format!("{}", instr))
 }
 
+/// The length of the instruction that `bytes` start with, in 16-bit or
+/// 32-bit code: 1 for bytes that decode to none.
+pub fn instruction_len(bytes: &[u8], code32: bool) -> usize {
+    let bitness = if code32 { 32 } else { 16 };
+    let instr = Decoder::new(bitness, bytes, DecoderOptions::NONE).decode();
+    if instr.is_invalid() { 1 } else { instr.len() }
+}
+
 pub struct TraceRing {
     buf: Vec<TraceEntry>,
     capacity: usize,

@@ -45,6 +45,8 @@ pub const FEATURES: &[&str] = &[
     "build",
     "memory_json",
     "screen_attrs",
+    // /api/coverage: the instructions that ran, with their hits.
+    "coverage",
     // Memory reads, writes, breakpoints and watchpoints on pages in the
     // built-in Windows's page file (`lin:` spots), and /api/win32/page_file.
     "page_file",

@@ -585,6 +585,26 @@ curl -s "$H/api/log?limit=50&format=text"
     text replies); with `since` it means the page stopped before the newest
     entry. A full ring of 1,000,000 entries is up to about 230 MB as text
     and 430 MB as JSON.
+- **Which code ran, without the trace:** `POST /api/coverage
+  {"enabled":true,"clear":true}` records each instruction that runs, by
+  linear address (CS base + EIP), with its length and how often it
+  started, until `{"enabled":false}` (`features` has `coverage`). `GET
+  /api/coverage` gives them as `entries` (`{lin, len, hits}`), or with
+  `format=ranges` as runs of the bytes they cover, which is far less
+  than paging the whole trace: a tight loop of 3 million instructions is
+  two entries. `seg=1000` keeps the 64 KB at real-mode segment 1000h,
+  whatever CS ran them, and adds each one's `cs_ip`; `lin=85000-8FFFF`
+  keeps a range of linear addresses. A reply holds at most `limit`
+  (100000) entries or ranges; with more, `truncated` is true and `next`
+  is the address to pass as `from` for the rest. `DELETE /api/coverage`
+  stops and clears it. In deterministic mode it is turned on or off
+  only while paused (409), as the capture is.
+  - Like the trace, it runs the machine on the interpreter, so a program
+    runs slower while it is on.
+  - An instruction that faults and is restarted, as after a page fault,
+    counts each time it starts.
+  - An address keeps the length of the first instruction that ran there.
+  - Each 4 KB page that code ran on takes 36 KB (`pages` counts them).
 - **Log markers to look for:**
   - `[TRIPWIRE]`: execution jumped into the interrupt table, almost always
     through a corrupted far pointer. The emulator then reloads the shell.

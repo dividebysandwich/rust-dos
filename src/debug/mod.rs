@@ -17,6 +17,7 @@ pub mod win32;
 pub mod win9x;
 
 mod capture;
+mod coverage;
 mod dispatch;
 mod events;
 mod input;
@@ -495,6 +496,15 @@ pub enum Cmd {
     CaptureDisarm,
     /// The entry capture's state.
     CaptureStatus,
+    /// Turn code coverage on or off (`None`: leave it), after forgetting
+    /// what it recorded if `clear`.
+    CoverageSet { enabled: Option<bool>, clear: bool },
+    /// What code coverage recorded, at most `limit` entries or ranges.
+    CoverageGet {
+        filter: coverage::CoverageFilter,
+        format: coverage::CoverageFormat,
+        limit: usize,
+    },
 }
 
 /// An entry capture as `POST /api/capture` asks for it, its addresses
@@ -1022,6 +1032,8 @@ pub struct DebugHub {
     /// one before.
     capture: Option<Box<capture::Capture>>,
     capture_last: Option<Value>,
+    /// The instructions that ran while code coverage was on.
+    coverage: coverage::Coverage,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -1143,6 +1155,7 @@ impl DebugHub {
             profile: None,
             capture: None,
             capture_last: None,
+            coverage: coverage::Coverage::default(),
             display: String::new(),
             display_gl: None,
             addr: None,
