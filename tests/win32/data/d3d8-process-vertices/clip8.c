@@ -25,6 +25,7 @@ typedef struct {
     UINT depth_format, flags, refresh, interval;
 } Presentation;
 typedef struct { int pitch; void *bits; } LockedRect;
+typedef struct { DWORD x, y, width, height; float min_z, max_z; } Viewport;
 typedef struct { float x, y, z; DWORD diffuse; } XYZ;
 typedef struct { float x, y, z, rhw; DWORD diffuse; } XYZRHW;
 
@@ -70,8 +71,11 @@ static int probe(void)
         0, 0, 16.f/15.f, 1, 0, 0, -4.f/15.f, 0,
     };
     const POINT samples[] = {{32, 20}, {32, 32}, {32, 44}, {32, 54}, {32, 62}};
+    const Viewport viewports[] = {{0, 0, 64, 64, 0.0f, 1.0f},
+                                 {8, 4, 48, 48, 0.25f, 0.75f}};
+    const DWORD usages[] = {0, 0x20};
     BYTE *data;
-    UINT process_clip, draw_clip, processed, i;
+    UINT process_clip, draw_clip, processed, i, view, usage;
 
     if (!d3d && create)
         d3d = create(220);
@@ -93,8 +97,6 @@ static int probe(void)
 
     TRY(CALL(dev, 23, TYPES(UINT, DWORD, DWORD, UINT, Object **),
         (UINT)sizeof(triangle), 0, xyz_fvf, 2, &in));
-    TRY(CALL(dev, 23, TYPES(UINT, DWORD, DWORD, UINT, Object **),
-        ARRAYSIZE(triangle) * (UINT)sizeof(XYZRHW), 0, screen_fvf, 2, &out));
     TRY(CALL(in, 11, TYPES(UINT, UINT, BYTE **, DWORD), 0, 0, &data, 0));
     memcpy(data, triangle, sizeof(triangle));
     TRY(NO_ARGS(in, 12, HRESULT));
@@ -104,47 +106,63 @@ static int probe(void)
     TRY(CALL(dev, 50, TYPES(UINT, DWORD), 22, 1)); /* No culling. */
     TRY(CALL(dev, 50, TYPES(UINT, DWORD), 7, 0)); /* No depth test. */
 
-    for (process_clip = 0; process_clip < 2; process_clip++) {
-        XYZRHW values[ARRAYSIZE(triangle)];
-        TRY(CALL(dev, 50, TYPES(UINT, DWORD), 136, process_clip));
-        TRY(CALL(dev, 76, DWORD, xyz_fvf));
-        TRY(CALL(dev, 83, TYPES(UINT, Object *, UINT), 0, in, sizeof(XYZ)));
-        TRY(CALL(dev, 74, TYPES(UINT, UINT, UINT, Object *, DWORD),
-            0, 0, ARRAYSIZE(triangle), out, 0));
-        TRY(CALL(out, 11, TYPES(UINT, UINT, BYTE **, DWORD), 0, 0, &data, 0x10));
-        memcpy(values, data, sizeof(values));
-        TRY(NO_ARGS(out, 12, HRESULT));
-        for (i = 0; i < ARRAYSIZE(values); i++) {
-            const XYZRHW *v = &values[i];
-            printf("process clip=%u vertex=%u: (%.4f, %.4f, %.4f, %.4f) color=%08lx\n",
-                process_clip, i, v->x, v->y, v->z, v->rhw, (unsigned long)v->diffuse);
-        }
-        for (draw_clip = 0; draw_clip < 2; draw_clip++) {
-            TRY(CALL(dev, 50, TYPES(UINT, DWORD), 136, draw_clip));
-            for (processed = 0; processed < 2; processed++) {
-                LockedRect locked;
-                TRY(CALL(dev, 76, DWORD, processed ? screen_fvf : xyz_fvf));
-                TRY(CALL(dev, 83, TYPES(UINT, Object *, UINT), 0, processed ? out : in,
-                    processed ? sizeof(XYZRHW) : sizeof(XYZ)));
-                TRY(CALL(dev, 36, TYPES(DWORD, const RECT *, DWORD, DWORD, float, DWORD),
-                    0, NULL, 1, 0, 1.0f, 0));
-                TRY(NO_ARGS(dev, 34, HRESULT));
-                TRY(CALL(dev, 70, TYPES(UINT, UINT, UINT), 4, 0, 1));
-                TRY(NO_ARGS(dev, 35, HRESULT));
-                TRY(CALL(target, 9, TYPES(LockedRect *, const RECT *, DWORD),
-                    &locked, NULL, 0x10));
-                printf("draw clip=%u processed=%u:", draw_clip, processed);
-                for (i = 0; i < ARRAYSIZE(samples); i++) {
-                    UINT bpp = mode.format == 23 || mode.format == 24 ? 2 : 4;
-                    DWORD pixel = 0;
-                    BYTE *p = (BYTE *)locked.bits + locked.pitch * samples[i].y + bpp * samples[i].x;
-                    memcpy(&pixel, p, bpp);
-                    printf(" %08lx", (unsigned long)pixel);
+    for (usage = 0; usage < ARRAYSIZE(usages); usage++) {
+        HRESULT hr = CALL(dev, 23, TYPES(UINT, DWORD, DWORD, UINT, Object **),
+            ARRAYSIZE(triangle) * (UINT)sizeof(XYZRHW), usages[usage], screen_fvf, 2, &out);
+        printf("create buffer usage=%lx: %08lx\n",
+               (unsigned long)usages[usage], (unsigned long)hr);
+        if (FAILED(hr))
+            continue;
+        for (view = 0; view < ARRAYSIZE(viewports); view++) {
+            printf("usage=%lx viewport=%u\n", (unsigned long)usages[usage], view);
+            TRY(CALL(dev, 40, const Viewport *, &viewports[view]));
+            for (process_clip = 0; process_clip < 2; process_clip++) {
+                XYZRHW values[ARRAYSIZE(triangle)];
+                TRY(CALL(dev, 50, TYPES(UINT, DWORD), 136, process_clip));
+                TRY(CALL(dev, 76, DWORD, xyz_fvf));
+                TRY(CALL(dev, 83, TYPES(UINT, Object *, UINT), 0, in, sizeof(XYZ)));
+                TRY(CALL(dev, 74, TYPES(UINT, UINT, UINT, Object *, DWORD),
+                    0, 0, ARRAYSIZE(triangle), out, 0));
+                TRY(CALL(out, 11, TYPES(UINT, UINT, BYTE **, DWORD), 0, 0, &data, 0x10));
+                memcpy(values, data, sizeof(values));
+                TRY(NO_ARGS(out, 12, HRESULT));
+                for (i = 0; i < ARRAYSIZE(values); i++) {
+                    const XYZRHW *vertex = &values[i];
+                    printf("process clip=%u vertex=%u: (%.4f, %.4f, %.4f, %.4f) color=%08lx\n",
+                        process_clip, i, vertex->x, vertex->y, vertex->z, vertex->rhw,
+                        (unsigned long)vertex->diffuse);
                 }
-                puts("");
-                TRY(NO_ARGS(target, 10, HRESULT));
+                for (draw_clip = 0; draw_clip < 2; draw_clip++) {
+                    TRY(CALL(dev, 50, TYPES(UINT, DWORD), 136, draw_clip));
+                    for (processed = 0; processed < 2; processed++) {
+                        LockedRect locked;
+                        TRY(CALL(dev, 76, DWORD, processed ? screen_fvf : xyz_fvf));
+                        TRY(CALL(dev, 83, TYPES(UINT, Object *, UINT), 0, processed ? out : in,
+                            processed ? sizeof(XYZRHW) : sizeof(XYZ)));
+                        TRY(CALL(dev, 36, TYPES(DWORD, const RECT *, DWORD, DWORD, float, DWORD),
+                            0, NULL, 1, 0, 1.0f, 0));
+                        TRY(NO_ARGS(dev, 34, HRESULT));
+                        TRY(CALL(dev, 70, TYPES(UINT, UINT, UINT), 4, 0, 1));
+                        TRY(NO_ARGS(dev, 35, HRESULT));
+                        TRY(CALL(target, 9, TYPES(LockedRect *, const RECT *, DWORD),
+                            &locked, NULL, 0x10));
+                        printf("draw clip=%u processed=%u:", draw_clip, processed);
+                        for (i = 0; i < ARRAYSIZE(samples); i++) {
+                            UINT bpp = mode.format == 23 || mode.format == 24 ? 2 : 4;
+                            DWORD pixel = 0;
+                            BYTE *p = (BYTE *)locked.bits + locked.pitch * samples[i].y
+                                + bpp * samples[i].x;
+                            memcpy(&pixel, p, bpp);
+                            printf(" %08lx", (unsigned long)pixel);
+                        }
+                        puts("");
+                        TRY(NO_ARGS(target, 10, HRESULT));
+                    }
+                }
             }
         }
+        release(out);
+        out = NULL;
     }
     release(target);
     release(out);

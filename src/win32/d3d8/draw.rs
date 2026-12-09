@@ -704,15 +704,22 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
     }
+    // Only the entries of the vertices written are replaced: a program
+    // may process a large buffer in many small calls, and a scan of the
+    // whole map on each would grow with the buffer.
     if d3d8
         && count != 0
         && let Some(buffer) = super::object(cpu, out_id).and_then(|o| o.buffer.as_mut())
-        && (!clipped.is_empty() || !buffer.clipped.0.is_empty())
     {
-        let start = dest_index * out_layout.size;
-        let positions = Arc::make_mut(&mut buffer.clipped.0);
-        positions.retain(|&offset, _| !(start..end as u32).contains(&offset));
-        positions.extend(clipped);
+        let written = dest_index * out_layout.size..end as u32;
+        let stale: Vec<u32> = buffer.clipped.0.range(written).map(|(&o, _)| o).collect();
+        if !stale.is_empty() || !clipped.is_empty() {
+            let positions = Arc::make_mut(&mut buffer.clipped.0);
+            for offset in stale {
+                positions.remove(&offset);
+            }
+            positions.extend(clipped);
+        }
     }
     Some(D3D_OK)
 }

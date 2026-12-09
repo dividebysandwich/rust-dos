@@ -366,6 +366,119 @@ const BACK: u32 = 0x20;
 /// D3DLOCKED_RECTs: the texture's and the back buffer's.
 const TEX_LOCKED: u32 = 0x28;
 const BACK_LOCKED: u32 = 0x30;
+fn process_clip_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0; DATA_SIZE];
+    lockable_present(&mut d);
+    put32(&mut d, VIEW + 8, 64);
+    put32(&mut d, VIEW + 12, 64);
+    put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
+    // The positions and projection in the clip8.c probe. The projection
+    // makes the last vertex lie behind the eye.
+    for (i, position) in [[-0.75, -0.5, 1.0], [0.75, -0.5, 1.0], [0.0, -1.0, -2.0]]
+        .iter()
+        .enumerate()
+    {
+        let at = VERTICES + 16 * i as u32;
+        put_f32s(&mut d, at, position);
+        put32(&mut d, at + 12, 0xFFFF_0000);
+    }
+    #[rustfmt::skip]
+    let projection = [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 16.0 / 15.0, 1.0,
+        0.0, 0.0, -4.0 / 15.0, 0.0,
+    ];
+    put_f32s(&mut d, MATRICES, &projection);
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        c.com(a, l, DEVICE, DEV_SET_VIEWPORT, &[Arg::At(VIEW)])?;
+        c.com(a, l, DEVICE, DEV_SET_TRANSFORM, &[Arg::I(3), Arg::At(MATRICES)])?;
+        for (state, value) in [(136, 1), (D3DRS_LIGHTING, 0), (D3DRS_CULLMODE, 1), (7, 0)] {
+            c.com(a, l, DEVICE, DEV_SET_RENDER_STATE, &[Arg::I(state), Arg::I(value)])?;
+        }
+        for (fvf, size, buffer) in [(0x42, 48, SOURCE), (FVF_SCREEN, 80, DEST)] {
+            c.com(
+                a, l, DEVICE, DEV_CREATE_VERTEX_BUFFER,
+                &[Arg::I(size), Arg::I(0), Arg::I(fvf), Arg::I(D3DPOOL_SYSTEMMEM), Arg::At(buffer)],
+            )?;
+        }
+        c.com(a, l, SOURCE, VB_LOCK, &[Arg::I(0), Arg::I(0), Arg::At(LOCKED), Arg::I(0)])?;
+        copy(a, l, VERTICES, LOCKED, 48)?;
+        c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
+        let stream = |a: &mut CodeAssembler, c: &mut Calls, fvf, buffer, stride| {
+            c.com(a, l, DEVICE, DEV_SET_VERTEX_SHADER, &[Arg::I(fvf)])?;
+            c.com(
+                a, l, DEVICE, DEV_SET_STREAM_SOURCE, &[Arg::I(0), Arg::Val(buffer), Arg::I(stride)],
+            )
+        };
+        stream(a, &mut c, 0x42, SOURCE, 16)?;
+        // Write starting at vertex 1 to exercise a nonzero offset.
+        c.com(
+            a, l, DEVICE, DEV_PROCESS_VERTICES,
+            &[Arg::I(0), Arg::I(1), Arg::I(3), Arg::Val(DEST), Arg::I(0)],
+        )?;
+        let lock_dest = |a: &mut CodeAssembler, c: &mut Calls, flags| {
+            c.com(
+                a, l, DEST, VB_LOCK, &[Arg::I(20), Arg::I(60), Arg::At(LOCKED), Arg::I(flags)],
+            )
+        };
+        lock_dest(a, &mut c, 0x10)?;
+        a.mov(esi, dword_ptr(l.at(LOCKED)))?;
+        a.mov(edi, l.at(VERTICES1) as u32)?;
+        a.mov(ecx, 60)?;
+        a.cld()?;
+        a.rep().movsb()?;
+        c.com(a, l, DEST, VB_UNLOCK, &[])?;
+        c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &[Arg::I(0), Arg::I(0), Arg::At(BACK)])?;
+        let samples = [(32, 20), (32, 32), (32, 44), (32, 54), (32, 62)];
+        for (pass, first) in [0, 1, 1].into_iter().enumerate() {
+            if pass == 1 {
+                stream(a, &mut c, FVF_SCREEN, DEST, 20)?;
+            }
+            if pass == 2 {
+                // Rewrite exactly the same bytes after a discard. They
+                // now belong to the app and draw as screen positions.
+                lock_dest(a, &mut c, 0x2000)?;
+                copy(a, l, VERTICES1, LOCKED, 60)?;
+                c.com(a, l, DEST, VB_UNLOCK, &[])?;
+            }
+            let clear = [
+                Arg::I(0), Arg::I(0), Arg::I(1), Arg::I(0), Arg::I(1.0f32.to_bits()), Arg::I(0),
+            ];
+            c.com(a, l, DEVICE, DEV_CLEAR, &clear)?;
+            c.com(a, l, DEVICE, DEV_BEGIN_SCENE, &[])?;
+            c.com(a, l, DEVICE, 70, &[Arg::I(4), Arg::I(first), Arg::I(1)])?;
+            c.com(a, l, DEVICE, DEV_END_SCENE, &[])?;
+            read_back_pixels(a, l, &mut c, &samples, PIXELS + 20 * pass as u32)?;
+            c.com(a, l, BACK, 10, &[])?;
+        }
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
+    let (exe, data) = process_clip_program();
+    let mut cpu = machine("d3d8_process_clip", exe);
+    run_until_done(&mut cpu, data);
+    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, calls);
+    assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+
+    let back = data + VERTICES1 + 2 * 20;
+    let [x, y, z, w] = [0, 4, 8, 12].map(|offset| peek_f32(&cpu, back + offset));
+    assert_eq!([x, y, w], [-1.0, -1.5, -2.0]);
+    assert!((z + 2.4).abs() < 0.00001);
+    let pixels = |pass: u32| [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o));
+    let xyz = pixels(0);
+    assert_eq!(xyz, [0, 0, 0, 0xF800, 0xF800]);
+    assert_eq!(pixels(1), xyz);
+    assert_ne!(pixels(2), xyz);
+}
+
 /// The pixels the program reads from the back buffer.
 const PIXELS: u32 = 0x40;
 /// The D3DLOCKED_RECT of the locks of a rectangle, the texture that
@@ -721,10 +834,8 @@ const FVF_CUBE: u32 = 0x1_0104;
 const FVF_WEIGHT: u32 = 0x046;
 const FVF_INDICES: u32 = 0x1046;
 
-/// The D3DPRESENT_PARAMETERS of the ToadForce programs: 640x480 R5G6B5
-/// in full screen, one back buffer that can be locked, and a depth
-/// buffer with a stencil.
-fn toadforce_present(d: &mut [u8]) {
+/// A full screen 640x480 R5G6B5 device with one lockable back buffer.
+fn lockable_present(d: &mut [u8]) {
     d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
     for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0, D3DSWAPEFFECT_DISCARD]
         .iter()
@@ -732,14 +843,22 @@ fn toadforce_present(d: &mut [u8]) {
     {
         put32(d, PRESENT + 4 * i as u32, *v);
     }
-    put32(d, PRESENT + 32, 1);
-    put32(d, PRESENT + 36, D3DFMT_D24S8);
     put32(d, PRESENT + 40, D3DPRESENTFLAG_LOCKABLE_BACKBUFFER);
 }
 
-/// The start of a ToadForce program: a window, Direct3D 8 and a device
-/// with hardware vertex processing, cleared to blue. Four calls.
-fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+/// The ToadForce programs also use a depth buffer with a stencil.
+fn toadforce_present(d: &mut [u8]) {
+    lockable_present(d);
+    put32(d, PRESENT + 32, 1);
+    put32(d, PRESENT + 36, D3DFMT_D24S8);
+}
+
+fn create_device(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    behavior: u32,
+) -> Result<(), IcedError> {
     c.api(
         a,
         l,
@@ -772,11 +891,17 @@ fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<
             Arg::I(0),
             Arg::I(D3DDEVTYPE_HAL),
             Arg::Val(HWND),
-            Arg::I(D3DCREATE_HARDWARE_VERTEXPROCESSING),
+            Arg::I(behavior),
             Arg::At(PRESENT),
             Arg::At(DEVICE),
         ],
-    )?;
+    )
+}
+
+/// The start of a ToadForce program: a window, Direct3D 8 and a device
+/// with hardware vertex processing, cleared to blue. Four calls.
+fn toadforce_device(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
+    create_device(a, l, c, D3DCREATE_HARDWARE_VERTEXPROCESSING)?;
     let clear = [
         Arg::I(0),
         Arg::I(0),
@@ -798,6 +923,16 @@ fn toadforce_pixels(
 ) -> Result<(), IcedError> {
     let back = [Arg::I(0), Arg::I(0), Arg::At(BACK)];
     c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &back)?;
+    read_back_pixels(a, l, c, read, PIXELS)
+}
+
+fn read_back_pixels(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    c: &mut Calls,
+    read: &[(u32, u32)],
+    pixels: u32,
+) -> Result<(), IcedError> {
     let lock = [Arg::At(BACK_LOCKED), Arg::I(0), Arg::I(0)];
     c.com(a, l, BACK, SURF_LOCK_RECT, &lock)?;
     for (i, &(x, y)) in read.iter().enumerate() {
@@ -805,7 +940,7 @@ fn toadforce_pixels(
         a.imul_3(eax, eax, y as i32)?;
         a.add(eax, dword_ptr(l.at(BACK_LOCKED + 4)))?;
         a.movzx(eax, word_ptr(eax + 2 * x))?;
-        a.mov(dword_ptr(l.at(PIXELS + 4 * i as u32)), eax)?;
+        a.mov(dword_ptr(l.at(pixels + 4 * i as u32)), eax)?;
     }
     Ok(())
 }

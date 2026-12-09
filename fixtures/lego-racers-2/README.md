@@ -60,3 +60,8 @@ Main `d8778aae4f55a4df41922748fb909f3c87e1363d` draws large flat
 polygons across the ground at 61000000003 ns, after 4324876174
 instructions. The frame hash (XXH3-128) is
 `5aec64d2293d62d608f36d29739b3eb8`.
+
+The clipping fix in `648cf1ec2624433ecf1da30a250ca71f5aee6805`
+restores the textured ground and the police car's wheels at the
+same time and instruction count. Its frame hash is
+`38b1f8c1f9bc81474231eda4df54d61b`.

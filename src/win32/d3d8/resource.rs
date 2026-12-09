@@ -1404,7 +1404,8 @@ pub fn buffer_of(cpu: &mut Cpu, this: u32) -> Result<(u32, Buffer), u32> {
 }
 
 /// Lock(this, offset, size, out, flags): any number of times, with any
-/// flags.
+/// flags. D3DLOCK_DISCARD drops the positions ProcessVertices kept
+/// (`Buffer::clipped`), as the program fills the buffer anew.
 pub fn buffer_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, offset, _, out, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
