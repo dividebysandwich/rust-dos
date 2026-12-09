@@ -873,10 +873,21 @@ pub(super) fn named_resource_data_w(
 /// FindResourceExA would set. Windows 98 SE picks the table's language
 /// as FindResourceExA does, so a language the table doesn't have, its
 /// primary language alone included, finds none
-/// (`fixtures/probe-format-message-module`).
+/// (`fixtures/probe-format-message-module`). The size stops at the end
+/// of the module's image, so a damaged data entry can't make the caller
+/// copy gigabytes.
 pub(super) fn message_table(cpu: &mut Cpu, module: u32, language: u16) -> Result<(u32, u32), u32> {
     const RT_MESSAGETABLE: u16 = 11;
-    data_in(cpu, module, &Res::Id(RT_MESSAGETABLE), &Res::Id(1), language)
+    let kind = Res::Id(RT_MESSAGETABLE);
+    let (at, size) = data_in(cpu, module, &kind, &Res::Id(1), language)?;
+    let base = resource_module(cpu, module).ok_or(ERROR_INVALID_HANDLE)?;
+    let image = process(cpu)
+        .modules
+        .iter()
+        .find(|m| m.base == base)
+        .map_or(0, |m| m.size);
+    let room = (u64::from(base) + u64::from(image)).saturating_sub(u64::from(at));
+    Ok((at, size.min(u32::try_from(room).unwrap_or(u32::MAX))))
 }
 
 fn data_of(cpu: &mut Cpu, module: u32, kind: &Res, name: &Res) -> Result<(u32, u32), u32> {
