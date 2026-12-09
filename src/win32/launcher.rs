@@ -29,6 +29,15 @@
 //! there. A launcher's arguments are in a table of strings in it, each
 //! ending in a zero: those with `-x1` and `-q1%04x` give these too.
 //!
+//! The launcher names the setup's folder by its 8.3 names, in `-f` and
+//! `-x1`, and quotes neither. The Gungan Frontier's CD launcher starts it
+//! from `D:\Lucas Learning Folder\The Gungan Frontier`, and on Windows 98
+//! SE it gave the engine `-fD:\LUCASL~5\THEGUN~5\SETUP.INS` and
+//! `-x1D:\LUCASL~5\THEGUN~5\`, as the probe in
+//! `tests/win32/data/installshield-handoff.md` shows. A long name with a
+//! space would end each value at the space, and the engine would find
+//! neither its script nor the setup's files.
+//!
 //! The launcher's own command line goes first, and the setup script finds
 //! what isn't a switch of the engine's in `CMDLINE`. The Sims' CD
 //! launcher starts `_s327.exe 1`, and its script ends with "Please use
@@ -247,8 +256,8 @@ pub fn engine(
     );
     let engine = format!("{}\\{}", temp, engine.extract_as.to_ascii_uppercase());
     let later = LaterArguments::of(cpu, bytes, &setup_dir);
-    // The Win16 launcher gives the engine the source folder's short
-    // names so that spaces cannot split the unquoted -f and -x1 values.
+    // The launcher names the setup's folder by its 8.3 names, which have
+    // no spaces to end the unquoted -f and -x1 values early.
     let source = super::kernel32::path::short_path(cpu, &setup_dir);
     let arguments = engine_arguments(&source, &temp, later);
     Some((engine, own_first(own_arguments, arguments)))
@@ -497,6 +506,10 @@ mod tests {
         assert_eq!(line, format!("C:\\WINDOWS\\TEMP\\_INS5176._MP {arguments}"));
     }
 
+    /// A setup in folders whose long names have spaces is named by their
+    /// 8.3 names, as Windows 98 SE's launcher names The Gungan Frontier's
+    /// (`tests/win32/data/installshield-handoff.md`): here a host
+    /// folder's.
     #[test]
     fn a_later_launcher_keeps_a_spaced_source_path_in_one_argument() {
         let root = crate::test_dir::path("is-launcher-spaced-source");
@@ -521,6 +534,40 @@ mod tests {
             concat!(
                 "-fC:\\SETUPF~1\\QUICKT~1\\SETUP.INS  -z1 -cx ",
                 "-xC:\\WINDOWS\\TEMP\\ -x1C:\\SETUPF~1\\QUICKT~1\\"
+            )
+        );
+    }
+
+    /// On a CD, the 8.3 names are the disc's ISO 9660 names, and its
+    /// Joliet names are the long ones, as The Gungan Frontier's CD has
+    /// them.
+    #[test]
+    fn a_launcher_on_a_cd_names_the_setup_by_its_iso_names() {
+        let root = crate::test_dir::path("is-launcher-cd-source");
+        std::fs::create_dir_all(&root).unwrap();
+        let archive = rust_dos_installshield::write::engine_archive(&[(
+            "INSTALL.EXE",
+            "_INS0432._MP",
+            &b"MZ engine".repeat(50),
+        )]);
+        let mut files = crate::memfs::MemFs::new();
+        files.insert("LUCASLEA\\THEGUNGA\\_INST32I.EX_", archive);
+        files.set_long_name("LUCASLEA", "Lucas Learning Folder");
+        files.set_long_name("LUCASLEA\\THEGUNGA", "The Gungan Frontier");
+        let mut cpu = Cpu::new(root);
+        cpu.bus.disk.mount_memory(3, files, "gungan").unwrap();
+        let (_, arguments) = engine(
+            &mut cpu,
+            "D:\\Lucas Learning Folder\\The Gungan Frontier\\SETUP.EXE",
+            &launcher_with(&[" -x1"]),
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            arguments,
+            concat!(
+                "-fD:\\LUCASLEA\\THEGUNGA\\SETUP.INS  -z1 -cx ",
+                "-xC:\\WINDOWS\\TEMP\\ -x1D:\\LUCASLEA\\THEGUNGA\\"
             )
         );
     }
