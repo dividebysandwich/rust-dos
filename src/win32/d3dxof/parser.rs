@@ -493,6 +493,37 @@ mod tests {
     }
 
     #[test]
+    fn names_and_references_may_hold_hyphens() {
+        let file = br#"xof 0302txt 0064
+            template Item { <84cbf201-a0b1-42b9-9d0c-526a63a10001> DWORD value; [...] }
+            Item frm-Leaf { 5; }
+            Item Holder { 6; { frm-Leaf } }"#;
+        let mut parser = Parser::new(file).unwrap();
+        let mut registry = Templates::new();
+        let leaf = parser.next_object(&mut registry).unwrap().unwrap();
+        assert_eq!(leaf.name.as_deref(), Some(b"frm-Leaf".as_slice()));
+        let holder = parser.next_object(&mut registry).unwrap().unwrap();
+        match holder.children.as_slice() {
+            [Child::Reference { name, id: None }] => assert_eq!(name, &leaf.name),
+            _ => panic!("expected one reference by name"),
+        }
+    }
+
+    #[test]
+    fn undefined_member_types_and_stray_values_are_parse_errors() {
+        for body in [
+            "template Odd { <84cbf201-a0b1-42b9-9d0c-526a63a10006> DWORD a; Missing b; }",
+            "template Item { <84cbf201-a0b1-42b9-9d0c-526a63a10001> \
+             DWORD n; array DWORD v[n]; }\nItem Stray { 2; 1,1\n 2; }",
+        ] {
+            let file = format!("xof 0302txt 0064\n{body}");
+            let mut parser = Parser::new(file.as_bytes()).unwrap();
+            let result = parser.next_object(&mut Templates::new());
+            assert!(matches!(result, Err(Error::Parse)), "{body}");
+        }
+    }
+
+    #[test]
     fn children_are_kept_separate_from_the_parent_payload() {
         let file = br#"xof 0302txt 0064
             template Item { <84cbf201-a0b1-42b9-9d0c-526a63a10001> DWORD value; [...] }

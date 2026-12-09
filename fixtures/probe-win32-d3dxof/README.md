@@ -9,9 +9,9 @@ Records*, *Templates*, *Data*, and *Use of Commas and Semicolons*.
 
 Run `build.cmd` in a scratch directory from an x86 Visual Studio
 developer command prompt. The command builds the probe and generates
-its input files there. Put `XPROBE.EXE`, `TMPL.X`, `TREE.X`, `INLINE.X`,
-`BAD.X`, `BADHDR.X`, and `BINARY.X` in `C:\XPROBE`. The probe starts from
-`WIN.INI` and closes `C:\XPROBE\RESULTS.TXT` before exiting.
+its input files there. Put `XPROBE.EXE` and the generated `.X` files in
+`C:\XPROBE`. The probe starts from `WIN.INI` and closes
+`C:\XPROBE\RESULTS.TXT` before exiting.
 
 `results-win98se-86box.txt` was recorded on Windows 98 SE in 86Box 6.0,
 using the standard AX6BC, Pentium II and S3 ViRGE configuration in
@@ -19,12 +19,11 @@ using the standard AX6BC, Pentium II and S3 ViRGE configuration in
 directory with the generated files, with `REPO` set to the checkout:
 
 ```sh
+puts=()
+for f in XPROBE.EXE *.X; do puts+=(--put "$f=C:\\XPROBE\\$f"); done
 rust-dos-lock shared --name guest-probe-d3dxof -- \
     python "$REPO/tools/guest_probe.py" --kind windows --image w98se.img \
-    --put 'XPROBE.EXE=C:\XPROBE\XPROBE.EXE' --put 'TMPL.X=C:\XPROBE\TMPL.X' \
-    --put 'TREE.X=C:\XPROBE\TREE.X' --put 'INLINE.X=C:\XPROBE\INLINE.X' \
-    --put 'BAD.X=C:\XPROBE\BAD.X' --put 'BADHDR.X=C:\XPROBE\BADHDR.X' \
-    --put 'BINARY.X=C:\XPROBE\BINARY.X' --run 'C:\XPROBE\XPROBE.EXE' \
+    "${puts[@]}" --run 'C:\XPROBE\XPROBE.EXE' \
     --log 'C:\XPROBE\RESULTS.TXT' --done done
 ```
 
@@ -34,6 +33,15 @@ into the whole object's block, accepts `COUNT` for `count`, and leaves
 both outputs alone when the name is missing. The two WORD fields and
 the DWORD in the separate header object occupy bytes 0, 2 and 4. A
 string member contains a pointer to NUL-terminated text.
+
+Six files take shapes that exporters of the late 1990s wrote. A name
+may hold a hyphen after its first character: `frm-Leaf` is read as one
+name, both for an object and in a reference to it. A template with a
+member whose type no template defines makes the first
+`GetNextDataObject` return `DXFILEERR_PARSEERROR` (`0x88760362`),
+whether it declares a registered template again, in text or in binary,
+or a new one, used or not. So does a stray value between two elements
+of an array.
 
 `GetNextObject` exposes an `IDirectXFileObject` pointer. Querying the
 embedded child for `IDirectXFileData` gives a different interface

@@ -500,6 +500,72 @@ static void lookup(Factory create, DWORD size)
     DROP(x);
 }
 
+static void children(Dx data)
+{
+    Dx child, iface, target;
+    unsigned i;
+    for (i = 0; i < 3; i++) {
+        child = fetch("  child", data, 7);
+        if (!child)
+            return;
+        iface = query("  child QueryInterface(DataReference)", child, &reference_iid);
+        if (iface) {
+            target = fetch("  resolve", iface, 5);
+            if (target) {
+                names(target);
+                DROP(target);
+            }
+            DROP(iface);
+        }
+        DROP(child);
+    }
+}
+
+/* Every top-level object of one file and its children. */
+static void walk(Factory create, DWORD size, const char *label, const char *path)
+{
+    Dx x = NULL, e, data;
+    unsigned i;
+    DWORD used;
+    void *raw;
+    HRESULT hr;
+    if (create(&x) < 0 || !x)
+        return;
+    text(label);
+    status(" register", METHOD(x, 5, Register)(x, templates, size));
+    e = open_enum(x, " open", path);
+    for (i = 0; e && i < 4; i++) {
+        data = fetch(" object", e, 3);
+        if (!data)
+            break;
+        names(data);
+        used = KEEP;
+        raw = MARKER;
+        hr = METHOD(data, 5, GetData)(data, NULL, &used, &raw);
+        wsprintfA(line, " GetData all: %08lX, size=%lu", hr, used);
+        emit();
+        if (object_ok(hr, raw))
+            bytes(" whole", raw, used);
+        children(data);
+        DROP(data);
+    }
+    if (e)
+        DROP(e);
+    DROP(x);
+}
+
+static void exporter_shapes(Factory create, DWORD size)
+{
+    walk(create, size, "Hyphenated names", "C:\\XPROBE\\HYPHEN.X");
+    walk(create, size, "Registered template redeclared with an undefined type",
+         "C:\\XPROBE\\REDECL.X");
+    walk(create, size, "Binary redeclaration with an undefined type",
+         "C:\\XPROBE\\REDECLB.X");
+    walk(create, size, "Unused template with an undefined type", "C:\\XPROBE\\UNUSED.X");
+    walk(create, size, "Used template with an undefined type", "C:\\XPROBE\\USED.X");
+    walk(create, size, "Stray value in an array", "C:\\XPROBE\\STRAY.X");
+}
+
 void start(void)
 {
     HMODULE dll;
@@ -549,6 +615,7 @@ void start(void)
     duplicate_and_bad(create, size);
     lookup(create, size);
     source_options(create, size);
+    exporter_shapes(create, size);
     explore(x, size);
     text("done");
     completed = TRUE;

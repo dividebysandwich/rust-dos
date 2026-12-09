@@ -96,3 +96,39 @@ binary_object += tok(6) + struct.pack("<II", 1, 287454020)
 binary_object += tok(7) + struct.pack("<Iff", 2, 1.25, -2.5)
 binary_object += tok(11)
 (base / "BINARY.X").write_bytes(binary_object)
+
+# Shapes that exporters of the late 1990s wrote: a name with a hyphen, a
+# template whose member has a type no template defines, and a stray
+# value inside an array.
+(base / "HYPHEN.X").write_text(header + """
+ProbeLeaf frm-Leaf { 5; 1.0;2.0;; }
+ProbeScene Holder { 6; 0; ; { frm-Leaf } }
+""", encoding="ascii")
+odd_id = "84cbf201-a0b1-42b9-9d0c-526a63a10006"
+after = "ProbeLeaf After { 7; 3.0;4.0;; }\n"
+# A registered template declared again, with an undefined member type.
+(base / "REDECL.X").write_text(header + f"""
+template ProbeLeaf {{ <{leaf_id}> DWORD id; Pr0beVec pos; }}
+""" + after, encoding="ascii")
+# A new template with an undefined member type that no object uses.
+(base / "UNUSED.X").write_text(header + f"""
+template ProbeOdd {{ <{odd_id}> DWORD a; MissingType b; }}
+""" + after, encoding="ascii")
+# The same template, used by an object.
+(base / "USED.X").write_text(header + f"""
+template ProbeOdd {{ <{odd_id}> DWORD a; MissingType b; }}
+ProbeOdd Odd {{ 1; 2; }}
+""" + after, encoding="ascii")
+# The binary form of REDECL.X.
+redecl = b"xof 0302bin 0032"
+redecl += template("ProbeLeaf", leaf_id, primitive(41, "id") + ref("probeVector", "pos"))
+redecl += name("ProbeLeaf") + name("After") + tok(10)
+redecl += tok(6) + struct.pack("<II", 1, 7)
+redecl += tok(7) + struct.pack("<Iff", 2, 3.0, 4.0)
+redecl += tok(11)
+(base / "REDECLB.X").write_bytes(redecl)
+# A stray integer after a comma between two array elements.
+(base / "STRAY.X").write_text(header + """
+ProbeScene Stray { 8; 3; 1.0;2.0;, 3.0;4.0;,1
+ 5.0;6.0;; }
+""" + after, encoding="ascii")

@@ -81,6 +81,50 @@ Resource object data
  member pos: 00000000, size=8, object, offset=4
  member bytes: 00 00 A0 3F 00 00 20 C0
 Open missing PE resource: 8876035A, null
+Hyphenated names
+ register: 00000000
+ open: 00000000, object
+ object: 00000000, object
+ name size query: 00000000, size=9
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=9, 'frm-Leaf'
+ GetData all: 00000000, size=12
+ whole: 05 00 00 00 00 00 80 3F 00 00 00 40
+  child: 88760367, null
+ object: 00000000, object
+ name size query: 00000000, size=7
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=7, 'Holder'
+ GetData all: 00000000, size=8
+ whole: 06 00 00 00 00 00 00 00
+  child: 00000000, object
+  child QueryInterface(DataReference): 00000000, object
+  resolve: 00000000, object
+ name size query: 00000000, size=9
+ short name buffer: 88760353, size=1, first=21
+ name: 00000000, size=9, 'frm-Leaf'
+  child: 88760367, null
+ object: 88760367, null
+Registered template redeclared with an undefined type
+ register: 00000000
+ open: 00000000, object
+ object: 88760362, null
+Binary redeclaration with an undefined type
+ register: 00000000
+ open: 00000000, object
+ object: 88760362, null
+Unused template with an undefined type
+ register: 00000000
+ open: 00000000, object
+ object: 88760362, null
+Used template with an undefined type
+ register: 00000000
+ open: 00000000, object
+ object: 88760362, null
+Stray value in an array
+ register: 00000000
+ open: 00000000, object
+ object: 88760362, null
 Register binary templates: 00000000
 Open text objects: 00000000, object
 Get first top-level object: 00000000, object

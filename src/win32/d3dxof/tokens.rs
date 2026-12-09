@@ -227,8 +227,11 @@ impl<'a> Lexer<'a> {
                     .take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
                 text_number(number)?
             }
+            // Windows 98 SE reads a hyphen after the first character as part
+            // of the name, as in `frm-Camera`, which exporters wrote.
             b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
-                Token::Name(self.take_while(|b| b.is_ascii_alphanumeric() || b == b'_'))
+                let name = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+                Token::Name(self.take_while(name))
             }
             _ => return Err(Error::Parse),
         };
