@@ -221,7 +221,7 @@ pub fn write_caps(cpu: &mut Cpu, at: u32, whose: d3d8::caps::Whose) -> u32 {
 /// D3DCAPS9's words: Direct3D 8's caps (`d3d8::caps`), with what
 /// Direct3D 9 changed and added.
 pub fn caps(cpu: &Cpu, whose: d3d8::caps::Whose) -> [u32; CAPS9] {
-    let eight = d3d8::caps::words(cpu, whose, 9);
+    let eight = d3d8::caps::words(cpu, whose);
     let mut w = [0u32; CAPS9];
     w[..eight.len()].copy_from_slice(&eight);
     // D3DCAPS2_DYNAMICTEXTURES: a texture of D3DUSAGE_DYNAMIC is one

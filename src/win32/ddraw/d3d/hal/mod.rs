@@ -171,6 +171,8 @@ pub struct Description {
     /// D3DPBLENDCAPS_ bits it adds, for the source factor and, those
     /// that are destination factors, for the destination.
     pub blend: u32,
+    /// The guard band the device reports: left, top, right, bottom.
+    pub guard_band: [f32; 4],
     /// D3DSTENCILCAPS_.
     pub stencil: u32,
     /// D3DTEXOPCAPS_: the stage operations it draws.
@@ -224,20 +226,12 @@ pub fn vertex_band(kind: Kind) -> [f32; 4] {
     }
 }
 
-/// The band reported to programs: left, top, right and bottom.
-/// The period Voodoo3 driver reports no band to Direct3D 6 through 8
-/// (`guard7.c` and `clip8.c`).
-pub fn reported_guard_band(cpu: &Cpu, kind: Kind, version: u32) -> [f32; 4] {
+/// The band reported in device caps: left, top, right and bottom.
+pub fn reported_guard_band(kind: Kind) -> [f32; 4] {
     match kind {
-        Kind::Voodoo
-            if matches!(version, 6..=8)
-                && cpu.bus.vga.adapter.voodoo_board() == Some(crate::voodoo::Board::Voodoo3) =>
-        {
-            [0.0; 4]
-        }
         Kind::Voodoo => voodoo::GUARD_BAND_CAPS,
         Kind::ToadForce => toadforce::VERTEX_BAND,
-        Kind::Software => [0.0; 4],
+        Kind::Software => software::GUARD_BAND_CAPS,
     }
 }
 

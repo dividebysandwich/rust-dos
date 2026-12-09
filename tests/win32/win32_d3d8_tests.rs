@@ -486,7 +486,7 @@ fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
         let usage = if shifted { 0x20 } else { 0 };
         let (exe, data) = process_clip_program(usage, shifted);
         let mut cpu = machine("d3d8_process_clip", exe);
-        check_process_clip(&mut cpu, data, [0.0; 4], shifted);
+        check_process_clip(&mut cpu, data, [-2048.0, -2048.0, 2048.0, 2048.0], shifted);
         let pixels = |pass: u32| {
             [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
         };
@@ -521,16 +521,19 @@ fn check_process_clip(cpu: &mut rust_dos::cpu::Cpu, data: u32, band: [f32; 4], s
     } else {
         ([[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]], [96.0, 16.0, 0.8, 1.0])
     };
-    let guard = band != [0.0; 4];
     let positions = [
         inside[0],
         inside[1],
         [-1.0, -1.5, -2.4, -2.0],
-        if guard { side } else { [1.5, 0.75, 0.8, 1.0] },
+        side,
         [0.125, 0.03125, -2.0 / 15.0, 0.125],
         [2.75, 3.5, 92.0 / 15.0, 6.0],
         [2_000_000.5, 0.5, 0.8, 1.0],
-        if guard && shifted { [14_408.0, 16.0, 0.65, 1.0] } else { [300.0, 0.75, 0.8, 1.0] },
+        if shifted && band[2] >= 14_408.0 {
+            [14_408.0, 16.0, 0.65, 1.0]
+        } else {
+            [300.0, 0.75, 0.8, 1.0]
+        },
     ];
     for (i, want) in positions.into_iter().enumerate() {
         let at = data + VERTICES1 + 20 * i as u32;

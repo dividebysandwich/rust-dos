@@ -59,12 +59,11 @@ fn offer(cpu: &Cpu) -> hal::Offer {
 }
 
 pub(super) fn clip_band(cpu: &Cpu) -> [f32; 4] {
-    hal::reported_guard_band(cpu, offer(cpu).kind, 8)
+    hal::reported_guard_band(offer(cpu).kind)
 }
 
-/// D3DCAPS8's words, the adapter's or a device's. Direct3D 9 also uses
-/// them to fill out the common part of D3DCAPS9.
-pub fn words(cpu: &Cpu, whose: Whose, version: u32) -> [u32; 53] {
+/// D3DCAPS8's words, the adapter's or a device's.
+pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     let offer = offer(cpu);
     let (kind, tmus) = (offer.kind, offer.units);
     let card = hal::description(kind);
@@ -140,7 +139,8 @@ pub fn words(cpu: &Cpu, whose: Whose, version: u32) -> [u32; 53] {
     w[26] = card.texture_aspect;
     w[27] = card.anisotropy;
     w[28] = 65536.0f32.to_bits();
-    for (i, g) in hal::reported_guard_band(cpu, kind, version).iter().enumerate() {
+    // The guard band, as Direct3D 7's HAL has it.
+    for (i, g) in card.guard_band.iter().enumerate() {
         w[29 + i] = g.to_bits();
     }
     w[34] = card.stencil;
@@ -194,7 +194,7 @@ pub fn write(cpu: &mut Cpu, at: u32, whose: Whose) -> u32 {
     if at == 0 || !cpu.bus.guest_probe(at, SIZE, true) {
         return D3DERR_INVALIDCALL;
     }
-    let w = words(cpu, whose, 8);
+    let w = words(cpu, whose);
     for (i, v) in w.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }

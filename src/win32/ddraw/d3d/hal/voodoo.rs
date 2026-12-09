@@ -957,6 +957,7 @@ pub fn description() -> super::Description {
         filter: 0,
         address: 0,
         blend: 0,
+        guard_band: GUARD_BAND_CAPS,
         stencil: 0,
         ops: OP_CAPS,
         // A stage for each texture unit; the caller knows how many.
@@ -1757,8 +1758,7 @@ fn encode(data: &mut Vec<u8>, format: u32, raw: u32, s: &Surface, pal: &[u32; 25
 /// (`Card::centre`).
 pub const VERTEX_BAND: [f32; 4] = [-2047.0, -2047.0, 2046.0, 2046.0];
 
-/// The default limits reported in caps, based on the range of the
-/// card's vertex registers.
+/// The limits reported in Direct3D caps.
 pub(super) const GUARD_BAND_CAPS: [f32; 4] = [-2048.0, -2048.0, 2048.0, 2048.0];
 
 /// The card as the pipeline's rasterizer.
