@@ -106,6 +106,9 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
+        // Display Properties' pick stays where these settings have the
+        // depth from before it (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut prepared.settings, self.settings);
         if let Err(e) = self.apply(&prepared.settings) {
             config_warning(self.cpu, &e);
         }
@@ -592,7 +595,11 @@ impl MainHost<'_, '_> {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
         self.cpu.bus.config_dir = config_dir(self.saved.file.as_deref());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays where these settings have the
+        // depth from before it (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
+        if let Err(e) = self.apply(&base) {
             config_warning(self.cpu, &e);
         }
         for e in games::restore_drives(self.cpu, game.replaced) {

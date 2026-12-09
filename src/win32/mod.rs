@@ -606,6 +606,11 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
+    /// The `win32_depth` setting Display Properties' pick replaced in
+    /// the frontend's settings (`hardware::take_depth_pick`): settings
+    /// put back with it keep the pick (`hardware::keep_depth_pick`).
+    /// None without a pick, or after the setting changed since.
+    pub depth_pick: Option<crate::config::DesktopDepth>,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -804,6 +809,7 @@ impl Win32 {
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
             depth: self.depth,
+            depth_pick: self.depth_pick,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -2511,6 +2517,7 @@ crate::state_fields!(Win32 {
     guest_replace,
     version,
     depth,
+    depth_pick,
     desktop,
     locale,
     shims,

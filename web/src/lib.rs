@@ -411,8 +411,7 @@ impl Machine {
         }
         // Display Properties picked the Windows desktop's depth: the
         // settings have it, to show and save.
-        if std::mem::take(&mut self.cpu.bus.win32_depth_changed) {
-            self.settings.win32_depth = self.cpu.bus.win32.depth;
+        if rust_dos::hardware::take_depth_pick(&mut self.cpu, &mut self.settings) {
             self.ui.sync_win32_depth(self.settings.win32_depth);
         }
         // A launched game that has ended: the settings from before it come
@@ -1377,7 +1376,11 @@ impl PageHost<'_> {
 
     /// A game has ended: the settings from before it.
     fn end_game(&mut self, game: ActiveGame) {
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base;
+        // Display Properties' pick stays where these settings have the
+        // depth from before it (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
+        if let Err(e) = self.apply(&base) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
     }
@@ -1409,6 +1412,7 @@ impl Host for PageHost<'_> {
         if new.core != old.core {
             self.cpu.core = new.core;
         }
+        rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.

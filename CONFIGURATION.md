@@ -2237,9 +2237,11 @@ order.
   the built-in Windows is on, with the depths Display Properties lists.
   A depth picked in Display Properties becomes this setting, as one
   picked in the settings window does: the window shows it and saves it
-  if asked to, and like the window's other changes that aren't saved,
-  it gives way to the saved settings when a game starts from the Games
-  page or ends.
+  if asked to. As in Windows, it lasts for the rest of the run, also
+  where settings from before it come back (a game started from the
+  Games page, or its end, the end of a program the almanac set up, a
+  change of the libretro core's options), until the setting is changed
+  in the settings window or a game's profile sets another depth.
 * `win32_desktop` is the size of the built-in Windows' desktop:
   `640x480` (the default), `800x600` or `1024x768`, as Display
   Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings

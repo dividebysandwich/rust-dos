@@ -45,6 +45,44 @@ pub struct Hardware {
     pub win32: bool,
 }
 
+/// The built-in Windows' depth for the programs that start later, from
+/// the `win32_depth` setting: only a change of the setting itself
+/// replaces the depth, which Display Properties may have picked
+/// (`sysparams::set_desktop_depth`), not the other settings'. A change
+/// ends that pick (`keep_depth_pick`).
+pub fn apply_win32_depth(cpu: &mut Cpu, new: &Settings, old: &Settings) {
+    if new.win32_depth != old.win32_depth {
+        cpu.bus.win32.depth = new.win32_depth;
+        cpu.bus.win32.depth_pick = None;
+    }
+}
+
+/// Display Properties picked the desktop's depth
+/// (`Bus::win32_depth_changed`): the frontend's `win32_depth` setting
+/// takes it, so the settings window shows it and saves it if asked to.
+/// The setting it replaced is kept (`Win32::depth_pick`). True if the
+/// depth was picked.
+pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
+    if !std::mem::take(&mut cpu.bus.win32_depth_changed) {
+        return false;
+    }
+    cpu.bus.win32.depth_pick.get_or_insert(settings.win32_depth);
+    settings.win32_depth = cpu.bus.win32.depth;
+    true
+}
+
+/// Settings put back (as a game or an almanac program ends, or the
+/// libretro core options change) or a game's profile over them, `new`,
+/// in place of the frontend's `old`: where they have the depth Display
+/// Properties' pick replaced, the pick stays, as in Windows; another
+/// depth replaces it. Not for the settings window's changes, where the
+/// player picks the depth.
+pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) {
+    if cpu.bus.win32.depth_pick == Some(new.win32_depth) {
+        new.win32_depth = old.win32_depth;
+    }
+}
+
 /// The settings a running machine takes at once, as the settings change
 /// from `old` to `new`: the emulation core, the DOS and Windows the
 /// programs that start next find (DPMI, the built-in Windows' version,
@@ -71,14 +109,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
     cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
     cpu.bus.win32.version = new.win32_version;
-    // Display Properties may have picked the depth of the programs that
-    // start later (`sysparams::set_desktop_depth`), which the frontend
-    // makes the setting at the end of its frame
-    // (`Bus::win32_depth_changed`): only a change of the setting itself
-    // replaces it, not settings applied before the frontend took it.
-    if new.win32_depth != old.win32_depth {
-        cpu.bus.win32.depth = new.win32_depth;
-    }
+    apply_win32_depth(cpu, new, old);
     cpu.bus.win32.desktop = new.win32_desktop;
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
@@ -456,5 +487,54 @@ mod tests {
         // there while a program runs, in either host.
         apply_running(&mut cpu, &card(Filter::Bilinear), &card(Filter::Point));
         assert_eq!(filter(&cpu), Some(Filter::Bilinear));
+    }
+
+    /// Display Properties' pick becomes the frontend's setting and lasts
+    /// through settings put back from before it (a game's or an almanac
+    /// program's end, libretro's options), as on main and in Windows; a
+    /// profile with another depth, or the settings window, replaces it.
+    #[test]
+    fn display_properties_pick_lasts_through_settings_put_back() {
+        use crate::config::DesktopDepth;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let before = Settings::default();
+        let mut settings = before.clone();
+        assert!(!take_depth_pick(&mut cpu, &mut settings));
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        assert!(take_depth_pick(&mut cpu, &mut settings));
+        assert_eq!(settings.win32_depth, DesktopDepth::Palette);
+        // The settings from before the pick come back: it stays.
+        let mut back = before.clone();
+        keep_depth_pick(&cpu, &mut back, &settings);
+        apply_running(&mut cpu, &back, &settings);
+        assert_eq!(back.win32_depth, DesktopDepth::Palette);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
+        // A profile with a depth of its own replaces it, and ends it.
+        let mut profile = Settings {
+            win32_depth: DesktopDepth::HighColor,
+            ..before.clone()
+        };
+        keep_depth_pick(&cpu, &mut profile, &back);
+        apply_running(&mut cpu, &profile, &back);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::HighColor);
+        let mut back = before.clone();
+        keep_depth_pick(&cpu, &mut back, &profile);
+        apply_running(&mut cpu, &back, &profile);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter);
+    }
+
+    /// The settings window's pick of the depth from before Display
+    /// Properties' pick replaces that pick.
+    #[test]
+    fn the_settings_window_replaces_display_properties_pick() {
+        use crate::config::DesktopDepth;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let before = Settings::default();
+        let mut settings = before.clone();
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        take_depth_pick(&mut cpu, &mut settings);
+        apply_running(&mut cpu, &before, &settings);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter);
+        assert_eq!(cpu.bus.win32.depth_pick, None);
     }
 }

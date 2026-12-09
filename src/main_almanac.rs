@@ -46,8 +46,11 @@ impl AutoApply {
             && !window_open
             && rust_dos::games::ended(host.cpu, *before)
         {
-            let base = base.clone();
+            let mut base = base.clone();
             self.applied = None;
+            // Display Properties' pick during the program stays
+            // (`hardware::keep_depth_pick`).
+            rust_dos::hardware::keep_depth_pick(host.cpu, &mut base, host.settings);
             if let Err(e) = host.apply(&base) {
                 config_warning(host.cpu, &e);
             }

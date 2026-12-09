@@ -2206,8 +2206,7 @@ fn main() -> Result<ExitCode, String> {
         }
         // Display Properties picked the Windows desktop's depth: the
         // settings have it, to show and save.
-        if std::mem::take(&mut cpu.bus.win32_depth_changed) {
-            settings.win32_depth = cpu.bus.win32.depth;
+        if rust_dos::hardware::take_depth_pick(&mut cpu, &mut settings) {
             ui.sync_win32_depth(settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's

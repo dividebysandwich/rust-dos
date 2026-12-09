@@ -1946,7 +1946,8 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
 }
 
 /// A 24 from the configuration file on a card whose True Color is 32
-/// shows as that, and the list and the steps go from there.
+/// shows as that, the list and the steps go from there, and picking
+/// it writes the card's 32.
 #[test]
 fn the_windows_color_depth_steps_from_the_other_true_color() {
     use crate::config::DesktopDepth;
@@ -1970,10 +1971,15 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
     );
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
-    ui.key(UiKey::Esc, &mut host);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.popup.is_none());
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::TrueColor32);
+    ui.settings.win32_depth = DesktopDepth::TrueColor24;
     keys(&mut ui, &mut host, &[UiKey::Left]);
     assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
-    keys(&mut ui, &mut host, &[UiKey::Right, UiKey::Right]);
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::TrueColor32);
+    keys(&mut ui, &mut host, &[UiKey::Right]);
     assert_eq!(ui.settings.win32_depth, DesktopDepth::Adapter);
 }
 

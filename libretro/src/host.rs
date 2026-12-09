@@ -103,7 +103,10 @@ impl Machine {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
         games::overlay_drives(&mut prepared, id, &self.dirs.saves())?;
-        let settings = content::frontend_settings(prepared.settings);
+        let mut settings = content::frontend_settings(prepared.settings);
+        // Display Properties' pick stays where these settings have the
+        // depth from before it (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(&self.cpu, &mut settings, &self.settings);
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
         }
@@ -162,7 +165,11 @@ impl Machine {
     pub fn end_game(&mut self, game: ActiveGame) {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.cpu.bus.config_dir = Some(self.base.dir().to_path_buf());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays where these settings have the
+        // depth from before it (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(&self.cpu, &mut base, &self.settings);
+        if let Err(e) = self.apply(&base) {
             self.warn(&e);
         }
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
@@ -200,6 +207,12 @@ impl Machine {
             }
             Err(e) => Err(e),
         };
+        // Display Properties' pick stays where the options keep the depth
+        // from before it (`hardware::keep_depth_pick`).
+        let new = new.map(|mut new| {
+            rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            new
+        });
         match new {
             Ok(new) => match self.apply(&new) {
                 Ok(Some(note)) => self.notices.push(note),

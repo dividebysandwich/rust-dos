@@ -397,7 +397,8 @@ change takes effect for the next Windows program that starts at the
 DOS prompt.
 
 Display Properties, which some games open, sets this too: the depth
-picked there shows here, and is kept if you save.
+picked there shows here and lasts for the run, until you change it
+here or a game's profile sets another one. Save to keep it.
 
 # Reported DOS version {#dos-version}
 

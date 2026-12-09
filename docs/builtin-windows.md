@@ -313,10 +313,10 @@ colours in a list (256 Colors, High Color, and the adapter's True
 Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
 started later, as the `win32_depth` setting, which the settings window
-shows as *Windows color depth*. Like a change made in the window, it
-lasts until a game starts from the Games page or ends, unless the
-settings are saved. The other applets aren't there: their names go to
-the log.
+shows as *Windows color depth* and can save. As in Windows, it lasts
+for the rest of the run, until the setting is changed in the window or
+a game's profile sets another depth. The other applets aren't there:
+their names go to the log.
 
 ### Text and dialogs
 
