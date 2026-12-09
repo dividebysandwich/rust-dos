@@ -1,0 +1,13 @@
+version C0000A04
+A: cwd=C:\ LoadLibraryA("SUB\PD1.DLL") loaded error=0 file=C:\PRB\SUB\PD1.DLL
+B: cwd=C:\ LoadLibraryA("SUB\PD1.DLL") loaded error=0 file=C:\PRB\SUB\PD1.DLL
+B same module as A: yes
+C: cwd=C:\ LoadLibraryA(".\SUB\PD2.DLL") failed error=1157 file=
+D: cwd=C:\ LoadLibraryA("PRB\SUB\PD3.DLL") loaded error=0 file=C:\PRB\SUB\PD3.DLL
+E: cwd=C:\ LoadLibraryA("PSUB\PD4.DLL") loaded error=0 file=C:\WINDOWS\PSUB\PD4.DLL
+F: cwd=C:\ LoadLibraryA("PSUB\PD5.DLL") loaded error=0 file=C:\WINDOWS\SYSTEM\PSUB\PD5.DLL
+G: cwd=C:\TOP LoadLibraryA("SUB\PD6.DLL") loaded error=0 file=C:\PRB\SUB\PD6.DLL
+H: cwd=C:\ LoadLibraryA("SUB\NONE.DLL") failed error=1157 file=
+I: cwd=C:\ LoadLibraryA("NODIR\PD1.DLL") failed error=1157 file=
+J: cwd=C:\ LoadLibraryA("SUB/PD7.DLL") loaded error=0 file=C:\PRB\SUB\PD7.DLL
+done
