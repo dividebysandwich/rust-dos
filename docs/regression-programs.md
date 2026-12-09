@@ -240,12 +240,15 @@ plan yet: record one before using them.
 | | Monster Truck Madness, built-in 98 SE, `svga_voodoo3`, `win32_depth=8`, 200000: a click at 8,8 at 91 s, Escape at 96 s (#3288) | the only menu bar with owner-drawn items (four, through `ModifyMenuA`): WM_MEASUREITEM and WM_DRAWITEM for the bar | its titles side by side in the 90 s shot | yes |
 | Win32 threads' priorities: ResumeThread and preemption | Galapagos `fixtures/galapagos/menu-open.plan.json`, 150000 (#2784) | a thread at `THREAD_PRIORITY_HIGHEST` resumes a time-critical one again and again; with #2784 one of those calls switches to it | `[W32]` `KERNEL32.ResumeThread(...) = (no return)` | yes |
 | The Win32 loader's page protections: the pages of the IAT and the import descriptors left writable in a read-only section (`open_import_pages`) | Diablo (CD, 2000 rerelease) `fixtures/diablo/tristram.plan.json`, 200000 (#3289) | `Diablo.exe` has MSVC's layout: the IAT at the start of `.rdata` (0047B000) and the descriptors at 00483064; the scene's 13 stops are identical on main and the branch | `/api/memory/dump` of 0047B000-00484FFF at 20 s: flags 7 for 0047B000 and 00483000 on the branch, 5 for every page on main | yes |
+| Debug registers (MOV to and from DRn) | Windows 98 SE booted from its own disk image (`win98.img`), `svga_s3`, `pentium_ii`, to the desktop (#3635) | its VMM writes DR0-DR3, DR6 and DR7 and reads DR6 as it starts | a probe build that logs `write_debug_reg` and `read_debug_reg` | no |
 
 Doesn't reach:
 
 - Watched bytes: Doom, Quake, Z, Bedlam poke no shift count and have
   no watched exits (#2248).
 - 3DNow!: no program at hand is known to use it (`cpu=k6_2`, #103).
+- Debug registers: Grom's `launch.plan.json` (SafeDisc 2) reads and
+  writes none in 120 s (#3635).
 - Translated writes to a frame buffer: Max Payne, MDK2 and Black &
   White on the ToadForce, `dev` 0 in 20 s and `mapped_memory.device` 0.
   Myth II `willow-creek-play`: no `dev` calls (#2346).
