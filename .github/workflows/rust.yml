@@ -242,7 +242,8 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           curl -fsSL -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
-          unzip -q SDL3-devel-VC.zip
+          pwsh -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath SDL3-devel-VC.zip -DestinationPath . -ErrorAction Stop'
           mv SDL3-3.4.20 SDL3
           echo "LIB=${{ github.workspace }}/SDL3/lib/x64" >> "$GITHUB_ENV"
           echo "INCLUDE=${{ github.workspace }}/SDL3/include" >> "$GITHUB_ENV"
@@ -311,6 +312,17 @@ jobs:
       # with no NASM, 86Box or rust-dos.
       - name: Test the BIOS probe runner
         run: '"$FIXTURE_PYTHON" tools/test_bios_probe.py -v'
+
+      # tools/guest_probe.py, fat_image.py, run_86box.py and
+      # window_shot.py's own logic, on made-up disk images, with no 86Box
+      # or rust-dos.
+      - name: Test the DOS and Windows probe runner
+        run: '"$FIXTURE_PYTHON" tools/test_guest_probe.py -v'
+
+      # tools/game_86box.py's own logic, on made-up disk images, with no
+      # 86Box.
+      - name: Test the 86Box game machine writer
+        run: '"$FIXTURE_PYTHON" tools/test_game_86box.py -v'
 
       - name: Run tests
         if: matrix.full
@@ -493,7 +505,8 @@ jobs:
           # C runtime and nothing newer than Windows 7 has, so the Windows 7
           # build ships it too.
           curl -fsSL -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
-          unzip -q SDL3-devel-VC.zip
+          pwsh -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath SDL3-devel-VC.zip -DestinationPath . -ErrorAction Stop'
           mv SDL3-3.4.20 SDL3
           # So the linker finds SDL3.lib
           echo "LIB=${{ github.workspace }}/SDL3/lib/x64" >> "$GITHUB_ENV"
@@ -536,7 +549,8 @@ jobs:
           OPENXR_VERSION: 1.1.63
         run: |
           curl -fsSL -o openxr.zip "https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/release-$OPENXR_VERSION/openxr_loader_windows-$OPENXR_VERSION.zip"
-          unzip -q openxr.zip -d openxr-sdk
+          pwsh -NoProfile -NonInteractive -Command \
+            'Expand-Archive -LiteralPath openxr.zip -DestinationPath openxr-sdk -ErrorAction Stop'
           mkdir -p openxr
           cp openxr-sdk/x64/bin/openxr_loader.dll openxr/
           cp openxr-sdk/share/doc/openxr/LICENSE openxr/openxr-LICENSE.txt

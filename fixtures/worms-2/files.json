@@ -1,0 +1,14 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "1ae488bcdae71d123c5da1cadc818333",
+      "Team17/Worms2/Frontend.exe": "17db388aa967f2a92132b33b6133ba11",
+      "Team17/Worms2/worms2.exe": "84c400f3eb8e341b6295d8694d2b8ab8"
+    },
+    "disc": {
+      ".": "85378df3510795c3d203fdf96d649293",
+      "Worms 2 (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv) (Rerelease).bin": "11f7282261aadc5fe48d2029708a1b35"
+    }
+  },
+  "glide": {}
+}

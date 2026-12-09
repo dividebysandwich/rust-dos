@@ -32,6 +32,8 @@ import sys
 import tempfile
 import time
 
+import run_86box
+
 HERE = pathlib.Path(__file__).resolve().parent
 INCLUDE = HERE / "bios_probe"
 MAGIC = b"RDPROBE1"
@@ -70,26 +72,15 @@ def at_cmos(size=128, base_kb=MEMORY_KB):
 
 
 def config(card, image):
-    return f"""[General]
-confirm_exit = 0
-confirm_reset = 0
-confirm_save = 0
-sound_muted = 1
-update_check = 0
-vid_renderer = qt_software
-
-[Machine]
-machine = {MACHINE}
-mem_size = {MEMORY_KB}
-
-[Video]
-gfxcard = {card}
-
-[Floppy and CD-ROM drives]
-fdd_01_type = 35_2hd
-fdd_01_fn = {pathlib.Path(image).as_posix()}
-fdd_02_type = none
-"""
+    return run_86box.config({
+        "Machine": {"machine": MACHINE, "mem_size": MEMORY_KB},
+        "Video": {"gfxcard": card},
+        "Floppy and CD-ROM drives": {
+            "fdd_01_type": "35_2hd",
+            "fdd_01_fn": pathlib.Path(image).as_posix(),
+            "fdd_02_type": "none",
+        },
+    })
 
 
 def results(image):
@@ -125,18 +116,10 @@ def write_image(path, code):
 
 def start_86box(box, work, card, code):
     vm = work / card
-    (vm / "nvr").mkdir(parents=True)
+    vm.mkdir(parents=True)
     image = vm / "probe.img"
     write_image(image, code)
-    (vm / "nvr" / MACHINE_NVR).write_bytes(at_cmos())
-    (vm / "86box.cfg").write_text(config(card, image))
-    proc = subprocess.Popen(
-        [box, "-P", str(vm), "-N"],
-        cwd=vm,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    proc = run_86box.start(box, vm, config(card, image), {MACHINE_NVR: at_cmos()})
     return proc, image
 
 
@@ -182,9 +165,7 @@ def wait_all(runs, timeout):
 def stop_all(runs):
     """Stop every run's process that is still going, and wait for it."""
     for proc, _ in runs.values():
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait()
+        run_86box.stop(proc)
 
 
 def report(found, record, rust_name="rust-dos"):
@@ -230,8 +211,7 @@ def main():
     )
     p.add_argument("probe", type=pathlib.Path, help="the probe's .asm file")
     p.add_argument("--rust-dos", help="the rust-dos program to compare")
-    p.add_argument("--86box", dest="box", default=os.environ.get("RUST_DOS_86BOX"),
-                   help="86Box's program [RUST_DOS_86BOX]")
+    run_86box.add_argument(p)
     p.add_argument("--no-86box", action="store_true", help="run rust-dos alone")
     p.add_argument("--cards", default=",".join(CARDS),
                    help="86Box's video cards, comma-separated [%(default)s]")

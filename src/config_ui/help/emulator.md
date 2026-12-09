@@ -401,6 +401,13 @@ picked there shows here and lasts for the run, until you change it
 here or a game's profile sets a depth of its own. Save to keep it,
 for the game that runs if one does.
 
+# Show what a setup installed {#win32-setup-list}
+
+After a Windows setup typed at the DOS prompt makes shortcuts, the
+settings window opens at them on the Games page, under *Installed in
+Windows*. With it **off**, nothing opens; the Games page lists them
+either way, and `WIN` at the prompt opens it.
+
 # Reported DOS version {#dos-version}
 
 The DOS version games are told. **5.00** suits nearly everything. A

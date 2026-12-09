@@ -2088,6 +2088,41 @@ fn idle_lockstep_with(
     skipping.bus.observe.stats
 }
 
+/// Wait for both edges of vertical retrace through DirectDraw, keeping a
+/// count of the passes so a skip must preserve the whole loop's result.
+#[test]
+fn a_directdraw_vertical_blank_poll_loop_is_skipped() {
+    let imports: &[(&str, &[&str])] = &[("DDRAW.DLL", &["DirectDrawCreate"])];
+    let image = program(BASE, false, imports, &[0; 12], |a, l| {
+        a.push(0)?;
+        a.push(l.data)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        let mut done = a.create_label();
+        a.jnz(done)?;
+        a.mov(esi, dword_ptr(l.data))?;
+        a.mov(edi, dword_ptr(esi))?;
+        for blank in [1, 0, 1, 0] {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.push(l.at(4) as u32)?;
+            a.push(esi)?;
+            a.call(dword_ptr(edi + 4 * 17))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.inc(dword_ptr(l.at(8)))?;
+            a.cmp(dword_ptr(l.at(4)), blank)?;
+            a.jne(again)?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.set_label(&mut done)?;
+        a.ret()
+    });
+    let stats = idle_lockstep("directdraw_vertical_blank", image);
+    assert!(stats.skipped > 10_000, "{stats:?}");
+}
+
 /// A thread that waits for a flag in a Sleep(0) loop while the main
 /// thread sleeps, as MDK2's worker thread waits while the main thread
 /// waits for the retrace (#1007): with no other thread ready, Sleep(0)
@@ -9217,9 +9252,9 @@ fn a_program_makes_reads_finds_moves_and_deletes_files() {
     assert!(!dir.join("D").exists() && !dir.join("G.TXT").exists());
 }
 
-/// The names a Win32 program makes keep the case it gives them, as
-/// Windows 98's VFAT keeps them: CreateDirectoryA's "Program Files" and
-/// "Base", CreateFileA's "config.cfg" (an 8.3 name, which DOS's own calls
+/// The names a Win32 program makes keep the case it gives them, as Windows
+/// 98's VFAT keeps them: CreateDirectoryA's "Game Files" and "Base",
+/// CreateFileA's "config.cfg" (an 8.3 name, which DOS's own calls
 /// uppercase), MoveFileA's "Old.cfg" and CopyFileA's "save.dat". MoveFileA
 /// gives "save.dat" another case, as Windows 9x lets it. American McGee's
 /// Alice's installer makes its folders so, and the game its files.
@@ -9235,12 +9270,12 @@ fn win32_calls_make_names_in_the_case_they_are_given() {
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let mut data = vec![0; 0x100];
-    put(&mut data, 0, b"C:\\Program Files\0");
-    put(&mut data, 0x20, b"C:\\Program Files\\Base\0");
-    put(&mut data, 0x40, b"C:\\Program Files\\Base\\config.cfg\0");
-    put(&mut data, 0x80, b"C:\\Program Files\\Base\\Old.cfg\0");
-    put(&mut data, 0xC0, b"C:\\Program Files\\Base\\save.dat\0");
-    put(&mut data, 0xE0, b"C:\\Program Files\\Base\\Save.dat\0");
+    put(&mut data, 0, b"C:\\Game Files\0");
+    put(&mut data, 0x20, b"C:\\Game Files\\Base\0");
+    put(&mut data, 0x40, b"C:\\Game Files\\Base\\config.cfg\0");
+    put(&mut data, 0x80, b"C:\\Game Files\\Base\\Old.cfg\0");
+    put(&mut data, 0xC0, b"C:\\Game Files\\Base\\save.dat\0");
+    put(&mut data, 0xE0, b"C:\\Game Files\\Base\\Save.dat\0");
     let (code, text) = run(
         "name_case",
         program(BASE, false, imports, &data, |a, l| {
@@ -9284,9 +9319,9 @@ fn win32_calls_make_names_in_the_case_they_are_given() {
         names.sort();
         names
     };
-    assert!(listed("").contains(&"Program Files".to_string()));
-    assert_eq!(listed("Program Files"), ["Base"]);
-    assert_eq!(listed("Program Files/Base"), ["Old.cfg", "Save.dat"]);
+    assert!(listed("").contains(&"Game Files".to_string()));
+    assert_eq!(listed("Game Files"), ["Base"]);
+    assert_eq!(listed("Game Files/Base"), ["Old.cfg", "Save.dat"]);
 }
 
 /// Win32 calls name files on a FAT disk image (D:) by their long names,
@@ -9458,6 +9493,31 @@ fn the_temporary_folder_is_there_when_windows_starts() {
     // TEMP set to blanks names no folder: TMP's is made.
     let blank = [("TEMP", " "), ("TMP", r"C:\TMPDIR")];
     assert_eq!(folder_at_start("blank_temp_at_start", &blank, r"C:\TMPDIR"), 1);
+}
+
+/// Windows 98 SE's Setup leaves C:\Program Files on the disk, with Common
+/// Files in it, which the registry's ProgramFilesDir and CommonFilesDir
+/// name. Test Drive: Off-Road 3's InstallShield setup makes its folder
+/// in Program Files with CreateDirectoryA, which fails without the
+/// parent, and warns "CF_GetFullPath() error." (#3556). The built-in
+/// Windows makes both folders, with their names in that case, when its
+/// session starts.
+#[test]
+fn program_files_is_there_when_windows_starts() {
+    let program_files = r"C:\Program Files";
+    assert_eq!(folder_at_start("program_files_at_start", &[], program_files), 1);
+    let common = r"C:\Program Files\Common Files";
+    assert_eq!(folder_at_start("common_files_at_start", &[], common), 1);
+    // In the case Windows 98 SE's disk has them, as CreateDirectoryA
+    // would make them.
+    let drive = PathBuf::from("target/test_win32/common_files_at_start");
+    let names: Vec<String> = fs::read_dir(drive.join("Program Files"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["Common Files"]);
+    let at_root = fs::read_dir(&drive).unwrap();
+    assert!(at_root.map(|e| e.unwrap().file_name()).any(|n| n == "Program Files"));
 }
 
 /// A file opened by its long name and by its 8.3 alias is one file, as

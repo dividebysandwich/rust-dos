@@ -17,6 +17,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -737,6 +738,71 @@ class Run(Tools):
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
 
+    def blindwrite_drive(self, name="Disc.B6I", file="Disc.B6I"):
+        """Make D: a BlindWrite descriptor whose one data block is in the
+        file `name`, with the file `file` beside it, and list both."""
+        sheet = self.root / "disc.b6t"
+        header = bytearray(260)
+        header[:16] = b"BWT5 STREAM SIGN"
+        struct.pack_into("<H", header, 48, 8)
+        encoded = name.encode("utf-16-le") + b"\0\0"
+        block = bytes(48) + struct.pack("<I", len(encoded)) + encoded + bytes(4)
+        sheet.write_bytes(
+            header + struct.pack("<2I", 1, 0) + block + bytes(4) + b"BWT5 STREAM FOOT"
+        )
+        track = self.root / file
+        track.write_bytes(b"sectors")
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = sheet
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(sheet),
+            track.name: self.run.hash_file(track),
+        }
+
+    def test_blindwrite_mount_checks_its_descriptor_and_backing_file(self):
+        self.blindwrite_drive("disc.b6i")
+        self.complete()
+
+    def test_blindwrite_requires_its_backing_file_and_optional_bwa_to_be_listed(self):
+        self.blindwrite_drive()
+        names = self.files["args"]["disc"]
+        expected = names.pop("Disc.B6I")
+        self.refused("has to list disc's BlindWrite descriptor and its files")
+        names["Disc.B6I"] = expected
+        bwa = self.root / "DISC.BWA"
+        bwa.write_bytes(b"DPM")
+        self.refused("has to list disc's BlindWrite descriptor and its files")
+        names["DISC.BWA"] = self.run.hash_file(bwa)
+        self.complete()
+
+    def test_blindwrite_takes_a_data_file_named_as_a_player_names_an_image(self):
+        # BlindWrite names the data file after the image.
+        name = "Game (Disc 1) [v1.1] & more.B6I"
+        self.blindwrite_drive(name, file=name)
+        self.complete()
+
+    def test_blindwrite_rejects_names_outside_the_descriptors_folder(self):
+        self.blindwrite_drive(r"..\Disc.B6I")
+        self.refused("isn't a plain ASCII name")
+
+    def test_blindwrite_rejects_names_that_hosts_read_differently(self):
+        for name in ("Disc.B6I.", "Disc.B6I ", " Disc.B6I", "D:Disc.B6I", "Di\tsc.B6I"):
+            with self.case(name=name):
+                self.blindwrite_drive(name)
+                self.refused("isn't a plain ASCII name")
+
+    def test_blindwrite_refuses_a_truncated_descriptor(self):
+        self.blindwrite_drive()
+        sheet = self.arguments["disc"]
+        data = sheet.read_bytes()
+        sheet.write_bytes(data[:310] + data[-20:])
+        self.refused("invalid or oversized BlindWrite descriptor")
+
+    def test_blindwrite_refuses_a_data_file_that_changes_during_the_run(self):
+        self.blindwrite_drive()
+        track = self.root / "Disc.B6I"
+        self.incomplete("an input changed during the run: disc:Disc.B6I is ", run_file=str(track))
+
     def iso_drive(self, data):
         """Make D: an .iso with these bytes, and list it."""
         self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
@@ -785,7 +851,7 @@ class Run(Tools):
             self.arguments["disc2"] = self.root / "game"
             game = self.run.hash_file(self.root / "game" / "GAME.EXE")
             self.files["args"]["disc2"] = {"GAME.EXE": game}
-            self.refused("drive D: game isn't an .iso or a .cue")
+            self.refused("drive D: game isn't an .iso, .cue, .b5t or .b6t")
 
     def test_a_swap_goes_to_the_emulator_with_the_input(self):
         self.disc_list("disc1", "disc2")

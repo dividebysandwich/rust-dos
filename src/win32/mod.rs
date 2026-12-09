@@ -24,11 +24,15 @@ pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
+mod d3dxof;
 mod dciman32;
 mod ddraw;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
-pub(crate) use ddraw::display::{end_vdd as end_win16_vga, take_vdd as take_win16_vga};
+pub(crate) use ddraw::display::{
+    begin_win16_dispdib, end_win16_dispdib, end_win16_vga, take_vdd as take_win16_vga,
+    win16_dispdib_owner,
+};
 pub(crate) use screen::depth_bpp;
 mod dinput;
 pub(crate) mod directories;
@@ -84,6 +88,7 @@ mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
+pub use shell32::installed;
 mod shfolder;
 pub mod shims;
 mod shlwapi;
@@ -489,6 +494,7 @@ pub struct Process {
     /// The block of its heap where gethostbyname gives its HOSTENT and
     /// inet_ntoa its text, once one of them has made it (wsock32.rs).
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
 }
 
 impl Process {
@@ -722,7 +728,7 @@ pub struct Win32 {
     /// The id of the process DOS started, whose exit code DOS gets.
     pub(crate) root: u32,
     /// The registry, which ADVAPI32's functions work on.
-    registry: registry::Registry,
+    pub(crate) registry: registry::Registry,
 
     /// The file mappings' memory, by the index their objects keep.
     sections: Vec<Option<mapping::Section>>,
@@ -2449,6 +2455,7 @@ crate::state_fields!(Process {
     atoms,
     olesvr,
     winsock_block,
+    d3dxof,
 } skip {
     file_apis_oem,
     older_images,

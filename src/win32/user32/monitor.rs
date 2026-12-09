@@ -328,8 +328,8 @@ pub fn get_cursor_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     super::init(cpu);
-    let input = &user(cpu).input;
-    let showing = if input.cursor_count >= 0 {
+    let input = &cpu.bus.win32.user.input;
+    let showing = if super::input::display_cursor_count(&cpu.bus.win32) >= 0 {
         CURSOR_SHOWING
     } else {
         0

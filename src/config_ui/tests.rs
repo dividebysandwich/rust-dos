@@ -79,6 +79,16 @@ struct FakeHost {
     almanac: Option<crate::almanac::Program>,
     /// The note `apply` returns, as the real host's while a program runs.
     note: Option<String>,
+    /// What Windows setups installed, the programs started from it and
+    /// added to the games, and how often an install was remembered.
+    installed: Vec<crate::win32::installed::InstalledGroup>,
+    /// How many times the window asked to read them again.
+    refreshed: usize,
+    started: Vec<String>,
+    added: Vec<String>,
+    remembered: usize,
+    /// Started with --no-config: no profiles can be made.
+    no_config: bool,
 }
 
 impl FakeHost {
@@ -123,11 +133,60 @@ impl FakeHost {
             reinserted: vec![],
             almanac: None,
             note: None,
+            installed: vec![],
+            started: vec![],
+            added: vec![],
+            remembered: 0,
+            no_config: false,
+            refreshed: 0,
         }
     }
 }
 
 impl Host for FakeHost {
+    fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {
+        self.installed.clone()
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        self.started.push(item.title.clone());
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn remember_install(&mut self, _groups: &[String]) {
+        self.remembered += 1;
+    }
+
+    fn refresh_installed(&mut self) {
+        self.refreshed += 1;
+    }
+
+    fn can_add_games(&self) -> bool {
+        !self.no_config
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+        _settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let id = item.title.to_lowercase();
+        if self.games.iter().any(|g| g.id == id) {
+            return Ok((id, format!("{} is in your games already", item.title)));
+        }
+        self.added.push(item.title.clone());
+        let name = item.title.clone();
+        self.games.push(GameEntry {
+            id: id.clone(),
+            name,
+            command: String::new(),
+        });
+        Ok((id, format!("{} is in your games", item.title)))
+    }
+
     fn reset_machine(&mut self) {
         self.resets += 1;
     }
@@ -3556,4 +3615,321 @@ fn the_hotkeys_page_draws_and_clicks() {
         ui.key(Esc, &mut host);
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A group of shortcuts a setup made: a program, then a document.
+fn installed_group(name: &str) -> crate::win32::installed::InstalledGroup {
+    use crate::win32::installed::{InstalledGroup, InstalledItem};
+    let item = |title: &str, path: &str, program: bool| InstalledItem {
+        title: title.to_string(),
+        path: path.to_string(),
+        program,
+        ..Default::default()
+    };
+    InstalledGroup {
+        name: name.to_string(),
+        items: vec![
+            item("The Game", "D:\\GAME\\GAME.EXE", true),
+            item("Read Me", "C:\\GAME\\README.TXT", false),
+        ],
+        place: String::new(),
+    }
+}
+
+/// After a setup, the window opens at what it installed and offers to
+/// add its program to the games, its document left out; Enter adds it,
+/// and the new profile is selected.
+#[test]
+fn after_a_setup_the_window_offers_its_program_as_a_game() {
+    let mut host = FakeHost::new();
+    // An install of another run, on another C:, has a group of the name.
+    let mut remembered = installed_group("Vendor");
+    remembered.place = "~\\old".to_string();
+    host.installed = vec![
+        installed_group("Other"),
+        installed_group("Vendor"),
+        remembered,
+    ];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    assert_eq!(ui.page, Page::Games);
+    assert_eq!(host.remembered, 1, "the install is remembered");
+    let suggest = ui.suggest.as_ref().expect("the window offers the program");
+    let titles: Vec<&str> = suggest.items.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(titles, ["The Game"]);
+    // Only the group the setup added opens.
+    assert_eq!(ui.installed_open, ["Vendor|"]);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.suggest.is_none());
+    assert_eq!(host.added, ["The Game"]);
+    assert_eq!(
+        ui.games.get(ui.row).map(|g| g.id.as_str()),
+        Some("the game")
+    );
+    assert_eq!(status(&ui), ("The Game is in your games", false));
+}
+
+/// A setup's shortcut that opens a document in Windows' own viewer (a
+/// Read Me in Notepad, a help in WinHelp) isn't offered as the game,
+/// whichever comes first; the list still has it.
+#[test]
+fn the_offer_leaves_out_a_document_in_a_viewer() {
+    use crate::win32::installed::InstalledItem;
+    let mut host = FakeHost::new();
+    let mut group = installed_group("Vendor");
+    let viewer = |title: &str, path: &str, arguments: &str| InstalledItem {
+        title: title.to_string(),
+        path: path.to_string(),
+        arguments: arguments.to_string(),
+        program: true,
+        ..Default::default()
+    };
+    group.items.insert(
+        0,
+        viewer("Help", "C:\\WINDOWS\\WINHELP.EXE", "C:\\GAME\\GAME.HLP"),
+    );
+    group
+        .items
+        .insert(1, viewer("Notes", "C:\\WINDOWS\\notepad.exe", "README.TXT"));
+    group
+        .items
+        .push(viewer("Notepad", "C:\\WINDOWS\\NOTEPAD.EXE", ""));
+    host.installed = vec![group];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    let suggest = ui.suggest.as_ref().expect("the window offers the game");
+    let titles: Vec<&str> = suggest.items.iter().map(|i| i.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        ["The Game", "Notepad"],
+        "a viewer with no document stays"
+    );
+}
+
+/// The window reads what Windows setups installed when the Games page
+/// shows, once a time it opens: not on another page, and again after a
+/// setup added to it.
+#[test]
+fn the_installed_programs_are_read_when_the_games_page_shows() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    ui.page = Page::Emulator;
+    ui.open(&Settings::default(), None, &host);
+    ui.read_installed(&mut host);
+    assert_eq!(host.refreshed, 0, "not on the Emulator page");
+    ui.show_page(Page::Display);
+    while ui.page != Page::Games {
+        ui.key(UiKey::BackTab, &mut host);
+    }
+    assert_eq!(host.refreshed, 1, "read as the Games page shows");
+    ui.key(UiKey::Down, &mut host);
+    ui.key(UiKey::Tab, &mut host);
+    ui.key(UiKey::BackTab, &mut host);
+    assert_eq!(host.refreshed, 1, "once while the window is open");
+    ui.show_installed(&mut host, &[]);
+    assert_eq!(host.refreshed, 2, "again after a setup");
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.read_installed(&mut host);
+    assert_eq!(host.refreshed, 3, "again when the window opens on it");
+}
+
+/// Esc at the offer adds nothing and leaves the list.
+#[test]
+fn esc_at_the_offer_adds_no_game() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    ui.key(UiKey::Esc, &mut host);
+    assert!(ui.suggest.is_none());
+    assert!(host.added.is_empty());
+    assert!(ui.is_open(), "Esc leaves the offer, not the window");
+}
+
+/// WIN opens every group, its first program selected: Enter starts it
+/// and closes the window, A adds it to the games; Enter on a group
+/// closes it. Nothing is remembered and nothing offered.
+#[test]
+fn win_lists_every_group_to_start_or_add() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("One"), installed_group("Two")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    assert!(ui.suggest.is_none());
+    assert_eq!(host.remembered, 0);
+    assert_eq!(ui.installed_open, ["One|", "Two|"]);
+    ui.key(UiKey::Char('a'), &mut host);
+    assert_eq!(host.added, ["The Game"]);
+    ui.show_installed(&mut host, &[]);
+    ui.key(UiKey::Up, &mut host);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.installed_open, ["Two|"], "Enter on a group closes it");
+    ui.show_installed(&mut host, &[]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.started, ["The Game"]);
+    assert!(!ui.is_open(), "the window closes for the program");
+}
+
+/// WIN with nothing installed says so.
+#[test]
+fn win_with_nothing_installed_says_so() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    assert_eq!(status(&ui).0, "No Windows setup has installed programs yet");
+}
+
+/// A setup run again offers its program again; Enter then selects the
+/// game made the first time, which the host finds, instead of a second.
+#[test]
+fn a_program_added_already_is_not_added_twice() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    ui.key(UiKey::Enter, &mut host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.added, ["The Game"]);
+    assert_eq!(
+        ui.games.get(ui.row).map(|g| g.id.as_str()),
+        Some("the game")
+    );
+    assert_eq!(status(&ui), ("The Game is in your games already", false));
+}
+
+/// The groups a setup added match the list's whatever their case, and
+/// the offer goes with the window when it closes.
+#[test]
+fn the_offer_matches_its_groups_in_any_case_and_closes_with_the_window() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["VENDOR".to_string()]);
+    assert_eq!(ui.installed_open, ["Vendor|"]);
+    assert!(ui.suggest.is_some());
+    ui.close();
+    assert!(ui.suggest.is_none(), "not shown again at the next opening");
+}
+
+/// Enter or A on a document starts nothing and makes no game.
+#[test]
+fn a_document_is_neither_started_nor_added() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("One")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    ui.key(UiKey::Down, &mut host);
+    for key in [UiKey::Enter, UiKey::Char('a'), UiKey::Insert] {
+        ui.key(key, &mut host);
+        assert_eq!(status(&ui), ("Read Me is a document, not a program", true));
+    }
+    assert!(host.started.is_empty() && host.added.is_empty());
+    assert!(ui.is_open());
+}
+
+/// Without a configuration file no profile can be made: the window
+/// opens at the setup's group and offers nothing.
+#[test]
+fn without_a_configuration_file_nothing_is_offered() {
+    let mut host = FakeHost::new();
+    host.no_config = true;
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    assert_eq!(ui.page, Page::Games);
+    assert!(ui.suggest.is_none());
+}
+
+/// The offer has the game first, the setup's own shortcuts after it.
+#[test]
+fn the_offer_puts_the_setup_s_own_shortcuts_last() {
+    use crate::win32::installed::InstalledItem;
+    let mut host = FakeHost::new();
+    let mut group = installed_group("Vendor");
+    let uninstall = InstalledItem {
+        title: "Uninstall The Game".to_string(),
+        path: "C:\\GAME\\UNINST.EXE".to_string(),
+        program: true,
+        ..Default::default()
+    };
+    group.items.insert(0, uninstall);
+    host.installed = vec![group];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    let titles: Vec<&str> = ui
+        .suggest
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .map(|i| i.title.as_str())
+        .collect();
+    assert_eq!(titles, ["The Game", "Uninstall The Game"]);
+}
+
+/// An install of another run, on another C:, isn't started from the
+/// list (it would leave its C: mounted): its profile launches it.
+#[test]
+fn an_install_on_another_c_is_launched_from_its_profile() {
+    let mut host = FakeHost::new();
+    let mut group = installed_group("Vendor");
+    group.place = "~\\old".to_string();
+    group.items[0].drives = vec![MountSpec {
+        drive: 2,
+        path: "/old".into(),
+        opts: MountOptions::default(),
+    }];
+    host.installed = vec![group];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    let keys: Vec<&str> = ui.installed_hints().iter().map(|h| h.1).collect();
+    assert_eq!(keys, ["Add to games", "Page", "Close"]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(
+        status(&ui),
+        (
+            "The Game: on another C:, A adds it to the games to launch",
+            true
+        )
+    );
+    assert!(host.started.is_empty());
+    ui.key(UiKey::Char('a'), &mut host);
+    assert_eq!(host.added, ["The Game"]);
+}
+
+/// A tab clicked while the offer is open leaves the page as it is, and
+/// the offer's own keys still work.
+#[test]
+fn a_click_off_the_offer_s_keys_keeps_its_page() {
+    let mut host = FakeHost::new();
+    host.installed = vec![installed_group("Vendor")];
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &["Vendor".to_string()]);
+    let mut frame = Frame::new(640, 400);
+    let layout = Layout::for_frame(640, 400);
+    let mut at = |ui: &mut ConfigUi, target: fn(&Target) -> bool| {
+        ui.draw(&mut frame);
+        let h = ui.hits.iter().find(|h| target(&h.target)).unwrap();
+        let x = layout.x + h.col * 8 + 4;
+        (x as i32, (layout.y + h.row * layout.cell_h + 4) as i32)
+    };
+    let (x, y) = at(&mut ui, |t| matches!(t, Target::Tab(Page::Drives)));
+    ui.click(x, y, &mut host);
+    assert_eq!(ui.page, Page::Games);
+    assert!(ui.suggest.is_some());
+    let (x, y) = at(&mut ui, |t| matches!(t, Target::Key(UiKey::Enter)));
+    ui.click(x, y, &mut host);
+    assert_eq!(host.added, ["The Game"]);
+    assert_eq!(ui.games.get(ui.row).map(|g| g.id.as_str()), Some("the game"));
+}
+
+/// WIN with nothing installed selects a row the page has.
+#[test]
+fn win_with_nothing_installed_selects_a_row_there_is() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_installed(&mut host, &[]);
+    assert!(ui.row < ui.row_count());
 }

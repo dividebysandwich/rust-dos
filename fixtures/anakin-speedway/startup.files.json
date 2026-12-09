@@ -1,0 +1,18 @@
+{
+  "args": {
+    "game": {
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Anakin's Speedway.exe": "e11f62dd651310714eeeb97e8358e7d0",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/LaunchSpeedway.exe": "65fecc6170c0f2020096ebed5b57d0fd",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Data/MainHD.dat": "a8369a4b68f83adf08493175a7fb0d47",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Data/PL_AND_HD.dat": "163feb498a2947733fefaadb2f74cc98",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Data/PL_BAR_HD.dat": "00c4e549ccbe8b8d8f20e934635fc433",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Data/PL_TAT_HD.dat": "93902ca7f182dd40d9ca61042afd76e6",
+      "Program Files/Lucas Learning/Star Wars Anakin's Speedway/Data/Settings": "4b697c5491d1dabc34e087d8c5b54754",
+      "REGISTRY.REG": "4eb3cd56e7fa1652f12083b1dde3069d",
+      "WINDOWS/SYSTEM/DSOUND.VXD": null
+    },
+    "disc": {
+      ".": "a06656b3c46601612a0d350a383809e0"
+    }
+  }
+}

@@ -8,6 +8,7 @@ pub(crate) mod browse;
 pub(crate) mod desk;
 mod exec;
 mod extract;
+pub mod installed;
 mod fileop;
 mod folder;
 mod folders;

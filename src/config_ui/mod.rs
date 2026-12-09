@@ -21,6 +21,7 @@ mod help;
 mod host;
 mod hotkeys_page;
 mod image;
+mod installed;
 mod input;
 mod item;
 mod launch;
@@ -209,7 +210,7 @@ impl Page {
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Depth,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Depth, Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
@@ -475,6 +476,15 @@ pub struct ConfigUi {
     states: Vec<SlotView>,
     states_available: bool,
     pictures: Vec<((usize, usize), Frame)>,
+    /// The programs Windows setups installed (installed.rs), the groups
+    /// open, the suggestion of a `[launch]` game, and the icons the last
+    /// frame drew, 16 by 16 RGBA at a cell.
+    installed: Vec<crate::win32::installed::InstalledGroup>,
+    /// `installed` was read since the window opened (`read_installed`).
+    installed_read: bool,
+    installed_open: Vec<String>,
+    suggest: Option<installed::Suggest>,
+    icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
     autoexec: Option<AutoexecEditor>,
     /// The LAN's rooms being browsed.
@@ -586,6 +596,11 @@ impl ConfigUi {
             states: Vec::new(),
             states_available: false,
             pictures: Vec::new(),
+            installed: Vec::new(),
+            installed_read: false,
+            installed_open: Vec::new(),
+            suggest: None,
+            icons: Vec::new(),
             autoexec: None,
             rooms: None,
             scenes: None,
@@ -733,6 +748,7 @@ impl ConfigUi {
     /// Save writes, if there is a file.
     pub fn open(&mut self, settings: &Settings, config_file: Option<PathBuf>, host: &dyn Host) {
         self.open = true;
+        self.installed_read = false;
         self.settings = settings.clone();
         self.memory_mb = settings.memory_mb();
         self.drives = host.drives();
@@ -787,6 +803,7 @@ impl ConfigUi {
         self.manual = None;
         self.chooser = None;
         self.confirm_launch = None;
+        self.suggest = None;
         self.layer = None;
     }
 
@@ -843,7 +860,7 @@ impl ConfigUi {
             // "+ Mount a drive", and "+ Create a disk image" with the
             // host's files.
             Page::Drives => self.drives.len() + 1 + self.frontend.host_files as usize,
-            Page::Games => self.games.len() + 1 + self.frontend.host_files as usize,
+            Page::Games => self.installed_base() + self.installed_rows().len(),
             Page::States => self.states.len(),
             Page::Cheats => self.cheats.rows().len(),
             Page::Achievements => self.achievements.rows(self.active_game.is_some()).len(),

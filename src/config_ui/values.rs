@@ -387,6 +387,7 @@ impl Item {
                 ];
                 each(s, depths, |s, depth| s.win32_depth = depth)
             }
+            Win32SetupList => on_off(|s, on| s.win32_setup_list = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),

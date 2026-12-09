@@ -109,6 +109,12 @@ pub fn adapter(cpu: &Cpu) -> Option<Offer> {
     })
 }
 
+/// Whether this HAL belongs to the Voodoo3 display adapter. The
+/// Banshee and add-on 3dfx boards share `Kind::Voodoo`.
+pub fn is_voodoo3(cpu: &Cpu, kind: Kind) -> bool {
+    kind == Kind::Voodoo && cpu.bus.vga.adapter == crate::video::adapter::Adapter::Voodoo3
+}
+
 /// The lights a card of `kind` has on at once where it transforms and
 /// lights vertices itself, which a card that does has Direct3D 7's T&L
 /// HAL device for, beside the HAL one. None on a card that doesn't.

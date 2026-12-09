@@ -1121,6 +1121,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
+    win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     let objects = &mut win32.objects;

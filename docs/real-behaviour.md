@@ -133,9 +133,16 @@ does for the page.
 A probe of a DOS or Windows call runs once, in 86Box, on the version
 the program the work is for needs: MS-DOS 6.22 or 7.1 for a DOS program,
 Windows 98 SE for a Windows program, unless it needs another. One
-version is enough. The `fixtures/probe-*` folders with a
-`results-win98se-86box.txt`, such as `fixtures/probe-child-popup/`, are
-examples, and their READMEs say how each was run.
+version is enough.
+
+`tools/guest_probe.py` runs it with no input: it copies a disk image
+with the system installed, puts the probe in the copy, starts it from
+`WIN.INI` or `AUTOEXEC.BAT`, boots the copy in 86Box on a standard
+machine, and reads the probe's log back from the disk. It can run the
+same probe on rust-dos at once and print where the two differ.
+[guest-probes.md](guest-probes.md) says how to set it up, how to make
+the installed image once, how to write a probe and how to run it.
+`fixtures/probe-child-popup/` is an example.
 
 ## Where it goes
 

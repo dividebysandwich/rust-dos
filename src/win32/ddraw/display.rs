@@ -45,11 +45,14 @@ const ALIGN: u32 = 64;
 /// is.
 pub const GLIDE: u32 = u32::MAX;
 
-/// The owner of the VGA's mode DISPDIB set (`take_vga`).
+/// The owner of the VGA's mode a DisplayDibWindow set (`take_vga`).
 pub const DISPDIB: u32 = u32::MAX - 1;
 /// The Win16 system VM took the VGA through the VDD (`take_vdd`).
 const VDD: u32 = u32::MAX - 2;
+/// A task took the VGA through the Win16 DISPDIB entry points.
+const DISPDIB16: u32 = u32::MAX - 3;
 pub const VDD_SAVED: u16 = 154;
+const DISPDIB16_SAVED: u16 = 160;
 
 #[derive(Clone, Debug, Default)]
 pub struct Display {
@@ -71,9 +74,11 @@ pub struct Display {
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip or GetFlipStatus.
     pub flip_polls: Polls,
-    /// The Win16 task that took the display through the VDD, so its
+    /// The Win16 task that took the display through VDD or DISPDIB, so its
     /// exit can give the screen back even if it did not restore it.
     vdd_tid: crate::savestate::Since<{ VDD_SAVED }, u32>,
+    /// Matched begin/end calls keep the raw display until the last end.
+    dispdib_depth: crate::savestate::Since<{ DISPDIB16_SAVED }, u32>,
 }
 
 /// Failed polls in a row of something the display does at a frame, by
@@ -213,6 +218,7 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.mode = (w, h, bpp);
     display.mode_owner = owner;
     *display.vdd_tid = 0;
+    *display.dispdib_depth = 0;
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
@@ -267,6 +273,41 @@ pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
     take_raw_vga(cpu, (w, h, 8), DISPDIB, 0);
 }
 
+/// The Win16 task `tid` takes the VGA through DISPDIB's DisplayDib (the
+/// raw form, with no bitmap): the 320-pixel mode of `height` lines, set
+/// as for DisplayDibWindow. A begin while the task has it already only
+/// counts one more end to wait for, and keeps the mode.
+pub(crate) fn begin_win16_dispdib(cpu: &mut Cpu, height: u32, tid: u32) {
+    if win16_dispdib_owner(cpu) == Some(tid) {
+        let depth = &mut state(cpu).display.dispdib_depth;
+        **depth = depth.saturating_add(1);
+        return;
+    }
+    take_raw_vga(cpu, (320, height, 8), DISPDIB16, tid);
+    *state(cpu).display.dispdib_depth = 1;
+    crate::win32::user32::dispdib::set_vga_mode(cpu, height);
+}
+
+/// Match an end to a begin from the task that owns the Win16 DISPDIB
+/// session. Its final end gives the screen back to the desktop.
+pub(crate) fn end_win16_dispdib(cpu: &mut Cpu, tid: u32) {
+    if win16_dispdib_owner(cpu) != Some(tid) {
+        return;
+    }
+    let depth = &mut state(cpu).display.dispdib_depth;
+    **depth = depth.saturating_sub(1);
+    if **depth == 0 {
+        restore(cpu);
+    }
+}
+
+/// The thread of the Win16 task that has the VGA through DISPDIB's
+/// 16-bit entry points (`begin_win16_dispdib`), if one has it.
+pub(crate) fn win16_dispdib_owner(cpu: &Cpu) -> Option<u32> {
+    let display = &cpu.bus.win32.ddraw.display;
+    (display.mode_owner == DISPDIB16).then_some(*display.vdd_tid)
+}
+
 fn take_raw_vga(cpu: &mut Cpu, mode: (u32, u32, u32), owner: u32, tid: u32) {
     let old = display_mode(cpu);
     super::surface::video_memory_to_change(cpu);
@@ -276,6 +317,7 @@ fn take_raw_vga(cpu: &mut Cpu, mode: (u32, u32, u32), owner: u32, tid: u32) {
     display.mode = mode;
     display.mode_owner = owner;
     *display.vdd_tid = tid;
+    *display.dispdib_depth = 0;
     display.exclusive = 0;
     display_changed(cpu, old);
 }
@@ -289,16 +331,16 @@ pub fn take_vdd(cpu: &mut Cpu, tid: u32) {
 }
 
 /// A Win16 task that still owns the raw display has ended.
-pub fn end_vdd(cpu: &mut Cpu, tid: u32) {
+pub fn end_win16_vga(cpu: &mut Cpu, tid: u32) {
     let display = &cpu.bus.win32.ddraw.display;
-    if display.mode_owner == VDD && *display.vdd_tid == tid {
+    if matches!(display.mode_owner, VDD | DISPDIB16) && *display.vdd_tid == tid {
         restore(cpu);
     }
 }
 
 /// Whether Windows' display driver is displaced by raw VGA access.
 pub fn raw_vga_has_display(owner: u32) -> bool {
-    matches!(owner, DISPDIB | VDD)
+    matches!(owner, DISPDIB | VDD | DISPDIB16)
 }
 
 /// Whether DISPDIB has the display (`take_vga`).
@@ -382,6 +424,7 @@ pub fn restore(cpu: &mut Cpu) {
     display.mode = (0, 0, 0);
     display.mode_owner = 0;
     *display.vdd_tid = 0;
+    *display.dispdib_depth = 0;
     super::directdraw::modes_restored(cpu);
     // The desktop window takes the screen's size before it is painted.
     display_changed(cpu, old);
@@ -609,7 +652,8 @@ crate::state_fields!(Display {
     views,
     flip_at,
     flip_polls,
-    vdd_tid
+    vdd_tid,
+    dispdib_depth
 });
 
 crate::state_fields!(Polls {
@@ -622,3 +666,21 @@ crate::state_fields!(Polls {
 #[cfg(test)]
 #[path = "glide_exclusive_tests.rs"]
 mod glide_exclusive_tests;
+
+#[cfg(test)]
+#[test]
+fn win16_dispdib_keeps_the_first_mode_until_its_last_end() {
+    let mut cpu = Cpu::new(crate::test_dir::path("win16-dispdib-nesting"));
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 200, 1);
+    end_win16_dispdib(&mut cpu, 2);
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(state(&mut cpu).display.mode, (320, 240, 8));
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    end_win16_vga(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+}

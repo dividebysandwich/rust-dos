@@ -187,6 +187,9 @@ pub struct Bus {
     /// The DOSCONFIG command asked for the settings window; the frontend
     /// opens it.
     pub config_ui_requested: bool,
+    /// The programs Windows setups installed, for the settings window's
+    /// Games page (win32::installed).
+    pub installed: crate::win32::installed::Installed,
     /// The EXIT command asked to turn the machine off; the frontend quits.
     pub exit_requested: bool,
     /// The folder of the configuration file (or game profile) whose startup
