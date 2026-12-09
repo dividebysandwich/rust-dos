@@ -777,6 +777,8 @@ Doesn't reach:
 | | Enemy Infestation, the choice of the IPX host, the Outbreak lobby over IPX and the TCP/IP address | IPX and TCP/IP lobbies | as above | yes |
 | | Enemy Infestation, two instances in one LAN room (`lanhost` on the host, `lan` on the other), TCP/IP on both: Multiplayer 01 hosted on one, found and joined from the other, started, and left by each (#2620) | a session across instances, from the lobby into the game and out | `[DPLAY] A session was made` on the host, `[DPLAY] Joined a session` on the other | no |
 | | Zax's multi-player menu (DirectPlay 8, #1574); Magic & Mayhem: The Art of Magic (DPNET, #1247); Drakan's DirectPlay 6.1a package (#2157) | | as above | yes |
+| Winsock | Worms 2 `fixtures/worms-2/offline-winsock.plan.json`, 80000 (#3544) | Starts Winsock 1.1 and resolves the local address with no room | `[W32]` `WSAStartup`, `socket`, `gethostname`, `gethostbyname` | yes |
+| | Lemmings Paintball, two guests using [Start LAN](../fixtures/lemmings-paintball/README.md#two-players-on-lan) (#3544) | Discovers a peer, joins the same match and pauses it from either guest | `[W32]` `WSAAsyncSelect`, `sendto`, `recvfrom`, `recv`; `/api/net` relay frame counts | no |
 | DOS and Win32 file calls, overlay drives | Beetle Crazy Cup `urock-race`, 150000 (#2258) | `CreateFileA`, `GetFileSize`, `ReadFile`, a `WriteFile` into the overlay | `[DOS] Open File` and `[W32]` lines in the log | yes |
 | | Knights of Xentar `title-newgame.plan.json`, 20000 (#2258) | DOS opens, found and missing; `KXV_TEMP.$$$` rewritten while playing | as above | yes |
 | | Prince of Persia 3D (#2270) | the only `\\.\VWIN32` open | as above | yes |

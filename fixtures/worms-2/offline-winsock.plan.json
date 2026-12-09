@@ -1,0 +1,25 @@
+{
+ "cycles": 80000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {"arg": "installed", "how": "overlay"},
+  "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": ["video.voodoo.opengl", false],
+   "answers": {
+    "/api/status": ["program", "video.width", "video.height"]
+   }
+  }
+ },
+ "stops": [
+  {"ms": 12000, "shot": "menu", "input": [
+   {"type": "mouse", "action": "click", "x": 542, "y": 280}
+  ]},
+  {"ms": 15000, "shot": "network"}
+ ]
+}
