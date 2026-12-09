@@ -121,6 +121,9 @@ impl Machine {
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
+            self.warn(&format!("{}.conf: {}", id, e));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
         for spec in &prepared.drives {
@@ -198,6 +201,9 @@ impl Machine {
         // Display Properties' pick stays (`hardware::keep_depth_pick`).
         rust_dos::hardware::keep_depth_pick(&self.cpu, &mut base, &self.settings);
         if let Err(e) = self.apply(&base) {
+            self.warn(&e);
+        }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &base.memory()) {
             self.warn(&e);
         }
         for e in games::restore_drives(&mut self.cpu, game.replaced) {

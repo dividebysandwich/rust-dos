@@ -116,6 +116,38 @@ pub fn profile_started(
     saved
 }
 
+/// The RAM made the size `memory` gives, as a game's profile starts or
+/// ends at the prompt: launched from the Games page, or dropped on the
+/// window or the program's icon, a game would otherwise run on the
+/// memory the machine started with (#2910). The memory that stays keeps
+/// what it holds, DOS and the programs kept resident in it included.
+///
+/// The size changes only at the prompt, and shrinks only as far as
+/// nothing is held above the new end, by XMS, expanded memory or the
+/// DPMI host. Returns why the size stayed, for a warning, if it did.
+pub fn resize_memory(cpu: &mut Cpu, memory: &crate::config::Memory) -> Option<String> {
+    let mb = cpu.bus.ram().len() >> 20;
+    if memory.mb == mb {
+        cpu.bus.memory_derived = memory.derived;
+        return None;
+    }
+    if !cpu.shell_idle() {
+        return Some(format!("the memory stays {} MB, not {} MB: a program is running", mb, memory.mb));
+    }
+    let held = cpu.bus.xms.used_end() as usize;
+    if held > memory.mb << 20 {
+        let held_mb = held.div_ceil(1 << 20);
+        return Some(format!(
+            "the memory stays {} MB, not {} MB: resident programs hold memory up to {} MB",
+            mb, memory.mb, held_mb
+        ));
+    }
+    cpu.bus.resize_ram(memory.mb);
+    cpu.forget_caches();
+    memory.tell(&mut cpu.bus);
+    None
+}
+
 /// The settings a running machine takes at once, as the settings change
 /// from `old` to `new`: the emulation core, the DOS and Windows the
 /// programs that start next find (DPMI, the built-in Windows' version,
@@ -644,5 +676,73 @@ mod tests {
         assert_eq!(settings.win32_depth, DesktopDepth::Adapter);
         assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter);
         assert!(!cpu.bus.win32.depth_picked);
+    }
+
+    /// A machine at the prompt with `mb` MB of memory.
+    fn at_prompt(mb: usize) -> Box<Cpu> {
+        let mut cpu = Cpu::with_memory(std::path::PathBuf::from("."), mb);
+        cpu.load_shell();
+        assert!(cpu.shell_idle());
+        cpu
+    }
+
+    /// The extended memory the machine reports, in KB: the CMOS's
+    /// configured and found sizes, INT 15h AH=88h's and XMS's free memory.
+    fn reported_kb(cpu: &mut Cpu) -> [u32; 4] {
+        let mut cmos = |index: u8| {
+            cpu.bus.cmos.write_index(index);
+            cpu.bus.cmos.read_data() as u32
+        };
+        let configured = cmos(0x17) | cmos(0x18) << 8;
+        let found = cmos(0x30) | cmos(0x31) << 8;
+        let int15 = crate::interrupts::int15::extended_kb(&cpu.bus) as u32;
+        let xms = cpu.bus.xms.free_kb(cpu.bus.ram().len() as u32).1;
+        [configured, found, int15, xms]
+    }
+
+    /// A game launched at the prompt of a machine with less memory, as
+    /// one from the Games page or dropped on the program is: the machine
+    /// takes the profile's memsize, and DOS's memory stays as it was
+    /// (#2910, The Fallen on 16 MB failed to start).
+    #[test]
+    fn a_game_profile_brings_its_memory() {
+        let mut cpu = at_prompt(16);
+        let text = "[game]\nwindows=builtin\n[emulator]\ncpu=pentium_iii\nmemsize=512\n\
+                    [autoexec]\nds9.exe\n";
+        let base = Settings::default();
+        let prepared = crate::games::prepare("ds9", &base, text, std::path::Path::new("."), None).unwrap();
+        let low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
+        cpu.bus.write_8(0xF0_0000, 0x5A);
+        assert_eq!(resize_memory(&mut cpu, &prepared.settings.memory()), None);
+        assert_eq!(cpu.bus.ram().len(), 512 << 20);
+        assert_eq!(cpu.bus.ram()[..0x10_0000], low[..], "DOS's memory kept");
+        assert_eq!(cpu.bus.read_8(0xF0_0000), 0x5A);
+        let extended = (511 * 1024) as u32;
+        let [configured, found, int15, xms] = reported_kb(&mut cpu);
+        // The CMOS's 16 bits top out at FFFFh KB.
+        assert_eq!((configured, found, int15), (0xFFFF, 0xFFFF, extended));
+        assert!(xms > extended - 1024, "XMS has the new memory free: {xms} KB");
+        assert!(!cpu.bus.memory_derived);
+        // The game's end puts the configuration's size back.
+        assert_eq!(resize_memory(&mut cpu, &base.memory()), None);
+        assert_eq!(cpu.bus.ram().len(), base.memory_mb() << 20);
+        assert_eq!(reported_kb(&mut cpu)[..3], [15 * 1024; 3]);
+        assert!(cpu.bus.memory_derived);
+    }
+
+    /// The memory shrinks only as far as nothing is held above the new
+    /// end: an expanded memory page at the top of 64 MB keeps it.
+    #[test]
+    fn memory_held_at_the_top_keeps_the_size() {
+        let mut cpu = at_prompt(64);
+        let end = cpu.bus.ram().len() as u32;
+        let page = cpu.bus.xms.take_page(end).unwrap();
+        let small = Settings { memsize: Some(16), ..Settings::default() }.memory();
+        let kept = resize_memory(&mut cpu, &small).expect("a warning");
+        assert!(kept.contains("stays 64 MB"), "{kept}");
+        assert_eq!(cpu.bus.ram().len(), 64 << 20);
+        cpu.bus.xms.release_page(page);
+        assert_eq!(resize_memory(&mut cpu, &small), None);
+        assert_eq!(cpu.bus.ram().len(), 16 << 20);
     }
 }
