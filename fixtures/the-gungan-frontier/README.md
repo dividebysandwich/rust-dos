@@ -73,3 +73,21 @@ Two runs gave the same results.
 | 95000 | 95000000003 | 13316762489 | `eab8ee0c904d815029331d7e6fe4d55b` | `ee2348e62103600c8fed6ab39b43b628` | 31922 |
 | 125000 | 125000000003 | 17509316379 | `914e8603e13a1b73f6424f3cf6ab6b19` | `25d449ae734d4f925b54f473416e683c` | 32768 |
 | 140000 | 140000000003 | 19565664166 | `3f6c49082f7b9d93ded13b186290a6af` | `25d449ae734d4f925b54f473416e683c` | 32763 |
+
+## Scene: quicktime-readme
+
+    python fixtures/run.py fixtures/the-gungan-frontier/quicktime-readme.plan.json \
+        --setup quicktime-setup --exe RUST-DOS --work WORK --name NAME \
+        --arg blank=DIR --arg disc=FILE
+
+Use the original Gungan Frontier ISO and an empty folder for `blank`.
+This starts the disc's bundled QuickTime 3.0.2 installer from power-on
+with built-in Windows 98 SE, S3 Trio, Pentium III, 128 MB and 150000
+cycles. The installer uses the default full install. On the final page,
+the plan clears the sample movie option and leaves Read Me checked.
+The installed `readme.wri` contains RTF even though it ends in `.wri`.
+
+The 45.2 s stop on main `d8778aae4f55a4df41922748fb909f3c87e1363d`
+shows "Unable to launch Write.exe". Its picture's XXH3-128 is
+`3b6e3f43b18446346fa165ac1b88527f`. With the viewer available, the
+last stop should show the decoded Read Me.

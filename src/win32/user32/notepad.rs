@@ -26,8 +26,8 @@
 //!
 //! WRITE.EXE in C:\WINDOWS opens documents in WordPad on Windows 98.
 //! The built-in program uses the same window and message loop as Notepad
-//! with a WordPad caption and wrapped text. Its RTF reader is shared with
-//! Rich Edit. This is a text viewer for setup readmes.
+//! with the WordPad class and caption and wrapped text in the system
+//! font. Its RTF reader is shared with Rich Edit.
 
 use super::{address_of, defwnd, string_at, user};
 use crate::cpu::Cpu;
@@ -94,6 +94,8 @@ pub fn file(bus: &crate::bus::Bus) -> Vec<u8> {
     loop_program(bus, "NotepadMain")
 }
 
+/// The file of WRITE.EXE: NOTEPAD.EXE's program with WriteMain for
+/// NotepadMain.
 pub fn write_file(bus: &crate::bus::Bus) -> Vec<u8> {
     loop_program(bus, "WriteMain")
 }
@@ -176,6 +178,18 @@ fn title(name: Option<&str>, wordpad: bool) -> String {
         ("Untitled", "Notepad")
     };
     let file = name.map_or(untitled, |n| n.rsplit(['\\', '/', ':']).next().unwrap_or(n));
+    // Windows 98 SE's WordPad omits the extension for RTF and WRI
+    // documents (fixtures/probe-write-readme).
+    let file = if wordpad {
+        file.rsplit_once('.')
+            .filter(|(stem, ext)| {
+                !stem.is_empty()
+                    && (ext.eq_ignore_ascii_case("rtf") || ext.eq_ignore_ascii_case("wri"))
+            })
+            .map_or(file, |(stem, _)| stem)
+    } else {
+        file
+    };
     format!("{file} - {app}")
 }
 
@@ -218,6 +232,8 @@ pub fn main(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     open(cpu, false)
 }
 
+/// WriteMain(): NotepadMain's window as WRITE.EXE shows it, with the
+/// text of the RTF document the command line names.
 pub fn write_main(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     open(cpu, true)
 }
@@ -432,5 +448,7 @@ mod tests {
             "readme.txt - Notepad"
         );
         assert_eq!(title(None, false), "Untitled - Notepad");
+        assert_eq!(title(Some(r"C:\A\Read Me.wri"), true), "Read Me - WordPad");
+        assert_eq!(title(None, true), "Document - WordPad");
     }
 }

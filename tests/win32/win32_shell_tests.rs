@@ -1121,7 +1121,7 @@ fn write_shows_an_rtf_readme_with_a_wri_extension() {
         "write.exe",
         r#"write.exe "C:\Read Me.wri""#,
         "WordPadClass",
-        "Read Me.wri - WordPad",
+        "Read Me - WordPad",
         (
             "Read Me.wri",
             br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Hello\par there}",
