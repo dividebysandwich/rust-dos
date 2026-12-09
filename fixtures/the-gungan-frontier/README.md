@@ -89,5 +89,8 @@ The installed `readme.wri` contains RTF even though it ends in `.wri`.
 
 The 45.2 s stop on main `d8778aae4f55a4df41922748fb909f3c87e1363d`
 shows "Unable to launch Write.exe". Its picture's XXH3-128 is
-`3b6e3f43b18446346fa165ac1b88527f`. With the viewer available, the
-last stop should show the decoded Read Me.
+`3b6e3f43b18446346fa165ac1b88527f`. On build
+`32282784fec2bfb12ce67e2ea2ed1d0a79bfc59e`, the installer launches the
+viewer and the text introducing QuickTime is visible. Its picture's
+XXH3-128 is `99b5f4f95f92c2748b13458329810763`. The earlier stops
+match.

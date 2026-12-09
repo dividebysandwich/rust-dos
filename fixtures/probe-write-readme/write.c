@@ -28,7 +28,10 @@ static BOOL CALLBACK find_frame(HWND hwnd, LPARAM unused)
 static BOOL CALLBACK find_text(HWND hwnd, LPARAM found)
 {
     char text[128];
-    if (SendMessageA(hwnd, WM_GETTEXT, sizeof(text), (LPARAM)text) < sizeof(marker) - 1 ||
+    LRESULT length = GetWindowTextA(hwnd, text, sizeof(text));
+    if (length == 0)
+        length = SendMessageA(hwnd, WM_GETTEXT, sizeof(text), (LPARAM)text);
+    if (length < sizeof(marker) - 1 ||
         CompareStringA(LOCALE_SYSTEM_DEFAULT, 0, text, sizeof(marker) - 1,
                       marker, sizeof(marker) - 1) != CSTR_EQUAL)
         return TRUE;

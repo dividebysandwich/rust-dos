@@ -6,6 +6,8 @@ each through `WinExec` with a quoted path containing a space. For the
 first document it gives the full path of `WRITE.EXE`, and for the
 second it lets Windows find the program by name. It reads the resulting
 window's class, title and the start of its text, and closes the window.
+It reads the child text with `GetWindowTextA`, falling back to
+`WM_GETTEXT` if that returns an empty string.
 
 Build `write.c` with `build.cmd` from an x86 Visual Studio developer
 prompt. Run `WRITEPRB.EXE` in Windows 98 SE on the standard AX6BC,
