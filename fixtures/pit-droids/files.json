@@ -1,0 +1,29 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Lucas Learning/Star Wars Pit Droids/Pit Droids.exe": "7fc880391b2b0d4f6af1436aded6f5f2",
+      "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Library.dat": "aa720c95e8cf0b208a6266b7f5e1797c",
+      "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Locale.dat": "00ba9da61880c123afff0ae0a53e4866",
+      "Program Files/Lucas Learning/Star Wars Pit Droids/Data/Rasters.dat": "e1912bc33e663502d38dfcc02d8ce8db",
+      "WINDOWS/SYSTEM/QuickTime.qts": "13f205f4ff65fd844e722daa4b811937",
+      "WINDOWS/SYSTEM/Indeo4.qtx": "bc534382bf0483a23aae16c98f68d8f8",
+      "WINDOWS/SYSTEM/IR41_QC.dll": "98c2e06cd081109b36dd5b939c45a783",
+      "WINDOWS/SYSTEM/IR41_QCX.dll": "f10df57ad34beee81ed5a91df5680130",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeAuthoring.qtx": "a09cc9ea0bbe3fec04cb3a2c17418117",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeCapture.qtx": "82b2f95bfd3f6c4cb6fd87e4dc0096ab",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeEffects.qtx": "b0fc00563fc9b9d5a77628bec51ad6a0",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeImage.qtx": "f0dd7d549ab0d6262cc35fd1db5f4c60",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeInternetExtras.qtx": "d466544e3e0f3b0e1643806b4f823dcd",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeMusic.qtx": "c6e23dda18309bf1a0196d7a74761f25",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeStreaming.qtx": "7b4ba4fb38eaab4d9e79d8a90e67def2",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeStreamingAuthoring.qtx": "519acd1a0b034e34a52860d768269b61",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeStreamingExtras.qtx": "daf9ed457cac9b237ea69c1725f32b68",
+      "WINDOWS/SYSTEM/QuickTime/QuickTimeWebHelper.qtx": "12a8be2835bd7219008df3657577140a",
+      "WINDOWS/SYSTEM/QuickTimeMusicalInstruments.qtx": "5ec6c5e30965698e31dad9ee013bc289",
+      "WINDOWS/SYSTEM/QuickTimeVR.qtx": "6e1a26611dcd18f38bfff21b7a20de97"
+    },
+    "disc": {
+      ".": "55c0a52a51a233b29e3348adaa4a20a4"
+    }
+  }
+}

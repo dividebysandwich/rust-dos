@@ -1,0 +1,31 @@
+{
+  "cycles": 120000,
+  "start_time": "1999-08-20 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.opengl", false],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": ["activity.presents"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 1000, "shot": "prompt", "input": [
+      {"type": "type", "text": "cd \"\\Program Files\\Lucas Learning\\Star Wars Pit Droids\"\n\"Pit Droids.exe\"\n"}
+    ]},
+    {"ms": 15000, "shot": "opening"},
+    {"ms": 33000, "shot": "crawl"},
+    {"ms": 58000, "shot": "crawl-late"},
+    {"ms": 78000, "shot": "movie"},
+    {"ms": 95000, "shot": "watto"}
+  ]
+}
