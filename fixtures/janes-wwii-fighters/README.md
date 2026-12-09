@@ -5,8 +5,8 @@
 The OEM release displays version 1.03F (Nov 10 1998). Install from
 Disc 1 (`WWII_DISC1`) on built-in Windows 98 SE with `D:\SETUP.EXE`.
 Choose Full and the default destination and program group. Accept the
-desktop shortcuts and skip online registration. Keep the C: folder
-as setup leaves it, before the game's first start, so the scene starts
+desktop shortcuts and skip online registration. Keep the C: folder as
+setup leaves it, before the game's first start, so the scene starts
 with the game's default settings and keys. `files.json` checks the
 installer's `REGISTRY.REG` and requires `ww2.ini`, `ww2keys.txt` and
 `AUTOEXEC.BAT` to be absent.
@@ -42,7 +42,10 @@ The named answers hold `video.voodoo.triangles` and
 `video.voodoo.bus_writes` from `/api/status` and `win32_calls.calls`
 from `/api/stats`, each a total since power-on. Between the stops at
 75 s and 85 s, from the chase view through the bank, the triangle
-count rises by 332,228 and the bus writes by 611,377.
+count rises by 332,228 and the bus writes by 611,377. The 75 s stop
+lands 2.96 ms late, at 75.003 s, as an instruction or a call of the
+emulator's own code ran past 75 s, so Left goes in and the counts
+start there. The runner accepts a stop up to 200 ms late.
 
 ### Results
 
