@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Infogrames/Game/TDOR3.exe": "f76321713e8b07ba4dc4ed9fd0fa0acb",
+   "Program Files/Infogrames/Game/sr.dll": "9d678f7aa0c2e56d94ae18e9a144cf49",
+   "Program Files/Infogrames/Game/srDD_Glide3x.dll": "44396ca473165ed9ed85087041f13203",
+   "Program Files/Infogrames/Game/tdor3.cfg": "7d6fa1b2915691b881fbee45c1dde381",
+   "REGISTRY.REG": "67079dbebb3093695095a3f780c52a53"
+  },
+  "disc": {
+   ".": "a34f82c10a8c3e33b19cdc0b22940939",
+   "TDOR3.BIN": "49d58e094d6c50bfe0fa4b758bbeced4"
+  }
+ }
+}

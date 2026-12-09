@@ -331,7 +331,8 @@ the built-in DLLs.
 | | Sub Culture `SC3DFX.EXE`, at the start | a linear frame buffer copy loop about 30% of busy time (#263); the only points (`grDrawPoint`); no plan yet | as above | yes |
 | | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); imports `grSstStatus` but calls it in neither the menus nor a Friendly on a Voodoo3 (#2811); no fixture folder | as above | yes |
 | | Hardcore 4x4 (`4X4.EXE`), a race on a Voodoo3 | the only program found that reads `grSstStatus` itself: before each frame it waits for the memory FIFO's free entries (#2807, #2811); no fixture folder | `[W32]` `GLIDE2X._grSstStatus` lines | yes |
-| Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | the only Glide 3 user found: 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
+| Built-in GLIDE3X.DLL | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | 1,082,951 triangles by 210 s | `[W32]` GLIDE3X lines | yes |
+| | Test Drive: Off-Road 3 `fixtures/test-drive-off-road-3/glide-race.plan.json`, 150000 | the heaviest Glide 3 load found, a game's own `glide3x.dll` import through SurRender's `srDD_Glide3x.dll`: 2,099,772 triangles by 84 s | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
 | Voodoo OpenGL renderer | Rage of Mages (unwrapped), the river in mission 1, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |
 | | Test Drive 4, a race, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
@@ -877,13 +878,14 @@ above.
 
 Areas with one or two programs, where a new scene adds most: PowerVR
 (Tomb Raider's two builds, no fixture folder); built-in GLIDE3X (Oni
-through `3dfxVGL.dll`); Voodoo texture setup (Leadfoot's Glide race
-alone); the Voodoo2 2D blitter (Prince of Persia 3D); the Banshee and
-Voodoo3 2D engine (Glover and Moto Racer on booted images); 32-bit
-Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan yet), with no
-3DNow! program; ACM (Demolition Racer); Video 1 (Biosys); clipped blits
-(Stratosphere); a windowed primary's palette (Bedlam); COMCTL32 property
-sheets (Outlaw Racers); TLS (Rage Rally, Demolition Racer).
+through `3dfxVGL.dll`, Test Drive: Off-Road 3); Voodoo texture setup
+(Leadfoot's Glide race alone); the Voodoo2 2D blitter (Prince of Persia
+3D); the Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted
+images); 32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan
+yet), with no 3DNow! program; ACM (Demolition Racer); Video 1 (Biosys);
+clipped blits (Stratosphere); a windowed primary's palette (Bedlam);
+COMCTL32 property sheets (Outlaw Racers); TLS (Rage Rally, Demolition
+Racer).
 
 Heavy programs with no plan yet: Omikron, Soldier of Fortune, Unreal
 Gold. Soldier of Fortune II's plan plays its opening cut scenes and
