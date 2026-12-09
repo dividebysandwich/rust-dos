@@ -818,8 +818,8 @@ pub fn pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(EOF)
 }
 
-/// The entry of the file or directory `path`, as a directory search
-/// finds it; a drive's root is a directory.
+/// The entry of the file or directory `path`, as FindFirstFileA finds
+/// it, by its long name or its 8.3 one; a drive's root is a directory.
 fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
     if path.contains(['*', '?']) {
         return None;
@@ -837,12 +837,8 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
     if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.ends_with(':')) {
         return Some(directory);
     }
-    let disk = &cpu.bus.disk;
-    let found = disk
-        .list_directory(trimmed, 0x16)
-        .ok()
-        .and_then(|entries| entries.into_iter().next());
-    if disk.is_directory(trimmed) {
+    let found = search(cpu, trimmed).into_iter().next();
+    if cpu.bus.disk.is_directory(trimmed) {
         return Some(found.filter(|e| e.is_dir).unwrap_or(directory));
     }
     found
@@ -1206,9 +1202,24 @@ fn write_finddata(cpu: &mut Cpu, at: u32, entry: &DosDirEntry) -> Option<()> {
 }
 
 /// The entries a search's spec finds, "." and ".." first in a
-/// directory that isn't a root, as Windows lists them.
+/// directory that isn't a root, as Windows lists them. MSVCRT searches
+/// with FindFirstFileA, so its pattern matches long names as well as
+/// 8.3 ones, and each entry has its long name.
 fn search(cpu: &mut Cpu, spec: &str) -> Vec<DosDirEntry> {
-    cpu.bus.disk.list_directory(spec, 0x16).unwrap_or_default()
+    let found = kernel32::find_path(cpu, spec).unwrap_or_default();
+    cpu.bus.log_listing_notes();
+    found
+        .into_iter()
+        .map(|e| DosDirEntry {
+            filename: e.name,
+            size: e.size,
+            is_dir: e.attributes & 0x10 != 0,
+            is_readonly: e.attributes & 0x01 != 0,
+            dos_time: e.time,
+            dos_date: e.date,
+            attr: e.attributes as u8,
+        })
+        .collect()
 }
 
 /// _findfirst(spec, data): a search's handle (a heap block with the
