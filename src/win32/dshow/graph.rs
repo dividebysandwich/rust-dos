@@ -27,6 +27,13 @@
 //! Positions are in milliseconds within, in 100-nanosecond units
 //! (TIME_FORMAT_MEDIA_TIME) through IMediaSeeking and in seconds
 //! through IMediaPosition. The play's rate is always 1.
+//!
+//! A multimedia stream's graph (stream.rs) plays through the stream
+//! instead: IBasicAudio is the stream's default audio renderer,
+//! IMediaControl runs and stops the stream, and the stream's end queues
+//! EC_COMPLETE, unless a file was rendered into the graph or the program
+//! added filters to it. A graph without an audio renderer has no volume:
+//! IBasicAudio returns E_NOTIMPL.
 
 use super::filter;
 use super::{
@@ -386,6 +393,9 @@ pub fn get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// stop position. One there already completes at once.
 pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_RUNNING) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -414,6 +424,51 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(S_OK)
     });
     filters_done(cpu, this, done)
+}
+
+/// IMediaControl's move of the graph `this` to `state`, when it is a
+/// multimedia stream's graph (stream.rs) with no file rendered and no
+/// filters of the program's: the graph runs the stream, so the stream
+/// moves with it. None for another graph.
+fn stream_control(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
+    let id = graph_of(cpu, this).ok()?;
+    let m = stream_of(cpu, id)?;
+    Some(super::stream::control(cpu, m, state))
+}
+
+/// The multimedia stream (stream.rs) that the graph `id` runs: the one
+/// whose graph it is, when no file was rendered into it and the program
+/// added no filters to it. Such a graph's state is the stream's.
+pub(super) fn stream_of(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let m = super::stream::of_graph(cpu, id)?;
+    if mci::graph_device(cpu, id).is_some() || filter::has_filters(cpu, id) {
+        return None;
+    }
+    Some(m)
+}
+
+/// The multimedia stream `m` that the graph `id` runs (`stream_of`)
+/// moved to `state`, which the graph takes. Another graph's state stays,
+/// as its file or its filters run it. A graph that starts to run with
+/// its stream already at its end completes at once, as one whose device
+/// is at its end does (`run`).
+pub(super) fn stream_moved(cpu: &mut Cpu, id: u32, m: u32, state: u32) {
+    if stream_of(cpu, id) != Some(m) {
+        return;
+    }
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    set_state(cpu, id, state);
+    if state == STATE_RUNNING && was != STATE_RUNNING && super::stream::ended(cpu, m) {
+        play_ended(cpu, id);
+    }
+}
+
+/// The multimedia stream `m` that the graph `id` runs reached its end,
+/// and so have the graph's renderers: EC_COMPLETE.
+pub(super) fn stream_ended(cpu: &mut Cpu, id: u32, m: u32) {
+    if stream_of(cpu, id) == Some(m) {
+        play_ended(cpu, id);
+    }
 }
 
 /// Before the graph `this` moves to `state`, its program's filters do
@@ -445,6 +500,9 @@ fn filters_done(cpu: &mut Cpu, this: u32, done: Option<u32>) -> Option<u32> {
 /// shown.
 pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_PAUSED) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_PAUSED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -478,6 +536,9 @@ fn show(cpu: &mut Cpu, id: u32, i: usize) -> Result<(), u32> {
 /// IMediaControl::Stop(this): the play stops where it is.
 pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_STOPPED) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_STOPPED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -679,7 +740,9 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
     if timeout == 0 {
         return Some(E_ABORT);
     }
-    if filter::linked(cpu, id) {
+    // A multimedia stream's graph has no device to say when its play
+    // ends: the stream queues EC_COMPLETE at its end (`stream_ended`).
+    if filter::linked(cpu, id) || stream_of(cpu, id).is_some() {
         return wait_event(cpu, id, timeout);
     }
     let now = cpu.bus.clock.now_micros();
@@ -1820,51 +1883,84 @@ const E_OUTOFMEMORY_IMAGE: u32 = super::E_OUTOFMEMORY;
 
 // IBasicAudio.
 
-/// The graph `this` and its device, if its file has sound: IBasicAudio
-/// is the audio renderer's, which a file without sound doesn't have.
-fn audio(cpu: &mut Cpu, this: u32) -> Result<usize, u32> {
-    let (_, i) = player(cpu, this)?;
-    if media(cpu, i)?.audio.is_none() {
-        return Err(E_NOINTERFACE);
+/// The audio renderer IBasicAudio of a graph sets.
+enum Sound {
+    /// The default renderer of the multimedia stream (stream.rs) whose
+    /// graph it is.
+    Stream(u32),
+    /// The graph's device, which plays the sound of the file it renders.
+    Device(usize),
+}
+
+/// The audio renderer of the graph `this`: E_NOTIMPL without one, as in
+/// a graph that rendered no file or a file without sound, which is what
+/// DirectShow's reference gives for each of IBasicAudio's methods there
+/// ("The filter graph does not contain an audio renderer filter").
+fn sound(cpu: &mut Cpu, this: u32) -> Result<Sound, u32> {
+    let id = graph_of(cpu, this)?;
+    if let Some(m) = super::stream::renderer_of_graph(cpu, id) {
+        return Ok(Sound::Stream(m));
     }
-    Ok(i)
+    let i = mci::graph_device(cpu, id).ok_or(E_NOTIMPL)?;
+    if media(cpu, i)?.audio.is_none() {
+        return Err(E_NOTIMPL);
+    }
+    Ok(Sound::Device(i))
+}
+
+/// The renderer's volume and balance.
+fn gain(cpu: &mut Cpu, sound: &Sound) -> (i32, i32) {
+    match *sound {
+        Sound::Stream(m) => super::stream::gain(cpu, m),
+        Sound::Device(i) => {
+            let v = &mci::device(cpu, i).video;
+            (v.volume, v.balance)
+        }
+    }
+}
+
+fn set_gain(cpu: &mut Cpu, sound: &Sound, volume: i32, balance: i32) {
+    match *sound {
+        Sound::Stream(m) => super::stream::set_gain(cpu, m, volume, balance),
+        Sound::Device(i) => video::set_gain(cpu, i, volume, balance),
+    }
 }
 
 /// IBasicAudio::put_Volume(this, volume): -10000 (silence) to 0 (full),
 /// in hundredths of a decibel.
 pub fn put_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
+    let s = hr!(sound(cpu, args[0]));
     let volume = args[1] as i32;
     if !(-10000..=0).contains(&volume) {
         return Some(E_INVALIDARG);
     }
-    let balance = mci::device(cpu, i).video.balance;
-    video::set_gain(cpu, i, volume, balance);
+    let (_, balance) = gain(cpu, &s);
+    set_gain(cpu, &s, volume, balance);
     Some(S_OK)
 }
 
 pub fn get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
-    let volume = mci::device(cpu, i).video.volume;
+    let s = hr!(sound(cpu, args[0]));
+    let (volume, _) = gain(cpu, &s);
     Some(put32(cpu, args[1], volume as u32).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IBasicAudio::put_Balance(this, balance): -10000 (left only) to 10000
 /// (right only).
 pub fn put_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
+    let s = hr!(sound(cpu, args[0]));
     let balance = args[1] as i32;
     if !(-10000..=10000).contains(&balance) {
         return Some(E_INVALIDARG);
     }
-    let volume = mci::device(cpu, i).video.volume;
-    video::set_gain(cpu, i, volume, balance);
+    let (volume, _) = gain(cpu, &s);
+    set_gain(cpu, &s, volume, balance);
     Some(S_OK)
 }
 
 pub fn get_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
-    let balance = mci::device(cpu, i).video.balance;
+    let s = hr!(sound(cpu, args[0]));
+    let (_, balance) = gain(cpu, &s);
     Some(put32(cpu, args[1], balance as u32).map_or_else(|e| e, |_| S_OK))
 }
 
