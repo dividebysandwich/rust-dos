@@ -176,8 +176,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "
 libloading = "0.9.0"
 # Random tokens, secrets and network addresses (src/net).
 getrandom = "0.3"
-# The TCP of the network card's router to the internet (src/net/nat).
-smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+# The card's router TCP and the built-in Windows virtual LAN stack.
+smoltcp = { version = "0.14", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
 # The machine-wide run lock (crates/runlock), which the program takes
 # and src/bin/rust-dos-lock wraps commands in.
 rust-dos-runlock = { path = "crates/runlock" }

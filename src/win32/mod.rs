@@ -2043,6 +2043,8 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
+    #[cfg(not(target_arch = "wasm32"))]
+    wsock32::udp::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {

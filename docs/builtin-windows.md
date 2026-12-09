@@ -392,8 +392,16 @@ both the IPX and the TCP/IP connection
 ([DirectPlay games on the built-in Windows](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)).
 DirectPlay's protocol here is rust-dos's own, so a game on a Windows 95
 or 98 image in another instance doesn't see these sessions. Lobby
-programs, such as the Zone's, aren't there, and WinSock (WS2_32 and
-WSOCK32) has no network yet. DirectPlay 8 (DPNET.DLL), which DirectX 8
+programs, such as the Zone's, aren't there.
+
+Built-in Winsock (`WSOCK32` and `WS2_32`) supports nonblocking IPv4
+datagrams on a virtual LAN room. It can broadcast for discovery and
+send unicast datagrams to room peers. It has no host network bridge,
+Internet route, DNS resolver, or TCP transport. The virtual interface
+assigns its own private IPv4 address. A saved state does not preserve
+live Winsock sockets; restart the game's network session after loading.
+
+DirectPlay 8 (DPNET.DLL), which DirectX 8
 games use, has no network either: none of its connections can start, so
 such a game finds no connection for network play and plays alone. TAPI32
 is there as on a machine with no modem installed: lineInitialize fails

@@ -21,6 +21,8 @@ pub mod port;
 pub mod serial;
 pub mod switch;
 pub mod tunnel;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod winsock;
 
 use port::PortQueue;
 #[cfg(not(target_arch = "wasm32"))]
@@ -427,6 +429,10 @@ pub struct Net {
     pub nic: Option<ne2000::Ne2000>,
     pub nic_queue: Arc<PortQueue>,
     #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) winsock: Option<winsock::Lan>,
+    #[cfg(not(target_arch = "wasm32"))]
+    winsock_queue: Arc<PortQueue>,
+    #[cfg(not(target_arch = "wasm32"))]
     hub: Option<hub::Hub>,
     /// The rooms asked of a relay last, and how many were asked for, so
     /// the answer to one asked before the last is dropped.
@@ -452,6 +458,10 @@ impl Net {
             ipx_queue: Arc::new(PortQueue::default()),
             nic: None,
             nic_queue: Arc::new(PortQueue::default()),
+            #[cfg(not(target_arch = "wasm32"))]
+            winsock: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            winsock_queue: Arc::new(PortQueue::default()),
             #[cfg(not(target_arch = "wasm32"))]
             hub: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -482,10 +492,51 @@ impl Net {
             if let Some(nic) = &self.nic {
                 hub.send(hub::Command::Attach { port: Port::Nic, mac: nic.mac, queue: self.nic_queue.clone() });
             }
+            if let Some(lan) = &self.winsock {
+                hub.send(hub::Command::Attach {
+                    port: Port::Winsock,
+                    mac: lan.mac(),
+                    queue: self.winsock_queue.clone(),
+                });
+            }
             self.hub = Some(hub);
             self.send_serial_setup();
         }
         Ok(self.hub.as_ref().unwrap())
+    }
+
+    /// Attach built-in Windows to the same switch as the network card,
+    /// but never attach it to the card's host-side router.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn winsock_lan(&mut self, now: u64) -> Result<&mut winsock::Lan, String> {
+        if self.winsock.is_none() {
+            let mac = frame::Mac::random_local();
+            let queue = self.winsock_queue.clone();
+            self.hub()?.send(hub::Command::Attach { port: Port::Winsock, mac, queue });
+            self.winsock = Some(winsock::Lan::new(mac, now));
+        }
+        Ok(self.winsock.as_mut().unwrap())
+    }
+
+    /// Advance the virtual stack and send its Ethernet frames to the
+    /// switch. Only the LAN relay, if joined, can see its traffic.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn poll_winsock(&mut self, now: u64) {
+        let Some(lan) = &mut self.winsock else { return };
+        let outgoing = lan.poll(now, &self.winsock_queue);
+        for frame in outgoing {
+            self.send(Port::Winsock, frame);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn reset_winsock(&mut self) {
+        if self.winsock.take().is_some() {
+            if let Some(hub) = &self.hub {
+                hub.send(hub::Command::Detach(Port::Winsock));
+            }
+            self.winsock_queue.clear();
+        }
     }
 
     /// The IPX driver was installed: its frames come through the switch.

@@ -972,6 +972,8 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     super::dsound::tick(cpu);
     super::wnaspi32::tick(cpu);
     super::dplayx::poll(cpu);
+    #[cfg(not(target_arch = "wasm32"))]
+    super::wsock32::udp::poll(cpu);
     // The change notifications the waiting threads wait for look at
     // their directories again.
     super::kernel32::change::poll_blocked(cpu);

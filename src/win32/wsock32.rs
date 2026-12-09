@@ -1,14 +1,26 @@
-//! WSOCK32.DLL: Windows Sockets 1.1 without a network. WSAStartup
-//! succeeds, so that programs that start Winsock with the rest of the
-//! game go on; a socket can't be made (WSAENETDOWN), the local host's
-//! name is the machine's, and gethostbyname finds the local host (by
-//! its name or as "localhost", at the loopback address) and dotted
-//! addresses, as Winsock does without a name server, and no other host.
+//! WSOCK32.DLL: Windows Sockets 1.1 datagrams on a virtual LAN.
+//! Lookups resolve the local machine and dotted addresses without
+//! calling the host's network services. The built-in Windows
+//! interface reaches peers only through the emulator's switch.
 //! The byte order functions, inet_addr and inet_ntoa work. Programs
 //! import the functions by their ordinals, which are Windows 95's.
 
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) mod udp;
+#[cfg(target_arch = "wasm32")]
+pub(super) mod udp {
+    pub(in crate::win32) use super::not_socket as bind;
+    pub(in crate::win32) use super::not_socket as close;
+    pub(in crate::win32) use super::not_socket as ioctl;
+    pub(in crate::win32) use super::not_socket as recv;
+    pub(in crate::win32) use super::not_socket as recvfrom;
+    pub(in crate::win32) use super::not_socket as select;
+    pub(in crate::win32) use super::not_socket as sendto;
+    pub(in crate::win32) use super::not_socket as setsockopt;
+}
 
 pub static DLL: Dll = Dll {
     name: "WSOCK32.DLL",
@@ -39,8 +51,8 @@ const fn stdcall(
 /// The functions. Append only (see `stubs`).
 static APIS: &[Api] = &[
     stdcall("accept", 1, 3, not_socket),
-    stdcall("bind", 2, 3, not_socket),
-    stdcall("closesocket", 3, 1, not_socket),
+    stdcall("bind", 2, 3, udp::bind),
+    stdcall("closesocket", 3, 1, udp::close),
     stdcall("connect", 4, 3, not_socket),
     stdcall("getpeername", 5, 3, not_socket),
     stdcall("getsockname", 6, 3, not_socket),
@@ -49,16 +61,16 @@ static APIS: &[Api] = &[
     stdcall("htons", 9, 1, swap16),
     stdcall("inet_addr", 10, 1, inet_addr),
     stdcall("inet_ntoa", 11, 1, inet_ntoa),
-    stdcall("ioctlsocket", 12, 3, not_socket),
+    stdcall("ioctlsocket", 12, 3, udp::ioctl),
     stdcall("listen", 13, 2, not_socket),
     stdcall("ntohl", 14, 1, swap32),
     stdcall("ntohs", 15, 1, swap16),
-    stdcall("recv", 16, 4, not_socket),
-    stdcall("recvfrom", 17, 6, not_socket),
+    stdcall("recv", 16, 4, udp::recv),
+    stdcall("recvfrom", 17, 6, udp::recvfrom),
     stdcall("select", 18, 5, not_socket),
     stdcall("send", 19, 4, not_socket),
-    stdcall("sendto", 20, 6, not_socket),
-    stdcall("setsockopt", 21, 5, not_socket),
+    stdcall("sendto", 20, 6, udp::sendto),
+    stdcall("setsockopt", 21, 5, udp::setsockopt),
     stdcall("shutdown", 22, 2, not_socket),
     stdcall("socket", 23, 3, socket),
     stdcall("gethostbyaddr", 51, 3, no_host),
@@ -68,14 +80,17 @@ static APIS: &[Api] = &[
     stdcall("getservbyname", 55, 2, no_host),
     stdcall("getservbyport", 56, 2, no_host),
     stdcall("gethostname", 57, 2, gethostname),
-    stdcall("WSAAsyncSelect", 101, 4, not_socket),
+    stdcall("WSAAsyncSelect", 101, 4, udp::select),
     stdcall("WSAGetLastError", 111, 0, wsa_get_last_error),
     stdcall("WSASetLastError", 112, 1, wsa_set_last_error),
     stdcall("WSAStartup", 115, 2, wsa_startup),
-    stdcall("WSACleanup", 116, 0, zero),
+    stdcall("WSACleanup", 116, 0, cleanup),
     stdcall("__WSAFDIsSet", 151, 2, zero),
     stdcall("WSAIsBlocking", 114, 0, zero),
     stdcall("WSACancelBlockingCall", 113, 0, zero),
+    stdcall("WSAAsyncGetHostByName", 103, 5, async_gethostbyname),
+    stdcall("WSAAsyncGetServByName", 107, 6, async_getservbyname),
+    stdcall("WSACancelAsyncRequest", 108, 1, cancel_async_request),
 ];
 
 const SOCKET_ERROR: u32 = u32::MAX;
@@ -84,6 +99,9 @@ const WSAENETDOWN: u32 = 10050;
 const WSAVERNOTSUPPORTED: u32 = 10092;
 const WSAHOST_NOT_FOUND: u32 = 11001;
 const WSAEFAULT: u32 = 10014;
+const WSAEINVAL: u32 = 10022;
+const WSAENOBUFS: u32 = 10055;
+const WSANO_DATA: u32 = 11004;
 /// The host's name, as gethostname gives it.
 const HOST_NAME: &[u8] = b"RUSTDOS\0";
 
@@ -101,10 +119,23 @@ pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(SOCKET_ERROR)
 }
 
-/// socket: INVALID_SOCKET, the network down.
-pub(super) fn socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// Built-in Windows only has a datagram provider on its virtual LAN.
+pub(super) fn socket(cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if matches!(_args, [2, 2, 0 | 17]) {
+        return udp::open(cpu);
+    }
     set_error(cpu, WSAENETDOWN);
     Some(SOCKET_ERROR)
+}
+
+pub(super) fn cleanup(_cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let owner = super::process(_cpu).id;
+        udp::process_ended(_cpu, owner);
+    }
+    Some(0)
 }
 
 /// The lookups of hosts, protocols and services: NULL.
@@ -165,6 +196,21 @@ fn local_address(name: &[u8]) -> Option<[u8; 4]> {
     dotted(name)
 }
 
+fn host_address(cpu: &mut Cpu, name: &[u8], _start_lan: bool) -> Option<[u8; 4]> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if name.is_empty() || name.eq_ignore_ascii_case(&HOST_NAME[..HOST_NAME.len() - 1]) {
+        if _start_lan && cpu.bus.net.winsock.is_none() {
+            let now = cpu.bus.clock.now_micros();
+            let _ = cpu.bus.net.winsock_lan(now);
+        }
+        if let Some(lan) = &cpu.bus.net.winsock {
+            return Some(lan.address().octets());
+        }
+    }
+    let _ = cpu;
+    local_address(name)
+}
+
 /// The running process's block of Winsock's answers, made at the first
 /// call that needs it; None when its heap has no room.
 fn answer_block(cpu: &mut Cpu) -> Option<u32> {
@@ -174,6 +220,32 @@ fn answer_block(cpu: &mut Cpu) -> Option<u32> {
     let block = super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, BLOCK_SIZE))?;
     super::process(cpu).winsock_block.0 = Some(block);
     Some(block)
+}
+
+/// A HOSTENT and the data it points to, all in the caller's address
+/// space. The caller of an asynchronous lookup supplies the base.
+fn hostent(base: u32, name: &[u8], address: [u8; 4]) -> Vec<u8> {
+    let mut data = vec![0u8; NAME as usize + name.len() + 1];
+    let mut put = |at: u32, bytes: &[u8]| {
+        data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
+    };
+    put(0, &base.wrapping_add(NAME).to_le_bytes());
+    put(4, &base.wrapping_add(ALIASES).to_le_bytes());
+    put(8, &AF_INET.to_le_bytes());
+    put(10, &4u16.to_le_bytes());
+    put(12, &base.wrapping_add(ADDRESSES).to_le_bytes());
+    put(ADDRESSES, &base.wrapping_add(ADDRESS).to_le_bytes());
+    put(ADDRESS, &address);
+    put(NAME, name);
+    data
+}
+
+fn answer_name(name: &[u8], address: [u8; 4]) -> &[u8] {
+    if name.is_empty() || address == LOOPBACK && !name.contains(&b'.') {
+        &HOST_NAME[..HOST_NAME.len() - 1]
+    } else {
+        name
+    }
 }
 
 /// gethostbyname(name): the HOSTENT of the host `name`, which a NULL or
@@ -191,32 +263,129 @@ pub(super) fn gethostbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         name
     };
-    let Some(address) = local_address(&name) else {
+    let Some(address) = host_address(cpu, &name, false) else {
         return no_host(cpu, args);
-    };
-    // The local host's name is the one gethostname gives.
-    let name = if name.is_empty() || address == LOOPBACK && !name.contains(&b'.') {
-        &HOST_NAME[..HOST_NAME.len() - 1]
-    } else {
-        &name[..]
     };
     let Some(block) = answer_block(cpu) else {
         return no_host(cpu, args);
     };
-    let mut data = vec![0u8; TEXT as usize];
-    let put = |data: &mut Vec<u8>, at: u32, bytes: &[u8]| {
-        data[at as usize..at as usize + bytes.len()].copy_from_slice(bytes);
-    };
-    put(&mut data, 0, &(block + NAME).to_le_bytes());
-    put(&mut data, 4, &(block + ALIASES).to_le_bytes());
-    put(&mut data, 8, &AF_INET.to_le_bytes());
-    put(&mut data, 10, &4u16.to_le_bytes());
-    put(&mut data, 12, &(block + ADDRESSES).to_le_bytes());
-    put(&mut data, ADDRESSES, &(block + ADDRESS).to_le_bytes());
-    put(&mut data, ADDRESS, &address);
-    put(&mut data, NAME, name);
+    let mut data = hostent(block, answer_name(&name, address), address);
+    data.resize(TEXT as usize, 0);
     cpu.bus.guest_write_bytes(block, &data);
     Some(block)
+}
+
+/// Queue a completed local lookup. No host resolver runs here. The
+/// caller gets a task handle before its window consumes the message.
+fn complete_lookup(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    message: u32,
+    buffer: u32,
+    capacity: u32,
+    result: Option<Vec<u8>>,
+    not_found: u32,
+) -> Option<u32> {
+    if buffer == 0 || (capacity as i32) < 0 {
+        set_error(cpu, WSAEFAULT);
+        return Some(0);
+    }
+    if cpu.bus.win32.user.window(hwnd).is_none() {
+        set_error(cpu, WSAEINVAL);
+        return Some(0);
+    }
+    let (size, error) = match result {
+        None => (0, not_found),
+        Some(data) if data.len() > capacity as usize => (data.len() as u32, WSAENOBUFS),
+        Some(data) => {
+            if buffer.checked_add(data.len() as u32 - 1).is_none() {
+                set_error(cpu, WSAEFAULT);
+                return Some(0);
+            }
+            if !cpu.bus.guest_probe(buffer, data.len(), true) {
+                return None;
+            }
+            cpu.bus.guest_write_bytes(buffer, &data);
+            (data.len() as u32, 0)
+        }
+    };
+    let task = cpu.bus.win32.new_id();
+    let _ = super::user32::message::post_message(cpu, &[hwnd, message, task, (error << 16) | size]);
+    Some(task)
+}
+
+pub(super) fn async_gethostbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hwnd, message, name, buffer, capacity] = args else {
+        unreachable!()
+    };
+    if name == 0 {
+        set_error(cpu, WSAEFAULT);
+        return Some(0);
+    }
+    let name = cpu.bus.guest_read_asciiz(name, NAME_SIZE as usize - 1);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let result = host_address(cpu, &name, true)
+        .map(|address| hostent(buffer, answer_name(&name, address), address));
+    complete_lookup(cpu, hwnd, message, buffer, capacity, result, WSAHOST_NOT_FOUND)
+}
+
+/// A small, deterministic table of well-known service names. Avoid the
+/// host's services file, whose contents vary and are not guest state.
+fn service(name: &[u8], proto: &[u8]) -> Option<(&'static [u8], &'static [u8], u16)> {
+    const UDP: &[u8] = b"udp";
+    const TCP: &[u8] = b"tcp";
+    const COMMON: &[(&[u8], u16)] = &[
+        (b"echo", 7), (b"discard", 9), (b"daytime", 13), (b"chargen", 19),
+        (b"time", 37), (b"domain", 53),
+    ];
+    const UDP_ONLY: &[(&[u8], u16)] = &[(b"tftp", 69), (b"ntp", 123), (b"netbios-ns", 137)];
+    const TCP_ONLY: &[(&[u8], u16)] = &[(b"ftp", 21), (b"telnet", 23), (b"smtp", 25), (b"http", 80)];
+    for (p, names) in [(TCP, TCP_ONLY), (UDP, UDP_ONLY)] {
+        if proto.is_empty() || proto.eq_ignore_ascii_case(p) {
+            for &(canonical, port) in COMMON.iter().chain(names) {
+                if name.eq_ignore_ascii_case(canonical) {
+                    return Some((canonical, p, port));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn servent(base: u32, name: &[u8], proto: &[u8], port: u16) -> Vec<u8> {
+    const NAME: usize = 20;
+    let protocol = NAME + name.len() + 1;
+    let mut data = vec![0; protocol + proto.len() + 1];
+    data[..4].copy_from_slice(&base.wrapping_add(NAME as u32).to_le_bytes());
+    data[4..8].copy_from_slice(&base.wrapping_add(16).to_le_bytes());
+    data[8..10].copy_from_slice(&port.to_be_bytes());
+    data[12..16].copy_from_slice(&base.wrapping_add(protocol as u32).to_le_bytes());
+    data[NAME..NAME + name.len()].copy_from_slice(name);
+    data[protocol..protocol + proto.len()].copy_from_slice(proto);
+    data
+}
+
+pub(super) fn async_getservbyname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hwnd, message, name, proto, buffer, capacity] = args else { unreachable!() };
+    if name == 0 {
+        set_error(cpu, WSAEFAULT);
+        return Some(0);
+    }
+    let name = cpu.bus.guest_read_asciiz(name, 255);
+    let proto = if proto == 0 { Vec::new() } else { cpu.bus.guest_read_asciiz(proto, 15) };
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let result = service(&name, &proto).map(|(name, proto, port)| servent(buffer, name, proto, port));
+    complete_lookup(cpu, hwnd, message, buffer, capacity, result, WSANO_DATA)
+}
+
+pub(super) fn cancel_async_request(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // The local lookup has already finished and queued its message.
+    set_error(cpu, WSAEINVAL);
+    Some(SOCKET_ERROR)
 }
 
 pub(super) fn swap32(_: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -281,7 +450,7 @@ pub(super) fn wsa_set_last_error(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// WSAStartup(version, data): Winsock 1.1, in WSADATA (400 bytes).
 fn wsa_startup(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    startup(cpu, args, 0x0101, 0x0101, b"WinSock 1.1 (no network)")
+    startup(cpu, args, 0x0101, 0x0101, b"WinSock 1.1")
 }
 
 /// WSAStartup(version, data) of a Winsock whose versions go from
@@ -324,4 +493,34 @@ pub(super) fn startup(
     data[392..394].copy_from_slice(&512u16.to_le_bytes());
     cpu.bus.guest_write_bytes(at, &data);
     Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_lookup_points_at_the_callers_buffer() {
+        let host = hostent(0x1000, b"peer", [10, 0, 0, 1]);
+        assert_eq!(&host[0..4], &0x1020u32.to_le_bytes());
+        assert_eq!(&host[4..8], &0x1010u32.to_le_bytes());
+        assert_eq!(&host[8..12], &[2, 0, 4, 0]);
+        assert_eq!(&host[12..16], &0x1014u32.to_le_bytes());
+        assert_eq!(&host[16..20], &[0; 4]);
+        assert_eq!(&host[20..24], &0x101cu32.to_le_bytes());
+        assert_eq!(&host[24..28], &[0; 4]);
+        assert_eq!(&host[28..], b"\x0a\0\0\x01peer\0");
+    }
+
+    #[test]
+    fn service_lookup_returns_a_network_order_port_and_canonical_protocol() {
+        let (name, proto, port) = service(b"ECHO", b"uDp").unwrap();
+        let entry = servent(0x1000, name, proto, port);
+        assert_eq!(&entry[0..4], &0x1014u32.to_le_bytes());
+        assert_eq!(&entry[4..8], &0x1010u32.to_le_bytes());
+        assert_eq!(&entry[8..12], &[0, 7, 0, 0]);
+        assert_eq!(&entry[12..16], &0x1019u32.to_le_bytes());
+        assert_eq!(&entry[20..], b"echo\0udp\0");
+        assert!(service(b"tftp", b"tcp").is_none());
+    }
 }
