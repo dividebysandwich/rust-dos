@@ -2,14 +2,15 @@
    CREATE_SUSPENDED holds before its first thread runs, on Windows 98 SE.
    Started with no argument it is the parent: it starts itself again
    with the argument "child", suspended. From the child's memory
-   (ReadProcessMemory) it logs whether each import address table entry
-   still holds what the file has (the name's RVA, as the import lookup
-   table has it) or a function's address, whether SUSPDLL.DLL, which
-   the child imports, is mapped and whether its entry point ran, and
-   the suspended thread's context (GetThreadContext) against the
-   child's entry point and KERNEL32. Then it resumes the child and logs
-   the same once the child has run. Writes C:\SUSPRB\SUSPRB.TXT. Built
-   without the C runtime (build.cmd). */
+   (ReadProcessMemory) it logs, for the program's import descriptors and
+   for SUSPDLL.DLL's own, whether each import address table entry still
+   holds what the file has (the name's RVA, as the import lookup table
+   has it) or a function's address; whether SUSPDLL.DLL, which the child
+   imports, is mapped and whether its entry point ran; and the suspended
+   thread's context (GetThreadContext) against the child's entry point
+   and KERNEL32. Then it resumes the child and logs the same once the
+   child has run. Writes C:\SUSPRB\SUSPRB.TXT. Built without the C
+   runtime (build.cmd). */
 #include <windows.h>
 
 __declspec(dllimport) extern DWORD attached;
@@ -151,11 +152,13 @@ static void parent(void)
     }
     entry = base + read32(pi.hProcess, base + read32(pi.hProcess, base + 0x3C, 0) + 0x28, 0);
     imports(pi.hProcess, base, "suspended");
+    imports(pi.hProcess, (DWORD)GetModuleHandleA("SUSPDLL.DLL"), "suspended, SUSPDLL.DLL's");
     dll_state(pi.hProcess, "suspended");
     context(pi.hThread, entry, "suspended");
     put("ResumeThread %lu\r\n", ResumeThread(pi.hThread));
     Sleep(1000);
     imports(pi.hProcess, base, "running");
+    imports(pi.hProcess, (DWORD)GetModuleHandleA("SUSPDLL.DLL"), "running, SUSPDLL.DLL's");
     dll_state(pi.hProcess, "running");
     TerminateProcess(pi.hProcess, 0);
     put("done\r\n");

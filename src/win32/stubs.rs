@@ -481,9 +481,10 @@ fn jump(from: u32, to: u32) -> [u8; STUB as usize] {
 /// copies a DLL's time stamp into the import descriptors it binds
 /// (`loader.rs`), and some programs read a descriptor with 0 there as not
 /// bound. KERNEL32 and USER32 get Windows 98 SE's own
-/// (fixtures/probe-suspended-process-win98); the DLLs no probe has read
-/// get KERNEL32's, which isn't 0 either.
-fn time_stamp(name: &str) -> u32 {
+/// (fixtures/probe-suspended-process-win98); the DLLs no probe has read,
+/// and the forwarder files of the system directory (forwarders.rs), get
+/// KERNEL32's, which isn't 0 either.
+pub(crate) fn time_stamp(name: &str) -> u32 {
     const KERNEL32: u32 = 0x371F_C2B3;
     const USER32: u32 = 0x3720_A1CD;
     match name {
