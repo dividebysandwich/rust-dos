@@ -1549,7 +1549,7 @@ fn scene_program_with(
     let mut draws = Vec::new();
     let mut at = SCENE;
     for step in &scene.steps {
-        if matches!(step, Step::Stage(..) | Step::Key(_)) {
+        if matches!(step, Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }) {
             assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
         }
         if matches!(step, Step::ViewportClear(_)) {
@@ -1770,7 +1770,6 @@ fn scene_program_with(
                     c.com(a, l, DEVICE, set_state, &[Arg::I(*s), Arg::I(*v)])?;
                 }
                 Step::ReadState { state, output } => {
-                    assert!(ex, "a Direct3D 7 step");
                     a.mov(dword_ptr(l.at(*output)), 0xDEAD_BEEFu32)?;
                     let args = [Arg::I(*state), Arg::At(*output)];
                     c.com(a, l, DEVICE, DEV7_GET_RENDER_STATE, &args)?;
@@ -2066,6 +2065,7 @@ fn rgb(pixels: &[u16], x: usize, y: usize) -> [u32; 3] {
     rgb565(pixels[y * 64 + x])
 }
 
+/// Expand an RGB565 pixel to 8 bits per channel.
 fn rgb565(pixel: u16) -> [u32; 3] {
     let p = u32::from(pixel);
     let (r, g, b) = (p >> 11, (p >> 5) & 0x3F, p & 0x1F);
