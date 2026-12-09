@@ -42,6 +42,19 @@
      "activity.flips"
     ]
    }
+  },
+  "fixoff": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   }
   }
  },
  "stops": [

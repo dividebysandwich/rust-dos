@@ -134,6 +134,7 @@ impl Bus {
             sb: Some(crate::sb::SoundBlaster::new(crate::sb::SbConfig::default(), 0)),
             game_fixes: true,
             game_fixes_off: Vec::new(),
+            read_fixes: std::collections::HashMap::new(),
             isapnp: None,
             dma: crate::dma::Dma::new(),
             mpu: crate::mpu401::Mpu401::new(),

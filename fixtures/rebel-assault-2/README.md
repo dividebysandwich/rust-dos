@@ -26,7 +26,8 @@ with the emulator's default sound cards (an SB16 at 220h and a Gravis
 UltraSound at 240h), 100000 cycles from 1996-01-25 12:00:00. The
 autodetect scene also has `nodpmi.conf`, the same with `dpmi=false`, so
 that the game runs under its own DOS/4GW in place of the built-in DPMI
-host.
+host, and `fixoff.conf`, the same with `game_fixes_off=rebel2-gus-port`,
+so that it runs the launcher as the disc has it.
 
 ## Scene: pause
 
@@ -100,24 +101,41 @@ total climbs from 72 at 96 s to 321 at 110 s (#3456).
 - **What it runs:** `REBEL2.EXE` on D: from an empty C:. At 20 s the
   launcher offers to detect the hardware and the plan answers Y. The
   pictures at 30 and 45 s show where detection ended.
-- **Setup:** `setup.conf`, or `nodpmi.conf` with `--setup nodpmi`. The
-  answer is `activity.flips` from `/api/status`.
-- **What it reaches:** the launcher's hardware detection, whose Gravis
-  UltraSound code writes the mixer bits meant for port 240h to port 40h,
-  PIT channel 0's counter, and so sets the timer to counts made from
-  whatever the counter held (#3591). The launcher's timer handler then
-  nests under a fast IRQ 0 until its stack overwrites its own data.
-- **Limits:** whether detection ends at the prompt or at an exit to DOS
-  with code D1 depends on when the counter reads land, so on the cycle
-  setting and the DPMI host, as it would on a real PC with a different
-  CPU speed.
+- **Setup:** `setup.conf`, `nodpmi.conf` with `--setup nodpmi`, or
+  `fixoff.conf` with `--setup fixoff`. The answer is `activity.flips`
+  from `/api/status`.
+- **What it reaches:** the launcher's hardware detection and its Gravis
+  UltraSound code. As the disc has it, that code writes the mixer bits
+  meant for port 240h to port 40h, PIT channel 0's counter, and so sets
+  the timer to counts made from whatever the counter held (#3591). The
+  launcher's timer handler then nests under a fast IRQ 0 until its stack
+  overwrites its own data. The game fix `rebel2-gus-port` patches the
+  launcher as DOS reads it, so that the code reaches port 240h, and the
+  emulator logs a `[game fix] rebel2-gus-port` line when it does.
+- **Limits:** without the fix, whether detection ends at the prompt or
+  at an exit to DOS with code D1 depends on when the counter reads land,
+  so on the cycle setting and the DPMI host, as it would on a real PC
+  with a different CPU speed.
 
 ### Results
 
-Build: the #3595 branch at a00de30a (as above), with the runner at
-98d9fa0e. With `setup`, the launcher exits to DOS with code D1 before
-the 30 s stop, and the pictures at 30 and 45 s show the DOS prompt.
-Main at f60ed916 gives the same results.
+With `setup`, on a build with the fix (the #3624 branch at 134f9027,
+going by the commit built into the program, its log showing rust-dos's
+library and program compiled from that checkout), detection finishes and
+the launcher asks whether to use high resolution. The runner was at
+98d9fa0e.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 20000 | 20000000000 | 1989787129 | `2ac6ce067cd08f7067aee78b2f8dfc93` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 30000 | 30000000000 | 2973407608 | `0263e25ab2759a7ec619c6807d991866` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 45000 | 45000000000 | 4473070108 | `0263e25ab2759a7ec619c6807d991866` | `97e81c130ae1a5c9ab04fac1577def93` |
+
+With `fixoff` on the same build, and with `setup` on main at 9756c20c,
+which has no fix, the launcher exits to DOS with code D1 before the 30 s
+stop, and the pictures at 30 and 45 s show the DOS prompt. The #3595
+branch at a00de30a and main at f60ed916 gave the same results with
+`setup`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|

@@ -5,9 +5,12 @@
 //! of virtual memory, and Whale's Voyage's CD intro, patched as it
 //! loads, keeps its code through its VESA mode query, and Jungle Jack's
 //! FM music driver, patched as it looks for the chip, writes the OPL's
-//! registers without reading its status in between. The fixes that skip
-//! a program at EXEC are tested in exec_tests.rs.
+//! registers without reading its status in between, and Rebel Assault
+//! II's launcher, patched as DOS reads it, sets its Gravis UltraSound's
+//! mixer instead of rewriting the timer's count. The fixes that skip a
+//! program at EXEC are tested in exec_tests.rs.
 
+use crate::pmrig;
 use rust_dos::cpu::Cpu;
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
 use std::path::PathBuf;
@@ -70,6 +73,7 @@ fn code(name: &str) -> &'static CodePatch {
         Kind::Code(code) => code,
         Kind::SkipAtExec { .. }
         | Kind::AtLoad { .. }
+        | Kind::Read { .. }
         | Kind::Win32 { .. }
         | Kind::Win32Shims { .. } => {
             panic!("{name} isn't a code fix")
@@ -683,4 +687,177 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
     cpu.bus.game_fixes = true;
     look_for_opl(&mut cpu);
     assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 2);
+}
+
+/// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
+fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::Read {
+        program,
+        size,
+        code,
+    } = by_name("rebel2-gus-port").unwrap().kind
+    else {
+        panic!("rebel2-gus-port patches RA2.EXE as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// Where the launcher's first three calls of the mixer helpers start
+/// (xor eax,eax), and where the code after them goes on.
+const RA2_CALLS: (usize, usize) = (0x4E615, 0x4E64B);
+/// The part of RA2.EXE the tests read and run: the calls and both helpers.
+const RA2_PART: (usize, usize) = (0x4E600, 0x4EA00);
+
+/// RA2.EXE as zeros of the launcher's size, with the pieces
+/// `rebel2-gus-port` checks at their offsets and, between the first three
+/// calls' pieces, their call offsets and add esp,8.
+fn rebel2_launcher() -> Vec<u8> {
+    let (_, size, code) = rebel2_code();
+    let mut file = vec![0u8; size];
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    for (at, bytes) in [
+        (0x4E620, [0x9C, 0x03, 0x00, 0x00, 0x83, 0xC4, 0x08]),
+        (0x4E632, [0xAA, 0x03, 0x00, 0x00, 0x83, 0xC4, 0x08]),
+        (0x4E644, [0x78, 0x03, 0x00, 0x00, 0x83, 0xC4, 0x08]),
+    ] {
+        file[at..at + bytes.len()].copy_from_slice(&bytes);
+    }
+    file
+}
+
+/// Where the reading program puts what it reads, in its segment.
+const RA2_BUFFER: u16 = 0x1000;
+
+/// A program that opens LAUNCH\RA2.EXE, reads `RA2_PART` of it in two
+/// reads, the first ending inside the first call's patch, and halts.
+fn rebel2_reader() -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let name = 0x0F00u16;
+    let first = (RA2_CALLS.0 + 3 - RA2_PART.0) as u32;
+    let rest = (RA2_PART.1 - RA2_PART.0) as u32 - first;
+    let mut code = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, name as u32)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (RA2_PART.0 >> 16) as u32)?;
+        a.mov(dx, (RA2_PART.0 & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, RA2_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    code.resize((name - 0x100) as usize, 0);
+    code.extend(b"LAUNCH\\RA2.EXE\0");
+    code
+}
+
+/// Run the reader beside a synthetic LAUNCH\RA2.EXE (`file`), and give
+/// back what it read.
+fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
+    std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    read(&mut cpu, at, RA2_PART.1 - RA2_PART.0)
+}
+
+/// Run the first three calls of what was read of RA2.EXE (`part`) in
+/// protected mode, with the Gravis UltraSound's base port, 240h, in the
+/// word their fixed-up address points to, and the 8254's channel 0 in
+/// mode 3 with a count of 0F89h, as the launcher sets it. Gives back the
+/// count that channel 0 has been given since.
+fn run_rebel2_calls(part: &[u8]) -> u16 {
+    use iced_x86::code_asm::*;
+    const LOADED: u32 = 0x30000;
+    let port = pmrig::DATA;
+    let mut rig = pmrig::Rig::new();
+    rig.load(LOADED, part);
+    // DOS/4GW's fixups: each call's address of the port.
+    for at in [0x4E61A, 0x4E62C, 0x4E63E] {
+        rig.write32(LOADED + (at - RA2_PART.0) as u32, port);
+    }
+    rig.load(LOADED + (RA2_CALLS.1 - RA2_PART.0) as u32, &[0xF4]);
+    rig.write16(port, 0x240);
+    rig.cpu.bus.io_write(0x43, 0x36);
+    rig.cpu.bus.io_write(0x40, 0x89);
+    rig.cpu.bus.io_write(0x40, 0x0F);
+    let calls = LOADED + (RA2_CALLS.0 - RA2_PART.0) as u32;
+    rig.run(|a| {
+        a.mov(eax, calls)?;
+        a.jmp(eax)
+    });
+    rig.cpu.bus.pit0_divisor
+}
+
+#[test]
+fn rebel_assault_2s_launcher_sets_its_gus_mixer_without_touching_the_timer() {
+    let (_, _, code) = rebel2_code();
+    let file = rebel2_launcher();
+    let part = read_rebel2_launcher("rebel2", &file, |_| {});
+    // Read in two pieces that cut a patch in half, the code comes out
+    // patched where the fix patches it.
+    for (old, new) in code.patches {
+        if (RA2_PART.0..RA2_PART.1).contains(&old.at) {
+            let at = old.at - RA2_PART.0;
+            assert_eq!(&part[at..at + new.len()], *new);
+        }
+    }
+    // The helpers reach the mixer at 240h: channel 0 keeps its count.
+    assert_eq!(run_rebel2_calls(&part), 0x0F89);
+}
+
+#[test]
+fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
+    let file = rebel2_launcher();
+    let unpatched = &file[RA2_PART.0..RA2_PART.1];
+    for (name, setup) in [
+        (
+            "rebel2_fixes_off",
+            (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu),
+        ),
+        ("rebel2_fix_left_out", |cpu: &mut Cpu| {
+            cpu.bus.game_fixes_off = vec!["rebel2-gus-port".to_string()];
+        }),
+    ] {
+        assert_eq!(
+            read_rebel2_launcher(name, &file, setup),
+            unpatched,
+            "{name}"
+        );
+    }
+    // A file of another size isn't patched.
+    let mut longer = file.clone();
+    longer.push(0);
+    assert_eq!(
+        read_rebel2_launcher("rebel2_other", &longer, |_| {}),
+        unpatched
+    );
+    // The helpers read the timer's count and write it back with bits
+    // changed: channel 0 gets a count made of what it held.
+    assert_ne!(run_rebel2_calls(unpatched), 0x0F89);
 }
