@@ -17,11 +17,10 @@ sequence. The Win32 trace counts 1,352 `DrawPrimitiveUP` calls with
 from buffers. It makes no `ProcessVertices` calls. These draws
 exercise the pipeline without retained clip coordinates.
 
-Main release build `538efeea8abf190a3af43bb4e20bd39bddc1a8e7`
-and branch build `f3b9f49b68ebe287640cf003f78ce1dd1c504229`
+Main release build `de4e34d0f68de9670ca1724e847af990ef3e1cf3`
+and branch build `09d76d50c664dae09c5c545def5197c69e939db2`
 matched all three stops, including the named answers and input
-times. The main build differs from merge base `bab149155` only in
-the Worms 2 fixture README.
+times.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture (XXH3-128) |
 |---|---|---|---|

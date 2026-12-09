@@ -56,18 +56,17 @@ at 150000 cycles with the Voodoo3 software renderer. The plan selects
 1 Player, Arcade, Sandy Bay, Dig-a-Brick, one lap, the default racer
 and the police car. It stops on the grid before the race starts.
 
-Main build `538efeea8abf190a3af43bb4e20bd39bddc1a8e7` draws large
+Main build `de4e34d0f68de9670ca1724e847af990ef3e1cf3` draws large
 flat polygons across the ground at 61000000003 ns, after 4324876174
-guest instructions. Its source differs from merge base `bab149155`
-only in the Worms 2 fixture README. The clipping fix at
-`f3b9f49b68ebe287640cf003f78ce1dd1c504229` restores the textured
+guest instructions. The clipping fix at
+`09d76d50c664dae09c5c545def5197c69e939db2` restores the textured
 ground and the police car's wheels at the same time and instruction
 count. The Win32 trace shows `ProcessVertices` and indexed draws.
 
 | Build | Grid frame (XXH3-128) | Triangles by the grid |
 |---|---|---|
 | Main | `5aec64d2293d62d608f36d29739b3eb8` | 9266225 |
-| Branch | `38b1f8c1f9bc81474231eda4df54d61b` | 7684573 |
+| Branch | `38b1f8c1f9bc81474231eda4df54d61b` | 9064694 |
 
 ### Live OpenGL
 
@@ -79,8 +78,8 @@ replay uses the same fixed cycle count and menu choices, spaced
 1.5 emulated seconds apart with 200 ms key holds. It captures the
 grid every 125 ms of emulated time, allowing for the delay before
 the machine pauses. Both runs reported the Voodoo OpenGL renderer.
-The samples at 62672530176 ns on main and 62650737190 ns on the
+The samples at 62669883470 ns on main and 62655793416 ns on the
 branch show the same starting grid. Main's flat polygons cover the
-ground and wheels; the branch restores them. About 22 ms separate
+ground and wheels; the branch restores them. About 14 ms separate
 the samples, with small differences around the arrow and moving
 trackside objects.
