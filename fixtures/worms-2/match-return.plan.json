@@ -1,0 +1,31 @@
+{
+  "cycles": 60000,
+  "start_time": "1999-06-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.opengl", false],
+      "answers": {"/api/status": ["program"]}
+    }
+  },
+  "stops": [
+    {"ms": 10000, "shot": "frontend-before",
+     "input": [{"type": "mouse", "action": "click", "x": 68, "y": 270}]},
+    {"ms": 20000},
+    {"ms": 45000, "input": [{"type": "key", "key": "esc"}]},
+    {"ms": 48000},
+    {"ms": 75000, "shot": "match",
+     "input": [{"type": "key", "key": "esc"}]},
+    {"ms": 77000, "input": [{"type": "mouse", "action": "move", "x": 174, "y": 220}]},
+    {"ms": 82000, "input": [{"type": "mouse", "action": "click", "dx": 135, "dy": 0}]},
+    {"ms": 90000, "input": [{"type": "mouse", "action": "click"}]},
+    {"ms": 100000, "input": [{"type": "mouse", "action": "move", "x": 320, "y": 240}]},
+    {"ms": 101000, "shot": "frontend-after"}
+  ]
+}

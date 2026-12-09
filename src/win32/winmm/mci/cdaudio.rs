@@ -5,7 +5,8 @@
 //! the disc, track 1 at 00:02:00) or TMSF (a track and the time in it),
 //! as `set time format` has them; MSF at first. A play goes on when the
 //! device closes, as a drive plays on once told to, and only the
-//! notification is lost.
+//! notification is lost. A play that starts in a data track starts at
+//! the next audio track, as Windows 98 SE's MCICDA does (`audio_from`).
 
 use super::*;
 use crate::cdrom::audio::PlayState;
@@ -172,10 +173,33 @@ fn to_sector(img: &CdImage, format: u32, value: u32) -> Result<u32, u32> {
             if b1 >= 60 || b2 >= FRAMES {
                 return Err(MCIERR_OUTOFRANGE);
             }
-            Ok(frames_of_msf(b0, b1, b2).saturating_sub(LEAD_IN))
+            after_lead_in(frames_of_msf(b0, b1, b2))
         }
-        _ => Ok(((value as u64 * FRAMES as u64 / 1000) as u32).saturating_sub(LEAD_IN)),
+        _ => after_lead_in((value as u64 * FRAMES as u64 / 1000) as u32),
     }
+}
+
+/// The sector of a disc's frame counted from 00:00:00, or out of range
+/// for one before the first track's 00:02:00, as Windows 98 SE refuses a
+/// play or a seek from 00:00:00 or 0 ms (#3564's probe).
+fn after_lead_in(frames: u32) -> Result<u32, u32> {
+    frames.checked_sub(LEAD_IN).ok_or(MCIERR_OUTOFRANGE)
+}
+
+/// Where a play from `from` starts: there in an audio track, or at the
+/// next audio track's start when `from` is in a data track. A track
+/// runs to the next one's start, as the table of contents gives it.
+/// None when no audio track starts after it.
+fn audio_from(img: &CdImage, from: u32) -> Option<u32> {
+    let tracks = img.tracks();
+    let at = tracks.iter().rposition(|t| t.start <= from).unwrap_or(0);
+    if tracks.get(at)?.is_audio() {
+        return Some(from);
+    }
+    tracks[at..]
+        .iter()
+        .find(|t| t.is_audio() && t.start > from)
+        .map(|t| t.start)
 }
 
 /// Stop the device's play, and keep where it was.
@@ -318,11 +342,22 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
     if from >= end || to > end || to < from {
         return MCIERR_OUTOFRANGE;
     }
+    // Windows 98 SE's MCICDA starts a play from a data track at the next
+    // audio track, and plays nothing when no audio comes before the
+    // play's end: it stops there at once, and its notification is
+    // successful. Test Drive: Off-Road 3 picks its menu song from every
+    // track, the data track included, and goes on to the next when one
+    // ends (#3564). A play that ends where it starts plays nothing too.
+    let from = match audio_from(&img, from) {
+        Some(start) if start < to => start,
+        _ => {
+            stop(cpu, i);
+            cd(cpu, i).pos = to;
+            return 0;
+        }
+    };
     stop(cpu, i);
     cd(cpu, i).pos = from;
-    if to == from {
-        return 0;
-    }
     let drive = cd(cpu, i).drive;
     cpu.bus.cdaudio.play(drive, img, from, to - from);
     let now = cpu.bus.clock.now_micros();

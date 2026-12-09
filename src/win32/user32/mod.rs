@@ -525,12 +525,16 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     // which setting a hook doesn't need.
     hook::process_ended(cpu, pid);
     if user(cpu).windows.is_empty() {
+        user(cpu).input.forget_win16_queue(pid);
         return;
     }
     // Before its windows go: one with the VGA gives the screen back.
     dispdib::process_ending(cpu, pid);
     let shown = forget_windows(cpu, |w| w.pid == pid, tids);
     let state = user(cpu);
+    // Let window teardown pass the foreground to another queue before
+    // clearing the retiring Win16 queue.
+    state.input.forget_win16_queue(pid);
     // Their slots empty, not taken out: the other processes' windows
     // keep their classes by place.
     for c in state.classes.iter_mut() {
@@ -1495,6 +1499,8 @@ static APIS: &[Api] = &[
     stdcall("Rundll32Main", 0, 2, super::rundll32::main),
     // DISPDIB.DLL's full-screen window (dispdib.rs).
     stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
+    // C:\WINDOWS\WRITE.EXE: the RTF Read Me viewer (notepad.rs).
+    stdcall("WriteMain", 0, 0, notepad::write_main),
 ];
 
 crate::state_fields!(State {

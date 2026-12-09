@@ -918,8 +918,9 @@ function frame(now) {
       draw();
     }
     // The built-in Windows' cursor is drawn in the picture, so the
-    // browser's pointer would show twice.
-    canvas.classList.toggle('drawn-pointer', machine.draws_pointer());
+    // browser's pointer would show twice, and a program that hid
+    // Windows' cursor shows none or its own.
+    canvas.classList.toggle('hidden-pointer', machine.hides_pointer());
     showActivity(machine.take_drive_activity(), now);
     // DOSCONFIG opens the settings window.
     if (machine.settings_open() !== settingsShown) {

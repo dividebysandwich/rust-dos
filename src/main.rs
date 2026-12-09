@@ -1599,11 +1599,13 @@ fn main() -> Result<ExitCode, String> {
         }
 
         // The built-in Windows' cursor is drawn in the picture where the
-        // host's pointer is, so that pointer would show twice. The settings
-        // window and the 3D scene keep the host's.
+        // host's pointer is, so that pointer would show twice, and a
+        // program that hid Windows' cursor shows none or its own
+        // (`hides_host_pointer`). The settings window and the 3D scene
+        // keep the host's.
         let hide_pointer = !ui.is_open()
             && !display.every_frame()
-            && video::overlay::draws_windows_cursor(&cpu.bus);
+            && video::overlay::hides_host_pointer(&cpu.bus);
         if hide_pointer != pointer_hidden {
             sdl_mouse.show_cursor(!hide_pointer);
             pointer_hidden = hide_pointer;

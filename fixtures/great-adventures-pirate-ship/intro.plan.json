@@ -1,0 +1,24 @@
+{
+  "cycles": 60000,
+  "start_time": "1996-12-01 12:00:00",
+  "drives": {
+    "C": {"arg": "game", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "s3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_s3"],
+      "answers": {
+        "/api/status": ["program", "activity.presents", "activity.frames_drawn"]
+      }
+    }
+  },
+  "click_settle_ms": 50,
+  "stops": [
+    {"ms": 15000, "shot": "intro-015"},
+    {"ms": 30000, "shot": "intro-030"},
+    {"ms": 45000, "shot": "crew-book"}
+  ]
+}

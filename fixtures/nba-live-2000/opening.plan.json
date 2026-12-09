@@ -1,0 +1,52 @@
+{
+  "cycles": 250000,
+  "start_time": "2000-01-03 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "installed", "how": "copy"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.voodoo.renderer", "software"],
+      "answers": {
+        "/api/status": ["video.voodoo.triangles", "video.voodoo.bus_writes"],
+        "/api/stats": ["win32_calls.calls"]
+      }
+    }
+  },
+  "stops": [
+    {"ms": 178000, "input": [
+      {"type": "wait_frame", "hash": "e2112558afc36a93928384e6",
+       "timeout_ms": 37000, "label": "title"}
+    ]},
+    {"after": {"wait": "title", "ms": 13440, "limit_ms": 240000},
+     "shot": "main-menu", "input": [
+      {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
+    ]},
+    {"after": {"wait": "title", "ms": 17440, "limit_ms": 244000},
+     "shot": "controller-setup", "input": [
+      {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
+    ]},
+    {"after": {"wait": "title", "ms": 21440, "limit_ms": 248000},
+     "shot": "starting-lineup", "input": [
+      {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180}
+    ]},
+    {"after": {"wait": "title", "ms": 65440, "limit_ms": 292000},
+     "shot": "arena-opening"},
+    {"after": {"wait": "title", "ms": 114440, "limit_ms": 341000},
+     "shot": "tipoff", "input": [
+      {"type": "key", "key": "enter"}
+    ]},
+    {"after": {"wait": "title", "ms": 124440, "limit_ms": 351000},
+     "shot": "jump-ball", "input": [
+      {"type": "key", "key": "rshift", "hold_ms": 180},
+      {"type": "key", "key": "right", "hold_ms": 1200},
+      {"type": "key", "key": "lctrl", "hold_ms": 160}
+    ]},
+    {"after": {"wait": "title", "ms": 136440, "limit_ms": 363000},
+     "shot": "first-quarter"}
+  ]
+}
