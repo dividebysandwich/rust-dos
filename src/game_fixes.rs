@@ -68,7 +68,10 @@
 //! `tests/win32/win32_tests.rs` for a Win32 program,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
-//! and a line in CONFIGURATION.md's list of game fixes.
+//! and a line in CONFIGURATION.md's list of game fixes. A fix is written
+//! for the game's last patched version, with its last official patch
+//! installed (as it shipped, if it had none), or for GOG's release. A fix
+//! for any other version needs a maintainer's approval first.
 
 use crate::win32::shims::{Shim, Shims, win32s::WIN32S};
 use memchr::memmem::Finder;

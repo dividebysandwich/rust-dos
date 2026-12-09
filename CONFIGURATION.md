@@ -3875,14 +3875,14 @@ in `[emulator]` turns them all off, and `game_fixes_off` leaves out the
 ones it names. The log has a `[game fix]` line, with the fix's name,
 each time one applies.
 
-A fix recognises the game's files as its last patched version has them:
-the release with the last official patch, or GOG's release where it has
-that patch. A fix for any other version is written only with a
-maintainer's approval. Many games came out in several versions, each
-with its own executables, and a fix for every one of them would take a
-version of the game to test with and a patch of its own. If a fix
-doesn't apply to your copy (no `[game fix]` line in the log), install
-the game's last official patch, or use the GOG release.
+A fix is written for the game's files as its last patched version has
+them, with the last official patch installed (as the game shipped, if
+it had none), or as GOG's release has them. A fix for any other version
+is written only with a maintainer's approval. Many games came out in
+several versions, each with its own executables, and a fix for every one
+of them would take a version of the game to test with and a patch of its
+own. If a fix doesn't apply to your copy (no `[game fix]` line in the
+log), install the game's last official patch, or use the GOG release.
 
 We aim to fix as many of the games' own bugs as we can, in any game
 Rust-DOS runs, and a savegame or a [save state](REFERENCE.md#save-states)
@@ -4006,10 +4006,12 @@ found no official patch of the game.
 To add a fix: an entry in `FIXES` in `src/game_fixes.rs` with a name of its
 own, the game, the reason, and how to recognise it; a test that runs it
 (`tests/program/game_fixes_tests.rs`, `tests/dos/exec_tests.rs` for a
-program skipped as it starts, or `tests/win32/win32_tests.rs` for a Win32
-program); and a row in the table above. Write it for the game's last
-patched version, with the last official patch installed, or for GOG's
-release where it has that patch. A fix for any other version needs a
+program skipped as it starts, `tests/win32/win32_tests.rs` for a Win32
+program, `tests/win32/win32_shims_tests.rs` for one given shims, or
+`tests/win16/win16_version_tests.rs` for a Win16 program given them); and
+a row in the table above. Write it for the game's last patched version,
+with the last official patch installed (as the game shipped, if it had
+none), or for GOG's release. A fix for any other version needs a
 maintainer's approval first.
 
 ## RetroAchievements
