@@ -318,6 +318,11 @@ jobs:
       - name: Test the DOS and Windows probe runner
         run: '"$FIXTURE_PYTHON" tools/test_guest_probe.py -v'
 
+      # tools/game_86box.py's own logic, on made-up disk images, with no
+      # 86Box.
+      - name: Test the 86Box game machine writer
+        run: '"$FIXTURE_PYTHON" tools/test_game_86box.py -v'
+
       - name: Run tests
         if: matrix.full
         run: cargo nextest run --workspace --locked --profile ci
