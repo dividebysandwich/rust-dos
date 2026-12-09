@@ -113,10 +113,10 @@ pub struct Program {
 }
 
 /// A session starts the program pending: if it is the session's first,
-/// this is the boot. The temporary folders are made and WININIT.INI's
-/// work is done, and if there are RunOnce commands, the first of them is
-/// the program that starts, with the program DOS started waiting for
-/// them.
+/// this is the boot. The temporary folders and Program Files are made
+/// and WININIT.INI's work is done, and if there are RunOnce commands,
+/// the first of them is the program that starts, with the program DOS
+/// started waiting for them.
 pub fn session_starts(cpu: &mut Cpu) {
     if std::mem::replace(&mut cpu.bus.win32.boot.booted, true) {
         return;
@@ -269,15 +269,26 @@ fn temp_directories(cpu: &mut Cpu) {
 /// their own folder in it with CreateDirectoryA, which fails without the
 /// parent: Test Drive: Off-Road 3's InstallShield setup then warns
 /// "CF_GetFullPath() error." (#3556). One that can't be made, on a drive
-/// that isn't there or can't be written, is logged.
+/// that isn't there or can't be written, is logged. A value that isn't a
+/// full path, with its drive and the root's backslash, is passed over:
+/// made from DOS's current directory, it would land in the game's
+/// folder. The registry is read as for the RunOnce commands, and let go
+/// with no program running, so the program DOS started reads it again
+/// after WININIT.INI's work.
 fn program_folders(cpu: &mut Cpu) {
     const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion";
+    let values = registry::string_values(cpu, &[(HKEY_LOCAL_MACHINE, KEY)]);
+    let values = values.into_iter().next().unwrap_or_default();
     for name in ["ProgramFilesDir", "CommonFilesDir"] {
-        let Some(folder) = registry::string_value(cpu, HKEY_LOCAL_MACHINE, KEY, name) else {
+        let Some((_, folder)) = values.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) else {
             continue;
         };
         let folder = folder.trim();
-        if !folder.is_empty() && make_folder(cpu, folder).is_none() {
+        let full = matches!(
+            folder.as_bytes(),
+            [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic()
+        );
+        if full && make_folder(cpu, folder).is_none() {
             let line = format!("[W32] Boot: the folder {folder} can't be made");
             cpu.bus.log_string(&line);
         }
