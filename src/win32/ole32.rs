@@ -153,6 +153,18 @@ static APIS: &[Api] = &[
         3,
         compobj::co_get_interface_and_release_stream,
     ),
+    stdcall(
+        "OleCreateMenuDescriptor",
+        181,
+        2,
+        compobj::ole_create_menu_descriptor,
+    ),
+    stdcall(
+        "OleDestroyMenuDescriptor",
+        183,
+        1,
+        compobj::ole_destroy_menu_descriptor,
+    ),
     stdcall("OleSetMenuDescriptor", 213, 5, compobj::ole_set_menu_descriptor),
     stdcall("CoGetTreatAsClass", 42, 2, compobj::co_get_treat_as_class),
     stdcall("IStream_QueryInterface", 0, 3, stream::query_interface),

@@ -1,0 +1,15 @@
+version C0000A04
+create by name and ordinal 00000001
+destroy by name and ordinal 00000001
+set by name and ordinal 00000001
+create with menu 00000001
+global handle valid 00000001
+global size 00000034
+set with valid windows 00000000
+remove from frame 00000000
+destroy 00000000
+global handle freed 00000001
+create with null menu 00000001
+destroy null 80070006
+create with invalid menu 00000001
+done

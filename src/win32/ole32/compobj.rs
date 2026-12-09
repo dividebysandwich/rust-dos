@@ -27,6 +27,7 @@ use crate::win32::com::{
     self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
@@ -1174,6 +1175,39 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         _ => Next::Done(t.var(U_RESULT)),
     }
+}
+
+const MENU_DESCRIPTOR_SIZE: usize = 52;
+const MENU_DESCRIPTOR_TAG: u32 = u32::from_le_bytes(*b"OMNU");
+const E_HANDLE: u32 = 0x8007_0006;
+
+/// Windows 98 SE returns a global block even when the caller has no
+/// combined menu. Keep the menu and its six group widths in the
+/// descriptor so they follow the lifetime of the handle.
+pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[menu, widths] = args else { unreachable!() };
+    let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
+    descriptor[..4].copy_from_slice(&MENU_DESCRIPTOR_TAG.to_le_bytes());
+    descriptor[4..8].copy_from_slice(&menu.to_le_bytes());
+    for (group, bytes) in descriptor[8..32].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
+        bytes.copy_from_slice(&width.to_le_bytes());
+    }
+    Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
+}
+
+/// OleDestroyMenuDescriptor frees an OLE menu descriptor. An invalid
+/// handle is reported as E_HANDLE without freeing another allocation.
+pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    let Some((at, size)) = kernel32::global_block(cpu, handle) else {
+        return Some(E_HANDLE);
+    };
+    if size != MENU_DESCRIPTOR_SIZE as u32 || cpu.bus.guest_read_32(at) != MENU_DESCRIPTOR_TAG {
+        return Some(E_HANDLE);
+    }
+    kernel32::global_free(cpu, handle);
+    Some(S_OK)
 }
 
 /// OleSetMenuDescriptor(menu, frame, active, frame object, active
