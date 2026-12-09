@@ -9,10 +9,11 @@ Run `build.cmd` from this folder with OpenWatcom on `PATH` to build
 `bdaprob2.exe`.
 
 Run the probe from the repository root in Git Bash or a POSIX shell.
-`GAME` is the GOG Quake installation that matches
-`fixtures/winquake/files.json`. Compare the log at `RESULTS` with the
-committed output; it should end with the PM/Pro BIOS selector read.
-Use the standard machine without a D: disc:
+`GAME` is the GOG Quake installation matching `fixtures/winquake/files.json`.
+Compare the log at `RESULTS` with `results-win98se-86box.txt`. Selector
+numbers can differ, and the final read should succeed. Run without a
+disc in D: so that the probe's attempt to change the current directory
+doesn't affect where PM/Pro finds its 16-bit DLL:
 
 ```sh
 rust-dos-lock shared --name probe-bios-selector -- python tools/guest_probe.py \
