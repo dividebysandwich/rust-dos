@@ -11,17 +11,16 @@
 //! DPLAYERX.DLL on the early ones.
 //!
 //! Mastering also writes a record into the primary volume descriptor:
-//! binary data from byte 1139 of its application use field (bytes 883 to
-//! 1394) on, up to 256 bytes of it, the rest zeros. SafeDisc 1's loader
-//! (Jane's F/A-18 Simulator's F18.EXE) reads sector 16 through ASPI,
-//! decrypts the record's bytes from 1203 on and looks for "C-Dilla" in
-//! them, and refuses a disc without it. Every rip of a SafeDisc disc we have keeps it: 32 images
-//! of more than 20 discs from 1998 to 2004, Redump's BINs and ISOs read
-//! from the disc. An image that a burning tool builds from the disc's
-//! files gets a descriptor of its own, with nothing there, or spaces, or
-//! the tool's name at the start of the field ("ImgBurn v2.5.8.0"), and so
-//! does a copy burned from it: no drive or emulator can make such an image
-//! pass.
+//! binary data from the descriptor's byte 1139 on, the second half of its
+//! application use field (bytes 883 to 1394), up to 256 bytes of it, the
+//! rest zeros. SafeDisc 1's loader (Jane's F/A-18 Simulator's F18.EXE)
+//! reads sector 16 through ASPI and refuses a disc without the record.
+//! Every rip of a SafeDisc disc we have keeps it: 32 images of more than
+//! 20 discs from 1998 to 2004, Redump's BINs and ISOs read from the disc.
+//! An image that a burning tool builds from the disc's files gets a
+//! descriptor of its own, with nothing there, or spaces, or the tool's
+//! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
+//! burned from it: no drive or emulator can make such an image pass.
 
 use super::DATA_SECTOR;
 
@@ -46,7 +45,11 @@ pub fn has_record(pvd: &[u8; DATA_SECTOR]) -> bool {
 /// What to tell the user about an image of a SafeDisc disc, named `shown`,
 /// if the image can't pass the protection's check: `raw` says whether it
 /// keeps whole 2352-byte sectors, and `record` whether its primary volume
-/// descriptor has SafeDisc's record (`has_record`).
+/// descriptor has SafeDisc's record (`has_record`). An image that has both
+/// gets no note, though it still fails if its dumper rebuilt the sectors
+/// the drive couldn't read, or it was made from an ISO: telling those
+/// apart from a good rip takes a read of every sector, which opening the
+/// image doesn't do.
 pub fn note(shown: &str, raw: bool, record: bool) -> Option<String> {
     let rebuilt = "its primary volume descriptor lacks the record SafeDisc's mastering \
                    writes, so the image was built from the disc's files, not read from the \

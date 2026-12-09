@@ -309,9 +309,16 @@ impl CdImage {
         } else {
             Self::open_bare(path)
         }?;
-        image.note_copylok();
-        image.note_safedisc();
+        image.note_protections();
         Ok(image)
+    }
+
+    /// Note the disc's copy protection, and whether the image can pass its
+    /// check, for the log. Every way of opening an image of a pressed disc
+    /// calls this, so that a new note reaches all of them.
+    fn note_protections(&mut self) {
+        self.note_copylok();
+        self.note_safedisc();
     }
 
     /// Note a disc that CopyLok protects (`super::copylok`), and whether
@@ -842,7 +849,7 @@ impl CdImage {
         #[cfg(feature = "chd")]
         if is_chd_memory(&data) {
             let mut image = Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }))?;
-            image.note_copylok();
+            image.note_protections();
             return Ok(image);
         }
         let len = data.len();
@@ -853,8 +860,7 @@ impl CdImage {
             swap: false,
         };
         let mut image = Self::bare(Path::new(name), backing)?;
-        image.note_copylok();
-        image.note_safedisc();
+        image.note_protections();
         Ok(image)
     }
 
