@@ -29,7 +29,16 @@ These count as evidence of what the real system does, best first:
    real DOS or Windows, in 86Box. The code that answers the call is then
    the real system's. This is the one to use: the sections below say
    how.
-3. The vendor's documentation, cited by document and section, such as
+3. A probe on real Windows booted from its own disk image in rust-dos,
+   for what the system's own code decides: a call's result, what it
+   writes, the errors it gives. The answer then comes from the real
+   system's DLLs, and the built-in Windows code a change touches
+   doesn't run. Use it where the probe can't run in 86Box, such as an
+   image that stops at Windows' new-hardware dialogs. Where the result
+   rests on the processor, its page protection and exceptions, or
+   timing (a write to a read-only page, for example), rust-dos decides
+   that part too, so probe it in 86Box or on a real PC.
+4. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
    and returns. A side effect that no documentation lists needs a probe.

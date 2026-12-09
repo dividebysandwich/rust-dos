@@ -9,6 +9,9 @@ target
 !/tools/bios_probe/*.asm
 *.exe
 *.EXE
+# Object files a probe's compiler leaves; they hold the build's paths.
+*.obj
+*.OBJ
 *.com
 *.COM
 *_capture*.gif

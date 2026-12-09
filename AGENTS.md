@@ -639,8 +639,9 @@ side effects) needs evidence of what the real system does. **Read
 `docs/real-behaviour.md` before you write or review one.** In short:
 
 - The evidence is a probe on the real system or on an emulated real PC
-  that runs the real BIOS and system, in 86Box, with its source and
-  output in the pull request, or documentation cited by section: the
+  that runs the real BIOS and system, in 86Box (or, for what Windows'
+  own code decides, real Windows booted in rust-dos), with its source
+  and output in the pull request, or documentation cited by section: the
   vendor's, or Ralf Brown's Interrupt List for what a call takes and
   returns. Another emulator's source, such as DOSBox's, and code with
   no named source show what to probe, and don't count as evidence.
