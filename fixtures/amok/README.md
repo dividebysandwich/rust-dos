@@ -116,3 +116,41 @@ level1-win:
 | 62000 | 62000000003 | 7772040196 | `22272a3004f736d534e42c020f39d575` | `28f1b76d5b3fcac4008f860989eb4f26` | 988 |
 | 66000 | 66000000003 | 8372028876 | `e36acf7639aa2d64bcab0422d0bb6aad` | `a5ee01063a89f32784ab90460d48f92e` | 2427 |
 | 70000 | 70000000003 | 8971979828 | `65b45246e93a1c42b5f86b4d6da4456e` | `d27035b7b9cf7a38d1aba4ce4a8b01aa` | 1076 |
+
+## Scene: dxsetup
+
+    python fixtures/run.py fixtures/amok/dxsetup.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg installed=DIR --arg disc=FILE
+
+- **What it runs:** the disc's launcher, `MENU.EXE`. A click on
+  "Install Direct X" at 5 s starts the disc's DirectX 3 setup, which
+  lists the installed components' versions by 14 s. A click on
+  "ReInstall DirectX" at 14 s has it compare the system directory's
+  files with its own, and by 40 s it asks to restart the machine.
+- **Setup:** as level1-win: `voodoo3.conf`, the built-in Windows 98 SE,
+  a Voodoo3 drawn in software (checked at every stop), `pentium_ii`,
+  64 MB. 150000 cycles, from 1996-12-01 12:00:00.
+- **What it reaches:** `GetFileVersionInfoSizeA` and
+  `GetFileVersionInfoA` on the system directory's files, called from
+  DSETUP.DLL at 01732A82 and 01732AA4 (the log's `[W32]` lines).
+  `DSOUND.VXD` is among them, but the log groups repeated calls, so it
+  doesn't name each file. Setup queues the files it would replace in
+  `C:\WINDOWS\WININIT.INI`, which the run's C: overlay keeps.
+- **Limits:** the scene stops at the restart prompt, so nothing in
+  `WININIT.INI` is carried out. `compare.py` doesn't compare the
+  overlay, so hash `WININIT.INI` in both runs.
+
+### Results
+
+Builds: main at `00cebe3105511fbcb7792756a5cf697e7a5b1c82`, and
+`0ef4a0c30bdddd52a451b471dc9b137493ddc4ab`, which reports the installed
+DirectX version from `DSOUND.VXD`. Each build gave these results twice,
+and `WININIT.INI`'s XXH3-128 was `3079809eab7fec96265ed00534f41aa4` on
+both:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 5000 | 5000000010 | 323438 | `5d822c32ba53a8e38d1618fc71dfca7d` | `8b8d75e87ab0d66554054e2ea2be5153` |
+| 14000 | 14000000010 | 413167 | `805fac64e6dafc51a2a877f8174b3817` | `8b8d75e87ab0d66554054e2ea2be5153` |
+| 40000 | 40000000010 | 703355 | `4304e0ae2d61236581c7210de4262017` | `8b8d75e87ab0d66554054e2ea2be5153` |
