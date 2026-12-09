@@ -1401,36 +1401,16 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Iron Helix**: `win32_depth=8` (256 colours).
-* **Jane's AH-64D Longbow Gold** (Origin's three CDs): update it to
-  1.04F with the official patch, `LBG104E.EXE`. Version 1.03F, the one
-  on the discs, can stop with a page fault and a black screen as a
-  movie starts, at the end of a mission or on leaving the airbase, and
-  its training films can stay black and silent. The patch's notes list
-  movie player crashes among its fixes, and with it both play.
-
-  The three images go on D:, disc 1 first, and an empty folder as C:.
-  The first start runs disc 1's `SETUP.EXE`, which its Gateway's
-  Install button starts: keep High Detail Terrain and the folder it
-  offers, `C:\JANES\LBGOLD`, dismiss its warning about the machine,
-  and skip DirectX ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)). The
-  game starts when the setup ends, still at 1.03F, and its opening film
-  can leave a black screen: close rust-dos then.
-
-  Patch it before playing: copy `LBG104E.EXE` into `C:\JANES\LBGOLD`,
-  and for one start add the lines `C:`, `CD \JANES\LBGOLD`, `LBG104E`
-  and `PATCH` to the profile's `[autoexec]`. `PATCH` reports "Patch
-  File Processing Complete" with 8 file patches applied, and the game
-  starts. Take the lines out again before the next start. From the
-  host's shell in that folder, `rust-dos run LBG104E.EXE` and then
-  `rust-dos run PATCH.EXE` do the same ([DOS tools from the host's
-  shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
-  Alt+V in the game then shows "Gold 1.04F".
-
-  Each start begins with disc 1 in the drive, and the game reaches the
-  airbase from it. When it asks for a CD, press Ctrl+F4 and then OK:
-  the first press puts in disc 2, which the training films play from,
-  and a second press disc 3, which the Korea campaign's films need.
+* **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
+  official 1.04F patch, `LBG104E.EXE`, before playing. Version 1.03F,
+  the one on the discs, can stop with a black screen when a film
+  starts. The three images go on D:, disc 1 first, and an empty folder
+  as C:; the first start runs the setup ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)). Then,
+  from the host's shell in C:'s `JANES\LBGOLD`, run `rust-dos run
+  LBG104E.EXE` and `rust-dos run PATCH.EXE` ([DOS tools from the
+  host's shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
+  When the game asks for another CD, Ctrl+F4 changes the disc:
 
   ```ini
   [game]
