@@ -575,11 +575,18 @@ pub fn get_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// stop there.
 pub fn set_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(of(cpu, args[0], multi));
-    match args[1] {
-        STREAMSTATE_RUN => hr!(run(cpu, id)),
-        STREAMSTATE_STOP => halt(cpu, id),
+    let state = match args[1] {
+        STREAMSTATE_RUN => {
+            hr!(run(cpu, id));
+            STATE_RUNNING
+        }
+        STREAMSTATE_STOP => {
+            halt(cpu, id);
+            STATE_STOPPED
+        }
         _ => return Some(E_INVALIDARG),
-    }
+    };
+    graph_state(cpu, id, state);
     Some(S_OK)
 }
 
@@ -595,7 +602,6 @@ fn run(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
         m.started = Some(now);
     }
     start_sound(cpu, id);
-    graph_state(cpu, id, STATE_RUNNING);
     reschedule(cpu);
     Ok(())
 }
@@ -608,16 +614,17 @@ fn halt(cpu: &mut Cpu, id: u32) {
         m.started = None;
     }
     stop_sound(cpu, id);
-    graph_state(cpu, id, STATE_STOPPED);
     reschedule(cpu);
 }
 
-/// The state of the graph of the multimedia stream `id`, which runs when
-/// the stream does (IMediaControl's, graph.rs).
+/// The multimedia stream `id` was set to run or stop: its graph moves to
+/// `state` with it, when the graph is the one that runs the stream
+/// (graph.rs `stream_of`). A seek stops and runs the stream again
+/// without this, so a graph paused through IMediaControl stays paused.
 fn graph_state(cpu: &mut Cpu, id: u32, state: u32) {
     let g = multi(cpu, id).map_or(0, |m| m.graph);
-    if let Some(g) = super::graph::graph(cpu, g) {
-        g.state = state;
+    if g != 0 {
+        super::graph::stream_moved(cpu, g, id, state);
     }
 }
 
@@ -945,6 +952,7 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(render_streams(cpu, id, flags));
     if flags & AMMSF_RUN != 0 {
         hr!(run(cpu, id));
+        graph_state(cpu, id, STATE_RUNNING);
     }
     Some(S_OK)
 }

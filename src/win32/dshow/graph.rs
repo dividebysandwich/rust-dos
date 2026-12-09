@@ -431,11 +431,28 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// moves with it. None for another graph.
 fn stream_control(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
     let id = graph_of(cpu, this).ok()?;
+    let m = stream_of(cpu, id)?;
+    Some(super::stream::control(cpu, m, state))
+}
+
+/// The multimedia stream (stream.rs) that the graph `id` runs: the one
+/// whose graph it is, when no file was rendered into it and the program
+/// added no filters to it. Such a graph's state is the stream's.
+pub(super) fn stream_of(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let m = super::stream::of_graph(cpu, id)?;
     if mci::graph_device(cpu, id).is_some() || filter::has_filters(cpu, id) {
         return None;
     }
-    Some(super::stream::control(cpu, m, state))
+    Some(m)
+}
+
+/// The multimedia stream `m` that the graph `id` runs (`stream_of`)
+/// moved to `state`, which the graph takes. Another graph's state stays,
+/// as its file or its filters run it.
+pub(super) fn stream_moved(cpu: &mut Cpu, id: u32, m: u32, state: u32) {
+    if stream_of(cpu, id) == Some(m) {
+        set_state(cpu, id, state);
+    }
 }
 
 /// Before the graph `this` moves to `state`, its program's filters do
