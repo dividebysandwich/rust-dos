@@ -924,14 +924,16 @@ fn takes(cpu: &mut Cpu, build: impl FnOnce(&mut Vec<u32>)) -> bool {
     level1::decode(opcode, &words, memory).is_ok()
 }
 
-/// A state's value for the card: the device's, or the state's reset
-/// value when the device's is none the card takes.
+/// A state's value for the card: the device's, or, when the card
+/// doesn't take the device's value, 1 for a Boolean state and the
+/// state's reset value for any other.
 fn checked(def: &Def, value: u32) -> u32 {
     if def.kind.takes(value) {
         value
     } else if matches!(def.kind, states::Kind::Bool) {
-        // Direct3D treats any nonzero Boolean as true. The card's
-        // commands take only 0 or 1.
+        // Direct3D's Boolean render states are BOOLs, which a program
+        // may set to any nonzero value for TRUE, as the software and
+        // Voodoo HALs take them. The card's take only 0 or 1.
         1
     } else {
         def.reset
