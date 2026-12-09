@@ -1301,9 +1301,11 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// A name no KERNEL32 exports, so the test doesn't depend on which of
+/// Windows' functions the built-in one has yet.
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "NoSuchFunction"])];
     let (code, text) = run(
         "missing",
         program(BASE, false, imports, &[0], |a, l| {
@@ -1314,7 +1316,7 @@ fn a_function_the_built_in_windows_lacks_ends_the_program() {
     );
     assert_eq!(code, 0xFF);
     assert!(
-        text.contains("T.EXE needs KERNEL32.DLL's function VirtualAllocEx"),
+        text.contains("T.EXE needs KERNEL32.DLL's function NoSuchFunction"),
         "{}",
         text
     );
@@ -11146,10 +11148,12 @@ fn kernel32s_lstr_and_tls_aliases_work() {
         a.call(l.import(1))?;
         a.cmp(eax, 5)?;
         check(a, false, 1)?;
+        // The index in ESI, as `check` changes EAX.
         a.call(l.import(2))?;
+        a.mov(esi, eax)?;
         a.cmp(eax, -1)?;
         check(a, true, 2)?;
-        a.push(eax)?;
+        a.push(esi)?;
         a.call(l.import(3))?;
         a.test(eax, eax)?;
         check(a, true, 3)?;
