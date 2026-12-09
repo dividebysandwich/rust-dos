@@ -299,6 +299,7 @@ static APIS: &[Api] = &[
         storage::stg_open_storage_on_ilockbytes,
     ),
     stdcall("OleRun", 207, 1, run::ole_run),
+    stdcall("CoFileTimeNow", 22, 1, co_file_time_now),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
@@ -906,6 +907,19 @@ fn put_wide(cpu: &mut Cpu, at: u32, text: &str) {
     for (i, c) in text.bytes().chain([0]).enumerate() {
         cpu.bus.guest_write_16(at + 2 * i as u32, c as u16);
     }
+}
+
+/// CoFileTimeNow(out): the time now, in UTC, as a FILETIME. Tiberian
+/// Sun's saved games are docfiles, which take their times from it.
+fn co_file_time_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let out = args[0];
+    if out == 0 || !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    let now = super::kernel32::time::file_time_now(cpu);
+    cpu.bus.guest_write_32(out, now as u32);
+    cpu.bus.guest_write_32(out + 4, (now >> 32) as u32);
+    Some(S_OK)
 }
 
 /// StringFromGUID2(guid, buffer, characters): the characters written,
