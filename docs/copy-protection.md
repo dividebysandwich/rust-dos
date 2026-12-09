@@ -156,10 +156,14 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    in the same way.
 2. **An image built from the disc's files:** a burning tool can make an
    ISO from a folder of files, and such an image isn't the disc. A
-   SafeDisc disc's primary volume descriptor holds a record that the
-   protection looks for, and an image built from files has none. When
-   the log says that a SafeDisc image "was built from the disc's files",
-   rip the original disc.
+   SafeDisc disc's primary volume descriptor (sector 16) holds a record
+   from its byte 1139 on, up to 256 bytes of binary data, and SafeDisc's
+   loader refuses a disc without it. Every tool that reads the disc
+   keeps the record, even one that writes an ISO, while an image built
+   from files has zeros there, spaces, or the tool's name at byte 883
+   (ImgBurn writes "ImgBurn v2.5.8.0"). When the log says that a
+   SafeDisc image "was built from the disc's files", rip the original
+   disc.
 3. **The wrong disc:** a game on several CDs may check only one of them.
    Its readme or [compatibility.md](compatibility.md) says which.
 4. **A file missing beside the image:** a `.sub` or `.subcode` file has to
