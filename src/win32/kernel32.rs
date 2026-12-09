@@ -995,7 +995,9 @@ pub fn read_file(cpu: &mut Cpu, handle: u32, n: u32) -> Result<Vec<u8>, u32> {
 }
 
 /// Write `data` to the file `handle` at its pointer: the count written,
-/// or the error.
+/// or the error. DOS counts a write in 16 bits, so the bytes go to it
+/// `file::CHUNK` at a time, as WriteFile's do, and a short write ends
+/// the loop. No bytes set the file's end at its pointer, as in DOS.
 pub fn write_file(cpu: &mut Cpu, handle: u32, data: &[u8]) -> Result<u32, u32> {
     let open = file::open_of(cpu, handle).ok_or(ERROR_INVALID_HANDLE)?;
     if open.access & file::GENERIC_WRITE == 0 {
@@ -1005,9 +1007,23 @@ pub fn write_file(cpu: &mut Cpu, handle: u32, data: &[u8]) -> Result<u32, u32> {
         return Err(crate::disk::LOCK_VIOLATION as u32);
     }
     let (dos, sft) = (open.dos, open.sft);
-    super::dos(cpu, |cpu| crate::interrupts::int21::write_open_file(cpu, dos, sft, data))
-        .map(|n| n as u32)
-        .map_err(|e| e as u32)
+    let write = |cpu: &mut Cpu, bytes: &[u8]| {
+        super::dos(cpu, |cpu| crate::interrupts::int21::write_open_file(cpu, dos, sft, bytes))
+            .map(u32::from)
+            .map_err(u32::from)
+    };
+    if data.is_empty() {
+        return write(cpu, data);
+    }
+    let mut count = 0;
+    for chunk in data.chunks(file::CHUNK as usize) {
+        let done = write(cpu, chunk)?;
+        count += done;
+        if (done as usize) < chunk.len() {
+            break;
+        }
+    }
+    Ok(count)
 }
 
 /// Move the pointer of the file `handle` by `offset` from the start (0),
@@ -1699,4 +1715,31 @@ fn set_environment_variable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (None, None) => {}
     }
     Some(TRUE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A built-in DLL's write of more than DOS counts in 16 bits reports
+    /// all of it (QuickTime's installer copies QTW32.CPL, 341,504 bytes).
+    #[test]
+    fn write_file_counts_more_than_a_dos_write() {
+        let root = crate::test_dir::path("kernel32-write-wide");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root.clone());
+        cpu.bus.win32.processes.push(Default::default());
+        let data: Vec<u8> = (0..0x1_8001u32).map(|i| (i ^ (i >> 9)) as u8).collect();
+        let handle = open_handle(
+            &mut cpu,
+            "C:\\WIDE.DAT",
+            file::GENERIC_WRITE,
+            0,
+            file::CREATE_ALWAYS,
+        )
+        .unwrap();
+        assert_eq!(write_file(&mut cpu, handle, &data), Ok(data.len() as u32));
+        crate::win32::object::close(&mut cpu, handle);
+        assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
+    }
 }

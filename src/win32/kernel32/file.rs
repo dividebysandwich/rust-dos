@@ -54,7 +54,7 @@ const HFILE_ERROR: u32 = 0xFFFF_FFFF;
 
 /// How much of a read or write goes to DOS at a time: DOS counts bytes
 /// in 16 bits, and the program's length is its own.
-const CHUNK: u32 = 0x8000;
+pub(super) const CHUNK: u32 = 0x8000;
 
 /// How often a thread waiting for a line typed at the console looks for
 /// keys, in microseconds.
