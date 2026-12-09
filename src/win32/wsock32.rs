@@ -712,6 +712,9 @@ pub(super) fn gethostname(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [at, len] = args[..] else {
         return Some(SOCKET_ERROR);
     };
+    if not_started(cpu) {
+        return Some(SOCKET_ERROR);
+    }
     if at == 0 || (len as usize) < HOST_NAME.len() {
         set_error(cpu, WSAEFAULT);
         return Some(SOCKET_ERROR);
