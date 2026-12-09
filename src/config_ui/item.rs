@@ -177,6 +177,7 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    Win32SetupList,
     /// The DOS version programs are told.
     DosVersion,
     AnsiSys,
@@ -421,6 +422,7 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32SetupList => "Show what a setup installed",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -687,6 +689,7 @@ impl Item {
             // At 1x the lines are the card's own, whatever the look.
             Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
             Item::Relay => s.network.online,
+            Item::Win32SetupList => s.win32,
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
             Item::MouseType => s.serial.ports.contains(&crate::serial::PortType::Mouse),
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => s.serial.ports.contains(&crate::serial::PortType::Modem),
@@ -708,6 +711,7 @@ impl Item {
             | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
+            | Win32SetupList
             | ToadForceGamma
             | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
             Monochrome => Applies::NowAndAtPrompt,
@@ -939,6 +943,7 @@ impl Item {
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
             Win32 => on_off(s.win32),
+            Win32SetupList => on_off(s.win32_setup_list),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
             IdeHardDisks => on_off(s.ide_hard_disks),

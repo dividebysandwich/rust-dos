@@ -34,8 +34,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 162;
-/// The W32 versions this rust-dos loads: 136 to 161 and its own (138's
+const WIN32_VERSION: u16 = 163;
+/// The W32 versions this rust-dos loads: 136 to 162 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -58,15 +58,16 @@ const WIN32_VERSION: u16 = 162;
 /// `dshow::stream::GAIN_SAVED`, 157's one cursor count for all input
 /// queues, `user32::input::CURSOR_COUNTS_SAVED`, 158's 16-bit queue
 /// counts, `user32::input::WIDE_CURSOR_COUNTS_SAVED`, 159's no Win16
-/// DISPDIB nesting, `ddraw::display::DISPDIB16_SAVED`, 160's no Winsock
-/// startup references or tokens, `wsock32::STARTUP_SAVED`, and 161's no
+/// DISPDIB nesting, `ddraw::display::DISPDIB16_SAVED`, 160's no
+/// DirectX file objects, `d3dxof::SAVED`, 161's no Winsock startup
+/// references or tokens, `wsock32::STARTUP_SAVED`, and 162's no
 /// per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 27] = [
+const WIN32_LOADS: [u16; 28] = [
     136,
     137,
     138,
@@ -93,6 +94,7 @@ const WIN32_LOADS: [u16; 27] = [
     159,
     160,
     161,
+    162,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -278,6 +280,7 @@ impl Bus {
             // state can be saved.
             reset_requested: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
             // The host's: its output, its settings and what it shows.
@@ -703,6 +706,7 @@ impl Bus {
             guest_fault: _,
             guest_fault_waits: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
             config_dir: _,
@@ -1380,8 +1384,9 @@ mod tests {
         (158, 0x1521_DE86_D713_9854), // input queues' ShowCursor counts
         (159, 0xA065_8A13_2C58_CDAB), // 32-bit cursor counts
         (160, 0x8493_35C5_0C37_E3DE), // Win16 DISPDIB nesting
-        (161, 0x182C_0A75_E839_4BAB), // Winsock startup refs and tokens
-        (162, 0x4259_98DC_1629_9CC7), // Winsock's per-thread answers
+        (161, 0x8F7C_E737_7057_7E73), // DirectX file objects
+        (162, 0xC736_5416_A689_F1D8), // Winsock startup refs and tokens
+        (163, 0x097F_DC68_AF77_E7A8), // Winsock's per-thread answers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

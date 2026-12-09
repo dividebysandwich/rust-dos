@@ -299,6 +299,9 @@ pub struct Config {
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<bool>,
+    /// Whether the settings window opens at what a setup typed at the
+    /// prompt installed in the built-in Windows (`win32_setup_list`).
+    pub win32_setup_list: Option<bool>,
     /// The check for a newer rust-dos at startup (`version_check`).
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).

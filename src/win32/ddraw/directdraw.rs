@@ -1274,6 +1274,18 @@ pub fn get_vertical_blank_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !com::write_out(cpu, args[1], blank as u32) {
         return Some(DDERR_INVALIDPARAMS);
     }
+    if *cpu.bus.observe.on {
+        // A proved polling loop can omit passes up to the next change
+        // of this bit. Both rising and falling edges are observable.
+        let next = if blank {
+            timing.next_status_change(now, 0x08)
+        } else {
+            timing.next_retrace(now)
+        };
+        let until = cpu.bus.clock.icount_at_ns(next);
+        crate::idle::pure_call(cpu, Some(until));
+        crate::idle::reads_arguments(cpu);
+    }
     Some(DD_OK)
 }
 

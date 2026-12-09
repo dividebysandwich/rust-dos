@@ -89,9 +89,23 @@ impl GameDialog {
 
 impl ConfigUi {
     /// The profiles and the running game as the frontend has them now.
+    /// Read the programs Windows setups installed (`Host::
+    /// refresh_installed`), once a time the window opens, when the Games
+    /// page shows: reading them can mean reading programs whole for
+    /// their icons, which the other pages don't need.
+    pub fn read_installed(&mut self, host: &mut dyn Host) {
+        if self.open && self.page == super::Page::Games && !self.installed_read {
+            self.installed_read = true;
+            host.refresh_installed();
+            self.installed = host.installed_programs();
+            self.row = self.row.min(self.row_count().saturating_sub(1));
+        }
+    }
+
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();
+        self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
 
@@ -120,6 +134,11 @@ impl ConfigUi {
             } else {
                 self.status = None;
             }
+            return;
+        }
+        if self.row >= self.installed_base() {
+            let row = self.row - self.installed_base();
+            self.installed_key(key, row, host);
             return;
         }
         let selected = self.games.get(self.row).cloned();
@@ -212,9 +231,36 @@ impl ConfigUi {
 
     pub(super) fn draw_games(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let cols = g.cols;
-        Self::keep_visible(&mut self.scroll, self.row, content.len());
+        // Under a heading, with a blank row before the new and import rows
+        // and before *Installed in Windows*: three rows the list doesn't
+        // have.
+        Self::keep_visible(&mut self.scroll, self.row, content.len().saturating_sub(3));
         let command_col = 30.min(cols / 2);
-        for (i, row) in (self.scroll..self.row_count()).zip(content.clone()) {
+        let base = self.installed_base();
+        let gaps = [self.games.len(), base];
+        let mut screen = content.start + 1;
+        let mut placed = Vec::new();
+        for i in self.scroll..self.row_count() {
+            // A blank row before a part, unless it is the first shown.
+            if gaps.contains(&i) && i > self.scroll && i > 0 {
+                screen += 1;
+            }
+            if screen >= content.end {
+                break;
+            }
+            placed.push((i, screen));
+            screen += 1;
+        }
+        // The heading is the profiles' while any of their rows shows.
+        if placed.first().is_some_and(|&(i, _)| i < base) {
+            g.text(2, content.start, "Game profiles", draw::NOTE);
+        }
+        let mut installed = Vec::new();
+        for (i, row) in placed {
+            if i >= base {
+                installed.push((i, row));
+                continue;
+            }
             if i == self.row {
                 self.select_row(g, row);
             }
@@ -232,6 +278,7 @@ impl ConfigUi {
                 g.text(cols - 10, row, "running", draw::GOOD);
             }
         }
+        self.draw_installed(g, &installed);
         self.draw_scrollbar(g, content, self.scroll, self.row_count());
     }
 

@@ -216,6 +216,7 @@ pub static DLLS: &[&Dll] = &[
     &super::dxdiagn::DLL,
     &super::wininet::DLL,
     &super::shfolder::DLL,
+    &super::d3dxof::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -817,6 +818,7 @@ mod tests {
         "DXDIAGN.DLL",
         "WININET.DLL",
         "SHFOLDER.DLL",
+        "D3DXOF.DLL",
     ];
 
     #[test]
