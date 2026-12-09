@@ -1,8 +1,8 @@
 //! OleCreateMenuDescriptor makes a moveable global block of 52 bytes for
 //! a combined menu and for a null one. OleDestroyMenuDescriptor frees
-//! it, and a moveable block of the same size that the caller allocated,
-//! and returns E_HANDLE for a null descriptor. Compare against the
-//! Windows 98 SE probe in data/win98-ole-menu.
+//! global blocks with data. It returns E_HANDLE for an invalid handle
+//! or a moveable handle without a block. Compare against the Windows
+//! 98 SE probe in data/win98-ole-menu.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::Cpu;
@@ -44,6 +44,7 @@ fn program() -> Result<Vec<u8>, IcedError> {
                 Imp::Name("GlobalFlags"),
                 Imp::Name("GlobalSize"),
                 Imp::Name("GlobalAlloc"),
+                Imp::Name("GlobalFree"),
             ],
         ),
         (
@@ -100,15 +101,17 @@ fn program() -> Result<Vec<u8>, IcedError> {
 
     a.push(esi)?;
     a.call(func(1, 1))?;
-    a.mov(ebx, 4)?;
-    a.push(0)?;
-    a.call(func(2, 1))?;
-    a.cmp(eax, 0x8007_0006u32 as i32)?;
-    a.jne(fail)?;
+    for (scenario, invalid_handle) in [(4, 0), (5, 1)] {
+        a.mov(ebx, scenario)?;
+        a.push(invalid_handle)?;
+        a.call(func(2, 1))?;
+        a.cmp(eax, 0x8007_0006u32 as i32)?;
+        a.jne(fail)?;
+    }
 
     // Win98 SE also frees a moveable block the caller allocated itself.
-    a.mov(ebx, 5)?;
-    a.push(52)?;
+    a.mov(ebx, 6)?;
+    a.push(8)?;
     a.push(0x42)?;
     a.call(func(0, 3))?;
     a.mov(edi, eax)?;
@@ -122,6 +125,25 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.call(func(0, 1))?;
     a.cmp(eax, 0x8000)?;
     a.jne(fail)?;
+
+    // A moveable handle allocated with size zero holds no block.
+    a.mov(ebx, 7)?;
+    a.push(0)?;
+    a.push(0x42)?;
+    a.call(func(0, 3))?;
+    a.mov(edi, eax)?;
+    a.test(edi, edi)?;
+    a.jz(fail)?;
+    a.push(edi)?;
+    a.call(func(2, 1))?;
+    a.cmp(eax, 0x8007_0006u32 as i32)?;
+    a.jne(fail)?;
+    a.push(edi)?;
+    a.call(func(0, 1))?;
+    a.cmp(eax, 0x8000)?;
+    a.je(fail)?;
+    a.push(edi)?;
+    a.call(func(0, 4))?;
     a.xor(ebx, ebx)?;
     a.set_label(&mut fail)?;
     a.push(ebx)?;

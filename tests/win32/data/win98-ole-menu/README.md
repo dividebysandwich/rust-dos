@@ -4,8 +4,8 @@
 ordinal. It creates a descriptor for its own menu, sets and removes it
 on its own frame, and checks the global handle before and after
 destruction. It also checks creation with a null menu and an invalid
-menu handle, and destruction with a null descriptor and a block
-allocated by the caller.
+menu handle, and destruction with invalid handles and caller-allocated
+blocks.
 
 Build with the x86 MSVC 2022 tools:
 
@@ -21,9 +21,9 @@ windows`, `--put MENUPRB.EXE=C:\MENUPRB.EXE`, `--run C:\MENUPRB.EXE`,
 image. The result here is from 86Box 6.0 with the AOpen AX6BC, S3
 ViRGE PCI, and Windows 98 SE 4.10.2222 A.
 
-`results.txt` contains only the probe's own observations. The menu
-descriptor is a 52-byte global allocation, and destroying it makes
-the handle invalid. The API also frees a zeroed moveable block of 52
-bytes that the caller allocated, which holds no menu. Destroying a null
-descriptor returns `E_HANDLE`. The probe checks the return from
+`results.txt` contains the probe's observations. A menu descriptor is
+a 52-byte global allocation. Destruction frees it and caller-allocated
+global blocks with data, including an 8-byte fixed block. A null or
+invalid handle returns `E_HANDLE`. A zero-size moveable handle also
+returns `E_HANDLE` and stays valid. The probe checks the return from
 `OleSetMenuDescriptor`; it does not test dispatching menu messages.

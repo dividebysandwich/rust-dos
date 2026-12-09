@@ -1200,15 +1200,12 @@ pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
 }
 
-/// OleDestroyMenuDescriptor(descriptor) frees the global block and
-/// returns S_OK without checking that the block is a descriptor:
-/// Windows 98 SE freed a zeroed moveable block of 52 bytes that the
-/// caller allocated. A null descriptor gets E_HANDLE, as there. A
-/// handle that isn't a global block gets E_HANDLE too, which the probe
-/// didn't try.
+/// OleDestroyMenuDescriptor(descriptor) frees a global block. Windows
+/// 98 SE also frees caller-allocated blocks with data. An invalid
+/// handle or a moveable handle without a block returns E_HANDLE.
 pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
-    if kernel32::global_block(cpu, handle).is_none() {
+    if kernel32::global_block(cpu, handle).is_none_or(|(address, _)| address == 0) {
         return Some(E_HANDLE);
     }
     kernel32::global_free(cpu, handle);

@@ -37,6 +37,8 @@ void WINAPI probe(void)
     SetDescriptor set = (SetDescriptor)GetProcAddress(ole, "OleSetMenuDescriptor");
     OLEMENUGROUPWIDTHS widths = {{1, 0, 0, 0, 0, 0}};
     HGLOBAL unrelated;
+    unsigned size_index;
+    static const SIZE_T global_sizes[] = {0, 8, 52, 64};
     HMENU menu;
     HOLEMENU descriptor;
     HWND frame;
@@ -94,14 +96,29 @@ void WINAPI probe(void)
         if (descriptor != NULL) {
             destroy(descriptor);
         }
-        unrelated = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 52);
-        WRITE("destroy unrelated global ");
+        for (size_index = 0; size_index < ARRAYSIZE(global_sizes); ++size_index) {
+            WRITE("unrelated global size ");
+            value(log, (DWORD)global_sizes[size_index]);
+            unrelated = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
+                                    global_sizes[size_index]);
+            WRITE("destroy unrelated global ");
+            value(log, destroy(unrelated));
+            WRITE("unrelated global still valid ");
+            value(log, GlobalFlags(unrelated) != GMEM_INVALID_HANDLE);
+            if (GlobalFlags(unrelated) != GMEM_INVALID_HANDLE) {
+                GlobalFree(unrelated);
+            }
+        }
+        unrelated = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, 8);
+        WRITE("destroy fixed global ");
         value(log, destroy(unrelated));
-        WRITE("unrelated global still valid ");
-        value(log, GlobalFlags(unrelated) != GMEM_INVALID_HANDLE);
-        if (GlobalFlags(unrelated) != GMEM_INVALID_HANDLE) {
+        WRITE("fixed global still valid ");
+        value(log, GlobalSize(unrelated) != 0);
+        if (GlobalSize(unrelated) != 0) {
             GlobalFree(unrelated);
         }
+        WRITE("destroy invalid nonnull handle ");
+        value(log, destroy((HOLEMENU)(ULONG_PTR)1));
         DestroyMenu(menu);
     }
     WRITE("done\r\n");
