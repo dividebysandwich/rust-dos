@@ -12,11 +12,16 @@ sheet. The executable's version is unconfirmed.
 The scene starts the game in built-in Windows 98 SE on a Pentium II
 at 150000 cycles. ToadForce OpenGL draws in deterministic mode. The
 plan presses Escape once and samples three points in the startup
-sequence. The Direct3D trace has 1,352 ordinary `XYZRHW` draws
-and no `ProcessVertices` calls. This scene checks that buffers
-without retained clip coordinates still draw their screen vertices.
+sequence. The Win32 trace counts 1,352 `DrawPrimitiveUP` calls with
+`XYZRHW`, and the game also draws indexed untransformed vertices
+from buffers. It makes no `ProcessVertices` calls. These draws
+exercise the pipeline without retained clip coordinates.
 
-Main release build `d8778aae4f55a4df41922748fb909f3c87e1363d`:
+Main release build `538efeea8abf190a3af43bb4e20bd39bddc1a8e7`
+and branch build `f3b9f49b68ebe287640cf003f78ce1dd1c504229`
+matched all three stops, including the named answers and input
+times. The main build differs from merge base `bab149155` only in
+the Worms 2 fixture README.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture (XXH3-128) |
 |---|---|---|---|

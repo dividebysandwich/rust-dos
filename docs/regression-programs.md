@@ -417,7 +417,9 @@ Doesn't reach:
   `d3d-race`, Outlaw Racers (#2378, probe build).
 - Direct3D's device list: Actua Soccer 2 (`FOOTWIN.EXE`) lists the
   devices through IDirect3D and makes them through IDirect3D2, with
-  neither `FindDevice` nor IDirect3D3 (#2863).
+  neither `FindDevice` nor IDirect3D3 (#2863). Demolition Racer
+  `fixtures/demolition-racer/race-a68d9c59.plan.json` enumerates
+  through `IDirect3D7_EnumDevices` on Voodoo3 (#3447).
 - The Direct3D pipeline's clipper, a crossing cut from the vertex
   outside the plane: MageSlayer `demos` and Shipwreckers! `harbour`
   (#3112, probe build).
@@ -434,7 +436,7 @@ Doesn't reach:
 | | Max Payne `intro-menu` | Direct3D 8; light: 109,560 primitives | as above | yes |
 | Direct3D 8 and 9 device calls (`src/win32/d3d8`) | The Sims 2 Body Shop `fixtures/the-sims-2-body-shop/build-sims.plan.json` (#2928) | Direct3D 9, tens of thousands of device calls a second: 2,516,755 draws by 640 s | `video.toadforce.commands` (`draws`) | yes |
 | | Max Payne, the intro to the main menu, 100000 cycles (#2962) | Direct3D 8: `Device8_SetTexture` and draws, 4,656 draws to 70 s | as above | yes |
-| | The Art of Magic `fixtures/the-art-of-magic/intro.plan.json`, 150000 cycles (#3447) | Direct3D 8: 1,352 ordinary XYZRHW draws to 70 s; no ProcessVertices | `--trace-3d` draw counts | yes |
+| | The Art of Magic `fixtures/the-art-of-magic/intro.plan.json`, 150000 cycles (#3447) | Direct3D 8: 1,352 XYZRHW `DrawPrimitiveUP` calls to 70 s; no `ProcessVertices` | `--trace-3d` vertex formats and collapsed Win32 call counts | yes |
 | | Zanzarah `first-room-play` | doesn't reach it: draws through Direct3D 7 (`IDirect3D7_CreateDevice`) | | |
 | The ToadForce's OpenGL renderer, common path | Soldier of Fortune II, the start of Colombia 1's helicopter ride, Prague 2's alley, the start of Prague 1's cut scene (`cycles=max`) | 47.6 fps in the ride (#2365), below the cap | `/api/status` `video.toadforce.renderer` `OpenGL`, `host.counts` (`batches`, `runs`, `transformed_runs`, `flushes`), `host.read_backs` | GL env |
 | | Soldier of Fortune, at the station, by an enemy and by a body | a Quake II engine game, 40 to 60 fps in play | as above | GL env |
