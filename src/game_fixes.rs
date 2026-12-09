@@ -1105,7 +1105,12 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// stores of 0 (00494828, 004948A0), and the frame's store of ESI at
 /// 00496C46, which is 0 there (`xor esi,esi` at 00496BE6). The handler's
 /// ESI, which the replaced code loaded with the old flag, is written again
-/// before its next read (00494697) and popped at the end. So T behaves as
+/// before its next read (00494697) and popped at the end. EAX, which the
+/// patch leaves at another value, is written before it is read on every
+/// path from there: the calls at 0049467F (004AE880 picks a case by ECX,
+/// and each loads or clears EAX) and 00494655 (004A69B0 clears it first)
+/// return it, and 00514D70, which the path that turns watching off calls,
+/// is also called at 004946B1 with a string's length in EAX. So T behaves as
 /// the game shipped it in every case but one: when it would turn watching
 /// on with 68D8C4 set and 68D6F0 0, it shows the game's message for no car
 /// to watch (string FAh), the message T gives when 68D8C4 is 0, and
@@ -1180,7 +1185,9 @@ const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
 /// same way, at 0049196D. 687920's writers are as 68D8C8's are in the 3dfx
 /// version: the toggle's store of its SETE's result (00491940), stores of 0
 /// (00491B28, 00491BA0), and the frame's store of ESI (00493AE6), 0 from
-/// `xor esi,esi` at 00493A86. The patch is the same 20 bytes at 00491931.
+/// `xor esi,esi` at 00493A86. EAX is written before it is read as in the
+/// 3dfx version: by 004AA9F0 and 004A2B30, the calls at 0049197F and
+/// 00491955. The patch is the same 20 bytes at 00491931.
 ///
 /// Offsets are RVAs: the program loads at 400000h. CARMA2_SW.ICD of
 /// 2656768 bytes, time stamp 3662DDADh, whose .text SafeDisc decrypts
