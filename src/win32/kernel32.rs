@@ -99,6 +99,23 @@ const fn code(
     }
 }
 
+/// One of the functions Windows 95 and 98 export as their shared stub
+/// for what they don't implement: `xor eax,eax; mov cl,stub; jmp`. The
+/// stub's tail sets ERROR_CALL_NOT_IMPLEMENTED, takes the low four bits
+/// of `stub` as the number of arguments to pop, and returns by the high
+/// four: -1 for Fh, 1 (ERROR_INVALID_FUNCTION, for the tape functions)
+/// for 1, and 0 (FALSE or NULL) for 0. Eh (120) and Dh (50) are in the
+/// tail too, and no function of either system has them.
+const fn shared(name: &'static str, ordinal: u16, stub: u8) -> Api {
+    let handler: super::stubs::Handler = match stub >> 4 {
+        0 => not_implemented,
+        1 => not_implemented_one,
+        0xF => not_implemented_handle,
+        _ => panic!("no shared stub returns that"),
+    };
+    stdcall(name, ordinal, stub & 0xF, handler)
+}
+
 /// The functions. Append only (see `stubs`).
 static APIS: &[Api] = &[
     // Where the program's entry point returns to: it ends with the
@@ -407,7 +424,8 @@ static APIS: &[Api] = &[
 
     // Files, directories, paths and the console.
     stdcall("CreateFileA", 185, 7, file::create_file),
-    stdcall("CreateFileW", 188, 7, not_implemented_handle),
+    // Windows 9x's shared stub, which returns NULL.
+    shared("CreateFileW", 188, 0x07),
     stdcall("ReadFile", 638, 5, file::read_file),
     stdcall("SetFilePointer", 719, 4, file::set_file_pointer),
     stdcall("GetFileSize", 375, 2, file::get_file_size),
@@ -900,6 +918,139 @@ static APIS: &[Api] = &[
     stdcall("SetThreadExecutionState", 744, 1, threads::set_thread_execution_state),
     stdcall("QueueUserAPC", 626, 3, threads::queue_user_apc),
     stdcall("PeekNamedPipe", 614, 6, file::peek_named_pipe),
+    // The rest of Windows 9x's functions that it exports as its shared
+    // stub, which fails the call (`shared`). GetProcAddress finds them,
+    // and a program that imports one loads; F/A-18's imports name one
+    // of them CloseProfileUserMapping, and Soldier of Fortune calls
+    // SetProcessWorkingSetSize until it fails.
+    shared("AddAtomW", 118, 0x01),
+    shared("BackupRead", 127, 0x07),
+    shared("BackupSeek", 128, 0x06),
+    shared("BackupWrite", 129, 0x07),
+    shared("BeginUpdateResourceA", 131, 0x02),
+    shared("BeginUpdateResourceW", 132, 0x02),
+    shared("BuildCommDCBAndTimeoutsW", 135, 0x03),
+    shared("BuildCommDCBW", 136, 0x02),
+    shared("CallNamedPipeW", 138, 0x07),
+    shared("CloseProfileUserMapping", 161, 0x00),
+    shared("CommConfigDialogW", 164, 0x03),
+    shared("ConnectNamedPipe", 168, 0x02),
+    shared("CopyFileExA", 174, 0x06),
+    shared("CopyFileExW", 175, 0x06),
+    shared("CreateDirectoryExW", 180, 0x03),
+    shared("CreateIoCompletionPort", 189, 0x04),
+    shared("CreateMailslotW", 192, 0x04),
+    stdcall("CreateNamedPipeA", 195, 8, create_named_pipe),
+    stdcall("CreateNamedPipeW", 196, 8, create_named_pipe),
+    shared("CreateTapePartition", 204, 0x14),
+    shared("CreateWaitableTimerW", 208, 0x06),
+    shared("DefineDosDeviceW", 212, 0x03),
+    shared("DisconnectNamedPipe", 220, 0x01),
+    shared("EndUpdateResourceA", 223, 0x02),
+    shared("EndUpdateResourceW", 224, 0x02),
+    shared("EnumCalendarInfoExW", 228, 0x04),
+    shared("EnumCalendarInfoW", 229, 0x04),
+    shared("EnumDateFormatsExW", 232, 0x03),
+    shared("EnumDateFormatsW", 233, 0x03),
+    shared("EnumSystemCodePagesW", 241, 0x02),
+    shared("EnumSystemLocalesW", 243, 0x02),
+    shared("EnumTimeFormatsW", 245, 0x03),
+    shared("EraseTape", 246, 0x13),
+    shared("FatalAppExitW", 270, 0x02),
+    shared("FillConsoleOutputCharacterW", 277, 0x05),
+    shared("FindAtomW", 279, 0x01),
+    shared("FindFirstChangeNotificationW", 283, 0x03),
+    shared("FindFirstFileExA", 285, 0xF6),
+    shared("FindFirstFileExW", 286, 0xF6),
+    shared("FoldStringA", 299, 0x05),
+    shared("FoldStringW", 300, 0x05),
+    shared("GetAtomNameW", 314, 0x03),
+    shared("GetBinaryType", 315, 0x02),
+    shared("GetBinaryTypeA", 316, 0x02),
+    shared("GetBinaryTypeW", 317, 0x02),
+    shared("GetCPInfoExW", 320, 0x03),
+    shared("GetCalendarInfoW", 322, 0x06),
+    shared("GetCompressedFileSizeA", 331, 0xF2),
+    shared("GetCompressedFileSizeW", 332, 0xF2),
+    shared("GetConsoleTitleW", 341, 0x02),
+    shared("GetDefaultCommConfigW", 354, 0x03),
+    shared("GetDiskFreeSpaceExW", 358, 0x04),
+    shared("GetLongPathNameW", 393, 0x03),
+    shared("GetNamedPipeHandleStateW", 400, 0x07),
+    shared("GetPrivateProfileIntW", 410, 0x04),
+    shared("GetPrivateProfileStructW", 418, 0x05),
+    shared("GetProcessPriorityBoost", 424, 0x02),
+    shared("GetProcessShutdownParameters", 425, 0x02),
+    shared("GetProfileIntW", 431, 0x03),
+    shared("GetProfileSectionW", 433, 0x03),
+    shared("GetProfileStringW", 435, 0x05),
+    shared("GetSystemTimeAdjustment", 455, 0x03),
+    shared("GetTapeParameters", 457, 0x14),
+    shared("GetTapePosition", 458, 0x15),
+    shared("GetTapeStatus", 459, 0x11),
+    shared("GetThreadPriorityBoost", 467, 0x02),
+    shared("GlobalFindAtomW", 490, 0x01),
+    shared("GlobalGetAtomNameW", 495, 0x03),
+    shared("HeapSetFlags", 516, 0xF2),
+    shared("OpenProfileUserMapping", 604, 0x00),
+    shared("OpenWaitableTimerW", 609, 0x03),
+    shared("PeekConsoleInputW", 613, 0x04),
+    shared("PostQueuedCompletionStatus", 615, 0x04),
+    shared("PrepareTape", 616, 0x13),
+    shared("QueryDosDeviceW", 621, 0x03),
+    shared("QueryNumberOfEventLogRecords", 622, 0x02),
+    shared("QueryOldestEventLogRecord", 623, 0x02),
+    shared("ReadConsoleInputW", 630, 0x04),
+    shared("ReadConsoleOutputCharacterW", 634, 0x05),
+    shared("ReadConsoleOutputW", 635, 0x05),
+    shared("ReadConsoleW", 636, 0x05),
+    shared("ReadDirectoryChangesW", 637, 0x08),
+    shared("ReadFileScatter", 640, 0x05),
+    shared("ScrollConsoleScreenBufferW", 680, 0x05),
+    shared("SetCalendarInfoW", 684, 0x04),
+    shared("SetComputerNameW", 691, 0x01),
+    shared("SetConsoleCP", 693, 0x01),
+    shared("SetConsoleOutputCP", 698, 0x01),
+    shared("SetConsoleTitleW", 702, 0x01),
+    shared("SetCriticalSectionSpinCount", 704, 0x02),
+    shared("SetDefaultCommConfigW", 709, 0x03),
+    shared("SetLocaleInfoW", 727, 0x03),
+    shared("SetProcessAffinityMask", 732, 0x02),
+    shared("SetProcessPriorityBoost", 733, 0x02),
+    shared("SetProcessWorkingSetSize", 735, 0x03),
+    shared("SetSystemTimeAdjustment", 739, 0x02),
+    shared("SetTapeParameters", 740, 0x13),
+    shared("SetTapePosition", 741, 0x16),
+    shared("SetThreadIdealProcessor", 745, 0x02),
+    shared("SetThreadPriorityBoost", 748, 0x02),
+    shared("SignalObjectAndWait", 755, 0x14),
+    shared("SwitchToThread", 762, 0x00),
+    shared("UpdateResourceA", 789, 0x06),
+    shared("UpdateResourceW", 790, 0x06),
+    shared("VerLanguageNameW", 792, 0x03),
+    shared("VirtualAllocEx", 794, 0x05),
+    shared("VirtualFreeEx", 796, 0x04),
+    shared("WaitNamedPipeW", 810, 0x02),
+    shared("WriteConsoleInputW", 815, 0x04),
+    shared("WriteConsoleOutputCharacterW", 819, 0x05),
+    shared("WriteConsoleOutputW", 820, 0x05),
+    shared("WriteConsoleW", 821, 0x05),
+    shared("WriteFileGather", 824, 0x05),
+    shared("WritePrivateProfileSectionW", 826, 0x03),
+    shared("WritePrivateProfileStructW", 830, 0x05),
+    shared("WriteProfileSectionW", 833, 0x02),
+    shared("WriteProfileStringW", 835, 0x03),
+    shared("WriteTapemark", 836, 0x14),
+    // Names that Windows 9x's KERNEL32 gives the code of the functions
+    // above too.
+    stdcall("lstrcat", 848, 2, text::lstrcat_a),
+    stdcall("lstrcmp", 851, 2, text::lstrcmp_a),
+    stdcall("lstrcmpi", 854, 2, text::lstrcmpi_a),
+    stdcall("lstrcpy", 857, 2, text::lstrcpy_a),
+    stdcall("lstrcpyn", 860, 3, text::lstrcpyn_a),
+    stdcall("lstrlen", 863, 1, text::lstrlen_a),
+    stdcall("TlsAllocInternal", 771, 0, memory::tls_alloc),
+    stdcall("TlsFreeInternal", 773, 1, memory::tls_free),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1515,6 +1666,24 @@ fn set_error(cpu: &mut Cpu, code: u32) {
 fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
     Some(FALSE)
+}
+
+/// `not_implemented` for a function that returns an error code, as the
+/// tape functions do: 1, ERROR_INVALID_FUNCTION.
+fn not_implemented_one(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    Some(1)
+}
+
+/// CreateNamedPipeA and CreateNamedPipeW: the shared stub, which returns
+/// INVALID_HANDLE_VALUE on Windows 98 and NULL on Windows 95.
+fn create_named_pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
+    Some(if super::version::is_98(cpu) {
+        INVALID_HANDLE_VALUE
+    } else {
+        0
+    })
 }
 
 /// `not_implemented` for a function that fails with -1:

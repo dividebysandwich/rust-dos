@@ -1301,9 +1301,11 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// A name no KERNEL32 exports, so the test doesn't depend on which of
+/// Windows' functions the built-in one has yet.
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "NoSuchFunction"])];
     let (code, text) = run(
         "missing",
         program(BASE, false, imports, &[0], |a, l| {
@@ -1314,7 +1316,7 @@ fn a_function_the_built_in_windows_lacks_ends_the_program() {
     );
     assert_eq!(code, 0xFF);
     assert!(
-        text.contains("T.EXE needs KERNEL32.DLL's function VirtualAllocEx"),
+        text.contains("T.EXE needs KERNEL32.DLL's function NoSuchFunction"),
         "{}",
         text
     );
@@ -11020,6 +11022,147 @@ fn system_time_to_tz_specific_local_time_is_a_stub_that_fails() {
     // No time zone, the SYSTEMTIME given at 0x40, the one to fill at 0x50.
     let args = &[None, Some(0x40), Some(0x50)];
     check_failing_stub("tz_specific_local_time", name, args, 0x50, 16);
+}
+
+/// A function of the shared stub table, as a test calls it: its name,
+/// the number of arguments it takes, and what it returns.
+type SharedStub = (&'static str, u32, u32);
+
+/// Run a program that looks up each of `stubs` with GetProcAddress and
+/// calls it with that many zero arguments, under Windows 98 SE (`se`)
+/// or Windows 95. Each must be found, return its value, pop its
+/// arguments and set ERROR_CALL_NOT_IMPLEMENTED (120); each of
+/// `missing` must not be found. The exit code is 0, or 1 and up for the
+/// first that isn't so, stubs first.
+fn run_shared_stubs(test: &str, se: bool, stubs: &[SharedStub], missing: &[&str]) -> u8 {
+    let names: &[&str] = &["GetModuleHandleA", "GetProcAddress", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"KERNEL32.DLL\0".to_vec();
+    let mut at = Vec::new();
+    for name in stubs.iter().map(|s| s.0).chain(missing.iter().copied()) {
+        at.push(data.len() as u32);
+        data.extend_from_slice(name.as_bytes());
+        data.push(0);
+    }
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let mut fail = a.create_label();
+        let mut end = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for (i, &offset) in at.iter().enumerate() {
+            a.mov(ebx, i as u32 + 1)?;
+            a.push(l.at(offset) as i32)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            let Some(&(_, args, ret)) = stubs.get(i) else {
+                a.jne(fail)?;
+                continue;
+            };
+            a.je(fail)?;
+            a.mov(edi, esp)?;
+            for _ in 0..args {
+                a.push(0)?;
+            }
+            a.call(eax)?;
+            a.cmp(esp, edi)?;
+            a.mov(esp, edi)?;
+            a.jne(fail)?;
+            a.cmp(eax, ret)?;
+            a.jne(fail)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, 120)?;
+            a.jne(fail)?;
+        }
+        a.xor(eax, eax)?;
+        a.jmp(end)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.set_label(&mut end)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let mut cpu = if se {
+        machine_98_se(test, exe)
+    } else {
+        machine(test, exe)
+    };
+    assert!(run_to_exit(&mut cpu, 200), "the program didn't end");
+    cpu.errorlevel
+}
+
+/// Windows 98 SE's KERNEL32 exports the functions it doesn't implement
+/// as one shared stub, which pops their arguments, sets
+/// ERROR_CALL_NOT_IMPLEMENTED and returns 0, -1 or 1 by its CL byte
+/// (fixtures/probe-kernel32-stubs). F/A-18's imports name one of them
+/// CloseProfileUserMapping, and Soldier of Fortune calls
+/// SetProcessWorkingSetSize. CreateFileW is one too, and returns NULL.
+#[test]
+fn windows_98s_shared_stubs_fail_by_their_cl_byte() {
+    let stubs: &[SharedStub] = &[
+        ("CloseProfileUserMapping", 0, 0),
+        ("SetProcessWorkingSetSize", 3, 0),
+        ("ReadDirectoryChangesW", 8, 0),
+        ("SwitchToThread", 0, 0),
+        ("CreateNamedPipeA", 8, u32::MAX),
+        ("GetCompressedFileSizeA", 2, u32::MAX),
+        ("GetTapeStatus", 1, 1),
+        ("SetTapePosition", 6, 1),
+        ("CreateFileW", 7, 0),
+    ];
+    assert_eq!(run_shared_stubs("shared_stubs_98", true, stubs, &[]), 0);
+}
+
+/// Windows 95 OSR2.5's KERNEL32 has the same shared stub, but returns
+/// NULL from CreateNamedPipeA, and doesn't export the stubs that came
+/// with Windows 98, such as SwitchToThread (fixtures/probe-kernel32-stubs).
+#[test]
+fn windows_95s_shared_stubs_lack_windows_98s() {
+    let stubs: &[SharedStub] = &[
+        ("CloseProfileUserMapping", 0, 0),
+        ("SetProcessWorkingSetSize", 3, 0),
+        ("CreateNamedPipeA", 8, 0),
+        ("CreateNamedPipeW", 8, 0),
+        ("GetTapeStatus", 1, 1),
+    ];
+    let missing = &["SwitchToThread", "ReadDirectoryChangesW", "CopyFileExA"];
+    assert_eq!(run_shared_stubs("shared_stubs_95", false, stubs, missing), 0);
+}
+
+/// KERNEL32's other names for lstrcmpiA and its kin, and for TlsAlloc
+/// and TlsFree, which F/A-18's imports use: they do what those do.
+#[test]
+fn kernel32s_lstr_and_tls_aliases_work() {
+    let names: &[&str] = &["lstrcmpi", "lstrlen", "TlsAllocInternal", "TlsFreeInternal"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let data = b"abc\0ABC\0hello\0".to_vec();
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(4) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 5)?;
+        check(a, false, 1)?;
+        // The index in ESI, as `check` changes EAX.
+        a.call(l.import(2))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        check(a, true, 2)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        check(a, true, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let (code, _) = run("lstr_tls_aliases", exe);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
 }
 
 /// INT 68h, WDEB386's interface, as Windows 98 has it without the
