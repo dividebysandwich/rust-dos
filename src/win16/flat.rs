@@ -2635,6 +2635,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn shared_video_and_flat_selectors_keep_their_bases() {
+        let mut cpu = alias_machine();
+        let source = cpu.bus.win32.processes[0].system;
+        let client = cpu.bus.win32.processes[1].system;
+        for (base, limit, big) in [(0xB8000, 0xFFFF, false), (0, u32::MAX, true)] {
+            let sel = cpu.bus.win32.win16.ldt.alloc(1).unwrap();
+            let desc = ldt::segment_sized(base, limit, ldt::ACCESS_DATA, big);
+            ldt::write_desc(&mut cpu, source, sel, desc);
+
+            assert!(share_selector(&mut cpu, sel));
+            assert_eq!(ldt::read(&cpu, client, sel), desc);
+            assert!(cpu.bus.win32.win16.aliases.is_empty());
+        }
+    }
+
     /// Rewriting the Win16 selector releases the old Win32 descriptor
     /// window and its pin, but not a flat pointer MapSL has given out.
     #[test]

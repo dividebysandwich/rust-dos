@@ -5,18 +5,20 @@ and read a BIOS data selector. It also checks selectors based at zero,
 the BIOS data area and the colour text buffer. The descriptor and
 whether the read succeeded are logged. The read values are discarded.
 
-Run `build.cmd` with OpenWatcom on `PATH` to build `bdaprob2.exe`.
+Run `build.cmd` from this folder with OpenWatcom on `PATH` to build
+`bdaprob2.exe`.
 
-In the following command, `GAME` is the GOG Quake installation that
-matches `fixtures/winquake/files.json`:
+Run the probe from the repository root in Git Bash or a POSIX shell.
+`GAME` is the GOG Quake installation that matches
+`fixtures/winquake/files.json`:
 
-```text
-rust-dos-lock shared --name probe-bios-selector -- python tools/guest_probe.py
-  --kind windows --image WIN98SE.IMG --86box 86BOX
-  --put bdaprob2.exe=C:\BDA\BDAPROB2.EXE
-  --put GAME/pmpro16.dll=C:\BDA\PMPRO16.DLL
-  --put GAME/pmpro32.dll=C:\BDA\PMPRO32.DLL
-  --run C:\BDA\BDAPROB2.EXE --log C:\BDAPROB2.TXT
+```sh
+rust-dos-lock shared --name probe-bios-selector -- python tools/guest_probe.py \
+  --kind windows --image WIN98SE.IMG --86box 86BOX \
+  --put 'fixtures/probe-win32-bios-selector/bdaprob2.exe=C:\BDA\BDAPROB2.EXE' \
+  --put 'GAME/pmpro16.dll=C:\BDA\PMPRO16.DLL' \
+  --put 'GAME/pmpro32.dll=C:\BDA\PMPRO32.DLL' \
+  --run 'C:\BDA\BDAPROB2.EXE' --log 'C:\BDAPROB2.TXT' \
   --settle 25 --out results-win98se-86box.txt --work WORK
 ```
 

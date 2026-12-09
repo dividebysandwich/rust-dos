@@ -1,5 +1,5 @@
 /* Native Windows 98 comparison for WinQuake's PMPRO32 selector path.
- * Uses the original game's two untouched DLLs on private media.
+ * Uses the original game's two unchanged DLLs beside the probe.
  * Reads only and records behavior, not BIOS or video-memory contents. */
 #include <windows.h>
 #include <setjmp.h>
