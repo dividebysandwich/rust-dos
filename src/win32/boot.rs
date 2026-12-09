@@ -16,13 +16,13 @@
 //! session of its own: the registry is read again, HKEY_DYN_DATA is made
 //! anew, and the session ends with its last process. So the start of a
 //! session is the built-in Windows' boot, and its work runs there, before
-//! the program DOS started. First it makes the temporary folders, which
-//! Windows has from its install on and a game's C: drive starts without.
-//! Then WININIT.INI's work is done, and the RunOnce commands run, one at
-//! a time. Each command's program, and what it starts, runs to its end
-//! before the next one starts, and the program DOS started comes last.
-//! Its exit code is the one DOS gets, and it starts in the current
-//! directories DOS had before the commands, whatever they changed.
+//! the program DOS started. First it makes the temporary folders and
+//! Program Files, which Windows has from its install on and a game's C:
+//! drive starts without. Then WININIT.INI's work is done, and the RunOnce
+//! commands run, one at a time. Each command's program, and what it starts,
+//! runs to its end before the next one starts, and the program DOS started
+//! comes last. Its exit code is the one DOS gets, and it starts in the
+//! current directories DOS had before the commands, whatever they changed.
 //!
 //! A restart (ExitWindowsEx with EWX_REBOOT) boots at once: when the
 //! session's last process has ended, WININIT.INI's work is done and the
@@ -113,10 +113,10 @@ pub struct Program {
 }
 
 /// A session starts the program pending: if it is the session's first,
-/// this is the boot. The temporary folders are made and WININIT.INI's
-/// work is done, and if there are RunOnce commands, the first of them is
-/// the program that starts, with the program DOS started waiting for
-/// them.
+/// this is the boot. The temporary folders and Program Files are made
+/// and WININIT.INI's work is done, and if there are RunOnce commands,
+/// the first of them is the program that starts, with the program DOS
+/// started waiting for them.
 pub fn session_starts(cpu: &mut Cpu) {
     if std::mem::replace(&mut cpu.bus.win32.boot.booted, true) {
         return;
@@ -218,13 +218,15 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: the temporary folders, which Windows has from its install
-/// on, WININIT.INI's work, and the RunOnce keys' commands as they are
-/// now, which run after it. Programs write to the folder TEMP names
-/// without asking GetTempPathA, such as the InstallShield extractor of
-/// Enemy Nations' Indeo setup, so it is there before the first starts.
+/// The boot: the temporary folders and Program Files, which Windows has
+/// from its install on, WININIT.INI's work, and the RunOnce keys'
+/// commands as they are now, which run after it. Programs write to the
+/// folder TEMP names without asking GetTempPathA, such as the
+/// InstallShield extractor of Enemy Nations' Indeo setup, so it is there
+/// before the first starts.
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
+    program_folders(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -259,6 +261,56 @@ fn temp_directories(cpu: &mut Cpu) {
             cpu.bus.log_string(&line);
         }
     }
+}
+
+/// The folders that the registry's ProgramFilesDir and CommonFilesDir name,
+/// made when they aren't there. Windows 98 SE's Setup leaves C:\Program
+/// Files on the disk with Common Files in it, and setups make their own
+/// folder in it with CreateDirectoryA, which fails without the parent: Test
+/// Drive: Off-Road 3's InstallShield setup then warns "CF_GetFullPath()
+/// error." (#3556). One that can't be made, on a drive that isn't there or
+/// can't be written, is logged. A value that isn't a full path below a
+/// root, with its drive and the root's backslash, is passed over: made from
+/// DOS's current directory, it would land in the game's folder. The
+/// registry is read as for the RunOnce commands, and let go with no program
+/// running, so the program DOS started reads it again after WININIT.INI's
+/// work.
+fn program_folders(cpu: &mut Cpu) {
+    const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion";
+    let values = registry::string_values(cpu, &[(HKEY_LOCAL_MACHINE, KEY)]);
+    let values = values.into_iter().next().unwrap_or_default();
+    for name in ["ProgramFilesDir", "CommonFilesDir"] {
+        let Some((_, folder)) = values.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)) else {
+            continue;
+        };
+        let folder = folder.trim().trim_end_matches('\\');
+        let full = matches!(
+            folder.as_bytes(),
+            [drive, b':', b'\\', _, ..] if drive.is_ascii_alphabetic()
+        );
+        if full && !make_long_folder(cpu, folder) {
+            let line = format!("[W32] Boot: the folder {folder} can't be made");
+            cpu.bus.log_string(&line);
+        }
+    }
+}
+
+/// Make the folder `full` ("X:\..." below the root) and each folder on
+/// the way that isn't there, with the names in the case they are given,
+/// as CreateDirectoryA makes them: "Program Files" as on Windows 98 SE's
+/// disk, where `make_folder`'s DOS names would be "PROGRAM FILES".
+/// Whether the folder is there at the end.
+fn make_long_folder(cpu: &mut Cpu, full: &str) -> bool {
+    let disk = &mut cpu.bus.disk;
+    let mut ends: Vec<usize> = full.match_indices('\\').skip(1).map(|(i, _)| i).collect();
+    ends.push(full.len());
+    ends.into_iter().all(|end| {
+        let folder = &full[..end];
+        disk.is_directory(folder)
+            || disk
+                .long_name_call(|disk| disk.create_directory(folder))
+                .is_ok()
+    })
 }
 
 /// The temporary folder: TEMP's value, or TMP's, or the Windows folder's

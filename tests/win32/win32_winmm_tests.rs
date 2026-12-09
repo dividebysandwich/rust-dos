@@ -733,6 +733,53 @@ fn mci_plays_an_audio_track_of_a_cd_image() {
     }
 }
 
+/// A play from the data track plays from the next audio track, one with
+/// no audio before its end plays nothing and leaves the position at its
+/// end, and a play or a seek from before 00:02:00 is out of range, as
+/// Windows 98 SE's MCICDA does with Test Drive: Off-Road 3's disc
+/// (#3564's probe). The game picks its menu song from every track, the
+/// data track included.
+#[test]
+fn mci_plays_skip_the_data_track() {
+    const COMMANDS: [&str; 12] = [
+        "open cdaudio alias cd",
+        "set cd time format msf",
+        "play cd from 00:00:00 to 00:02:01",
+        "seek cd to 00:00:00",
+        "set cd time format tmsf",
+        "play cd from 1 to 2",
+        "status cd mode",
+        "status cd position",
+        "play cd from 1",
+        "status cd mode",
+        "status cd position",
+        "close cd",
+    ];
+    for core in CORES {
+        let dir = cdimage::scratch("winmm_cd_data");
+        let iso = cdimage::iso("TESTDISC", &[cdimage::file("A.TXT", b"a")]);
+        let cue = cdimage::mixed_disc(&dir, &iso, 375);
+        let program = cd_program(&COMMANDS);
+        let mut cpu = machine("cd_data", core, &[("T.EXE", program)], |cpu| {
+            let options = MountOptions::default();
+            cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+        });
+        let mut data_played = false;
+        run_to_exit(&mut cpu, 20_000, |cpu| {
+            let player = &cpu.bus.cdaudio;
+            data_played |= player.state() == PlayState::Playing && player.track() == Some(1);
+        });
+        let text = printed(&cpu);
+        // The exit code's low byte: the two calls from 00:00:00 failed.
+        assert_eq!(cpu.errorlevel, 0xF3, "{core:?}: {text:?}");
+        assert!(!data_played, "{core:?}: the drive played the data track");
+        let lines: Vec<&str> = text.lines().collect();
+        // 200 ms is 15 of the 75 frames a second.
+        let want = ["stopped", "02:00:00:00", "playing", "02:00:00:15"];
+        assert_eq!(lines, want, "{core:?}");
+    }
+}
+
 /// A track's length runs to the next track's start, the pregap between
 /// them included, and the last track's and the disc's stop a frame short
 /// of the lead-out, as Windows 98 SE gives them from the table of

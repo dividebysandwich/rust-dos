@@ -25,16 +25,17 @@ NAME.conf. It has:
                 drive's --arg, with HOW one of
                   overlay    a folder, with -overlay to a folder of the run
                   copy       a folder, which the run copies and writes to
-                  read-only  a folder, or an .iso or a CUE sheet (.cue)
-                             with "cdrom" in options
+                  read-only  a folder, or an .iso, CUE sheet (.cue) or
+                             BlindWrite descriptor (.b5t or .b6t) with
+                             "cdrom" in options
                 Optional "options": cdrom, then -label NAME, then
                 -pregap unreadable (for a disc whose first pregap a drive
                 can't read). Disk images and archives that a run could
                 write to aren't supported.
                 A CD-ROM drive ("read-only", options "cdrom" and no
                 -label, which would give every disc the same label) can
-                take a list of two or more KEYs, each an .iso or a CUE
-                sheet: the discs in order, the first in from power-on.
+                take a list of two or more KEYs, each a supported image:
+                the discs in order, the first in from power-on.
                 A "swap" event in a stop's input puts the next one in
                 (see the input below).
   "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
@@ -137,8 +138,12 @@ a usual word, such as FILE, TRACK, INDEX or REM, and a space or tab. An
 refused too. So is one of up to 64 KiB that could be a CUE sheet: its
 lines' first words, without their quotes, include FILE and TRACK. With an
 .iso or a CUE sheet, the run is refused if there is a subchannel file
-(.sub or .subcode) that the emulator would look for. In a drive's folder,
-the case of PATH doesn't matter, since the emulator's drives ignore it.
+(.sub or .subcode) that the emulator would look for. For a BlindWrite
+descriptor (.b5t or .b6t), "." is the descriptor, and each data file it
+names and its .bwa file, if there is one, are listed too, by their
+names. Those files are next to the descriptor, and their names are
+ASCII, with no folders. In a drive's folder, the case of PATH doesn't
+matter, since the emulator's drives ignore it.
 If two names in a folder match one part of PATH, the run is refused. null
 means that there must be no such file. Other names that the emulator
 finds a file by, such as its 8.3 name, aren't checked. Each --arg that
@@ -233,6 +238,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -545,9 +551,32 @@ def is_cue(path):
     return path.suffix.lower() == ".cue" and path.is_file()
 
 
+BLINDWRITE = (".b5t", ".b6t")
+CD_IMAGES = (".iso", ".cue", *BLINDWRITE)
+
+
+def disc_files(image):
+    """Files, beside a descriptor, that the emulator reads with it."""
+    if is_cue(image):
+        return "CUE sheet", cue_files(image)
+    if image.is_file() and image.suffix.lower() in BLINDWRITE:
+        return "BlindWrite descriptor", blindwrite_files(image)
+    return None, {}
+
+
 CUE_WORDS = (
     "CATALOG|FILE|FLAGS|INDEX|ISRC|PERFORMER|POSTGAP|PREGAP|REM|SONGWRITER|TITLE|TRACK"
 )
+
+
+def plain_name(name):
+    """Whether a disc image's name for a file beside it is one that the
+    runner and the emulator find in the same place: printable ASCII, with
+    no folder or drive. Windows drops the dots and spaces at the end of a
+    name, so those are refused, and spaces at its start too."""
+    plain = bool(name) and name.isascii() and name.isprintable()
+    plain = plain and not re.search(r"[\\/:]", name)
+    return plain and name == name.strip(" ").rstrip(".")
 
 
 def cue_files(sheet):
@@ -576,10 +605,7 @@ def cue_files(sheet):
             need(line.count('"') % 2 == 0, f"{where}: {line!r} has a quote that isn't closed")
             continue
         name = match[1] or match[2]
-        # Windows drops the dots and spaces at the end of a name.
-        plain = name.isascii() and name.isprintable() and not re.search(r"[\\/:]", name)
-        plain = plain and name == name.strip(" ").rstrip(".")
-        need(plain, f"{where}: {name!r} isn't a plain ASCII name")
+        need(plain_name(name), f"{where}: {name!r} isn't a plain ASCII name")
         path = in_any_case(sheet.parent, name, sheet.name)
         need(path and path.is_file(), f"{where}: {name} is missing")
         found[name.lower()] = path
@@ -601,6 +627,63 @@ def no_subchannel_files(image, names=()):
     there = {path.name for path in image.parent.iterdir() if path.name.lower() in lower}
     there.update(name for name in subs if (image.parent / name).exists())
     need(not there, f"{image.name}: subchannel files aren't supported: {sorted(there)}")
+
+
+def blindwrite_files(image):
+    """The data files that the BlindWrite descriptor names, read as
+    parse in src/cdrom/b6t.rs reads them, and its .bwa file if there is
+    one (bwa_file in src/cdrom/image.rs), as {name in lower case: path}.
+    Only plain names are taken, so the runner and the emulator look for
+    each file in the descriptor's folder. The emulator checks the rest of
+    the descriptor, its sessions and tracks."""
+    need(image.name.isascii(), f"{image.name!r} isn't an ASCII name")
+    limit = 1024 * 1024
+    with image.open("rb") as file:
+        data = file.read(limit + 1)
+    why = f"{image.name}: invalid or oversized BlindWrite descriptor"
+    need(
+        260 <= len(data) <= limit
+        and data.startswith(b"BWT5 STREAM SIGN")
+        and data.endswith(b"BWT5 STREAM FOOT"),
+        why,
+    )
+    profile, = struct.unpack_from("<H", data, 48)
+    pma, atip, cd_text, cd_info, bca = struct.unpack_from("<4HI", data, 96)
+    dvd_structures, dvd_info = struct.unpack_from("<2I", data, 120)
+    mode_page, unknown = struct.unpack_from("<2I", data, 240)
+    cd = profile in (8, 9, 10, 0x20, 0x21, 0x22, 0x80, 0x81, 0x82)
+    offset = 260 + sum((mode_page, unknown, pma, atip, cd_text, bca, dvd_structures))
+    offset += cd_info if cd else dvd_info
+    end = len(data) - 20  # Length and signature at the end of the descriptor.
+    need(offset + 8 <= end, why)
+    count, path_len = struct.unpack_from("<2I", data, offset)
+    offset += 8 + path_len
+    need(0 < count <= (end - offset) // 56, why)
+    found = {}
+    for _ in range(count):
+        need(offset + 52 <= end, why)
+        name_len, = struct.unpack_from("<I", data, offset + 48)
+        offset += 52
+        need(name_len % 2 == 0 and offset + name_len + 4 <= end, why)
+        name = data[offset:offset + name_len].decode("utf-16-le", errors="replace")
+        name = name.rstrip("\0")
+        offset += name_len + 4
+        need(plain_name(name), f"{image.name}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(image.parent, name, image.name)
+        need(path and path.is_file(), f"{image.name}: {name} is missing")
+        exact = image.parent / name
+        need(not exact.is_file() or exact.samefile(path), f"{image.name}: ambiguous name {name}")
+        found[name.lower()] = path
+    bwa_name = image.with_suffix(".bwa").name
+    bwa = in_any_case(image.parent, bwa_name, image.name)
+    exact_bwa = image.with_suffix(".bwa")
+    need(
+        not exact_bwa.is_file() or (bwa and exact_bwa.samefile(bwa)),
+        f"{image.name}: ambiguous name {bwa_name}",
+    )
+    if bwa and bwa.is_file():
+        found[bwa_name.lower()] = bwa
+    return found
 
 
 def check_iso(image):
@@ -646,12 +729,12 @@ def check_files(files, args, where="files.json"):
         need(name in GLIDE.values(), f"{name!r} isn't a Glide overlay")
     found = {}
     for key, names in files["args"].items():
-        tracks = cue_files(args[key]) if is_cue(args[key]) else {}
+        descriptor, tracks = disc_files(args[key])
         if args[key].suffix.lower() == ".iso" and args[key].is_file():
             check_iso(args[key])
         if tracks:
             listed = sorted(name.lower() for name in names)
-            why = f"{where} has to list {key}'s CUE sheet and the files it names, and no others"
+            why = f"{where} has to list {key}'s {descriptor} and its files, and no others"
             need(listed == sorted([".", *tracks]), why)
         for name, expected in names.items():
             need(name.isascii(), f"{key}:{name!r} isn't ASCII")
@@ -686,7 +769,8 @@ def listing(args):
             stat = file.stat()
             name = file.relative_to(path).as_posix()
             out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
-        for name, file in cue_files(path).items() if is_cue(path) else ():
+        _, disc = disc_files(path)
+        for name, file in disc.items():
             stat = file.stat()
             out[f"{key}:{name}"] = [stat.st_size, stat.st_mtime_ns]
     return out
@@ -709,14 +793,14 @@ def drive_lines(drives, args, run):
             discs = [args[key] for key in drive["arg"]]
             for disc in discs:
                 need(
-                    disc.is_file() and disc.suffix.lower() in (".iso", ".cue"),
-                    f"drive {letter}: {disc.name} isn't an .iso or a .cue",
+                    disc.is_file() and disc.suffix.lower() in CD_IMAGES,
+                    f"drive {letter}: {disc.name} isn't an .iso, .cue, .b5t or .b6t",
                 )
             line = " ".join(quoted(disc) for disc in discs)
         elif drive["how"] == "read-only" and source.is_file():
             need(
-                cdrom and source.suffix.lower() in (".iso", ".cue"),
-                f"drive {letter}: only a folder, or an .iso or .cue with cdrom, is supported",
+                cdrom and source.suffix.lower() in CD_IMAGES,
+                f"drive {letter}: only a folder or a supported CD image with cdrom is allowed",
             )
             line = quoted(source)
         else:
@@ -1316,7 +1400,7 @@ def run_plan(options):
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
-            # listing() reads a CUE sheet again, and can refuse it too.
+            # listing() reads a disc descriptor again, and can refuse it too.
             after, now = check_files(files, args, files_path.name), listing(args)
         except Refused as error:
             raise Incomplete(f"an input changed during the run: {error}") from None

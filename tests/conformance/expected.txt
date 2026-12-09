@@ -192,7 +192,7 @@ kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
 kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/fiber: skipped fiber.c:190
-kernel32/file: file: 489801 tests executed (0 marked as todo, 0 failures), 14 skipped.
+kernel32/file: file: 489802 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:926 (x2)
 kernel32/file: skipped file.c:924
@@ -350,7 +350,7 @@ user32/input: skipped input.c:1154
 user32/input: skipped input.c:1263
 user32/input: skipped input.c:1529
 user32/input: skipped input.c:1597
-user32/listbox: listbox: 562 tests executed (0 marked as todo, 4 failures), 0 skipped.
+user32/listbox: listbox: 572 tests executed (0 marked as todo, 4 failures), 0 skipped.
 user32/listbox: failed listbox.c:257 (x4)
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.

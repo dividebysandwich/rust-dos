@@ -884,12 +884,13 @@ impl Machine {
         self.cpu.bus.mouse.installed
     }
 
-    /// Whether the picture has the built-in Windows' cursor drawn where
-    /// the mouse is, for the page to hide the browser's pointer over it,
-    /// as the rust-dos program does with the host's. The settings window
-    /// keeps the browser's.
-    pub fn draws_pointer(&self) -> bool {
-        !self.ui.is_open() && video::overlay::draws_windows_cursor(&self.cpu.bus)
+    /// Whether the page hides the browser's pointer over the picture, as
+    /// the rust-dos program does with the host's
+    /// (`video::overlay::hides_host_pointer`): the built-in Windows'
+    /// cursor is drawn where the mouse is, or a program hid Windows'
+    /// cursor. The settings window keeps the browser's.
+    pub fn hides_pointer(&self) -> bool {
+        !self.ui.is_open() && video::overlay::hides_host_pointer(&self.cpu.bus)
     }
 
     /// Whether holding the right button still opens the settings window
