@@ -192,16 +192,12 @@ pub fn depth_bpp(cpu: &Cpu, depth: crate::config::DesktopDepth) -> u32 {
     }
 }
 
-/// The adapter's True Color depth: 24 bits a pixel (packed) on an S3
-/// ViRGE, whose VESA BIOS has that instead of 32, and 32 on the others.
-/// 3dfx's Banshee and Voodoo3 driver lists desktops of 8, 16 and 32 bits
-/// a pixel, and no 24, though the card can show one; the ToadForce has
-/// no 24-bit format.
+/// The adapter's True Color depth (`Adapter::true_color_bits`).
 pub fn true_color(cpu: &Cpu) -> u32 {
-    if !is_card(cpu) && cpu.bus.vga.adapter.is_virge() {
-        24
-    } else {
+    if is_card(cpu) {
         32
+    } else {
+        cpu.bus.vga.adapter.true_color_bits()
     }
 }
 

@@ -404,6 +404,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.win32 = Some(on),
                             None => warn(format!("invalid win32 '{}' (true or false)", value)),
                         },
+                        "win32_setup_list" => match parse_bool(value) {
+                            Some(on) => config.win32_setup_list = Some(on),
+                            None => warn(format!("invalid {} '{}' (true or false)", key, value)),
+                        },
                         "win32_dlls" => {
                             let value = value.trim_matches('"');
                             let path = match (value.strip_prefix("~/"), home) {

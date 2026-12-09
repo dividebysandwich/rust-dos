@@ -33,6 +33,7 @@ pub(crate) use ddraw::display::{
     begin_win16_dispdib, end_win16_dispdib, end_win16_vga, take_vdd as take_win16_vga,
     win16_dispdib_owner,
 };
+pub(crate) use screen::depth_bpp;
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
@@ -87,6 +88,7 @@ mod rundll32;
 mod screen;
 pub(crate) mod seh;
 mod shell32;
+pub use shell32::installed;
 mod shfolder;
 pub mod shims;
 mod shlwapi;
@@ -611,6 +613,11 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
+    /// Whether the frontend's `win32_depth` setting is Display
+    /// Properties' pick (`hardware::take_depth_pick`), which settings
+    /// put back keep (`hardware::keep_depth_pick`) until the depth is
+    /// set again.
+    pub depth_picked: bool,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -721,7 +728,7 @@ pub struct Win32 {
     /// The id of the process DOS started, whose exit code DOS gets.
     pub(crate) root: u32,
     /// The registry, which ADVAPI32's functions work on.
-    registry: registry::Registry,
+    pub(crate) registry: registry::Registry,
 
     /// The file mappings' memory, by the index their objects keep.
     sections: Vec<Option<mapping::Section>>,
@@ -809,6 +816,7 @@ impl Win32 {
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
             depth: self.depth,
+            depth_picked: self.depth_picked,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -2517,6 +2525,7 @@ crate::state_fields!(Win32 {
     guest_replace,
     version,
     depth,
+    depth_picked,
     desktop,
     locale,
     shims,

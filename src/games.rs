@@ -247,6 +247,77 @@ pub fn profile_text(
     Ok(text)
 }
 
+/// The text of a new profile named `name` that starts `launch` (a
+/// program a setup installed in the built-in Windows): `windows=builtin`,
+/// its settings and drives as they differ from `base`, as `profile_text`
+/// writes them, and the `[launch]` section in place of `[autoexec]`
+/// commands.
+pub fn launch_profile_text(
+    name: &str,
+    base: &Settings,
+    current: &Settings,
+    drives: &[DriveChange],
+    home: Option<&Path>,
+    launch: &crate::launch::Launch,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("The game needs a name".to_string());
+    }
+    let mut text = format!(
+        "[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        name.trim()
+    );
+    if let Some(uuid) = new_uuid() {
+        text.push_str(&format!("uuid={}\n", uuid));
+    }
+    // `windows=builtin` turns the built-in Windows on while it plays.
+    let current = Settings {
+        win32: base.win32,
+        ..current.clone()
+    };
+    let settings = config::update_text("", base, &current, drives, home);
+    if !settings.is_empty() {
+        text.push('\n');
+        text.push_str(&settings);
+    }
+    text.push('\n');
+    text.push_str(&launch.to_section());
+    Ok(text)
+}
+
+/// Of the profiles `profiles` (each its id and text, in the games folder
+/// `dir`), the one that starts what the new profile `new` would: the same
+/// `[launch]`, and each of its drives among the profile's, the same
+/// letter, options and folder, however the folder is spelt (`~/`, a
+/// relative path, case where the host ignores it). A setup run again, or
+/// a program added twice, gets that one instead of a second.
+pub fn same_launch<'a>(
+    profiles: &'a [(GameEntry, String)],
+    new: &str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Option<&'a GameEntry> {
+    let new = config::parse(new, dir, home);
+    let launch = new.launch.as_ref()?;
+    // The same folder, whatever its spelling (case, links).
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    profiles
+        .iter()
+        .find(|(_, text)| {
+            let have = config::parse(text, dir, home);
+            have.launch.as_ref() == Some(launch)
+                && new.drives.iter().all(|d| {
+                    have.drives
+                        .iter()
+                        .any(|h| h.drive == d.drive && h.opts == d.opts && same(&h.path, &d.path))
+                })
+        })
+        .map(|(entry, _)| entry)
+}
+
 /// A profile ready to launch: the settings it plays with, its drives and
 /// the commands that start it.
 #[derive(Debug)]
@@ -275,6 +346,9 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
+    /// Whether the profile has a `win32_depth` line of its own, which
+    /// ends Display Properties' pick (`hardware::profile_started`).
+    pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
 }
@@ -367,6 +441,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         install,
         registry,
         warnings,
+        own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
 }
@@ -1333,6 +1408,81 @@ mod tests {
     use super::*;
     use crate::timer::CpuSpeed;
     use std::path::PathBuf;
+
+    /// A profile that starts the same program from the same drives is
+    /// the one a program added again gets, its drives however written
+    /// (`~/` or the full path); another C: or program isn't.
+    #[test]
+    fn the_same_launch_is_found_among_the_profiles() {
+        let new = "[game]\nname=G\n\n[drives]\nC=~/c\nD=~/d.iso cdrom\n\n\
+                   [launch]\ngame=D:\\G.EXE\n";
+        let entry = |id: &str| GameEntry {
+            id: id.into(),
+            name: "G".into(),
+            command: String::new(),
+        };
+        let profile = |id: &str, text: &str| (entry(id), text.to_string());
+        let profiles = [
+            profile("other-c", &new.replace("~/c", "~/other")),
+            profile("other-game", &new.replace("G.EXE", "H.EXE")),
+            profile(
+                "same",
+                &format!(
+                    "# mine\n{}\n[emulator]\nscale=2\n",
+                    new.replace("C=~/c", "c = /home/u/c")
+                ),
+            ),
+        ];
+        let (dir, home) = (Path::new("/games"), Some(Path::new("/home/u")));
+        assert_eq!(
+            same_launch(&profiles, new, dir, home).map(|e| e.id.as_str()),
+            Some("same")
+        );
+        assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
+    }
+
+    /// A profile made for a program a setup installed: `windows=builtin`
+    /// in place of a `win32` line, its drives, and its `[launch]`; it
+    /// reads back with them.
+    #[test]
+    fn a_launch_profile_has_its_drives_and_launch() {
+        let base = Settings::default();
+        let current = Settings {
+            win32: true,
+            ..Settings::default()
+        };
+        let spec = |drive, path: &str| MountSpec {
+            drive,
+            path: PathBuf::from(path),
+            opts: crate::disk::MountOptions::default(),
+        };
+        let drives = [
+            (2, Some(spec(2, "/games/c"))),
+            (3, Some(spec(3, "/games/d"))),
+        ];
+        let launch = crate::launch::Launch {
+            game: "D:\\GAME\\GAME.EXE".into(),
+            folder: Some("D:\\".into()),
+            ..Default::default()
+        };
+        let text = launch_profile_text("A Game", &base, &current, &drives, None, &launch).unwrap();
+        assert!(
+            text.starts_with("[game]\nname=A Game\nwindows=builtin\n"),
+            "{}",
+            text
+        );
+        assert!(!text.contains("win32="), "{}", text);
+        assert!(
+            text.contains("[launch]\ngame=D:\\GAME\\GAME.EXE\nfolder=D:\\\n"),
+            "{}",
+            text
+        );
+        let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
+        assert!(prepared.settings.win32, "windows=builtin turns it on");
+        let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3]);
+        assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
+    }
 
     fn keen() -> NewGame {
         NewGame {

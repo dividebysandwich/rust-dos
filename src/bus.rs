@@ -187,6 +187,9 @@ pub struct Bus {
     /// The DOSCONFIG command asked for the settings window; the frontend
     /// opens it.
     pub config_ui_requested: bool,
+    /// The programs Windows setups installed, for the settings window's
+    /// Games page (win32::installed).
+    pub installed: crate::win32::installed::Installed,
     /// The EXIT command asked to turn the machine off; the frontend quits.
     pub exit_requested: bool,
     /// The folder of the configuration file (or game profile) whose startup
@@ -251,6 +254,10 @@ pub struct Bus {
     /// The MIXER command changed the mixer's settings, which the frontend
     /// takes over into its own.
     pub mixer_changed: bool,
+    /// Display Properties picked the built-in Windows' desktop depth
+    /// (`sysparams::set_desktop_depth`), which the frontend takes over
+    /// into its `win32_depth` setting.
+    pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).
     pub frames_drawn: u64,

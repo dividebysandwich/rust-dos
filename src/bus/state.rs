@@ -276,8 +276,10 @@ impl Bus {
             // state can be saved.
             reset_requested: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
+            win32_depth_changed: _,
             // The host's: its output, its settings and what it shows.
             config_dir: _,
             freezes: _,
@@ -701,8 +703,10 @@ impl Bus {
             guest_fault: _,
             guest_fault_waits: _,
             config_ui_requested: _,
+            installed: _,
             exit_requested: _,
             mixer_changed: _,
+            win32_depth_changed: _,
             config_dir: _,
             freezes: _,
             frames_drawn: _,

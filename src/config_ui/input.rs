@@ -18,6 +18,12 @@ impl ConfigUi {
     }
 
     pub fn key(&mut self, key: UiKey, host: &mut dyn Host) {
+        self.key_here(key, host);
+        // A key that went to the Games page shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
         if !self.open {
             return;
         }
@@ -34,6 +40,8 @@ impl ConfigUi {
             self.toggle_help();
         } else if self.help.is_some() {
             self.help_key(key);
+        } else if self.suggest.is_some() {
+            self.suggest_key(key, host);
         } else if self.confirm_launch.is_some() {
             self.confirm_launch_key(key, host);
         } else if self.chooser.is_some() {
@@ -86,6 +94,12 @@ impl ConfigUi {
 
     /// A left click at frame pixel (`x`, `y`).
     pub fn click(&mut self, x: i32, y: i32, host: &mut dyn Host) {
+        self.click_here(x, y, host);
+        // A click on the Games page's tab shows what is installed.
+        self.read_installed(host);
+    }
+
+    fn click_here(&mut self, x: i32, y: i32, host: &mut dyn Host) {
         let (x, y) = (x.div_euclid(self.zoom as i32), y.div_euclid(self.zoom as i32));
         let hit = self.layout.and_then(|l| l.cell_at(x, y)).and_then(|(col, row)| {
             self.hits
@@ -105,6 +119,15 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        // The offer to add what a setup installed takes its keys only: a
+        // tab clicked under it would change the page its Enter selects
+        // the new profile on.
+        if self.suggest.is_some() {
+            if let Target::Key(key) = target {
+                self.key(key, host);
+            }
+            return;
+        }
         if self.chooser.is_some() {
             self.chooser_clicked(target, host);
             return;
@@ -378,6 +401,8 @@ impl ConfigUi {
         // which set `cpu`: the model the machine has is selected.
         let current = |c: &crate::config::Settings| match item {
             Item::Cpu => c.cpu_model() == self.settings.cpu_model(),
+            // A True Color depth the card lacks shows as the card's.
+            Item::Win32Depth => c.win32_depth == super::values::win32_depth_shown(&self.settings),
             _ => *c == self.settings,
         };
         let selected = choices.iter().position(current).unwrap_or(0);

@@ -469,11 +469,27 @@ impl Core {
         if std::mem::take(&mut self.m.cpu.bus.config_ui_requested) && !self.ui.is_open() {
             self.toggle_settings();
         }
+        // WIN, or a setup typed at the prompt that installed programs and
+        // has ended: the Games page shows them.
+        let setup_list = self.m.settings.win32_setup_list;
+        let open = self.ui.is_open();
+        let request = rust_dos::win32::installed::take_request(&mut self.m.cpu, setup_list, open);
+        // Only the desktop program remembers installs: with the setting
+        // off (`Request::Remember`) there is nothing to do.
+        if let Some(rust_dos::win32::installed::Request::Show(added)) = request {
+            self.toggle_settings();
+            self.ui.show_installed(&mut self.m, &added);
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         let m = &mut self.m;
         if std::mem::take(&mut m.cpu.bus.mixer_changed) {
             m.settings.mixer = m.cpu.bus.mixer.settings();
             self.ui.sync_mixer(m.settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut m.cpu, &mut m.settings) {
+            self.ui.sync_win32_depth(m.settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.
@@ -750,6 +766,8 @@ impl Core {
             let current = self.m.settings.clone();
             let file = self.m.config_path();
             self.ui.open(&current, Some(file), &self.m);
+            // The Start Menu is read when the Games page shows.
+            self.ui.read_installed(&mut self.m);
         }
     }
 

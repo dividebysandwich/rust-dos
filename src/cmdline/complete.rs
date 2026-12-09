@@ -77,7 +77,7 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
             // A program here again on the PATH (C:\ is on it) only once.
             let stems: Vec<String> = names.iter().map(|p| stem(p).to_ascii_uppercase()).collect();
             names.extend(
-                crate::command::names()
+                crate::command::names(cpu)
                     .filter(|n| starts_with(n, &name))
                     .map(str::to_string),
             );
@@ -86,7 +86,7 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
             // A built-in typed in full stays first, so Tab keeps it and no
             // program here is suggested after it.
             if let Some(i) = names.iter().position(|n| {
-                n.eq_ignore_ascii_case(&name) && crate::command::names().any(|c| c == n)
+                n.eq_ignore_ascii_case(&name) && crate::command::names(cpu).any(|c| c == n)
             }) {
                 let exact = names.remove(i);
                 names.insert(0, exact);

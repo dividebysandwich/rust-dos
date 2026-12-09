@@ -356,6 +356,8 @@ impl Item {
             DosHigh => "dos-high",
             Dpmi => "dpmi",
             Win32 => "win32",
+            Win32Depth => "win32-depth",
+            Win32SetupList => "win32-setup-list",
             DosVersion => "dos-version",
             AnsiSys => "ansi-sys",
             IdeHardDisks => "ide-hard-disks",

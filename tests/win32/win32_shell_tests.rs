@@ -13,6 +13,7 @@
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::win32::installed;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -298,8 +299,9 @@ fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
     }
 }
 
-#[test]
-fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+/// A program that saves a link to C:\T.EXE as `link` through IShellLinkA
+/// and IPersistFile, ending with errorlevel 0xF when every call worked.
+fn shell_link_program(link: &str) -> Vec<u8> {
     // CLSID_ShellLink, IID_IShellLinkA and IID_IPersistFile.
     let guid = |d1: u32, d2: u16| -> Vec<u8> {
         let mut g = d1.to_le_bytes().to_vec();
@@ -313,12 +315,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
     put(&mut data, 0x20, &guid(0x0000_010B, 0));
     // 0x30: the link, 0x34: its IPersistFile.
     put(&mut data, 0x40, b"C:\\T.EXE\0");
-    put(&mut data, 0x60, &wide("C:\\T.LNK"));
+    put(&mut data, 0x60, &wide(link));
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     ];
-    let code = program(imports, &data, |a, l| {
+    program(imports, &data, |a, l| {
         const CLSCTX_INPROC_SERVER: i32 = 1;
         a.xor(ebx, ebx)?;
         call(a, l.import(1), &[0])?;
@@ -333,7 +335,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         call_method(a, l.at(0x34), 6, &[l.at(0x60), 1])?;
         check_eax(a, 0, 3)?;
         exit(a, l.import(0))
-    });
+    })
+}
+
+#[test]
+fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+    let code = shell_link_program("C:\\T.LNK");
     for core in CORES {
         let mut cpu = machine("link", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
@@ -342,6 +349,30 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
         let text = String::from_utf8_lossy(&link);
         assert!(text.contains("C:\\T.EXE"), "{core:?}: {text:?}");
+        // Not in the Start Menu's Programs: no group for the Games page.
+        assert!(cpu.bus.installed.added.is_empty(), "{core:?}");
+    }
+}
+
+/// A link a setup saves through IShellLink in the Start Menu's Programs
+/// adds its group, and the Games page lists it with its program.
+#[test]
+fn a_shell_link_saved_in_programs_is_listed() {
+    let code = shell_link_program("C:\\WINDOWS\\Start Menu\\Programs\\Grp\\T.LNK");
+    for core in CORES {
+        let test = "link_programs";
+        let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+        let group = scratch_path(test).join("WINDOWS/Start Menu/Programs/Grp");
+        fs::create_dir_all(group).unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xF, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.bus.installed.added, ["Grp"], "{core:?}");
+        let groups = installed::list(&mut cpu);
+        let grp = groups.iter().find(|g| g.name == "Grp");
+        let grp = grp.unwrap_or_else(|| panic!("{core:?}: {groups:?}"));
+        assert_eq!(grp.items.len(), 1, "{core:?}");
+        assert_eq!(grp.items[0].path, "C:\\T.EXE", "{core:?}");
+        assert!(grp.items[0].program, "{core:?}");
     }
 }
 
@@ -443,6 +474,74 @@ fn program_manager_makes_a_group_through_ddeml() {
         assert!(text.contains("C:\\WINDOWS\\WINHELP.EXE\0"), "{core:?}: {text:?}");
         assert!(text.contains("\x08\0C:\\T.HLP"), "{core:?}: {text:?}");
         assert!(!text.contains("EXE C:"), "{core:?}: {text:?}");
+        // The settings window's Games page lists the group the setup
+        // made (win32::installed), read from the machine's C: and from
+        // the folder of a C: that isn't mounted alike.
+        assert_eq!(cpu.bus.installed.added, ["Games"], "{core:?}");
+        let mounted = installed::list(&mut cpu);
+        let folder = scratch_path("progman");
+        let c = rust_dos::mount::MountSpec {
+            drive: 2,
+            path: folder.clone(),
+            opts: Default::default(),
+        };
+        let remembered = installed::list_host(&mut cpu, &c, std::slice::from_ref(&c), "there");
+        // A setup run while a profile played wrote to C:'s overlay: the
+        // links are there, not in the folder.
+        let empty = scratch_path("progman_empty");
+        fs::create_dir_all(&empty).unwrap();
+        let mut overlaid = c.clone();
+        overlaid.path = empty;
+        overlaid.opts.overlay = Some(folder.clone());
+        let in_overlay = installed::list_host(
+            &mut cpu,
+            &overlaid,
+            std::slice::from_ref(&overlaid),
+            "there",
+        );
+        for groups in [&mounted, &remembered, &in_overlay] {
+            let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+            assert_eq!(names, ["Games"], "{core:?}");
+            let game = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Game")
+                .expect("Game");
+            assert_eq!(game.path, "C:\\SUB DIR\\G.EXE", "{core:?}");
+            assert_eq!(game.arguments, "-x", "{core:?}");
+            assert!(game.program, "{core:?}");
+            let help = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Help")
+                .expect("Help");
+            assert_eq!(help.path, "C:\\WINDOWS\\WINHELP.EXE", "{core:?}");
+            assert_eq!(help.arguments, "C:\\T.HLP", "{core:?}");
+        }
+        assert_eq!(mounted[0].place, "", "{core:?}");
+        assert!(
+            mounted[0].items.iter().all(|i| i.drives.is_empty()),
+            "{core:?}"
+        );
+        assert_eq!(remembered[0].place, "there", "{core:?}");
+        assert!(
+            remembered[0].items.iter().all(|i| i.drives == [c.clone()]),
+            "{core:?}"
+        );
+        // The setup has ended at the prompt: with `win32_setup_list` off
+        // its install is only remembered, once.
+        let request = installed::take_request(&mut cpu, false, false);
+        let games = vec!["Games".to_string()];
+        assert_eq!(
+            request,
+            Some(installed::Request::Remember(games)),
+            "{core:?}"
+        );
+        assert_eq!(
+            installed::take_request(&mut cpu, false, false),
+            None,
+            "{core:?}"
+        );
     }
 }
 

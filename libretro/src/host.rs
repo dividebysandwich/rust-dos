@@ -62,6 +62,16 @@ pub fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
 }
 
 impl Machine {
+    /// Whether C:'s changes go to the saves folder: a game's, which
+    /// has what a setup installs there.
+    fn c_in_saves(&self) -> bool {
+        let saves = self.dirs.saves();
+        mounted_drives(&self.cpu)
+            .get(&2)
+            .and_then(|c| c.opts.overlay.as_ref())
+            .is_some_and(|overlay| overlay.starts_with(&saves))
+    }
+
     pub fn warn(&mut self, message: &str) {
         self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", message));
     }
@@ -98,7 +108,11 @@ impl Machine {
             self.end_game(previous);
         }
         let (base, _) = self.base_settings()?;
-        let mut prepared = games::prepare(id, &base, text, dir, content::home().as_deref())?;
+        // Display Properties' pick stays under the profile, which only a
+        // depth line of its own replaces (`hardware::keep_depth_pick`).
+        let mut over = base.clone();
+        let pick = rust_dos::hardware::keep_depth_pick(&self.cpu, &mut over, &self.settings);
+        let mut prepared = games::prepare(id, &over, text, dir, content::home().as_deref())?;
         for warning in &prepared.warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
@@ -147,7 +161,25 @@ impl Machine {
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        self.game = Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        let saved = rust_dos::hardware::profile_started(
+            &mut self.cpu,
+            &settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
+        self.game = Some(ActiveGame {
+            id: id.to_string(),
+            name: prepared.name,
+            saved,
+            base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            saves_lock: prepared.saves_lock,
+        });
         Ok(message)
     }
 
@@ -162,7 +194,10 @@ impl Machine {
     pub fn end_game(&mut self, game: ActiveGame) {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.cpu.bus.config_dir = Some(self.base.dir().to_path_buf());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(&self.cpu, &mut base, &self.settings);
+        if let Err(e) = self.apply(&base) {
             self.warn(&e);
         }
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
@@ -200,6 +235,11 @@ impl Machine {
             }
             Err(e) => Err(e),
         };
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        let new = new.map(|mut new| {
+            rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            new
+        });
         match new {
             Ok(new) => match self.apply(&new) {
                 Ok(Some(note)) => self.notices.push(note),
@@ -380,6 +420,73 @@ impl Host for Machine {
     fn launch_choices(&self, id: &str) -> Option<games::LaunchChoices> {
         let (text, dir) = self.game_profile(id).ok()?;
         games::launch_choices(&dir, &text)
+    }
+
+    fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+        self.cpu.bus.installed.groups.clone()
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        if self.program_running() {
+            return Err("A program is running: end it first, then start this one".to_string());
+        }
+        if !self.cpu.bus.win32.enabled {
+            return Err(rust_dos::win32::installed::windows_off(item));
+        }
+        self.cpu.queue_batch_lines(item.launch().commands());
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn refresh_installed(&mut self) {
+        rust_dos::win32::installed::refresh(&mut self.cpu);
+    }
+
+    /// Not while C:'s changes go to a game's saves (a package or a
+    /// profile playing): the install is that game's, and a profile of
+    /// its own would find none of it (`MainHost::game_saves`).
+    fn can_add_games(&self) -> bool {
+        !self.c_in_saves()
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        if self.c_in_saves() {
+            return Err("It is in the saves of the game playing: launch that game".to_string());
+        }
+        let dir = self.dirs.games();
+        let profiles = games::list(&dir);
+        let taken: Vec<String> = profiles.iter().map(|(e, _)| e.id.clone()).collect();
+        let id = games::slug(&item.title, &taken);
+        let base = self.game.as_ref().map_or(&self.saved, |g| &g.base);
+        // The drives are the content's, as for a new game.
+        let home = content::home();
+        let launch = item.launch();
+        let text =
+            games::launch_profile_text(&item.title, base, settings, &[], home.as_deref(), &launch)?;
+        if let Some(game) = games::same_launch(&profiles, &text, &dir, home.as_deref()) {
+            return Ok((
+                game.id.clone(),
+                format!("{} is in your games already", game.name),
+            ));
+        }
+        let path = dir.join(format!("{}.conf", id));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(&path, text))
+            .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Made the game profile {}",
+            path.display()
+        ));
+        Ok((
+            id,
+            format!("{} is in your games: Enter launches it", item.title),
+        ))
     }
 
     fn create_game(&mut self, new: &NewGame, settings: &Settings) -> Result<String, String> {

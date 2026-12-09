@@ -576,6 +576,7 @@ pub fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Err(code) = files::write_whole(cpu, &file, &bytes) {
         return Some(hresult(code));
     }
+    super::installed::link_written(cpu, &files::full_path(cpu, &file));
     if args[2] != 0 {
         links(cpu)[id].as_mut()?.file = Some(file);
     }
