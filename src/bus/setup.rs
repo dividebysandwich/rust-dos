@@ -300,8 +300,13 @@ impl Bus {
         }
         // Its size is part of `Bus::banshee_direct`'s answer.
         crate::voodoo::watch::bump();
-        self.ram.resize(len, 0);
-        self.ram.shrink_to_fit();
+        // A new zeroed block, as `with_memory` makes: the host gives its
+        // pages as they are first written, where `Vec::resize` would write
+        // every new byte, and it is the exact size.
+        let mut ram = vec![0; len];
+        let kept = len.min(self.ram.len());
+        ram[..kept].copy_from_slice(&self.ram[..kept]);
+        self.ram = ram;
         self.page_gen.resize(len >> GEN_SHIFT, 0);
         self.code_blocks.resize(len >> GEN_SHIFT, 0);
         self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);

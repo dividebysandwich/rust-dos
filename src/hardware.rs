@@ -132,7 +132,11 @@ pub fn resize_memory(cpu: &mut Cpu, memory: &crate::config::Memory) -> Option<St
         return None;
     }
     if !cpu.shell_idle() {
-        return Some(format!("the memory stays {} MB, not {} MB: a program is running", mb, memory.mb));
+        let why = match cpu.bus.boot {
+            Some(_) => "a system booted from a disk runs",
+            None => "a program is running",
+        };
+        return Some(format!("the memory stays {} MB, not {} MB: {}", mb, memory.mb, why));
     }
     let held = cpu.bus.xms.used_end() as usize;
     if held > memory.mb << 20 {
@@ -733,7 +737,8 @@ mod tests {
         let text = "[game]\nwindows=builtin\n[emulator]\ncpu=pentium_iii\nmemsize=512\n\
                     [autoexec]\nds9.exe\n";
         let base = Settings::default();
-        let prepared = crate::games::prepare("ds9", &base, text, std::path::Path::new("."), None).unwrap();
+        let dir = std::path::Path::new(".");
+        let prepared = crate::games::prepare("ds9", &base, text, dir, None).unwrap();
         let low: Vec<u8> = cpu.bus.ram()[..0x10_0000].to_vec();
         cpu.bus.write_8(0xF0_0000, 0x5A);
         assert_eq!(resize_memory(&mut cpu, &prepared.settings.memory()), None);
@@ -761,7 +766,8 @@ mod tests {
         let running = Settings::default();
         let profile = "[emulator]\nmachine=svga_voodoo3\nmemsize=64\n[mixer]\naudio_output=null\n\
                        [autoexec]\ngame.exe\n";
-        let prepared = crate::games::prepare("g", &running, profile, std::path::Path::new("."), None).unwrap();
+        let dir = std::path::Path::new(".");
+        let prepared = crate::games::prepare("g", &running, profile, dir, None).unwrap();
         assert_eq!(restart_settings(&running, &prepared.settings), ["audio_output"]);
         assert!(restart_settings(&running, &running).is_empty());
     }
