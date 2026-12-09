@@ -1,22 +1,26 @@
 //! OLEAUT32.DLL: the BSTR functions and VARIANTs' simplest ones, which
 //! setup programs and OLE32's PROPVARIANTs use; type libraries
 //! (typelib.rs), which controls register themselves with; error objects
-//! (errorinfo.rs); changes of VARIANTs' types (variant.rs); OLE's
-//! standard font and picture objects (font.rs, picture.rs) and their
-//! connection points (connpt.rs); and OleTranslateColor. OLEPRO32 has the
-//! objects' functions and OleTranslateColor too (olepro32.rs). A BSTR is
-//! a string of Unicode characters whose length in bytes is in the 4 bytes
-//! before it, and a zero after it, in a block of the task allocator, as
-//! Windows has it.
+//! (errorinfo.rs); changes of VARIANTs' types (variant.rs), DECIMALs
+//! (decimal.rs) and numbers read from strings (numparse.rs); DispCallFunc
+//! (dispcall.rs); OLE's standard font and picture objects (font.rs,
+//! picture.rs) and their connection points (connpt.rs); and
+//! OleTranslateColor. OLEPRO32 has the objects' functions and
+//! OleTranslateColor too (olepro32.rs). A BSTR is a string of Unicode
+//! characters whose length in bytes is in the 4 bytes before it, and a zero
+//! after it, in a block of the task allocator, as Windows has it.
 
 mod connpt;
+mod decimal;
 mod desc;
+mod dispcall;
 mod errorinfo;
 pub(crate) mod font;
 mod hash;
 mod invoke;
 pub(crate) mod model;
 mod msft;
+mod numparse;
 pub(crate) mod picture;
 pub(crate) mod safearray;
 pub(crate) mod signature;
@@ -396,7 +400,30 @@ static APIS: &[Api] = &[
     ),
     stdcall("DllRegisterServer", 320, 0, register_server),
     stdcall("DllUnregisterServer", 321, 0, register_server),
+    // The Visual Basic 5 runtime looks these up at its start, and calls
+    // VarParseNumFromStr's pointer for Val() without looking at it.
+    stdcall("DispCallFunc", 146, 8, dispcall::disp_call_func),
+    stdcall("CreateTypeLib2", 180, 3, create_type_lib2),
+    stdcall("VarDateFromUdate", 330, 3, variant::var_date_from_udate),
+    stdcall("VarUdateFromDate", 331, 4, variant::var_udate_from_date),
+    stdcall("GetAltMonthNames", 332, 2, variant::get_alt_month_names),
+    stdcall("VarNumFromParseNum", 47, 4, numparse::var_num_from_parse_num),
+    stdcall("VarParseNumFromStr", 46, 5, numparse::var_parse_num_from_str),
+    stdcall("VarDecFromR4", 193, 2, decimal::var_dec_from_r4),
+    stdcall("VarDecFromR8", 194, 3, decimal::var_dec_from_r8),
+    stdcall("VarDecFromDate", 195, 3, decimal::var_dec_from_date),
+    stdcall("VarDecFromI4", 192, 2, decimal::var_dec_from_i4),
+    stdcall("VarDecFromCy", 196, 3, decimal::var_dec_from_cy),
+    stdcall("VarR4FromDec", 216, 2, decimal::var_r4_from_dec),
 ];
+
+/// CreateTypeLib2(kind, file, out): a type library to write, which the
+/// built-in OLEAUT32 doesn't make yet. The call does what a call of a
+/// missing function does, failing with E_NOTIMPL for a program's own
+/// code; Windows gives an ICreateTypeLib2.
+fn create_type_lib2(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::not_written(cpu, DLL.name, "CreateTypeLib2", super::com::E_NOTIMPL)
+}
 
 /// DllRegisterServer() and DllUnregisterServer(): S_OK, as the built-in
 /// OLEPRO32 answers. The Visual Basic 6 runtime's setup, which Rockman
@@ -714,16 +741,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     picture::process_ended(cpu, pid);
 }
 
-/// The kinds of the tasks of the font and picture objects
-/// (`task::OLEAUT32_OBJECTS`), their first variable.
+/// The kinds of the tasks of the font and picture objects and of
+/// DispCallFunc (`task::OLEAUT32_OBJECTS`), their first variable.
 pub(super) const NOTIFY: u32 = 0;
 pub(super) const FONT_LOAD: u32 = 1;
 pub(super) const FONT_SAVE: u32 = 2;
 pub(super) const ADVISE: u32 = 3;
 pub(super) const PICTURE_LOAD: u32 = 4;
 pub(super) const PICTURE_SAVE: u32 = 5;
+/// DispCallFunc's call (dispcall.rs).
+pub(super) const DISP_CALL: u32 = 6;
 
-/// A step of a task of the font and picture objects.
+/// A step of a task of the font and picture objects or of DispCallFunc.
 pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(0) {
         NOTIFY => connpt::notify_step(cpu, t),
@@ -731,6 +760,7 @@ pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         FONT_SAVE => font::save_step(cpu, t, value),
         ADVISE => connpt::advise_step(cpu, t, value),
         PICTURE_SAVE => picture::save_step(cpu, t, value),
+        DISP_CALL => dispcall::step(cpu, t, value),
         _ => picture::load_step(cpu, t, value),
     }
 }
