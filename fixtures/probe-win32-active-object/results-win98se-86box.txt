@@ -14,7 +14,7 @@ revoke zero: 80070057
 strong register: 00000000
 strong cookie zero: 00000000
 strong refs: 00000001
-strong asked: 00000008 00000003 0000001B 00000000 00000018 00000019
+strong asked: 00000008 00000003 0000001B 00000000 00000018 00000019 
 item ! found: 00000001
 item none found: 00000000
 item lower found: 00000001
@@ -22,7 +22,7 @@ other class found: 00000000
 get: 00000000
 get out: 00000001
 get refs: 00000002
-get asked:
+get asked: 
 after release refs: 00000001
 get other: 800401E3
 get other out: 00000000
@@ -41,7 +41,7 @@ get after both: 800401E3
 get after both out: 00000000
 weak register: 00000000
 weak refs: 00000001
-weak asked: 00000008 00000003 0000001B 00000000 00000018 00000019
+weak asked: 00000008 00000003 0000001B 00000000 00000018 00000019 
 weak get: 00000000
 weak get out: 00000001
 weak revoke: 00000000

@@ -36,14 +36,18 @@ to `C:\ACTIVE\RESULTS.TXT`:
 
 ## The run
 
-`results-win98se.txt`: Windows 98 SE 4.10.2222 A, installed on a disk
-image and booted on rust-dos's emulated PC (`machine=svga_s3`,
-`cpu=pentium_ii`, 128 MB, `boot -l C`), so that Windows' own OLE32 and
-OLEAUT32 answer the calls. `ACTIVE.EXE` was copied into the image's
-`C:\PRB` and started from the Run dialog. The results are transcribed
-from Notepad. The run in 86Box with `tools/guest_probe.py` stopped at
-Windows' new-hardware dialogs, as the image had been installed on
-other hardware.
+`results-win98se-86box.txt`: Windows 98 SE in 86Box, on the standard
+machine of `docs/guest-probes.md`, so that Windows' own OLE32 and
+OLEAUT32 answer the calls, run with:
+
+```
+python tools/guest_probe.py --kind windows --image w98se.img \
+    --put fixtures/probe-win32-active-object/active.exe='C:\PRB\ACTIVE.EXE' \
+    --run 'C:\PRB\ACTIVE.EXE' --log 'C:\ACTIVE\RESULTS.TXT' --done done \
+    --out fixtures/probe-win32-active-object/results-win98se-86box.txt
+```
+
+The `asked` lines end with a space after the last value.
 
 Nothing in the log changes between runs: it holds results, counts and
 flags, no handles or addresses.
