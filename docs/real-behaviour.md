@@ -8,7 +8,8 @@ unchanged results") has the short rules. Read this before you write or
 review such a change.
 
 Everything here runs on the agent's own machine, with no person and no
-real hardware: the real BIOSes and systems run in 86Box.
+real hardware: the real BIOSes and systems run in 86Box, and where a
+probe can't run there, real Windows runs in rust-dos (source 3 below).
 
 #3517 is the example used below. 1st Person Pinball drew a box black
 because rust-dos's INT 10h character output didn't leave the VGA
@@ -24,7 +25,8 @@ character for a hidden page on the page on the screen.
 
 These count as evidence of what the real system does, best first:
 
-1. A probe on the real system: a real PC, or real Windows.
+1. A probe on the real system: a real PC, with real DOS or Windows
+   installed on it.
 2. A probe on an emulated real PC that runs the real BIOS ROM and the
    real DOS or Windows, in 86Box. The code that answers the call is then
    the real system's. This is the one to use: the sections below say
@@ -33,16 +35,20 @@ These count as evidence of what the real system does, best first:
    for what the system's own code decides: a call's result, what it
    writes, the errors it gives. The answer then comes from the real
    system's DLLs, and the built-in Windows code a change touches
-   doesn't run. Use it where the probe can't run in 86Box, such as an
-   image that stops at Windows' new-hardware dialogs. Where the result
-   rests on the processor, its page protection and exceptions, or
-   timing (a write to a read-only page, for example), rust-dos decides
-   that part too, so probe it in 86Box or on a real PC.
+   doesn't run. Use it only where the probe can't run in 86Box, such as
+   an image on which Windows, in 86Box, waits at its new-hardware
+   dialogs before the probe starts. rust-dos still decides every part
+   of the result that rests on the processor, its page protection and
+   exceptions, timing, the BIOS, or the emulated devices and what their
+   drivers read from them (a write to a read-only page, the memory
+   Windows finds, a display mode, for example). Probe those parts in
+   86Box or on a real PC; this probe isn't evidence for them.
 4. The vendor's documentation, cited by document and section, such as
    IBM's VGA technical reference or Microsoft's API reference. Ralf
    Brown's Interrupt List counts as documentation for what a call takes
    and returns. A side effect that no documentation lists needs a probe.
-   Where the documentation and a probe disagree, the probe wins.
+   Where the documentation and a probe disagree, the probe wins, except
+   on a part that rust-dos decides in a probe of the third kind.
 
 These aren't evidence. They tell you what to probe:
 
@@ -152,6 +158,17 @@ same probe on rust-dos at once and print where the two differ.
 [guest-probes.md](guest-probes.md) says how to set it up, how to make
 the installed image once, how to write a probe and how to run it.
 `fixtures/probe-child-popup/` is an example.
+
+Where the probe can't run in 86Box, it runs on real Windows booted
+from its own disk image in rust-dos (source 3 above). Boot a copy of
+the image with the probe in it. `tools/guest_probe.py --rust-dos`
+runs the probe on the built-in Windows instead, the code under test,
+so it doesn't serve here. Write the probe as for 86Box, and commit its
+log as `results-<system>-rust-dos-booted.txt`, such as
+`results-win98se-rust-dos-booted.txt`. Its README says why the probe
+couldn't run in 86Box, names the rust-dos commit and the machine's
+configuration (card, memory), and says which results rest only on the
+system's own code.
 
 ## Where it goes
 
