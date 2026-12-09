@@ -929,6 +929,10 @@ fn takes(cpu: &mut Cpu, build: impl FnOnce(&mut Vec<u32>)) -> bool {
 fn checked(def: &Def, value: u32) -> u32 {
     if def.kind.takes(value) {
         value
+    } else if matches!(def.kind, states::Kind::Bool) {
+        // Direct3D treats any nonzero Boolean as true. The card's
+        // commands take only 0 or 1.
+        1
     } else {
         def.reset
     }
