@@ -37,37 +37,48 @@ static DWORD micros(LONGLONG a, LONGLONG b)
     return (DWORD)MulDiv((int)(DWORD)(b - a), 1000000, (int)freq.LowPart);
 }
 
+static WAVEHDR *volatile cb_hdr[16];
+
 static void CALLBACK on_wave(HWAVEOUT h, UINT msg, DWORD inst, DWORD p1, DWORD p2)
 {
     if (msg == WOM_DONE) {
         LONG n = callbacks;
-        if (n < 16)
+        if (n < 16) {
             QueryPerformanceCounter(&cb_at[n]);
+            cb_hdr[n] = (WAVEHDR *)p1;
+        }
         callbacks = n + 1;
     }
 }
 
 static unsigned char silence[65536];
 static WAVEHDR hdr[4];
+/* A header of its own for each block of `idle_block`, so that a block
+   the driver still holds is never written again. */
+static WAVEHDR idle_hdr[16];
+static int idle_used;
 
 /* Miles's test: a block of `bytes`, written to an idle device. Logs
    whether WHDR_DONE was set when timeGetTime first moved on after the
    write, timeGetTime's milliseconds to WHDR_DONE as Miles counts them,
    and the performance counter's microseconds from the write to the
-   flag and to WOM_DONE. */
+   flag and to WOM_DONE, with whether that WOM_DONE was for this block.
+   Each block has a header of its own, and a block that isn't done
+   after a second is taken back with waveOutReset. */
 static void idle_block(HWAVEOUT wo, DWORD bytes, int round)
 {
-    WAVEHDR *h = &hdr[0];
-    DWORD t0, t1, done_at_tick, spins = 0;
+    WAVEHDR *h = &idle_hdr[idle_used++ & 15];
+    DWORD t0, t1, done_at_tick, done, spins = 0;
     LONGLONG w, d;
-    MMRESULT r;
+    MMRESULT r, p, reset = 0, u;
     MMTIME pos;
     h->lpData = (LPSTR)silence;
     h->dwBufferLength = bytes;
     h->dwFlags = 0;
     h->dwLoops = 0;
-    waveOutPrepareHeader(wo, h, sizeof(*h));
+    p = waveOutPrepareHeader(wo, h, sizeof(*h));
     callbacks = 0;
+    cb_hdr[0] = 0;
     w = now_qpc();
     r = waveOutWrite(wo, h, sizeof(*h));
     t0 = timeGetTime();
@@ -79,14 +90,35 @@ static void idle_block(HWAVEOUT wo, DWORD bytes, int round)
         ;
     d = now_qpc();
     t1 = timeGetTime() - t0;
+    done = h->dwFlags & WHDR_DONE;
     Sleep(50);
     pos.wType = TIME_BYTES;
     waveOutGetPosition(wo, &pos, sizeof(pos));
-    put("idle %u bytes round %d: write %u, done at first tick %u, timeGetTime to done %u ms, "
-        "write to done flag %u us, write to WOM_DONE %u us, callbacks %d, position %u\r\n",
-        bytes, round, r, done_at_tick ? 1 : 0, t1, micros(w, d),
-        callbacks ? micros(w, cb_at[0].QuadPart) : 0, (int)callbacks, pos.u.cb);
-    waveOutUnprepareHeader(wo, h, sizeof(*h));
+    if (!done)
+        reset = waveOutReset(wo);
+    u = waveOutUnprepareHeader(wo, h, sizeof(*h));
+    put("idle %u bytes round %d: prepare %u, write %u, done at first tick %u, done %u, "
+        "timeGetTime to done %u ms, write to done flag %u us, write to WOM_DONE %u us, "
+        "callbacks %d, first for this block %u, position %u, reset %u, unprepare %u\r\n",
+        bytes, round, p, r, done_at_tick ? 1 : 0, done ? 1 : 0, t1, micros(w, d),
+        callbacks ? micros(w, cb_at[0].QuadPart) : 0, (int)callbacks,
+        cb_hdr[0] == h ? 1 : 0, pos.u.cb, reset, u);
+}
+
+/* Miles's test as Miles runs it: the device opened afresh in `f`, one
+   block of 32 bytes, and the device closed. */
+static void fresh_device(WAVEFORMATEX *f, int round)
+{
+    HWAVEOUT wo;
+    MMRESULT r = waveOutOpen(&wo, WAVE_MAPPER, f, (DWORD)on_wave, 0, CALLBACK_FUNCTION);
+    if (r) {
+        put("fresh device round %d: waveOutOpen %u\r\n", round, r);
+        return;
+    }
+    put("fresh device round %d: ", round);
+    idle_block(wo, 32, round);
+    waveOutReset(wo);
+    put("fresh device round %d: waveOutClose %u\r\n", round, waveOutClose(wo));
 }
 
 /* Four blocks of `bytes` written one after another to an idle device:
@@ -184,6 +216,10 @@ void start(void)
     f.nBlockAlign = 1;
     f.wBitsPerSample = 8;
     f.cbSize = 0;
+    for (i = 0; i < 6; i++) {
+        fresh_device(&f, i);
+        Sleep(300);
+    }
     r = waveOutOpen(&wo, WAVE_MAPPER, &f, (DWORD)on_wave, 0, CALLBACK_FUNCTION);
     put("waveOutOpen %u\r\n", r);
     if (r == 0) {

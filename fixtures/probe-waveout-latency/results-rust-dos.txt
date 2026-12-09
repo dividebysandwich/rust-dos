@@ -2,20 +2,32 @@ version C0000A04, performance counter 1193182 Hz
 devices 1
 device 0: Built-in Windows sound, formats 00000FFF, channels 2, support 0000002C
 timeBeginPeriod(1) 0
+fresh device round 0: idle 32 bytes round 0: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 2 ms, write to done flag 1480 us, write to WOM_DONE 1468 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 0: waveOutClose 0
+fresh device round 1: idle 32 bytes round 1: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 2 ms, write to done flag 1481 us, write to WOM_DONE 1468 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 1: waveOutClose 0
+fresh device round 2: idle 32 bytes round 2: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1460 us, write to WOM_DONE 1457 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 2: waveOutClose 0
+fresh device round 3: idle 32 bytes round 3: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1460 us, write to WOM_DONE 1456 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 3: waveOutClose 0
+fresh device round 4: idle 32 bytes round 4: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1460 us, write to WOM_DONE 1456 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 4: waveOutClose 0
+fresh device round 5: idle 32 bytes round 5: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1460 us, write to WOM_DONE 1456 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 5: waveOutClose 0
 waveOutOpen 0
-idle 32 bytes round 0: write 0, done at first tick 0, timeGetTime to done 2 ms, write to done flag 1480 us, write to WOM_DONE 1468 us, callbacks 1, position 32
-idle 32 bytes round 1: write 0, done at first tick 0, timeGetTime to done 1 ms, write to done flag 1457 us, write to WOM_DONE 1454 us, callbacks 1, position 64
-idle 32 bytes round 2: write 0, done at first tick 0, timeGetTime to done 2 ms, write to done flag 1457 us, write to WOM_DONE 1454 us, callbacks 1, position 96
-idle 32 bytes round 3: write 0, done at first tick 0, timeGetTime to done 1 ms, write to done flag 1457 us, write to WOM_DONE 1454 us, callbacks 1, position 128
-idle 32 bytes round 4: write 0, done at first tick 0, timeGetTime to done 2 ms, write to done flag 1457 us, write to WOM_DONE 1454 us, callbacks 1, position 160
-idle 32 bytes round 5: write 0, done at first tick 0, timeGetTime to done 1 ms, write to done flag 1459 us, write to WOM_DONE 1456 us, callbacks 1, position 192
-idle 441 bytes round 0: write 0, done at first tick 0, timeGetTime to done 20 ms, write to done flag 20006 us, write to WOM_DONE 20004 us, callbacks 1, position 633
-idle 2205 bytes round 0: write 0, done at first tick 0, timeGetTime to done 100 ms, write to done flag 100007 us, write to WOM_DONE 100004 us, callbacks 1, position 2838
-idle 8820 bytes round 0: write 0, done at first tick 0, timeGetTime to done 400 ms, write to done flag 400006 us, write to WOM_DONE 400004 us, callbacks 1, position 11658
-stream of 4 x 32 bytes: done after 1458, 2913, 4363, 5813 us
-stream of 4 x 2205 bytes: done after 100009, 200009, 300008, 400009 us
-32 bytes written 100 ms after 8820 bytes: first done after 400007 us, second 301456 us after its write, 1452 us after the first
-32 bytes written 50 ms after 2205 bytes: first done after 100009 us, second 51453 us after its write, 1449 us after the first
+idle 32 bytes round 0: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 2 ms, write to done flag 1460 us, write to WOM_DONE 1456 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+idle 32 bytes round 1: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1459 us, write to WOM_DONE 1455 us, callbacks 1, first for this block 1, position 64, reset 0, unprepare 0
+idle 32 bytes round 2: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 2 ms, write to done flag 1458 us, write to WOM_DONE 1455 us, callbacks 1, first for this block 1, position 96, reset 0, unprepare 0
+idle 32 bytes round 3: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1459 us, write to WOM_DONE 1455 us, callbacks 1, first for this block 1, position 128, reset 0, unprepare 0
+idle 32 bytes round 4: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 2 ms, write to done flag 1460 us, write to WOM_DONE 1455 us, callbacks 1, first for this block 1, position 160, reset 0, unprepare 0
+idle 32 bytes round 5: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 1 ms, write to done flag 1459 us, write to WOM_DONE 1455 us, callbacks 1, first for this block 1, position 192, reset 0, unprepare 0
+idle 441 bytes round 0: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 20 ms, write to done flag 20008 us, write to WOM_DONE 20004 us, callbacks 1, first for this block 1, position 633, reset 0, unprepare 0
+idle 2205 bytes round 0: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 100 ms, write to done flag 100009 us, write to WOM_DONE 100005 us, callbacks 1, first for this block 1, position 2838, reset 0, unprepare 0
+idle 8820 bytes round 0: prepare 0, write 0, done at first tick 0, done 1, timeGetTime to done 400 ms, write to done flag 400009 us, write to WOM_DONE 400004 us, callbacks 1, first for this block 1, position 11658, reset 0, unprepare 0
+stream of 4 x 32 bytes: done after 1462, 2915, 4364, 5816 us
+stream of 4 x 2205 bytes: done after 100012, 200014, 300015, 400009 us
+32 bytes written 100 ms after 8820 bytes: first done after 400009 us, second 301457 us after its write, 1452 us after the first
+32 bytes written 50 ms after 2205 bytes: first done after 100007 us, second 51451 us after its write, 1450 us after the first
 waveOutReset 0
 waveOutClose 0
 done

@@ -14,13 +14,17 @@ whether Windows 98 SE marks such a block done that soon.
 22050 Hz, 8 bits) and a callback function, as Miles does, after
 `timeBeginPeriod(1)`. Then it:
 
-- writes a block of 32 bytes of silence to the idle device six times,
-  300 ms apart, as Miles does: it reads timeGetTime after the write,
-  waits for it to move on, logs whether the block had WHDR_DONE then
-  ("done at first tick"), and then waits for WHDR_DONE, for a second at
-  most. It logs the milliseconds that took by timeGetTime, the
+- opens the device, writes one block of 32 bytes of silence and closes
+  the device again, six times, 300 ms apart, as Miles does;
+- on one open device, writes a block of 32 bytes six times, 300 ms
+  apart, each with a header of its own: it reads timeGetTime after the
+  write, waits for it to move on, logs whether the block had WHDR_DONE
+  then ("done at first tick"), and then waits for WHDR_DONE, for a
+  second at most, taking a block that isn't done back with
+  waveOutReset. It logs the milliseconds that took by timeGetTime, the
   microseconds from the write to WHDR_DONE and to WOM_DONE by the
-  performance counter, the callbacks and waveOutGetPosition in bytes;
+  performance counter, the callbacks, whether the first WOM_DONE was
+  for this block, and waveOutGetPosition in bytes;
 - does the same once with blocks of 441, 2205 and 8820 bytes (20, 100
   and 400 ms);
 - writes four blocks of 32 bytes, then four of 2205 bytes, one after
@@ -49,29 +53,23 @@ rust-dos-lock shared --name guest-probe-wavlat -- \
 ```
 
 The same program ran on the built-in Windows 98 SE of rust-dos
-(`win32=true`, `win32_version=98se`) at main's ee37f3167:
+(`win32=true`, `win32_version=98se`) at main's b2bd8c6ae:
 `results-rust-dos.txt`. The microseconds change a little from run to
 run.
 
 ## Results
 
-- **Windows 98 SE marks a short block done at once.** In 4 of the 6
-  tries with 32 bytes, and with 441 and 2205 bytes, the block had
-  WHDR_DONE before timeGetTime first moved on: about 0.1 ms after
-  waveOutWrite, and WOM_DONE came about 0.04 ms after the write. The
-  Sound Blaster's driver takes the samples into its own buffer and
-  gives the block back. So Miles's loop takes the path that leaves its
-  end time unset on Windows 98 SE too.
-- **The other tries never ended.** In tries 0 and 2 with 32 bytes and
-  with 8820 bytes, the block wasn't done after a second and no
-  WOM_DONE came; from the 8820 bytes on, no block was done at all, and
-  the position stayed at 1376 bytes. This looks like 86Box's Sound
-  Blaster or its driver stopping, and the probe can't tell which. It
-  doesn't change the first point.
+- **On 86Box the first block never ended.** On a freshly opened device
+  the 32-byte block wasn't done after a second, and came back only
+  through waveOutReset (one WOM_DONE, for that block). After that every
+  waveOutOpen failed with MMSYSERR_ALLOCATED (4), so the other rounds
+  didn't run. 86Box's Sound Blaster, or this machine's setup of it,
+  doesn't play here, and the probe can't say when Windows 98 SE marks
+  such a block done. An earlier version of the probe that wrote one
+  header again before the driver had given it back seemed to show
+  blocks done at once; that was an earlier round's block coming back.
 - **The built-in Windows marks a block done when it has played.** On
-  rust-dos each block was done after its own length at 22050 Hz: 1.46
-  ms for 32 bytes, after timeGetTime had moved on, and blocks written
-  one after another were done one length apart. In Longbow Gold
-  Miles's block on the built-in Windows was still done by the time the
-  clock moved on (a trace of #3619 found it done at the first pass),
-  so the game takes the same path on both.
+  rust-dos each 32-byte block was done 1.46 ms after its write, after
+  timeGetTime had moved on, on a fresh device and on one left open.
+  Longer blocks were done after their own length at 22050 Hz, and
+  blocks written one after another one length apart.

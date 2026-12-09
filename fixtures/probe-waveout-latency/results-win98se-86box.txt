@@ -2,20 +2,12 @@ version C0000A04, performance counter 1193180 Hz
 devices 1
 device 0: SB16 Wave Out [220], formats 00000FFF, channels 2, support 0000002C
 timeBeginPeriod(1) 0
-waveOutOpen 0
-idle 32 bytes round 0: write 0, done at first tick 0, timeGetTime to done 1000 ms, write to done flag 1000391 us, write to WOM_DONE 0 us, callbacks 0, position 32
-idle 32 bytes round 1: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 150 us, write to WOM_DONE 85 us, callbacks 1, position 64
-idle 32 bytes round 2: write 0, done at first tick 0, timeGetTime to done 1000 ms, write to done flag 998942 us, write to WOM_DONE 0 us, callbacks 0, position 96
-idle 32 bytes round 3: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 106 us, write to WOM_DONE 41 us, callbacks 1, position 128
-idle 32 bytes round 4: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 106 us, write to WOM_DONE 41 us, callbacks 1, position 160
-idle 32 bytes round 5: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 104 us, write to WOM_DONE 39 us, callbacks 1, position 192
-idle 441 bytes round 0: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 100 us, write to WOM_DONE 43 us, callbacks 1, position 633
-idle 2205 bytes round 0: write 0, done at first tick 1, timeGetTime to done 1 ms, write to done flag 83 us, write to WOM_DONE 39 us, callbacks 1, position 1376
-idle 8820 bytes round 0: write 0, done at first tick 0, timeGetTime to done 1000 ms, write to done flag 998941 us, write to WOM_DONE 0 us, callbacks 0, position 1376
-stream of 4 x 32 bytes: done after 0, 0, 0, 0 us
-stream of 4 x 2205 bytes: done after 0, 0, 0, 0 us
-32 bytes written 100 ms after 8820 bytes: first done after 0 us, second 0 us after its write, 0 us after the first
-32 bytes written 50 ms after 2205 bytes: first done after 0 us, second 0 us after its write, 0 us after the first
-waveOutReset 0
-waveOutClose 0
+fresh device round 0: idle 32 bytes round 0: prepare 0, write 0, done at first tick 0, done 0, timeGetTime to done 1000 ms, write to done flag 1000506 us, write to WOM_DONE 1053286 us, callbacks 1, first for this block 1, position 32, reset 0, unprepare 0
+fresh device round 0: waveOutClose 0
+fresh device round 1: waveOutOpen 4
+fresh device round 2: waveOutOpen 4
+fresh device round 3: waveOutOpen 4
+fresh device round 4: waveOutOpen 4
+fresh device round 5: waveOutOpen 4
+waveOutOpen 4
 done
