@@ -4875,6 +4875,9 @@ fn check_guard_band_caps(test: &str, d3d7: bool) {
         let read_band = |at| [0, 4, 8, 12].map(|i| peek_f32(&cpu, data + at + i));
         assert_eq!(peek(&cpu, data + SEEN), 2);
         assert_eq!(peek(&cpu, data + ENUMERATED), RGB);
+        // The RGB device keeps its band whatever the card. DirectX 8.0a's
+        // reports a nonzero one (`voodoo3-guard-band/win95-dx8a.txt`),
+        // which waits for a measurement of 9.0c's (#3592).
         assert_eq!(read_band(ENUMERATED + 4), [0.0; 4], "{board:?} RGB");
         assert_eq!(peek(&cpu, data + ENUMERATED + 20), HAL);
         let enumerated = read_band(ENUMERATED + 24);

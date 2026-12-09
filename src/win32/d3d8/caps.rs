@@ -32,6 +32,7 @@ pub const MAX_POINT_SIZE: f32 = 1.0;
 
 /// D3DCAPS8's size.
 const SIZE: usize = 53 * 4;
+/// GuardBandLeft, Top, Right and Bottom: D3DCAPS8's words 29 to 32.
 const GUARD_BAND_WORDS: std::ops::Range<usize> = 29..33;
 
 /// The card of the display adapter that Direct3D 8 has its HAL device
@@ -50,7 +51,11 @@ pub enum Whose {
     Device { behavior: u32 },
 }
 
-/// D3DCAPS8's words, the adapter's or a device's.
+/// D3DCAPS8's words, the adapter's or a device's, which Direct3D 9's
+/// caps start from. The guard band here is the HAL description's on
+/// every card: `write` zeroes it for the Voodoo3, whose driver reports
+/// none through Direct3D 8, and Direct3D 9 keeps it until measured
+/// (#3582).
 pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
     // `check_device` and `device::create` let only a machine with a card
     // here ask.
