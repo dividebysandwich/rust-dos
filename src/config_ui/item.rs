@@ -177,6 +177,8 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    /// The built-in Windows' desktop depth (`win32_depth`).
+    Win32Depth,
     Win32SetupList,
     /// The DOS version programs are told.
     DosVersion,
@@ -422,6 +424,7 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Depth => "Windows color depth",
             Win32SetupList => "Show what a setup installed",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
@@ -657,6 +660,8 @@ impl Item {
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
+            // The desktop is the built-in Windows'.
+            Item::Win32Depth => s.win32,
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -943,6 +948,18 @@ impl Item {
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
             Win32 => on_off(s.win32),
+            Win32Depth => {
+                use crate::config::DesktopDepth;
+                match s.win32_depth {
+                    DesktopDepth::Adapter => "auto (the display card's)".to_string(),
+                    DesktopDepth::Palette => "8-bit, 256 colors".to_string(),
+                    DesktopDepth::HighColor => "16-bit High Color".to_string(),
+                    // The card's own True Color, whichever is asked for.
+                    DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32 => {
+                        format!("{}-bit True Color", s.machine.true_color_bits())
+                    }
+                }
+            }
             Win32SetupList => on_off(s.win32_setup_list),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
