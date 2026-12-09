@@ -8,7 +8,7 @@ completed any mission, and the single-player 3D Hardware option is
 still set to No. The plan changes that option itself.
 
 - `--arg game=DIR` is the installed C: drive, including its registry.
-- `--arg disc1=FILE` is the first CD image, mounted read-only as D:.
+- `--arg disc1=FILE` is the matching disc 1 ISO, mounted read-only as D:.
 
 ## Cargo approach
 
@@ -27,20 +27,24 @@ pickup. It doesn't reach save/load, disc 2 or multiplayer.
 
 The setup uses a Pentium II, 128 MB, built-in Windows 98 SE and a
 Voodoo3 with its deterministic software renderer at 150000 cycles.
-The game's 3D Hardware option still selects Direct3D. The emulator's
-log shows `IDirect3DDevice_Execute` and repeated
-`IDirectDraw_GetVerticalBlankStatus` from two sites in the game.
-The Win32 call counter includes all Win32 calls, including any
-accounted for by idle skips. The call names in the log distinguish
-the vertical-blank queries from the rest.
+The game's 3D Hardware option selects Direct3D. Check the runner's
+`emulator.log` for `IDirect3DDevice_Execute` and the sustained
+`IDirectDraw_GetVerticalBlankStatus` polling at `00506BAE` and
+`00506BC6`. The delta in `/api/stats` at `win32_calls.calls` includes
+all Win32 calls, including any accounted for by idle skips. Use the
+named log entries to confirm that a replay reached the polling path.
+
+The menu clicks use the baseline's emulated times. When testing a
+change that moves startup, movie playback or mission loading, check
+the stop images before comparing the flight counters.
 
 ## Results
 
 Executable commit `538efeea8abf190a3af43bb4e20bd39bddc1a8e7`.
-Source at `bab1491559` differs only in the Worms 2 fixture README.
+The Windows release executable's XXH3-128 is
+`e23b778a5615168010e559342ab52776`.
 From 85 to 115 emulated seconds: 1,710,339 Voodoo3 triangles, 891
-flips and 89,987,540 Win32 calls. The log shows the fast polling site
-at `00506BC6`.
+flips and 89,987,540 total Win32 calls.
 
 | Stop (ms) | Instructions | Picture (XXH3-128) |
 |---|---|---|
