@@ -14,6 +14,7 @@ mod win16;
 
 mod conformance_tests;
 mod win32_audio_tests;
+mod win32_co_file_time_tests;
 mod win32_comctl32_tests;
 mod win32_com_server_tests;
 mod win32_comm_tests;
