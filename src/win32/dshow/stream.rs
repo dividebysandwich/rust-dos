@@ -16,6 +16,12 @@
 //! the clock passes the end, or without a clock when the pictures run
 //! out.
 //!
+//! The graph GetFilterGraph gives is the stream's own, as the filter
+//! graph manager the stream manages is on Windows (graph.rs): its
+//! IBasicAudio sets the volume and balance the default renderer plays
+//! the sound at, and its IMediaControl runs and stops the stream. Its
+//! other interfaces answer as an empty graph's do.
+//!
 //! A synchronous update blocks the thread until its picture's time. An
 //! asynchronous one (SSUPDATE_ASYNC, or with an event) returns
 //! MS_S_PENDING, and the process's multimedia thread completes it at
@@ -27,18 +33,21 @@
 //! read again when it is next wanted, and not the picture decoder, which
 //! starts again at the key frame before the next picture.
 
+use super::filter::{STATE_RUNNING, STATE_STOPPED};
 use super::{
     E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, E_UNEXPECTED, FILE_NOT_FOUND,
     Kind, MSPID_PRIMARY_AUDIO, MSPID_PRIMARY_VIDEO, S_FALSE, S_OK, VFW_E_UNKNOWN_FILE_TYPE, put32,
     put64,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
 use crate::win32::ddraw::{self, Format as PixelFormat, picture};
 use crate::win32::dsound::device::{Format, WAVE_FORMAT_PCM};
 use crate::win32::gdi32::surface::dib_stride;
 use crate::win32::thread::{self, Wait};
 use crate::win32::winmm::mci::media::{self, Media, Pictures};
+use crate::win32::winmm::mci::video::attenuate;
 use crate::win32::winmm::wave;
 use std::sync::Arc;
 
@@ -78,6 +87,10 @@ const COMPSTAT_ABORT: u32 = 0x4;
 /// 100-nanosecond units (STREAM_TIME) a millisecond.
 const UNITS_MS: u64 = 10_000;
 
+/// The save-state version from which a multimedia stream keeps its
+/// renderer's volume and balance (`Multi::gain`).
+pub const GAIN_SAVED: u16 = 157;
+
 /// A multimedia stream's state, in its `Kind::Multi`.
 #[derive(Clone, Debug, Default)]
 pub struct Multi {
@@ -104,6 +117,10 @@ pub struct Multi {
     pub ended: bool,
     /// The file, which a save state doesn't keep.
     pub media: Option<Arc<Media>>,
+    /// The default renderer's volume and balance, which IBasicAudio of
+    /// the stream's graph sets (graph.rs): hundredths of a decibel, as
+    /// `video::Video::volume` has them.
+    pub gain: Since<GAIN_SAVED, (i32, i32)>,
 }
 
 /// A DirectDraw media stream's state, in its `Kind::Video`.
@@ -578,6 +595,7 @@ fn run(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
         m.started = Some(now);
     }
     start_sound(cpu, id);
+    graph_state(cpu, id, STATE_RUNNING);
     reschedule(cpu);
     Ok(())
 }
@@ -590,18 +608,85 @@ fn halt(cpu: &mut Cpu, id: u32) {
         m.started = None;
     }
     stop_sound(cpu, id);
+    graph_state(cpu, id, STATE_STOPPED);
     reschedule(cpu);
 }
 
-/// The renderer's sound plays from where the running stream `id` is.
+/// The state of the graph of the multimedia stream `id`, which runs when
+/// the stream does (IMediaControl's, graph.rs).
+fn graph_state(cpu: &mut Cpu, id: u32, state: u32) {
+    let g = multi(cpu, id).map_or(0, |m| m.graph);
+    if let Some(g) = super::graph::graph(cpu, g) {
+        g.state = state;
+    }
+}
+
+/// IMediaControl of the graph of the multimedia stream `id` moves the
+/// stream: Run runs it, and Pause and Stop stop its clock where it is.
+/// The graph's state is then `state`.
+pub(super) fn control(cpu: &mut Cpu, id: u32, state: u32) -> u32 {
+    if state == STATE_RUNNING {
+        if let Err(e) = run(cpu, id) {
+            return e;
+        }
+    } else {
+        halt(cpu, id);
+    }
+    graph_state(cpu, id, state);
+    S_OK
+}
+
+/// The multimedia stream whose graph `graph` is: the one it made, or the
+/// one the program gave Initialize.
+pub(super) fn of_graph(cpu: &mut Cpu, graph: u32) -> Option<u32> {
+    super::state(cpu)
+        .objects
+        .iter()
+        .find(|o| matches!(&o.kind, Kind::Multi { m } if m.graph == graph))
+        .map(|o| o.id)
+}
+
+/// The multimedia stream whose graph `graph` is, if the stream has the
+/// default audio renderer, which IBasicAudio of the graph is then.
+pub(super) fn renderer_of_graph(cpu: &mut Cpu, graph: u32) -> Option<u32> {
+    let id = of_graph(cpu, graph)?;
+    multi(cpu, id).filter(|m| m.renderer)?;
+    Some(id)
+}
+
+/// The default renderer's volume and balance (`Multi::gain`).
+pub(super) fn gain(cpu: &mut Cpu, id: u32) -> (i32, i32) {
+    multi(cpu, id).map_or((0, 0), |m| *m.gain)
+}
+
+/// The default renderer of the multimedia stream `id` plays at the
+/// volume and balance given: a sound that plays goes on from where the
+/// stream is at them.
+pub(super) fn set_gain(cpu: &mut Cpu, id: u32, volume: i32, balance: i32) {
+    let Some(m) = multi(cpu, id) else {
+        return;
+    };
+    *m.gain = (volume, balance);
+    if m.started.is_some() {
+        stop_sound(cpu, id);
+        start_sound(cpu, id);
+    }
+}
+
+/// The renderer's sound plays from where the running stream `id` is, at
+/// its volume and balance. At -10000, silence, there is none to play.
 fn start_sound(cpu: &mut Cpu, id: u32) {
+    let now = cpu.bus.clock.now_micros();
     let Some(m) = multi(cpu, id) else {
         return;
     };
     if !m.renderer || m.started.is_none() {
         return;
     }
-    let pos = m.pos;
+    let (pos, (volume, balance)) = (time_at(m, now), *m.gain);
+    if volume <= -10000 {
+        return;
+    }
     let Some(media) = media(cpu, id) else {
         return;
     };
@@ -612,7 +697,9 @@ fn start_sound(cpu: &mut Cpu, id: u32) {
     if at >= data.len() {
         return;
     }
-    let sound = wave::play_wav(cpu, *f, data[at..].to_vec(), false);
+    let mut samples = data[at..].to_vec();
+    attenuate(f, &mut samples, volume, balance);
+    let sound = wave::play_wav(cpu, *f, samples, false);
     if let Some(m) = multi(cpu, id) {
         m.sound = sound;
     }
@@ -735,10 +822,15 @@ pub fn get_filter_graph(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut g = multi(cpu, id).map_or(0, |m| m.graph);
     if g == 0 {
-        // The stream keeps the reference the new graph has.
+        // The stream keeps the reference the new graph has, which runs
+        // when the stream does.
         g = super::graph::new(cpu);
-        if let Some(m) = multi(cpu, id) {
+        let running = multi(cpu, id).is_some_and(|m| {
             m.graph = g;
+            m.started.is_some()
+        });
+        if running {
+            graph_state(cpu, id, STATE_RUNNING);
         }
     }
     let Some(at) = super::block(cpu, g, super::GRAPH_BUILDER) else {
@@ -1651,7 +1743,8 @@ crate::state_fields!(Multi {
     started,
     sound,
     end_event,
-    ended
+    ended,
+    gain
 } skip {
     media
 });
