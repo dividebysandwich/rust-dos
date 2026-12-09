@@ -883,9 +883,11 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> 
     // The limit describes the end only for an expand-up segment.
     let data_up = (desc >> 40) & 0x1C == 0x10;
     let guarded = low && data_up && base < FIRST_USER_PAGE * PAGE;
+    // A selector rebased here may still have an old MapLS record.
+    // The guarded pages belong to the system, so use the current base.
     let (at, window) = if !guarded && (low || base == 0) {
         (base, None)
-    } else if let Some(base) = base_in(cpu, pid, sel) {
+    } else if !guarded && let Some(base) = base_in(cpu, pid, sel) {
         (base, None)
     } else {
         let sel = sel | 7;
@@ -2649,6 +2651,27 @@ mod tests {
             assert_eq!(ldt::read(&cpu, client, sel), desc);
             assert!(cpu.bus.win32.win16.aliases.is_empty());
         }
+    }
+
+    #[test]
+    fn a_map_ls_selector_rebased_to_bios_data_uses_its_new_base() {
+        let mut cpu = alias_machine();
+        let buffer = with_memory(&mut cpu, 2, |memory, bus| {
+            let buffer = memory.reserve(None, 0x1_0000, PRIVATE, SHARED).unwrap();
+            memory.commit_page(bus, buffer, PAGE_READWRITE).unwrap();
+            memory.write(bus, buffer + 0x10, &[0xA5]).unwrap();
+            buffer
+        })
+        .unwrap();
+        let sel = (map_ls_from(&mut cpu, 2, buffer) >> 16) as u16;
+        assert_ne!(sel, 0);
+        assert!(write(&mut cpu, 1, 0x410, &[0x42]));
+        assert!(crate::win16::dpmi::set_base(&mut cpu, sel, 0x400));
+        assert!(share_selector(&mut cpu, sel));
+
+        let client = cpu.bus.win32.processes[1].system;
+        let base = ldt::base_of(ldt::read(&cpu, client, sel));
+        assert_eq!(read(&mut cpu, 2, base + 0x10, 1), Some(vec![0x42]));
     }
 
     /// Rewriting the Win16 selector releases the old Win32 descriptor

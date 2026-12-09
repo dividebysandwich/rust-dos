@@ -1,6 +1,6 @@
 /* Native Windows 98 comparison for WinQuake's PMPRO32 selector path.
  * Uses the original game's two unchanged DLLs beside the probe.
- * Reads only and records behavior, not BIOS or video-memory contents. */
+ * Logs descriptors and read outcomes and discards the bytes read. */
 #include <windows.h>
 #include <setjmp.h>
 #include <stdio.h>
