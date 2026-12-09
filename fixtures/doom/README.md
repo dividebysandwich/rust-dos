@@ -22,6 +22,21 @@ release, and its harness has no debug server, so these scenes are here.
 card) and sets the keyboard layout. Its `[autoexec]` clears the screen
 and changes to C:, so each scene starts at the prompt.
 
+## Scene: two players over IPX
+
+Use the registered installation above and its `IPXSETUP.EXE`,
+XXH3-128 `79ae82577f2aa7764fd968d3f1d4e458`. Make a private copy for
+each guest. Both use the default 486 and SVGA, 30000 cycles, a US
+keyboard and null audio. Join a single room on a relay bound to
+`127.0.0.1`, with IPX enabled and online play disabled.
+
+Enter `IPXSETUP -nodes 2 -warp 1 1` at both DOS prompts. After the
+level opens and the screen transition ends, hold Up for 400 emulated
+milliseconds on each guest. Check that both are playing E1M1 and
+that `/api/net` reports IPX packets received and relay frames in both
+directions. The two guests run live to exchange packets. Their
+counter snapshots need not be at the same emulated time.
+
 ## Scene: waits
 
 For the waits of `POST /api/input/batch` and for `--input-script`

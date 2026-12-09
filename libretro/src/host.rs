@@ -121,6 +121,13 @@ impl Machine {
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
+            self.warn(&format!("{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(&mut self.cpu, &settings);
+        for problem in problems {
+            self.warn(&format!("{}.conf: {}", id, problem));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
         for spec in &prepared.drives {
@@ -179,6 +186,7 @@ impl Machine {
             pad,
             choose_after: false,
             saves_lock: prepared.saves_lock,
+            lan,
         });
         Ok(message)
     }
@@ -200,6 +208,10 @@ impl Machine {
         if let Err(e) = self.apply(&base) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &base.memory()) {
+            self.warn(&e);
+        }
+        games::end_lan(&mut self.cpu, &game);
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
             self.warn(&e);
         }
@@ -391,11 +403,13 @@ impl Host for Machine {
         self.confirm_launch = None;
         rust_dos::keyboard::release_all(&mut self.cpu.bus);
         self.cpu.bus.joystick.set_pad(0, None);
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {

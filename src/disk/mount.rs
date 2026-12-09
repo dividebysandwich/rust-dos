@@ -394,7 +394,8 @@ impl DiskController {
         let win32_label = (!Self::names_label(opts)).then_some(win32_label);
         let volume_label = if volume_label.is_empty() { "CDROM".to_string() } else { volume_label };
         // Which subchannel file beside the image it reads, and whether it
-        // is a CopyLok disc, for the log.
+        // is a CopyLok disc, or a SafeDisc disc that the image can't pass,
+        // for the log.
         for note in image.notes() {
             crate::diskdelta::note(note.clone());
         }

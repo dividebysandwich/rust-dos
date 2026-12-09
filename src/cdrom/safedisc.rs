@@ -1,0 +1,141 @@
+//! SafeDisc: Macrovision's (C-Dilla's) disc protection of 1998 to 2005.
+//! The emulator needs nothing of its own to run it: the protection checks
+//! the disc through the drive, and an image that keeps the disc as it is
+//! passes as the disc does. This module only recognizes the disc, so that
+//! opening an image can say when the image can't pass the check, which the
+//! protection then reports as a missing disc ("Cannot locate the CD-ROM",
+//! "Please insert the original CD").
+//!
+//! A SafeDisc disc keeps the protection's files in its root directory:
+//! 00000001.TMP on every version, and CLCD32.DLL, CLOKSPL.EXE and
+//! DPLAYERX.DLL on the early ones.
+//!
+//! Mastering also writes a record into the primary volume descriptor:
+//! binary data from the descriptor's byte 1139 on, the second half of its
+//! application use field (bytes 883 to 1394), up to 256 bytes of it, the
+//! rest zeros. SafeDisc 1's loader (Jane's F/A-18 Simulator's F18.EXE)
+//! reads sector 16 through ASPI and refuses a disc without the record.
+//! Every rip of a SafeDisc disc we have keeps it: 32 images of more than
+//! 20 discs from 1998 to 2004, Redump's BINs and ISOs read from the disc.
+//! An image that a burning tool builds from the disc's files gets a
+//! descriptor of its own, with nothing there, or spaces, or the tool's
+//! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
+//! burned from it: no drive or emulator can make such an image pass.
+
+use super::DATA_SECTOR;
+
+/// Where the record starts in the primary volume descriptor.
+const RECORD: usize = 1139;
+/// Where the application use field ends, and the reserved bytes start.
+const RESERVED: usize = 1395;
+
+/// The files in its root directory that mark a SafeDisc disc.
+pub const MARKER_FILES: [&str; 2] = ["00000001.TMP", "CLCD32.DLL"];
+
+/// Whether `pvd`, the disc's primary volume descriptor, has the record
+/// SafeDisc's mastering writes: bytes from 1139 on that aren't all zeros,
+/// spaces or other printable ASCII text, which is what an authoring tool
+/// writes there.
+pub fn has_record(pvd: &[u8; DATA_SECTOR]) -> bool {
+    pvd[RECORD..RESERVED]
+        .iter()
+        .any(|&b| b != 0 && !(0x20..0x7F).contains(&b))
+}
+
+/// What to tell the user about an image of a SafeDisc disc, named `shown`,
+/// if the image can't pass the protection's check: `raw` says whether it
+/// keeps whole 2352-byte sectors, and `record` whether its primary volume
+/// descriptor has SafeDisc's record (`has_record`). An image that has both
+/// gets no note, though it still fails if its dumper rebuilt the sectors
+/// the drive couldn't read, or it was made from an ISO: telling those
+/// apart from a good rip takes a read of every sector, which opening the
+/// image doesn't do.
+pub fn note(shown: &str, raw: bool, record: bool) -> Option<String> {
+    let rebuilt = "its primary volume descriptor lacks the record SafeDisc's mastering \
+                   writes, so the image was built from the disc's files, not read from the \
+                   disc, and the protection refuses it as it would on a real PC";
+    match (raw, record) {
+        (true, true) => None,
+        (true, false) => Some(format!(
+            "{} is a SafeDisc disc, but {}. A rip of the original disc, as redumper's \
+             BIN and CUE, passes the check",
+            shown, rebuilt
+        )),
+        (false, true) => Some(format!(
+            "{} is a SafeDisc disc, but the image doesn't keep whole 2352-byte sectors, so \
+             it can't hold the sectors a drive fails to read, and the protection's check \
+             fails as with a copy on a real PC. A rip of whole sectors, as redumper's BIN \
+             and CUE, passes it",
+            shown
+        )),
+        (false, false) => Some(format!(
+            "{} is a SafeDisc disc, but {}. It also doesn't keep whole 2352-byte sectors, \
+             so it can't hold the sectors a drive fails to read. A rip of the original \
+             disc, as redumper's BIN and CUE, passes the check",
+            shown, rebuilt
+        )),
+    }
+}
+
+/// A primary volume descriptor whose application use field holds `field`
+/// from its start (byte 883), zeros after it.
+#[cfg(test)]
+pub(crate) fn pvd_with(field: &[u8]) -> [u8; DATA_SECTOR] {
+    let mut pvd = [0u8; DATA_SECTOR];
+    pvd[0] = 1;
+    pvd[1..6].copy_from_slice(b"CD001");
+    pvd[6] = 1;
+    pvd[883..883 + field.len()].copy_from_slice(field);
+    pvd
+}
+
+/// A primary volume descriptor with a SafeDisc record like a pressed
+/// disc's: 128 bytes of binary data from byte 1139.
+#[cfg(test)]
+pub(crate) fn mastered_pvd() -> [u8; DATA_SECTOR] {
+    let mut field = vec![0u8; RECORD - 883];
+    field.extend((0..128u32).map(|i| (i.wrapping_mul(0x9D) ^ 0xA8) as u8));
+    pvd_with(&field)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mastered_disc_has_the_record() {
+        assert!(has_record(&mastered_pvd()));
+    }
+
+    #[test]
+    fn a_rebuilt_image_has_none() {
+        // Nothing in the field, an authoring tool's name at its start, and
+        // a field of spaces.
+        assert!(!has_record(&pvd_with(&[])));
+        assert!(!has_record(&pvd_with(b"ImgBurn v2.5.8.0")));
+        assert!(!has_record(&pvd_with(&[b' '; RESERVED - 883])));
+    }
+
+    #[test]
+    fn only_an_image_that_can_pass_has_no_note() {
+        assert_eq!(note("d.bin", true, true), None);
+        let rebuilt = note("d.bin", true, false).unwrap();
+        assert!(
+            rebuilt.contains("built from the disc's files"),
+            "{}",
+            rebuilt
+        );
+        let iso = note("d.iso", false, true).unwrap();
+        assert!(
+            iso.contains("2352-byte") && !iso.contains("built from"),
+            "{}",
+            iso
+        );
+        let both = note("d.iso", false, false).unwrap();
+        assert!(
+            both.contains("built from") && both.contains("2352-byte"),
+            "{}",
+            both
+        );
+    }
+}

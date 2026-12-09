@@ -1369,6 +1369,9 @@ impl PageHost<'_> {
         if let Err(e) = self.apply(&prepared.settings) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
+            self.cpu.bus.log_string(&format!("[CONFIG] Warning: games/{}.conf: {}", id, e));
+        }
         let saved = rust_dos::hardware::profile_started(
             self.cpu,
             &prepared.settings,
@@ -1396,6 +1399,7 @@ impl PageHost<'_> {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         });
         Ok(message)
     }
@@ -1406,6 +1410,9 @@ impl PageHost<'_> {
         // Display Properties' pick stays (`hardware::keep_depth_pick`).
         rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
         if let Err(e) = self.apply(&base) {
+            self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
+        }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &base.memory()) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
     }

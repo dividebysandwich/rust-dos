@@ -34,7 +34,10 @@ pub fn regions(game_start: usize, ram_len: usize) -> Vec<(usize, usize, usize)> 
 /// The map the frontend was last given.
 #[derive(Default)]
 pub struct Published {
-    map: Option<MemoryMap>,
+    /// The map, and where the RAM was and how long, which a state of
+    /// another size or a game's profile with another `memsize` changes
+    /// (`Bus::resize_ram`).
+    map: Option<(MemoryMap, usize, usize)>,
     /// Kept for the frontend, which may read them until the next map.
     descriptors: Vec<retro_memory_descriptor>,
 }
@@ -44,10 +47,11 @@ impl Published {
     /// called). Returns whether it was.
     pub fn refresh(&mut self, bus: &mut Bus, env: retro_environment_t) -> bool {
         let map = MemoryMap::of(bus.ram(), bus.boot.is_some());
-        if self.map == Some(map) {
+        let at = (map, bus.ram().as_ptr() as usize, bus.ram().len());
+        if self.map == Some(at) {
             return false;
         }
-        self.map = Some(map);
+        self.map = Some(at);
         let ram = bus.ram_mut();
         let base = ram.as_mut_ptr() as *mut c_void;
         self.descriptors = regions(map.game_start, ram.len())
@@ -65,8 +69,8 @@ impl Published {
             .collect();
         let map = retro_memory_map { descriptors: self.descriptors.as_ptr(), num_descriptors: self.descriptors.len() as u32 };
         // SAFETY: SET_MEMORY_MAPS takes a retro_memory_map; the descriptors
-        // live in `self` and point into the machine's RAM, which is never
-        // reallocated.
+        // live in `self` and point into the machine's RAM, and are made
+        // again whenever the RAM moves (above).
         unsafe { env(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &map as *const _ as *mut c_void) };
         true
     }

@@ -747,6 +747,410 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// Where Carmageddon II's programs after Patch 2.0, CARMA2_HW.ICD (3dfx)
+/// and CARMA2_SW.ICD (software), keep what their key for an opponent's
+/// view uses, for `carma2_watch_toggle`.
+mod carma2 {
+    /// One program's fix and addresses.
+    #[derive(Debug)]
+    pub struct Version {
+        /// The fix's name.
+        pub fix: &'static str,
+        /// The key's handler.
+        pub handler: u32,
+        /// Non-zero in a network game.
+        pub network: u32,
+        /// The game's state, whose +74h is 7 where the key does nothing in
+        /// a network game, and whose +44h is 0 where it does nothing
+        /// either.
+        pub game: u32,
+        /// The opponent shown last: picked with Y, or copied from the car
+        /// the view is on by the HUD's panel.
+        pub picked: u32,
+        /// Whether a car is watched.
+        pub watching: u32,
+        /// The car the view is on: the nearest, or the one watched.
+        pub nearest: u32,
+        /// What the network game calls with the car, for its player.
+        pub player: u32,
+    }
+
+    pub const HW: Version = Version {
+        fix: "carma2-hw-watch-toggle",
+        handler: 0x49_45F0,
+        network: 0x68_B918,
+        game: 0x74_B784,
+        picked: 0x68_D8C4,
+        watching: 0x68_D8C8,
+        nearest: 0x68_D6F0,
+        player: 0x4A_69B0,
+    };
+
+    pub const SW: Version = Version {
+        fix: "carma2-sw-watch-toggle",
+        handler: 0x49_18F0,
+        network: 0x68_5E60,
+        game: 0x74_1E44,
+        picked: 0x68_791C,
+        watching: 0x68_7920,
+        nearest: 0x68_7748,
+        player: 0x4A_2B30,
+    };
+}
+
+/// What T leads to in `carma2_watch_toggle`.
+#[derive(Debug, PartialEq)]
+enum Carma2Toggle {
+    /// Watching turned on, and the message read the car at 68D6F0.
+    Watched,
+    /// The message for no car to watch, and watching left off.
+    NoCar,
+    /// The message that watching ended, and watching turned off.
+    Unwatched,
+    /// The program stopped on a fault.
+    Fault,
+}
+
+/// One run of `carma2_watch_toggle`.
+#[derive(Clone, Copy, Debug)]
+struct Carma2Run {
+    /// The program, 3dfx or software.
+    version: &'static carma2::Version,
+    /// The `game_fixes` setting.
+    fixes: bool,
+    /// A network game.
+    network: bool,
+    /// The opponent shown last is set (a stale one: no car is there).
+    picked: bool,
+    /// A car is near (in the pointer to the car the view is on).
+    near: bool,
+    /// That car is watched.
+    watching: bool,
+    /// How many calls of the built-in KERNEL32 the program makes from its
+    /// code section before its code is decrypted, besides the 20 it makes
+    /// from the section that decrypts it.
+    early_calls: u32,
+    /// Whether the decrypted code is the game's: false changes a byte of
+    /// the network game's call, which the single-player game doesn't run.
+    shipped: bool,
+}
+
+impl Default for Carma2Run {
+    fn default() -> Self {
+        Carma2Run {
+            version: &carma2::HW,
+            fixes: true,
+            network: false,
+            picked: true,
+            near: false,
+            watching: false,
+            early_calls: 1,
+            shipped: true,
+        }
+    }
+}
+
+/// Press T in Carmageddon II, in a program made of the pieces of the fix
+/// for `run.version` at their RVAs in a file of the size the fix wants,
+/// whose code starts encrypted, as SafeDisc leaves it in the file. The
+/// program starts in a section of its own, as SafeDisc's code does: it
+/// calls GetVersion 20 times from there, then `run.early_calls` times
+/// from its code section, then decrypts the pieces in place and calls the
+/// code section's main, which calls GetVersion once more, sets up the
+/// game's pointers and presses T.
+///
+/// The handler's code past the pieces is replaced by code that ends the
+/// program: after the single-player game's read of the car's word at
+/// +80h (21h here), after the network game's call for the car's player
+/// (here the dword at the car, 22h), and at the message for no car (FAh)
+/// or for watching ended (FCh).
+fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
+    let v = run.version;
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32Decrypted {
+        program,
+        size,
+        code,
+    } = by_name(v.fix).unwrap().kind
+    else {
+        panic!("{} patches decrypted code", v.fix);
+    };
+    const TEXT: u32 = 0x1000;
+    const CAR: u32 = 0x70_0000;
+    // A car left from an earlier race, which the handler doesn't read.
+    const STALE: u32 = 0x70_0200;
+    const STATE: u32 = 0x70_0100;
+    // Where the encrypted code's key goes: each byte is xor'd with it.
+    const KEY: u8 = 0x5A;
+    const STUB_LEN: u32 = 0x1000;
+    let text_len = v.player - BASE - TEXT + 0x10;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    // The sections: the code, the section that decrypts it, the imports,
+    // and the .bss, which holds the game's variables and the car. Made
+    // once with what goes in them later, for the decrypting section's
+    // RVA and the address of GetVersion's slot.
+    let sections = |text: &[u8], stub: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+        assert_eq!(b.section(".text", text, flags | pe::SCN_WRITE), TEXT);
+        let stub_rva = b.section(".stub", stub, flags);
+        let iat = b.imports(imports)[0][0];
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x35_0000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, stub_rva, iat)
+    };
+    let (_, stub_rva, slot) = sections(&vec![0; text_len as usize], &vec![0; STUB_LEN as usize]);
+    let get_version = || dword_ptr(u64::from(slot));
+    let span = rust_dos::game_fixes::code_span(code);
+    let span = (BASE as usize + span.start) as u32..(BASE as usize + span.end) as u32;
+
+    // The code section's start: main, then the early calls' function.
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut early = a.create_label();
+    a.call(get_version()).unwrap();
+    a.mov(dword_ptr(u64::from(v.network)), u32::from(run.network))
+        .unwrap();
+    a.mov(dword_ptr(u64::from(v.game)), STATE).unwrap();
+    a.mov(dword_ptr(u64::from(STATE + 0x44)), 1).unwrap();
+    a.mov(
+        dword_ptr(u64::from(v.picked)),
+        if run.picked { STALE } else { 0 },
+    )
+    .unwrap();
+    a.mov(
+        dword_ptr(u64::from(v.nearest)),
+        if run.near { CAR } else { 0 },
+    )
+    .unwrap();
+    a.mov(dword_ptr(u64::from(v.watching)), u32::from(run.watching))
+        .unwrap();
+    a.mov(dword_ptr(u64::from(CAR)), 0x22).unwrap();
+    a.mov(word_ptr(u64::from(CAR + 0x80)), 0x21).unwrap();
+    a.call(u64::from(v.handler)).unwrap();
+    a.ret().unwrap();
+    a.set_label(&mut early).unwrap();
+    a.call(get_version()).unwrap();
+    a.ret().unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+    // call [slot] / ret.
+    assert_eq!(main[main.len() - 7..][..2], [0xFF, 0x15]);
+    let early = BASE + TEXT + main.len() as u32 - 7;
+
+    // The decrypting section: 20 calls, the early calls from the code
+    // section, the decryption, and main.
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut stub_calls = a.create_label();
+    let mut early_calls = a.create_label();
+    let mut decrypt = a.create_label();
+    let mut xor = a.create_label();
+    a.push(esi).unwrap();
+    a.mov(esi, 20).unwrap();
+    a.set_label(&mut stub_calls).unwrap();
+    a.call(get_version()).unwrap();
+    a.dec(esi).unwrap();
+    a.jnz(stub_calls).unwrap();
+    a.mov(esi, run.early_calls).unwrap();
+    a.test(esi, esi).unwrap();
+    a.jz(decrypt).unwrap();
+    a.set_label(&mut early_calls).unwrap();
+    a.call(u64::from(early)).unwrap();
+    a.dec(esi).unwrap();
+    a.jnz(early_calls).unwrap();
+    a.set_label(&mut decrypt).unwrap();
+    a.mov(edx, span.start).unwrap();
+    a.mov(ecx, span.end - span.start).unwrap();
+    a.set_label(&mut xor).unwrap();
+    a.xor(byte_ptr(edx), i32::from(KEY)).unwrap();
+    a.inc(edx).unwrap();
+    a.dec(ecx).unwrap();
+    a.jnz(xor).unwrap();
+    a.pop(esi).unwrap();
+    a.jmp(u64::from(BASE + TEXT)).unwrap();
+    let mut stub = a.assemble(u64::from(BASE + stub_rva)).unwrap();
+    assert!(stub.len() <= STUB_LEN as usize);
+    stub.resize(STUB_LEN as usize, 0);
+
+    // The handler's end, from ECX: 80h if a car is watched, or'd in, and
+    // the handler's frame taken down.
+    let end = |a: &mut CodeAssembler| {
+        a.mov(eax, dword_ptr(u64::from(v.watching))).unwrap();
+        a.shl(eax, 7).unwrap();
+        a.or(eax, ecx).unwrap();
+        a.pop(edi).unwrap();
+        a.pop(esi).unwrap();
+        a.add(esp, 0x200).unwrap();
+        a.ret().unwrap();
+    };
+    // After the single-player game's read, with the word in ECX.
+    let single = v.handler + 0x84;
+    let mut a = CodeAssembler::new(32).unwrap();
+    end(&mut a);
+    let single_end = a.assemble(u64::from(single)).unwrap();
+    // Where the network game jumps, with the call's result + 28h in EDI.
+    let joined = v.handler + 0x9A;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.lea(ecx, ptr(edi - 0x28)).unwrap();
+    end(&mut a);
+    let network_end = a.assemble(u64::from(joined)).unwrap();
+    assert!(single + single_end.len() as u32 <= joined);
+    // The message's call, after push 0 and with its string in ECX: FAh
+    // ends the program with 0Ah, FCh with 0Ch.
+    let message = v.handler + 0xEE;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.add(esp, 4).unwrap();
+    a.lea(ecx, ptr(ecx - 0xF0)).unwrap();
+    end(&mut a);
+    let message_end = a.assemble(u64::from(message)).unwrap();
+    // The call for the player: the dword at the car.
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, dword_ptr(ecx)).unwrap();
+    a.ret().unwrap();
+    let player = a.assemble(u64::from(v.player)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..main.len()].copy_from_slice(&main);
+    text[at(single)..][..single_end.len()].copy_from_slice(&single_end);
+    text[at(joined)..][..network_end.len()].copy_from_slice(&network_end);
+    text[at(message)..][..message_end.len()].copy_from_slice(&message_end);
+    // The game's push 0 / mov ecx,0FCh before the message's call, where
+    // the toggle jumps when it turns watching off.
+    let unwatched = [0x6A, 0x00, 0xB9, 0xFC, 0x00, 0x00, 0x00];
+    text[at(message - 7)..][..7].copy_from_slice(&unwatched);
+    text[at(v.player)..][..player.len()].copy_from_slice(&player);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    if !run.shipped {
+        // The low byte of the network game's call's displacement.
+        text[at(v.handler + 0x66)] ^= 1;
+    }
+    for byte in &mut text[at(span.start)..at(span.end)] {
+        *byte ^= KEY;
+    }
+
+    let (mut b, rva, iat) = sections(&text, &stub);
+    assert_eq!((rva, iat), (stub_rva, slot));
+    b.entry(stub_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!(
+        "carma2_{}_{}_{}_{}_{}_{}_{}_{}",
+        v.fix,
+        run.fixes,
+        run.network,
+        run.picked,
+        run.near,
+        run.watching,
+        run.early_calls,
+        run.shipped
+    );
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = run.fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    match (cpu.errorlevel, run.network) {
+        (0xA1, false) | (0xA2, true) => Carma2Toggle::Watched,
+        (0x0A, _) => Carma2Toggle::NoCar,
+        (0x0C, _) => Carma2Toggle::Unwatched,
+        (0xFF, _) => Carma2Toggle::Fault,
+        (other, _) => panic!("{run:?} ended with {other:02X}"),
+    }
+}
+
+#[test]
+fn carmageddon_2_s_opponent_view_says_no_car_when_none_is_near() {
+    use Carma2Toggle::*;
+    for (version, network) in [
+        (&carma2::HW, false),
+        (&carma2::HW, true),
+        (&carma2::SW, false),
+        (&carma2::SW, true),
+    ] {
+        let toggle = |fixes, picked, near| {
+            carma2_watch_toggle(Carma2Run {
+                version,
+                fixes,
+                network,
+                picked,
+                near,
+                ..Carma2Run::default()
+            })
+        };
+        let what = format!("{} network {network}", version.fix);
+        // An opponent shown in an earlier race and none near: as the game
+        // shipped it, the handler reads through the null pointer to the
+        // car the view is on.
+        assert_eq!(toggle(true, true, false), NoCar, "{what}");
+        assert_eq!(toggle(false, true, false), Fault, "{what}");
+        // A car near: watched, with or without the fix.
+        assert_eq!(toggle(true, true, true), Watched, "{what}");
+        assert_eq!(toggle(false, true, true), Watched, "{what}");
+        // Before any opponent was shown or picked, T says no car, with or
+        // without the fix and whether a car is near or not.
+        assert_eq!(toggle(true, false, true), NoCar, "{what}");
+        assert_eq!(toggle(false, false, true), NoCar, "{what}");
+        assert_eq!(toggle(true, false, false), NoCar, "{what}");
+        assert_eq!(toggle(false, false, false), NoCar, "{what}");
+        // A car watched: T turns watching off, with or without the fix,
+        // also when the car the view is on has been cleared.
+        let unwatch = |fixes, near| {
+            carma2_watch_toggle(Carma2Run {
+                version,
+                fixes,
+                network,
+                near,
+                watching: true,
+                ..Carma2Run::default()
+            })
+        };
+        assert_eq!(unwatch(true, true), Unwatched, "{what}");
+        assert_eq!(unwatch(false, true), Unwatched, "{what}");
+        assert_eq!(unwatch(true, false), Unwatched, "{what}");
+        assert_eq!(unwatch(false, false), Unwatched, "{what}");
+    }
+}
+
+#[test]
+fn carmageddon_2_s_fix_waits_for_the_decrypted_code_and_gives_up_on_other_code() {
+    use Carma2Toggle::*;
+    let run = |early_calls, shipped| {
+        carma2_watch_toggle(Carma2Run {
+            early_calls,
+            shipped,
+            ..Carma2Run::default()
+        })
+    };
+    // The 20 calls from the decrypting section never count. Calls from
+    // the code section before it is decrypted fail their checks without
+    // writing the patch into the encrypted bytes, which the decryption
+    // would garble, and the first after it patches the code: up to 15
+    // early calls (with no early call the first check is the one after).
+    assert_eq!(run(0, true), NoCar);
+    assert_eq!(run(15, true), NoCar);
+    // After 16 checks that fail the fix gives up, and the decrypted code
+    // stays as it shipped.
+    assert_eq!(run(16, true), Fault);
+    // Code that differs from the game's in any piece isn't patched, even
+    // in a byte the handler doesn't run here.
+    assert_eq!(run(0, false), Fault);
+}
+
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {
@@ -1301,9 +1705,11 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// A name no KERNEL32 exports, so the test doesn't depend on which of
+/// Windows' functions the built-in one has yet.
 #[test]
 fn a_function_the_built_in_windows_lacks_ends_the_program() {
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "VirtualAllocEx"])];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion", "NoSuchFunction"])];
     let (code, text) = run(
         "missing",
         program(BASE, false, imports, &[0], |a, l| {
@@ -1314,7 +1720,7 @@ fn a_function_the_built_in_windows_lacks_ends_the_program() {
     );
     assert_eq!(code, 0xFF);
     assert!(
-        text.contains("T.EXE needs KERNEL32.DLL's function VirtualAllocEx"),
+        text.contains("T.EXE needs KERNEL32.DLL's function NoSuchFunction"),
         "{}",
         text
     );
@@ -11022,6 +11428,147 @@ fn system_time_to_tz_specific_local_time_is_a_stub_that_fails() {
     check_failing_stub("tz_specific_local_time", name, args, 0x50, 16);
 }
 
+/// A function of the shared stub table, as a test calls it: its name,
+/// the number of arguments it takes, and what it returns.
+type SharedStub = (&'static str, u32, u32);
+
+/// Run a program that looks up each of `stubs` with GetProcAddress and
+/// calls it with that many zero arguments, under Windows 98 SE (`se`)
+/// or Windows 95. Each must be found, return its value, pop its
+/// arguments and set ERROR_CALL_NOT_IMPLEMENTED (120); each of
+/// `missing` must not be found. The exit code is 0, or 1 and up for the
+/// first that isn't so, stubs first.
+fn run_shared_stubs(test: &str, se: bool, stubs: &[SharedStub], missing: &[&str]) -> u8 {
+    let names: &[&str] = &["GetModuleHandleA", "GetProcAddress", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"KERNEL32.DLL\0".to_vec();
+    let mut at = Vec::new();
+    for name in stubs.iter().map(|s| s.0).chain(missing.iter().copied()) {
+        at.push(data.len() as u32);
+        data.extend_from_slice(name.as_bytes());
+        data.push(0);
+    }
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let mut fail = a.create_label();
+        let mut end = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for (i, &offset) in at.iter().enumerate() {
+            a.mov(ebx, i as u32 + 1)?;
+            a.push(l.at(offset) as i32)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            let Some(&(_, args, ret)) = stubs.get(i) else {
+                a.jne(fail)?;
+                continue;
+            };
+            a.je(fail)?;
+            a.mov(edi, esp)?;
+            for _ in 0..args {
+                a.push(0)?;
+            }
+            a.call(eax)?;
+            a.cmp(esp, edi)?;
+            a.mov(esp, edi)?;
+            a.jne(fail)?;
+            a.cmp(eax, ret)?;
+            a.jne(fail)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, 120)?;
+            a.jne(fail)?;
+        }
+        a.xor(eax, eax)?;
+        a.jmp(end)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.set_label(&mut end)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let mut cpu = if se {
+        machine_98_se(test, exe)
+    } else {
+        machine(test, exe)
+    };
+    assert!(run_to_exit(&mut cpu, 200), "the program didn't end");
+    cpu.errorlevel
+}
+
+/// Windows 98 SE's KERNEL32 exports the functions it doesn't implement
+/// as one shared stub, which pops their arguments, sets
+/// ERROR_CALL_NOT_IMPLEMENTED and returns 0, -1 or 1 by its CL byte
+/// (fixtures/probe-kernel32-stubs). F/A-18's imports name one of them
+/// CloseProfileUserMapping, and Soldier of Fortune calls
+/// SetProcessWorkingSetSize. CreateFileW is one too, and returns NULL.
+#[test]
+fn windows_98s_shared_stubs_fail_by_their_cl_byte() {
+    let stubs: &[SharedStub] = &[
+        ("CloseProfileUserMapping", 0, 0),
+        ("SetProcessWorkingSetSize", 3, 0),
+        ("ReadDirectoryChangesW", 8, 0),
+        ("SwitchToThread", 0, 0),
+        ("CreateNamedPipeA", 8, u32::MAX),
+        ("GetCompressedFileSizeA", 2, u32::MAX),
+        ("GetTapeStatus", 1, 1),
+        ("SetTapePosition", 6, 1),
+        ("CreateFileW", 7, 0),
+    ];
+    assert_eq!(run_shared_stubs("shared_stubs_98", true, stubs, &[]), 0);
+}
+
+/// Windows 95 OSR2.5's KERNEL32 has the same shared stub, but returns
+/// NULL from CreateNamedPipeA, and doesn't export the stubs that came
+/// with Windows 98, such as SwitchToThread (fixtures/probe-kernel32-stubs).
+#[test]
+fn windows_95s_shared_stubs_lack_windows_98s() {
+    let stubs: &[SharedStub] = &[
+        ("CloseProfileUserMapping", 0, 0),
+        ("SetProcessWorkingSetSize", 3, 0),
+        ("CreateNamedPipeA", 8, 0),
+        ("CreateNamedPipeW", 8, 0),
+        ("GetTapeStatus", 1, 1),
+    ];
+    let missing = &["SwitchToThread", "ReadDirectoryChangesW", "CopyFileExA"];
+    assert_eq!(run_shared_stubs("shared_stubs_95", false, stubs, missing), 0);
+}
+
+/// KERNEL32's other names for lstrcmpiA and its kin, and for TlsAlloc
+/// and TlsFree, which F/A-18's imports use: they do what those do.
+#[test]
+fn kernel32s_lstr_and_tls_aliases_work() {
+    let names: &[&str] = &["lstrcmpi", "lstrlen", "TlsAllocInternal", "TlsFreeInternal"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let data = b"abc\0ABC\0hello\0".to_vec();
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        a.push(l.at(4) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 5)?;
+        check(a, false, 1)?;
+        // The index in ESI, as `check` changes EAX.
+        a.call(l.import(2))?;
+        a.mov(esi, eax)?;
+        a.cmp(eax, -1)?;
+        check(a, true, 2)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.test(eax, eax)?;
+        check(a, true, 3)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let (code, _) = run("lstr_tls_aliases", exe);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
 /// INT 68h, WDEB386's interface, as Windows 98 has it without the
 /// debugger: the program goes on after it with its registers as they
 /// were. SafeDisc 1's loader asks it with AX=4300h for a debugger.
@@ -14737,6 +15284,169 @@ fn a_program_formats_text_and_enumerates_locales() {
         }),
     );
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
+/// A message table (RT_MESSAGETABLE's data) of `entries`: id, text and
+/// whether the entry is Unicode; ids that follow each other share a
+/// block.
+fn message_table(entries: &[(u32, &str, bool)]) -> Vec<u8> {
+    let mut blocks: Vec<(u32, u32, Vec<u8>)> = Vec::new();
+    for &(id, text, unicode) in entries {
+        let mut data = match unicode {
+            true => text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect(),
+            false => [text.as_bytes(), &[0]].concat(),
+        };
+        data.resize((data.len() + 4).next_multiple_of(4) - 4, 0);
+        let mut entry = ((data.len() + 4) as u16).to_le_bytes().to_vec();
+        entry.extend((unicode as u16).to_le_bytes());
+        entry.extend(data);
+        match blocks.last_mut() {
+            Some((_, high, items)) if *high + 1 == id => {
+                *high = id;
+                items.extend(entry);
+            }
+            _ => blocks.push((id, id, entry)),
+        }
+    }
+    let mut table = (blocks.len() as u32).to_le_bytes().to_vec();
+    let mut at = 4 + 12 * blocks.len() as u32;
+    for (low, high, items) in &blocks {
+        table.extend([low.to_le_bytes(), high.to_le_bytes(), at.to_le_bytes()].concat());
+        at += items.len() as u32;
+    }
+    for (_, _, items) in blocks {
+        table.extend(items);
+    }
+    table
+}
+
+/// FormatMessageA with FORMAT_MESSAGE_FROM_HMODULE reads the module's
+/// own message table, as Windows 98 SE does
+/// (`fixtures/probe-format-message-module`): NULL is the program, the
+/// language is found as FindResourceExA finds it (not its primary
+/// language alone, nor another table for an id the table lacks), a
+/// Unicode entry comes out as ANSI, the entries of a block are counted
+/// from its first id, FORMAT_MESSAGE_FROM_SYSTEM gives the system's
+/// message for an id the module lacks, and a DLL's handle reads that
+/// DLL's table. A bit each in the exit code.
+#[test]
+fn format_message_reads_the_modules_message_table() {
+    const RT_MESSAGETABLE: u16 = 11;
+    const FROM_HMODULE_ARRAY: i32 = 0x2800;
+    let names: &[&str] = &["FormatMessageA", "GetLastError", "LoadLibraryA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let english = message_table(&[
+        (1, "Hi %1\r\n", false),
+        (2, "Two\r\n", false),
+        (3, "Three", false),
+        (100, "Only\r\n", false),
+    ]);
+    let french = message_table(&[(1, "Salut %1\r\n", false), (2, "Ca \u{e9}\r\n", true)]);
+    let dll_table = message_table(&[(1, "DLL %1\r\n", false)]);
+    let entry = |a: &mut CodeAssembler, _: &Layout| {
+        a.mov(eax, 1)?;
+        a.ret_1(12)
+    };
+    let dll = module_image(
+        DLL_BASE,
+        Some("M.DLL"),
+        &[],
+        &[0; 4],
+        &[("", &entry)],
+        &[(RT_MESSAGETABLE, 1, 0x409, &dll_table)],
+    );
+    // The insert "x" at 0x10, the DLL's name at 0x20, the insert's array
+    // at 0x40, the buffer at 0x100.
+    let mut data = vec![0u8; 0x200];
+    data[0x10] = b'x';
+    data[0x20..0x26].copy_from_slice(b"M.DLL\0");
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        a.mov(dword_ptr(l.at(0x40)), l.at(0x10) as u32)?;
+        a.xor(ebx, ebx)?;
+        // The module, in edi: NULL, the program, until the DLL's check.
+        a.xor(edi, edi)?;
+        let call = |a: &mut CodeAssembler, flags: i32, id: i32, language: i32| {
+            a.push(l.at(0x40) as i32)?;
+            a.push(0x100)?;
+            a.push(l.at(0x100) as i32)?;
+            a.push(language)?;
+            a.push(id)?;
+            a.push(edi)?;
+            a.push(flags)?;
+            a.call(f("FormatMessageA"))
+        };
+        // "Hi x\r\n" from the program's English table.
+        call(a, FROM_HMODULE_ARRAY, 1, 0x409)?;
+        a.cmp(eax, 6)?;
+        a.sete(cl)?;
+        a.cmp(dword_ptr(l.at(0x100)), 0x7820_6948)?;
+        a.sete(al)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.or(ebx, eax)?;
+        // English's primary language alone has no table: 317.
+        call(a, FROM_HMODULE_ARRAY, 1, 9)?;
+        a.mov(esi, eax)?;
+        a.call(f("GetLastError"))?;
+        let mut wrong = a.create_label();
+        a.cmp(eax, 317)?;
+        a.jne(wrong)?;
+        a.test(esi, esi)?;
+        a.set_label(&mut wrong)?;
+        check(a, false, 1)?;
+        // French's Unicode "Ca \u{e9}\r\n", in ANSI.
+        call(a, FROM_HMODULE_ARRAY, 2, 0x40C)?;
+        a.cmp(eax, 6)?;
+        a.sete(cl)?;
+        a.cmp(dword_ptr(l.at(0x100)), 0xE920_6143_u32 as i32)?;
+        a.sete(al)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 2)?;
+        a.or(ebx, eax)?;
+        // The system's message 87, which the program's tables lack.
+        call(a, FROM_HMODULE_ARRAY | 0x1000, 87, 0)?;
+        a.cmp(eax, 29)?;
+        check(a, false, 3)?;
+        // 100 is only in the English table.
+        call(a, FROM_HMODULE_ARRAY, 100, 0x40C)?;
+        a.test(eax, eax)?;
+        check(a, false, 4)?;
+        // The third entry of the block 1 to 3.
+        call(a, FROM_HMODULE_ARRAY, 3, 0x409)?;
+        a.cmp(eax, 5)?;
+        check(a, false, 5)?;
+        // "DLL x\r\n" from the table of the DLL whose handle is passed,
+        // as the game's WRAPPER.DLL reads its own.
+        a.push(l.at(0x20) as i32)?;
+        a.call(f("LoadLibraryA"))?;
+        a.mov(edi, eax)?;
+        call(a, FROM_HMODULE_ARRAY, 1, 0x409)?;
+        a.cmp(eax, 7)?;
+        a.sete(cl)?;
+        a.cmp(dword_ptr(l.at(0x100)), 0x204C_4C44)?;
+        a.sete(al)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 6)?;
+        a.or(ebx, eax)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &data,
+        &[("", &main)],
+        &[
+            (RT_MESSAGETABLE, 1, 0x409, &english),
+            (RT_MESSAGETABLE, 1, 0x40C, &french),
+        ],
+    );
+    let (code, _) = run_files("format_module", &[("T.EXE", exe), ("M.DLL", dll)]);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
 /// Data for a test program: strings and buffers, each at its offset.

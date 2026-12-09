@@ -4,7 +4,7 @@
 //! changes for a program that isn't recognised, and `game_fixes = false`
 //! or `game_fixes_off = <names>` turns them off.
 //!
-//! There are six kinds:
+//! There are seven kinds:
 //!
 //! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
 //!   The check runs when a program starts a reset of the Sound Blaster's
@@ -33,6 +33,12 @@
 //!   patched as the built-in Windows loads it, such as Test Drive 4's.
 //!   Windows booted from a disk image loads its programs itself, and
 //!   they run as they are.
+//! - [`Kind::Win32Decrypted`]: a Win32 program by name and size whose
+//!   code a copy protection decrypts in memory after it starts, such as
+//!   Carmageddon II's under SafeDisc, so the file holds no code to patch.
+//!   It is patched in the process's memory once its code is there as the
+//!   game shipped it, which the program's first calls of the built-in
+//!   Windows from its own code show (`win32::decrypted_fix_call`).
 //! - [`Kind::Win32Shims`]: a Windows program (Win32 or Win16) by name and
 //!   size that the built-in Windows runs with some behaviours of an older
 //!   Windows (`win32::shims`), such as Win32s's for Lunicus and Windows
@@ -68,7 +74,10 @@
 //! `tests/win32/win32_tests.rs` for a Win32 program,
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
-//! and a line in CONFIGURATION.md's list of game fixes.
+//! and a line in CONFIGURATION.md's list of game fixes. A fix is written
+//! for the game's last patched version, with its last official patch
+//! installed (as it shipped, if it had none), or for GOG's release. A fix
+//! for any other version needs a maintainer's approval first.
 
 use crate::win32::shims::{Shim, Shims, win32s::WIN32S};
 use memchr::memmem::Finder;
@@ -81,8 +90,8 @@ pub struct Bytes {
 }
 
 /// Code to recognise and patch, by offset in its code segment (or, for
-/// [`Kind::AtLoad`], in its program file, and for [`Kind::Win32`], in its
-/// image: an RVA).
+/// [`Kind::AtLoad`], in its program file, and for [`Kind::Win32`] and
+/// [`Kind::Win32Decrypted`], in its image: an RVA).
 pub struct CodePatch {
     /// Code that has to be there, unchanged, besides the patches' own.
     pub checks: &'static [Bytes],
@@ -147,6 +156,26 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
+    /// A Win32 program whose code a copy protection decrypts in memory
+    /// after the built-in Windows has loaded it and started it, so its
+    /// file holds no code to patch: its file name, the file's size, and
+    /// its code, by RVA. The program is matched as [`Kind::Win32`] is, by
+    /// name and size, as it loads (`decrypted_fix`). Its code is patched
+    /// in the process's memory, once every piece is there as the game
+    /// shipped it. It is checked on the program's calls of the built-in
+    /// DLLs made from the section that holds the code
+    /// (`win32::decrypted_fix_call`): code that calls from there is
+    /// decrypted, while the protection's own code, which decrypts it,
+    /// runs from a section of its own. The fix gives up after
+    /// [`DECRYPTED_CHECKS`] calls from there whose check fails, so a
+    /// program of that name and size with other code pays nothing after
+    /// its first calls. It is only for the game's own bugs: no piece may
+    /// be in the protection's code or touch what it checks.
+    Win32Decrypted {
+        program: &'static str,
+        size: usize,
+        code: &'static CodePatch,
+    },
     /// A Windows program, Win32 or Win16, that the built-in Windows runs
     /// with `shims`: its file name and the file's size. Matched as
     /// [`Kind::Win32`] is, by name and size alone, since the shims don't
@@ -160,6 +189,17 @@ pub enum Kind {
         shims: Shims,
     },
 }
+
+/// How many calls of the built-in DLLs from the code's section a fix of
+/// [`Kind::Win32Decrypted`] checks the code on before it gives up. A
+/// protection that decrypts the whole section before it jumps to the
+/// program's entry point, as SafeDisc 1 does, has the code there by the
+/// first of them, the C runtime's GetVersion at the start; the others
+/// leave room for one that decrypts the section in a few steps as the
+/// program starts. A program whose code never matches, another version
+/// of the same name and size, then costs no more than these checks of a
+/// few dozen bytes.
+pub const DECRYPTED_CHECKS: u32 = 16;
 
 /// A fix for one game.
 pub struct Fix {
@@ -1018,6 +1058,184 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Carmageddon II's key that shows an opponent's view, in the 3dfx
+/// version as SCi's Super Patch V2.0 leaves it (the menu shows
+/// "V1.02R"): CARMA2_HW.ICD, which SafeDisc 1's loader CARMA2_HW.EXE
+/// starts and whose code SafeDisc decrypts in memory, so the fix is of
+/// [`Kind::Win32Decrypted`]. Key action 72, T on the default keymap,
+/// turns watching an opponent on and off (004945F0). 68D6F0 holds the
+/// car the view is on: every frame while nothing is watched, the frame's
+/// code clears it (00496C31) and sets it to the nearest car that
+/// qualifies (004963CE); while a car is watched, it keeps that car. 68D8C4
+/// holds the opponent shown last: Y, which picks the next opponent to
+/// watch, stores it there and at 68D6F0 and turns watching on, and the
+/// HUD's panel copies 68D6F0 there whenever that car is an opponent. So
+/// once an opponent has been shown or picked, 68D8C4 stays set after the
+/// car is out of range and 68D6F0 is 0 again. Nothing clears 68D8C4 when
+/// a race ends either, so in the next race it can point at a car that
+/// has been freed, whether or not Y was pressed. (Y's handler and the
+/// panel were read in the Sold Out release's CARMA2_HW.EXE, whose code
+/// for the key and the frame has the same logic as this one's.)
+///
+/// When T turns watching on, the handler checks that 68D8C4 holds a car
+/// (0049461C), but takes the car for its message from 68D6F0: in a
+/// single-player game `mov edx,[68D6F0]` (00494665) and the word at
+/// [edx+80h], in a network game `mov ecx,[68D6F0]` (0049464F) for a call
+/// that finds the car's player (004A69B0). With no car near, as at the
+/// start of the Boulder Dash race, which has no opponents, 68D6F0 is 0.
+/// In a single-player game the read at 0049466D faults on address 80h.
+/// In a network game the call finds no player with that car and returns
+/// 0, and the read of the string at 0+28h faults. Either way the game
+/// stops on the press of T. The fault comes from the game's own
+/// pointers, so a real PC stops the same way.
+///
+/// The fix adds the missing check, for 68D6F0, where the handler turns
+/// watching on. The 20 bytes from 00494631 that toggle 68D8C8 become:
+///
+/// ```text
+/// mov eax,[68D8C8]          ; watching?
+/// or eax,[68D6F0]           ; or a car the view is on
+/// jz 00494625               ; neither: the message for no car
+/// xor dword [68D8C8],1      ; toggle watching
+/// ```
+///
+/// and the game's own `je 004946D7` that follows takes the toggle's zero
+/// flag, as it took that of the code it replaces. 68D8C8 holds only 0 or 1:
+/// its writers are the toggle's store of its SETE's result (00494640),
+/// stores of 0 (00494828, 004948A0), and the frame's store of ESI at
+/// 00496C46, which is 0 there (`xor esi,esi` at 00496BE6). The handler's
+/// ESI, which the replaced code loaded with the old flag, is written again
+/// before its next read (00494697) and popped at the end. EAX, which the
+/// patch leaves at another value, is written before it is read on every
+/// path from there: the calls at 0049467F (004AE880 picks a case by ECX,
+/// and each loads or clears EAX) and 00494655 (004A69B0 clears it first)
+/// return it, and 00514D70, which the path that turns watching off calls,
+/// is also called at 004946B1 with a string's length in EAX. So T behaves as
+/// the game shipped it in every case but one: when it would turn watching
+/// on with 68D8C4 set and 68D6F0 0, it shows the game's message for no car
+/// to watch (string FAh), the message T gives when 68D8C4 is 0, and
+/// watching stays off. The game as shipped faults in that case, except in a
+/// network game whose player table holds a slot with no car, where 004A69B0
+/// returns that slot for 0 and T turns watching on with no car. Making the
+/// existing check test 68D6F0 in place of 68D8C4 would also fix the fault,
+/// but would change T where 68D8C4 is 0 and a car is near, which the bug
+/// doesn't need. Reading the car from 68D8C4 would fail too: in a race
+/// after the one that stored it, it can be a freed block, whose word at
+/// +80h can make the message's lookup (004AE880) return 0 for the string
+/// the handler then reads.
+///
+/// Offsets are RVAs: the program loads at 400000h. CARMA2_HW.ICD of
+/// 2679808 bytes, time stamp 3662D4F7h, whose .text (RVA 1000h) SafeDisc
+/// decrypts before it jumps to the program's entry point, 005788A0. The
+/// pieces are all in .text, apart from SafeDisc's code and data.
+const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
+    checks: &[
+        // The handler's start, to the toggle: the check for a network game
+        // where the key does nothing (68B918, 74B784), the check of
+        // 68D8C4 and the message for no car (FAh), to 00494631.
+        Bytes {
+            at: 0x945F0,
+            bytes: &[
+                0x8B, 0x0D, 0x18, 0xB9, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
+                0x56, 0x57, 0x74, 0x1A, 0xA1, 0x84, 0xB7, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
+                0x84, 0xE6, 0x00, 0x00, 0x00, 0x8B, 0x50, 0x44, 0x85, 0xD2, 0x0F, 0x84, 0xDB, 0x00,
+                0x00, 0x00, 0xA1, 0xC4, 0xD8, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C, 0x6A, 0x00, 0xB9,
+                0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00,
+            ],
+        },
+        // After the toggle, to the read that faults: je 004946D7, the
+        // network game's mov ecx,[68D6F0] / call 004A69B0 / ... / jmp
+        // 0049468A, and the single-player game's mov edx,[68D6F0] / xor
+        // ecx,ecx / mov cx,[edx+80h].
+        Bytes {
+            at: 0x94645,
+            bytes: &[
+                0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0xF0, 0xD6,
+                0x68, 0x00, 0xE8, 0x56, 0x23, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83,
+                0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15, 0xF0, 0xD6, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B,
+                0x8A, 0x80, 0x00, 0x00, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    // mov esi,[68D8C8] / xor eax,eax / test esi,esi / sete al / test
+    // eax,eax / mov [68D8C8],eax becomes the code above.
+    patches: &[(
+        Bytes {
+            at: 0x94631,
+            bytes: &[
+                0x8B, 0x35, 0xC8, 0xD8, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85,
+                0xC0, 0xA3, 0xC8, 0xD8, 0x68, 0x00,
+            ],
+        },
+        &[
+            0xA1, 0xC8, 0xD8, 0x68, 0x00, 0x0B, 0x05, 0xF0, 0xD6, 0x68, 0x00, 0x74, 0xE7, 0x83,
+            0x35, 0xC8, 0xD8, 0x68, 0x00, 0x01,
+        ],
+    )],
+    data: &[],
+};
+
+/// The same fix for Carmageddon II's software version as Super Patch V2.0
+/// leaves it: CARMA2_SW.ICD, which CARMA2_SW.EXE starts as the 3dfx
+/// version's loader does. Its handler (004918F0) is the 3dfx one's, with
+/// its own globals: 685E60 and 741E44 for the network game, 68791C for the
+/// opponent shown last, 687920 for watching, 687748 for the car the view is
+/// on, and 004A2B30 for the call that finds the car's player. T faults the
+/// same way, at 0049196D. 687920's writers are as 68D8C8's are in the 3dfx
+/// version: the toggle's store of its SETE's result (00491940), stores of 0
+/// (00491B28, 00491BA0), and the frame's store of ESI (00493AE6), 0 from
+/// `xor esi,esi` at 00493A86. EAX is written before it is read as in the
+/// 3dfx version: by 004AA9F0 and 004A2B30, the calls at 0049197F and
+/// 00491955. The patch is the same 20 bytes at 00491931.
+///
+/// Offsets are RVAs: the program loads at 400000h. CARMA2_SW.ICD of
+/// 2656768 bytes, time stamp 3662DDADh, whose .text SafeDisc decrypts
+/// before it jumps to the program's entry point, 00573F20.
+const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
+    checks: &[
+        // The handler's start, to the toggle, as in CARMA2_HW.ICD.
+        Bytes {
+            at: 0x918F0,
+            bytes: &[
+                0x8B, 0x0D, 0x60, 0x5E, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
+                0x56, 0x57, 0x74, 0x1A, 0xA1, 0x44, 0x1E, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
+                0x84, 0xE6, 0x00, 0x00, 0x00, 0x8B, 0x50, 0x44, 0x85, 0xD2, 0x0F, 0x84, 0xDB, 0x00,
+                0x00, 0x00, 0xA1, 0x1C, 0x79, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C, 0x6A, 0x00, 0xB9,
+                0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00,
+            ],
+        },
+        // After the toggle, to the read that faults (0049196D).
+        Bytes {
+            at: 0x91945,
+            bytes: &[
+                0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16, 0x8B, 0x0D, 0x48, 0x77,
+                0x68, 0x00, 0xE8, 0xD6, 0x11, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83,
+                0xC7, 0x28, 0xEB, 0x25, 0x8B, 0x15, 0x48, 0x77, 0x68, 0x00, 0x33, 0xC9, 0x66, 0x8B,
+                0x8A, 0x80, 0x00, 0x00, 0x00,
+            ],
+        },
+    ],
+    irq_handler: None,
+    // mov esi,[687920] / xor eax,eax / test esi,esi / sete al / test
+    // eax,eax / mov [687920],eax becomes mov eax,[687920] / or
+    // eax,[687748] / jz 00491925 / xor dword [687920],1.
+    patches: &[(
+        Bytes {
+            at: 0x91931,
+            bytes: &[
+                0x8B, 0x35, 0x20, 0x79, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85,
+                0xC0, 0xA3, 0x20, 0x79, 0x68, 0x00,
+            ],
+        },
+        &[
+            0xA1, 0x20, 0x79, 0x68, 0x00, 0x0B, 0x05, 0x48, 0x77, 0x68, 0x00, 0x74, 0xE7, 0x83,
+            0x35, 0x20, 0x79, 0x68, 0x00, 0x01,
+        ],
+    )],
+    data: &[],
+};
+
 /// One of the seven calls of Rebel Assault II's launcher that set or clear
 /// a bit of the Gravis UltraSound's mix control register (base + 0), at
 /// `at` in the file: xor eax,eax / push `bit` / mov al,[port] / push eax /
@@ -1413,6 +1631,28 @@ pub const FIXES: &[Fix] = &[
             code: &STRATOSPHERE_KEY_PRESSES,
         },
     },
+    Fix {
+        name: "carma2-hw-watch-toggle",
+        game: "Carmageddon II with SCi's Super Patch V2.0 (3dfx version)",
+        reason: "T, which shows an opponent's view, stops the game with a page fault when no \
+                 car is near; the fix needs the Super Patch V2.0 installed",
+        kind: Kind::Win32Decrypted {
+            program: "CARMA2_HW.ICD",
+            size: 2_679_808,
+            code: &CARMA2_HW_WATCH_TOGGLE,
+        },
+    },
+    Fix {
+        name: "carma2-sw-watch-toggle",
+        game: "Carmageddon II with SCi's Super Patch V2.0 (software version)",
+        reason: "T, which shows an opponent's view, stops the game with a page fault when no \
+                 car is near; the fix needs the Super Patch V2.0 installed",
+        kind: Kind::Win32Decrypted {
+            program: "CARMA2_SW.ICD",
+            size: 2_656_768,
+            code: &CARMA2_SW_WATCH_TOGGLE,
+        },
+    },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
     // GlobalLock (LUNICUS.EXE 414A39 and 414A85, JDEMO.EXE 4066D6 and
     // 40672B) stop the program when GlobalFlags says a block is locked,
@@ -1522,6 +1762,7 @@ pub fn find_code(
                 | Kind::AtLoad { .. }
                 | Kind::Read { .. }
                 | Kind::Win32 { .. }
+                | Kind::Win32Decrypted { .. }
                 | Kind::Win32Shims { .. } => None,
             })
             .collect()
@@ -1749,6 +1990,59 @@ pub fn patch_win32(
     })
 }
 
+/// The fix of [`Kind::Win32Decrypted`] for the Win32 program file of
+/// `size` bytes that the built-in Windows loads from `path`, with its
+/// code: `enabled` says whether a fix applies. None when no fix is for a
+/// program of that name and size. Its code is checked later, in memory
+/// (`decrypted_code_is_shipped`).
+pub fn decrypted_fix(
+    path: &str,
+    size: usize,
+    enabled: impl Fn(&Fix) -> bool,
+) -> Option<(&'static Fix, &'static CodePatch)> {
+    FIXES
+        .iter()
+        .filter(|fix| enabled(fix))
+        .find_map(|fix| match fix.kind {
+            Kind::Win32Decrypted {
+                program,
+                size: wanted,
+                code,
+            } if size == wanted && is_program(path, program, None, &|_| false) => Some((fix, code)),
+            _ => None,
+        })
+}
+
+/// Whether every piece of `code`, its checks and the bytes its patches
+/// replace, is there as the game shipped it: `read` fills a buffer from
+/// an RVA, and says whether it could.
+pub fn decrypted_code_is_shipped(
+    code: &CodePatch,
+    mut read: impl FnMut(usize, &mut [u8]) -> bool,
+) -> bool {
+    let mut pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    pieces.all(|b| {
+        let mut bytes = vec![0; b.bytes.len()];
+        read(b.at, &mut bytes) && bytes == b.bytes
+    })
+}
+
+/// The RVAs from the start of the first piece of `code` to the end of
+/// its last.
+pub fn code_span(code: &CodePatch) -> std::ops::Range<usize> {
+    let pieces = || {
+        code.checks
+            .iter()
+            .chain(code.patches.iter().map(|(old, _)| old))
+    };
+    let start = pieces().map(|b| b.at).min().unwrap_or(0);
+    let end = pieces().map(|b| b.at + b.bytes.len()).max().unwrap_or(0);
+    start..end
+}
+
 /// The fixes that give the program file of `size` bytes, a Win32 or a
 /// Win16 program's, which the built-in Windows loads from `path`, shims,
 /// each with its shims: `enabled` says whether a fix applies.
@@ -1800,6 +2094,7 @@ mod tests {
             | Kind::AtLoad { .. }
             | Kind::Read { .. }
             | Kind::Win32 { .. }
+            | Kind::Win32Decrypted { .. }
             | Kind::Win32Shims { .. } => None,
         })
     }
@@ -1812,7 +2107,9 @@ mod tests {
             Kind::AtLoad { programs, .. } => {
                 programs.iter().map(|&(_, code)| (fix, code)).collect()
             }
-            Kind::Read { code, .. } | Kind::Win32 { code, .. } => vec![(fix, code)],
+            Kind::Read { code, .. }
+            | Kind::Win32 { code, .. }
+            | Kind::Win32Decrypted { code, .. } => vec![(fix, code)],
             Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
         })
     }
@@ -1984,13 +2281,15 @@ mod tests {
 
     #[test]
     fn only_memory_fixes_have_data() {
-        // `Kind::AtLoad`, `Kind::Read` and `Kind::Win32` patch files and
-        // images, which never apply `CodePatch::data`: data listed there
-        // would do nothing.
+        // `Kind::AtLoad`, `Kind::Read`, `Kind::Win32` and
+        // `Kind::Win32Decrypted` patch files and images, which never apply
+        // `CodePatch::data`: data listed there would do nothing.
         for fix in FIXES {
             let files: Vec<&CodePatch> = match fix.kind {
                 Kind::AtLoad { programs, .. } => programs.iter().map(|&(_, c)| c).collect(),
-                Kind::Read { code, .. } | Kind::Win32 { code, .. } => vec![code],
+                Kind::Read { code, .. }
+                | Kind::Win32 { code, .. }
+                | Kind::Win32Decrypted { code, .. } => vec![code],
                 Kind::Code(_) | Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
             };
             for code in files {
@@ -2239,6 +2538,66 @@ mod tests {
                 assert!(!read_unchanged(fix, b.at as u64, &changed[b.at..b.at + 1]));
                 assert!(read_unchanged(fix, 0, &changed[..b.at]), "{}", fix.name);
             }
+        }
+    }
+
+    /// Reads of `image` by RVA, for `decrypted_code_is_shipped`.
+    fn read(image: &[u8]) -> impl FnMut(usize, &mut [u8]) -> bool + '_ {
+        move |at, buf| match image.get(at..at + buf.len()) {
+            Some(bytes) => {
+                buf.copy_from_slice(bytes);
+                true
+            }
+            None => false,
+        }
+    }
+
+    #[test]
+    fn finds_a_decrypted_program_by_name_and_size_and_checks_its_code() {
+        let decrypted: Vec<_> = FIXES
+            .iter()
+            .filter_map(|fix| match fix.kind {
+                Kind::Win32Decrypted {
+                    program,
+                    size,
+                    code,
+                } => Some((fix, program, size, code)),
+                _ => None,
+            })
+            .collect();
+        assert!(!decrypted.is_empty());
+        for (fix, program, size, code) in decrypted {
+            let path = format!("C:\\GAME\\{}", program.to_ascii_lowercase());
+            let (found, found_code) = decrypted_fix(&path, size, |_| true).unwrap();
+            assert_eq!(found.name, fix.name);
+            assert_eq!(code_span(found_code), code_span(code));
+            // Not with the fix off, under another name, or of another
+            // size.
+            let off = vec![fix.name.to_string()];
+            assert!(decrypted_fix(&path, size, |f| enabled(f, true, &off)).is_none());
+            assert!(decrypted_fix("C:\\GAME\\OTHER.EXE", size, |_| true).is_none());
+            assert!(decrypted_fix(&path, size + 1, |_| true).is_none());
+            // The code as it shipped, by RVA, over the span of its pieces.
+            let span = code_span(code);
+            let image = placed(code, 0, span.end);
+            assert!(decrypted_code_is_shipped(code, read(&image)));
+            // Not when any piece differs, as it does while it is still
+            // encrypted, nor once it is patched, nor where it can't be read.
+            for b in pieces(code) {
+                let mut changed = image.clone();
+                changed[b.at] ^= 1;
+                assert!(!decrypted_code_is_shipped(code, read(&changed)));
+            }
+            let mut patched = image.clone();
+            for (at, byte) in writes(code, 0) {
+                patched[at] = byte;
+            }
+            assert!(!decrypted_code_is_shipped(code, read(&patched)));
+            assert!(!decrypted_code_is_shipped(
+                code,
+                read(&image[..span.end - 1])
+            ));
+            assert!(span.start > 0 && span.end > span.start, "{}", fix.name);
         }
     }
 

@@ -14,7 +14,7 @@
 //! the function runs again when something comes (task::Task::retry).
 
 use super::{
-    DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, TRUE, address_of,
+    DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
     current_tid, read_words, set_error, string_at, user, write_words,
 };
 use crate::cpu::Cpu;
@@ -1115,11 +1115,45 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Post `msg` to the queue of the thread `tid`.
 pub fn post(cpu: &mut Cpu, tid: u32, msg: Msg) {
-    let state = user(cpu);
+    queue_post(user(cpu), tid, msg);
+    thread::wake(cpu);
+}
+
+fn queue_post(state: &mut State, tid: u32, msg: Msg) {
     let q = state.queue_mut(tid);
     q.posted.push_back(msg);
     q.changed |= QS_POSTMESSAGE;
-    thread::wake(cpu);
+}
+
+pub(in crate::win32) fn post_window_notification(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    message: u32,
+    wparam: u32,
+    lparam: u32,
+) -> bool {
+    let msg = Msg {
+        hwnd,
+        message,
+        wparam,
+        lparam,
+        time: now_ms(cpu),
+        ..Msg::default()
+    };
+    queue_window_notification(user(cpu), msg)
+}
+
+/// Queue a device's notification without recursing into the scheduler.
+/// A device polled in `thread::wake` runs before the scheduler checks
+/// the receiving thread's wait.
+pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Msg) -> bool {
+    let Some(window) = state.window(msg.hwnd) else {
+        return false;
+    };
+    let tid = window.tid;
+    (msg.x, msg.y) = state.input.cursor;
+    queue_post(state, tid, msg);
+    true
 }
 
 /// The time and cursor position a message posted now has.

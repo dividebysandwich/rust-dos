@@ -1,0 +1,234 @@
+GetVersion C0000A04
+[stubs] name: ret, bytes popped, last error
+AddAtomW: ret 00000000 popped 4 err 120
+BackupRead: ret 00000000 popped 28 err 120
+BackupSeek: ret 00000000 popped 24 err 120
+BackupWrite: ret 00000000 popped 28 err 120
+BeginUpdateResourceA: ret 00000000 popped 8 err 120
+BeginUpdateResourceW: ret 00000000 popped 8 err 120
+BuildCommDCBAndTimeoutsW: ret 00000000 popped 12 err 120
+BuildCommDCBW: ret 00000000 popped 8 err 120
+CallNamedPipeW: ret 00000000 popped 28 err 120
+CloseProfileUserMapping: ret 00000000 popped 0 err 120
+CommConfigDialogW: ret 00000000 popped 12 err 120
+CompareStringW: ret 00000000 popped 24 err 120
+ConnectNamedPipe: ret 00000000 popped 8 err 120
+CopyFileExA: ret 00000000 popped 24 err 120
+CopyFileExW: ret 00000000 popped 24 err 120
+CopyFileW: ret 00000000 popped 12 err 120
+CreateDirectoryExW: ret 00000000 popped 12 err 120
+CreateDirectoryW: ret 00000000 popped 8 err 120
+CreateEventW: ret 00000000 popped 16 err 120
+CreateFileMappingW: ret 00000000 popped 24 err 120
+CreateFileW: ret 00000000 popped 28 err 120
+CreateIoCompletionPort: ret 00000000 popped 16 err 120
+CreateMailslotW: ret 00000000 popped 16 err 120
+CreateMutexW: ret 00000000 popped 12 err 120
+CreateNamedPipeA: ret FFFFFFFF popped 32 err 120
+CreateNamedPipeW: ret FFFFFFFF popped 32 err 120
+CreateProcessW: ret 00000000 popped 40 err 120
+CreateRemoteThread: ret 00000000 popped 28 err 120
+CreateSemaphoreW: ret 00000000 popped 16 err 120
+CreateTapePartition: ret 00000001 popped 16 err 120
+CreateWaitableTimerW: ret 00000000 popped 24 err 120
+DefineDosDeviceA: found, not called
+DefineDosDeviceW: ret 00000000 popped 12 err 120
+DeleteFileW: ret 00000000 popped 4 err 120
+DisconnectNamedPipe: ret 00000000 popped 4 err 120
+EndUpdateResourceA: ret 00000000 popped 8 err 120
+EndUpdateResourceW: ret 00000000 popped 8 err 120
+EnumCalendarInfoExW: ret 00000000 popped 16 err 120
+EnumCalendarInfoW: ret 00000000 popped 16 err 120
+EnumDateFormatsExW: ret 00000000 popped 12 err 120
+EnumDateFormatsW: ret 00000000 popped 12 err 120
+EnumSystemCodePagesW: ret 00000000 popped 8 err 120
+EnumSystemLocalesW: ret 00000000 popped 8 err 120
+EnumTimeFormatsW: ret 00000000 popped 12 err 120
+EraseTape: ret 00000001 popped 12 err 120
+ExpandEnvironmentStringsW: ret 00000000 popped 12 err 120
+FatalAppExitW: ret 00000000 popped 8 err 120
+FillConsoleOutputCharacterW: ret 00000000 popped 20 err 120
+FindAtomW: ret 00000000 popped 4 err 120
+FindFirstChangeNotificationW: ret 00000000 popped 12 err 120
+FindFirstFileExA: ret FFFFFFFF popped 24 err 120
+FindFirstFileExW: ret FFFFFFFF popped 24 err 120
+FindFirstFileW: ret FFFFFFFF popped 8 err 120
+FindNextFileW: ret 00000000 popped 8 err 120
+FoldStringA: ret 00000000 popped 20 err 120
+FoldStringW: ret 00000000 popped 20 err 120
+FormatMessageW: ret 00000000 popped 28 err 120
+FreeEnvironmentStringsW: ret 00000000 popped 4 err 120
+GetAtomNameW: ret 00000000 popped 12 err 120
+GetBinaryType: ret 00000000 popped 8 err 120
+GetBinaryTypeA: ret 00000000 popped 8 err 120
+GetBinaryTypeW: ret 00000000 popped 8 err 120
+GetCalendarInfoW: ret 00000000 popped 24 err 120
+GetCompressedFileSizeA: ret FFFFFFFF popped 8 err 120
+GetCompressedFileSizeW: ret FFFFFFFF popped 8 err 120
+GetComputerNameW: ret 00000000 popped 8 err 120
+GetConsoleTitleW: ret 00000000 popped 8 err 120
+GetCPInfoExW: ret 00000000 popped 12 err 120
+GetCurrencyFormatW: ret 00000000 popped 24 err 120
+GetCurrentDirectoryW: ret 00000000 popped 8 err 120
+GetDateFormatW: ret 00000000 popped 24 err 120
+GetDefaultCommConfigW: ret 00000000 popped 12 err 120
+GetDiskFreeSpaceExW: ret 00000000 popped 16 err 120
+GetDiskFreeSpaceW: ret 00000000 popped 20 err 120
+GetDriveTypeW: ret 00000000 popped 4 err 120
+GetEnvironmentStringsW: ret 00000000 popped 0 err 120
+GetEnvironmentVariableW: ret 00000000 popped 12 err 120
+GetFileAttributesExW: ret 00000000 popped 12 err 120
+GetFileAttributesW: ret FFFFFFFF popped 4 err 120
+GetFullPathNameW: ret 00000000 popped 16 err 120
+GetHandleInformation: ret 00000000 popped 8 err 120
+GetLocaleInfoW: ret 00000000 popped 16 err 120
+GetLogicalDriveStringsW: ret 00000000 popped 8 err 120
+GetLongPathNameW: ret 00000000 popped 12 err 120
+GetModuleFileNameW: ret 00000000 popped 12 err 120
+GetModuleHandleW: ret 00000000 popped 4 err 120
+GetNamedPipeHandleStateW: ret 00000000 popped 28 err 120
+GetNumberFormatW: ret 00000000 popped 24 err 120
+GetPrivateProfileIntW: ret 00000000 popped 16 err 120
+GetPrivateProfileSectionNamesW: ret 00000000 popped 12 err 120
+GetPrivateProfileSectionW: ret 00000000 popped 16 err 120
+GetPrivateProfileStringW: ret 00000000 popped 24 err 120
+GetPrivateProfileStructW: ret 00000000 popped 20 err 120
+GetProcessHeaps: ret 00000000 popped 8 err 120
+GetProcessPriorityBoost: ret 00000000 popped 8 err 120
+GetProcessShutdownParameters: ret 00000000 popped 8 err 120
+GetProcessTimes: ret 00000000 popped 20 err 120
+GetProcessWorkingSetSize: ret 00000000 popped 12 err 120
+GetProfileIntW: ret 00000000 popped 12 err 120
+GetProfileSectionW: ret 00000000 popped 12 err 120
+GetProfileStringW: ret 00000000 popped 20 err 120
+GetShortPathNameW: ret 00000000 popped 12 err 120
+GetStartupInfoW: ret 00000000 popped 4 err 120
+GetStringTypeExW: ret 00000000 popped 20 err 120
+GetStringTypeW: ret 00000000 popped 16 err 120
+GetSystemDirectoryW: ret 00000000 popped 8 err 120
+GetSystemTimeAdjustment: ret 00000000 popped 12 err 120
+GetTapeParameters: ret 00000001 popped 16 err 120
+GetTapePosition: ret 00000001 popped 20 err 120
+GetTapeStatus: ret 00000001 popped 4 err 120
+GetTempFileNameW: ret 00000000 popped 16 err 120
+GetTempPathW: ret 00000000 popped 8 err 120
+GetThreadPriorityBoost: ret 00000000 popped 8 err 120
+GetThreadTimes: ret 00000000 popped 20 err 120
+GetTimeFormatW: ret 00000000 popped 24 err 120
+GetVersionExW: ret 00000000 popped 4 err 120
+GetVolumeInformationW: ret 00000000 popped 32 err 120
+GetWindowsDirectoryW: ret 00000000 popped 8 err 120
+GlobalAddAtomW: ret 00000000 popped 4 err 120
+GlobalFindAtomW: ret 00000000 popped 4 err 120
+GlobalGetAtomNameW: ret 00000000 popped 12 err 120
+HeapCompact: ret 00000000 popped 8 err 120
+HeapLock: ret 00000000 popped 4 err 120
+HeapSetFlags: ret FFFFFFFF popped 8 err 120
+HeapUnlock: ret 00000000 popped 4 err 120
+HeapValidate: ret FFFFFFFF popped 12 err 120
+HeapWalk: ret 00000000 popped 8 err 120
+IsProcessorFeaturePresent: ret 00000000 popped 4 err 120
+LCMapStringW: ret 00000000 popped 24 err 120
+LoadLibraryExW: ret 00000000 popped 12 err 120
+LoadLibraryW: ret 00000000 popped 4 err 120
+LockFileEx: ret 00000000 popped 24 err 120
+lstrcatW: found, not called
+lstrcmpiW: ret 00000000 popped 8 err 120
+lstrcmpW: ret 00000000 popped 8 err 120
+lstrcpynW: ret 00000000 popped 12 err 120
+lstrcpyW: found, not called
+MoveFileExW: ret 00000000 popped 12 err 120
+MoveFileW: ret 00000000 popped 8 err 120
+OpenEventW: ret 00000000 popped 12 err 120
+OpenFileMappingW: ret 00000000 popped 12 err 120
+OpenMutexW: ret 00000000 popped 12 err 120
+OpenProfileUserMapping: ret 00000000 popped 0 err 120
+OpenSemaphoreW: ret 00000000 popped 12 err 120
+OpenWaitableTimerW: ret 00000000 popped 12 err 120
+OutputDebugStringW: ret 00000000 popped 4 err 120
+PeekConsoleInputW: ret 00000000 popped 16 err 120
+PostQueuedCompletionStatus: ret 00000000 popped 16 err 120
+PrepareTape: ret 00000001 popped 12 err 120
+QueryDosDeviceW: ret 00000000 popped 12 err 120
+QueryNumberOfEventLogRecords: ret 00000000 popped 8 err 120
+QueryOldestEventLogRecord: ret 00000000 popped 8 err 120
+ReadConsoleInputW: ret 00000000 popped 16 err 120
+ReadConsoleOutputCharacterW: ret 00000000 popped 20 err 120
+ReadConsoleOutputW: ret 00000000 popped 20 err 120
+ReadConsoleW: ret 00000000 popped 20 err 120
+ReadDirectoryChangesW: ret 00000000 popped 32 err 120
+ReadFileScatter: ret 00000000 popped 20 err 120
+RemoveDirectoryW: ret 00000000 popped 4 err 120
+ScrollConsoleScreenBufferW: ret 00000000 popped 20 err 120
+SearchPathW: ret 00000000 popped 24 err 120
+SetCalendarInfoW: ret 00000000 popped 16 err 120
+SetComputerNameW: ret 00000000 popped 4 err 120
+SetConsoleCP: ret 00000000 popped 4 err 120
+SetConsoleOutputCP: ret 00000000 popped 4 err 120
+SetConsoleTitleW: ret 00000000 popped 4 err 120
+SetCriticalSectionSpinCount: ret 00000000 popped 8 err 120
+SetCurrentDirectoryW: ret 00000000 popped 4 err 120
+SetDefaultCommConfigW: ret 00000000 popped 12 err 120
+SetEnvironmentVariableW: ret 00000000 popped 8 err 120
+SetFileAttributesW: ret 00000000 popped 8 err 120
+SetHandleInformation: ret 00000000 popped 12 err 120
+SetLocaleInfoW: ret 00000000 popped 12 err 120
+SetProcessAffinityMask: ret 00000000 popped 8 err 120
+SetProcessPriorityBoost: ret 00000000 popped 8 err 120
+SetProcessShutdownParameters: ret 00000000 popped 8 err 120
+SetProcessWorkingSetSize: ret 00000000 popped 12 err 120
+SetSystemTimeAdjustment: ret 00000000 popped 8 err 120
+SetTapeParameters: ret 00000001 popped 12 err 120
+SetTapePosition: ret 00000001 popped 24 err 120
+SetThreadIdealProcessor: ret 00000000 popped 8 err 120
+SetThreadLocale: ret 00000000 popped 4 err 120
+SetThreadPriorityBoost: ret 00000000 popped 8 err 120
+SetVolumeLabelW: ret 00000000 popped 8 err 120
+SignalObjectAndWait: ret 00000001 popped 16 err 120
+SwitchToThread: ret 00000000 popped 0 err 120
+SystemTimeToTzSpecificLocalTime: ret 00000000 popped 12 err 120
+TryEnterCriticalSection: ret 00000000 popped 4 err 120
+UnlockFileEx: ret 00000000 popped 20 err 120
+UpdateResourceA: ret 00000000 popped 24 err 120
+UpdateResourceW: ret 00000000 popped 24 err 120
+VerLanguageNameW: ret 00000000 popped 12 err 120
+VirtualAllocEx: ret 00000000 popped 20 err 120
+VirtualFreeEx: ret 00000000 popped 16 err 120
+VirtualLock: ret 00000001 popped 8 err 120
+VirtualUnlock: ret 00000000 popped 8 err 4660
+WaitNamedPipeW: ret 00000000 popped 8 err 120
+WriteConsoleInputW: ret 00000000 popped 16 err 120
+WriteConsoleOutputCharacterW: ret 00000000 popped 20 err 120
+WriteConsoleOutputW: ret 00000000 popped 20 err 120
+WriteConsoleW: ret 00000000 popped 20 err 120
+WriteFileGather: ret 00000000 popped 20 err 120
+WritePrivateProfileSectionW: ret 00000000 popped 12 err 120
+WritePrivateProfileStringW: ret 00000000 popped 16 err 120
+WritePrivateProfileStructW: ret 00000000 popped 20 err 120
+WriteProfileSectionW: ret 00000000 popped 8 err 120
+WriteProfileStringW: ret 00000000 popped 12 err 120
+WriteTapemark: ret 00000001 popped 16 err 120
+[CreateFileW] with a name, as a program calls it
+CreateFileW: ret 00000000 err 120
+NEW.TXT made: no
+[aliases]
+lstrcmp: found, same address as lstrcmpA
+lstrcmpi: found, same address as lstrcmpiA
+lstrcpy: found, same address as lstrcpyA
+lstrcpyn: found, same address as lstrcpynA
+lstrcat: found, same address as lstrcatA
+lstrlen: found, same address as lstrlenA
+TlsAllocInternal: found, same address as TlsAlloc
+TlsFreeInternal: found, same address as TlsFree
+lstrcmpi(abc, ABD) -1
+lstrcmpi(abc, ABC) 0
+lstrcmp(abc, ABC) -1
+lstrcpy: hello
+lstrcpyn 3: he
+lstrcat: helo
+lstrlen(hello) 5
+TlsAllocInternal: an index
+TlsSetValue on it: 1
+TlsGetValue on it: 7
+TlsFreeInternal: 1
+done

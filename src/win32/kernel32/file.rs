@@ -343,7 +343,7 @@ pub(super) fn wait_for_keys(cpu: &mut Cpu) {
 
 /// The running thread sleeps until `deadline` (the clock's microseconds),
 /// then calls the function it is in again.
-pub(super) fn retry_at(cpu: &mut Cpu, deadline: Option<u64>) {
+pub(crate) fn retry_at(cpu: &mut Cpu, deadline: Option<u64>) {
     cpu.hle_retry = false;
     cpu.idle = false;
     cpu.set_eip(cpu.eip().wrapping_sub(crate::win32::TRAP_LEN));

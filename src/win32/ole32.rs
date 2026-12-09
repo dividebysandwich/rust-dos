@@ -301,6 +301,18 @@ static APIS: &[Api] = &[
     ),
     stdcall("OleRun", 207, 1, run::ole_run),
     stdcall("CoFileTimeNow", 22, 1, co_file_time_now),
+    stdcall(
+        "OleCreateMenuDescriptor",
+        181,
+        2,
+        compobj::ole_create_menu_descriptor,
+    ),
+    stdcall(
+        "OleDestroyMenuDescriptor",
+        183,
+        1,
+        compobj::ole_destroy_menu_descriptor,
+    ),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,

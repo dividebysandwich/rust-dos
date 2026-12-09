@@ -395,20 +395,36 @@ both the IPX and the TCP/IP connection
 ([DirectPlay games on the built-in Windows](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)).
 DirectPlay's protocol here is rust-dos's own, so a game on a Windows 95
 or 98 image in another instance doesn't see these sessions. Lobby
-programs, such as the Zone's, aren't there, and WinSock (WS2_32 and
-WSOCK32) has no network yet. DirectPlay 8 (DPNET.DLL), which DirectX 8
-games use, has no network either: none of its connections can start, so
-such a game finds no connection for network play and plays alone. TAPI32
-is there as on a machine with no modem installed: lineInitialize fails
-with LINEERR_NODEVICE, so a game that imports it starts, and its modem
-play says no modem is there. NETAPI32's Netbios answers as on a machine
-with no network installed: every command ends with NRC_OPENERR, so a
-game that links a NetBIOS transport, such as Enemy Nations, starts.
-IMM32 is there as Windows 95 and 98 have it outside their Chinese,
-Japanese and Korean editions, with no input methods: every function
-returns 0, but ImmGetCompositionString, which returns -1, and
-ImmGetVirtualKey, which returns VK_PROCESSKEY, so a game that turns the
-IME off for its window, such as Age of Empires, starts.
+programs, such as the Zone's, aren't there.
+
+Built-in Winsock (`WSOCK32` and `WS2_32`) has IPv4 datagram sockets
+on a virtual LAN room, and works as Windows 98 SE's does: blocking and
+nonblocking calls, `select`, `WSAAsyncSelect`, connected datagram
+sockets, broadcasts, datagrams up to 65,507 bytes, and the loopback
+address. Host or join a room before starting the game's network
+session. With no room selected, `socket` fails with `WSAENETDOWN`.
+There is no host network bridge, Internet route, DNS resolver, or TCP
+transport. The virtual interface assigns its own private address in
+10.0.0.0/8. In repeatable two-instance runs, give each a different last
+three bytes in `[network] macaddr`, with a last byte between 1 and 254.
+Sockets are part of the machine: a saved state keeps them with their
+queued datagrams, and they stay open when the room changes. A state
+made before the sockets were saved has none, so restart the program
+after loading one.
+
+DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
+none of its connections can start, so such a game finds no connection
+for network play and plays alone. TAPI32 is there as on a machine with
+no modem installed: lineInitialize fails with LINEERR_NODEVICE, so a
+game that imports it starts, and its modem play says no modem is there.
+NETAPI32's Netbios answers as on a machine with no network installed:
+every command ends with NRC_OPENERR, so a game that links a NetBIOS
+transport, such as Enemy Nations, starts. IMM32 is there as Windows 95
+and 98 have it outside their Chinese, Japanese and Korean editions, with
+no input methods: every function returns 0, but
+ImmGetCompositionString, which returns -1, and ImmGetVirtualKey, which
+returns VK_PROCESSKEY, so a game that turns the IME off for its window,
+such as Age of Empires, starts.
 
 ### Copy protection
 
