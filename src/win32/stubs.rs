@@ -477,6 +477,12 @@ fn jump(from: u32, to: u32) -> [u8; STUB as usize] {
     code
 }
 
+/// The time stamp in the headers of the built-in DLLs: Windows 98 SE
+/// KERNEL32's (fixtures/probe-suspended-process-win98). The loader copies a
+/// DLL's time stamp into the import descriptors it binds (`loader.rs`),
+/// and some programs read a descriptor with 0 there as not bound.
+pub const BUILTIN_TIME_STAMP: u32 = 0x371F_C2B3;
+
 /// The image of the built-in DLL `dll`: its stubs and export directory,
 /// with the functions `version` of Windows has (version.rs).
 pub fn image(index: usize, version: super::version::WindowsVersion) -> pe::Image {
@@ -557,6 +563,7 @@ fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
 fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
     let dll = DLLS[index];
     let mut b = pe::Builder::dll(dll.base, dll.name);
+    b.time_stamp(BUILTIN_TIME_STAMP);
     let (code, entries) = code_and_entries(index);
     let rva = b.section(
         ".text",
