@@ -16,13 +16,13 @@
 //! session of its own: the registry is read again, HKEY_DYN_DATA is made
 //! anew, and the session ends with its last process. So the start of a
 //! session is the built-in Windows' boot, and its work runs there, before
-//! the program DOS started. First it makes the temporary folders, which
-//! Windows has from its install on and a game's C: drive starts without.
-//! Then WININIT.INI's work is done, and the RunOnce commands run, one at
-//! a time. Each command's program, and what it starts, runs to its end
-//! before the next one starts, and the program DOS started comes last.
-//! Its exit code is the one DOS gets, and it starts in the current
-//! directories DOS had before the commands, whatever they changed.
+//! the program DOS started. First it makes the temporary folders and
+//! Program Files, which Windows has from its install on and a game's C:
+//! drive starts without. Then WININIT.INI's work is done, and the RunOnce
+//! commands run, one at a time. Each command's program, and what it starts,
+//! runs to its end before the next one starts, and the program DOS started
+//! comes last. Its exit code is the one DOS gets, and it starts in the
+//! current directories DOS had before the commands, whatever they changed.
 //!
 //! A restart (ExitWindowsEx with EWX_REBOOT) boots at once: when the
 //! session's last process has ended, WININIT.INI's work is done and the
@@ -218,13 +218,15 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
     cpu.bus.win32.boot = Boot::default();
 }
 
-/// The boot: the temporary folders, which Windows has from its install
-/// on, WININIT.INI's work, and the RunOnce keys' commands as they are
-/// now, which run after it. Programs write to the folder TEMP names
-/// without asking GetTempPathA, such as the InstallShield extractor of
-/// Enemy Nations' Indeo setup, so it is there before the first starts.
+/// The boot: the temporary folders and Program Files, which Windows has
+/// from its install on, WININIT.INI's work, and the RunOnce keys'
+/// commands as they are now, which run after it. Programs write to the
+/// folder TEMP names without asking GetTempPathA, such as the
+/// InstallShield extractor of Enemy Nations' Indeo setup, so it is there
+/// before the first starts.
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
+    program_folders(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -256,6 +258,27 @@ fn temp_directories(cpu: &mut Cpu) {
     for folder in folders {
         if make_folder(cpu, &folder).is_none() {
             let line = format!("[W32] Boot: the temporary folder {folder} can't be made");
+            cpu.bus.log_string(&line);
+        }
+    }
+}
+
+/// The folders that the registry's ProgramFilesDir and CommonFilesDir
+/// name, made when they aren't there. Windows 98 SE's Setup leaves
+/// C:\Program Files on the disk with Common Files in it, and setups make
+/// their own folder in it with CreateDirectoryA, which fails without the
+/// parent: Test Drive: Off-Road 3's InstallShield setup then warns
+/// "CF_GetFullPath() error." (#3556). One that can't be made, on a drive
+/// that isn't there or can't be written, is logged.
+fn program_folders(cpu: &mut Cpu) {
+    const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion";
+    for name in ["ProgramFilesDir", "CommonFilesDir"] {
+        let Some(folder) = registry::string_value(cpu, HKEY_LOCAL_MACHINE, KEY, name) else {
+            continue;
+        };
+        let folder = folder.trim();
+        if !folder.is_empty() && make_folder(cpu, folder).is_none() {
+            let line = format!("[W32] Boot: the folder {folder} can't be made");
             cpu.bus.log_string(&line);
         }
     }
