@@ -67,13 +67,19 @@
           "x": 378,
           "y": 250,
           "hold_ms": 180
+        },
+        {
+          "type": "wait_frame",
+          "hash": "44b48aa0a910802ce1c00b3c",
+          "label": "logo-film",
+          "timeout_ms": 40000
         }
       ]
     },
     {
       "after": {
-        "wait": "launcher",
-        "ms": 13500,
+        "wait": "logo-film",
+        "ms": 2500,
         "limit_ms": 60000
       },
       "shot": "intro",
