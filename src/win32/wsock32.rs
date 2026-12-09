@@ -335,7 +335,7 @@ fn complete_lookup(
         None => (0, not_found),
         Some(data) if data.len() > capacity as usize => (data.len() as u32, WSAENOBUFS),
         Some(data) => {
-            if buffer.checked_add(data.len() as u32 - 1).is_none() {
+            if buffer.checked_add((data.len() as u32).saturating_sub(1)).is_none() {
                 set_error(cpu, WSAEFAULT);
                 return Some(0);
             }
@@ -516,9 +516,8 @@ pub(super) fn inet_addr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(dotted(bytes.trim_ascii()).map_or(u32::MAX, u32::from_le_bytes))
 }
 
-/// inet_ntoa(in): the dotted text of the address `in`, in the block of
-/// the process's that the next call fills again (Winsock's is one for
-/// each thread), apart from gethostbyname's HOSTENT; NULL when the heap
+/// inet_ntoa(in): the dotted text of the address `in`, in this thread's
+/// answer block apart from gethostbyname's HOSTENT; NULL when the heap
 /// has no room for the block.
 pub(super) fn inet_ntoa(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(block) = answer_block(cpu) else {
