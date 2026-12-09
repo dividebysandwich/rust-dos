@@ -24,6 +24,17 @@ const LOOP: [u8; 3] = [0x90, 0xEB, 0xFD];
 /// A .COM program that counts forever: INC WORD [0200h]; JMP back.
 const COUNT: [u8; 6] = [0xFF, 0x06, 0x00, 0x02, 0xEB, 0xFA];
 
+/// A .COM program that sets mode 13h, writes DAC entry 10h = (00,3F,00)
+/// and entry C8h = (3F,00,00), writes only the red of entry 20h (15h)
+/// (to 0129h), then sets the read index to 30h, reads one component and
+/// runs forever at 0131h: MOV AX,0013h; INT 10h; MOV DX,03C8h; OUTs to
+/// 3C8h and 3C9h; OUT 3C7h,30h; IN AL,3C9h; JMP $.
+const DAC: &str = concat!(
+    "B81300CD10BAC803B010EE42B000EEB03FEEB000EE",
+    "4AB0C8EE42B03FEEB000EEEE4AB020EE42B015EE",
+    "4A4AB030EE4242ECEBFE",
+);
+
 /// How a rig's machine runs.
 struct Options {
     /// Journal entries kept.
@@ -84,8 +95,14 @@ impl Rig {
     fn with(name: &str, options: Options) -> Self {
         let dir = crate::test_dir::path(&format!("http-{name}"));
         std::fs::create_dir_all(&dir).unwrap();
-        let code: Vec<u8> = (0..PROBE.len()).step_by(2).map(|i| u8::from_str_radix(&PROBE[i..i + 2], 16).unwrap()).collect();
-        std::fs::write(dir.join("PROBE.COM"), code).unwrap();
+        let bytes = |hex: &str| -> Vec<u8> {
+            (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        std::fs::write(dir.join("PROBE.COM"), bytes(PROBE)).unwrap();
+        std::fs::write(dir.join("DAC.COM"), bytes(DAC)).unwrap();
         std::fs::write(dir.join("LOOP.COM"), LOOP).unwrap();
         std::fs::write(dir.join("COUNT.COM"), COUNT).unwrap();
         let (tx, rx) = mpsc::channel();
@@ -566,6 +583,42 @@ fn a_stop_before_the_wait_is_answered_at_once() {
     // So is a wait on the operation.
     let by_op = rig.get(&format!("/api/control/wait?op={}", resumed["op"])).json();
     assert_eq!(by_op["stop"]["seq"], stop["stop"]["seq"]);
+}
+
+#[test]
+fn the_vga_dac_gives_all_256_entries_and_the_index_state() {
+    let rig = Rig::new("vga-dac");
+    let cs = rig.at_entry("DAC.COM");
+    let run_to = |ip: &str| {
+        let resumed = rig.post("/api/control/resume", json!({"until": format!("{cs}:{ip}")})).json();
+        let wait = format!("/api/control/wait?after={}&timeout_ms=10000", resumed["seq"]);
+        let stop = rig.get(&wait).json();
+        assert_eq!(stop["paused"], true, "{}", stop);
+        assert_eq!(rig.get("/api/status").json()["cs_ip"], format!("{cs}:{ip}"), "{}", stop);
+    };
+    run_to("0129");
+    let read = rig.get("/api/vga/dac");
+    assert_eq!(read.status, 200, "{}", read.body);
+    let dac = read.json();
+    let entries = dac["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 256, "{}", dac);
+    assert_eq!(entries[0x10], "003F00");
+    assert_eq!(entries[0xC8], "3F0000", "an entry above 3Fh");
+    assert!(entries[0x20].as_str().unwrap().starts_with("15"), "{}", entries[0x20]);
+    assert_eq!((dac["present"].as_bool(), dac["bits"].as_u64()), (Some(true), Some(6)));
+    assert_eq!(dac["mask"], "FF");
+    // Entry 20h is half written: the next write to 3C9h is its green.
+    assert_eq!((dac["state"].as_str(), dac["write_index"].as_str()), (Some("write"), Some("20")));
+    assert_eq!(dac["component"], 1);
+    // A read index set and one component read: 3C9h reads from 30h next,
+    // its green, as the two share the component.
+    run_to("0131");
+    let dac = rig.get("/api/vga/dac").json();
+    assert_eq!((dac["state"].as_str(), dac["read_index"].as_str()), (Some("read"), Some("30")));
+    assert_eq!((dac["write_index"].as_str(), dac["component"].as_u64()), (Some("20"), Some(1)));
+    // The status keeps its 64 entries.
+    let status = rig.get("/api/status").json();
+    assert_eq!(status["video"]["vga"]["dac"].as_str().unwrap().split(' ').count(), 64);
 }
 
 #[test]
@@ -1758,6 +1811,7 @@ fn if_state_seq_guards_every_request_the_emulator_carries_out() {
         ("POST", "/api/printer/eject".into(), None),
         ("GET", "/api/gus".into(), None),
         ("GET", "/api/awe32".into(), None),
+        ("GET", "/api/vga/dac".into(), None),
         ("GET", "/api/exceptions".into(), None),
         ("GET", "/api/win32".into(), None),
         ("GET", "/api/win32/ddraw".into(), None),

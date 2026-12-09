@@ -12,6 +12,37 @@ use crate::disk::drive_letter;
 use crate::mount::display_host_path;
 use crate::video::{self, VideoMode};
 
+/// `/api/vga/dac`: the DAC's 256 entries as `RRGGBB` (6 or 8 bits a
+/// component, as `bits` says), and the registers behind ports 3C6h-3C9h.
+/// A read of 3C9h takes `read_index` and a write `write_index`, both at
+/// `component` (0 red, 1 green, 2 blue), which the two share; `state` is
+/// what 3C7h reads, `read` (03h) after a write to 3C7h, else `write`.
+/// Reading these moves no index. An adapter without a DAC (EGA, CGA,
+/// Tandy, PCjr, Hercules) answers `present: false`.
+pub fn vga_dac_json(vga: &video::vga::VgaCard) -> Value {
+    let adapter = vga.adapter.name();
+    if !vga.decodes(0x3C9) {
+        return json!({ "adapter": adapter, "present": false });
+    }
+    let entries: Vec<String> = vga
+        .palette
+        .chunks(3)
+        .take(256)
+        .map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]))
+        .collect();
+    json!({
+        "adapter": adapter,
+        "present": true,
+        "bits": if vga.dac_8bit { 8 } else { 6 },
+        "mask": format!("{:02X}", vga.dac_mask),
+        "state": if vga.dac_state == 3 { "read" } else { "write" },
+        "read_index": format!("{:02X}", vga.dac_read_index),
+        "write_index": format!("{:02X}", vga.dac_write_index),
+        "component": vga.dac_step,
+        "entries": entries,
+    })
+}
+
 /// `audio` of `/api/status`.
 fn audio_json(cpu: &Cpu) -> Value {
     json!({
@@ -146,7 +177,8 @@ impl DebugHub {
                     "crtc_mode_control": format!("{:02X}", crtc[0x17]),
                     "crtc": crtc.iter().map(|r| format!("{:02X}", r)).collect::<Vec<_>>().join(" "),
                     "attribute": cpu.bus.vga.attribute_regs.iter().map(|r| format!("{:02X}", r)).collect::<Vec<_>>().join(" "),
-                    // The DAC's first 64 colours, six bits a component.
+                    // The DAC's first 64 colours as it keeps them (6 or
+                    // 8 bits a component); /api/vga/dac has all 256.
                     "dac": cpu.bus.vga.palette[..192].chunks(3).map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])).collect::<Vec<_>>().join(" "),
                 },
                 // The VESA mode, when one is set.
