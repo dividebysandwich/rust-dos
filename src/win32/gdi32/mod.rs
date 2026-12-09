@@ -1684,7 +1684,6 @@ static APIS: &[Api] = &[
     stdcall("SetTextJustification", 413, 3, dc::set_text_justification),
     stdcall("GetTextCharset", 303, 1, font::get_text_charset),
     stdcall("GetTextCharsetInfo", 304, 3, font::get_text_charset_info),
-    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
     stdcall("AddFontResourceA", 107, 1, font::add_font_resource),
     stdcall(
         "CreateScalableFontResourceA",
@@ -1807,6 +1806,7 @@ static APIS: &[Api] = &[
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
     stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
 ];
 
 crate::state_fields!(Pen {

@@ -2655,19 +2655,16 @@ const GCP_ERROR: u32 = 0x8000;
 /// GetFontLanguageInfo(hdc): what the DC's font needs of
 /// GetCharacterPlacementA. The built-in fonts have no kerning pairs
 /// (GetKerningPairsA finds none), ligatures, diacritics or glyph
-/// reordering, so the only flag is GCP_DBCS, for a font of a double-byte
-/// character set; GCP_ERROR for a handle that isn't a DC's.
+/// reordering, so the only flag is GCP_DBCS, for a font whose bytes are
+/// in a double-byte code page; GCP_ERROR for a handle that isn't a DC's.
+/// The font's code page decides it, as it decides how the text calls take
+/// its bytes (`cells`): an OEM font of a Japanese, Chinese or Korean
+/// system has that system's double-byte OEM code page.
 pub fn get_font_language_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, f)) = font_of(cpu, args[0]) else {
         return Some(GCP_ERROR);
     };
-    let dbcs = [
-        nls::SHIFTJIS_CHARSET,
-        nls::HANGEUL_CHARSET,
-        nls::GB2312_CHARSET,
-        nls::CHINESEBIG5_CHARSET,
-    ];
-    Some(if dbcs.contains(&f.charset) { GCP_DBCS } else { 0 })
+    Some(if f.page.dbcs().is_some() { GCP_DBCS } else { 0 })
 }
 
 const TCI_SRCCHARSET: u32 = 1;
