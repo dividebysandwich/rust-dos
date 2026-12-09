@@ -210,7 +210,7 @@ impl Page {
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32SetupList,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Depth, Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed, FloppyDiskSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
@@ -697,6 +697,17 @@ impl ConfigUi {
     pub fn sync_achievements(&mut self, username: &str, token: &str) {
         self.settings.achievements.username = username.to_string();
         self.settings.achievements.token = token.to_string();
+    }
+
+    /// Display Properties picked the built-in Windows' desktop depth: the
+    /// window shows it as the setting (`Bus::win32_depth_changed`). A
+    /// list open has the settings from before, which would take the depth
+    /// back if picked from: it closes, as for the mixer (`sync_mixer`).
+    pub fn sync_win32_depth(&mut self, depth: crate::config::DesktopDepth) {
+        if self.settings.win32_depth != depth {
+            self.settings.win32_depth = depth;
+            self.popup = None;
+        }
     }
 
     /// The mixer's settings changed outside the window (the MIXER

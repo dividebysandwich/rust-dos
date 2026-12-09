@@ -66,6 +66,7 @@ impl Bus {
             cms: None,
             freezes: Vec::new(),
             mixer_changed: false,
+            win32_depth_changed: false,
             frames_drawn: 0,
             activity: crate::autospeed::Activity::new(),
             retraces: 0,

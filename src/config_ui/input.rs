@@ -401,6 +401,8 @@ impl ConfigUi {
         // which set `cpu`: the model the machine has is selected.
         let current = |c: &crate::config::Settings| match item {
             Item::Cpu => c.cpu_model() == self.settings.cpu_model(),
+            // A True Color depth the card lacks shows as the card's.
+            Item::Win32Depth => c.win32_depth == super::values::win32_depth_shown(&self.settings),
             _ => *c == self.settings,
         };
         let selected = choices.iter().position(current).unwrap_or(0);

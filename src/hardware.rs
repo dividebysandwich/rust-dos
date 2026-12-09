@@ -4,7 +4,7 @@
 //! hardware it set up, or when a save state is loaded, which brings its
 //! own.
 
-use crate::config::{Settings, SoundConfig};
+use crate::config::{DesktopDepth, Settings, SoundConfig};
 use crate::cpu::{Cpu, CpuModel};
 use crate::video::adapter::VideoSetup;
 
@@ -45,6 +45,77 @@ pub struct Hardware {
     pub win32: bool,
 }
 
+/// The built-in Windows' depth for the programs that start later, from
+/// the `win32_depth` setting: only a change of the setting itself
+/// replaces the depth, which Display Properties may have picked
+/// (`sysparams::set_desktop_depth`), not the other settings'. A change
+/// ends that pick (`Win32::depth_picked`).
+pub fn apply_win32_depth(cpu: &mut Cpu, new: &Settings, old: &Settings) {
+    if new.win32_depth != old.win32_depth {
+        cpu.bus.win32.depth = new.win32_depth;
+        cpu.bus.win32.depth_picked = false;
+    }
+}
+
+/// Display Properties picked the desktop's depth
+/// (`Bus::win32_depth_changed`): the frontend's `win32_depth` setting
+/// takes it, so the settings window shows it and saves it if asked to,
+/// and the pick lasts (`Win32::depth_picked`). A pick of the depth
+/// `auto` or the setting itself gives already, such as True Color to
+/// undo a program's ChangeDisplaySettings with `auto`, leaves the
+/// setting as it is. True if the setting changed.
+pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
+    if !std::mem::take(&mut cpu.bus.win32_depth_changed) {
+        return false;
+    }
+    let picked = cpu.bus.win32.depth;
+    let bpp = |depth| crate::win32::depth_bpp(cpu, depth);
+    let own = [DesktopDepth::Adapter, picked].contains(&settings.win32_depth);
+    if own && bpp(picked) == bpp(settings.win32_depth) {
+        cpu.bus.win32.depth = settings.win32_depth;
+        return false;
+    }
+    cpu.bus.win32.depth_picked = true;
+    settings.win32_depth = picked;
+    true
+}
+
+/// Settings put back in place of the frontend's `old` (as a game or an
+/// almanac program ends, or the libretro core options change), `new`,
+/// or those a game's profile is laid over as it starts: Display
+/// Properties' pick stays in them, so only a depth line of the
+/// profile's own replaces it. Not for the settings window's changes,
+/// where the player sets the depth. The pick, if it was put in.
+pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) -> Option<DesktopDepth> {
+    if !cpu.bus.win32.depth_picked {
+        return None;
+    }
+    new.win32_depth = old.win32_depth;
+    Some(old.win32_depth)
+}
+
+/// A game has started from `prepared`, its profile laid over `base`
+/// with Display Properties' pick in it if `kept` (`keep_depth_pick`): a
+/// `win32_depth` line of the profile's own (`own_depth`) set the depth
+/// again, which ends the pick, the same depth included. The settings
+/// the window saves the profile from, with the base's depth where the
+/// profile took the pick, so that saving writes the pick into it.
+pub fn profile_started(
+    cpu: &mut Cpu,
+    prepared: &Settings,
+    base: &Settings,
+    kept: bool,
+    own_depth: bool,
+) -> Settings {
+    let mut saved = prepared.clone();
+    if own_depth {
+        cpu.bus.win32.depth_picked = false;
+    } else if kept {
+        saved.win32_depth = base.win32_depth;
+    }
+    saved
+}
+
 /// The settings a running machine takes at once, as the settings change
 /// from `old` to `new`: the emulation core, the DOS and Windows the
 /// programs that start next find (DPMI, the built-in Windows' version,
@@ -71,13 +142,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
     cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
     cpu.bus.win32.version = new.win32_version;
-    // Display Properties may have picked the depth of the programs that
-    // start later (`sysparams::set_desktop_depth`): only a change of the
-    // setting itself replaces it, not the other settings' or a game's
-    // profile that keeps it.
-    if new.win32_depth != old.win32_depth {
-        cpu.bus.win32.depth = new.win32_depth;
-    }
+    apply_win32_depth(cpu, new, old);
     cpu.bus.win32.desktop = new.win32_desktop;
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
@@ -455,5 +520,129 @@ mod tests {
         // there while a program runs, in either host.
         apply_running(&mut cpu, &card(Filter::Bilinear), &card(Filter::Point));
         assert_eq!(filter(&cpu), Some(Filter::Bilinear));
+    }
+
+    /// A machine where Display Properties picked 256 colors over the
+    /// `auto` of `settings`, which the frontend took.
+    fn picked_8(settings: &mut Settings) -> Box<Cpu> {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert!(!take_depth_pick(&mut cpu, settings));
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        assert!(take_depth_pick(&mut cpu, settings));
+        assert_eq!(settings.win32_depth, DesktopDepth::Palette);
+        cpu
+    }
+
+    /// Display Properties' pick becomes the frontend's setting and lasts
+    /// through settings put back from before it (a game's or an almanac
+    /// program's end, libretro's options); the settings window's change
+    /// ends it, and then they put the depth back.
+    #[test]
+    fn display_properties_pick_lasts_through_settings_put_back() {
+        let before = Settings::default();
+        let mut settings = before.clone();
+        let mut cpu = picked_8(&mut settings);
+        let mut back = before.clone();
+        assert_eq!(
+            keep_depth_pick(&cpu, &mut back, &settings),
+            Some(DesktopDepth::Palette)
+        );
+        apply_running(&mut cpu, &back, &settings);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
+        // A second pick lasts as the first did.
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::HighColor);
+        assert!(take_depth_pick(&mut cpu, &mut back));
+        let mut again = before.clone();
+        keep_depth_pick(&cpu, &mut again, &back);
+        apply_running(&mut cpu, &again, &back);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::HighColor);
+        // The window sets `auto`, the depth from before the picks.
+        apply_running(&mut cpu, &before, &again);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter);
+        assert!(!cpu.bus.win32.depth_picked);
+        let mut back = Settings {
+            win32_depth: DesktopDepth::HighColor,
+            ..before.clone()
+        };
+        assert_eq!(keep_depth_pick(&cpu, &mut back, &before), None);
+        assert_eq!(back.win32_depth, DesktopDepth::HighColor);
+    }
+
+    /// A game's profile is laid over the pick: one without a depth line
+    /// keeps it, and saving the profile from the game writes it; one with
+    /// a line of its own, the pick's depth included, ends it, and saving
+    /// can take that line back to `auto`.
+    #[test]
+    fn a_game_profile_is_laid_over_display_properties_pick() {
+        let path = std::path::Path::new("/cfg/games");
+        let base = Settings::default();
+        let mut settings = base.clone();
+        let start = |cpu: &mut Cpu, settings: &Settings, text: &str| {
+            let mut over = base.clone();
+            let pick = keep_depth_pick(cpu, &mut over, settings);
+            let prepared = crate::games::prepare("game", &over, text, path, None).unwrap();
+            apply_running(cpu, &prepared.settings, settings);
+            let saved = profile_started(
+                cpu,
+                &prepared.settings,
+                &base,
+                pick.is_some(),
+                prepared.own_win32_depth,
+            );
+            (prepared.settings, saved)
+        };
+        let mut cpu = picked_8(&mut settings);
+        let plain = "[game]\nname=Game\n[autoexec]\nGAME\n";
+        let (game, saved) = start(&mut cpu, &settings, plain);
+        assert_eq!(game.win32_depth, DesktopDepth::Palette);
+        assert_eq!(saved.win32_depth, DesktopDepth::Adapter);
+        assert!(cpu.bus.win32.depth_picked);
+        for line in ["auto", "8"] {
+            let mut settings = base.clone();
+            let mut cpu = picked_8(&mut settings);
+            let own =
+                format!("[game]\nname=Game\n[emulator]\nwin32_depth={line}\n[autoexec]\nGAME\n");
+            let (game, saved) = start(&mut cpu, &settings, &own);
+            assert_eq!(saved.win32_depth, game.win32_depth, "{line}");
+            assert!(!cpu.bus.win32.depth_picked, "{line}");
+            // The game's end puts the configuration's depth back.
+            let mut back = base.clone();
+            keep_depth_pick(&cpu, &mut back, &game);
+            apply_running(&mut cpu, &back, &game);
+            assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter, "{line}");
+        }
+    }
+
+    /// A pick while a game whose profile sets a depth runs lasts past
+    /// the game's end, which puts back settings with another depth.
+    #[test]
+    fn a_pick_during_a_game_with_a_depth_lasts_past_its_end() {
+        let base = Settings::default();
+        let game = Settings {
+            win32_depth: DesktopDepth::HighColor,
+            ..base.clone()
+        };
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        apply_running(&mut cpu, &game, &base);
+        let mut settings = game.clone();
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        assert!(take_depth_pick(&mut cpu, &mut settings));
+        let mut back = base.clone();
+        keep_depth_pick(&cpu, &mut back, &settings);
+        apply_running(&mut cpu, &back, &settings);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
+    }
+
+    /// True Color picked to undo a program's ChangeDisplaySettings with
+    /// `auto` set, which gives True Color already: `auto` stays.
+    #[test]
+    fn a_pick_of_the_settings_own_depth_leaves_the_setting() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut settings = Settings::default();
+        crate::win32::user32::sysparams::set_desktop_depth(&mut cpu, DesktopDepth::TrueColor32);
+        assert!(!take_depth_pick(&mut cpu, &mut settings));
+        assert_eq!(settings.win32_depth, DesktopDepth::Adapter);
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Adapter);
+        assert!(!cpu.bus.win32.depth_picked);
     }
 }
