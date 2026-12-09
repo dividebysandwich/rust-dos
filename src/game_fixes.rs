@@ -1461,8 +1461,8 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "rebel2-gus-port",
         game: "Star Wars: Rebel Assault II",
-        reason: "the launcher's hardware detection writes the Gravis UltraSound's mixer bits to \
-                 the timer's counter, and exits to DOS with code D1",
+        reason: "accepting the first start's hardware detection drops to the DOS prompt: the \
+                 launcher sets the Gravis UltraSound's mixer through the timer's port",
         kind: Kind::Read {
             program: "RA2.EXE",
             size: 657_721,
