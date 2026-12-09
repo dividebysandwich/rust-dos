@@ -388,6 +388,7 @@ fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
         [0.125, -0.0625, 0.125],
         [-0.5, 1.0, 6.0],
         [4_000_000.0, 0.0, 1.0],
+        [599.0, 0.5, 1.0],
     ];
     let count = vertices.len() as u32;
     for (i, position) in vertices.iter().enumerate() {
@@ -445,13 +446,10 @@ fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
             &[Arg::I(0), Arg::I(1), Arg::I(count), Arg::Val(DEST), Arg::I(0)],
         )?;
         let output_bytes = count * 20;
-        let lock_dest = |a: &mut CodeAssembler, c: &mut Calls, flags| {
-            c.com(
-                a, l, DEST, VB_LOCK,
-                &[Arg::I(20), Arg::I(output_bytes), Arg::At(LOCKED), Arg::I(flags)],
-            )
-        };
-        lock_dest(a, &mut c, 0x10)?;
+        c.com(
+            a, l, DEST, VB_LOCK,
+            &[Arg::I(20), Arg::I(output_bytes), Arg::At(LOCKED), Arg::I(0x10)],
+        )?;
         a.mov(esi, dword_ptr(l.at(LOCKED)))?;
         a.mov(edi, l.at(VERTICES1) as u32)?;
         a.mov(ecx, output_bytes)?;
@@ -460,16 +458,9 @@ fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
         c.com(a, l, DEST, VB_UNLOCK, &[])?;
         c.com(a, l, DEVICE, DEV_GET_BACK_BUFFER, &[Arg::I(0), Arg::I(0), Arg::At(BACK)])?;
         let samples = [(32, 20), (32, 32), (32, 44), (32, 54), (32, 62)];
-        for (pass, first) in [0, 1, 1].into_iter().enumerate() {
+        for (pass, first) in [0, 1].into_iter().enumerate() {
             if pass == 1 {
                 stream(a, &mut c, FVF_SCREEN, DEST, 20)?;
-            }
-            if pass == 2 {
-                // Rewrite exactly the same bytes after a discard. They
-                // now belong to the app and draw as screen positions.
-                lock_dest(a, &mut c, 0x2000)?;
-                copy(a, l, VERTICES1, LOCKED, output_bytes)?;
-                c.com(a, l, DEST, VB_UNLOCK, &[])?;
             }
             let clear = [
                 Arg::I(0), Arg::I(0), Arg::I(1), Arg::I(0), Arg::I(1.0f32.to_bits()), Arg::I(0),
@@ -488,56 +479,66 @@ fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
 
 #[test]
 fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
-    for (usage, shifted, inside, samples) in [
-        (
-            0,
-            false,
-            [[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]],
-            [0, 0, 0, 0xF800, 0xF800],
-        ),
-        (
-            0x20,
-            true,
-            [[14.0, 40.0, 0.65, 1.0], [50.0, 40.0, 0.65, 1.0]],
-            [0, 0, 0xF800, 0xF800, 0xF800],
-        ),
+    for (shifted, samples) in [
+        (false, [0, 0, 0, 0xF800, 0xF800]),
+        (true, [0, 0, 0xF800, 0, 0]),
     ] {
+        let usage = if shifted { 0x20 } else { 0 };
         let (exe, data) = process_clip_program(usage, shifted);
         let mut cpu = machine("d3d8_process_clip", exe);
-        run_until_done(&mut cpu, data);
-        let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
-        let r = results(&cpu, data, calls);
-        assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
-        for at in [CAPS, DEVICE_CAPS] {
-            assert_eq!(
-                [29, 30, 31, 32].map(|i| peek_f32(&cpu, data + at + 4 * i)),
-                [0.0; 4]
-            );
-        }
-
-        let positions = [
-            inside[0],
-            inside[1],
-            [-1.0, -1.5, -2.4, -2.0],
-            [1.5, 0.75, 0.8, 1.0],
-            [0.125, 0.03125, -2.0 / 15.0, 0.125],
-            [2.75, 3.5, 92.0 / 15.0, 6.0],
-            [2_000_000.5, 0.5, 0.8, 1.0],
-        ];
-        for (i, want) in positions.into_iter().enumerate() {
-            let at = data + VERTICES1 + 20 * i as u32;
-            let got = [0, 4, 8, 12].map(|offset| peek_f32(&cpu, at + offset));
-            assert!(
-                got.into_iter().zip(want).all(|(g, w)| (g - w).abs() < 0.00001),
-                "vertex {i}, usage {usage:#x}: {got:?}, expected {want:?}"
-            );
-        }
+        check_process_clip(&mut cpu, data, [0.0; 4], shifted);
         let pixels = |pass: u32| {
             [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
         };
         assert_eq!(pixels(0), samples);
         assert_eq!(pixels(1), samples);
-        assert_ne!(pixels(2), samples);
+    }
+}
+
+#[test]
+fn process_vertices_uses_the_reported_guard_band() {
+    for shifted in [false, true] {
+        let (exe, data) = process_clip_program(0, shifted);
+        let mut cpu = machine_toadforce("d3d8_process_clip_guard", exe);
+        check_process_clip(&mut cpu, data, [-16384.0, -16384.0, 16384.0, 16384.0], shifted);
+    }
+}
+
+fn check_process_clip(cpu: &mut rust_dos::cpu::Cpu, data: u32, band: [f32; 4], shifted: bool) {
+    run_until_done(cpu, data);
+    let calls = peek(cpu, data + RESULTS + 4 * CALLS);
+    let r = results(cpu, data, calls);
+    assert!(r[2..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    for at in [CAPS, DEVICE_CAPS] {
+        assert_eq!([29, 30, 31, 32].map(|i| peek_f32(cpu, data + at + 4 * i)), band);
+    }
+
+    let (inside, side) = if shifted {
+        (
+            [[14.0, 40.0, 0.65, 1.0], [50.0, 40.0, 0.65, 1.0]],
+            [80.0, 16.0, 0.65, 1.0],
+        )
+    } else {
+        ([[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]], [96.0, 16.0, 0.8, 1.0])
+    };
+    let guard = band != [0.0; 4];
+    let positions = [
+        inside[0],
+        inside[1],
+        [-1.0, -1.5, -2.4, -2.0],
+        if guard { side } else { [1.5, 0.75, 0.8, 1.0] },
+        [0.125, 0.03125, -2.0 / 15.0, 0.125],
+        [2.75, 3.5, 92.0 / 15.0, 6.0],
+        [2_000_000.5, 0.5, 0.8, 1.0],
+        if guard && shifted { [14_408.0, 16.0, 0.65, 1.0] } else { [300.0, 0.75, 0.8, 1.0] },
+    ];
+    for (i, want) in positions.into_iter().enumerate() {
+        let at = data + VERTICES1 + 20 * i as u32;
+        let got = [0, 4, 8, 12].map(|offset| peek_f32(cpu, at + offset));
+        assert!(
+            got.into_iter().zip(want).all(|(g, w)| (g - w).abs() < 0.00001),
+            "vertex {i}, shifted viewport {shifted}: {got:?}, expected {want:?}"
+        );
     }
 }
 

@@ -1758,6 +1758,8 @@ fn encode(data: &mut Vec<u8>, format: u32, raw: u32, s: &Surface, pal: &[u32; 25
 /// (`Card::centre`).
 pub const VERTEX_BAND: [f32; 4] = [-2047.0, -2047.0, 2046.0, 2046.0];
 
+/// The legacy reported limits, based on the range of the card's vertex
+/// registers. A Direct3D runtime can report a different band.
 pub const GUARD_BAND_CAPS: [f32; 4] = [-2048.0, -2048.0, 2048.0, 2048.0];
 
 /// The card as the pipeline's rasterizer.
