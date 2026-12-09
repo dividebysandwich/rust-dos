@@ -735,6 +735,21 @@ pub struct Voodoo {
     pub(crate) bus_writes: u64,
     runs: u64,
     run_writes: u64,
+    /// Dwords written to the linear frame buffer, all of them.
+    lfb_writes: u64,
+    /// Dwords written through a pixel pipeline that doesn't read the
+    /// buffers (`lfb_pipeline_run`), and the times what they wrote went
+    /// out to the queue, the recording and the display together
+    /// (`lfb_pipeline_out`): once for each dword written alone; for a
+    /// string move, once every 4096 words or pixels, once before each
+    /// dword right of the row or below the buffer, and once at its end.
+    lfb_pipeline_dwords: u64,
+    lfb_pipeline_outs: u64,
+    /// `lfb_pipeline_run`'s lists of the words and the recording's pixels
+    /// it holds, kept empty between its calls so that their room stays:
+    /// a dword written alone would otherwise allocate both.
+    lfb_words: Vec<Word>,
+    lfb_shown: Vec<MirrorPixel>,
     /// Whether the display wants the card's picture from its memory,
     /// which it doesn't while the OpenGL renderer draws it.
     software_picture: bool,
@@ -798,6 +813,11 @@ const WORDS_A_JOB: usize = 4096;
 /// batch of all of them would save the job's growth, but costs a copy of
 /// 640 KB a frame instead, and measured no faster.
 const WORDS_HELD: usize = 1 << 16;
+
+/// A pixel written through the frame buffer, for the recording
+/// (`Voodoo::mirror_pixels`): X, the buffer's row, and the colour and
+/// auxiliary values written.
+pub(crate) type MirrorPixel = (i32, i32, Option<u16>, Option<u16>);
 
 /// Retraces past the one it was due at that a swap may come and still be
 /// a frame that took too long (`Voodoo::late_swap`): a frame of a game
@@ -878,6 +898,11 @@ impl Voodoo {
             bus_writes: 0,
             runs: 0,
             run_writes: 0,
+            lfb_writes: 0,
+            lfb_pipeline_dwords: 0,
+            lfb_pipeline_outs: 0,
+            lfb_words: Vec::new(),
+            lfb_shown: Vec::new(),
             software_picture: true,
             mirror: watch::WatchedRefCell::new(None),
             gpu_reads: false,
@@ -2693,11 +2718,19 @@ impl Voodoo {
     /// the recording its colour in buffer `dest` (a word offset) and its
     /// auxiliary buffer's value, those written.
     pub(crate) fn mirror_pixel(&mut self, dest: usize, x: i32, y: i32, color: Option<u16>, aux: Option<u16>) {
+        self.mirror_pixels(dest, &[(x, y, color, aux)]);
+    }
+
+    /// `mirror_pixel` for each of `pixels`, in buffer `dest`, in order.
+    pub(crate) fn mirror_pixels(&mut self, dest: usize, pixels: &[MirrorPixel]) {
         let Some(mirror) = self.mirror.get_mut() else { return };
+        if pixels.is_empty() {
+            return;
+        }
         let fbi = &self.fbi;
         // The recorded buffers' size: on a Banshee the 3D engine reaches
         // further down than they go (`banshee_buffers`). Read through a
-        // reference: the layout is large, and this runs for each pixel.
+        // reference: the layout is large.
         let dest = Some(dest as u32);
         let (color_size, aux_size) = {
             let key = mirror.layout();
@@ -2707,18 +2740,20 @@ impl Voodoo {
             };
             (size(dest), size(None))
         };
-        let inside = |(width, height): (u32, u32)| {
-            x >= 0 && y >= 0 && (x as u32) < width && (y as u32) < height
-        };
-        if let Some(value) = color
-            && inside(color_size)
-        {
-            mirror.pixel(dest, x as u32, y as u32, value, color_size.0);
-        }
-        if let Some(value) = aux
-            && inside(aux_size)
-        {
-            mirror.pixel(None, x as u32, y as u32, value, aux_size.0);
+        for &(x, y, color, aux) in pixels {
+            let inside = |(width, height): (u32, u32)| {
+                x >= 0 && y >= 0 && (x as u32) < width && (y as u32) < height
+            };
+            if let Some(value) = color
+                && inside(color_size)
+            {
+                mirror.pixel(dest, x as u32, y as u32, value, color_size.0);
+            }
+            if let Some(value) = aux
+                && inside(aux_size)
+            {
+                mirror.pixel(None, x as u32, y as u32, value, aux_size.0);
+            }
         }
     }
 
@@ -2801,6 +2836,9 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["lfb_writes"] = self.lfb_writes.into();
+        v["lfb_pipeline_dwords"] = self.lfb_pipeline_dwords.into();
+        v["lfb_pipeline_outs"] = self.lfb_pipeline_outs.into();
         v
     }
 }
