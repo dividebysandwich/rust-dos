@@ -148,6 +148,29 @@ pub fn resize_memory(cpu: &mut Cpu, memory: &crate::config::Memory) -> Option<St
     None
 }
 
+/// The settings of `wanted` that the program takes only as it starts,
+/// where they differ from those it runs with (`running`): the OpenGL its
+/// window asked for, the sound output it opened and what the headset's
+/// context was made for. A game's profile with them is warned about, as
+/// they wait for the program to start again, even with `--game`, which
+/// starts the game once the window and the sound are open.
+pub fn restart_settings(running: &Settings, wanted: &Settings) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if wanted.gl_api != running.gl_api {
+        names.push("gl_api");
+    }
+    if wanted.audio_output != running.audio_output {
+        names.push("audio_output");
+    }
+    if wanted.vr.graphics != running.vr.graphics {
+        names.push("[vr] graphics");
+    }
+    if wanted.vr.foveation != running.vr.foveation {
+        names.push("[vr] foveation");
+    }
+    names
+}
+
 /// The settings a running machine takes at once, as the settings change
 /// from `old` to `new`: the emulation core, the DOS and Windows the
 /// programs that start next find (DPMI, the built-in Windows' version,
@@ -728,6 +751,19 @@ mod tests {
         assert_eq!(cpu.bus.ram().len(), base.memory_mb() << 20);
         assert_eq!(reported_kb(&mut cpu)[..3], [15 * 1024; 3]);
         assert!(cpu.bus.memory_derived);
+    }
+
+    /// A game's profile that asks for another sound output is told that
+    /// it waits for the next start; the settings the machine takes at
+    /// once aren't.
+    #[test]
+    fn a_profile_hears_which_settings_wait_for_a_restart() {
+        let running = Settings::default();
+        let profile = "[emulator]\nmachine=svga_voodoo3\nmemsize=64\n[mixer]\naudio_output=null\n\
+                       [autoexec]\ngame.exe\n";
+        let prepared = crate::games::prepare("g", &running, profile, std::path::Path::new("."), None).unwrap();
+        assert_eq!(restart_settings(&running, &prepared.settings), ["audio_output"]);
+        assert!(restart_settings(&running, &running).is_empty());
     }
 
     /// The memory shrinks only as far as nothing is held above the new

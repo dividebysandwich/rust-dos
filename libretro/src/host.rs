@@ -124,6 +124,10 @@ impl Machine {
         if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
             self.warn(&format!("{}.conf: {}", id, e));
         }
+        let (lan, problems) = games::start_lan(&mut self.cpu, &settings, &base);
+        for problem in problems {
+            self.warn(&format!("{}.conf: {}", id, problem));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
         for spec in &prepared.drives {
@@ -182,6 +186,7 @@ impl Machine {
             pad,
             choose_after: false,
             saves_lock: prepared.saves_lock,
+            lan,
         });
         Ok(message)
     }
@@ -206,6 +211,7 @@ impl Machine {
         if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &base.memory()) {
             self.warn(&e);
         }
+        games::end_lan(&mut self.cpu, &game);
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
             self.warn(&e);
         }

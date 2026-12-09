@@ -127,11 +127,19 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
+        for name in rust_dos::hardware::restart_settings(self.settings, &prepared.settings) {
+            let warning = format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
+            config_warning(self.cpu, &warning);
+        }
         if let Err(e) = self.apply(&prepared.settings) {
             config_warning(self.cpu, &e);
         }
         if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(self.cpu, &prepared.settings, &base);
+        for problem in problems {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, problem));
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
@@ -183,6 +191,7 @@ impl MainHost<'_, '_> {
             pad,
             choose_after: false,
             saves_lock: prepared.saves_lock,
+            lan,
         });
         Ok(message)
     }
@@ -642,6 +651,7 @@ impl MainHost<'_, '_> {
         if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &base.memory()) {
             config_warning(self.cpu, &e);
         }
+        games::end_lan(self.cpu, &game);
         for e in games::restore_drives(self.cpu, game.replaced) {
             config_warning(self.cpu, &e);
         }

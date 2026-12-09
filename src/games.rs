@@ -1325,6 +1325,9 @@ pub struct ActiveGame {
     pub choose_after: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
+    /// It hosted or joined the LAN its profile names (`start_lan`), which
+    /// its end leaves (`end_lan`).
+    pub lan: bool,
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -1350,6 +1353,36 @@ pub fn ended(cpu: &Cpu, programs_before: u64) -> bool {
 pub fn tell_ended(cpu: &mut Cpu, name: &str) {
     let text = format!("{} has ended. Drive mounts restored.", name);
     crate::shell::print_above_prompt(cpu, &text);
+}
+
+/// Host or join the LAN a game's profile names (`lanhost`, `lan`) as
+/// the game starts: the program does so at startup (`Bus::start_lan`)
+/// with the configuration's settings only, before a game's reach the
+/// machine. Nothing happens where the configuration names the same LAN,
+/// or the machine is in one already. `wanted` and `base` are the game's
+/// and the configuration's settings; `wanted` has reached the machine.
+/// Returns whether it started one (`ActiveGame::lan`) and the problems.
+pub fn start_lan(cpu: &mut Cpu, wanted: &Settings, base: &Settings) -> (bool, Vec<String>) {
+    let (net, was) = (&wanted.network, &base.network);
+    let names = net.lan.is_some() || net.lan_host.is_some();
+    let same = (&net.lan, net.lan_host) == (&was.lan, was.lan_host);
+    if !names || same || cpu.bus.net.hosting() || cpu.bus.net.joined().is_some() {
+        return (false, Vec::new());
+    }
+    let problems = cpu.bus.start_lan();
+    (problems.is_empty(), problems)
+}
+
+/// Leave the LAN a game hosted or joined (`start_lan`), as it ends.
+pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
+    if !game.lan {
+        return;
+    }
+    if cpu.bus.net.hosting() {
+        cpu.bus.net.stop_hosting();
+    } else {
+        cpu.bus.net.leave();
+    }
 }
 
 /// The drives as they were (`drives_before`) again, where they changed.
@@ -1973,6 +2006,7 @@ mod tests {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: false,
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));
