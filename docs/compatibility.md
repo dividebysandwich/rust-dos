@@ -1401,17 +1401,31 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Iron Helix**: `win32_depth=8` (256 colours).
-* **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
-  official 1.04F patch, `LBG104E.EXE`. Version 1.03F, the one on the
-  discs, can stop with a page fault and a black screen as a movie
-  starts, at the end of a mission or on leaving the airbase, and its
-  training films can stay black and silent. The patch's notes list
+* **Jane's AH-64D Longbow Gold** (Origin's three CDs): update it to
+  1.04F with the official patch, `LBG104E.EXE`. Version 1.03F, the one
+  on the discs, can stop with a page fault and a black screen as a
+  movie starts, at the end of a mission or on leaving the airbase, and
+  its training films can stay black and silent. The patch's notes list
   movie player crashes among its fixes, and with it both play.
-  Install from disc 1's Gateway into `C:\JANES\LBGOLD`, then put
-  `LBG104E.EXE` in that folder and run `LBG104E` and then `PATCH`
-  there, at the DOS prompt or from the host's shell in that folder
-  with `rust-dos run LBG104E.EXE` and `rust-dos run PATCH.EXE`. Alt+V
-  at the airbase then shows "Gold 1.04F". The game plays from disc 2:
+
+  The three images go on D:, disc 1 first, and an empty folder as C:.
+  The first start runs disc 1's `SETUP.EXE`, which its Gateway's
+  Install button starts: keep High Detail Terrain and the folder it
+  offers, `C:\JANES\LBGOLD`, dismiss its warning about the machine,
+  and skip DirectX. Later starts run `LBWIN.EXE`, which plays from
+  disc 2: when it asks for a disc, press Ctrl+F4 and then OK. The Korea
+  missions read disc 3, the next one Ctrl+F4 puts in
+  ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+
+  Then patch it: quit the game, copy `LBG104E.EXE` into
+  `C:\JANES\LBGOLD`, and for one start add the lines `C:`,
+  `CD \JANES\LBGOLD`, `LBG104E` and `PATCH` to the profile's
+  `[autoexec]`. From the host's shell in that folder,
+  `rust-dos run LBG104E.EXE` and then `rust-dos run PATCH.EXE` do the
+  same ([DOS tools from the host's
+  shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
+  Alt+V in the game then shows "Gold 1.04F".
 
   ```ini
   [game]
@@ -1426,11 +1440,13 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [drives]
   C=~/game-files/longbow-gold/installed
-  D=~/game-files/longbow-gold/disc2.cue cdrom
+  D=~/game-files/longbow-gold/disc1.cue ~/game-files/longbow-gold/disc2.cue ~/game-files/longbow-gold/disc3.cue cdrom
 
   [launch]
   game=C:\JANES\LBGOLD\LBWIN.EXE
+  installer=D:\SETUP.EXE
   ```
+
 * **Jeff Wayne's The War of the Worlds**: both discs' images on D:,
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP.EXE` (InstallShield 5) into its default folder,
