@@ -51,7 +51,7 @@ use super::thunk::{self, EAX, EBX, ECX, EDI, EDX, ESI, ESP};
 use super::{ldt, module};
 use crate::cpu::{Cpu, Seg};
 use crate::dpmi::Context;
-use crate::win32::memory::{PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
+use crate::win32::memory::{FIRST_USER_PAGE, PAGE, PRESENT, SHARED, SYSTEM, USER, WRITABLE};
 use crate::win32::thread::Wait;
 
 /// What a request of a Win32 thread to its client is.
@@ -863,12 +863,13 @@ fn owns_entry(p: &crate::win32::Process, sel: u16) -> bool {
 
 /// The descriptor the process `pid` gets for the Win16 selector `sel`:
 /// the Win16 process's, its base where the process sees the same bytes.
-/// The first megabyte is at the same addresses in both, and a segment
-/// based at 0 (a flat one) keeps its base. Any other segment is a window
-/// of the process's, the shared arena included, as the Win16 process's
-/// segments and windows there are in its own page tables; one MapLS
-/// made of the process's own memory is at that memory. The window, if
-/// one was used, is also returned.
+/// User pages in the first megabyte are at the same addresses in both.
+/// A bounded data segment covering BIOS data needs a window because
+/// those low pages are supervisor-only at their original linear
+/// addresses. A flat segment still keeps its base at zero. Other
+/// segments use a window too, the shared arena included, as the Win16
+/// process has its own page tables. One MapLS made of the process's
+/// own memory is at that memory. The window, if used, is also returned.
 /// None when the selector isn't present, or when no window of its size
 /// fits in the process: its load then faults as before.
 fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> {
@@ -879,7 +880,10 @@ fn shared_desc(cpu: &mut Cpu, pid: u32, sel: u16) -> Option<(u64, Option<u32>)> 
     }
     let (base, limit) = (ldt::base_of(desc), ldt::limit_of(desc));
     let low = (base as u64 + limit as u64) < 0x10_0000;
-    let (at, window) = if low || base == 0 {
+    // The limit describes the end only for an expand-up segment.
+    let data_up = (desc >> 40) & 0x1C == 0x10;
+    let guarded = low && data_up && base < FIRST_USER_PAGE * PAGE;
+    let (at, window) = if !guarded && (low || base == 0) {
         (base, None)
     } else if let Some(base) = base_in(cpu, pid, sel) {
         (base, None)
