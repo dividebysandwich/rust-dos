@@ -101,6 +101,8 @@ void WINAPI probe(void)
             value(log, (DWORD)global_sizes[size_index]);
             unrelated = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
                                     global_sizes[size_index]);
+            WRITE("unrelated global allocated ");
+            value(log, unrelated != NULL);
             WRITE("destroy unrelated global ");
             value(log, destroy(unrelated));
             WRITE("unrelated global still valid ");
@@ -110,6 +112,8 @@ void WINAPI probe(void)
             }
         }
         unrelated = GlobalAlloc(GMEM_FIXED | GMEM_ZEROINIT, 8);
+        WRITE("fixed global size before ");
+        value(log, (DWORD)GlobalSize(unrelated));
         WRITE("destroy fixed global ");
         value(log, destroy(unrelated));
         WRITE("fixed global still valid ");

@@ -23,7 +23,8 @@ ViRGE PCI, and Windows 98 SE 4.10.2222 A.
 
 `results.txt` contains the probe's observations. A menu descriptor is
 a 52-byte global allocation. Destruction frees it and caller-allocated
-global blocks with data, including an 8-byte fixed block. A null or
-invalid handle returns `E_HANDLE`. A zero-size moveable handle also
-returns `E_HANDLE` and stays valid. The probe checks the return from
-`OleSetMenuDescriptor`; it does not test dispatching menu messages.
+global blocks with data, including a fixed allocation requested at
+8 bytes. A null or invalid handle returns `E_HANDLE`. A zero-size
+moveable allocation returns a handle, and destroying it returns
+`E_HANDLE` and leaves the handle valid. The probe checks the return
+from `OleSetMenuDescriptor`; it does not test dispatching menu messages.
