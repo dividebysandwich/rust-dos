@@ -306,17 +306,32 @@ pub(crate) fn system_text(id: u32) -> Option<&'static str> {
 /// RT_MESSAGETABLE resource, `table`), as ANSI bytes up to its first
 /// zero: its block's entries are counted from the block's first id, and
 /// a Unicode entry is converted. None if no block has `id`, or the table
-/// ends early.
+/// ends early. A damaged count of blocks or entry length can't make the
+/// search run past the table or for longer than its size.
 fn table_message(cpu: &Cpu, table: &[u8], id: u32) -> Option<Vec<u8>> {
-    let dword = |at: usize| Some(u32::from_le_bytes(table.get(at..at + 4)?.try_into().ok()?));
-    let word = |at: usize| Some(u16::from_le_bytes(table.get(at..at + 2)?.try_into().ok()?));
-    let blocks = dword(0)? as usize;
-    let block = (0..blocks).map(|i| 4 + 12 * i).find(|&at| {
-        dword(at).zip(dword(at + 4)).is_some_and(|(low, high)| (low..=high).contains(&id))
-    })?;
-    let mut at = dword(block + 8)? as usize;
-    for _ in dword(block)?..id {
-        at = at.checked_add(word(at)? as usize)?;
+    let word = |at: usize| {
+        let bytes = table.get(at..at.checked_add(2)?)?;
+        Some(u16::from_le_bytes(bytes.try_into().ok()?))
+    };
+    let count = u32::from_le_bytes(table.get(..4)?.try_into().ok()?) as usize;
+    // Each block's header: its first and last id and its entries' offset.
+    let (low, mut at) = table
+        .get(4..)?
+        .chunks_exact(12)
+        .take(count)
+        .map(|header| {
+            let field = |i: usize| u32::from_le_bytes(header.as_chunks::<4>().0[i]);
+            (field(0), field(1), field(2))
+        })
+        .find(|&(low, high, _)| (low..=high).contains(&id))
+        .map(|(low, _, at)| (low, at as usize))?;
+    // An entry of length 0 would hold the walk on it to the end, so the
+    // walk stops there.
+    for _ in low..id {
+        match word(at)? {
+            0 => break,
+            length => at = at.checked_add(length as usize)?,
+        }
     }
     let (length, unicode) = (word(at)? as usize, word(at + 2)? & 1 != 0);
     let text = table.get(at + 4..at.checked_add(length.max(4))?)?;
