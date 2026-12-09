@@ -21,7 +21,8 @@ rust-dos-lock shared --name probe-win16-dispdib -- \
     --put fixtures/probe-win16-dispdib/DISPPRB.EXE='C:\PRB\PRB.EXE' \
     --run 'C:\PRB\PRB.EXE' --log 'C:\PRB\PRB.TXT' --done done \
     --out fixtures/probe-win16-dispdib/results-win98se-86box.txt \
-    --rust-dos RUST-DOS --rust-dos-out RESULTS-RUST-DOS
+    --rust-dos RUST-DOS \
+    --rust-dos-out fixtures/probe-win16-dispdib/results-rust-dos.txt
 ```
 
 The explicit VGA modes have 200, 400 and 240 rows respectively. A
@@ -29,3 +30,7 @@ second begin keeps the mode until both ends arrive. The final end
 restores the desktop mode and palette. The checksum values are for
 the adapter and driver that ran each probe; compare each run's
 restored value with its own desktop value.
+
+The built-in Windows output is from `0fe376129`. Apart from the DAC
+checksums, its readings match the Windows 98 SE run. The altered raw
+palette entry is gone after end on both systems.

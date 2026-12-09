@@ -45,10 +45,16 @@ writable overlay and leaves the installation intact. The checks are
 listed in `framed-fullscreen.files.json`.
 
 On `57f00d887`, the first F4 leaves a black window on the 800x600
-desktop (`21465b980fb86a42cb53c67378dcd20e`, XXH3-128). With the
-Win16 DISPDIB entry points, the game draws the title in planar 320x240
+desktop. On `0fe376129`, the game draws the title in planar 320x240
 VGA, which the emulator displays doubled to 640x480. The second F4
-restores the 800x600 desktop and the visible framed title.
+restores the 800x600 desktop and the visible framed title. The only
+differences after returning are in a strip at the top of the desktop
+where main showed corruption.
+
+| Build | First F4, 38 s (XXH3-128) | Second F4, 42 s (XXH3-128) |
+| --- | --- | --- |
+| `57f00d887` | `21465b980fb86a42cb53c67378dcd20e` | `98211744f912cf3202739ff884ad5271` |
+| `0fe376129` | `e4def1744a934c5d656e0c2e04157235` | `2b798adafc56711d14b22c71460d7f3d` |
 
 The 640x480 desktop case in #3555 is still open. In that case the game
 creates a popup, requests a 326x284 outer window at the switch and
