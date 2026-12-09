@@ -91,6 +91,12 @@ that it improves on main. Steps, in this order:
    scenes, the first one included, and before you post text about any
    of them, make the checks in `docs/test-resources.md` ("Before each
    push or post").
+
+   The description opens with what a user notices, in plain words: what
+   the program does on main with which settings (it crashes, draws
+   wrong, plays no sound, runs slowly), and what it does with the
+   change. The mechanism, the tests and the evidence come after it. A
+   change that no user notices, such as a refactor, says that first.
 2. Review it, with the fixes applied, by running this against it:
 
    ```
