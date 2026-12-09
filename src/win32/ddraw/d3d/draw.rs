@@ -506,11 +506,12 @@ pub fn draw(
     order: Option<&[u32]>,
     flags: u32,
 ) -> Result<(), u32> {
-    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None)
+    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None, &[])
 }
 
-/// Draw as `draw` does, the vertices blended as `blend` says (Direct3D
-/// 8's geometry blending).
+/// Draw as `draw` does, the vertices blended as `blend` says. `clipped`
+/// holds the positions Direct3D 8's ProcessVertices kept, indexed by
+/// their place in `vertices`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_blended(
     cpu: &mut Cpu,
@@ -522,6 +523,7 @@ pub fn draw_blended(
     order: Option<&[u32]>,
     flags: u32,
     blend: Option<Blend>,
+    clipped: &[(usize, Clipped)],
 ) -> Result<(), u32> {
     check_kind(kind)?;
     // One setup for the card and the pipeline both: making it records
@@ -538,6 +540,15 @@ pub fn draw_blended(
         return Ok(());
     }
     let prims = primitives(kind, order, vertices.len())?;
+    if setup.clip && !clipped.is_empty() {
+        let mut processed = pipeline::process(&setup, vertices, layout);
+        for &(i, c) in clipped {
+            processed[i] = pipeline::at_clip_coordinates(&setup, &processed[i], c.clip, c.planes);
+        }
+        let drawn = rasterize(cpu, id, &setup, &processed, &prims);
+        account_with(cpu, id, &setup, &processed, None, drawn, flags);
+        return Ok(());
+    }
     let range = Range::Read(vertices);
     draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
     Ok(())

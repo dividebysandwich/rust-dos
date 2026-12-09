@@ -9,6 +9,7 @@
 
 use super::super::ddraw::d3d::draw as inner_draw;
 use super::super::ddraw::d3d::pipeline::{self, Blend, Layout, Processed, Vertex};
+use super::super::ddraw::d3d::vertexbuffer::Clipped;
 use super::device::{Constants, Device, get, inner, this_id};
 use super::program::Program;
 use super::shader::{
@@ -38,6 +39,7 @@ fn vertex_count(kind: u32, count: u32) -> Option<u32> {
 struct Source {
     at: u32,
     stride: u32,
+    buffer: u32,
 }
 
 /// The streams of the device `id`, as its vertex buffers have them:
@@ -63,6 +65,7 @@ fn sources(cpu: &mut Cpu, id: u32) -> Vec<Option<Source>> {
             Some(Source {
                 at: b.memory + offset,
                 stride,
+                buffer: vb,
             })
         })
         .collect()
@@ -286,6 +289,44 @@ fn blend(cpu: &mut Cpu, id: u32, layout: &Layout) -> Option<Blend> {
 /// The most vertices one draw takes.
 const MAX_VERTICES: u32 = 0x10_0000;
 
+/// DirectX 8.0a writes x and y in the homogeneous unit viewport, with
+/// y pointing up. Z and W retain their clip coordinates.
+fn clipped_position([x, y, z, w]: [f32; 4]) -> [f32; 4] {
+    [(x + w) * 0.5, (y + w) * 0.5, z, w]
+}
+
+/// Recover positions written by ProcessVertices and still present at
+/// the same offsets. A program can change color or texture coordinates
+/// in a locked buffer and still draw the clipped positions.
+fn clipped_vertices(
+    cpu: &mut Cpu,
+    src: Source,
+    first: u32,
+    vertices: &[Vertex],
+) -> Vec<(usize, Clipped)> {
+    let Some(buffer) = state(cpu).object(src.buffer).and_then(|o| o.buffer.as_ref()) else {
+        return Vec::new();
+    };
+    if buffer.clipped.0.is_empty() || vertices.is_empty() {
+        return Vec::new();
+    }
+    let start = src.at - buffer.memory + first * src.stride;
+    let end = start + (vertices.len() as u32 - 1) * src.stride;
+    buffer
+        .clipped
+        .0
+        .range(start..=end)
+        .filter_map(|(&offset, &clipped)| {
+            let offset = offset - start;
+            let i = (offset / src.stride) as usize;
+            (offset.is_multiple_of(src.stride)
+                && vertices[i].position.map(f32::to_bits)
+                    == clipped_position(clipped.clip).map(f32::to_bits))
+            .then_some((i, clipped))
+        })
+        .collect()
+}
+
 /// Draw `kind` primitives of the `count` vertices from `first` of the
 /// streams `sources`, in the order `order` (places among them) or as
 /// they are.
@@ -321,9 +362,15 @@ fn draw_vertices(
             let vertices: Vec<Vertex> = (0..count)
                 .map(|k| layout.read(vertex_bytes(&bytes, src.stride, k, len)))
                 .collect();
+            let clipped = if layout.rhw && len >= 16 && src.buffer != 0 {
+                clipped_vertices(cpu, src, first, &vertices)
+            } else {
+                Vec::new()
+            };
             let b = blend(cpu, id, &layout);
-            let _ =
-                inner_draw::draw_blended(cpu, inner, 8, &layout, kind, &vertices, order, 0, b);
+            let _ = inner_draw::draw_blended(
+                cpu, inner, 8, &layout, kind, &vertices, order, 0, b, &clipped,
+            );
         }
         Shading::Decl(decl, program) => {
             let Some(regs) = registers(cpu, &decl, sources, first, count) else {
@@ -335,7 +382,7 @@ fn draw_vertices(
                 let (layout, vertices) = decl_vertices(&decl, &regs);
                 let b = blend(cpu, id, &layout);
                 let _ = inner_draw::draw_blended(
-                    cpu, inner, 8, &layout, kind, &vertices, order, 0, b,
+                    cpu, inner, 8, &layout, kind, &vertices, order, 0, b, &[],
                 );
             }
         }
@@ -544,7 +591,7 @@ pub fn draw_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if prims == 0 {
         return Some(D3D_OK);
     }
-    let sources = [Some(Source { at, stride })];
+    let sources = [Some(Source { at, stride, buffer: 0 })];
     Some(draw_vertices(cpu, id, kind, &sources, 0, count, None))
 }
 
@@ -569,7 +616,7 @@ pub fn draw_indexed_primitive_up(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(indices) = read_indices(cpu, index_at, size, count, 0) else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let sources = [Some(Source { at, stride })];
+    let sources = [Some(Source { at, stride, buffer: 0 })];
     Some(draw_indexed(cpu, id, kind, &sources, &indices))
 }
 
@@ -581,11 +628,12 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DERR_INVALIDCALL);
     };
     let id = hr!(this_id(cpu, this));
-    let Some((Some(Shading::Fixed(layout)), inner)) = get(cpu, id).map(|d| (shading(d), d.inner))
+    let Some((Some(Shading::Fixed(layout)), inner, d3d8)) =
+        get(cpu, id).map(|d| (shading(d), d.inner, d.nine.0.is_none()))
     else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let Ok((_, out)) = super::resource::buffer_of(cpu, dest) else {
+    let Ok((out_id, out)) = super::resource::buffer_of(cpu, dest) else {
         return Some(D3DERR_INVALIDCALL);
     };
     let Some(out_layout) = Layout::of(out.format).filter(|l| l.rhw) else {
@@ -595,6 +643,8 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out.index || end > out.size as u64 {
         return Some(D3DERR_INVALIDCALL);
     }
+    let memory = out.memory;
+    drop(out);
     let sources = sources(cpu, id);
     let Some(src) = sources.first().copied().flatten() else {
         return Some(D3DERR_INVALIDCALL);
@@ -616,13 +666,24 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let processed = pipeline::process(&setup, &vertices, &layout);
     // D3DPV_DONOTCOPYDATA: only the position.
     let position_only = flags & 1 != 0;
+    let mut clipped = Vec::new();
     for (k, p) in processed.iter().enumerate() {
+        let offset = (dest_index + k as u32) * out_layout.size;
         let s = if p.tl {
             [p.clip[0], p.clip[1], p.clip[2], p.rhw]
+        } else if d3d8 && setup.clip && p.code != 0 {
+            clipped.push((
+                offset,
+                Clipped {
+                    clip: p.clip,
+                    planes: p.planes,
+                },
+            ));
+            clipped_position(p.clip)
         } else {
             setup.view_map.screen(p.clip)
         };
-        let at = out.memory + (dest_index + k as u32) * out_layout.size;
+        let at = memory + offset;
         for (i, v) in s.iter().enumerate() {
             cpu.bus.guest_write_32(at + 4 * i as u32, v.to_bits());
         }
@@ -642,6 +703,16 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 cpu.bus.guest_write_32(at + o + 4 * c, v.to_bits());
             }
         }
+    }
+    if d3d8
+        && count != 0
+        && let Some(buffer) = super::object(cpu, out_id).and_then(|o| o.buffer.as_mut())
+        && (!clipped.is_empty() || !buffer.clipped.0.is_empty())
+    {
+        let start = dest_index * out_layout.size;
+        let positions = Arc::make_mut(&mut buffer.clipped.0);
+        positions.retain(|&offset, _| !(start..end as u32).contains(&offset));
+        positions.extend(clipped);
     }
     Some(D3D_OK)
 }

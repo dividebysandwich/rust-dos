@@ -44,3 +44,19 @@ Release build at `b683535a6e22a0da7908e8de8e4cc26737b1eec2`.
 At the last stop, main at `dc7da15f1a10db9454955f0acd06d514e75d3390`
 was idle at the DOS prompt and silent. The branch showed the main
 menu and played music at the same emulated time.
+
+## Scene: Sandy Bay Dig-a-Brick
+
+    python fixtures/run.py fixtures/lego-racers-2/arcade.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+The same installation boots built-in Windows 98 SE on a Pentium II
+at 150000 cycles with the Voodoo3 software renderer. The plan selects
+1 Player, Arcade, Sandy Bay, Dig-a-Brick, one lap, the default racer
+and the police car. It stops on the grid before the race starts.
+
+Main `d8778aae4f55a4df41922748fb909f3c87e1363d` draws large flat
+polygons across the ground at 61000000003 ns, after 4324876174
+instructions. The frame hash (XXH3-128) is
+`5aec64d2293d62d608f36d29739b3eb8`.
