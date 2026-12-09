@@ -2332,6 +2332,8 @@ StgCreateDocfileOnILockBytes
 StgOpenStorageOnILockBytes
 OleRun
 CoFileTimeNow
+OleCreateMenuDescriptor
+OleDestroyMenuDescriptor
 
 DLL DDRAW.DLL
 DllCanUnloadNow
