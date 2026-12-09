@@ -317,7 +317,9 @@ fn table_message(cpu: &Cpu, table: &[u8], id: u32) -> Option<Vec<u8>> {
     // Each block's header: its first and last id and its entries' offset.
     let (low, mut at) = table
         .get(4..)?
-        .chunks_exact(12)
+        .as_chunks::<12>()
+        .0
+        .iter()
         .take(count)
         .map(|header| {
             let field = |i: usize| u32::from_le_bytes(header.as_chunks::<4>().0[i]);
