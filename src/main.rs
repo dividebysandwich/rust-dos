@@ -543,6 +543,9 @@ fn main() -> Result<ExitCode, String> {
         };
     }
 
+    // The settings the window, the sound and the headset were opened with,
+    // which a game's profile can't change (`hardware::restart_settings`).
+    let started = settings.clone();
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
     macro_rules! host {
@@ -569,6 +572,7 @@ fn main() -> Result<ExitCode, String> {
                 deterministic: det.as_ref().map(|mode| mode.start),
                 fullscreen_arg,
                 clipboard: &host_clipboard,
+                started: &started,
             }
         };
     }

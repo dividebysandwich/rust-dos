@@ -53,6 +53,10 @@ pub(crate) struct MainHost<'m, 'd> {
     /// profile doesn't override (`Args::fullscreen_choice`).
     pub(crate) fullscreen_arg: Option<bool>,
     pub(crate) clipboard: &'m sdl3::clipboard::ClipboardUtil,
+    /// The settings the window, the sound and the headset were opened
+    /// with, which a game's profile can't change until the next start
+    /// (`hardware::restart_settings`).
+    pub(crate) started: &'m Settings,
 }
 
 impl MainHost<'_, '_> {
@@ -127,8 +131,20 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
+        for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
+            let warning =
+                format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
+            config_warning(self.cpu, &warning);
+        }
         if let Err(e) = self.apply(&prepared.settings) {
             config_warning(self.cpu, &e);
+        }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(self.cpu, &prepared.settings);
+        for problem in problems {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, problem));
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
@@ -180,6 +196,7 @@ impl MainHost<'_, '_> {
             pad,
             choose_after: false,
             saves_lock: prepared.saves_lock,
+            lan,
         });
         Ok(message)
     }
@@ -636,6 +653,10 @@ impl MainHost<'_, '_> {
         if let Err(e) = self.apply(&base) {
             config_warning(self.cpu, &e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &base.memory()) {
+            config_warning(self.cpu, &e);
+        }
+        games::end_lan(self.cpu, &game);
         for e in games::restore_drives(self.cpu, game.replaced) {
             config_warning(self.cpu, &e);
         }
@@ -855,9 +876,11 @@ impl Host for MainHost<'_, '_> {
     }
 
     fn close_program(&mut self) {
-        self.release_program();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         self.cpu.close_program();
         self.cpu.load_shell();
+        self.release_program();
     }
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {

@@ -287,6 +287,31 @@ impl Bus {
         crate::dos_data::write_driver_code(self);
     }
 
+    /// Make the RAM `memory_mb` MB (at least 2), keeping what the memory
+    /// that stays holds, and tell the CMOS the new size. The XMS driver,
+    /// the expanded memory manager, the DPMI host, the built-in Windows
+    /// and the BIOS's memory services read the size from the RAM when they
+    /// are called. The caller sees that nothing is held above the new end
+    /// (`Xms::used_end`) and drops the code worked out from the memory.
+    pub fn resize_ram(&mut self, memory_mb: usize) {
+        let len = memory_mb.max(2) << 20;
+        if len == self.ram.len() {
+            return;
+        }
+        // Its size is part of `Bus::banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
+        // A new zeroed block, as `with_memory` makes: the host gives its
+        // pages as they are first written, where `Vec::resize` would write
+        // every new byte, and it is the exact size.
+        let mut ram = vec![0; len];
+        let kept = len.min(self.ram.len());
+        ram[..kept].copy_from_slice(&self.ram[..kept]);
+        self.ram = ram;
+        self.page_gen.resize(len >> GEN_SHIFT, 0);
+        self.code_blocks.resize(len >> GEN_SHIFT, 0);
+        self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
+    }
+
     /// The layout text typed in from the host goes in as: the keyboard's,
     /// or on a booted system, whose BIOS has none but the US one, that.
     pub fn typing_layout(&self) -> &'static crate::keylayout::Layout {
