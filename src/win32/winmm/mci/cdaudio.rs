@@ -5,8 +5,8 @@
 //! the disc, track 1 at 00:02:00) or TMSF (a track and the time in it),
 //! as `set time format` has them; MSF at first. A play goes on when the
 //! device closes, as a drive plays on once told to, and only the
-//! notification is lost. A play skips a data track, as Windows 98 SE's
-//! MCICDA does (`audio_from`).
+//! notification is lost. A play that starts in a data track starts at
+//! the next audio track, as Windows 98 SE's MCICDA does (`audio_from`).
 
 use super::*;
 use crate::cdrom::audio::PlayState;
@@ -347,7 +347,7 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
     // play's end: it stops there at once, and its notification is
     // successful. Test Drive: Off-Road 3 picks its menu song from every
     // track, the data track included, and goes on to the next when one
-    // ends (#3564).
+    // ends (#3564). A play that ends where it starts plays nothing too.
     let from = match audio_from(&img, from) {
         Some(start) if start < to => start,
         _ => {
@@ -358,9 +358,6 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
     };
     stop(cpu, i);
     cd(cpu, i).pos = from;
-    if to == from {
-        return 0;
-    }
     let drive = cd(cpu, i).drive;
     cpu.bus.cdaudio.play(drive, img, from, to - from);
     let now = cpu.bus.clock.now_micros();

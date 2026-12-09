@@ -39,13 +39,15 @@ with a Pentium II at 350 MHz and 128 MB, from a copy of an installed
 disk image, with Test Drive: Off-Road 3's CD (its CUE sheet: track 1
 Mode 1 data, tracks 2 to 11 audio) in an ATAPI drive. The program ran
 from the `run=` line of `WIN.INI`. Its log is
-`results-win98se-86box.txt`, with CRLF turned into LF.
+`results-win98se-86box.txt`, with CRLF turned into LF. The runs were
+made by hand, with no `tools/guest_probe.py` command line, as that
+script puts a CD in the drive only with `--setup` (#3568).
 
 The same program ran on the built-in Windows 98 SE of rust-dos
 (`win32=true`, `win32_version=98se`, `svga_voodoo3`, `pentium_ii`,
-128 MB) with the same CUE sheet as D:, on main 9175bc7a2
-(`results-rust-dos-main.txt`) and on the pull request's build
-(`results-rust-dos-branch.txt`).
+128 MB) with the same CUE sheet mounted as the emulated drive D:, on
+main 9175bc7a2 (`results-rust-dos-main.txt`) and on the pull request's
+build (`results-rust-dos-branch.txt`).
 
 ## Results
 
@@ -53,19 +55,21 @@ The same program ran on the built-in Windows 98 SE of rust-dos
   F (after a seek to track 1), N and O (from inside the data track) and
   P played from track 2's start, as if asked to start there.
 - **A play with no audio before its end plays nothing.** A (track 1 to
-  track 2's start), G, H and J returned 0, left the drive stopped with
-  its position at the play's end, and the notification was
-  MCI_NOTIFY_SUCCESSFUL at once.
-- **A position before 00:02:00 is out of range.** I and K (plays from
-  MSF 00:00:00 and from 0 ms) and L and Q (seeks there) returned
-  MCIERR_OUTOFRANGE (282).
+  track 2's start), G, H and J returned 0 and left the drive stopped
+  with its position at the play's end at once, and the notification
+  that came within the 3 s the probe waited was MCI_NOTIFY_SUCCESSFUL.
+- **A position of 00:00:00 or 0 ms is out of range.** I and K (plays
+  from MSF 00:00:00 and from 0 ms) and L and Q (seeks there) returned
+  MCIERR_OUTOFRANGE (282). The probe tried no position between those
+  and 00:02:00: rust-dos takes every one before 00:02:00 as out of
+  range.
 - **A seek into the data track goes there.** M left the drive stopped at
   00:10:00, in track 1.
 - rust-dos on main played the data track for each of these, returned 0
   for I, K, L and Q, and took them to 00:02:00. The branch's log matches
   Windows 98 SE's in modes, tracks, notifications and return codes. It
   differs in three ways the pull request doesn't touch: the text
-  mciGetErrorString gives for 282, positions in milliseconds a
-  millisecond lower (Windows 98 SE gives 10001 for the end of J, rust-dos
-  10000), and positions read while or after the drive played, which
-  depend on how far each machine played in that time.
+  mciGetErrorString gives for 282 (#3567), positions in milliseconds a
+  millisecond lower (#695: Windows 98 SE gives 10001 for the end of J,
+  rust-dos 10000), and positions read while or after the drive played,
+  which depend on how far each machine played in that time.
