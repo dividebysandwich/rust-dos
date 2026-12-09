@@ -19,8 +19,9 @@
 //! The graph GetFilterGraph gives is the stream's own, as the filter
 //! graph manager the stream manages is on Windows (graph.rs): its
 //! IBasicAudio sets the volume and balance the default renderer plays
-//! the sound at, and its IMediaControl runs and stops the stream. Its
-//! other interfaces answer as an empty graph's do.
+//! the sound at, its IMediaControl runs and stops the stream, and its
+//! IMediaEventEx gets EC_COMPLETE at the stream's end. Its other
+//! interfaces answer as an empty graph's do.
 //!
 //! A synchronous update blocks the thread until its picture's time. An
 //! asynchronous one (SSUPDATE_ASYNC, or with an event) returns
@@ -391,7 +392,8 @@ fn end_of(m: &Multi, length: u32) -> Option<u64> {
     when(m, length as u64 * UNITS_MS)
 }
 
-/// The end of the multimedia stream `id`: its event is set.
+/// The end of the multimedia stream `id`: its event is set, and the
+/// graph that runs it gets EC_COMPLETE (graph.rs `stream_ended`).
 fn reach_end(cpu: &mut Cpu, id: u32) {
     let Some(m) = multi(cpu, id) else {
         return;
@@ -399,8 +401,11 @@ fn reach_end(cpu: &mut Cpu, id: u32) {
     if std::mem::replace(&mut m.ended, true) {
         return;
     }
-    let event = m.end_event.1;
+    let (event, graph) = (m.end_event.1, m.graph);
     super::set_event(cpu, event);
+    if graph != 0 {
+        super::graph::stream_ended(cpu, graph, id);
+    }
 }
 
 /// The process `pid`'s streams at `now`: asynchronous updates that are
@@ -659,6 +664,11 @@ pub(super) fn renderer_of_graph(cpu: &mut Cpu, graph: u32) -> Option<u32> {
     let id = of_graph(cpu, graph)?;
     multi(cpu, id).filter(|m| m.renderer)?;
     Some(id)
+}
+
+/// Whether the multimedia stream `id` reached its end.
+pub(super) fn ended(cpu: &mut Cpu, id: u32) -> bool {
+    multi(cpu, id).is_some_and(|m| m.ended)
 }
 
 /// The default renderer's volume and balance (`Multi::gain`).

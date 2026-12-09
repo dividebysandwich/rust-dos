@@ -29,10 +29,11 @@
 //! through IMediaPosition. The play's rate is always 1.
 //!
 //! A multimedia stream's graph (stream.rs) plays through the stream
-//! instead: IBasicAudio is the stream's default audio renderer, and
-//! IMediaControl runs and stops the stream, unless a file was rendered
-//! into the graph or the program added filters to it. A graph without an
-//! audio renderer has no volume: IBasicAudio returns E_NOTIMPL.
+//! instead: IBasicAudio is the stream's default audio renderer,
+//! IMediaControl runs and stops the stream, and the stream's end queues
+//! EC_COMPLETE, unless a file was rendered into the graph or the program
+//! added filters to it. A graph without an audio renderer has no volume:
+//! IBasicAudio returns E_NOTIMPL.
 
 use super::filter;
 use super::{
@@ -448,10 +449,25 @@ pub(super) fn stream_of(cpu: &mut Cpu, id: u32) -> Option<u32> {
 
 /// The multimedia stream `m` that the graph `id` runs (`stream_of`)
 /// moved to `state`, which the graph takes. Another graph's state stays,
-/// as its file or its filters run it.
+/// as its file or its filters run it. A graph that starts to run with
+/// its stream already at its end completes at once, as one whose device
+/// is at its end does (`run`).
 pub(super) fn stream_moved(cpu: &mut Cpu, id: u32, m: u32, state: u32) {
+    if stream_of(cpu, id) != Some(m) {
+        return;
+    }
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    set_state(cpu, id, state);
+    if state == STATE_RUNNING && was != STATE_RUNNING && super::stream::ended(cpu, m) {
+        play_ended(cpu, id);
+    }
+}
+
+/// The multimedia stream `m` that the graph `id` runs reached its end,
+/// and so have the graph's renderers: EC_COMPLETE.
+pub(super) fn stream_ended(cpu: &mut Cpu, id: u32, m: u32) {
     if stream_of(cpu, id) == Some(m) {
-        set_state(cpu, id, state);
+        play_ended(cpu, id);
     }
 }
 
@@ -724,7 +740,9 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
     if timeout == 0 {
         return Some(E_ABORT);
     }
-    if filter::linked(cpu, id) {
+    // A multimedia stream's graph has no device to say when its play
+    // ends: the stream queues EC_COMPLETE at its end (`stream_ended`).
+    if filter::linked(cpu, id) || stream_of(cpu, id).is_some() {
         return wait_event(cpu, id, timeout);
     }
     let now = cpu.bus.clock.now_micros();

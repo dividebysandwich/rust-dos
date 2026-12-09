@@ -829,6 +829,49 @@ fn a_multimedia_streams_graph_runs_and_stops_the_stream() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+/// The graph that runs a multimedia stream completes with it: once the
+/// graph runs, WaitForCompletion returns EC_COMPLETE at the stream's
+/// end, as the graph's renderers have then all reached theirs (the
+/// DirectShow reference's EC_COMPLETE), rather than waiting for a
+/// device the graph doesn't have.
+#[test]
+fn a_multimedia_streams_graph_completes_at_the_streams_end() {
+    let exe = program(IMPORTS, &stream_graph_data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_MMS), Imm(0), Imm(1), Ptr(G_IID_MMS), Ptr(MMS)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MMS, MMS_INITIALIZE), &args, S_OK)?;
+        let args = [Imm(0), Ptr(G_VIDEO), Imm(0), Imm(0)];
+        method(a, l, fail, 4, (MMS, MMS_ADD_MEDIA_STREAM), &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 5, (MMS, MMS_OPEN_FILE), &args, S_OK)?;
+        let args = [Ptr(GRAPH)];
+        method(a, l, fail, 6, (MMS, MMS_GET_FILTER_GRAPH), &args, S_OK)?;
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 7, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
+        method(a, l, fail, 8, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 9, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        // The clip lasts under half a second: EC_COMPLETE (1) within
+        // five.
+        let args = [Imm(5000), Ptr(VALUE)];
+        let target = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        method(a, l, fail, 10, target, &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 11, 1)?;
+        method(a, l, fail, 12, (EVENT, RELEASE), &[], 3)?;
+        method(a, l, fail, 13, (CONTROL, RELEASE), &[], 2)?;
+        method(a, l, fail, 14, (GRAPH, RELEASE), &[], 1)?;
+        method(a, l, fail, 15, (MMS, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("stream-graph-complete", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 // A renderer filter of the program's own, as Omikron's "Psygnosis
 // Renderer" is: the places in its program's data.
 const R_IID_MEM_INPUT: u32 = 0x40;
