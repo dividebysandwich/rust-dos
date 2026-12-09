@@ -334,7 +334,10 @@ impl Registry {
     /// file may have other data.
     fn keep_text(&mut self, key: u32, name: &str, text: &str) {
         let data = format!("{text}\0").into_bytes();
-        if self.value(key, name).is_some_and(|v| v.kind == REG_SZ && v.data == data) {
+        if self
+            .value(key, name)
+            .is_some_and(|value| value.kind == REG_SZ && value.data == data)
+        {
             return;
         }
         self.set_value(key, name, REG_SZ, data);

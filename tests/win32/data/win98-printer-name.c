@@ -11,7 +11,9 @@
  *      /ENTRY:entry /SUBSYSTEM:WINDOWS kernel32.lib user32.lib
  *      advapi32.lib winspool.lib
  * Use fixtures/probe-kernel32-win98/subsys.py to set the PE's OS and
- * subsystem versions to 4.0 before running the probe. */
+ * subsystem versions to 4.0 before running the probe. The probe removes
+ * the test printer after checking it, then queries the empty list. Run
+ * on a copy of the reference system. */
 #include <windows.h>
 
 static const char printer_name[] = "Probe Generic";
@@ -62,7 +64,7 @@ static void printer_keys(void)
 static void document_properties(void)
 {
     char text[160];
-    static BYTE buffer[8192];
+    static DWORD buffer[2048];
     const char *names[] = {printer_name, "Missing Printer", NULL};
     HANDLE handles[] = {NULL, (HANDLE)0x1234};
     unsigned handle, name, mode;
@@ -97,6 +99,17 @@ void WINAPI entry(void)
     line(text);
     printer_keys();
     document_properties();
+    {
+        HANDLE printer;
+        if (OpenPrinterA((LPSTR)printer_name, &printer, NULL)) {
+            BOOL deleted = DeletePrinter(printer);
+            DWORD error = deleted ? 0 : GetLastError();
+            ClosePrinter(printer);
+            wsprintfA(text, "DeletePrinter: %u error=%lu\r\n", deleted, error);
+            line(text);
+            printer_keys();
+        }
+    }
     line("done\r\n");
     FlushFileBuffers(output);
     CloseHandle(output);
