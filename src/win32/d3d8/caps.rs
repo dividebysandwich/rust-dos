@@ -58,24 +58,8 @@ fn offer(cpu: &Cpu) -> hal::Offer {
     })
 }
 
-/// The band reported to the program. The Voodoo3's DirectX 8.0a
-/// adapter and device both report no guard band (`clip8.c`).
-fn guard_band(cpu: &Cpu, offer: hal::Offer, version: u32) -> [f32; 4] {
-    match offer.kind {
-        hal::Kind::Voodoo
-            if version == 8
-                && cpu.bus.vga.adapter.voodoo_board() == Some(crate::voodoo::Board::Voodoo3) =>
-        {
-            [0.0; 4]
-        }
-        hal::Kind::Voodoo => hal::voodoo::GUARD_BAND_CAPS,
-        hal::Kind::ToadForce => hal::toadforce::VERTEX_BAND,
-        hal::Kind::Software => [0.0; 4],
-    }
-}
-
 pub(super) fn clip_band(cpu: &Cpu) -> [f32; 4] {
-    guard_band(cpu, offer(cpu), 8)
+    hal::reported_guard_band(cpu, offer(cpu).kind, 8)
 }
 
 /// D3DCAPS8's words, the adapter's or a device's. Direct3D 9 also uses
@@ -156,7 +140,7 @@ pub fn words(cpu: &Cpu, whose: Whose, version: u32) -> [u32; 53] {
     w[26] = card.texture_aspect;
     w[27] = card.anisotropy;
     w[28] = 65536.0f32.to_bits();
-    for (i, g) in guard_band(cpu, offer, version).iter().enumerate() {
+    for (i, g) in hal::reported_guard_band(cpu, kind, version).iter().enumerate() {
         w[29 + i] = g.to_bits();
     }
     w[34] = card.stencil;

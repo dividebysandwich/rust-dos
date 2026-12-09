@@ -720,7 +720,6 @@ pub fn description() -> Description {
         // D3DPBLENDCAPS_: every factor. The destination has all but
         // the two that set both (`caps.rs`).
         blend: 0x1FFF,
-        guard_band: VERTEX_BAND,
         // D3DSTENCILCAPS_: all eight operations.
         stencil: 0xFF,
         // D3DTEXOPCAPS_: operations 1 to 24 but PREMODULATE (17).

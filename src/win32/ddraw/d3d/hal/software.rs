@@ -138,7 +138,6 @@ pub fn description() -> Description {
         // inverses, and the two that set both factors.
         blend: 0x40 | 0x80 | 0x100 | 0x200 | 0x800 | 0x1000,
         // No guard band: a program clips to the viewport.
-        guard_band: [0.0; 4],
         stencil: 0,
         ops: (1 << LAST_OP) - 1,
         stages: 0,

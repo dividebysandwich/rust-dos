@@ -1,0 +1,16 @@
+DirectDrawCreateEx: 00000000
+SetCooperativeLevel: 00000000
+QueryInterface: 00000000
+RGB Emulation guard band LTRB: -4096.0000 -4096.0000 4095.0000 4095.0000
+Direct3D HAL guard band LTRB: 0.0000 0.0000 0.0000 0.0000
+EnumDevices: 00000000
+CreateSurface: 00000000
+CreateDevice HAL: 00000000
+GetCaps HAL: 00000000
+HAL device guard band LTRB: 0.0000 0.0000 0.0000 0.0000
+DirectDrawCreate: 00000000
+QueryInterface D3D6: 00000000
+D3D6 RGB Emulation HAL guard band LTRB: 0.0000 0.0000 0.0000 0.0000
+D3D6 Direct3D HAL HAL guard band LTRB: 0.0000 0.0000 0.0000 0.0000
+EnumDevices D3D6: 00000000
+done

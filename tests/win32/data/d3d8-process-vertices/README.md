@@ -10,6 +10,9 @@ The probe repeats the cases with an offset 48x48 viewport whose
 depth range is 0.25 to 0.75, and with a `D3DUSAGE_DONOTCLIP` buffer.
 Neither setting changes the homogeneous positions on either
 runtime. The offset viewport changes the projected positions.
+The last two samples (y=54 and y=62) are outside that viewport.
+An earlier draw can leave pixels there because clearing the offset
+viewport does not clear the full back buffer.
 
 `win95-dx8a.txt` is from Windows 95 OSR2.5 running DirectX 8.0a with
 the 3dfx Voodoo3 driver 4.12.01.0666, on rust-dos's Voodoo3. With
@@ -44,6 +47,12 @@ eye, past the near plane and past the far plane matched the other
 runtimes. All its draw samples were black, so this run supplies
 buffer results only.
 
+`guard7.c` queries the same Win95 Voodoo3 driver through Direct3D 6
+and 7. `win95-dx8a-legacy-caps.txt` records the enumerated HAL caps
+and the Direct3D 7 HAL device's GetCaps. Both versions reported
+four zeros for the HAL guard band. The Direct3D 7 RGB emulation
+device reported its own software guard band.
+
 The LEGO Racers 2 disc ships DirectX 8. Its redistributable's
 DXSETUP.EXE reports file version 4.8.0.400. The clipping rule follows
 the reported guard band, which is empty on the period Voodoo3.
@@ -54,3 +63,5 @@ loads D3D8.DLL itself. It writes `C:\CLIP8.TXT` on Windows 95
 and `CLIP8.TXT` in the working directory on Windows NT. Define
 `TRY_REFERENCE_DEVICE` to request a 640x480 16-bit desktop and
 try the reference device if HAL creation fails.
+Build `guard7.c` with the same options and a Windows SDK that
+provides `ddraw.h` and `d3d.h`. It writes `C:\CLIP8.TXT`.

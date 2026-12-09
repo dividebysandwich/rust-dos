@@ -190,7 +190,7 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
         words[0xCC / 4] = d.texture_max;
         words[0xD0 / 4] = d.texture_aspect;
         words[0xD4 / 4] = d.anisotropy;
-        for (i, g) in d.guard_band.iter().enumerate() {
+        for (i, g) in hal::reported_guard_band(cpu, offer.kind, 6).iter().enumerate() {
             words[0xD8 / 4 + i] = g.to_bits();
         }
         words[0xEC / 4] = d.stencil;
@@ -239,7 +239,7 @@ pub fn write_desc7(cpu: &mut Cpu, at: u32, offer: Offer, tnl: bool) {
     words[0x8C / 4] = d.texture_max;
     words[0x90 / 4] = d.texture_aspect;
     words[0x94 / 4] = d.anisotropy;
-    for (i, g) in d.guard_band.iter().enumerate() {
+    for (i, g) in hal::reported_guard_band(cpu, offer.kind, 7).iter().enumerate() {
         words[0x98 / 4 + i] = g.to_bits();
     }
     words[0xAC / 4] = d.stencil;
