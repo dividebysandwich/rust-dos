@@ -1,0 +1,46 @@
+load=1 DisplayDib=1 DisplayDibEx=1 WEP=1
+ordinals 1=1 2=1 3=1
+VGA flat address=1
+caller window active=1
+desktop: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+idle end=0
+begin 8215=0
+raw: chain4=0 repeat=2 scanlines=480 DAC=CC9C0138
+MapSL plane 0=31 plane 1=62
+raw after DAC write: chain4=0 repeat=2 scanlines=480 DAC=CC9B5558
+end=0
+restored: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+begin 8241=0
+raw: chain4=1 repeat=2 scanlines=400 DAC=CC9C0138
+end=0
+restored: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+begin 8242=0
+raw: chain4=0 repeat=1 scanlines=400 DAC=CC9C0138
+begin 8215 while active=0
+repeated begin: chain4=0 repeat=1 scanlines=400 DAC=CC9C0138
+nested end=0
+after nested end: chain4=0 repeat=1 scanlines=400 DAC=CC9C0138
+end=0
+restored: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+begin 8245=0
+raw: chain4=0 repeat=2 scanlines=480 DAC=CC9C0138
+end=0
+restored: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+begin 8255=6
+begin Ex at (10,20)=0
+raw Ex: chain4=0 repeat=2 scanlines=480 DAC=CC9C0138
+end Ex at (10,20)=0
+end 4040 header=0 begin=0 result=0
+after end: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+end 4000 header=1 begin=0 result=0
+after end: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+popup outer=326x284 client=326x265 screen=640x480
+begin before WEP=0
+WEP(0)=1
+after WEP: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+no window: begin 8215=4
+no window: begin 8255=6
+no window: begin 8245=0
+begin before FreeLibrary16=0
+after FreeLibrary16: chain4=1 repeat=1 scanlines=480 DAC=4A9FE8B2
+done
