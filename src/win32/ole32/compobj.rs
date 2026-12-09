@@ -1208,8 +1208,11 @@ pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if kernel32::global_block(cpu, handle).is_none_or(|(address, _)| address == 0) {
         return Some(E_HANDLE);
     }
-    kernel32::global_free(cpu, handle);
-    Some(S_OK)
+    Some(if kernel32::global_free(cpu, handle) {
+        S_OK
+    } else {
+        E_HANDLE
+    })
 }
 
 /// OleSetMenuDescriptor(menu, frame, active, frame object, active

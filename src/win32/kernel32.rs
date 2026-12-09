@@ -1383,9 +1383,9 @@ pub fn global_realloc(cpu: &mut Cpu, handle: u32, size: u32, flags: u32) -> u32 
     global::global_realloc(cpu, &[handle, size, flags]).unwrap_or(0)
 }
 
-/// GlobalFree(handle) for a built-in DLL.
-pub fn global_free(cpu: &mut Cpu, handle: u32) {
-    global::global_free(cpu, &[handle]);
+/// GlobalFree(handle) for a built-in DLL: true when it returns NULL.
+pub fn global_free(cpu: &mut Cpu, handle: u32) -> bool {
+    global::global_free(cpu, &[handle]) == Some(0)
 }
 
 /// ANSI text in Unicode, by the system's ANSI code page.

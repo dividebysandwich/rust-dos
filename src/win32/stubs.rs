@@ -330,26 +330,28 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
     dll.base + CODE_RVA + stub_offset(dll, api)
 }
 
-/// The DSOUND image in states made before the DirectSound 8 exports
-/// has this prefix. Both stub and COM vtable addresses are saved.
-const DSOUND_LEGACY_APIS: usize = 77;
-const DSOUND_LEGACY_VTABLES: usize = 7;
+/// The number of stubs and vtables already in saved images when these
+/// DLLs started putting new stubs after their existing vtables.
+fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
+    match dll.name {
+        "DSOUND.DLL" => Some((77, 7)),
+        // Through CoFileTimeNow, before the menu descriptor exports.
+        "OLE32.DLL" => Some((177, 9)),
+        _ => None,
+    }
+}
 
 fn methods_size(vtables: &[Vtable]) -> u32 {
     4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
 }
 
-fn appended_offset(dll: &Dll) -> Option<u32> {
-    (dll.name == "DSOUND.DLL").then(|| {
-        (DSOUND_LEGACY_APIS as u32 * STUB
-            + methods_size(&dll.vtables[..DSOUND_LEGACY_VTABLES]))
-        .next_multiple_of(STUB)
-    })
+fn appended_offset(dll: &Dll, apis: usize, vtables: usize) -> u32 {
+    (apis as u32 * STUB + methods_size(&dll.vtables[..vtables])).next_multiple_of(STUB)
 }
 
 fn stub_offset(dll: &Dll, api: usize) -> u32 {
-    if api >= DSOUND_LEGACY_APIS && let Some(after) = appended_offset(dll) {
-        after + (api - DSOUND_LEGACY_APIS) as u32 * STUB
+    if let Some((apis, vtables)) = legacy_layout(dll) && api >= apis {
+        appended_offset(dll, apis, vtables) + (api - apis) as u32 * STUB
     } else {
         api as u32 * STUB
     }
@@ -361,8 +363,8 @@ const VAR_ALIGN: u32 = 8;
 /// Bytes the stubs of the DLL `dll` take, and the vtables after them:
 /// where the functions given as code start in the code section.
 fn stubs_size(dll: &Dll) -> u32 {
-    if appended_offset(dll).is_some() {
-        stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[DSOUND_LEGACY_VTABLES..])
+    if let Some((_, vtables)) = legacy_layout(dll) {
+        stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..])
     } else {
         stub_offset(dll, dll.apis.len()) + methods_size(dll.vtables)
     }
@@ -402,12 +404,11 @@ pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
 }
 
 fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
-    if appended_offset(dll).is_some() {
-        if vtable < DSOUND_LEGACY_VTABLES {
-            return DSOUND_LEGACY_APIS as u32 * STUB + methods_size(&dll.vtables[..vtable]);
+    if let Some((apis, vtables)) = legacy_layout(dll) {
+        if vtable < vtables {
+            return apis as u32 * STUB + methods_size(&dll.vtables[..vtable]);
         }
-        return stub_offset(dll, dll.apis.len())
-            + methods_size(&dll.vtables[DSOUND_LEGACY_VTABLES..vtable]);
+        return stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..vtable]);
     }
     stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[..vtable])
 }
@@ -518,7 +519,8 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 /// saved image without moving the code or COM pointers it already has.
 pub(super) fn appended_code(index: usize) -> Option<(u32, Vec<u8>)> {
     let dll = DLLS[index];
-    let offset = appended_offset(dll)?;
+    let (apis, vtables) = legacy_layout(dll)?;
+    let offset = appended_offset(dll, apis, vtables);
     let (mut code, _) = code_and_entries(index);
     Some((dll.base + CODE_RVA + offset, code.split_off(offset as usize)))
 }
@@ -896,6 +898,37 @@ mod tests {
         assert_eq!(id(dinput8, 26), (dinput8 as u32) << 12 | 26);
         assert_eq!(id(34, 26), 0x2_201A);
         assert_eq!(split(0x2_201A), (34, 26));
+    }
+
+    #[test]
+    fn ole32_menu_exports_follow_the_saved_vtables() {
+        let d = find_dll("OLE32.DLL").unwrap();
+        let base = DLLS[d].base;
+        // The image through CoFileTimeNow uses these vtable addresses.
+        let vtables = [
+            0x1588, 0x159c, 0x15c0, 0x15f8, 0x1620, 0x1668, 0x16a0, 0x16bc, 0x1718,
+        ];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset);
+        }
+
+        let image = image(d, super::super::version::WindowsVersion::Win98Se);
+        let exports = image.exports().unwrap().unwrap();
+        for (name, ordinal, rva, args) in [
+            ("CoFileTimeNow", 22, 0x1580, 1),
+            ("OleCreateMenuDescriptor", 181, 0x1740, 2),
+            ("OleDestroyMenuDescriptor", 183, 0x1748, 1),
+        ] {
+            for entry in [exports.by_name(name), exports.by_ordinal(ordinal)] {
+                assert!(matches!(entry.unwrap().target, pe::ExportTarget::Rva(at) if at == rva));
+            }
+            let api = DLLS[d].apis.iter().position(|a| a.name == name).unwrap();
+            let at = rva as usize;
+            assert_eq!(
+                &image.data[at..at + STUB as usize],
+                &stub(id(d, api), args, Conv::Stdcall)
+            );
+        }
     }
 
     #[test]
