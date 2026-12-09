@@ -2088,6 +2088,41 @@ fn idle_lockstep_with(
     skipping.bus.observe.stats
 }
 
+/// Wait for both edges of vertical retrace through DirectDraw, keeping a
+/// count of the passes so a skip must preserve the whole loop's result.
+#[test]
+fn a_directdraw_vertical_blank_poll_loop_is_skipped() {
+    let imports: &[(&str, &[&str])] = &[("DDRAW.DLL", &["DirectDrawCreate"])];
+    let image = program(BASE, false, imports, &[0; 12], |a, l| {
+        a.push(0)?;
+        a.push(l.data)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        let mut done = a.create_label();
+        a.jnz(done)?;
+        a.mov(esi, dword_ptr(l.data))?;
+        a.mov(edi, dword_ptr(esi))?;
+        for blank in [1, 0, 1, 0] {
+            let mut again = a.create_label();
+            a.set_label(&mut again)?;
+            a.push(l.at(4) as u32)?;
+            a.push(esi)?;
+            a.call(dword_ptr(edi + 4 * 17))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.inc(dword_ptr(l.at(8)))?;
+            a.cmp(dword_ptr(l.at(4)), blank)?;
+            a.jne(again)?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.set_label(&mut done)?;
+        a.ret()
+    });
+    let stats = idle_lockstep("directdraw_vertical_blank", image);
+    assert!(stats.skipped > 10_000, "{stats:?}");
+}
+
 /// A thread that waits for a flag in a Sleep(0) loop while the main
 /// thread sleeps, as MDK2's worker thread waits while the main thread
 /// waits for the retrace (#1007): with no other thread ready, Sleep(0)

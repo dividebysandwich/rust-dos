@@ -548,6 +548,9 @@ fn builtin_node(
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        // DirectX's file format library, which its setups bring with the
+        // rest of the runtime.
+        "D3DXOF" => directx,
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
         // SE and a Windows 95 OSR2.5 machine with DirectX 7 both have
         // 4.06.02.0436, newer than DirectX 3's and 5's setups' own.
@@ -1449,6 +1452,7 @@ mod tests {
                 "D3D8.DLL",
                 "D3D9.DLL",
                 "DMUSIC.DLL",
+                "D3DXOF.DLL",
             ] {
                 let resource = builtin_resource(name, windows);
                 let found = query(resource.bytes(), key, true).unwrap();

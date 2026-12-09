@@ -185,7 +185,11 @@ fn add_item(cpu: &mut Cpu, dir: &str, args: &[String]) -> bool {
         ..LinkData::default()
     };
     let target = format!("{}\\{}.lnk", dir, title);
-    files::write_whole(cpu, &target, &link::write(&data)).is_ok()
+    let written = files::write_whole(cpu, &target, &link::write(&data)).is_ok();
+    if written {
+        super::installed::link_written(cpu, &target);
+    }
+    written
 }
 
 /// Run the execute string `text`: the titles of the windows to open,

@@ -7,6 +7,9 @@ once, on the version the program the work is for needs: MS-DOS 6.22 or
 7.1 for a DOS program, Windows 98 SE for a Windows program, unless it
 needs another.
 
+To run a whole game in 86Box instead, on a machine set up for games,
+see [86box-games.md](86box-games.md).
+
 The script takes a disk image with the system installed, which you
 make once (below), and never changes it. For each run it copies the
 image into a work folder, writes the probe's files into the copy, makes

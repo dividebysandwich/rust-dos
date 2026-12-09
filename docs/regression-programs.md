@@ -332,7 +332,9 @@ the built-in DLLs.
 | | Actua Soccer 2 (`FOOTWIN.EXE`) | the only antialiased triangles (`grAADrawTriangle`, 720,000 in a run's log); imports `grSstStatus` but calls it in neither the menus nor a Friendly on a Voodoo3 (#2811); no fixture folder | as above | yes |
 | | Hardcore 4x4 (`4X4.EXE`), a race on a Voodoo3 | the only program found that reads `grSstStatus` itself: before each frame it waits for the memory FIFO's free entries (#2807, #2811); no fixture folder | `[W32]` `GLIDE2X._grSstStatus` lines | yes |
 | Built-in GLIDE3X.DLL | NBA Live 2000, `fixtures/nba-live-2000/opening.plan.json`, Voodoo3, 250000 (`57f00d887`) | 3,211,632 triangles between 321 and 333 s, from the jump ball into the first possession, including calls to `grAADrawTriangle` | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
-| | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | 1,082,951 triangles by 210 s | as above | yes |
+| | Oni through 3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll` as `opengl32.dll`) to 210 s (#554) | Glide 3 called by 3dfx's OpenGL driver: 1,082,951 triangles by 210 s | as above | yes |
+| | Test Drive: Off-Road 3 `fixtures/test-drive-off-road-3/glide-race.plan.json`, 150000 | Glide 3 called by the game's renderer, SurRender's `srDD_Glide3x.dll`: 2,099,772 triangles by 84 s | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
+| | NHL 2000, `fixtures/nhl-2000/opening.plan.json`, Voodoo3, 100000 (`f60ed916b`) | lighter than NBA Live 2000: 1,304,323 triangles from 119.93 to 131.93 s of the Buffalo at Dallas exhibition | `[W32]` GLIDE3X lines; `video.voodoo.triangles` | yes |
 | Voodoo2 2D blitter | Prince of Persia 3D, Direct3D through 3dfx's Voodoo2 driver, `svga_s3virge` with a Voodoo2, to the menu at 128.5 s (#2122) | 5 screen-to-screen copies | a log line in `blt_mirror_rect` or at every blitter command (probe build) | the blitter yes; the OpenGL recording no |
 | Voodoo OpenGL renderer | Rage of Mages (unwrapped), the river in mission 1, `voodoo_renderer=opengl`, `--hidden`, 450000 (#2274, #2255) | the desktop's 2D through `gpu_2d` | `/api/status` `video.voodoo.opengl`, `gpu_2d` (`direct_grants`, `pages_read_back`), `gpu_read_backs` | no |
 | | Test Drive 4, a race, Voodoo2 and Voodoo3 (#848, #1169) | 438 barriers a frame on main, a read-back of two pixels every frame | as above | no |
@@ -376,6 +378,7 @@ the built-in DLLs.
 | | GLQuake `fixtures/glquake/timedemo.plan.json` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,538 by 30 s | as above | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 | Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
+| Direct3D 6 HAL device caps (`ddraw::d3d::caps`) | Beetle Crazy Cup `fixtures/beetle-crazy-cup/urock-race.plan.json`, 150000 (#3582) | 273 successful HAL device `GetCaps` calls by 150 s on main (`f60ed916b`); the caller sets both descriptor sizes to 252 bytes | `--trace-3d` HAL `IDirect3D3_CreateDevice` and `IDirect3DDevice_GetCaps` | yes |
 | The Direct3D pipeline's clipper, a crossing cut from the vertex outside the plane (`d3d::pipeline::clip_polygon`) | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` (setup `voodoo3`), stops every 200 ms from 20 to 78 s (#3112) | OPENGL32 on the Voodoo3: 60,000 such crossings by 40 s, and the damage flash, a quad far past the guard band | a probe build's count of the crossings | yes |
 | | Giants `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`); GLQuake 0.95 `fixtures/glquake/timedemo.plan.json` with a `voodoo3` setup (#3112) | Giants: Direct3D 7 on the Voodoo3 HAL, 420,000 such crossings by 284 s, mostly the ground near the player; GLQuake: more than 16,000 by 60 s | as above | yes |
 | The Direct3D pipeline's draw (`d3d::pipeline::draw`), a cost paid per draw call | Stratosphere `fixtures/stratosphere/flying.plan.json`, 150000 (#3226) | more draw calls a second than G-Police, MageSlayer or Shipwreckers!: more than 20,000 in the mission, on the Voodoo3 HAL. 1,201,168 `IDirect3DDevice2_DrawIndexedPrimitive` and 150,520 `IDirect3DDevice_Execute` calls by `menu`+95 s (3ce399dde). The indexed draws that the log gives in full have more indices than vertices | `[W32]` counts of `DrawIndexedPrimitive` and `Execute` | yes |
@@ -887,14 +890,14 @@ above.
 ## Where scenes are thin
 
 Areas with one or two programs, where a new scene adds most: PowerVR
-(Tomb Raider's two builds, no fixture folder); built-in GLIDE3X (Oni
-through `3dfxVGL.dll`); Voodoo texture setup (Leadfoot's Glide race
-alone); the Voodoo2 2D blitter (Prince of Persia 3D); the Banshee and
-Voodoo3 2D engine (Glover and Moto Racer on booted images); 32-bit
-Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan yet), with no
-3DNow! program; ACM (Demolition Racer); Video 1 (Biosys); clipped blits
-(Stratosphere); a windowed primary's palette (Bedlam); COMCTL32 property
-sheets (Outlaw Racers); TLS (Rage Rally, Demolition Racer).
+(Tomb Raider's two builds, no fixture folder); Voodoo texture setup
+(Leadfoot's Glide race alone); the Voodoo2 2D blitter (Prince of Persia
+3D); the Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted
+images); 32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan
+yet), with no 3DNow! program; ACM (Demolition Racer); Video 1 (Biosys);
+clipped blits (Stratosphere); a windowed primary's palette (Bedlam);
+COMCTL32 property sheets (Outlaw Racers); TLS (Rage Rally, Demolition
+Racer).
 
 Heavy programs with no plan yet: Omikron, Soldier of Fortune, Unreal
 Gold. Soldier of Fortune II's plan plays its opening cut scenes and
@@ -966,6 +969,7 @@ the fixture README describes; "built-in 98 SE" is `win32=true`,
 | Myth II (1998) | 1.3 with Project Magma 1.8.5 | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB (`fixtures/myth-2/toadforce.conf`) | `fixtures/myth-2/willow-creek-play.plan.json`: Willow Creek on Normal, 15 s into the mission | 112500, 1995-04-11 12:34:56 |
 | Myth III (2001) | 1.3.1 | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB (`fixtures/myth-3/toadforce.conf`) | `fixtures/myth-3/yursgrad-play.plan.json`: Defense of Yursgrad, 40 s into the mission; `yursgrad-battle-450k.plan.json`: the same mission to the first wave's fight at 245 to 275 s | 112500 and 450000, 1995-04-11 12:34:56 |
 | NBA Live 2000 (1999) | English CD, `NBAWIN.EXE` 1.0.0.4, Typical install | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB (`fixtures/nba-live-2000/voodoo3.conf`) | `fixtures/nba-live-2000/opening.plan.json`: opening movie and Knicks vs. Spurs, through the first possession | 250000, 2000-01-03 12:00:00 |
+| NHL 2000 (1999) | USA alternate rerelease CUE/BIN, Typical install | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB (`fixtures/nhl-2000/voodoo3.conf`) | `fixtures/nhl-2000/opening.plan.json`: opening and Buffalo at Dallas exhibition into early play | 100000, 2000-01-03 12:00:00 |
 | Nocturne (1999) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 256 MB (`fixtures/nocturne/toadforce.conf`) | `fixtures/nocturne/volume1-hq.plan.json`: Escape at 35 s, Start, Volume 1, the HQ in 3D from 105 s; `opening.plan.json` (from 1999-11-01): the opening film with no input | 150000, 1999-06-01 12:00:00 |
 | Oni (2001) | installed | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 256 MB (`oni-oni.conf`) | the training, the fight in the warehouse; no plan yet | `cycles=max` |
 | Outlaw Racers (1998) | Sold Out Software CD of 1999, `SOLDSET.EXE`; each plan sets Hardware Acceleration in `ORCONFIG.EXE` first | built-in 98 SE, Voodoo3, `pentium_ii`, 128 MB (`fixtures/outlaw-racers/voodoo3.conf`) | `fixtures/outlaw-racers/intro-film.plan.json`, `menu-race.plan.json`, `rain-race.plan.json` | 150000, 1999-06-01 12:00:00 |
@@ -1056,6 +1060,7 @@ totals.
 | Myth II 1.3 with Project Magma 1.8.5 | [README](../fixtures/myth-2/README.md) | [`willow-creek-play.plan.json`](../fixtures/myth-2/willow-creek-play.plan.json) | [`toadforce.conf`](../fixtures/myth-2/toadforce.conf) | [`files.json`](../fixtures/myth-2/files.json) |
 | Myth III 1.3.1 | [README](../fixtures/myth-3/README.md) | [`yursgrad-battle-450k.plan.json`](../fixtures/myth-3/yursgrad-battle-450k.plan.json), [`yursgrad-play.plan.json`](../fixtures/myth-3/yursgrad-play.plan.json) | [`toadforce.conf`](../fixtures/myth-3/toadforce.conf) | [`files.json`](../fixtures/myth-3/files.json) |
 | NBA Live 2000 (CD) | [README](../fixtures/nba-live-2000/README.md) | [`opening.plan.json`](../fixtures/nba-live-2000/opening.plan.json) | [`voodoo3.conf`](../fixtures/nba-live-2000/voodoo3.conf) | [`files.json`](../fixtures/nba-live-2000/files.json) |
+| NHL 2000 (CD) | [README](../fixtures/nhl-2000/README.md) | [`opening.plan.json`](../fixtures/nhl-2000/opening.plan.json) | [`voodoo3.conf`](../fixtures/nhl-2000/voodoo3.conf) | [`files.json`](../fixtures/nhl-2000/files.json) |
 | Nocturne (CD) | [README](../fixtures/nocturne/README.md) | [`opening.plan.json`](../fixtures/nocturne/opening.plan.json), [`volume1-hq.plan.json`](../fixtures/nocturne/volume1-hq.plan.json) | [`toadforce.conf`](../fixtures/nocturne/toadforce.conf) | [`files.json`](../fixtures/nocturne/files.json) |
 | Outlaw Racers (Sold Out Software CD) | [README](../fixtures/outlaw-racers/README.md) | [`intro-film.plan.json`](../fixtures/outlaw-racers/intro-film.plan.json), [`menu-race.plan.json`](../fixtures/outlaw-racers/menu-race.plan.json), [`rain-race.plan.json`](../fixtures/outlaw-racers/rain-race.plan.json) | [`voodoo3.conf`](../fixtures/outlaw-racers/voodoo3.conf) | [`files.json`](../fixtures/outlaw-racers/files.json) |
 | Pit Droids (CD 1.0) | [README](../fixtures/pit-droids/README.md) | [`intro.plan.json`](../fixtures/pit-droids/intro.plan.json) | [`voodoo3.conf`](../fixtures/pit-droids/voodoo3.conf) | [`files.json`](../fixtures/pit-droids/files.json) |

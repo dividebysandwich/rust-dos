@@ -266,6 +266,11 @@
 # emulator. Few functions exist yet; a program that calls one that doesn't
 # ends with a message naming it. true or false (the default).
 #win32=false
+# After a Windows setup typed at the DOS prompt makes shortcuts, the
+# settings window opens at them on the Games page, to start one or add
+# it to the games. The page lists them either way. true (the default) or
+# false.
+#win32_setup_list=true
 # The version of Windows the built-in Windows is: 95 (the default), 98 or
 # 98se. Programs are told it, and under 98 the DLLs have Windows 98's
 # functions.

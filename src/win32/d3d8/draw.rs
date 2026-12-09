@@ -664,7 +664,7 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     setup.blend = blend(cpu, id, &layout);
     if d3d8 && setup.clip {
-        setup.view_map.set_clip_band(super::caps::clip_band(cpu));
+        setup.view_map.set_clip_band(super::caps::guard_band(cpu));
     }
     let processed = pipeline::process(&setup, &vertices, &layout);
     // D3DPV_DONOTCOPYDATA: only the position.

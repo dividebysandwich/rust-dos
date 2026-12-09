@@ -80,6 +80,102 @@ const D3D8: (&str, &[&str]) = ("D3D8.DLL", &["Direct3DCreate8"]);
 const CREATE_WINDOW: usize = 0;
 const DIRECT3D_CREATE8: usize = 1;
 
+fn check_guard_band_caps(test: &str, d3d9: bool) {
+    use super::win32_d3d_tests::machine_with;
+    use rust_dos::voodoo::Board;
+
+    const D3D9: (&str, &[&str]) = ("D3D9.DLL", &["Direct3DCreate9"]);
+    const D3D9_SDK_VERSION: u32 = 32;
+    const D3D9_GET_DEVICE_CAPS: u32 = 14;
+    const D3D9_CREATE_DEVICE: u32 = 16;
+    const CAPS_OUT: u32 = 0x900;
+    let (library, sdk, get_caps, create_device) = if d3d9 {
+        (D3D9, D3D9_SDK_VERSION, D3D9_GET_DEVICE_CAPS, D3D9_CREATE_DEVICE)
+    } else {
+        (D3D8, D3D_SDK_VERSION, D3D8_GET_DEVICE_CAPS, D3D8_CREATE_DEVICE)
+    };
+    let mut d = vec![0u8; DATA_SIZE];
+    d[CLASS as usize..CLASS as usize + 7].copy_from_slice(b"Static\0");
+    for (i, v) in [640, 480, D3DFMT_R5G6B5, 1, 0].into_iter().enumerate() {
+        put32(&mut d, PRESENT + 4 * i as u32, v);
+    }
+    // D3D9 adds MultiSampleQuality before SwapEffect and hDeviceWindow.
+    let swap = PRESENT + if d3d9 { 24 } else { 20 };
+    put32(&mut d, swap, D3DSWAPEFFECT_DISCARD);
+    let (exe, data) = program(&[USER32, library], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                Arg::I(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                Arg::I(WS_POPUP | WS_VISIBLE),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(640),
+                Arg::I(480),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0x40_0000),
+                Arg::I(0),
+            ],
+        )?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        a.mov(dword_ptr(l.at(swap + 4)), eax)?;
+        c.api(a, l, DIRECT3D_CREATE8, &[Arg::I(sdk)])?;
+        a.mov(dword_ptr(l.at(D3D)), eax)?;
+        c.com(
+            a,
+            l,
+            D3D,
+            get_caps,
+            &[Arg::I(0), Arg::I(D3DDEVTYPE_HAL), Arg::At(CAPS)],
+        )?;
+        c.com(
+            a,
+            l,
+            D3D,
+            create_device,
+            &[
+                Arg::I(0),
+                Arg::I(D3DDEVTYPE_HAL),
+                Arg::Val(HWND),
+                Arg::I(D3DCREATE_SOFTWARE_VERTEXPROCESSING),
+                Arg::At(PRESENT),
+                Arg::At(DEVICE),
+            ],
+        )?;
+        c.com(a, l, DEVICE, DEV_GET_DEVICE_CAPS, &[Arg::At(CAPS_OUT)])?;
+        finish(a, l)
+    });
+    for board in [Board::Banshee, Board::Voodoo3] {
+        let mut cpu = machine_with(test, Some(board), exe.clone());
+        run_until_done(&mut cpu, data);
+        assert_eq!(results(&cpu, data, 5)[2..], [0; 3]);
+        let read_band = |at| [29, 30, 31, 32].map(|i| peek_f32(&cpu, data + at + 4 * i));
+        let expected = if board == Board::Voodoo3 && !d3d9 {
+            [0.0; 4]
+        } else {
+            [-2048.0, -2048.0, 2048.0, 2048.0]
+        };
+        let observed = (read_band(CAPS), read_band(CAPS_OUT));
+        assert_eq!(observed, (expected, expected), "{board:?}: adapter and device");
+    }
+}
+
+#[test]
+fn direct3d_8_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d8_guard_band_caps", false);
+}
+
+#[test]
+fn direct3d_9_preserves_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d9_guard_band_caps", true);
+}
+
 /// A matrix that turns x into y (90 degrees about z) and moves by `t`.
 fn turn(t: [f32; 3]) -> [f32; 16] {
     [
@@ -477,21 +573,31 @@ fn process_clip_program(usage: u32, offset_viewport: bool) -> (Vec<u8>, u32) {
     })
 }
 
+/// On the Banshee's band of 2048 and on the Voodoo3, which reports no
+/// guard band through Direct3D 8, so that the viewport is the limit.
 #[test]
 fn process_vertices_keeps_the_triangle_crossing_the_eye_clippable() {
-    for (shifted, samples) in [
-        (false, [0, 0, 0, 0xF800, 0xF800]),
-        (true, [0, 0, 0xF800, 0, 0]),
+    use super::win32_d3d_tests::machine_with;
+    use rust_dos::voodoo::Board;
+
+    for (board, band) in [
+        (Board::Banshee, [-2048.0, -2048.0, 2048.0, 2048.0]),
+        (Board::Voodoo3, [0.0; 4]),
     ] {
-        let usage = if shifted { 0x20 } else { 0 };
-        let (exe, data) = process_clip_program(usage, shifted);
-        let mut cpu = machine("d3d8_process_clip", exe);
-        check_process_clip(&mut cpu, data, [-2048.0, -2048.0, 2048.0, 2048.0], shifted);
-        let pixels = |pass: u32| {
-            [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
-        };
-        assert_eq!(pixels(0), samples);
-        assert_eq!(pixels(1), samples);
+        for (shifted, samples) in [
+            (false, [0, 0, 0, 0xF800, 0xF800]),
+            (true, [0, 0, 0xF800, 0, 0]),
+        ] {
+            let usage = if shifted { 0x20 } else { 0 };
+            let (exe, data) = process_clip_program(usage, shifted);
+            let mut cpu = machine_with("d3d8_process_clip", Some(board), exe);
+            check_process_clip(&mut cpu, data, band, shifted);
+            let pixels = |pass: u32| {
+                [0, 4, 8, 12, 16].map(|o| peek(&cpu, data + PIXELS + 20 * pass + o))
+            };
+            assert_eq!(pixels(0), samples, "{board:?}, shifted viewport {shifted}");
+            assert_eq!(pixels(1), samples, "{board:?}, shifted viewport {shifted}");
+        }
     }
 }
 
@@ -520,6 +626,14 @@ fn check_process_clip(cpu: &mut rust_dos::cpu::Cpu, data: u32, band: [f32; 4], s
         )
     } else {
         ([[8.0, 48.0, 0.8, 1.0], [56.0, 48.0, 0.8, 1.0]], [96.0, 16.0, 0.8, 1.0])
+    };
+    // With no guard band, the vertex beside the viewport is clipped:
+    // its clip coordinates (2, 0.5, 0.8, 1) in the homogeneous unit
+    // viewport.
+    let side = if band == [0.0; 4] {
+        [1.5, 0.75, 0.8, 1.0]
+    } else {
+        side
     };
     let positions = [
         inside[0],
