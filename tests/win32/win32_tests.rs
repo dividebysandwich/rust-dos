@@ -747,6 +747,171 @@ fn test_drive_4_s_race_camera_stays_put_on_the_track_without_an_intro() {
     assert_eq!(td4_intro_camera(false, 12, 0), 237);
 }
 
+/// Where one of Carmageddon II's programs keeps what its key for an
+/// opponent's view uses, for `carma2_watch_toggle`.
+struct Carma2 {
+    /// The fix for the program.
+    fix: &'static str,
+    /// The key's handler.
+    handler: u32,
+    /// Non-zero in a network game.
+    network: u32,
+    /// The game's state, whose +74h is 7 where the key does nothing.
+    game: u32,
+    /// The car the player picked to watch.
+    picked: u32,
+    /// Whether a car is watched.
+    watching: u32,
+    /// The nearest opponent.
+    nearest: u32,
+    /// What the network game calls with the car, for its player.
+    player: u32,
+}
+
+const CARMA2_HW: Carma2 = Carma2 {
+    fix: "carma2-hw-watch-toggle",
+    handler: 0x49_4330,
+    network: 0x68_A058,
+    game: 0x74_9924,
+    picked: 0x68_BF54,
+    watching: 0x68_BF58,
+    nearest: 0x68_BD80,
+    player: 0x4A_6750,
+};
+
+const CARMA2_SW: Carma2 = Carma2 {
+    fix: "carma2-sw-watch-toggle",
+    handler: 0x49_0E70,
+    network: 0x68_4750,
+    game: 0x74_0184,
+    picked: 0x68_615C,
+    watching: 0x68_6160,
+    nearest: 0x68_5F88,
+    player: 0x4A_2110,
+};
+
+/// Press T in Carmageddon II, in a program made of the fix's pieces for
+/// `game` at their RVAs in a file of the size the fix wants, with
+/// `game_fixes` at `fixes`, in a network game or not. The player has
+/// picked a car to watch, no opponent is near and no car is watched.
+/// The program ends after the handler has taken the car for its message,
+/// with 80h if a car is then watched, plus 21h, the word at the car's
+/// +80h that the single-player game reads, or 22h, the dword at its +0
+/// that stands in for the network game's player. A fault ends it with
+/// FFh.
+fn carma2_watch_toggle(game: &Carma2, fixes: bool, network: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name(game.fix).unwrap().kind
+    else {
+        panic!("{} patches a Win32 program", game.fix);
+    };
+    const TEXT: u32 = 0x1000;
+    const CAR: u32 = 0x70_0000;
+    const STATE: u32 = 0x70_0100;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(dword_ptr(u64::from(game.network)), u32::from(network))
+        .unwrap();
+    a.mov(dword_ptr(u64::from(game.game)), STATE).unwrap();
+    a.mov(dword_ptr(u64::from(game.picked)), CAR).unwrap();
+    a.mov(dword_ptr(u64::from(game.nearest)), 0).unwrap();
+    a.mov(dword_ptr(u64::from(game.watching)), 0).unwrap();
+    a.mov(dword_ptr(u64::from(CAR)), 0x22).unwrap();
+    a.mov(word_ptr(u64::from(CAR + 0x80)), 0x21).unwrap();
+    a.call(u64::from(game.handler)).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble(u64::from(BASE + TEXT)).unwrap();
+
+    // The handler's end, from ECX: 80h if a car is watched, or'd in, and
+    // the handler's frame taken down.
+    let end = |a: &mut CodeAssembler| {
+        a.mov(eax, dword_ptr(u64::from(game.watching))).unwrap();
+        a.shl(eax, 7).unwrap();
+        a.or(eax, ecx).unwrap();
+        a.pop(edi).unwrap();
+        a.pop(esi).unwrap();
+        a.add(esp, 0x200).unwrap();
+        a.ret().unwrap();
+    };
+    // After the single-player game's read, with the word in ECX.
+    let single = game.handler + 0x79;
+    let mut a = CodeAssembler::new(32).unwrap();
+    end(&mut a);
+    let single_end = a.assemble(u64::from(single)).unwrap();
+    // Where the network game jumps, with the call's result + 28h in EDI.
+    let joined = game.handler + 0x8F;
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.lea(ecx, ptr(edi - 0x28)).unwrap();
+    end(&mut a);
+    let network_end = a.assemble(u64::from(joined)).unwrap();
+    assert!(single + single_end.len() as u32 <= joined);
+    // The call for the player: the dword at the car.
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, dword_ptr(ecx)).unwrap();
+    a.ret().unwrap();
+    let player = a.assemble(u64::from(game.player)).unwrap();
+
+    let mut text = vec![0u8; (game.player - BASE - TEXT) as usize + 0x10];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..entry.len()].copy_from_slice(&entry);
+    text[at(single)..][..single_end.len()].copy_from_slice(&single_end);
+    text[at(joined)..][..network_end.len()].copy_from_slice(&network_end);
+    text[at(game.player)..][..player.len()].copy_from_slice(&player);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    assert_eq!(code_rva, TEXT);
+    let rva = b.next_rva();
+    b.section_sized(
+        ".bss",
+        &[],
+        0x35_0000 - rva,
+        pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("{}_{fixes}_{network}", game.fix);
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn carmageddon_2_s_opponent_view_shows_the_picked_car_with_no_opponent_near() {
+    for game in [&CARMA2_HW, &CARMA2_SW] {
+        // The picked car is watched, and its message reads it.
+        assert_eq!(carma2_watch_toggle(game, true, false), 0xA1, "{}", game.fix);
+        assert_eq!(carma2_watch_toggle(game, true, true), 0xA2, "{}", game.fix);
+        // As the game shipped it, the handler reads through the nearest
+        // opponent, which is 0, and faults.
+        assert_eq!(carma2_watch_toggle(game, false, false), 0xFF, "{}", game.fix);
+        assert_eq!(carma2_watch_toggle(game, false, true), 0xFF, "{}", game.fix);
+    }
+}
+
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {

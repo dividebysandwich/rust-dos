@@ -1000,6 +1000,147 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Carmageddon II's key that shows an opponent's view (CARMA2_HW.EXE,
+/// the 3dfx version). Key action 72, T on the default keymap, turns
+/// watching an opponent on and off (00494330). Action 73, Y, picks the
+/// next opponent to watch (00494440) and stores the car both at 68BF54,
+/// the watched car, and at 68BD80, the nearest opponent. Every frame
+/// while nothing is watched, 00496A30 clears 68BD80, and a search at
+/// 00496271 sets it again only to an opponent near enough. The game
+/// clears 68BF54 only as it turns watching off.
+///
+/// When T turns watching on, the handler has checked that 68BF54 holds a
+/// car (00494351), but takes the car for its message from 68BD80: in a
+/// single-player game `mov edx,[68BD80]` (0049439A) and the word at
+/// [edx+80h], in a network game `mov ecx,[68BD80]` (00494384) for a call
+/// that finds the car's player. With no opponent near, as at the start
+/// of the Boulder Dash race, 68BD80 is 0 and the read at 004943A2 faults
+/// on address 80h: the game stops on the first press of T. A real PC
+/// runs the same instructions on the same values and stops the same way.
+///
+/// The fix has both instructions read 68BF54, the car the handler has
+/// just checked and the one Y stored in both places. Only their address
+/// changes. The rest of the game reads 68BD80 only after a check for 0.
+///
+/// Offsets are RVAs: the program loads at 400000h. CARMA2_HW.EXE of
+/// 2674688 bytes, from the European CD of Sold Out Software, SHA-256
+/// 4038dee5c0e66d6edad8664fb52d84fc2ee7fbed829ea697d39b9f9e19c3d746.
+const CARMA2_HW_WATCH_TOGGLE: CodePatch = CodePatch {
+    checks: &[
+        // The handler up to the network game's branch: the check for a
+        // game where watching is off (68A058, 749924), the check that
+        // 68BF54 holds a car, the toggle of 68BF58, and test ecx,ecx / je
+        // 0049439A, to the single-player code.
+        Bytes {
+            at: 0x94330,
+            bytes: &[
+                0x8B, 0x0D, 0x58, 0xA0, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
+                0x56, 0x57, 0x74, 0x0F, 0xA1, 0x24, 0x99, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
+                0x84, 0xDB, 0x00, 0x00, 0x00, 0xA1, 0x54, 0xBF, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C,
+                0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00, 0x8B, 0x35,
+                0x58, 0xBF, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85, 0xC0, 0xA3,
+                0x58, 0xBF, 0x68, 0x00, 0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16,
+            ],
+        },
+        // The network game's call 004A6750 / mov edi,eax / lea edx,[esp+8]
+        // / add edi,28h / jmp 004943BF.
+        Bytes {
+            at: 0x9438A,
+            bytes: &[
+                0xE8, 0xC1, 0x23, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83, 0xC7, 0x28,
+                0xEB, 0x25,
+            ],
+        },
+        // xor ecx,ecx / mov cx,[edx+80h]: the read that faults.
+        Bytes {
+            at: 0x943A0,
+            bytes: &[0x33, 0xC9, 0x66, 0x8B, 0x8A, 0x80, 0x00, 0x00, 0x00],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // The network game's mov ecx,[68BD80] becomes mov ecx,[68BF54].
+        (
+            Bytes {
+                at: 0x94384,
+                bytes: &[0x8B, 0x0D, 0x80, 0xBD, 0x68, 0x00],
+            },
+            &[0x8B, 0x0D, 0x54, 0xBF, 0x68, 0x00],
+        ),
+        // The single-player game's mov edx,[68BD80] becomes mov
+        // edx,[68BF54].
+        (
+            Bytes {
+                at: 0x9439A,
+                bytes: &[0x8B, 0x15, 0x80, 0xBD, 0x68, 0x00],
+            },
+            &[0x8B, 0x15, 0x54, 0xBF, 0x68, 0x00],
+        ),
+    ],
+    data: &[],
+};
+
+/// The same fix for Carmageddon II's software version, Carma2_SW.exe,
+/// whose handler is at 00490E70: 685F88 plays the part of 68BD80, 68615C
+/// that of 68BF54, 686160 that of 68BF58, and the read that faults is at
+/// 00490EE2.
+///
+/// Offsets are RVAs: the program loads at 400000h. Carma2_SW.exe of
+/// 2650624 bytes, from the same CD, SHA-256
+/// b42471023750c10835ff3ae9db61da72d790760dad8883405668b7dfdf1bb3c0.
+const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
+    checks: &[
+        // The handler up to the network game's branch, as in
+        // CARMA2_HW.EXE: 684750 and 740184 for the game where watching
+        // is off, 68615C, 686160, and je 00490EDA.
+        Bytes {
+            at: 0x90E70,
+            bytes: &[
+                0x8B, 0x0D, 0x50, 0x47, 0x68, 0x00, 0x81, 0xEC, 0x00, 0x02, 0x00, 0x00, 0x85, 0xC9,
+                0x56, 0x57, 0x74, 0x0F, 0xA1, 0x84, 0x01, 0x74, 0x00, 0x83, 0x78, 0x74, 0x07, 0x0F,
+                0x84, 0xDB, 0x00, 0x00, 0x00, 0xA1, 0x5C, 0x61, 0x68, 0x00, 0x85, 0xC0, 0x75, 0x0C,
+                0x6A, 0x00, 0xB9, 0xFA, 0x00, 0x00, 0x00, 0xE9, 0xAD, 0x00, 0x00, 0x00, 0x8B, 0x35,
+                0x60, 0x61, 0x68, 0x00, 0x33, 0xC0, 0x85, 0xF6, 0x0F, 0x94, 0xC0, 0x85, 0xC0, 0xA3,
+                0x60, 0x61, 0x68, 0x00, 0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00, 0x85, 0xC9, 0x74, 0x16,
+            ],
+        },
+        // call 004A2110 / mov edi,eax / lea edx,[esp+8] / add edi,28h /
+        // jmp 00490EFF.
+        Bytes {
+            at: 0x90ECA,
+            bytes: &[
+                0xE8, 0x41, 0x12, 0x01, 0x00, 0x8B, 0xF8, 0x8D, 0x54, 0x24, 0x08, 0x83, 0xC7, 0x28,
+                0xEB, 0x25,
+            ],
+        },
+        // xor ecx,ecx / mov cx,[edx+80h].
+        Bytes {
+            at: 0x90EE0,
+            bytes: &[0x33, 0xC9, 0x66, 0x8B, 0x8A, 0x80, 0x00, 0x00, 0x00],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,[685F88] becomes mov ecx,[68615C].
+        (
+            Bytes {
+                at: 0x90EC4,
+                bytes: &[0x8B, 0x0D, 0x88, 0x5F, 0x68, 0x00],
+            },
+            &[0x8B, 0x0D, 0x5C, 0x61, 0x68, 0x00],
+        ),
+        // mov edx,[685F88] becomes mov edx,[68615C].
+        (
+            Bytes {
+                at: 0x90EDA,
+                bytes: &[0x8B, 0x15, 0x88, 0x5F, 0x68, 0x00],
+            },
+            &[0x8B, 0x15, 0x5C, 0x61, 0x68, 0x00],
+        ),
+    ],
+    data: &[],
+};
+
 /// What the player sees: the CD edition's intro (the title, the story
 /// screens with the crew's portraits) was drawn twice, in 320x200 and in
 /// 640x400 Super VGA. Without the fix it always plays the 320x200
@@ -1256,6 +1397,28 @@ pub const FIXES: &[Fix] = &[
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
+        },
+    },
+    Fix {
+        name: "carma2-hw-watch-toggle",
+        game: "Carmageddon II (3dfx version)",
+        reason: "T, which shows an opponent's view, stops the game with a page fault when no \
+                 opponent is near",
+        kind: Kind::Win32 {
+            program: "CARMA2_HW.EXE",
+            size: 2_674_688,
+            code: &CARMA2_HW_WATCH_TOGGLE,
+        },
+    },
+    Fix {
+        name: "carma2-sw-watch-toggle",
+        game: "Carmageddon II (software version)",
+        reason: "T, which shows an opponent's view, stops the game with a page fault when no \
+                 opponent is near",
+        kind: Kind::Win32 {
+            program: "CARMA2_SW.EXE",
+            size: 2_650_624,
+            code: &CARMA2_SW_WATCH_TOGGLE,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
