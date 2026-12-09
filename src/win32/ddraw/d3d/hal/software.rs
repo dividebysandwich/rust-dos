@@ -59,8 +59,6 @@ pub const UNITS: u32 = 1;
 /// arithmetic of a triangle's edges in range.
 pub const VERTEX_BAND: [f32; 4] = [-16384.0, -16384.0, 16384.0, 16384.0];
 
-pub(super) const GUARD_BAND_CAPS: [f32; 4] = [0.0; 4];
-
 /// The largest width and height of a texture. Nothing here limits it;
 /// this is what the description reports.
 pub const TEXTURE_MAX: u32 = 2048;
@@ -140,7 +138,7 @@ pub fn description() -> Description {
         // inverses, and the two that set both factors.
         blend: 0x40 | 0x80 | 0x100 | 0x200 | 0x800 | 0x1000,
         // No guard band: a program clips to the viewport.
-        guard_band: GUARD_BAND_CAPS,
+        guard_band: [0.0; 4],
         stencil: 0,
         ops: (1 << LAST_OP) - 1,
         stages: 0,

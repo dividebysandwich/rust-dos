@@ -61,16 +61,9 @@ fn offer(cpu: &Cpu) -> hal::Offer {
 }
 
 /// The guard band D3DCAPS8 reports (left, top, right, bottom), which
-/// `ProcessVertices` clips against too: the HAL description's, but
-/// none on the Voodoo3, whose driver reports zero extents through
-/// Direct3D 8 (#3582).
+/// `ProcessVertices` clips against too (`hal::reported_guard_band`).
 pub(super) fn guard_band(cpu: &Cpu) -> [f32; 4] {
-    let kind = offer(cpu).kind;
-    if hal::is_voodoo3(cpu, kind) {
-        [0.0; 4]
-    } else {
-        hal::description(kind).guard_band
-    }
+    hal::reported_guard_band(cpu, offer(cpu).kind)
 }
 
 /// D3DCAPS8's words, the adapter's or a device's, which Direct3D 9's

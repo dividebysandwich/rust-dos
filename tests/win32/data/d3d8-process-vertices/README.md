@@ -39,11 +39,14 @@ eye, past the near plane and past the far plane matched Windows 11.
 All its draw samples were black, so this run supplies buffer results
 only.
 
-The clipping rule uses the band the device already reports. The
-exact caps of the period Voodoo3 driver are tracked in #3582.
-`win95-dx8a.txt` records an observation of that driver and runtime
-on rust-dos's own emulated Voodoo3. That observation does not
-establish independent Voodoo3 caps or rendering behavior.
+The clipping rule uses the band the device reports. The Voodoo3's
+3dfx driver 4.12.01.0666 reports none through DirectX 8.0a, as
+measured in 86Box (`../voodoo3-guard-band`, #3582), so the viewport
+is the limit there, and the side vertex 3 takes the homogeneous
+encoding too. `win95-dx8a.txt` records an observation of that driver
+and runtime on rust-dos's own emulated Voodoo3, with the same zero
+band. That observation does not establish independent rendering
+behavior.
 
 Build `clip8.c` as a 32-bit Windows GUI program with `start` as
 the entry point, linking KERNEL32, USER32 and MSVCRT. The probe
