@@ -754,6 +754,48 @@ fn get_file_attributes_ex_w_is_a_stub_of_windows_98() {
     assert!(text.contains("GetFileAttributesExW"), "{text}");
 }
 
+/// Windows 98 SE's GetCharABCWidthsFloatA and GetCharABCWidthsFloatW
+/// are stubs: they fail with ERROR_CALL_NOT_IMPLEMENTED (120) for a
+/// screen DC's font and leave the buffer as it was
+/// (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+/// calls the A one on its title screen.
+#[test]
+fn get_char_abc_widths_float_is_a_stub_of_windows_98() {
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", &["GetDC"]),
+        (
+            "GDI32.DLL",
+            &["GetCharABCWidthsFloatA", "GetCharABCWidthsFloatW"],
+        ),
+        ("KERNEL32.DLL", &["GetLastError"]),
+    ];
+    let data = vec![0x55u8; 0x40];
+    let exe = program(imports, &data, |a, l| {
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for f in [1, 2] {
+            a.push(l.at(0) as i32)?;
+            a.push(0x43)?;
+            a.push(0x41)?;
+            a.push(esi)?;
+            a.call(l.import(f))?;
+            a.test(eax, eax)?;
+            a.jne(0)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 120)?;
+            a.jne(0)?;
+            a.cmp(dword_ptr(l.at(0)), 0x5555_5555)?;
+            a.jne(0)?;
+            a.cmp(dword_ptr(l.at(0x20)), 0x5555_5555)?;
+            a.jne(0)?;
+        }
+        a.mov(eax, 7)?;
+        a.ret()
+    });
+    assert_eq!(run(Win98Se, "abc_float", exe).0, 7);
+}
+
 #[test]
 fn get_long_path_name_gives_the_long_names() {
     let imports: &[(&str, &[&str])] =
