@@ -1665,6 +1665,13 @@ static APIS: &[Api] = &[
     stdcall("GetCharWidthA", 235, 4, font::get_char_width),
     stdcall("GetCharWidth32A", 233, 4, font::get_char_width),
     stdcall("GetCharABCWidthsA", 229, 4, font::get_char_abc_widths),
+    // Stubs on Windows 98 SE, which fail with ERROR_CALL_NOT_IMPLEMENTED
+    // for every font and range and leave the buffer as it was
+    // (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+    // calls the A one on its title screen and lays out its text another
+    // way when it fails.
+    stdcall("GetCharABCWidthsFloatA", 230, 4, not_implemented),
+    stdcall("GetCharABCWidthsFloatW", 231, 4, not_implemented),
     stdcall("GetTextFaceA", 312, 3, font::get_text_face),
     stdcall("EnumFontFamiliesA", 188, 4, font::enum_font_families),
     stdcall("EnumFontFamiliesExA", 189, 5, font::enum_font_families_ex),
