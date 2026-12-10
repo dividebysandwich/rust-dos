@@ -10288,27 +10288,53 @@ fn msvcrt_finds_files_by_their_long_names() {
 /// MSVCRT's _getdiskfree gives what GetDiskFreeSpaceA gives, as
 /// Windows 98 SE's does (fixtures/probe-msvcrt-getdiskfree): 0 and the
 /// total and free clusters, sectors per cluster and bytes per sector,
-/// for the current drive (0) and C: (3). A drive that isn't there gives
-/// 15 and a number past 26 gives 87, with the struct left as it was.
-/// Reader Rabbit Learn to Read with Phonics checks the space as it
-/// starts. Each check sets a bit of the exit code.
+/// each in its own field, for the current drive (0) and C: (3). A drive
+/// that isn't there gives 15, and a number past 26 gives 87, with the
+/// struct left as it was. Reader Rabbit Learn to Read with Phonics
+/// checks the space as it starts. Each check sets a bit of the exit
+/// code.
 #[test]
 fn msvcrt_getdiskfree_gives_the_free_space_of_get_disk_free_space() {
     use Arg::I;
     let crt: &[&str] = &["_getdiskfree"];
     let k32: &[&str] = &["GetDiskFreeSpaceA"];
     let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", crt), ("KERNEL32.DLL", k32)];
-    // Two _diskfree_t, then GetDiskFreeSpaceA's sectors per cluster,
-    // bytes per sector, free and total clusters.
+    // Three _diskfree_t, then GetDiskFreeSpaceA's sectors per cluster,
+    // bytes per sector, free and total clusters for the current drive
+    // and for C:, and "C:\".
     const CURRENT: u32 = 0x00;
     const DRIVE_C: u32 = 0x10;
     const MISSING: u32 = 0x20;
     const WINDOWS: u32 = 0x30;
-    let mut data = vec![0; 0x40];
+    const WINDOWS_C: u32 = 0x40;
+    const ROOT_C: u32 = 0x50;
+    let mut data = vec![0; 0x58];
     put(&mut data, MISSING as usize, &[0x5A; 16]);
+    put(&mut data, ROOT_C as usize, b"C:\\\0");
+    // Leaves ZF set if the _diskfree_t at `crt` holds what
+    // GetDiskFreeSpaceA put at `windows`, field by field.
+    fn same_space(
+        a: &mut CodeAssembler,
+        l: &Layout,
+        crt: u32,
+        windows: u32,
+    ) -> Result<(), IcedError> {
+        a.xor(ecx, ecx)?;
+        // total, free, sectors per cluster and bytes per sector.
+        for (field, from) in [(0, 12), (4, 8), (8, 0), (12, 4)] {
+            a.mov(eax, dword_ptr(l.at(crt + field)))?;
+            a.cmp(eax, dword_ptr(l.at(windows + from)))?;
+            a.setne(al)?;
+            a.movzx(eax, al)?;
+            a.or(ecx, eax)?;
+        }
+        a.test(ecx, ecx)
+    }
     let exe = program(BASE, false, imports, &data, |a, l| {
         let at = |offset: u32| I(l.at(offset) as u32);
-        let word = |offset: u32| dword_ptr(l.at(offset));
+        let space = |a: &mut CodeAssembler, root: Arg, to: u32| {
+            call_with(a, l.import(1), &[root, at(to), at(to + 4), at(to + 8), at(to + 12)])
+        };
         a.xor(ebx, ebx)?;
         call_with(a, l.import(0), &[I(0), at(CURRENT)])?;
         a.add(esp, 8)?;
@@ -10318,34 +10344,34 @@ fn msvcrt_getdiskfree_gives_the_free_space_of_get_disk_free_space() {
         a.add(esp, 8)?;
         a.test(eax, eax)?;
         check(a, false, 1)?;
-        call_with(
-            a,
-            l.import(1),
-            &[I(0), at(WINDOWS), at(WINDOWS + 4), at(WINDOWS + 8), at(WINDOWS + 12)],
-        )?;
-        // _diskfree_t: total, free, sectors per cluster, bytes per sector.
-        a.mov(eax, word(CURRENT))?;
-        a.cmp(eax, word(WINDOWS + 12))?;
+        space(a, I(0), WINDOWS)?;
+        space(a, at(ROOT_C), WINDOWS_C)?;
+        same_space(a, l, CURRENT, WINDOWS)?;
         check(a, false, 2)?;
-        a.mov(eax, word(CURRENT + 4))?;
-        a.cmp(eax, word(WINDOWS + 8))?;
+        same_space(a, l, DRIVE_C, WINDOWS_C)?;
         check(a, false, 3)?;
-        a.mov(eax, word(DRIVE_C + 8))?;
-        a.imul_2(eax, word(DRIVE_C + 12))?;
-        a.mov(ecx, word(WINDOWS))?;
-        a.imul_2(ecx, word(WINDOWS + 4))?;
-        a.cmp(eax, ecx)?;
-        check(a, false, 4)?;
         // Q:, which the machine doesn't have.
         call_with(a, l.import(0), &[I(17), at(MISSING)])?;
         a.add(esp, 8)?;
         a.cmp(eax, 15)?;
-        check(a, false, 5)?;
+        check(a, false, 4)?;
         call_with(a, l.import(0), &[I(27), at(MISSING)])?;
         a.add(esp, 8)?;
         a.cmp(eax, 87)?;
+        check(a, false, 5)?;
+        call_with(a, l.import(0), &[I(0xFFFF_FFFF), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 87)?;
         check(a, false, 6)?;
-        a.cmp(word(MISSING), 0x5A5A_5A5A)?;
+        // None of the three wrote to the struct.
+        a.xor(ecx, ecx)?;
+        for field in 0..4 {
+            a.cmp(dword_ptr(l.at(MISSING + 4 * field)), 0x5A5A_5A5A)?;
+            a.setne(al)?;
+            a.movzx(eax, al)?;
+            a.or(ecx, eax)?;
+        }
+        a.test(ecx, ecx)?;
         check(a, false, 7)?;
         a.mov(eax, ebx)?;
         a.ret()
