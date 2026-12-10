@@ -11,7 +11,8 @@ use crate::video::dxt;
 
 /// A colour of 8 bits a channel, as its word's bytes: blue, green, red,
 /// alpha. A texel of a bump format has du where red is, dv where green
-/// is (both signed) and its luminance where blue is.
+/// is (each kept 128 above its signed value) and its luminance where
+/// blue is.
 pub type Rgba = [u8; 4];
 
 pub const B: usize = 0;
@@ -58,6 +59,20 @@ fn widen_signed(value: u32, bits: u32) -> u8 {
 #[inline]
 fn offset_signed(byte: u8) -> u8 {
     byte ^ 0x80
+}
+
+/// The texel a stage's `BORDERCOLOR` word gives where it samples a
+/// texture of `format` outside it. The word's red and green bytes are
+/// du and dv in two's complement for a bump format, as a pixel's are,
+/// so they are kept 128 above as `decode` keeps a pixel's: a border of
+/// 0 moves the next stage's coordinates by nothing.
+pub fn border(format: Format, argb: u32) -> Rgba {
+    let mut c = from_word(argb);
+    if matches!(format, Format::V8U8 | Format::L6V5U5 | Format::X8L8V8U8) {
+        c[R] = offset_signed(c[R]);
+        c[G] = offset_signed(c[G]);
+    }
+    c
 }
 
 #[inline]
@@ -178,6 +193,35 @@ mod tests {
         for ch in [R, G] {
             assert_eq!((a[ch] as u32 + b[ch] as u32) / 2, 128);
         }
+    }
+
+    #[test]
+    fn a_bump_texel_and_border_give_the_offsets_their_bytes_are() {
+        use Format::*;
+        // A texel taken by itself, as a point filter takes it, gives
+        // the offsets its two's complement bytes are.
+        let signed = |c: u8| c as i32 - 128;
+        for v in 0..=0xFFFFu32 {
+            let t = decode(V8U8, v);
+            assert_eq!(signed(t[R]), v as u8 as i8 as i32, "{v:#x}");
+            assert_eq!(signed(t[G]), (v >> 8) as u8 as i8 as i32, "{v:#x}");
+            let t = decode(X8L8V8U8, v << 8 | 0x40);
+            assert_eq!(signed(t[R]), (v << 8 | 0x40) as u8 as i8 as i32);
+            assert_eq!(signed(t[G]), v as u8 as i8 as i32, "{v:#x}");
+            let t = decode(L6V5U5, v);
+            assert_eq!(signed(t[R]), widen_signed(v & 0x1F, 5) as i8 as i32);
+            assert_eq!(signed(t[G]), widen_signed(v >> 5 & 0x1F, 5) as i8 as i32);
+        }
+        // The border's red and green bytes are du and dv the same way,
+        // so the reset border of 0 moves nothing; other formats take
+        // the word as it is.
+        for format in [V8U8, L6V5U5, X8L8V8U8] {
+            let b = border(format, 0);
+            assert_eq!((signed(b[R]), signed(b[G]), b[B], b[A]), (0, 0, 0, 0));
+            let b = border(format, 0x80FF_0140);
+            assert_eq!((signed(b[R]), signed(b[G])), (-1, 1), "{format:?}");
+        }
+        assert_eq!(to_word(border(A8R8G8B8, 0x8040_FF01)), 0x8040_FF01);
     }
 
     #[test]

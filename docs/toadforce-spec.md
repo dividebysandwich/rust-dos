@@ -1656,7 +1656,9 @@ value plus 128, so -128 is 0, 0 is 128 and 127 is 255, and the linear
 filter mixes the offsets as the signed numbers they are: mixing their
 two's complement bytes would put -128 halfway between -1 and 1, which
 draws a line wherever the offsets change sign (the sea of Silent Hunter
-II).
+II). The `BORDERCOLOR` of a bump texture has du and dv in two's
+complement in its red and green bytes, as a pixel has, and is kept in
+the same way, so the border of 0 moves nothing.
 
 A block of `DXT1` to `DXT5` has two colours of 5-6-5 bits, c0 and
 c1, widened as above to a and b, and 2 bits for each texel that pick
