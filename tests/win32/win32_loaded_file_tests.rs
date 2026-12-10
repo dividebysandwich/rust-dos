@@ -199,6 +199,30 @@ fn dos_program() -> Vec<u8> {
     com
 }
 
+/// E.COM, a DOS program that deletes T.EXE with AH=41h and ends with
+/// the error, or 0 once it is gone.
+fn delete_program() -> Vec<u8> {
+    const NAME: u16 = 0x120;
+    let mut a = CodeAssembler::new(16).unwrap();
+    let asm = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+        let mut done = a.create_label();
+        a.mov(ah, 0x41)?;
+        a.mov(dx, NAME as u32)?;
+        a.int(0x21)?;
+        a.jc(done)?;
+        a.xor(ax, ax)?;
+        a.set_label(&mut done)?;
+        a.mov(ah, 0x4C)?;
+        a.int(0x21)
+    };
+    asm(&mut a).unwrap();
+    let mut com = a.assemble(0x100).unwrap();
+    assert!(com.len() <= (NAME - 0x100) as usize);
+    com.resize((NAME - 0x100) as usize, 0);
+    com.extend_from_slice(b"T.EXE\0");
+    com
+}
+
 fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let base = PathBuf::from("target/test_win32_loaded_file").join(name);
     let _ = fs::remove_dir_all(&base);
@@ -209,27 +233,37 @@ fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     base
 }
 
+/// Run `program` from the shell until it ends: its exit code.
+fn run(cpu: &mut Cpu, program: &str) -> u8 {
+    assert!(cpu.load_executable(program, None));
+    for _ in 0..300 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            return cpu.errorlevel;
+        }
+    }
+    panic!("{program} didn't end");
+}
+
 #[test]
 fn a_running_programs_file_cant_be_deleted_renamed_or_written() {
     let dir = scratch(
         "running",
-        &[("T.EXE", win32_program()), ("D.COM", dos_program())],
+        &[
+            ("T.EXE", win32_program()),
+            ("D.COM", dos_program()),
+            ("E.COM", delete_program()),
+        ],
     );
     let mut cpu = Cpu::new(dir.clone());
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
-    assert!(cpu.load_executable("T.EXE", None));
-    let mut code = None;
-    for _ in 0..300 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
-        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
-            code = Some(cpu.errorlevel);
-            break;
-        }
-    }
-    let code = code.expect("T.EXE didn't end");
+    let code = run(&mut cpu, "T.EXE");
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
     assert!(dir.join("T.EXE").exists());
     assert!(!dir.join("T2.EXE").exists());
+    // Once the program has ended, its file goes.
+    assert_eq!(run(&mut cpu, "E.COM"), 0, "E.COM's delete of T.EXE");
+    assert!(!dir.join("T.EXE").exists());
 }

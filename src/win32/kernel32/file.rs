@@ -223,7 +223,7 @@ pub(crate) fn new_file(cpu: &mut Cpu, sft: u16, access: u32, share: u32) -> u32 
 /// what the others share. Windows 95 takes no access as reading. The file
 /// of a program or DLL a process has loaded can't be opened for writing
 /// (`loaded_module`).
-pub(super) fn sharing_violation(cpu: &Cpu, name: &str, access: u32, share: u32) -> bool {
+pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u32) -> bool {
     if access & GENERIC_WRITE != 0 && loaded_module(cpu, name) {
         return true;
     }
@@ -265,16 +265,31 @@ pub(super) fn sharing_violation(cpu: &Cpu, name: &str, access: u32, share: u32) 
 /// access denied, through KERNEL32 and DOS alike, and so does a DOS open
 /// for writing (fixtures/probe-delete-running-program). The built-in
 /// DLLs aren't loaded from their files.
-pub(crate) fn loaded_module(cpu: &Cpu, name: &str) -> bool {
-    let disk = &cpu.bus.disk;
-    let key = disk.file_key(name);
-    cpu.bus
+///
+/// `name` is found as the call running now finds it, and a module's path,
+/// which has long names as GetModuleFileNameA gives it, as a long-name
+/// call finds it: a DOS call's "C:\PROGRA~1\GAME\GAME.EXE" is the file
+/// of a module loaded as "C:\Program Files\Game\GAME.EXE".
+///
+/// DOS's creates, deletes, renames and opens for writing ask this too,
+/// so while no process has a module from a file, as while a DOS program
+/// runs alone, the name isn't looked up on the disk at all.
+pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
+    let bus = &mut cpu.bus;
+    let mut paths = bus
         .win32
         .processes
         .iter()
         .flat_map(|p| &p.modules)
         .filter(|m| m.flags & crate::win32::loader::BUILTIN == 0)
-        .any(|m| disk.file_key(&m.path) == key)
+        .map(|m| &m.path)
+        .peekable();
+    if paths.peek().is_none() {
+        return false;
+    }
+    let key = bus.disk.file_key(name);
+    bus.disk
+        .long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
 }
 
 /// CreateFileA(name, access, share, security, disposition, flags,
@@ -1106,11 +1121,17 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
-        cpu.bus
-            .disk
-            .delete_file(&path)
-            .map(|()| 1)
-            .map_err(|e| e as u32)
+        // A running program's or loaded DLL's file stays, as it does for
+        // DeleteFileA and DOS (`loaded_module`).
+        if loaded_module(cpu, &path) {
+            Err(ERROR_ACCESS_DENIED)
+        } else {
+            cpu.bus
+                .disk
+                .delete_file(&path)
+                .map(|()| 1)
+                .map_err(|e| e as u32)
+        }
     } else {
         let disposition = if style & OF_CREATE != 0 {
             CREATE_ALWAYS

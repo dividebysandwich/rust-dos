@@ -2914,11 +2914,12 @@ crate::state_fields!(ConLine { buffer, text });
 /// and a delete, a rename, a create over it or an open for writing fails,
 /// whatever program asks (fixtures/probe-delete-running-program). In
 /// compatibility mode (AH=3Ch, AL=01h or 02h of AH=3Dh) DOS asks INT 24h
-/// first; Fail, what Windows answers for its programs, comes to this. An
-/// InstallShield 3 setup depends on it: its helper deletes the engine's
-/// file in a loop that ends once the engine has, and the engine starts
-/// itself again from that file to run another setup.
-fn in_use(cpu: &Cpu, name: &str) -> Result<(), u8> {
+/// first; Fail, what Windows answers for its programs, comes to this, as
+/// the built-in DOS calls no INT 24h handler (#3083). An InstallShield 3
+/// setup depends on it: its helper deletes the engine's file in a loop
+/// that ends once the engine has, and the engine starts itself again
+/// from that file to run another setup.
+fn in_use(cpu: &mut Cpu, name: &str) -> Result<(), u8> {
     if crate::win32::kernel32::loaded_module(cpu, name) {
         return Err(0x05);
     }
@@ -2927,13 +2928,12 @@ fn in_use(cpu: &Cpu, name: &str) -> Result<(), u8> {
 
 /// `in_use` for an open with the DOS access mode `mode` (AL of AH=3Dh, BL
 /// of AH=6Ch) that writes: write only (1) or read and write (2).
-fn writing(cpu: &Cpu, name: &str, mode: u8) -> Result<(), u8> {
+fn writing(cpu: &mut Cpu, name: &str, mode: u8) -> Result<(), u8> {
     if mode & 0x03 == 0 {
         return Ok(());
     }
     in_use(cpu, name)
 }
-
 
 /// INT 21h AX=73xxh, the FAT32 functions of MS-DOS 7: AL=00h locks and
 /// flushes a drive, 02h fills in its extended drive parameter block, 03h

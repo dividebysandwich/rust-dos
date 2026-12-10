@@ -1912,4 +1912,31 @@ mod tests {
         crate::win32::object::close(&mut cpu, handle);
         assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
     }
+
+    /// On a disk image, DOS's 8.3 calls don't find a long name, and a
+    /// module's path has long names (GetModuleFileNameA). A DOS call's
+    /// 8.3 path is still the module's file (`loaded_module`).
+    #[test]
+    fn a_dos_call_finds_a_module_loaded_by_its_long_name_on_an_image() {
+        let root = crate::test_dir::path("kernel32-loaded-long");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root);
+        let image = crate::diskimage::DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+        let disk = &mut cpu.bus.disk;
+        disk.mount_disk_image(2, image, Default::default()).unwrap();
+        disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+        let h = disk
+            .long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", 0x1000))
+            .unwrap();
+        disk.close_file(h);
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        let mut process = crate::win32::Process::default();
+        process.modules.push(crate::win32::Module {
+            path: r"C:\My Game\Run Me.exe".into(),
+            ..Default::default()
+        });
+        cpu.bus.win32.processes.push(process);
+        assert!(loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\OTHER.EXE"));
+    }
 }
