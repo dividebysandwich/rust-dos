@@ -1455,7 +1455,6 @@ fn take_message(
     super::input::poll(cpu);
     let now = cpu.bus.clock.now_micros();
     let pid = super::current_pid(cpu);
-    let win31 = crate::win16::thread_has_task_shim(&cpu.bus.win32, tid, Shim::Win31Ticks);
     let state = user(cpu);
     // Posted messages.
     let q = state.queue(tid)?;
@@ -1523,14 +1522,13 @@ fn take_message(
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    let t = &mut state.timers[i];
     if remove {
-        t.due = if win31 {
-            crate::idle::win31_timer_due(now, t.elapse)
-        } else {
-            now + t.elapse as u64 * 1000
-        };
+        let elapse = state.timers[i].elapse;
+        let due = timer_due(cpu, tid, now, elapse);
+        user(cpu).timers[i].due = due;
     }
+    let state = user(cpu);
+    let t = &state.timers[i];
     let (x, y) = state.input.cursor;
     let m = Msg {
         hwnd: t.hwnd,

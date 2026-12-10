@@ -1481,14 +1481,18 @@ pub(crate) fn win31_millis_start(ms: u64) -> u64 {
 /// When a timer of Windows 3.1 with a period of `elapse` milliseconds,
 /// counted from `from` (microseconds of the machine's clock), is due: at
 /// the first tick of the PC's timer at which Windows 3.1's milliseconds
-/// have moved on at least `elapse` from theirs at `from`. A timer of 10
-/// or 55 ms so comes once a tick, one of 56 to 110 ms every second tick,
-/// and one of 110 ms a tick later when a step of 54 ms falls in it, as on
-/// Windows for Workgroups 3.11 (fixtures/probe-win16-ticks/).
+/// have moved on at least `elapse` from theirs at `from`, as on Windows
+/// for Workgroups 3.11 (fixtures/probe-win16-ticks/). A timer of 10 or
+/// 54 ms so comes once a tick, one of 56 to 100 ms every second tick,
+/// and one of 55 or 110 ms a tick later when a step of 54 ms falls in it.
+/// It is due at the tick's first whole millisecond: a message keeps its
+/// time in whole milliseconds, and the one the tick starts in belongs to
+/// the tick before, so a message taken there would get a time
+/// (`win16::task_time`) a tick behind GetTickCount's.
 pub(crate) fn win31_timer_due(from: u64, elapse: u32) -> u64 {
     let ms = win31_millis(from) + elapse as u64;
     let tick = (ms * 1_000_000).div_ceil(WIN31_TICK_NS);
-    (tick * WIN31_TICK_NS).div_ceil(1000)
+    (tick * WIN31_TICK_NS).div_ceil(1_000_000) * 1000
 }
 
 /// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
@@ -2513,14 +2517,16 @@ mod tests {
         // Period, and the ticks between two of its messages that
         // fixtures/probe-win16-ticks/results-timers-wfw311-86box.txt
         // shows.
-        let periods: [(u32, &[u64]); 9] = [
+        let periods: [(u32, &[u64]); 11] = [
             (10, &[1]),
             (54, &[1]),
             (55, &[1, 2]),
             (56, &[2]),
+            (60, &[2]),
             (100, &[2]),
             (110, &[2, 3]),
             (120, &[3]),
+            (150, &[3]),
             (165, &[3, 4]),
             (1000, &[19]),
         ];
@@ -2531,7 +2537,10 @@ mod tests {
                 let due = win31_timer_due(from, elapse);
                 let n = tick(due) - tick(from);
                 assert!(ticks.contains(&n), "{elapse} ms: {n} ticks");
-                assert_eq!(due, (tick(due) * WIN31_TICK_NS).div_ceil(1000));
+                // At the tick's first whole millisecond, where the time
+                // in whole milliseconds is in the tick too.
+                assert_eq!(due, (tick(due) * WIN31_TICK_NS).div_ceil(1_000_000) * 1000);
+                assert_eq!(win31_millis(due / 1000 * 1000), win31_millis(due));
                 from = due;
             }
         }

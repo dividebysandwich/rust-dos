@@ -115,13 +115,15 @@
 //! TimerCount moves on by 1 ms with timeGetTime (`msgtime.c` there).
 //!
 //! A timer comes at the first tick at which GetTickCount has moved on its
-//! period since the timer's last message, as USER counts it down by each
-//! tick's step: one of 10 or 54 ms once a tick, of 56 to 100 ms every
-//! second tick, of 1000 ms every nineteenth, and one of 55 or 110 ms a
-//! tick later when a step of 54 ms falls in it (`timers.c` there). The
+//! period since the timer's last message: one of 10 or 54 ms once a
+//! tick, of 56 to 100 ms every second tick, of 1000 ms every nineteenth,
+//! and one of 55 or 110 ms a tick later when a step of 54 ms falls in it
+//! (`timers.c` there), with GetTickCount's time then (`msgtime.c`). The
 //! built-in Windows sends it at its period, so a timer of 10 ms came five
 //! times a tick. With the shim, the task's timers come at those ticks
-//! (`idle::win31_timer_due`).
+//! (`idle::win31_timer_due`), counted, as without it, from when the
+//! program takes the message. The probe takes each one at once, so where
+//! Windows 3.1 counts from when one is taken late isn't known (#3708).
 
 pub mod gdi_heap;
 

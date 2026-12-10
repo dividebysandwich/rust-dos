@@ -18,64 +18,64 @@ posted before=164 msg.time=164 GetMessageTime=164 after=164 mm=208
 posted before=219 msg.time=219 GetMessageTime=219 after=219 mm=221
 posted before=219 msg.time=219 GetMessageTime=219 after=219 mm=234
 posted before=219 msg.time=219 GetMessageTime=219 after=219 mm=247
-timer dwTime=219 msg.time=219 GetMessageTime=219 GetTickCount=219 mm=270
-timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=280
-timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=290
-timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=300
-timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=310
-timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=320
+timer dwTime=274 msg.time=274 GetMessageTime=274 GetTickCount=274 mm=275
 timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=330
-timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=340
-timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=350
-timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=360
-timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=370
-timer dwTime=329 msg.time=329 GetMessageTime=329 GetTickCount=329 mm=380
-timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=390
-timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=400
-timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=410
-timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=420
-timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=430
+timer dwTime=384 msg.time=384 GetMessageTime=384 GetTickCount=384 mm=385
 timer dwTime=439 msg.time=439 GetMessageTime=439 GetTickCount=439 mm=440
-timer dwTime=439 msg.time=439 GetMessageTime=439 GetTickCount=439 mm=450
-timer dwTime=439 msg.time=439 GetMessageTime=439 GetTickCount=439 mm=460
-TimerCount 461 step=1 vm=461 tick=439
-TimerCount 462 step=1 vm=462 tick=439
-TimerCount 463 step=1 vm=463 tick=439
-TimerCount 464 step=1 vm=464 tick=439
-TimerCount 465 step=1 vm=465 tick=439
-TimerCount 466 step=1 vm=466 tick=439
-TimerCount 467 step=1 vm=467 tick=439
-TimerCount 468 step=1 vm=468 tick=439
-TimerCount 469 step=1 vm=469 tick=439
-TimerCount 470 step=1 vm=470 tick=439
-TimerCount 471 step=1 vm=471 tick=439
-TimerCount 472 step=1 vm=472 tick=439
-TimerCount 473 step=1 vm=473 tick=439
-TimerCount 474 step=1 vm=474 tick=439
-TimerCount 475 step=1 vm=475 tick=439
-TimerCount 476 step=1 vm=476 tick=439
-TimerCount 477 step=1 vm=477 tick=439
-TimerCount 478 step=1 vm=478 tick=439
-TimerCount 479 step=1 vm=479 tick=439
-TimerCount 480 step=1 vm=480 tick=439
-TimerCount 481 step=1 vm=481 tick=439
-TimerCount 482 step=1 vm=482 tick=439
-TimerCount 483 step=1 vm=483 tick=439
-TimerCount 484 step=1 vm=484 tick=439
-TimerCount 485 step=1 vm=485 tick=439
-TimerCount 486 step=1 vm=486 tick=439
-TimerCount 487 step=1 vm=487 tick=439
-TimerCount 488 step=1 vm=488 tick=439
-TimerCount 489 step=1 vm=489 tick=439
-TimerCount 490 step=1 vm=490 tick=439
-TimerCount 491 step=1 vm=491 tick=439
-TimerCount 492 step=1 vm=492 tick=439
-TimerCount 493 step=1 vm=493 tick=439
-TimerCount 494 step=1 vm=494 tick=439
-TimerCount 495 step=1 vm=495 tick=494
-TimerCount 496 step=1 vm=496 tick=494
-TimerCount 497 step=1 vm=497 tick=494
-TimerCount 498 step=1 vm=498 tick=494
-TimerCount 499 step=1 vm=499 tick=494
-TimerCount 500 step=1 vm=500 tick=494
+timer dwTime=494 msg.time=494 GetMessageTime=494 GetTickCount=494 mm=495
+timer dwTime=549 msg.time=549 GetMessageTime=549 GetTickCount=549 mm=550
+timer dwTime=604 msg.time=604 GetMessageTime=604 GetTickCount=604 mm=605
+timer dwTime=659 msg.time=659 GetMessageTime=659 GetTickCount=659 mm=660
+timer dwTime=714 msg.time=714 GetMessageTime=714 GetTickCount=714 mm=715
+timer dwTime=768 msg.time=768 GetMessageTime=768 GetTickCount=768 mm=769
+timer dwTime=823 msg.time=823 GetMessageTime=823 GetTickCount=823 mm=824
+timer dwTime=878 msg.time=878 GetMessageTime=878 GetTickCount=878 mm=879
+timer dwTime=933 msg.time=933 GetMessageTime=933 GetTickCount=933 mm=934
+timer dwTime=988 msg.time=988 GetMessageTime=988 GetTickCount=988 mm=989
+timer dwTime=1043 msg.time=1043 GetMessageTime=1043 GetTickCount=1043 mm=1044
+timer dwTime=1098 msg.time=1098 GetMessageTime=1098 GetTickCount=1098 mm=1099
+timer dwTime=1153 msg.time=1153 GetMessageTime=1153 GetTickCount=1153 mm=1154
+timer dwTime=1208 msg.time=1208 GetMessageTime=1208 GetTickCount=1208 mm=1209
+timer dwTime=1263 msg.time=1263 GetMessageTime=1263 GetTickCount=1263 mm=1264
+timer dwTime=1318 msg.time=1318 GetMessageTime=1318 GetTickCount=1318 mm=1319
+TimerCount 1320 step=1 vm=1320 tick=1318
+TimerCount 1321 step=1 vm=1321 tick=1318
+TimerCount 1322 step=1 vm=1322 tick=1318
+TimerCount 1323 step=1 vm=1323 tick=1318
+TimerCount 1324 step=1 vm=1324 tick=1318
+TimerCount 1325 step=1 vm=1325 tick=1318
+TimerCount 1326 step=1 vm=1326 tick=1318
+TimerCount 1327 step=1 vm=1327 tick=1318
+TimerCount 1328 step=1 vm=1328 tick=1318
+TimerCount 1329 step=1 vm=1329 tick=1318
+TimerCount 1330 step=1 vm=1330 tick=1318
+TimerCount 1331 step=1 vm=1331 tick=1318
+TimerCount 1332 step=1 vm=1332 tick=1318
+TimerCount 1333 step=1 vm=1333 tick=1318
+TimerCount 1334 step=1 vm=1334 tick=1318
+TimerCount 1335 step=1 vm=1335 tick=1318
+TimerCount 1336 step=1 vm=1336 tick=1318
+TimerCount 1337 step=1 vm=1337 tick=1318
+TimerCount 1338 step=1 vm=1338 tick=1318
+TimerCount 1339 step=1 vm=1339 tick=1318
+TimerCount 1340 step=1 vm=1340 tick=1318
+TimerCount 1341 step=1 vm=1341 tick=1318
+TimerCount 1342 step=1 vm=1342 tick=1318
+TimerCount 1343 step=1 vm=1343 tick=1318
+TimerCount 1344 step=1 vm=1344 tick=1318
+TimerCount 1345 step=1 vm=1345 tick=1318
+TimerCount 1346 step=1 vm=1346 tick=1318
+TimerCount 1347 step=1 vm=1347 tick=1318
+TimerCount 1348 step=1 vm=1348 tick=1318
+TimerCount 1349 step=1 vm=1349 tick=1318
+TimerCount 1350 step=1 vm=1350 tick=1318
+TimerCount 1351 step=1 vm=1351 tick=1318
+TimerCount 1352 step=1 vm=1352 tick=1318
+TimerCount 1353 step=1 vm=1353 tick=1318
+TimerCount 1354 step=1 vm=1354 tick=1318
+TimerCount 1355 step=1 vm=1355 tick=1318
+TimerCount 1356 step=1 vm=1356 tick=1318
+TimerCount 1357 step=1 vm=1357 tick=1318
+TimerCount 1358 step=1 vm=1358 tick=1318
+TimerCount 1359 step=1 vm=1359 tick=1318
 done
