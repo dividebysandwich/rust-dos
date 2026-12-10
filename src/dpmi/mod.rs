@@ -42,6 +42,8 @@ pub(crate) mod realcall;
 mod video;
 mod vm;
 
+pub(crate) use video::{Buffer as VideoBuffer, buffer as video_buffer};
+
 use crate::bus::Bus;
 use crate::cpu::{
     ATTR_DB, CR0_PE, CR4_OSFXSR, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Seg,

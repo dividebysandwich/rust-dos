@@ -1193,3 +1193,78 @@ fn the_foreground_switch_gives_the_desktop_back() {
     assert!(log[vga..].contains("[BIOS] Switch to VESA"), "{log}");
     assert_eq!(exit, 0, "{log}");
 }
+
+/// A task sets DAC registers 1 to 4 with INT 10h AX=1012h from a buffer
+/// on its stack, which it addresses as SS:SP in ES:DX, as The Magic
+/// School Bus Explores the Human Body sets the colours of its full-screen
+/// animations, and reads them back with AX=1017h into another buffer on
+/// the stack. Windows 98 SE copies both buffers through its own below
+/// 1 MB, and gives DX back (fixtures/probe-win16-int10-buffers). Exit
+/// code 1 if the colours came back.
+#[test]
+fn int_10h_sets_and_reads_the_dac_through_a_tasks_buffer() {
+    let mut code = Code::new();
+    // The twelve bytes 10h, 14h, ... 3Ch, pushed from the last word.
+    for word in [0x3C38u16, 0x3430, 0x2C28, 0x2420, 0x1C18, 0x1410] {
+        code.push(word);
+    }
+    code.emit(&[
+        0x8B, 0xD4, // mov dx,sp
+        0x16, 0x07, // push ss / pop es
+        0xB8, 0x12, 0x10, // mov ax,1012h
+        0xBB, 0x01, 0x00, // mov bx,1
+        0xB9, 0x04, 0x00, // mov cx,4
+        0xCD, 0x10, // int 10h
+        0x83, 0xEC, 0x0C, // sub sp,12
+        0x8B, 0xD4, // mov dx,sp
+        0xB8, 0x17, 0x10, // mov ax,1017h
+        0xBB, 0x01, 0x00, // mov bx,1
+        0xB9, 0x04, 0x00, // mov cx,4
+        0xCD, 0x10, // int 10h
+        0x32, 0xC0, // xor al,al
+        0x3B, 0xD4, // cmp dx,sp
+        0x75, 0x13, // jne done
+        0x8B, 0xF4, // mov si,sp
+        0x8B, 0xFE, // mov di,si
+        0x83, 0xC7, 0x0C, // add di,12
+        0x16, 0x1F, // push ss / pop ds
+        0xB9, 0x06, 0x00, // mov cx,6
+        0xFC, // cld
+        0xF3, 0xA7, // repe cmpsw
+        0x75, 0x02, // jne done
+        0xB0, 0x01, // mov al,1
+        // done:
+        0x83, 0xC4, 0x18, // add sp,24
+    ])
+    .exit_al();
+    let (exit, log) = run("int10_dac", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// INT 10h AX=1130h gives a task the offset of a font in BP and leaves
+/// ES as it was, as Windows 98 SE does (fixtures/probe-win16-int10-buffers):
+/// exit code 1 if ES, null before the call, is still null and BP changed.
+#[test]
+fn int_10h_gives_a_fonts_offset_and_keeps_es() {
+    let mut code = Code::new();
+    code.emit(&[
+        0x6A, 0x00, // push 0
+        0x07, // pop es
+        0xBD, 0x34, 0x12, // mov bp,1234h
+        0xB8, 0x30, 0x11, // mov ax,1130h
+        0xB7, 0x06, // mov bh,6
+        0xCD, 0x10, // int 10h
+        0x32, 0xD2, // xor dl,dl
+        0x8C, 0xC0, // mov ax,es
+        0x0B, 0xC0, // or ax,ax
+        0x75, 0x08, // jnz done
+        0x81, 0xFD, 0x34, 0x12, // cmp bp,1234h
+        0x74, 0x02, // je done
+        0xB2, 0x01, // mov dl,1
+        // done:
+        0x8A, 0xC2, // mov al,dl
+    ])
+    .exit_al();
+    let (exit, log) = run("int10_font", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}

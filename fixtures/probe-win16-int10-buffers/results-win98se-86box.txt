@@ -1,0 +1,7 @@
+4001h gives 4001
+1012h from SS:21C4, DX after 21C4
+1017h DX after 21D0, gives 10 14 18 1C 20 24 28 2C 30 34 38 3C
+ports give 10 14 18 1C 20 24 28 2C 30 34 38 3C
+1130h ES 26EF before, 26EF after, BP 67E5, readable 1, base 80482CA0, limit 261F, DS 26EF
+4002h gives 4002
+done

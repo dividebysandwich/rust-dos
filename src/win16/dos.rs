@@ -485,7 +485,11 @@ fn call_real(cpu: &mut Cpu, vector: u8, ctx: &Context, ds: u16, es: u16) -> (Con
     let mut out = *ctx;
     out.gpr = cpu.snapshot().gpr;
     out.gpr[ESP] = ctx.gpr[ESP];
-    out.gpr[EBP] = ctx.gpr[EBP];
+    // The video BIOS keeps BP but for AX=1130h, which gives a font's
+    // offset in it.
+    if vector != 0x10 {
+        out.gpr[EBP] = ctx.gpr[EBP];
+    }
     let flags = cpu.eflags_image() & (CF | ZF);
     out.eflags = ctx.eflags & !(CF | ZF) | flags;
     let segments = (cpu.ds(), cpu.es());
@@ -1182,13 +1186,42 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
     true
 }
 
-/// The BIOS's functions without pointers: the time, the keyboard, the
-/// equipment and memory sizes, the video BIOS's queries.
+/// The BIOS's functions: the time, the keyboard, the equipment and
+/// memory sizes, the video BIOS. Windows translates the video BIOS's
+/// functions with a buffer in ES, as a DPMI host does
+/// (`dpmi::video_buffer`): what the BIOS reads is copied to the transfer
+/// buffer, the call points there, and what it wrote is copied back to the
+/// task's buffer. The Magic School Bus Explores the Human Body sets the
+/// DAC of its full-screen animations with AX=1012h from a buffer it
+/// addresses by selector. AX=1130h gives the font's offset in BP and
+/// leaves ES as the task had it, as on Windows 98 SE
+/// (fixtures/probe-win16-int10-buffers).
 fn bios(cpu: &mut Cpu, vector: u8, ctx: &mut Context) {
-    let (tb_seg, _) = tb(cpu);
-    let regs = *ctx;
+    let (tb_seg, tb_base) = tb(cpu);
+    let mut regs = *ctx;
+    let [al, ah] = w(ctx, EAX).to_le_bytes();
+    let buffer = (vector == 0x10)
+        .then(|| crate::dpmi::video_buffer(ctx, ah, al))
+        .flatten();
+    let mut task_buffer = 0;
+    if let Some(b) = &buffer {
+        task_buffer = at(cpu, sel(ctx, Seg::ES), w(ctx, b.reg));
+        let bytes = super::peek_upto(cpu, task_buffer, b.reads as usize);
+        for (i, &byte) in bytes.iter().enumerate() {
+            cpu.bus.write_8(tb_base as usize + i, byte);
+        }
+        set_w(&mut regs, b.reg, 0);
+    }
     let (out, _, _) = call_real(cpu, vector, &regs, tb_seg, tb_seg);
-    *ctx = returned(out, &regs, ctx);
+    let mut result = returned(out, &regs, ctx);
+    if let Some(b) = &buffer {
+        result.gpr[b.reg] = ctx.gpr[b.reg];
+        let bytes: Vec<u8> = (0..b.writes)
+            .map(|i| cpu.bus.read_8((tb_base + i) as usize))
+            .collect();
+        super::poke(cpu, task_buffer, &bytes);
+    }
+    *ctx = result;
 }
 
 /// INT 34h-3Dh: the floating-point emulator's calls Microsoft's
