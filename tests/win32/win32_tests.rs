@@ -577,10 +577,11 @@ fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it
     assert!(cpu.load_executable("T.EXE", None));
     let starts = "The built-in Windows starts for T.EXE";
     assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
-    // Its files are there while the program runs.
+    // Its files are there while the program runs. The program is short,
+    // so small batches catch it between its start and its end.
     let mut seen = false;
-    for _ in 0..200 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+    for _ in 0..20_000 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
         if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             break;
         }

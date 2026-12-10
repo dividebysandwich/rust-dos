@@ -1910,7 +1910,8 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
 }
 
 /// The built-in Windows' desktop depth (`win32_depth`) follows it on the
-/// Emulator page while it is on, and changes at the prompt.
+/// Emulator page while it can run programs (on, or on demand), and
+/// changes at the prompt.
 #[test]
 fn the_windows_color_depth_follows_the_built_in_windows() {
     use crate::config::DesktopDepth;
@@ -1918,10 +1919,15 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
     let mut ui = opened(&host);
     ui.show_page(Page::Emulator);
     assert!(
+        ui.items().contains(&Item::Win32Depth),
+        "shown with the built-in Windows on demand"
+    );
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert!(
         !ui.items().contains(&Item::Win32Depth),
         "hidden with the built-in Windows off"
     );
-    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
     pick(&mut ui, &mut host, "on");
     ui.key(UiKey::Down, &mut host);
     assert_eq!(ui.item(), Some(Item::Win32Depth));
