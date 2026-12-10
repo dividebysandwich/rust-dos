@@ -2706,11 +2706,12 @@ pub fn is_window_enabled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EnableWindow(hwnd, enable): whether it was disabled. A window that is
-/// disabled loses the focus and the capture; WM_ENABLE tells it. A
-/// window disabled while one of its children has the focus keeps it
-/// there: Windows 98 SE sends a dialog disabled by a message box its
-/// WM_ENABLE and WM_ACTIVATE with the focus still on the button that had
-/// it, which the dialog saves and gives back as the box closes
+/// disabled loses the focus if it has it; WM_ENABLE tells it. It sends
+/// no WM_CANCELMODE and keeps the capture (#2142). A window disabled
+/// while a window inside it has the focus leaves the focus there:
+/// Windows 98 SE sends a dialog disabled by a message box its WM_ENABLE
+/// and WM_ACTIVATE with the focus still on the button that had it, which
+/// the dialog saves and gives back as the box closes
 /// (fixtures/probe-savebits-static).
 pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, enable) = (args[0], args[1] != 0);
