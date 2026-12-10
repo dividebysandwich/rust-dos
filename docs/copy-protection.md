@@ -10,12 +10,13 @@ keep a disc as it is.
 ## Do this
 
 1. Find the game's protection in the table below, and the image it
-   needs. If you don't know the protection, make the most complete
-   image, as in step 2.
+   needs. If it isn't there, make the most complete image: step 2 with
+   `--dpm always` added.
 2. Dump your disc with disc-archiver 4.14 or later, in its
-   `bincue-split` format, with `--dpm always` on Windows (see [Dumping
-   a disc](#dumping-a-disc)). On Windows, that one dump keeps what every
-   disc protection the table names checks.
+   `bincue-split` format (see [Dumping a disc](#dumping-a-disc)). On
+   Windows, that one dump keeps what every disc protection the table
+   names checks: it measures the DPM data by itself when the disc has
+   SecuROM 4.8 or later, the only one of them that checks it.
 3. Mount `bincue-split/<name>.mds` if the dump wrote one, and
    `bincue-split/<name>.cue` otherwise, with every file of that folder
    beside it (see [Mounting the image](#mounting-the-image)).
@@ -37,7 +38,7 @@ built-in Windows with such an image.
 | ProtectCD (VOB; Battle Isle: The Andosia War) | Every track of the disc, with its subchannel: redumper's or disc-archiver's BIN and CUE with all their tracks, and the `.subcode` or `.sub` beside the sheet. An ISO, or an image of the first track only, fails. |
 | SecuROM 1 (Jeff Wayne's The War of the Worlds) | The disc's subchannel: redumper's or disc-archiver's BIN and CUE with the `.subcode` or `.sub` beside the sheet, CloneCD with its `.sub`, or Alcohol 120% with subchannel |
 | SecuROM 4.8 (Grom) | The subchannel and the DPM data: disc-archiver's `.mds` measured with DPM, with its `.sub` beside it, or Alcohol 120% with subchannel and DPM |
-| A protection not listed here | The most complete image: disc-archiver's `.mds` with DPM and its `.sub`, or Alcohol 120% with subchannel and DPM |
+| A protection not listed here | The most complete image: disc-archiver's `.mds` dumped with `--dpm always`, with its `.sub` beside it, or Alcohol 120% with subchannel and DPM |
 | Code wheels, manual lookups | The manual or wheel as a PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) |
 
 What each image keeps:
@@ -126,7 +127,7 @@ subchannel. On Windows it also measures the DPM data in the same drive.
 For example:
 
 ```
-disc-archiver rip --drive E: --output "My Game" --name "My Game" --format bincue-split --dpm always --accept-personal-use
+disc-archiver rip --drive E: --output "My Game" --name "My Game" --format bincue-split --accept-personal-use
 ```
 
 Its `bincue-split` folder then holds:
@@ -140,11 +141,17 @@ Its `bincue-split` folder then holds:
 
 Mount `My Game.mds` if it is there, and `My Game.cue` otherwise.
 Rust-DOS finds `My Game.sub` beside either, as it has the name of both.
-Without `--dpm always`, disc-archiver measures only a disc on which
-redumper finds SecuROM 4.8 or later, or SecuROM marks of a scheme it
-can't name. The measurement takes several minutes, runs only on
-Windows, covers the first data track, and goes into the `.mds` only for
-a disc of one session. disc-archiver's README has the other options.
+disc-archiver measures the DPM data only on a disc on which redumper
+finds SecuROM 4.8 or later, or SecuROM marks of a scheme it can't name
+(`--dpm auto`, the default). That covers every protection on this page
+that checks DPM, so leave the default: `--dpm always` measures every
+disc, which adds several minutes, and is only for keeping the DPM data
+of a protection redumper doesn't detect (StarForce, CD-Cops), which
+rust-dos doesn't run yet. A disc dumped without it can be measured
+later, with the disc, by `disc-archiver dpm`. The measurement runs only
+on Windows, covers the first data track, and goes into the `.mds` only
+for a disc of one session. disc-archiver's README has the other
+options.
 
 A dump from a disc-archiver older than 4.14 has no `.sub` in
 `bincue-split`. Run `disc-archiver convert` with `--format
