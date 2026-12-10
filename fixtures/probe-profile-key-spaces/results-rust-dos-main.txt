@@ -38,4 +38,109 @@ added=four
 [ new ]
  fresh =six
 end of file
+GPPSectionNames = 7 "sec2|a|"
+GPPSection([sec2]) = 8 "k=three|"
+GPPSection([ sec2 ]) = 0 ""
+GPPSection([a ]) = 0 ""
+GPPSection([ ]) = 0 ""
+GPPSection([]) = 4 "z=1|"
+GPPS([a ], NULL) = 0 ""
+GPPS([ sec2 ], NULL) = 0 ""
+file after WPPS([sec2], <k>, <four>):
+[sec2]
+k=four
+[]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([ sec2 ], <k>, <five>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ sec2 ]
+k=five
+end of file
+  returned 1
+file after WPPS([ sec2 ], < k >, <six>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ sec2 ]
+ k =six
+end of file
+  returned 1
+file after WPPS([a ], < b >, <seven>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[a ]
+ b =seven
+end of file
+  returned 1
+file after WPPS([a], <new >, <eight>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+new =eight
+end of file
+  returned 1
+file after WPPS([ new ], < fresh >, <nine>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ new ]
+ fresh =nine
+end of file
+  returned 1
+file after WPPS([sec2], <NULL>, <NULL>):
+[]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([ sec2 ], <NULL>, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([a ], <NULL>, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([a], < b >, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
 done

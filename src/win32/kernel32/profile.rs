@@ -26,6 +26,9 @@ struct Entry {
 struct Section {
     name: Option<Vec<u8>>,
     entries: Vec<Entry>,
+    /// Whether an empty line goes before it: Windows 98 writes one
+    /// before a section it adds to a file.
+    gap: bool,
 }
 
 fn trim(text: &[u8]) -> &[u8] {
@@ -38,6 +41,7 @@ fn parse(text: &[u8]) -> Vec<Section> {
     let mut sections = vec![Section {
         name: None,
         entries: Vec::new(),
+        gap: false,
     }];
     // The text ends at a zero, as Windows reads it as a string.
     let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
@@ -54,6 +58,7 @@ fn parse(text: &[u8]) -> Vec<Section> {
             sections.push(Section {
                 name: Some(name),
                 entries: Vec::new(),
+                gap: false,
             });
             continue;
         }
@@ -76,6 +81,9 @@ fn parse(text: &[u8]) -> Vec<Section> {
 fn unparse(sections: &[Section]) -> Vec<u8> {
     let mut out = Vec::new();
     for section in sections {
+        if section.gap {
+            out.extend(b"\r\n");
+        }
         if let Some(name) = &section.name {
             out.push(b'[');
             out.extend(name);
@@ -708,46 +716,59 @@ fn store(
 
 /// The place of the section `name`, made at the end if there is none.
 fn section_index(sections: &mut Vec<Section>, name: &[u8]) -> usize {
-    let found = sections
-        .iter()
-        .position(|s| s.name.as_deref().is_some_and(|n| same(n, name)));
-    found.unwrap_or_else(|| {
+    position(sections, name).unwrap_or_else(|| {
+        // The name goes into the file without the spaces after it, and
+        // with those before it, which a lookup then doesn't find.
+        let gap = sections
+            .iter()
+            .any(|s| s.name.is_some() || !s.entries.is_empty());
         sections.push(Section {
-            name: Some(name.to_vec()),
+            name: Some(name.trim_ascii_end().to_vec()),
             entries: Vec::new(),
+            gap,
         });
         sections.len() - 1
     })
 }
 
+/// The index of the section `find` finds.
+fn position(sections: &[Section], name: &[u8]) -> Option<usize> {
+    let name = trim(name);
+    sections
+        .iter()
+        .position(|s| s.name.as_deref().is_some_and(|n| same(n, name)))
+}
+
 /// Set `key` of `section` to `value`, or remove it (no value) or the
-/// section (no key). Whether that changed anything.
+/// section (no key). Whether that changed anything. The names are
+/// looked up as reads look them up (`find`, `value_of`); a key that
+/// isn't there goes in without the spaces after it, as Windows 98
+/// writes it (fixtures/probe-profile-key-spaces).
 fn set_string(
     sections: &mut Vec<Section>,
     section: &[u8],
     key: Option<&[u8]>,
     value: Option<&[u8]>,
 ) -> bool {
-    let found = sections
-        .iter()
-        .position(|s| s.name.as_deref().is_some_and(|n| same(n, section)));
+    let found = position(sections, section);
     let Some(key) = key else {
         if let Some(i) = found {
             sections.remove(i);
         }
         return found.is_some();
     };
+    let name = trim(key);
     let Some(value) = value else {
         let Some(s) = found.map(|i| &mut sections[i]) else {
             return false;
         };
         let before = s.entries.len();
-        s.entries.retain(|e| !same(&e.key, key));
+        s.entries.retain(|e| !same(&e.key, name));
         return s.entries.len() != before;
     };
     let i = section_index(sections, section);
     let entries = &mut sections[i].entries;
-    match entries.iter_mut().find(|e| same(&e.key, key)) {
+    match entries.iter_mut().find(|e| same(&e.key, name)) {
         Some(e) if e.value.as_deref() == Some(value) => found.is_none(),
         Some(e) => {
             e.value = Some(value.to_vec());
@@ -755,7 +776,7 @@ fn set_string(
         }
         None => {
             entries.push(Entry {
-                key: key.to_vec(),
+                key: key.trim_ascii_end().to_vec(),
                 value: Some(value.to_vec()),
             });
             true
@@ -855,9 +876,8 @@ mod tests {
     /// those inside a file's brackets do.
     #[test]
     fn lookups_ignore_spaces_around_the_names_asked_for() {
-        let sections = parse(
-            b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n=4\r\n[ sec2 ]\r\nk=three\r\n",
-        );
+        let sections =
+            parse(b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n=4\r\n[ sec2 ]\r\nk=three\r\n");
         let get = |section: &[u8], key: &[u8]| {
             find(&sections, section)
                 .and_then(|s| value_of(s, key))
@@ -883,6 +903,63 @@ mod tests {
             assert_eq!(get(b"init", key), None);
             assert_eq!(int_in(&sections, b"init", key, 77), 77);
         }
+    }
+
+    /// The writes of fixtures/probe-profile-key-spaces, each on its own
+    /// copy of the file, and the text Windows 98 SE left.
+    #[test]
+    fn writes_find_names_as_lookups_do() {
+        const TEXT: &[u8] = b"[ sec2 ]\r\nk=three\r\n[ ]\r\nz=1\r\n[a]\r\nb=2\r\n";
+        const HEAD: &str = "[ sec2 ]\r\nk=three\r\n[ ]\r\nz=1\r\n";
+        let write = |section: &[u8], key: Option<&[u8]>, value: Option<&[u8]>| {
+            let mut sections = parse(TEXT);
+            set_string(&mut sections, section, key, value);
+            String::from_utf8(unparse(&sections)).unwrap()
+        };
+        let a = "[a]\r\nb=2\r\n";
+        for (section, key, value, after) in [
+            (
+                &b"sec2"[..],
+                Some(&b"k"[..]),
+                Some(&b"four"[..]),
+                "\r\n[sec2]\r\nk=four\r\n",
+            ),
+            (
+                b" sec2 ",
+                Some(b"k"),
+                Some(b"five"),
+                "\r\n[ sec2]\r\nk=five\r\n",
+            ),
+            (
+                b" sec2 ",
+                Some(b" k "),
+                Some(b"six"),
+                "\r\n[ sec2]\r\n k=six\r\n",
+            ),
+            (
+                b" new ",
+                Some(b" fresh "),
+                Some(b"nine"),
+                "\r\n[ new]\r\n fresh=nine\r\n",
+            ),
+        ] {
+            let text = format!("{HEAD}{a}{after}");
+            assert_eq!(write(section, key, value), text, "{section:?} {key:?}");
+        }
+        assert_eq!(
+            write(b"a ", Some(b" b "), Some(b"seven")),
+            format!("{HEAD}[a]\r\nb=seven\r\n")
+        );
+        assert_eq!(
+            write(b"a", Some(b"new "), Some(b"eight")),
+            format!("{HEAD}{a}new=eight\r\n")
+        );
+        assert_eq!(write(b"sec2", None, None), format!("{HEAD}{a}"));
+        assert_eq!(write(b" sec2 ", None, None), format!("{HEAD}{a}"));
+        assert_eq!(write(b"a ", None, None), HEAD);
+        assert_eq!(write(b"a", Some(b" b "), None), format!("{HEAD}[a]\r\n"));
+        let names: Vec<_> = parse(TEXT).into_iter().filter_map(|s| s.name).collect();
+        assert_eq!(names, [&b" sec2 "[..], b" ", b"a"]);
     }
 
     #[test]

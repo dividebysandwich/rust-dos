@@ -54,6 +54,94 @@ static void dump(void)
     put("end of file\r\n");
 }
 
+
+static char ini2[] = "C:\\PRF\\T2.INI";
+
+/* T2.INI made again with the text that has sections with spaces in
+   their brackets. */
+static void reset2(void)
+{
+    static const char text[] =
+        "[ sec2 ]\r\nk=three\r\n[ ]\r\nz=1\r\n[a]\r\nb=2\r\n";
+    DWORD n;
+    HANDLE f = CreateFileA(ini2, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0,
+                           NULL);
+    WriteFile(f, text, sizeof text - 1, &n, NULL);
+    CloseHandle(f);
+}
+
+/* The list at `buf`, n characters, its zeros written as '|'. */
+static void list(const char *what, const char *buf, DWORD n)
+{
+    char line[600];
+    DWORD i;
+    int at = wsprintfA(line, "%s = %lu \"", what, n);
+    for (i = 0; i < n && at < 580; i++)
+        line[at++] = buf[i] ? buf[i] : '|';
+    line[at++] = '"';
+    line[at++] = '\r';
+    line[at++] = '\n';
+    line[at] = 0;
+    put(line);
+}
+
+/* T2.INI's text, after Windows has written what it holds. */
+static void dump2(const char *after)
+{
+    char buf[512];
+    DWORD n = 0;
+    HANDLE f;
+    WritePrivateProfileStringA(NULL, NULL, NULL, ini2);
+    f = CreateFileA(ini2, GENERIC_READ, FILE_SHARE_READ, NULL,
+                    OPEN_EXISTING, 0, NULL);
+    if (f != INVALID_HANDLE_VALUE) {
+        ReadFile(f, buf, sizeof buf - 1, &n, NULL);
+        CloseHandle(f);
+    }
+    buf[n] = 0;
+    put("file after ");
+    put(after);
+    put(":\r\n");
+    put(buf);
+    put("end of file\r\n");
+}
+
+static void write2(const char *section, const char *key, const char *value)
+{
+    char line[200];
+    BOOL ok;
+    reset2();
+    ok = WritePrivateProfileStringA(section, key, value, ini2);
+    wsprintfA(line, "WPPS([%s], <%s>, <%s>)", section ? section : "NULL",
+              key ? key : "NULL", value ? value : "NULL");
+    dump2(line);
+    wsprintfA(line, "  returned %d\r\n", ok);
+    put(line);
+}
+
+static void sections2(void)
+{
+    char buf[256];
+    DWORD n;
+    reset2();
+    n = GetPrivateProfileSectionNamesA(buf, sizeof buf, ini2);
+    list("GPPSectionNames", buf, n);
+    n = GetPrivateProfileSectionA("sec2", buf, sizeof buf, ini2);
+    list("GPPSection([sec2])", buf, n);
+    n = GetPrivateProfileSectionA(" sec2 ", buf, sizeof buf, ini2);
+    list("GPPSection([ sec2 ])", buf, n);
+    n = GetPrivateProfileSectionA("a ", buf, sizeof buf, ini2);
+    list("GPPSection([a ])", buf, n);
+    n = GetPrivateProfileSectionA(" ", buf, sizeof buf, ini2);
+    list("GPPSection([ ])", buf, n);
+    n = GetPrivateProfileSectionA("", buf, sizeof buf, ini2);
+    list("GPPSection([])", buf, n);
+    n = GetPrivateProfileStringA("a ", NULL, "", buf, sizeof buf, ini2);
+    list("GPPS([a ], NULL)", buf, n);
+    n = GetPrivateProfileStringA(" sec2 ", NULL, "", buf, sizeof buf, ini2);
+    list("GPPS([ sec2 ], NULL)", buf, n);
+}
+
 void start(void)
 {
     static const char text[] =
@@ -100,6 +188,18 @@ void start(void)
     get("init", "added");
     get("new", "fresh");
     dump();
+
+    sections2();
+    write2("sec2", "k", "four");
+    write2(" sec2 ", "k", "five");
+    write2(" sec2 ", " k ", "six");
+    write2("a ", " b ", "seven");
+    write2("a", "new ", "eight");
+    write2(" new ", " fresh ", "nine");
+    write2("sec2", NULL, NULL);
+    write2(" sec2 ", NULL, NULL);
+    write2("a ", NULL, NULL);
+    write2("a", " b ", NULL);
     put("done\r\n");
     CloseHandle(out);
     ExitProcess(0);

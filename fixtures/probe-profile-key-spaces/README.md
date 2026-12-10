@@ -66,10 +66,38 @@ rust-dos-lock shared --name guest-probe-prfkey -- \
 - **A key of spaces alone finds nothing**, as the empty key doesn't.
 - **wsprintfA ignores the precision of an integer:** `%.0d` of 0 gives
   `0`, as `%1.0d` does. Main does the same.
-- **Writes with spaces around the names aren't read back by those
-  names:** after WritePrivateProfileStringA(" init ", " added ", ...)
-  and (" new ", " fresh ", ...), reading `added` in `init` and `fresh`
-  in `new` gave the default. Windows 98 hadn't written the file yet
-  when the probe read it, so its log shows the file unchanged; main
-  writes at once. This run doesn't show how Windows writes such names
-  to the file, and the change doesn't touch writes.
+- **Windows 98 SE trims the spaces after a name in the caller's string.**
+  The probe formats each write's line after the call, and the names it
+  passed as `" sec2 "` and `" k "` print as `" sec2"` and `" k"`.
+  The built-in Windows reads the names and leaves the program's strings
+  as they are.
+
+The first writes (to `T.INI`) weren't on the disk when the probe read
+the file, as Windows 98 keeps them until it writes its cache. The
+second part works on `T2.INI`:
+
+```
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+```
+
+made again before each write, which it follows with the all-NULL
+WritePrivateProfileStringA that writes the cache, then reads the file:
+
+- **GetPrivateProfileSectionNamesA lists the names as the file has
+  them,** `" sec2 "` and `" "` included.
+- **GetPrivateProfileSectionA and the key list look the section up as
+  GetPrivateProfileStringA does:** `"a "` finds `[a]`; `"sec2"` and
+  `" sec2 "` find nothing, and neither `" "` nor `""` finds `[ ]`.
+- **A write looks the section and the key up in the same way:** `"a "`
+  and `" b "` change `b=2` to `b=seven`, and deleting the section `"a "`
+  or the key `" b "` removes it. `"sec2"` and `" sec2 "` don't find
+  `[ sec2 ]`: a value goes into a new section, and a delete does
+  nothing.
+- **A section or key that a write adds goes in without the spaces after
+  its name and with those before it,** `[ sec2]` and ` k=six`, after an
+  empty line when the section is new.
