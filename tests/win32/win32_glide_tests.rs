@@ -13,7 +13,7 @@ use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
-use rust_dos::voodoo::Board;
+use rust_dos::voodoo::{Board, Now};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -1232,6 +1232,12 @@ fn gr_lfb_write_region_writes_the_rectangle() {
         }
         let red = vec![grey, 0xF800, 0xF800, 0xF800, grey, grey, grey, grey];
         assert_eq!(row(2), red, "{test}: row 7");
+        // The whole dwords went to the card as runs, two in each 5-6-5
+        // row and the three 8-8-8 pixels; the program draws no triangle,
+        // which would be a run too.
+        let card = cpu.bus.voodoo.as_ref().unwrap();
+        let runs = card.describe(Now::default());
+        assert_eq!(runs["run_writes"], 2 * 2 + 3u64, "{test}: the run writes");
     }
 }
 
