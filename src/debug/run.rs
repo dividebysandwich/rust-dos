@@ -705,8 +705,8 @@ impl DebugHub {
                 "stats": free_stats,
             },
             // The host's own file calls on the machine's thread since it
-            // started (`hostfs::host_calls`): the files and folders asked
-            // about, and the folders listed.
+            // started (`hostfs::host_calls`): the paths statted, and the
+            // folders listed. An open file's own stat isn't counted.
             "host_files": {
                 "stats": host_stats,
                 "listings": host_listings,
