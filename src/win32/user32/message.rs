@@ -21,6 +21,7 @@ use super::{
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
 use std::collections::VecDeque;
@@ -1599,10 +1600,13 @@ fn take_message(
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    let t = &mut state.timers[i];
     if remove {
-        t.due = now + t.elapse as u64 * 1000;
+        let elapse = state.timers[i].elapse;
+        let due = timer_due(cpu, tid, now, elapse);
+        user(cpu).timers[i].due = due;
     }
+    let state = user(cpu);
+    let t = &state.timers[i];
     let (x, y) = state.input.cursor;
     let m = Msg {
         hwnd: t.hwnd,
@@ -1967,7 +1971,9 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !found {
             return Some(0);
         }
-        let time = now_ms(cpu);
+        // GetTickCount's time, Windows 3.1's for a Win16 task with its
+        // GetTickCount (`win16::task_now`).
+        let time = crate::win16::task_now(cpu);
         return task::start(
             cpu,
             TASK_DISPATCH,
@@ -2097,9 +2103,12 @@ pub fn get_message_pos(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(super::make_long(x, y))
 }
 
+/// GetMessageTime: the time of the thread's last message, as a Win16
+/// task with Windows 3.1's GetTickCount finds it (`win16::task_time`).
 pub fn get_message_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
-    Some(user(cpu).queue_mut(tid).last_time)
+    let time = user(cpu).queue_mut(tid).last_time;
+    Some(crate::win16::task_time(cpu, time))
 }
 
 /// InSendMessage: whether the thread handles a message another thread
@@ -2420,6 +2429,18 @@ fn idle_done(cpu: &mut Cpu, t: &Task, result: u32) -> Next {
 /// The smallest time between a timer's messages, in milliseconds.
 pub(super) const MIN_ELAPSE: u32 = 10;
 
+/// When a timer of the thread `owner` with a period of `elapse`
+/// milliseconds, counted from `now`, is due: at a tick of the PC's timer
+/// for a Win16 task with the shim `Win31Ticks`, as on Windows 3.1
+/// (`idle::win31_timer_due`), and `elapse` later for others.
+fn timer_due(cpu: &Cpu, owner: u32, now: u64, elapse: u32) -> u64 {
+    if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
+        crate::idle::win31_timer_due(now, elapse)
+    } else {
+        now + elapse as u64 * 1000
+    }
+}
+
 /// SetTimer(hwnd, id, elapse, proc): the timer's id.
 pub fn set_timer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     timer(cpu, args, false)
@@ -2456,6 +2477,8 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         tid
     };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
+    let due = timer_due(cpu, owner, now, elapse);
+    let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
         // A timer without a window gets an id of its own, unless `id` is
@@ -2468,7 +2491,6 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         id
     };
-    let due = now + elapse as u64 * 1000;
     let timer = Timer {
         hwnd,
         id,

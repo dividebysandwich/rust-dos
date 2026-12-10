@@ -470,8 +470,7 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// Windows 3.1's version: from GetVersion, and from INT 2Fh AX=1600h
 /// (dos.rs).
 pub(super) fn has_win31_version(cpu: &Cpu) -> bool {
-    super::current_task(cpu)
-        .is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(Shim::Win31Version))
+    super::has_task_shim(cpu, Shim::Win31Version)
 }
 
 // The local heap: DS's.
