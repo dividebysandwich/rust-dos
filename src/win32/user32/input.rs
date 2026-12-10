@@ -3622,7 +3622,8 @@ mod tests {
             let input = Input::default();
             input.save(w);
             // The fields version 158 lacks come last in the current
-            // layout: cut them, and put the old map where it had it.
+            // layout: cut them, and put the old map where it had it. A
+            // field appended to Input later is saved into `newer` too.
             let mut newer = Writer::new();
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
