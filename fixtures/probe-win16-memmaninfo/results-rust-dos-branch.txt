@@ -24,4 +24,13 @@ TotalPages=16384 FreeLinearSpace=47462 SwapFilePages=32768 PageSize=4096
 GetFreeSpace=67108864 GlobalCompact0=16711680
 DPMI0500 194404352 47462 15749 49152 15753 15749 16384 47462 32768 4294967295 4294967295 4294967295
 DPMI0604 cf=0 bx=0 cx=4096
+GlobalAlloc FF0000=ok size=FF0000
+GlobalAlloc FF0000=ok size=FF0000
+GlobalAlloc FF0001=0 size=0
+GlobalAlloc FEFFE0=ok size=FEFFE0
+GlobalAlloc FEFFE1=ok size=FF0000
+GlobalAlloc FEFFFF=ok size=FF0000
+GlobalReAlloc FF0000=0 size=0
+GlobalReAlloc FF0001=0 size=0
+GlobalReAlloc FEFFE1=0 size=0
 done

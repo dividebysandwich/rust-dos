@@ -13,8 +13,11 @@ to GetFreeSpace to size the memory it keeps its casts in.
 report three times: at its start, after it has allocated and locked
 4 MB with GlobalAlloc, and after it has freed them. Each report has
 MemManInfo's fields, GetFreeSpace(0), GlobalCompact(0), the first 12
-dwords that DPMI 0500h writes and what 0604h returns. It writes to
-`C:\PRB\MEM.TXT` and a last line `done`.
+dwords that DPMI 0500h writes and what 0604h returns. Last, it asks
+GlobalAlloc for moveable blocks of GlobalCompact(0)'s size and of sizes
+about it, and GlobalReAlloc to grow a block of 16 bytes to some of
+them, and writes whether each gave a block and its GlobalSize. It
+writes to `C:\PRB\MEM.TXT` and a last line `done`.
 
 It was built with Open Watcom C 2.0 beta (December 2026):
 
@@ -25,7 +28,8 @@ It was built with Open Watcom C 2.0 beta (December 2026):
 - **Windows 98 SE** (English) on 86Box 6.0, on the standard machine of
   `tools/guest_probe.py`, started from WIN.INI's `run=` line by the
   script, with 64 MB (`results-win98se-86box-64mb.txt`) and with 128 MB
-  (`results-win98se-86box-128mb.txt`).
+  (`results-win98se-86box-128mb.txt`). The run with 64 MB was made
+  before the probe had its GlobalAlloc and GlobalReAlloc lines.
 - **rust-dos**, pull request #3778 (which this change is stacked on),
   through the same script on its built-in Windows 98 SE with 64 MB:
   `results-rust-dos-pr3778.txt`.
@@ -81,3 +85,13 @@ with 64 MB:
 
 Windows gives as available twice its RAM, where rust-dos gives about
 three times as much, as its page file is larger.
+
+GlobalAlloc on Windows 98 SE gives a block of 0xFF0000 bytes, what
+GlobalCompact(0) reports, and of any size down to 0xFEFFE0, with a
+GlobalSize of 0xFF0000; one byte more fails. GlobalReAlloc of a block
+of 16 bytes to 0xFEFFE1, 0xFF0000 or 0xFF0001 fails. rust-dos before
+this change refused GlobalAlloc above 0xFEFFE0, so a block of the size
+GlobalCompact reported failed. With this change GlobalAlloc gives up to
+0xFF0000, and GlobalReAlloc fails for the three as before. One figure
+still differs: a block of 0xFEFFE0 has that GlobalSize here, where
+Windows rounds it up to 0xFF0000 (#3787).
