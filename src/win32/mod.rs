@@ -991,6 +991,11 @@ pub fn timer(cpu: &mut Cpu) {
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
+        // A Win16 task's callback that the work queued, such as a wave
+        // block's MM_WOM_DONE, is made now, between the task's
+        // instructions, as Windows 3.1 makes it at interrupt time: its
+        // next instruction may read the block's WHDR_DONE (#3745).
+        crate::win16::interrupt_calls16(cpu);
     } else {
         winmm::tick(cpu);
         dsound::tick(cpu);
@@ -1595,7 +1600,7 @@ fn create_process(
     suspended: bool,
 ) -> Result<Created, String> {
     let file = cpu
-        .read_program_file(path)
+        .read_module_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
     create_process_from(
         cpu,

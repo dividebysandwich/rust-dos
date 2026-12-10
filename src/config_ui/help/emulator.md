@@ -458,6 +458,17 @@ Slows floppy disks down to the speed of real floppy drives. **maximum**
 loads instantly. Slower speeds are for the feel of it, with the
 *Floppy disk noise*.
 
+# CD-ROM speed {#cd-speed}
+
+Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
+second) to **72x**. **max**, the default, reads at once.
+
+A game made for a slow drive can play its videos, sounds or opening too
+fast with **max**: give it the drive it was made for, such as **2x** for
+a game of 1993, in that game's settings. The drive also takes a real
+one's time to find what it reads, about a third of a second on the
+slowest.
+
 # Joystick {#joystick}
 
 What is plugged into the game port:

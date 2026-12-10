@@ -358,6 +358,17 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     if let Some(value) = result {
         resume16(cpu, ctx, value);
+        // A device that finished a block while the 32-bit code ran
+        // queued its 16-bit callback then. Windows 3.1 calls it at
+        // interrupt time, as the block gets WHDR_DONE, so the task makes
+        // it before its own code can see the block done: WAIL16.DLL
+        // reads timeGetTime until its test block is done, frees the
+        // header, and its callback reads the header (#3745). A call
+        // made changes the queue and where the task goes on, which an
+        // idle proof can't follow.
+        if super::interrupt_calls16(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     None
 }
@@ -485,6 +496,11 @@ pub fn call_return16(cpu: &mut Cpu) {
     if let Some(eax) = result {
         ctx.gpr[EAX] = eax;
         crate::win32::system::load_context(cpu, &ctx);
+        // The task's queued calls are made: a hold for the CD that they
+        // interrupted goes on.
+        if then == THEN_CALLS16 {
+            crate::win32::thread::hold_after_calls(cpu);
+        }
     }
 }
 

@@ -310,6 +310,11 @@ impl DebugHub {
         // configuration line that couldn't be used: a script stops on
         // them (fixtures/run.py).
         status["warnings"] = cpu.bus.warnings.clone().into();
+        // Whether the program steers with the mouse's motion
+        // (`MouseState::note_steering`), which a click on the window or,
+        // with `mouse_autocapture`, the pointer coming over it captures.
+        let steering = cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns());
+        status["mouse"] = json!({ "steering": steering });
         // What draws the window on the host (the `[DISPLAY]` line). Set
         // apart from the rest, which is at json!'s recursion limit.
         status["display"] = self.display.clone().into();

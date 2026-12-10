@@ -81,8 +81,10 @@ pub(crate) fn disk_activity(cpu: &mut Cpu, path: &str, bytes: usize, write: bool
     if let Some(drive) = cpu.bus.disk.drive_of(path) {
         let key = cpu.bus.disk.file_key(path);
         let access = crate::disknoise::Access::File { write, key };
-        let bytes = crate::diskio::OPEN_BYTES + bytes as u32;
-        cpu.bus.drive_activity(drive, bytes, access);
+        cpu.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes as u32, access);
+        if !write {
+            cpu.bus.cd_path_read(path, bytes as u32);
+        }
     }
 }
 

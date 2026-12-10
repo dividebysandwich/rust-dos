@@ -1,0 +1,13 @@
+GetModuleHandleA(NULL): eax=00400000 error 4660 ecx above 2 GB edx above 2 GB
+  +00 0, +08 FFFFFFFF
+  +04 points at a copy of the NT headers: yes (at not the image)
+  +0C the file's path: 1, +10 its name: 1, +14 17 (path's length 17), +16 10 (name's 10)
+  +24 is the module's base
+  a second call: edx the same
+GetModuleHandleA(KERNEL32): eax=BFF70000 error 4660 ecx above 2 GB edx above 2 GB
+GetModuleHandleA(KERNEL32.DLL): eax=BFF70000 error 4660 ecx above 2 GB edx above 2 GB
+GetModuleHandleA(USER32): eax=BFF50000 error 4660 ecx above 2 GB edx above 2 GB
+GetModuleHandleA(GMHPRB.EXE): eax=00400000 error 4660 ecx above 2 GB edx above 2 GB
+GetModuleHandleA(NOSUCH.DLL): eax=00000000 error 126 ecx above 2 GB edx above 2 GB
+GetModuleHandleA(WINMM): eax=BFAC0000 error 4660 ecx above 2 GB edx above 2 GB
+done
