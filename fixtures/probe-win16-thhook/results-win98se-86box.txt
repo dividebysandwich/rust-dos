@@ -1,10 +1,15 @@
 THHOOK=015F121C
-words 00F7 00F7 013F 0000 00DF 27A7 0000 1A86 2766 0000 0000 8000 DE40 001F
-hGlobalHeap=00F7 pGlobalHeap=00F7 base=800B3000
+words 00EF 00EF 013F 0000 00D7 279F 0000 19A6 274E 0000 0000 8000 DE40 001F
+hGlobalHeap=00EF pGlobalHeap=00EF base=800B3000
 SelTableLen=8000 SelTableStart=001FDE40
 used start=534
-ds sel=26E7 entry=000041C0 arena E0 41 00 00 A0 41 00 00 A0 24 48 80 00 27 00 00
+ds sel=26E7 entry=000041E0 arena 00 42 00 00 C0 41 00 00 A0 24 48 80 60 27 00 00
 used after 100 blocks=634
-block sel=26CF entry=000041E0 arena 40 42 00 00 C0 41 00 00 A0 4B 48 80 00 40 00 00
+block sel=26BF entry=00004220 arena C0 40 00 00 00 42 00 00 E0 52 48 80 00 40 00 00
 used after freeing=534
+AllocSelector(ds) sel=221F entry=00000000 arena
+AllocSelector(0) sel=2227 entry=00000000 arena
+DPMI 0000h sel=28EF entry=00000000 arena
+used with the three=534
+used after freeing them=534
 done

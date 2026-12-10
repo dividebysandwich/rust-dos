@@ -864,9 +864,11 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
     }
 
     /// Whether a Win32 program is running.

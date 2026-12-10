@@ -1,6 +1,6 @@
 //! KERNEL's variable THHOOK, which TOOLHELP and programs read the global
 //! heap's and the tasks' places from, and the selector table it points
-//! to: a dword for each LDT entry, 0 for a free selector. Macromedia
+//! to: a dword for each LDT entry, 0 where no global block starts. Macromedia
 //! Director 5's 16-bit projector counts the table's used entries as it
 //! sizes up memory, and goes on counting from there as it allocates and
 //! frees blocks. Without THHOOK its count starts at 0 and wraps past 0
@@ -11,12 +11,14 @@
 //! On Windows 98 SE (fixtures/probe-win16-thhook) THHOOK's first word is
 //! the global heap's handle and its second the heap's selector, the
 //! table is SelTableLen bytes (8000h, the LDT's 8192 entries) at
-//! SelTableStart in that segment, and each used selector's entry is the
-//! offset of its arena there. Here the heap's segment is a block of its
-//! own: a header of zeros, the table, and one arena of zeros that every
-//! used entry points to, since the built-in Windows keeps its arenas
-//! elsewhere (`State::arena`). THHOOK's other fields, the modules' and
-//! the tasks', stay 0.
+//! SelTableStart in that segment, and the entry of a global block's
+//! selector is the offset of its arena there. Other selectors, those of
+//! AllocSelector and DPMI function 0000h, have 0. Here the heap's segment
+//! is a block of its own: a header of zeros, the table, and one arena of
+//! zeros that every block's entry points to, since the built-in Windows
+//! keeps its arenas elsewhere (`State::arena`). The entries follow
+//! `State::arena` as global.rs adds and removes blocks. THHOOK's other
+//! fields, the modules' and the tasks', stay 0 (#3786).
 
 use super::{builtin, global, ldt};
 use crate::cpu::Cpu;
@@ -73,44 +75,41 @@ pub fn init(cpu: &mut Cpu, owner: u16) {
     super::write_16(cpu, at + P_GLOBAL_HEAP, sel);
     super::write_16(cpu, at + SEL_TABLE_LEN, TABLE_LEN as u16);
     super::write_32(cpu, at + SEL_TABLE_START, TABLE);
-    let system = super::win16(cpu).system;
-    for index in 0..crate::win32::system::LDT_ENTRIES as u16 {
-        let selector = ldt::selector(index);
-        let desc = ldt::read(cpu, system, selector);
-        note(cpu, selector, desc);
+    let blocks: Vec<u16> = cpu.bus.win32.win16.arena.keys().copied().collect();
+    for index in blocks {
+        note(cpu, index);
     }
 }
 
-/// Keep `selector`'s entry in the table, as its descriptor becomes
-/// `desc`: a selector is used while it has a descriptor and, past the
-/// system's own, while the LDT has it given out. FreeSelector and DPMI's
-/// function 0001h write the descriptor of 0 before they give the entry
-/// back, so the descriptor alone clears the entry there.
-pub fn note(cpu: &mut Cpu, selector: u16, desc: u64) {
-    let Some(at) = address(cpu) else {
-        return;
-    };
+/// The table's linear address, or None before KERNEL has made it. The
+/// heap's block is fixed and lives as long as the Win16 process, whose
+/// end resets `State` with the address, so it is found once and kept.
+fn table(cpu: &mut Cpu) -> Option<u32> {
+    let cached = cpu.bus.win32.win16.thhook_table;
+    if cached != 0 {
+        return Some(cached);
+    }
+    let at = address(cpu)?;
     let heap = super::read_16(cpu, at + P_GLOBAL_HEAP);
     if heap == 0 {
-        return;
+        return None;
     }
-    let Some(system) = super::win16_ref(cpu).map(|p| p.system) else {
-        return;
-    };
+    let system = super::win16_ref(cpu)?.system;
     let table = ldt::base_of(ldt::read(cpu, system, heap)) + TABLE;
-    let index = ldt::index(selector);
-    let used =
-        desc != 0 && (index < ldt::FIRST || cpu.bus.win32.win16.ldt.is_allocated(selector | 7));
-    let entry = if used { ARENA } else { 0 };
-    super::write_32(cpu, table + index as u32 * 4, entry);
+    cpu.bus.win32.win16.thhook_table = table;
+    Some(table)
 }
 
-/// Keep `selector`'s entry in the table after the LDT gave it back
-/// without writing its descriptor, as a task's PDB goes.
-pub fn refresh(cpu: &mut Cpu, selector: u16) {
-    let Some(system) = super::win16_ref(cpu).map(|p| p.system) else {
+/// Keep the entry of the LDT's entry `index` in the table: the arena's
+/// place while a global block starts there, else 0. global.rs calls it
+/// each time it adds or removes a block; once the table is found, that
+/// costs a look-up in `State::arena` and one write of the process's
+/// memory.
+pub fn note(cpu: &mut Cpu, index: u16) {
+    let Some(table) = table(cpu) else {
         return;
     };
-    let desc = ldt::read(cpu, system, selector);
-    note(cpu, selector, desc);
+    let used = cpu.bus.win32.win16.arena.contains_key(&index);
+    let entry = if used { ARENA } else { 0 };
+    super::write_32(cpu, table + index as u32 * 4, entry);
 }

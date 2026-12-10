@@ -148,6 +148,7 @@ pub fn create_block(
             fixed_memory,
         },
     );
+    super::thhook::note(cpu, ldt::index(sel));
     Some(handle)
 }
 
@@ -224,6 +225,7 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
+    super::thhook::note(cpu, ldt::index(sel));
     let system = win16(cpu).system;
     for i in 0..a.selectors {
         ldt::write(cpu, system, sel + i * ldt::AHINCR, 0);
@@ -369,6 +371,8 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     };
     let handle = entry.handle;
     state.arena.insert(ldt::index(new_sel), entry);
+    super::thhook::note(cpu, ldt::index(sel));
+    super::thhook::note(cpu, ldt::index(new_sel));
     handle
 }
 

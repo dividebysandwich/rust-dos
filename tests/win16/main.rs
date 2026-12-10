@@ -34,6 +34,7 @@ mod win16_switch_stack_tests;
 mod win16_system_files_tests;
 mod win16_task_files_tests;
 mod win16_tests;
+mod win16_thhook_tests;
 mod win16_tick_tests;
 mod win16_toolhelp_tests;
 mod win16_typelib_tests;

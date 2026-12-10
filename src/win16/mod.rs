@@ -169,6 +169,10 @@ pub struct State {
     /// debug registers every task gets when Windows 3.1's VMM comes and no
     /// task runs, the first live task's with 0 (`task::win31_vmm`).
     pub last_task: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, u32>,
+    /// The linear address of THHOOK's selector table, once KERNEL has
+    /// made it, or 0 (thhook.rs). A state doesn't keep it: it is found
+    /// again after a load.
+    pub thhook_table: u32,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -791,6 +795,8 @@ crate::state_fields!(State {
     exec32,
     win31_vmm,
     last_task
+} skip {
+    thhook_table
 });
 crate::state_fields!(Module16 {
     name,

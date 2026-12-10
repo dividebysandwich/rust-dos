@@ -4,7 +4,9 @@
  * table's used entries (those that aren't 0) before and after the
  * program takes 100 blocks of 16 KB and after it frees them, and the
  * entries of its own data segment and of one block, with the 16 bytes
- * they point to in the global heap's segment. The results go to
+ * they point to in the global heap's segment, then the entries of
+ * selectors from AllocSelector and DPMI function 0000h and the count
+ * with them and after they are freed. The results go to
  * C:\PRB\THHOOK.TXT.
  * Build: wcl -bt=windows -l=windows -zW thhook.c */
 #include <windows.h>
@@ -56,7 +58,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     OFSTRUCT of;
     HGLOBAL h[100];
     int i;
-    UINT ds;
+    UINT ds, a, z, d;
 
     out = OpenFile("C:\\PRB\\THHOOK.TXT", &of, OF_CREATE | OF_WRITE);
     hook = (WORD FAR *)GetProcAddress(GetModuleHandle("KERNEL"), "THHOOK");
@@ -94,6 +96,33 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     for (i = 0; i < 100; i++)
         GlobalFree(h[i]);
     wsprintf(line, "used after freeing=%u\r\n", used());
+    put(line);
+    /* Selectors that aren't blocks: AllocSelector's, with and without
+     * a selector to copy, and DPMI function 0000h's. */
+    a = AllocSelector(ds);
+    entry("AllocSelector(ds)", a);
+    z = AllocSelector(0);
+    entry("AllocSelector(0)", z);
+    _asm {
+        xor ax, ax
+        mov cx, 1
+        int 31h
+        jnc ok
+        xor ax, ax
+    ok:
+        mov d, ax
+    }
+    entry("DPMI 0000h", d);
+    wsprintf(line, "used with the three=%u\r\n", used());
+    put(line);
+    FreeSelector(a);
+    FreeSelector(z);
+    _asm {
+        mov ax, 1
+        mov bx, d
+        int 31h
+    }
+    wsprintf(line, "used after freeing them=%u\r\n", used());
     put(line);
     FreeSelector(table);
     put("done\r\n");
