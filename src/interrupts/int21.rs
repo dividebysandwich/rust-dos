@@ -243,10 +243,13 @@ pub(crate) fn read_file_at(
         .disk
         .seek_file(sft, offset as i64, 0)
         .and_then(|_| bus.disk.read_file(sft, count));
+    // Charged while the position is still just past the bytes read, which
+    // tells a CD drive where they are (`DiskController::cd_sectors`).
+    if let Ok(bytes) = &read {
+        bus_file_io(bus, sft, bytes.len() as u32, Some(false));
+    }
     let _ = bus.disk.seek_file(sft, position as i64, 0);
-    let bytes = read.ok()?;
-    bus_file_io(bus, sft, bytes.len() as u32, Some(false));
-    Some(bytes)
+    read.ok()
 }
 
 /// Write `data` to the open file `sft`, handle `handle` of the running

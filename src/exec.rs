@@ -1626,7 +1626,10 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         0x3B => crate::dpmi::service(cpu, vector),
         0x39 => {
             cpu.set_ip(cpu.ip().wrapping_add(3));
-            cpu.bus.disk_io.clear();
+            // Only a CD drive's time is waited for here: the hard disk's
+            // and the floppy's that these services charge (a secondary
+            // COMMAND.COM's loads) stay as they were, for their noise.
+            cpu.bus.disk_io.take_cd_pending();
             crate::interrupts::handle_inline_bop(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
@@ -1634,10 +1637,12 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                 return;
             }
             // A read of the CD driver's (MSCDEX's) goes on once the drive
-            // has read, with `cd_speed`, as one through INT 2Fh does.
-            let disk_time = cpu.bus.disk_io.take_pending();
-            if disk_time > 0 && cpu.state == CpuState::Running {
-                crate::diskio::wait_before(cpu, disk_time);
+            // has read, with `cd_speed`, as one through INT 2Fh does. The
+            // wait's frame is a real-mode one, so a service that left the
+            // CPU in protected mode doesn't wait.
+            let cd_time = cpu.bus.disk_io.take_cd_pending();
+            if cd_time > 0 && cpu.state == CpuState::Running && !cpu.pm() {
+                crate::diskio::wait_before(cpu, cd_time);
             }
         }
         _ => {
@@ -1744,6 +1749,8 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     // counts as the frame's own work (`Observe::take_watched`).
     let timed = cpu.bus.service_time.is_some() && !cpu.bus.observe.in_watch();
     let started = timed.then(web_time::Instant::now);
+    // The thread a CD drive's time holds (`hold_for_cd`).
+    let caller = crate::win32::thread::caller(&cpu.bus.win32);
     crate::win32::service(cpu, id);
     if let (Some(started), Some(total)) = (started, &mut cpu.bus.service_time) {
         *total += started.elapsed();
@@ -1763,7 +1770,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     }
     cpu.bus.guest_paging = None;
     // The thread waits while the CD drive reads what the call read.
-    crate::win32::thread::hold_for_cd(cpu, cd_time);
+    crate::win32::thread::hold_for_cd(cpu, caller, cd_time);
     // A DOS program the service started runs now, and the caller goes on
     // after it once it ends (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);

@@ -487,7 +487,7 @@ fn exec_scsi_cmd(cpu: &mut Cpu, srb: u32, flags: u8, cd: u8) -> Result<Finished,
         player: &mut bus.cdaudio,
         now: start,
         hard_disk_ns_per_sector: 0,
-        cd_drive: bus.disk_io.settings.cd_speed.drive(),
+        cd_speed: bus.disk_io.settings.cd_speed,
         faked: false,
         moved: 0,
     };

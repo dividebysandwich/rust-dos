@@ -4338,9 +4338,9 @@ take the time a drive of that speed takes, from where its head last was:
 A DOS program waits for its read with interrupts on, as on a slow hard disk
 (below). On the built-in Windows, the thread that read waits, and the
 others run; a Win16 task keeps the turn, so the other tasks wait too. A
-game made for a slow drive, which plays its opening,
-videos or sounds by its reads, wants the speed it was made for in its own
-settings, such as `cd_speed=2x` for one of 1993.
+game made for a slow drive, which plays its opening, videos or sounds by
+its reads, wants the speed it was made for in its own settings, such as
+`cd_speed=2x` for one of 1993.
 
 [docs/copy-protection.md](docs/copy-protection.md) says which image a
 protected disc needs, and which protections run.

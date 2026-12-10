@@ -724,8 +724,8 @@ impl Item {
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
-            HardDiskSpeed | FloppyDiskSpeed | CdSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
-            | RecordShader => Applies::Now,
+            HardDiskSpeed | FloppyDiskSpeed | CdSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_)
+            | CaptureDir | RecordUi | RecordShader => Applies::Now,
             Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,

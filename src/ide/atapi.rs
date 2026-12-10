@@ -923,7 +923,7 @@ impl Atapi {
         };
         let seconds = |ticks: u64| ticks as f64 / crate::timer::PIT_HZ as f64;
         let spin_up = (seconds(start) - seconds(env.now)) * 1000.0;
-        spin_up + work(&mut self.head, &env.cd_drive, &disc, seconds(start))
+        spin_up + work(&mut self.head, &env.cd_speed.drive(), &disc, seconds(start))
     }
 
     /// A packet command's work, after its delay (`on_atapi_busy_time`).

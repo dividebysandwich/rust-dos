@@ -170,7 +170,8 @@ impl Drive {
         };
         let half_turn_ms = 500.0 / drive.turns_per_second_at((START_RADIUS + OUTER_RADIUS) / 2.0);
         let third = (1.0f64 / 3.0).sqrt();
-        drive.full_stroke_ms = ((access_ms(speed) - SEEK_SETTLE_MS - half_turn_ms) / third).max(0.0);
+        let move_ms = access_ms(speed) - SEEK_SETTLE_MS - half_turn_ms;
+        drive.full_stroke_ms = (move_ms / third).max(0.0);
         drive
     }
 
@@ -301,7 +302,6 @@ impl<'a> Geometry<'a> {
         2.0 * std::f64::consts::PI * self.radius(lba) / l
     }
 }
-
 
 /// The fraction of `x` in [0, 1).
 fn wrap(x: f64) -> f64 {
@@ -656,7 +656,11 @@ mod tests {
         let disc = Geometry::new(None);
         let mut a = Head::default();
         let mut b = Head::default();
-        assert_eq!(a.read(&Drive::default(), &disc, 2.0, 5000, 1), b.read(&Drive::default(), &disc, 2.0, 5000, 1));
+        let drive = Drive::default();
+        assert_eq!(
+            a.read(&drive, &disc, 2.0, 5000, 1),
+            b.read(&drive, &disc, 2.0, 5000, 1)
+        );
         // And varies by at most JITTER from one read to the next.
         let ratios: Vec<f64> = (0..50)
             .map(|i| {

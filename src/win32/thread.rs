@@ -860,14 +860,26 @@ pub fn poll_objects(cpu: &mut Cpu, ids: &[u32], all: bool) -> Option<u32> {
     try_take(&mut cpu.bus.win32.objects, tid, ids, all)
 }
 
-/// A call of the running thread read from a CD, which the drive takes
-/// `ns` to read with `cd_speed` (`Bus::cd_read`): the call has returned,
-/// and the thread goes on once that time has passed, with what the call
-/// returned in EAX. Other threads run meanwhile; a Win16 task keeps the
-/// turn, so the other tasks wait too. A thread that waits already (the call blocked), or that a DOS program
-/// the call started is about to run in, isn't held.
-pub fn hold_for_cd(cpu: &mut Cpu, ns: u64) {
-    if ns == 0 || super::dosvm::is_pending(cpu) {
+/// The thread that runs as a service is called (`hold_for_cd`), if one
+/// does.
+pub fn caller(win32: &Win32) -> Option<(usize, usize)> {
+    current(win32)
+}
+
+/// A call of the thread `caller` (`caller`, taken before the call) read
+/// from a CD, which the drive takes `ns` to read with `cd_speed`
+/// (`Bus::cd_read`): the call has returned, and the thread goes on once
+/// that time has passed, with what the call returned in EAX. Other
+/// threads run meanwhile; a Win16 task keeps the turn, so the other tasks
+/// wait too. A thread that the call left waiting already (it blocked) or
+/// that no longer runs (the call switched to another), or that a DOS
+/// program the call started is about to run in, isn't held, and nor is
+/// the thread that runs instead.
+pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>, ns: u64) {
+    if ns == 0 || caller.is_none() || super::dosvm::is_pending(cpu) {
+        return;
+    }
+    if current(&cpu.bus.win32) != caller {
         return;
     }
     let Some(thread) = process(cpu).current_thread() else {

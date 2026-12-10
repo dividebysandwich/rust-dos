@@ -154,7 +154,9 @@ impl Bus {
     /// what the service read before. A drive that isn't a CD-ROM drive
     /// takes none.
     pub fn cd_read(&mut self, drive: u8, lba: i64, sectors: u32) {
-        self.cd_head(drive, |head, model, disc, at| head.read(model, disc, at, lba, sectors.max(1)));
+        self.cd_head(drive, |head, model, disc, at| {
+            head.read(model, disc, at, lba, sectors.max(1))
+        });
     }
 
     /// MSCDEX moved the head of CD-ROM drive `drive` to sector `lba`:

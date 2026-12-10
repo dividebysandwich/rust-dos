@@ -706,4 +706,3 @@ mod tests {
         assert_eq!(pick_cd(&[3], Some(4), |_| false), Some(3));
     }
 }
-
