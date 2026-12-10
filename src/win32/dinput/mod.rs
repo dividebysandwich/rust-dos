@@ -673,8 +673,9 @@ fn state(cpu: &mut Cpu) -> &mut State {
 
 /// A mouse device acquired in the foreground, exclusively or not, for
 /// tests of what reads the devices.
+/// A mouse acquired in the foreground, on no window: its id.
 #[cfg(test)]
-pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
+pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) -> u32 {
     let mut device = device::Device::new(0, objects::MOUSE, (0, 0));
     device.coop = device::DISCL_FOREGROUND
         | if exclusive {
@@ -683,10 +684,11 @@ pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
             device::DISCL_NONEXCLUSIVE
         };
     device.acquired = true;
+    device.format = Some(objects::Format::default());
     state(cpu).add(Object {
         device: Some(device),
         ..Object::default()
-    });
+    })
 }
 
 fn dll_index() -> usize {

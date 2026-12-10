@@ -102,6 +102,12 @@ changes listed below:
   compares hashes of what is drawn into formats Windows 98 doesn't
   have.
 
+`dinput/mouse.c` accepts DIERR_INPUTLOST through `broken()` where
+GetDeviceState reads a non-exclusive mouse whose window is no longer
+the foreground one, as Windows 98 SE's DirectInput gives it there
+(`fixtures/probe-dinput-focus-lost`); the test wants NT's
+DIERR_NOTACQUIRED.
+
 `heap.c` has the values of the `FLG_HEAP_*` and `FLG_POOL_ENABLE_TAGGING`
 flags defined after its includes, from Wine's `winternl.h`, as MinGW's
 lacks them.
