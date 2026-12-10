@@ -20427,6 +20427,128 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
 }
 
 #[test]
+fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
+    // The text control of a message box has SS_NOPREFIX and draws an
+    // ampersand as it is, and Windows 98 SE sizes it for that: the
+    // control is as tall as DrawTextA's height for the text in its width
+    // with DT_NOPREFIX (fixtures/probe-msgbox-ampersand). Read, Write &
+    // Type! shows this text; measured as a prefix, the "& " was narrower
+    // and the box cut off its last line.
+    fn ge(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setge(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "GetDlgItem",
+        "GetClientRect",
+        "GetDC",
+        "ReleaseDC",
+        "SendMessageA",
+        "DrawTextA",
+    ];
+    let gdi32 = ["SelectObject"];
+    const WM_COMMAND: i32 = 0x111;
+    const WM_GETFONT: i32 = 0x31;
+    const IDOK: i32 = 1;
+    // DT_CALCRECT | DT_NOPREFIX | DT_EXPANDTABS | DT_WORDBREAK.
+    const MEASURE: i32 = 0x400 | 0x800 | 0x40 | 0x10;
+    let text = "Your display must be set to 256 colors in order to run\n\
+                Read, Write & Type! For information on changing your\n\
+                display, see your video card installation manual and\n\
+                your Windows documentation.\0";
+    // The text at 0x100; the box at 0x10, its text control at 0x14, the
+    // DC at 0x18, the control's client rectangle at 0x20 and the
+    // measured one at 0x30.
+    let mut data = vec![0u8; 0x100];
+    data.extend_from_slice(text.as_bytes());
+    let imports: [(&str, &[&str]); 3] = [
+        ("KERNEL32.DLL", &kernel32),
+        ("USER32.DLL", &user32),
+        ("GDI32.DLL", &gdi32),
+    ];
+    let names: Vec<&str> = kernel32
+        .iter()
+        .chain(&user32)
+        .chain(&gdi32)
+        .copied()
+        .collect();
+    let program = program_for(pe::SUBSYSTEM_GUI, BASE, false, &imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let var = |at: u32| dword_ptr(l.at(at));
+        let (client, measured) = (l.at(0x20) as i32, l.at(0x30) as i32);
+        a.xor(ebx, ebx)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer, measures the box's text control and presses OK.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        a.mov(var(0x10), eax)?;
+        push_args(a, &[0, 0xFFFF])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("GetDlgItem"))?;
+        a.mov(var(0x14), eax)?;
+        push_args(a, &[0, client])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("GetClientRect"))?;
+        a.push(var(0x14))?;
+        a.call(f("GetDC"))?;
+        a.mov(var(0x18), eax)?;
+        push_args(a, &[0, WM_GETFONT, 0, 0])?;
+        a.mov(eax, var(0x14))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("SendMessageA"))?;
+        a.push(eax)?;
+        a.push(var(0x18))?;
+        a.call(f("SelectObject"))?;
+        a.mov(eax, var(0x28))?;
+        a.mov(var(0x38), eax)?;
+        push_args(a, &[0, l.at(0x100) as i32, -1, measured, MEASURE])?;
+        a.mov(eax, var(0x18))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("DrawTextA"))?;
+        a.push(var(0x18))?;
+        a.push(var(0x14))?;
+        a.call(f("ReleaseDC"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(eax, var(0x10))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        let text = l.at(0x100) as i32;
+        push_args(a, &[0, text, text, 0x10])?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 0)?;
+        // Four lines or more were measured, and the control holds them.
+        a.mov(eax, var(0x3C))?;
+        a.cmp(eax, 4 * 8)?;
+        bit_if(a, ge, 1)?;
+        a.mov(eax, var(0x2C))?;
+        a.cmp(eax, var(0x3C))?;
+        bit_if(a, ge, 2)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("msgbox_ampersand", &[("T.EXE", program)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
+#[test]
 fn a_dialog_box_has_its_owner_enabled_by_end_dialog_only() {
     // As Wine's test_dialog_parent checks on Windows: EndDialog enables
     // the owner DialogBox disabled, and DialogBox doesn't enable it

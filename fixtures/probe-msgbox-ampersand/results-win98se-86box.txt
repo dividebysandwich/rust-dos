@@ -1,0 +1,7 @@
+text 0: control ID FFFF, SS_NOPREFIX 1, text same, client 255 x 54, DrawText height 52 with DT_NOPREFIX, 52 without
+text 0: the control holds the text's height with DT_NOPREFIX
+text 0: MessageBoxA = 1
+text 1: control ID FFFF, SS_NOPREFIX 1, text same, client 267 x 28, DrawText height 26 with DT_NOPREFIX, 26 without
+text 1: the control holds the text's height with DT_NOPREFIX
+text 1: MessageBoxA = 1
+done
