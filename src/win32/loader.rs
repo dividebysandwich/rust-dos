@@ -669,10 +669,8 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
 /// Whether `name` is a relative path with a folder in it, such as
 /// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
 /// root, a separator, and a first folder other than `.` or `..`. A path
-/// that starts with `.\` names a file in the current directory alone
-/// (fixtures/probe-loadlibrary-relative, case C). The probe has no case
-/// for `..\`, which is taken to name one under the current directory's
-/// parent alone in the same way.
+/// that starts with `.\` or `..\` names a file from the current
+/// directory alone (fixtures/probe-loadlibrary-relative, cases C and N).
 fn relative_with_folder(name: &str) -> bool {
     let first = name.split(['\\', '/']).next().unwrap_or("");
     name.contains(['\\', '/']) && !name.contains(':') && !matches!(first, "" | "." | "..")

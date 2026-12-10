@@ -81,6 +81,18 @@ void start(void)
     free_it(try_load("I", "C:\\", "NODIR\\PD1.DLL"));
     /* Forward slash. */
     free_it(try_load("J", "C:\\", "SUB/PD7.DLL"));
+    /* No extension: C:\PRB\SUB\PD8.DLL. */
+    free_it(try_load("K", "C:\\", "SUB\\PD8"));
+    /* In the current, the Windows and the system folders:
+       C:\TOP\PSUB\PD9.DLL, C:\WINDOWS\PSUB\PD9.DLL and
+       C:\WINDOWS\SYSTEM\PSUB\PD9.DLL, with C:\TOP current. */
+    free_it(try_load("L", "C:\\TOP", "PSUB\\PD9.DLL"));
+    /* In the Windows and the system folders: C:\WINDOWS\QSUB\PDA.DLL
+       and C:\WINDOWS\SYSTEM\QSUB\PDA.DLL. */
+    free_it(try_load("M", "C:\\", "QSUB\\PDA.DLL"));
+    /* Starting with "..": C:\WINDOWS\SUB2\PDC.DLL alone, which the
+       system folder's parent has, with C:\TOP current. */
+    free_it(try_load("N", "C:\\TOP", "..\\SUB2\\PDC.DLL"));
 
     put("done\r\n");
     CloseHandle(log);
