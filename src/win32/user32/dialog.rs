@@ -1984,7 +1984,15 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(S_CTRL, focus);
             gosub(t, SUB_SET_FOCUS, 611)
         }
-        611 => ret(t),
+        // The saved control is forgotten once it has the focus back, so
+        // a later WM_SETFOCUS with none saved goes to the first control:
+        // a dialog restored from minimized on Windows 98 SE gives its
+        // first button the focus, not the one that had it before
+        // (fixtures/probe-savebits-static).
+        611 => {
+            update_info(user(cpu), hwnd, |i| i.focus = 0);
+            ret(t)
+        }
         // DEFDLG_FindDefButton: S_FOUND.
         620 => {
             let mut list = Vec::new();
