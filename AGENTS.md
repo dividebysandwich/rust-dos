@@ -15,6 +15,9 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
+- Don't wrap what GitHub shows in a pull request, an issue or a comment:
+  it shows each line break. So the visible text of
+  `.github/pull_request_template.md` isn't wrapped either.
 
 ## Rust: rustfmt's default style for new code, no reformatting
 
@@ -86,12 +89,14 @@ small, must follow this lifecycle and the template in
 - Start its description from the template's file, since `gh pr create
   --body` and `--body-file` leave the template out. Keep every heading
   and box.
-- Tick a box once what it says is true of the branch's head, and untick
-  it when a later commit changes that. Where one doesn't apply, leave it
-  unticked and add "N/A:" and why.
+- Tick a box of its checklist once what it says is true of the branch's
+  head, and untick it when a later commit changes that. Where one
+  doesn't apply, leave it unticked and add "N/A:" and why. Of the
+  systems under "Evidence", tick those the change ran on.
 - Under "AI models", give the exact ID of each model that wrote any part
-  of the pull request, such as `claude-opus-5-5`. "Claude" or "GPT" alone
-  isn't enough. If you can't find out your own, say so and don't guess.
+  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
+  or "GPT" alone isn't enough. If you can't find out your own, say so and
+  don't guess.
 
 Steps, in this order:
 
@@ -175,18 +180,18 @@ Steps, in this order:
    that takes, and when the description needs a "Regression check"
    section.
 
-   Before it is marked ready, check that each of the template's boxes is
-   ticked or says why it doesn't apply, and that the models are named.
-
-   Check too that it still merges with main. Fetch both and run
-   `git merge-tree --write-tree origin/main origin/<branch>`: it exits
-   with 1 and names the files when the two conflict. Don't go by
+   Before it is marked ready, check that it still merges with main. Fetch
+   both and run `git merge-tree --write-tree origin/main origin/<branch>`:
+   it exits with 1 and names the files when the two conflict. Don't go by
    GitHub's `mergeable`. If it doesn't merge, the agent that has the
    branch's worktree merges main into the branch (no rebase, no
    force-push), keeps what both sides meant, and pushes. **Read
    `docs/merging-main.md` before you resolve a conflict or renumber a
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
+
+   Then check that each box of the template's checklist is ticked or says
+   why it doesn't apply, and that the models are named.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs

@@ -350,7 +350,7 @@ about your contribution.
   small or outdated models or limiting them to small contexts results in low 
   quality code and damage to existing functionality.
 * Usage of locally-hosted LLMs is encouraged, but not required.
-* **Name the exact model** (such as ``claude-opus-5-5``) in the pull request, 
+* **Name the exact model** (such as ``claude-opus-5-5``) in the pull request,
   under "AI models" in its template, if one wrote any part of it.
 * Please keep commits as vendor-neutral as possible, i.e. put skills into the 
   ``docs`` directory and reference them.

@@ -419,8 +419,8 @@ paragraphs after this list say. For each one:
    the branch, and open the pull request as a draft. Its description
    follows `.github/pull_request_template.md`, as `AGENTS.md`'s pull
    request lifecycle says, with `Fixes #<N>` under "Related issues" and
-   the model under "AI models". It opens with what the player sees on
-   main and with the fix. Fill in "Evidence" after step 7, and tick each
+   the models under "AI models". It opens with what the player sees on
+   main and with the fix. Fill in "Evidence" in step 8, and tick each
    box of the checklist as its step is done.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
@@ -487,8 +487,8 @@ paragraphs after this list say. For each one:
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
 8. **Write the evidence before marking the pull request ready.** Put
-   the positive comparison from step 7 in a dedicated `## Evidence`
-   section of the pull request description. Start with what improved on
+   the positive comparison from step 7 under the template's "Evidence"
+   heading in the pull request description. Start with what improved on
    the branch and how the comparison shows it. Give the main and
    reviewed branch commits, the game and scene, the settings and
    measurement window, and the trace or counter that shows the changed
@@ -515,13 +515,13 @@ paragraphs after this list say. For each one:
    requirement to a change that qualifies on removed work alone.
 
    Keep the target game's proof visible even when details are in a
-   fixture or log. `Manual testing` can list tests and procedure.
-   `Regression check` reports the other programs. Neither section
-   substitutes for the positive comparison. If evidence is missing,
-   say what's pending and keep the pull request a draft. If validation
-   fails, go back to step 2. When one session runs under a coordinator,
-   send the coordinator the evidence and let it mark the pull request
-   ready.
+   fixture or log. "Evidence" also lists the tests and how to repeat the
+   check. "Regression check" reports the other programs. Neither the
+   tests nor those programs substitute for the positive comparison. If
+   evidence is missing, say what's pending and keep the pull request a
+   draft. If validation fails, go back to step 2. When one session runs
+   under a coordinator, send the coordinator the evidence and let it
+   mark the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft
