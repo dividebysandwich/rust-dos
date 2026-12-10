@@ -895,30 +895,39 @@ fn mci_seeks_and_plays_a_cd_without_parameters() {
 
 /// What MCIAVI's "info" answers, as Windows 98 SE's did in
 /// fixtures/probe-mciavi-info-version, with the error each command
-/// gives. The Magic School Bus Explores Inside the Earth stops with
-/// "Use Video for Windows 1.1 or greater" unless "info avivideo
-/// version" answers.
+/// gives and the text it returns (None: not checked). The Magic School
+/// Bus Explores Inside the Earth stops with "Use Video for Windows 1.1
+/// or greater" unless "info avivideo version" answers. With a file
+/// open, "window text" gives the window's caption (Microsoft's MCI
+/// reference), and MPEGVideo keeps the other devices' keywords.
 #[test]
 fn avivideo_info_answers_as_windows_98s() {
-    const COMMANDS: [(&str, i32); 11] = [
-        ("info avivideo version", 0),
-        ("info avivideo product", 0),
-        ("open avivideo alias v", 0),
-        ("info v version", 0),
-        ("info v file", 274),
-        ("info v window text", 274),
-        ("info v usage", 274),
-        ("info v upc", 290),
-        ("info v identity", 290),
-        ("close v", 0),
-        ("info waveaudio version", 259),
+    const COMMANDS: [(&str, i32, Option<&str>); 18] = [
+        ("info avivideo version", 0, Some("4.03.1998")),
+        ("info avivideo product", 0, Some("Video for Windows")),
+        ("open avivideo alias v", 0, None),
+        ("info v version", 0, Some("4.03.1998")),
+        ("info v file", 274, Some("")),
+        ("info v window text", 274, Some("")),
+        ("info v usage", 274, Some("")),
+        ("info v upc", 290, Some("")),
+        ("info v identity", 290, Some("")),
+        ("close v", 0, Some("")),
+        ("info waveaudio version", 259, Some("")),
+        ("info waveaudio upc version", 259, Some("")),
+        ("open C:\\CLIP.AVI alias c", 0, None),
+        ("info c file", 0, Some("C:\\CLIP.AVI")),
+        ("info c window text", 0, Some("CLIP.AVI")),
+        ("close c", 0, Some("")),
+        ("info mpegvideo version", 259, Some("")),
+        ("info mpegvideo window text", 259, Some("")),
     ];
-    const RET: u32 = 0x300;
-    const CRLF: u32 = 0x340;
-    const BANG: u32 = 0x344;
-    const WRITTEN: u32 = 0x348;
-    let mut data = vec![0u8; 0x350];
-    for (i, (command, _)) in COMMANDS.iter().enumerate() {
+    const RET: u32 = 0x480;
+    const CRLF: u32 = 0x4C0;
+    const BANG: u32 = 0x4C4;
+    const WRITTEN: u32 = 0x4C8;
+    let mut data = vec![0u8; 0x4D0];
+    for (i, (command, _, _)) in COMMANDS.iter().enumerate() {
         put(&mut data, i * 0x40, command.as_bytes());
     }
     put(&mut data, CRLF as usize, b"\r\n");
@@ -937,7 +946,7 @@ fn avivideo_info_answers_as_windows_98s() {
         a.xor(ebx, ebx)?;
         call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
         a.mov(edi, eax)?;
-        for (i, &(_, error)) in COMMANDS.iter().enumerate() {
+        for (i, &(_, error, _)) in COMMANDS.iter().enumerate() {
             let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
             call(a, l.import(4), &args)?;
             // A wrong error counts, and its line starts with '!'.
@@ -969,16 +978,18 @@ fn avivideo_info_answers_as_windows_98s() {
         a.call(l.import(0))?;
         a.int3()
     });
-    let mut cpu = machine("avinfo", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    let files = [("T.EXE", exe), ("CLIP.AVI", avi_clip())];
+    let mut cpu = machine("avinfo", CoreMode::Normal, &files, |_| {});
     run_to_exit(&mut cpu, 20_000, |_| {});
     let text = printed(&cpu);
     assert_eq!(cpu.errorlevel, 0, "{text:?}");
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(
-        lines[..5],
-        ["4.03.1998", "Video for Windows", "1", "4.03.1998", ""],
-        "{text:?}"
-    );
+    assert_eq!(lines.len(), COMMANDS.len(), "{text:?}");
+    for (line, (command, _, answer)) in lines.iter().zip(COMMANDS) {
+        if let Some(answer) = answer {
+            assert_eq!(*line, answer, "{command}: {text:?}");
+        }
+    }
 }
 
 // The program's data for the mmio test: two file names, and the

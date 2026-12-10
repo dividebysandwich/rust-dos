@@ -435,9 +435,12 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
         MCI_GETDEVCAPS => capabilities(flags, p),
         MCI_INFO => {
             // Windows 98 SE's MCIAVI answers "Video for Windows" and
-            // "4.03.1998", and has no file to name when none is open
-            // (fixtures/probe-mciavi-info-version).
+            // "4.03.1998", and with no file open has no file, window
+            // text or usage to give (fixtures/probe-mciavi-info-version).
+            // MCIQTZ wasn't probed: MPEGVideo answers only its product
+            // and file.
             let mpeg = is_mpeg(cpu, i);
+            let element = device(cpu, i).element.clone();
             if flags & MCI_INFO_PRODUCT != 0 {
                 p.text = if mpeg {
                     "Built-in Windows MPEG video"
@@ -446,18 +449,28 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
                 }
                 .to_string();
             } else if flags & MCI_INFO_FILE != 0 {
-                if device(cpu, i).element.is_empty() {
+                if !mpeg && element.is_empty() {
                     return MCIERR_UNSUPPORTED_FUNCTION;
                 }
-                p.text = device(cpu, i).element.clone();
-            } else if flags & (MCI_DGV_INFO_TEXT | MCI_DGV_INFO_ITEM) != 0 {
-                // Windows 98 SE's MCIAVI answered neither with no file
-                // open; the built-in one keeps neither.
+                p.text = element;
+            } else if mpeg {
+                return MCIERR_MISSING_PARAMETER;
+            } else if flags & MCI_DGV_INFO_TEXT != 0 {
+                // The caption of the window the device paints, which
+                // Microsoft's MCI reference has digitalvideo's "info
+                // window text" give: the text USER keeps for it.
+                let hwnd = video(cpu, i).hwnd;
+                let caption = user32::user(cpu).window(hwnd).map(|w| w.text.clone());
+                let Some(caption) = caption.filter(|_| !element.is_empty()) else {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                };
+                p.text = caption.iter().map(|&b| b as char).collect();
+            } else if flags & MCI_DGV_INFO_ITEM != 0 {
+                // What MCIAVI gives for "usage" with a file open wasn't
+                // probed (#3675).
                 return MCIERR_UNSUPPORTED_FUNCTION;
-            } else if flags & MCI_INFO_VERSION != 0 && !mpeg {
-                p.text = "4.03.1998".to_string();
             } else if flags & MCI_INFO_VERSION != 0 {
-                return MCIERR_UNRECOGNIZED_KEYWORD;
+                p.text = "4.03.1998".to_string();
             } else {
                 return MCIERR_MISSING_PARAMETER;
             }
