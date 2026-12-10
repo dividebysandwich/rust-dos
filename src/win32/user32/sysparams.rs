@@ -454,7 +454,7 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, text)| {
                 let text = crate::dosstr::to_bytes(text.trim_start());
-                crate::win32::kernel32::parse_int(&text)
+                leading_decimal(&text)
             });
         let value = stored.or_else(|| {
             let key = name.as_bytes();
@@ -465,6 +465,21 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             None => user(cpu).params.retain(|p| p.0 != action),
         }
     }
+}
+
+/// The number at the start of a registry value's text, as Wine's wcstol
+/// reads it in base 10: an optional '-' and decimal digits, in 32 bits;
+/// 0 if there are none.
+fn leading_decimal(text: &[u8]) -> u32 {
+    let (negative, digits) = match text.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, text),
+    };
+    let n = digits
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .fold(0u32, |n, &d| n.wrapping_mul(10).wrapping_add((d - b'0') as u32));
+    if negative { n.wrapping_neg() } else { n }
 }
 
 /// SPI_SETKEYBOARDSPEED or SPI_SETKEYBOARDDELAY (`action`) set the
