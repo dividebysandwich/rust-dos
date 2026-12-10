@@ -16,8 +16,7 @@ bytes to read and write, and calls Write, SetSize or CopyTo on them.
 `build.cmd` builds `stgprb.exe` with Visual Studio 2019's x86 tools.
 `tools/guest_probe.py` ran it on Windows 98 SE in 86Box, with
 `C:\STGPRB\STGPRB.EXE` and its log `C:\STGPRB\STGPRB.TXT`.
-`results-win98se-86box.txt` is Windows 98 SE's log, and
-`results-rust-dos.txt` that of rust-dos with #3712.
+`results-win98se-86box.txt` is Windows 98 SE's log.
 
 The copy with the stream has its FAT in sectors 0 and 2, its directory
 in sector 1, and `Data` from sector 3. The 12288-byte copy holds
