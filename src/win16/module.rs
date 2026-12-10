@@ -671,10 +671,19 @@ pub fn entry_point(cpu: &Cpu, module: u16, ordinal: u16) -> u32 {
         };
         return match apis[i].run {
             builtin::Run::Value(f) => (CONSTANT_SEL as u32) << 16 | f(cpu) as u32,
-            builtin::Run::Data(_) => {
-                let sel = m.segments.get(1).map_or(0, |s| s.selector);
+            // A variable the module's data segment holds. KERNEL's code
+            // segment has room for stubs past its own, so in a state
+            // saved since #1599 a variable appended later still has a
+            // stub's place, but the data segment the older build made
+            // has no room for it, or the module has none.
+            builtin::Run::Data(bytes) => {
                 let offset = builtin::data_offset(builtin::MODULES[b as usize], i);
-                ((sel as u32) << 16) | offset as u32
+                match m.segments.get(1) {
+                    Some(s) if offset as u32 + bytes.len() as u32 <= s.size => {
+                        ((s.selector as u32) << 16) | offset as u32
+                    }
+                    _ => 0,
+                }
             }
             _ => {
                 let sel = m.segments.first().map_or(0, |s| s.selector);
