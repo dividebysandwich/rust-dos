@@ -354,15 +354,18 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode_owner == GLIDE
 }
 
-/// Give back the display Glide took. The DirectDraw object whose
-/// cooperative level is still exclusive and full-screen has exclusive
-/// mode again (`resume_exclusive`), and the display its primary
-/// surface's mode, the one that object set: its primary is lost, as
+/// Give back the display Glide took, as grSstControl and grSstWinClose
+/// do. The DirectDraw object whose cooperative level is still exclusive
+/// and full-screen has exclusive mode again (`resume_exclusive`), and
+/// the display its primary surface's mode, the one that object set,
+/// with the primary's palette in the DAC: its primary is lost, as
 /// Glide's mode took the video memory, and Restore can bring it back.
-/// Without such an object or primary, or when that mode's picture is
-/// larger than the desktop's, over which Glide's textures are, the
-/// display is the desktop's mode again, repainted, or text mode when
-/// there is no desktop.
+/// The display is the desktop's mode again, repainted, or text mode
+/// when there is no desktop, without such an object or primary, when
+/// the primary has the desktop's mode (Restore finds that too), when
+/// the object's window has given the screen to another program's
+/// (`directdraw::app_step` keeps the desktop's mode then), or when the
+/// mode's picture would cover Glide's textures.
 ///
 /// On a real Banshee or Voodoo3 a program never gets here with both
 /// open: 3dfx's Glide 2 takes exclusive mode on the program's window
@@ -381,22 +384,36 @@ pub fn give_back(cpu: &mut Cpu) {
         0 => resumable(cpu),
         id => id,
     };
-    // Glide's textures on the card start above the desktop's picture
-    // (#441), so a mode whose picture is larger can't come back.
+    // Glide's textures on the card start above both the desktop's
+    // picture and Glide's own (`glide::hw::banshee_floor`, #441), so a
+    // mode whose picture is larger can't come back over them. Glide's
+    // picture is the display's now.
     let d = screen::desktop(cpu);
-    let fits = |&(w, h, bpp): &(u32, u32, u32)| w * h * bpp.div_ceil(8) <= d.pitch * d.height;
-    let mode = primary_mode(cpu, id).filter(|m| fits(m) && modes(cpu).contains(m));
-    let set_again = mode.is_some_and(|(w, h, bpp)| set(cpu, id, w, h, bpp, 60).is_some());
+    let room = screen_len(cpu).max(d.pitch * d.height);
+    let fits = |&(w, h, bpp): &(u32, u32, u32)| w * h * bpp.div_ceil(8) <= room;
+    let desktop = (d.width, d.height, d.bpp);
+    let away = super::directdraw::ddraw(cpu, id).is_some_and(|o| *o.deactivated);
+    let primary = primary_of(cpu, id).filter(|&(mode, _)| {
+        !away && mode != desktop && fits(&mode) && modes(cpu).contains(&mode)
+    });
+    let set_again = primary.is_some_and(|((w, h, bpp), _)| set(cpu, id, w, h, bpp, 60).is_some());
     if !set_again {
         restore(cpu);
     }
     resume_exclusive(cpu);
+    // Back in exclusive mode in its own mode, the primary's palette is
+    // the DAC's again, as SetCooperativeLevel and the window's return
+    // to the screen (`directdraw::app_step`) put it there.
+    if let Some((_, palette)) = primary.filter(|&(_, p)| set_again && p != 0) {
+        super::palette::show(cpu, palette);
+    }
 }
 
 /// The mode of the primary surface of the DirectDraw object `id`, the
-/// one the display had when the object made it: width, height and bits
-/// a pixel. None for no object (0), or one without a primary.
-fn primary_mode(cpu: &mut Cpu, id: u32) -> Option<(u32, u32, u32)> {
+/// one the display had when the object made it (width, height and bits
+/// a pixel), and the interface of its palette, 0 if none. None for no
+/// object (0), or one without a primary.
+fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     if id == 0 {
         return None;
     }
@@ -404,7 +421,7 @@ fn primary_mode(cpu: &mut Cpu, id: u32) -> Option<(u32, u32, u32)> {
     let primary =
         state.ids(|o| o.owner == id && o.surface.as_ref().is_some_and(|s| s.is_primary()));
     let s = state.surface(*primary.first()?)?;
-    Some((s.width, s.height, s.format.bits))
+    Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
 /// After Glide had the display (`take`), the display's DirectDraw object
