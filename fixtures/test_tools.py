@@ -330,6 +330,8 @@ class Run(Tools):
         extra = ["--allow-warning", "it isn't there", "--allow-warning", "can't be listed"]
         code, text = self.play(extra=extra, warning=True, status_warnings=[warning])
         self.assertEqual(code, 0, text)
+        allowed = self.result()["allowed_warnings"]
+        self.assertEqual(allowed, ["it isn't there", "can't be listed"])
 
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"

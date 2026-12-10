@@ -239,7 +239,8 @@ output as it starts, such as "[CONFIG] Warning: ...", or one in the
 "warnings" of /api/status at a stop. It says that the run isn't set up
 as the plan meant, such as a line of the configuration that couldn't be
 used. --allow-warning TEXT lets the warnings that contain TEXT through;
-it can be given more than once.
+it can be given more than once. result.json's "allowed_warnings" lists
+the TEXTs given.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -1264,8 +1265,9 @@ def spawn(command, env, run):
 
 def warning_lines(text):
     """The warnings in the emulator's output: lines such as
-    "[CONFIG] Warning: ..." (`is_warning` in src/bus.rs)."""
-    return re.findall(r"^\[[A-Z0-9]+\] Warning: .*$", text, re.M)
+    "[CONFIG] Warning: ...", a tag with no space in it, then "Warning: "
+    (`is_warning` in src/bus.rs)."""
+    return re.findall(r"^\[[^\]\s]+\] Warning: .*$", text, re.M)
 
 
 def unexpected(warnings, allowed):
@@ -1434,6 +1436,10 @@ def run_plan(options):
             "inputs": inputs,
             "listing": before,
         },
+        # What --allow-warning let through, which a reader of the
+        # evidence has to know. Not in "same": main may warn about what
+        # the branch fixes.
+        "allowed_warnings": list(options.allow_warning),
         "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],

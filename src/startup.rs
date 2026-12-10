@@ -181,20 +181,7 @@ pub(crate) fn create_cpu(
             .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
             .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
-    // The other drives too: a game whose CD image path is wrong would
-    // otherwise start without the drive and end at once (Lands of Lore's
-    // LOLCD.EXE with exit code 1), with a line in the log alone to say
-    // why. A path that isn't there is told with the line to change.
-    let others: Vec<_> = config.drives.iter().filter(|s| s.drive != DRIVE_C).cloned().collect();
-    let file = config.source.clone().unwrap_or_else(|| PathBuf::from("the configuration"));
-    crate::path_errors::check_profile_drives(&file, &others).map_err(|e| e.text)?;
-    for spec in &others {
-        let key = disk::drive_key(spec.drive);
-        let path = spec.path.display();
-        cpu.bus
-            .mount_drive(spec.drive, &spec.path, spec.opts.clone(), false)
-            .map_err(|e| format!("Drive {}: can't be set up from {}: {}", key, path, e))?;
-    }
+    mount_other_drives(&mut cpu, config)?;
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
     for drive in 0..disk::DRIVE_SLOTS {
@@ -218,6 +205,26 @@ pub(crate) fn create_cpu(
     }
     memory.tell(&mut cpu.bus);
     Ok(cpu)
+}
+
+/// Mount the configuration's drives other than C:. One that can't be
+/// set up is the start's error, as C: is: a game whose CD image path is
+/// wrong would otherwise start without the drive and end at once (Lands
+/// of Lore's LOLCD.EXE with exit code 1), with a line in the log alone
+/// to say why. A path that isn't there is told with the line to change.
+fn mount_other_drives(cpu: &mut Cpu, config: &config::Config) -> Result<(), String> {
+    let others: Vec<_> =
+        config.drives.iter().filter(|s| s.drive != disk::DRIVE_C).cloned().collect();
+    let file = config.source.clone().unwrap_or_else(|| PathBuf::from("the configuration"));
+    crate::path_errors::check_profile_drives(&file, &others).map_err(|e| e.text)?;
+    for spec in &others {
+        let key = disk::drive_key(spec.drive);
+        let path = spec.path.display();
+        cpu.bus
+            .mount_drive(spec.drive, &spec.path, spec.opts.clone(), false)
+            .map_err(|e| format!("Drive {}: can't be set up from {}: {}", key, path, e))?;
+    }
+    Ok(())
 }
 
 /// Drive C: as the command line or the configuration file gives it, to
@@ -1175,19 +1182,16 @@ mod tests {
         let base = scratch("missing-cd");
         let game = base.join("game");
         std::fs::create_dir_all(&game).unwrap();
-        let disc = base.join("discLOLCD.iso");
-        let text = format!(
-            "[drives]\nC=\"{}\"\nD=\"{}\" cdrom\n",
-            game.display(),
-            disc.display()
-        );
+        let disc = base.join("disc").join("LOLCD.iso");
+        let text = format!("[drives]\nC=\"{}\"\nD=\"{}\" cdrom\n", game.display(), disc.display());
         let config = crate::config::parse(&text, &base, None);
-        let args = args(&[]);
-        let c = drive_c(&args, &config).unwrap();
-        let memory = crate::config::Memory { mb: 4, derived: false, source: "memsize".into() };
-        let error = super::create_cpu(&args, &config, &memory, &c).err().expect("an error");
+        // The mounts alone: `create_cpu` would also open the log file,
+        // the user's own rust-dos.log where no --log is given, and set
+        // the process's crash hooks.
+        let mut cpu = crate::cpu::Cpu::with_memory(game.clone(), 4);
+        let error = super::mount_other_drives(&mut cpu, &config).expect_err("an error");
         assert!(error.contains("The CD-ROM drive D:"), "{error}");
-        assert!(error.contains("discLOLCD.iso"), "{error}");
+        assert!(error.contains("LOLCD.iso"), "{error}");
         std::fs::remove_dir_all(&base).unwrap();
     }
 }
