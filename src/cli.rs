@@ -28,7 +28,8 @@ pub struct RunOptions {
     /// Print the text screen at the end if nothing went through DOS's
     /// console: for programs that write to the screen's memory.
     pub screen: bool,
-    /// Win32 console programs run with the built-in Windows.
+    /// The built-in Windows is on from the start (`win32=true`); without
+    /// it, it starts for the first Windows program (`win32=auto`).
     pub win32: bool,
 }
 
@@ -56,9 +57,10 @@ pub fn run(options: RunOptions) -> i32 {
         eprintln!("rust-dos: {} is not a folder", options.dir.display());
         return ABORTED;
     }
+    use crate::config::Win32Mode;
     let settings = Settings {
         memsize: options.memory_mb,
-        win32: options.win32,
+        win32: if options.win32 { Win32Mode::On } else { Win32Mode::Auto },
         ..Settings::default()
     };
     let mut cpu = Cpu::with_memory(options.dir.clone(), settings.memory_mb());

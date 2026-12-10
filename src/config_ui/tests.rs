@@ -1897,12 +1897,16 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
     // It takes away the system directory's DLLs a running Windows
     // program may load (`win32::dll_files::sync`).
     assert_eq!(Item::Win32.applies(), Applies::AtPrompt);
-    assert_eq!(ui.item().map(|i| i.value(&ui.settings, None)).as_deref(), Some("off"));
-    assert_eq!(listed(&mut ui, &mut host), ["off", "on"]);
+    let auto = "auto (for Windows programs)";
+    assert_eq!(ui.item().map(|i| i.value(&ui.settings, None)).as_deref(), Some(auto));
+    assert_eq!(listed(&mut ui, &mut host), [auto, "on", "off"]);
+    use crate::config::Win32Mode;
     pick(&mut ui, &mut host, "on");
-    assert!(host.applied.last().unwrap().win32);
+    assert_eq!(host.applied.last().unwrap().win32, Win32Mode::On);
     pick(&mut ui, &mut host, "off");
-    assert!(!host.applied.last().unwrap().win32);
+    assert_eq!(host.applied.last().unwrap().win32, Win32Mode::Off);
+    pick(&mut ui, &mut host, auto);
+    assert_eq!(host.applied.last().unwrap().win32, Win32Mode::Auto);
 }
 
 /// The built-in Windows' desktop depth (`win32_depth`) follows it on the
@@ -1972,7 +1976,7 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     use crate::video::adapter::Adapter;
     let mut host = FakeHost::new();
     let settings = Settings {
-        win32: true,
+        win32: crate::config::Win32Mode::On,
         machine: Adapter::S3Virge,
         win32_depth: DesktopDepth::TrueColor32,
         ..Settings::default()
@@ -2012,7 +2016,7 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
     use crate::config::DesktopDepth;
     let mut host = FakeHost::new();
     let settings = Settings {
-        win32: true,
+        win32: crate::config::Win32Mode::On,
         win32_depth: DesktopDepth::TrueColor24,
         ..Settings::default()
     };

@@ -69,6 +69,21 @@ fn alloc_block(code: &mut Code) {
         .emit(&[0x8B, 0xF0]); // mov si,ax
 }
 
+/// On demand (`win32=auto`), DOS loading a Windows 3.1 program starts
+/// the built-in Windows for it, as for a Win32 one, and the machine is
+/// plain DOS again once it has ended.
+#[test]
+fn on_demand_a_windows_3_1_program_starts_the_built_in_windows() {
+    let mut code = Code::new();
+    code.emit(&[0xB0, 0x2A]).exit_al(); // mov al,2Ah
+    let (exit, log) = win16::run_with("auto16", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.on_demand = true;
+    });
+    assert_eq!(exit, 0x2A, "{log}");
+    let starts = log.lines().find(|l| l.starts_with("[W32] The built-in Windows starts for"));
+    assert!(starts.is_some_and(|l| l.contains("T.EXE (win32=auto in [emulator])")), "{log}");
+}
+
 #[test]
 fn a_segment_flagged_32_bit_loads_as_16_bit_and_can_make_itself_32_bit() {
     // Makes its own selector 32-bit, as Metal Marines' 32-bit segment

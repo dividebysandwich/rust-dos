@@ -76,7 +76,7 @@ const INI_FILES: [(&str, &str); 2] = [
 
 /// The built-in DLLs there are, by their places in `DLLS`.
 fn present(bus: &Bus) -> Vec<usize> {
-    if !bus.win32.enabled {
+    if !bus.win32.shown() {
         return Vec::new();
     }
     (0..DLLS.len())
@@ -99,7 +99,7 @@ pub fn sync(bus: &mut Bus) {
         .iter()
         .map(|&i| (DLLS[i].name.to_string(), stubs::file(i, version).into()))
         .collect();
-    if bus.win32.enabled {
+    if bus.win32.shown() {
         files.push((
             "REGSVR32.EXE".to_string(),
             super::regsvr32::file(bus).into(),
@@ -120,7 +120,7 @@ pub fn sync(bus: &mut Bus) {
         );
     }
     bus.disk.set_system_files(SYSTEM_DIR, files);
-    let programs = if bus.win32.enabled {
+    let programs = if bus.win32.shown() {
         let mut programs = vec![
             (
                 "NOTEPAD.EXE".to_string(),
@@ -152,7 +152,7 @@ pub fn sync(bus: &mut Bus) {
         Vec::new()
     };
     bus.disk.set_system_files(WINDOWS_DIR, programs);
-    bus.disk.show_system_dir(FONTS_DIR, bus.win32.enabled);
+    bus.disk.show_system_dir(FONTS_DIR, bus.win32.shown());
     bus.win32.dll_files = Some(wanted);
 }
 

@@ -373,7 +373,10 @@ impl Item {
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
-            Win32 => on_off(|s, on| s.win32 = on),
+            Win32 => {
+                use crate::config::Win32Mode;
+                each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
+            }
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
                 // True Color depth, which picking writes, also over the
