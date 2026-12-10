@@ -549,25 +549,32 @@ impl DiskController {
     /// and is put where its key says (`cd_place`), the same place each
     /// time. Other files are on no disc.
     pub fn cd_sectors(&self, sft: u16, bytes: u32) -> Option<(i64, u32)> {
+        let end = self.position(sft)?;
+        let start = end.saturating_sub(bytes as u64);
+        self.cd_open_sectors(sft, start, (end - start) as u32)
+    }
+
+    /// `cd_sectors` for `bytes` of the open file `sft` from its byte
+    /// `offset`.
+    pub fn cd_open_sectors(&self, sft: u16, offset: u64, bytes: u32) -> Option<(i64, u32)> {
         let file = self.open_files.get(&sft)?;
         let first = match &file.data {
             OpenData::Image(_, extent, _) => extent.lba as i64,
             OpenData::Host(..) => cd_place(file.key()),
             _ => return None,
         };
-        let end = self.position(sft)?;
-        sectors_of(first, end.saturating_sub(bytes as u64), end)
+        sectors_of(first, offset, offset + bytes as u64)
     }
 
-    /// `cd_sectors` for the whole file at `dos_path`, `bytes` long, read
-    /// at once (a program's load).
-    pub fn cd_file_sectors(&self, dos_path: &str, bytes: u32) -> Option<(i64, u32)> {
+    /// `cd_sectors` for `bytes` of the file at `dos_path` from its byte
+    /// `offset`, read at once (a program's load, a media file's headers).
+    pub fn cd_file_sectors(&self, dos_path: &str, offset: u64, bytes: u32) -> Option<(i64, u32)> {
         let first = match self.file_data(dos_path)? {
             FileData::Image(_, extent) => extent.lba as i64,
             FileData::Host(_) => cd_place(self.file_key(dos_path)),
             _ => return None,
         };
-        sectors_of(first, 0, bytes as u64)
+        sectors_of(first, offset, offset + bytes as u64)
     }
 
     /// Where in the open file `sft` the next read or write goes.

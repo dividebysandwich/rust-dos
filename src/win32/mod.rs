@@ -1592,7 +1592,7 @@ fn create_process(
     suspended: bool,
 ) -> Result<Created, String> {
     let file = cpu
-        .read_program_file(path)
+        .read_module_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
     create_process_from(
         cpu,

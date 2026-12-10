@@ -235,6 +235,14 @@ pub struct DiskIo {
     /// (`exec::win32_trap`). It is taken when the service is done, before
     /// a state can be saved, so a state doesn't keep it.
     cd_pending_ns: u64,
+    /// The CD drives whose heads that time moved on, each with when its
+    /// head was busy until before (`Head::since`): a time that nothing
+    /// waits for gives them back (`Bus::drop_cd_time`).
+    cd_heads: Vec<(u8, f64)>,
+    /// While set, reads from a CD take no time: the built-in Windows reads
+    /// a whole media file for its player, which charges what a player
+    /// reads itself (`media::open_file`).
+    pub cd_quiet: bool,
 }
 
 impl DiskIo {
@@ -252,8 +260,13 @@ impl DiskIo {
     }
 
     /// Charge `ns` of a CD drive's time.
-    pub fn charge_cd(&mut self, ns: u64) {
+    /// `drive`'s head was busy until `busy` (seconds of emulated time)
+    /// before the charge (`Bus::drop_cd_time`).
+    pub fn charge_cd(&mut self, drive: u8, busy: f64, ns: u64) {
         self.cd_pending_ns += ns;
+        if !self.cd_heads.iter().any(|&(d, _)| d == drive) {
+            self.cd_heads.push((drive, busy));
+        }
     }
 
     /// The CD drive's time charged so far, in nanoseconds.
@@ -261,19 +274,29 @@ impl DiskIo {
         self.cd_pending_ns
     }
 
-    /// All the time charged, the CD drive's included.
+    /// All the time charged, the CD drive's included, for a wait.
     pub fn take_pending(&mut self) -> u64 {
-        std::mem::take(&mut self.pending_ns) + std::mem::take(&mut self.cd_pending_ns)
+        std::mem::take(&mut self.pending_ns) + self.take_cd_pending()
     }
 
-    /// The CD drive's time charged, which `clear` would drop.
+    /// The CD drive's time charged, for a wait.
     pub fn take_cd_pending(&mut self) -> u64 {
+        self.cd_heads.clear();
         std::mem::take(&mut self.cd_pending_ns)
     }
 
+    /// The CD drive's time charged, which nothing waits for, and the
+    /// drives it moved on with when each was busy until before.
+    pub fn drop_cd_pending(&mut self) -> Vec<(u8, f64)> {
+        self.cd_pending_ns = 0;
+        std::mem::take(&mut self.cd_heads)
+    }
+
+    /// Drop the floppy's and the hard disk's time charged: what it set is
+    /// how long their noise goes on. The CD drive's goes with
+    /// `Bus::clear_disk_time`.
     pub fn clear(&mut self) {
         self.pending_ns = 0;
-        self.cd_pending_ns = 0;
     }
 }
 
@@ -328,12 +351,195 @@ pub fn wait(cpu: &mut Cpu) {
 
 // The delay a disk access still owes; how long they take is the
 // configuration's.
-crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns });
+/// How much of the program file `file` its loader reads as it starts it,
+/// from the file's start, which takes a drive's time (`cd_speed`,
+/// `hard_disk_speed`): DOS's EXEC (`windows` false) or the built-in
+/// Windows' loader of programs and DLLs (`windows` true). Data appended
+/// after the image, such as a self-extracting archive's or the program a
+/// bound DOS extender loads, the program reads itself, and that read
+/// takes its own time.
+///
+/// - An MZ program without a Windows header: the load module, as long
+///   as the header's page count says (e_cp, e_cblp).
+/// - An NE or PE program for EXEC: its headers (`headers_len`), which
+///   show it is a Windows program; the Windows loader then reads it.
+/// - An NE program or DLL for Windows: the headers and tables, and the
+///   segments. Windows 3.1 loads the PRELOAD segments with the module
+///   and the others when they are first called, which the built-in
+///   Windows loads with the module too (#3746).
+/// - A PE program or DLL for Windows: the headers and the sections'
+///   data. Windows pages them in as the program touches them, which the
+///   built-in Windows loads with the module too (#3746).
+/// - An LE or LX one (a DOS extender's, a VxD): the MZ load module,
+///   which reads the rest itself.
+/// - Anything else, a COM program or a batch file: all of it.
+pub fn program_image_len(file: &[u8], windows: bool) -> usize {
+    let u16_at =
+        |at: usize| file.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
+    let u32_at = |at: usize| {
+        file.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    };
+    if !(file.starts_with(b"MZ") || file.starts_with(b"ZM")) {
+        return file.len();
+    }
+    let load_module = match (u16_at(2), u16_at(4)) {
+        (Some(last), Some(pages)) if pages > 0 => {
+            pages * 512 - if last % 512 != 0 { 512 - last % 512 } else { 0 }
+        }
+        _ => file.len(),
+    };
+    let image = (|| {
+        // A new header only where the relocations start at 40h or later.
+        if u16_at(0x18)? < 0x40 {
+            return None;
+        }
+        let new = u32_at(0x3C)?;
+        let kind = file.get(new..new + 2)?;
+        if !windows && (kind == b"PE" || kind == b"NE") {
+            return Some(headers_len(file));
+        }
+        match kind {
+            b"PE" => {
+                let sections = u16_at(new + 6)?;
+                let optional = u16_at(new + 20)?;
+                let mut end = u32_at(new + 24 + 60)?;
+                let table = new + 24 + optional;
+                for i in 0..sections {
+                    let entry = table + i * 40;
+                    let (size, at) = (u32_at(entry + 16)?, u32_at(entry + 20)?);
+                    if size > 0 {
+                        end = end.max(at.saturating_add(size));
+                    }
+                }
+                Some(end)
+            }
+            b"NE" => {
+                let shift = match u16_at(new + 0x32)? {
+                    0 => 9,
+                    shift => shift.min(16),
+                };
+                let entries = new + u16_at(new + 4)? + u16_at(new + 6)?;
+                let names = u32_at(new + 0x2C)? + u16_at(new + 0x20)?;
+                let mut end = entries.max(names);
+                let table = new + u16_at(new + 0x22)?;
+                for i in 0..u16_at(new + 0x1C)? {
+                    let entry = table + i * 8;
+                    let (sector, len) = (u16_at(entry)?, u16_at(entry + 2)?);
+                    if sector > 0 {
+                        let len = if len == 0 { 0x10000 } else { len };
+                        end = end.max((sector << shift) + len);
+                    }
+                }
+                Some(end)
+            }
+            _ => None,
+        }
+    })();
+    image.unwrap_or(load_module).min(file.len())
+}
+
+/// How much of `file` a loader reads to see what kind of program it is:
+/// the MZ header, and the 64 bytes of the new header it points to.
+pub fn headers_len(file: &[u8]) -> usize {
+    let new_header = file
+        .get(0x3C..0x40)
+        .map_or(0, |at| u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize);
+    file.len().min(new_header.saturating_add(0x40).max(0x40))
+}
+
+crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns, cd_heads, cd_quiet });
 
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An MZ header of a file `pages` 512-byte pages long, the last
+    /// holding `last` bytes, with a new header at `new` (0 for none).
+    fn mz(len: usize, pages: u16, last: u16, new: u32) -> Vec<u8> {
+        let mut file = vec![0u8; len];
+        file[..2].copy_from_slice(b"MZ");
+        file[2..4].copy_from_slice(&last.to_le_bytes());
+        file[4..6].copy_from_slice(&pages.to_le_bytes());
+        if new != 0 {
+            file[0x18] = 0x40;
+            file[0x3C..0x40].copy_from_slice(&new.to_le_bytes());
+        }
+        file
+    }
+
+    fn put16(file: &mut [u8], at: usize, v: u16) {
+        file[at..at + 2].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn put32(file: &mut [u8], at: usize, v: u32) {
+        file[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    #[test]
+    fn exec_reads_a_dos_program_s_load_module_only() {
+        // 3 pages, 100 bytes in the last: 1124 bytes, with an overlay of
+        // 30 KB after them.
+        let file = mz(32 * 1024, 3, 100, 0);
+        assert_eq!(program_image_len(&file, false), 1124);
+        // A last page that is full (0) counts whole.
+        assert_eq!(program_image_len(&mz(4096, 2, 0, 0), false), 1024);
+        // A COM program or a batch file: all of it.
+        assert_eq!(program_image_len(b"@echo off\r\n", false), 11);
+    }
+
+    #[test]
+    fn windows_reads_a_pe_file_s_headers_and_sections() {
+        // A PE header at 80h with two sections, the last ending at
+        // 3000h, and 1 MB of a self-extractor's archive after it.
+        let mut file = mz(0x103000, 1, 0x80, 0x80);
+        file[0x80..0x82].copy_from_slice(b"PE");
+        put16(&mut file, 0x80 + 6, 2);
+        put16(&mut file, 0x80 + 20, 0xE0);
+        put32(&mut file, 0x80 + 24 + 60, 0x400);
+        let table = 0x80 + 24 + 0xE0;
+        put32(&mut file, table + 16, 0x1000);
+        put32(&mut file, table + 20, 0x400);
+        put32(&mut file, table + 40 + 16, 0x1C00);
+        put32(&mut file, table + 40 + 20, 0x1400);
+        assert_eq!(program_image_len(&file, true), 0x3000);
+        // EXEC looks at its headers before it hands it over.
+        assert_eq!(program_image_len(&file, false), 0xC0);
+    }
+
+    #[test]
+    fn windows_reads_an_ne_file_s_tables_and_segments() {
+        // An NE header at 80h, its segments in 512-byte units: one at
+        // sector 4 of 300h bytes, one at sector 8 of 64 KB (0).
+        let mut file = mz(0x30000, 1, 0x80, 0x80);
+        file[0x80..0x82].copy_from_slice(b"NE");
+        put16(&mut file, 0x80 + 4, 0x100); // entry table
+        put16(&mut file, 0x80 + 6, 0x20);
+        put16(&mut file, 0x80 + 0x1C, 2); // segments
+        put16(&mut file, 0x80 + 0x22, 0x40); // segment table
+        put16(&mut file, 0x80 + 0x32, 9);
+        put32(&mut file, 0x80 + 0x2C, 0x200); // non-resident names
+        put16(&mut file, 0x80 + 0x20, 0x10);
+        let table = 0x80 + 0x40;
+        put16(&mut file, table, 4);
+        put16(&mut file, table + 2, 0x300);
+        put16(&mut file, table + 8, 8);
+        put16(&mut file, table + 10, 0);
+        assert_eq!(program_image_len(&file, true), 0x1000 + 0x10000);
+    }
+
+    #[test]
+    fn a_file_passed_over_is_read_as_far_as_its_headers() {
+        // An MZ header pointing to a new header at 0x80: up to its end.
+        let mut file = vec![0u8; 4096];
+        file[0x3C] = 0x80;
+        assert_eq!(headers_len(&file), 0xC0);
+        // No pointer: the MZ header alone, and never past the file's end.
+        assert_eq!(headers_len(&[0u8; 0x20]), 0x20);
+        assert_eq!(headers_len(&[0u8; 0x200][..0x3C]), 0x3C);
+        file[0x3C..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(headers_len(&file), 4096);
+    }
 
     #[test]
     fn settings_parse_and_rates() {

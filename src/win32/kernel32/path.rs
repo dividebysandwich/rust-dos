@@ -657,15 +657,21 @@ type Whole = (Vec<u8>, (u16, u16), u16);
 /// The file `path`, read through DOS.
 pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
     let sft = open_to_read(cpu, path)?;
-    let disk = &mut cpu.bus.disk;
     let mut data = Vec::new();
     let result = loop {
-        match disk.read_file(sft, 0x8000) {
+        match cpu.bus.disk.read_file(sft, 0x8000) {
             Ok(bytes) if bytes.is_empty() => break Ok(()),
-            Ok(bytes) => data.extend(bytes),
+            Ok(bytes) => {
+                // The drive's time and noise, as a handle's read takes
+                // them.
+                let n = bytes.len() as u32;
+                data.extend(bytes);
+                crate::interrupts::int21::bus_file_io(&mut cpu.bus, sft, n, Some(false));
+            }
             Err(code) => break Err(code as u32),
         }
     };
+    let disk = &mut cpu.bus.disk;
     let stamp = disk.file_time(sft).unwrap_or((0, 0x21));
     disk.close_file(sft);
     let attr = disk.get_file_attribute(path).unwrap_or(0x20);

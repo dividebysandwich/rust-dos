@@ -508,9 +508,9 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     if vector == 14 && error.is_some_and(|e| e & 1 == 0) && super::mapping::fault_in(cpu, cpu.cr2) {
         super::memory::hold(&mut cpu.bus, cpu.cr3, cpu.cr2);
         // A CD drive's time for the page (`cd_speed`) isn't waited for
-        // (#3729). Dropped now, it doesn't put off where the drive's next
-        // read starts (`Bus::cd_head`).
-        cpu.bus.disk_io.take_cd_pending();
+        // (#3729). Dropped now, with the drive done by now, it doesn't put
+        // off where the drive's next read starts (`Bus::drop_cd_time`).
+        cpu.bus.drop_cd_time();
         super::system::enter_user(cpu, &ctx);
         return;
     }

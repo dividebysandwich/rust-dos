@@ -136,3 +136,103 @@ fn mscdex_s_absolute_read_takes_the_drive_s_time() {
     let mut max = machine("mscdex_max", CdSpeed::Maximum);
     assert!(run(&mut max, &READ_SECTORS, &[]) < 1000);
 }
+
+/// MOV DX,10; MOV CX,FFFFh; LOOP $; DEC DX; JNZ back; HLT: about 655,000
+/// instructions, 655 ms at 1000 a ms, for the drive to read on.
+const PAUSE: [u8; 12] = [0xBA, 0x0A, 0x00, 0xB9, 0xFF, 0xFF, 0xE2, 0xFE, 0x4A, 0x75, 0xF8, 0xF4];
+
+#[test]
+fn a_read_that_goes_on_in_the_sector_the_last_ended_in_reads_on() {
+    let mut cpu = machine("buffered_sector", CdSpeed::Rated(2));
+    // 2000 bytes, which end in the file's first sector.
+    let first = [
+        0xB8, 0x00, 0x3D, 0xBA, 0x00, 0x01, 0xCD, 0x21, 0x89, 0xC3, // open
+        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+        0xB9, 0xD0, 0x07, 0xB4, 0x3F, 0xCD, 0x21, // read 2000 bytes
+        0xF4,
+    ];
+    // 1000 more: the rest of the first sector and the start of the next.
+    let second = [
+        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+        0xB9, 0xE8, 0x03, 0xB4, 0x3F, 0xCD, 0x21, // read 1000 bytes
+        0xF4,
+    ];
+    run(&mut cpu, &first, b"D:\\DATA.BIN\0");
+    assert_eq!(cpu.ax(), 2000);
+    // Long enough for the drive to read 64 sectors ahead (430 ms at 2x),
+    // which pushes the first sector out of its own buffer.
+    let bx = cpu.bx();
+    run(&mut cpu, &PAUSE, &[]);
+    cpu.set_bx(bx);
+    let took = run(&mut cpu, &second, b"D:\\DATA.BIN\0");
+    assert_eq!(cpu.ax(), 1000);
+    // The first sector is in MSCDEX's buffer, and the second in the
+    // drive's: no seek, and no wait for a sector to come round.
+    assert!(took < 2000, "took {took} us");
+}
+
+#[test]
+fn a_drive_reads_one_thing_at_a_time() {
+    let mut cpu = machine("busy", CdSpeed::Rated(2));
+    // A read that a thread waits for, then one elsewhere on the disc that
+    // another thread makes at once: it starts when the first is done.
+    cpu.bus.cd_read(3, 100_000, 150);
+    let first = cpu.bus.disk_io.take_cd_pending();
+    cpu.bus.cd_read(3, 16, 1);
+    let second = cpu.bus.disk_io.take_cd_pending();
+    assert!(first > 500_000_000, "{first} ns");
+    assert!(second > first, "{first} ns, then {second} ns");
+}
+
+#[test]
+fn time_nothing_waits_for_doesn_t_hold_up_the_next_read() {
+    let mut cpu = machine("dropped", CdSpeed::Rated(2));
+    // A read whose time nothing waits for (a page that a program's own
+    // instruction faults in), then the sector after it: the drive is
+    // done with the first by now, and reads on.
+    cpu.bus.cd_read(3, 1000, 150);
+    assert!(cpu.bus.disk_io.cd_pending() > 500_000_000);
+    cpu.bus.drop_cd_time();
+    assert_eq!(cpu.bus.disk_io.cd_pending(), 0);
+    cpu.bus.cd_read(3, 1150, 1);
+    let next = cpu.bus.disk_io.take_cd_pending();
+    assert!(next < 20_000_000, "{next} ns");
+}
+
+#[test]
+fn an_absolute_read_that_fails_waits_for_the_sectors_it_reached() {
+    let mut cpu = machine("mscdex_fails", CdSpeed::Rated(2));
+    // READ_SECTORS for 1000 sectors (DX=03E8h), past the disc's end
+    // about 35 sectors on: it fails there, after their time alone, not
+    // after 1000 sectors' (6.7 s).
+    let mut code = READ_SECTORS;
+    code[16] = 0xE8;
+    code[17] = 0x03;
+    let took = run(&mut cpu, &code, &[]);
+    assert!(cpu.get_cpu_flag(CpuFlags::CF));
+    assert!(took < 600_000, "took {took} us");
+}
+
+#[test]
+fn a_seek_past_the_disc_s_end_doesn_t_move_the_head() {
+    let mut cpu = machine("seek_past", CdSpeed::Rated(2));
+    // MSCDEX's Seek (INT 2Fh 1510h, command 83h) to sector 10,000,000,
+    // then READ_SECTORS from sector 16: the head stays near the start,
+    // so neither takes a long seek (a whole stroke takes 400 ms at 2x).
+    let mut request = [0u8; 0x18];
+    request[0] = 0x18;
+    request[2] = 0x83;
+    request[0x14..0x18].copy_from_slice(&10_000_000u32.to_le_bytes());
+    let seek = [
+        0xB8, 0x00, 0x20, 0x8E, 0xC0, // MOV AX,2000h; MOV ES,AX
+        0xBB, 0x00, 0x01, // MOV BX,0100h
+        0xB9, 0x03, 0x00, // MOV CX,3
+        0xB8, 0x10, 0x15, 0xCD, 0x2F, // MOV AX,1510h; INT 2Fh
+        0xF4,
+    ];
+    let sought = run(&mut cpu, &seek, &request);
+    let read = run(&mut cpu, &READ_SECTORS, &[]);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF), "AX={:04X}", cpu.ax());
+    assert!(sought < 1000, "the seek took {sought} us");
+    assert!(read < 320_000, "the read took {read} us");
+}

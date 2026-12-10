@@ -454,7 +454,7 @@ fn file_io(cpu: &mut Cpu, handle: u16, bytes: u32, data: Option<bool>) {
 }
 
 /// `file_io`, for work that has only the bus.
-fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<bool>) {
+pub(crate) fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<bool>) {
     let disk = &bus.disk;
     let (Some(drive), None, Some(key)) = (
         disk.handle_drive(handle),

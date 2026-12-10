@@ -521,7 +521,7 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     // instruction.)
     if cpu.pending_command.is_some() {
         let cmd = cpu.pending_command.take().unwrap();
-        cpu.bus.disk_io.clear();
+        cpu.bus.clear_disk_time();
         // A batch file a batch line starts takes the place of the one
         // running.
         cpu.batch.dispatching = from_batch;
@@ -531,9 +531,13 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
             cpu.batch.settle();
         }
         // A program loaded from a slow disk starts once it's read.
-        let disk_time = cpu.bus.disk_io.take_pending();
-        if disk_time > 0 && cpu.state == CpuState::Running {
-            crate::diskio::wait_before(cpu, disk_time);
+        if cpu.state == CpuState::Running {
+            let disk_time = cpu.bus.disk_io.take_pending();
+            if disk_time > 0 {
+                crate::diskio::wait_before(cpu, disk_time);
+            }
+        } else {
+            cpu.bus.clear_disk_time();
         }
         return Shell::Handled;
     }
@@ -1579,21 +1583,33 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     });
     match kind {
         0x38 => {
-            cpu.bus.disk_io.clear();
+            cpu.bus.clear_disk_time();
             crate::interrupts::enter_hle(cpu, vector);
             crate::interrupts::handle_hle(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
             {
+                cpu.bus.clear_disk_time();
                 return;
             }
             if cpu.pm() {
                 // The service took the caller to protected mode (VCPI's
                 // switch, AX=DE0Ch): its frame is gone with the call.
+                cpu.bus.clear_disk_time();
                 flush_stale_tlb(cpu);
                 return;
             }
-            let disk_time = cpu.bus.disk_io.take_pending();
+            // A service that tries again, an interrupt handler's, and one
+            // that left the CPU stopped don't wait for their disks.
+            let waits = !cpu.hle_retry
+                && !(0x08..=0x0F).contains(&vector)
+                && cpu.state == CpuState::Running;
+            let disk_time = if waits {
+                cpu.bus.disk_io.take_pending()
+            } else {
+                cpu.bus.clear_disk_time();
+                0
+            };
             if cpu.hle_retry {
                 cpu.hle_retry = false;
                 if vector == 0x16 && crate::shell::abandon_input(cpu) {
@@ -1609,7 +1625,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                     // its return frame.
                     cpu.set_cpu_flag(CpuFlags::IF, true);
                 }
-            } else if disk_time > 0 && !(0x08..=0x0F).contains(&vector) && cpu.state == CpuState::Running {
+            } else if disk_time > 0 {
                 // Slow disk access: the service returns once it's done.
                 crate::diskio::begin_wait(cpu, vector, disk_time);
             } else {
@@ -1629,20 +1645,25 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
             // Only a CD drive's time is waited for here: the hard disk's
             // and the floppy's that these services charge (a secondary
             // COMMAND.COM's loads) stay as they were, for their noise.
-            cpu.bus.disk_io.take_cd_pending();
+            cpu.bus.drop_cd_time();
             crate::interrupts::handle_inline_bop(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
             {
+                cpu.bus.drop_cd_time();
                 return;
             }
             // A read of the CD driver's (MSCDEX's) goes on once the drive
             // has read, with `cd_speed`, as one through INT 2Fh does. The
             // wait's frame is a real-mode one, so a service that left the
             // CPU in protected mode doesn't wait.
-            let cd_time = cpu.bus.disk_io.take_cd_pending();
-            if cd_time > 0 && cpu.state == CpuState::Running && !cpu.pm() {
-                crate::diskio::wait_before(cpu, cd_time);
+            if cpu.state == CpuState::Running && !cpu.pm() {
+                let cd_time = cpu.bus.disk_io.take_cd_pending();
+                if cd_time > 0 {
+                    crate::diskio::wait_before(cpu, cd_time);
+                }
+            } else {
+                cpu.bus.drop_cd_time();
             }
         }
         _ => {
@@ -1743,7 +1764,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     // long the drive's noise goes on, so it starts from none and is
     // dropped when the call is done. A CD drive's time with `cd_speed` is
     // the exception (`hold_for_cd`).
-    cpu.bus.disk_io.clear();
+    cpu.bus.clear_disk_time();
     // Timed only for `cycles=max` (`Bus::service_time`). A call made while
     // the execution loop watches is in the watching's time already, which
     // counts as the frame's own work (`Observe::take_watched`).
@@ -1759,18 +1780,18 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if observed {
         crate::idle::after_service(cpu);
     }
-    let cd_time = cpu.bus.disk_io.take_cd_pending();
     cpu.bus.disk_io.clear();
     if let Some(before) = &before
         && guest_page_fault(cpu, before)
     {
         // The service runs again, and starts its DOS program then.
         crate::win32::dosvm::discard_pending(cpu);
+        cpu.bus.drop_cd_time();
         return true;
     }
     cpu.bus.guest_paging = None;
     // The thread waits while the CD drive reads what the call read.
-    crate::win32::thread::hold_for_cd(cpu, caller, cd_time);
+    crate::win32::thread::hold_for_cd(cpu, caller);
     // A DOS program the service started runs now, and the caller goes on
     // after it once it ends (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);

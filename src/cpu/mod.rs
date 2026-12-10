@@ -2097,11 +2097,23 @@ impl Cpu {
     }
 
     /// The contents of a program or batch file, on any drive: a host
-    /// directory, a disk or CD image or a drive held in memory. Reading it
-    /// takes the time the drive's speed says.
+    /// directory, a disk or CD image or a drive held in memory. Reading
+    /// what DOS's EXEC reads takes the time the drive's speed says
+    /// (`diskio::program_image_len`).
     pub(crate) fn read_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.read_program(filename, false)
+    }
+
+    /// `read_program_file` of a Windows program that the built-in Windows
+    /// loads: reading what its loader reads takes the drive's time.
+    pub(crate) fn read_module_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.read_program(filename, true)
+    }
+
+    fn read_program(&mut self, filename: &str, windows: bool) -> Option<crate::memfs::Bytes> {
         let bytes = self.peek_program_file(filename)?;
-        self.charge_program_read(filename, bytes.len() as u32);
+        let image = crate::diskio::program_image_len(&bytes, windows);
+        self.charge_program_read(filename, image as u32);
         Some(bytes)
     }
 

@@ -363,7 +363,7 @@ fn media(cpu: &mut Cpu, id: u32) -> Option<Arc<Media>> {
     if file.is_empty() {
         return None;
     }
-    let bytes = media::read_file(cpu, &file)?;
+    let bytes = media::read_again(cpu, &file)?;
     let media = Arc::new(Media::parse(&bytes, true)?);
     multi(cpu, id)?.media = Some(media.clone());
     Some(media)
@@ -951,7 +951,7 @@ pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MS_E_SOURCEALREADYDEFINED);
     }
     let path = crate::win32::dmusic::read_wide(cpu, file, 260);
-    let Some(bytes) = media::read_file(cpu, &path) else {
+    let Some(bytes) = media::open_file(cpu, &path) else {
         return Some(FILE_NOT_FOUND);
     };
     let Some(media) = Media::parse(&bytes, true) else {

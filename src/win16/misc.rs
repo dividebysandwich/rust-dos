@@ -1726,8 +1726,9 @@ pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
     let calls = &mut cpu.bus.win32.win16.mmsystem.calls;
     calls.push([tid, function, a, b, c, d, e]);
     // Each call, not only the first: a task that went on to wait in
-    // WaitMessage with a call queued would otherwise never be woken.
-    if waits {
+    // WaitMessage with a call queued would otherwise never be woken. One
+    // held for the CD makes it as the drive reads.
+    if waits && !crate::win32::thread::cd_hold_makes_calls(cpu, tid) {
         crate::win32::user32::message::post_thread_message(cpu, &[tid, 0, 0, 0]);
     }
 }

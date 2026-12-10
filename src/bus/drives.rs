@@ -147,6 +147,14 @@ impl Bus {
         }
     }
 
+    /// Whether reads from `drive` take time: it is a CD-ROM drive, and
+    /// `cd_speed` isn't `max`.
+    pub fn cd_timed(&self, drive: u8) -> bool {
+        self.disk_io.settings.cd_speed != crate::diskio::CdSpeed::Maximum
+            && !self.disk_io.cd_quiet
+            && self.disk.drive_kind(drive) == Some(crate::disk::DriveKind::CdRom)
+    }
+
     /// DOS, MSCDEX or the built-in Windows read `sectors` sectors from
     /// sector `lba` of the disc in CD-ROM drive `drive`, at once: with
     /// `cd_speed`, the service charges the time a drive of that speed
@@ -167,7 +175,10 @@ impl Bus {
     }
 
     /// Charge what `work` on the head of CD-ROM drive `drive` takes, in
-    /// ms, with `cd_speed` (`cd_read`).
+    /// ms, with `cd_speed` (`cd_read`). The work starts once what the
+    /// service charged before is done, and once the drive is done with
+    /// what it was given before, another thread's read included: a
+    /// drive reads one thing at a time.
     fn cd_head(
         &mut self,
         drive: u8,
@@ -179,12 +190,10 @@ impl Bus {
         ) -> f64,
     ) {
         use crate::cdrom::timing::Geometry;
-        let speed = self.disk_io.settings.cd_speed;
-        if speed == crate::diskio::CdSpeed::Maximum
-            || self.disk.drive_kind(drive) != Some(crate::disk::DriveKind::CdRom)
-        {
+        if !self.cd_timed(drive) {
             return;
         }
+        let speed = self.disk_io.settings.cd_speed;
         let image = self.disk.cd_image(drive);
         let disc = Geometry::new(image.as_deref().and_then(|image| image.dpm()));
         let Some(head) = self.mscdex.timing.get_mut(drive as usize) else {
@@ -192,24 +201,90 @@ impl Bus {
         };
         let now = self.clock.now_ticks() as f64 / crate::timer::PIT_HZ as f64;
         let at = now + self.disk_io.cd_pending() as f64 / 1e9;
-        let ms = work(head, &speed.drive(), &disc, at);
-        self.disk_io.charge_cd((ms * 1e6) as u64);
+        let busy = head.since;
+        let start = at.max(busy);
+        let ms = work(head, &speed.drive(), &disc, start) + (start - at) * 1000.0;
+        self.disk_io.charge_cd(drive, busy, (ms * 1e6) as u64);
+    }
+
+    /// The CD drives' time that the service charged and that nothing
+    /// waits for: the program got what it read at once. Each drive it
+    /// moved on is done by now, unless it was busy longer before, so the
+    /// next read doesn't start after this time (`Head::done_by`).
+    pub fn drop_cd_time(&mut self) {
+        let heads = self.disk_io.drop_cd_pending();
+        if heads.is_empty() {
+            return;
+        }
+        let now = self.clock.now_ticks() as f64 / crate::timer::PIT_HZ as f64;
+        for (drive, busy) in heads {
+            if let Some(head) = self.mscdex.timing.get_mut(drive as usize) {
+                head.done_by(now.max(busy));
+            }
+        }
+    }
+
+    /// Drop all the disk time charged that nothing waits for: the
+    /// floppy's and the hard disk's (`DiskIo::clear`), and the CD
+    /// drives' (`drop_cd_time`).
+    pub fn clear_disk_time(&mut self) {
+        self.disk_io.clear();
+        self.drop_cd_time();
     }
 
     /// `cd_read` of the sectors the last `bytes` read from the open file
-    /// `sft` on `drive` came from (`DiskController::cd_sectors`).
+    /// `sft` on `drive` came from (`DiskController::cd_sectors`). The
+    /// first of them is in the CD driver's buffer if the drive's last
+    /// read ended with it, as a read that goes on from where the last
+    /// one ended in the middle of a sector does: MSCDEX and Windows'
+    /// CD file system read whole sectors and keep the last in a buffer
+    /// (MSCDEX's `/M` buffers), so only the sectors after it are read.
     pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
-        if let Some((lba, sectors)) = self.disk.cd_sectors(sft, bytes) {
+        if !self.cd_timed(drive) {
+            return;
+        }
+        let Some((mut lba, mut sectors)) = self.disk.cd_sectors(sft, bytes) else {
+            return;
+        };
+        let head = self.mscdex.timing.get(drive as usize).copied().unwrap_or_default();
+        if lba == head.next - 1 && head.start < head.next {
+            lba += 1;
+            sectors -= 1;
+        }
+        if sectors > 0 {
             self.cd_read(drive, lba, sectors);
         }
     }
 
-    /// `cd_read` of the whole file at `dos_path`, `bytes` long.
+    /// `cd_read` of `bytes` of the file open as DOS handle `handle` from
+    /// its byte `offset`.
+    pub fn cd_handle_range(&mut self, handle: u16, offset: u64, bytes: u32) {
+        let Some(drive) = self.disk.handle_drive(handle) else {
+            return;
+        };
+        if !self.cd_timed(drive) || bytes == 0 {
+            return;
+        }
+        if let Some((lba, sectors)) = self.disk.cd_open_sectors(handle, offset, bytes) {
+            self.cd_read(drive, lba, sectors);
+        }
+    }
+
+    /// `cd_read` of the first `bytes` of the file at `dos_path`.
     pub fn cd_path_read(&mut self, dos_path: &str, bytes: u32) {
+        self.cd_path_range(dos_path, 0, bytes);
+    }
+
+    /// `cd_read` of `bytes` of the file at `dos_path` from its byte
+    /// `offset`.
+    pub fn cd_path_range(&mut self, dos_path: &str, offset: u64, bytes: u32) {
         let Some(drive) = self.disk.drive_of(dos_path) else {
             return;
         };
-        if let Some((lba, sectors)) = self.disk.cd_file_sectors(dos_path, bytes) {
+        if !self.cd_timed(drive) || bytes == 0 {
+            return;
+        }
+        if let Some((lba, sectors)) = self.disk.cd_file_sectors(dos_path, offset, bytes) {
             self.cd_read(drive, lba, sectors);
         }
     }

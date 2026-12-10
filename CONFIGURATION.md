@@ -4320,8 +4320,23 @@ sectors are.
 `cd_speed` in `[emulator]` gives the CD-ROM drives a real drive's speed:
 `max`, the default, or `1x` to `72x` (`2x` or `2`), every speed 86Box
 offers. At `max` the IDE drive is the 40x drive above, and DOS's, MSCDEX's
-and the built-in Windows' reads take no time. With a speed, all of them
-take the time a drive of that speed takes, from where its head last was:
+and the built-in Windows' reads take no time. With a speed, these take the
+time a drive of that speed takes, from where its head last was, and once
+the drive is done with what it was reading before:
+
+- DOS's reads, by handle and by FCB, MSCDEX's sector reads and seeks, and
+  the built-in Windows' file calls, CopyFileA included. A read that goes
+  on in the sector the last one ended in reads only the sectors after it,
+  as MSCDEX keeps the last sector it read in its buffers (`/M`).
+- A program's start, and a DLL's load: what its loader reads. DOS's EXEC
+  reads an EXE file's load module, not what follows it, such as a
+  self-extracting archive's data or a bound DOS extender's program, which
+  the program reads itself. Windows reads the headers and the code and
+  data of an NE or PE file at the load, where Windows 3.1 and 95 read
+  some of them later, as the program first uses them.
+- A video's or a sound's open on the built-in Windows: what a player
+  reads to open it, an AVI file's headers and index or a WAVE file's
+  format. The frames and samples it plays take no time (#3746).
 
 - Drives up to 12x keep the spiral passing at their speed everywhere on the
   disc (CLV): 75 sectors a second at 1x, 150 at 2x. Faster ones spin at a
@@ -4337,7 +4352,10 @@ take the time a drive of that speed takes, from where its head last was:
 
 A DOS program waits for its read with interrupts on, as on a slow hard disk
 (below). On the built-in Windows, the thread that read waits, and the
-others run; a Win16 task keeps the turn, so the other tasks wait too. A
+others run; a Win16 task keeps the turn, so the other tasks wait too, but
+its timers' and sound devices' functions are called meanwhile, as Windows
+3.1 calls them at interrupt time. A program that Windows starts waits for
+what its start read before its first instruction. A
 game made for a slow drive, which plays its opening, videos or sounds by
 its reads, wants the speed it was made for in its own settings, such as
 `cd_speed=2x` for one of 1993.
