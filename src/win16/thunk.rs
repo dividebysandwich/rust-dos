@@ -363,8 +363,12 @@ pub fn win16_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         // interrupt time, as the block gets WHDR_DONE, so the task makes
         // it before its own code can see the block done: WAIL16.DLL
         // reads timeGetTime until its test block is done, frees the
-        // header, and its callback reads the header (#3745).
-        super::interrupt_calls16(cpu);
+        // header, and its callback reads the header (#3745). A call
+        // made changes the queue and where the task goes on, which an
+        // idle proof can't follow.
+        if super::interrupt_calls16(cpu) {
+            crate::idle::not_pure(cpu);
+        }
     }
     None
 }
