@@ -1,0 +1,21 @@
+start: screen 640x480, 32 bits
+640x480: fields 00180000 640x480 0 bits, flags 4: CDS_TEST 0, call 0
+640x480: screen 640x480, 32 bits
+0x0: fields 00180000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+0x0: screen 640x480, 32 bits
+800x600: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600: screen 800x600, 32 bits
+0x0 again: fields 00180000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+0x0 again: screen 640x480, 32 bits
+800x600 b: fields 00180000 800x600 0 bits, flags 4: CDS_TEST 0, call 0
+800x600 b: screen 800x600, 32 bits
+0x600: fields 00180000 0x600 0 bits, flags 0: CDS_TEST 0, call 0
+0x600: screen 640x480, 32 bits
+800x0: fields 00180000 800x0 0 bits, flags 0: CDS_TEST 0, call 0
+800x0: screen 640x480, 32 bits
+bpp 0: fields 00040000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+bpp 0: screen 640x480, 32 bits
+no fields: fields 00000000 0x0 0 bits, flags 0: CDS_TEST 0, call 0
+no fields: screen 640x480, 32 bits
+NULL: screen 640x480, 32 bits
+done
