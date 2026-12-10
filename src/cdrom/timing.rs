@@ -18,6 +18,19 @@
 //! `rps * t` turns. A sector passes under the head when its angle,
 //! `turns` modulo 1, is the disc's.
 //!
+//! That is the drive the emulated IDE port has unless `cd_speed` sets
+//! another (`Drive::default`, a 40x drive of 2000). `cd_speed` gives a
+//! drive of a rated speed (`Drive::rated`), from 1x to 72x as 86Box
+//! offers them, which the DOS and Windows calls that read a CD take
+//! their time from too. Drives up to 12x keep the spiral passing at
+//! their speed everywhere (CLV), spinning faster at the inside: the
+//! sectors come at 75 times the speed a second, and a turn at the sector
+//! takes as long as its sectors. Faster ones spin at a constant rate
+//! (CAV) that reaches their speed at the outer edge. Their seeks take as
+//! long as the drives' data sheets give for a random access
+//! (`ACCESS_MS`): a seek over a third of the program area and half a
+//! turn's wait at its middle.
+//!
 //! After a read the drive goes on reading the sectors that follow into
 //! its buffer as the disc turns, up to `READ_AHEAD` of them. A read of
 //! sectors the buffer holds, or will hold by then, waits only for those
@@ -83,6 +96,139 @@ const JITTER: f64 = 0.02;
 
 /// Sectors per second at 1x.
 const FRAMES: f64 = super::FRAMES_PER_SECOND as f64;
+
+/// The typical random access times that drives' data sheets give, in
+/// ms, by the speed they are rated at. Between two speeds the time is
+/// taken on a straight line over the logarithm of the speed.
+///
+/// - 1x and 2x: Apple CD-300, 360 and 295 ms at its normal and double
+///   speed (230 to 530 rpm at 1x); Sony's CDU-948S gives 350 and 300.
+/// - 4x: Sony CDU-77E, 190 ms.
+/// - 8x: Sony CDU-311, 160 ms (CLV, 1600 to 4240 rpm).
+/// - 12x: Plextor PX-12TS, 105 ms (CLV, 2400 to 6360 rpm).
+/// - 16x: LG CRD-8160B, 100 ms.
+/// - 24x: Sony CDU-625, 90 ms.
+/// - 32x: Sony CDU-701, 90 ms (CAV, 7000 rpm, 14x to 32x).
+/// - 40x: NEC CDR-3001A, 85 ms over a third of the disc (17x to 40x).
+/// - 52x: LG GCE-8520B, 100 ms (CAV).
+/// - 72x: Kenwood TrueX 72X, under 100 ms over a third of the disc.
+const ACCESS_MS: [(u32, f64); 11] = [
+    (1, 360.0),
+    (2, 295.0),
+    (4, 190.0),
+    (8, 160.0),
+    (12, 105.0),
+    (16, 100.0),
+    (24, 90.0),
+    (32, 90.0),
+    (40, 85.0),
+    (52, 100.0),
+    (72, 100.0),
+];
+
+/// The fastest speed `cd_speed` takes, as 86Box's drives have it.
+pub const MAX_RATED: u32 = 72;
+
+/// The fastest a drive up to which spins at a constant linear velocity:
+/// the Plextor PX-12TS is 12x CLV, the Sony CDU-701 32x CAV, and drives
+/// above 12x read the inside of the disc slower than their speed.
+const MAX_CLV: u32 = 12;
+
+/// How fast a drive spins and moves its head: the 40x drive of 2000 that
+/// the emulated IDE drive is by default, or one of a rated speed
+/// (`rated`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    /// Its speed as a multiple of 1x: everywhere on the disc at constant
+    /// linear velocity, at the outer edge at constant angular velocity.
+    speed: f64,
+    clv: bool,
+    /// The seek across the whole program area, in ms (`seek_ms`).
+    full_stroke_ms: f64,
+}
+
+impl Default for Drive {
+    fn default() -> Self {
+        Self {
+            speed: SPEED,
+            clv: false,
+            full_stroke_ms: FULL_STROKE_MS,
+        }
+    }
+}
+
+impl Drive {
+    /// A drive rated at `speed` (1x to 72x): CLV up to 12x and CAV above,
+    /// with a seek across the disc that makes a random access take the
+    /// data sheets' time (`ACCESS_MS`).
+    pub fn rated(speed: u32) -> Self {
+        let speed = speed.clamp(1, MAX_RATED);
+        let mut drive = Self {
+            speed: speed as f64,
+            clv: speed <= MAX_CLV,
+            full_stroke_ms: 0.0,
+        };
+        let half_turn_ms = 500.0 / drive.turns_per_second_at((START_RADIUS + OUTER_RADIUS) / 2.0);
+        let third = (1.0f64 / 3.0).sqrt();
+        drive.full_stroke_ms = ((access_ms(speed) - SEEK_SETTLE_MS - half_turn_ms) / third).max(0.0);
+        drive
+    }
+
+    /// Turns a second the drive spins the disc at while its head is at
+    /// `radius` (m).
+    fn turns_per_second_at(&self, radius: f64) -> f64 {
+        let radius = if self.clv { radius } else { OUTER_RADIUS };
+        self.speed * VELOCITY / (2.0 * std::f64::consts::PI * radius)
+    }
+
+    /// Turns a second the drive spins the disc at while its head is at
+    /// sector `lba`.
+    pub fn turns_per_second(&self, disc: &Geometry, lba: i64) -> f64 {
+        self.turns_per_second_at(disc.radius(lba))
+    }
+
+    /// How long a seek from radius `from` to radius `to` (m) takes, in
+    /// ms: settling on the track, and the move, which grows with the
+    /// root of the distance.
+    pub fn seek_ms(&self, from: f64, to: f64) -> f64 {
+        let stroke = OUTER_RADIUS - START_RADIUS;
+        SEEK_SETTLE_MS + self.full_stroke_ms * ((to - from).abs() / stroke).min(1.0).sqrt()
+    }
+
+    /// Seconds the drive takes to read on from sector `from` to `to`:
+    /// less than none for a `to` before `from`, the time since it passed.
+    fn reading(&self, disc: &Geometry, from: i64, to: i64) -> f64 {
+        if self.clv {
+            (to - from) as f64 / (FRAMES * self.speed)
+        } else {
+            (disc.turns(to) - disc.turns(from)) / self.turns_per_second(disc, from)
+        }
+    }
+
+    /// Sectors the drive reads on from sector `from` in `seconds`.
+    fn sectors_in(&self, disc: &Geometry, from: i64, seconds: f64) -> f64 {
+        if self.clv {
+            seconds * FRAMES * self.speed
+        } else {
+            seconds * self.turns_per_second(disc, from) * disc.sectors_per_turn(from)
+        }
+    }
+}
+
+/// The typical random access time of a drive rated at `speed`, in ms
+/// (`ACCESS_MS`).
+fn access_ms(speed: u32) -> f64 {
+    let at = ACCESS_MS.partition_point(|&(s, _)| s < speed);
+    match (at.checked_sub(1).map(|i| ACCESS_MS[i]), ACCESS_MS.get(at)) {
+        (_, Some(&(s, ms))) if s == speed => ms,
+        (Some((s0, ms0)), Some(&(s1, ms1))) => {
+            let f = (speed as f64 / s0 as f64).ln() / (s1 as f64 / s0 as f64).ln();
+            ms0 + (ms1 - ms0) * f
+        }
+        (Some((_, ms)), None) | (None, Some(&(_, ms))) => ms,
+        (None, None) => unreachable!(),
+    }
+}
 
 /// Where the sectors of a disc are.
 #[derive(Clone, Copy, Debug)]
@@ -156,16 +302,6 @@ impl<'a> Geometry<'a> {
     }
 }
 
-/// Turns a second the drive spins the disc at.
-pub fn turns_per_second() -> f64 {
-    SPEED * VELOCITY / (2.0 * std::f64::consts::PI * OUTER_RADIUS)
-}
-
-/// How long a seek from radius `from` to radius `to` (m) takes, in ms.
-pub fn seek_ms(from: f64, to: f64) -> f64 {
-    let stroke = OUTER_RADIUS - START_RADIUS;
-    SEEK_SETTLE_MS + FULL_STROKE_MS * ((to - from).abs() / stroke).min(1.0).sqrt()
-}
 
 /// The fraction of `x` in [0, 1).
 fn wrap(x: f64) -> f64 {
@@ -210,18 +346,18 @@ impl Default for Head {
 impl Head {
     /// Sectors the drive has read on from `next` by `now`, at most
     /// `READ_AHEAD`: how far reading ahead has taken the head.
-    fn ahead(&self, disc: &Geometry, now: f64) -> i64 {
-        let turns = (now - self.since).max(0.0) * turns_per_second();
-        ((turns * disc.sectors_per_turn(self.next)) as i64).min(READ_AHEAD)
+    fn ahead(&self, drive: &Drive, disc: &Geometry, now: f64) -> i64 {
+        let seconds = (now - self.since).max(0.0);
+        (drive.sectors_in(disc, self.next, seconds) as i64).min(READ_AHEAD)
     }
 
     /// How long, in ms, a SEEK to sector `lba` that starts at `now` takes:
     /// the head moves to the sector's track. The buffer is emptied, and
     /// the drive reads on from the sector once it comes round.
-    pub fn seek(&mut self, disc: &Geometry, now: f64, lba: i64) -> f64 {
-        let rps = turns_per_second();
-        let head = self.next + self.ahead(disc, now);
-        let seek = seek_ms(disc.radius(head), disc.radius(lba)) / 1000.0;
+    pub fn seek(&mut self, drive: &Drive, disc: &Geometry, now: f64, lba: i64) -> f64 {
+        let rps = drive.turns_per_second(disc, lba);
+        let head = self.next + self.ahead(drive, disc, now);
+        let seek = drive.seek_ms(disc.radius(head), disc.radius(lba)) / 1000.0;
         let wait = wrap(disc.turns(lba) - rps * (now + seek)) / rps;
         *self = Self {
             start: lba,
@@ -234,12 +370,12 @@ impl Head {
     /// How long, in ms, a read of `count` sectors from `lba` takes when it
     /// starts at `now` (seconds of emulated time) on the disc `disc`. The
     /// head and the buffer move on to its sectors.
-    pub fn read(&mut self, disc: &Geometry, now: f64, lba: i64, count: u32) -> f64 {
-        let rps = turns_per_second();
+    pub fn read(&mut self, drive: &Drive, disc: &Geometry, now: f64, lba: i64, count: u32) -> f64 {
+        let rps = drive.turns_per_second(disc, lba);
         let end = lba + count as i64;
         // The buffer holds the last READ_AHEAD sectors read: reading ahead
         // pushes the oldest out.
-        let ahead = self.ahead(disc, now);
+        let ahead = self.ahead(drive, disc, now);
         let held = self.start.max(self.next + ahead - READ_AHEAD);
         let (ready, seconds) = if lba >= held && end <= self.next + READ_AHEAD {
             // The buffer has the sectors, or will have them as the disc
@@ -247,16 +383,16 @@ impl Head {
             // before `next` passed the head before `since`, so a read of
             // ones the drive has just read ends when the last of them
             // passed, not when `next - 1` did.
-            let ready = self.since + (disc.turns(end) - disc.turns(self.next)) / rps;
+            let ready = self.since + drive.reading(disc, self.next, end);
             (ready, (ready - now).max(0.0))
         } else {
             // Move the head from where reading ahead took it, wait for
             // the sector to come round, and read on.
             let head = self.next + ahead;
-            let seek = seek_ms(disc.radius(head), disc.radius(lba)) / 1000.0;
+            let seek = drive.seek_ms(disc.radius(head), disc.radius(lba)) / 1000.0;
             let target = disc.turns(lba);
             let wait = wrap(target - rps * (now + seek)) / rps;
-            let reading = (disc.turns(end) - target).max(0.0) / rps;
+            let reading = drive.reading(disc, lba, end).max(0.0);
             self.start = lba;
             self.next = lba;
             let ready = now + seek + wait + reading;
@@ -309,15 +445,80 @@ mod tests {
 
     #[test]
     fn a_40x_drive_spins_at_about_8600_rpm() {
-        let rpm = turns_per_second() * 60.0;
+        let rpm = Drive::default().turns_per_second(&Geometry::new(None), 0) * 60.0;
         assert!((rpm - 8562.0).abs() < 10.0, "{rpm}");
     }
 
     #[test]
+    fn a_rated_drive_up_to_12x_reads_75_sectors_a_second_per_x_everywhere() {
+        let disc = Geometry::new(None);
+        for speed in [1, 2, 4, 8, 12] {
+            let drive = Drive::rated(speed);
+            assert!(drive.clv, "{speed}");
+            for lba in [0, 150_000, 300_000] {
+                let s = drive.reading(&disc, lba, lba + 750);
+                let want = 10.0 / speed as f64;
+                assert!((s - want).abs() < 1e-9, "{speed}x at {lba}: {s}");
+            }
+        }
+        // The Apple CD-300 spins at 230 to 530 rpm at 1x.
+        let one = Drive::rated(1);
+        let inner = one.turns_per_second(&disc, -150) * 60.0;
+        let outer = one.turns_per_second_at(OUTER_RADIUS) * 60.0;
+        assert!((inner - 497.0).abs() < 5.0 && (outer - 214.0).abs() < 5.0, "{inner} {outer}");
+    }
+
+    #[test]
+    fn a_rated_drive_above_12x_reaches_its_speed_at_the_outer_edge() {
+        let disc = Geometry::new(None);
+        let drive = Drive::rated(32);
+        assert!(!drive.clv);
+        // Sony's CDU-701 reads at 14x to 32x, at 7000 rpm.
+        let rpm = drive.turns_per_second(&disc, 0) * 60.0;
+        assert!((rpm - 6850.0).abs() < 50.0, "{rpm}");
+        let x = |lba: i64| drive.sectors_in(&disc, lba, 1.0) / FRAMES;
+        assert!((x(-150) - 13.8).abs() < 0.2, "{}", x(-150));
+        assert!(x(330_000) > 30.0, "{}", x(330_000));
+    }
+
+    #[test]
+    fn a_rated_drive_s_random_access_takes_its_data_sheet_s_time() {
+        let mid = (START_RADIUS + OUTER_RADIUS) / 2.0;
+        let third = (OUTER_RADIUS - START_RADIUS) / 3.0;
+        for &(speed, ms) in &ACCESS_MS {
+            let drive = Drive::rated(speed);
+            let half_turn = 500.0 / drive.turns_per_second_at(mid);
+            let access = drive.seek_ms(mid, mid + third) + half_turn;
+            assert!((access - ms).abs() < 0.01, "{speed}x: {access}");
+        }
+        // The 1x curve's full stroke comes out at the 450 ms that the
+        // Mitsumi CRMC-FX001's specification gives (quoted in alt.cd-rom,
+        // September 1993).
+        let full = Drive::rated(1).seek_ms(START_RADIUS, OUTER_RADIUS);
+        assert!((full - 450.0).abs() < 10.0, "{full}");
+    }
+
+    #[test]
+    fn every_speed_has_an_access_time_between_its_neighbours() {
+        for speed in 1..MAX_RATED {
+            let (a, b) = (access_ms(speed), access_ms(speed + 1));
+            assert!(a > 0.0 && b > 0.0, "{speed}");
+            let i = ACCESS_MS.partition_point(|&(s, _)| s <= speed);
+            if i > 0 && i < ACCESS_MS.len() {
+                let (lo, hi) = (ACCESS_MS[i - 1].1, ACCESS_MS[i].1);
+                assert!(a >= lo.min(hi) - 1e-9 && a <= lo.max(hi) + 1e-9, "{speed}: {a}");
+            }
+        }
+        assert!((access_ms(2) - 295.0).abs() < 1e-9);
+        assert_eq!(Drive::rated(0), Drive::rated(1));
+        assert_eq!(Drive::rated(99), Drive::rated(72));
+    }
+
+    #[test]
     fn seeks_take_longer_the_further_they_go() {
-        let short = seek_ms(0.030, 0.0301);
-        let half = seek_ms(0.030, 0.0465);
-        let full = seek_ms(0.025, 0.058);
+        let short = Drive::default().seek_ms(0.030, 0.0301);
+        let half = Drive::default().seek_ms(0.030, 0.0465);
+        let full = Drive::default().seek_ms(0.025, 0.058);
         assert!(short < 8.0, "{short}");
         assert!(short < half && half < full, "{short} {half} {full}");
         assert!((full - 121.0).abs() < 0.01, "{full}");
@@ -325,14 +526,14 @@ mod tests {
 
     /// The time of a read without the jitter.
     fn exact(head: &mut Head, disc: &Geometry, now: f64, lba: i64, count: u32) -> f64 {
-        let ms = head.read(disc, now, lba, count);
+        let ms = head.read(&Drive::default(), disc, now, lba, count);
         ms / (1.0 + JITTER * jitter(lba, now))
     }
 
     #[test]
     fn the_sectors_after_a_read_come_from_the_buffer() {
         let disc = Geometry::new(None);
-        let rps = turns_per_second();
+        let rps = Drive::default().turns_per_second(&Geometry::new(None), 0);
         let mut head = Head::default();
         let first = exact(&mut head, &disc, 0.5, 1000, 1);
         // Straight after: the next 16 come as the disc turns.
@@ -365,11 +566,11 @@ mod tests {
     #[test]
     fn a_seek_moves_the_head_and_the_read_after_it_waits_for_its_sector() {
         let disc = Geometry::new(None);
-        let rps = turns_per_second();
+        let rps = Drive::default().turns_per_second(&Geometry::new(None), 0);
         let mut head = Head::default();
         exact(&mut head, &disc, 1.0, 1000, 1);
-        let near = { head }.seek(&disc, 1.01, 1100);
-        let far = head.seek(&disc, 1.01, 300_000);
+        let near = { head }.seek(&Drive::default(), &disc, 1.01, 1100);
+        let far = head.seek(&Drive::default(), &disc, 1.01, 300_000);
         assert!(near < far && far > 100.0, "{near} {far}");
         // The read waits for the sector to come round after the seek.
         let now = 1.01 + far / 1000.0;
@@ -387,7 +588,7 @@ mod tests {
     #[test]
     fn a_skip_past_the_buffer_waits_for_its_sector_to_come_round() {
         let disc = Geometry::new(None);
-        let rps = turns_per_second();
+        let rps = Drive::default().turns_per_second(&Geometry::new(None), 0);
         let mut head = Head::default();
         let first = exact(&mut head, &disc, 1.0, 10_000, 1);
         let now = 1.0 + first / 1000.0;
@@ -395,7 +596,7 @@ mod tests {
         // The head read ahead a little while the first sector was sent.
         let ahead = (now - head_ready(first, 1.0)) * rps * disc.sectors_per_turn(10_001);
         let from = disc.radius(10_001 + ahead as i64);
-        let seek = seek_ms(from, disc.radius(10_200));
+        let seek = Drive::default().seek_ms(from, disc.radius(10_200));
         let wait = wrap(disc.turns(10_200) - rps * (now + seek / 1000.0)) / rps * 1000.0;
         let read = (disc.turns(10_201) - disc.turns(10_200)) / rps * 1000.0;
         assert!((ms - (seek + wait + read)).abs() < 1e-6, "{ms}");
@@ -408,7 +609,7 @@ mod tests {
         // takes follows where its sector is round the disc from where the
         // head lands, so it varies along the disc by up to a turn.
         let disc = Geometry::new(None);
-        let turn = 1000.0 / turns_per_second();
+        let turn = 1000.0 / Drive::default().turns_per_second(&Geometry::new(None), 0);
         let times: Vec<f64> = (0..40)
             .map(|i| {
                 let mut head = Head::default();
@@ -455,12 +656,12 @@ mod tests {
         let disc = Geometry::new(None);
         let mut a = Head::default();
         let mut b = Head::default();
-        assert_eq!(a.read(&disc, 2.0, 5000, 1), b.read(&disc, 2.0, 5000, 1));
+        assert_eq!(a.read(&Drive::default(), &disc, 2.0, 5000, 1), b.read(&Drive::default(), &disc, 2.0, 5000, 1));
         // And varies by at most JITTER from one read to the next.
         let ratios: Vec<f64> = (0..50)
             .map(|i| {
                 let now = 2.0 + i as f64 / 1000.0;
-                let ms = Head::default().read(&disc, now, 5000, 1);
+                let ms = Head::default().read(&Drive::default(), &disc, now, 5000, 1);
                 ms / exact(&mut Head::default(), &disc, now, 5000, 1)
             })
             .collect();

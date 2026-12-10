@@ -23,6 +23,7 @@ const SOUND_VERSION: u16 = 5;
 const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
+const CD_TIMING_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
@@ -456,6 +457,11 @@ impl Bus {
         // Where MSCDEX's drives' heads are, in a section of their own so
         // states saved before it load (with every head at sector 0).
         w.section(b"CDHD", CD_HEAD_VERSION, |w| mscdex.save_heads(w));
+        // What the CD drives last read with `cd_speed`, only once one has,
+        // so other states are as they were.
+        if mscdex.has_timing() {
+            w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
@@ -945,6 +951,11 @@ impl Bus {
             mscdex.load_heads(Some(&mut r.section(b"CDHD", CD_HEAD_VERSION)?))?;
         } else {
             mscdex.load_heads(None)?;
+        }
+        if r.next_is(b"CDTM") {
+            mscdex.load_timing(Some(&mut r.section(b"CDTM", CD_TIMING_VERSION)?))?;
+        } else {
+            mscdex.load_timing(None)?;
         }
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;

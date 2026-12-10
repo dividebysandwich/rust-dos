@@ -147,6 +147,71 @@ impl Bus {
         }
     }
 
+    /// DOS, MSCDEX or the built-in Windows read `sectors` sectors from
+    /// sector `lba` of the disc in CD-ROM drive `drive`, at once: with
+    /// `cd_speed`, the service charges the time a drive of that speed
+    /// takes (`timing::Head::read`), from where the drive's head is after
+    /// what the service read before. A drive that isn't a CD-ROM drive
+    /// takes none.
+    pub fn cd_read(&mut self, drive: u8, lba: i64, sectors: u32) {
+        self.cd_head(drive, |head, model, disc, at| head.read(model, disc, at, lba, sectors.max(1)));
+    }
+
+    /// MSCDEX moved the head of CD-ROM drive `drive` to sector `lba`:
+    /// with `cd_speed`, the service charges the seek's time, as
+    /// `cd_read` does a read's.
+    pub fn cd_seek(&mut self, drive: u8, lba: i64) {
+        self.cd_head(drive, |head, model, disc, at| head.seek(model, disc, at, lba));
+    }
+
+    /// Charge what `work` on the head of CD-ROM drive `drive` takes, in
+    /// ms, with `cd_speed` (`cd_read`).
+    fn cd_head(
+        &mut self,
+        drive: u8,
+        work: impl FnOnce(
+            &mut crate::cdrom::timing::Head,
+            &crate::cdrom::timing::Drive,
+            &crate::cdrom::timing::Geometry,
+            f64,
+        ) -> f64,
+    ) {
+        use crate::cdrom::timing::Geometry;
+        let speed = self.disk_io.settings.cd_speed;
+        if speed == crate::diskio::CdSpeed::Maximum
+            || self.disk.drive_kind(drive) != Some(crate::disk::DriveKind::CdRom)
+        {
+            return;
+        }
+        let image = self.disk.cd_image(drive);
+        let disc = Geometry::new(image.as_deref().and_then(|image| image.dpm()));
+        let Some(head) = self.mscdex.timing.get_mut(drive as usize) else {
+            return;
+        };
+        let now = self.clock.now_ticks() as f64 / crate::timer::PIT_HZ as f64;
+        let at = now + self.disk_io.cd_pending() as f64 / 1e9;
+        let ms = work(head, &speed.drive(), &disc, at);
+        self.disk_io.charge_cd((ms * 1e6) as u64);
+    }
+
+    /// `cd_read` of the sectors the last `bytes` read from the open file
+    /// `sft` on `drive` came from (`DiskController::cd_sectors`).
+    pub fn cd_file_read(&mut self, drive: u8, sft: u16, bytes: u32) {
+        if let Some((lba, sectors)) = self.disk.cd_sectors(sft, bytes) {
+            self.cd_read(drive, lba, sectors);
+        }
+    }
+
+    /// `cd_read` of the whole file at `dos_path`, `bytes` long.
+    pub fn cd_path_read(&mut self, dos_path: &str, bytes: u32) {
+        let Some(drive) = self.disk.drive_of(dos_path) else {
+            return;
+        };
+        if let Some((lba, sectors)) = self.disk.cd_file_sectors(dos_path, bytes) {
+            self.cd_read(drive, lba, sectors);
+        }
+    }
+
     /// Sectors of a drive's disk image were read or written through the
     /// BIOS or INT 25h/26h, from sector `lba` of the disk on.
     pub fn sector_activity(&mut self, drive: u8, lba: u64, sectors: u32, _write: bool) {

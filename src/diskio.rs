@@ -128,6 +128,64 @@ pub struct DiskSettings {
     /// How a CD drive reads the first track's pregap where its image
     /// doesn't keep it, unless the drive's `-pregap` says (`cd_pregap`).
     pub cd_pregap: CdPregap,
+    /// How fast the CD-ROM drives read (`cd_speed`).
+    pub cd_speed: CdSpeed,
+}
+
+/// How fast the CD-ROM drives read (`cd_speed`): at once, as they always
+/// have, or as a drive of a rated speed from 1x to 72x does
+/// (`cdrom::timing::Drive::rated`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CdSpeed {
+    /// DOS's and Windows' reads take no time, and the emulated IDE drive
+    /// is the 40x drive it always was (`timing::Drive::default`).
+    #[default]
+    Maximum,
+    /// A drive of this speed, 1 to `timing::MAX_RATED`.
+    Rated(u8),
+}
+
+impl CdSpeed {
+    /// `max`, or a speed such as `2x` or `2`.
+    pub fn parse(value: &str) -> Option<Self> {
+        let value = value.trim().to_ascii_lowercase();
+        if matches!(value.as_str(), "max" | "maximum") {
+            return Some(CdSpeed::Maximum);
+        }
+        let n: u32 = value.strip_suffix('x').unwrap_or(&value).trim().parse().ok()?;
+        (1..=crate::cdrom::timing::MAX_RATED).contains(&n).then_some(CdSpeed::Rated(n as u8))
+    }
+
+    /// The setting as the configuration writes it: `max` or `2x`.
+    pub fn name(self) -> String {
+        match self {
+            CdSpeed::Maximum => "max".to_string(),
+            CdSpeed::Rated(n) => format!("{n}x"),
+        }
+    }
+
+    /// Every setting, as the settings window offers them: `max`, then 1x
+    /// to 72x.
+    pub fn all() -> impl Iterator<Item = Self> {
+        let rated = (1..=crate::cdrom::timing::MAX_RATED).map(|n| CdSpeed::Rated(n as u8));
+        std::iter::once(CdSpeed::Maximum).chain(rated)
+    }
+
+    /// The setting as the settings window shows it.
+    pub fn describe(self) -> String {
+        match self {
+            CdSpeed::Maximum => "max (at once)".to_string(),
+            CdSpeed::Rated(n) => format!("{n}x ({} KB/s)", 150 * n as u32),
+        }
+    }
+
+    /// The drive the setting makes.
+    pub fn drive(self) -> crate::cdrom::timing::Drive {
+        match self {
+            CdSpeed::Maximum => crate::cdrom::timing::Drive::default(),
+            CdSpeed::Rated(n) => crate::cdrom::timing::Drive::rated(n as u32),
+        }
+    }
 }
 
 /// How a CD drive reads the sectors of the first track's pregap that its
@@ -172,6 +230,11 @@ impl DiskSettings {
 pub struct DiskIo {
     pub settings: DiskSettings,
     pending_ns: u64,
+    /// The part of it that a CD drive takes (`Bus::cd_read`), which the
+    /// built-in Windows holds a thread for too, while it drops the rest
+    /// (`exec::win32_trap`). It is taken when the service is done, before
+    /// a state can be saved, so a state doesn't keep it.
+    cd_pending_ns: u64,
 }
 
 impl DiskIo {
@@ -188,12 +251,29 @@ impl DiskIo {
         self.settings.speed(class).kb_per_second(class).map_or(0, |kb| bytes as u64 * 1_000_000_000 / (kb * 1024))
     }
 
+    /// Charge `ns` of a CD drive's time.
+    pub fn charge_cd(&mut self, ns: u64) {
+        self.cd_pending_ns += ns;
+    }
+
+    /// The CD drive's time charged so far, in nanoseconds.
+    pub fn cd_pending(&self) -> u64 {
+        self.cd_pending_ns
+    }
+
+    /// All the time charged, the CD drive's included.
     pub fn take_pending(&mut self) -> u64 {
-        std::mem::take(&mut self.pending_ns)
+        std::mem::take(&mut self.pending_ns) + std::mem::take(&mut self.cd_pending_ns)
+    }
+
+    /// The CD drive's time charged, which `clear` would drop.
+    pub fn take_cd_pending(&mut self) -> u64 {
+        std::mem::take(&mut self.cd_pending_ns)
     }
 
     pub fn clear(&mut self) {
         self.pending_ns = 0;
+        self.cd_pending_ns = 0;
     }
 }
 
@@ -248,7 +328,7 @@ pub fn wait(cpu: &mut Cpu) {
 
 // The delay a disk access still owes; how long they take is the
 // configuration's.
-crate::state_fields!(DiskIo { pending_ns } skip { settings });
+crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns });
 
 
 #[cfg(test)]

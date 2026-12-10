@@ -5,11 +5,14 @@
 //! groups): each file is a module, and the helpers they share are
 //! declared here, once.
 
+#[path = "../common/cdimage/mod.rs"]
+mod cdimage;
 #[path = "../common/win16/mod.rs"]
 mod win16;
 
 mod task_program;
 
+mod win16_cd_speed_tests;
 mod win16_comm_tests;
 mod win16_conformance_tests;
 mod win16_ddeml_tests;

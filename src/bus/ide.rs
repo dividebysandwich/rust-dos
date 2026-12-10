@@ -146,6 +146,7 @@ impl Bus {
             player: &mut self.cdaudio,
             now,
             hard_disk_ns_per_sector,
+            cd_drive: self.disk_io.settings.cd_speed.drive(),
             faked,
             moved: 0,
         };

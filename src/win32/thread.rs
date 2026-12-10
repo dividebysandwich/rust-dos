@@ -860,6 +860,34 @@ pub fn poll_objects(cpu: &mut Cpu, ids: &[u32], all: bool) -> Option<u32> {
     try_take(&mut cpu.bus.win32.objects, tid, ids, all)
 }
 
+/// A call of the running thread read from a CD, which the drive takes
+/// `ns` to read with `cd_speed` (`Bus::cd_read`): the call has returned,
+/// and the thread goes on once that time has passed, with what the call
+/// returned in EAX. Other threads run meanwhile; a Win16 task keeps the
+/// turn, so the other tasks wait too. A thread that waits already (the call blocked), or that a DOS program
+/// the call started is about to run in, isn't held.
+pub fn hold_for_cd(cpu: &mut Cpu, ns: u64) {
+    if ns == 0 || super::dosvm::is_pending(cpu) {
+        return;
+    }
+    let Some(thread) = process(cpu).current_thread() else {
+        return;
+    };
+    if thread.wait.is_some() {
+        return;
+    }
+    let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(deadline),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {

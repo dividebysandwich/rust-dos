@@ -1626,11 +1626,18 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         0x3B => crate::dpmi::service(cpu, vector),
         0x39 => {
             cpu.set_ip(cpu.ip().wrapping_add(3));
+            cpu.bus.disk_io.clear();
             crate::interrupts::handle_inline_bop(cpu, vector);
             if let Some(before) = &before
                 && guest_page_fault(cpu, before)
             {
                 return;
+            }
+            // A read of the CD driver's (MSCDEX's) goes on once the drive
+            // has read, with `cd_speed`, as one through INT 2Fh does.
+            let disk_time = cpu.bus.disk_io.take_pending();
+            if disk_time > 0 && cpu.state == CpuState::Running {
+                crate::diskio::wait_before(cpu, disk_time);
             }
         }
         _ => {
@@ -1727,9 +1734,10 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
     // The built-in Windows doesn't hold a thread back for the time its
-    // file calls would take on the drive: what one charges sets only how
+    // file calls would take on a disk: what one charges sets only how
     // long the drive's noise goes on, so it starts from none and is
-    // dropped when the call is done.
+    // dropped when the call is done. A CD drive's time with `cd_speed` is
+    // the exception (`hold_for_cd`).
     cpu.bus.disk_io.clear();
     // Timed only for `cycles=max` (`Bus::service_time`). A call made while
     // the execution loop watches is in the watching's time already, which
@@ -1744,6 +1752,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if observed {
         crate::idle::after_service(cpu);
     }
+    let cd_time = cpu.bus.disk_io.take_cd_pending();
     cpu.bus.disk_io.clear();
     if let Some(before) = &before
         && guest_page_fault(cpu, before)
@@ -1753,6 +1762,8 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         return true;
     }
     cpu.bus.guest_paging = None;
+    // The thread waits while the CD drive reads what the call read.
+    crate::win32::thread::hold_for_cd(cpu, cd_time);
     // A DOS program the service started runs now, and the caller goes on
     // after it once it ends (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);

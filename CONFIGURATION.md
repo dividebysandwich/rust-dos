@@ -2355,6 +2355,8 @@ order.
 * `cd_pregap` (`zeros`, the default, or `unreadable`) is how CD drives
   without a `-pregap` of their own read the first track's pregap where
   the image doesn't keep it; see [CD images](#cd-images).
+* `cd_speed` (`max`, the default, or `1x` to `72x`) slows the CD-ROM
+  drives down to a real drive's speed; see [CD-ROM speed](#cd-rom-speed).
 * `ide_hard_disks`, `floppy_controller` and `boot_cdrom` set up the disks of
   a system booted from a disk image: see [booting a disk
   image](#booting-a-disk-image) and [host folders in a booted
@@ -4308,9 +4310,37 @@ descriptor, says where the pressed disc had its sectors, and the drive takes
 the time to reach them there when it times a read. Reads on the IDE drive,
 and ASPI requests with an event on the built-in Windows, take the time a 40x
 drive takes to move its head, wait for the sector to come round and read it
-([#630](https://github.com/dividebysandwich/rust-dos/pull/630)); without DPM
-data the sectors lie on a pressed disc's usual spiral. Copy protections such
-as SecuROM 4.8 time reads to check where sectors are.
+([#630](https://github.com/dividebysandwich/rust-dos/pull/630)), or the
+drive `cd_speed` sets; without DPM data the sectors lie on a pressed disc's
+usual spiral. Copy protections such as SecuROM 4.8 time reads to check where
+sectors are.
+
+#### CD-ROM speed
+
+`cd_speed` in `[emulator]` gives the CD-ROM drives a real drive's speed:
+`max`, the default, or `1x` to `72x` (`2x` or `2`), every speed 86Box
+offers. At `max` the IDE drive is the 40x drive above, and DOS's, MSCDEX's
+and the built-in Windows' reads take no time. With a speed, all of them
+take the time a drive of that speed takes, from where its head last was:
+
+- Drives up to 12x keep the spiral passing at their speed everywhere on the
+  disc (CLV): 75 sectors a second at 1x, 150 at 2x. Faster ones spin at a
+  constant rate (CAV) that reaches their speed at the outer edge, and read
+  the inside of the disc at about 40% of it.
+- A seek takes what the drives' data sheets give for a random access over
+  a third of the disc, half a turn's wait included: 360 ms at 1x (Apple
+  CD-300), 295 ms at 2x, 190 ms at 4x (Sony CDU-77E), 160 ms at 8x (Sony
+  CDU-311), 105 ms at 12x (Plextor PX-12TS), and 85 to 100 ms from 16x to
+  72x; speeds between two of them on a line over the speed's logarithm.
+  A read that goes on from the last one needs no seek, and the drive's
+  read-ahead keeps the last 64 sectors.
+
+A DOS program waits for its read with interrupts on, as on a slow hard disk
+(below). On the built-in Windows, the thread that read waits, and the
+others run; a Win16 task keeps the turn, so the other tasks wait too. A
+game made for a slow drive, which plays its opening,
+videos or sounds by its reads, wants the speed it was made for in its own
+settings, such as `cd_speed=2x` for one of 1993.
 
 [docs/copy-protection.md](docs/copy-protection.md) says which image a
 protected disc needs, and which protections run.
@@ -4472,9 +4502,10 @@ mid-1990s (`fast`, ~15 MB/s), the early 1990s (`medium`, ~2.5 MB/s) or the
 ~30 kB/s). Reading, writing, opening and loading files and INT 13h and INT
 25h/26h sector transfers take that long in emulated time; the machine runs
 on meanwhile, so music and animations don't stop. These settings don't apply
-to CD-ROMs. The IDE CD-ROM drive takes a real drive's time of its own (see
-[CD images](#cd-images)); CD reads through MSCDEX or the built-in Windows'
-file functions take none.
+to CD-ROMs, which `cd_speed` slows (see [CD-ROM speed](#cd-rom-speed)): at
+its default the IDE CD-ROM drive takes a real drive's time of its own (see
+[CD images](#cd-images)), and CD reads through MSCDEX or the built-in
+Windows' file functions take none.
 
 `hard_disk_noise` and `floppy_disk_noise` in `[sound]` add the drives'
 noises, with DOSBox Staging's recordings: `seek-only` plays the heads

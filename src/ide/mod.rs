@@ -44,6 +44,8 @@ pub struct Env<'a> {
     /// How long a hard disk takes for a sector at `hard_disk_speed`, in
     /// nanoseconds; 0 at the maximum.
     pub hard_disk_ns_per_sector: u64,
+    /// The drive a CD-ROM drive's timing is (`cd_speed`).
+    pub cd_drive: crate::cdrom::timing::Drive,
     /// The commands are the BIOS's show for a V86 monitor, which the disks
     /// carry out at once (DOSBox-X's `faked_command`).
     pub faked: bool,

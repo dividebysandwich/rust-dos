@@ -465,6 +465,9 @@ fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<
         None => Access::Other,
     };
     bus.drive_activity(drive, bytes, access);
+    if data == Some(false) {
+        bus.cd_file_read(drive, handle, bytes);
+    }
 }
 
 /// A character from the keyboard the way DOS's console driver reads it: an

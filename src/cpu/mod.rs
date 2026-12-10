@@ -2105,6 +2105,7 @@ impl Cpu {
             let key = self.bus.disk.file_key(filename);
             let access = crate::disknoise::Access::File { write: false, key };
             self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes.len() as u32, access);
+            self.bus.cd_path_read(filename, bytes.len() as u32);
         }
         Some(bytes)
     }

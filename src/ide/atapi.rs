@@ -20,7 +20,7 @@ use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::cdrom::audio::PlayState;
 use crate::cdrom::cue::TrackMode;
 use crate::cdrom::image::{CdImage, QPosition, Unreadable};
-use crate::cdrom::timing::{Geometry, Head};
+use crate::cdrom::timing::{Drive, Geometry, Head};
 use crate::cdrom::{DATA_SECTOR, LBA_OFFSET, RAW_SECTOR, lba_to_msf};
 
 /// The largest data block, as DOSBox-X's buffer.
@@ -886,7 +886,7 @@ impl Atapi {
         // the top of `lba_next`'s range. Taken as signed, it is where it
         // is on the disc, near its start, and the head moves there.
         let (lba, count) = (self.lba_next as i32 as i64, self.xfer);
-        self.head_ms(env, |head, disc, at| head.read(disc, at, lba, count))
+        self.head_ms(env, |head, drive, disc, at| head.read(drive, disc, at, lba, count))
     }
 
     /// The head's work ended by `now` (PIT ticks) at the latest: for a host
@@ -902,13 +902,17 @@ impl Atapi {
         // A sector of the first track's pregap is below 0, as in
         // `read_ms`.
         let lba = be32(&self.cdb[2..6]) as i32 as i64;
-        self.head_ms(env, |head, disc, at| head.seek(disc, at, lba))
+        self.head_ms(env, |head, drive, disc, at| head.seek(drive, disc, at, lba))
     }
 
     /// How long, in ms, the head's work `work` takes from now: it starts
     /// once the disc is up to speed, at the end of a spin-up the command
     /// came during.
-    fn head_ms(&mut self, env: &Env, work: impl FnOnce(&mut Head, &Geometry, f64) -> f64) -> f64 {
+    fn head_ms(
+        &mut self,
+        env: &Env,
+        work: impl FnOnce(&mut Head, &Drive, &Geometry, f64) -> f64,
+    ) -> f64 {
         let Some(image) = env.cd(self.drive) else {
             return COMMAND_DELAY;
         };
@@ -919,7 +923,7 @@ impl Atapi {
         };
         let seconds = |ticks: u64| ticks as f64 / crate::timer::PIT_HZ as f64;
         let spin_up = (seconds(start) - seconds(env.now)) * 1000.0;
-        spin_up + work(&mut self.head, &disc, seconds(start))
+        spin_up + work(&mut self.head, &env.cd_drive, &disc, seconds(start))
     }
 
     /// A packet command's work, after its delay (`on_atapi_busy_time`).

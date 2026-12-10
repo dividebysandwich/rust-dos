@@ -712,6 +712,7 @@ fn read_file(bus: &mut Bus, path: &str) -> Option<crate::memfs::Bytes> {
             crate::diskio::OPEN_BYTES + bytes.len() as u32,
             access,
         );
+        bus.cd_path_read(path, bytes.len() as u32);
     }
     Some(bytes)
 }
