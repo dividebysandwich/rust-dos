@@ -3973,6 +3973,7 @@ VarDecFromCy
 VarR4FromDec
 RegisterActiveObject
 RevokeActiveObject
+DllGetClassObject
 GetActiveObject
 
 DLL ADVPACK.DLL

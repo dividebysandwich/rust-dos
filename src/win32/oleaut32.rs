@@ -419,8 +419,8 @@ static APIS: &[Api] = &[
     stdcall("VarR4FromDec", 216, 2, decimal::var_r4_from_dec),
     stdcall("RegisterActiveObject", 33, 4, active::register_active_object),
     stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
-    stdcall("GetActiveObject", 35, 3, active::get_active_object),
     stdcall("DllGetClassObject", 1, 3, dll_get_class_object),
+    stdcall("GetActiveObject", 35, 3, active::get_active_object),
 ];
 
 /// The classes whose objects CoCreateInstance and OleLoadFromStream
