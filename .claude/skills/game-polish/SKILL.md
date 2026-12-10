@@ -416,11 +416,12 @@ paragraphs after this list say. For each one:
    the test can't build without the fix, because it calls what the fix adds,
    push both together and say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
-   the branch, and open the pull request as a draft. It follows
-   `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7. Its
-   description opens with what the player sees on main and with the
-   fix, as step 1 of `AGENTS.md`'s pull request lifecycle says.
+   the branch, and open the pull request as a draft. Its description
+   follows `.github/pull_request_template.md`, as `AGENTS.md`'s pull
+   request lifecycle says, with `Fixes #<N>` under "Related issues" and
+   the model under "AI models". It opens with what the player sees on
+   main and with the fix. Fill in "Evidence" after step 7, and tick each
+   box of the checklist as its step is done.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your

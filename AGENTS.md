@@ -79,7 +79,21 @@ it locally only when you can't use CI.
 ## A pull request's lifecycle: draft until it is proven better than main
 
 A pull request opens as a draft and stays one until there is evidence
-that it improves on main. Steps, in this order:
+that it improves on main. Every pull request an agent opens, however
+small, must follow this lifecycle and the template in
+`.github/pull_request_template.md`:
+
+- Start its description from the template's file, since `gh pr create
+  --body` and `--body-file` leave the template out. Keep every heading
+  and box.
+- Tick a box once what it says is true of the branch's head, and untick
+  it when a later commit changes that. Where one doesn't apply, leave it
+  unticked and add "N/A:" and why.
+- Under "AI models", give the exact ID of each model that wrote any part
+  of the pull request, such as `claude-opus-5-5`. "Claude" or "GPT" alone
+  isn't enough. If you can't find out your own, say so and don't guess.
+
+Steps, in this order:
 
 1. Open the pull request as a draft and implement the change. First
    look for an open pull request for the same problem (`gh pr list
@@ -161,9 +175,12 @@ that it improves on main. Steps, in this order:
    that takes, and when the description needs a "Regression check"
    section.
 
-   Before it is marked ready, check that it still merges with main. Fetch
-   both and run `git merge-tree --write-tree origin/main origin/<branch>`:
-   it exits with 1 and names the files when the two conflict. Don't go by
+   Before it is marked ready, check that each of the template's boxes is
+   ticked or says why it doesn't apply, and that the models are named.
+
+   Check too that it still merges with main. Fetch both and run
+   `git merge-tree --write-tree origin/main origin/<branch>`: it exits
+   with 1 and names the files when the two conflict. Don't go by
    GitHub's `mergeable`. If it doesn't merge, the agent that has the
    branch's worktree merges main into the branch (no rebase, no
    force-push), keeps what both sides meant, and pushes. **Read
