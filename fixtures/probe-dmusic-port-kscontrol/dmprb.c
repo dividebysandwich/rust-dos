@@ -37,6 +37,27 @@ static const GUID GUID_DMUS_PROP_DLS1 = {
 static const GUID GUID_DMUS_PROP_MemorySize = {
     0x178f2f28, 0xc364, 0x11d1, {0xa7, 0x60, 0x00, 0x00, 0xf8, 0x75, 0xac, 0x12}};
 /* A set no one has: the probe's own GUID. */
+/* The port's other property sets in dmusicc.h. */
+static const GUID more_sets[] = {
+    {0x6496aba2, 0x61b0, 0x11d2, {0xaf, 0xa6, 0x00, 0xaa, 0x00, 0x24, 0xd8, 0xb6}},
+    {0x178f2f25, 0xc364, 0x11d1, {0xa7, 0x60, 0x00, 0x00, 0xf8, 0x75, 0xac, 0x12}},
+    {0x6496aba1, 0x61b0, 0x11d2, {0xaf, 0xa6, 0x00, 0xaa, 0x00, 0x24, 0xd8, 0xb6}},
+    {0x178f2f26, 0xc364, 0x11d1, {0xa7, 0x60, 0x00, 0x00, 0xf8, 0x75, 0xac, 0x12}},
+    {0xf14599e5, 0x4689, 0x11d2, {0xaf, 0xa6, 0x00, 0xaa, 0x00, 0x24, 0xd8, 0xb6}},
+    {0x865fd372, 0x9f67, 0x11d2, {0x87, 0x2a, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}},
+    {0xcfa7cdc2, 0x00a1, 0x11d2, {0xaa, 0xd5, 0x00, 0x00, 0xf8, 0x75, 0xac, 0x12}},
+    {0x2a91f713, 0xa4bf, 0x11d2, {0xbb, 0xdf, 0x00, 0x60, 0x08, 0x33, 0xdb, 0xd8}},
+    {0x268a0fa0, 0x60f2, 0x11d2, {0xaf, 0xa6, 0x00, 0xaa, 0x00, 0x24, 0xd8, 0xb6}},
+    {0x268a0fa1, 0x60f2, 0x11d2, {0xaf, 0xa6, 0x00, 0xaa, 0x00, 0x24, 0xd8, 0xb6}},
+    {0x0aa97844, 0xc877, 0x11d1, {0x87, 0x0c, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}},
+    {0x0aa97845, 0xc877, 0x11d1, {0x87, 0x0c, 0x00, 0x60, 0x08, 0x93, 0xb1, 0xbd}},
+};
+static const char *more_names[] = {
+    "gs_capable", "gs_hardware", "xg_capable", "xg_hardware", "dls2",
+    "instrument2", "legacycaps", "playbackrate", "writelatency",
+    "writeperiod", "sink_dsound", "sink_wave",
+};
+
 static const GUID GUID_unknown = {
     0x12345678, 0x1234, 0x1234, {0x12, 0x34, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc}};
 
@@ -186,6 +207,29 @@ void start(void)
     prop("gm", &GUID_DMUS_PROP_GM_Hardware, 0, KSPROPERTY_TYPE_GET, 0, 4);
     prop("dls1", &GUID_DMUS_PROP_DLS1, 0, KSPROPERTY_TYPE_GET, 0, 4);
     prop("memory", &GUID_DMUS_PROP_MemorySize, 0, KSPROPERTY_TYPE_GET, 0, 4);
+    prop("volume", &GUID_DMUS_PROP_Volume, 0, KSPROPERTY_TYPE_SET, &none, 2);
+    prop("gm", &GUID_DMUS_PROP_GM_Hardware, 0, KSPROPERTY_TYPE_BASICSUPPORT, 0, 4);
+    prop("gm", &GUID_DMUS_PROP_GM_Hardware, 0, KSPROPERTY_TYPE_GET, 0, 2);
+    prop("gm", &GUID_DMUS_PROP_GM_Hardware, 0, KSPROPERTY_TYPE_GET, 0, 8);
+    prop("gm", &GUID_DMUS_PROP_GM_Hardware, 0, KSPROPERTY_TYPE_SET, &one, 4);
+    prop("gm", &GUID_DMUS_PROP_GM_Hardware, 1, KSPROPERTY_TYPE_GET, 0, 4);
+    prop("dls1", &GUID_DMUS_PROP_DLS1, 0, KSPROPERTY_TYPE_BASICSUPPORT, 0, 4);
+    prop("dls1", &GUID_DMUS_PROP_DLS1, 0, KSPROPERTY_TYPE_GET, 0, 2);
+    prop("dls1", &GUID_DMUS_PROP_DLS1, 0, KSPROPERTY_TYPE_SET, &none, 4);
+    prop("dls1", &GUID_DMUS_PROP_DLS1, 0, KSPROPERTY_TYPE_GET, 0, 4);
+    prop("memory", &GUID_DMUS_PROP_MemorySize, 0, KSPROPERTY_TYPE_BASICSUPPORT, 0, 4);
+    prop("memory", &GUID_DMUS_PROP_MemorySize, 0, KSPROPERTY_TYPE_GET, 0, 8);
+    prop("memory", &GUID_DMUS_PROP_MemorySize, 0, KSPROPERTY_TYPE_SET, &one, 4);
+    put("-- the other sets\r\n");
+    for (i = 0; i < (int)(sizeof more_sets / sizeof more_sets[0]); i++) {
+        prop(more_names[i], &more_sets[i], 0, KSPROPERTY_TYPE_BASICSUPPORT, 0, 4);
+        prop(more_names[i], &more_sets[i], 0, KSPROPERTY_TYPE_GET, 0, 4);
+        prop(more_names[i], &more_sets[i], 0, KSPROPERTY_TYPE_GET, 0, 8);
+        prop(more_names[i], &more_sets[i], 0, KSPROPERTY_TYPE_GET, 0, 16);
+        /* SynthSink sets take an interface: no write. */
+        if (i < 10)
+            prop(more_names[i], &more_sets[i], 0, KSPROPERTY_TYPE_SET, &none, 4);
+    }
     prop("unknown", &GUID_unknown, 0, KSPROPERTY_TYPE_BASICSUPPORT, 0, 4);
     prop("unknown", &GUID_unknown, 0, KSPROPERTY_TYPE_GET, 0, 4);
     prop("unknown", &GUID_unknown, 0, KSPROPERTY_TYPE_SET, &one, 4);

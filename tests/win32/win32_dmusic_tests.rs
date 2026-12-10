@@ -980,7 +980,8 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
     // On Windows 98 SE with DirectX 7 the synthesizer's port gives
     // IKsControl (fixtures/probe-dmusic-port-kscontrol). The effects
     // read as DMUS_EFFECT_REVERB until a program sets them, the Waves
-    // reverb is only set, a property id the port doesn't know fails with
+    // reverb is only set, GS reads as 1 into a buffer of any size, a
+    // property id the port doesn't know fails with
     // DMUS_E_UNKNOWN_PROPERTY, and so does KsMethod. No One Lives Forever
     // sets the reverb and the effects so.
     const IID_IKSCONTROL: [u8; 16] = guid(
@@ -1001,6 +1002,12 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
         0x11D2,
         [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
     );
+    const GS_CAPABLE: [u8; 16] = guid(
+        0x6496_ABA2,
+        0x61B0,
+        0x11D2,
+        [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+    );
     const DM_SET_DIRECT_SOUND: i32 = 44;
     const KS_PROPERTY: i32 = 12;
     const KS_METHOD: i32 = 16;
@@ -1009,7 +1016,8 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
     // GUID_NULL at 0x600 stays zero; the IKsControl at 0x128, its IID at
     // 0x610; KSPROPERTYs at 0x620 (the effects read), 0x640 (the
     // effects set), 0x660 (the reverb read) and 0x680 (the effects' id
-    // 1 read); the data at 0x6A0, the bytes returned at 0x6A4.
+    // 1 read) and 0x6C0 (GS read); the data at 0x6A0, the bytes
+    // returned at 0x6A4, eight bytes of data at 0x6B0.
     const KS: u32 = 0x128;
     let mut d = data();
     let mut put = |at: usize, bytes: &[u8]| d[at..at + bytes.len()].copy_from_slice(bytes);
@@ -1019,6 +1027,7 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
         (0x640, EFFECTS, 0, 2),
         (0x660, WAVES_REVERB, 0, 1),
         (0x680, EFFECTS, 1, 1),
+        (0x6C0, GS_CAPABLE, 0, 1),
     ] {
         put(at, &set);
         put(at + 16, &id.to_le_bytes());
@@ -1048,9 +1057,15 @@ fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
         method(a, l, fail, 12, (KS, KS_PROPERTY), &prop(0x660), GET_UNSUPPORTED)?;
         method(a, l, fail, 13, (KS, KS_PROPERTY), &prop(0x680), UNKNOWN_PROPERTY)?;
         method(a, l, fail, 14, (KS, KS_METHOD), &prop(0x620), UNKNOWN_PROPERTY)?;
+        let args = [Ptr(0x6C0), Imm(24), Ptr(0x6B0), Imm(8), Ptr(0x6A4)];
+        method(a, l, fail, 15, (KS, KS_PROPERTY), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(0x6B0)))?;
+        expect(a, fail, 16, 1)?;
+        a.mov(eax, dword_ptr(l.at(0x6A4)))?;
+        expect(a, fail, 17, 4)?;
         // The two interfaces share the port's references.
-        method(a, l, fail, 15, (KS, RELEASE), &[], 1)?;
-        method(a, l, fail, 16, (PORT, RELEASE), &[], 0)?;
+        method(a, l, fail, 18, (KS, RELEASE), &[], 1)?;
+        method(a, l, fail, 19, (PORT, RELEASE), &[], 0)?;
         exit(a, l, &mut fail)
     });
     let mut cpu = machine("ks_control", exe, &[]);
