@@ -26,6 +26,9 @@ const RECOGNITION_SECTORS: u32 = 32;
 const MAX_DESCRIPTORS: u32 = 64;
 /// A directory larger than this is broken.
 const MAX_DIRECTORY: u64 = 16 << 20;
+/// The most bytes of a file whose data isn't in one run of sectors
+/// that `contents` reads into memory.
+const MAX_SCATTERED: u64 = 64 << 20;
 
 /// Descriptor tag identifiers (ECMA-167 3/7.2.1, 4/7.2.1).
 const TAG_ANCHOR: u16 = 2;
@@ -56,8 +59,10 @@ pub struct UdfEntry {
     pub size: u32,
     /// The time and date in ISO 9660's 7 bytes, for `iso9660::dos_time`.
     pub date: [u8; 7],
-    /// The sector of its File Entry.
-    pub entry: u32,
+    /// For a file whose data isn't `size` bytes from `lba` on, where it
+    /// is: in its File Entry, or in extents that don't follow each
+    /// other or that leave a part unrecorded. `contents` reads it.
+    pub scattered: Option<Data>,
 }
 
 fn le16(b: &[u8], at: usize) -> u16 {
@@ -110,8 +115,12 @@ fn recognized(image: &CdImage, track_start: u32) -> bool {
 }
 
 /// The UDF tree of a disc: its partition and its root directory's File
-/// Entry, if the disc has one that this reads (logical blocks of 2048
-/// bytes, a type 1 partition map).
+/// Entry, if the disc has one that this reads: logical blocks of 2048
+/// bytes, and the file set and the root directory in the partition of
+/// the first partition map, a type 1 map. A tree on a virtual or
+/// sparable partition (UDF 1.50 and later, on CD-R and CD-RW) has
+/// another map there, whose blocks aren't the partition's sectors, and
+/// isn't read. Neither is a tree whose root isn't a directory.
 pub fn root(image: &CdImage) -> Option<(Partition, u32)> {
     let track_start = image.data_track()?.start;
     if !recognized(image, track_start) {
@@ -122,36 +131,50 @@ pub fn root(image: &CdImage) -> Option<(Partition, u32)> {
         return None;
     }
     let (length, location) = (le32(&anchor[..], 16), le32(&anchor[..], 20));
-    let mut partition = None;
-    let mut file_set = None;
+    // The partitions by number and start.
+    let mut partitions = Vec::new();
+    let mut volume = None;
     for i in 0..(length / DATA_SECTOR as u32).min(MAX_DESCRIPTORS) {
         let d = read(image, location + i)?;
         match tag(&d[..]) {
-            Some(TAG_PARTITION) => partition = Some(le32(&d[..], 188)),
-            Some(TAG_LOGICAL_VOLUME) => {
-                if le32(&d[..], 212) != DATA_SECTOR as u32 {
-                    return None;
-                }
-                // The File Set Descriptor's long_ad, in the Logical
-                // Volume Contents Use.
-                file_set = Some(le32(&d[..], 252));
-            }
+            Some(TAG_PARTITION) => partitions.push((le16(&d[..], 22), le32(&d[..], 188))),
+            Some(TAG_LOGICAL_VOLUME) => volume = Some(d),
             Some(TAG_TERMINATING) | None => break,
             _ => {}
         }
     }
-    let partition = Partition { start: partition? };
-    let fsd = read(image, partition.start + file_set?)?;
-    if tag(&fsd[..])? != TAG_FILE_SET {
+    let volume = volume?;
+    // The logical block size, the number of partition maps, and the
+    // first map: type 1, length 6, its partition's number at byte 4.
+    let map = &volume[440..446];
+    if le32(&volume[..], 212) != DATA_SECTOR as u32
+        || le32(&volume[..], 268) == 0
+        || map[..2] != [1, 6]
+    {
+        return None;
+    }
+    let number = le16(map, 4);
+    let (_, start) = partitions.into_iter().find(|&(n, _)| n == number)?;
+    let partition = Partition { start };
+    // The File Set Descriptor's long_ad, in the Logical Volume Contents
+    // Use: its block, and the partition map it is in at byte 8.
+    if le16(&volume[..], 256) != 0 {
+        return None;
+    }
+    let fsd = read(image, start + le32(&volume[..], 252))?;
+    if tag(&fsd[..])? != TAG_FILE_SET || le16(&fsd[..], 408) != 0 {
         return None;
     }
     // The root directory ICB, a long_ad.
-    Some((partition, partition.start + le32(&fsd[..], 404)))
+    let root = start + le32(&fsd[..], 404);
+    file_entry(image, partition, root)?
+        .is_dir
+        .then_some((partition, root))
 }
 
 /// A File Entry: whether it is a directory, its length, its date, and
-/// where its data is, as (sector, bytes) extents or the bytes themselves
-/// when they are in the entry.
+/// where its data is, as extents or the bytes themselves when they are
+/// in the entry.
 struct FileEntry {
     is_dir: bool,
     length: u64,
@@ -159,9 +182,34 @@ struct FileEntry {
     data: Data,
 }
 
-enum Data {
-    Extents(Vec<(u32, u32)>),
+/// Where the data of a file or a directory is.
+pub enum Data {
+    /// Extents of (sector, bytes, recorded), in the file's order. An
+    /// extent that isn't recorded reads as zeros.
+    Extents(Vec<(u32, u32, bool)>),
+    /// The bytes themselves, in the File Entry.
     Embedded(Vec<u8>),
+}
+
+impl Data {
+    /// The sector the data starts at, if it is all in one run of
+    /// recorded sectors that covers `length` bytes.
+    fn contiguous(&self, length: u64) -> Option<u32> {
+        let Data::Extents(extents) = self else {
+            return None;
+        };
+        let (&(first, _, _), _) = extents.split_first()?;
+        let mut next = first;
+        let mut covered = 0u64;
+        for &(at, len, recorded) in extents {
+            if !recorded || at != next || !covered.is_multiple_of(DATA_SECTOR as u64) {
+                return None;
+            }
+            next = at + len.div_ceil(DATA_SECTOR as u32);
+            covered += len as u64;
+        }
+        (covered >= length).then_some(first)
+    }
 }
 
 fn file_entry(image: &CdImage, partition: Partition, lba: u32) -> Option<FileEntry> {
@@ -196,16 +244,47 @@ fn file_entry(image: &CdImage, partition: Partition, lba: u32) -> Option<FileEnt
     })
 }
 
-/// The recorded extents of short_ads or long_ads, which both start with
-/// the length (its top two bits the extent's type, 0 recorded) and the
-/// logical block, up to the first of length 0.
-fn extents<const N: usize>(ads: &[[u8; N]], partition: Partition) -> Vec<(u32, u32)> {
+/// The extents of short_ads or long_ads, which both start with the
+/// length (its top two bits the extent's type: 0 recorded, 1 and 2 not
+/// recorded, 3 the next extent of descriptors, which this doesn't
+/// follow) and the logical block, up to the first of length 0.
+fn extents<const N: usize>(ads: &[[u8; N]], partition: Partition) -> Vec<(u32, u32, bool)> {
     ads.iter()
         .map(|ad| (le32(ad, 0), partition.start + le32(ad, 4)))
-        .take_while(|&(len, _)| len & 0x3FFF_FFFF != 0)
-        .filter(|&(len, _)| len >> 30 == 0)
-        .map(|(len, at)| (at, len & 0x3FFF_FFFF))
+        .take_while(|&(len, _)| len & 0x3FFF_FFFF != 0 && len >> 30 != 3)
+        .map(|(len, at)| (at, len & 0x3FFF_FFFF, len >> 30 == 0))
         .collect()
+}
+
+/// The first `length` bytes of `data`, or None if a sector doesn't read
+/// or the data is larger than `MAX_SCATTERED`.
+pub fn contents(image: &CdImage, data: &Data, length: u64) -> Option<Vec<u8>> {
+    let extents = match data {
+        Data::Embedded(bytes) => {
+            return Some(bytes[..bytes.len().min(length as usize)].to_vec());
+        }
+        Data::Extents(extents) => extents,
+    };
+    if length > MAX_SCATTERED {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    for &(at, len, recorded) in extents {
+        if bytes.len() as u64 >= length {
+            break;
+        }
+        // Each extent but the last is whole blocks.
+        let blocks = len.div_ceil(DATA_SECTOR as u32);
+        for i in 0..blocks {
+            if recorded {
+                bytes.extend_from_slice(&read(image, at + i)?[..]);
+            } else {
+                bytes.resize(bytes.len() + DATA_SECTOR, 0);
+            }
+        }
+    }
+    bytes.resize(length as usize, 0);
+    Some(bytes)
 }
 
 /// A file identifier, an OSTA CS0 d-string without its length byte:
@@ -232,15 +311,20 @@ pub fn read_directory(image: &CdImage, partition: Partition, lba: u32) -> Vec<Ud
     if !dir.is_dir || dir.length > MAX_DIRECTORY {
         return Vec::new();
     }
+    // A sector that doesn't read ends the directory there.
     let bytes = match dir.data {
         Data::Embedded(bytes) => bytes,
-        Data::Extents(extents) => {
+        Data::Extents(ref extents) => {
             let mut bytes = Vec::new();
-            for (at, len) in extents {
+            'extents: for &(at, len, recorded) in extents {
                 for i in 0..len.div_ceil(DATA_SECTOR as u32) {
+                    if !recorded {
+                        bytes.resize(bytes.len() + DATA_SECTOR, 0);
+                        continue;
+                    }
                     match read(image, at + i) {
                         Some(sector) => bytes.extend_from_slice(&sector[..]),
-                        None => break,
+                        None => break 'extents,
                     }
                 }
             }
@@ -274,12 +358,17 @@ pub fn read_directory(image: &CdImage, partition: Partition, lba: u32) -> Vec<Ud
         let Some(file) = file_entry(image, partition, entry) else {
             continue;
         };
-        let (lba, size) = match (&file.data, file.is_dir) {
-            (Data::Extents(extents), false) if !extents.is_empty() => {
-                (extents[0].0, file.length.min(u32::MAX as u64) as u32)
-            }
-            (_, false) => (entry, file.length.min(u32::MAX as u64) as u32),
-            (_, true) => (entry, 0),
+        let size = file.length.min(u32::MAX as u64) as u32;
+        let (lba, size, scattered) = if file.is_dir || file.length == 0 {
+            (entry, 0, None)
+        } else if let Some(start) = file.data.contiguous(file.length) {
+            (start, size, None)
+        } else {
+            let first = match &file.data {
+                Data::Extents(extents) => extents.first().map_or(entry, |e| e.0),
+                Data::Embedded(_) => entry,
+            };
+            (first, size, Some(file.data))
         };
         entries.push(UdfEntry {
             name,
@@ -288,7 +377,7 @@ pub fn read_directory(image: &CdImage, partition: Partition, lba: u32) -> Vec<Ud
             lba,
             size,
             date: file.date,
-            entry,
+            scattered,
         });
     }
     entries
