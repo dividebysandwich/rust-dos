@@ -3974,6 +3974,7 @@ VarR4FromDec
 RegisterActiveObject
 RevokeActiveObject
 GetActiveObject
+DllGetClassObject
 
 DLL ADVPACK.DLL
 IsNTAdmin
