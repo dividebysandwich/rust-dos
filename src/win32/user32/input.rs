@@ -41,6 +41,8 @@ use std::collections::BTreeMap;
 
 pub const CURSOR_COUNTS_SAVED: u16 = 158;
 pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
+/// The W32 version that saves the threads AttachThreadInput joined.
+pub const ATTACHED_SAVED: u16 = 165;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -159,6 +161,10 @@ pub struct Input {
     /// from old states keep their sign until ShowCursor steps them in
     /// 16 bits.
     cursor_counts: Since<WIDE_CURSOR_COUNTS_SAVED, BTreeMap<u32, i32>>,
+    /// The threads AttachThreadInput joined to another's input queue:
+    /// the thread, the queue it shares and how many attaches no detach
+    /// has undone yet.
+    pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
 }
 
 impl Input {
@@ -182,6 +188,9 @@ impl Input {
         if self.win16 == pid {
             self.forget_cursor_count(WIN16_QUEUE);
             self.queues.retain(|a| a.queue != WIN16_QUEUE);
+            // The threads AttachThreadInput joined to it get their own
+            // queues back.
+            self.attached.retain(|a| a.1 != WIN16_QUEUE);
             if self.foreground == WIN16_QUEUE {
                 self.foreground = 0;
             }
@@ -1313,6 +1322,15 @@ pub struct Activation {
 }
 
 impl Input {
+    /// The queue AttachThreadInput gave the thread `tid` to share, if
+    /// it has one.
+    fn joined(&self, tid: u32) -> Option<u32> {
+        self.attached
+            .iter()
+            .find(|&&(from, _, _)| from == tid)
+            .map(|&(_, queue, _)| queue)
+    }
+
     /// The active window and the focus of the queue `queue`.
     pub fn activation(&self, queue: u32) -> Activation {
         if queue == 0 {
@@ -1331,7 +1349,7 @@ impl State {
         if pid != 0 && pid == self.input.win16 {
             WIN16_QUEUE
         } else {
-            tid
+            self.input.joined(tid).unwrap_or(tid)
         }
     }
 
@@ -1674,6 +1692,112 @@ pub fn get_foreground_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 pub fn get_capture(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let capture = user(cpu).input.capture;
     Some(own(cpu, capture))
+}
+
+/// AttachThreadInput(idAttach, idAttachTo, fAttach). Attaching gives the
+/// thread `idAttach` the input queue of `idAttachTo` to share: its
+/// active window and focus, and the foreground when its own queue had
+/// it. Attaches count, and each detach undoes one. When the last is
+/// undone the thread gets a queue of its own again, with the active
+/// window and the focus that are its own windows. FALSE, with no error
+/// set, for a thread attached to itself, a thread that doesn't exist or
+/// has ended, or a detach with no attach to undo, as Windows 98 SE gives
+/// (fixtures/probe-attach-thread-input).
+///
+/// When the attaching thread's queue had the foreground, its active
+/// window and focus come with it to the shared queue, so the foreground
+/// window stays the same: the attach alone doesn't hand it to the other
+/// thread's active window, or to none.
+pub fn attach_thread_input(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[from, to, attach] = args else {
+        return Some(0);
+    };
+    let win32 = &cpu.bus.win32;
+    let pid = |tid| {
+        let (p, t) = crate::win32::thread::find(win32, tid)?;
+        let process = &win32.processes[p];
+        process.threads[t].exit_code.is_none().then_some(process.id)
+    };
+    let (Some(from_pid), Some(to_pid)) = (pid(from), pid(to)) else {
+        return Some(0);
+    };
+    if from == to {
+        return Some(0);
+    }
+    let state = user(cpu);
+    let queue = state.queue_key(to_pid, to);
+    let entry = state.input.attached.iter().position(|e| e.0 == from);
+    if attach != 0 {
+        match entry {
+            Some(i) if state.input.attached[i].1 == queue => state.input.attached[i].2 += 1,
+            entry => {
+                // Attached to another queue before: it leaves that one.
+                if let Some(i) = entry {
+                    let (_, before, _) = state.input.attached.remove(i);
+                    let own = state.queue_key(from_pid, from);
+                    state.leave_queue(from, own, before);
+                }
+                let own = state.queue_key(from_pid, from);
+                if state.input.foreground == own && own != queue {
+                    let mine = state.activation(own);
+                    if mine.active != 0 {
+                        let shared = state.activation_mut(queue);
+                        shared.active = mine.active;
+                        shared.focus = mine.focus;
+                    }
+                    state.input.foreground = queue;
+                }
+                state.input.attached.push((from, queue, 1));
+            }
+        }
+        return Some(1);
+    }
+    let attached = &mut state.input.attached;
+    let Some(i) = entry.filter(|&i| attached[i].1 == queue) else {
+        return Some(0);
+    };
+    attached[i].2 -= 1;
+    if attached[i].2 > 0 {
+        return Some(1);
+    }
+    attached.remove(i);
+    let own = state.queue_key(from_pid, from);
+    state.leave_queue(from, own, queue);
+    Some(1)
+}
+
+impl State {
+    /// The thread `tid`, whose own queue is `own`, no longer shares the
+    /// queue `queue` (AttachThreadInput's detach, or the end of the
+    /// thread it shared it with): the shared queue's active window and
+    /// focus that are the thread's own windows go with it to its own
+    /// queue, and the foreground too when it was on the shared queue.
+    pub(super) fn leave_queue(&mut self, tid: u32, own: u32, queue: u32) {
+        if own == queue {
+            return;
+        }
+        let shared = self.activation(queue);
+        let mine = |hwnd: u32| self.window(hwnd).is_some_and(|w| w.tid == tid);
+        let active = if mine(shared.active) {
+            shared.active
+        } else {
+            0
+        };
+        let focus = if mine(shared.focus) { shared.focus } else { 0 };
+        let theirs = self.activation_mut(queue);
+        if active != 0 {
+            theirs.active = 0;
+        }
+        if focus != 0 {
+            theirs.focus = 0;
+        }
+        let mine = self.activation_mut(own);
+        mine.active = active;
+        mine.focus = focus;
+        if self.input.foreground == queue && active != 0 {
+            self.input.foreground = own;
+        }
+    }
 }
 
 /// SetFocus(hwnd): the window that had the focus. Its top-level window
@@ -3348,7 +3472,8 @@ crate::state_fields!(Input {
     idle_since,
     saver_due,
     narrow_cursor_counts,
-    cursor_counts
+    cursor_counts,
+    attached
 });
 crate::state_fields!(Activation {
     queue,
@@ -4049,5 +4174,74 @@ mod tests {
             let hr = crate::win32::ddraw::display::set_mode(cpu, owner, 1024, 768, 32);
             assert_eq!(hr, 0, "DD_OK");
         });
+    }
+
+    /// A process with the threads 10 and 11, each with a window that is
+    /// its queue's active window and focus, and 10's queue in the
+    /// foreground: the two windows.
+    fn two_threads_with_windows(cpu: &mut Cpu) -> (u32, u32) {
+        use crate::win32::{Process, thread::Thread};
+        let threads = [10, 11].map(|id| Thread {
+            id,
+            ..Thread::default()
+        });
+        cpu.bus.win32.processes = vec![Process {
+            id: 1,
+            threads: threads.into(),
+            current: Some(0),
+            ..Process::default()
+        }];
+        let state = user(cpu);
+        let hwnds = [10, 11].map(|tid| {
+            let w = window::Window {
+                pid: 1,
+                tid,
+                ..Default::default()
+            };
+            let hwnd = state.new_window(w).expect("a window");
+            let a = state.activation_mut(tid);
+            a.active = hwnd;
+            a.focus = hwnd;
+            hwnd
+        });
+        state.input.foreground = 10;
+        (hwnds[0], hwnds[1])
+    }
+
+    /// The attaching thread's queue had the foreground: its active
+    /// window and focus come to the shared queue, so the foreground
+    /// window stays, and the last detach takes them back.
+    #[test]
+    fn attach_keeps_the_attaching_thread_s_foreground_window() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, _) = two_threads_with_windows(&mut cpu);
+        assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(1));
+        let state = user(&mut cpu);
+        assert_eq!(state.foreground_window(), mine);
+        assert_eq!(state.activation(state.queue_key(1, 10)).focus, mine);
+        assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 0]), Some(1));
+        let state = user(&mut cpu);
+        assert_eq!(state.input.foreground, 10);
+        assert_eq!(state.foreground_window(), mine);
+        assert_eq!(state.activation(10).focus, mine);
+    }
+
+    /// An ended thread can't be attached to, and the end of the thread
+    /// whose queue another shares gives that one its own queue back,
+    /// with its windows' activation and the foreground.
+    #[test]
+    fn attaches_end_with_the_thread_attached_to() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, _) = two_threads_with_windows(&mut cpu);
+        assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(1));
+        crate::win32::thread::end(&mut cpu, 0, 1, 0);
+        let state = user(&mut cpu);
+        assert!(state.input.attached.is_empty());
+        assert_eq!(state.queue_key(1, 10), 10);
+        assert_eq!(state.input.foreground, 10);
+        assert_eq!(state.activation(10).active, mine);
+        assert_eq!(state.activation(10).focus, mine);
+        assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(0));
+        assert!(user(&mut cpu).input.attached.is_empty());
     }
 }
