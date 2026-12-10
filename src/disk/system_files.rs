@@ -138,7 +138,7 @@ impl DiskController {
     /// leaves the directory.
     pub fn show_system_dir(&mut self, dir: &str, shown: bool) {
         let dir = dir.trim_end_matches('\\').to_ascii_uppercase();
-        let SystemFiles { dirs, own_dirs } = &mut self.system_files;
+        let SystemFiles { dirs, own_dirs, .. } = &mut self.system_files;
         if shown {
             dirs.entry(dir.clone()).or_default();
             own_dirs.insert(dir);
