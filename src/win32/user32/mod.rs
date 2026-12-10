@@ -866,7 +866,6 @@ static APIS: &[Api] = &[
     stdcall("SetWindowsHookExW", 576, 4, not_implemented),
     stdcall("CallMsgFilterA", 20, 2, hook::call_msg_filter),
     // Input: focus, activation, keyboard, mouse.
-    stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
     stdcall("SetFocus", 529, 1, input::set_focus),
     stdcall("GetFocus", 257, 0, input::get_focus),
     stdcall("SetActiveWindow", 511, 1, input::set_active_window),
@@ -1503,6 +1502,8 @@ static APIS: &[Api] = &[
     stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
     // C:\WINDOWS\WRITE.EXE: the RTF Read Me viewer (notepad.rs).
     stdcall("WriteMain", 0, 0, notepad::write_main),
+    // Input: AttachThreadInput (input.rs).
+    stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
 ];
 
 crate::state_fields!(State {
