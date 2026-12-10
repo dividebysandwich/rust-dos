@@ -30784,7 +30784,8 @@ fn vwin32_int31_dispatch_calls_mscdex_in_real_mode() {
 /// the two arguments popped. The List of Lists comes as a flat address.
 /// A function that needs an address mapped for DOS (47h) fails with the
 /// carry and Invalid Function, and one DOS doesn't have (FFh) runs in
-/// DOS, which clears AL. The exit code is the step that failed.
+/// DOS, which clears AL. 4400h gives the device information in DX and
+/// AX. The exit code is the step that failed.
 #[test]
 fn vwin32_int21_dispatch_runs_dos_calls() {
     let lol = u32::from(rust_dos::dos_data::SEGMENT) << 4 | u32::from(rust_dos::dos_data::SYSVARS);
@@ -30858,6 +30859,26 @@ fn vwin32_int21_dispatch_runs_dos_calls() {
         a.cmp(esp, esi)?;
         a.jne(fail)?;
         a.cmp(edi, 0x9999_AAAAu32 as i32)?;
+        a.jne(fail)?;
+        // Standard output's device information (4400h, BX 1): in DX, and
+        // in AX too, DX's high word kept.
+        a.mov(esi, esp)?;
+        a.mov(ebx, 1)?;
+        a.mov(edx, 0x5555_6666)?;
+        a.push(0)?;
+        a.push(0x4400)?;
+        a.push(0x002A_0010)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 7)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(ax, dx)?;
+        a.jne(fail)?;
+        a.test(dl, 0x80)?;
+        a.je(fail)?;
+        a.shr(edx, 16)?;
+        a.cmp(edx, 0x5555)?;
         a.jne(fail)?;
         a.xor(ebp, ebp)?;
         a.set_label(&mut fail)?;
