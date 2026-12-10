@@ -21,7 +21,7 @@
 //! `RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables`. Without
 //! it, the test fails naming each line to add and the line it goes
 //! after; on a move, it names the entry to move to the end or to keep.
-//! CI runs these tests early in its linux-x86_64 test job, so the
+//! CI runs these tests early in its linux-aarch64 test job, so the
 //! failure shows within minutes, and there they also compare the tables
 //! with main's `stub_tables.txt`, which finds an entry put into the
 //! middle of both ("Function tables only grow at their ends" in

@@ -25,7 +25,7 @@ the merged code around each conflict for these before pushing:
   the Rust table and in `src/win32/stub_tables.txt` alike, as saved
   states keep main's ids ("Function tables only grow at their ends" in
   [builtin-windows-architecture.md](builtin-windows-architecture.md)).
-  CI's table check, early in the linux-x86_64 test job, compares the
+  CI's table check, early in the linux-aarch64 test job, compares the
   tables with main's file too, and shows a wrong order within minutes.
 
 Fix the branch if CI fails.
