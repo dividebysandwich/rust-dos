@@ -1,0 +1,74 @@
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+VxDCall0 BFF71D60
+ds=013F
+GetModuleHandleA(NULL) eax=00400000 ecx=CCCCCCCC edx=DDDDDDDD
+  edx at DDDDDDDD: not readable
+fs:[18h] 80000000 fs:[30h] 80020800 GetCommandLineA 80020000 GetCurrentProcessId FFF00024
+30h version: in eax=00003000 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000005 ebx=1111FF00 ecx=33330000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+52h list of lists: in eax=00005200 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00005200 ebx=00001626 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  es:bx real-mode at 00002A16: not readable
+  ebx flat at 00001626: not readable
+  ebx-12 flat at 0000161A: not readable
+19h current drive: in eax=00001900 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00001902 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+2Ah date: in eax=00002A00 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00002A04 ebx=11112222 ecx=333307EA edx=55550C0A esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+36h free space C: in eax=00003600 ebx=11112222 ecx=33334444 edx=55550003 esi=77778888 edi=9999AAAA
+  out eax=00000020 ebx=1111FFE7 ecx=33330200 edx=5555FFEE esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+4400h stdout info: in eax=00004400 ebx=00000001 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000001 ebx=00000001 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA cf=1 ds=013F es=013F stack=0
+FFh none: in eax=0000FF00 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000001 ebx=11112222 ecx=33334444 edx=55556666 esi=77778888 edi=9999AAAA cf=1 ds=013F es=013F stack=0
+high words: in eax=ABCD3000 ebx=11112222 ecx=ABCD4444 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=ABCD0005 ebx=1111FF00 ecx=ABCD0000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+47h cwd C to flat buffer: in eax=00004700 ebx=11112222 ecx=33334444 edx=55550003 esi=0051FF6C edi=9999AAAA
+  out eax=00000001 ebx=11112222 ecx=33334444 edx=55550003 esi=0051FF6C edi=9999AAAA cf=1 ds=013F es=013F stack=0
+  buffer at 0051FF6C: 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 2E 
+child a
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+  read 00000CB6 after no call:
+  faults (C0000005 at 004013A3)
+child b
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+  read 00000000 after no call:
+  faults (C0000005 at 004013A3)
+child c
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+child call: in eax=00003000 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000005 ebx=1111FF00 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  read 00000CB6 after a call:
+  faults (C0000005 at 004013A3)
+child d
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+child call: in eax=00003000 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000005 ebx=1111FF00 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  read 00000000 after a call:
+  faults (C0000005 at 004013A3)
+child e
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+child call: in eax=00003000 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000005 ebx=1111FF00 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  read 00009000 after a call:
+  faults (C0000005 at 004013A3)
+child f
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+child call: in eax=00005200 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00005200 ebx=00001626 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  read 00000CB6 after a call:
+  faults (C0000005 at 004013A3)
+child g
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+child call: in eax=00003000 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00000005 ebx=1111FF00 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+child call: in eax=00005200 ebx=11112222 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA
+  out eax=00005200 ebx=00001626 ecx=00000000 edx=55556666 esi=77778888 edi=9999AAAA cf=0 ds=013F es=013F stack=0
+  read 00000CB6 after a call:
+  faults (C0000005 at 004013A3)
+child h
+GetProcAddress(KERNEL32, #1) BFF71D60 error 4660
+  IsBadReadPtr 1
+  read 00000CB6 after no call:
+  faults (C0000005 at 004013A3)
+done
