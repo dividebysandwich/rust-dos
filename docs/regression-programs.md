@@ -788,6 +788,7 @@ Doesn't reach:
 
 | Area | Program and scene | Why it fits | Reached | Det. |
 |---|---|---|---|---|
+| Where a Win32 process's command line and database are (`loader.rs`): every Win32 program | Shogo: Mobile Armor Division, its `briefing` scene (no plan in the repository yet), 150000 (#3750) | `GetCommandLineA` and fs:[30h], and the private reservations after the block, which move with it | `[W32]` `GetCommandLineA` | yes |
 | DirectInput | Beetle Crazy Cup `urock-race` (#2273) | 2 `DirectInputCreateA`, 2 `CreateDevice`, 225 `GetDeviceState` | `[W32]` DirectInput calls | yes |
 | | Project IGI `m1-play-800` | the mouse by DirectInput, motion only | as above | yes |
 | | Shipwreckers! `fixtures/shipwreckers/harbour.plan.json`, 150000 | buffered input: two devices with `DIPROP_BUFFERSIZE`, read with 2,116 `GetDeviceData` calls to `menu`+30 s; the plan's keys drive the menus and the ship (a228473d) | as above | yes |
@@ -816,6 +817,7 @@ Doesn't reach:
 | | Lemmings Paintball stock CD, `fixtures/lemmings-paintball/setup.plan.json`, 100000 (#3525) | the second LZ copy writes a 628,224-byte InstallShield intermediate file; main reports an error instead of its full count | `[W32]` LZCopy returns and Error 104 versus InstallShield Welcome | yes |
 | Times of host files the guest writes (`HostFile`'s written time) | Civilization 474.03 (CD) `fixtures/civilization/cd-save.plan.json`, 10000 (#3377) | DOS writes `CIVIL0.SVE` and `CIVIL0.MAP` on a copied host drive: the branch dates them 1994-12-01 12:01:58, the machine's clock, where main gave the host's | the host files' modification times after the run; the pictures and instructions at every stop | yes |
 | | Stratosphere `fixtures/stratosphere/setup.plan.json`, 150000 (#3377) | InstallShield 5 writes `_INS576._MP`, `ZDATAI5.DLL` and `_WUTL50.DLL` to `C:\WINDOWS\TEMP` in the overlay through Win32: dated 1998-06-01 12:00:00 by the branch; the files it extracts keep the times it sets | as above | yes |
+| INT 21h AX=4400h, a handle's device information | Civilization `fixtures/civilization/new-game.plan.json`, 10000 (#3750) | the C runtime asks for handles 0 to 5 as `CIV.EXE` starts | a breakpoint at the INT 21h vector's handler with AX=4400h | yes |
 | INT 21h AH=47h, get current directory: real mode, the DPMI host's and Win16's copies | Civilization `fixtures/civilization/new-game.plan.json`, 10000 (#3208) | real-mode AH=47h as the game starts | a probe build's log line in the handler (none in main); the picture and the answers at every stop | yes |
 | | Memphis Math `fixtures/memphis-math/install-dialog.plan.json`, 20000 (#3208) | the Windows 3.1 installer's AH=47h through Win16's translation, and real-mode ones | as above | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 (#3208) | real-mode AH=47h from the installer only: DOS/4GW's game makes none through the DPMI host in the scene | as above | yes |
