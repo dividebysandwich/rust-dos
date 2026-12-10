@@ -719,9 +719,21 @@ fn key_message(
     (message, lparam)
 }
 
-/// A key went down or up: the message for the window that gets the
-/// keyboard.
+/// A key of the keyboard went down or up: the message for the window
+/// that gets the keyboard. Num Lock's key (45h without E0h) has the
+/// extended bit in its message, as Windows gives it: Microsoft's
+/// "Keystroke Message Flags" lists NUM LOCK among the extended keys, and
+/// Windows 98 SE's GetKeyNameTextA names 45h "Num Lock" only with the bit
+/// and "Pause" without it (fixtures/probe-hotkey-control).
 fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) {
+    let flagged = extended || scan == 0x45;
+    post_key(cpu, scan, extended, flagged, down, repeat);
+}
+
+/// The key `scan` (E0h first when `extended`) went down or up: the
+/// message for the window that gets the keyboard, with `flagged` as its
+/// extended bit.
+fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, repeat: bool) {
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     let vk = vk_of(scan, extended, num_lock);
     if vk == 0 {
@@ -730,7 +742,7 @@ fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) 
     let time = message::now_ms(cpu);
     let state = user(cpu);
     let side = sided(vk, scan, extended);
-    let (message, lparam) = key_message(&mut state.input, vk, side, scan, extended, down, repeat);
+    let (message, lparam) = key_message(&mut state.input, vk, side, scan, flagged, down, repeat);
     let a = state.activation(state.input.foreground);
     let target = if a.focus != 0 { a.focus } else { a.active };
     let cursor = state.input.cursor;
@@ -3011,7 +3023,7 @@ pub fn keybd_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let down = flags & 2 == 0;
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     if args[1] != 0 && vk_of(scan, extended, num_lock) == vk {
-        key_event(cpu, scan, extended, down, false);
+        post_key(cpu, scan, extended, extended, down, false);
     } else {
         // The message has the scan code and extended flag as given,
         // 0 and all.
@@ -4205,6 +4217,33 @@ mod tests {
             .map(|m| (m.message, m.lparam))
             .collect();
         assert_eq!(keys, [(WM_KEYDOWN, 0x0148_0001)]);
+    }
+
+    /// Num Lock's message has the extended bit, as on Windows, so
+    /// GetKeyNameTextA names it "Num Lock" and not "Pause".
+    #[test]
+    fn num_lock_is_an_extended_key() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        crate::keyboard::key_event(&mut cpu.bus, 0x45, false, true, None);
+        poll(&mut cpu);
+        let tid = user(&mut cpu).window(hwnd).map(|w| w.tid).unwrap_or(0);
+        let keys: Vec<(u32, u32, u32)> = user(&mut cpu)
+            .queue_mut(tid)
+            .input
+            .iter()
+            .map(|m| (m.message, m.wparam, m.lparam))
+            .collect();
+        assert_eq!(keys, [(WM_KEYDOWN, 0x90, 0x0145_0001)]);
+        let name = key_name_text(0x45, keys[0].2 & 1 << 24 != 0);
+        assert_eq!(name.as_deref(), Some("Num Lock"));
     }
 
     /// With Num Lock on, the grey Left repeats and goes up, and Right goes
