@@ -273,7 +273,7 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
                         // With `cd_speed`, the drive's time for the sectors
                         // it reached, the one it failed on included, which
                         // the call waits for.
-                        cpu.bus.cd_read(drive, start as i32 as i64, i + 1);
+                        charge_reached(cpu, drive, &image, start, i + 1);
                         set_error(
                             cpu,
                             if is_unreadable(&e) {
@@ -487,7 +487,7 @@ fn image_request(cpu: &mut Cpu, drive: u8, image: &Rc<CdImage>, req: usize) -> u
             cpu.bus.cdaudio.stop_drive(drive);
             let to = sector(mode, cpu.bus.guest_read_32((req + 0x14) as u32));
             // With `cd_speed`, the seek's time, to a sector the disc has.
-            if to < image.leadout() {
+            if image.on_disc(to) {
                 cpu.bus.cd_seek(drive, to as i32 as i64);
             }
             move_head(cpu, drive, image, to);
@@ -539,6 +539,19 @@ fn move_head(cpu: &mut Cpu, drive: u8, image: &CdImage, lba: u32) {
     }
 }
 
+/// With `cd_speed`, the drive's time for a read from sector `start` that
+/// reached `reached` sectors and failed on the last: those of them that
+/// the disc has. A drive finds no sector at or past the lead-out, so it
+/// neither seeks there nor waits for one to come round.
+fn charge_reached(cpu: &mut Cpu, drive: u8, image: &CdImage, start: u32, reached: u32) {
+    let on_disc = |k: &u32| image.on_disc(start.wrapping_add(*k));
+    let Some(first) = (0..reached).find(on_disc) else {
+        return;
+    };
+    let sectors = (first..reached).take_while(on_disc).count() as u32;
+    cpu.bus.cd_read(drive, start.wrapping_add(first) as i32 as i64, sectors);
+}
+
 /// Read `count` sectors from `start` into `buffer`. The head of `drive`
 /// stays on the last sector it reached, as a drive's does: the last one
 /// read, or the one it failed on. With `cd_speed`, the drive's time for
@@ -565,7 +578,7 @@ fn read_long(
             image.read_data(lba, (&mut data[..DATA_SECTOR]).try_into().unwrap())
         };
         if let Err(e) = read {
-            cpu.bus.cd_read(drive, start as i32 as i64, i + 1);
+            charge_reached(cpu, drive, image, start, i + 1);
             return if is_unreadable(&e) {
                 CRC_ERROR
             } else {

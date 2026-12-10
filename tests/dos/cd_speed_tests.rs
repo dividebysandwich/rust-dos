@@ -236,3 +236,66 @@ fn a_seek_past_the_disc_s_end_doesn_t_move_the_head() {
     assert!(sought < 1000, "the seek took {sought} us");
     assert!(read < 320_000, "the read took {read} us");
 }
+
+/// MSCDEX's Read Long (INT 2Fh 1510h, command 80h) of `count` cooked
+/// sectors from sector `start` into 5000:0000, as a request at
+/// 2000:0100. Returns the request and the code that sends it.
+fn read_long(start: u32, count: u16) -> ([u8; 0x19], [u8; 17]) {
+    let mut request = [0u8; 0x19];
+    request[0] = 0x19;
+    request[2] = 0x80;
+    request[0x10..0x12].copy_from_slice(&0x5000u16.to_le_bytes());
+    request[0x12..0x14].copy_from_slice(&count.to_le_bytes());
+    request[0x14..0x18].copy_from_slice(&start.to_le_bytes());
+    let code = [
+        0xB8, 0x00, 0x20, 0x8E, 0xC0, // MOV AX,2000h; MOV ES,AX
+        0xBB, 0x00, 0x01, // MOV BX,0100h
+        0xB9, 0x03, 0x00, // MOV CX,3
+        0xB8, 0x10, 0x15, 0xCD, 0x2F, // MOV AX,1510h; INT 2Fh
+        0xF4,
+    ];
+    (request, code)
+}
+
+/// The status word of the request at 2000:0100.
+fn status(cpu: &Cpu) -> u16 {
+    cpu.bus.read_16(0x20103)
+}
+
+#[test]
+fn a_read_of_a_sector_the_disc_doesn_t_have_takes_no_time() {
+    let mut cpu = machine("read_past", CdSpeed::Rated(2));
+    // An absolute read (1508h) of sector 7FFFFF00h, which fails at once:
+    // no seek to it, no turn's wait, and no head left there for the next
+    // read to come back from. Each read below takes less than one
+    // sector's time at 2x (6.7 ms); `run` measures in batches of 1 ms.
+    let mut code = READ_SECTORS[..10].to_vec();
+    code.extend([0xBE, 0xFF, 0x7F]); // MOV SI,7FFFh
+    code.extend([0xBF, 0x00, 0xFF]); // MOV DI,FF00h
+    code.extend([0xBA, 0x01, 0x00]); // MOV DX,1
+    code.extend(&READ_SECTORS[18..]);
+    let took = run(&mut cpu, &code, &[]);
+    assert!(cpu.get_cpu_flag(CpuFlags::CF), "the read fails");
+    assert!(took < 5000, "the absolute read took {took} us");
+    // Read Long of the same sector, through the driver.
+    let (request, code) = read_long(0x7FFF_FF00, 1);
+    let took = run(&mut cpu, &code, &request);
+    assert_ne!(status(&cpu) & 0x8000, 0, "Read Long fails");
+    assert!(took < 5000, "Read Long took {took} us");
+    // The head is still near the start: no long seek back.
+    let read = run(&mut cpu, &READ_SECTORS, &[]);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF), "AX={:04X}", cpu.ax());
+    assert!(read < 320_000, "the read took {read} us");
+}
+
+#[test]
+fn a_read_from_the_pregap_below_sector_0_takes_the_drive_s_time() {
+    let mut cpu = machine("read_pregap", CdSpeed::Rated(2));
+    // Read Long of 2 sectors from sector -2 (00:01:73), in the first
+    // track's pregap: the disc has them, so the read takes at least
+    // their transfer, 2/150 s at 2x. (`CdImage::on_disc`'s own test
+    // covers the pregap for a read that fails.)
+    let (request, code) = read_long(2u32.wrapping_neg(), 2);
+    let took = run(&mut cpu, &code, &request);
+    assert!(took >= 13_000, "the read took {took} us");
+}
