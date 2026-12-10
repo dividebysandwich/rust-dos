@@ -683,7 +683,10 @@ impl MemoryInfo {
 /// bytes LargestFreeBlock) is what is left of both; here that is what a
 /// program can commit (`Pool::commit_room`). The linear space is the
 /// paging file's pages and the memory's together, and the lockable and
-/// unlocked pages are about as many as the free ones.
+/// unlocked pages are about as many as the free ones. The page file is
+/// twice the RAM, so the figures for what can be allocated come out at
+/// about three times the RAM, where Windows 98 SE gives twice; the
+/// probe's README lists each figure that differs.
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
     let page = crate::win32::memory::PAGE;
     let total = cpu.bus.ram().len() as u32 / page;

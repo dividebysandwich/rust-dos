@@ -63,7 +63,21 @@ SwapFilePages of 0, a TotalLinearSpace of 4096 and a GetFreeSpace of
 its own memory in the same way: the free RAM pages, the page file (as
 large as twice the RAM), the RAM and page file together as the
 available space, GetFreeSpace as the smaller of that and the RAM, and
-GlobalCompact as the available space up to 0xFF0000. Two figures still
-differ from Windows 98: the ninth dword of DPMI 0500h is the page
-file's size, where Windows gives 461272, and the free pages count all
-of the pool's free memory, where Windows keeps some for itself.
+GlobalCompact as the available space up to 0xFF0000. GlobalCompact,
+DPMI 0604h and the last three dwords of DPMI 0500h match Windows 98,
+and GetFreeSpace is TotalPages in bytes on both. The others differ,
+with 64 MB:
+
+| Figure | Windows 98 SE | rust-dos | Why |
+|---|---|---|---|
+| SwapFilePages | 16247 | 32768 | the page file is twice the RAM |
+| MaxPagesAvailable, FreeLinearSpace | 32494 | 48488 | the free RAM and the page file's room |
+| LargestFreeBlock | 133095424 | 198606848 | the same in bytes |
+| TotalLinearSpace | 477519 | 49152 | the page file and the RAM |
+| DPMI 0500h's ninth dword | 461272 | 32768 | the page file's size |
+| FreePages, MaxPagesLockable | 10760, 12807 | 15750, 15750 | all of the pool's free memory; Windows keeps some for itself |
+| TotalUnlockedPages | 12855 | 15754 | the free pages and the pageable ones |
+| TotalPages | 16247 | 16384 | all of the RAM |
+
+Windows gives as available twice its RAM, where rust-dos gives about
+three times as much, as its page file is larger.

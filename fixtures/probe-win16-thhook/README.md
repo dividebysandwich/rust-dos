@@ -54,8 +54,8 @@ rust-dos before this change has no THHOOK: GetProcAddress returns 0.
 With this change, KERNEL has THHOOK in its data segment. Its first two
 words are the handle and selector of a block that holds the table at
 offset 20h, SelTableLen is 8000h, and an entry is used while its
-selector is: given out by the LDT, or, for the system's own selectors
-below the first one given out, while it has a descriptor. The used
+selector has a descriptor and, past the system's own selectors below
+the first one given out, while the LDT has it given out. The used
 entries all point to one arena of zeros after the table, since the
 built-in Windows keeps its arenas elsewhere, and THHOOK's other fields
 (the modules' and the tasks') are 0. The count moves by one for each
