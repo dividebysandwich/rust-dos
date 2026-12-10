@@ -61,12 +61,13 @@ with an example of each.
    a kind of program that now runs, or a new default. When more than 6
    qualify, take those that the most players and programs meet. A fix or
    a speed-up of one game, whether it now runs, runs faster or draws
-   right, is never a highlight by itself: it goes in its game's section,
-   and a highlight may name the game as an example. Each highlight gets
-   a paragraph: what the mechanism does, what it means for users, and a
-   game or two that show it, where one does (a front end feature or a
-   new default may have none). Fewer highlights are fine when fewer such
-   changes merged.
+   right, goes in its game's section, and a highlight may name the game
+   as an example. It is a highlight of its own only when the maintainer
+   asks for one, as for a large improvement made for one game. Each
+   highlight gets a paragraph: what the mechanism does, what it means
+   for users, and a game or two that show it, where one does (a front
+   end feature or a new default may have none). Fewer highlights are
+   fine when fewer such changes merged.
 6. Find the bug reporters, with what each reported, other than the
    maintainers (dividebysandwich and kibertoad):
    - the authors of the issues the merged pull requests address (the
