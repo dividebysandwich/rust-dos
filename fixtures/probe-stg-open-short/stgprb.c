@@ -151,6 +151,142 @@ static void try_open(const char *label, const WCHAR *wname, const char *name, DW
     logf("  Release = %lu", stg->lpVtbl->Release(stg));
 }
 
+/* Reads of the stream of a copy cut short, each at its own position:
+   which fail, and which give fewer bytes. */
+static void read_cut(const char *label, const WCHAR *wname) {
+    static const DWORD at_count[][2] = {
+        {0, 16}, {0, 4096}, {0, 65536}, {10230, 16}, {10240, 16}, {20000, 16},
+        {64000, 16}, {65000, 16}, {65520, 16}, {65536, 16}, {70000, 16}};
+    IStorage *stg = NULL;
+    IStream *s = NULL;
+    HRESULT hr;
+    ULONG n;
+    int i;
+    LARGE_INTEGER at;
+    logf("%s reads:", label);
+    hr = StgOpenStorage(wname, NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, NULL, 0, &stg);
+    if (FAILED(hr)) {
+        logf("  StgOpenStorage = %08lX", hr);
+        return;
+    }
+    hr = stg->lpVtbl->OpenStream(stg, L"Data", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &s);
+    if (SUCCEEDED(hr)) {
+        for (i = 0; i < (int)(sizeof at_count / sizeof at_count[0]); i++) {
+            at.HighPart = 0;
+            at.LowPart = at_count[i][0];
+            s->lpVtbl->Seek(s, at, STREAM_SEEK_SET, NULL);
+            n = 0xFFFFFFFF;
+            hr = s->lpVtbl->Read(s, data, at_count[i][1], &n);
+            logf("  Read(%lu at %lu) = %08lX, read %lu", at_count[i][1], at_count[i][0], hr, n);
+        }
+        for (i = 0; i < 3; i++) {
+            static const DWORD from[] = {0, 4096, 6000};
+            IStorage *mem = NULL;
+            IStream *t = NULL;
+            ULARGE_INTEGER size, got, put;
+            hr = StgCreateDocfile(NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE | STGM_CREATE |
+                                  STGM_DELETEONRELEASE, 0, &mem);
+            if (SUCCEEDED(hr))
+                hr = mem->lpVtbl->CreateStream(mem, L"T", STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0,
+                                               0, &t);
+            if (SUCCEEDED(hr)) {
+                at.HighPart = 0;
+                at.LowPart = from[i];
+                s->lpVtbl->Seek(s, at, STREAM_SEEK_SET, NULL);
+                size.HighPart = 0;
+                size.LowPart = 65536;
+                got.LowPart = put.LowPart = 0xFFFFFFFF;
+                hr = s->lpVtbl->CopyTo(s, t, size, &got, &put);
+                logf("  CopyTo(65536 at %lu) = %08lX, read %lu, written %lu", from[i], hr,
+                     got.LowPart, put.LowPart);
+                t->lpVtbl->Release(t);
+            }
+            if (mem) mem->lpVtbl->Release(mem);
+        }
+        s->lpVtbl->Release(s);
+    }
+    stg->lpVtbl->Release(stg);
+}
+
+/* Write, SetSize and CopyTo on the stream of a copy cut short, opened to
+   read and write; then the file once the storage is released. */
+static void write_cut(const char *label, const WCHAR *wname, const char *name, int how) {
+    IStorage *stg = NULL, *mem = NULL;
+    IStream *s = NULL, *t = NULL;
+    HRESULT hr;
+    ULONG n;
+    STATSTG st;
+    LARGE_INTEGER at;
+    ULARGE_INTEGER size, got, put;
+    cut("C:\\STGPRB\\FULL.STG", name, 12288);
+    logf("%s:", label);
+    hr = StgOpenStorage(wname, NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE, NULL, 0, &stg);
+    logf("  StgOpenStorage(read-write) = %08lX", hr);
+    if (FAILED(hr)) return;
+    hr = stg->lpVtbl->OpenStream(stg, L"Data", NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, &s);
+    logf("  OpenStream = %08lX", hr);
+    if (FAILED(hr)) {
+        stg->lpVtbl->Release(stg);
+        return;
+    }
+    at.HighPart = 0;
+    if (how == 0) {
+        /* Write 4 bytes at 20000, past what the file holds. */
+        at.LowPart = 20000;
+        hr = s->lpVtbl->Seek(s, at, STREAM_SEEK_SET, NULL);
+        n = 0xFFFFFFFF;
+        hr = s->lpVtbl->Write(s, "WXYZ", 4, &n);
+        logf("  Write(4 at 20000) = %08lX, wrote %lu", hr, n);
+    } else if (how == 1) {
+        size.HighPart = 0;
+        size.LowPart = 30000;
+        hr = s->lpVtbl->SetSize(s, size);
+        logf("  SetSize(30000) = %08lX", hr);
+    } else {
+        hr = StgCreateDocfile(NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE | STGM_CREATE |
+                              STGM_DELETEONRELEASE, 0, &mem);
+        if (SUCCEEDED(hr))
+            hr = mem->lpVtbl->CreateStream(mem, L"T", STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, 0, &t);
+        logf("  target = %08lX", hr);
+        if (SUCCEEDED(hr)) {
+            size.HighPart = 0;
+            size.LowPart = 65536;
+            got.LowPart = put.LowPart = 0xFFFFFFFF;
+            hr = s->lpVtbl->CopyTo(s, t, size, &got, &put);
+            logf("  CopyTo(65536) = %08lX, read %lu, written %lu", hr, got.LowPart, put.LowPart);
+            t->lpVtbl->Release(t);
+        }
+        if (mem) mem->lpVtbl->Release(mem);
+    }
+    hr = s->lpVtbl->Stat(s, &st, STATFLAG_NONAME);
+    logf("  Stat = %08lX, size %lu", hr, st.cbSize.LowPart);
+    at.LowPart = 10240;
+    s->lpVtbl->Seek(s, at, STREAM_SEEK_SET, NULL);
+    n = 0xFFFFFFFF;
+    hr = s->lpVtbl->Read(s, data, 16, &n);
+    logf("  Read(16 at 10240) = %08lX, read %lu, first %02X", hr, n, n ? data[0] : 0);
+    at.LowPart = 20000;
+    s->lpVtbl->Seek(s, at, STREAM_SEEK_SET, NULL);
+    n = 0xFFFFFFFF;
+    hr = s->lpVtbl->Read(s, data, 4, &n);
+    logf("  Read(4 at 20000) = %08lX, read %lu", hr, n);
+    s->lpVtbl->Release(s);
+    logf("  Release = %lu", stg->lpVtbl->Release(stg));
+    header(name);
+    hr = StgOpenStorage(wname, NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, NULL, 0, &stg);
+    logf("  StgOpenStorage again = %08lX", hr);
+    if (SUCCEEDED(hr)) {
+        hr = stg->lpVtbl->OpenStream(stg, L"Data", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &s);
+        if (SUCCEEDED(hr)) {
+            n = 0xFFFFFFFF;
+            hr = s->lpVtbl->Read(s, data, sizeof data, &n);
+            logf("  Read(65536) = %08lX, read %lu", hr, n);
+            s->lpVtbl->Release(s);
+        }
+        stg->lpVtbl->Release(stg);
+    }
+}
+
 void start(void) {
     IStorage *stg = NULL;
     IStream *s = NULL;
@@ -200,6 +336,13 @@ void start(void) {
     try_open("V4EMPTY", L"C:\\STGPRB\\V4EMPTY.STG", "C:\\STGPRB\\V4EMPTY.STG", STGM_READ | STGM_SHARE_EXCLUSIVE);
     try_open("V4EMPTY", L"C:\\STGPRB\\V4EMPTY.STG", "C:\\STGPRB\\V4EMPTY.STG", STGM_READ | STGM_SHARE_DENY_WRITE);
     try_open("CUT12K", L"C:\\STGPRB\\CUT12K.STG", "C:\\STGPRB\\CUT12K.STG", STGM_READ | STGM_SHARE_DENY_WRITE);
+
+    read_cut("CUT12K", L"C:\\STGPRB\\CUT12K.STG");
+    read_cut("CUT1536", L"C:\\STGPRB\\CUT1536.STG");
+    read_cut("FULL", L"C:\\STGPRB\\FULL.STG");
+    write_cut("WRITE", L"C:\\STGPRB\\W.STG", "C:\\STGPRB\\W.STG", 0);
+    write_cut("SETSIZE", L"C:\\STGPRB\\S.STG", "C:\\STGPRB\\S.STG", 1);
+    write_cut("COPYTO", L"C:\\STGPRB\\C.STG", "C:\\STGPRB\\C.STG", 2);
 
     CoUninitialize();
     logf("done");
