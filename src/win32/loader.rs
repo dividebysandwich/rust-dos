@@ -668,9 +668,11 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
 
 /// Whether `name` is a relative path with a folder in it, such as
 /// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
-/// root, a separator, and a first folder other than `.` or `..`, which
-/// name the current directory's alone
-/// (fixtures/probe-loadlibrary-relative).
+/// root, a separator, and a first folder other than `.` or `..`. A path
+/// that starts with `.\` names a file in the current directory alone
+/// (fixtures/probe-loadlibrary-relative, case C). The probe has no case
+/// for `..\`, which is taken to name one under the current directory's
+/// parent alone in the same way.
 fn relative_with_folder(name: &str) -> bool {
     let first = name.split(['\\', '/']).next().unwrap_or("");
     name.contains(['\\', '/']) && !name.contains(':') && !matches!(first, "" | "." | "..")
@@ -841,11 +843,14 @@ pub(super) fn load_module(
 ) -> Result<u32, LoadError> {
     // A relative path with a folder in it, as the mTropolis player loads
     // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
-    // file it names along the search path, loaded by that full path.
-    if relative_with_folder(name)
-        && let Some(path) = search_path(l, name.trim_end_matches(' '))
-    {
-        return load_module(l, &path, flags, importer);
+    // file it names along the search path, loaded by that full path. Its
+    // file name is the one `module_file_name` gives, so `SUB\DEP` looks
+    // for SUB\DEP.DLL, as a full path does (#2755).
+    if relative_with_folder(name) {
+        let relative = join(&directory_of(name), &module_file_name(name));
+        if let Some(path) = search_path(l, &relative) {
+            return load_module(l, &path, flags, importer);
+        }
     }
     let file = module_file_name(name);
     let datafile = flags & LOAD_LIBRARY_AS_DATAFILE != 0;

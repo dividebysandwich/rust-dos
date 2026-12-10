@@ -1938,14 +1938,18 @@ fn del_node_does_what_windows_98s_does() {
 /// (fixtures/probe-loadlibrary-relative). "SUB\DEP.DLL" is found in the
 /// program's folder (bit 0), and a second load gives the same module
 /// (bit 1); ".\SUB\DEP.DLL" names the current directory's alone and
-/// fails (bit 2), as does a folder that isn't anywhere (bit 3). The
-/// mTropolis player loads its plug-ins as "mPlugins\Basic.x32".
+/// fails (bit 2), as does a folder that isn't anywhere (bit 3). "SUB/DEP",
+/// with a forward slash (probe case J) and no extension, to which ".DLL"
+/// is added as for a full path (#2755), gives the module of the first
+/// load again (bit 4). The mTropolis player loads its plug-ins as
+/// "mPlugins\Basic.x32".
 fn loads_by_relative_paths() -> Vec<u8> {
     let mut data = vec![0; 0x100];
     put(&mut data, 0, b"C:\\OTHER\0");
     put(&mut data, 0x20, b"SUB\\DEP.DLL\0");
     put(&mut data, 0x40, b".\\SUB\\DEP.DLL\0");
     put(&mut data, 0x60, b"NODIR\\DEP.DLL\0");
+    put(&mut data, 0x80, b"SUB/DEP\0");
     let imports: &[(&str, &[&'static str])] = &[(
         "KERNEL32.DLL",
         &["SetCurrentDirectoryA", "LoadLibraryA", "GetLastError"],
@@ -1968,6 +1972,13 @@ fn loads_by_relative_paths() -> Vec<u8> {
         failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 2)?;
         call(a, l.import("LoadLibraryA"), &[l.at(0x60)])?;
         failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 3)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x80)])?;
+        a.test(esi, esi)?;
+        let mut done = a.create_label();
+        a.jz(done)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 4)?;
+        a.set_label(&mut done)?;
         a.mov(eax, ebx)?;
         a.ret()
     })
@@ -1977,5 +1988,8 @@ fn loads_by_relative_paths() -> Vec<u8> {
 fn a_relative_path_with_a_folder_is_searched_for() {
     let dll = dependency_dll();
     let files: &[(&str, &[u8])] = &[("SUB/DEP.DLL", &dll), ("OTHER/X.TXT", b"x")];
-    assert_eq!(run("relative_path", None, files, loads_by_relative_paths()), 15);
+    assert_eq!(
+        run("relative_path", None, files, loads_by_relative_paths()),
+        31
+    );
 }
