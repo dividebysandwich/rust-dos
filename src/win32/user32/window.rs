@@ -3308,11 +3308,32 @@ fn send_message_now(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> Opt
     super::message::send_message(cpu, &[hwnd, msg, wp, lp])
 }
 
-/// SetWindowTextA(hwnd, text): WM_SETTEXT.
+/// SetWindowTextA(hwnd, text): WM_SETTEXT, for a window of the process.
 pub fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, text) = (args[0], args[1]);
-    if get(cpu, hwnd).is_none() {
+    let Some(pid) = get(cpu, hwnd).map(|w| w.pid) else {
         return Some(FALSE);
+    };
+    if pid != current_pid(cpu) {
+        // Windows 98 SE sends a window of another process no
+        // WM_SETTEXT: its text changes, and its caption shows it
+        // (fixtures/probe-cross-process-messages).
+        let text = match text {
+            0 => Vec::new(),
+            at => super::bytes_at(cpu, at)?,
+        };
+        let state = user(cpu);
+        let caption = state
+            .window(hwnd)
+            .is_some_and(|w| w.style & WS_CAPTION == WS_CAPTION);
+        let shown = caption && state.is_visible(hwnd);
+        if let Some(w) = state.window_mut(hwnd) {
+            w.text = text;
+        }
+        if shown && !super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
+            super::defwnd::nc_paint(cpu, hwnd, 1);
+        }
+        return Some(TRUE);
     }
     task::start(cpu, TASK_MISC, vec![MISC_SET_TEXT, hwnd, text], 0)
 }

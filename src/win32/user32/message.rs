@@ -17,6 +17,7 @@ use super::{
     DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
     current_tid, read_words, set_error, string_at, user, write_words,
 };
+use super::marshal::{self, MARSHAL_SAVED};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
@@ -243,6 +244,11 @@ pub struct Sent {
     pub lparam: u32,
     pub kind: u32,
     pub callback: (u32, u32),
+    /// What lParam points to, copied from the sender's process when the
+    /// window is another process's (`marshal`), and where the receiver
+    /// has its copy while it handles the message.
+    pub data: Since<{ MARSHAL_SAVED }, Vec<u8>>,
+    pub copy: Since<{ MARSHAL_SAVED }, u32>,
 }
 
 /// The `kind` of a message a Win16 task sent to another task's window
@@ -284,6 +290,10 @@ pub struct Queue {
     pub quit: Option<u32>,
     /// Replies to the messages the thread sent, by id.
     pub replies: Vec<(u32, u32)>,
+    /// What the receiver in another process left in the data of a
+    /// message the thread sent (`marshal`), by id, for the sender to copy
+    /// back to its lParam.
+    pub reply_data: Since<{ MARSHAL_SAVED }, Vec<(u32, Vec<u8>)>>,
     /// The messages the thread waits for the replies of, the innermost
     /// last, with when they time out; 0 marks where it got a message
     /// sent to it meanwhile.
@@ -591,14 +601,26 @@ fn send(
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     };
-    let (tid, proc, class) = (w.tid, w.proc, w.class);
+    let (tid, proc, class, pid) = (w.tid, w.proc, w.class, w.pid);
     let me = current_tid(cpu);
     if tid != me && hwnd != DESKTOP && tid != 0 {
+        // A window of another process gets a copy of the data lParam
+        // points to (`marshal`).
+        let data = if pid != super::current_pid(cpu) {
+            let data = marshal::pack(cpu, msg, wp, lp);
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
+            data.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let sent = Sent {
             hwnd,
             message: msg,
             wparam: wp,
             lparam: lp,
+            data: Since(data),
             ..Sent::default()
         };
         return send_other(cpu, tid, sent, timeout);
@@ -844,6 +866,13 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if let Some(i) = q.replies.iter().position(|&(r, _)| r == id) {
                     let (_, result) = q.replies.remove(i);
                     q.waiting.retain(|&(w, _)| w != id);
+                    // What a window of another process left in its copy
+                    // of the data comes back over the data here.
+                    if let Some(i) = q.reply_data.iter().position(|&(r, _)| r == id) {
+                        let (_, data) = q.reply_data.remove(i);
+                        let (msg, wp, lp) = (t.var(SEND_MSG), t.var(SEND_WP), t.var(SEND_LP));
+                        marshal::unpack(cpu, msg, wp, lp, &data);
+                    }
                     if t.var(SEND_OUT) != 0 {
                         cpu.bus.guest_write_32(t.var(SEND_OUT), result);
                         return Next::Done(TRUE);
@@ -932,11 +961,22 @@ fn handle_sent(cpu: &mut Cpu, step: u16) -> Option<Next> {
         q.in_send.push(None);
         (cb.proc, [cb.hwnd, cb.message, cb.data, cb.result])
     } else {
-        let sent = q.sent.pop_front()?;
-        let args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
-        q.in_send.push(Some(sent));
+        let mut sent = q.sent.pop_front()?;
+        let mut args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
+        if !sent.data.is_empty() {
+            // The data from another process goes in this one's memory.
+            let data = std::mem::take(&mut *sent.data);
+            let placed = marshal::place(cpu, sent.message, sent.wparam, &data);
+            *sent.data = data;
+            if let Some(at) = placed {
+                args[3] = at;
+                *sent.copy = at;
+            }
+        }
+        user(cpu).queue_mut(me).in_send.push(Some(sent));
         (send, args)
     };
+    let q = user(cpu).queue_mut(me);
     q.waiting.push((0, 0));
     // With none left to handle, QS_SENDMESSAGE no longer counts as new.
     // Windows (and Wine's receive_message) clears it when the receiver
@@ -990,6 +1030,13 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
         return false;
     };
     let mut switch = false;
+    if *sent.copy != 0 {
+        // The data that came from another process goes back to it.
+        if sent.kind == 0 {
+            give_back(cpu, &sent, result);
+        }
+        marshal::free(cpu, *sent.copy);
+    }
     match sent.kind {
         0 | SENT_WIN16 => {
             let win32 = &mut cpu.bus.win32;
@@ -1018,6 +1065,19 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
     }
     thread::wake(cpu);
     switch
+}
+
+/// The data of `sent` that the receiver handled in its copy of it, from
+/// another process (`marshal`), goes to the sender with the reply
+/// `result`, if the message gives it back.
+fn give_back(cpu: &mut Cpu, sent: &Sent, result: u32) {
+    if !marshal::returns(sent.message) {
+        return;
+    }
+    let data = marshal::take(cpu, sent.message, *sent.copy, sent.data.len(), result);
+    if let Some(q) = sender_queue(&mut cpu.bus.win32, sent.from) {
+        q.reply_data.push((sent.id, data));
+    }
 }
 
 /// SendMessageTimeoutA(hwnd, message, wParam, lParam, flags, timeout,
@@ -1067,6 +1127,7 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 1,
         callback: (0, 0),
+           ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
@@ -1107,6 +1168,7 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 2,
         callback: (callback, data),
+           ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
@@ -2049,8 +2111,12 @@ pub fn reply_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !sent.awaited() {
         return Some(FALSE);
     }
+    let copied = (sent.kind == 0 && *sent.copy != 0).then(|| sent.clone());
     sent.kind = 1;
     let (from, id) = (sent.from, sent.id);
+    if let Some(sent) = copied {
+        give_back(cpu, &sent, args[0]);
+    }
     let win32 = &mut cpu.bus.win32;
     if let Some(q) = sender_queue(win32, from) {
         q.replies.push((id, args[0]));
@@ -2517,7 +2583,9 @@ crate::state_fields!(Sent {
     wparam,
     lparam,
     kind,
-    callback
+    callback,
+    data,
+    copy
 });
 crate::state_fields!(Callback {
     proc,
@@ -2534,6 +2602,7 @@ crate::state_fields!(Queue {
     callbacks,
     quit,
     replies,
+    reply_data,
     waiting,
     in_send,
     changed,

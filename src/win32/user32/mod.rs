@@ -25,6 +25,7 @@ pub mod message;
 pub mod monitor;
 pub mod notepad;
 pub mod paint;
+mod marshal;
 pub mod palette;
 pub mod progman;
 pub mod rect;
