@@ -381,6 +381,20 @@ static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM w, LPARAM l)
             KillTimer(h, 4);
             phase = "end 2";
             put_updates("at the end");
+            /* Where the focus goes as the dialog, with the focus on a
+               button, is minimized and restored. */
+            phase = "minimize";
+            SetFocus(adv);
+            put("before: focus %s, active %s\r\n", name_of(GetFocus()),
+                GetActiveWindow() == h ? "the dialog" : "other");
+            ShowWindow(h, SW_SHOWMINIMIZED);
+            put("minimized: focus %s%s, active %s\r\n", name_of(GetFocus()),
+                GetFocus() == h ? " (the dialog)" : "",
+                GetActiveWindow() == h ? "the dialog" : "other");
+            ShowWindow(h, SW_RESTORE);
+            put("restored: focus %s%s, active %s\r\n", name_of(GetFocus()),
+                GetFocus() == h ? " (the dialog)" : "",
+                GetActiveWindow() == h ? "the dialog" : "other");
             EndDialog(h, 0);
         }
         return TRUE;

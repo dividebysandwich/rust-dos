@@ -1689,6 +1689,10 @@ const S_PALETTE: usize = 9;
 /// Whether it restores a minimized top-level window, whose owned
 /// windows are then to show again.
 const S_OWNED: usize = 10;
+/// What the focus does: 1, a window minimized loses it if it is in it;
+/// 2, the active window restored from minimized takes it if no window
+/// has it.
+const S_FOCUS: usize = 11;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1853,7 +1857,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if swp & SWP_STATECHANGED != 0 && !child {
                     let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
                     hide_owned = now & WS_MINIMIZE != 0;
-                    t.set(S_OWNED, (!hide_owned && style & WS_MINIMIZE != 0) as u32);
+                    let restored = !hide_owned && style & WS_MINIMIZE != 0;
+                    t.set(S_OWNED, restored as u32);
+                    t.set(S_FOCUS, if hide_owned { 1 } else { 2 * restored as u32 });
                 }
                 t.set(S_FLAGS, swp);
                 t.set(S_RECT, new.left as u32);
@@ -1916,6 +1922,24 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         return Next::call(address_of(cpu, "SetFocus"), &[parent], 5);
                     }
                     return Next::Done(was as u32);
+                }
+                // A window minimized loses the focus if it is in it, and
+                // the active window restored from minimized takes it, as
+                // on Windows 98 SE (fixtures/probe-savebits-static).
+                let focus_rule = t.var(S_FOCUS);
+                if focus_rule != 0 {
+                    t.set(S_FOCUS, 0);
+                    let focus = super::input::focus(cpu);
+                    let state = user(cpu);
+                    let inside = focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
+                    if focus_rule == 1 && inside {
+                        t.step = 6;
+                        return Next::call(address_of(cpu, "SetFocus"), &[0], 6);
+                    }
+                    if focus_rule == 2 && focus == 0 && state.is_active(hwnd) {
+                        t.step = 6;
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 6);
+                    }
                 }
                 let state = user(cpu);
                 let Some(w) = state.window_mut(hwnd) else {
