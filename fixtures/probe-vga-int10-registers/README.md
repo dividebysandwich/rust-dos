@@ -16,7 +16,8 @@ python tools/bios_probe.py fixtures/probe-vga-int10-registers/vgaregs.asm \
 ```
 
 `results.txt` is its output with 86Box 6.0 (build 9001, ROM set v6.0)
-and rust-dos at bb013a9bf. What it shows:
+and rust-dos with this change, its block re-recorded against those
+columns with `--no-86box`. What it shows:
 
 - After AH=09h, 0Ah and 0Eh, every BIOS leaves the Map Mask at 0Fh and
   Data Rotate at 00h, and the Bit Mask and the Mode register as the
@@ -32,5 +33,7 @@ and rust-dos at bb013a9bf. What it shows:
   Paradise cards (which enables the same four planes), and as the
   program set it on the Trident card.
 - AH=09h with BH=1 in mode 0Dh draws on page 1 on every BIOS.
-- rust-dos at bb013a9bf changes none of these registers, and draws the
-  character on page 0.
+- rust-dos with this change leaves the same registers as IBM's BIOS
+  after AH=09h, 0Ah, 0Eh, 06h and 07h (tests 0-4 and 6), and draws the
+  character on the page BH names (test 7). Test 5 (AH=0Ch) still differs
+  from every BIOS, by design: [#3534](https://github.com/dividebysandwich/rust-dos/issues/3534).
