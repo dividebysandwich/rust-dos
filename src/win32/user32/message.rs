@@ -772,6 +772,9 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
+    // AttachThreadInput's joins end with either thread.
+    let attached = &mut win32.user.input.attached;
+    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;

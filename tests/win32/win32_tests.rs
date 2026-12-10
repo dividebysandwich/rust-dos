@@ -2957,6 +2957,128 @@ fn a_timer_set_on_another_thread_s_window_goes_to_that_thread() {
     assert_eq!(code, 0x37);
 }
 
+/// AttachThreadInput between the main thread and a second thread that
+/// made a window, as Disney's Magic Artist Studio attaches to the
+/// thread of a window: Windows 98 SE's answers
+/// (fixtures/probe-attach-thread-input). A thread attached to itself and
+/// a detach with no attach fail; while attached, SetFocus on the other
+/// thread's window works and GetFocus gives it; detaching once undoes
+/// one attach, and the main thread's focus isn't the other's window
+/// afterwards. Each check sets a bit of the exit code.
+#[test]
+fn attach_thread_input_shares_the_focus_until_the_detach() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "AttachThreadInput",
+        "SetFocus",
+        "GetFocus",
+        "CreateThread",
+        "Sleep",
+        "GetCurrentThreadId",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] =
+        &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    const HWND: u32 = 0x20;
+    const TID: u32 = 0x24;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateThread(NULL, 0, thread, NULL, 0, &tid): the call pushes
+        // the code after it, the thread's, as the start address.
+        a.push(l.at(TID) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut create = a.create_label();
+        a.call(create)?;
+        // The thread: CreateWindowExA(0, "STATIC", NULL, WS_POPUP |
+        // WS_VISIBLE, 0, 0, 10, 10, ...), then sleeps until the main
+        // thread's ExitProcess ends it.
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let mut sleep = a.create_label();
+        a.set_label(&mut sleep)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(sleep)?;
+        a.set_label(&mut create)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        // Sets `bit` in ebx when eax is (`nonzero`) or isn't zero.
+        let check = |a: &mut CodeAssembler, bit: i32, nonzero: bool| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.test(eax, eax)?;
+            if nonzero {
+                a.jz(skip)?;
+            } else {
+                a.jnz(skip)?;
+            }
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        // AttachThreadInput(thread, other, attach); `other` is this
+        // thread or the second.
+        let attach = |a: &mut CodeAssembler, own: bool, on: i32| -> Result<(), IcedError> {
+            a.push(on)?;
+            if own {
+                a.push(esi)?;
+            } else {
+                a.push(dword_ptr(l.at(TID)))?;
+            }
+            a.push(esi)?;
+            a.call(f("AttachThreadInput"))
+        };
+        // Whether GetFocus gives the second thread's window, in eax.
+        let focus_is_theirs = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.call(f("GetFocus"))?;
+            a.cmp(eax, dword_ptr(l.at(HWND)))?;
+            a.sete(al)?;
+            a.movzx(eax, al)
+        };
+        let set_focus = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(HWND)))?;
+            a.call(f("SetFocus"))
+        };
+        // Not attached: SetFocus on their window doesn't take.
+        set_focus(a)?;
+        focus_is_theirs(a)?;
+        check(a, 0x01, false)?;
+        attach(a, true, 1)?;
+        check(a, 0x02, false)?;
+        attach(a, false, 0)?;
+        check(a, 0x04, false)?;
+        attach(a, false, 1)?;
+        check(a, 0x08, true)?;
+        set_focus(a)?;
+        focus_is_theirs(a)?;
+        check(a, 0x10, true)?;
+        attach(a, false, 0)?;
+        check(a, 0x20, true)?;
+        attach(a, false, 0)?;
+        check(a, 0x40, false)?;
+        focus_is_theirs(a)?;
+        check(a, 0x80, false)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("attach_thread_input", image);
+    assert_eq!(code, 0xFF);
+}
+
 /// A thread sets a timer on a window of the main thread, which waits in
 /// MsgWaitForMultipleObjects with no time-out and hasn't looked for
 /// messages before, then sets it again for later. The wait ends when the

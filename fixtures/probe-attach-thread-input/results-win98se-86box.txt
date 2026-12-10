@@ -1,0 +1,22 @@
+GetWindowThreadProcessId(w2) is the second thread: 1
+before: GetFocus 0, GetActiveWindow 0, foreground w2
+SetFocus(w2) = 0, error 0
+AttachThreadInput(self, self, 1) = 0, error 0
+AttachThreadInput(self, 0x12345678, 1) = 0, error 0
+AttachThreadInput(0x12345678, self, 1) = 0, error 0
+AttachThreadInput(self, second, 0) = 0, error 0
+AttachThreadInput(self, second, 1) = 1, error 0
+attached: GetFocus w2, GetActiveWindow w2, foreground w2
+SetFocus(w2) = w2, error 0
+after SetFocus(w2): GetFocus w2, GetActiveWindow w2, foreground w2
+SetActiveWindow(w1) = w2, error 0
+after SetActiveWindow(w1): GetFocus w1, GetActiveWindow w1, foreground w1
+AttachThreadInput(self, second, 1) = 1, error 0
+AttachThreadInput(self, second, 0) = 1, error 0
+detached: GetFocus w1, GetActiveWindow w1, foreground w1
+AttachThreadInput(self, second, 0) = 1, error 0
+AttachThreadInput(second, self, 1) = 1, error 0
+second attached to self: GetFocus w1, GetActiveWindow w1, foreground w1
+AttachThreadInput(second, self, 0) = 1, error 0
+detached again: GetFocus w1, GetActiveWindow w1, foreground w1
+done
