@@ -18,6 +18,7 @@
 pub(crate) mod builtin;
 mod ddeml;
 pub(crate) mod comm;
+mod dispdib;
 pub mod dos;
 pub(crate) mod dpmi;
 pub(crate) mod flat;
@@ -45,6 +46,7 @@ mod typelib;
 mod typelib_invoke;
 pub(crate) mod universal;
 mod user;
+mod vdd;
 mod vfw;
 
 pub use builtin::{function_name, trap_name};
@@ -60,7 +62,8 @@ use std::collections::BTreeMap;
 pub use global::Arena;
 pub use ldt::Ldt;
 pub use misc::{
-    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, queue_call16,
+    Mmsystem, call_queued16, cancel_timer_calls16, header_data, header16, interrupt_calls16,
+    queue_call16,
 };
 
 /// The Win16 tasks' state: the system's.
@@ -158,6 +161,13 @@ pub struct State {
     /// DOS's EXEC and that still run, with their modules' 16-bit handles
     /// (`task::alias_win32`).
     pub exec32: crate::savestate::Since<{ task::EXEC32_SAVED }, Vec<task::Exec32>>,
+    /// Whether the process has Windows 3.1's VMM, which a task with the
+    /// shim `Win31Vmm` gave it (`task::win31_vmm`).
+    pub win31_vmm: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, bool>,
+    /// The thread id of the task that ran last, or 0 before any ran: whose
+    /// debug registers every task gets when Windows 3.1's VMM comes and no
+    /// task runs, the first live task's with 0 (`task::win31_vmm`).
+    pub last_task: crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, u32>,
 }
 
 /// A loaded NE module: a program or a DLL, or one of the system's.
@@ -264,6 +274,12 @@ pub struct Task16 {
         { crate::win32::directories::DIRECTORIES_SAVED },
         Option<crate::win32::directories::Directories>,
     >,
+    /// The compatibility shims it runs with (win32/shims): the Win16
+    /// process's, which the `win32_shims` setting gave it, and those of
+    /// the game fixes for its program's file. Empty for a task that runs
+    /// a Win32 process's 16-bit calls.
+    pub shims:
+        crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, crate::win32::shims::Shims>,
 }
 
 /// A switch between a task's 16-bit and 32-bit code (thunk.rs).
@@ -373,6 +389,67 @@ pub fn in_win16(cpu: &Cpu) -> bool {
 /// The running thread's id, if one runs.
 fn current_tid(cpu: &Cpu) -> Option<u32> {
     crate::win32::running(cpu)?.current_thread().map(|t| t.id)
+}
+
+/// Whether the running thread is a task with the shim `shim`
+/// (`Task16::shims`, win32/shims).
+pub fn has_task_shim(cpu: &Cpu, shim: crate::win32::shims::Shim) -> bool {
+    current_task(cpu).is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(shim))
+}
+
+/// Whether the thread `tid` is a Win16 task that hasn't ended and has
+/// the shim `shim`, as a timer's owner is checked where another thread
+/// runs.
+pub fn thread_has_task_shim(
+    win32: &crate::win32::Win32,
+    tid: u32,
+    shim: crate::win32::shims::Shim,
+) -> bool {
+    win32
+        .win16
+        .tasks
+        .iter()
+        .any(|t| t.tid == tid && t.exit_code.is_none() && t.shims.has(shim))
+}
+
+/// The time stamp `ms`, in milliseconds of the machine's clock, as the
+/// running task finds it: Windows 3.1's milliseconds at that time
+/// (`idle::win31_millis`) for a task with the shim `Win31Ticks`, so that
+/// a message's time and GetMessageTime never run ahead of the
+/// GetTickCount it reads (win32/shims/win31.rs), and `ms` for others.
+pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis(ms as u64 * 1000) as u32
+    } else {
+        ms
+    }
+}
+
+/// A time `ms` that the running task gives back, in a MSG16, in
+/// milliseconds of the machine's clock: for a task with the shim
+/// `Win31Ticks`, whose times are Windows 3.1's milliseconds, the first
+/// millisecond of their tick (`idle::win31_millis_start`), so that
+/// `task_time` gives the task the same time again, and `ms` for others.
+pub fn task_time32(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis_start(ms as u64) as u32
+    } else {
+        ms
+    }
+}
+
+/// The milliseconds of the machine's clock now, as the running task's
+/// GetTickCount gives them, without the idle detection's record of a
+/// read (`idle::tick_count`): Windows 3.1's for a task with the shim
+/// `Win31Ticks`. A Win16 timer's callback gets this time, as Windows 3.1's
+/// DispatchMessage passes it GetTickCount's (Microsoft KB Q81592).
+pub fn task_now(cpu: &Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis(micros) as u32
+    } else {
+        (micros / 1000) as u32
+    }
 }
 
 /// The task the running thread is, if it is one.
@@ -710,7 +787,9 @@ crate::state_fields!(State {
     setupx,
     notifications,
     backs,
-    exec32
+    exec32,
+    win31_vmm,
+    last_task
 });
 crate::state_fields!(Module16 {
     name,
@@ -757,7 +836,8 @@ crate::state_fields!(Task16 {
     yielding,
     vectors,
     inits,
-    directories
+    directories,
+    shims
 });
 crate::win32::state_variants!(Frame {
     To32 { ctx, post, data },

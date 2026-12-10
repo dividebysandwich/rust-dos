@@ -39,12 +39,13 @@ A program's folder holds:
   draws or plays, and any other file that tells the release from
   others. Disc images, ROMs and sound fonts are given by the runner's
   argument for them. Where that is a folder, each file used in it is
-  given too, and for a CUE sheet, each file it names. A downloaded Glide
-  overlay is given by its name in the emulator's own folder ("The
-  runner", below). A scene that takes other arguments than the
-  program's other scenes, such as an installed copy where they start
-  from an empty folder, has a list of its own, `<scene>.files.json`,
-  which the runner reads in place of `files.json`.
+  given too. For a CUE sheet or a BlindWrite descriptor, list each file
+  it names, and for BlindWrite also list its `.bwa` if one is present.
+  A downloaded Glide overlay is given by its name in the emulator's
+  own folder ("The runner", below). A scene that takes other arguments
+  than the program's other scenes, such as an installed copy where they
+  start from an empty folder, has a list of its own,
+  `<scene>.files.json`, which the runner reads in place of `files.json`.
 - `<setup>.conf`: our rust-dos configuration, which names no host folder
   or file. It sets `keyboard_layout` (to `us`, for example), because
   `auto` takes the host keyboard's, and typed text depends on it. Its
@@ -63,7 +64,11 @@ A program's folder holds:
   isn't there as a difference. A setup with `audio_peak` also saves, at each
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
-  equal peaks don't show that the sound is the same.
+  equal peaks don't show that the sound is the same. `run.py` reads it with
+  `/api/status?reset_peak=true` at the end of each pause, so plain reads of
+  the status by anything else don't change it. A build from before
+  `reset_peak` sets the peak back to 0 at every status read, and `run.py`'s
+  help says what that does to its peaks; `compare.py` names such a run.
 
   A new plan sets `"click_settle_ms": 50`. A click or a press that moves
   the pointer then leaves it there for 50 ms before the button goes
@@ -290,6 +295,9 @@ The runner has to:
   and without a C: it mounts the current directory as C:. Screenshots
   and recordings go in `capture` in the current directory unless
   `capture_dir` names another folder;
+- start the emulator with `--mute`. The host's sound device then plays
+  silence at its usual rate, while the audio peak, `/ws/audio` and the
+  recordings get the sound as they would without it;
 - account for the files that the emulator finds by itself, even with
   `--config`. Its own folder is the program's folder if that holds a
   `rust-dos.conf`, and otherwise the per-user folder. Without
@@ -442,7 +450,7 @@ when the timing changes.
 ## Programs on more than one disc
 
 A CD-ROM drive (`"how": "read-only"`, `"options": "cdrom"`) can take a
-list of the runner's arguments, each an `.iso` or a CUE sheet, in place
+list of the runner's arguments, each a supported CD image, in place
 of one: the discs in order. The first is in the drive from power-on,
 and a `swap` event in a stop's input puts the next one in, as Ctrl+F4
 does for a player. `"drive"` limits it to one drive with a list. After

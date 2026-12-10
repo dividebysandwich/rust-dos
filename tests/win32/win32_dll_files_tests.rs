@@ -212,6 +212,28 @@ const KERNEL32: &[&str] = &[
 
 const DDRAW: &[u8] = b"C:\\WINDOWS\\SYSTEM\\DDRAW.DLL\0";
 
+/// LucasArts' launchers look for this file before starting the game.
+/// It is part of the installed DirectX, not a file the game supplies.
+#[test]
+fn finds_directsound_vxd_in_the_system_directory() {
+    let path = b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0";
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0, path);
+    let probe = program(&[("KERNEL32.DLL", KERNEL32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("FindFirstFileA"), &[l.at(0), l.at(0x40)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 0)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 1)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let code = run("dsound_vxd", None, &[], probe);
+    assert_eq!(code, 3, "the lookups that failed: {:02b}", !code & 3);
+}
+
 // The data of the program that reads DDRAW.DLL.
 const NAME: u32 = 0x40;
 const MODULE: u32 = 0x60;
@@ -1173,13 +1195,13 @@ fn regsvr32_registers_a_dll() {
     assert_eq!(code, 0x7F, "the runs that failed: {:07b}", !code & 0x7F);
 }
 
-/// Reads REGSVR32.EXE's version resource with VERSION.DLL; a bit of the
-/// exit code for each check that passes.
-fn reads_regsvr32_version() -> Vec<u8> {
+/// Reads a system file's version resource with VERSION.DLL; a bit of
+/// the exit code for each check that passes.
+fn reads_file_version(path: &[u8], version: (u32, u32), kind: (u32, u32)) -> Vec<u8> {
     // The path at 0, the handle at 0x40, "\" at 0x48, the value's
     // address and length at 0x50 and 0x54, and the resource at 0x100.
     let mut data = vec![0u8; 0x2000];
-    put(&mut data, 0, b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0");
+    put(&mut data, 0, path);
     put(&mut data, 0x40, &u32::MAX.to_le_bytes());
     put(&mut data, 0x48, b"\\\0");
     let imports: &[(&str, &[&'static str])] = &[
@@ -1194,6 +1216,7 @@ fn reads_regsvr32_version() -> Vec<u8> {
         ),
     ];
     program(imports, &data, |a, l| {
+        let mut done = a.create_label();
         a.xor(ebx, ebx)?;
         let size = [l.at(0), l.at(0x40)];
         call(a, l.import("GetFileVersionInfoSizeA"), &size)?;
@@ -1212,15 +1235,20 @@ fn reads_regsvr32_version() -> Vec<u8> {
         let query = [l.at(0x100), l.at(0x48), l.at(0x50), l.at(0x54)];
         call(a, l.import("VerQueryValueA"), &query)?;
         a.test(eax, eax)?;
-        check(a, true, 3)?;
-        // VS_FIXEDFILEINFO: the file version at 8 and 12, the type at 36.
+        a.jz(done)?;
+        a.or(ebx, 1 << 3)?;
+        // VS_FIXEDFILEINFO: the version at 8 and 12, the type and
+        // subtype at 36 and 40.
         a.mov(esi, dword_ptr(l.at(0x50) as u64))?;
-        a.cmp(dword_ptr(esi + 8), 0x0005_0000)?;
+        a.cmp(dword_ptr(esi + 8), version.0 as i32)?;
         check(a, false, 4)?;
-        a.cmp(dword_ptr(esi + 12), 0x0632_0001)?;
+        a.cmp(dword_ptr(esi + 12), version.1 as i32)?;
         check(a, false, 5)?;
-        a.cmp(dword_ptr(esi + 36), 1)?;
+        a.cmp(dword_ptr(esi + 36), kind.0 as i32)?;
+        a.jne(done)?;
+        a.cmp(dword_ptr(esi + 40), kind.1 as i32)?;
         check(a, false, 6)?;
+        a.set_label(&mut done)?;
         a.push(ebx)?;
         a.call(l.import("ExitProcess"))
     })
@@ -1232,7 +1260,25 @@ fn reads_regsvr32_version() -> Vec<u8> {
 /// and type VFT_APP. Wine's version tests read it (info.c).
 #[test]
 fn regsvr32_has_a_version_resource() {
-    let code = run("regsvr32_version", None, &[], reads_regsvr32_version());
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0",
+        (0x0005_0000, 0x0632_0001),
+        (1, 0),
+    );
+    let code = run("regsvr32_version", None, &[], probe);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
+
+/// VERSION.DLL reads the DirectX 8.0a version from the exposed LE file
+/// under the default built-in Windows 95.
+#[test]
+fn directsound_vxd_has_a_version_resource() {
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0",
+        (0x0004_0008, 0x0000_0190),
+        (5, 0x357E),
+    );
+    let code = run("dsound_vxd_version", None, &[], probe);
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
@@ -1884,4 +1930,66 @@ fn del_node_does_what_windows_98s_does() {
         ("REL/R.TXT", true),
     ];
     del_node_case("advpack_del_node_windows_98", files, calls, &after);
+}
+
+/// Loads DLLs by relative paths with a folder in them, with C:\OTHER the
+/// current directory and C:\ the program's: a bit of the exit code for
+/// each that does what Windows 98 SE does
+/// (fixtures/probe-loadlibrary-relative). "SUB\DEP.DLL" is found in the
+/// program's folder (bit 0), and a second load gives the same module
+/// (bit 1); ".\SUB\DEP.DLL" names the current directory's alone and
+/// fails (bit 2), as does a folder that isn't anywhere (bit 3). "SUB/DEP",
+/// with a forward slash (probe case J) and no extension, to which ".DLL"
+/// is added as for a full path (#2755), gives the module of the first
+/// load again (bit 4). The mTropolis player loads its plug-ins as
+/// "mPlugins\Basic.x32".
+fn loads_by_relative_paths() -> Vec<u8> {
+    let mut data = vec![0; 0x100];
+    put(&mut data, 0, b"C:\\OTHER\0");
+    put(&mut data, 0x20, b"SUB\\DEP.DLL\0");
+    put(&mut data, 0x40, b".\\SUB\\DEP.DLL\0");
+    put(&mut data, 0x60, b"NODIR\\DEP.DLL\0");
+    put(&mut data, 0x80, b"SUB/DEP\0");
+    let imports: &[(&str, &[&'static str])] = &[(
+        "KERNEL32.DLL",
+        &["SetCurrentDirectoryA", "LoadLibraryA", "GetLastError"],
+    )];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("SetCurrentDirectoryA"), &[l.at(0)])?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.test(esi, esi)?;
+        let mut differ = a.create_label();
+        a.jz(differ)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 1)?;
+        a.set_label(&mut differ)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x40)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 2)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x60)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 3)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x80)])?;
+        a.test(esi, esi)?;
+        let mut done = a.create_label();
+        a.jz(done)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 4)?;
+        a.set_label(&mut done)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn a_relative_path_with_a_folder_is_searched_for() {
+    let dll = dependency_dll();
+    let files: &[(&str, &[u8])] = &[("SUB/DEP.DLL", &dll), ("OTHER/X.TXT", b"x")];
+    assert_eq!(
+        run("relative_path", None, files, loads_by_relative_paths()),
+        31
+    );
 }

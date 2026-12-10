@@ -1806,6 +1806,17 @@ static APIS: &[Api] = &[
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
     stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
+    // Stubs on Windows 98 SE, which fail with ERROR_CALL_NOT_IMPLEMENTED
+    // for every font and range and leave the buffer as it was
+    // (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+    // calls the A one on its title screen.
+    stdcall("GetCharABCWidthsFloatA", 230, 4, not_implemented),
+    stdcall("GetCharABCWidthsFloatW", 231, 4, not_implemented),
+    // A stub on Windows 98 SE, for every font
+    // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
+    // Studio calls it as it lays out text.
+    stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
 ];
 
 crate::state_fields!(Pen {

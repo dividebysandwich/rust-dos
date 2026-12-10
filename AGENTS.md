@@ -15,6 +15,9 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
+- Don't wrap what GitHub shows in a pull request, an issue or a comment:
+  it shows each line break. So the visible text of
+  `.github/pull_request_template.md` isn't wrapped either.
 
 ## Rust: rustfmt's default style for new code, no reformatting
 
@@ -53,6 +56,10 @@ it locally only when you can't use CI.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
+- A change to a built-in DLL's or 16-bit module's functions or variables
+  runs `cargo test --lib stub_tables` before the push. New ones go at
+  their table's end, and the test's bless records them in
+  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
@@ -79,13 +86,41 @@ it locally only when you can't use CI.
 ## A pull request's lifecycle: draft until it is proven better than main
 
 A pull request opens as a draft and stays one until there is evidence
-that it improves on main. Steps, in this order:
+that it improves on main. Every pull request an agent opens, however
+small, must follow this lifecycle and the template in
+`.github/pull_request_template.md`:
 
-1. Open the pull request as a draft and implement the change. Before
-   each push that adds or changes test resources, evidence or a list of
+- Start its description from the template's file, since `gh pr create
+  --body` and `--body-file` leave the template out. Keep every heading
+  and box.
+- Tick a box of its checklist once what it says is true of the branch's
+  head, and untick it when a later commit changes that. Where one
+  doesn't apply, leave it unticked and add "N/A:" and why. Of the
+  systems under "Evidence", tick those the change ran on.
+- Under "AI models", give the exact ID of each model that wrote any part
+  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
+  or "GPT" alone isn't enough. If you can't find out your own, say so and
+  don't guess.
+
+Steps, in this order:
+
+1. Open the pull request as a draft and implement the change. First
+   look for an open pull request for the same problem (`gh pr list
+   --search`). If there is one, work on it, or say in both which one
+   goes on and close the other once its author agrees. One by anyone
+   but the maintainers or their agents is outside code, and a comment
+   on it needs approval, as on their issues (both below). Before each
+   push that adds or changes test resources, evidence or a list of
    scenes, the first one included, and before you post text about any
    of them, make the checks in `docs/test-resources.md` ("Before each
    push or post").
+
+   The description opens with what a user notices, in plain words: what
+   happens on main, in which program with which settings (it crashes,
+   draws wrong, plays no sound, runs slowly, lacks a setting or a
+   feature), and what happens with the change. The mechanism, the tests
+   and the evidence come after it. A change that no user notices, such
+   as a refactor, says so first.
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -107,6 +142,11 @@ that it improves on main. Steps, in this order:
    Disagreeing isn't evidence. List each rejected finding and its
    evidence in the comment that explains the review's judgement calls.
 
+   A change to what the emulated system does for a program fixes the
+   confirmed findings about the calls it changes, and about those that
+   share their behaviour, in the same pull request, bugs that main
+   already had included (`docs/real-behaviour.md`).
+
    For a confirmed finding the pull request doesn't fix, that comment
    explains why the code is right as it is, matching the real hardware
    or Windows. Otherwise the finding gets an issue, linked from the
@@ -126,9 +166,11 @@ that it improves on main. Steps, in this order:
    problem calls for. This decides which issues are taken up, and
    doesn't hold back a pull request that is already open.
 3. Validate it, after the review and with its fixes: run the real game
-   or program the change is for, where there is one, on the build of the
-   branch, and compare with main. Outside code needs approval first
-   (below).
+   or program the change is for, where there is one, on a build of the
+   branch, and compare with main. Run it again after each later commit
+   that changes the code it covers. A result from another pull request,
+   or from a commit before such a change, doesn't count, even for the
+   same change. Outside code needs approval first (below).
 4. Mark it ready for review only when that shows a clear improvement on
    main, with the evidence in the description:
    - a speed-up measured against main on the same machine and scene;
@@ -151,6 +193,9 @@ that it improves on main. Steps, in this order:
    `docs/merging-main.md` before you resolve a conflict or renumber a
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
+
+   Then check that each box of the template's checklist is ticked or says
+   why it doesn't apply, and that the models are named.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
@@ -178,9 +223,18 @@ step.
   (`docs/test-resources.md`). This doesn't cover unapproved links,
   attachments or outside code, or accounts, payments or personal
   details: ask first.
-- **Never bypass a copy protection,** by emulator code or a cracked or
-  patched game file, unless the game's vendor ships the crack in its own
-  release, as some GOG releases do where the source code was lost.
+- **Never apply a crack or a no-CD yourself,** and never modify a
+  program files, so that it gets past its copy protection, or try to
+  bypass CD checks in-memory.
+  Installing a vendor's official patch is fine, even one that removes
+  the protection. So is making a protection work in the emulator with a
+  good rip of the original.
+- **Take the programs in a game's files and disc images as they come.**
+  Don't try to guess whether one was cracked or had a no-CD applied
+  before, and don't stop, ask or report over it, or over shareware's
+  registration notices and reminders: dismiss those as a player would. 
+  Checking a program's version for a game fix, or why a protection fails
+  in the emulator, is still part of the work.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
@@ -375,8 +429,9 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
 - **A question of what the real system does** is answered by a small
-  probe program on real Windows or on an emulated real PC (86Box). Its
-  source and output go in the pull request, where
+  probe program on real Windows or on an emulated real PC (86Box), or
+  by documentation where `docs/real-behaviour.md` says it is enough. A
+  probe's source and output go in the pull request, where
   `docs/test-resources.md` says.
 
 When the change is in a path that other programs share with the one the
@@ -388,7 +443,8 @@ whether a program that works on main can take the changed path:
    the CPU, timers and the pacing of `cycles`, the heap, DOS's file
    calls, a card's setup or a renderer's common path.
 2. **One other program** that reaches the path, for a change to Win32 or
-   Win16 behaviour that working programs already rely on.
+   Win16 behaviour that working programs already rely on, and to such
+   BIOS, DOS or hardware behaviour that tier 1 doesn't list.
 3. **No other program**, for a change that only adds what was missing or
    failing, which no program that works on main can reach. A part that
    also changes a path working programs take is in tier 1 or 2,
@@ -619,6 +675,27 @@ recorded input play out. Don't hold it back, or bend it, to keep them.
   host timing. A fix that makes them fail has made the emulator depend
   on that timing, which is a bug in the fix.
 
+A change to what the emulated BIOS, DOS, Windows or hardware does for a
+program (a call's result, what it leaves in registers and memory, its
+side effects) needs evidence of what the real system does. **Read
+`docs/real-behaviour.md` before you write or review one.** In short:
+
+- The evidence is a probe on the real system or on an emulated real PC
+  that runs the real BIOS and system, in 86Box, with its source and
+  output in the pull request, or documentation cited by section: the
+  vendor's, or Ralf Brown's Interrupt List for what a call takes and
+  returns. Another emulator's source, such as DOSBox's, and code with
+  no named source show what to probe, and don't count as evidence.
+- A BIOS call is probed with `tools/bios_probe.py`, which runs the probe
+  on five vendors' BIOSes in 86Box and on rust-dos, with no input. Where
+  the BIOSes differ, say which one the emulator follows. A DOS or
+  Windows call is probed once, on the version the program needs.
+- The change does what the probe shows for every call it touches and
+  for the calls that share that behaviour, even the parts the program
+  the work is for doesn't need.
+- The description gives each claim about the real system with its
+  source.
+
 ## Game fixes: rust-dos patches the game as it runs
 
 A game's own bug, one that a real PC shows too, is fixed in rust-dos by
@@ -630,6 +707,10 @@ list the kinds (code found in memory at a Sound Blaster reset, a DOS
 program at load or skipped at EXEC, a Win32 program at load, Win32
 shims) and what each fix needs.
 
+- A fix is written for the game's last patched version, with its last
+  official patch installed (as it shipped, if it had none), or for GOG's
+  release. Any other version, such as a release without the last patch
+  or another rerelease, needs a maintainer's approval first.
 - Never hand out a patched game file, bytes for a player to change, a
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.

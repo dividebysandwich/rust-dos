@@ -44,10 +44,99 @@
 //!
 //! The shim ([`super::Shim::Win31GdiHeap`]) keeps such a view of GDI's
 //! heap for the process: [`gdi_heap`].
+//!
+//! KERNEL's GetVersion gives 3.10 in the low word (0A03h: the major
+//! version in the low byte) on Windows for Workgroups 3.11
+//! (tests/win16/data/win31-vmm/), where Windows 95 and 98 give 16-bit
+//! programs 3.95 (5F03h). INT 2Fh AX=1600h, which asks for enhanced
+//! mode's version, gives 3.10 there too (AL 3, AH 0Ah), where Windows 95
+//! gives 4.0. Some programs made for Windows 3.1 take only 3.1x: the
+//! shop of the CHIP CD-ROM (ESD.EXE) stops with "only under Windows
+//! 3.1x" otherwise. The shim ([`super::Shim::Win31Version`]) gives a
+//! Win16 task 3.10 from both.
+//!
+//! Enhanced mode's VMM (WIN386) runs every Windows program in one
+//! virtual machine, and some programs run code of their own at level 0
+//! in it, through descriptors and call gates they write in the LDT. On
+//! Windows for Workgroups 3.11 on 86Box, measured with probes
+//! (tests/win16/data/win31-vmm/), they find:
+//!
+//! - an alias of the LDT, a level 3 data selector whose segment is the LDT,
+//!   through which descriptors written take effect at once, call gates
+//!   included. The "MS-DOS" extensions of INT 2Fh AX=168Ah give it
+//!   (function 0100h); its number isn't fixed (00DFh on 86Box, 00A7h on
+//!   qemu);
+//! - VMM's pages from 80001000h on, which hold VMM's data, open to level 3
+//!   and writable from there, with VMM's page directory among them at
+//!   80038000h, which level 3 writes too;
+//! - one set of debug registers for every task: what one task's level 0
+//!   code writes in DR1 (the one probed) the other tasks read, one that
+//!   yields and one started afterwards alike.
+//!
+//! The built-in Windows is Windows 98's, whose VMM is at C0000000h, and
+//! each Win16 task here is a thread with debug registers of its own. The
+//! shim ([`super::Shim::Win31Vmm`]) gives the Win16 process these three
+//! when a task with it starts: the alias at 00F7h (`ldt::LDT_ALIAS`), which
+//! 168Ah's "MS-DOS" entry gives; zeroed pages in VMM's place, writable and
+//! open to level 3, since VMM's code isn't the built-in Windows', with the
+//! page directory at 80038000h, writable as on Windows for Workgroups 3.11
+//! (#3489 is what that leaves open); and shared debug registers.
+//! `win16::task::win31_vmm` keeps them until the process ends, as they are
+//! the machine's. Where they can't be given, `win16::task::bring_win31_vmm`
+//! stops only a task that a game fix gives the shim to.
+//!
+//! USER's GetTickCount and GetCurrentTime, and SYSTEM.DRV's
+//! GetSystemMSecCount, count the PC's timer ticks on Windows 3.1: their
+//! milliseconds move on once a tick, every 54.925 ms (65536 of the PIT's
+//! counts at 1193182 Hz), by 55 and about every thirteenth time by 54,
+//! while MMSYSTEM's timeGetTime moves on every millisecond. Measured on
+//! Windows for Workgroups 3.11 on 86Box (fixtures/probe-win16-ticks/):
+//! forty changes in a row of each, and over 2000 ms of timeGetTime
+//! GetTickCount and GetCurrentTime moved 1977 ms. The built-in Windows
+//! gives them milliseconds that move on every millisecond, so a program
+//! made for Windows 3.1 that waits for a time to pass finds it up to a
+//! tick sooner, as the opening of The Vampire's Coffin does, whose every
+//! scene waits so. The shim ([`super::Shim::Win31Ticks`]) gives a Win16
+//! task Windows 3.1's milliseconds from all three
+//! (`idle::win31_tick_count`), and leaves timeGetTime as it is.
+//!
+//! The times the task gets with its messages follow the same clock, so
+//! that none runs ahead of the GetTickCount it reads, which a program
+//! that subtracts one from the other would find a difference of some
+//! four billion milliseconds: a timer's callback gets GetTickCount's
+//! time, as Windows 3.1's DispatchMessage passes it (Microsoft KB
+//! Q81592), and a message's time and GetMessageTime are Windows 3.1's
+//! milliseconds at the time the message was stamped
+//! (`win16::task_time`, `win16::task_now`). TOOLHELP's TimerCount stays
+//! accurate to the millisecond, as KB Q81592 says it is on Windows 3.1,
+//! and reads timeGetTime's clock. Windows for Workgroups 3.11 shows all
+//! of these: a posted message's time and GetMessageTime are GetTickCount
+//! when it was posted, a timer's callback gets the WM_TIMER's time, and
+//! TimerCount moves on by 1 ms with timeGetTime (`msgtime.c` there). A
+//! message keeps its time in whole milliseconds, so the task's
+//! milliseconds count a tick from its first whole one
+//! (`idle::win31_millis`): a message stamped in the millisecond in
+//! which the tick falls has GetTickCount's time then.
+//!
+//! A timer comes at the first tick at which GetTickCount has moved on its
+//! period since the timer's last message: one of 10 or 54 ms once a
+//! tick, of 56 to 100 ms every second tick, of 1000 ms every nineteenth,
+//! and one of 55 or 110 ms a tick later when a step of 54 ms falls in it
+//! (`timers.c` there), with GetTickCount's time then (`msgtime.c`). The
+//! built-in Windows sends it at its period, so a timer of 10 ms came five
+//! times a tick. With the shim, the task's timers come at those ticks
+//! (`idle::win31_timer_due`), counted, as without it, from when the
+//! program takes the message. The probe takes each one at once, so where
+//! Windows 3.1 counts from when one is taken late isn't known (#3708).
 
 pub mod gdi_heap;
 
 use super::{Shim, Shims};
 
 /// The shims of Windows 3.1, for programs made for it.
-pub const WIN31: Shims = Shims::of(&[Shim::Win31GdiHeap]);
+pub const WIN31: Shims = Shims::of(&[
+    Shim::Win31GdiHeap,
+    Shim::Win31Version,
+    Shim::Win31Vmm,
+    Shim::Win31Ticks,
+]);

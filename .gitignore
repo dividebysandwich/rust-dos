@@ -5,6 +5,8 @@ target
 /target-libretro
 *.asm
 *.ASM
+# The BIOS probe template (docs/real-behaviour.md).
+!/tools/bios_probe/*.asm
 *.exe
 *.EXE
 *.com

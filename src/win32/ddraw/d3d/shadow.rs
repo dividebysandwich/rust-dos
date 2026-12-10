@@ -185,14 +185,25 @@ pub fn fill(cpu: &mut Cpu, id: u32, rects: &[[i32; 4]], exact: u32, value: u16) 
         let x1 = r[2].clamp(0, s.width as i32) as u32;
         let y0 = r[1].clamp(0, s.height as i32) as u32;
         let y1 = r[3].clamp(0, s.height as i32) as u32;
-        if x1 <= x0 {
+        if x1 <= x0 || y1 <= y0 {
             continue;
         }
         let n = (x1 - x0) as usize;
         let shadow_row: Vec<u8> = (0..n).flat_map(|_| value.to_le_bytes()).collect();
         let mut row = vec![0u8; n * bpp as usize];
-        let at = y0 * s.pitch + x0 * bpp;
-        surface::will_read_rows(cpu, &s, at, s.pitch, y1.saturating_sub(y0), row.len());
+        // Only the shadow is a 3D buffer. Its writes must bring back
+        // the renderer's whole rows to preserve pixels beside the clear.
+        // Fetch those rows together before the first write.
+        if let Some((at, pitch)) = shadow
+            && let Some(card) = cpu.bus.voodoo.as_ref()
+        {
+            card.gpu_sync_buffer_rows(
+                at + y0 * pitch + x0 * 2,
+                pitch,
+                y1 - y0,
+                (x1 - x0) * 2,
+            );
+        }
         for y in y0..y1 {
             let offset = y * s.pitch + x0 * bpp;
             surface::read_bytes(cpu, &s, offset, &mut row);
@@ -496,6 +507,44 @@ mod tests {
                 let want = widen(&s, 0x1234);
                 assert_eq!(u32::from_le_bytes(px), want, "pitch {pitch}, row {y}");
             }
+        }
+    }
+
+    #[test]
+    fn clearing_a_shadow_reads_each_band_once() {
+        use crate::win32::ddraw::Object;
+
+        let (mut cpu, s, log) = renderer_drawn(640 * 4 + 64);
+        let id = 1;
+        state(&mut cpu).objects.push(Some(Object {
+            surface: Some(s.clone()),
+            ..Object::default()
+        }));
+        let len = s.width * s.height * 2;
+        state(&mut cpu).display.blocks.push((A, len));
+        shadows(&mut cpu).push(Shadow {
+            surface: id,
+            at: A,
+            len,
+            uniqueness: s.uniqueness,
+            ahead: false,
+        });
+
+        let seed = 0xA511_2233u32;
+        for (x, y) in [(10, 4), (11, 4), (19, 6), (19, 7)] {
+            surface::write_bytes(&mut cpu, &s, y * s.pitch + x * 4, &seed.to_le_bytes());
+        }
+        let (exact, value) = color_values(&s, 0xCC87_6543);
+        assert!(fill(&mut cpu, id, &[[11, 4, 20, 7]], exact, value));
+        assert_eq!(reads(&log), [format!("read Some({}) 4..7", A / 2)]);
+
+        for (x, y, changed) in [(10, 4, false), (11, 4, true), (19, 6, true), (19, 7, false)] {
+            let mut px = [0; 4];
+            surface::read_bytes(&mut cpu, &s, y * s.pitch + x * 4, &mut px);
+            assert_eq!(u32::from_le_bytes(px), if changed { 0xA587_6543 } else { seed });
+            let mut shadow = [0; 2];
+            screen::read(&mut cpu, A + (y * s.width + x) * 2, &mut shadow);
+            assert_eq!(u16::from_le_bytes(shadow), if changed { value } else { 0x1234 });
         }
     }
 

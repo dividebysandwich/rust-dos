@@ -45,8 +45,14 @@ const ALIGN: u32 = 64;
 /// is.
 pub const GLIDE: u32 = u32::MAX;
 
-/// The owner of the VGA's mode DISPDIB set (`take_vga`).
+/// The owner of the VGA's mode a DisplayDibWindow set (`take_vga`).
 pub const DISPDIB: u32 = u32::MAX - 1;
+/// The Win16 system VM took the VGA through the VDD (`take_vdd`).
+const VDD: u32 = u32::MAX - 2;
+/// A task took the VGA through the Win16 DISPDIB entry points.
+const DISPDIB16: u32 = u32::MAX - 3;
+pub const VDD_SAVED: u16 = 154;
+const DISPDIB16_SAVED: u16 = 160;
 
 #[derive(Clone, Debug, Default)]
 pub struct Display {
@@ -68,6 +74,11 @@ pub struct Display {
     /// The polls of that flip, or of the 3D-only card's pending swap,
     /// that found it still to show: calls of Flip or GetFlipStatus.
     pub flip_polls: Polls,
+    /// The Win16 task that took the display through VDD or DISPDIB, so its
+    /// exit can give the screen back even if it did not restore it.
+    vdd_tid: crate::savestate::Since<{ VDD_SAVED }, u32>,
+    /// Matched begin/end calls keep the raw display until the last end.
+    dispdib_depth: crate::savestate::Since<{ DISPDIB16_SAVED }, u32>,
 }
 
 /// Failed polls in a row of something the display does at a frame, by
@@ -148,30 +159,21 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
 /// while the display is the desktop's, or Glide's.
 pub fn screen_mode(cpu: &Cpu) -> Option<(u32, u32, u32)> {
     let display = &cpu.bus.win32.ddraw.display;
-    let own = display.mode_owner != GLIDE && display.mode_owner != DISPDIB;
+    let own = display.mode_owner != GLIDE && !raw_vga_has_display(display.mode_owner);
     (display.mode.0 != 0 && own).then_some(display.mode)
 }
 
-/// The modes DirectDraw offers, as width, height and bits a pixel, by
-/// size and then depth.
+/// The modes DirectDraw offers, as width, height and bits a pixel,
+/// using the display driver's list.
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    // An S3 ViRGE's "24-bit" color is 3 bytes a pixel instead of 4.
-    let truecolor = screen::true_color(cpu);
-    let mut list = Vec::new();
-    // A ToadForce has the larger sizes too, which fit its memory.
-    for &(w, h) in screen::SIZES.iter().chain(screen::larger_sizes(cpu)) {
-        for bpp in [8, 16, truecolor] {
-            list.push((w, h, bpp));
-        }
-    }
-    list
+    screen::modes_at_sizes(cpu, &screen::SIZES)
 }
 
 /// The display's mode as programs see it: width, height, bits a pixel
 /// and bytes a line. The desktop's when DirectDraw hasn't set one.
 pub fn current(cpu: &mut Cpu) -> (u32, u32, u32, u32) {
     let (w, h, bpp) = state(cpu).display.mode;
-    if w != 0 {
+    if w != 0 && state(cpu).display.mode_owner != VDD {
         let pitch = screen::mode(cpu).map_or(w * bpp / 8, |m| m.pitch);
         return (w, h, bpp, pitch);
     }
@@ -215,6 +217,8 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     display.blocks.clear();
     display.mode = (w, h, bpp);
     display.mode_owner = owner;
+    *display.vdd_tid = 0;
+    *display.dispdib_depth = 0;
     display_changed(cpu, old);
     // A mode DirectDraw changed has every window to paint again, with
     // its frame and an erase, as Windows 98 SE gives them
@@ -266,15 +270,77 @@ pub fn take(cpu: &mut Cpu, w: u32, h: u32, bpp: u32, hz: u32) -> Option<Mode> {
 /// and the windows are told (`display_changed`), as `restore` expects
 /// that size at the end.
 pub fn take_vga(cpu: &mut Cpu, w: u32, h: u32) {
+    take_raw_vga(cpu, (w, h, 8), DISPDIB, 0);
+}
+
+/// The Win16 task `tid` takes the VGA through DISPDIB's DisplayDib (the
+/// raw form, with no bitmap): the 320-pixel mode of `height` lines, set
+/// as for DisplayDibWindow. A begin while the task has it already only
+/// counts one more end to wait for, and keeps the mode.
+pub(crate) fn begin_win16_dispdib(cpu: &mut Cpu, height: u32, tid: u32) {
+    if win16_dispdib_owner(cpu) == Some(tid) {
+        let depth = &mut state(cpu).display.dispdib_depth;
+        **depth = depth.saturating_add(1);
+        return;
+    }
+    take_raw_vga(cpu, (320, height, 8), DISPDIB16, tid);
+    *state(cpu).display.dispdib_depth = 1;
+    crate::win32::user32::dispdib::set_vga_mode(cpu, height);
+}
+
+/// Match an end to a begin from the task that owns the Win16 DISPDIB
+/// session. Its final end gives the screen back to the desktop.
+pub(crate) fn end_win16_dispdib(cpu: &mut Cpu, tid: u32) {
+    if win16_dispdib_owner(cpu) != Some(tid) {
+        return;
+    }
+    let depth = &mut state(cpu).display.dispdib_depth;
+    **depth = depth.saturating_sub(1);
+    if **depth == 0 {
+        restore(cpu);
+    }
+}
+
+/// The thread of the Win16 task that has the VGA through DISPDIB's
+/// 16-bit entry points (`begin_win16_dispdib`), if one has it.
+pub(crate) fn win16_dispdib_owner(cpu: &Cpu) -> Option<u32> {
+    let display = &cpu.bus.win32.ddraw.display;
+    (display.mode_owner == DISPDIB16).then_some(*display.vdd_tid)
+}
+
+fn take_raw_vga(cpu: &mut Cpu, mode: (u32, u32, u32), owner: u32, tid: u32) {
     let old = display_mode(cpu);
     super::surface::video_memory_to_change(cpu);
     super::surface::video_memory_lost(cpu);
     let display = &mut state(cpu).display;
     display.blocks.clear();
-    display.mode = (w, h, 8);
-    display.mode_owner = DISPDIB;
+    display.mode = mode;
+    display.mode_owner = owner;
+    *display.vdd_tid = tid;
+    *display.dispdib_depth = 0;
     display.exclusive = 0;
     display_changed(cpu, old);
+}
+
+/// The VDD hands the display to the Win16 task. Unlike DISPDIB, the
+/// program will set its own graphics mode, and GDI must not paint
+/// while it does that.
+pub fn take_vdd(cpu: &mut Cpu, tid: u32) {
+    take_raw_vga(cpu, (640, 400, 8), VDD, tid);
+    screen::set_text_mode(cpu);
+}
+
+/// A Win16 task that still owns the raw display has ended.
+pub fn end_win16_vga(cpu: &mut Cpu, tid: u32) {
+    let display = &cpu.bus.win32.ddraw.display;
+    if matches!(display.mode_owner, VDD | DISPDIB16) && *display.vdd_tid == tid {
+        restore(cpu);
+    }
+}
+
+/// Whether Windows' display driver is displaced by raw VGA access.
+pub fn raw_vga_has_display(owner: u32) -> bool {
+    matches!(owner, DISPDIB | VDD | DISPDIB16)
 }
 
 /// Whether DISPDIB has the display (`take_vga`).
@@ -288,15 +354,74 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode_owner == GLIDE
 }
 
-/// Give back the display Glide took: the desktop's mode again, repainted,
-/// or text mode when there is no desktop. The DirectDraw object whose
-/// cooperative level is still exclusive and full-screen has exclusive
-/// mode again (`resume_exclusive`).
+/// Give back the display Glide took, as grSstControl and grSstWinClose
+/// do. The DirectDraw object whose cooperative level is still exclusive
+/// and full-screen has exclusive mode again (`resume_exclusive`), and
+/// the display its primary surface's mode, the one that object set,
+/// with the primary's palette in the DAC: its primary is lost, as
+/// Glide's mode took the video memory, and Restore can bring it back.
+/// The display is the desktop's mode again, repainted, or text mode
+/// when there is no desktop, without such an object or primary, when
+/// the primary has the desktop's mode (Restore finds that too), when
+/// the object's window has given the screen to another program's
+/// (`directdraw::app_step` keeps the desktop's mode then), or when the
+/// mode's picture would cover Glide's textures.
+///
+/// On a real Banshee or Voodoo3 a program never gets here with both
+/// open: 3dfx's Glide 2 takes exclusive mode on the program's window
+/// through a DirectDraw object of its own, so the program's own
+/// exclusive mode fails while Glide is open, and grSstWinOpen fails
+/// while the program has it (fixtures/probe-glide-control-ddraw).
+/// rust-dos lets both have the display and moves it between them as the
+/// program asks. Apache Longbow deactivates Glide at a mission's end and
+/// restores its 8-bit menus' primary without setting their mode again
+/// (#3765).
 pub fn give_back(cpu: &mut Cpu) {
-    if glide_has_display(cpu) {
-        restore(cpu);
-        resume_exclusive(cpu);
+    if !glide_has_display(cpu) {
+        return;
     }
+    let id = match state(cpu).display.exclusive {
+        0 => resumable(cpu),
+        id => id,
+    };
+    // Glide's textures on the card start above both the desktop's
+    // picture and Glide's own (`glide::hw::banshee_floor`, #441), so a
+    // mode whose picture is larger can't come back over them. Glide's
+    // picture is the display's now.
+    let d = screen::desktop(cpu);
+    let room = screen_len(cpu).max(d.pitch * d.height);
+    let fits = |&(w, h, bpp): &(u32, u32, u32)| w * h * bpp.div_ceil(8) <= room;
+    let desktop = (d.width, d.height, d.bpp);
+    let away = super::directdraw::ddraw(cpu, id).is_some_and(|o| *o.deactivated);
+    let primary = primary_of(cpu, id).filter(|&(mode, _)| {
+        !away && mode != desktop && fits(&mode) && modes(cpu).contains(&mode)
+    });
+    let set_again = primary.is_some_and(|((w, h, bpp), _)| set(cpu, id, w, h, bpp, 60).is_some());
+    if !set_again {
+        restore(cpu);
+    }
+    resume_exclusive(cpu);
+    // Back in exclusive mode in its own mode, the primary's palette is
+    // the DAC's again, as SetCooperativeLevel and the window's return
+    // to the screen (`directdraw::app_step`) put it there.
+    if let Some((_, palette)) = primary.filter(|&(_, p)| set_again && p != 0) {
+        super::palette::show(cpu, palette);
+    }
+}
+
+/// The mode of the primary surface of the DirectDraw object `id`, the
+/// one the display had when the object made it (width, height and bits
+/// a pixel), and the interface of its palette, 0 if none. None for no
+/// object (0), or one without a primary.
+fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
+    if id == 0 {
+        return None;
+    }
+    let state = state(cpu);
+    let primary =
+        state.ids(|o| o.owner == id && o.surface.as_ref().is_some_and(|s| s.is_primary()));
+    let s = state.surface(*primary.first()?)?;
+    Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
 /// After Glide had the display (`take`), the display's DirectDraw object
@@ -357,6 +482,8 @@ pub fn restore(cpu: &mut Cpu) {
     display.blocks.clear();
     display.mode = (0, 0, 0);
     display.mode_owner = 0;
+    *display.vdd_tid = 0;
+    *display.dispdib_depth = 0;
     super::directdraw::modes_restored(cpu);
     // The desktop window takes the screen's size before it is painted.
     display_changed(cpu, old);
@@ -367,10 +494,6 @@ pub fn restore(cpu: &mut Cpu) {
 fn restore_screen(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         crate::win32::user32::paint::restore_desktop(cpu);
-        // The mouse's range may still be Glide's mode's.
-        let (w, h) = crate::win32::user32::sysparams::screen_size(cpu);
-        let mouse = &mut cpu.bus.mouse;
-        (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
     } else {
         screen::set_text_mode(cpu);
     }
@@ -583,7 +706,9 @@ crate::state_fields!(Display {
     blocks,
     views,
     flip_at,
-    flip_polls
+    flip_polls,
+    vdd_tid,
+    dispdib_depth
 });
 
 crate::state_fields!(Polls {
@@ -596,3 +721,21 @@ crate::state_fields!(Polls {
 #[cfg(test)]
 #[path = "glide_exclusive_tests.rs"]
 mod glide_exclusive_tests;
+
+#[cfg(test)]
+#[test]
+fn win16_dispdib_keeps_the_first_mode_until_its_last_end() {
+    let mut cpu = Cpu::new(crate::test_dir::path("win16-dispdib-nesting"));
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 200, 1);
+    end_win16_dispdib(&mut cpu, 2);
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(state(&mut cpu).display.mode, (320, 240, 8));
+    end_win16_dispdib(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    begin_win16_dispdib(&mut cpu, 240, 1);
+    end_win16_vga(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), None);
+}

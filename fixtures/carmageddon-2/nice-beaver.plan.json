@@ -1,0 +1,171 @@
+{
+  "cycles": 150000,
+  "start_time": "1998-10-19 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.width",
+          "video.height",
+          "video.voodoo.triangles",
+          "activity.flips",
+          "audio.cd"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 1000,
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "5ad7ae80f84e8b5cda151129",
+          "label": "launcher",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "launcher",
+        "ms": 500,
+        "limit_ms": 40000
+      },
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 389,
+          "y": 76,
+          "hold_ms": 180
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 378,
+          "y": 250,
+          "hold_ms": 180
+        },
+        {
+          "type": "wait_frame",
+          "hash": "44b48aa0a910802ce1c00b3c",
+          "label": "logo-film",
+          "timeout_ms": 40000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "logo-film",
+        "ms": 2500,
+        "limit_ms": 60000
+      },
+      "shot": "intro",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 1200
+        },
+        {
+          "type": "wait_frame",
+          "hash": "9edc699a5afa37cc7b397f59",
+          "label": "race-select",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "race-select",
+        "ms": 500,
+        "limit_ms": 90000
+      },
+      "shot": "race-select",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 193,
+          "y": 388,
+          "hold_ms": 180
+        },
+        {
+          "type": "wait_frame",
+          "hash": "a87edd4983fb09ea6592a71e",
+          "label": "difficulty",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "difficulty",
+        "ms": 500,
+        "limit_ms": 120000
+      },
+      "shot": "difficulty",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 280,
+          "y": 176,
+          "hold_ms": 180
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 433,
+          "y": 234,
+          "hold_ms": 180
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "difficulty",
+        "ms": 23000,
+        "limit_ms": 150000
+      },
+      "shot": "grid",
+      "input": [
+        {
+          "type": "key",
+          "key": "kp8",
+          "hold_ms": 4000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "difficulty",
+        "ms": 29000,
+        "limit_ms": 160000
+      },
+      "shot": "race"
+    }
+  ]
+}

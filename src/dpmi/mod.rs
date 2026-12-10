@@ -42,6 +42,8 @@ pub(crate) mod realcall;
 mod video;
 mod vm;
 
+pub(crate) use video::buffer as video_buffer;
+
 use crate::bus::Bus;
 use crate::cpu::{
     ATTR_DB, CR0_PE, CR4_OSFXSR, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Seg,
@@ -1208,8 +1210,8 @@ fn emulate_mov_system(cpu: &mut Cpu, ctx: &mut Context) -> bool {
         }
         0x22 if !matches!(n, 0 | 2 | 3) && !(n == 4 && pentium) => return false,
         0x22 => {}
-        0x21 => ctx.gpr[reg] = cpu.dr[n],
-        _ => cpu.dr[n] = ctx.gpr[reg],
+        0x21 => ctx.gpr[reg] = cpu.read_debug_reg(n),
+        _ => cpu.write_debug_reg(n, ctx.gpr[reg]),
     }
     ctx.eip = ctx.eip.wrapping_add(at + 3);
     true
@@ -1579,11 +1581,12 @@ fn take_frame(cpu: &mut Cpu, kinds: &[u8]) -> Option<Frame> {
 }
 
 /// An interrupt of the host's real-mode stub for `vector` (`hook`): to the
-/// running client's protected-mode handler, on its locked stack, unless it
-/// is reflecting that interrupt down to real mode itself; otherwise on to
-/// the handler the vector had before the stub. The vector may hold
-/// another program's handler by now that chains to the stub, as a child
-/// of a client installs one, and going back to it would loop.
+/// running client's protected-mode handler, on its locked stack or, when
+/// nested, the stack it went down to real mode from (`nested_stack`),
+/// unless it is reflecting that interrupt down to real mode itself;
+/// otherwise on to the handler the vector had before the stub. The vector
+/// may hold another program's handler by now that chains to the stub, as
+/// a child of a client installs one, and going back to it would loop.
 ///
 /// With no original recorded, the host forgot the hook (it stopped, or
 /// the program was closed) while a resident program's handler still
@@ -1611,12 +1614,14 @@ fn rm_interrupt(cpu: &mut Cpu, vector: u8) {
             if rm.sel(Seg::SS) == c.rm_stack {
                 c.rm_sp = rm.gpr[ESP] & 0xFFFF;
             }
+            let nested = nested_stack(cpu);
             cpu.bus.dpmi.frames.push(frame);
             let mut ctx = rm;
-            ctx.gpr[ESP] = push_lpms(cpu, &[rm.eflags & !CpuFlags::IF.bits(), HOST_CODE3 as u32, RET_HWINT as u32]);
-            let c = client(cpu);
-            let [es, ds, fs, gs] = c.segs;
-            ctx.seg = [es, handler.0, c.lpms_sel, ds, fs, gs];
+            let entry = [rm.eflags & !CpuFlags::IF.bits(), HOST_CODE3 as u32, RET_HWINT as u32];
+            let (ss, esp) = push_entry(cpu, nested, &entry);
+            ctx.gpr[ESP] = esp;
+            let [es, ds, fs, gs] = client(cpu).segs;
+            ctx.seg = [es, handler.0, ss, ds, fs, gs];
             ctx.eip = handler.1;
             ctx.eflags = rm.eflags & !(CpuFlags::IF | CpuFlags::TF).bits();
             resume(cpu, &ctx);
@@ -1657,6 +1662,62 @@ fn push_lpms(cpu: &mut Cpu, values: &[u32]) -> u32 {
     sp
 }
 
+/// The stack the host calls protected-mode code on for an interrupt or a
+/// callback that comes in real mode, when it isn't the locked stack: the
+/// stack the client was on when it went down to real mode, if the locked
+/// stack was in use then and the client had switched off it.
+///
+/// The DPMI specification (1.0, section 4.3, "Stacks and Mode
+/// Switching") has the host switch to the locked stack for the first
+/// such interrupt or callback only: nested ones cause no stack switch. A
+/// client that switches off the locked stack makes the new stack its
+/// protected-mode stack until it switches back, so a nested interrupt
+/// runs there. Rebel Assault II's timer handler switches to another of
+/// its threads' stacks and leaves its own registers on the locked stack,
+/// and the thread then calls real mode: an IRQ that came there and went
+/// to the top of the locked stack overwrote them (#3456).
+fn nested_stack(cpu: &Cpu) -> Option<(u16, u32)> {
+    let dpmi = &cpu.bus.dpmi;
+    let c = dpmi.clients.last()?;
+    if c.lpms_esp >= LPMS_SIZE {
+        return None;
+    }
+    // The client's context that went down to real mode. Raw switches
+    // leave no frame, and their client keeps its own stacks.
+    let down = [F_REFLECT, F_TRANSLATE, F_DOS, F_VIDEO, F_DEVICE];
+    let f = dpmi.frames.last().filter(|f| f.client == c.id && down.contains(&f.kind))?;
+    let ss = f.ctx.sel(Seg::SS);
+    (ss | 3 != c.lpms_sel).then_some((ss, f.ctx.gpr[ESP]))
+}
+
+/// Push `values` (the first at the highest address) in the client's size
+/// on the stack a handler called from real mode runs on: `nested`
+/// (`nested_stack`) or else the locked stack. The locked stack is also
+/// used when the host's tables don't have `nested`'s descriptor, as
+/// pushing at an unknown base would write over other memory. Returns the
+/// stack's selector and the new stack pointer.
+fn push_entry(cpu: &mut Cpu, nested: Option<(u16, u32)>, values: &[u32]) -> (u16, u32) {
+    let nested = nested.and_then(|(ss, esp)| Some((ss, esp, descriptor_of(cpu, ss)?)));
+    let Some((ss, esp, desc)) = nested else {
+        let esp = push_lpms(cpu, values);
+        return (client(cpu).lpms_sel, esp);
+    };
+    let size = client(cpu).frame_size();
+    let big = desc & (1 << 54) != 0;
+    let mask = if big { !0 } else { 0xFFFF };
+    let base = crate::cpu::Descriptor(desc).base();
+    let mut sp = esp & mask;
+    for &value in values {
+        sp = sp.wrapping_sub(size) & mask;
+        let at = base.wrapping_add(sp);
+        vm::write_16(cpu, at, value as u16);
+        if size == 4 {
+            vm::write_16(cpu, at.wrapping_add(2), (value >> 16) as u16);
+        }
+    }
+    (ss, (esp & !mask) | sp)
+}
+
 /// A handler called for an interrupt in real mode returned: back to real
 /// mode, where the interrupt's IRET goes on.
 fn ret_hwint(cpu: &mut Cpu) {
@@ -1666,9 +1727,10 @@ fn ret_hwint(cpu: &mut Cpu) {
 }
 
 /// A real-mode callback (INT 31h AX=0303h) was called: its procedure runs
-/// on the locked stack with the real-mode registers in its call structure
-/// at ES:(E)DI and the real-mode stack at DS:(E)SI, and returns with an
-/// IRET to `RET_CALLBACK`.
+/// on the locked stack or, when nested, the stack the client went down to
+/// real mode from (`nested_stack`), with the real-mode registers in its
+/// call structure at ES:(E)DI and the real-mode stack at DS:(E)SI, and
+/// returns with an IRET to `RET_CALLBACK`.
 fn callback(cpu: &mut Cpu, slot: usize) {
     let dpmi = &cpu.bus.dpmi;
     let callback = dpmi.callbacks.get(slot).copied().flatten();
@@ -1684,7 +1746,7 @@ fn callback(cpu: &mut Cpu, slot: usize) {
     };
     let rm = Context::of(cpu);
     let c = client(cpu);
-    let (id, ldt, cb_sel, lpms_sel) = (c.id, c.block, c.cb_sel, c.lpms_sel);
+    let (id, ldt, cb_sel) = (c.id, c.block, c.cb_sel);
     let cb_index = (cb_sel >> 3) as usize;
     let frame = Frame {
         kind: F_CALLBACK,
@@ -1696,6 +1758,7 @@ fn callback(cpu: &mut Cpu, slot: usize) {
         base: crate::cpu::Descriptor(read_desc(&cpu.bus, ldt, cb_index)).base(),
         ..Frame::default()
     };
+    let nested = nested_stack(cpu);
     let c = client(cpu);
     if rm.sel(Seg::SS) == c.rm_stack {
         c.rm_sp = rm.gpr[ESP] & 0xFFFF;
@@ -1704,11 +1767,13 @@ fn callback(cpu: &mut Cpu, slot: usize) {
     write_desc(&mut cpu.bus, ldt, cb_index, descriptor((rm.sel(Seg::SS) as u32) << 4, 0xFFFF, DATA3, 0));
     int31::write_call_structure(cpu, cb.struct_sel, cb.struct_off, &rm, true);
     let mut ctx = rm;
-    ctx.gpr[ESP] = push_lpms(cpu, &[rm.eflags & !CpuFlags::IF.bits(), HOST_CODE3 as u32, RET_CALLBACK as u32]);
+    let entry = [rm.eflags & !CpuFlags::IF.bits(), HOST_CODE3 as u32, RET_CALLBACK as u32];
+    let (ss, esp) = push_entry(cpu, nested, &entry);
+    ctx.gpr[ESP] = esp;
     ctx.gpr[ESI] = rm.gpr[ESP] & 0xFFFF;
     ctx.gpr[EDI] = cb.struct_off;
     let [_, _, fs, gs] = client(cpu).segs;
-    ctx.seg = [cb.struct_sel, cb.proc_sel, lpms_sel, cb_sel, fs, gs];
+    ctx.seg = [cb.struct_sel, cb.proc_sel, ss, cb_sel, fs, gs];
     ctx.eip = cb.proc_off;
     ctx.eflags = rm.eflags & !(CpuFlags::IF | CpuFlags::TF).bits();
     resume(cpu, &ctx);
@@ -1740,9 +1805,12 @@ fn exception_entry(cpu: &mut Cpu, exception: u8, error: u32, ctx: Context) {
     }
     // The exception's frame on the locked stack (below where the client is
     // on it): the client's SS:ESP, EFLAGS, CS:EIP and the error code, and
-    // the handler's far return to the host.
+    // the handler's far return to the host. The frame keeps that part of
+    // the locked stack in use until the handler returns (`ret_exception`),
+    // so a handler that switches off the locked stack and calls real mode
+    // gets an interrupt from there on its own stack (`nested_stack`), not
+    // over the frame.
     let c = client(cpu);
-    let saved = c.lpms_esp;
     keep_lpms(c, &ctx);
     let esp = push_lpms(
         cpu,
@@ -1758,7 +1826,6 @@ fn exception_entry(cpu: &mut Cpu, exception: u8, error: u32, ctx: Context) {
         ],
     );
     let c = client(cpu);
-    c.lpms_esp = saved;
     let mut entry = ctx;
     entry.gpr[ESP] = esp;
     entry.set_sel(Seg::SS, c.lpms_sel);
@@ -1779,6 +1846,16 @@ fn ret_exception(cpu: &mut Cpu) {
     })();
     match frame {
         Ok([_error, eip, cs, flags, esp, ss]) => {
+            // The frame's part of the locked stack is free again. A
+            // handler that returns from another stack leaves it in use
+            // until the frame of the interrupt or callback around it ends
+            // (`take_frame`).
+            let ss_now = cpu.seg_cache(Seg::SS).selector;
+            let top = cpu.esp().wrapping_add(6 * size as u32);
+            let c = client(cpu);
+            if ss_now | 3 == c.lpms_sel {
+                c.lpms_esp = top & if c.bits32 { !0 } else { 0xFFFF };
+            }
             let mut ctx = Context::of(cpu);
             ctx.eip = eip;
             ctx.set_sel(Seg::CS, cs as u16);

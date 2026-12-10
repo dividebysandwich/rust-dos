@@ -5,10 +5,12 @@ a copy of Windows. Its KERNEL32, USER32, GDI32, DirectX and the other
 system DLLs are written into the emulator, as its DOS is, and a game
 starts from the DOS prompt like a DOS game. No Windows files are needed.
 
-It is experimental: it runs fewer games than a Windows 95 or 98 image
-booted in the emulator ([win9x-howto.md](win9x-howto.md)). A program
-that calls a function the built-in DLLs don't have yet stops with a
-message naming it.
+It is the recommended way to run Windows games and programs. A
+program that calls a function the built-in DLLs don't have stops with a
+message naming it. A game that needs a real Windows driver, or a part
+of Windows the built-in one doesn't have, runs on a Windows 95 or 98
+image booted in the emulator instead
+([win9x-howto.md](win9x-howto.md)).
 
 This page is about using it. The games known to run, and what each
 needs, are in
@@ -52,13 +54,15 @@ gets onto the hard disk in one of three ways, which
 [Getting the game installed](../CONFIGURATION.md#getting-the-game-installed)
 describes:
 
-- **Run its setup** the first time the game starts. InstallShield 5,
-  InstallShield 3 with `_INST32I.EX_` beside `SETUP.EXE`, and Wise
-  setups run. InstallShield's `SETUP.EXE` is a 16-bit launcher that only
-  starts the 32-bit engine; the built-in Windows unpacks that engine
-  into `TEMP` and starts it itself, with the command line Windows 98
-  SE's launcher gives it. The launcher's clean-up program is 16-bit and
-  isn't run, so the engine's files stay in `TEMP`.
+- **Run its setup** the first time the game starts, from a
+  [`[launch]`](../CONFIGURATION.md#launch) section: `installer=` is the
+  setup and `game=` the program it installs, by the long names the setup
+  shows. InstallShield 5, InstallShield 3 with `_INST32I.EX_` beside
+  `SETUP.EXE`, and Wise setups run. InstallShield's `SETUP.EXE` is a
+  16-bit launcher that only starts the 32-bit engine; the built-in Windows
+  unpacks that engine into `TEMP` and starts it itself, with the command
+  line Windows 98 SE's launcher gives it. The launcher's clean-up program
+  is 16-bit and isn't run, so the engine's files stay in `TEMP`.
 - **Unpack the installer** with an
   [`[install]`](../CONFIGURATION.md#unpacking-the-installer) section,
   without running the setup: InstallShield 5 and 6 cabinets and
@@ -144,8 +148,7 @@ install and the registry keys they write are the same, apart from these:
 - The setup's own logs differ: InstallShield's uninstall log (`.isu`) is
   a few dozen bytes larger, with the names of the engine's dialog
   variables in it, and Wise's `INSTALL.LOG` differs in the time, the
-  CD's letter, a `Made Dir` line for `C:\Program Files` and the case of
-  names.
+  CD's letter and the case of names.
 - A file the setup writes the CD's letter into has the letter of the
   emulator's drive.
 - InstallShield 3's engine also makes an empty `HKLM\SharedDLLs`: it
@@ -308,8 +311,12 @@ desktop hasn't 256 colours. It shows the Settings page alone: the
 colours in a list (256 Colors, High Color, and the adapter's True
 Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
-started later in the run; to keep it the next time, set `win32_depth`.
-The other applets aren't there: their names go to the log.
+started later, as the `win32_depth` setting, which the settings window
+shows as *Windows color depth* and can save. It lasts for the rest of
+the run, until the depth is set again: in the window, with
+`CONFIG -SET`, or by a game's profile or the almanac's settings with a
+`win32_depth` line. The other applets aren't there: their names go to
+the log.
 
 ### Text and dialogs
 
@@ -388,20 +395,36 @@ both the IPX and the TCP/IP connection
 ([DirectPlay games on the built-in Windows](../CONFIGURATION.md#directplay-games-on-the-built-in-windows)).
 DirectPlay's protocol here is rust-dos's own, so a game on a Windows 95
 or 98 image in another instance doesn't see these sessions. Lobby
-programs, such as the Zone's, aren't there, and WinSock (WS2_32 and
-WSOCK32) has no network yet. DirectPlay 8 (DPNET.DLL), which DirectX 8
-games use, has no network either: none of its connections can start, so
-such a game finds no connection for network play and plays alone. TAPI32
-is there as on a machine with no modem installed: lineInitialize fails
-with LINEERR_NODEVICE, so a game that imports it starts, and its modem
-play says no modem is there. NETAPI32's Netbios answers as on a machine
-with no network installed: every command ends with NRC_OPENERR, so a
-game that links a NetBIOS transport, such as Enemy Nations, starts.
-IMM32 is there as Windows 95 and 98 have it outside their Chinese,
-Japanese and Korean editions, with no input methods: every function
-returns 0, but ImmGetCompositionString, which returns -1, and
-ImmGetVirtualKey, which returns VK_PROCESSKEY, so a game that turns the
-IME off for its window, such as Age of Empires, starts.
+programs, such as the Zone's, aren't there.
+
+Built-in Winsock (`WSOCK32` and `WS2_32`) has IPv4 datagram sockets
+on a virtual LAN room, and works as Windows 98 SE's does: blocking and
+nonblocking calls, `select`, `WSAAsyncSelect`, connected datagram
+sockets, broadcasts, datagrams up to 65,507 bytes, and the loopback
+address. Host or join a room before starting the game's network
+session. With no room selected, `socket` fails with `WSAENETDOWN`.
+There is no host network bridge, Internet route, DNS resolver, or TCP
+transport. The virtual interface assigns its own private address in
+10.0.0.0/8. In repeatable two-instance runs, give each a different last
+three bytes in `[network] macaddr`, with a last byte between 1 and 254.
+Sockets are part of the machine: a saved state keeps them with their
+queued datagrams, and they stay open when the room changes. A state
+made before the sockets were saved has none, so restart the program
+after loading one.
+
+DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
+none of its connections can start, so such a game finds no connection
+for network play and plays alone. TAPI32 is there as on a machine with
+no modem installed: lineInitialize fails with LINEERR_NODEVICE, so a
+game that imports it starts, and its modem play says no modem is there.
+NETAPI32's Netbios answers as on a machine with no network installed:
+every command ends with NRC_OPENERR, so a game that links a NetBIOS
+transport, such as Enemy Nations, starts. IMM32 is there as Windows 95
+and 98 have it outside their Chinese, Japanese and Korean editions, with
+no input methods: every function returns 0, but
+ImmGetCompositionString, which returns -1, and ImmGetVirtualKey, which
+returns VK_PROCESSKEY, so a game that turns the IME off for its window,
+such as Age of Empires, starts.
 
 ### Copy protection
 

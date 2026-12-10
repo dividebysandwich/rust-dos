@@ -69,6 +69,9 @@ pub const HDS_HOTTRACK: u32 = 0x0004;
 pub const HDS_HIDDEN: u32 = 0x0008;
 pub const HDS_DRAGDROP: u32 = 0x0040;
 pub const HDS_FULLDRAG: u32 = 0x0080;
+
+/// The hidden header of Windows 98's desktop icon view.
+pub(crate) const DESKTOP_STYLE: u32 = HDS_BUTTONS | HDS_DRAGDROP | HDS_FULLDRAG;
 pub const HDS_FLAT: u32 = 0x0200;
 pub const HDS_NOSIZING: u32 = 0x0800;
 
@@ -1403,6 +1406,16 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
         return None;
     }
     let (parent, style) = (w[3], w[8]);
+    init_system(cpu, hwnd, parent, style);
+    let mut s = new_script(hwnd);
+    s.send(cpu, parent, WM_NOTIFYFORMAT, Arg::V(hwnd), Arg::V(NF_QUERY))
+        .then(T_FORMAT, &[])
+        .ret(0);
+    script::run(cpu, HEADER, s)
+}
+
+/// Initialize the header when no guest creation message is needed.
+pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32) {
     let h = Header {
         notify: parent,
         format: NFR_ANSI,
@@ -1414,11 +1427,6 @@ fn create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> Option<u32> {
         ..Header::default()
     };
     put(cpu, hwnd, h);
-    let mut s = new_script(hwnd);
-    s.send(cpu, parent, WM_NOTIFYFORMAT, Arg::V(hwnd), Arg::V(NF_QUERY))
-        .then(T_FORMAT, &[])
-        .ret(0);
-    script::run(cpu, HEADER, s)
 }
 
 /// Whether the mouse moved far enough from where it was pressed to drag.

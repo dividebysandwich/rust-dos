@@ -754,6 +754,7 @@ def time_scene(p, server, s, state, home, timed):
         stats = server.json("GET", "/api/stats")
         check_setup(s, status, stats)
         host["cpu_use"] = field(stats, "frame.cpu_use")
+        host["frames_drawn"] = status.get("activity", {}).get("frames_drawn")
         ends.append(dict(host if timed else {}, ms=ms,
                          work={k: field(status, k) for k in s["work"]}))
     save_new(home + "/end.png", server.ask("GET", "/api/screenshot"))
@@ -774,6 +775,11 @@ def measure(a, b, timed):
                    other_cpu=(b["busy"] - a["busy"] - cpu) / host)
         if not all(math.isfinite(out[k]) and out[k] > 0 for k in ("speed", "cpu")):
             raise Stop("a measure isn't a positive number")
+        first, last = a.get("frames_drawn"), b.get("frames_drawn")
+        frames = (last - first if type(first) is int and type(last) is int
+                  and 0 <= first <= last else None)
+        out.update(host_seconds=host, host_cpu_seconds=cpu, guest_frames_drawn=frames,
+                   guest_fps=frames / host if frames else None)
     return out
 
 
@@ -1135,6 +1141,17 @@ def verdict(s, jobs, other_cpu, dropped, first_pair=False):
     out["pairs not counted (other_cpu of each run)"] = [
         [[r["side"], r["other_cpu"]] for r in j["runs"]] for j in dropped]
     out["frame.cpu_use at the ends"] = [[r["side"]] + r["frame.cpu_use at the ends"] for r in runs]
+    real_runs = [r for j in jobs if j["pair"] == "real" for r in j["runs"]]
+    has_fps = all(r.get("guest_fps") is not None for r in real_runs)
+    metrics = {}
+    for side in ("main", "branch"):
+        same = [r for r in real_runs if r["side"] == side]
+        metrics[side] = {
+            "host CPU seconds per emulated second": statistics.median(r["cpu"] for r in same),
+            "game-drawn frames per wall second": (
+                statistics.median(r["guest_fps"] for r in same) if has_fps else None),
+        }
+    out["performance by build (median of counted real runs)"] = metrics
     for name in ("speed", "cpu"):
         for pair in ("real", "control"):
             xs = changes(jobs, name, pair)

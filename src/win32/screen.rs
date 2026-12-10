@@ -35,8 +35,7 @@
 //! Color depth (`true_color`). Its own size is 640x480, or the one of
 //! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
 //! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the adapter's other sizes (`desktop_sizes`), at 8 or 16 bits a
-//! pixel or the adapter's True Color depth, until it gives the
+//! of the adapter's other modes (`modes_at_sizes`) until it gives the
 //! desktop's own mode back or the process that set it ends.
 
 use crate::config::DesktopSize;
@@ -60,10 +59,10 @@ pub struct Mode {
     pub pitch: u32,
 }
 
-/// The sizes the desktop can have on every adapter: those
-/// `win32_desktop` gives its own, which EnumDisplaySettings lists and
-/// ChangeDisplaySettings sets, with more on a ToadForce
-/// (`desktop_sizes`).
+/// The desktop sizes common to every adapter, also available at
+/// startup through `win32_desktop`. EnumDisplaySettings and
+/// ChangeDisplaySettings also use the adapter's extensions
+/// (`modes_at_sizes`).
 pub const DESKTOP_SIZES: [(u32, u32); DesktopSize::ALL.len()] = {
     let mut sizes = [(0, 0); DesktopSize::ALL.len()];
     let mut i = 0;
@@ -88,31 +87,27 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
-/// The sizes past 1024x768 that this adapter's DirectDraw offers and
-/// its desktop can take: `TOADFORCE_SIZES` on a ToadForce, none on the
-/// others. DirectDraw's list (`ddraw::display::modes`) and the
-/// desktop's (`desktop_sizes`) both take them from here, so the two
-/// stay in step.
-pub fn larger_sizes(cpu: &Cpu) -> &'static [(u32, u32)] {
-    if is_toadforce(cpu) {
-        &TOADFORCE_SIZES
+/// The display driver's modes at the given base sizes, followed by
+/// the adapter's larger modes. DirectDraw and USER32 use the same
+/// extensions to their base lists, in the same order.
+pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, u32)> {
+    let extra_sizes = if is_toadforce(cpu) {
+        TOADFORCE_SIZES.as_slice()
     } else {
         &[]
-    }
-}
-
-/// The sizes the desktop can take on this adapter, which
-/// EnumDisplaySettings lists and ChangeDisplaySettings sets:
-/// `DESKTOP_SIZES`, and the larger ones its DirectDraw offers
-/// (`larger_sizes`). Windows takes the larger sizes for both lists from
-/// the display driver's one, so one that DirectDraw sets, the desktop
-/// can have too.
-pub fn desktop_sizes(cpu: &Cpu) -> Vec<(u32, u32)> {
-    DESKTOP_SIZES
+    };
+    let depths = [8, 16, true_color(cpu)];
+    let mut modes: Vec<_> = sizes
         .iter()
-        .chain(larger_sizes(cpu))
-        .copied()
-        .collect()
+        .chain(extra_sizes)
+        .flat_map(|&(w, h)| depths.map(|bpp| (w, h, bpp)))
+        .collect();
+    if cpu.bus.banshee().is_some_and(|b| b.kind == card::Kind::Voodoo3) {
+        // The Windows 95 Voodoo3 driver has this paletted mode, which
+        // Age of Kings offers when DirectDraw lists it.
+        modes.push((1280, 1024, 8));
+    }
+    modes
 }
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
@@ -197,16 +192,12 @@ pub fn depth_bpp(cpu: &Cpu, depth: crate::config::DesktopDepth) -> u32 {
     }
 }
 
-/// The adapter's True Color depth: 24 bits a pixel (packed) on an S3
-/// ViRGE, whose VESA BIOS has that instead of 32, and 32 on the others.
-/// 3dfx's Banshee and Voodoo3 driver lists desktops of 8, 16 and 32 bits
-/// a pixel, and no 24, though the card can show one; the ToadForce has
-/// no 24-bit format.
+/// The adapter's True Color depth (`Adapter::true_color_bits`).
 pub fn true_color(cpu: &Cpu) -> u32 {
-    if !is_card(cpu) && cpu.bus.vga.adapter.is_virge() {
-        24
-    } else {
+    if is_card(cpu) {
         32
+    } else {
+        cpu.bus.vga.adapter.true_color_bits()
     }
 }
 
@@ -983,12 +974,11 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 /// through the card's dacAddr and dacData into its lookup table, or in
 /// a ToadForce's `PALETTE`. Where that changes them, the picture shown
 /// changes with them, whatever bytes the next blit to it writes there
-/// (`Activity::recolored`). While DISPDIB has the VGA, the DAC holds
-/// its colors and Windows' display driver is off, so GDI's and
-/// DirectDraw's palettes don't reach it: GDI's goes back in the DAC
-/// with the desktop's mode (`set_desktop_mode`).
+/// (`Activity::recolored`). While a program owns the raw VGA, the DAC
+/// holds its colors and Windows' display driver is off. GDI's palette
+/// goes back in the DAC with the desktop's mode (`set_desktop_mode`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
-    if super::ddraw::display::vga_taken(cpu) {
+    if cpu.bus.win32.raw_vga_shown() {
         return;
     }
     let before = self::colors(cpu);

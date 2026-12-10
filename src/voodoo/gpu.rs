@@ -1135,6 +1135,21 @@ impl Voodoo {
         }
     }
 
+    /// Before writing a rectangle of a 3D buffer through linear video
+    /// memory, read back the affected rows in one band. A one-row
+    /// write does this itself. The 2D copy of memory isn't read here.
+    #[inline]
+    pub(crate) fn gpu_sync_buffer_rows(&self, start: u32, pitch: u32, rows: u32, len: u32) {
+        if rows <= 1 || !self.gpu_behind.get() {
+            return;
+        }
+        let end = u64::from(start) + u64::from(rows - 1) * u64::from(pitch) + u64::from(len);
+        let end = end.min(self.fbi.ram.bytes() as u64) as u32;
+        if start < end {
+            self.gpu_sync_buffers(start, end);
+        }
+    }
+
     /// `len` bytes from byte `addr` on (which wrap at the memory's end)
     /// are about to be read or written here (`gpu_sync`).
     #[inline]

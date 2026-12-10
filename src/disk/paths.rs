@@ -106,6 +106,16 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
+            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
+                // A primary ISO name is visible to Windows and to DOS
+                // long-name calls, not to an ordinary DOS open. That
+                // open may name a different entry once cut to 8.3. On a
+                // Joliet or UDF disc, an ordinary open finds a long name
+                // that is a valid 8.3 one, such as UDF's "B&WU.BMP" for
+                // the primary tree's B_WU.BMP, as Windows 98 lists it
+                // with that short name (fixtures/probe-cd-udf-names).
+                files.resolve_short(&refs(&components))
+            }
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
             None => components.join("\\").to_ascii_uppercase(),
         }
@@ -287,9 +297,9 @@ impl DiskController {
 
     /// The names of the entries of the directory `dos_dir`, as (long
     /// name, DOS name): the host's names are the long names Windows has,
-    /// and so are a CD's Joliet names; a disk image's are the long names
-    /// its long name entries hold, or the DOS name of an entry without
-    /// them. `dos_dir` may have long names, as a Win32 call gives them.
+    /// as are a CD's Joliet or original ISO 9660 names. A disk image's
+    /// long names come from its long name entries, or from the DOS name
+    /// of an entry without one. `dos_dir` may use Win32 long names.
     /// None for a directory that isn't there. A host folder's are its
     /// kept entries (`HostDirCache`), shared rather than copied:
     /// FindFirstFileA asks for them on each call.
@@ -479,6 +489,19 @@ impl DiskController {
     /// system file (system_files.rs).
     pub fn is_file(&self, dos_path: &str) -> bool {
         self.real_is_file(dos_path) || self.system_file(dos_path).is_some()
+    }
+
+    /// The file `dos_path` names by long names on a drive mounted from a
+    /// disk image, as a full path in its DOS names, as COMMAND.COM in
+    /// Windows 95 and 98 finds a program named `"Run Me.exe"` there. None
+    /// if the path is on another drive or names no file.
+    pub fn fat_file_by_long_name(&self, dos_path: &str) -> Option<String> {
+        let (drive, volume, parts) = self.locate_fat(dos_path)?;
+        if !volume.find_long(&refs(&parts)).is_ok_and(|e| !e.is_dir()) {
+            return None;
+        }
+        let names = volume.dos_path(&refs(&parts)).ok()?;
+        Some(format!("{}:\\{}", drive_letter(drive), names.join("\\")))
     }
 
     /// Whether a DOS path names an existing directory, on any drive, or a

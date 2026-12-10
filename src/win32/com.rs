@@ -22,6 +22,7 @@ pub const S_FALSE: u32 = 1;
 pub const E_NOTIMPL: u32 = 0x8000_4001;
 pub const E_NOINTERFACE: u32 = 0x8000_4002;
 pub const E_POINTER: u32 = 0x8000_4003;
+pub const E_HANDLE: u32 = 0x8007_0006;
 pub const E_OUTOFMEMORY: u32 = 0x8007_000E;
 pub const E_INVALIDARG: u32 = 0x8007_0057;
 pub const CLASS_E_NOAGGREGATION: u32 = 0x8004_0110;
@@ -186,6 +187,7 @@ pub static CLASSES: &[&[Class]] = &[
     super::dshow::CLASSES,
     super::dpnet::CLASSES,
     super::dxdiagn::CLASSES,
+    super::oleaut32::CLASSES,
 ];
 
 /// The class with CLSID `clsid`, and its place in the list of all.

@@ -13,13 +13,15 @@
 //! WM_TIMER for a timer that is due; with none, the thread waits, and
 //! the function runs again when something comes (task::Task::retry).
 
+use super::marshal::{self, MARSHAL_SAVED};
 use super::{
-    DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, TRUE, address_of,
+    DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
     current_tid, read_words, set_error, string_at, user, write_words,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
 use std::collections::VecDeque;
@@ -243,6 +245,11 @@ pub struct Sent {
     pub lparam: u32,
     pub kind: u32,
     pub callback: (u32, u32),
+    /// What lParam points to, copied from the sender's process when the
+    /// window is another process's (`marshal`), and where the receiver
+    /// has its copy while it handles the message.
+    pub data: Since<{ MARSHAL_SAVED }, Vec<u8>>,
+    pub copy: Since<{ MARSHAL_SAVED }, u32>,
 }
 
 /// The `kind` of a message a Win16 task sent to another task's window
@@ -284,6 +291,10 @@ pub struct Queue {
     pub quit: Option<u32>,
     /// Replies to the messages the thread sent, by id.
     pub replies: Vec<(u32, u32)>,
+    /// What the receiver in another process left in the data of a
+    /// message the thread sent (`marshal`), by id, for the sender to copy
+    /// back to its lParam.
+    pub reply_data: Since<{ MARSHAL_SAVED }, Vec<(u32, Vec<u8>)>>,
     /// The messages the thread waits for the replies of, the innermost
     /// last, with when they time out; 0 marks where it got a message
     /// sent to it meanwhile.
@@ -591,19 +602,34 @@ fn send(
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(0);
     };
-    let (tid, proc) = (w.tid, w.proc);
+    let (tid, proc, class, pid) = (w.tid, w.proc, w.class, w.pid);
     let me = current_tid(cpu);
     if tid != me && hwnd != DESKTOP && tid != 0 {
+        // A window of another process gets a copy of the data lParam
+        // points to (`marshal`). A send that runs again after its wait
+        // takes the reply and sends nothing (`send_other`): no copy.
+        let data = if pid != super::current_pid(cpu) && awaited_reply(cpu).is_none() {
+            let data = marshal::pack(cpu, msg, wp, lp);
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
+            data.unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let sent = Sent {
             hwnd,
             message: msg,
             wparam: wp,
             lparam: lp,
+            data: Since(data),
             ..Sent::default()
         };
         return send_other(cpu, tid, sent, timeout);
     }
-    if !callable(proc) {
+    // The shell's controls have no guest thread. Their procedure runs in
+    // the sender's process, which needn't link COMCTL32 itself.
+    if !callable(proc) || (tid == 0 && !super::class::map_dll(cpu, class)) {
         return Some(0);
     }
     let hooks = super::hook::has(cpu, WH_CALLWNDPROC) || super::hook::has(cpu, WH_CALLWNDPROCRET);
@@ -770,6 +796,21 @@ fn resume_wait(
 /// place in the process's list to a new thread, and the process's end
 /// finds only the threads in the list.
 pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
+    // AttachThreadInput's joins end with either thread. A thread that
+    // shared this one's queue takes back its own windows' activation, as
+    // its last detach would.
+    let attached = &mut win32.user.input.attached;
+    let left: Vec<u32> = attached
+        .iter()
+        .filter(|&&(from, queue, _)| queue == tid && from != tid)
+        .map(|&(from, _, _)| from)
+        .collect();
+    attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    for from in left {
+        let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
+        let own = win32.user.queue_key(pid, from);
+        win32.user.leave_queue(from, own, tid);
+    }
     let queues = &mut win32.user.queues;
     let Some(i) = queues.iter().position(|q| q.tid == tid) else {
         return;
@@ -842,6 +883,13 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if let Some(i) = q.replies.iter().position(|&(r, _)| r == id) {
                     let (_, result) = q.replies.remove(i);
                     q.waiting.retain(|&(w, _)| w != id);
+                    // What a window of another process left in its copy
+                    // of the data comes back over the data here.
+                    if let Some(i) = q.reply_data.iter().position(|&(r, _)| r == id) {
+                        let (_, data) = q.reply_data.remove(i);
+                        let (msg, wp, lp) = (t.var(SEND_MSG), t.var(SEND_WP), t.var(SEND_LP));
+                        marshal::unpack(cpu, msg, wp, lp, &data);
+                    }
                     if t.var(SEND_OUT) != 0 {
                         cpu.bus.guest_write_32(t.var(SEND_OUT), result);
                         return Next::Done(TRUE);
@@ -930,11 +978,22 @@ fn handle_sent(cpu: &mut Cpu, step: u16) -> Option<Next> {
         q.in_send.push(None);
         (cb.proc, [cb.hwnd, cb.message, cb.data, cb.result])
     } else {
-        let sent = q.sent.pop_front()?;
-        let args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
-        q.in_send.push(Some(sent));
+        let mut sent = q.sent.pop_front()?;
+        let mut args = [sent.hwnd, sent.message, sent.wparam, sent.lparam];
+        if !sent.data.is_empty() {
+            // The data from another process goes in this one's memory.
+            let data = std::mem::take(&mut *sent.data);
+            let placed = marshal::place(cpu, sent.message, sent.wparam, &data);
+            *sent.data = data;
+            if let Some(at) = placed {
+                args[3] = at;
+                *sent.copy = at;
+            }
+        }
+        user(cpu).queue_mut(me).in_send.push(Some(sent));
         (send, args)
     };
+    let q = user(cpu).queue_mut(me);
     q.waiting.push((0, 0));
     // With none left to handle, QS_SENDMESSAGE no longer counts as new.
     // Windows (and Wine's receive_message) clears it when the receiver
@@ -988,6 +1047,13 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
         return false;
     };
     let mut switch = false;
+    if *sent.copy != 0 {
+        // The data that came from another process goes back to it.
+        if sent.kind == 0 {
+            give_back(cpu, &sent, result);
+        }
+        marshal::free(cpu, *sent.copy, sent.data.len());
+    }
     match sent.kind {
         0 | SENT_WIN16 => {
             let win32 = &mut cpu.bus.win32;
@@ -1016,6 +1082,19 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
     }
     thread::wake(cpu);
     switch
+}
+
+/// The data of `sent` that the receiver handled in its copy of it, from
+/// another process (`marshal`), goes to the sender with the reply
+/// `result`, if the message gives it back.
+fn give_back(cpu: &mut Cpu, sent: &Sent, result: u32) {
+    if !marshal::returns(sent.message) {
+        return;
+    }
+    let data = marshal::take(cpu, sent.message, *sent.copy, sent.data.len(), result);
+    if let Some(q) = sender_queue(&mut cpu.bus.win32, sent.from) {
+        q.reply_data.push((sent.id, data));
+    }
 }
 
 /// SendMessageTimeoutA(hwnd, message, wParam, lParam, flags, timeout,
@@ -1065,6 +1144,7 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 1,
         callback: (0, 0),
+        ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
@@ -1105,6 +1185,7 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 2,
         callback: (callback, data),
+        ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
@@ -1113,11 +1194,45 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Post `msg` to the queue of the thread `tid`.
 pub fn post(cpu: &mut Cpu, tid: u32, msg: Msg) {
-    let state = user(cpu);
+    queue_post(user(cpu), tid, msg);
+    thread::wake(cpu);
+}
+
+fn queue_post(state: &mut State, tid: u32, msg: Msg) {
     let q = state.queue_mut(tid);
     q.posted.push_back(msg);
     q.changed |= QS_POSTMESSAGE;
-    thread::wake(cpu);
+}
+
+pub(in crate::win32) fn post_window_notification(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    message: u32,
+    wparam: u32,
+    lparam: u32,
+) -> bool {
+    let msg = Msg {
+        hwnd,
+        message,
+        wparam,
+        lparam,
+        time: now_ms(cpu),
+        ..Msg::default()
+    };
+    queue_window_notification(user(cpu), msg)
+}
+
+/// Queue a device's notification without recursing into the scheduler.
+/// A device polled in `thread::wake` runs before the scheduler checks
+/// the receiving thread's wait.
+pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Msg) -> bool {
+    let Some(window) = state.window(msg.hwnd) else {
+        return false;
+    };
+    let tid = window.tid;
+    (msg.x, msg.y) = state.input.cursor;
+    queue_post(state, tid, msg);
+    true
 }
 
 /// The time and cursor position a message posted now has.
@@ -1485,10 +1600,13 @@ fn take_message(
         .timers
         .iter()
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
-    let t = &mut state.timers[i];
     if remove {
-        t.due = now + t.elapse as u64 * 1000;
+        let elapse = state.timers[i].elapse;
+        let due = timer_due(cpu, tid, now, elapse);
+        user(cpu).timers[i].due = due;
     }
+    let state = user(cpu);
+    let t = &state.timers[i];
     let (x, y) = state.input.cursor;
     let m = Msg {
         hwnd: t.hwnd,
@@ -1853,7 +1971,9 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !found {
             return Some(0);
         }
-        let time = now_ms(cpu);
+        // GetTickCount's time, Windows 3.1's for a Win16 task with its
+        // GetTickCount (`win16::task_now`).
+        let time = crate::win16::task_now(cpu);
         return task::start(
             cpu,
             TASK_DISPATCH,
@@ -1983,9 +2103,12 @@ pub fn get_message_pos(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(super::make_long(x, y))
 }
 
+/// GetMessageTime: the time of the thread's last message, as a Win16
+/// task with Windows 3.1's GetTickCount finds it (`win16::task_time`).
 pub fn get_message_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
-    Some(user(cpu).queue_mut(tid).last_time)
+    let time = user(cpu).queue_mut(tid).last_time;
+    Some(crate::win16::task_time(cpu, time))
 }
 
 /// InSendMessage: whether the thread handles a message another thread
@@ -2013,8 +2136,12 @@ pub fn reply_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !sent.awaited() {
         return Some(FALSE);
     }
+    let copied = (sent.kind == 0 && *sent.copy != 0).then(|| sent.clone());
     sent.kind = 1;
     let (from, id) = (sent.from, sent.id);
+    if let Some(sent) = copied {
+        give_back(cpu, &sent, args[0]);
+    }
     let win32 = &mut cpu.bus.win32;
     if let Some(q) = sender_queue(win32, from) {
         q.replies.push((id, args[0]));
@@ -2302,6 +2429,18 @@ fn idle_done(cpu: &mut Cpu, t: &Task, result: u32) -> Next {
 /// The smallest time between a timer's messages, in milliseconds.
 pub(super) const MIN_ELAPSE: u32 = 10;
 
+/// When a timer of the thread `owner` with a period of `elapse`
+/// milliseconds, counted from `now`, is due: at a tick of the PC's timer
+/// for a Win16 task with the shim `Win31Ticks`, as on Windows 3.1
+/// (`idle::win31_timer_due`), and `elapse` later for others.
+fn timer_due(cpu: &Cpu, owner: u32, now: u64, elapse: u32) -> u64 {
+    if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
+        crate::idle::win31_timer_due(now, elapse)
+    } else {
+        now + elapse as u64 * 1000
+    }
+}
+
 /// SetTimer(hwnd, id, elapse, proc): the timer's id.
 pub fn set_timer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     timer(cpu, args, false)
@@ -2338,6 +2477,8 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         tid
     };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
+    let due = timer_due(cpu, owner, now, elapse);
+    let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
         // A timer without a window gets an id of its own, unless `id` is
@@ -2350,7 +2491,6 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         id
     };
-    let due = now + elapse as u64 * 1000;
     let timer = Timer {
         hwnd,
         id,
@@ -2481,7 +2621,9 @@ crate::state_fields!(Sent {
     wparam,
     lparam,
     kind,
-    callback
+    callback,
+    data,
+    copy
 });
 crate::state_fields!(Callback {
     proc,
@@ -2498,6 +2640,7 @@ crate::state_fields!(Queue {
     callbacks,
     quit,
     replies,
+    reply_data,
     waiting,
     in_send,
     changed,
@@ -2980,7 +3123,7 @@ pub(crate) mod tests {
         for tid in [1, 7] {
             user(&mut cpu).queue_mut(tid);
         }
-        thread::end(&mut cpu.bus.win32, 0, 1, 0);
+        thread::end(&mut cpu, 0, 1, 0);
         assert!(!has_queue(&cpu, 7));
         assert!(has_queue(&cpu, 1));
     }
@@ -3064,7 +3207,7 @@ pub(crate) mod tests {
     #[test]
     fn a_reply_to_a_thread_that_ended_makes_no_queue() {
         for route in ROUTES {
-            let cpu = reply_by(route, |cpu| thread::end(&mut cpu.bus.win32, 0, 1, 0));
+            let cpu = reply_by(route, |cpu| thread::end(cpu, 0, 1, 0));
             assert!(!has_queue(&cpu, 7), "{route:?}, the thread ended");
             let cpu = reply_by(route, |cpu| {
                 cpu.bus.win32.processes[0].threads.truncate(1);

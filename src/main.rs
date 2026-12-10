@@ -65,6 +65,7 @@ use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
 use rust_dos::savestate::{self, slots};
+use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
@@ -317,8 +318,9 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    // A C: that can't be mounted (a file that is no disk image) or a --log
-    // file that can't be made stops the start as a missing C: does.
+    // A drive that can't be mounted (a C: that is no disk image, another
+    // drive's damaged image) or a --log file that can't be made stops the
+    // start as a missing C: does.
     let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
@@ -398,6 +400,9 @@ fn main() -> Result<ExitCode, String> {
     // has been set aside for it: paused, its keys released.
     let mut ui = ConfigUi::new();
     let mut ui_shown = false;
+    // Windows setups' installs are remembered, with their icons, in a run
+    // that isn't deterministic (a recorded scene plays the same anywhere).
+    cpu.bus.installed.remember = det.is_none();
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
@@ -539,6 +544,9 @@ fn main() -> Result<ExitCode, String> {
         };
     }
 
+    // The settings the window, the sound and the headset were opened with,
+    // which a game's profile can't change (`hardware::restart_settings`).
+    let started = settings.clone();
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
     macro_rules! host {
@@ -565,6 +573,7 @@ fn main() -> Result<ExitCode, String> {
                 deterministic: det.as_ref().map(|mode| mode.start),
                 fullscreen_arg,
                 clipboard: &host_clipboard,
+                started: &started,
             }
         };
     }
@@ -580,6 +589,8 @@ fn main() -> Result<ExitCode, String> {
                 };
                 let current = settings.clone();
                 ui.open(&current, file, &host!());
+                // The Start Menu is read when the Games page shows.
+                ui.read_installed(&mut host!());
             }
         };
     }
@@ -643,7 +654,14 @@ fn main() -> Result<ExitCode, String> {
         } else {
             match host!().start_game(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
-                Err(e) => config_warning(&mut cpu, &e),
+                // On the screen too, as a launch from the Games page has
+                // it: started without a console, the player would see
+                // only that the game has ended (a drive of its profile
+                // that can't be mounted, say).
+                Err(e) => {
+                    config_warning(&mut cpu, &e);
+                    osd.show(e);
+                }
             }
         }
     }
@@ -1599,11 +1617,13 @@ fn main() -> Result<ExitCode, String> {
         }
 
         // The built-in Windows' cursor is drawn in the picture where the
-        // host's pointer is, so that pointer would show twice. The settings
-        // window and the 3D scene keep the host's.
+        // host's pointer is, so that pointer would show twice, and a
+        // program that hid Windows' cursor shows none or its own
+        // (`hides_host_pointer`). The settings window and the 3D scene
+        // keep the host's.
         let hide_pointer = !ui.is_open()
             && !display.every_frame()
-            && video::overlay::draws_windows_cursor(&cpu.bus);
+            && video::overlay::hides_host_pointer(&cpu.bus);
         if hide_pointer != pointer_hidden {
             sdl_mouse.show_cursor(!hide_pointer);
             pointer_hidden = hide_pointer;
@@ -2199,10 +2219,38 @@ fn main() -> Result<ExitCode, String> {
         if std::mem::take(&mut cpu.bus.config_ui_requested) && !ui.is_open() {
             toggle_ui!();
         }
+        // WIN, or a setup started at the prompt that installed programs
+        // and has ended: the Games page shows them. With
+        // `win32_setup_list` off, the install is only remembered.
+        let setup_list = settings.win32_setup_list;
+        // A deterministic run (a recorded scene), one without a window,
+        // and one the debug server drives play as without this list:
+        // what a setup installs opens nothing and is remembered nowhere.
+        // A window that can't be seen would take the remote keys meant
+        // for the program, and write profiles nobody asked for.
+        if det.is_some() || headless || args.debug_server.is_some() {
+            cpu.bus.installed.added.clear();
+        }
+        match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            Some(Request::Show(added)) => {
+                toggle_ui!();
+                ui.show_installed(&mut host!(), &added);
+            }
+            Some(Request::Remember(added)) => {
+                main_host::refresh_installed(&mut cpu, saved.file.as_deref());
+                host!().remember_install(&added);
+            }
+            None => {}
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         if std::mem::take(&mut cpu.bus.mixer_changed) {
             settings.mixer = cpu.bus.mixer.settings();
             ui.sync_mixer(settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut cpu, &mut settings) {
+            ui.sync_win32_depth(settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.

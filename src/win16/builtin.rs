@@ -199,6 +199,7 @@ pub static MODULES: &[&Def] = &[
     &super::universal::WIN32S16,
     &super::vfw::AVIFILE,
     &super::vfw::MSVIDEO,
+    &super::dispdib::MODULE,
 ];
 
 /// The place in `MODULES` of the module named `name` ("USER",

@@ -1565,6 +1565,59 @@ fn a_windowed_program_blits_to_the_desktop_inside_its_window() {
     assert_ne!(pixel(&cpu, 100, 66), 0x00FF_0000);
 }
 
+/// A program that blits to its offscreen surface from source pointers
+/// that aren't surfaces: a small number, as Jane's F/A-18 Simulator
+/// passes from a field it never set, zeroed memory, and an address with
+/// no memory. Then a colour fill, to show it goes on.
+fn bad_source_program() -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(
+        &mut d,
+        LOCKED,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        16,
+        16,
+        0,
+    );
+    put32(&mut d, FX, 100);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(LOCKED), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        for source in [Arg::I(0x8D), Arg::At(RECT), Arg::I(0x7FFE_0000)] {
+            let args = [Arg::I(0), source, Arg::I(0), Arg::I(DDBLT_WAIT), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_BLT, &args)?;
+        }
+        let fill = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(DDBLT_COLORFILL | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &fill)?;
+        finish(a, l)
+    })
+}
+
+/// DirectDraw on Windows 98 SE fails a Blt whose source isn't a surface
+/// with DDERR_INVALIDPARAMS, as it does NULL, and raises no exception in
+/// the program, whether the pointer can be read or not
+/// (`fixtures/probe-ddraw-bad-surface`).
+#[test]
+fn blt_from_a_source_that_is_no_surface_fails_without_a_fault() {
+    let (program, data) = bad_source_program();
+    let mut cpu = machine("bad_source", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    let bad = DDERR_INVALIDPARAMS;
+    assert_eq!(r[1..], [0, 0, 0, bad, bad, bad, 0], "{r:X?}");
+}
+
 /// A window with a frame and a caption, as Actua Soccer 2's setup
 /// screen has, its left edge at `x`, and the clip list of a clipper set
 /// to it. With `child`, the window has WS_CLIPCHILDREN and a child that
@@ -1761,8 +1814,9 @@ fn a_palette_on_the_primary_surface_is_the_dacs() {
 }
 
 /// A blit through the source's color key, between system memory
-/// surfaces, its result copied to PIXELS.
-fn color_key_program() -> (Vec<u8>, u32) {
+/// surfaces, its result copied to PIXELS. Optionally ask to clear a key
+/// without naming one before the blit.
+fn color_key_program(clear_no_key: bool) -> (Vec<u8>, u32) {
     let mut d = data();
     for offset in [DESC, LOCKED] {
         desc(
@@ -1825,6 +1879,9 @@ fn color_key_program() -> (Vec<u8>, u32) {
             S_SET_COLOR_KEY,
             &[Arg::I(DDCKEY_SRCBLT), Arg::At(KEY)],
         )?;
+        if clear_no_key {
+            c.com(a, l, SOURCE, S_SET_COLOR_KEY, &[Arg::I(0), Arg::I(0)])?;
+        }
         c.com(
             a,
             l,
@@ -1870,10 +1927,22 @@ fn color_key_program() -> (Vec<u8>, u32) {
 
 #[test]
 fn a_blit_through_a_color_key_leaves_the_keyed_pixels() {
-    let (program, data) = color_key_program();
+    let (program, data) = color_key_program(false);
     let mut cpu = machine("color_key", program);
     run_until_done(&mut cpu, data);
-    assert_eq!(results(&mut cpu, data, 11)[1..], [0; 10]);
+    assert_eq!(results(&mut cpu, data, 12)[1..], [0; 11]);
+    let pixels: Vec<u32> = (0..4).map(|i| peek(&cpu, data + PIXELS + 4 * i)).collect();
+    assert_eq!(pixels, [0x0012_3456, 0xAA, 0x0012_3456, 0xBB00]);
+}
+
+#[test]
+fn set_color_key_without_flags_or_key_succeeds_without_clearing_it() {
+    let (program, data) = color_key_program(true);
+    let mut cpu = machine("color_key_empty_clear", program);
+    run_until_done(&mut cpu, data);
+    let statuses = results(&mut cpu, data, 13);
+    assert_eq!(statuses[8], 0, "SetColorKey(0, NULL)");
+    assert_eq!(statuses[1..], [0; 12]);
     let pixels: Vec<u32> = (0..4).map(|i| peek(&cpu, data + PIXELS + 4 * i)).collect();
     assert_eq!(pixels, [0x0012_3456, 0xAA, 0x0012_3456, 0xBB00]);
 }
@@ -1881,7 +1950,7 @@ fn a_blit_through_a_color_key_leaves_the_keyed_pixels() {
 #[test]
 fn a_debugger_sees_the_surfaces_their_keys_and_their_pixels() {
     use rust_dos::win32::snapshot;
-    let (program, data) = color_key_program();
+    let (program, data) = color_key_program(false);
     let mut cpu = machine("debug_surfaces", program);
     run_until_done(&mut cpu, data);
     let dd = snapshot::ddraw(&cpu);
@@ -3845,6 +3914,66 @@ fn locked_pixels(cpu: &Cpu, data: u32, desc: u32, (w, h): (u32, u32), bytes: u32
         }
     }
     out
+}
+
+/// With DirectX 7 on Windows 95, a solid fill accepts a source
+/// rotation flag, but a rotated copy is rejected. See
+/// data/win95-ddraw-fill-fx.c.
+#[test]
+fn color_fill_ignores_source_rotation() {
+    const DDBLTFX_ROTATE90: u32 = 0x40;
+    const DDERR_NOROTATIONHW: u32 = 0x8876_0122;
+    const COLOR: u32 = 0x0000_001F;
+    let mut d = data();
+    desc(
+        &mut d,
+        DESC,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        4,
+        4,
+        0,
+    );
+    rgb32(&mut d, DESC);
+    put32(&mut d, LOCKED, 108);
+    put32(&mut d, FX, 100);
+    put32(&mut d, FX + 4, DDBLTFX_ROTATE90);
+    put32(&mut d, FX + 0x50, COLOR);
+    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        for surface in [OFFSCREEN, SOURCE] {
+            let create = [Arg::At(DESC), Arg::At(surface), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        }
+        let fill = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(DDBLT_COLORFILL | DDBLT_DDFX | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &fill)?;
+        let copy = [
+            Arg::I(0),
+            Arg::Val(SOURCE),
+            Arg::I(0),
+            Arg::I(DDBLT_DDFX | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &copy)?;
+        find_pixels(a, l, &mut c, OFFSCREEN, LOCKED)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("color_fill_ignores_source_rotation", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 9);
+    assert_eq!(r[1..6], [0; 5], "DirectDraw creation through color fill");
+    assert_eq!(r[6], DDERR_NOROTATIONHW, "rotated source copy");
+    assert_eq!(r[7..], [0; 2], "lock and unlock");
+    assert_eq!(locked_pixels(&cpu, data, LOCKED, (4, 4), 4), [COLOR; 16]);
 }
 
 /// The probe's output: rows of hexadecimal pixels.

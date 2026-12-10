@@ -110,7 +110,14 @@ fn find_or_load(
     if let Some(i) = loaded {
         return Ok(i);
     }
-    if let Some(index) = builtin {
+    // The built-in DISPDIB supplies the raw VGA calls. Keep the existing
+    // search for a native DLL, which can also display supplied bitmaps.
+    let file = if builtin.is_none_or(|i| builtin::MODULES[i].name == "DISPDIB") {
+        find_file(cpu, name, dir, builtin)
+    } else {
+        None
+    };
+    if let Some(index) = builtin.filter(|_| file.is_none()) {
         let image = builtin::image(cpu, index);
         let path = format!(
             "{}\\{}",
@@ -119,7 +126,7 @@ fn find_or_load(
         );
         return load_file(cpu, image, &path, Some(index as u16), dir, inits);
     }
-    let Some((path, file)) = find_file(cpu, name, dir) else {
+    let Some((path, file)) = file else {
         return Err(LoadError::new(
             ERROR_FILE_NOT_FOUND,
             format!("{} can't be found.", file_name),
@@ -334,12 +341,26 @@ fn with_extension(name: &str, ext: &str) -> String {
 
 /// The library `name` and its path, found where LoadLibrary looks for it
 /// (`search_paths`), with ".DLL" added to a name without an extension.
-/// Only an NE file is taken.
-fn find_file(cpu: &mut Cpu, name: &str, dir: &str) -> Option<(String, Vec<u8>)> {
+/// Only an NE file is taken. Skip the built-in file `fallback` during
+/// this search, so its SYSTEM entry does not hide a native DLL.
+fn find_file(
+    cpu: &mut Cpu,
+    name: &str,
+    dir: &str,
+    fallback: Option<usize>,
+) -> Option<(String, Vec<u8>)> {
     let name = with_extension(name, "DLL");
     search_paths(cpu, &name, dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
-        ne::is_ne(&file).then(|| (path, file.to_vec()))
+        let file = cpu.peek_program_file(&path)?;
+        if !ne::is_ne(&file) {
+            // Passed over once its headers show it isn't an NE file: only
+            // they are read.
+            cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
+            return None;
+        }
+        cpu.charge_program_read(&path, crate::diskio::program_image_len(&file, true) as u32);
+        (!fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
+            .then(|| (path, file.to_vec()))
     })
 }
 
@@ -354,7 +375,10 @@ pub(super) fn find_program(cpu: &mut Cpu, name: &str) -> Option<(String, crate::
     let name = with_extension(name, "EXE");
     let dir = task_dir(cpu);
     search_paths(cpu, &name, &dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
+        // Its headers show what it is: what loads it reads the rest
+        // (`load`, CreateProcess, the DOS machine's EXEC).
+        let file = cpu.peek_program_file(&path)?;
+        cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
         Some((path, file))
     })
 }
@@ -530,10 +554,20 @@ fn load_file(
         if self_loading && i > 0 {
             break;
         }
-        let Ok(data) = seg.data(&file) else {
-            continue;
+        let mut bytes = match seg.contents(&file) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                // Iterated records that run past the data or expand past
+                // 64 KB: the segment stays zeroed, and the log says why.
+                cpu.bus.log_string(&format!(
+                    "[W16] {}: segment {} not loaded: {}",
+                    name,
+                    i + 1,
+                    e
+                ));
+                continue;
+            }
         };
-        let mut bytes = data.to_vec();
         bytes.resize((segments[i].size as usize).max(bytes.len()), 0);
         let relocations = seg.relocations(&file).unwrap_or_default();
         relocate(
@@ -1092,6 +1126,9 @@ fn unload(cpu: &mut Cpu, index: usize) {
     if m.builtin.is_some() && m.name == "COMPOBJ" {
         super::ole2::unloaded(cpu);
     }
+    if m.builtin.is_some() && m.name == "DISPDIB" {
+        super::dispdib::unload(cpu);
+    }
     if m.resources32 != 0 {
         let pid = cpu.bus.win32.win16.pid;
         super::with_win16(cpu, pid, |p, bus| {
@@ -1185,7 +1222,7 @@ pub fn new_instance(cpu: &mut Cpu, index: usize) -> u16 {
     let mut segments = m.segments.clone();
     segments[n - 1].handle = handle;
     segments[n - 1].selector = global::handle_to_sel(handle);
-    let mut bytes = seg.data(&m.file).unwrap_or(&[]).to_vec();
+    let mut bytes = seg.contents(&m.file).unwrap_or_default();
     bytes.resize(size as usize, 0);
     let relocations = seg.relocations(&m.file).unwrap_or_default();
     relocate(

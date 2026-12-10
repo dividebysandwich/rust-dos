@@ -404,6 +404,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.win32 = Some(on),
                             None => warn(format!("invalid win32 '{}' (true or false)", value)),
                         },
+                        "win32_setup_list" => match parse_bool(value) {
+                            Some(on) => config.win32_setup_list = Some(on),
+                            None => warn(format!("invalid {} '{}' (true or false)", key, value)),
+                        },
                         "win32_dlls" => {
                             let value = value.trim_matches('"');
                             let path = match (value.strip_prefix("~/"), home) {
@@ -609,6 +613,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         "cd_pregap" => match crate::diskio::CdPregap::parse(value) {
                             Some(pregap) => config.disk.cd_pregap = pregap,
                             None => warn(format!("invalid cd_pregap '{value}' (zeros or unreadable)")),
+                        },
+                        "cd_speed" => match crate::diskio::CdSpeed::parse(value) {
+                            Some(speed) => config.disk.cd_speed = speed,
+                            None => warn(format!("invalid cd_speed '{value}' (max, or 1x to 72x)")),
                         },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }

@@ -121,19 +121,35 @@ fn u32_at(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
+/// Reads `len` bytes of a file at an offset: None where the file ends
+/// first.
+type Read<'a> = kernel32::ReadAt<'a>;
+
 /// The version resource of the executable file `file`: Err with
 /// ERROR_BAD_FORMAT for a file that isn't one, and
 /// ERROR_RESOURCE_DATA_NOT_FOUND for one without it.
 pub fn find_resource(file: &[u8]) -> Result<Resource, u32> {
-    if file.get(..2) != Some(b"MZ") {
+    find_resource_in(&mut |at, len| file.get(at..at.checked_add(len)?).map(<[u8]>::to_vec))
+}
+
+/// As find_resource, for a file that `read` reads: only its headers,
+/// its resource directory and the version resource itself, so a large
+/// program costs no more than a small one.
+fn find_resource_in(read: &mut Read) -> Result<Resource, u32> {
+    if read(0, 2).as_deref() != Some(b"MZ") {
         return Err(ERROR_BAD_FORMAT);
     }
-    let header = u32_at(file, 0x3C).ok_or(ERROR_BAD_FORMAT)? as usize;
-    match file.get(header..header + 2) {
-        Some(b"PE") => pe_resource(file, header)
+    let header = read(0x3C, 4)
+        .and_then(|b| u32_at(&b, 0))
+        .ok_or(ERROR_BAD_FORMAT)? as usize;
+    match read(header, 2).as_deref() {
+        Some(b"PE") => pe_resource(read, header)
             .map(Resource::Unicode)
             .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND),
-        Some(b"NE") => ne_resource(file, header)
+        Some(b"NE") => ne_resource(read, header)
+            .map(Resource::Ansi)
+            .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND),
+        Some(b"LE") => vxd_resource(read, header)
             .map(Resource::Ansi)
             .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND),
         _ => Err(ERROR_BAD_FORMAT),
@@ -144,50 +160,86 @@ pub fn find_resource(file: &[u8]) -> Result<Resource, u32> {
 const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
 
+/// Offset of the file offset and size of the Windows resource in an LE
+/// header, followed by the device ID and DDK version.
+pub(super) const VXD_VERSION_DIR: usize = 0xB8;
+/// The ordinal type and name of the LE version resource.
+pub(super) const VXD_VERSION_IDS: [u8; 6] = [
+    0xFF,
+    RT_VERSION as u8,
+    0,
+    0xFF,
+    VS_VERSION_INFO as u8,
+    0,
+];
+/// The version entry has a 6-byte type and name, flags and a data size.
+pub(super) const VXD_VERSION_ENTRY_LEN: usize = 12;
+
+/// The ANSI version resource in a Windows 9x LE virtual device file.
+fn vxd_resource(read: &mut Read, le: usize) -> Option<Vec<u8>> {
+    let dir = read(le.checked_add(VXD_VERSION_DIR)?, 8)?;
+    let offset = u32_at(&dir, 0)? as usize;
+    let size = u32_at(&dir, 4)? as usize;
+    if offset == 0 || size < VXD_VERSION_ENTRY_LEN {
+        return None;
+    }
+    let entry = read(offset, VXD_VERSION_ENTRY_LEN)?;
+    if !entry.starts_with(&VXD_VERSION_IDS) {
+        return None;
+    }
+    let len = u32_at(&entry, 8)? as usize;
+    if len < 4 || len > size - VXD_VERSION_ENTRY_LEN || len > u16::MAX as usize {
+        return None;
+    }
+    read(offset.checked_add(VXD_VERSION_ENTRY_LEN)?, len)
+}
+
 /// The version resource of a PE file whose header is at `pe`: of its
 /// first language.
-fn pe_resource(file: &[u8], pe: usize) -> Option<Vec<u8>> {
-    let sections = u16_at(file, pe + 6)? as usize;
-    let optional = u16_at(file, pe + 20)? as usize;
+fn pe_resource(read: &mut Read, pe: usize) -> Option<Vec<u8>> {
+    let head = read(pe, 24)?;
+    let sections = u16_at(&head, 6)? as usize;
+    let optional = u16_at(&head, 20)? as usize;
     let opt = pe + 24;
     // The resource directory is the third of the data directories.
-    let dirs = match u16_at(file, opt)? {
+    let dirs = match u16_at(&read(opt, 2)?, 0)? {
         0x10B => opt + 96,
         0x20B => opt + 112,
         _ => return None,
     };
-    let rva = u32_at(file, dirs + 16)?;
-    if u32_at(file, dirs + 20)? == 0 {
+    let resources = read(dirs + 16, 8)?;
+    let rva = u32_at(&resources, 0)?;
+    if u32_at(&resources, 4)? == 0 {
         return None;
     }
-    let table = opt + optional;
+    let table = read(opt + optional, 40 * sections)?;
     // The file offset of an RVA, by the section it is in.
     let offset = |rva: u32| -> Option<usize> {
         (0..sections).find_map(|i| {
-            let s = table + 40 * i;
+            let s = 40 * i;
             let (va, raw_size, raw) = (
-                u32_at(file, s + 12)?,
-                u32_at(file, s + 16)?,
-                u32_at(file, s + 20)?,
+                u32_at(&table, s + 12)?,
+                u32_at(&table, s + 16)?,
+                u32_at(&table, s + 20)?,
             );
-            (rva >= va && rva < va + raw_size).then(|| (rva - va + raw) as usize)
+            (rva >= va && rva - va < raw_size).then(|| (rva - va) as usize + raw as usize)
         })
     };
     let root = offset(rva)?;
     // An entry of the directory at `dir` (offset from the root): by id,
     // or the first one.
-    let entry = |dir: usize, id: Option<u16>| -> Option<u32> {
-        let named = u16_at(file, root + dir + 12)? as usize;
-        let ids = u16_at(file, root + dir + 14)? as usize;
-        let first = root + dir + 16;
+    let mut entry = |dir: usize, id: Option<u16>| -> Option<u32> {
+        let head = read(root + dir, 16)?;
+        let named = u16_at(&head, 12)? as usize;
+        let ids = u16_at(&head, 14)? as usize;
+        let entries = read(root + dir + 16, 8 * (named + ids))?;
         (0..named + ids).find_map(|i| {
-            let at = first + 8 * i;
-            let name = u32_at(file, at)?;
+            let name = u32_at(&entries, 8 * i)?;
             let matches = match id {
                 Some(id) => i >= named && name == id as u32,
                 None => true,
             };
-            matches.then(|| u32_at(file, at + 4)).flatten()
+            matches.then(|| u32_at(&entries, 8 * i + 4)).flatten()
         })
     };
     let names = entry(0, Some(RT_VERSION))?;
@@ -196,38 +248,40 @@ fn pe_resource(file: &[u8], pe: usize) -> Option<Vec<u8>> {
     if data & 0x8000_0000 != 0 {
         return None;
     }
-    let data = root + data as usize;
-    let (rva, size) = (u32_at(file, data)?, u32_at(file, data + 4)? as usize);
-    let at = offset(rva)?;
-    file.get(at..at + size).map(<[u8]>::to_vec)
+    let data = read(root + data as usize, 8)?;
+    let (rva, size) = (u32_at(&data, 0)?, u32_at(&data, 4)? as usize);
+    read(offset(rva)?, size)
 }
 
 /// The version resource of an NE file whose header is at `ne`.
-fn ne_resource(file: &[u8], ne: usize) -> Option<Vec<u8>> {
-    let table = ne + u16_at(file, ne + 0x24)? as usize;
-    let end = ne + u16_at(file, ne + 0x26)? as usize;
+fn ne_resource(read: &mut Read, ne: usize) -> Option<Vec<u8>> {
+    let head = read(ne, 0x28)?;
+    let table = ne + u16_at(&head, 0x24)? as usize;
+    let end = ne + u16_at(&head, 0x26)? as usize;
     if end <= table {
         return None;
     }
-    let shift = u16_at(file, table)? as u32;
-    let mut at = table + 2;
-    while at < end {
-        let kind = u16_at(file, at)?;
+    let types = read(table, end - table)?;
+    let shift = u16_at(&types, 0)? as u32;
+    let mut at = 2;
+    while at < types.len() {
+        let kind = u16_at(&types, at)?;
         if kind == 0 {
             return None;
         }
-        let count = u16_at(file, at + 2)? as usize;
+        let count = u16_at(&types, at + 2)? as usize;
         if kind == RT_VERSION | 0x8000 {
-            return (0..count).find_map(|i| {
+            let (offset, length) = (0..count).find_map(|i| {
                 let info = at + 8 + 12 * i;
-                if u16_at(file, info + 6)? != VS_VERSION_INFO | 0x8000 {
+                if u16_at(&types, info + 6)? != VS_VERSION_INFO | 0x8000 {
                     return None;
                 }
-                let offset = (u16_at(file, info)? as u32) << shift;
-                let length = (u16_at(file, info + 2)? as u32) << shift;
-                let start = offset as usize;
-                file.get(start..start + length as usize).map(<[u8]>::to_vec)
-            });
+                // In units of 1 << shift: a damaged file's shift can be
+                // too large to take.
+                let units = |at: usize| usize::from(u16_at(&types, at)?).checked_shl(shift);
+                Some((units(info)?, units(info + 2)?))
+            })?;
+            return read(offset, length);
         }
         at += 8 + 12 * count;
     }
@@ -427,6 +481,27 @@ const VOS_NT_WINDOWS32: u32 = 0x0004_0004;
 const VFT_APP: u32 = 1;
 const VFT_DLL: u32 = 2;
 const VFT_DRV: u32 = 3;
+const VFT_VXD: u32 = 5;
+
+/// The DirectSound driver's virtual device ID, the file subtype of
+/// Windows 98 SE's DSOUND.VXD and of those in the DirectX 7, 8.0 and
+/// 9.0c runtimes (tests/win32/data/win98-directsound-vxd-version.txt).
+pub(super) const DSOUND_VXD_DEVICE_ID: u16 = 0x357E;
+
+/// DSOUND.VXD's version resource, with the version of the installed
+/// DirectX as the DLLs have it (builtin_node). A DirectX runtime ships
+/// the driver with its own version, as the probe above recorded: the
+/// DirectX 7 runtime on Anakin's Speedway's disc has 4.07.00.0700, and
+/// the game rejects Windows 98 SE's 4.06.03.0518 at startup (#3532).
+pub(super) fn dsound_vxd_version(windows: WindowsVersion) -> Vec<u8> {
+    write_ansi(&builtin_node(
+        "DSOUND.VXD",
+        "DSOUND",
+        windows,
+        VOS_DOS_WINDOWS16,
+        (VFT_VXD, DSOUND_VXD_DEVICE_ID as u32),
+    ))
+}
 
 /// The version resource, in the ANSI layout of 16-bit files, of the
 /// built-in 16-bit module whose file is `file` ("MMSYSTEM.DLL",
@@ -473,6 +548,9 @@ fn builtin_node(
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        // DirectX's file format library, which its setups bring with the
+        // rest of the runtime.
+        "D3DXOF" => directx,
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
         // SE and a Windows 95 OSR2.5 machine with DirectX 7 both have
         // 4.06.02.0436, newer than DirectX 3's and 5's setups' own.
@@ -624,12 +702,21 @@ pub(super) fn directx_file_version(name: &str, windows: WindowsVersion) -> Vec<u
 fn file_resource(cpu: &mut Cpu, name: &str) -> Result<Resource, u32> {
     match kernel32::search_file(cpu, name) {
         Some(path) => {
-            let (bytes, _, _) = kernel32::read_path(cpu, &path)?;
-            let bytes = match super::kernel32::lz::header(&bytes) {
-                Some((b'A', _, _)) => super::kernel32::lz::expand(&bytes[14..]),
-                _ => bytes,
-            };
-            find_resource(&bytes)
+            // Only the parts of the file the resource is in, unless
+            // COMPRESS.EXE packed it, which needs it all to expand.
+            let found = kernel32::read_path_parts(cpu, &path, |read| {
+                match read(0, 14).as_deref().and_then(super::kernel32::lz::header) {
+                    Some((b'A', _, _)) => None,
+                    _ => Some(find_resource_in(read)),
+                }
+            })?;
+            match found {
+                Some(found) => found,
+                None => {
+                    let (bytes, _, _) = kernel32::read_path(cpu, &path)?;
+                    find_resource(&super::kernel32::lz::expand(&bytes[14..]))
+                }
+            }
         }
         None => {
             let file = name.rsplit(['\\', '/']).next().unwrap_or(name);
@@ -1365,6 +1452,7 @@ mod tests {
                 "D3D8.DLL",
                 "D3D9.DLL",
                 "DMUSIC.DLL",
+                "D3DXOF.DLL",
             ] {
                 let resource = builtin_resource(name, windows);
                 let found = query(resource.bytes(), key, true).unwrap();
@@ -1376,5 +1464,85 @@ mod tests {
             let found = query(resource.bytes(), key, true).unwrap();
             assert_eq!(found.text.unwrap(), b"4.06.02.0436\0", "{windows:?}");
         }
+    }
+
+    /// find_resource_in over `file`, and the bytes it read.
+    fn read_counted(file: &[u8]) -> (Result<Resource, u32>, usize) {
+        let mut total = 0;
+        let found = find_resource_in(&mut |at, len| {
+            let part = file.get(at..at.checked_add(len)?)?;
+            total += part.len();
+            Some(part.to_vec())
+        });
+        (found, total)
+    }
+
+    /// A program of 8 MB, most of it code, with its version resource in
+    /// a section after the code, as a large game's executable has it:
+    /// the resource is found from its headers, its resource directory
+    /// and the resource's own bytes, a few KB.
+    #[test]
+    fn a_large_programs_resource_is_read_from_a_few_parts() {
+        use rust_dos_pe::{self as pe, Builder};
+        let version = builtin_version("KERNEL32.DLL", WindowsVersion::Win98Se);
+        let mut b = Builder::exe(0x40_0000);
+        let code = vec![0x90; 8 << 20];
+        let text = b.section(
+            ".text",
+            &code,
+            pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+        );
+        b.entry(text);
+        b.resource(RT_VERSION, VS_VERSION_INFO, 0x409, &version);
+        let file = b.build();
+        assert!(file.len() > 8 << 20);
+        let (found, total) = read_counted(&file);
+        assert_eq!(found, Ok(Resource::Unicode(version.clone())));
+        assert_eq!(find_resource(&file), Ok(Resource::Unicode(version.clone())));
+        assert!(total < version.len() + 0x1000, "read {total} bytes");
+    }
+
+    /// A 16-bit file's resource is read from its headers, its resource
+    /// table and the resource, past a large segment.
+    #[test]
+    fn a_16_bit_files_resource_is_read_from_a_few_parts() {
+        use rust_dos_ne as ne;
+        let version = builtin16_version("DDRAW16.DLL", WindowsVersion::Win98Se);
+        let mut b = ne::Builder::new("BIG16", ne::LIBMODULE | ne::PROTMODE);
+        let code = b.segment(ne::SegmentSpec {
+            data: vec![0x90; 0xFFF0],
+            flags: ne::SEG_READONLY,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        b.entry_point(code, 0);
+        b.resource(
+            ne::ResId::Int(RT_VERSION),
+            ne::ResId::Int(VS_VERSION_INFO),
+            0,
+            &version,
+        );
+        let file = b.build();
+        let (found, total) = read_counted(&file);
+        let Ok(Resource::Ansi(found)) = found else {
+            panic!("no ANSI resource");
+        };
+        assert_eq!(&found[..version.len()], &version[..]);
+        assert_eq!(find_resource(&file), Ok(Resource::Ansi(found)));
+        assert!(total < 0x2000, "read {total} bytes");
+    }
+
+    /// A file cut short in its headers, or not a program, gives the
+    /// errors it gave when it was read whole.
+    #[test]
+    fn short_and_foreign_files_give_the_same_errors() {
+        assert_eq!(find_resource(b"M"), Err(ERROR_BAD_FORMAT));
+        assert_eq!(find_resource(b"MZ"), Err(ERROR_BAD_FORMAT));
+        assert_eq!(find_resource(b"just text"), Err(ERROR_BAD_FORMAT));
+        let mut file = vec![0; 0x80];
+        file[..2].copy_from_slice(b"MZ");
+        file[0x3C] = 0x40;
+        file[0x40..0x42].copy_from_slice(b"PE");
+        assert_eq!(find_resource(&file), Err(ERROR_RESOURCE_DATA_NOT_FOUND));
     }
 }

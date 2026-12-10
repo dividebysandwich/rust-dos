@@ -452,3 +452,6 @@ with the Linux jobs red.
 A probe on real Windows, or on an emulated real PC, settles what the
 real system does sooner and more surely than reasoning from
 documentation, as one did for #2046 in #2076.
+
+[real-behaviour.md](real-behaviour.md) says what counts as evidence of
+the real system's behaviour, and how to probe it.

@@ -372,8 +372,9 @@ pub struct Observe {
     /// visit of the head has to find again.
     periods: Option<Vec<u32>>,
     phase: Phase,
-    /// The millisecond the first read of the built-in Windows's clock since
-    /// the base found (`clock_read`), up to which its passes read the same.
+    /// The instruction count up to which the first read of the built-in
+    /// Windows's clock since the base reads the same (`clock_read`): its
+    /// next millisecond, or for Windows 3.1's the timer's next tick.
     clock_read: Option<u64>,
     /// The places where a service was polled last (`poll_at`).
     polls_at: [Poll; POLL_HEADS],
@@ -482,6 +483,9 @@ pub struct Observe {
     /// records follows (`count::after_service`), which `clock_read`
     /// doesn't hold the proof to.
     clock_modelled: bool,
+    /// The instruction count at which the clock the last service read
+    /// moves on (`clock_service`), which `clock_read` holds the proof to.
+    clock_until: Option<u64>,
     /// Built-in functions a service calls from Rust that run (`nested`).
     nesting: u8,
     /// Since the base: the first instruction count at which what the
@@ -495,11 +499,13 @@ pub struct Observe {
     pub stats: IdleStats,
     /// Since when the execution loop has been watching (one instruction
     /// at a time on the interpreter), with the clock's run count then
-    /// (`run_count`).
-    watch_since: Option<(web_time::Instant, u64)>,
-    /// The host time spent watching and the instructions run meanwhile,
+    /// (`run_count`) and the host's time blocked in its file reads so far
+    /// (`hostio::total`).
+    watch_since: Option<(web_time::Instant, u64, std::time::Duration)>,
+    /// The host time spent watching, the instructions run meanwhile, and of
+    /// that time what the host spent blocked in its file reads (`hostio`),
     /// since `take_watched`.
-    watched: (std::time::Duration, u64),
+    watched: (std::time::Duration, u64, std::time::Duration),
 }
 
 /// Chances to arm `head` to let pass (`left`), after `in_row` failed proofs
@@ -565,13 +571,14 @@ impl Default for Observe {
             service_clock: None,
             resumed16: None,
             clock_modelled: false,
+            clock_until: None,
             nesting: 0,
             holds_until: None,
             found_at: None,
             turn_at: None,
             stats: IdleStats::default(),
             watch_since: None,
-            watched: (std::time::Duration::ZERO, 0),
+            watched: (std::time::Duration::ZERO, 0, std::time::Duration::ZERO),
         }
     }
 }
@@ -594,15 +601,17 @@ impl Observe {
     /// `run`.
     #[cold]
     pub fn watch_from(&mut self, run: u64) {
-        self.watch_since.get_or_insert_with(|| (web_time::Instant::now(), run));
+        self.watch_since
+            .get_or_insert_with(|| (web_time::Instant::now(), run, crate::hostio::total()));
     }
 
     /// The execution loop stopped watching, at run count `run`.
     #[cold]
     pub fn watch_to(&mut self, run: u64) {
-        if let Some((since, from)) = self.watch_since.take() {
+        if let Some((since, from, blocked)) = self.watch_since.take() {
             self.watched.0 += since.elapsed();
             self.watched.1 += run.saturating_sub(from);
+            self.watched.2 += crate::hostio::total().saturating_sub(blocked);
         }
     }
 
@@ -618,7 +627,10 @@ impl Observe {
     /// instruction than running the code does, and comes with timer events
     /// rather than with the instructions a frame runs: the host speed
     /// estimate counts it as a frame's fixed work (`Pacer::end_cpu_frame`).
-    pub fn take_watched(&mut self) -> (std::time::Duration, u64) {
+    /// The third is what of that time the host spent blocked in its file
+    /// reads (`hostio`), which `Auto` may have left out of the frame's time
+    /// already (`Pacer::leave_out_blocked`).
+    pub fn take_watched(&mut self) -> (std::time::Duration, u64, std::time::Duration) {
         std::mem::take(&mut self.watched)
     }
 
@@ -866,6 +878,7 @@ impl Observe {
         self.pit_read = false;
         self.clock_read = None;
         self.clock_modelled = false;
+        self.clock_until = None;
         self.writes.clear();
         self.found = None;
         self.shaped = false;
@@ -1446,6 +1459,87 @@ pub fn tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
+/// A tick of the PC's timer, which Windows 3.1's GetTickCount counts:
+/// 65536 of the PIT's counts, at 1193182 Hz (54.925401 ms).
+const WIN31_TICK_COUNTS: u64 = 65536;
+const PIT_RATE: u64 = 1_193_182;
+
+/// The milliseconds Windows 3.1 counts for a tick of the timer: 54.925,
+/// in thousandths. Its GetTickCount is the ticks so far times 54.925,
+/// rounded down, which isn't the PIT's tick length: of the 120 values in
+/// fixtures/probe-win16-ticks/results-wfw311-86box.txt, the PIT's length
+/// misses five (5876 at tick 107 among them), and 54.925 gives all.
+const WIN31_TICK_THOUSANDTHS: u64 = 54_925;
+
+/// The timer's ticks by the whole millisecond `ms` of the machine's
+/// clock: a tick counts from its first whole millisecond
+/// (`win31_tick_start`).
+fn win31_ticks(ms: u64) -> u64 {
+    (ms as u128 * PIT_RATE as u128 / (WIN31_TICK_COUNTS as u128 * 1000)) as u64
+}
+
+/// The milliseconds Windows 3.1's GetTickCount gives after `tick` ticks.
+fn win31_tick_millis(tick: u64) -> u64 {
+    tick * WIN31_TICK_THOUSANDTHS / 1000
+}
+
+/// The milliseconds Windows 3.1's GetTickCount gives at `micros`
+/// microseconds of the machine's clock: the timer's ticks so far, at
+/// 54.925 ms each, rounded down. It moves on once a tick, by 55 ms and
+/// about every thirteenth time by 54, as on Windows for Workgroups 3.11
+/// (win32/shims/win31.rs). A tick counts from its first whole
+/// millisecond (`win31_tick_start`), so that a message, whose time is
+/// kept in whole milliseconds, has the time GetTickCount gave when it
+/// was stamped (`win16::task_time`).
+pub(crate) fn win31_millis(micros: u64) -> u64 {
+    win31_tick_millis(win31_ticks(micros / 1000))
+}
+
+/// The microsecond at which Windows 3.1's milliseconds (`win31_millis`)
+/// count the timer's tick `tick`: its first whole millisecond.
+fn win31_tick_start(tick: u64) -> u64 {
+    let ms = (tick as u128 * WIN31_TICK_COUNTS as u128 * 1000).div_ceil(PIT_RATE as u128);
+    ms as u64 * 1000
+}
+
+/// The first millisecond of the machine's clock at which Windows 3.1's
+/// milliseconds read `ms`, when `ms` is one of their values: the tick
+/// whose milliseconds `ms` are, rounded up. A time that a Win16 task got
+/// in Windows 3.1's milliseconds and gives back (a MSG16's time) goes
+/// back to the machine's clock so, and `win31_millis` of it is `ms`
+/// again, where the time it read would lose a tick.
+pub(crate) fn win31_millis_start(ms: u64) -> u64 {
+    let tick = ((ms + 1) * 1000 - 1) / WIN31_TICK_THOUSANDTHS;
+    win31_tick_start(tick) / 1000
+}
+
+/// When a timer of Windows 3.1 with a period of `elapse` milliseconds,
+/// counted from `from` (microseconds of the machine's clock), is due: at
+/// the first tick of the PC's timer at which Windows 3.1's milliseconds
+/// have moved on at least `elapse` from theirs at `from`, as on Windows
+/// for Workgroups 3.11 (fixtures/probe-win16-ticks/). A timer of 10 or
+/// 54 ms so comes once a tick, one of 56 to 100 ms every second tick,
+/// and one of 55 or 110 ms a tick later when a step of 54 ms falls in it.
+/// It is due when `win31_millis` counts that tick, so its message has
+/// GetTickCount's time then.
+pub(crate) fn win31_timer_due(from: u64, elapse: u32) -> u64 {
+    let ms = win31_millis(from) + elapse as u64;
+    win31_tick_start((ms * 1000).div_ceil(WIN31_TICK_THOUSANDTHS))
+}
+
+/// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
+/// same until the timer's next tick.
+pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    let ms = win31_millis(micros) as u32;
+    if *cpu.bus.observe.on {
+        let tick = win31_ticks(micros / 1000) + 1;
+        let next = cpu.bus.clock.icount_at_micros(win31_tick_start(tick));
+        clock_service(cpu, count::Source::Win31Millis, ms as u64, next, None);
+    }
+    ms
+}
+
 /// The rate of the built-in Windows' performance counter
 /// (QueryPerformanceFrequency): the PIT's, as on Windows 95.
 pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;
@@ -1483,6 +1577,7 @@ pub fn performance_count(cpu: &mut Cpu, into: u32) -> u64 {
 /// the linear address `into` (`tick_count`, `performance_count`).
 fn clock_service(cpu: &mut Cpu, source: count::Source, value: u64, next: u64, into: Option<u32>) {
     let o = &mut cpu.bus.observe;
+    o.clock_until = Some(next);
     let counting = matches!(o.phase, Phase::Count { .. });
     let follows = match &o.phase {
         Phase::Count { head, .. } => !o.plain_clock.iter().any(|p| p.head == *head && p.left > 0),
@@ -1545,8 +1640,10 @@ pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
 }
 
 /// The built-in Windows's clock was read, at the service trap at `cs:eip`.
-/// What it returns moves on once a millisecond, so a proof's passes hold
-/// up to the next one (`finish`), and the loop is proven again from there,
+/// What it returns moves on once a millisecond, or for Windows 3.1's
+/// GetTickCount once a tick of the timer (`win31_tick_count`), so a
+/// proof's passes hold up to then (`finish`): the time the clock's
+/// service gave (`clock_service`). The loop is proven again from there,
 /// as a game's frame limiter that reads it in every pass goes on. Reads
 /// further apart than a head stays armed are no such loop, and arm nothing:
 /// a program that reads the clock now and then doesn't go through the
@@ -1554,9 +1651,11 @@ pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
 pub fn clock_read(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     let o = &mut cpu.bus.observe;
+    let until = o.clock_until.take();
     if *o.on && !std::mem::take(&mut o.clock_modelled) {
-        let ms = cpu.bus.clock.now_micros() / 1000;
-        o.clock_read.get_or_insert(ms);
+        let clock = &cpu.bus.clock;
+        let until = until.unwrap_or_else(|| clock.icount_at_ms(clock.now_micros() / 1000 + 1));
+        o.clock_read.get_or_insert(until);
     }
     poll_at(cpu, head, true);
 }
@@ -1973,8 +2072,8 @@ fn finish(
             None => return cpu.bus.observe.fail("port"),
         }
     }
-    if let Some(ms) = cpu.bus.observe.clock_read {
-        limit = limit.min(cpu.bus.clock.icount_at_ms(ms + 1));
+    if let Some(until) = cpu.bus.observe.clock_read {
+        limit = limit.min(until);
     }
     // AL may hold a port's value whose bits the loop doesn't look at, but
     // what comes after it may: it is made what the last pass skipped read.
@@ -2439,6 +2538,81 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    #[test]
+    fn windows_3_1_s_milliseconds_go_back_to_the_clock_and_again() {
+        for tick in 0..100_000u64 {
+            let ms = win31_tick_millis(tick);
+            let start = win31_millis_start(ms);
+            assert_eq!(win31_millis(start * 1000), ms, "tick {tick}");
+            assert_eq!(start * 1000, win31_tick_start(tick), "tick {tick}");
+        }
+    }
+
+    #[test]
+    fn windows_3_1_s_milliseconds_are_those_windows_for_workgroups_gave() {
+        // Each value the probe read on Windows for Workgroups 3.11 is the
+        // milliseconds at a tick, and the values a row of steps read are
+        // those of ticks in a row.
+        let results = include_str!("../fixtures/probe-win16-ticks/results-wfw311-86box.txt");
+        let mut checked = 0;
+        for line in results.lines() {
+            let mut words = line.split_whitespace();
+            let (Some(_), Some(value), Some(step)) = (words.next(), words.next(), words.next())
+            else {
+                continue;
+            };
+            let (Ok(value), Some(Ok(step))) = (
+                value.parse::<u64>(),
+                step.strip_prefix("step=").map(str::parse::<u64>),
+            ) else {
+                continue;
+            };
+            let tick = (value * 1000).div_ceil(WIN31_TICK_THOUSANDTHS);
+            assert_eq!(win31_millis(win31_tick_start(tick)), value, "{line}");
+            // A step of 109 or 110 is a tick the probe missed.
+            let back = (step * 1000 + WIN31_TICK_THOUSANDTHS / 2) / WIN31_TICK_THOUSANDTHS;
+            assert_eq!(win31_tick_millis(tick - back), value - step, "{line}");
+            checked += 1;
+        }
+        assert_eq!(checked, 120);
+        // The PIT's own tick length would read 5877 at tick 107.
+        assert_eq!(win31_millis(win31_tick_start(107)), 5876);
+    }
+
+    #[test]
+    fn a_windows_3_1_timer_comes_at_the_ticks_windows_for_workgroups_gives() {
+        // Period, and the ticks between two of its messages that
+        // fixtures/probe-win16-ticks/results-timers-wfw311-86box.txt
+        // shows.
+        let periods: [(u32, &[u64]); 11] = [
+            (10, &[1]),
+            (54, &[1]),
+            (55, &[1, 2]),
+            (56, &[2]),
+            (60, &[2]),
+            (100, &[2]),
+            (110, &[2, 3]),
+            (120, &[3]),
+            (150, &[3]),
+            (165, &[3, 4]),
+            (1000, &[19]),
+        ];
+        let tick = |micros: u64| win31_ticks(micros / 1000);
+        for (elapse, ticks) in periods {
+            let mut from = win31_tick_start(5);
+            for _ in 0..500 {
+                let due = win31_timer_due(from, elapse);
+                let n = tick(due) - tick(from);
+                assert!(ticks.contains(&n), "{elapse} ms: {n} ticks");
+                // When win31_millis counts the tick: at its first whole
+                // millisecond, and not a microsecond before.
+                assert_eq!(due, win31_tick_start(tick(due)));
+                assert!(win31_millis(due - 1) < win31_millis(due));
+                from = due;
+            }
+        }
+    }
 
     #[test]
     fn a_load_watches_nothing_the_machine_before_it_watched() {

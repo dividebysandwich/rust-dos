@@ -161,6 +161,29 @@ fn free_and_resize_without_arena_header() {
     assert_eq!(chain(&mut cpu), before);
 }
 
+/// AH=4Ah answers with the resized block's segment in AX, which a program
+/// may read as the call's plain result. 15x15 (Nikita) does: its loader
+/// calls the resize with its segment already in AX, and jumps to what it
+/// gets back. A kept AX of 4Axx holds no module, and the program goes
+/// silent on the zeroed memory there.
+#[test]
+fn resize_answers_with_the_block_segment() {
+    use iced_x86::Register;
+    use rust_dos::cpu::{Cpu, CpuFlags};
+    use rust_dos::interrupts::int21;
+
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    let seg = mcb::alloc(&mut cpu.bus, 0x1234, 0x100).unwrap();
+
+    cpu.set_es(seg);
+    cpu.set_ax(0x4A00 | (seg & 0xFF));
+    cpu.set_bx(0x50);
+    cpu.set_cpu_flag(CpuFlags::CF, true);
+    int21::handle(&mut cpu);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF), "the shrink should succeed");
+    assert_eq!(cpu.get_reg16(Register::AX), seg);
+}
+
 /// MS-DOS's `$DEALLOC` checks only the arena signature, so freeing a
 /// block that is already free succeeds and leaves the chain as it was.
 /// A-10 Tank Killer's PS.EXE does it each time it starts.

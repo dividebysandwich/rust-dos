@@ -1451,6 +1451,26 @@ fn a_missing_file_or_folder_on_a_host_drive() {
 }
 
 #[test]
+fn a_file_on_an_image_is_found_by_its_long_name() {
+    let mut disk = DiskController::new(scratch("long-on-image"));
+    let c = DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+    disk.mount_disk_image(DRIVE_C, c, MountOptions::default()).unwrap();
+    disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+    let h = disk.long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", PSP)).unwrap();
+    disk.close_file(h);
+    // DOS's 8.3 names don't find it; its long name does, as its DOS path.
+    assert!(!disk.is_file(r"C:\MY GAME\RUN ME.EXE"));
+    assert_eq!(
+        disk.fat_file_by_long_name(r"C:\MY GAME\RUN ME.EXE").as_deref(),
+        Some(r"C:\MYGAME~1\RUNME~1.EXE")
+    );
+    assert!(disk.is_file(r"C:\MYGAME~1\RUNME~1.EXE"));
+    // A folder, or a name that isn't there, isn't a file.
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME"), None);
+    assert_eq!(disk.fat_file_by_long_name(r"C:\MY GAME\NONE.EXE"), None);
+}
+
+#[test]
 fn images_held_in_memory() {
     let mut disk = DiskController::new(scratch("memimage"));
     // A hard disk made for C:, and files put on it.
@@ -1588,7 +1608,7 @@ fn a_joliet_cd_has_long_names() {
     // A CD image with Joliet names, which GetVolumeInformationA reports
     // with FS_UNICODE_STORED_ON_DISK.
     assert!(disk.cd_image(3).is_some());
-    assert!(!disk.cd_without_joliet(3));
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Joliet));
 
     // DOS lists the primary tree's names.
     let listed: Vec<String> = disk
@@ -1634,6 +1654,51 @@ fn a_joliet_cd_has_long_names() {
         Some("PROGRAM_")
     );
     assert!(disk.is_file("D:setup.ini"));
+}
+
+/// A Windows installer can open the primary ISO name on a disc without
+/// Joliet. DOS still lists and opens the generated short name.
+#[test]
+fn a_primary_iso_cd_keeps_its_long_names_for_windows() {
+    let mut disk = DiskController::new(scratch("primary_iso_long_names"));
+    let disc = crate::cdrom::iso9660::primary_iso_disc();
+    disk.mount_memory_image(3, "PRIMARY.ISO", disc.into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Primary));
+
+    let long = r"D:\InstallData\SETUP.INI";
+    let short = r"D:\INSTAL~1\SETUP.INI";
+    let names = disk.list_directory(r"D:\*.*", 0x10).unwrap();
+    assert!(names.iter().any(|entry| entry.filename == "INSTAL~1"));
+    assert!(!names.iter().any(|entry| entry.filename == "INSTALLDATA"));
+    let alias = disk.open_file(short, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(alias, 8).unwrap(), [33; 7]);
+    // The same spelling follows the old DOS cutoff for an ordinary DOS
+    // open, but names INSTALLDATA when opened through the Windows path.
+    let dos = disk.open_file(long, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(dos, 8).unwrap(), [37; 5]);
+
+    let entries = disk.long_names("D:\\").unwrap();
+    assert!(entries.contains(&("INSTALLDATA".to_string(), "INSTAL~1".to_string())));
+    let handle = disk.long_name_call(|disk| disk.open_file(long, 0, PSP)).unwrap();
+    assert_eq!(disk.read_file(handle, 8).unwrap(), [33; 7]);
+}
+
+/// On a UDF bridge disc without Joliet, Windows 98 lists the UDF name
+/// "B&W.DOC" as its own short name (fixtures/probe-cd-udf-names), so an
+/// ordinary DOS open finds it, as a Win16 program's open does, where the
+/// primary tree has LONGNAME.DOC.
+#[test]
+fn a_udf_cd_opens_its_udf_names_in_dos_calls() {
+    let mut disk = DiskController::new(scratch("udf_names"));
+    let disc = crate::cdrom::iso9660::udf_bridge_disc(1);
+    disk.mount_memory_image(3, "UDF.ISO", disc.into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Udf));
+    let primary = disk.open_file(r"D:\LONGNAME.DOC", 0, PSP).unwrap();
+    let expected = disk.read_file(primary, 8).unwrap();
+    let udf = disk.open_file(r"D:\B&W.DOC", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(udf, 8).unwrap(), expected);
 }
 
 /// The built-in Windows gives a CD image's label as Windows 98's CDFS

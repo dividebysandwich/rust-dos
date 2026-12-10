@@ -67,6 +67,7 @@ programs, the prompt has these commands:
 | `LOADHIGH` (`LH`) | load a program into upper memory |
 | `MEM [/C\|/D\|/F\|/M name]` | the memory used and free, as in MS-DOS 6.22; `/C` lists the programs in memory, `/F` the free blocks, `/M` one program's blocks and `/D` all of them |
 | `DOSCONFIG` | open the settings window |
+| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program; at the prompt with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
 | `EXIT` | quit Rust-DOS, or go back from `COMMAND` |
 | `COMMAND [/C command \| /K command]` | a second prompt, until `EXIT`; `/C` runs the command and goes back, `/K` runs it and stays |
 

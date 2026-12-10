@@ -57,7 +57,9 @@ impl ConfigUi {
         let content = 3..rows - 4;
         let chooser = self.chooser.is_some();
         self.visible = content.len();
-        if chooser {
+        if self.suggest.is_some() {
+            self.draw_suggest(&mut g, content.clone());
+        } else if chooser {
             self.draw_chooser(&mut g, content.clone());
         } else if self.browser.is_some() {
             self.draw_browser(&mut g, content.clone());
@@ -132,6 +134,7 @@ impl ConfigUi {
             draw::plot(frame, &layout, plot.cells, &plot.values, plot.max, plot.color, draw::OPAQUE);
         }
         self.draw_pictures(frame, &layout);
+        self.draw_icons(frame, &layout);
         if let Some(area) = help_area {
             draw::render_area(&g, &layout, frame, draw::PANEL_ALPHA, area);
         }
@@ -828,6 +831,10 @@ impl ConfigUi {
             let mut hints = vec![("Tab", "Page", Tab), ("Esc", "Close", Esc)];
             hints.extend(overlay_key.as_deref().map(|key| (key, overlay, Overlay)));
             hints
+        } else if self.suggest.is_some() {
+            vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)]
+        } else if self.page == Page::Games && self.row >= self.installed_base() {
+            self.installed_hints()
         } else if self.page == Page::Games {
             vec![
                 ("Enter", "Launch", Enter),

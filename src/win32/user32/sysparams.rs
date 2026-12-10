@@ -53,17 +53,10 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
 }
 
 /// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel, by size and then depth: the
-/// adapter's desktop sizes (`screen::desktop_sizes`) at 8 and 16 bits a
-/// pixel and at its True Color depth (`screen::true_color`), 24 on an
-/// S3 ViRGE and 32 on the others, as DirectDraw lists them
-/// (`ddraw::display::modes`). The desktop's own depth is one of these.
+/// as width, height and bits a pixel. Like DirectDraw, they use the
+/// display driver's list. The desktop's own mode is one of these.
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
-    let true_color = screen::true_color(cpu);
-    screen::desktop_sizes(cpu)
-        .into_iter()
-        .flat_map(|(w, h)| [8, 16, true_color].map(|bpp| (w, h, bpp)))
-        .collect()
+    screen::modes_at_sizes(cpu, &screen::DESKTOP_SIZES)
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
@@ -114,13 +107,15 @@ pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
 
 /// Make `depth` the desktop's depth, as Display Properties does when the
 /// user picks other colors: for the programs that run now, and as the
-/// `win32_depth` setting for those that start later in this run (the
-/// configuration file doesn't change). The windows are told and the
-/// desktop is set and painted again, as by `set_display_mode`.
+/// `win32_depth` setting for those that start later in this run, which
+/// the frontend takes over (`Bus::win32_depth_changed`): the settings
+/// window shows it, and saves it if asked to. The windows are told and
+/// the desktop is set and painted again, as by `set_display_mode`.
 pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
     let old = display_mode(cpu);
     let before = screen::desktop(cpu);
     screen::set_own_depth(cpu, depth);
+    cpu.bus.win32_depth_changed = true;
     display_changed(cpu, old);
     if screen::desktop(cpu) != before {
         crate::win32::ddraw::display::desktop_changed(cpu);
@@ -742,9 +737,10 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ChangeDisplaySettingsA(devmode, flags): set the mode the DEVMODEA
-/// gives (`set_display_mode`), the desktop's for what it leaves out;
-/// with no DEVMODEA the desktop's own mode again. CDS_TEST only says
-/// whether the mode is there.
+/// gives (`set_display_mode`). With no DEVMODEA it is the desktop's own
+/// mode again. A width or height that dmFields leaves out, or gives as
+/// 0, makes the size the desktop's own, and such a depth makes the depth
+/// its own (`mode_asked`). CDS_TEST only says whether the mode is there.
 pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CDS_TEST: u32 = 2;
     let (at, flags) = (args[0], args[1]);
@@ -752,30 +748,60 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(set_display_mode(cpu, None));
     }
     let fields = cpu.bus.guest_read_32(at + 40);
-    let d = screen::desktop(cpu);
-    let field = |cpu: &mut Cpu, bit: u32, offset: u32, own: u32| {
+    let named = |cpu: &mut Cpu, bit: u32, offset: u32| {
         if fields & bit != 0 {
             cpu.bus.guest_read_32(at + offset)
         } else {
-            own
+            0
         }
     };
     // DM_BITSPERPEL, DM_PELSWIDTH and DM_PELSHEIGHT.
-    let bpp = field(cpu, 0x4_0000, 104, d.bpp);
-    let width = field(cpu, 0x8_0000, 108, d.width);
-    let height = field(cpu, 0x10_0000, 112, d.height);
+    let bpp = named(cpu, 0x4_0000, 104);
+    let width = named(cpu, 0x8_0000, 108);
+    let height = named(cpu, 0x10_0000, 112);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let mode = (width, height, bpp);
+    let own = own_mode(cpu);
+    let mode = mode_asked((width, height, bpp), own);
     if flags & CDS_TEST != 0 {
-        return Some(if settable(cpu, mode) {
+        return Some(if mode == own || settable(cpu, mode) {
             DISP_CHANGE_SUCCESSFUL
         } else {
             DISP_CHANGE_BADMODE
         });
     }
+    if mode == own {
+        return Some(set_display_mode(cpu, None));
+    }
     Some(set_display_mode(cpu, Some(mode)))
+}
+
+/// The desktop's own mode, as Display Properties set it: its size and
+/// bits a pixel when no program has set another.
+fn own_mode(cpu: &Cpu) -> (u32, u32, u32) {
+    let (w, h) = crate::win32::version::own_size(&cpu.bus.win32);
+    (w, h, screen::own_bpp(cpu))
+}
+
+/// The mode ChangeDisplaySettingsA sets for a DEVMODEA's `width`,
+/// `height` and `bpp`, each 0 where dmFields leaves it out, on a desktop
+/// whose own mode is `own`. Windows 98 SE takes the desktop's own
+/// width and height together when either size is 0, and its own depth
+/// when the depth is, from whatever mode the screen is in
+/// (fixtures/probe-change-display-settings-zero-size): from 800x600 at
+/// 16 bits on a 640x480 desktop at 8, 0x600 or a width of 640 alone
+/// gives 640x480 at 16 bits, 800x600 with a depth of 0 gives 800x600 at
+/// 8, and no fields give 640x480 at 8. Trudy's Time & Place House quits
+/// with a size of 0x0 to get the desktop's mode back.
+fn mode_asked((width, height, bpp): (u32, u32, u32), own: (u32, u32, u32)) -> (u32, u32, u32) {
+    let (width, height) = if width == 0 || height == 0 {
+        (own.0, own.1)
+    } else {
+        (width, height)
+    };
+    let bpp = if bpp == 0 { own.2 } else { bpp };
+    (width, height, bpp)
 }
 
 /// GetThreadDesktop(tid): the handle Windows 98's USER32 gives for any
@@ -790,13 +816,21 @@ mod tests {
 
     /// The built-in Windows on `adapter`, its desktop on the screen.
     fn desktop_on(adapter: crate::video::adapter::Adapter) -> Box<Cpu> {
-        use crate::video::adapter::VideoSetup;
+        use crate::video::adapter::{Adapter, VideoSetup};
+        use crate::voodoo::Board;
+
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let setup = VideoSetup {
             adapter,
             ..Default::default()
         };
         crate::video::bios::install(&mut cpu.bus, setup);
+        // Installing the video BIOS doesn't attach the 3dfx device.
+        cpu.bus.configure_voodoo(match adapter {
+            Adapter::Banshee => Some(Board::Banshee),
+            Adapter::Voodoo3 => Some(Board::Voodoo3),
+            _ => None,
+        });
         super::super::init(&mut cpu);
         user(&mut cpu).desktop = true;
         cpu
@@ -835,6 +869,49 @@ mod tests {
         assert_eq!(screen_size(&cpu), (640, 480));
     }
 
+    /// Windows 95's Voodoo3 driver has 1280x1024 at 256 colors.
+    /// Age of Kings cannot select it unless DirectDraw lists it.
+    #[test]
+    fn a_voodoo3_offers_1280_by_1024_at_256_colors() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let desktop = screen::desktop(&cpu);
+        let mode = (1280, 1024, 8);
+        assert!(
+            ddraw::modes(&cpu).contains(&mode),
+            "DirectDraw must list the mode"
+        );
+        assert!(
+            display_modes(&cpu).contains(&mode),
+            "USER32 must list the mode"
+        );
+        assert_eq!(
+            set_display_mode(&mut cpu, Some(mode)),
+            DISP_CHANGE_SUCCESSFUL
+        );
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen::mode(&cpu), Some(desktop));
+
+        assert_eq!(ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2), DD_OK);
+        let scanout = screen::mode(&cpu).expect("a Voodoo3 mode");
+        assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
+    }
+
+    #[test]
+    fn the_voodoo3_mode_is_not_added_to_the_banshee() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::display as ddraw;
+
+        let cpu = desktop_on(Adapter::Banshee);
+        let mode = (1280, 1024, 8);
+        assert!(!ddraw::modes(&cpu).contains(&mode));
+        assert!(!display_modes(&cpu).contains(&mode));
+    }
+
     /// ChangeDisplaySettings changes the desktop's depth, which GDI then
     /// draws at, as Windows 98 does without a restart: Zoombinis Logical
     /// Journey sets 640x480 at 16 bits and refuses to run if
@@ -857,6 +934,53 @@ mod tests {
         set_display_mode(&mut cpu, Some((640, 480, 16)));
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// A size that a DEVMODEA leaves out or gives as 0 is the desktop's
+    /// own size, and such a depth its own depth, from any mode, as on
+    /// Windows 98 SE (fixtures/probe-change-display-settings-zero-size).
+    /// CDS_TEST passes each of these calls and changes nothing.
+    #[test]
+    fn a_size_or_depth_of_0_or_left_out_is_the_desktops_own() {
+        const AT: u32 = 0x2_0000;
+        // DM_PELSWIDTH, DM_PELSHEIGHT and DM_BITSPERPEL.
+        const W: u32 = 0x8_0000;
+        const H: u32 = 0x10_0000;
+        const B: u32 = 0x4_0000;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        let call = |cpu: &mut Cpu, fields: u32, w: u32, h: u32, bpp: u32, flags: u32| {
+            let mut dm = devmode((w, h, bpp));
+            dm[40..44].copy_from_slice(&fields.to_le_bytes());
+            cpu.bus.guest_write_bytes(AT, &dm);
+            change_display_settings(cpu, &[AT, flags]).unwrap()
+        };
+        // From 800x600 at the desktop's depth, then at 16 bits; fields,
+        // sizes and depth; the mode the call sets.
+        for (from, (fields, w, h, bpp), to) in [
+            (32, (W | H, 0, 0, 0), (640, 480, 32)),
+            (32, (W | H, 0, 600, 0), (640, 480, 32)),
+            (32, (W | H, 800, 0, 0), (640, 480, 32)),
+            (32, (B, 0, 0, 0), (640, 480, 32)),
+            (32, (W | H | B, 800, 600, 0), (800, 600, 32)),
+            (32, (0, 0, 0, 0), (640, 480, 32)),
+            (16, (W | H | B, 800, 600, 0), (800, 600, 32)),
+            (16, (W | H, 640, 480, 0), (640, 480, 32)),
+            (16, (W | B, 640, 0, 16), (640, 480, 16)),
+            (16, (H | B, 0, 600, 16), (640, 480, 16)),
+            (16, (0, 0, 0, 0), (640, 480, 32)),
+        ] {
+            let what = format!("fields {fields:#x} {w}x{h} {bpp} bits from {from}");
+            let start = call(&mut cpu, W | H | B, 800, 600, from, 4);
+            assert_eq!(start, DISP_CHANGE_SUCCESSFUL);
+            assert_eq!(display_mode(&cpu), (800, 600, from));
+            let test = call(&mut cpu, fields, w, h, bpp, 2);
+            assert_eq!(test, DISP_CHANGE_SUCCESSFUL, "CDS_TEST {what}");
+            assert_eq!(display_mode(&cpu), (800, 600, from), "CDS_TEST {what}");
+            let set = call(&mut cpu, fields, w, h, bpp, 0);
+            assert_eq!(set, DISP_CHANGE_SUCCESSFUL, "{what}");
+            assert_eq!(display_mode(&cpu), to, "{what}");
+        }
         assert_eq!(screen::desktop_size_owner(&cpu), None);
     }
 
@@ -894,6 +1018,20 @@ mod tests {
         assert_eq!(screen::own_bpp(&cpu), 16);
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 16));
+    }
+
+    /// Display Properties' depth goes to the frontend's `win32_depth`
+    /// setting; a program's ChangeDisplaySettings, its own while it
+    /// runs, doesn't.
+    #[test]
+    fn display_properties_depth_is_the_setting() {
+        use crate::config::DesktopDepth;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        set_display_mode(&mut cpu, Some((640, 480, 16)));
+        assert!(!cpu.bus.win32_depth_changed);
+        set_desktop_depth(&mut cpu, DesktopDepth::Palette);
+        assert!(std::mem::take(&mut cpu.bus.win32_depth_changed));
+        assert_eq!(cpu.bus.win32.depth, DesktopDepth::Palette);
     }
 
     #[test]

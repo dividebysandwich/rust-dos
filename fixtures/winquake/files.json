@@ -1,0 +1,18 @@
+{
+ "args": {
+  "game": {
+   "Winquake.exe": "81aad0ee6da486d227db35918ec3275a",
+   "wdir16.dll": "355fd8095d18dee3ff9f80a5ad881d8c",
+   "wdir32.dll": "cd49d6af08376c40174be04ad8f8a12d",
+   "pmpro16.dll": "4d0f7d3cebebe2373e67211532e4a80d",
+   "pmpro32.dll": "a3f3a556e70e85565bda0b4f6a90f1a6",
+   "Id1/autoexec.cfg": "c746ef27b36c441329a7a44b16b61a4c",
+   "Id1/PAK0.PAK": "aa9628fd93c8ca13110a528407c1077a",
+   "Id1/PAK1.PAK": "495a3ba7a4a8d15fe9b53765e4e3c737"
+  },
+  "disc": {
+   ".": "7ebab7722f6f39dc580b052dbf2e5ba1",
+   "game.gog": "c32ed29781e24906057db49bab3388cf"
+  }
+ }
+}

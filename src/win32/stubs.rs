@@ -216,6 +216,7 @@ pub static DLLS: &[&Dll] = &[
     &super::dxdiagn::DLL,
     &super::wininet::DLL,
     &super::shfolder::DLL,
+    &super::d3dxof::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -325,7 +326,37 @@ pub fn function_name(id: u32) -> Option<String> {
 
 /// The address of the stub of function `api` of the DLL `dll`.
 pub fn stub_address(dll: usize, api: usize) -> u32 {
-    DLLS[dll].base + CODE_RVA + api as u32 * STUB
+    let dll = DLLS[dll];
+    dll.base + CODE_RVA + stub_offset(dll, api)
+}
+
+/// The number of stubs and vtables already in saved images when these
+/// DLLs started putting new stubs after their existing vtables.
+fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
+    match dll.name {
+        "DSOUND.DLL" => Some((77, 7)),
+        // Through CoFileTimeNow, before the menu descriptor exports.
+        "OLE32.DLL" => Some((177, 9)),
+        // Through Instrument_SetPatch, before IKsControl's methods.
+        "DMUSIC.DLL" => Some((63, 9)),
+        _ => None,
+    }
+}
+
+fn methods_size(vtables: &[Vtable]) -> u32 {
+    4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
+}
+
+fn appended_offset(dll: &Dll, apis: usize, vtables: usize) -> u32 {
+    (apis as u32 * STUB + methods_size(&dll.vtables[..vtables])).next_multiple_of(STUB)
+}
+
+fn stub_offset(dll: &Dll, api: usize) -> u32 {
+    if let Some((apis, vtables)) = legacy_layout(dll) && api >= apis {
+        appended_offset(dll, apis, vtables) + (api - apis) as u32 * STUB
+    } else {
+        api as u32 * STUB
+    }
 }
 
 /// Variables start at multiples of this in the data section.
@@ -334,8 +365,11 @@ const VAR_ALIGN: u32 = 8;
 /// Bytes the stubs of the DLL `dll` take, and the vtables after them:
 /// where the functions given as code start in the code section.
 fn stubs_size(dll: &Dll) -> u32 {
-    let methods: usize = dll.vtables.iter().map(|v| v.methods.len()).sum();
-    dll.apis.len() as u32 * STUB + 4 * methods as u32
+    if let Some((_, vtables)) = legacy_layout(dll) {
+        stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..])
+    } else {
+        stub_offset(dll, dll.apis.len()) + methods_size(dll.vtables)
+    }
 }
 
 /// The code of each function of `dll` given as code (`Conv::Code`): its
@@ -368,20 +402,17 @@ fn data_rva(dll: &Dll) -> u32 {
 /// The address of the vtable `vtable` of the DLL `dll`.
 pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
     let d = DLLS[dll];
-    let before: usize = d.vtables[..vtable].iter().map(|v| v.methods.len()).sum();
-    d.base + CODE_RVA + d.apis.len() as u32 * STUB + 4 * before as u32
+    d.base + CODE_RVA + vtable_offset(d, vtable)
 }
 
-/// The place in `apis` of each method of the vtables of `dll`.
-fn vtable_methods(dll: &Dll) -> impl Iterator<Item = usize> + '_ {
-    dll.vtables.iter().flat_map(move |v| {
-        v.methods.iter().map(move |&m| {
-            dll.apis
-                .iter()
-                .position(|a| a.name == m)
-                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, m, v.name))
-        })
-    })
+fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
+    if let Some((apis, vtables)) = legacy_layout(dll) {
+        if vtable < vtables {
+            return apis as u32 * STUB + methods_size(&dll.vtables[..vtable]);
+        }
+        return stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..vtable]);
+    }
+    stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[..vtable])
 }
 
 /// The offset of each variable of `dll` in its data section, and the
@@ -449,6 +480,22 @@ fn jump(from: u32, to: u32) -> [u8; STUB as usize] {
     code
 }
 
+/// The time stamp in the header of the built-in DLL `name`. The loader
+/// copies a DLL's time stamp into the import descriptors it binds
+/// (`loader.rs`), and some programs read a descriptor with 0 there as not
+/// bound. KERNEL32 and USER32 get Windows 98 SE's own
+/// (fixtures/probe-suspended-process-win98); the DLLs no probe has read,
+/// and the forwarder files of the system directory (forwarders.rs), get
+/// KERNEL32's, which isn't 0 either.
+pub(crate) fn time_stamp(name: &str) -> u32 {
+    const KERNEL32: u32 = 0x371F_C2B3;
+    const USER32: u32 = 0x3720_A1CD;
+    match name {
+        "USER32.DLL" => USER32,
+        _ => KERNEL32,
+    }
+}
+
 /// The image of the built-in DLL `dll`: its stubs and export directory,
 /// with the functions `version` of Windows has (version.rs).
 pub fn image(index: usize, version: super::version::WindowsVersion) -> pe::Image {
@@ -470,28 +517,47 @@ const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
 const LANG_ENGLISH_US: u16 = 0x0409;
 
-/// The image of the built-in DLL `dll` as `image` has it, to build.
-fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+/// The code added after the original stubs and vtables, for restoring a
+/// saved image without moving the code or COM pointers it already has.
+pub(super) fn appended_code(index: usize) -> Option<(u32, Vec<u8>)> {
     let dll = DLLS[index];
-    let mut b = pe::Builder::dll(dll.base, dll.name);
+    let (apis, vtables) = legacy_layout(dll)?;
+    let offset = appended_offset(dll, apis, vtables);
+    let (mut code, _) = code_and_entries(index);
+    Some((dll.base + CODE_RVA + offset, code.split_off(offset as usize)))
+}
+
+fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
+    let dll = DLLS[index];
     // Where each function's export points: its stub, or its code.
-    let mut entries: Vec<u32> = (0..dll.apis.len() as u32)
-        .map(|i| CODE_RVA + i * STUB)
+    let mut entries: Vec<u32> = (0..dll.apis.len())
+        .map(|i| CODE_RVA + stub_offset(dll, i))
         .collect();
     for (i, offset, _) in functions_as_code(dll) {
         entries[i] = CODE_RVA + offset;
     }
-    let mut code: Vec<u8> = dll
-        .apis
-        .iter()
-        .enumerate()
-        .flat_map(|(i, api)| match api.conv {
-            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + i as u32 * STUB, entries[i]),
+    let mut code = vec![0; stubs_size(dll) as usize];
+    for (i, api) in dll.apis.iter().enumerate() {
+        let offset = stub_offset(dll, i);
+        let bytes = match api.conv {
+            Conv::Code(_) | Conv::CodeVars(..) => jump(CODE_RVA + offset, entries[i]),
             conv => stub(id(index, i), api.args, conv),
-        })
-        .collect();
-    for method in vtable_methods(dll) {
-        code.extend_from_slice(&stub_address(index, method).to_le_bytes());
+        };
+        let at = offset as usize;
+        code[at..at + bytes.len()].copy_from_slice(&bytes);
+    }
+    for (i, vtable) in dll.vtables.iter().enumerate() {
+        let start = vtable_offset(dll, i) as usize;
+        for (n, &name) in vtable.methods.iter().enumerate() {
+            let method = dll
+                .apis
+                .iter()
+                .position(|api| api.name == name)
+                .unwrap_or_else(|| panic!("{} has no {} for {}", dll.name, name, vtable.name));
+            let addr = stub_address(index, method).to_le_bytes();
+            let at = start + n * addr.len();
+            code[at..at + addr.len()].copy_from_slice(&addr);
+        }
     }
     for (i, offset, function) in functions_as_code(dll) {
         debug_assert_eq!(code.len() as u32, offset);
@@ -504,6 +570,15 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
             code[at].copy_from_slice(&address.to_le_bytes());
         }
     }
+    (code, entries)
+}
+
+/// The image of the built-in DLL, ready to build.
+fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder {
+    let dll = DLLS[index];
+    let mut b = pe::Builder::dll(dll.base, dll.name);
+    b.time_stamp(time_stamp(dll.name));
+    let (code, entries) = code_and_entries(index);
     let rva = b.section(
         ".text",
         &code,
@@ -554,6 +629,12 @@ pub fn call(cpu: &mut Cpu, id: u32) {
     };
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
+    // A game fix waiting for code a copy protection decrypts
+    // (`game_fixes::Kind::Win32Decrypted`): every other process pays this
+    // one test of a None.
+    if super::running(cpu).is_some_and(|p| p.decrypted_fix.is_some()) {
+        super::decrypted_fix_call(cpu, esp);
+    }
     let profile = crate::profile::zone(crate::profile::Zone::Win32Args);
     // The arguments, in an array on the stack unless there are more than
     // 16: this runs for every call the program makes.
@@ -764,6 +845,7 @@ mod tests {
         "DXDIAGN.DLL",
         "WININET.DLL",
         "SHFOLDER.DLL",
+        "D3DXOF.DLL",
     ];
 
     #[test]
@@ -824,6 +906,37 @@ mod tests {
         assert_eq!(id(dinput8, 26), (dinput8 as u32) << 12 | 26);
         assert_eq!(id(34, 26), 0x2_201A);
         assert_eq!(split(0x2_201A), (34, 26));
+    }
+
+    #[test]
+    fn ole32_menu_exports_follow_the_saved_vtables() {
+        let d = find_dll("OLE32.DLL").unwrap();
+        let base = DLLS[d].base;
+        // The image through CoFileTimeNow uses these vtable addresses.
+        let vtables = [
+            0x1588, 0x159c, 0x15c0, 0x15f8, 0x1620, 0x1668, 0x16a0, 0x16bc, 0x1718,
+        ];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset);
+        }
+
+        let image = image(d, super::super::version::WindowsVersion::Win98Se);
+        let exports = image.exports().unwrap().unwrap();
+        for (name, ordinal, rva, args) in [
+            ("CoFileTimeNow", 22, 0x1580, 1),
+            ("OleCreateMenuDescriptor", 181, 0x1740, 2),
+            ("OleDestroyMenuDescriptor", 183, 0x1748, 1),
+        ] {
+            for entry in [exports.by_name(name), exports.by_ordinal(ordinal)] {
+                assert!(matches!(entry.unwrap().target, pe::ExportTarget::Rva(at) if at == rva));
+            }
+            let api = DLLS[d].apis.iter().position(|a| a.name == name).unwrap();
+            let at = rva as usize;
+            assert_eq!(
+                &image.data[at..at + STUB as usize],
+                &stub(id(d, api), args, Conv::Stdcall)
+            );
+        }
     }
 
     #[test]

@@ -12,11 +12,12 @@ Windows 95 and 98 years.
 * **DOS games** run on its built-in DOS. No copy of MS-DOS is needed.
 * **Windows 95 and 98 games** run one of two ways:
   * on its built-in Windows, with no Windows image needed
-    ([Windows games](CONFIGURATION.md#windows-games)). This is
-    experimental and under active development: some games already run
-    well, and more are tested and fixed all the time.
+    ([Windows games](CONFIGURATION.md#windows-games)). This is the
+    recommended way, for Windows 3.1 programs too.
   * in a real copy of Windows, booted from a disk image
-    ([docs/win9x-howto.md](docs/win9x-howto.md)).
+    ([docs/win9x-howto.md](docs/win9x-howto.md)), for a game that needs
+    a real Windows driver or a part of Windows the built-in one doesn't
+    have.
 
 Rust-DOS as a whole is a work in progress, and some games and programs
 may not run yet.
@@ -218,14 +219,15 @@ fixes](CONFIGURATION.md#game-fixes).
   for DOS extenders, upper memory (`LOADHIGH`), a mouse driver, keyboard
   layouts, and a [DOS prompt](REFERENCE.md#the-dos-prompt) with batch
   files and a `COMMAND.COM` programs can shell out to
-* **Windows built in (experimental):** Windows 95 and 98 games without
-  a Windows image (`win32=true`, or `windows=builtin` in a
-  [game profile](CONFIGURATION.md#windows-games)). Rust-DOS has its own
-  KERNEL32, USER32 and GDI32, DirectX 3 to 6 (with Direct3D and Glide
-  on an emulated 3dfx card), and WinMM's wave audio, MIDI and CD audio.
-  It runs InstallShield and Wise setups. It runs fewer games than
-  booting Windows: a program that calls a function it doesn't have yet
-  stops with a message naming it
+* **Windows built in:** Windows 95 and 98 games, and Windows 3.1
+  programs, without a Windows image (`win32=true`, or `windows=builtin`
+  in a [game profile](CONFIGURATION.md#windows-games)), the recommended
+  way to run them. Rust-DOS has its own KERNEL32, USER32 and GDI32,
+  DirectX 3 to 6 (with Direct3D and Glide on an emulated 3dfx card), and
+  WinMM's wave audio, MIDI and CD audio. It runs InstallShield and Wise
+  setups. A program that calls a function it doesn't have stops with a
+  message naming it; a game that needs a real Windows driver or such a
+  function runs on a Windows image instead
   ([docs/builtin-windows.md](docs/builtin-windows.md))
 * **Graphics:** text, CGA with composite artifact colours, EGA, VGA with
   Mode X, VESA VBE 2.0 up to 1024x768, a Tseng ET4000 with HiColor, an S3
@@ -348,6 +350,8 @@ about your contribution.
   small or outdated models or limiting them to small contexts results in low 
   quality code and damage to existing functionality.
 * Usage of locally-hosted LLMs is encouraged, but not required.
+* **Name the exact model** (such as ``claude-opus-5-5``) in the pull request,
+  under "AI models" in its template, if one wrote any part of it.
 * Please keep commits as vendor-neutral as possible, i.e. put skills into the 
   ``docs`` directory and reference them.
 

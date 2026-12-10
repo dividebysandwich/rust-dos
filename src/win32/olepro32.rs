@@ -157,8 +157,9 @@ fn dll_can_unload_now(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// DllRegisterServer() and DllUnregisterServer(): S_OK, as the built-in
 /// DMUSIC and DINPUT8 answer. Setups such as Visual Basic's runtime
-/// register OLEPRO32 again after copying it, and the classes it would
-/// enter (StdFont, StdPicture) have no code to start here either way.
+/// register OLEPRO32 again after copying it. Windows 98 SE registers
+/// the classes it would enter (StdFont, StdPicture) with OLEAUT32, whose
+/// built-in classes they are.
 fn register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(S_OK)
 }

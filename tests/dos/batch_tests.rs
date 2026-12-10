@@ -253,6 +253,26 @@ fn if_compares_strings_and_finds_files() {
 }
 
 #[test]
+fn if_exist_takes_a_quoted_path_with_spaces() {
+    // As COMMAND.COM in Windows 95 and 98 does: the quotes keep the path
+    // one word, and the command after it runs.
+    let dir = scratch(
+        "if-quoted",
+        &[(
+            "T.BAT",
+            b"@echo off\r\nif exist \"Program Files\\Game\\GAME.EXE\" echo found\r\nif not exist \"Program Files\\Game\\NONE.EXE\" echo missing\r\nif exist \"Program Files\\Game\\NUL\" echo dir\r\nif exist \"Program Files\"\\Game\\GAME.EXE echo part\r\n",
+        )],
+    );
+    fs::create_dir_all(dir.join("Program Files").join("Game")).unwrap();
+    fs::write(dir.join("Program Files").join("Game").join("GAME.EXE"), b"").unwrap();
+    let mut cpu = machine(&dir);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let screen = screen(&cpu);
+    assert!(screen.contains("found\nmissing\ndir\npart"), "{}", screen);
+}
+
+#[test]
 fn goto_jumps_to_labels_and_a_missing_label_ends_the_file() {
     let dir = scratch(
         "goto",

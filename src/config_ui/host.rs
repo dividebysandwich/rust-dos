@@ -130,6 +130,48 @@ pub trait Host {
         let _ = source;
         Err("Games are imported from the host's files".to_string())
     }
+    /// The programs Windows setups installed (win32::installed), as the
+    /// machine read them last.
+    fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {
+        Vec::new()
+    }
+    /// Start `item` at the prompt, as its shortcut starts it. Returns what
+    /// to tell the user.
+    fn start_installed(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        let _ = item;
+        Err("Programs can't be started from here".to_string())
+    }
+    /// Remember the install a setup just finished, which made the groups
+    /// `groups`: its drives, so the Games page lists it in later runs too,
+    /// whatever C: is then.
+    fn remember_install(&mut self, groups: &[String]) {
+        let _ = groups;
+    }
+
+    /// Read the programs Windows setups installed again, for
+    /// `installed_programs` (the Start Menu, the icons it names).
+    fn refresh_installed(&mut self) {}
+
+    /// Whether `add_installed_game` can make profiles (a configuration
+    /// file to put them beside).
+    fn can_add_games(&self) -> bool {
+        true
+    }
+
+    /// Make a game profile that starts `item` (its `[launch]`), with
+    /// `settings` and the drives as they are. Returns its id and what to
+    /// tell the user.
+    fn add_installed_game(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let _ = (item, settings);
+        Err("Game profiles go beside the configuration file, and there is none".to_string())
+    }
     /// The DOS directory the prompt is in, where a new game likely is.
     fn current_directory(&self) -> String {
         "C:\\".to_string()

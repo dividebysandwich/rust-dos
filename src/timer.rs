@@ -826,6 +826,11 @@ pub struct Pacer {
     ran: bool,
     /// Of `lost_ns`, what was lag rather than a stall, which `Auto` goes by.
     backlog: Backlog,
+    /// The time the last frame spent blocked in the host's file reads that
+    /// `Auto` left out of it (`leave_out_blocked`), until the next batch
+    /// catches it up or drops it: part of how far behind the wall clock
+    /// the frame left the machine, but neither lag nor time lost.
+    blocked: Duration,
     /// Whether the frames run by the wall clock (`batch_end`). A frontend
     /// that runs them at its own pace (libretro) drops nothing, so that
     /// `lost_ns` says nothing and the host estimate is all there is.
@@ -870,6 +875,7 @@ impl Pacer {
             last_ns: 0,
             ran: false,
             backlog: Backlog::default(),
+            blocked: Duration::ZERO,
             wall_paced: false,
             anchor_wall: now,
             anchor_ticks: 0,
@@ -903,6 +909,8 @@ impl Pacer {
     /// reads and swap it judges retraces by (`Activity::jumped`).
     pub fn rebase(&mut self, bus: &mut Bus, now: Instant) {
         self.auto.reset();
+        // The load's own reads and opens aren't the program's.
+        crate::hostio::take();
         self.backlog.start_over();
         bus.activity.work_return = None;
         bus.activity.jumped();
@@ -911,6 +919,7 @@ impl Pacer {
 
     /// Make `now` the wall-clock time of the clock's emulated time.
     fn anchor_to(&mut self, clock: &Clock, now: Instant) {
+        self.blocked = Duration::ZERO;
         self.anchor_wall = now;
         self.anchor_ticks = clock.now_ticks();
         self.next_frame = now;
@@ -979,14 +988,23 @@ impl Pacer {
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
         self.auto.set_code386(if cpu.bus.boot.is_none() { cpu.code386 } else { 0 });
+        let left = self.leave_out_blocked(cpu, exec);
         // What the idle skip's watching cost (`Observe::take_watched`) is
         // work of the frame's own, as the rest of `overhead` is: counted
         // per instruction, the proofs that come with each timer event would
         // make the host look slower at running code than it is. A frame
         // that ran little but the watched instructions counts as one that
         // hardly ran anything, as a frame of waiting does: it mostly
-        // waited, in the passes that were skipped.
-        let (watched, run) = cpu.bus.observe.take_watched();
+        // waited, in the passes that were skipped. The time blocked in the
+        // host's file reads while watching, where `leave_out_blocked` took
+        // it out of `exec` already, doesn't come out of it again.
+        let (watched, run, blocked_watching) = cpu.bus.observe.take_watched();
+        let watched = if left < exec {
+            watched.saturating_sub(blocked_watching)
+        } else {
+            watched
+        };
+        let exec = left;
         let watched = watched.min(exec);
         let (executed, exec, overhead) =
             (executed.saturating_sub(run), exec - watched, overhead + watched);
@@ -1063,7 +1081,45 @@ impl Pacer {
             CpuSpeed::Auto(_) => self.auto.work_return(),
             _ => None,
         };
+        cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
         next
+    }
+
+    /// At `Auto`, the frame's instruction time `exec` without the host's
+    /// time blocked in its own file reads and opens (`hostio`), where that
+    /// was `HOST_BLOCKED_LEAST` or more. A read of a file the host doesn't
+    /// have in its cache can take seconds, inside the frame of the
+    /// instruction that called for it. Counted in, it says the host ran
+    /// the instructions that much slower: with The Sims 2's files not in
+    /// the host's cache (a spinning disk), the frames of its lot's load,
+    /// which reads them through `ReadFile`, took the estimate from 352,000
+    /// to 8,316 and the speed to 20,000, where most of the load stayed
+    /// (#3292). The time is the disk's, as it is on a real PC, whose
+    /// processor is no slower while the program waits for its data.
+    ///
+    /// The time isn't lag either (`blocked`): the frame's lag leaves it
+    /// out, and a backlog past `MAX_LAG` that the next batch drops doesn't
+    /// count it as lost, so a step up's watch doesn't take it for a host
+    /// that can't keep up. The wall clock stays where it is: as on a real
+    /// PC, whose timer goes on while the program waits for the disk, the
+    /// next batch catches the time up, or drops it with the rest of a
+    /// backlog past `MAX_LAG`. Moved on by it instead, the emulated time
+    /// would fall behind the wall clock by each wait for good, and a
+    /// program streaming its sound from files the host reads from its disk
+    /// would play slow and run its sound out. The frames and time left out
+    /// are counted in `Bus::host_blocked`.
+    fn leave_out_blocked(&mut self, cpu: &mut crate::cpu::Cpu, exec: Duration) -> Duration {
+        let blocked = crate::hostio::take();
+        if !matches!(self.speed, CpuSpeed::Auto(_)) || blocked < HOST_BLOCKED_LEAST {
+            return exec;
+        }
+        let kept = blocked.min(exec);
+        if self.wall_paced {
+            self.blocked += kept;
+        }
+        cpu.bus.host_blocked.frames += 1;
+        cpu.bus.host_blocked.time += kept;
+        exec - kept
     }
 
     /// Say once in the log, for each speed set, that a fixed or `max`
@@ -1103,6 +1159,7 @@ impl Pacer {
         self.wall_paced = true;
         self.deadline = None;
         self.period = FRAME;
+        let blocked = std::mem::take(&mut self.blocked);
         let emulated = clock.now_ticks();
         if self.fast_forward {
             return clock.icount_at(emulated + duration_to_ticks(FRAME) * FAST_FORWARD_FRAMES as u64);
@@ -1112,7 +1169,7 @@ impl Pacer {
         let target = if wall > emulated + duration_to_ticks(MAX_LAG) {
             self.anchor_wall = now;
             self.anchor_ticks = emulated + duration_to_ticks(FRAME);
-            self.lose(wall - self.anchor_ticks);
+            self.lose(wall - self.anchor_ticks, blocked);
             self.anchor_ticks
         } else {
             wall.max(emulated)
@@ -1136,11 +1193,12 @@ impl Pacer {
         if self.fast_forward {
             return self.batch_end(clock, now);
         }
+        let blocked = std::mem::take(&mut self.blocked);
         let emulated = clock.now_ticks();
         let mut wall =
             self.anchor_ticks + duration_to_ticks(now.saturating_duration_since(self.anchor_wall));
         if wall > emulated + duration_to_ticks(MAX_LAG) {
-            self.lose(wall - emulated);
+            self.lose(wall - emulated, blocked);
             self.anchor_wall = now;
             self.anchor_ticks = emulated;
             wall = emulated;
@@ -1158,11 +1216,12 @@ impl Pacer {
 
     /// Emulated time fell `ticks` behind the wall clock, and the backlog is
     /// dropped: lost, unless the machine was paused until now or the
-    /// frontend stopped (`GAP`).
-    fn lose(&mut self, ticks: u64) {
+    /// frontend stopped (`GAP`), but for the time the last frame spent
+    /// blocked in the host's file reads (`Pacer::blocked`).
+    fn lose(&mut self, ticks: u64, blocked: Duration) {
         let backlog = ticks_to_duration(ticks);
         if self.ran && backlog < GAP {
-            self.lost_ns += backlog.as_nanos() as u64;
+            self.lost_ns += backlog.saturating_sub(blocked).as_nanos() as u64;
         }
     }
 
@@ -1291,10 +1350,12 @@ impl Pacer {
                 if self.wall_paced {
                     // How far the emulated time is behind the wall clock
                     // now: what the next batch runs to catch up, as
-                    // `batch_end` reckons it.
+                    // `batch_end` reckons it, but for the time the frame
+                    // spent blocked in the host's file reads (`blocked`).
                     let since = Instant::now().saturating_duration_since(self.anchor_wall);
                     let wall = self.anchor_ticks + duration_to_ticks(since);
-                    let behind = ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks()));
+                    let behind = ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks()))
+                        .saturating_sub(self.blocked);
                     let behind_ns = behind.as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
                     // settings window, a rewind) runs nothing and falls
@@ -1580,6 +1641,14 @@ impl HostEstimate {
         });
     }
 }
+
+/// The least time blocked in the host's file reads in a frame that `Auto`
+/// leaves out of the host's speed (`Pacer::leave_out_blocked`). Chosen: a
+/// quarter of a frame at 60 Hz. Reads from the host's cache don't count
+/// at all (`hostio::timed`), however many a frame makes, so a game that
+/// reads its data as it plays, from files the host has, never comes near
+/// it; a read from a spinning disk that has to seek takes about 10 ms.
+const HOST_BLOCKED_LEAST: Duration = Duration::from_millis(4);
 
 /// The share of the way to a sample of the host's speed that `Auto`'s
 /// estimate of it moves (`HostEstimate::add`).
@@ -2534,6 +2603,119 @@ mod tests {
         let last = *speeds.last().unwrap();
         assert!(last as f64 > boost as f64 * 0.9, "{boost}: {speeds:?}");
         assert!(pacer.auto.flat_out());
+    }
+
+    /// A load whose files the host reads from a cold cache: a frame
+    /// blocked for 7 s in the host's reads, then frames each blocked
+    /// 100 ms, far more in a row than a stall takes (#3292). Their
+    /// instructions run at the load's cost, so the estimate and the boost
+    /// stay where they were, and the counter has each frame and its time.
+    #[test]
+    fn frames_blocked_in_the_hosts_file_reads_leave_the_estimate_and_the_boost() {
+        let (mut cpu, mut pacer) = boosted();
+        let boost = cpu.bus.clock.cycles_per_ms();
+        let before = pacer.host.max.unwrap();
+        crate::hostio::take();
+        let ms = Duration::from_millis;
+        let blocks: Vec<Duration> = [ms(7000)].into_iter().chain([ms(100); 40]).collect();
+        for &blocked in &blocks {
+            let speed = cpu.bus.clock.cycles_per_ms();
+            let executed = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
+            let exec = Duration::from_nanos((executed as f64 * LOAD_NS) as u64) + blocked;
+            cpu.bus.clock.icount += executed;
+            cpu.bus.activity.io_bytes += 250_000;
+            crate::hostio::add(blocked);
+            if let Some(next) = pacer.end_cpu_frame(&mut cpu, executed, exec, Duration::ZERO) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+        }
+        let after = pacer.host.max.unwrap();
+        assert!((after / before - 1.0).abs() < 0.01, "{after} against {before}");
+        let speed = cpu.bus.clock.cycles_per_ms();
+        assert!(speed as f64 > boost as f64 * 0.9, "{speed} against {boost}");
+        assert_eq!(cpu.bus.host_blocked.frames, blocks.len() as u64);
+        assert_eq!(cpu.bus.host_blocked.time, blocks.iter().sum());
+    }
+
+    /// The same frames counted in, as they were before the host's blocked
+    /// time was left out: the estimate falls to a fraction.
+    #[test]
+    fn frames_slowed_as_much_by_other_work_take_the_estimate_down() {
+        let (mut cpu, mut pacer) = boosted();
+        let before = pacer.host.max.unwrap();
+        let ms = Duration::from_millis;
+        for blocked in [ms(7000)].into_iter().chain([ms(100); 40]) {
+            let speed = cpu.bus.clock.cycles_per_ms();
+            let executed = (speed as f64 * FRAME.as_secs_f64() * 1000.0) as u64;
+            let exec = Duration::from_nanos((executed as f64 * LOAD_NS) as u64) + blocked;
+            cpu.bus.clock.icount += executed;
+            cpu.bus.activity.io_bytes += 250_000;
+            if let Some(next) = pacer.end_cpu_frame(&mut cpu, executed, exec, Duration::ZERO) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+        }
+        let after = pacer.host.max.unwrap();
+        assert!(after < before / 4.0, "{after} against {before}");
+        assert_eq!(cpu.bus.host_blocked.frames, 0);
+    }
+
+    /// Blocked time under `HOST_BLOCKED_LEAST` in a frame, as reads from
+    /// the host's cache take, changes nothing, and at a fixed speed none
+    /// does.
+    #[test]
+    fn short_blocks_and_fixed_speeds_count_as_before() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let ms = Duration::from_millis;
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        crate::hostio::take();
+        crate::hostio::add(HOST_BLOCKED_LEAST - Duration::from_micros(1));
+        assert_eq!(pacer.leave_out_blocked(&mut cpu, ms(10)), ms(10));
+        let mut fixed = Pacer::new(CpuSpeed::Fixed(3000), None, Instant::now());
+        crate::hostio::add(ms(500));
+        assert_eq!(fixed.leave_out_blocked(&mut cpu, ms(510)), ms(510));
+        assert_eq!(cpu.bus.host_blocked, crate::hostio::Kept::default());
+    }
+
+    /// A frame blocked a second drops its backlog, as any frame that far
+    /// behind does, but loses nothing of it, where it would have lost the
+    /// second. (Longer than `GAP`, a backlog counts as a pause either way.)
+    #[test]
+    fn time_blocked_in_the_hosts_file_reads_is_not_lag() {
+        let lost = |blocked: Duration| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let ms = Duration::from_millis;
+            let start = Instant::now() - ms(1000);
+            let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, start);
+            pacer.ran = true;
+            pacer.batch_end(&cpu.bus.clock, start);
+            crate::hostio::take();
+            crate::hostio::add(blocked);
+            pacer.leave_out_blocked(&mut cpu, ms(1000));
+            pacer.batch_end(&cpu.bus.clock, Instant::now());
+            pacer.lost()
+        };
+        assert_eq!(lost(Duration::from_millis(1000)), Duration::ZERO);
+        assert!(lost(Duration::ZERO) > Duration::from_millis(900));
+    }
+
+    /// A block shorter than `MAX_LAG` is caught up by the next batch, as
+    /// any other time behind the wall clock is: the emulated time keeps to
+    /// the wall clock, as a real PC's timer goes on while its program waits
+    /// for the disk.
+    #[test]
+    fn time_blocked_in_the_hosts_file_reads_is_caught_up() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let ms = Duration::from_millis;
+        let start = Instant::now() - ms(30);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, start);
+        pacer.ran = true;
+        pacer.batch_end(&cpu.bus.clock, start);
+        crate::hostio::take();
+        crate::hostio::add(ms(30));
+        assert_eq!(pacer.leave_out_blocked(&mut cpu, ms(30)), Duration::ZERO);
+        let end = pacer.batch_end(&cpu.bus.clock, Instant::now());
+        assert!(end >= cpu.bus.clock.icount_at(duration_to_ticks(ms(30))));
+        assert_eq!(pacer.lost(), Duration::ZERO);
     }
 
     /// Once slow frames cap a boost, a frame now and then whose other work

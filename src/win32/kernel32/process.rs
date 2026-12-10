@@ -267,7 +267,15 @@ fn spawn_in(
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
     };
     let environment = environment.unwrap_or_else(|| process(cpu).environment.clone());
-    let file = cpu.read_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    // A Windows program's loader reads its image; a DOS program's
+    // headers show what it is, and the DOS machine's EXEC reads the rest.
+    let file = cpu.peek_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    let read = if dosvm::is_program(&path, &file) {
+        crate::diskio::headers_len(&file)
+    } else {
+        crate::diskio::program_image_len(&file, true)
+    };
+    cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
         // A DOS program runs in a DOS machine (dosvm.rs), once the
         // caller's call has returned.
@@ -399,6 +407,7 @@ fn spawn_windows(
         std,
         startup,
         suspended,
+        false,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));

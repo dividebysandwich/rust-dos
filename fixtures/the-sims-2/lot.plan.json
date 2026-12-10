@@ -13,21 +13,6 @@
   }
  },
  "setups": {
-  "opengl": {
-   "window": "hidden",
-   "toadforce_gl": true,
-   "renderer": [
-    "video.toadforce.renderer",
-    "OpenGL"
-   ],
-   "answers": {
-    "/api/status": [
-     "video.toadforce.commands",
-     "video.toadforce.host.counts",
-     "activity.flips"
-    ]
-   }
-  },
   "software": {
    "window": "hidden",
    "toadforce_gl": false,
@@ -77,7 +62,7 @@
   },
   {
    "ms": 80000,
-   "shot": "t080",
+   "shot": "t080-chooser",
    "input": [
     {
      "type": "mouse",
@@ -109,7 +94,7 @@
   },
   {
    "ms": 150000,
-   "shot": "t150-welcome",
+   "shot": "t150-neighborhood",
    "input": [
     {
      "type": "mouse",
@@ -133,7 +118,7 @@
   },
   {
    "ms": 170000,
-   "shot": "t170-family",
+   "shot": "t170-lot-chosen",
    "input": [
     {
      "type": "mouse",
@@ -145,67 +130,47 @@
   },
   {
    "ms": 180000,
-   "shot": "t180"
+   "shot": "t180-lot"
+  },
+  {
+   "ms": 185000,
+   "shot": "t185-lot"
   },
   {
    "ms": 190000,
-   "shot": "t190"
+   "shot": "t190-lot"
+  },
+  {
+   "ms": 195000,
+   "shot": "t195-lot"
   },
   {
    "ms": 200000,
-   "shot": "t200"
+   "shot": "t200-lot"
+  },
+  {
+   "ms": 205000,
+   "shot": "t205-lot"
   },
   {
    "ms": 210000,
-   "shot": "t210"
+   "shot": "t210-lot"
+  },
+  {
+   "ms": 215000,
+   "shot": "t215-lot"
   },
   {
    "ms": 220000,
-   "shot": "t220"
+   "shot": "t220-lot"
+  },
+  {
+   "ms": 225000,
+   "shot": "t225-lot"
   },
   {
    "ms": 230000,
-   "shot": "t230"
-  },
-  {
-   "ms": 240000,
-   "shot": "t240"
-  },
-  {
-   "ms": 250000,
-   "shot": "t250"
-  },
-  {
-   "ms": 260000,
-   "shot": "t260"
-  },
-  {
-   "ms": 270000,
-   "shot": "t270"
-  },
-  {
-   "ms": 280000,
-   "shot": "t280"
-  },
-  {
-   "ms": 290000,
-   "shot": "t290"
-  },
-  {
-   "ms": 300000,
-   "shot": "t300"
-  },
-  {
-   "ms": 310000,
-   "shot": "t310"
-  },
-  {
-   "ms": 320000,
-   "shot": "t320"
-  },
-  {
-   "ms": 330000,
-   "shot": "t330"
+   "shot": "t230-lot"
   }
  ]
 }

@@ -77,6 +77,13 @@ const SBM_SETRANGE: u32 = 0x00E2;
 const SBM_GETRANGE: u32 = 0x00E3;
 const SBM_SETRANGEREDRAW: u32 = 0x00E6;
 
+/// The edit control's message that packs the selection differently:
+/// Windows 3.1's EM_SETSEL takes the start and the end in lParam's two
+/// words, a start of FFFFh to remove the selection, and in wParam
+/// whether to leave the caret out of view. Win32's takes them in wParam
+/// and lParam, -1 for FFFFh.
+const EM_SETSEL: u32 = 0x00B1;
+
 /// The controls' messages that take strings and other pointers.
 const EM_GETRECT: u32 = 0x00B2;
 const EM_SETRECT: u32 = 0x00B3;
@@ -250,9 +257,19 @@ fn copy_string(cpu: &mut Cpu, from: u32, to: u32) {
 }
 
 /// The class of the window `hwnd`, by the names USER32 gives the
-/// system's, lower case.
+/// system's, lower case. A scroll bar control of a program's own class
+/// (`SCROLL_CONTROL`, Delphi's TScrollBar) is a "scrollbar": USER32's
+/// SetScrollRange and GetScrollRange with SB_CTL send it SBM_SETRANGE
+/// and SBM_GETRANGE, whose two integers and pointers have to reach its
+/// 16-bit procedure packed as Windows 3.1's, as for SCROLLBAR's own.
 fn class_name(cpu: &Cpu, hwnd: u32) -> String {
     let user = &cpu.bus.win32.user;
+    if user
+        .window(hwnd)
+        .is_some_and(|w| w.flags & crate::win32::user32::window::SCROLL_CONTROL != 0)
+    {
+        return "scrollbar".into();
+    }
     user.window(hwnd)
         .and_then(|w| user.classes.get(w.class as usize))
         .and_then(|c| c.as_ref())
@@ -621,6 +638,13 @@ fn to32(
             data.push(FIX_NONE);
             (msg, sx(lo(lp)), sx(hi(lp)))
         }
+        EM_SETSEL if msg16 != msg => {
+            // Win32's EM_SETSEL scrolls the caret into view whatever
+            // wParam is, so Windows 3.1's "don't scroll" isn't kept.
+            let pos = |v: u32| if v == 0xFFFF { u32::MAX } else { v };
+            data.push(FIX_NONE);
+            (msg, pos(lo(lp)), pos(hi(lp)))
+        }
         SBM_GETRANGE if msg16 != msg => {
             let range = stack.alloc(8);
             data.extend([FIX_RANGE, range, range + 4]);
@@ -980,6 +1004,10 @@ pub(super) fn to16(
             data.push(FIX_NONE);
             let redraw = (msg == SBM_SETRANGEREDRAW) as u32;
             (control_msg16(cpu, hwnd, msg), redraw, make_long(wp, lp))
+        }
+        EM_SETSEL if class_name(cpu, hwnd) == "edit" => {
+            data.push(FIX_NONE);
+            (control_msg16(cpu, hwnd, msg), 0, make_long(lo(wp), lo(lp)))
         }
         SBM_GETRANGE if class_name(cpu, hwnd) == "scrollbar" => {
             data.extend([FIX_RANGE, wp, lp]);
@@ -1559,7 +1587,7 @@ pub fn msg32(cpu: &mut Cpu, m16: u32, m: u32) -> u32 {
     let mut data = Vec::new();
     let mut stack = Stack32 { top: m };
     let (msg, wp, lp) = to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data);
-    let time = r32(cpu, m16 + 10);
+    let time = super::task_time32(cpu, r32(cpu, m16 + 10));
     let x = sx(r16(cpu, m16 + 14));
     let y = sx(r16(cpu, m16 + 16));
     for (i, v) in [hwnd, msg, wp, lp, time, x, y].into_iter().enumerate() {
@@ -1579,7 +1607,7 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
     w16(cpu, m16 + 2, msg);
     w16(cpu, m16 + 4, wp);
     w32(cpu, m16 + 6, lp);
-    let time = r32(cpu, m + 16);
+    let time = super::task_time(cpu, r32(cpu, m + 16));
     w32(cpu, m16 + 10, time);
     let x = r32(cpu, m + 20);
     w16(cpu, m16 + 14, x);
@@ -1597,7 +1625,8 @@ pub(super) fn posted16(
 ) -> (u32, u32, u32) {
     match msg {
         WM_COMMAND | WM_ACTIVATE | WM_CHARTOITEM | WM_VKEYTOITEM | WM_HSCROLL | WM_VSCROLL
-        | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY => {
+        | WM_MENUSELECT | WM_MENUCHAR | WM_INITMENU | WM_INITMENUPOPUP | WM_PARENTNOTIFY
+        | EM_SETSEL | SBM_SETRANGE | SBM_SETRANGEREDRAW => {
             let mut stack = Stack16 {
                 ss: 0,
                 base: 0,

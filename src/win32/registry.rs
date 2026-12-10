@@ -53,9 +53,26 @@ const NO_PARENT: u32 = u32::MAX;
 const FIRST_HANDLE: u32 = 0x100;
 
 /// The keys Windows 95 programs read, as a fresh installation has them.
+/// The ACM and ICM component records describe the built-in codec managers.
+/// Setups use them even when they never load a codec driver by filename.
 const SEED: &str = r#"REGEDIT4
 
+; HKEY_CURRENT_CONFIG's display settings and the desktop's WindowMetrics
+; as Windows 98 SE has them (fixtures/probe-display-dpi-registry). The
+; DPI values are what GetDeviceCaps gives for LOGPIXELSX and LOGPIXELSY
+; (DPI in gdi32/dc.rs), and the metrics, in twips, the sizes that
+; GetSystemMetrics gives (user32/sysparams.rs): a change to one side
+; needs the same change to the other. The fonts are 16-bit LOGFONTs; the
+; bytes after the face name, which hold whatever was in memory on
+; Windows, are 0 here.
 [HKEY_LOCAL_MACHINE\Config\0001\Display\Settings]
+"fonts.fon"="vgasys.fon"
+"fixedfon.fon"="vgafix.fon"
+"oemfonts.fon"="vgaoem.fon"
+"DPILogicalX"="96"
+"DPILogicalY"="96"
+"DPIPhysicalX"="96"
+"DPIPhysicalY"="96"
 "BitsPerPixel"="8"
 "Resolution"="640,480"
 
@@ -114,6 +131,12 @@ const SEED: &str = r#"REGEDIT4
 "WinDir"="C:\\WINDOWS"
 "SysDir"="C:\\WINDOWS\\SYSTEM"
 
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\acm]
+"Installed"="1"
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Setup\OptionalComponents\icm]
+"Installed"="1"
+
 [HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\ComputerName\ComputerName]
 "ComputerName"="RUSTDOS"
 
@@ -125,6 +148,39 @@ const SEED: &str = r#"REGEDIT4
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
 
+[HKEY_USERS\.Default\Control Panel\desktop\WindowMetrics]
+"Shell Icon BPP"="16"
+"IconSpacingFactor"="100"
+"BorderWidth"="-15"
+"ScrollWidth"="-240"
+"ScrollHeight"="-240"
+"CaptionWidth"="-270"
+"CaptionHeight"="-270"
+"SmCaptionWidth"="-195"
+"SmCaptionHeight"="-225"
+"MenuWidth"="-270"
+"MenuHeight"="-270"
+"CaptionFont"=hex:08,00,00,00,00,00,00,00,bc,02,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"SmCaptionFont"=hex:04,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,\
+  4d,53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00,00
+"MenuFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,53,\
+  20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00
+"StatusFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"MessageFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"IconFont"=hex:06,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,53,\
+  20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00
+"IconSpacing"="-1125"
+"IconVerticalSpacing"="-1125"
+
 [HKEY_USERS\.Default\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders]
 "Desktop"="C:\\WINDOWS\\Desktop"
 "Fonts"="C:\\WINDOWS\\FONTS"
@@ -133,7 +189,10 @@ const SEED: &str = r#"REGEDIT4
 "Startup"="C:\\WINDOWS\\Start Menu\\Programs\\StartUp"
 
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851}]
-@="Standard Font"
+@="CLSID_StdFont"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851}\InprocServer32]
+@="oleaut32.dll"
 
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851}\ProgID]
 @="StdFont"
@@ -143,6 +202,18 @@ const SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Classes\StdFont\CLSID]
 @="{0BE35203-8F91-11CE-9DE3-00AA004BB851}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851}]
+@="CLSID_StdPict"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851}\InprocServer32]
+@="oleaut32.dll"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851}\ProgID]
+@="StdPicture"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\StdPicture\CLSID]
+@="{0BE35204-8F91-11CE-9DE3-00AA004BB851}"
 
 [HKEY_LOCAL_MACHINE\Software\Classes\Interface\{00000000-0000-0000-C000-000000000046}]
 @="IUnknown"
@@ -235,6 +306,9 @@ pub struct Registry {
     /// or each close would while the file can't be written. Save states
     /// leave this out too: a loaded state's next close tries once more.
     save_failed: bool,
+    /// The printer setting last reflected in the registry. A restored
+    /// registry takes its printer setting from the running machine.
+    printer_present: Option<bool>,
 }
 
 /// What a handle names, or the error a function returns for it.
@@ -275,6 +349,61 @@ impl Registry {
         registry.import(&super::version::registry_values(version));
         registry.read_or_saved();
         registry
+    }
+
+    /// The printer registrations under HKCC and HKLM, as Windows 98 SE
+    /// has them for its default printer (the probe in
+    /// tests/win32/data/win98-printer-name.c). Windows 98 SE keeps the
+    /// printer list and its `Default` value even with no printer
+    /// installed. Values that already hold what they should aren't set
+    /// again, so a registry restored from a state doesn't count as
+    /// changed and isn't written to the file for this.
+    fn sync_printer(&mut self, present: bool) {
+        use super::gdi32::print::{DEVICE, DRIVER};
+
+        if self.printer_present == Some(present) {
+            return;
+        }
+        self.printer_present = Some(present);
+        const PRINTERS: &str = r"SYSTEM\CurrentControlSet\Control\Print\Printers";
+        let current_config = self.predefined(HKEY_CURRENT_CONFIG).unwrap();
+        let (printers, _) = self.create(current_config, PRINTERS);
+        let guest_default = self.value(printers, "Default").map(Value::text);
+        if guest_default
+            .as_deref()
+            .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case(DEVICE))
+        {
+            let name = if present { DEVICE } else { "" };
+            self.keep_text(printers, "Default", name);
+        }
+
+        let machine_path = format!(r"{PRINTERS}\{DEVICE}");
+        if present {
+            self.create(printers, DEVICE);
+            let (driver, _) = self.create(LOCAL_MACHINE, &machine_path);
+            self.keep_text(driver, "Printer Driver", DRIVER);
+        } else {
+            if let Some(key) = self.child(printers, DEVICE) {
+                self.delete(key);
+            }
+            if let Some(key) = self.find(LOCAL_MACHINE, &machine_path) {
+                self.delete(key);
+            }
+        }
+    }
+
+    /// Set the string value `name` of `key` to `text`, unless it holds
+    /// that already: unlike `set_value`, that is no change even when the
+    /// file may have other data.
+    fn keep_text(&mut self, key: u32, name: &str, text: &str) {
+        let data = format!("{text}\0").into_bytes();
+        if self
+            .value(key, name)
+            .is_some_and(|value| value.kind == REG_SZ && value.data == data)
+        {
+            return;
+        }
+        self.set_value(key, name, REG_SZ, data);
     }
 
     /// Something changed, so the next close of a key saves.
@@ -825,8 +954,38 @@ fn export_value(value: &Value) -> String {
     format!("{}={}\r\n", name, data)
 }
 
+/// The text of the current user's value `name` in the key `path`, read
+/// without changing anything: from the registry as programs left it when
+/// it is loaded, or else from its file on C:. None where it isn't there.
+pub fn user_text(cpu: &Cpu, path: &str, name: &str) -> Option<String> {
+    let full = format!(".Default\\{}", path);
+    let read = |registry: &Registry| {
+        let key = registry.find(USERS, &full)?;
+        let value = registry.value(key, name)?;
+        (value.kind == REG_SZ).then(|| value.text())
+    };
+    if cpu.bus.win32.registry.loaded {
+        return read(&cpu.bus.win32.registry);
+    }
+    let bytes = cpu.bus.disk.file_data(FILE)?.read().ok()?;
+    read(&Registry::seeded(
+        Some(&crate::dosstr::from_bytes(&bytes)),
+        cpu.bus.win32.os,
+    ))
+}
+
+/// `user_text` in the registry file `bytes` (a C:'s REGISTRY.REG that
+/// isn't mounted).
+pub fn user_text_in(bytes: &[u8], cpu: &Cpu, path: &str, name: &str) -> Option<String> {
+    let registry = Registry::seeded(Some(&crate::dosstr::from_bytes(bytes)), cpu.bus.win32.os);
+    let key = registry.find(USERS, &format!(".Default\\{}", path))?;
+    let value = registry.value(key, name)?;
+    (value.kind == REG_SZ).then(|| value.text())
+}
+
 /// The registry, read when a program first uses it.
 pub fn get(cpu: &mut Cpu) -> &mut Registry {
+    let printer_present = cpu.bus.windows_printer();
     if !cpu.bus.win32.registry.loaded {
         let file = cpu.bus.disk.file_data(FILE).and_then(|f| f.read().ok());
         let text = file.map(|bytes| crate::dosstr::from_bytes(&bytes));
@@ -848,8 +1007,11 @@ pub fn get(cpu: &mut Cpu) -> &mut Registry {
         registry.import(&cards(display, pci, memory));
         registry.import(&super::nls::registry_values(cpu.bus.win32.os_locale));
         registry.import(&super::version::display_registry_values(&cpu.bus.win32));
+        registry.sync_printer(printer_present);
         registry.read_or_saved();
         cpu.bus.win32.registry = registry;
+    } else {
+        cpu.bus.win32.registry.sync_printer(printer_present);
     }
     &mut cpu.bus.win32.registry
 }
@@ -1302,13 +1464,44 @@ crate::state_fields!(Registry {
     dirty
 } skip {
     file_current,
-    save_failed
+    save_failed,
+    printer_present
 });
 
 #[cfg(test)]
 mod tests {
     use super::super::version::WindowsVersion::{Win95, Win98, Win98Se};
     use super::*;
+
+    #[test]
+    fn the_printer_keys_follow_the_configured_output() {
+        use crate::printer::PrinterOutput;
+        use crate::win32::gdi32::print::{DEVICE, DRIVER};
+
+        let dir = crate::test_dir::path("registry-default-printer");
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.os = Win98Se;
+        cpu.bus.printer_settings.output = PrinterOutput::Pdf;
+        let config_path = r"Config\0001\SYSTEM\CurrentControlSet\Control\Print\Printers";
+        let machine_path = r"SYSTEM\CurrentControlSet\Control\Print\Printers";
+
+        let registry = get(&mut cpu);
+        let config = registry.find(LOCAL_MACHINE, config_path).unwrap();
+        let machine = registry.find(LOCAL_MACHINE, machine_path).unwrap();
+        assert_eq!(registry.value(config, "Default").unwrap().text(), DEVICE);
+        assert!(registry.child(config, DEVICE).is_some());
+        let printer = registry.child(machine, DEVICE).unwrap();
+        assert_eq!(
+            registry.value(printer, "Printer Driver").unwrap().text(),
+            DRIVER
+        );
+
+        cpu.bus.printer_settings.output = PrinterOutput::None;
+        let registry = get(&mut cpu);
+        assert_eq!(registry.value(config, "Default").unwrap().text(), "");
+        assert!(registry.child(config, DEVICE).is_none());
+        assert!(registry.child(machine, DEVICE).is_none());
+    }
 
     #[test]
     fn the_seed_has_windows_95s_version() {
@@ -1337,6 +1530,21 @@ mod tests {
         assert_eq!(value("WinDir"), b"C:\\WINDOWS\0");
         assert_eq!(value("SysDir"), b"C:\\WINDOWS\\SYSTEM\0");
         assert_eq!(value("BootDir"), b"C:\\\0");
+    }
+
+    #[test]
+    fn the_seed_reports_the_builtin_codec_components_as_installed() {
+        let registry = Registry::seeded(None, Win98Se);
+        for component in ["acm", "icm"] {
+            let path = format!(
+                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Setup\\\
+                 OptionalComponents\\{component}"
+            );
+            let key = registry.find(LOCAL_MACHINE, &path).unwrap();
+            let installed = registry.value(key, "Installed").unwrap();
+            assert_eq!(installed.kind, REG_SZ);
+            assert_eq!(installed.data, b"1\0");
+        }
     }
 
     /// Every installed Windows has a product id. Moto Racer's setup keeps
@@ -1388,6 +1596,35 @@ mod tests {
         let value = |name| registry.value(key, name).unwrap().data.clone();
         assert_eq!(value("Resolution"), b"800,600\0");
         assert_eq!(value("BitsPerPixel"), b"8\0");
+    }
+
+    /// HKEY_CURRENT_CONFIG's display settings give the screen's dots per
+    /// inch, and HKEY_CURRENT_USER has the desktop's window metrics, as
+    /// on Windows 98 SE (fixtures/probe-display-dpi-registry), also under
+    /// a registry file that has neither. Rowan's Battle of Britain scales
+    /// its dialogs by 96 / DPILogicalX, with no default (#3755).
+    #[test]
+    fn the_display_dpi_and_window_metrics_are_there() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Config\\0001\\Display\\Settings]\r\n\
+                    \"Resolution\"=\"640,480\"\r\n";
+        let mut registry = Registry::seeded(Some(file), Win98Se);
+        let config = registry.predefined(HKEY_CURRENT_CONFIG).unwrap();
+        let user = registry.predefined(HKEY_CURRENT_USER).unwrap();
+        let settings = registry.find(config, "Display\\Settings").unwrap();
+        let metrics = registry
+            .find(user, "Control Panel\\desktop\\WindowMetrics")
+            .unwrap();
+        let value = |key, name| registry.value(key, name).unwrap();
+        for name in ["DPILogicalX", "DPILogicalY", "DPIPhysicalX", "DPIPhysicalY"] {
+            assert_eq!(value(settings, name).data, b"96\0", "{name}");
+        }
+        assert_eq!(value(settings, "fonts.fon").data, b"vgasys.fon\0");
+        assert_eq!(value(metrics, "ScrollWidth").data, b"-240\0");
+        assert_eq!(value(metrics, "ScrollHeight").data, b"-240\0");
+        let font = value(metrics, "CaptionFont");
+        assert_eq!((font.kind, font.data.len()), (3, 50));
+        assert_eq!(&font.data[18..31], b"MS Sans Serif");
     }
 
     /// The newest DirectX the built-in DLLs allow is installed: 8.0a
@@ -1836,6 +2073,9 @@ mod tests {
         cpu.bus.win32.reset();
         let mut state = Reader::new(&state.buf);
         State::load(&mut cpu.bus.win32.registry, &mut state).unwrap();
+        // A program's first registry call after the load puts the
+        // printer's keys in again, which the state already has.
+        get(&mut cpu);
         save(&mut cpu);
         assert!(saved("\"Scene\"=\"2\""), "the load itself changes nothing");
         set_scene(&mut cpu, "1");

@@ -19,7 +19,14 @@ the merged code around each conflict for these before pushing:
 
 - two imports of one name;
 - two items or two match arms for the same thing;
-- one side's call to what the other side renamed.
+- one side's call to what the other side renamed;
+- entries both sides added at the end of one built-in DLL's or 16-bit
+  module's table: main's stay first and the branch's go after them, in
+  the Rust table and in `src/win32/stub_tables.txt` alike, as saved
+  states keep main's ids ("Function tables only grow at their ends" in
+  [builtin-windows-architecture.md](builtin-windows-architecture.md)).
+  CI's table check, early in the linux-aarch64 test job, compares the
+  tables with main's file too, and shows a wrong order within minutes.
 
 Fix the branch if CI fails.
 

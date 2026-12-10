@@ -379,9 +379,34 @@ try: those games then run as on plain DOS.
 Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
 it **on**, type a Windows program's name at the DOS prompt, as for a DOS
 program, and it runs on rust-dos's own Windows. With it **off**, the
-program's DOS stub runs instead and says it needs Windows. It is
-experimental, and runs fewer programs than a Windows booted from a disk
-image. A change takes effect at the DOS prompt.
+program's DOS stub runs instead and says it needs Windows. It is the
+recommended way to run Windows games; one that needs a real Windows
+driver runs on a Windows booted from a disk image instead. A change
+takes effect at the DOS prompt.
+
+# Windows color depth {#win32-depth}
+
+The depth of the built-in Windows' desktop. **auto** is the display
+card's own, True Color on most. A game that says it needs 256 colors,
+or warns that the display is set for more, as The Vampire's Coffin
+does, needs **8-bit**; one that says it needs a 16-bit screen needs
+**16-bit**, and one that needs True Color on a card whose desktop is
+16 bits needs **True Color**, 24 bits on an S3 ViRGE and 32 on the
+other cards. Set it in the game's profile to keep it for that game. A
+change takes effect for the next Windows program that starts at the
+DOS prompt.
+
+Display Properties, which some games open, sets this too: the depth
+picked there shows here and lasts for the run, until you change it
+here or a game's profile sets a depth of its own. Save to keep it,
+for the game that runs if one does.
+
+# Show what a setup installed {#win32-setup-list}
+
+After a Windows setup typed at the DOS prompt makes shortcuts, the
+settings window opens at them on the Games page, under *Installed in
+Windows*. With it **off**, nothing opens; the Games page lists them
+either way, and `WIN` at the prompt opens it.
 
 # Reported DOS version {#dos-version}
 
@@ -432,6 +457,17 @@ play their music or animations in step, and it sounds more real with the
 Slows floppy disks down to the speed of real floppy drives. **maximum**
 loads instantly. Slower speeds are for the feel of it, with the
 *Floppy disk noise*.
+
+# CD-ROM speed {#cd-speed}
+
+Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
+second) to **72x**. **max**, the default, reads at once.
+
+A game made for a slow drive can play its videos, sounds or opening too
+fast with **max**: give it the drive it was made for, such as **2x** for
+a game of 1993, in that game's settings. The drive also takes a real
+one's time to find what it reads, about a third of a second on the
+slowest.
 
 # Joystick {#joystick}
 

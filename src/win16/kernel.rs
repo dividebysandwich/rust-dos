@@ -9,6 +9,7 @@ use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
+use crate::win32::shims::Shim;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -325,6 +326,10 @@ static APIS: &[Api16] = &[
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
     rust("SwitchStackTo", 108, "www", switch_stack_to),
     rust("SwitchStackBack", 109, "", switch_stack_back),
+    // The system's own, after the exported ones, as the table only grows
+    // at its end.
+    register("VddPmApi", 0, super::vdd::call),
+    register("MsDosExtensions", 0, dos::ms_dos_extensions),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -449,10 +454,23 @@ fn fatal_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetVersion: Windows 95's Windows version for 16-bit programs (3.95)
 /// in the low word, and in the high word the DOS version that INT 21h
-/// AH=30h gives.
+/// AH=30h gives. A task with the shim `Win31Version` gets Windows 3.1's,
+/// 3.10 (win32/shims/win31.rs).
 fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let dos = cpu.bus.dos_version;
-    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | 0x5F03)
+    let windows = if has_win31_version(cpu) {
+        0x0A03
+    } else {
+        0x5F03
+    };
+    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | windows)
+}
+
+/// Whether the running task has the shim `Win31Version`, which gives it
+/// Windows 3.1's version: from GetVersion, and from INT 2Fh AX=1600h
+/// (dos.rs).
+pub(super) fn has_win31_version(cpu: &Cpu) -> bool {
+    super::has_task_shim(cpu, Shim::Win31Version)
 }
 
 // The local heap: DS's.

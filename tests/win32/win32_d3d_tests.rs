@@ -88,17 +88,22 @@ pub(super) fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
     machine_with(test, None, program)
 }
 
-/// A machine with a Voodoo3 as its display adapter or, given a `card`
-/// other than the Voodoo3, its usual adapter and that add-on card.
-fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
+/// A machine with a Voodoo3 or Banshee as its display adapter, or its
+/// usual adapter with an add-on 3dfx card.
+pub(super) fn machine_with(test: &str, card: Option<Board>, program: Vec<u8>) -> Box<Cpu> {
     let base = PathBuf::from("target/test_win32_d3d").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
-    if card.is_none_or(|c| c == Board::Voodoo3) {
+    let adapter = match card.unwrap_or(Board::Voodoo3) {
+        Board::Voodoo3 => Some(Adapter::Voodoo3),
+        Board::Banshee => Some(Adapter::Banshee),
+        _ => None,
+    };
+    if let Some(adapter) = adapter {
         let setup = VideoSetup {
-            adapter: Adapter::Voodoo3,
+            adapter,
             mono_monitor: false,
         };
         rust_dos::video::bios::install(&mut cpu.bus, setup);
@@ -1232,6 +1237,7 @@ const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
 const DEV7_CLEAR: u32 = 10;
 const DEV7_SET_RENDER_STATE: u32 = 20;
+const DEV7_GET_RENDER_STATE: u32 = 21;
 const DEV7_DRAW_PRIMITIVE: u32 = 25;
 const DEV7_SET_TEXTURE: u32 = 35;
 const DEV7_SET_TEXTURE_STAGE_STATE: u32 = 37;
@@ -1323,6 +1329,9 @@ fn quad(x0: f32, y0: f32, x1: f32, y1: f32, z: f32, color: u32) -> Vec<Tl> {
 enum Step {
     /// SetRenderState.
     State(u32, u32),
+    /// GetRenderState (Direct3D 7), with the output at a data offset in
+    /// `SCENE_READS`.
+    ReadState { state: u32, output: u32 },
     /// DrawPrimitive of a triangle list.
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
@@ -1364,6 +1373,10 @@ enum Step {
     /// fills its z-buffer every frame.
     DepthFill(u32, Option<[i32; 4]>),
 }
+
+/// The words of a scene program's data that it leaves alone, for its
+/// ReadState steps' outputs.
+const SCENE_READS: std::ops::Range<u32> = BUFFER + 4..DONE;
 
 /// Which Direct3D draws a scene.
 #[derive(Clone, Copy, PartialEq)]
@@ -1541,8 +1554,20 @@ fn scene_program_with(
     let mut draws = Vec::new();
     let mut at = SCENE;
     for step in &scene.steps {
-        if matches!(step, Step::Stage(..) | Step::Key(_)) {
+        if matches!(
+            step,
+            Step::Stage(..) | Step::Key(_) | Step::ReadState { .. }
+        ) {
             assert!(scene.api != Api::D3D6, "a Direct3D 7 step");
+        }
+        if let Step::ReadState { output, .. } = step {
+            let word = *output..*output + 4;
+            assert!(
+                word.start % 4 == 0
+                    && SCENE_READS.contains(&word.start)
+                    && word.end <= SCENE_READS.end,
+                "a ReadState output the program uses: {output:#X}"
+            );
         }
         if matches!(step, Step::ViewportClear(_)) {
             assert!(scene.api == Api::D3D6, "a Direct3D 6 step");
@@ -1760,6 +1785,11 @@ fn scene_program_with(
             match step {
                 Step::State(s, v) => {
                     c.com(a, l, DEVICE, set_state, &[Arg::I(*s), Arg::I(*v)])?;
+                }
+                Step::ReadState { state, output } => {
+                    a.mov(dword_ptr(l.at(*output)), 0xDEAD_BEEFu32)?;
+                    let args = [Arg::I(*state), Arg::At(*output)];
+                    c.com(a, l, DEVICE, DEV7_GET_RENDER_STATE, &args)?;
                 }
                 Step::Stage(s, v) => {
                     let args = [Arg::I(0), Arg::I(*s), Arg::I(*v)];
@@ -2009,6 +2039,25 @@ fn drew_on_the_card(cpu: &Cpu, scene: &Scene) {
 }
 
 fn clear_scene_on(test: &str, scene: &Scene, toadforce: bool) -> (Vec<u32>, Vec<u16>) {
+    let run = run_scene_on(test, scene, toadforce);
+    (run.cleared, run.pixels)
+}
+
+/// A scene that a program ran to its end.
+struct SceneRun {
+    cpu: Box<Cpu>,
+    /// Where the program's data is.
+    data: u32,
+    /// The results of the scene's Clear and ViewportClear steps.
+    cleared: Vec<u32>,
+    /// The render target's pixels, row after row, 5-6-5.
+    pixels: Vec<u16>,
+}
+
+/// `scene` run on a machine with its 3dfx card, or with a ToadForce
+/// that drew it with `toadforce`, once every call but its Clear and
+/// ViewportClear steps succeeded.
+fn run_scene_on(test: &str, scene: &Scene, toadforce: bool) -> SceneRun {
     let mut checked = Vec::new();
     let (exe, data) = scene_program_with(scene, 16, false, &mut checked);
     let mut cpu = if toadforce {
@@ -2030,7 +2079,13 @@ fn clear_scene_on(test: &str, scene: &Scene, toadforce: bool) -> (Vec<u32>, Vec<
             (peek(&cpu, at & !3) >> (8 * (at & 2))) as u16
         })
         .collect();
-    (checked.iter().map(|&i| r[i as usize]).collect(), pixels)
+    let cleared = checked.iter().map(|&i| r[i as usize]).collect();
+    SceneRun {
+        cpu,
+        data,
+        cleared,
+        pixels,
+    }
 }
 
 /// The render target's pixels after `scene` in a 32-bit mode, row
@@ -2049,7 +2104,12 @@ fn draw_scene32(test: &str, scene: &Scene) -> Vec<u32> {
 
 /// The 5-6-5 pixel at (x, y) as 8-bit red, green and blue.
 fn rgb(pixels: &[u16], x: usize, y: usize) -> [u32; 3] {
-    let p = pixels[y * 64 + x] as u32;
+    rgb565(pixels[y * 64 + x])
+}
+
+/// Expand an RGB565 pixel to 8 bits per channel.
+fn rgb565(pixel: u16) -> [u32; 3] {
+    let p = u32::from(pixel);
     let (r, g, b) = (p >> 11, (p >> 5) & 0x3F, p & 0x1F);
     [r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]
 }
@@ -2969,6 +3029,102 @@ fn alpha_blending_mixes_with_the_target() {
     assert_rgb(&p, 48, 30, [0, 0, 255], 0);
 }
 
+/// ALPHABLENDENABLE is a BOOL, which Jane's Attack Squadron sets to 2
+/// and 3: GetRenderState gives back the value set, and every nonzero
+/// value blends as 1 does, on the device `api` picks (the HAL is a
+/// ToadForce's with `toadforce`, else the Voodoo3's).
+fn check_alpha_blend_enable(test: &str, api: Api, toadforce: bool) {
+    const VALUES: [u32; 5] = [0, 1, 2, 3, u32::MAX];
+    const READBACKS: u32 = SCENE_READS.start;
+    const GUID_OFFSET: u32 = 0xC4;
+    let mut steps = vec![
+        // The first step with data puts the D3DDEVICEDESC7 at SCENE.
+        Step::Call(DEV7_GET_CAPS, vec![], vec![0; 236 / 4]),
+        Step::State(RS_SRCBLEND, 5),  // SRCALPHA
+        Step::State(RS_DESTBLEND, 6), // INVSRCALPHA
+    ];
+    for (i, value) in VALUES.into_iter().enumerate() {
+        let x = 4.0 + 12.0 * i as f32;
+        let triangle = |color| {
+            Step::Draw(vec![
+                tl(x, 16.0, 0.5, color),
+                tl(x + 8.0, 16.0, 0.5, color),
+                tl(x, 40.0, 0.5, color),
+            ])
+        };
+        // Draw the blue background with blending disabled before each
+        // case. Even a backend that leaves the last draw's enable
+        // setting in place has to turn blending on for each nonzero.
+        steps.extend([
+            Step::State(RS_ALPHABLENDENABLE, 0),
+            triangle(BLUE),
+            Step::State(RS_ALPHABLENDENABLE, value),
+            Step::ReadState {
+                state: RS_ALPHABLENDENABLE,
+                output: READBACKS + 4 * i as u32,
+            },
+            triangle(0x80FF_0000),
+        ]);
+    }
+    let scene = Scene {
+        api,
+        ..toadforce_scene(steps)
+    };
+    // This checks that every call succeeded and that a ToadForce drew
+    // the scene on the card.
+    let run = run_scene_on(test, &scene, toadforce);
+    let (cpu, data) = (&run.cpu, run.data);
+
+    let expected_guid = if api == Api::D3D7Rgb { RGB } else { HAL };
+    assert_eq!(peek(cpu, data + SCENE + GUID_OFFSET), expected_guid);
+    if !toadforce {
+        let card = cpu.bus.voodoo_status().expect("a Voodoo3");
+        let drew_on_voodoo3 = card["triangles"].as_u64().unwrap() != 0;
+        assert_eq!(drew_on_voodoo3, api == Api::D3D7);
+    }
+
+    let mut pixels = [0u16; VALUES.len()];
+    for (i, value) in VALUES.into_iter().enumerate() {
+        assert_eq!(
+            peek(cpu, data + READBACKS + 4 * i as u32),
+            value,
+            "GetRenderState after setting ALPHABLENDENABLE to {value:#010X}"
+        );
+        // The same interior point in each triangle. Spacing the draws
+        // by a multiple of four preserves their dither phase.
+        let x = 6 + 12 * i;
+        pixels[i] = run.pixels[22 * 64 + x];
+    }
+    assert_eq!(rgb565(pixels[0]), [255, 0, 0], "blending disabled");
+    let blended = rgb565(pixels[1]);
+    assert!(
+        near(blended, [128, 0, 127], 12),
+        "blended pixel: {blended:?}"
+    );
+    assert_ne!(pixels[0], pixels[1]);
+    for (i, value) in VALUES.into_iter().enumerate().skip(2) {
+        assert_eq!(
+            pixels[i], pixels[1],
+            "ALPHABLENDENABLE={value:#010X} should blend like 1 (RGB565)"
+        );
+    }
+}
+
+#[test]
+fn alpha_blend_enable_voodoo3() {
+    check_alpha_blend_enable("alpha_blend_enable_voodoo3", Api::D3D7, false);
+}
+
+#[test]
+fn alpha_blend_enable_toadforce() {
+    check_alpha_blend_enable("alpha_blend_enable_toadforce", Api::D3D7, true);
+}
+
+#[test]
+fn alpha_blend_enable_rgb() {
+    check_alpha_blend_enable("alpha_blend_enable_rgb", Api::D3D7Rgb, false);
+}
+
 /// The Voodoo3 has no source colour as a source factor. 3dfx's Voodoo3
 /// driver (4.11.01.1151) draws a SRCBLEND of SRCCOLOR as the card's
 /// code 2, the destination's colour there: Outlaw Racers' rain
@@ -3468,7 +3624,6 @@ fn the_specular_color_adds_to_textured_and_untextured_triangles() {
 const DDERR_CANNOTATTACHSURFACE: u32 = 0x8876_000A;
 const SURF_DELETE_ATTACHED_SURFACE: u32 = 8;
 const DEV7_SET_RENDER_TARGET: u32 = 8;
-const DEV7_GET_RENDER_STATE: u32 = 21;
 const D3DCMP_LESSEQUAL: u32 = 4;
 
 const DDSCAPS_SYSTEMMEMORY: u32 = 0x800;
@@ -3924,9 +4079,11 @@ fn the_3d_trace_changes_nothing_and_without_it_no_file_is_written() {
     assert!(r_off[1..].iter().all(|&hr| hr == 0), "results: {r_off:X?}");
     assert_eq!(r_on, r_off);
     assert_eq!(pixels_on, pixels_off);
-    // WINDOWS holds the temporary folder the session makes at its start.
-    assert_eq!(files_off, ["T.EXE", "WINDOWS"]);
-    assert_eq!(files_on, ["T.EXE", "WINDOWS", "t.trace", "t.trace.counts"]);
+    // The session makes Program Files and WINDOWS's temporary folder at
+    // its start.
+    let files = ["Program Files", "T.EXE", "WINDOWS"];
+    assert_eq!(files_off, files);
+    assert_eq!(files_on, [&files[..], &["t.trace", "t.trace.counts"]].concat());
 }
 
 #[test]
@@ -4802,6 +4959,95 @@ const D3D7_ENUM_DEVICES: u32 = 3;
 const DEV7_GET_CAPS: u32 = 3;
 /// Where the device's description is read to.
 const CAPS7: u32 = 0x600;
+
+fn check_guard_band_caps(test: &str, d3d7: bool) {
+    const ENUMERATED: u32 = 0x700;
+    const HAL_CAPS: u32 = 0x800;
+    const HEL_CAPS: u32 = 0x900;
+    let band_offset = if d3d7 { 0x98 } else { 0xD8 };
+    let mut d = data();
+    target_desc(&mut d, DESC, if d3d7 { 124 } else { 108 }, 64, 64);
+    for at in [HAL_CAPS, HEL_CAPS] {
+        put32(&mut d, at, 252);
+    }
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(SEEN)))?;
+        a.imul_3(ecx, ecx, 20)?;
+        if d3d7 {
+            a.mov(edx, dword_ptr(esp + 12))?;
+            a.mov(eax, dword_ptr(edx + 0xC4))?;
+        } else {
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.mov(edx, dword_ptr(esp + 20))?;
+            let mut have_desc = a.create_label();
+            a.cmp(eax, HAL)?;
+            a.jne(have_desc)?;
+            a.mov(edx, dword_ptr(esp + 16))?;
+            a.set_label(&mut have_desc)?;
+        }
+        a.mov(dword_ptr(ecx + l.at(ENUMERATED)), eax)?;
+        for i in [0, 4, 8, 12] {
+            a.mov(eax, dword_ptr(edx + band_offset + i))?;
+            a.mov(dword_ptr(ecx + l.at(ENUMERATED + 4 + i as u32)), eax)?;
+        }
+        a.inc(dword_ptr(l.at(SEEN)))?;
+        a.mov(eax, 1)?;
+        a.ret_1(if d3d7 { 16 } else { 24 })?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(ENUM_OK)))?;
+        start(a, l, &mut c, d3d7, false)?;
+        let iid = if d3d7 { IID_D3D7 } else { IID_D3D3 };
+        c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
+        c.com(a, l, D3D, D3D7_ENUM_DEVICES, &[Arg::Val(ENUM_OK), Arg::I(0)])?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let create = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE), Arg::I(0)];
+        let caps = [Arg::At(HAL_CAPS), Arg::At(HEL_CAPS)];
+        if d3d7 {
+            c.com(a, l, D3D, D3D7_CREATE_DEVICE, &create[..3])?;
+            c.com(a, l, DEVICE, DEV7_GET_CAPS, &caps[..1])?;
+        } else {
+            c.com(a, l, D3D, D3D3_CREATE_DEVICE, &create)?;
+            c.com(a, l, DEVICE, 3, &caps)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    for (board, expected) in [
+        (Board::Banshee, [-2048.0, -2048.0, 2048.0, 2048.0]),
+        (Board::Voodoo3, [0.0; 4]),
+    ] {
+        let mut cpu = machine_with(test, Some(board), exe.clone());
+        run_until_done(&mut cpu, data);
+        let calls = results(&cpu, data, peek(&cpu, data + CALLS));
+        assert!(calls[1..].iter().all(|&hr| hr == 0), "{calls:X?}");
+        let read_band = |at| [0, 4, 8, 12].map(|i| peek_f32(&cpu, data + at + i));
+        assert_eq!(peek(&cpu, data + SEEN), 2);
+        assert_eq!(peek(&cpu, data + ENUMERATED), RGB);
+        // The RGB device keeps its band whatever the card. DirectX 8.0a's
+        // reports a nonzero one (`voodoo3-guard-band/win95-dx8a.txt`),
+        // which waits for a measurement of 9.0c's (#3592).
+        assert_eq!(read_band(ENUMERATED + 4), [0.0; 4], "{board:?} RGB");
+        assert_eq!(peek(&cpu, data + ENUMERATED + 20), HAL);
+        let enumerated = read_band(ENUMERATED + 24);
+        let device = read_band(HAL_CAPS + band_offset as u32);
+        assert_eq!((enumerated, device), (expected, expected), "{board:?}: enum and device");
+    }
+}
+
+#[test]
+fn direct3d_6_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d6_guard_band_caps", false);
+}
+
+#[test]
+fn direct3d_7_reports_voodoo3_guard_band_caps() {
+    check_guard_band_caps("d3d7_guard_band_caps", true);
+}
 
 /// A program that lists Direct3D 7's devices, makes the T&L HAL
 /// device and reads its description: its results, with the machine
