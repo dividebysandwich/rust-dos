@@ -76,9 +76,7 @@ What each image keeps:
   disc's Q subchannel in that track gives other sectors' addresses, and
   a real drive reports them as they are. The check has passed only from
   an image with the dump's subchannel file beside the CUE sheet, so keep
-  it there. disc-archiver's README lists ProtectCD V5 among the protections
-  that time reads, as SecuROM 4.8 does (below), and a dump with DPM keeps
-  what they time.
+  it there.
 - SecuROM marks the disc in its subchannel. SecuROM 1 seeks and asks the
   drive where its head is, and rust-dos answers from the subchannel the
   image keeps. A CUE sheet keeps the subchannel only with a `.sub` or
