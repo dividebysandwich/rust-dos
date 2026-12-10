@@ -2154,6 +2154,8 @@ DeleteMetaFile
 PlayMetaFile
 GetAspectRatioFilterEx
 GetFontLanguageInfo
+GetCharABCWidthsFloatA
+GetCharABCWidthsFloatW
 
 DLL OLE32.DLL
 CoInitialize

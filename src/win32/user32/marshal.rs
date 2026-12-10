@@ -28,7 +28,7 @@ use crate::win32::memory::{MEM_PRIVATE, PAGE, PAGE_READWRITE, SHARED, SYSTEM};
 
 /// The W32 version whose states have the marshalled data of messages
 /// (`Sent::data` and `Queue::reply_data`).
-pub const MARSHAL_SAVED: u16 = 165;
+pub const MARSHAL_SAVED: u16 = 166;
 
 const WM_COPYDATA: u32 = 0x004A;
 

@@ -2957,6 +2957,144 @@ fn a_timer_set_on_another_thread_s_window_goes_to_that_thread() {
     assert_eq!(code, 0x37);
 }
 
+/// AttachThreadInput between the main thread and a second thread that
+/// made a window, as Disney's Magic Artist Studio attaches to the
+/// thread of a window: Windows 98 SE's answers
+/// (fixtures/probe-attach-thread-input). A thread attached to itself and
+/// a detach with no attach fail; while attached, SetFocus on the other
+/// thread's window works and GetFocus gives it; attaches count, so after
+/// two the first detach leaves the queue shared and the second ends it,
+/// and the main thread's focus isn't the other's window afterwards. Each
+/// check sets a bit of the exit code, and those that share a bit with
+/// the check before them clear it when they fail.
+#[test]
+fn attach_thread_input_shares_the_focus_until_the_detach() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "AttachThreadInput",
+        "SetFocus",
+        "GetFocus",
+        "CreateThread",
+        "Sleep",
+        "GetCurrentThreadId",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    const HWND: u32 = 0x20;
+    const TID: u32 = 0x24;
+    const CLASS: u32 = 0x30;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateThread(NULL, 0, thread, NULL, 0, &tid): the call pushes
+        // the code after it, the thread's, as the start address.
+        a.push(l.at(TID) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut create = a.create_label();
+        a.call(create)?;
+        // The thread: CreateWindowExA(0, "STATIC", NULL, WS_POPUP |
+        // WS_VISIBLE, 0, 0, 10, 10, ...), then sleeps until the main
+        // thread's ExitProcess ends it.
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(dword_ptr(l.at(HWND)), eax)?;
+        let mut sleep = a.create_label();
+        a.set_label(&mut sleep)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(sleep)?;
+        a.set_label(&mut create)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        // Sets `bit` in ebx when eax is (`nonzero`) or isn't zero.
+        let check = |a: &mut CodeAssembler, bit: i32, nonzero: bool| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.test(eax, eax)?;
+            if nonzero {
+                a.jz(skip)?;
+            } else {
+                a.jnz(skip)?;
+            }
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        // Clears `bit`, which an earlier check set, when eax is zero.
+        let also = |a: &mut CodeAssembler, bit: i32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.test(eax, eax)?;
+            a.jnz(skip)?;
+            a.and(ebx, !bit)?;
+            a.set_label(&mut skip)
+        };
+        // AttachThreadInput(thread, other, attach); `other` is this
+        // thread or the second.
+        let attach = |a: &mut CodeAssembler, own: bool, on: i32| -> Result<(), IcedError> {
+            a.push(on)?;
+            if own {
+                a.push(esi)?;
+            } else {
+                a.push(dword_ptr(l.at(TID)))?;
+            }
+            a.push(esi)?;
+            a.call(f("AttachThreadInput"))
+        };
+        // Whether GetFocus gives the second thread's window, in eax.
+        let focus_is_theirs = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.call(f("GetFocus"))?;
+            a.cmp(eax, dword_ptr(l.at(HWND)))?;
+            a.sete(al)?;
+            a.movzx(eax, al)
+        };
+        let set_focus = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(dword_ptr(l.at(HWND)))?;
+            a.call(f("SetFocus"))
+        };
+        // Not attached: SetFocus on their window doesn't take.
+        set_focus(a)?;
+        focus_is_theirs(a)?;
+        check(a, 0x01, false)?;
+        attach(a, true, 1)?;
+        check(a, 0x02, false)?;
+        attach(a, false, 0)?;
+        check(a, 0x04, false)?;
+        attach(a, false, 1)?;
+        check(a, 0x08, true)?;
+        attach(a, false, 1)?;
+        also(a, 0x08)?;
+        set_focus(a)?;
+        focus_is_theirs(a)?;
+        check(a, 0x10, true)?;
+        // The first detach undoes one attach: still shared.
+        attach(a, false, 0)?;
+        check(a, 0x20, true)?;
+        focus_is_theirs(a)?;
+        also(a, 0x20)?;
+        attach(a, false, 0)?;
+        also(a, 0x20)?;
+        attach(a, false, 0)?;
+        check(a, 0x40, false)?;
+        focus_is_theirs(a)?;
+        check(a, 0x80, false)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("attach_thread_input", image);
+    assert_eq!(code, 0xFF);
+}
+
 /// A thread sets a timer on a window of the main thread, which waits in
 /// MsgWaitForMultipleObjects with no time-out and hasn't looked for
 /// messages before, then sets it again for later. The wait ends when the
@@ -10274,6 +10412,109 @@ fn msvcrt_finds_files_by_their_long_names() {
     });
     let movie = ("long_movie.dcr", b"movie".to_vec());
     let mut cpu = machine_with("msvcrt_long_names", &[("T.EXE", exe), movie]);
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    let code = cpu.errorlevel;
+    assert_eq!(
+        code,
+        0xFF,
+        "the checks that failed: {:08b} {}",
+        !code,
+        printed(&cpu)
+    );
+}
+
+/// MSVCRT's _getdiskfree gives what GetDiskFreeSpaceA gives, as
+/// Windows 98 SE's does (fixtures/probe-msvcrt-getdiskfree): 0 and the
+/// total and free clusters, sectors per cluster and bytes per sector,
+/// each in its own field, for the current drive (0) and C: (3). A drive
+/// that isn't there gives 15, and a number past 26 gives 87, with the
+/// struct left as it was. Reader Rabbit Learn to Read with Phonics
+/// checks the space as it starts. Each check sets a bit of the exit
+/// code.
+#[test]
+fn msvcrt_getdiskfree_gives_the_free_space_of_get_disk_free_space() {
+    use Arg::I;
+    let crt: &[&str] = &["_getdiskfree"];
+    let k32: &[&str] = &["GetDiskFreeSpaceA"];
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", crt), ("KERNEL32.DLL", k32)];
+    // Three _diskfree_t, then GetDiskFreeSpaceA's sectors per cluster,
+    // bytes per sector, free and total clusters for the current drive
+    // and for C:, and "C:\".
+    const CURRENT: u32 = 0x00;
+    const DRIVE_C: u32 = 0x10;
+    const MISSING: u32 = 0x20;
+    const WINDOWS: u32 = 0x30;
+    const WINDOWS_C: u32 = 0x40;
+    const ROOT_C: u32 = 0x50;
+    let mut data = vec![0; 0x58];
+    put(&mut data, MISSING as usize, &[0x5A; 16]);
+    put(&mut data, ROOT_C as usize, b"C:\\\0");
+    // Leaves ZF set if the _diskfree_t at `crt` holds what
+    // GetDiskFreeSpaceA put at `windows`, field by field.
+    fn same_space(
+        a: &mut CodeAssembler,
+        l: &Layout,
+        crt: u32,
+        windows: u32,
+    ) -> Result<(), IcedError> {
+        a.xor(ecx, ecx)?;
+        // total, free, sectors per cluster and bytes per sector.
+        for (field, from) in [(0, 12), (4, 8), (8, 0), (12, 4)] {
+            a.mov(eax, dword_ptr(l.at(crt + field)))?;
+            a.cmp(eax, dword_ptr(l.at(windows + from)))?;
+            a.setne(al)?;
+            a.movzx(eax, al)?;
+            a.or(ecx, eax)?;
+        }
+        a.test(ecx, ecx)
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let at = |offset: u32| I(l.at(offset) as u32);
+        let space = |a: &mut CodeAssembler, root: Arg, to: u32| {
+            call_with(a, l.import(1), &[root, at(to), at(to + 4), at(to + 8), at(to + 12)])
+        };
+        a.xor(ebx, ebx)?;
+        call_with(a, l.import(0), &[I(0), at(CURRENT)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        call_with(a, l.import(0), &[I(3), at(DRIVE_C)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 1)?;
+        space(a, I(0), WINDOWS)?;
+        space(a, at(ROOT_C), WINDOWS_C)?;
+        same_space(a, l, CURRENT, WINDOWS)?;
+        check(a, false, 2)?;
+        same_space(a, l, DRIVE_C, WINDOWS_C)?;
+        check(a, false, 3)?;
+        // Q:, which the machine doesn't have.
+        call_with(a, l.import(0), &[I(17), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 15)?;
+        check(a, false, 4)?;
+        call_with(a, l.import(0), &[I(27), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 87)?;
+        check(a, false, 5)?;
+        call_with(a, l.import(0), &[I(0xFFFF_FFFF), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 87)?;
+        check(a, false, 6)?;
+        // None of the three wrote to the struct.
+        a.xor(ecx, ecx)?;
+        for field in 0..4 {
+            a.cmp(dword_ptr(l.at(MISSING + 4 * field)), 0x5A5A_5A5A)?;
+            a.setne(al)?;
+            a.movzx(eax, al)?;
+            a.or(ecx, eax)?;
+        }
+        a.test(ecx, ecx)?;
+        check(a, false, 7)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let mut cpu = machine("msvcrt_getdiskfree", exe);
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
     let code = cpu.errorlevel;
     assert_eq!(
@@ -20424,6 +20665,140 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
     });
     let code = run_family("task_modal_box_reactivates", &[("T.EXE", program)]);
     assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
+#[test]
+fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
+    // The text control of a message box has SS_NOPREFIX and draws an
+    // ampersand as it is, and Windows 98 SE sizes it for that: the
+    // control is as tall as DrawTextA's height for the text in its width
+    // with DT_NOPREFIX (fixtures/probe-msgbox-ampersand). The widest
+    // line of this text has "& " in it, as in the message of Read, Write
+    // & Type! that lost its last line: measured as a prefix, that line
+    // was narrower than drawn, so it wrapped once more than measured.
+    fn ge(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
+        a.setge(r)
+    }
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "GetDlgItem",
+        "GetClientRect",
+        "GetDC",
+        "ReleaseDC",
+        "SendMessageA",
+        "DrawTextA",
+    ];
+    let gdi32 = ["SelectObject"];
+    const WM_COMMAND: i32 = 0x111;
+    const WM_GETFONT: i32 = 0x31;
+    const IDOK: i32 = 1;
+    // DT_CALCRECT | DT_NOPREFIX | DT_EXPANDTABS | DT_WORDBREAK.
+    const MEASURE: i32 = 0x400 | 0x800 | 0x40 | 0x10;
+    // DT_CALCRECT | DT_NOPREFIX | DT_SINGLELINE.
+    const LINE: i32 = 0x400 | 0x800 | 0x20;
+    let text = "Setup copies the program's files to the folder you\n\
+                picked, then checks them & writes the settings it needs\n\
+                to start. This can take some minutes on an old PC,\n\
+                so wait until this window closes.\0";
+    // The text at 0x100 and "X" at 0xF0; the box at 0x10, its text
+    // control at 0x14, the DC at 0x18, the control's client rectangle at
+    // 0x20, the measured one at 0x30, a line's rectangle at 0x40 and its
+    // height at 0x50.
+    let mut data = vec![0u8; 0x100];
+    data[0xF0] = b'X';
+    data.extend_from_slice(text.as_bytes());
+    let imports: [(&str, &[&str]); 3] = [
+        ("KERNEL32.DLL", &kernel32),
+        ("USER32.DLL", &user32),
+        ("GDI32.DLL", &gdi32),
+    ];
+    let names: Vec<&str> = kernel32
+        .iter()
+        .chain(&user32)
+        .chain(&gdi32)
+        .copied()
+        .collect();
+    let program = program_for(pe::SUBSYSTEM_GUI, BASE, false, &imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let var = |at: u32| dword_ptr(l.at(at));
+        let (client, measured) = (l.at(0x20) as i32, l.at(0x30) as i32);
+        a.xor(ebx, ebx)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer, measures the box's text control and presses OK.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        a.mov(var(0x10), eax)?;
+        push_args(a, &[0, 0xFFFF])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("GetDlgItem"))?;
+        a.mov(var(0x14), eax)?;
+        push_args(a, &[0, client])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("GetClientRect"))?;
+        a.push(var(0x14))?;
+        a.call(f("GetDC"))?;
+        a.mov(var(0x18), eax)?;
+        push_args(a, &[0, WM_GETFONT, 0, 0])?;
+        a.mov(eax, var(0x14))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("SendMessageA"))?;
+        a.push(eax)?;
+        a.push(var(0x18))?;
+        a.call(f("SelectObject"))?;
+        a.mov(eax, var(0x28))?;
+        a.mov(var(0x38), eax)?;
+        push_args(a, &[0, l.at(0x100) as i32, -1, measured, MEASURE])?;
+        a.mov(eax, var(0x18))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("DrawTextA"))?;
+        // A line's height, which DrawTextA returns.
+        push_args(a, &[0, l.at(0xF0) as i32, -1, l.at(0x40) as i32, LINE])?;
+        a.mov(eax, var(0x18))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("DrawTextA"))?;
+        a.mov(var(0x50), eax)?;
+        a.push(var(0x18))?;
+        a.push(var(0x14))?;
+        a.call(f("ReleaseDC"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(eax, var(0x10))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        let text = l.at(0x100) as i32;
+        push_args(a, &[0, text, text, 0x10])?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 0)?;
+        // Four lines or more were measured, and the control holds them.
+        a.mov(eax, var(0x50))?;
+        a.shl(eax, 2)?;
+        a.cmp(var(0x3C), eax)?;
+        bit_if(a, ge, 1)?;
+        a.mov(eax, var(0x2C))?;
+        a.cmp(eax, var(0x3C))?;
+        bit_if(a, ge, 2)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("msgbox_ampersand", &[("T.EXE", program)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
 }
 
 #[test]

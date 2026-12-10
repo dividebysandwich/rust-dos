@@ -866,6 +866,7 @@ static APIS: &[Api] = &[
     stdcall("SetWindowsHookExW", 576, 4, not_implemented),
     stdcall("CallMsgFilterA", 20, 2, hook::call_msg_filter),
     // Input: focus, activation, keyboard, mouse.
+    stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
     stdcall("SetFocus", 529, 1, input::set_focus),
     stdcall("GetFocus", 257, 0, input::get_focus),
     stdcall("SetActiveWindow", 511, 1, input::set_active_window),
