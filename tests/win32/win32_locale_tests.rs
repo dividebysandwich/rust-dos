@@ -33,6 +33,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetLocaleInfoA",
             "CompareStringA",
             "GetDateFormatA",
+            "SetLastError",
+            "GetLastError",
         ],
     ),
     ("USER32.DLL", &["CharUpperBuffA"]),
@@ -52,6 +54,8 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "CreateFontA",
             "GetCharWidth32A",
             "GetCharWidth32W",
+            "GetCharABCWidthsA",
+            "GetCharABCWidthsW",
         ],
     ),
 ];
@@ -545,4 +549,79 @@ fn a_russian_windows_measures_unicode_in_its_code_page() {
     assert_ne!(w[0], w[3], "і and '?' are as wide: the test can't tell");
     assert_eq!(w[1], w[0]);
     assert_eq!(w[2], w[3]);
+}
+
+/// GetCharABCWidthsA and W as Windows 98 SE gives them
+/// (fixtures/probe-get-char-abc-widths-w): W fails with
+/// ERROR_CALL_NOT_IMPLEMENTED. A takes a range past FFh, a code modulo
+/// 10000h, and one from 100h to FFFFh as 7Fh; a range that ends before
+/// it starts, and a raster font, fail with no error set.
+#[test]
+fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
+    use Arg::*;
+    const FACE: u32 = 0x600;
+    const ABC: u32 = 0x800;
+    const RANGE: u32 = 0xF00;
+    let abc = |i: u32| At(ABC + 0x20 * i);
+    let calls = vec![
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateFontA",
+            &[
+                I(-20i32 as u32),
+                I(0),
+                I(0),
+                I(0),
+                I(400),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+                At(FACE),
+            ],
+        ),
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x41), I(0x41), abc(0)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x7F), I(0x7F), abc(1)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x141), I(0x141), abc(2)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x1_0041), I(0x1_0041), abc(3)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x20), I(0x17F), At(RANGE)]),
+        call("SetLastError", &[I(0)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x43), I(0x41), abc(4)]),
+        call("GetLastError", &[]),
+        call("GetCharABCWidthsW", &[Res(0), I(0x41), I(0x41), abc(5)]),
+        call("GetLastError", &[]),
+        // SYSTEM_FONT, a raster font.
+        call("GetStockObject", &[I(13)]),
+        call("SelectObject", &[Res(0), Res(13)]),
+        call("SetLastError", &[I(0)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x41), I(0x41), abc(6)]),
+        call("GetLastError", &[]),
+        // No buffer, in the TrueType font: Windows 98 ends the program,
+        // rust-dos fails the call.
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("SetLastError", &[I(0)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x41), I(0x41), I(0)]),
+        call("GetLastError", &[]),
+    ];
+    let mut data = vec![0u8; DATA_SIZE];
+    data[FACE as usize..][..6].copy_from_slice(b"Arial\0");
+    let (cpu, at) = run("abc_widths", Win32Locale::EnUs, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[3..8], [1, 1, 1, 1, 1]);
+    assert_eq!((r[9], r[10]), (0, 0));
+    assert_eq!((r[11], r[12]), (0, 120));
+    assert_eq!((r[16], r[17]), (0, 0));
+    assert_eq!((r[20], r[21]), (0, 87));
+    let triple = |lin: u32| [0, 4, 8].map(|o| peek(&cpu, at + lin + o));
+    let (a41, a7f) = (triple(ABC), triple(ABC + 0x20));
+    assert_ne!(a41, a7f, "A and 7Fh are alike: the test can't tell");
+    assert_eq!(triple(ABC + 0x40), a7f);
+    assert_eq!(triple(ABC + 0x60), a41);
+    assert_eq!(triple(RANGE + 12 * (0x41 - 0x20)), a41);
+    assert_eq!(triple(RANGE + 12 * (0x141 - 0x20)), a7f);
 }

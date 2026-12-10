@@ -2576,9 +2576,20 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
 /// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font (an
 /// added file's, Arial, Times New Roman or Courier New), each byte's ABC
 /// in logical units, from its glyph as TextOut draws it (`Realized::abc`).
-/// A raster font has none, and the call fails, as on Windows 98. Magic:
-/// The Gathering lays out Shandalar's text with them, in fonts of its own
-/// TrueType files.
+/// Magic: The Gathering lays out Shandalar's text with them, in fonts of
+/// its own TrueType files.
+///
+/// Windows 98 SE (fixtures/probe-get-char-abc-widths-w): a raster font
+/// has none, and the call fails, as does a range that ends before it
+/// starts, both with no error set. A range may go past FFh: a code is
+/// taken modulo 10000h, and one from 100h to FFFFh has no character,
+/// so it gets the ABC of 7Fh, which has none in code page 1252 either.
+/// The probe ran on code page 1252 only: a double-byte code page's
+/// characters past FFh get 7Fh's here too (#3693).
+///
+/// Two cases fail here with ERROR_INVALID_PARAMETER where Windows 98
+/// does otherwise: no buffer, which ends the program there, and a range
+/// of more than 10000h codes, which keeps the buffer within reason.
 pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, first, last, at] = args else {
         unreachable!()
@@ -2586,7 +2597,10 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(FALSE);
     };
-    if !f.truetype_face || last < first || last > 0xFF || at == 0 {
+    if !f.truetype_face || last < first {
+        return Some(FALSE);
+    }
+    if at == 0 || last - first >= 0x1_0000 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
@@ -2595,7 +2609,8 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
     let words: Vec<u32> = (first..=last)
         .flat_map(|ch| {
-            let (a, b, c) = f.abc(ch as u8);
+            let byte = u8::try_from(ch & 0xFFFF).unwrap_or(0x7F);
+            let (a, b, c) = f.abc(byte);
             [logical(a) as u32, logical(b) as u32, logical(c) as u32]
         })
         .collect();
