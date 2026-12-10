@@ -16,14 +16,19 @@ python fixtures/probe-debug-coverage/probe.py RUST_DOS
 It needs `nasm` on `PATH`. It starts the program with
 `--debug-server 127.0.0.1:0` and its own `--log`, in a temporary folder
 that it deletes at the end. The sizes are the bytes of the replies; the
-probe takes no timings.
+probe takes no timings. The trace's size changes a little from run to
+run, as each entry's `t_ms` is the host's time; its entries don't. It
+exits with 1 when coverage and the trace disagree, the trace dropped
+entries or it has none in the program's segment, or a run doesn't stop
+at the time it asked for, and with 0 when they agree or the build has
+no coverage to compare.
 
 `results.txt` is its output with a release build of main (1.10.1,
-dc7da15) and of f4f15ca9e. What it shows:
+dc7da15) and of e3621b8b3. What it shows:
 
 - On main, learning the 8 addresses takes paging 2,999,528 trace
   entries, 1,373,484,410 bytes of JSON (about 1.37 GB), and `features`
   has no `coverage`.
-- At f4f15ca9e the same trace is taken, and one coverage request of 621
+- At e3621b8b3 the same trace is taken, and one coverage request of 657
   bytes gives the same 8 addresses, with the same count for each as the
   trace, and their lengths.

@@ -7,7 +7,10 @@ handler) into a temporary folder and runs it in RUST_DOS (a rust-dos program) wi
 --deterministic to 2000 ms. Then it turns on both the trace and code coverage for
 1 s of emulated time, pages the whole trace out as JSON and counts each CS:IP of
 the program's segment, and fetches the coverage of the same segment in one
-request. The two must agree on every address and its count.
+request. The two must agree on every address and its count: it exits with 1 if
+they don't, the trace dropped entries or it has none in the segment, or a run
+doesn't stop at the time it asked for, and with 0 if they do or the build has no
+coverage to compare (as main before it).
 """
 import collections
 import json
@@ -31,16 +34,21 @@ def start(exe, folder):
                               '--debug-server', '127.0.0.1:0',
                               '--log', str(folder / 'rust-dos.log'), '-d', str(folder)],
                              stdout=out, stderr=subprocess.STDOUT)
-    deadline = time.time() + 60
-    while time.time() < deadline:
-        found = re.search(r'127\.0\.0\.1:\d+', (folder / 'stdout.txt').read_text(errors='replace'))
-        if found:
-            return f'http://{found.group(0)}/api/', p
-        if p.poll() is not None:
-            sys.exit('rust-dos exited before its debug server started')
-        time.sleep(0.2)
-    p.kill()
-    sys.exit('no debug server address on stdout')
+    try:
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            text = (folder / 'stdout.txt').read_text(errors='replace')
+            found = re.search(r'127\.0\.0\.1:\d+', text)
+            if found:
+                return f'http://{found.group(0)}/api/', p
+            if p.poll() is not None:
+                sys.exit(f'rust-dos exited with {p.returncode} before its debug server started')
+            time.sleep(0.2)
+        sys.exit('no debug server address on stdout')
+    except BaseException:
+        p.kill()
+        p.wait()  # else the folder's cleanup finds its files still open
+        raise
 
 
 def main():
@@ -62,19 +70,25 @@ def main():
         def api(method, path, body=None):
             return json.loads(req(method, path, body))
 
+        def run_to(ms):
+            """Resume until ms of emulated time; exit unless it stopped there."""
+            op = api('POST', 'control/resume', {'until_ms': ms})
+            # Shorter than req's 600 s, so the server's answer comes first.
+            stop = api('GET', f'control/wait?after={op["seq"]}&timeout_ms=300000')
+            if stop.get('paused') is not True or stop.get('reason') != 'time':
+                sys.exit(f'the run to {ms} ms stopped otherwise: {json.dumps(stop)}')
+
         try:
             version = api('GET', 'version')
             offered = 'coverage' in version.get('features', [])
             print('rust-dos', version['version'], '| features has coverage:', offered)
             api('POST', 'control/run', {'command': 'busy'})
-            op = api('POST', 'control/resume', {'until_ms': 2000})
-            api('GET', f'control/wait?after={op["seq"]}&timeout_ms=600000')
+            run_to(2000)
             cs = api('GET', 'status')['cs_ip'].split(':')[0]
             api('POST', 'trace', {'enabled': True, 'clear': True})
             if offered:
                 api('POST', 'coverage', {'enabled': True, 'clear': True})
-            op = api('POST', 'control/resume', {'until_ms': 3000})
-            api('GET', f'control/wait?after={op["seq"]}&timeout_ms=600000')
+            run_to(3000)
             api('POST', 'trace', {'enabled': False})
             if offered:
                 api('POST', 'coverage', {'enabled': False})
@@ -91,6 +105,10 @@ def main():
                 cursor = page['next']
             print(f'trace:    {sum(traced.values())} entries, {len(traced)} distinct CS:IP, '
                   f'{size} bytes of JSON, {dropped} dropped')
+            # An empty trace and an empty coverage agree, but compare nothing:
+            # the program didn't run in the window, or neither recorded.
+            if not traced:
+                sys.exit(f'the trace has no instructions in segment {cs}')
 
             if not offered:
                 print('coverage: not offered by this build')
@@ -107,6 +125,8 @@ def main():
                 print(f'  {e["cs_ip"]}  len {e["len"]}  hits {e["hits"]:>8}  '
                       f'trace {traced[e["cs_ip"]]:>8}')
             print('same addresses and counts as the trace:', traced == covered)
+            if traced != covered or dropped:
+                sys.exit(1)
         finally:
             try:
                 api('POST', 'control/quit')
@@ -116,6 +136,7 @@ def main():
                 p.wait(10)
             except subprocess.TimeoutExpired:
                 p.kill()
+                p.wait()
 
 
 if __name__ == '__main__':
