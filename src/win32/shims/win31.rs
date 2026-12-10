@@ -112,7 +112,11 @@
 //! and reads timeGetTime's clock. Windows for Workgroups 3.11 shows all
 //! of these: a posted message's time and GetMessageTime are GetTickCount
 //! when it was posted, a timer's callback gets the WM_TIMER's time, and
-//! TimerCount moves on by 1 ms with timeGetTime (`msgtime.c` there).
+//! TimerCount moves on by 1 ms with timeGetTime (`msgtime.c` there). A
+//! message keeps its time in whole milliseconds, so the task's
+//! milliseconds count a tick from its first whole one
+//! (`idle::win31_millis`): a message stamped in the millisecond in
+//! which the tick falls has GetTickCount's time then.
 //!
 //! A timer comes at the first tick at which GetTickCount has moved on its
 //! period since the timer's last message: one of 10 or 54 ms once a

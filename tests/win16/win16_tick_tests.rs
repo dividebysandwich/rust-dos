@@ -99,11 +99,11 @@ fn timer_count_step() -> Code {
     })
 }
 
-/// A program that waits until GetTickCount moves on, then 5 ms more of
-/// timeGetTime, posts itself a message and gets it, and ends with the
+/// A program that waits until GetTickCount moves on, then `wait` ms more
+/// of timeGetTime, posts itself a message and gets it, and ends with the
 /// low byte of the message's time (or GetMessageTime's, when
 /// `message_time`) less GetTickCount's reading at the step.
-fn message_time_after_step(message_time: bool) -> Code {
+fn message_time_after_step(message_time: bool, wait: u8) -> Code {
     let (user, tick) = GET_TICK_COUNT;
     let (mm, time) = TIME_GET_TIME;
     let mut code = Code::new();
@@ -116,14 +116,16 @@ fn message_time_after_step(message_time: bool) -> Code {
     let back = again.wrapping_sub(code.here() + 2) as u8;
     code.emit(&[0x74, back]); // je again
     code.emit(&[0x89, 0xC6]); // mov si,ax
-    code.call(mm, time);
-    code.emit(&[0x89, 0xC7]); // mov di,ax
-    let wait = code.here();
-    code.call(mm, time);
-    code.emit(&[0x29, 0xF8]); // sub ax,di
-    code.emit(&[0x83, 0xF8, 0x05]); // cmp ax,5
-    let back = wait.wrapping_sub(code.here() + 2) as u8;
-    code.emit(&[0x72, back]); // jb wait
+    if wait > 0 {
+        code.call(mm, time);
+        code.emit(&[0x89, 0xC7]); // mov di,ax
+        let again = code.here();
+        code.call(mm, time);
+        code.emit(&[0x29, 0xF8]); // sub ax,di
+        code.emit(&[0x83, 0xF8, wait]); // cmp ax,wait
+        let back = again.wrapping_sub(code.here() + 2) as u8;
+        code.emit(&[0x72, back]); // jb again
+    }
     // PostAppMessage(GetCurrentTask(), WM_USER, 0, 0).
     code.call("KERNEL", GET_CURRENT_TASK);
     code.emit(&[0x50]); // push ax
@@ -239,17 +241,29 @@ fn timer_count_moves_on_every_millisecond_with_the_win31_shims() {
 
 #[test]
 fn a_message_s_time_is_get_tick_count_s_with_the_win31_shims() {
-    let (late, log) = run_code("ticks_msg_win31", &message_time_after_step(false), true);
+    let (late, log) = run_code("ticks_msg_win31", &message_time_after_step(false, 5), true);
     assert_eq!(late, 0, "{log}");
-    let (late, log) = run_code("ticks_msgtime_win31", &message_time_after_step(true), true);
+    let (late, log) = run_code("ticks_msgtime_win31", &message_time_after_step(true, 5), true);
+    assert_eq!(late, 0, "{log}");
+}
+
+#[test]
+fn a_message_posted_as_get_tick_count_moves_on_has_its_time_with_the_win31_shims() {
+    // Posted in the millisecond in which the PC's timer ticks, the
+    // message still has the time GetTickCount gave just before.
+    let code = message_time_after_step(false, 0);
+    let (late, log) = run_code("ticks_msg_at_step_win31", &code, true);
+    assert_eq!(late, 0, "{log}");
+    let code = message_time_after_step(true, 0);
+    let (late, log) = run_code("ticks_msgtime_at_step_win31", &code, true);
     assert_eq!(late, 0, "{log}");
 }
 
 #[test]
 fn a_message_s_time_is_to_the_millisecond_without_the_shims() {
-    let (late, log) = run_code("ticks_msg_98", &message_time_after_step(false), false);
+    let (late, log) = run_code("ticks_msg_98", &message_time_after_step(false, 5), false);
     assert!((5..54).contains(&late), "{late}\n{log}");
-    let (late, log) = run_code("ticks_msgtime_98", &message_time_after_step(true), false);
+    let (late, log) = run_code("ticks_msgtime_98", &message_time_after_step(true, 5), false);
     assert!((5..54).contains(&late), "{late}\n{log}");
 }
 

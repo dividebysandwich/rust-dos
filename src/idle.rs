@@ -1461,10 +1461,19 @@ const WIN31_TICK_NS: u64 = 54_925_439;
 /// microseconds of the machine's clock: the timer's ticks so far, at
 /// 54.925 ms each, rounded down. It moves on once a tick, by 55 ms and
 /// every eighth or so time by 54, as on Windows for Workgroups 3.11
-/// (win32/shims/win31.rs).
+/// (win32/shims/win31.rs). A tick counts from its first whole
+/// millisecond (`win31_tick_start`), so that a message, whose time is
+/// kept in whole milliseconds, has the time GetTickCount gave when it
+/// was stamped (`win16::task_time`).
 pub(crate) fn win31_millis(micros: u64) -> u64 {
-    let ticks = micros * 1000 / WIN31_TICK_NS;
+    let ticks = micros / 1000 * 1_000_000 / WIN31_TICK_NS;
     ticks * WIN31_TICK_NS / 1_000_000
+}
+
+/// The microsecond at which Windows 3.1's milliseconds (`win31_millis`)
+/// count the timer's tick `tick`: its first whole millisecond.
+fn win31_tick_start(tick: u64) -> u64 {
+    (tick * WIN31_TICK_NS).div_ceil(1_000_000) * 1000
 }
 
 /// The first millisecond of the machine's clock at which Windows 3.1's
@@ -1485,14 +1494,11 @@ pub(crate) fn win31_millis_start(ms: u64) -> u64 {
 /// for Workgroups 3.11 (fixtures/probe-win16-ticks/). A timer of 10 or
 /// 54 ms so comes once a tick, one of 56 to 100 ms every second tick,
 /// and one of 55 or 110 ms a tick later when a step of 54 ms falls in it.
-/// It is due at the tick's first whole millisecond: a message keeps its
-/// time in whole milliseconds, and the one the tick starts in belongs to
-/// the tick before, so a message taken there would get a time
-/// (`win16::task_time`) a tick behind GetTickCount's.
+/// It is due when `win31_millis` counts that tick, so its message has
+/// GetTickCount's time then.
 pub(crate) fn win31_timer_due(from: u64, elapse: u32) -> u64 {
     let ms = win31_millis(from) + elapse as u64;
-    let tick = (ms * 1_000_000).div_ceil(WIN31_TICK_NS);
-    (tick * WIN31_TICK_NS).div_ceil(1_000_000) * 1000
+    win31_tick_start((ms * 1_000_000).div_ceil(WIN31_TICK_NS))
 }
 
 /// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
@@ -1501,8 +1507,8 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
     let ms = win31_millis(micros) as u32;
     if *cpu.bus.observe.on {
-        let tick = micros * 1000 / WIN31_TICK_NS + 1;
-        let next = cpu.bus.clock.icount_at_micros((tick * WIN31_TICK_NS).div_ceil(1000));
+        let tick = micros / 1000 * 1_000_000 / WIN31_TICK_NS + 1;
+        let next = cpu.bus.clock.icount_at_micros(win31_tick_start(tick));
         clock_service(cpu, count::Source::Win31Millis, ms as u64, next, None);
     }
     ms
@@ -2532,15 +2538,15 @@ mod tests {
         ];
         let tick = |micros: u64| micros * 1000 / WIN31_TICK_NS;
         for (elapse, ticks) in periods {
-            let mut from = (5 * WIN31_TICK_NS).div_ceil(1000);
+            let mut from = win31_tick_start(5);
             for _ in 0..500 {
                 let due = win31_timer_due(from, elapse);
                 let n = tick(due) - tick(from);
                 assert!(ticks.contains(&n), "{elapse} ms: {n} ticks");
-                // At the tick's first whole millisecond, where the time
-                // in whole milliseconds is in the tick too.
-                assert_eq!(due, (tick(due) * WIN31_TICK_NS).div_ceil(1_000_000) * 1000);
-                assert_eq!(win31_millis(due / 1000 * 1000), win31_millis(due));
+                // When win31_millis counts the tick: at its first whole
+                // millisecond, and not a microsecond before.
+                assert_eq!(due, win31_tick_start(tick(due)));
+                assert!(win31_millis(due - 1) < win31_millis(due));
                 from = due;
             }
         }
