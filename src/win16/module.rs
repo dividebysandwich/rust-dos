@@ -351,8 +351,15 @@ fn find_file(
 ) -> Option<(String, Vec<u8>)> {
     let name = with_extension(name, "DLL");
     search_paths(cpu, &name, dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
-        (ne::is_ne(&file) && !fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
+        let file = cpu.peek_program_file(&path)?;
+        if !ne::is_ne(&file) {
+            // Passed over once its headers show it isn't an NE file: only
+            // they are read.
+            cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
+            return None;
+        }
+        cpu.charge_program_read(&path, crate::diskio::program_image_len(&file, true) as u32);
+        (!fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
             .then(|| (path, file.to_vec()))
     })
 }
@@ -368,7 +375,10 @@ pub(super) fn find_program(cpu: &mut Cpu, name: &str) -> Option<(String, crate::
     let name = with_extension(name, "EXE");
     let dir = task_dir(cpu);
     search_paths(cpu, &name, &dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
+        // Its headers show what it is: what loads it reads the rest
+        // (`load`, CreateProcess, the DOS machine's EXEC).
+        let file = cpu.peek_program_file(&path)?;
+        cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
         Some((path, file))
     })
 }

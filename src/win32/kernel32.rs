@@ -1135,6 +1135,11 @@ pub fn open_handle(
     Ok(file::new_file(cpu, sft, access, share))
 }
 
+/// The DOS file that the file `handle` is open as.
+pub fn sft_of(cpu: &mut Cpu, handle: u32) -> Option<u16> {
+    file::open_of(cpu, handle).map(|open| open.sft)
+}
+
 /// Up to `n` bytes of the file `handle` from its pointer, or the error.
 pub fn read_file(cpu: &mut Cpu, handle: u32, n: u32) -> Result<Vec<u8>, u32> {
     let open = file::open_of(cpu, handle).ok_or(ERROR_INVALID_HANDLE)?;
@@ -1748,9 +1753,16 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// name loaded last, and a path the module loaded from that file, as
 /// Windows 95 does with two X.DLL from two folders (#2681). A path that
 /// no module was loaded from finds the module by its file name.
+///
+/// With NULL, EDX is left pointing at the program's module record, as
+/// Windows 98 SE's KERNEL32 leaves it (`loader::module_record`), which
+/// protections read.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        return Some(super::process(cpu).image_base);
+        let process = super::process(cpu);
+        let (base, record) = (process.image_base, process.command_line);
+        cpu.set_edx(super::loader::module_record(record));
+        return Some(base);
     }
     let name = crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(args[0], 260));
     if cpu.bus.guest_faulted() {

@@ -384,7 +384,7 @@ pub struct State {
 /// The W32 version that saves the animation controls.
 pub const ANIMATE_SAVED: u16 = 146;
 /// The W32 version that saves the hot key controls.
-pub const HOTKEY_SAVED: u16 = 169;
+pub const HOTKEY_SAVED: u16 = 170;
 
 crate::state_fields!(State {
     progress,

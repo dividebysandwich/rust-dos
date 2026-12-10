@@ -306,6 +306,10 @@ impl DebugHub {
         // to end did.
         status["program"] = cpu.program.clone().into();
         status["last_exit"] = exit_json(cpu);
+        // The warnings logged since the machine was made, such as a
+        // configuration line that couldn't be used: a script stops on
+        // them (fixtures/run.py).
+        status["warnings"] = cpu.bus.warnings.clone().into();
         // Whether the program steers with the mouse's motion
         // (`MouseState::note_steering`), which a click on the window or,
         // with `mouse_autocapture`, the pointer coming over it captures.

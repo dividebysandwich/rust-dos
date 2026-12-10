@@ -6017,6 +6017,19 @@ DLL WININET.DLL
 InternetGetConnectedState
 InternetGetConnectedStateEx
 InternetGetConnectedStateExA
+InternetOpenA
+InternetCloseHandle
+InternetSetStatusCallback
+InternetSetStatusCallbackA
+InternetQueryOptionA
+InternetOpenUrlA
+InternetReadFile
+InternetWriteFile
+InternetQueryDataAvailable
+InternetSetFilePointer
+InternetGetLastResponseInfoA
+InternetCanonicalizeUrlA
+InternetCrackUrlA
 
 DLL SHFOLDER.DLL
 SHGetFolderPathA
