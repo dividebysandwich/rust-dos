@@ -3367,6 +3367,7 @@ PropSheetDlgProc
 ListViewEditProc
 _TrackMouseEvent
 AnimateWndProc
+HotkeyWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA

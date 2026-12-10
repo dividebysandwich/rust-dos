@@ -2735,23 +2735,23 @@ pub fn set_keyboard_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// MapVirtualKeyA(vk, 0): the scan code of the virtual key `vk`.
+pub fn scan_code_of(vk: u32) -> u8 {
+    let code = vk as usize;
+    let vk = match code {
+        0xA0 | 0xA1 => VK_SHIFT,
+        0xA2 | 0xA3 => VK_CONTROL,
+        0xA4 | 0xA5 => VK_MENU,
+        _ => code,
+    };
+    if code == 0xA1 { 0x36 } else { scan_of(vk).0 }
+}
+
 /// MapVirtualKeyA(code, type).
 pub fn map_virtual_key(_cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (code, kind) = (args[0] as usize, args[1]);
     Some(match kind {
-        0 => {
-            let vk = match code {
-                0xA0 | 0xA1 => VK_SHIFT,
-                0xA2 | 0xA3 => VK_CONTROL,
-                0xA4 | 0xA5 => VK_MENU,
-                _ => code,
-            };
-            if code == 0xA1 {
-                0x36
-            } else {
-                scan_of(vk).0 as u32
-            }
-        }
+        0 => scan_code_of(args[0]) as u32,
         1 | 3 => {
             let vk = vk_of(code as u8, false, false) as u32;
             if kind == 3 {
@@ -2864,12 +2864,42 @@ pub fn key_name(scan: u8, extended: bool) -> Option<String> {
     Some(name.to_string())
 }
 
+/// GetKeyNameTextA's name of the key with the scan code `scan`, as
+/// Windows 98 SE's US keyboard gives it (fixtures/probe-hotkey-control):
+/// with the extended bit, only the keys of the extended layout and the
+/// keys that type a character have a name, and Esc's is "Print Screen";
+/// without it, 45h is "Pause".
+pub fn key_name_text(scan: u8, extended: bool) -> Option<String> {
+    let typed = matches!(
+        scan,
+        0x02..=0x0D | 0x10..=0x1B | 0x1E..=0x29 | 0x2B..=0x34 | 0x56
+    );
+    let name = match (scan, extended) {
+        (0x56, _) => "\\",
+        (_, false) if typed => return key_name(scan, false),
+        (0x45, false) => "Pause",
+        (0x54 | 0x55, false) => return None,
+        (_, false) => return key_name(scan, false),
+        (0x01, true) => "Print Screen",
+        (0x35, true) => "Num /",
+        (0x45, true) => "Num Lock",
+        (0x52, true) => "Ins",
+        (0x53, true) => "Del",
+        (0x1C | 0x1D | 0x38 | 0x47..=0x49 | 0x4B | 0x4D | 0x4F..=0x51, true) => {
+            return key_name(scan, true);
+        }
+        (_, true) if typed => return key_name(scan, false),
+        (_, true) => return None,
+    };
+    Some(name.to_string())
+}
+
 /// GetKeyNameTextA(lParam, buffer, size).
 pub fn get_key_name_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (lp, buffer, size) = (args[0], args[1], args[2]);
     let scan = (lp >> 16) as u8;
     let extended = lp & 1 << 24 != 0;
-    let name = key_name(scan, extended).unwrap_or_default();
+    let name = key_name_text(scan, extended).unwrap_or_default();
     Some(super::copy_out(cpu, buffer, size, name.as_bytes()))
 }
 
@@ -3565,6 +3595,34 @@ crate::state_fields!(Clipboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GetKeyNameTextA names every scan code up to 58h as Windows 98 SE
+    /// does, with and without the extended bit: the table the probe in
+    /// fixtures/probe-hotkey-control logged there.
+    #[test]
+    fn key_names_are_windows_98s() {
+        let log = include_str!("../../../fixtures/probe-hotkey-control/results-win98se-86box.txt");
+        let table = log
+            .split("GetKeyNameTextA by scan code")
+            .nth(1)
+            .expect("the probe's table of key names");
+        let mut rows = 0;
+        for line in table.lines().skip(1) {
+            let Some((code, names)) = line.trim().split_once(": ") else {
+                continue;
+            };
+            let Ok(scan) = u8::from_str_radix(code, 16) else {
+                continue;
+            };
+            let (normal, extended) = names.split_once(" / ").unwrap();
+            let unquote = |s: &str| s.trim_matches('"').to_string();
+            let name = |e| key_name_text(scan, e).unwrap_or_default();
+            assert_eq!(name(false), unquote(normal), "scan {scan:02X}");
+            assert_eq!(name(true), unquote(extended), "scan {scan:02X} extended");
+            rows += 1;
+        }
+        assert_eq!(rows, 0x58);
+    }
 
     /// The function an activation message for `hwnd` calls.
     fn activation_call(cpu: &mut Cpu, hwnd: u32) -> u32 {
