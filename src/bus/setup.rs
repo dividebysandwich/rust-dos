@@ -53,6 +53,7 @@ impl Bus {
             ansi_sys: true,
             boot_cdrom: true,
             idle_hint: false,
+            yielded: 0,
             disk_notices: Vec::new(),
             umb: None,
             dos_high: true,
