@@ -15,7 +15,7 @@ keep a disc as it is.
 2. Dump your disc with disc-archiver 4.14 or later, in its
    `bincue-split` format, with `--dpm always` on Windows (see [Dumping
    a disc](#dumping-a-disc)). On Windows, that one dump keeps what every
-   protection in the table checks.
+   disc protection the table names checks.
 3. Mount `bincue-split/<name>.mds` if the dump wrote one, and
    `bincue-split/<name>.cue` otherwise, with every file of that folder
    beside it (see [Mounting the image](#mounting-the-image)).
@@ -49,8 +49,8 @@ What each image keeps:
   error-detection code, and rust-dos reads a sector whose code doesn't
   match as an error, as the drive did. redumper keeps the sectors it
   couldn't read that way. A BIN made from an ISO has whole sectors, but
-  with an error-detection code of 0, which rust-dos doesn't check, so it
-  keeps no unreadable sector.
+  each one's error-detection code is 0 or made from its data, and rust-dos
+  doesn't check a code of 0, so it keeps no unreadable sector.
 - Some other dumpers write 2352 zeros where the drive failed to read a
   sector. A sector of a data track has its sync pattern on the disc, so
   rust-dos reads such a sector as the drive's read error too, in the
@@ -73,9 +73,12 @@ What each image keeps:
   after its audio tracks. The image needs every track, so an ISO or an
   image of the first track only fails. On the built-in Windows, rust-dos
   gives the protection the disc's track list as Windows 98 SE does. The
-  disc's subchannel in that track doesn't match the sectors' places, and
-  a real drive reports it as it is. The game's check passes with the
-  dump's subchannel file beside the CUE sheet.
+  disc's Q subchannel in that track gives other sectors' addresses, and
+  a real drive reports them as they are. The check has passed only from
+  an image with the dump's subchannel file beside the CUE sheet, so keep
+  it there. disc-archiver's README lists ProtectCD V5 among the protections
+  that time reads, as SecuROM 4.8 does (below), and a dump with DPM keeps
+  what they time.
 - SecuROM marks the disc in its subchannel. SecuROM 1 seeks and asks the
   drive where its head is, and rust-dos answers from the subchannel the
   image keeps. A CUE sheet keeps the subchannel only with a `.sub` or
@@ -131,17 +134,19 @@ disc-archiver rip --drive E: --output "My Game" --name "My Game" --format bincue
 Its `bincue-split` folder then holds:
 
 - `My Game.cue` and a `.bin` for each track: every sector of the disc;
-- `My Game.sub`: the subchannel read from the disc;
+- `My Game.sub`: the subchannel read from the disc, when redumper made
+  the dump (one that fell back to cdrdao, as disc-archiver does when it
+  can't get redumper, has none);
 - `My Game.mds`: an Alcohol 120% descriptor of the same `.bin` files,
   with the DPM data, when the measurement ran and was accepted.
 
 Mount `My Game.mds` if it is there, and `My Game.cue` otherwise.
-Rust-dos finds `My Game.sub` beside either, as it has the name of both.
+Rust-DOS finds `My Game.sub` beside either, as it has the name of both.
 Without `--dpm always`, disc-archiver measures only a disc on which
-redumper finds SecuROM 4.8 or later, or marks it can't name. The
-measurement takes several minutes, runs only on Windows, covers the
-first data track, and goes into the `.mds` only for a disc of one
-session. disc-archiver's README has the other options.
+redumper finds SecuROM 4.8 or later, or SecuROM marks of a scheme it
+can't name. The measurement takes several minutes, runs only on
+Windows, covers the first data track, and goes into the `.mds` only for
+a disc of one session. disc-archiver's README has the other options.
 
 A dump from a disc-archiver older than 4.14 has no `.sub` in
 `bincue-split`. Run `disc-archiver convert` with `--format
@@ -152,15 +157,17 @@ beside the `.mds` or `.cue`, keeping its name.
 redumper alone makes the same image without the DPM data: a CUE sheet
 and BIN files beside its own files (`.scram`, `.subcode`, `.toc`,
 `.log` and others). Mount the CUE sheet, with the `.subcode` file
-beside it under the name redumper gave it.
+beside it under the name redumper gave it. In a drive missing from
+redumper's database of drives, give it `--auto-detect`, as disc-archiver
+does: read in the wrong order, every sector of the dump comes out damaged.
 
 | Tool | Mount | Passes |
 |---|---|---|
-| [disc-archiver](https://github.com/kibertoad/refurbished-dinosaurs-toolkit/tree/main/packages/disc-archiver) 4.14+, `bincue-split` with DPM (Windows) | `<name>.mds`, with the `.bin` files and `<name>.sub` beside it | Every protection in the table |
+| [disc-archiver](https://github.com/kibertoad/refurbished-dinosaurs-toolkit/tree/main/packages/disc-archiver) 4.14+, `bincue-split` with DPM (Windows) | `<name>.mds`, with the `.bin` files and `<name>.sub` beside it | Every protection [named above](#the-image-each-protection-needs) |
 | disc-archiver 4.14+, `bincue-split` without DPM | `<name>.cue`, with the `.bin` files and `<name>.sub` beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [redumper](https://github.com/superg/redumper) | its `.cue`, with its `.bin` files and `.subcode` beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [Alcohol 120%](https://www.alcohol-soft.com/), raw, with subchannel and DPM | `.mds`, with its `.mdf` beside it | SafeDisc, SecuROM 1 and 4.8 |
-| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc, CopyLok. Rust-dos reads no subchannel from a CHD. |
+| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc, CopyLok. Rust-DOS reads no subchannel from a CHD. |
 
 Each tool's own documentation says how to make an exact copy with it:
 raw sectors of 2352 bytes, the subchannel, and DPM where the tool has
