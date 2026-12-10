@@ -122,7 +122,8 @@ pub const GUID_DMUS_PROP_GM_HARDWARE: Guid = prop(0x178F_2F24);
 pub const GUID_DMUS_PROP_DLS1: Guid = prop(0x178F_2F27);
 pub const GUID_DMUS_PROP_MEMORY_SIZE: Guid = prop(0x178F_2F28);
 
-/// The port properties' GUIDs of the form {xxxxxxxx-C364-11D1-A760-0000F875AC12}.
+/// The port properties' GUIDs of the form
+/// {xxxxxxxx-C364-11D1-A760-0000F875AC12}.
 const fn prop(first: u32) -> Guid {
     Guid::new(first, 0xC364, 0x11D1, [0xA7, 0x60, 0x00, 0x00, 0xF8, 0x75, 0xAC, 0x12])
 }
