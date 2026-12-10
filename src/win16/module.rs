@@ -18,7 +18,10 @@
 //! and SetOwner into the loader's table at the start of that segment,
 //! calls its BootApp with the module and the open file, then its
 //! LoadAppSeg for each segment BootApp didn't load. The loader writes
-//! the segments' handles into the module database.
+//! the segments' handles into the module database. A library's loader
+//! runs before its entry point, a program's when its task first runs,
+//! which then starts at its entry point with the stack and automatic
+//! data segment the loader allocated (`task::boot_program`).
 //!
 //! The relocations, the prologues and the self-loading are ported from
 //! Wine's krnl386 ne_segment.c and ne_module.c (LGPL 2.1 or later,
@@ -421,13 +424,6 @@ fn load_file(
         return Err(bad(format!("{} is an OS/2 program.", file_name)));
     }
     let self_loading = parsed.flags & ne::SELFLOAD != 0;
-    if self_loading && !parsed.is_dll() {
-        return Err(bad(format!(
-            "{} is a program that loads its own segments, which the built-in Windows \
-             doesn't support yet.",
-            file_name
-        )));
-    }
     if self_loading && parsed.segments.first().is_none_or(|s| s.offset == 0) {
         return Err(bad(format!("{} has no loader segment.", file_name)));
     }
@@ -695,6 +691,22 @@ pub fn entry_point(cpu: &Cpu, module: u16, ordinal: u16) -> u32 {
         Some(ne::Entry::Constant { value, .. }) => (CONSTANT_SEL as u32) << 16 | value as u32,
         _ => 0,
     }
+}
+
+/// EntryAddrProc's answer, which a self-loading module's loader
+/// relocates its segments with (`fill_loader_table`): `entry_point`, or
+/// for an ordinal of a system module that the built-in one lacks, the
+/// stub a relocation to it gets (`relocate`), which ends the program if
+/// it is called. Windows' own modules have those ordinals, and a loader
+/// that gets 0 for one fails to load the segment, as GeoSafari's does.
+pub fn loader_entry_point(cpu: &mut Cpu, module: u16, ordinal: u16) -> u32 {
+    let a = entry_point(cpu, module, ordinal);
+    let builtin = super::module_index(cpu, module)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].builtin.is_some());
+    if a == 0 && builtin && ordinal != 0 {
+        return unresolved(cpu, module, &format!("#{}", ordinal));
+    }
+    a
 }
 
 /// The ordinal of the entry point named `name` of the module `module`.
@@ -1369,8 +1381,11 @@ pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
 /// Run the loader of the self-loading module `module`, as KRNL386 does
 /// before its entry point runs: BootApp(module, file) with the module's
 /// file open, then LoadAppSeg(module, file, n) for each segment n the
-/// loader hasn't loaded (`then_boot`). Then `task::call_lib_init` goes
-/// on with `then` and `data`, the context `resume` after it.
+/// loader hasn't loaded (`then_boot`). Then, for a library,
+/// `task::call_lib_init` goes on with `then` and `data`, the context
+/// `resume` after it. For a program, `then` goes on with `data`
+/// (`task::then_exec_booted`), or with `then` 0, in a task that booted
+/// it, the program starts at its entry point (`task::enter_booted`).
 ///
 /// Windows loads the segments BootApp leaves when a fault finds one not
 /// present; here, as in Wine, they all load before the entry point.
@@ -1416,14 +1431,33 @@ pub fn boot(cpu: &mut Cpu, module: u16, resume: Context, then: u16, data: Vec<u3
 /// the `then` and data of the init it is for. LoadAppSeg returns the
 /// segment's handle, which goes into the module database, as Wine has
 /// it. The next segment not loaded loads, or, all done, the file closes,
-/// the module takes its segments from the database, and its init goes
-/// on.
+/// the module takes its segments from the database, and a library's
+/// init goes on, or a program starts.
 pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let &[module, file, done, then, ..] = data else {
         return Some(ctx.gpr[super::thunk::EAX]);
     };
     let rest = data[4..].to_vec();
     let (module, file, done) = (module as u16, file as u16, done as u16);
+    let program = super::module_index(cpu, module)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE == 0);
+    // A program's BootApp gives its instance, the handle of its automatic
+    // data segment, or an error below 32, which LoadModule gives back
+    // (fixtures/probe-win16-self-loading: 0 gives 8).
+    if program && done == 0 && then != 0 && (value as u16) < 32 {
+        let code = match value as u16 {
+            0 => 8,
+            code => code,
+        };
+        cpu.bus.log_string(&format!(
+            "[W16] The loader of module {:04X} failed: BootApp returned {:04X}",
+            module, value as u16
+        ));
+        if file != 0xFFFF {
+            let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
+        }
+        return super::thunk::THENS[then as usize](cpu, code as u32, &rest, ctx);
+    }
     if let Some(index) = super::module_index(cpu, module) {
         let count = cpu.bus.win32.win16.modules[index].segments.len() as u16;
         if done != 0 && value as u16 != 0 {
@@ -1455,7 +1489,17 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
     if file != 0xFFFF {
         let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
     }
-    super::task::call_lib_init(cpu, module, *ctx, then as u16, rest);
+    let library = super::module_index(cpu, module)
+        .is_none_or(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE != 0);
+    if library {
+        super::task::call_lib_init(cpu, module, *ctx, then as u16, rest);
+    } else if then != 0 {
+        let dgroup = super::module_index(cpu, module)
+            .map_or(0, |i| cpu.bus.win32.win16.modules[i].dgroup);
+        return super::thunk::THENS[then as usize](cpu, dgroup.max(32) as u32, &rest, ctx);
+    } else {
+        super::task::enter_booted(cpu, ctx);
+    }
     None
 }
 
