@@ -150,7 +150,7 @@ def main():
     out = open(work / "stdout.txt", "w")
     proc = subprocess.Popen(
         [str(args.exe), "--config", str(work / "run.conf"), "--hidden", "--debug-server", "127.0.0.1:0",
-         "--log", str(work / "rust-dos.log")],
+         "--log", str(work / "rust-dos.log"), "--mute"],
         stdout=out, stderr=subprocess.STDOUT,
     )
     print(f"emulator pid {proc.pid}")
