@@ -47,7 +47,7 @@ pub(crate) const TIB_TLS_ARRAY: u32 = 0x2C;
 pub(crate) const TIB_PROCESS: u32 = 0x30;
 
 /// Where the process's database is: in the block of the command line,
-/// after the ANSI one. Of its fields only the process heap at 18h is
+/// after the ANSI one, in the shared arena. Of its fields only the process heap at 18h is
 /// filled, which Windows 95 has there as Windows NT has it in the PEB
 /// that fs:[30h] points to there: Wine's DLLs read it so for
 /// GetProcessHeap.
@@ -392,8 +392,12 @@ fn build(
     process.heap = Heap::new(heap, HEAP_RESERVE, true);
 
     // The command line, in a block of the process's own: in ANSI, and
-    // in the page after it in Unicode (GetCommandLineW).
-    let data = memory.reserve(None, GRANULARITY, PRIVATE, SHARED)?;
+    // in the page after it in Unicode (GetCommandLineW). It is in the
+    // shared arena with the process's database, as on Windows 98 SE,
+    // where fs:[30h] and GetCommandLineA give addresses there (81719xxxh,
+    // fixtures/probe-vwin32-int21dispatch). Protections tell Windows 95
+    // from NT by that: a database below 2 GB is NT's PEB, which they walk.
+    let data = memory.reserve(None, GRANULARITY, SHARED, SYSTEM)?;
     memory.commit(bus, data, 2 * PAGE, USER | WRITABLE)?;
     let mut line = crate::dosstr::to_bytes(line);
     line.truncate(PAGE as usize / 2 - 1);

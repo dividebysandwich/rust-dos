@@ -30776,6 +30776,130 @@ fn vwin32_int31_dispatch_calls_mscdex_in_real_mode() {
     assert_eq!(cpu.bus.read_8(0x9_0000), 0x77);
 }
 
+/// VWIN32's Int21Dispatch (VxDCall0 of 002A0010h with EAX and ECX
+/// pushed), which Battle Isle: The Andosia War's protection calls for
+/// the List of Lists (5200h): DOS's INT 21h with those registers and the
+/// caller's others. As on Windows 98 SE, the caller gets the registers
+/// DOS leaves with their high words as they were, the carry clear, and
+/// the two arguments popped. A function that needs an address mapped for
+/// DOS (47h) fails with the carry and Invalid Function. The List of
+/// Lists comes as a flat address, and the word before it, the first
+/// memory block's segment, reads at ring 3. The exit code is the step
+/// that failed.
+#[test]
+fn vwin32_int21_dispatch_runs_dos_calls() {
+    let lol = u32::from(rust_dos::dos_data::SEGMENT) << 4 | u32::from(rust_dos::dos_data::SYSVARS);
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["#1", "ExitProcess"])];
+    let exe = program(BASE, false, imports, &[0; 0x10], |a, l| {
+        let mut fail = a.create_label();
+        // Int21Dispatch(EAX, ECX). EBP keeps the step, ESI the stack.
+        let dispatch = |a: &mut CodeAssembler, first: u32, second: u32| {
+            a.mov(esi, esp)?;
+            a.mov(ebx, 0x1111_2222)?;
+            a.mov(edx, 0x5555_6666)?;
+            a.mov(edi, 0x9999_AAAAu32 as i32)?;
+            a.push(second as i32)?;
+            a.push(first as i32)?;
+            a.push(0x002A_0010)?;
+            a.call(l.import(0))
+        };
+        // The DOS version in AL and AH; BX and CX set, their high words
+        // and those of EAX kept.
+        dispatch(a, 0xABCD_3000, 0xABCD_4444)?;
+        a.mov(ebp, 1)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.mov(ebp, 2)?;
+        a.cmp(ax, 0x3000)?;
+        a.je(fail)?;
+        a.cmp(al, 0)?;
+        a.je(fail)?;
+        a.shr(eax, 16)?;
+        a.cmp(eax, 0xABCD)?;
+        a.jne(fail)?;
+        a.mov(ebp, 3)?;
+        a.shr(ebx, 16)?;
+        a.cmp(ebx, 0x1111)?;
+        a.jne(fail)?;
+        a.shr(ecx, 16)?;
+        a.cmp(ecx, 0xABCD)?;
+        a.jne(fail)?;
+        a.cmp(edx, 0x5555_6666)?;
+        a.jne(fail)?;
+        a.cmp(edi, 0x9999_AAAAu32 as i32)?;
+        a.jne(fail)?;
+        // The List of Lists: EBX its flat address, ES * 16 + BX, which
+        // the program reads; AX as it was.
+        dispatch(a, 0x5200, 0)?;
+        a.mov(ebp, 4)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(eax, 0x5200)?;
+        a.jne(fail)?;
+        a.cmp(ebx, lol as i32)?;
+        a.jne(fail)?;
+        a.mov(ebp, 6)?;
+        a.movzx(eax, word_ptr(ebx - 2))?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        // The current directory into a flat buffer: not given.
+        dispatch(a, 0x4700, 0)?;
+        a.mov(ebp, 5)?;
+        a.jnc(fail)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(edi, 0x9999_AAAAu32 as i32)?;
+        a.jne(fail)?;
+        a.xor(ebp, ebp)?;
+        a.set_label(&mut fail)?;
+        a.push(ebp)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("vwin32_int21", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+/// The process's database that fs:[30h] points to, and the command line
+/// GetCommandLineA gives, are in the shared arena above 2 GB, as on
+/// Windows 98 SE (fixtures/probe-vwin32-int21dispatch), and the database
+/// has the process heap at 18h. Battle Isle: The Andosia War's
+/// protection takes a database below 2 GB for Windows NT's PEB and walks
+/// it. The exit code is the step that failed.
+#[test]
+fn process_database_and_command_line_are_in_the_shared_arena() {
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["GetCommandLineA", "GetProcessHeap", "ExitProcess"],
+    )];
+    let exe = program(BASE, false, imports, &[0; 0x10], |a, l| {
+        let mut fail = a.create_label();
+        a.mov(ebx, dword_ptr(0x30u64).fs())?;
+        a.mov(ebp, 1)?;
+        a.cmp(ebx, 0x8000_0000u32 as i32)?;
+        a.jb(fail)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 2)?;
+        a.cmp(eax, 0x8000_0000u32 as i32)?;
+        a.jb(fail)?;
+        a.call(l.import(1))?;
+        a.mov(ebp, 3)?;
+        a.cmp(eax, dword_ptr(ebx + 0x18))?;
+        a.jne(fail)?;
+        a.xor(ebp, ebp)?;
+        a.set_label(&mut fail)?;
+        a.push(ebp)?;
+        a.call(l.import(2))?;
+        a.int3()
+    });
+    let (code, text) = run("process_database_shared", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
 /// KERNEL32 exports DebugBreak, as Windows 98's does: games import it,
 /// and CopyLok's loader refuses to start a game with an import it can't
 /// find.
