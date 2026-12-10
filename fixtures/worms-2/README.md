@@ -8,6 +8,8 @@ file version.
 
 - `--arg game=DIR` is the installed C: drive, with `Team17\Worms2`
   and `REGISTRY.REG`.
+- `--arg installed=INSTALLED_C` is a default install of the same CD
+  to `C:\TEAM17\WORMS2` in built-in Windows (game version unknown).
 - `--arg disc=FILE` is the original CUE sheet, with its BIN beside it.
   The runner mounts it read-only as D:.
 
@@ -39,3 +41,28 @@ frames' XXH3-128 hashes are:
 | Front end (10 s) | `699422a8b5976cb796e61f785520142b` | `699422a8b5976cb796e61f785520142b` |
 | Match (75 s) | `d20d37c58d2c56c1473e37c7abb58cfb` | `d20d37c58d2c56c1473e37c7abb58cfb` |
 | Front end after the match (101 s) | `63e20e3060bcacc2ed64ebadd15936f8` | `bd071326409902612f834f063480699b` |
+
+## Scene: offline-winsock
+
+```sh
+python fixtures/run.py fixtures/worms-2/offline-winsock.plan.json \
+    --setup voodoo3-offline --exe RUST-DOS --work WORK --name NAME \
+    --arg installed=INSTALLED_C --arg disc=ORIGINAL_CUE
+```
+
+The scene starts `FRONTEND.EXE` in built-in Windows 98 SE with software
+Voodoo3, Pentium II, 64 MiB and 80000 cycles. The `voodoo3-offline`
+setup leaves the network off. It opens Network Play without a room
+and stops before attempting any connection. The frontend checks for
+CD audio on startup. The log shows two successful calls to
+`WSAStartup`, one unavailable UDP socket, and successful `gethostname`
+and `gethostbyname` calls. The screen shows `127.0.0.1`. The
+checks are listed in `offline-winsock.files.json`.
+
+The main runtime `97a2b3211` gives these counts and picture hashes;
+the Winsock room branch runtime `90c529eb3` gives the same results.
+
+| Emulated time (ns) | Instructions | Picture (XXH3-128) |
+| ---: | ---: | --- |
+| 12000000012 | 1560341 | `699422a8b5976cb796e61f785520142b` |
+| 15000000012 | 2038464 | `90b15ee6c43b976913e4f8f1afa6922e` |

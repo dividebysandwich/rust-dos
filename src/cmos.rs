@@ -65,19 +65,25 @@ impl Cmos {
         ram[0x14] = 0x02; // math coprocessor present; floppies from set_floppies
         ram[0x15] = 0x80; // 640 KB base memory (0280h)
         ram[0x16] = 0x02;
-        let ext = extended_kb.min(0xFFFF);
-        ram[0x17] = ext as u8;
-        ram[0x18] = (ext >> 8) as u8;
-        ram[0x30] = ext as u8;
-        ram[0x31] = (ext >> 8) as u8;
         let mut cmos = Self {
             index: 0,
             ram,
             offset: TimeDelta::zero(),
             alarm_checked: None,
         };
-        cmos.update_checksum();
+        cmos.set_extended_kb(extended_kb);
         cmos
+    }
+
+    /// Report `extended_kb` KB above 1 MB (at most FFFFh), in the
+    /// configured (17h-18h) and the found (30h-31h) sizes.
+    pub fn set_extended_kb(&mut self, extended_kb: u32) {
+        let ext = extended_kb.min(0xFFFF);
+        self.ram[0x17] = ext as u8;
+        self.ram[0x18] = (ext >> 8) as u8;
+        self.ram[0x30] = ext as u8;
+        self.ram[0x31] = (ext >> 8) as u8;
+        self.update_checksum();
     }
 
     /// Report `count` 1.44 MB floppy drives, A: first, in the drive type

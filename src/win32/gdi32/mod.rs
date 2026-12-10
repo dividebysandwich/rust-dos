@@ -1806,6 +1806,7 @@ static APIS: &[Api] = &[
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
     stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
 ];
 
 crate::state_fields!(Pen {

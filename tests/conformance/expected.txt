@@ -202,7 +202,7 @@ kernel32/file: skipped file.c:1153
 kernel32/file: skipped file.c:1169
 kernel32/file: skipped file.c:1316
 kernel32/file: skipped file.c:1486
-kernel32/file: skipped file.c:2185 (x2)
+kernel32/file: skipped file.c:2197 (x2)
 kernel32/file: skipped file.c:2828
 kernel32/file: skipped file.c:3036
 kernel32/format_msg: format_msg: 190 tests executed (0 marked as todo, 0 failures), 2 skipped.
@@ -213,14 +213,15 @@ kernel32/heap: skipped heap.c:478
 kernel32/heap: skipped heap.c:848
 kernel32/loader: loader: 5 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/loader: skipped loader.c:512
-kernel32/locale: locale: 420 tests executed (0 marked as todo, 1 failure), 11 skipped.
+kernel32/locale: locale: 420 tests executed (0 marked as todo, 1 failure), 12 skipped.
 kernel32/locale: skipped locale.c:2572
 kernel32/locale: skipped locale.c:152
 kernel32/locale: skipped locale.c:198
 kernel32/locale: failed locale.c:562
 kernel32/locale: skipped locale.c:642
 kernel32/locale: skipped locale.c:1535
-kernel32/locale: skipped locale.c:2123
+kernel32/locale: skipped locale.c:1907
+kernel32/locale: skipped locale.c:2135
 kernel32/locale: skipped locale.c:2320
 kernel32/locale: skipped locale.c:2372
 kernel32/locale: skipped locale.c:2455
@@ -233,9 +234,9 @@ kernel32/module: failed module.c:259
 kernel32/module: failed module.c:270
 kernel32/module: failed module.c:282
 kernel32/path: path: 1804 tests executed (0 marked as todo, 0 failures), 12 skipped.
-kernel32/path: skipped path.c:1710
 kernel32/path: skipped path.c:926 (x4)
 kernel32/path: skipped path.c:1036
+kernel32/path: skipped path.c:1129
 kernel32/path: skipped path.c:1224
 kernel32/path: skipped path.c:1371
 kernel32/path: skipped path.c:1398
@@ -246,14 +247,17 @@ kernel32/profile: profile: 200 tests executed (0 marked as todo, 0 failures), 3 
 kernel32/profile: skipped profile.c:317
 kernel32/profile: skipped profile.c:549
 kernel32/profile: skipped profile.c:909
-kernel32/sync: sync: 35 tests executed (0 marked as todo, 0 failures), 4 skipped.
+kernel32/sync: sync: 35 tests executed (0 marked as todo, 0 failures), 5 skipped.
+kernel32/sync: skipped sync.c:57
 kernel32/sync: skipped sync.c:223
 kernel32/sync: skipped sync.c:396
 kernel32/sync: skipped sync.c:458
 kernel32/sync: skipped sync.c:648
-kernel32/thread: thread: 194 tests executed (0 marked as todo, 0 failures), 4 skipped.
+kernel32/thread: thread: 194 tests executed (0 marked as todo, 0 failures), 6 skipped.
 kernel32/thread: skipped thread.c:302
+kernel32/thread: skipped thread.c:698
 kernel32/thread: skipped thread.c:763
+kernel32/thread: skipped thread.c:836
 kernel32/thread: skipped thread.c:1020
 kernel32/thread: skipped thread.c:1248
 kernel32/time: time: 40 tests executed (0 marked as todo, 0 failures), 2 skipped.
@@ -263,8 +267,8 @@ kernel32/timer: timer: 0 tests executed (0 marked as todo, 0 failures), 1 skippe
 kernel32/timer: skipped timer.c:42
 kernel32/version: version: 10 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/version: skipped version.c:110
-kernel32/virtual: virtual: 148 tests executed (0 marked as todo, 0 failures), 6 skipped.
-kernel32/virtual: skipped virtual.c:69
+kernel32/virtual: virtual: 151 tests executed (0 marked as todo, 0 failures), 6 skipped.
+kernel32/virtual: skipped virtual.c:81
 kernel32/virtual: skipped virtual.c:431
 kernel32/virtual: skipped virtual.c:609
 kernel32/virtual: skipped virtual.c:634

@@ -1401,6 +1401,37 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Iron Helix**: `win32_depth=8` (256 colours).
+* **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
+  official 1.04F patch, `LBG104E.EXE`, before playing. Version 1.03F,
+  the one on the discs, can stop with a black screen when a film
+  starts. The three images go on D:, disc 1 first, and an empty folder
+  as C:; the first start runs the setup ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)). Then,
+  from the host's shell in C:'s `JANES\LBGOLD`, run `rust-dos run
+  LBG104E.EXE` and `rust-dos run PATCH.EXE` ([DOS tools from the
+  host's shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
+  When the game asks for another CD, Ctrl+F4 changes the disc:
+
+  ```ini
+  [game]
+  name=Jane's AH-64D Longbow Gold
+  windows=builtin
+
+  [emulator]
+  machine=svga_s3
+  cpu=pentium
+  memsize=32
+  win32_version=98se
+
+  [drives]
+  C=~/game-files/longbow-gold/installed
+  D=~/game-files/longbow-gold/disc1.cue ~/game-files/longbow-gold/disc2.cue ~/game-files/longbow-gold/disc3.cue cdrom
+
+  [launch]
+  game=C:\JANES\LBGOLD\LBWIN.EXE
+  installer=D:\SETUP.EXE
+  ```
+
 * **Jeff Wayne's The War of the Worlds**: both discs' images on D:,
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP.EXE` (InstallShield 5) into its default folder,

@@ -91,6 +91,13 @@ that it improves on main. Steps, in this order:
    scenes, the first one included, and before you post text about any
    of them, make the checks in `docs/test-resources.md` ("Before each
    push or post").
+
+   The description opens with what a user notices, in plain words: what
+   happens on main, in which program with which settings (it crashes,
+   draws wrong, plays no sound, runs slowly, lacks a setting or a
+   feature), and what happens with the change. The mechanism, the tests
+   and the evidence come after it. A change that no user notices, such
+   as a refactor, says so first.
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -665,6 +672,10 @@ list the kinds (code found in memory at a Sound Blaster reset, a DOS
 program at load or skipped at EXEC, a Win32 program at load, Win32
 shims) and what each fix needs.
 
+- A fix is written for the game's last patched version, with its last
+  official patch installed (as it shipped, if it had none), or for GOG's
+  release. Any other version, such as a release without the last patch
+  or another rerelease, needs a maintainer's approval first.
 - Never hand out a patched game file, bytes for a player to change, a
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.

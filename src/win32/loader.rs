@@ -663,6 +663,25 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
         let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
+    search_path(l, file)
+}
+
+/// Whether `name` is a relative path with a folder in it, such as
+/// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
+/// root, a separator, and a first folder other than `.` or `..`. A path
+/// that starts with `.\` or `..\` names a file from the current
+/// directory alone (fixtures/probe-loadlibrary-relative, cases C and N).
+fn relative_with_folder(name: &str) -> bool {
+    let first = name.split(['\\', '/']).next().unwrap_or("");
+    name.contains(['\\', '/']) && !name.contains(':') && !matches!(first, "" | "." | "..")
+}
+
+/// The first file `relative` names in a folder of the DLL search path, as
+/// `find_file` searches for a bare name: Windows appends a relative path
+/// to each folder of the search path in turn (Microsoft's LoadLibraryEx
+/// reference, Remarks). Its full DOS path.
+fn search_path(l: &Loader, relative: &str) -> Option<String> {
+    let disk = &l.bus.disk;
     let mut dirs = vec![l.first_dir.clone()];
     dirs.extend(disk.qualify_directory("X"));
     dirs.push(SYSTEM_DIR.to_string());
@@ -677,7 +696,7 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     }
     dirs.into_iter()
         .filter(|d| !d.is_empty())
-        .map(|d| join(&d, file))
+        .map(|d| join(&d, relative))
         .find(|p| disk.is_file(p))
         .and_then(|p| disk.qualify_path(&p))
 }
@@ -820,6 +839,17 @@ pub(super) fn load_module(
     flags: u32,
     importer: &str,
 ) -> Result<u32, LoadError> {
+    // A relative path with a folder in it, as the mTropolis player loads
+    // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
+    // file it names along the search path, loaded by that full path. Its
+    // file name is the one `module_file_name` gives, so `SUB\DEP` looks
+    // for SUB\DEP.DLL, as a full path does (#2755).
+    if relative_with_folder(name) {
+        let relative = join(&directory_of(name), &module_file_name(name));
+        if let Some(path) = search_path(l, &relative) {
+            return load_module(l, &path, flags, importer);
+        }
+    }
     let file = module_file_name(name);
     let datafile = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
 
@@ -1139,9 +1169,13 @@ fn bind_imports(
         .modules
         .iter()
         .any(|m| m.base == base && m.flags & GUEST != 0);
-    for dll in imports {
+    for (index, dll) in imports.iter().enumerate() {
         let dep = load_module(l, &dll.name, 0, importer)?;
         deps.push(dep);
+        if let Some(descriptors) = descriptors {
+            let at = base.wrapping_add(descriptors + pe::IMPORT_DESCRIPTOR_SIZE * index as u32);
+            mark_bound(l, at, dep);
+        }
         // A built-in DLL, or a forwarder file of the system directory,
         // whose functions the built-in DLL behind it lacks are as missing
         // as the built-in DLL's own.
@@ -1219,6 +1253,22 @@ fn bind_imports(
     }
     open_import_pages(l, base, imports, descriptors);
     Ok(deps)
+}
+
+/// Mark the import descriptor at `at` as bound to the DLL at `dll`, as
+/// Windows 98's loader does when it binds the descriptor's address table:
+/// its TimeDateStamp gets the DLL's time stamp, and its ForwarderChain the
+/// DLL's base (fixtures/probe-suspended-process-win98). Carmageddon II's
+/// SafeDisc 1 loader reads a descriptor whose TimeDateStamp is 0 as
+/// unbound, and takes the address table's entries for names (#3636).
+fn mark_bound(l: &mut Loader, at: u32, dll: u32) {
+    let header = peek_32(l.bus, l.memory, dll.wrapping_add(0x3C));
+    let stamp = header
+        .and_then(|pe| peek_32(l.bus, l.memory, dll.wrapping_add(pe).wrapping_add(8)))
+        .unwrap_or(0);
+    // A damaged table fails the binding of its entries, which says so.
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(4), stamp);
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(8), dll);
 }
 
 /// Leave writable the pages of the module at `base` that hold its import

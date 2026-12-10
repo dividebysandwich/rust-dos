@@ -380,10 +380,10 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND also gets the
-/// newer vtables after its legacy ones. An image whose stubs are
-/// where no table had them fails the load, where it would call other
-/// functions than its program was bound to.
+/// for the functions it lacks after its code. DSOUND and OLE32 keep
+/// their legacy vtables before the appended code. An image whose stubs
+/// are where no table had them fails the load, where it would call
+/// other functions than its program was bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
@@ -407,6 +407,9 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         };
         if dll.name == "DSOUND.DLL" {
             mend_appended_code(bus, process, d, w32_version)?;
+        }
+        if dll.name == "OLE32.DLL" {
+            mend_ole32_exports(bus, process, d);
         }
         if !mended(Of::Dll(dll.name)) {
             continue;
@@ -488,15 +491,44 @@ fn mend_appended_code(
             process.memory.write(bus, at, &code).ok_or_else(invalid)?;
         }
     }
-    // A state saved after an earlier mend still has its original export
-    // table. Look up missing exports without rewriting its live stubs.
+    remember_appended_exports(process, d);
+    Ok(())
+}
+
+/// Give a saved OLE32 image with the same vtable layout its new stubs.
+/// Leave an earlier code layout alone. A later load of a mended image
+/// has the same section size, so leave a stub's bytes if already set.
+fn mend_ole32_exports(bus: &mut Bus, process: &mut Process, d: usize) {
+    let dll = stubs::DLLS[d];
+    let (at, code) = stubs::appended_code(d).expect("OLE32's appended stubs");
+    let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
+        return;
+    };
+    if free != at || at + code.len() as u32 > end {
+        return;
+    }
+    let (new_stubs, _) = code.as_chunks::<{ stubs::STUB as usize }>();
+    for (i, stub) in new_stubs.iter().enumerate() {
+        let at = at + i as u32 * stubs::STUB;
+        let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
+            return;
+        };
+        if bytes.iter().all(|&b| b == 0) && process.memory.write(bus, at, stub).is_none() {
+            return;
+        }
+    }
+    remember_appended_exports(process, d);
+}
+
+/// A mended image still has its original export table. Look up the
+/// missing exports through their new stubs.
+fn remember_appended_exports(process: &mut Process, d: usize) {
     process.older_images.push(OlderImage {
         dll: d,
-        stubs: (0..dll.apis.len())
+        stubs: (0..stubs::DLLS[d].apis.len())
             .map(|api| Some(stubs::stub_address(d, api)))
             .collect(),
     });
-    Ok(())
 }
 
 /// Give each function of the copy `bytes` of an older image of the
@@ -661,6 +693,69 @@ mod tests {
         assert_eq!(
             loader::find_export(&mut cpu.bus, &mut process, base, &ordinal),
             Some(at),
+        );
+    }
+
+    #[test]
+    fn restored_ole32_can_bind_menu_exports_without_moving_its_vtables() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("OLE32.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let original_code = &current.data[0x1000..0x1740];
+        let mut old = Builder::dll(base, "OLE32.DLL");
+        old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_ole32_exports(&mut cpu.bus, &mut process, d);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
+            original_code
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, base + 0x1740, 16).unwrap(),
+            &current.data[0x1740..0x1750]
+        );
+        let create = loader::Wanted::Name("OleCreateMenuDescriptor".to_owned());
+        assert_eq!(
+            loader::find_export(&mut cpu.bus, &mut process, base, &create),
+            Some(base + 0x1740)
+        );
+        let destroy = loader::Wanted::Ordinal(183);
+        assert_eq!(
+            loader::find_export(&mut cpu.bus, &mut process, base, &destroy),
+            Some(base + 0x1748)
+        );
+
+        process
+            .memory
+            .write(&mut cpu.bus, base + 0x1740, &[0xcc])
+            .unwrap();
+        process.older_images.clear();
+        mend_ole32_exports(&mut cpu.bus, &mut process, d);
+        assert_eq!(loader::peek(&cpu.bus, &process.memory, base + 0x1740, 1).unwrap(), [0xcc]);
+        assert_eq!(
+            loader::find_export(&mut cpu.bus, &mut process, base, &create),
+            Some(base + 0x1740)
         );
     }
 

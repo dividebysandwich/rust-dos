@@ -86,6 +86,12 @@ pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
 /// MCI_PLAY's.
 const MCI_DGV_PLAY_REPEAT: u32 = 0x0001_0000;
 const MCI_DGV_PLAY_REVERSE: u32 = 0x0002_0000;
+/// MCI_INFO's (digitalv.h): "version", "window text", and an item,
+/// such as "usage".
+pub const MCI_INFO_VERSION: u32 = 0x0400;
+pub const MCI_DGV_INFO_TEXT: u32 = 0x0001_0000;
+pub const MCI_DGV_INFO_ITEM: u32 = 0x0002_0000;
+pub const MCI_DGV_INFO_USAGE: u32 = 0x4000;
 /// MCIAVI's (mciavi.h), which MCIQTZ takes too: the play shows in the
 /// device's window, or covers the screen (`full_screen`), the picture
 /// twice its size with FULLBY2.
@@ -428,15 +434,43 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
         MCI_SET => set(cpu, i, flags, p),
         MCI_GETDEVCAPS => capabilities(flags, p),
         MCI_INFO => {
+            // Windows 98 SE's MCIAVI answers "Video for Windows" and
+            // "4.03.1998", and with no file open has no file, window
+            // text or usage to give (fixtures/probe-mciavi-info-version).
+            // MCIQTZ wasn't probed: MPEGVideo answers only its product
+            // and file.
+            let mpeg = is_mpeg(cpu, i);
+            let element = device(cpu, i).element.clone();
             if flags & MCI_INFO_PRODUCT != 0 {
-                p.text = if is_mpeg(cpu, i) {
+                p.text = if mpeg {
                     "Built-in Windows MPEG video"
                 } else {
-                    "Built-in Windows AVI video"
+                    "Video for Windows"
                 }
                 .to_string();
             } else if flags & MCI_INFO_FILE != 0 {
-                p.text = device(cpu, i).element.clone();
+                if !mpeg && element.is_empty() {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                }
+                p.text = element;
+            } else if mpeg {
+                return MCIERR_MISSING_PARAMETER;
+            } else if flags & MCI_DGV_INFO_TEXT != 0 {
+                // The caption of the window the device paints, which
+                // Microsoft's MCI reference has digitalvideo's "info
+                // window text" give: the text USER keeps for it.
+                let hwnd = video(cpu, i).hwnd;
+                let caption = user32::user(cpu).window(hwnd).map(|w| w.text.clone());
+                let Some(caption) = caption.filter(|_| !element.is_empty()) else {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                };
+                p.text = caption.iter().map(|&b| b as char).collect();
+            } else if flags & MCI_DGV_INFO_ITEM != 0 {
+                // What MCIAVI gives for "usage" with a file open wasn't
+                // probed (#3675).
+                return MCIERR_UNSUPPORTED_FUNCTION;
+            } else if flags & MCI_INFO_VERSION != 0 {
+                p.text = "4.03.1998".to_string();
             } else {
                 return MCIERR_MISSING_PARAMETER;
             }

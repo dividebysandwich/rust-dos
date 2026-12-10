@@ -1565,6 +1565,59 @@ fn a_windowed_program_blits_to_the_desktop_inside_its_window() {
     assert_ne!(pixel(&cpu, 100, 66), 0x00FF_0000);
 }
 
+/// A program that blits to its offscreen surface from source pointers
+/// that aren't surfaces: a small number, as Jane's F/A-18 Simulator
+/// passes from a field it never set, zeroed memory, and an address with
+/// no memory. Then a colour fill, to show it goes on.
+fn bad_source_program() -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(
+        &mut d,
+        LOCKED,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        16,
+        16,
+        0,
+    );
+    put32(&mut d, FX, 100);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(LOCKED), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        for source in [Arg::I(0x8D), Arg::At(RECT), Arg::I(0x7FFE_0000)] {
+            let args = [Arg::I(0), source, Arg::I(0), Arg::I(DDBLT_WAIT), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_BLT, &args)?;
+        }
+        let fill = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(DDBLT_COLORFILL | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &fill)?;
+        finish(a, l)
+    })
+}
+
+/// DirectDraw on Windows 98 SE fails a Blt whose source isn't a surface
+/// with DDERR_INVALIDPARAMS, as it does NULL, and raises no exception in
+/// the program, whether the pointer can be read or not
+/// (`fixtures/probe-ddraw-bad-surface`).
+#[test]
+fn blt_from_a_source_that_is_no_surface_fails_without_a_fault() {
+    let (program, data) = bad_source_program();
+    let mut cpu = machine("bad_source", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    let bad = DDERR_INVALIDPARAMS;
+    assert_eq!(r[1..], [0, 0, 0, bad, bad, bad, 0], "{r:X?}");
+}
+
 /// A window with a frame and a caption, as Actua Soccer 2's setup
 /// screen has, its left edge at `x`, and the clip list of a clipper set
 /// to it. With `child`, the window has WS_CLIPCHILDREN and a child that

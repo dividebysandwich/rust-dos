@@ -1,0 +1,51 @@
+{
+ "cycles": 30000,
+ "start_time": "2000-07-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s20"
+  },
+  {
+   "ms": 40000,
+   "shot": "s40"
+  },
+  {
+   "ms": 60000,
+   "shot": "s60"
+  },
+  {
+   "ms": 90000,
+   "shot": "s90"
+  }
+ ]
+}
