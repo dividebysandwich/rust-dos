@@ -23,11 +23,14 @@
 use super::stream::{IID_ISEQUENTIALSTREAM, IID_ISTREAM, STATSTG_SIZE, STGTY_STREAM};
 use super::{dll_index, vtable};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, S_OK};
 use crate::win32::kernel32::files;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::current_pid;
 use std::io::{Read, Write};
+
+mod cut;
 
 pub const STG_E_FILENOTFOUND: u32 = 0x8003_0002;
 pub const STG_E_ACCESSDENIED: u32 = 0x8003_0005;
@@ -61,6 +64,10 @@ const STGM_DELETEONRELEASE: u32 = 0x400_0000;
 const STGTY_STORAGE: u32 = 1;
 const STATFLAG_NONAME: u32 = 1;
 
+/// The W32 section's version that added what a stream's file, cut
+/// short, lacks (`Element::missing` and `Element::unreadable`).
+pub const CUT_SAVED: u16 = 167;
+
 /// The longest name an element has, in UTF-16 units, without its zero.
 const MAX_NAME: usize = 31;
 
@@ -74,11 +81,46 @@ pub struct Element {
     clsid: Vec<u8>,
     bits: u32,
     data: Vec<u8>,
+    /// The bytes of the stream past `data` that its file, cut short,
+    /// doesn't hold (`cut`): they count in its size, and Read gives
+    /// none of them.
+    missing: Since<CUT_SAVED, u32>,
+    /// The file lacks a FAT sector that the stream's chain runs
+    /// through: each Read before its end fails.
+    unreadable: Since<CUT_SAVED, bool>,
     /// FILETIMEs: storages have them, streams have 0.
     created: u64,
     modified: u64,
     /// DestroyElement took it, or the storage it was in.
     gone: bool,
+}
+
+impl Element {
+    /// A stream's size, with the bytes its file lacks.
+    fn size(&self) -> u64 {
+        self.data.len() as u64 + *self.missing as u64
+    }
+
+    /// Room for a write that ends at `end`. On Windows 98 the write
+    /// goes into the stream's sectors in the file, which grows to take
+    /// it: the bytes the file lacked before it read as what the disk
+    /// held (zeros here), those after it are still missing, and the
+    /// size stays (`fixtures/probe-stg-open-short`).
+    fn make_room(&mut self, end: usize) {
+        let size = self.size();
+        if self.data.len() < end {
+            self.data.resize(end, 0);
+        }
+        self.missing = Since(size.saturating_sub(self.data.len() as u64) as u32);
+        self.unreadable = Since(false);
+    }
+
+    /// Forget what the file lacked.
+    fn clear(&mut self) {
+        self.data = Vec::new();
+        self.missing = Since(0);
+        self.unreadable = Since(false);
+    }
 }
 
 /// A docfile open in a process.
@@ -246,9 +288,11 @@ fn uuid_of(clsid: &[u8]) -> uuid::Uuid {
     uuid::Uuid::from_bytes_le(<[u8; 16]>::try_from(clsid).unwrap_or_default())
 }
 
-/// The compound file of `elements`, as Windows writes one.
+/// The compound file of `elements`, as Windows 98 writes one: version 3,
+/// with 512-byte sectors, which is the only version its OLE32 opens.
 fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
-    let mut f = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new()))?;
+    let mut f =
+        cfb::CompoundFile::create_with_version(cfb::Version::V3, std::io::Cursor::new(Vec::new()))?;
     // Parents before children: an element's parent has a lower index
     // when it was made, but one renamed or read in keeps its place, so
     // the tree is walked.
@@ -269,7 +313,16 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
             if e.storage {
                 f.create_storage(&path)?;
             } else {
-                f.create_stream(&path)?.write_all(&e.data)?;
+                // The bytes a cut file lacks are written as zeros, where
+                // Windows 98 leaves the file short of them. A stream
+                // larger than one here holds isn't written, as a Write
+                // past that size fails.
+                if e.size() > MAX_STREAM {
+                    return Err(std::io::Error::other("stream too large"));
+                }
+                let mut s = f.create_stream(&path)?;
+                s.write_all(&e.data)?;
+                std::io::copy(&mut std::io::repeat(0).take(*e.missing as u64), &mut s)?;
             }
         }
         if e.storage {
@@ -283,8 +336,27 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
     Ok(f.into_inner().into_inner())
 }
 
-/// The elements of the compound file `data`, or None when it isn't one.
-fn decode(data: &[u8]) -> Option<Vec<Element>> {
+/// The elements of the compound file `data`. It fails as StgOpenStorage
+/// does on Windows 98 SE (`fixtures/probe-stg-open-short`):
+/// STG_E_FILEALREADYEXISTS when the file isn't a compound file, and
+/// STG_E_READFAULT for one cut short before the end of its directory
+/// (`cut`).
+///
+/// A file of version 4, with 4096-byte sectors, opens here, where
+/// Windows 98 SE refuses it with STG_E_OLDDLL and leaves the out pointer
+/// NULL. Until it wrote version 3, rust-dos wrote every docfile in
+/// version 4: programs' saves, such as Tiberian Sun's, and InstallShield's
+/// uninstall logs (setup.ilg). Those keep working.
+fn decode(data: &[u8]) -> Result<Vec<Element>, u32> {
+    match cut::read(data)? {
+        Some(elements) => Ok(elements),
+        None => decode_whole(data).ok_or(STG_E_FILEALREADYEXISTS),
+    }
+}
+
+/// The elements of the compound file `data` that holds all its sectors,
+/// as cfb reads it, or None when cfb can't.
+fn decode_whole(data: &[u8]) -> Option<Vec<Element>> {
     let mut f = cfb::CompoundFile::open(std::io::Cursor::new(data)).ok()?;
     let root = f.root_entry();
     let mut elements = vec![Element {
@@ -328,6 +400,8 @@ fn decode(data: &[u8]) -> Option<Vec<Element>> {
             clsid: clsid.to_bytes_le().to_vec(),
             bits,
             data,
+            missing: Since(0),
+            unreadable: Since(false),
             created: if storage { ticks_of(created) } else { 0 },
             modified: if storage { ticks_of(modified) } else { 0 },
             gone: false,
@@ -506,14 +580,14 @@ fn within(cpu: &mut Cpu, doc_id: u32, index: u32, ancestor: u32) -> bool {
 fn destroy(cpu: &mut Cpu, doc_id: u32, index: u32) {
     let d = doc(cpu, doc_id);
     d.elements[index as usize].gone = true;
-    d.elements[index as usize].data = Vec::new();
+    d.elements[index as usize].clear();
     loop {
         let mut more = false;
         for i in 1..d.elements.len() {
             let p = d.elements[i].parent as usize;
             if !d.elements[i].gone && d.elements[p].gone {
                 d.elements[i].gone = true;
-                d.elements[i].data = Vec::new();
+                d.elements[i].clear();
                 more = true;
             }
         }
@@ -562,7 +636,7 @@ fn write_stat(cpu: &mut Cpu, doc_id: u32, index: u32, mode: u32, out: u32, flag:
             STGTY_STREAM
         },
     );
-    cpu.bus.guest_write_32(out + 8, e.data.len() as u32);
+    cpu.bus.guest_write_32(out + 8, e.size() as u32);
     for (at, t) in [(16, e.modified), (24, e.created), (32, 0)] {
         cpu.bus.guest_write_32(out + at, t as u32);
         cpu.bus.guest_write_32(out + at + 4, (t >> 32) as u32);
@@ -740,8 +814,9 @@ pub fn stg_open_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(d) => d,
         Err(_) => return Some(STG_E_FILENOTFOUND),
     };
-    let Some(elements) = decode(&data) else {
-        return Some(STG_E_FILEALREADYEXISTS);
+    let elements = match decode(&data) {
+        Ok(elements) => elements,
+        Err(e) => return Some(e),
     };
     let doc_id = new_doc(cpu, path, mode, elements);
     if mode & STGM_DELETEONRELEASE != 0 {
@@ -1182,12 +1257,12 @@ pub fn revert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let path = d.path.clone();
     if let Some(mut read) = files::read_whole(cpu, &path)
         .ok()
-        .and_then(|data| decode(&data))
+        .and_then(|data| decode(&data).ok())
     {
         let d = doc(cpu, doc_id);
         for e in d.elements.iter_mut().skip(1) {
             e.gone = true;
-            e.data = Vec::new();
+            e.clear();
         }
         // The file's elements after the old ones: their parents move
         // with them, but the root stays at 0.
@@ -1414,15 +1489,26 @@ pub fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(e) => return Some(e),
     };
     let position = obj(cpu, id).position;
-    let data = &doc(cpu, doc_id).elements[index as usize].data;
+    let e = &doc(cpu, doc_id).elements[index as usize];
+    let (data, size, unreadable) = (&e.data, e.size(), *e.unreadable);
     let start = (position as usize).min(data.len());
     let n = (data.len() - start).min(count as usize);
     let bytes = data[start..start + n].to_vec();
+    // A stream whose chain is lost reads nothing before its end. Past
+    // the bytes its file holds, another reads what there is.
+    if unreadable && count > 0 && position < size {
+        if read != 0 {
+            com::write_out(cpu, read, 0);
+        }
+        return Some(STG_E_READFAULT);
+    }
     if n > 0 && !cpu.bus.guest_probe(buffer, n, true) {
         return Some(STG_E_INVALIDPOINTER);
     }
     cpu.bus.guest_write_bytes(buffer, &bytes);
-    obj(cpu, id).position = (start + n) as u64;
+    // The seek pointer moves by the bytes read (ISequentialStream::Read),
+    // so a Read past the bytes a file holds leaves it where it was.
+    obj(cpu, id).position = position + n as u64;
     if read != 0 {
         com::write_out(cpu, read, n as u32);
     }
@@ -1449,14 +1535,22 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM {
         return Some(STG_E_MEDIUMFULL);
     }
+    // A Write of no bytes leaves the stream as it is, even with the seek
+    // pointer past its end (ISequentialStream::Write grows the stream only
+    // for a nonzero count); in a cut stream, growing `data` to the
+    // pointer would add to its size.
+    if count == 0 {
+        if written != 0 {
+            com::write_out(cpu, written, 0);
+        }
+        return Some(S_OK);
+    }
     let mut bytes = vec![0; count as usize];
     cpu.bus.guest_read_bytes(buffer, &mut bytes);
     let position = obj(cpu, id).position as usize;
-    let data = &mut element(cpu, doc_id, index).data;
-    if data.len() < position + bytes.len() {
-        data.resize(position + bytes.len(), 0);
-    }
-    data[position..position + bytes.len()].copy_from_slice(&bytes);
+    let e = element(cpu, doc_id, index);
+    e.make_room(position + bytes.len());
+    e.data[position..position + bytes.len()].copy_from_slice(&bytes);
     obj(cpu, id).position = (position + bytes.len()) as u64;
     doc(cpu, doc_id).dirty = true;
     if written != 0 {
@@ -1478,7 +1572,7 @@ pub fn stream_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = match origin {
         0 => 0,
         1 => obj(cpu, id).position,
-        2 => doc(cpu, doc_id).elements[index as usize].data.len() as u64,
+        2 => doc(cpu, doc_id).elements[index as usize].size(),
         _ => return Some(STG_E_INVALIDFUNCTION),
     };
     let new = base.wrapping_add(by);
@@ -1508,7 +1602,11 @@ pub fn stream_set_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if high != 0 || low as u64 > MAX_STREAM {
         return Some(STG_E_INVALIDFUNCTION);
     }
-    element(cpu, doc_id, index).data.resize(low as usize, 0);
+    // The file grows or shrinks to the new size (the probe).
+    let e = element(cpu, doc_id, index);
+    e.missing = Since(0);
+    e.unreadable = Since(false);
+    e.data.resize(low as usize, 0);
     doc(cpu, doc_id).dirty = true;
     Some(S_OK)
 }
@@ -1519,6 +1617,11 @@ const C_BLOCK: usize = 1;
 const C_COUNT: usize = 2;
 const C_READ: usize = 3;
 const C_WRITTEN: usize = 4;
+/// What CopyTo gives when the target's Write succeeds.
+const C_RESULT: usize = 7;
+
+/// The bytes CopyTo reads at a time, as Windows 98's OLE32 does.
+const COPY_CHUNK: u64 = 8192;
 
 /// IStream::CopyTo(this, target, count (64 bits), read, written): from
 /// the position on, into another stream; into one of these it is a copy
@@ -1536,11 +1639,25 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let want = (high as u64) << 32 | low as u64;
     let position = obj(cpu, id).position;
-    let data = &doc(cpu, doc_id).elements[index as usize].data;
+    let e = &doc(cpu, doc_id).elements[index as usize];
+    let (data, size) = (&e.data, e.size());
     let start = (position as usize).min(data.len());
-    let n = ((data.len() - start) as u64).min(want) as usize;
+    let held = (data.len() - start) as u64;
+    let total = size.saturating_sub(position).min(want);
+    // Windows 98 copies 8192 bytes at a time. When the file lacks some
+    // of the bytes to copy, the copy ends with STG_E_READFAULT after
+    // the last 8192 it holds whole, and at once for a stream whose chain
+    // is lost (the probe).
+    let (n, result) = if *e.unreadable && total > 0 {
+        (0, STG_E_READFAULT)
+    } else if held < total {
+        ((held - held % COPY_CHUNK) as usize, STG_E_READFAULT)
+    } else {
+        (total as usize, S_OK)
+    };
     let bytes = data[start..start + n].to_vec();
-    obj(cpu, id).position = (start + n) as u64;
+    // As Read, the seek pointer moves by the bytes copied.
+    obj(cpu, id).position = position + n as u64;
     let report = |cpu: &mut Cpu, at: u32, value: u32| {
         if at != 0 && cpu.bus.guest_probe(at, 8, true) {
             cpu.bus.guest_write_32(at, value);
@@ -1554,17 +1671,26 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM {
             return Some(STG_E_MEDIUMFULL);
         }
-        let at = obj(cpu, to).position as usize;
-        let data = &mut element(cpu, to_doc, to_index).data;
-        if data.len() < at + n {
-            data.resize(at + n, 0);
+        // As Write: no bytes leave the target as it is, and others go
+        // into it as into a stream of a file cut short.
+        if n > 0 {
+            let at = obj(cpu, to).position as usize;
+            let e = element(cpu, to_doc, to_index);
+            e.make_room(at + n);
+            e.data[at..at + n].copy_from_slice(&bytes);
+            obj(cpu, to).position = (at + n) as u64;
+            doc(cpu, to_doc).dirty = true;
         }
-        data[at..at + n].copy_from_slice(&bytes);
-        obj(cpu, to).position = (at + n) as u64;
-        doc(cpu, to_doc).dirty = true;
         report(cpu, read, n as u32);
         report(cpu, written, n as u32);
-        return Some(S_OK);
+        return Some(result);
+    }
+    // A copy that fails at its first read has nothing to write: the
+    // program's stream isn't called.
+    if n == 0 && result != S_OK {
+        report(cpu, read, 0);
+        report(cpu, written, 0);
+        return Some(result);
     }
     let Some(write) = super::method(cpu, target, 4) else {
         return Some(STG_E_INVALIDPOINTER);
@@ -1583,6 +1709,7 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         written,
         write,
         target,
+        result,
     ];
     super::calls::start(cpu, vars, 0)
 }
@@ -1602,7 +1729,13 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.guest_write_32(at + 4, 0);
         }
     }
-    Next::Done(value)
+    // The target's error, else the copy's own (C_RESULT is 0, S_OK, in
+    // a state saved before it was kept).
+    Next::Done(if value as i32 >= 0 {
+        t.var(C_RESULT)
+    } else {
+        value
+    })
 }
 
 /// IStream::Commit and Revert: a docfile's stream in direct mode has
@@ -1746,6 +1879,8 @@ crate::state_fields!(Element {
     clsid,
     bits,
     data,
+    missing,
+    unreadable,
     created,
     modified,
     gone
@@ -1829,6 +1964,218 @@ mod tests {
         assert_eq!(read[0].bits, 7);
         // The same tree writes the same bytes: no host time goes in.
         assert_eq!(encode(&elements).expect("written"), bytes);
+    }
+
+    #[test]
+    fn docfiles_are_written_in_version_3() {
+        // Windows 98 SE writes an empty docfile in 1536 bytes: the header,
+        // a FAT sector and a directory sector of 512 bytes.
+        let bytes = encode(&[el("", 0, true, &[])]).expect("written");
+        assert_eq!(bytes.len(), 1536);
+        assert_eq!(u16::from_le_bytes([bytes[0x1A], bytes[0x1B]]), 3);
+        assert_eq!(u16::from_le_bytes([bytes[0x1E], bytes[0x1F]]), 9);
+    }
+
+    #[test]
+    fn a_version_4_docfile_opens() {
+        // Windows 98 SE refuses it; rust-dos wrote its own docfiles in
+        // version 4 before, and opens them (`decode`).
+        let mut f = cfb::CompoundFile::create_with_version(
+            cfb::Version::V4,
+            std::io::Cursor::new(Vec::new()),
+        )
+        .expect("made");
+        f.create_stream("/Data")
+            .expect("made")
+            .write_all(b"x")
+            .expect("written");
+        f.flush().expect("flushed");
+        let bytes = f.into_inner().into_inner();
+        let read = decode(&bytes).expect("opens");
+        assert_eq!(stream(&read, "Data").data, b"x");
+    }
+
+    /// A version 3 docfile with a 65536-byte stream and two small ones,
+    /// whose directory fits its first sector, as in a file Windows 98
+    /// writes.
+    fn full() -> (Vec<u8>, Vec<u8>) {
+        let big: Vec<u8> = (0..65536u32).map(|i| i as u8).collect();
+        let elements = vec![
+            el("", 0, true, &[]),
+            el("Data", 0, false, &big),
+            el("Small", 0, false, b"small stream"),
+            el("Beta", 0, false, b"b"),
+        ];
+        (encode(&elements).expect("written"), big)
+    }
+
+    fn stream<'a>(elements: &'a [Element], name: &str) -> &'a Element {
+        let name: Vec<u16> = name.encode_utf16().collect();
+        elements
+            .iter()
+            .find(|e| e.name == name)
+            .expect("the stream")
+    }
+
+    #[test]
+    fn a_docfile_cut_short_opens_with_what_it_holds() {
+        let (bytes, big) = full();
+        // Whole, cfb reads it and every byte is there.
+        let whole = decode(&bytes).expect("opens");
+        assert_eq!(stream(&whole, "Data").data, big);
+        assert_eq!(*stream(&whole, "Data").missing, 0);
+        let order = |v: &[Element]| -> Vec<(Vec<u16>, u32)> {
+            v.iter().map(|e| (e.name.clone(), e.parent)).collect()
+        };
+        // Cut a sector at a time: each stream keeps its size, and the
+        // bytes it has are the first of the stream's.
+        let (mut opened, mut partial) = (0, 0);
+        for len in (1024..bytes.len()).step_by(512) {
+            let Ok(read) = decode(&bytes[..len]) else {
+                continue;
+            };
+            opened += 1;
+            // The elements come in the same order as from the whole file,
+            // which is the order EnumElements lists them in.
+            assert_eq!(order(&read), order(&whole), "cut at {len}");
+            let data = stream(&read, "Data");
+            assert_eq!(data.size(), 65536, "cut at {len}");
+            assert_eq!(data.data[..], big[..data.data.len()], "cut at {len}");
+            if *data.missing != 0 && !data.data.is_empty() {
+                partial += 1;
+            }
+            // Its chain runs through the second FAT sector: without it,
+            // the stream can't be read.
+            let second = u32::from_le_bytes(bytes[0x50..0x54].try_into().unwrap()) as usize;
+            assert_eq!(*data.unreadable, len < (second + 2) * 512, "cut at {len}");
+            let small = stream(&read, "Small");
+            assert_eq!(small.size(), 12, "cut at {len}");
+            assert!(b"small stream".starts_with(&small.data), "cut at {len}");
+        }
+        assert!(opened > 100, "only {opened} cuts opened");
+        assert!(partial > 100, "only {partial} cuts left part of the stream");
+        // With only its header, it doesn't open.
+        assert_eq!(decode(&bytes[..512]).err(), Some(STG_E_READFAULT));
+    }
+
+    #[test]
+    fn a_docfile_cut_inside_a_sector_reads_its_part() {
+        // Windows 98 reads the bytes of the sector a file ends in: the
+        // probe's WRITE leaves a file of 22052 bytes, and `Data` reads
+        // 20004 bytes, the last 36 from the sector cut short.
+        let (bytes, big) = full();
+        let mut longer = 0;
+        for len in (1024..bytes.len() - 512).step_by(512) {
+            let Ok(whole) = decode(&bytes[..len]) else {
+                continue;
+            };
+            let Ok(part) = decode(&bytes[..len + 100]) else {
+                continue;
+            };
+            let (a, b) = (&stream(&whole, "Data").data, &stream(&part, "Data").data);
+            assert_eq!(b[..], big[..b.len()], "cut at {}", len + 100);
+            assert!(
+                b.len() == a.len() || b.len() == a.len() + 100,
+                "cut at {}",
+                len + 100
+            );
+            if b.len() == a.len() + 100 {
+                longer += 1;
+            }
+        }
+        assert!(
+            longer > 50,
+            "only {longer} cuts read into their last sector"
+        );
+    }
+
+    /// The probe's file with a 65536-byte stream, laid out as Windows 98
+    /// SE's OLE32 writes it: FAT sectors 0 and 2, the directory in
+    /// sector 1, and `Data` in sectors 3 to 130. cfb puts the second FAT
+    /// sector after the stream instead.
+    fn windows_layout() -> (Vec<u8>, Vec<u8>) {
+        const FREE: u32 = 0xFFFF_FFFF;
+        const END: u32 = 0xFFFF_FFFE;
+        const FAT: u32 = 0xFFFF_FFFD;
+        fn put(file: &mut [u8], at: usize, v: u32) {
+            file[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        fn entry(file: &mut [u8], i: usize, name: &str, kind: u8, child: u32, start: u32) {
+            let at = 2 * 512 + 128 * i;
+            let units: Vec<u16> = name.encode_utf16().collect();
+            for (k, u) in units.iter().enumerate() {
+                file[at + 2 * k..at + 2 * k + 2].copy_from_slice(&u.to_le_bytes());
+            }
+            let len = if units.is_empty() {
+                0
+            } else {
+                2 * units.len() as u16 + 2
+            };
+            file[at + 0x40..at + 0x42].copy_from_slice(&len.to_le_bytes());
+            file[at + 0x42] = kind;
+            file[at + 0x43] = 1;
+            put(file, at + 0x44, FREE);
+            put(file, at + 0x48, FREE);
+            put(file, at + 0x4C, child);
+            put(file, at + 0x74, start);
+        }
+        let big: Vec<u8> = (0..65536u32).map(|i| (i * 7) as u8).collect();
+        let mut file = vec![0u8; 512 * 132];
+        file[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+        file[0x18..0x20].copy_from_slice(&[0x3E, 0, 3, 0, 0xFE, 0xFF, 9, 0]);
+        file[0x20] = 6;
+        put(&mut file, 0x2C, 2);
+        put(&mut file, 0x30, 1);
+        put(&mut file, 0x38, 4096);
+        put(&mut file, 0x3C, END);
+        put(&mut file, 0x44, END);
+        for i in 2..109 {
+            put(&mut file, 0x4C + 4 * i, FREE);
+        }
+        put(&mut file, 0x50, 2);
+        // The FAT's two sectors are the file's sectors 0 and 2.
+        for id in 0..256 {
+            let next = match id {
+                0 | 2 => FAT,
+                1 | 130 => END,
+                3..130 => id as u32 + 1,
+                _ => FREE,
+            };
+            let at = if id < 128 {
+                512 + 4 * id
+            } else {
+                3 * 512 + 4 * (id - 128)
+            };
+            put(&mut file, at, next);
+        }
+        // The directory: the root, `Data`, and two empty entries.
+        entry(&mut file, 0, "Root Entry", 5, 1, END);
+        entry(&mut file, 1, "Data", 2, FREE, 3);
+        put(&mut file, 2 * 512 + 128 + 0x78, 65536);
+        entry(&mut file, 2, "", 0, FREE, FREE);
+        entry(&mut file, 3, "", 0, FREE, FREE);
+        file[4 * 512..].copy_from_slice(&big);
+        (file, big)
+    }
+
+    #[test]
+    fn a_docfile_in_windows_layout_cut_short_reads_as_on_windows() {
+        let (bytes, big) = windows_layout();
+        let whole = decode(&bytes).expect("opens");
+        assert_eq!(stream(&whole, "Data").data, big);
+        // The probe's 12288-byte copy holds both FAT sectors and 10240
+        // bytes of `Data`: Windows 98 reads those 10240.
+        let cut = decode(&bytes[..12288]).expect("opens");
+        let data = stream(&cut, "Data");
+        assert_eq!(data.data, big[..10240]);
+        assert_eq!((data.size(), *data.unreadable), (65536, false));
+        // The 1536-byte copy lacks FAT sector 2, which the stream's chain
+        // runs through: every Read before its end fails.
+        let cut = decode(&bytes[..1536]).expect("opens");
+        let data = stream(&cut, "Data");
+        assert_eq!((data.size(), *data.unreadable), (65536, true));
+        // The 512-byte copy lacks the directory.
+        assert_eq!(decode(&bytes[..512]).err(), Some(STG_E_READFAULT));
     }
 
     #[test]

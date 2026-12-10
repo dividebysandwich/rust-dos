@@ -721,7 +721,7 @@ mod tests {
         let version = WindowsVersion::Win98Se;
         let current = stubs::image(d, version);
         let (at, appended) = stubs::appended_code(d).unwrap();
-        // The vtables of the image W32 166 saved.
+        // The vtables of the image W32 167 saved.
         let vtables = [
             0x11f8, 0x122c, 0x127c, 0x12bc, 0x12d8, 0x12ec, 0x1300, 0x130c, 0x1324,
         ];
