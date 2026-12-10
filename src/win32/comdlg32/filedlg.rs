@@ -1036,3 +1036,29 @@ const COLOR_WINDOW: u32 = 5;
 const COLOR_WINDOWTEXT: u32 = 8;
 const COLOR_HIGHLIGHT: u32 = 13;
 const COLOR_HIGHLIGHTTEXT: u32 = 14;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// nFilterIndex 0 is the custom filter, the type box's first entry
+    /// when there is one; lpstrFilter's pairs count from 1. A choice in
+    /// the box goes back to the same index.
+    #[test]
+    fn the_filter_index_counts_from_the_custom_filter() {
+        let custom = FileDlg {
+            custom_filter: true,
+            ..Default::default()
+        };
+        let plain = FileDlg::default();
+        for (d, index, entry) in [
+            (&custom, 0, 0),
+            (&custom, 2, 2),
+            (&plain, 1, 0),
+            (&plain, 3, 2),
+        ] {
+            assert_eq!(d.type_entry(index), entry);
+            assert_eq!(d.type_index(entry), index);
+        }
+    }
+}
