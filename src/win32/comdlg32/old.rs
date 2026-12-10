@@ -142,7 +142,7 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         }
         T_TYPE => {
             if let Some((_, patterns)) = d.filters.get(index as usize).cloned() {
-                d.index = index + 1;
+                d.index = index + (!d.custom_filter) as u32;
                 cpu.bus.guest_write_32(d.ofn + 4 * O_INDEX as u32, d.index);
                 d.filter = patterns.to_ascii_lowercase();
                 o.set_item_text(cpu, dlg, EDT1, &d.filter);
@@ -223,8 +223,11 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<(Ops, u32)> {
     if d.index == 0 && !d.custom_filter {
         d.index = 1;
     }
-    o.send(cpu, cmb1, CB_SETCURSEL, d.index.wrapping_sub(1), 0);
-    if let Some((_, patterns)) = d.filters.get(d.index.wrapping_sub(1) as usize) {
+    // nFilterIndex counts lpstrFilter's pairs from 1, and 0 is the
+    // custom filter, which is the box's first entry when there is one.
+    let entry = type_entry(&d, d.index);
+    o.send(cpu, cmb1, CB_SETCURSEL, entry, 0);
+    if let Some((_, patterns)) = d.filters.get(entry as usize) {
         d.filter = patterns.to_ascii_lowercase();
     }
     let text = if d.file.is_empty() {
@@ -266,6 +269,14 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<(Ops, u32)> {
         o.0.push(Op::Return(Arg::Last));
     }
     Some((o, 1))
+}
+
+/// The file type box's entry for the filter `index` (OPENFILENAME's
+/// nFilterIndex) names: lpstrFilter's pairs count from 1, and 0 is
+/// lpstrCustomFilter, which goes in the box first when the program gives
+/// one (Microsoft's OPENFILENAME reference, nFilterIndex).
+fn type_entry(d: &FileDlg, index: u32) -> u32 {
+    index.wrapping_sub(1 - d.custom_filter as u32)
 }
 
 /// How the drive box names a drive.
