@@ -7,7 +7,7 @@
 //! whole 2352-byte sectors keeps those sectors as Redump's dumps have them
 //! (redumper writes sync and header and fills the rest with 55h, so the
 //! EDC doesn't match), and such a sector reads as an error
-//! (`super::edc_fails`). This module only recognizes the disc, so that
+//! (`crate::cdrom::edc_fails`). This module only recognizes the disc, so that
 //! opening an image can say whether it can pass the check: an image of
 //! 2048-byte sectors can't keep the band, and the game then refuses the
 //! disc.
@@ -19,7 +19,7 @@
 //! follows BinaryObjectScanner's `Protection/CopyLok.cs` (MIT), from the
 //! Redump entries it lists.
 
-use super::DATA_SECTOR;
+use crate::cdrom::DATA_SECTOR;
 
 /// Where the application use field of a primary volume descriptor starts.
 const APPLICATION_USE: usize = 883;
@@ -99,6 +99,31 @@ pub fn variant(pvd: &[u8; DATA_SECTOR]) -> Option<Variant> {
         (0xF3ED, 0) => Variant::Solo,
         _ => Variant::Unknown,
     })
+}
+
+/// What to tell the user about an image of a CopyLok disc of `variant`,
+/// named `shown`: `raw` says whether it keeps whole 2352-byte sectors. An
+/// image of whole sectors keeps the band only if its dumper kept the
+/// sectors it couldn't read, which opening the image doesn't check.
+pub fn note(shown: &str, raw: bool, variant: Variant) -> String {
+    if raw {
+        format!(
+            "{} is a CopyLok disc ({}): its sectors whose EDC doesn't match their data, \
+             and those a dumper filled with zeros, read as errors, so the image needs the \
+             band of unreadable sectors that Redump's dumps keep. A BIN made from an ISO \
+             lacks it",
+            shown,
+            variant.describe()
+        )
+    } else {
+        format!(
+            "{} is a CopyLok disc ({}), but the image doesn't keep whole 2352-byte sectors, \
+             so it lacks the sectors a drive fails to read, and the protection's check fails. \
+             An image of whole sectors, as Redump's BIN and CUE, keeps them",
+            shown,
+            variant.describe()
+        )
+    }
 }
 
 /// A primary volume descriptor with CopyLok's mark: `mark`, the first 29
