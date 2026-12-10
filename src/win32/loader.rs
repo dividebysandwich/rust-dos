@@ -663,6 +663,25 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
         let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
+    search_path(l, file)
+}
+
+/// Whether `name` is a relative path with a folder in it, such as
+/// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
+/// root, a separator, and a first folder other than `.` or `..`. A path
+/// that starts with `.\` or `..\` names a file from the current
+/// directory alone (fixtures/probe-loadlibrary-relative, cases C and N).
+fn relative_with_folder(name: &str) -> bool {
+    let first = name.split(['\\', '/']).next().unwrap_or("");
+    name.contains(['\\', '/']) && !name.contains(':') && !matches!(first, "" | "." | "..")
+}
+
+/// The first file `relative` names in a folder of the DLL search path, as
+/// `find_file` searches for a bare name: Windows appends a relative path
+/// to each folder of the search path in turn (Microsoft's LoadLibraryEx
+/// reference, Remarks). Its full DOS path.
+fn search_path(l: &Loader, relative: &str) -> Option<String> {
+    let disk = &l.bus.disk;
     let mut dirs = vec![l.first_dir.clone()];
     dirs.extend(disk.qualify_directory("X"));
     dirs.push(SYSTEM_DIR.to_string());
@@ -677,7 +696,7 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     }
     dirs.into_iter()
         .filter(|d| !d.is_empty())
-        .map(|d| join(&d, file))
+        .map(|d| join(&d, relative))
         .find(|p| disk.is_file(p))
         .and_then(|p| disk.qualify_path(&p))
 }
@@ -820,6 +839,17 @@ pub(super) fn load_module(
     flags: u32,
     importer: &str,
 ) -> Result<u32, LoadError> {
+    // A relative path with a folder in it, as the mTropolis player loads
+    // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
+    // file it names along the search path, loaded by that full path. Its
+    // file name is the one `module_file_name` gives, so `SUB\DEP` looks
+    // for SUB\DEP.DLL, as a full path does (#2755).
+    if relative_with_folder(name) {
+        let relative = join(&directory_of(name), &module_file_name(name));
+        if let Some(path) = search_path(l, &relative) {
+            return load_module(l, &path, flags, importer);
+        }
+    }
     let file = module_file_name(name);
     let datafile = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
 
