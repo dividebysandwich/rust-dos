@@ -1514,7 +1514,7 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Seek takes any position; a write that would make the stream larger
     // than a docfile's stream is here fails.
     if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM
-        || !element(cpu, doc_id, index).fill()
+        || (count > 0 && !element(cpu, doc_id, index).fill())
     {
         return Some(STG_E_MEDIUMFULL);
     }
