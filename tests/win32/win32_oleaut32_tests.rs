@@ -541,7 +541,8 @@ fn method(
 /// makes a picture from what Visual Basic's runtime keeps in a form, the
 /// CLSID and then a BMP file after an "lt" header: a bitmap 2 by 1
 /// pixels, 53 by 26 HIMETRIC units at 96 DPI, with the stream after it.
-/// CoGetClassObject gives the font's class object.
+/// CoGetClassObject gives the font's class object, and OLEAUT32's
+/// DllGetClassObject the picture's.
 #[test]
 fn co_create_instance_makes_the_standard_picture_and_font() {
     const REGDB_E_CLASSNOTREG: i32 = 0x8004_0154_u32 as i32;
@@ -591,6 +592,7 @@ fn co_create_instance_makes_the_standard_picture_and_font() {
                 "CoGetClassObject",
             ],
         ),
+        ("OLEAUT32.dll", &["DllGetClassObject"]),
     ];
     let code = program(imports, &data, |a, l| {
         // IUnknown's Release; IPicture's get_Type and get_Width; IFont's
@@ -656,6 +658,11 @@ fn co_create_instance_makes_the_standard_picture_and_font() {
         method(a, l.var(0x54), RELEASE, &[])?;
         // The font's class object.
         call(a, l.import(5), &[l.at(0x10), 1, 0, l.at(0x40), l.at(0x50)])?;
+        check(a, None, 0)?;
+        method(a, object, RELEASE, &[])?;
+        // The picture's, from OLEAUT32's DllGetClassObject.
+        a.mov(object, 0)?;
+        call(a, l.import(6), &[l.at(0), l.at(0x40), l.at(0x50)])?;
         check(a, None, 0)?;
         method(a, object, RELEASE, &[])?;
         exit(a, l.import(0))
