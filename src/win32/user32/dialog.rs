@@ -2923,7 +2923,10 @@ fn box_template(
     let ileft = mul_div(8, xb, 4);
     let (iwidth, iheight) = if icon { (m(11), m(12)) } else { (0, 0) };
     let wrap = Rect::new(0, 0, mul_div(176, xb, 4), 0);
-    let tr = measure(cpu, text, wrap, super::text::DT_WORDBREAK);
+    // The text control has SS_NOPREFIX and draws an ampersand as it is,
+    // so the text is measured with it too.
+    let flags = super::text::DT_WORDBREAK | super::text::DT_NOPREFIX;
+    let tr = measure(cpu, text, wrap, flags);
     gdi32::dc::delete_dc(cpu, &[hdc]);
     let mut tleft = ileft;
     if iwidth != 0 {
