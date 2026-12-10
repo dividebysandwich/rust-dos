@@ -259,7 +259,10 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
         out
     };
 
-    // The tree, parents before children.
+    // The tree in the order cfb reads a whole file in, so that
+    // EnumElements lists a storage's elements in the same order whether
+    // the file is cut or not: each storage before its elements, and the
+    // elements of a storage in the order of its tree, sorted by name.
     let root = &entries[0];
     let mut elements = vec![Element {
         parent: 0,
@@ -272,18 +275,24 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
     }];
     let mut seen = vec![false; entries.len()];
     seen[0] = true;
-    // (entry, the element of its storage)
-    let mut todo = vec![(root.child, 0u32)];
-    while let Some((id, parent)) = todo.pop() {
-        let Some(e) = entries.get(id as usize) else {
-            continue;
-        };
-        if seen[id as usize] {
-            continue;
+    // (entry, the element of its storage), the next one on top.
+    let mut todo = Vec::new();
+    // The entry `id` and those down its left side: the leftmost, the
+    // first by name, ends on top. An entry already seen ends a side, so
+    // a tree that loops ends.
+    let left_side = |todo: &mut Vec<(u32, u32)>, seen: &mut [bool], mut id: u32, parent: u32| {
+        while let Some(e) = entries.get(id as usize)
+            && !seen[id as usize]
+        {
+            seen[id as usize] = true;
+            todo.push((id, parent));
+            id = e.left;
         }
-        seen[id as usize] = true;
-        todo.push((e.left, parent));
-        todo.push((e.right, parent));
+    };
+    left_side(&mut todo, &mut seen, root.child, 0);
+    while let Some((id, parent)) = todo.pop() {
+        let e = &entries[id as usize];
+        left_side(&mut todo, &mut seen, e.right, parent);
         let storage = match e.kind {
             STORAGE => true,
             STREAM => false,
@@ -310,7 +319,7 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
             gone: false,
         });
         if storage {
-            todo.push((e.child, index));
+            left_side(&mut todo, &mut seen, e.child, index);
         }
     }
     Ok(Some(elements))
