@@ -1658,7 +1658,7 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bytes = data[start..start + n].to_vec();
     // As Read, the seek pointer moves by the bytes copied.
     obj(cpu, id).position = position + n as u64;
-    let report =|cpu: &mut Cpu, at: u32, value: u32| {
+    let report = |cpu: &mut Cpu, at: u32, value: u32| {
         if at != 0 && cpu.bus.guest_probe(at, 8, true) {
             cpu.bus.guest_write_32(at, value);
             cpu.bus.guest_write_32(at + 4, 0);
