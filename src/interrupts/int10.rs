@@ -1721,8 +1721,8 @@ pub fn handle(cpu: &mut Cpu) {
         // DX = Row (Y)
         // Returns: AL = Color Value
         0x0D => {
-            let page = cpu.get_reg8(Register::BH);
-            let color = pixels::get_pixel(&cpu.bus, page, cpu.cx() as usize, cpu.dx() as usize);
+            let (x, y, page) = (cpu.cx() as usize, cpu.dx() as usize, cpu.get_reg8(Register::BH));
+            let color = pixels::get_pixel(&mut cpu.bus, page, x, y);
             cpu.set_reg8(Register::AL, color);
         }
 

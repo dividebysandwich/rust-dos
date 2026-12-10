@@ -116,7 +116,11 @@ fn named_page_base(bus: &Bus, page: u8) -> usize {
 
 /// The colour of pixel (`x`, `y`) of page `page`, or 0 off the screen, as
 /// INT 10h AH=0Dh reads it. Only the planar modes have pages.
-pub fn get_pixel(bus: &Bus, page: u8, x: usize, y: usize) -> u8 {
+pub fn get_pixel(bus: &mut Bus, page: u8, x: usize, y: usize) -> u8 {
+    if planar(bus) {
+        // IBM's BIOS ends on plane 3.
+        gc_write(bus, 0x04, 0x03);
+    }
     pixel(bus, named_page_base(bus, page), x, y)
 }
 
@@ -170,6 +174,14 @@ fn xor_bit(bus: &Bus) -> u8 {
 /// it with the colour it has, as INT 10h AH=0Ch does. Only the planar
 /// modes have pages.
 pub fn put_pixel(bus: &mut Bus, page: u8, x: usize, y: usize, color: u8) {
+    if planar(bus) {
+        // IBM's BIOS leaves FFh in the Map Mask here, which is all four
+        // planes too.
+        bus.io_write(0x3C4, 0x02);
+        bus.io_write(0x3C5, 0xFF);
+        gc_write(bus, 0x03, 0x00);
+        gc_write(bus, 0x08, 0xFF);
+    }
     let base = named_page_base(bus, page);
     put_pixel_page(bus, base, x, y, color);
 }
@@ -267,12 +279,12 @@ fn planar(bus: &Bus) -> bool {
 /// rely on it: 1st Person Pinball's own copy after a character writes
 /// all planes without setting the mask.
 ///
-/// The registers that this, `draw_char`, `read_char` and `scroll` leave
-/// are IBM's VGA BIOS's, from the probe in
-/// `fixtures/probe-vga-int10-registers/`. IBM's leaves Set/Reset, Enable
-/// Set/Reset, Read Map Select and Bit Mask as the program set them. The
-/// EGA's BIOS wasn't probed, and gets the same. The writes go through
-/// the ports, so they take the time they take the BIOS.
+/// The registers that this, the pixel functions, `draw_char`,
+/// `read_char` and `scroll` leave are IBM's VGA BIOS's, from the probe in
+/// `fixtures/probe-vga-int10-registers/`. Any they don't write, IBM's
+/// leaves as the program set them. The EGA's BIOS wasn't probed, and
+/// gets the same. The writes go through the ports, so they take the time
+/// they take the BIOS.
 fn select_all_planes(bus: &mut Bus) {
     bus.io_write(0x3C4, 0x02);
     bus.io_write(0x3C5, 0x0F);

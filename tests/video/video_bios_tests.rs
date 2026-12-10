@@ -543,11 +543,13 @@ const UNTOUCHED: [u8; 9] = [0x00, 0x07, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C
 const CHARACTER: [u8; 9] = [0x02, 0x03, 0x0F, 0x05, 0x0A, 0x00, 0x02, 0x02, 0x3C];
 const SCROLL: [u8; 9] = [0x02, 0x05, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
 const CLEAR: [u8; 9] = [0x02, 0x07, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C];
+const PIXEL: [u8; 9] = [0x02, 0x08, 0xFF, 0x05, 0x0A, 0x00, 0x02, 0x02, 0xFF];
+const READ_PIXEL: [u8; 9] = [0x00, 0x04, 0x08, 0x05, 0x0A, 0x1B, 0x03, 0x02, 0x3C];
 const READ: [u8; 9] = [0x00, 0x05, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
 
 #[test]
-fn planar_text_calls_leave_the_registers_ibms_bios_leaves() {
-    // The probe's tests 0-4, 6, 8-16, 18, 36-42, 44 and 45: the mode, AX,
+fn planar_bios_calls_leave_the_registers_ibms_bios_leaves() {
+    // The probe's tests 0-6, 8-16, 18, 36-42 and 44-46: the mode, AX,
     // BX, CX, DX and the registers after the call.
     #[rustfmt::skip]
     let calls = [
@@ -576,6 +578,8 @@ fn planar_text_calls_leave_the_registers_ibms_bios_leaves() {
         (0x12, 0x0701, 0, 0, 0x004F, CLEAR),
         (0x12, 0x0800, 0, 0, 0, READ),
         (0x0D, 0x0800, 0, 0, 0, READ),
+        (0x12, 0x0C0F, 0, 5, 5, PIXEL),
+        (0x12, 0x0D00, 0, 5, 5, READ_PIXEL),
     ];
     for (mode, ax, bx, cx, dx, expected) in calls {
         let mut cpu = scrambled(mode);
@@ -599,7 +603,7 @@ fn planar_text_calls_leave_the_registers_ibms_bios_leaves() {
 
     // Tests 19 and 20: no planes to select in mode 13h, nor in the CGA's.
     for mode in [0x04, 0x13] {
-        for ax in [0x0941, 0x0601, 0x0800] {
+        for ax in [0x0941, 0x0601, 0x0800, 0x0C01, 0x0D00] {
             let mut cpu = scrambled(mode);
             let before = registers(&cpu);
             int10(&mut cpu, ax, 0, 1, 0x1827);

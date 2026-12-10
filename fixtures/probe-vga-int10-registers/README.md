@@ -48,6 +48,4 @@ and rust-dos on #3517's branch. What it shows of the real BIOSes:
 - In mode 13h, no BIOS's character or scroll changes the Map Mask or the
   graphics controller's registers.
 
-rust-dos follows IBM's BIOS where they differ. It differs from every
-BIOS only after AH=0Ch (test 5) and AH=0Dh (test 46), which is
-[#3534](https://github.com/dividebysandwich/rust-dos/issues/3534).
+rust-dos leaves and draws what IBM's BIOS does in every test.
