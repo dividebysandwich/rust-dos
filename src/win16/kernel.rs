@@ -671,9 +671,14 @@ fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
-/// its paragraph in the high word and its selector in the low one.
+/// its paragraph in the high word and its selector in the low one. The
+/// block is whole 32-byte units, as GlobalAlloc's are: Windows 98 SE gives
+/// 13 bytes a selector with the limit 1Fh and GlobalSize 20h
+/// (fixtures/probe-win16-globaldosalloc), and Battle Isle: The Andosia
+/// War's thunk DLL writes a request's fields up to offset 19h of such a
+/// block.
 fn global_dos_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let paras = args[0].div_ceil(16).clamp(1, 0xFFFF) as u16;
+    let paras = (args[0].max(1).div_ceil(32) * 2).min(0xFFFE) as u16;
     let psp = cpu.bus.win32.psp;
     let Ok(seg) = crate::mcb::alloc(&mut cpu.bus, psp, paras) else {
         return Some(0);
