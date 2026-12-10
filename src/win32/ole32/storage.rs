@@ -23,11 +23,11 @@
 use super::stream::{IID_ISEQUENTIALSTREAM, IID_ISTREAM, STATSTG_SIZE, STGTY_STREAM};
 use super::{dll_index, vtable};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, S_OK};
 use crate::win32::kernel32::files;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::current_pid;
-use crate::savestate::Since;
 use std::io::{Read, Write};
 
 mod cut;
