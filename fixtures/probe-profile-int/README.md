@@ -32,7 +32,9 @@ rust-dos-lock shared --name guest-probe-prfint -- \
 
 `results-win98se-86box.txt` is Windows 98 SE's log. With `--no-86box
 --rust-dos RUST_DOS --rust-dos-out FILE` the same line gave
-`results-rust-dos-main.txt` (main, 66040215c). The unit test
+`results-rust-dos-main.txt` (main, 66040215c) and
+`results-rust-dos-branch.txt` (the change, 9931a2af5), which is the
+same as Windows 98 SE's log. The unit test
 `numbers_are_read_as_windows_98_reads_them` in
 `src/win32/kernel32/profile.rs` holds each value's result from
 Windows 98 SE's log and checks it with both defaults.
