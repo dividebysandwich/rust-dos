@@ -836,14 +836,16 @@ fn mci_track_lengths_are_windows_98s() {
 /// A data track after an audio track is left out, with the tracks after
 /// it, as Windows 98 SE leaves out a CD-Extra disc's second session: the
 /// disc has the tracks before it, and ends at its start. A play from the
-/// left-out track is out of range.
+/// left-out track, named in TMSF, is out of range, where a listed data
+/// track with no audio after it would play nothing and return 0.
 #[test]
 fn mci_leaves_out_a_data_track_after_audio() {
-    const COMMANDS: [&str; 6] = [
+    const COMMANDS: [&str; 7] = [
         "open cdaudio alias cd",
         "set cd time format msf",
         "status cd number of tracks",
         "status cd length",
+        "set cd time format tmsf",
         "play cd from 3",
         "close cd",
     ];
@@ -867,7 +869,7 @@ fn mci_leaves_out_a_data_track_after_audio() {
         run_to_exit(&mut cpu, 20_000, |_| {});
         let text = printed(&cpu);
         // Every string but the play works.
-        assert_eq!(cpu.errorlevel, 0x2F, "{core:?}: {text:?}");
+        assert_eq!(cpu.errorlevel, 0x5F, "{core:?}: {text:?}");
         let msf = |s: u32| format!("{:02}:{:02}:{:02}", s / 4500, s / 75 % 60, s % 75);
         let lines: Vec<&str> = text.lines().collect();
         // Track 3 starts at data + 150 + 375 + 150; the disc runs to a

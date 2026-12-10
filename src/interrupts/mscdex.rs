@@ -672,7 +672,11 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
         // at the lead-out it reports (`CdImage::windows_toc`).
         0x08 => {
             let (_, leadout) = track_list(image, windows);
-            let size = if windows { leadout + cdrom::LBA_OFFSET } else { leadout };
+            let size = if windows {
+                leadout + cdrom::LBA_OFFSET
+            } else {
+                leadout
+            };
             bus.guest_write_32((buf + 1) as u32, size);
         }
         // Media changed: once after a new disc, then not.
@@ -695,7 +699,11 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
             let number = bus.guest_read_8((buf + 1) as u32);
             let (tracks, _) = track_list(image, windows);
             let Some(track) = tracks.iter().find(|t| t.number == number) else {
-                return if windows { DRIVE_NOT_READY } else { SECTOR_NOT_FOUND };
+                return if windows {
+                    DRIVE_NOT_READY
+                } else {
+                    SECTOR_NOT_FOUND
+                };
             };
             bus.guest_write_32((buf + 2) as u32, cdrom::redbook(track.start));
             bus.guest_write_8((buf + 6) as u32, track.control << 4 | ADR_POSITION);
@@ -750,7 +758,11 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
 /// the disc's own on MS-DOS, and those Windows lists
 /// (`CdImage::windows_toc`) while the built-in Windows runs.
 fn track_list(image: &CdImage, windows: bool) -> (&[cdrom::image::Track], u32) {
-    if windows { image.windows_toc() } else { (image.tracks(), image.leadout()) }
+    if windows {
+        image.windows_toc()
+    } else {
+        (image.tracks(), image.leadout())
+    }
 }
 
 /// IOCTL output: the control block at `buf` starts with its code.

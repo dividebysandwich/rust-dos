@@ -162,8 +162,8 @@ fn to_sector(img: &CdImage, format: u32, value: u32) -> Result<u32, u32> {
     let [b0, b1, b2, b3] = value.to_le_bytes().map(u32::from);
     match format {
         MCI_FORMAT_TMSF => {
-            let t = img
-                .windows_toc().0
+            let (tracks, _) = img.windows_toc();
+            let t = tracks
                 .iter()
                 .find(|t| t.number as u32 == b0)
                 .ok_or(MCIERR_OUTOFRANGE)?;
@@ -340,7 +340,11 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
             Err(e) => return e,
         }
     } else {
-        end
+        // With no end, the play runs to the disc's end as Windows 98 SE
+        // measures it, a frame before the lead-out: one that plays
+        // nothing leaves the position there, as the probe of the
+        // CD-Extra rule showed (fixtures/probe-mscdex-track-list).
+        disc_end(&img)
     };
     if from >= end || to > end || to < from {
         return MCIERR_OUTOFRANGE;
