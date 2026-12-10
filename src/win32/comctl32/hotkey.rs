@@ -39,9 +39,9 @@ use super::{DRAW, HOTKEY, invalidate, paint_script, state};
 use crate::cpu::Cpu;
 use crate::win32::gdi32;
 use crate::win32::user32::message::{
-    WM_CHAR, WM_COMMAND, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_KEYDOWN, WM_KEYUP,
+    WM_CHAR, WM_COMMAND, WM_ENABLE, WM_ERASEBKGND, WM_GETDLGCODE, WM_GETFONT, WM_KEYDOWN, WM_KEYUP,
     WM_KILLFOCUS, WM_LBUTTONDOWN, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETFOCUS, WM_SETFONT,
-    WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_SETTEXT, WM_SYSCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 use crate::win32::user32::window::{WS_DISABLED, WS_EX_CLIENTEDGE};
 use crate::win32::user32::{self, defwnd, input};
@@ -355,6 +355,16 @@ pub fn proc_(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return Some(0);
             }
             super::script::run(cpu, HOTKEY, paint_script(cpu, hwnd))
+        }
+        // Repainted in the colours of its new state.
+        WM_ENABLE => {
+            invalidate(cpu, hwnd, true);
+            Some(0)
+        }
+        // The text is kept, and the control returns 0 (Windows 98 SE).
+        WM_SETTEXT => {
+            defwnd::def_window_proc(cpu, args);
+            Some(0)
         }
         WM_NCDESTROY => {
             state(cpu).hotkey.remove(&hwnd);

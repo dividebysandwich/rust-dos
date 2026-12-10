@@ -121,6 +121,26 @@ click that follows did.
   without it is "Pause".
 
 The built-in Windows on main has only the placeholder: HKM_GETHOTKEY
-gives 0, keys do nothing, nothing is drawn but the background. With
-the pull request's change, the branch's log matches Windows 98 SE's
-but where the next section says.
+gives 0, keys do nothing, nothing is drawn but the background, and
+GetKeyNameTextA gives "Insert", "Delete" and "Num Lock" where Windows 98
+SE gives "Ins", "Del" and "Pause", and names extended keys that have no
+name there.
+
+## The branch against Windows 98 SE
+
+The branch's log gives every hot key, return value, notification, key
+name, text and caret place that Windows 98 SE's gives, but for these:
+
+- The number of text pixels differs by a few in most "look" lines: the
+  built-in system fonts' glyphs differ a little from Windows 98's. The
+  text found is the same, at the same place, and as wide.
+- At the start the probe's window is the foreground window on rust-dos,
+  so the first SetFocus gives the control the focus there.
+- A "caret drawn" line is there in one log and not the other where the
+  caret's blink was off as the screen was read.
+- GetCaretPos after the caret was destroyed gives 0,0 on rust-dos and
+  the last place on Windows 98 SE: USER32's caret, outside the control.
+- WM_SETFONT returns 0 on rust-dos, and a value that changes from run to
+  run on Windows 98 SE.
+- With the bold Arial, rust-dos's text matches its own TextOutA, where
+  Windows 98 SE's differed from its own in 2 pixels.

@@ -3074,6 +3074,7 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
     const WM_KEYUP: u32 = 0x0101;
     const WM_CHAR: u32 = 0x0102;
     const WM_GETDLGCODE: u32 = 0x0087;
+    const WM_SETTEXT: u32 = 0x000C;
     const HKM_SETHOTKEY: u32 = 0x0401;
     const HKM_GETHOTKEY: u32 = 0x0402;
     const HKM_SETRULES: u32 = 0x0403;
@@ -3180,6 +3181,9 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
         send(4, WM_KEYDOWN, I(0x4A), I(key(0x24, false, false))),
         get(),
         call("GetKeyNameTextA", &[I(0x0152_0000), At(NAME), I(16)]),
+        // 45: WM_SETTEXT keeps the text and returns 0.
+        send(4, WM_SETTEXT, I(0), At(S_TITLE)),
+        call("GetWindowTextA", &[Res(4), At(TEXT), I(16)]),
     ];
     let base = data_address(&calls);
     put32(&mut d, WC + 36, base + S_PARENT);
@@ -3212,6 +3216,8 @@ fn a_hot_key_control_takes_keys_as_windows_98s_does() {
     assert_eq!(peek(&cpu, at + CARET + 4), 1);
     assert_eq!(r[43], 0x004A);
     assert_eq!(peek_str(&cpu, at + NAME), "Ins");
+    assert_eq!(r[45], 0, "WM_SETTEXT returns 0");
+    assert_eq!(r[46], 4, "and keeps the text");
     // EN_CHANGE for K, Shift, Ctrl + Shift + K, Insert, Backspace, K
     // under the rules and J: not for the key going up, WM_CHAR or
     // HKM_SETHOTKEY.
