@@ -15,6 +15,9 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
+- Don't wrap what GitHub shows in a pull request, an issue or a comment:
+  it shows each line break. So the visible text of
+  `.github/pull_request_template.md` isn't wrapped either.
 
 ## Rust: rustfmt's default style for new code, no reformatting
 
@@ -79,7 +82,23 @@ it locally only when you can't use CI.
 ## A pull request's lifecycle: draft until it is proven better than main
 
 A pull request opens as a draft and stays one until there is evidence
-that it improves on main. Steps, in this order:
+that it improves on main. Every pull request an agent opens, however
+small, must follow this lifecycle and the template in
+`.github/pull_request_template.md`:
+
+- Start its description from the template's file, since `gh pr create
+  --body` and `--body-file` leave the template out. Keep every heading
+  and box.
+- Tick a box of its checklist once what it says is true of the branch's
+  head, and untick it when a later commit changes that. Where one
+  doesn't apply, leave it unticked and add "N/A:" and why. Of the
+  systems under "Evidence", tick those the change ran on.
+- Under "AI models", give the exact ID of each model that wrote any part
+  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
+  or "GPT" alone isn't enough. If you can't find out your own, say so and
+  don't guess.
+
+Steps, in this order:
 
 1. Open the pull request as a draft and implement the change. First
    look for an open pull request for the same problem (`gh pr list
@@ -170,6 +189,9 @@ that it improves on main. Steps, in this order:
    `docs/merging-main.md` before you resolve a conflict or renumber a
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
+
+   Then check that each box of the template's checklist is ticked or says
+   why it doesn't apply, and that the models are named.
 
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
