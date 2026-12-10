@@ -866,9 +866,11 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
     }
 
     /// Whether a Win32 program is running.
@@ -896,6 +898,12 @@ impl Win32 {
     /// the XMS pool after a state is loaded.
     pub fn reservations(&self) -> Vec<(u32, u32)> {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
+    }
+
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
     }
 
     /// The running program's modules (name, base, size), for debuggers.

@@ -15,6 +15,7 @@ use win16::{CODE, Code, module, program, run};
 /// KERNEL's ordinals.
 const GLOBAL_ALLOC: u16 = 15;
 const GLOBAL_REALLOC: u16 = 16;
+const GLOBAL_COMPACT: u16 = 25;
 const MAKE_PROC_INSTANCE: u16 = 51;
 const ALLOC_DS_TO_CS_ALIAS: u16 = 171;
 const ZERO_SELECTOR: u16 = 183;
@@ -1391,5 +1392,24 @@ fn int_10h_gives_a_fonts_offset_and_keeps_es() {
     ])
     .exit_al();
     let (exit, log) = run("int10_font", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn global_alloc_gives_the_block_global_compact_reports() {
+    // GlobalAlloc(GMEM_MOVEABLE, GlobalCompact(0)): Windows 98 SE gives
+    // it, 16 MB less 64 KB (fixtures/probe-win16-memmaninfo). Ends with
+    // 1 if it did.
+    let mut code = Code::new();
+    code.push(0).push(0).call("KERNEL", GLOBAL_COMPACT);
+    code.push(2).emit(&[0x52, 0x50]); // GMEM_MOVEABLE, then the size
+    code.call("KERNEL", GLOBAL_ALLOC).emit(&[
+        0x85, 0xC0, // test ax,ax
+        0xB0, 0x00, // mov al,0
+        0x74, 0x02, // jz over the next
+        0xB0, 0x01, // mov al,1
+    ]);
+    code.exit_al();
+    let (exit, log) = win16::run_in_memory("global_compact_alloc", program(&code, CODE), 64);
     assert_eq!(exit, 1, "{log}");
 }

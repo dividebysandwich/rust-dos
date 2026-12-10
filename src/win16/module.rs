@@ -586,6 +586,9 @@ fn load_file(
     if self_loading {
         fill_loader_table(cpu, segments[0].selector);
     }
+    if builtin.is_some_and(|i| builtin::MODULES[i as usize].name == "KERNEL") {
+        super::thhook::init(cpu, db);
+    }
     if parsed.is_dll() && builtin.is_none() {
         inits.push(index);
     }
