@@ -653,8 +653,8 @@ const URL_COMPONENTS_SIZE: u32 = 0x3C;
 const COMPONENTS: [u32; 6] = [0x04, 0x10, 0x1C, 0x24, 0x2C, 0x34];
 
 /// InternetCrackUrlA(url, length, flags, components): the URL's parts
-/// (`url::crack`). The length is the URL's, or 0 for a string that ends
-/// with a 0. For each part the structure asks for, a buffer gets the
+/// (`url::crack`). The URL is read up to its 0 whatever the length
+/// given, as Windows 98 SE does. For each part the structure asks for, a buffer gets the
 /// text and its 0 and the length the text's, and a null pointer with a
 /// length that isn't 0 gets a pointer into the URL and the part's
 /// length; a part the URL hasn't is an empty text, or a null pointer. A
@@ -667,20 +667,14 @@ const COMPONENTS: [u32; 6] = [0x04, 0x10, 0x1C, 0x24, 0x2C, 0x34];
 /// doesn't crack with ERROR_INTERNET_UNRECOGNIZED_SCHEME. The last error
 /// stays as it was when the call succeeds.
 fn internet_crack_url_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[at, length, flags, comps] = args else {
+    let &[at, _length, flags, comps] = args else {
         unreachable!()
     };
     if at == 0 || comps == 0 || cpu.bus.guest_read_32(comps) != URL_COMPONENTS_SIZE {
         super::set_last_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    let text = if length == 0 {
-        cpu.bus.guest_read_asciiz(at, 0x1000)
-    } else {
-        let mut text = vec![0; length.min(0x1000) as usize];
-        cpu.bus.guest_read_bytes(at, &mut text);
-        text
-    };
+    let text = cpu.bus.guest_read_asciiz(at, 0x1000);
     let Some(mut cracked) = url::crack(&text) else {
         super::set_last_error(cpu, ERROR_INTERNET_UNRECOGNIZED_SCHEME);
         return Some(FALSE);
@@ -706,7 +700,7 @@ fn internet_crack_url_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let room = cpu.bus.guest_read_32(comps + offset + 4);
         if pointer == 0 {
             if room != 0 {
-                let (to, len) = part.map_or((0, 0), |p| (at + p.at as u32, p.text.len() as u32));
+                let (to, len) = part.map_or((0, 0), |p| (at + p.at as u32, p.len as u32));
                 cpu.bus.guest_write_32(comps + offset, to);
                 cpu.bus.guest_write_32(comps + offset + 4, len);
             }

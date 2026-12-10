@@ -240,6 +240,26 @@ void start(void)
             show(&c);
     }
 
+    put("url lengths\r\n");
+    {
+        static const DWORD lengths[] = {13, 21, 22, 24, 25};
+        for (i = 0; i < 5; i++) {
+            URL_COMPONENTSA c;
+            DWORD j;
+            for (j = 0; j < sizeof c; j++)
+                ((char *)&c)[j] = 0;
+            c.dwStructSize = sizeof c;
+            c.lpszHostName = host;
+            c.dwHostNameLength = 0x80A;
+            c.lpszUrlPath = path;
+            c.dwUrlPathLength = 0x80A;
+            SetLastError(0xDEAD);
+            r = InternetCrackUrlA("http://www.bde3d.com/xyz?q", lengths[i], 0, &c);
+            put("  crack length %u = %u, error %u\r\n", lengths[i], r, GetLastError());
+            if (r)
+                show(&c);
+        }
+    }
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

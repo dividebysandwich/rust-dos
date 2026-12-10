@@ -132,9 +132,18 @@ fn remove_dots(path: &[u8]) -> Vec<u8> {
 ///   resolved (unless ICU_NO_META) and its spaces escaped.
 /// - A URL of another scheme, or one of those without `//`, stays as it
 ///   is.
+/// - With ICU_DECODE, a file path's or a server URL's escapes are
+///   turned into characters first, and spaces escaped again.
 /// - A relative URL gets a `/` for a `\` at its start, and `%5C` for the
 ///   other `\` (unless ICU_NO_ENCODE or ICU_ENCODE_SPACES_ONLY).
 pub fn canonicalize(url: &[u8], flags: u32) -> Vec<u8> {
+    let decoded;
+    let url = if flags & DECODE != 0 && (drive(url) || scheme_of(url).is_some_and(has_server)) {
+        decoded = unescape(url);
+        &decoded[..]
+    } else {
+        url
+    };
     let mut out = Vec::new();
     if drive(url) || url.starts_with(b"\\\\") {
         out.extend_from_slice(b"file://");
@@ -203,10 +212,13 @@ pub fn canonicalize(url: &[u8], flags: u32) -> Vec<u8> {
     out
 }
 
-/// A part of a cracked URL: where it starts in the URL, and its text.
+/// A part of a cracked URL: where it starts in the URL and how long it
+/// is there, and its text, which for a `file:` URL's path is the file's
+/// path (`file_path`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Part {
     pub at: usize,
+    pub len: usize,
     pub text: Vec<u8>,
 }
 
@@ -228,6 +240,7 @@ pub struct Cracked {
 fn part(url: &[u8], at: usize, len: usize) -> Part {
     Part {
         at,
+        len,
         text: url[at..at + len].to_vec(),
     }
 }
@@ -292,12 +305,10 @@ pub fn crack(url: &[u8]) -> Option<Cracked> {
         return None;
     }
     if number == 5 {
-        let mut at = start + 2;
-        if url.get(at) == Some(&b'/') && drive(&url[at + 1..]) {
-            at += 1;
-        }
+        // A pointer to the path points after `file://`, at the URL's text.
         cracked.path = Part {
-            at,
+            at: start + 2,
+            len: url.len() - start - 2,
             text: file_path(&url[start..]),
         };
         return Some(cracked);
@@ -416,7 +427,11 @@ mod tests {
         assert_eq!(canon(url, 0), "http://user:Pw@Host.Example.COM:8080/p/r");
         assert_eq!(
             canon("http://host/%41%20b/c%2fd", DECODE),
-            "http://host/%41%20b/c%2fd"
+            "http://host/A%20b/c/d"
+        );
+        assert_eq!(
+            canon("d:\\a dir\\b%20c.txt", DECODE),
+            "file://d:\\a%20dir\\b%20c.txt"
         );
         assert_eq!(
             canon("http://host/%41%20b/c%2fd", ENCODE_PERCENT),
@@ -455,7 +470,9 @@ mod tests {
         let c = crack(b"file://D:\\CSWINECD\\EPISODE1.TXT").unwrap();
         assert_eq!((c.number, c.port, c.host.is_none()), (5, 0, true));
         assert_eq!(c.path.text, b"D:\\CSWINECD\\EPISODE1.TXT");
-        assert_eq!(c.path.at, 7);
+        assert_eq!((c.path.at, c.path.len), (7, 24));
+        let c = crack(b"file:///D:/x/y.txt").unwrap();
+        assert_eq!((c.path.at, c.path.len), (7, 11));
         assert_eq!(
             crack(b"file://server/share/x.txt").unwrap().path.text,
             b"\\\\server\\share\\x.txt"
