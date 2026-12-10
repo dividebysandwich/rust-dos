@@ -59,8 +59,8 @@ period 56: set at tick=2691 mm=2692
   dwTime=3350 step=110 tick=3350 mm=3351 mmstep=110
   dwTime=3460 step=110 tick=3460 mm=3461 mmstep=110
   dwTime=3570 step=110 tick=3570 mm=3571 mmstep=110
-  dwTime=3680 step=110 tick=3680 mm=3681 mmstep=110
-  dwTime=3789 step=109 tick=3789 mm=3790 mmstep=109
+  dwTime=3679 step=109 tick=3679 mm=3681 mmstep=110
+  dwTime=3789 step=110 tick=3789 mm=3790 mmstep=109
   dwTime=3899 step=110 tick=3899 mm=3900 mmstep=110
   dwTime=4009 step=110 tick=4009 mm=4010 mmstep=110
 period 60: set at tick=4009 mm=4010
@@ -81,8 +81,8 @@ period 100: set at tick=5327 mm=5328
   dwTime=5547 step=110 tick=5547 mm=5548 mmstep=110
   dwTime=5657 step=110 tick=5657 mm=5658 mmstep=110
   dwTime=5767 step=110 tick=5767 mm=5768 mmstep=110
-  dwTime=5877 step=110 tick=5877 mm=5878 mmstep=110
-  dwTime=5986 step=109 tick=5986 mm=5987 mmstep=109
+  dwTime=5876 step=109 tick=5876 mm=5878 mmstep=110
+  dwTime=5986 step=110 tick=5986 mm=5987 mmstep=109
   dwTime=6096 step=110 tick=6096 mm=6097 mmstep=110
   dwTime=6206 step=110 tick=6206 mm=6207 mmstep=110
   dwTime=6316 step=110 tick=6316 mm=6317 mmstep=110
@@ -131,8 +131,8 @@ period 150: set at tick=9996 mm=9997
 period 165: set at tick=11973 mm=11974
   dwTime=12138 step=165 tick=12138 mm=12139 mmstep=165
   dwTime=12303 step=165 tick=12303 mm=12304 mmstep=165
-  dwTime=12468 step=165 tick=12468 mm=12469 mmstep=165
-  dwTime=12687 step=219 tick=12687 mm=12688 mmstep=219
+  dwTime=12522 step=219 tick=12522 mm=12523 mmstep=219
+  dwTime=12687 step=165 tick=12687 mm=12688 mmstep=165
   dwTime=12852 step=165 tick=12852 mm=12853 mmstep=165
   dwTime=13017 step=165 tick=13017 mm=13018 mmstep=165
   dwTime=13182 step=165 tick=13182 mm=13183 mmstep=165
@@ -143,15 +143,15 @@ period 165: set at tick=11973 mm=11974
   dwTime=14115 step=219 tick=14115 mm=14116 mmstep=219
 period 1000: set at tick=14115 mm=14116
   dwTime=15159 step=1044 tick=15159 mm=15160 mmstep=1044
-  dwTime=16203 step=1044 tick=16203 mm=16204 mmstep=1044
-  dwTime=17246 step=1043 tick=17246 mm=17247 mmstep=1043
+  dwTime=16202 step=1043 tick=16202 mm=16203 mmstep=1043
+  dwTime=17246 step=1044 tick=17246 mm=17247 mmstep=1044
   dwTime=18290 step=1044 tick=18290 mm=18291 mmstep=1044
   dwTime=19333 step=1043 tick=19333 mm=19334 mmstep=1043
   dwTime=20377 step=1044 tick=20377 mm=20378 mmstep=1044
   dwTime=21420 step=1043 tick=21420 mm=21421 mmstep=1043
   dwTime=22464 step=1044 tick=22464 mm=22465 mmstep=1044
-  dwTime=23508 step=1044 tick=23508 mm=23509 mmstep=1044
-  dwTime=24551 step=1043 tick=24551 mm=24552 mmstep=1043
+  dwTime=23507 step=1043 tick=23507 mm=23509 mmstep=1044
+  dwTime=24551 step=1044 tick=24551 mm=24552 mmstep=1043
   dwTime=25595 step=1044 tick=25595 mm=25596 mmstep=1044
   dwTime=26638 step=1043 tick=26638 mm=26639 mmstep=1043
 done

@@ -88,8 +88,8 @@
 //! USER's GetTickCount and GetCurrentTime, and SYSTEM.DRV's
 //! GetSystemMSecCount, count the PC's timer ticks on Windows 3.1: their
 //! milliseconds move on once a tick, every 54.925 ms (65536 of the PIT's
-//! counts at 1193182 Hz), by 55 and every eighth or so time by 54, while
-//! MMSYSTEM's timeGetTime moves on every millisecond. Measured on
+//! counts at 1193182 Hz), by 55 and about every thirteenth time by 54,
+//! while MMSYSTEM's timeGetTime moves on every millisecond. Measured on
 //! Windows for Workgroups 3.11 on 86Box (fixtures/probe-win16-ticks/):
 //! forty changes in a row of each, and over 2000 ms of timeGetTime
 //! GetTickCount and GetCurrentTime moved 1977 ms. The built-in Windows

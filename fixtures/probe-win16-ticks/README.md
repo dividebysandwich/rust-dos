@@ -71,24 +71,38 @@ which Windows 98 needs.
 
 | System | GetTickCount (Win16) | GetCurrentTime | GetSystemMSecCount | timeGetTime | GetTickCount (Win32) |
 |---|---|---|---|---|---|
-| WfW 3.11 | 55 ms, every eighth or so 54 | the same | the same | 1 ms | |
+| WfW 3.11 | 55 ms, about every thirteenth 54 | the same | the same | 1 ms | |
 | Windows 98 SE | 5 ms | 5 ms | 5 ms | 1 ms | 5 ms, 1 ms after `timeBeginPeriod(1)` |
 | rust-dos main | 1 ms | 1 ms | 1 ms | 1 ms | 1 ms |
-| rust-dos, `win31` | 55 ms, every eighth or so 54 | the same | the same | 1 ms | |
+| rust-dos, `win31` | 55 ms, about every thirteenth 54 | the same | the same | 1 ms | |
 
 On Windows 3.11 the steps are those of the PC's timer, which ticks
-every 54.925 ms (65536 counts of the PIT at 1193182 Hz): the
-milliseconds are the ticks so far times 54.925, rounded down, so they
-move on by 55 and every eighth or so time by 54. Over 2000 ms of
-timeGetTime, GetTickCount and GetCurrentTime moved 1977 ms. The step of
-110 ms in its second line is a tick the program missed while it wrote
-the line before. The branch with the shim gives the same steps, 37 of
-55 ms and 3 of 54 in each call's 40, and 1977 ms over 2000.
+every 65536 counts of the PIT at 1193182 Hz (54.925401 ms). The
+milliseconds are the ticks so far times 54.925, rounded down: all 120
+values fit that, while the PIT's own tick length misses five of them
+(5876, 7359, 8073, 9556 and 10270), so Windows counts 54.925 ms a tick.
+They move on by 55 and about every thirteenth time by 54 (7.5% of the
+steps). Over 2000 ms of timeGetTime, GetTickCount and GetCurrentTime
+moved 1977 ms. The step of 110 ms in its second line is a tick the
+program missed while it wrote the line before. The branch with the shim
+gives the same steps, 37 of 55 ms and 3 of 54 in each call's 40, and
+1977 ms over 2000.
 
 On Windows 98 SE, the Win32 program's first steps of GetTickCount are
 shorter than 5 ms (pairs such as 4 and 1, or 3 and 2), while Windows is
 still busy after its start; its later steps and all of the Win16
 program's are 5 ms.
+
+`fixtures/probe-tick-steps/` measured otherwise on Windows 98 SE in
+86Box: GetTickCount in steps of 1 ms in every phase, before any period
+was asked for too. That image had been used for other programs, while
+this one was a new install, on which a period of 1 ms
+(`timeBeginPeriod(1)`) also made the steps 1 ms. A period is
+Windows-wide, so something on the used image that keeps a period of
+1 ms, a driver or a program started with Windows, would give what that
+probe saw. Neither probe shows that, so work on the Windows 98 clock
+(#3704, #2809) should take both results as what two machines gave, and
+probe which drivers and programs were loaded before following either.
 
 On Windows 3.11, a message's time and GetMessageTime are GetTickCount
 at the time it was posted, in the same whole ticks, and a timer's
