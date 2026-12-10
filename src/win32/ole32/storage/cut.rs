@@ -1,22 +1,21 @@
 //! Docfiles cut short: a compound file whose sectors stop before the
 //! ones its FAT uses, as a save that failed halfway leaves one.
 //!
-//! Windows 98 SE's OLE32 opens one as long as the file holds the
-//! directory and the FAT sectors that chain it: StgOpenStorage gives
-//! S_OK, EnumElements and Stat give each stream the size the directory
-//! says, and a stream reads up to the first of its sectors the file
-//! doesn't hold. A Read that gets some bytes gives S_OK and their count,
-//! and one that gets none, with the position before the stream's end,
-//! gives STG_E_READFAULT. The FAT is read as it is needed: a missing FAT
-//! sector ends only the chains that run through the entries it holds.
-//! A file with only its header fails to open with STG_E_READFAULT
+//! Windows 98 SE's OLE32 opens one as long as the file holds its whole
+//! directory: StgOpenStorage gives S_OK, and EnumElements and Stat give
+//! each stream the size the directory says. It reads the FAT as it needs
+//! it. A stream whose chain runs through a FAT sector the file lacks
+//! can't be read: each Read before its end fails with STG_E_READFAULT.
+//! Another reads the bytes the file holds, and past them gives S_OK and
+//! a short count, 0 where it holds none. A file that lacks a sector of
+//! its directory fails to open with STG_E_READFAULT
 //! (`fixtures/probe-stg-open-short`).
 //!
 //! cfb refuses such a file, so this reads it: the elements with the
-//! bytes the file has of each stream, and the bytes it lacks counted in
-//! `missing`.
+//! bytes the file holds of each stream, the bytes it lacks counted in
+//! `missing`, and `unreadable` set for a stream whose chain is lost.
 
-use super::{Element, STG_E_READFAULT};
+use super::{Element, STG_E_READFAULT, Since};
 
 /// FAT entries that end a chain or aren't a sector.
 const MAX_REGULAR: u32 = 0xFFFF_FFFA;
@@ -40,14 +39,28 @@ fn u64_at(data: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(data[at..at + 8].try_into().unwrap())
 }
 
-/// The file's sectors and the FAT entries it holds.
+/// The file's sectors and where its FAT is.
 struct File<'a> {
     data: &'a [u8],
     sector: usize,
     /// The sectors the file holds whole.
     present: u32,
-    /// The FAT: None for an entry of a FAT sector the file doesn't hold.
+    /// The sectors of the FAT, in order, as the header and the DIFAT
+    /// list them: None for one past a DIFAT sector the file lacks. An
+    /// entry is read from its sector as it is needed, as Windows does.
     fat: Vec<Option<u32>>,
+}
+
+/// A chain of sectors, as far as the file lets it be followed.
+struct Chain {
+    /// Its sectors in order, up to the first the file doesn't hold.
+    held: Vec<u32>,
+    /// Whether every sector of it is in the file.
+    all_held: bool,
+    /// Whether the FAT took it as far as it was asked to: false when an
+    /// entry on the way is in a FAT sector the file lacks, or the chain
+    /// ends early or loops.
+    whole: bool,
 }
 
 impl File<'_> {
@@ -58,32 +71,55 @@ impl File<'_> {
         })
     }
 
-    /// The sectors of the chain from `start` that the file holds, in
-    /// order, up to the first it doesn't hold or whose FAT entry it
-    /// doesn't; and whether the chain ended there. A chain longer than
-    /// the sectors the file holds runs through one of them twice: the
-    /// FAT loops, and the walk stops there, unended.
-    fn chain(&self, start: u32) -> (Vec<u32>, bool) {
-        let mut ids = Vec::new();
-        let mut at = start;
-        while at <= MAX_REGULAR && ids.len() < self.present as usize {
-            if at >= self.present {
-                return (ids, false);
-            }
-            ids.push(at);
-            match self.fat.get(at as usize).copied().flatten() {
-                Some(next) => at = next,
-                None => return (ids, false),
-            }
+    /// The FAT entry of the sector `id`: None when the file lacks the
+    /// FAT sector that has it.
+    fn next(&self, id: u32) -> Option<u32> {
+        let per = self.sector / 4;
+        let fat = (*self.fat.get(id as usize / per)?)?;
+        if fat > MAX_REGULAR {
+            return None;
         }
-        (ids, at == END_OF_CHAIN)
+        Some(u32_at(self.sector(fat)?, 4 * (id as usize % per)))
     }
 
-    /// The bytes of the chain from `start` the file holds, at most
-    /// `size`.
-    fn bytes(&self, start: u32, size: usize) -> Vec<u8> {
+    /// The chain from `start`, `count` sectors long, or to its end when
+    /// `count` is None. A chain can't be longer than the FAT has
+    /// entries, so one that would be loops, and stops there.
+    fn chain(&self, start: u32, count: Option<usize>) -> Chain {
+        let limit = self.fat.len() * (self.sector / 4);
+        let mut chain = Chain {
+            held: Vec::new(),
+            all_held: true,
+            whole: false,
+        };
+        let mut at = start;
+        let mut walked = 0;
+        loop {
+            if count == Some(walked) {
+                chain.whole = true;
+                return chain;
+            }
+            if at > MAX_REGULAR || walked >= limit {
+                chain.whole = count.is_none() && at == END_OF_CHAIN;
+                return chain;
+            }
+            if at < self.present && chain.all_held {
+                chain.held.push(at);
+            } else {
+                chain.all_held = false;
+            }
+            walked += 1;
+            match self.next(at) {
+                Some(next) => at = next,
+                None => return chain,
+            }
+        }
+    }
+
+    /// The bytes of `chain` the file holds, at most `size`.
+    fn bytes(&self, chain: &Chain, size: usize) -> Vec<u8> {
         let mut out = Vec::new();
-        for id in self.chain(start).0 {
+        for &id in &chain.held {
             if out.len() >= size {
                 break;
             }
@@ -91,6 +127,22 @@ impl File<'_> {
         }
         out.truncate(size);
         out
+    }
+
+    /// Whether the FAT lists a sector the file lacks, or uses a sector
+    /// past the file's end.
+    fn cut(&self) -> bool {
+        let per = self.sector / 4;
+        let present = self.present as usize;
+        self.fat.iter().enumerate().any(|(i, &id)| {
+            match id
+                .filter(|&id| id <= MAX_REGULAR)
+                .and_then(|id| self.sector(id))
+            {
+                Some(s) => (0..per).any(|k| u32_at(s, 4 * k) != FREE && i * per + k >= present),
+                None => true,
+            }
+        })
     }
 }
 
@@ -132,7 +184,7 @@ fn entry(e: &[u8]) -> Entry {
 
 /// The elements of the compound file `data` when it is cut short, None
 /// when it isn't one or holds every sector its FAT uses (cfb reads
-/// those), or STG_E_READFAULT when it lacks its directory.
+/// those), or STG_E_READFAULT when it lacks a sector of its directory.
 pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
     const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
     if data.len() < 512 || data[..8] != SIGNATURE {
@@ -152,69 +204,45 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
         fat: Vec::new(),
     };
 
-    // The FAT sectors the header and the DIFAT sectors list. A DIFAT
-    // sector the file lacks leaves those after it unknown, and so does
-    // a DIFAT chain longer than the file, which loops: either way the
-    // file is read as cut. The counts in the header aren't trusted for
-    // what is allocated, since a file cut short or damaged can hold
-    // anything there.
-    let mut fat_sectors: Vec<u32> = (0..109).map(|i| u32_at(data, 0x4C + 4 * i)).collect();
+    // The FAT sectors the header and the DIFAT sectors list. The counts
+    // in the header aren't trusted for what is allocated, since a file
+    // cut short or damaged can hold anything there: the list is as long
+    // as the DIFAT sectors the file holds make it, and a DIFAT chain
+    // longer than the file loops.
+    let mut fat: Vec<Option<u32>> = (0..109).map(|i| Some(u32_at(data, 0x4C + 4 * i))).collect();
     let mut difat = u32_at(data, 0x44);
-    let mut difat_count = u32_at(data, 0x48);
-    let mut highest = 0u32;
-    let mut unknown = false;
     let mut walked = 0u32;
-    while difat <= MAX_REGULAR && difat_count > 0 {
-        highest = highest.max(difat);
+    let mut lost = false;
+    while difat <= MAX_REGULAR && walked < u32_at(data, 0x48) {
         let Some(s) = file.sector(difat).filter(|_| walked < present) else {
-            unknown = true;
+            lost = true;
             break;
         };
-        fat_sectors.extend((0..per - 1).map(|i| u32_at(s, 4 * i)));
+        fat.extend((0..per - 1).map(|i| Some(u32_at(s, 4 * i))));
         difat = u32_at(s, 4 * (per - 1));
-        difat_count -= 1;
         walked += 1;
     }
     let listed = u32_at(data, 0x2C) as usize;
-    if unknown && listed > fat_sectors.len() {
-        highest = u32::MAX;
+    if lost && listed > fat.len() {
+        // FAT sectors past the DIFAT sector the file lacks: one more
+        // than the file could hold entries for is enough to call the
+        // file cut.
+        let more = (listed - fat.len()).min(present as usize / per + 1);
+        fat.extend((0..more).map(|_| None));
     }
-    // The FAT entries of the sectors the file holds, None where the
-    // FAT sector that has them is missing. The FAT sectors after those
-    // only tell whether the FAT uses a sector past the file's end.
-    let needed = (present as usize).div_ceil(per);
-    let mut fat = Vec::with_capacity(needed * per);
-    for (i, &id) in fat_sectors[..listed.min(fat_sectors.len())].iter().enumerate() {
-        let s = if id <= MAX_REGULAR {
-            highest = highest.max(id);
-            file.sector(id)
-        } else {
-            None
-        };
-        if i < needed {
-            match s {
-                Some(s) => fat.extend((0..per).map(|k| Some(u32_at(s, 4 * k)))),
-                None => fat.extend((0..per).map(|_| None)),
-            }
-        } else if s.is_none_or(|s| (0..per).any(|k| u32_at(s, 4 * k) != FREE)) {
-            highest = u32::MAX;
-            break;
-        }
-    }
+    fat.truncate(listed);
     file.fat = fat;
-    if let Some(last) = file.fat.iter().rposition(|e| e.is_some_and(|e| e != FREE)) {
-        highest = highest.max(last as u32);
-    }
-    if highest < present && file.fat.iter().all(Option::is_some) {
+    if !file.cut() {
         return Ok(None);
     }
 
     // The directory: all of it, or the file doesn't open.
-    let (dir_ids, ended) = file.chain(u32_at(data, 0x30));
-    if !ended || dir_ids.is_empty() {
+    let dir = file.chain(u32_at(data, 0x30), None);
+    if !dir.whole || !dir.all_held || dir.held.is_empty() {
         return Err(STG_E_READFAULT);
     }
-    let entries: Vec<Entry> = dir_ids
+    let entries: Vec<Entry> = dir
+        .held
         .iter()
         .flat_map(|&id| {
             file.sector(id)
@@ -229,18 +257,24 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
     }
 
     // The mini stream and its FAT, as far as the file holds them.
-    let mini = file.bytes(entries[0].start, entries[0].size as usize);
+    let root = &entries[0];
+    let mini_chain = file.chain(root.start, Some((root.size as usize).div_ceil(sector)));
+    let mini = file.bytes(&mini_chain, root.size as usize);
+    let minifat_chain = file.chain(u32_at(data, 0x3C), None);
     let minifat: Vec<u32> = file
-        .bytes(u32_at(data, 0x3C), usize::MAX)
+        .bytes(&minifat_chain, usize::MAX)
         .as_chunks::<4>()
         .0
         .iter()
         .map(|&c| u32::from_le_bytes(c))
         .collect();
-    let stream = |e: &Entry| -> Vec<u8> {
+    let mini_lost = !mini_chain.whole || !minifat_chain.whole;
+    // A stream's bytes the file holds, and whether its chain is lost.
+    let stream = |e: &Entry| -> (Vec<u8>, bool) {
         let size = e.size as usize;
         if e.size >= MINI_CUTOFF {
-            return file.bytes(e.start, size);
+            let chain = file.chain(e.start, Some(size.div_ceil(sector)));
+            return (file.bytes(&chain, size), !chain.whole);
         }
         let mut out = Vec::new();
         let mut at = e.start;
@@ -256,14 +290,13 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
             at = next;
         }
         out.truncate(size);
-        out
+        (out, mini_lost)
     };
 
     // The tree in the order cfb reads a whole file in, so that
     // EnumElements lists a storage's elements in the same order whether
     // the file is cut or not: each storage before its elements, and the
     // elements of a storage in the order of its tree, sorted by name.
-    let root = &entries[0];
     let mut elements = vec![Element {
         parent: 0,
         storage: true,
@@ -299,12 +332,15 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
             _ => continue,
         };
         let index = elements.len() as u32;
-        let (bytes, missing) = if storage {
-            (Vec::new(), 0)
+        let (bytes, unreadable) = if storage {
+            (Vec::new(), false)
         } else {
-            let b = stream(e);
-            let missing = e.size - b.len() as u32;
-            (b, missing)
+            stream(e)
+        };
+        let missing = if storage {
+            0
+        } else {
+            e.size - bytes.len() as u32
         };
         elements.push(Element {
             name: e.name.clone(),
@@ -313,7 +349,8 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
             clsid: e.clsid.clone(),
             bits: e.bits,
             data: bytes,
-            missing: super::Since(missing),
+            missing: Since(missing),
+            unreadable: Since(unreadable),
             created: if storage { e.created } else { 0 },
             modified: if storage { e.modified } else { 0 },
             gone: false,

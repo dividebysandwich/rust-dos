@@ -65,8 +65,8 @@ const STGM_DELETEONRELEASE: u32 = 0x400_0000;
 const STGTY_STORAGE: u32 = 1;
 const STATFLAG_NONAME: u32 = 1;
 
-/// The W32 section's version that added the bytes a stream's file
-/// lacks (`Element::missing`).
+/// The W32 section's version that added what a stream's file, cut
+/// short, lacks (`Element::missing` and `Element::unreadable`).
 pub const CUT_SAVED: u16 = 167;
 
 /// The longest name an element has, in UTF-16 units, without its zero.
@@ -83,9 +83,12 @@ pub struct Element {
     bits: u32,
     data: Vec<u8>,
     /// The bytes of the stream past `data` that its file, cut short,
-    /// doesn't hold (`cut`): they count in its size, and reading them
-    /// fails.
+    /// doesn't hold (`cut`): they count in its size, and Read gives
+    /// none of them.
     missing: Since<CUT_SAVED, u32>,
+    /// The file lacks a FAT sector that the stream's chain runs
+    /// through: each Read before its end fails.
+    unreadable: Since<CUT_SAVED, bool>,
     /// FILETIMEs: storages have them, streams have 0.
     created: u64,
     modified: u64,
@@ -99,17 +102,25 @@ impl Element {
         self.data.len() as u64 + *self.missing as u64
     }
 
-    /// The bytes the file lacks as zeros, before a write: false when
-    /// there are more than a stream here holds.
-    fn fill(&mut self) -> bool {
-        if *self.missing != 0 {
-            if self.size() > MAX_STREAM {
-                return false;
-            }
-            self.data.resize(self.size() as usize, 0);
-            self.missing = Since(0);
+    /// Room for a write that ends at `end`. On Windows 98 the write
+    /// goes into the stream's sectors in the file, which grows to take
+    /// it: the bytes the file lacked before it read as what the disk
+    /// held (zeros here), those after it are still missing, and the
+    /// size stays (`fixtures/probe-stg-open-short`).
+    fn make_room(&mut self, end: usize) {
+        let size = self.size();
+        if self.data.len() < end {
+            self.data.resize(end, 0);
         }
-        true
+        self.missing = Since(size.saturating_sub(self.data.len() as u64) as u32);
+        self.unreadable = Since(false);
+    }
+
+    /// Forget what the file lacked.
+    fn clear(&mut self) {
+        self.data = Vec::new();
+        self.missing = Since(0);
+        self.unreadable = Since(false);
     }
 }
 
@@ -303,9 +314,10 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
             if e.storage {
                 f.create_storage(&path)?;
             } else {
-                // The bytes a cut file lacks are written as zeros. A
-                // stream larger than one here holds isn't written, as a
-                // Write past that size fails (`Element::fill`).
+                // The bytes a cut file lacks are written as zeros, where
+                // Windows 98 leaves the file short of them. A stream
+                // larger than one here holds isn't written, as a Write
+                // past that size fails.
                 if e.size() > MAX_STREAM {
                     return Err(std::io::Error::other("stream too large"));
                 }
@@ -389,6 +401,7 @@ fn decode_whole(data: &[u8]) -> Option<Vec<Element>> {
             bits,
             data,
             missing: Since(0),
+            unreadable: Since(false),
             created: if storage { ticks_of(created) } else { 0 },
             modified: if storage { ticks_of(modified) } else { 0 },
             gone: false,
@@ -567,16 +580,14 @@ fn within(cpu: &mut Cpu, doc_id: u32, index: u32, ancestor: u32) -> bool {
 fn destroy(cpu: &mut Cpu, doc_id: u32, index: u32) {
     let d = doc(cpu, doc_id);
     d.elements[index as usize].gone = true;
-    d.elements[index as usize].data = Vec::new();
-    d.elements[index as usize].missing = Since(0);
+    d.elements[index as usize].clear();
     loop {
         let mut more = false;
         for i in 1..d.elements.len() {
             let p = d.elements[i].parent as usize;
             if !d.elements[i].gone && d.elements[p].gone {
                 d.elements[i].gone = true;
-                d.elements[i].data = Vec::new();
-                d.elements[i].missing = Since(0);
+                d.elements[i].clear();
                 more = true;
             }
         }
@@ -1251,8 +1262,7 @@ pub fn revert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let d = doc(cpu, doc_id);
         for e in d.elements.iter_mut().skip(1) {
             e.gone = true;
-            e.data = Vec::new();
-            e.missing = Since(0);
+            e.clear();
         }
         // The file's elements after the old ones: their parents move
         // with them, but the root stays at 0.
@@ -1480,12 +1490,13 @@ pub fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let position = obj(cpu, id).position;
     let e = &doc(cpu, doc_id).elements[index as usize];
-    let (data, size) = (&e.data, e.size());
+    let (data, size, unreadable) = (&e.data, e.size(), *e.unreadable);
     let start = (position as usize).min(data.len());
     let n = (data.len() - start).min(count as usize);
     let bytes = data[start..start + n].to_vec();
-    // Before the stream's end, but past what its file holds.
-    if n == 0 && count > 0 && position < size {
+    // A stream whose chain is lost reads nothing before its end. Past
+    // the bytes its file holds, another reads what there is.
+    if unreadable && count > 0 && position < size {
         if read != 0 {
             com::write_out(cpu, read, 0);
         }
@@ -1519,14 +1530,15 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Seek takes any position; a write that would make the stream larger
     // than a docfile's stream is here fails.
-    if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM
-        || (count > 0 && !element(cpu, doc_id, index).fill())
-    {
+    if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM {
         return Some(STG_E_MEDIUMFULL);
     }
     let mut bytes = vec![0; count as usize];
     cpu.bus.guest_read_bytes(buffer, &mut bytes);
     let position = obj(cpu, id).position as usize;
+    if count > 0 {
+        element(cpu, doc_id, index).make_room(position + bytes.len());
+    }
     let data = &mut element(cpu, doc_id, index).data;
     if data.len() < position + bytes.len() {
         data.resize(position + bytes.len(), 0);
@@ -1583,8 +1595,10 @@ pub fn stream_set_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if high != 0 || low as u64 > MAX_STREAM {
         return Some(STG_E_INVALIDFUNCTION);
     }
+    // The file grows or shrinks to the new size (the probe).
     let e = element(cpu, doc_id, index);
     e.missing = Since(0);
+    e.unreadable = Since(false);
     e.data.resize(low as usize, 0);
     doc(cpu, doc_id).dirty = true;
     Some(S_OK)
@@ -1596,6 +1610,11 @@ const C_BLOCK: usize = 1;
 const C_COUNT: usize = 2;
 const C_READ: usize = 3;
 const C_WRITTEN: usize = 4;
+/// What CopyTo gives when the target's Write succeeds.
+const C_RESULT: usize = 7;
+
+/// The bytes CopyTo reads at a time, as Windows 98's OLE32 does.
+const COPY_CHUNK: u64 = 8192;
 
 /// IStream::CopyTo(this, target, count (64 bits), read, written): from
 /// the position on, into another stream; into one of these it is a copy
@@ -1616,12 +1635,20 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let e = &doc(cpu, doc_id).elements[index as usize];
     let (data, size) = (&e.data, e.size());
     let start = (position as usize).min(data.len());
-    let n = ((data.len() - start) as u64).min(want) as usize;
+    let held = (data.len() - start) as u64;
+    let total = size.saturating_sub(position).min(want);
+    // Windows 98 copies 8192 bytes at a time. When the file lacks some
+    // of the bytes to copy, the copy ends with STG_E_READFAULT after
+    // the last 8192 it holds whole, and at once for a stream whose chain
+    // is lost (the probe).
+    let (n, result) = if *e.unreadable && total > 0 {
+        (0, STG_E_READFAULT)
+    } else if held < total {
+        ((held - held % COPY_CHUNK) as usize, STG_E_READFAULT)
+    } else {
+        (total as usize, S_OK)
+    };
     let bytes = data[start..start + n].to_vec();
-    // As Read: before the stream's end, but past what its file holds.
-    if n == 0 && want > 0 && position < size {
-        return Some(STG_E_READFAULT);
-    }
     obj(cpu, id).position = (start + n) as u64;
     let report = |cpu: &mut Cpu, at: u32, value: u32| {
         if at != 0 && cpu.bus.guest_probe(at, 8, true) {
@@ -1633,14 +1660,14 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !writable(obj(cpu, to).mode) {
             return Some(STG_E_ACCESSDENIED);
         }
-        // As Write: the bytes the target's file lacks become zeros
-        // first, so its size stays what it was.
-        if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM
-            || (n > 0 && !element(cpu, to_doc, to_index).fill())
-        {
+        if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM {
             return Some(STG_E_MEDIUMFULL);
         }
         let at = obj(cpu, to).position as usize;
+        // As Write, into a stream of a file cut short.
+        if n > 0 {
+            element(cpu, to_doc, to_index).make_room(at + n);
+        }
         let data = &mut element(cpu, to_doc, to_index).data;
         if data.len() < at + n {
             data.resize(at + n, 0);
@@ -1650,7 +1677,7 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         doc(cpu, to_doc).dirty = true;
         report(cpu, read, n as u32);
         report(cpu, written, n as u32);
-        return Some(S_OK);
+        return Some(result);
     }
     let Some(write) = super::method(cpu, target, 4) else {
         return Some(STG_E_INVALIDPOINTER);
@@ -1669,6 +1696,7 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         written,
         write,
         target,
+        result,
     ];
     super::calls::start(cpu, vars, 0)
 }
@@ -1688,7 +1716,9 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.bus.guest_write_32(at + 4, 0);
         }
     }
-    Next::Done(value)
+    // The target's error, else the copy's own (C_RESULT is 0, S_OK, in
+    // a state saved before it was kept).
+    Next::Done(if value as i32 >= 0 { t.var(C_RESULT) } else { value })
 }
 
 /// IStream::Commit and Revert: a docfile's stream in direct mode has
@@ -1833,6 +1863,7 @@ crate::state_fields!(Element {
     bits,
     data,
     missing,
+    unreadable,
     created,
     modified,
     gone
@@ -1941,13 +1972,16 @@ mod tests {
         assert_eq!(decode(&bytes).err(), Some(STG_E_OLDDLL));
     }
 
-    /// A version 3 docfile with a 65536-byte stream and a small one.
+    /// A version 3 docfile with a 65536-byte stream and two small ones,
+    /// whose directory fits its first sector, as in a file Windows 98
+    /// writes.
     fn full() -> (Vec<u8>, Vec<u8>) {
         let big: Vec<u8> = (0..65536u32).map(|i| i as u8).collect();
         let elements = vec![
             el("", 0, true, &[]),
             el("Data", 0, false, &big),
             el("Small", 0, false, b"small stream"),
+            el("Beta", 0, false, b"b"),
         ];
         (encode(&elements).expect("written"), big)
     }
@@ -1964,6 +1998,9 @@ mod tests {
         let whole = decode(&bytes).expect("opens");
         assert_eq!(stream(&whole, "Data").data, big);
         assert_eq!(*stream(&whole, "Data").missing, 0);
+        let order = |v: &[Element]| -> Vec<(Vec<u16>, u32)> {
+            v.iter().map(|e| (e.name.clone(), e.parent)).collect()
+        };
         // Cut a sector at a time: each stream keeps its size, and the
         // bytes it has are the first of the stream's.
         let (mut opened, mut partial) = (0, 0);
@@ -1972,12 +2009,19 @@ mod tests {
                 continue;
             };
             opened += 1;
+            // The elements come in the same order as from the whole file,
+            // which is the order EnumElements lists them in.
+            assert_eq!(order(&read), order(&whole), "cut at {len}");
             let data = stream(&read, "Data");
             assert_eq!(data.size(), 65536, "cut at {len}");
             assert_eq!(data.data[..], big[..data.data.len()], "cut at {len}");
             if *data.missing != 0 && !data.data.is_empty() {
                 partial += 1;
             }
+            // Its chain runs through the second FAT sector: without it,
+            // the stream can't be read.
+            let second = u32::from_le_bytes(bytes[0x50..0x54].try_into().unwrap()) as usize;
+            assert_eq!(*data.unreadable, len < (second + 2) * 512, "cut at {len}");
             let small = stream(&read, "Small");
             assert_eq!(small.size(), 12, "cut at {len}");
             assert!(b"small stream".starts_with(&small.data), "cut at {len}");

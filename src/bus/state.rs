@@ -65,8 +65,8 @@ const WIN32_VERSION: u16 = 167;
 /// datagram sockets, `wsock32::SOCKETS_SAVED`, 164's no threads
 /// AttachThreadInput joined, `user32::input::ATTACHED_SAVED`, 165's no
 /// data of messages sent to another process,
-/// `user32::marshal::MARSHAL_SAVED`, and 166's no bytes a docfile's
-/// stream lacks, `ole32::storage::CUT_SAVED`).
+/// `user32::marshal::MARSHAL_SAVED`, and 166's no record of what a
+/// docfile's stream lacks, `ole32::storage::CUT_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1403,7 +1403,7 @@ mod tests {
         (164, 0xB46F_2404_CF23_16F0), // Winsock datagram sockets
         (165, 0x25F1_B2ED_DBC6_CC5A), // the threads AttachThreadInput joined
         (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
-        (167, 0xD251_1886_AE78_00CC), // bytes a docfile's stream lacks
+        (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
