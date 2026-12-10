@@ -28,18 +28,23 @@ beyond this, such as which of their discs to mount.
 
 ## The image each protection needs
 
-Each protection is named with one game whose check passes on the
-built-in Windows with such an image.
+Each row says what an image has to keep for the protection's check to
+pass, which tool to dump it with, and which images fail. The example
+game's check passes on the built-in Windows with the recommended image.
 
-| Protection | The image it needs |
-|---|---|
-| SafeDisc 1 and 2 (Age of Empires II, Oni) | Whole 2352-byte sectors read from the disc: redumper's or disc-archiver's BIN and CUE, CHD, Alcohol 120% in raw mode, or another dumper's BIN and CUE that wrote zeros where the drive failed to read. An ISO fails, and so does an image built from the disc's files. |
-| CopyLok (KISS Psycho Circus) | Whole 2352-byte sectors that keep the disc's band of unreadable sectors: redumper's or disc-archiver's BIN and CUE, as Redump's images are. An ISO fails, and so does a BIN made from one. |
-| ProtectCD (VOB; Battle Isle: The Andosia War) | Every track of the disc, with its subchannel: redumper's or disc-archiver's BIN and CUE with all their tracks, and the `.subcode` or `.sub` beside the sheet. An ISO, or an image of the first track only, fails. |
-| SecuROM 1 (Jeff Wayne's The War of the Worlds) | The disc's subchannel: redumper's or disc-archiver's BIN and CUE with the `.subcode` or `.sub` beside the sheet, CloneCD with its `.sub`, or Alcohol 120% with subchannel |
-| SecuROM 4.8 (Grom) | The subchannel and the DPM data: disc-archiver's `.mds` measured with DPM, with its `.sub` beside it, or Alcohol 120% with subchannel and DPM |
-| A protection not listed here | The most complete image: disc-archiver's `.mds` dumped with `--dpm always`, with its `.sub` beside it, or Alcohol 120% with subchannel and DPM |
-| Code wheels, manual lookups | The manual or wheel as a PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) |
+| Protection | Example game | What the image keeps | Recommended | Also works | Fails |
+|---|---|---|---|---|---|
+| SafeDisc 1 and 2 | Age of Empires II, Oni | Whole 2352-byte sectors, the unreadable ones included | disc-archiver or redumper: BIN and CUE | CHD; Alcohol 120% in raw mode; a BIN and CUE that wrote zeros for unreadable sectors | ISO; an image built from the disc's files |
+| CopyLok | KISS Psycho Circus | Whole 2352-byte sectors with the band of unreadable sectors | disc-archiver or redumper: BIN and CUE | CHD made from that BIN and CUE | ISO; a BIN made from an ISO |
+| ProtectCD | Battle Isle: The Andosia War | Every track, and the subchannel | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | | ISO; an image of the first track only |
+| SecuROM 1 | The War of the Worlds | The subchannel | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | CloneCD with its `.sub`; Alcohol 120% with subchannel | ISO; CHD; a BIN and CUE without the subchannel file |
+| SecuROM 4.8 | Grom | The subchannel and the DPM data | disc-archiver on Windows: its `.mds`, with the `.sub` beside it | Alcohol 120% or BlindWrite with subchannel and DPM | Any image without DPM |
+| Not listed here | | Everything the disc has | disc-archiver on Windows with `--dpm always`: its `.mds`, with the `.sub` beside it | Alcohol 120% with subchannel and DPM | |
+| Code wheels, manual lookups | | The manual or wheel | A PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) | | |
+
+The recommended tools are in [Dumping a disc](#dumping-a-disc). An
+image a cell doesn't name may still work: those named are the ones a
+game has been checked with, or that keep what the protection checks.
 
 What each image keeps:
 
