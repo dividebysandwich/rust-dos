@@ -690,6 +690,10 @@ impl MemoryInfo {
 pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
     let page = crate::win32::memory::PAGE;
     let total = cpu.bus.ram().len() as u32 / page;
+    // A process's memory comes from the pool, which the built-in
+    // Windows takes before it loads a process (`create_process_from`),
+    // so a Win16 program never runs without one. A machine made for a
+    // unit test may have none, and then only the RAM is known.
     let Some(pool) = cpu.bus.win32.pool() else {
         return MemoryInfo {
             total_pages: total,
@@ -2454,6 +2458,50 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
+    /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,
+    /// dwMaxPagesLockable, dwTotalLinearSpace, dwTotalUnlockedPages,
+    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages.
+    #[test]
+    fn memory_info_fields_are_in_memmaninfos_order() {
+        let info = MemoryInfo {
+            largest_free: 1,
+            max_pages_available: 2,
+            max_pages_lockable: 3,
+            total_linear_pages: 4,
+            total_unlocked_pages: 5,
+            free_pages: 6,
+            total_pages: 7,
+            free_linear_pages: 8,
+            swap_file_pages: 9,
+        };
+        assert_eq!(info.fields(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    /// With a pool, the figures hang together as on Windows 98 SE: the
+    /// total is the RAM's pages, the free ones are no more than that,
+    /// what can be allocated is the pool's free pages and the page file
+    /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
+    /// no more than GlobalAlloc's limit.
+    #[test]
+    fn memory_info_comes_from_the_pool_and_page_file() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let page = crate::win32::memory::PAGE;
+        let ram = cpu.bus.ram().len() as u32;
+        assert_eq!(memory_info(&cpu).total_pages, ram / page);
+        assert_eq!(memory_info(&cpu).free_pages, 0);
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let info = memory_info(&cpu);
+        assert_eq!(info.total_pages, ram / page);
+        assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
+        assert_eq!(info.swap_file_pages, ram / page * 2);
+        assert!(info.max_pages_available > info.free_pages);
+        assert_eq!(info.largest_free, info.max_pages_available * page);
+        assert_eq!(info.total_linear_pages, info.swap_file_pages + info.total_pages);
+        assert_eq!(free_space(&cpu), info.total_pages * page);
+        assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+    }
 
     /// DirectedYield hands its turn to the task it names, before another
     /// task that is ready, and its caller waits for its turn too: Memphis

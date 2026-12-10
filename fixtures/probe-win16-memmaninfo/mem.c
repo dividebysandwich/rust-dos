@@ -2,8 +2,10 @@
  * TOOLHELP's MemManInfo, KERNEL's GetFreeSpace and GlobalCompact, and
  * DPMI's free memory information (INT 31h AX=0500h) and page size
  * (AX=0604h). Each is written before and after the program takes a
- * moveable block of 4 MB, and again after it frees it. The results go
- * to C:\PRB\MEM.TXT.
+ * moveable block of 4 MB, and again after it frees it. Then whether
+ * GlobalAlloc and GlobalReAlloc give blocks of sizes about
+ * GlobalCompact(0)'s, and their GlobalSize. The results go to
+ * C:\PRB\MEM.TXT.
  * Build: wcl -bt=windows -l=windows -zW mem.c toolhelp.lib */
 #include <windows.h>
 #include <toolhelp.h>
@@ -62,6 +64,32 @@ static void report(const char *when)
     put(line);
 }
 
+/* GlobalAlloc(GMEM_MOVEABLE, size): the handle and GlobalSize, then
+ * frees the block. */
+static void big(DWORD size)
+{
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, size);
+
+    wsprintf(line, "GlobalAlloc %lX=%s size=%lX\r\n", size,
+             (LPSTR)(h ? "ok" : "0"), h ? GlobalSize(h) : 0L);
+    put(line);
+    if (h)
+        GlobalFree(h);
+}
+
+/* GlobalReAlloc of a moveable block of 16 bytes to `size`: whether it
+ * gave the block and GlobalSize, then frees it. */
+static void grow(DWORD size)
+{
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, 16);
+    HGLOBAL r = GlobalReAlloc(h, size, GMEM_MOVEABLE);
+
+    wsprintf(line, "GlobalReAlloc %lX=%s size=%lX\r\n", size,
+             (LPSTR)(r ? "ok" : "0"), r ? GlobalSize(r) : 0L);
+    put(line);
+    GlobalFree(r ? r : h);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     OFSTRUCT of;
@@ -79,6 +107,16 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     GlobalUnlock(h);
     GlobalFree(h);
     report("freed");
+    /* The largest block GlobalAlloc gives, against GlobalCompact(0). */
+    big(GlobalCompact(0));
+    big(0xFF0000L);
+    big(0xFF0001L);
+    big(0xFEFFE0L);
+    big(0xFEFFE1L);
+    big(0xFEFFFFL);
+    grow(0xFF0000L);
+    grow(0xFF0001L);
+    grow(0xFEFFE1L);
     put("done\r\n");
     _lclose(out);
     return 0;

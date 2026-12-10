@@ -192,7 +192,10 @@ pub fn alloc(cpu: &mut Cpu, flags: u16, size: u32, owner: u16, code: bool) -> u1
     if size == 0 {
         return create_block(cpu, flags, 0, 1, owner, code, false).unwrap_or(0);
     }
-    if size >= MAX_ALLOC - 0x1F {
+    // Windows 98 SE gives up to 16 MB less 64 KB, GlobalCompact's
+    // largest block, and a size just below it rounded up to that
+    // (fixtures/probe-win16-memmaninfo).
+    if size > MAX_ALLOC {
         return 0;
     }
     let size = (size + 0x1F) & !0x1F;
