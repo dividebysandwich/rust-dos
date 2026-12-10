@@ -130,11 +130,26 @@ impl Machine {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
-        for spec in &prepared.drives {
-            match self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
-                Ok(_) => {}
-                Err(e) => self.warn(&format!("{}.conf: drive {}: {}", id, disk::drive_key(spec.drive), e)),
-            }
+        let failed = games::mount_profile_drives(&mut self.cpu, &prepared.drives);
+        if !failed.is_empty() {
+            // A drive that can't be set up ends the start: the game would
+            // run without it. The rest goes back as it was.
+            let text = format!("{}.conf: {}", id, failed.join("; "));
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
+            self.end_game(ActiveGame {
+                id: id.to_string(),
+                name: prepared.name,
+                saved: settings,
+                base,
+                replaced,
+                programs_before,
+                input: None,
+                pad: None,
+                choose_after: false,
+                saves_lock: prepared.saves_lock,
+                lan,
+            });
+            return Err(text);
         }
         self.cpu.bus.config_dir = fs::absolute(dir).ok();
         // A .conf loaded as content, or a folder's rust-dos.conf, has its

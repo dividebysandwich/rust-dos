@@ -318,8 +318,9 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    // A C: that can't be mounted (a file that is no disk image) or a --log
-    // file that can't be made stops the start as a missing C: does.
+    // A drive that can't be mounted (a C: that is no disk image, another
+    // drive's damaged image) or a --log file that can't be made stops the
+    // start as a missing C: does.
     let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
@@ -653,7 +654,14 @@ fn main() -> Result<ExitCode, String> {
         } else {
             match host!().start_game(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
-                Err(e) => config_warning(&mut cpu, &e),
+                // On the screen too, as a launch from the Games page has
+                // it: started without a console, the player would see
+                // only that the game has ended (a drive of its profile
+                // that can't be mounted, say).
+                Err(e) => {
+                    config_warning(&mut cpu, &e);
+                    osd.show(e);
+                }
             }
         }
     }

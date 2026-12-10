@@ -328,6 +328,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             memory_derived: _,
             cpu_derived: _,
@@ -758,6 +759,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             // The front end's, which sets them from the settings a load
             // leaves (`slots::loaded_settings`).
