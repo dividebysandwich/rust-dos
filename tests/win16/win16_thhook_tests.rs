@@ -22,8 +22,8 @@ const SET_SELECTOR_LIMIT: u16 = 189;
 const THHOOK: u16 = 332;
 
 /// Where the routine that counts the table's entries starts, after the
-/// jump over it.
-const COUNT: u16 = 3;
+/// short jump over it.
+const COUNT: u16 = 2;
 
 /// 16-bit code assembled at `ip`.
 fn asm_at(ip: u16, f: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>) -> Vec<u8> {
@@ -84,7 +84,7 @@ fn table_program() -> Vec<u8> {
         a.set_label(&mut main)?;
         a.nop()
     });
-    assert_eq!(count[0], 0xE9, "a near jump, so the routine is at COUNT");
+    assert_eq!(count[0], 0xEB, "a short jump, so the routine is at COUNT");
     code.emit(&count);
 
     // ES:BX is THHOOK.
