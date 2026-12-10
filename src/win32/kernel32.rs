@@ -7,6 +7,7 @@ pub(crate) mod comm;
 mod console;
 mod device;
 mod disk;
+pub(crate) use disk::free_space;
 mod env;
 mod file;
 pub(crate) use file::retry_at;

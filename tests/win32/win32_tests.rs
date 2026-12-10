@@ -10285,6 +10285,83 @@ fn msvcrt_finds_files_by_their_long_names() {
     );
 }
 
+/// MSVCRT's _getdiskfree gives what GetDiskFreeSpaceA gives, as
+/// Windows 98 SE's does (fixtures/probe-msvcrt-getdiskfree): 0 and the
+/// total and free clusters, sectors per cluster and bytes per sector,
+/// for the current drive (0) and C: (3). A drive that isn't there gives
+/// 15 and a number past 26 gives 87, with the struct left as it was.
+/// Reader Rabbit Learn to Read with Phonics checks the space as it
+/// starts. Each check sets a bit of the exit code.
+#[test]
+fn msvcrt_getdiskfree_gives_the_free_space_of_get_disk_free_space() {
+    use Arg::I;
+    let crt: &[&str] = &["_getdiskfree"];
+    let k32: &[&str] = &["GetDiskFreeSpaceA"];
+    let imports: &[(&str, &[&str])] = &[("MSVCRT.DLL", crt), ("KERNEL32.DLL", k32)];
+    // Two _diskfree_t, then GetDiskFreeSpaceA's sectors per cluster,
+    // bytes per sector, free and total clusters.
+    const CURRENT: u32 = 0x00;
+    const DRIVE_C: u32 = 0x10;
+    const MISSING: u32 = 0x20;
+    const WINDOWS: u32 = 0x30;
+    let mut data = vec![0; 0x40];
+    put(&mut data, MISSING as usize, &[0x5A; 16]);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let at = |offset: u32| I(l.at(offset) as u32);
+        let word = |offset: u32| dword_ptr(l.at(offset));
+        a.xor(ebx, ebx)?;
+        call_with(a, l.import(0), &[I(0), at(CURRENT)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        call_with(a, l.import(0), &[I(3), at(DRIVE_C)])?;
+        a.add(esp, 8)?;
+        a.test(eax, eax)?;
+        check(a, false, 1)?;
+        call_with(
+            a,
+            l.import(1),
+            &[I(0), at(WINDOWS), at(WINDOWS + 4), at(WINDOWS + 8), at(WINDOWS + 12)],
+        )?;
+        // _diskfree_t: total, free, sectors per cluster, bytes per sector.
+        a.mov(eax, word(CURRENT))?;
+        a.cmp(eax, word(WINDOWS + 12))?;
+        check(a, false, 2)?;
+        a.mov(eax, word(CURRENT + 4))?;
+        a.cmp(eax, word(WINDOWS + 8))?;
+        check(a, false, 3)?;
+        a.mov(eax, word(DRIVE_C + 8))?;
+        a.imul_2(eax, word(DRIVE_C + 12))?;
+        a.mov(ecx, word(WINDOWS))?;
+        a.imul_2(ecx, word(WINDOWS + 4))?;
+        a.cmp(eax, ecx)?;
+        check(a, false, 4)?;
+        // Q:, which the machine doesn't have.
+        call_with(a, l.import(0), &[I(17), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 15)?;
+        check(a, false, 5)?;
+        call_with(a, l.import(0), &[I(27), at(MISSING)])?;
+        a.add(esp, 8)?;
+        a.cmp(eax, 87)?;
+        check(a, false, 6)?;
+        a.cmp(word(MISSING), 0x5A5A_5A5A)?;
+        check(a, false, 7)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let mut cpu = machine("msvcrt_getdiskfree", exe);
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    let code = cpu.errorlevel;
+    assert_eq!(
+        code,
+        0xFF,
+        "the checks that failed: {:08b} {}",
+        !code,
+        printed(&cpu)
+    );
+}
+
 /// A program that deletes each file _findfirst and _findnext give it
 /// deletes them all. MSVCRT's search is FindFirstFileA's, and
 /// FindNextFileA goes on from the entry it gave last, so deleting that
