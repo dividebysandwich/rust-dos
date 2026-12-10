@@ -3,7 +3,8 @@
 use super::types::parse_bool;
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, RunLockSetting,
-    Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion, parse_mouse_sensitivity,
+    Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;
@@ -402,7 +403,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "win32" => match Win32Mode::parse(value) {
                             Some(mode) => config.win32 = Some(mode),
-                            None => warn(format!("invalid win32 '{}' (auto, true or false)", value)),
+                            None => warn(format!("invalid win32 '{value}' (auto, true or false)")),
                         },
                         "win32_setup_list" => match parse_bool(value) {
                             Some(on) => config.win32_setup_list = Some(on),
