@@ -547,22 +547,34 @@ fn entry_context(
 /// segments starts (`create_task`): its loader runs in the task, as
 /// KRNL386 runs it, BootApp and then LoadAppSeg for each segment
 /// BootApp left (`module::boot`). Then `enter_booted` starts it.
+///
+/// Two tasks of the program started before either ran (a Win32
+/// program's two CreateProcess calls, which don't hand the new task the
+/// turn as a task's WinExec does) both start here, and the second finds
+/// the module booted by the first. Its loader doesn't run again, which
+/// would allocate and load every segment a second time under the
+/// first task's feet: it starts at once, with an instance of its own.
 pub fn boot_program(cpu: &mut Cpu) {
     let Some(t) = super::current_task(cpu) else {
         return;
     };
     let module = cpu.bus.win32.win16.tasks[t].module;
     let resume = Context::of(cpu);
-    module::boot(cpu, module, resume, 0, Vec::new());
+    if module::needs_boot(cpu, module) {
+        module::boot(cpu, module, resume, 0, Vec::new());
+    } else {
+        enter_booted(cpu, &resume);
+    }
 }
 
 /// The loader of the running task's program loaded its segments
 /// (`boot_program`), and the program starts at its entry point, with
-/// the automatic data segment the loader allocated as its instance and
-/// the stack its header names there, as Windows 3.1 starts any program
-/// (`entry_context`). The loader's stack, `booted`'s, goes. A program
-/// whose loader left its entry point's segment, or its automatic data
-/// segment, unloaded can't start, and the task ends.
+/// the automatic data segment the loader allocated as its instance, or
+/// a copy if another task of it has that one (`module::new_instance`),
+/// and the stack its header names there, as Windows 3.1 starts any
+/// program (`entry_context`). The loader's stack, `booted`'s, goes. A
+/// program whose loader left its entry point's segment, its stack's or
+/// its automatic data segment unloaded can't start, and the task ends.
 pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
     let Some(t) = super::current_task(cpu) else {
         return;
@@ -576,15 +588,16 @@ pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
     };
     let m = cpu.bus.win32.win16.modules[index].clone();
     let prev = super::read_16(cpu, super::lin(cpu, handle, 0x0E));
-    let instance = m.dgroup;
+    let instance = module::new_instance(cpu, index);
     let ctx = module::parsed_of(cpu, &m)
         .filter(|parsed| parsed.auto_data == 0 || instance != 0)
         .and_then(|parsed| entry_context(&m, &parsed, instance, prev, psp))
-        .filter(|ctx| ctx.seg[Seg::CS as usize] != 0);
+        .filter(|ctx| ctx.seg[Seg::CS as usize] != 0 && ctx.seg[Seg::SS as usize] != 0);
     let Some(ctx) = ctx else {
+        free_instance(cpu, instance, m.dgroup);
         cpu.bus.log_string(&format!(
-            "[W16] {} ended: its loader didn't load its entry point's segment or its \
-             automatic data segment.",
+            "[W16] {} ended: its loader didn't load its entry point's segment, its \
+             stack's or its automatic data segment.",
             m.name
         ));
         end(cpu, 0xFF);
