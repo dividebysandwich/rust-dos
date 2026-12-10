@@ -1,0 +1,144 @@
+{
+ "cycles": 300,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "ega": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 12000,
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "options",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 26000,
+   "input": [
+    {
+     "type": "key",
+     "key": "y"
+    }
+   ]
+  },
+  {
+   "ms": 27000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "input": [
+    {
+     "type": "key",
+     "key": "2"
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "input": [
+    {
+     "type": "key",
+     "key": "2"
+    }
+   ]
+  },
+  {
+   "ms": 31000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "name-empty",
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "input": [
+    {
+     "type": "key",
+     "key": "b"
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "input": [
+    {
+     "type": "key",
+     "key": "c"
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "name-typed"
+  }
+ ]
+}
