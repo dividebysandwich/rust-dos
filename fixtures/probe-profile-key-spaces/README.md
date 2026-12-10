@@ -48,8 +48,13 @@ rust-dos-lock shared --name guest-probe-prfkey -- \
     --rust-dos path/to/rust-dos.exe
 ```
 
-`results-win98se-86box.txt` is Windows 98 SE's log and
-`results-rust-dos-main.txt` main's (00eb0d56d).
+`results-win98se-86box.txt` is Windows 98 SE's log,
+`results-rust-dos-main.txt` main's (00eb0d56d) and
+`results-rust-dos-branch.txt` the change's (ce8e128eb). The branch's
+log differs from Windows 98 SE's only where the README says: the first
+writes, which Windows 98 SE kept in its cache (and so didn't find
+`added`, whose key it kept with its leading space there), the caller's
+strings it trimmed, and the section-name count.
 
 ## Results
 
@@ -89,10 +94,14 @@ made again before each write, which it follows with the all-NULL
 WritePrivateProfileStringA that writes the cache, then reads the file:
 
 - **GetPrivateProfileSectionNamesA lists the names as the file has
-  them,** `" sec2 "` and `" "` included.
+  them,** `" sec2 "` and `" "` included. Its return counts the list's
+  last zero (12 for `" sec2 \0 \0a\0\0"`), where the built-in Windows
+  gives the NT count, 11 (#3676).
 - **GetPrivateProfileSectionA and the key list look the section up as
   GetPrivateProfileStringA does:** `"a "` finds `[a]`; `"sec2"` and
   `" sec2 "` find nothing, and neither `" "` nor `""` finds `[ ]`.
+- **The spaces and tabs before a section name a write is given don't
+  count either:** `" a"` and `"\ta"` change `b=2` in `[a]`.
 - **A write looks the section and the key up in the same way:** `"a "`
   and `" b "` change `b=2` to `b=seven`, and deleting the section `"a "`
   or the key `" b "` removes it. `"sec2"` and `" sec2 "` don't find

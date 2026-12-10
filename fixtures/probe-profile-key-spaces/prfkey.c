@@ -126,6 +126,8 @@ static void sections2(void)
     reset2();
     n = GetPrivateProfileSectionNamesA(buf, sizeof buf, ini2);
     list("GPPSectionNames", buf, n);
+    n = GetPrivateProfileSectionNamesA(buf, sizeof buf, ini);
+    list("GPPSectionNames(T.INI)", buf, n);
     n = GetPrivateProfileSectionA("sec2", buf, sizeof buf, ini2);
     list("GPPSection([sec2])", buf, n);
     n = GetPrivateProfileSectionA(" sec2 ", buf, sizeof buf, ini2);
@@ -196,6 +198,9 @@ void start(void)
     write2("a ", " b ", "seven");
     write2("a", "new ", "eight");
     write2(" new ", " fresh ", "nine");
+    write2(" a", "b", "ten");
+    write2("a", " b", "eleven");
+    write2("\ta", "b", "twelve");
     write2("sec2", NULL, NULL);
     write2(" sec2 ", NULL, NULL);
     write2("a ", NULL, NULL);

@@ -34,6 +34,7 @@ cdaudio=1
 k=three
 end of file
 GPPSectionNames = 12 " sec2 | |a||"
+GPPSectionNames(T.INI) = 18 "init| sec2 | new||"
 GPPSection([sec2]) = 0 ""
 GPPSection([ sec2 ]) = 0 ""
 GPPSection([a ]) = 4 "b=2|"
@@ -106,6 +107,33 @@ b=2
 
 [ new]
  fresh=nine
+end of file
+  returned 1
+file after WPPS([ a], <b>, <ten>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=ten
+end of file
+  returned 1
+file after WPPS([a], < b>, <eleven>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=eleven
+end of file
+  returned 1
+file after WPPS([	a], <b>, <twelve>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=twelve
 end of file
   returned 1
 file after WPPS([sec2], <NULL>, <NULL>):

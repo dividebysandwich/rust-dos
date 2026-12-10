@@ -39,6 +39,7 @@ added=four
  fresh =six
 end of file
 GPPSectionNames = 7 "sec2|a|"
+GPPSectionNames(T.INI) = 19 "init|sec2|init|new|"
 GPPSection([sec2]) = 8 "k=three|"
 GPPSection([ sec2 ]) = 0 ""
 GPPSection([a ]) = 0 ""
@@ -107,6 +108,38 @@ z=1
 b=2
 [ new ]
  fresh =nine
+end of file
+  returned 1
+file after WPPS([ a], <b>, <ten>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ a]
+b=ten
+end of file
+  returned 1
+file after WPPS([a], < b>, <eleven>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+ b=eleven
+end of file
+  returned 1
+file after WPPS([	a], <b>, <twelve>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[	a]
+b=twelve
 end of file
   returned 1
 file after WPPS([sec2], <NULL>, <NULL>):
