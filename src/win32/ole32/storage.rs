@@ -2049,6 +2049,30 @@ mod tests {
     }
 
     #[test]
+    fn a_docfile_cut_inside_a_sector_reads_its_part() {
+        // Windows 98 reads the bytes of the sector a file ends in: the
+        // probe's WRITE leaves a file of 22052 bytes, and `Data` reads
+        // 20004 bytes, the last 36 from the sector cut short.
+        let (bytes, big) = full();
+        let mut longer = 0;
+        for len in (1024..bytes.len() - 512).step_by(512) {
+            let Ok(whole) = decode(&bytes[..len]) else {
+                continue;
+            };
+            let Ok(part) = decode(&bytes[..len + 100]) else {
+                continue;
+            };
+            let (a, b) = (&stream(&whole, "Data").data, &stream(&part, "Data").data);
+            assert_eq!(b[..], big[..b.len()], "cut at {}", len + 100);
+            assert!(b.len() == a.len() || b.len() == a.len() + 100, "cut at {}", len + 100);
+            if b.len() == a.len() + 100 {
+                longer += 1;
+            }
+        }
+        assert!(longer > 50, "only {longer} cuts read into their last sector");
+    }
+
+    #[test]
     fn names_compare_without_case() {
         let a: Vec<u16> = "Contents".encode_utf16().collect();
         let b: Vec<u16> = "CONTENTS".encode_utf16().collect();

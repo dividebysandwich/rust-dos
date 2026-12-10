@@ -61,6 +61,9 @@ struct Chain {
     /// entry on the way is in a FAT sector the file lacks, or the chain
     /// ends early or loops.
     whole: bool,
+    /// The sector the file ends in, part of it there, when the chain
+    /// goes on to it right after `held`.
+    tail: Option<u32>,
 }
 
 impl File<'_> {
@@ -69,6 +72,17 @@ impl File<'_> {
             let at = (id as usize + 1) * self.sector;
             &self.data[at..at + self.sector]
         })
+    }
+
+    /// The bytes of the sector `id` that the file holds when it ends
+    /// inside that sector, as one does that Windows 98 wrote past a cut
+    /// (the probe's WRITE: 22052 bytes, of which `Data` reads 20004).
+    fn part(&self, id: u32) -> Option<&[u8]> {
+        if id != self.present {
+            return None;
+        }
+        let at = (id as usize + 1) * self.sector;
+        (at < self.data.len()).then(|| &self.data[at..])
     }
 
     /// The FAT entry of the sector `id`: None when the file lacks the
@@ -91,6 +105,7 @@ impl File<'_> {
             held: Vec::new(),
             all_held: true,
             whole: false,
+            tail: None,
         };
         let mut at = start;
         let mut walked = 0;
@@ -106,6 +121,9 @@ impl File<'_> {
             if at < self.present && chain.all_held {
                 chain.held.push(at);
             } else {
+                if chain.all_held && self.part(at).is_some() {
+                    chain.tail = Some(at);
+                }
                 chain.all_held = false;
             }
             walked += 1;
@@ -124,6 +142,11 @@ impl File<'_> {
                 break;
             }
             out.extend_from_slice(self.sector(id).unwrap());
+        }
+        if let Some(id) = chain.tail
+            && out.len() < size
+        {
+            out.extend_from_slice(self.part(id).unwrap());
         }
         out.truncate(size);
         out
