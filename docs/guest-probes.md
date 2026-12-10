@@ -46,20 +46,22 @@ Windows 11 slows the timers of a program whose window is covered by
 others. 86Box then runs at 3 to 15% of real time behind the window you
 work in, and a Windows 98 boot and probe run past their time limit. Turn
 this off for 86Box once, in an elevated PowerShell (Run as
-administrator):
+administrator) at the root of the checkout. `-ExecutionPolicy Bypass`
+lets the script run where Windows' default policy blocks scripts:
 
 ```
-tools\86box-no-throttle.ps1 -Path C:\path\to\86Box.exe
+powershell -ExecutionPolicy Bypass -File tools\86box-no-throttle.ps1 -Path C:\path\to\86Box.exe
 ```
 
 Without `-Path` it takes `RUST_DOS_86BOX`. The script runs
 `powercfg /powerthrottling disable /path` on the program, which you can
-also type yourself, and the setting stays until
-`powercfg /powerthrottling reset /path` undoes it. `powercfg
-/powerthrottling list` shows it. With it, a probe runs at full speed
-whatever covers its window, so nothing has to raise or move that window.
-BIOS probes ([real-behaviour.md](real-behaviour.md)) run 86Box too, and
-gain the same.
+also type yourself. The setting is kept for that path until
+`powercfg /powerthrottling reset /path` undoes it, so run the script
+again when 86Box moves to another folder. In an elevated shell,
+`powercfg /powerthrottling list` shows it. With it, a probe runs at
+full speed whatever covers its window, so nothing has to raise or move
+that window. BIOS probes ([real-behaviour.md](real-behaviour.md)) run
+86Box too, and gain the same.
 
 ### The standard machine
 

@@ -4,13 +4,16 @@
 # Windows 98 boot and probe run out of time (docs/guest-probes.md,
 # "Power throttling on Windows").
 #
-# Run it once in an elevated PowerShell (Run as administrator):
+# Run it once in an elevated PowerShell (Run as administrator), at the
+# root of the checkout. -ExecutionPolicy Bypass lets it run where
+# Windows' default policy blocks scripts:
 #
-#     tools\86box-no-throttle.ps1 [-Path C:\path\to\86Box.exe]
+#     powershell -ExecutionPolicy Bypass -File tools\86box-no-throttle.ps1 [-Path C:\path\to\86Box.exe]
 #
 # Without -Path it takes RUST_DOS_86BOX, as tools/guest_probe.py does.
-# The setting stays until it is reset with
-# `powercfg /powerthrottling reset /path <86Box.exe>`.
+# The setting is kept for that path until it is reset with
+# `powercfg /powerthrottling reset /path <86Box.exe>`, so run the script
+# again when 86Box moves to another folder.
 
 param([string]$Path = $env:RUST_DOS_86BOX)
 
