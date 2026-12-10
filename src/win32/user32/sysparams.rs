@@ -738,8 +738,9 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ChangeDisplaySettingsA(devmode, flags): set the mode the DEVMODEA
 /// gives (`set_display_mode`), the desktop's for what it leaves out;
-/// with no DEVMODEA the desktop's own mode again. CDS_TEST only says
-/// whether the mode is there.
+/// with no DEVMODEA, or one that names a size or depth of 0, the
+/// desktop's own mode again. CDS_TEST only says whether the mode is
+/// there.
 pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CDS_TEST: u32 = 2;
     let (at, flags) = (args[0], args[1]);
@@ -761,6 +762,16 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let height = field(cpu, 0x10_0000, 112, d.height);
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    // A 0 in a size or depth that dmFields names takes Windows 98 back
+    // to the desktop's own mode, whatever the other two say, and CDS_TEST
+    // says that it can (fixtures/probe-change-display-settings-zero-size).
+    // Trudy's Time & Place House quits with a size of 0x0.
+    if width == 0 || height == 0 || bpp == 0 {
+        if flags & CDS_TEST != 0 {
+            return Some(DISP_CHANGE_SUCCESSFUL);
+        }
+        return Some(set_display_mode(cpu, None));
     }
     let mode = (width, height, bpp);
     if flags & CDS_TEST != 0 {
@@ -904,6 +915,35 @@ mod tests {
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
         assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// A DEVMODEA that names a size or depth of 0 takes Windows 98 back
+    /// to the desktop's own mode, and CDS_TEST passes it
+    /// (fixtures/probe-change-display-settings-zero-size).
+    #[test]
+    fn a_size_or_depth_of_0_gives_the_desktops_own_mode_back() {
+        const AT: u32 = 0x2_0000;
+        const WH: u32 = 0x18_0000;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        let call = |cpu: &mut Cpu, fields: u32, w: u32, h: u32, bpp: u32, flags: u32| {
+            let mut dm = devmode((w, h, bpp));
+            dm[40..44].copy_from_slice(&fields.to_le_bytes());
+            cpu.bus.guest_write_bytes(AT, &dm);
+            change_display_settings(cpu, &[AT, flags]).unwrap()
+        };
+        for (fields, w, h, bpp) in [
+            (WH, 0, 0, 0),
+            (WH, 0, 600, 0),
+            (WH, 800, 0, 0),
+            (0x4_0000, 0, 0, 0),
+        ] {
+            assert_eq!(call(&mut cpu, WH, 800, 600, 0, 4), DISP_CHANGE_SUCCESSFUL);
+            assert_eq!(display_mode(&cpu), (800, 600, 32));
+            assert_eq!(call(&mut cpu, fields, w, h, bpp, 2), DISP_CHANGE_SUCCESSFUL);
+            assert_eq!(display_mode(&cpu), (800, 600, 32), "CDS_TEST changes nothing");
+            assert_eq!(call(&mut cpu, fields, w, h, bpp, 0), DISP_CHANGE_SUCCESSFUL);
+            assert_eq!(display_mode(&cpu), (640, 480, 32), "{w}x{h} {bpp} bits");
+        }
     }
 
     /// An S3 ViRGE's True Color is 24 bits a pixel, so its modes have 24
