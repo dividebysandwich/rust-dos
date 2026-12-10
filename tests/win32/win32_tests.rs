@@ -20431,9 +20431,10 @@ fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
     // The text control of a message box has SS_NOPREFIX and draws an
     // ampersand as it is, and Windows 98 SE sizes it for that: the
     // control is as tall as DrawTextA's height for the text in its width
-    // with DT_NOPREFIX (fixtures/probe-msgbox-ampersand). Read, Write &
-    // Type! shows this text; measured as a prefix, the "& " was narrower
-    // and the box cut off its last line.
+    // with DT_NOPREFIX (fixtures/probe-msgbox-ampersand). The widest
+    // line of this text has "& " in it, as in the message of Read, Write
+    // & Type! that lost its last line: measured as a prefix, that line
+    // was narrower than drawn, so it wrapped once more than measured.
     fn ge(a: &mut CodeAssembler, r: AsmRegister8) -> Result<(), IcedError> {
         a.setge(r)
     }
@@ -20457,14 +20458,18 @@ fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
     const IDOK: i32 = 1;
     // DT_CALCRECT | DT_NOPREFIX | DT_EXPANDTABS | DT_WORDBREAK.
     const MEASURE: i32 = 0x400 | 0x800 | 0x40 | 0x10;
-    let text = "Your display must be set to 256 colors in order to run\n\
-                Read, Write & Type! For information on changing your\n\
-                display, see your video card installation manual and\n\
-                your Windows documentation.\0";
-    // The text at 0x100; the box at 0x10, its text control at 0x14, the
-    // DC at 0x18, the control's client rectangle at 0x20 and the
-    // measured one at 0x30.
+    // DT_CALCRECT | DT_NOPREFIX | DT_SINGLELINE.
+    const LINE: i32 = 0x400 | 0x800 | 0x20;
+    let text = "Setup copies the program's files to the folder you\n\
+                picked, then checks them & writes the settings it needs\n\
+                to start. This can take some minutes on an old PC,\n\
+                so wait until this window closes.\0";
+    // The text at 0x100 and "X" at 0xF0; the box at 0x10, its text
+    // control at 0x14, the DC at 0x18, the control's client rectangle at
+    // 0x20, the measured one at 0x30, a line's rectangle at 0x40 and its
+    // height at 0x50.
     let mut data = vec![0u8; 0x100];
+    data[0xF0] = b'X';
     data.extend_from_slice(text.as_bytes());
     let imports: [(&str, &[&str]); 3] = [
         ("KERNEL32.DLL", &kernel32),
@@ -20514,6 +20519,12 @@ fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
         a.mov(eax, var(0x18))?;
         a.mov(dword_ptr(esp), eax)?;
         a.call(f("DrawTextA"))?;
+        // A line's height, which DrawTextA returns.
+        push_args(a, &[0, l.at(0xF0) as i32, -1, l.at(0x40) as i32, LINE])?;
+        a.mov(eax, var(0x18))?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("DrawTextA"))?;
+        a.mov(var(0x50), eax)?;
         a.push(var(0x18))?;
         a.push(var(0x14))?;
         a.call(f("ReleaseDC"))?;
@@ -20534,8 +20545,9 @@ fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
         a.cmp(eax, IDOK)?;
         bit_if(a, eq, 0)?;
         // Four lines or more were measured, and the control holds them.
-        a.mov(eax, var(0x3C))?;
-        a.cmp(eax, 4 * 8)?;
+        a.mov(eax, var(0x50))?;
+        a.shl(eax, 2)?;
+        a.cmp(var(0x3C), eax)?;
         bit_if(a, ge, 1)?;
         a.mov(eax, var(0x2C))?;
         a.cmp(eax, var(0x3C))?;
