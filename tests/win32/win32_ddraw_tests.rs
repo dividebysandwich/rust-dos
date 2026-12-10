@@ -2564,6 +2564,85 @@ fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
 }
 
+/// A popup of no size, as Iron Helix makes its window, maximized and
+/// minimized. Then, with IsZoomed after each: SW_RESTORE, which
+/// maximizes it again (its rectangle and GetWindowPlacement before it are
+/// kept), SW_RESTORE again, which gives it its normal size, and after it
+/// is maximized and minimized once more, SW_SHOWNORMAL.
+fn restore_maximized_program() -> (Vec<u8>, u32) {
+    const SW_SHOWNORMAL: u32 = 1;
+    const SW_MAXIMIZE: u32 = 3;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_IS_ZOOMED: usize = 3;
+    const M_GET_WINDOW_PLACEMENT: usize = 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "GetWindowRect",
+            "IsZoomed",
+            "GetWindowPlacement",
+        ],
+    );
+    let mut d = screen_data();
+    put32(&mut d, MODE, 44);
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (0, 0))?;
+        let show = |cmd| [Arg::Val(HWND), Arg::I(cmd)];
+        let hwnd = [Arg::Val(HWND)];
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        let placement = [Arg::Val(HWND), Arg::At(MODE)];
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &placement)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_SHOWNORMAL))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_window_minimized_from_maximized_is_restored_maximized() {
+    // Windows 98 SE restores a window that was maximized when it was
+    // minimized to maximized with SW_RESTORE (and SC_RESTORE and a double
+    // click on its caption, which give SW_RESTORE), and says so with
+    // WPF_RESTORETOMAXIMIZED; SW_SHOWNORMAL gives it its normal size
+    // (fixtures/probe-restore-maximized). Iron Helix's Pause minimizes
+    // its maximized window of no size, which came back at 0x0 (#3789).
+    let (program, data) = restore_maximized_program();
+    let mut cpu = machine("restore_maximized", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 14);
+    assert!(r[0] != 0 && r[3] != 0, "{r:?}");
+    // GetWindowPlacement's flags and showCmd while minimized.
+    let placement = |at: u32| peek(&cpu, data + MODE + at);
+    assert_eq!([placement(4), placement(8)], [2, 2], "WPF_RESTORETOMAXIMIZED, minimized");
+    assert_eq!(r[5], 1, "maximized by SW_RESTORE");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 0, 640, 480], "the whole screen");
+    assert_eq!(r[8], 0, "SW_RESTORE again gives the normal size");
+    assert_eq!(rect(RECT + 0x10), [0, 0, 0, 0], "the normal size");
+    assert_eq!(r[13], 0, "SW_SHOWNORMAL gives the normal size");
+}
+
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
 /// it: full screen at 800x600 from the window, which is minimized, then
 /// the DirectDraw object released, which gives the desktop's mode back;

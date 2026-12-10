@@ -1,0 +1,38 @@
+version C0000A04 screen 640x480
+overlapped created: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 0 show 1 max -1,-1 normal 50,50 300x200
+overlapped maximized: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped minimized: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 50,50 300x200
+overlapped SW_RESTORE: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped SW_RESTORE again: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 2 show 1 max -1,-1 normal 50,50 300x200
+overlapped SW_SHOWNORMAL: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 2 show 1 max -1,-1 normal 50,50 300x200
+overlapped SW_SHOWNOACTIVATE: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped SW_SHOWDEFAULT: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 2 show 1 max -1,-1 normal 50,50 300x200
+overlapped SW_SHOW: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 50,50 300x200
+overlapped SC_RESTORE: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped caption double click: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped OpenIcon: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 2 show 1 max -1,-1 normal 50,50 300x200
+overlapped min, max, SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 2 show 1 max -1,-1 normal 50,50 300x200
+overlapped normal, min, SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 0 show 1 max -1,-1 normal 50,50 300x200
+overlapped placement min+restoretomax: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 50,50 300x200
+overlapped placement then SW_RESTORE: iconic 0 zoomed 1 visible 1 rect -4,-4 648x460 | placement flags 2 show 3 max -1,-1 normal 50,50 300x200
+overlapped max, min, placement flags 0: iconic 1 zoomed 0 visible 1 | placement flags 0 show 2 max -1,-1 normal 50,50 300x200
+overlapped placement flags 0 then SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 50,50 300x200 | placement flags 0 show 1 max -1,-1 normal 50,50 300x200
+popup created: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 0 show 1 max -1,-1 normal 0,0 0x0
+popup maximized: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup minimized: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 0,0 0x0
+popup SW_RESTORE: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup SW_RESTORE again: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 2 show 1 max -1,-1 normal 0,0 0x0
+popup SW_SHOWNORMAL: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 2 show 1 max -1,-1 normal 0,0 0x0
+popup SW_SHOWNOACTIVATE: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup SW_SHOWDEFAULT: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 2 show 1 max -1,-1 normal 0,0 0x0
+popup SW_SHOW: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 0,0 0x0
+popup SC_RESTORE: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup caption double click: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup OpenIcon: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 2 show 1 max -1,-1 normal 0,0 0x0
+popup min, max, SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 2 show 1 max -1,-1 normal 0,0 0x0
+popup normal, min, SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 0 show 1 max -1,-1 normal 0,0 0x0
+popup placement min+restoretomax: iconic 1 zoomed 0 visible 1 | placement flags 2 show 2 max -1,-1 normal 0,0 0x0
+popup placement then SW_RESTORE: iconic 0 zoomed 1 visible 1 rect 0,0 640x480 | placement flags 2 show 3 max -1,-1 normal 0,0 0x0
+popup max, min, placement flags 0: iconic 1 zoomed 0 visible 1 | placement flags 0 show 2 max -1,-1 normal 0,0 0x0
+popup placement flags 0 then SW_RESTORE: iconic 0 zoomed 0 visible 1 rect 0,0 0x0 | placement flags 0 show 1 max -1,-1 normal 0,0 0x0
+done
