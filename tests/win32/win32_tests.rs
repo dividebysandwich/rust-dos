@@ -20841,6 +20841,171 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
 }
 
 #[test]
+fn a_message_box_shows_after_the_windows_under_it_paint() {
+    // MessageBox shows its box the first time the modal loop finds the
+    // queue empty, so a window under it that waits for WM_PAINT paints
+    // before the box is on the screen, and the screen the box keeps
+    // under it (CS_SAVEBITS) holds what that window drew. Windows 98 SE
+    // paints the button that lost the focus to the box before the box
+    // shows (fixtures/probe-savebits-static), and No One Lives Forever's
+    // launcher drew its title art in false colours over its picture
+    // control when the box showed first (#3715). The owner that the box
+    // disables keeps the focus on its child until the box takes it, so
+    // the dialog can save it and give it back as the box closes. It gets
+    // WM_CANCELMODE before WM_ENABLE, and DefWindowProc's answer releases
+    // its capture (#2142).
+    const WM_PAINT: i32 = 0x000F;
+    const WM_ENABLE: i32 = 0x000A;
+    const WM_CANCELMODE: i32 = 0x001F;
+    const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "ValidateRect",
+        "FindWindowA",
+        "IsWindowVisible",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "SetFocus",
+        "GetFocus",
+        "SetCapture",
+        "GetCapture",
+    ];
+    let kernel: &[&str] = &["ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names), ("KERNEL32.dll", kernel)];
+    let mut d = Data::default();
+    let name = d.text("UnderTheBox");
+    let button = d.text("Button");
+    let disabled_focus = d.add(&[0; 4]);
+    let cancelled = d.add(&[0; 4]);
+    let cancelled_first = d.add(&[0; 4]);
+    let box_class = d.text("#32770");
+    let paints = d.add(&[0; 4]);
+    let seen = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let all: Vec<&str> = names.iter().chain(kernel).copied().collect();
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(all.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: a paint counts, and notes whether the
+        // box was on the screen then; WM_ENABLE that disables it notes
+        // the focus.
+        let mut other = a.create_label();
+        let mut not_enable = a.create_label();
+        let mut not_cancel = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_CANCELMODE)?;
+        a.jne(not_cancel)?;
+        a.mov(dword_ptr(l.at(cancelled)), 1)?;
+        a.jmp(other)?;
+        a.set_label(&mut not_cancel)?;
+        a.cmp(dword_ptr(esp + 8), WM_ENABLE)?;
+        a.jne(not_enable)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(other)?;
+        a.mov(eax, dword_ptr(l.at(cancelled)))?;
+        a.mov(dword_ptr(l.at(cancelled_first)), eax)?;
+        a.call(f("GetFocus"))?;
+        a.mov(dword_ptr(l.at(disabled_focus)), eax)?;
+        a.jmp(other)?;
+        a.set_label(&mut not_enable)?;
+        a.cmp(dword_ptr(esp + 8), WM_PAINT)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(paints)))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        a.push(eax)?;
+        a.call(f("IsWindowVisible"))?;
+        a.or(dword_ptr(l.at(seen)), eax)?;
+        a.push(0)?;
+        a.push(dword_ptr(esp + 8))?;
+        a.call(f("ValidateRect"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        // A visible window, which waits for its first WM_PAINT.
+        for value in [0, BASE as i32, 0, 0, 200, 300, 0, 0, WS_POPUP | WS_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // A button in it, with the focus.
+        for value in [0, BASE as i32, 0, 0, 20, 60, 10, 10, WS_CHILD_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(button) as i32)?;
+        a.push(l.at(button) as i32)?;
+        a.push(0)?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(f("SetFocus"))?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
+        a.xor(ebx, ebx)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the box.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        let text = l.at(name) as i32;
+        push_args(a, &[0, text, text, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 0)?;
+        a.cmp(dword_ptr(l.at(paints)), 0)?;
+        bit_if(a, ne, 1)?;
+        a.cmp(dword_ptr(l.at(seen)), 0)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(disabled_focus)), edi)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(cancelled_first)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.call(f("GetCapture"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run("msgbox_after_paints", exe).0;
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
+#[test]
 fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
     // The text control of a message box has SS_NOPREFIX and draws an
     // ampersand as it is, and Windows 98 SE sizes it for that: the

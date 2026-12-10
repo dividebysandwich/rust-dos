@@ -219,9 +219,18 @@ step.
   (`docs/test-resources.md`). This doesn't cover unapproved links,
   attachments or outside code, or accounts, payments or personal
   details: ask first.
-- **Never bypass a copy protection,** by emulator code or a cracked or
-  patched game file, unless the game's vendor ships the crack in its own
-  release, as some GOG releases do where the source code was lost.
+- **Never apply a crack or a no-CD yourself,** and never modify a
+  program files, so that it gets past its copy protection, or try to
+  bypass CD checks in-memory.
+  Installing a vendor's official patch is fine, even one that removes
+  the protection. So is making a protection work in the emulator with a
+  good rip of the original.
+- **Take the programs in a game's files and disc images as they come.**
+  Don't try to guess whether one was cracked or had a no-CD applied
+  before, and don't stop, ask or report over it, or over shareware's
+  registration notices and reminders: dismiss those as a player would. 
+  Checking a program's version for a game fix, or why a protection fails
+  in the emulator, is still part of the work.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
