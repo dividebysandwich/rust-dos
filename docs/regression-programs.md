@@ -852,6 +852,9 @@ Doesn't reach:
 | | The Sims 2 `fixtures/the-sims-2/lot.plan.json`, `software`, 300000 (#3404) | heavy: one GetDiskFreeSpaceExA as the lot loads counts the whole overlay C:, 255 host folders and 2,371 files statted without #3404 | `/api/stats` `free_space` (`folders`, `stats`) | yes |
 | | Beetle Crazy Cup `urock-race`, 150000 (#3404) | an overlay C: counted before 20 s: 17 host folders, 66 files statted without #3404 | as above | yes |
 | | Stratosphere `fixtures/stratosphere/setup.plan.json`, 150000 (#3404) | InstallShield 5 counts an overlay C: twice, 31 host folders, 36 files statted without #3404 | as above | yes |
+| Reads from a CD-ROM drive (`cd_speed`): file reads, program loads, the Win16 DLL search | The Vampire's Coffin (Win16 Director projector, `VAMPIRE\VAMPIRE.EXE` on the disc), 50000, no plan yet (#3725) | the program the work is for: the opening waits for the drive at `cd_speed=2x` (2.6 s from the logo to the hexagon, 0.85 s at `max`) | `[W16]` `Loaded` lines of its DLLs from D: | yes |
+| | CHIP CD-ROM's front end, `D:\CHIP.EXE`, 50000, no plan yet (#3725) | a Win16 program that loads its own `AAPLAY.DLL` from the disc's `SYSTEM` folder through the DLL search; frames identical to main at `max` at 10 to 30 s | `[W16] Loaded AAPLAY (D:\SYSTEM\AAPLAY.DLL)` | yes |
+| | Star Wars: Jar Jar's Journey, the disc's `SETUP.EXE` and `DEMO-Y~1.EXE` (InstallShield setups), 50000, no plan yet (#3725) | Win32 `ReadFile` from the disc: 17 and 19 calls to 30 s; frames identical to main at `max` at 10 to 30 s | `[W32]` `KERNEL32.ReadFile` | yes |
 
 Doesn't reach:
 
