@@ -16,7 +16,9 @@ bytes to read and write, and calls Write, SetSize or CopyTo on them.
 `build.cmd` builds `stgprb.exe` with Visual Studio 2019's x86 tools.
 `tools/guest_probe.py` ran it on Windows 98 SE in 86Box, with
 `C:\STGPRB\STGPRB.EXE` and its log `C:\STGPRB\STGPRB.TXT`.
-`results-win98se-86box.txt` is Windows 98 SE's log.
+`results-win98se-86box.txt` is Windows 98 SE's log, and
+`results-rust-dos.txt` that of rust-dos at #3712's reviewed head, run
+by the same script with `--no-86box --rust-dos`.
 
 The copy with the stream has its FAT in sectors 0 and 2, its directory
 in sector 1, and `Data` from sector 3. The 12288-byte copy holds
@@ -55,3 +57,31 @@ What Windows 98 SE does:
   bytes.
 - **SetSize(30000)** succeeds, and the file grows to hold the 30000
   bytes, which read back in full once it is opened again.
+
+## How rust-dos's log differs
+
+Each file is made by the system the probe runs on, so the two logs cut
+different files. Windows 98 puts the stream's file's second FAT sector
+at sector 2. cfb, which writes rust-dos's docfiles, puts it at sector
+128 (80h), after the stream. rust-dos's 12288-byte copy so lacks that
+FAT sector, as Windows 98's 1536-byte copy does, and follows the same
+rule: every Read before the stream's end fails with STG_E_READFAULT,
+and CopyTo fails at once. The unit test
+`a_docfile_in_windows_layout_cut_short_reads_as_on_windows` builds a
+file in Windows 98's layout and checks that rust-dos reads its 12288-,
+1536- and 512-byte copies as Windows 98 does here.
+
+The other lines that differ:
+
+- While the empty docfile is open, rust-dos lets the probe's CreateFile
+  open the file. Windows 98 holds it without sharing.
+- The version-4 file opens on rust-dos, the recorded difference above.
+- Bytes that a cut file lacks read as zeros on rust-dos. On Windows 98
+  they read as what the disk held there (`first 07`, `first FD`).
+- After WRITE, rust-dos writes the stream back whole, with zeros for
+  the bytes the file lacked, so the file is 67584 bytes and `Data`
+  reads 65536. Windows 98 leaves the file at 22052 bytes. cfb can't
+  write a file that lacks sectors.
+- SETSIZE's file needs one FAT sector on rust-dos, which writes the
+  30000 bytes afresh, and two on Windows 98, which keeps the old
+  sectors.
