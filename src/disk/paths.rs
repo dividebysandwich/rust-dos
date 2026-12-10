@@ -106,10 +106,14 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
-            Some(files) if !self.long_call && drive.image_without_joliet() => {
+            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
                 // A primary ISO name is visible to Windows and to DOS
                 // long-name calls, not to an ordinary DOS open. That
-                // open may name a different entry once cut to 8.3.
+                // open may name a different entry once cut to 8.3. On a
+                // Joliet or UDF disc, an ordinary open finds a long name
+                // that is a valid 8.3 one, such as UDF's "B&WU.BMP" for
+                // the primary tree's B_WU.BMP, as Windows 98 lists it
+                // with that short name (fixtures/probe-cd-udf-names).
                 files.resolve_short(&refs(&components))
             }
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),

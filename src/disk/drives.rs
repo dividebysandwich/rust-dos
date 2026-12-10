@@ -96,11 +96,10 @@ impl DiskController {
         }
     }
 
-    /// Whether `drive` holds a CD image without a Joliet tree, whose
-    /// names Windows 98's CDFS doesn't take as Unicode
-    /// (`Drive::image_without_joliet`).
-    pub fn cd_without_joliet(&self, drive: u8) -> bool {
-        self.drive(drive).is_some_and(|d| d.image_without_joliet())
+    /// For a drive that holds a CD image, the tree whose names Windows
+    /// 98's CDFS shows for the disc (`Drive::cd_long_names`).
+    pub fn cd_long_names(&self, drive: u8) -> Option<LongNames> {
+        self.drive(drive)?.cd_long_names()
     }
 
     /// The CD image a drive shows.
