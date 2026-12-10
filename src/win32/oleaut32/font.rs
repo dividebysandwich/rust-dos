@@ -341,8 +341,6 @@ pub fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     crate::win32::ole32::call_all(cpu, hr, &calls)
 }
 
-/// A new font object of the description `font` has, with one reference:
-/// its id, or None when memory is out.
 /// The class's object (`super::CLASSES`), as CoCreateInstance and
 /// OleLoadFromStream make it, its interface `iid` at `out`. Windows 98
 /// SE's is 8.25 point MS Serif, of normal weight and the ANSI character
@@ -364,6 +362,8 @@ pub(super) fn create_object(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     hr
 }
 
+/// A new font object of the description `font` has, with one reference:
+/// its id, or None when memory is out.
 fn construct(cpu: &mut Cpu, mut font: Font) -> Option<usize> {
     font.pid = crate::win32::user32::current_pid(cpu);
     font.refs = 1;
