@@ -28,9 +28,6 @@ const FREE: u32 = 0xFFFF_FFFF;
 const MINI_CUTOFF: u32 = 4096;
 const MINI_SECTOR: usize = 64;
 
-/// The longest chain walked: past it the FAT loops.
-const MAX_CHAIN: usize = 1 << 22;
-
 fn u16_at(data: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([data[at], data[at + 1]])
 }
@@ -63,11 +60,13 @@ impl File<'_> {
 
     /// The sectors of the chain from `start` that the file holds, in
     /// order, up to the first it doesn't hold or whose FAT entry it
-    /// doesn't; and whether the chain ended there.
+    /// doesn't; and whether the chain ended there. A chain longer than
+    /// the sectors the file holds runs through one of them twice: the
+    /// FAT loops, and the walk stops there, unended.
     fn chain(&self, start: u32) -> (Vec<u32>, bool) {
         let mut ids = Vec::new();
         let mut at = start;
-        while at <= MAX_REGULAR && ids.len() < MAX_CHAIN {
+        while at <= MAX_REGULAR && ids.len() < self.present as usize {
             if at >= self.present {
                 return (ids, false);
             }
@@ -153,35 +152,53 @@ pub(super) fn read(data: &[u8]) -> Result<Option<Vec<Element>>, u32> {
         fat: Vec::new(),
     };
 
-    // The FAT sectors the header and the DIFAT sectors list; a DIFAT
-    // sector the file lacks leaves those after it unknown.
-    let mut fat_sectors: Vec<Option<u32>> =
-        (0..109).map(|i| Some(u32_at(data, 0x4C + 4 * i))).collect();
+    // The FAT sectors the header and the DIFAT sectors list. A DIFAT
+    // sector the file lacks leaves those after it unknown, and so does
+    // a DIFAT chain longer than the file, which loops: either way the
+    // file is read as cut. The counts in the header aren't trusted for
+    // what is allocated, since a file cut short or damaged can hold
+    // anything there.
+    let mut fat_sectors: Vec<u32> = (0..109).map(|i| u32_at(data, 0x4C + 4 * i)).collect();
     let mut difat = u32_at(data, 0x44);
     let mut difat_count = u32_at(data, 0x48);
     let mut highest = 0u32;
-    while difat <= MAX_REGULAR && difat_count > 0 && fat_sectors.len() < MAX_CHAIN {
+    let mut unknown = false;
+    let mut walked = 0u32;
+    while difat <= MAX_REGULAR && difat_count > 0 {
         highest = highest.max(difat);
-        let Some(s) = file.sector(difat) else {
-            fat_sectors.extend((0..difat_count as usize * (per - 1)).map(|_| None));
+        let Some(s) = file.sector(difat).filter(|_| walked < present) else {
+            unknown = true;
             break;
         };
-        fat_sectors.extend((0..per - 1).map(|i| Some(u32_at(s, 4 * i))));
+        fat_sectors.extend((0..per - 1).map(|i| u32_at(s, 4 * i)));
         difat = u32_at(s, 4 * (per - 1));
         difat_count -= 1;
+        walked += 1;
     }
-    let mut fat = Vec::new();
-    let listed = (u32_at(data, 0x2C) as usize).min(fat_sectors.len());
-    for &id in &fat_sectors[..listed] {
-        match id {
-            Some(id) if id <= MAX_REGULAR => {
-                highest = highest.max(id);
-                match file.sector(id) {
-                    Some(s) => fat.extend((0..per).map(|i| Some(u32_at(s, 4 * i)))),
-                    None => fat.extend((0..per).map(|_| None)),
-                }
+    let listed = u32_at(data, 0x2C) as usize;
+    if unknown && listed > fat_sectors.len() {
+        highest = u32::MAX;
+    }
+    // The FAT entries of the sectors the file holds, None where the
+    // FAT sector that has them is missing. The FAT sectors after those
+    // only tell whether the FAT uses a sector past the file's end.
+    let needed = (present as usize).div_ceil(per);
+    let mut fat = Vec::with_capacity(needed * per);
+    for (i, &id) in fat_sectors[..listed.min(fat_sectors.len())].iter().enumerate() {
+        let s = if id <= MAX_REGULAR {
+            highest = highest.max(id);
+            file.sector(id)
+        } else {
+            None
+        };
+        if i < needed {
+            match s {
+                Some(s) => fat.extend((0..per).map(|k| Some(u32_at(s, 4 * k)))),
+                None => fat.extend((0..per).map(|_| None)),
             }
-            _ => fat.extend((0..per).map(|_| None)),
+        } else if s.is_none_or(|s| (0..per).any(|k| u32_at(s, 4 * k) != FREE)) {
+            highest = u32::MAX;
+            break;
         }
     }
     file.fat = fat;
