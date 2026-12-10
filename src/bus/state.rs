@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 168;
-/// The W32 versions this rust-dos loads: 136 to 167 and its own (138's
+const WIN32_VERSION: u16 = 169;
+/// The W32 versions this rust-dos loads: 136 to 168 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -67,14 +67,15 @@ const WIN32_VERSION: u16 = 168;
 /// AttachThreadInput joined, `user32::input::ATTACHED_SAVED`, 165's no
 /// data of messages sent to another process,
 /// `user32::marshal::MARSHAL_SAVED`, 166's no record of what a docfile's
-/// stream lacks, `ole32::storage::CUT_SAVED`, and 167's no effects of a
-/// DirectMusic port, `dmusic::core::EFFECTS_SAVED`).
+/// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
+/// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, and 168's no
+/// Internet sessions, `wininet::HANDLES_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 33] = [
+const WIN32_LOADS: [u16; 34] = [
     136,
     137,
     138,
@@ -107,6 +108,7 @@ const WIN32_LOADS: [u16; 33] = [
     165,
     166,
     167,
+    168,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1420,6 +1422,7 @@ mod tests {
         (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
         (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
         (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
+        (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

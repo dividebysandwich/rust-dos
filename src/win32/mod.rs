@@ -833,6 +833,8 @@ pub struct Win32 {
     /// The processes' Winsock datagram sockets (wsock32/udp.rs).
     pub(crate) winsock_sockets:
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
+    /// WININET's sessions (wininet.rs).
+    pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
 }
 
 impl Win32 {
@@ -2196,6 +2198,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
     wsock32::udp::process_ended(cpu, process.id);
+    wininet::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2663,6 +2666,7 @@ crate::state_fields!(Win32 {
     run_mark,
     winsock_next,
     winsock_sockets,
+    wininet,
 } skip {
     enabled,
     guest_dlls,
