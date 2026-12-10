@@ -1453,6 +1453,33 @@ pub fn tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
+/// A tick of the PC's timer, which Windows 3.1's GetTickCount counts: 65536
+/// of the PIT's counts at 1193182 Hz, in nanoseconds.
+const WIN31_TICK_NS: u64 = 54_925_439;
+
+/// The milliseconds Windows 3.1's GetTickCount gives at `micros`
+/// microseconds of the machine's clock: the timer's ticks so far, at
+/// 54.925 ms each, rounded down. It moves on once a tick, by 55 ms and
+/// every eighth or so time by 54, as on Windows for Workgroups 3.11
+/// (win32/shims/win31.rs).
+pub(crate) fn win31_millis(micros: u64) -> u64 {
+    let ticks = micros * 1000 / WIN31_TICK_NS;
+    ticks * WIN31_TICK_NS / 1_000_000
+}
+
+/// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
+/// same until the timer's next tick.
+pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    let ms = win31_millis(micros) as u32;
+    if *cpu.bus.observe.on {
+        let tick = micros * 1000 / WIN31_TICK_NS + 1;
+        let next = cpu.bus.clock.icount_at_micros((tick * WIN31_TICK_NS).div_ceil(1000));
+        clock_service(cpu, count::Source::Win31Millis, ms as u64, next, None);
+    }
+    ms
+}
+
 /// The rate of the built-in Windows' performance counter
 /// (QueryPerformanceFrequency): the PIT's, as on Windows 95.
 pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;

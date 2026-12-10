@@ -2208,9 +2208,12 @@ order.
   programs that run code of their own at level 0: an alias of the LDT at
   00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives, VMM's pages at
   80001000h with its page directory at 80038000h, and one set of debug
-  registers for all 16-bit programs, which they keep until none of them runs.
-  A 16-bit program that gets VMM from this setting alone starts without it
-  where it can't be given. `win32s` has those, Win32s's GlobalFlags, which
+  registers for all 16-bit programs, which they keep until none of them runs,
+  and Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, whose
+  milliseconds a 16-bit program finds moving on once a tick of the PC's
+  timer, every 54.925 ms, instead of every millisecond. A 16-bit program that
+  gets VMM from this setting alone starts without it where it can't be given.
+  `win32s` has those, Win32s's GlobalFlags, which
   leaves out the lock count, and Win32s's UTLinearToSelectorOffset. The [game
   fixes](#game-fixes) give them to the programs known to need them; the
   setting is for others. A 16-bit program that asks for GDI's heap without the
@@ -3925,6 +3928,7 @@ programs don't change.
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `win32_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
+| `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample

@@ -391,6 +391,12 @@ fn current_tid(cpu: &Cpu) -> Option<u32> {
     crate::win32::running(cpu)?.current_thread().map(|t| t.id)
 }
 
+/// Whether the running thread is a task with the shim `shim`
+/// (`Task16::shims`, win32/shims).
+pub fn has_task_shim(cpu: &Cpu, shim: crate::win32::shims::Shim) -> bool {
+    current_task(cpu).is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(shim))
+}
+
 /// The task the running thread is, if it is one.
 pub fn current_task(cpu: &Cpu) -> Option<usize> {
     if !in_win16(cpu) {

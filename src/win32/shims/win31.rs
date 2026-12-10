@@ -84,10 +84,30 @@
 //! `win16::task::win31_vmm` keeps them until the process ends, as they are
 //! the machine's. Where they can't be given, `win16::task::bring_win31_vmm`
 //! stops only a task that a game fix gives the shim to.
+//!
+//! USER's GetTickCount and GetCurrentTime, and SYSTEM.DRV's
+//! GetSystemMSecCount, count the PC's timer ticks on Windows 3.1: their
+//! milliseconds move on once a tick, every 54.925 ms (65536 of the PIT's
+//! counts at 1193182 Hz), by 55 and every eighth or so time by 54, while
+//! MMSYSTEM's timeGetTime moves on every millisecond. Measured on
+//! Windows for Workgroups 3.11 on 86Box (fixtures/probe-win16-ticks/):
+//! forty changes in a row of each, and over 2000 ms of timeGetTime
+//! GetTickCount and GetCurrentTime moved 1977 ms. The built-in Windows
+//! gives them milliseconds that move on every millisecond, so a program
+//! made for Windows 3.1 that waits for a time to pass finds it up to a
+//! tick sooner, as the opening of The Vampire's Coffin does, whose every
+//! scene waits so. The shim ([`super::Shim::Win31Ticks`]) gives a Win16
+//! task Windows 3.1's milliseconds from all three
+//! (`idle::win31_tick_count`), and leaves timeGetTime as it is.
 
 pub mod gdi_heap;
 
 use super::{Shim, Shims};
 
 /// The shims of Windows 3.1, for programs made for it.
-pub const WIN31: Shims = Shims::of(&[Shim::Win31GdiHeap, Shim::Win31Version, Shim::Win31Vmm]);
+pub const WIN31: Shims = Shims::of(&[
+    Shim::Win31GdiHeap,
+    Shim::Win31Version,
+    Shim::Win31Vmm,
+    Shim::Win31Ticks,
+]);

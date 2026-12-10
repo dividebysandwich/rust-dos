@@ -1,0 +1,68 @@
+# How Windows' millisecond clocks move on
+
+These probes are for the shim `Win31Ticks`
+(`src/win32/shims/win31.rs`). They record how often the clocks that a
+Windows program reads in milliseconds move on: USER's GetTickCount and
+GetCurrentTime, SYSTEM.DRV's GetSystemMSecCount and MMSYSTEM's
+timeGetTime for a Win16 program, and GetTickCount and timeGetTime for a
+Win32 one.
+
+## The programs
+
+- `ticks.c`, a Win16 program, records 40 changes in a row of
+  GetTickCount, each with the step from the value before and timeGetTime
+  when it was seen, then 40 of GetCurrentTime and 40 of
+  GetSystemMSecCount (SYSTEM.DRV's ordinal 6, found with
+  GetProcAddress). It then runs a loop for 2000 ms of timeGetTime and
+  writes how far GetTickCount and GetCurrentTime moved meanwhile. It
+  writes to `C:\TICKS.TXT` and exits Windows, or with the command line
+  `w98` to `C:\PRB\T16.TXT` and stays.
+- `ticks32.c`, a Win32 program, records 40 changes in a row of
+  GetTickCount and then of timeGetTime, the 2000 ms loop, and both again
+  after `timeBeginPeriod(1)`. It then runs `C:\PRB\TICKS.EXE w98`, waits
+  for it, and copies its log after its own, to `C:\PRB\TICKS.TXT`.
+
+Both were built with Open Watcom C 2.0 beta (December 2026):
+
+    wcl -bt=windows -l=windows -zW ticks.c mmsystem.lib
+    wcl386 -bt=nt -l=nt_win ticks32.c winmm.lib
+
+Open Watcom's linker gives the Win32 program subsystem version 4.0,
+which Windows 98 needs.
+
+## Where they ran
+
+- **Windows for Workgroups 3.11** (German) on 86Box 6.0: a Lucky Star
+  LS-486E with a 486DX2-66, an SB16 and a Diamond Stealth64 with its
+  own driver at 800x600 in 256 colours, enhanced mode. `ticks.c` ran
+  as `win a:\ticks.exe` from a floppy: `results-wfw311-86box.txt`.
+- **Windows 98 SE** (English), a new install on 86Box 6.0, on the
+  standard machine of `tools/guest_probe.py`: `ticks32.c` started from
+  WIN.INI's `run=` line by the script: `results-win98se-86box.txt`.
+- **rust-dos**, main at 46dc4282e, the same run of `tools/guest_probe.py`
+  on its built-in Windows 98 SE: `results-rust-dos-main.txt`.
+- **rust-dos** with this change and `win32_shims=win31`: `ticks.c` with
+  `w98`, started from `[autoexec]`: `results-rust-dos-win31.txt`.
+
+## What they found
+
+| System | GetTickCount (Win16) | GetCurrentTime | GetSystemMSecCount | timeGetTime | GetTickCount (Win32) |
+|---|---|---|---|---|---|
+| WfW 3.11 | 55 ms, every eighth or so 54 | the same | the same | 1 ms | |
+| Windows 98 SE | 5 ms | 5 ms | 5 ms | 1 ms | 5 ms, 1 ms after `timeBeginPeriod(1)` |
+| rust-dos main | 1 ms | 1 ms | 1 ms | 1 ms | 1 ms |
+| rust-dos, `win31` | 55 ms, every eighth or so 54 | the same | the same | 1 ms | |
+
+On Windows 3.11 the steps are those of the PC's timer, which ticks
+every 54.925 ms (65536 counts of the PIT at 1193182 Hz): the
+milliseconds are the ticks so far times 54.925, rounded down, so they
+move on by 55 and every eighth or so time by 54. Over 2000 ms of
+timeGetTime, GetTickCount and GetCurrentTime moved 1977 ms. The step of
+110 ms in its second line is a tick the program missed while it wrote
+the line before. The branch with the shim gives the same steps, 37 of
+55 ms and 3 of 54 in each call's 40, and 1977 ms over 2000.
+
+On Windows 98 SE, the Win32 program's first steps of GetTickCount are
+shorter than 5 ms (pairs such as 4 and 1, or 3 and 2), while Windows is
+still busy after its start; its later steps and all of the Win16
+program's are 5 ms.

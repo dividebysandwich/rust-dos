@@ -134,8 +134,9 @@ pub enum Kind {
     /// [`Kind::Win32`] is, by name and size alone, since the shims don't
     /// touch its code. A Win16 program's shims are its task's, and only
     /// those checked on the task ([`Shim::Win31Version`],
-    /// [`Shim::Win31Vmm`]) change what it finds: the others are checked
-    /// on the process, which the 16-bit programs share (`win32::shims`).
+    /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`]) change what it finds:
+    /// the others are checked on the process, which the 16-bit programs
+    /// share (`win32::shims`).
     Win32Shims {
         program: &'static str,
         size: usize,
@@ -1301,6 +1302,17 @@ pub const FIXES: &[Fix] = &[
             program: "ESD.EXE",
             size: 2_422_544,
             shims: Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]),
+        },
+    },
+    Fix {
+        name: "vampires-coffin-win31-ticks",
+        game: "The Vampire's Coffin (Victor Vector & Yondo)",
+        reason: "its scenes wait for GetTickCount to pass a time, which moves on in steps of \
+                 54.925 ms on Windows 3.1 and every millisecond here, so its opening runs ahead",
+        kind: Kind::Win32Shims {
+            program: "VAMPIRE.EXE",
+            size: 370_837,
+            shims: Shims::of(&[Shim::Win31Ticks]),
         },
     },
     Fix {
