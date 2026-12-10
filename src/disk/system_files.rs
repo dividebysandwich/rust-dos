@@ -30,6 +30,9 @@ pub(super) struct SystemFiles {
     /// (`show_system_dir`), named as in `dirs`: taking their files away
     /// leaves them shown.
     own_dirs: BTreeSet<String>,
+    /// Programs that DOS's EXEC and the shell find by their full paths in
+    /// capitals while no directory shows them (`set_exec_programs`).
+    exec_programs: BTreeMap<String, Bytes>,
 }
 
 impl SystemFiles {
@@ -99,6 +102,31 @@ impl DiskController {
         }
         // Searches kept from before listed the files as they were.
         self.host_dirs.forget();
+    }
+
+    /// Programs (full path, contents) that DOS's EXEC and the shell's
+    /// search find and nothing else does: no directory lists them, and
+    /// opening one fails as for a file that isn't there. In place of those
+    /// set before; none takes them away. The built-in Windows' own
+    /// programs are such while it waits to start on demand
+    /// (`win32::dll_files::sync`), so that `C:\WINDOWS\NOTEPAD` starts it
+    /// on a machine that is otherwise plain DOS.
+    pub fn set_exec_programs(&mut self, programs: Vec<(String, Bytes)>) {
+        self.system_files.exec_programs = programs
+            .into_iter()
+            .map(|(path, data)| (path.to_ascii_uppercase(), data))
+            .collect();
+    }
+
+    /// The program `dos_path` names that only DOS's EXEC finds
+    /// (`set_exec_programs`).
+    pub(super) fn exec_program(&self, dos_path: &str) -> Option<Bytes> {
+        let programs = &self.system_files.exec_programs;
+        if programs.is_empty() {
+            return None;
+        }
+        let path = self.qualify_path(dos_path)?;
+        programs.get(&path.to_ascii_uppercase()).cloned()
     }
 
     /// Show the directory `dir`, fully qualified, while `shown`, with no

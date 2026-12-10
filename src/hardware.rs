@@ -549,13 +549,24 @@ mod tests {
         hardware.apply(&mut cpu, &off);
         assert!(!cpu.bus.win32.enabled);
         assert!(!shown(&cpu));
-        // On demand, Windows programs start, and the files wait for one.
+        // Off, its programs aren't there for EXEC either.
+        let notepad = "C:\\WINDOWS\\NOTEPAD.EXE";
+        assert!(!cpu.bus.disk.is_program_file(notepad));
+        // On demand, Windows programs start, and the files wait for one:
+        // C:\WINDOWS isn't there, but EXEC finds its programs, which start
+        // the built-in Windows.
         hardware.apply(&mut cpu, &auto);
         assert!(cpu.bus.win32.enabled && cpu.bus.win32.on_demand);
         assert!(!shown(&cpu));
+        assert!(!cpu.bus.disk.is_system_entry("C:\\WINDOWS"));
+        assert!(!cpu.bus.disk.is_file(notepad));
+        assert!(cpu.bus.disk.is_program_file(notepad));
+        assert!(cpu.bus.disk.is_program_file("C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE"));
+        assert!(cpu.bus.disk.program_data("C:\\WINDOWS\\WIN.INI").is_none());
         hardware.apply(&mut cpu, &on);
         assert!(!cpu.bus.win32.on_demand);
         assert!(shown(&cpu));
+        assert!(cpu.bus.disk.is_file(notepad));
     }
 
     #[test]

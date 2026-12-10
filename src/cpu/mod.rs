@@ -2125,7 +2125,7 @@ impl Cpu {
     /// be passed over after a look at its headers: its caller charges
     /// what it read (`charge_program_read`).
     pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        self.bus.disk.file_data(filename)?.read().ok()
+        self.bus.disk.program_data(filename)?.read().ok()
     }
 
     /// Charge the drive of the program file `filename` for opening it and

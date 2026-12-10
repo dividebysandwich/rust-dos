@@ -234,6 +234,14 @@ program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)
 aren't used yet.
 
+### Its programs with `win32=auto`
+
+With `win32=auto`, the built-in programs below, Notepad, WinHelp,
+RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
+directory listing until the built-in Windows starts, but the DOS prompt,
+a batch file and DOS's EXEC find them by their paths, and starting one
+starts the built-in Windows.
+
 ### Notepad
 
 `C:\WINDOWS\NOTEPAD.EXE` is there, as on Windows 98, and the
