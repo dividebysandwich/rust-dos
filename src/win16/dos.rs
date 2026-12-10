@@ -1169,23 +1169,13 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
         // The display driver's background and foreground switches. A
         // program that sets a VGA mode itself calls 4001h before and
         // 4002h after, as The Magic School Bus Explores the Human Body's
-        // setup does around its animation test. In between the task has
-        // the VGA, as through the VDD; at 4002h it gives it back and the
-        // desktop comes back in its own mode. On Windows 98 SE the mode
-        // is the desktop's again after 4002h, 4006h and InvalidateRect,
-        // and 4001h, 4002h and 4006h leave AX as it was
-        // (fixtures/probe-win16-display-switch).
-        0x4001 | 0x4002 => {
-            if let Some(task) = super::current_task(cpu) {
-                let tid = cpu.bus.win32.win16.tasks[task].tid;
-                if w(ctx, EAX) == 0x4001 {
-                    crate::win32::win16_background_switch(cpu, tid);
-                } else {
-                    crate::win32::win16_foreground_switch(cpu, tid);
-                }
-            }
-        }
-        0x4006 => {}
+        // setup does around its animation test. On Windows 98 SE the
+        // screen's size stays the desktop's in between, with no
+        // WM_DISPLAYCHANGE; the mode is the desktop's again after 4002h,
+        // 4006h and InvalidateRect; and 4001h, 4002h and 4006h leave AX
+        // as it was (fixtures/probe-win16-display-switch).
+        0x4001 | 0x4006 => {}
+        0x4002 => crate::win32::user32::paint::restore_desktop(cpu),
         // XMS: none for protected-mode programs.
         0x4300 => set_al(ctx, 0),
         _ => {

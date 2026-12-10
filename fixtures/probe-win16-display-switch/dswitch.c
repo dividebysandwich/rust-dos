@@ -10,7 +10,11 @@
  */
 #include <windows.h>
 
+/* Windows 4.0's message, which Windows 3.1's headers lack. */
+#define WM_DISPLAYCHANGE 0x007E
+
 static HFILE out;
+static int display_changes;
 
 static void put(const char *fmt, ...)
 {
@@ -61,6 +65,71 @@ static void set_mode(WORD mode)
     }
 }
 
+static BYTE inb(WORD io_port)
+{
+    BYTE v;
+    _asm {
+        mov dx, io_port
+        in al, dx
+        mov v, al
+    }
+    return v;
+}
+
+static void outb(WORD io_port, BYTE v)
+{
+    _asm {
+        mov dx, io_port
+        mov al, v
+        out dx, al
+    }
+}
+
+/* The DAC's 768 bytes, through ports 3C7h and 3C9h. */
+static void read_dac(BYTE *dac)
+{
+    WORD i;
+    outb(0x3C7, 0);
+    for (i = 0; i < 768; i++)
+        dac[i] = inb(0x3C9);
+}
+
+/* A palette of 16 new colours, realized in the foreground on the
+ * screen: how many DAC bytes that changes. */
+static WORD realize_changes(HWND w)
+{
+    static BYTE before[768], after[768];
+    struct {
+        WORD version, count;
+        PALETTEENTRY e[16];
+    } lp;
+    HPALETTE pal, old;
+    HDC dc;
+    WORD i, n = 0;
+
+    lp.version = 0x300;
+    lp.count = 16;
+    for (i = 0; i < 16; i++) {
+        lp.e[i].peRed = (BYTE)(7 + i * 13);
+        lp.e[i].peGreen = (BYTE)(250 - i * 11);
+        lp.e[i].peBlue = (BYTE)(3 + i * 5);
+        lp.e[i].peFlags = PC_NOCOLLAPSE;
+    }
+    pal = CreatePalette((LOGPALETTE *)&lp);
+    read_dac(before);
+    dc = GetDC(w);
+    old = SelectPalette(dc, pal, FALSE);
+    RealizePalette(dc);
+    read_dac(after);
+    SelectPalette(dc, old, FALSE);
+    ReleaseDC(w, dc);
+    DeleteObject(pal);
+    for (i = 0; i < 768; i++)
+        if (before[i] != after[i])
+            n++;
+    return n;
+}
+
 static BYTE bios_mode(void)
 {
     BYTE m;
@@ -74,6 +143,8 @@ static BYTE bios_mode(void)
 
 long FAR PASCAL proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (msg == WM_DISPLAYCHANGE)
+        display_changes++;
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(w, &ps);
@@ -112,6 +183,10 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     put("4001h gives %04X\r\n", call2f(0x4001));
     set_mode(0x2013);
     put("mode in the test %02X\r\n", bios_mode());
+    put("screen in the test %d by %d\r\n", GetSystemMetrics(SM_CXSCREEN),
+        GetSystemMetrics(SM_CYSCREEN));
+    put("RealizePalette in the test changes %u DAC bytes\r\n",
+        realize_changes(w));
     screen = (BYTE _far *)MAKELP(LOWORD((DWORD)GetProcAddress(
                  GetModuleHandle("KERNEL"), "__A000H")), 0);
     for (i = 0; i < 64000u; i++)
@@ -123,6 +198,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     InvalidateRect(0, 0, 0);
     wait_ms(3000);
     put("mode after %02X\r\n", bios_mode());
+    put("WM_DISPLAYCHANGE %d times\r\n", display_changes);
+    put("RealizePalette after changes %u DAC bytes\r\n", realize_changes(w));
     put("done\r\n");
     _lclose(out);
     wait_ms(60000);

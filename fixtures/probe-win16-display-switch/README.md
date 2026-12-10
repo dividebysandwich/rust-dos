@@ -14,7 +14,11 @@ selector 0040h), fills the screen and waits one and a half seconds. It
 then calls INT 2Fh AX=4002h and AX=4006h and InvalidateRect(0) twice,
 and waits three seconds. `C:\PRB\DSWITCH.TXT` gets the mode INT 10h
 AH=0Fh gives before, during and after, and the AX each INT 2Fh call
-returns.
+returns. During the test it also logs the screen's size from
+GetSystemMetrics and how many bytes of the DAC (read through ports 3C7h
+and 3C9h) a palette of 16 new colours changes as it is realized in the
+foreground; after the test it logs how many WM_DISPLAYCHANGE messages
+its window got, and realizes the palette again.
 
 `build.sh` builds `DSWITCH.EXE` with Open Watcom 2.0 (set `WATCOM` to
 its folder) and marks it for Windows 3.10.
@@ -44,3 +48,8 @@ rust-dos-lock shared --name guest-probe-dswitch -- \
   INT 10h AH=0Fh gives what it gave before the test (E9h, the display
   driver's mode). The probe reads the mode only after all of these, so
   it doesn't show which of them sets it.
+- The screen stays 640 by 480 for GetSystemMetrics in mode 13h, and the
+  window gets no WM_DISPLAYCHANGE.
+- Realizing the palette changes no byte of the DAC, during the test or
+  after it. As it doesn't reach the DAC on the desktop either, the probe
+  doesn't show what GDI's palette does between the switches.
