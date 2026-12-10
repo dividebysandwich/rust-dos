@@ -56,7 +56,11 @@ What Windows 98 SE does:
   one, and InternetSetFilePointer returns `FFFFFFFF` with the last
   error as it was.
 
-The branch does all of these except opening `file:` URLs and calling
-the status callback (#3744). InternetGetConnectedState's result is in
-#3378, which this change leaves alone. The handle values of the URL
-that the `file:` line opened shift the later handles by 4 on Windows.
+`results-rust-dos-branch.txt` and `results-rust-dos-branch-urls.txt`
+are the logs of the same programs on rust-dos's built-in Windows 98 SE
+at 0ebaa27fe (`guest_probe.py --no-86box --rust-dos`). The URL log is
+the same as Windows 98 SE's. The session log differs only where the
+branch doesn't open `file:` URLs or call the status callback (#3744),
+and in InternetGetConnectedState's result, which this change leaves
+alone (#3378). The URL that the `file:` line opens on Windows takes a
+handle, so its later handles are 4 above the branch's.
