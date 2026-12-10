@@ -37,8 +37,10 @@ rust-dos-lock shared --name guest-probe-dswitch -- \
 ## What it shows
 
 - INT 2Fh AX=4001h, 4002h and 4006h return with AX as it was.
-- The mode is 13h during the test. After AX=4002h the desktop is back:
-  the screen taken as 86Box stopped (`--shot`, not committed) shows the
-  whole desktop drawn again, the taskbar with DSWITCH's button and the
-  windows on it, and INT 10h AH=0Fh gives what it gave before the test
-  (E9h, the display driver's mode).
+- The mode is 13h during the test. After AX=4002h, AX=4006h and the
+  two InvalidateRect(0) calls the desktop is back: the screen taken as
+  86Box stopped (`--shot`, not committed) shows the whole desktop drawn
+  again, the taskbar with DSWITCH's button and the windows on it, and
+  INT 10h AH=0Fh gives what it gave before the test (E9h, the display
+  driver's mode). The probe reads the mode only after all of these, so
+  it doesn't show which of them sets it.

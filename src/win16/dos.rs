@@ -1169,11 +1169,23 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
         // The display driver's background and foreground switches. A
         // program that sets a VGA mode itself calls 4001h before and
         // 4002h after, as The Magic School Bus Explores the Human Body's
-        // setup does around its animation test. On Windows 98 SE the
-        // desktop then comes back in its own mode, and 4001h, 4002h and
-        // 4006h leave AX as it was (fixtures/probe-win16-display-switch).
-        0x4001 | 0x4006 => {}
-        0x4002 => crate::win32::user32::paint::restore_desktop(cpu),
+        // setup does around its animation test. In between the task has
+        // the VGA, as through the VDD; at 4002h it gives it back and the
+        // desktop comes back in its own mode. On Windows 98 SE the mode
+        // is the desktop's again after 4002h, 4006h and InvalidateRect,
+        // and 4001h, 4002h and 4006h leave AX as it was
+        // (fixtures/probe-win16-display-switch).
+        0x4001 | 0x4002 => {
+            if let Some(task) = super::current_task(cpu) {
+                let tid = cpu.bus.win32.win16.tasks[task].tid;
+                if w(ctx, EAX) == 0x4001 {
+                    crate::win32::win16_background_switch(cpu, tid);
+                } else {
+                    crate::win32::win16_foreground_switch(cpu, tid);
+                }
+            }
+        }
+        0x4006 => {}
         // XMS: none for protected-mode programs.
         0x4300 => set_al(ctx, 0),
         _ => {
@@ -1205,7 +1217,18 @@ fn bios(cpu: &mut Cpu, vector: u8, ctx: &mut Context) {
         .flatten();
     let mut task_buffer = 0;
     if let Some(b) = &buffer {
-        task_buffer = at(cpu, sel(ctx, Seg::ES), w(ctx, b.reg));
+        let (es, off) = (sel(ctx, Seg::ES), w(ctx, b.reg));
+        // A null ES, or a selector that isn't there, has no buffer: the
+        // call is left undone, instead of copying linear address 0, the
+        // real-mode vectors, as `at` gives for it.
+        let Some(from) = task_address(cpu, es, off) else {
+            cpu.bus.log_string(&format!(
+                "[W16] INT 10h AX={:04X}h: no buffer at {es:04X}:{off:04X}",
+                w(ctx, EAX)
+            ));
+            return;
+        };
+        task_buffer = from;
         let bytes = super::peek_upto(cpu, task_buffer, b.reads as usize);
         for (i, &byte) in bytes.iter().enumerate() {
             cpu.bus.write_8(tb_base as usize + i, byte);
@@ -1222,6 +1245,20 @@ fn bios(cpu: &mut Cpu, vector: u8, ctx: &mut Context) {
         super::poke(cpu, task_buffer, &bytes);
     }
     *ctx = result;
+}
+
+/// The linear address of `sel`:`off` of the task, for a selector of its
+/// LDT or the GDT's 0040h (`system::gdt_segment`): None for a null
+/// selector or one that isn't there.
+fn task_address(cpu: &Cpu, sel: u16, off: u16) -> Option<u32> {
+    let base = match super::selector_base(cpu, sel) {
+        Some((base, _, _)) => base,
+        None => {
+            let system = super::win16_ref(cpu)?.system;
+            crate::win32::system::gdt_segment(cpu, system, sel)?.base()
+        }
+    };
+    Some(base.wrapping_add(off as u32))
 }
 
 /// INT 34h-3Dh: the floating-point emulator's calls Microsoft's

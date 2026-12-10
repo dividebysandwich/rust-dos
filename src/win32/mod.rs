@@ -31,7 +31,7 @@ mod dxdiagn;
 pub use ddraw::is_lost_cache;
 pub(crate) use ddraw::display::{
     begin_win16_dispdib, end_win16_dispdib, end_win16_vga, take_vdd as take_win16_vga,
-    win16_dispdib_owner,
+    win16_background_switch, win16_dispdib_owner, win16_foreground_switch,
 };
 pub(crate) use screen::depth_bpp;
 mod dinput;

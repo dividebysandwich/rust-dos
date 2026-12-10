@@ -42,7 +42,7 @@ pub(crate) mod realcall;
 mod video;
 mod vm;
 
-pub(crate) use video::{Buffer as VideoBuffer, buffer as video_buffer};
+pub(crate) use video::buffer as video_buffer;
 
 use crate::bus::Bus;
 use crate::cpu::{

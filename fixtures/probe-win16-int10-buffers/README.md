@@ -40,7 +40,10 @@ rust-dos-lock shared --name guest-probe-vbuf -- \
 - AX=1012h takes the colours from the program's buffer: AX=1017h and
   the ports give the same twelve bytes. Windows copies both buffers
   between the program's memory and the BIOS's.
-- DX, the buffer's offset, comes back as the program passed it.
+- DX, the buffer's offset, comes back as the program passed it:
+  21C4h for AX=1012h. For AX=1017h the log has only DX after the call,
+  21D0h, twelve bytes past the first buffer, where the second one is on
+  the stack.
 - AX=1130h gives the font's real-mode offset in BP (67E5h) and leaves
   ES as the program had it: 26EFh before and after, the probe's DS.
   ES:BP doesn't reach the font.

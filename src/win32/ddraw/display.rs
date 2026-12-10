@@ -330,6 +330,32 @@ pub fn take_vdd(cpu: &mut Cpu, tid: u32) {
     screen::set_text_mode(cpu);
 }
 
+/// The display driver's background switch (INT 2Fh AX=4001h) from the
+/// Win16 task `tid`, which then sets a VGA mode itself: it takes the
+/// VGA as through the VDD (`take_vdd`), but the mode stays as it is.
+/// The display driver is off until the foreground switch, so GDI's
+/// palette stays out of the DAC and Windows' cursor out of the picture.
+/// Nothing changes while DirectDraw, Glide or DISPDIB has the display.
+pub fn win16_background_switch(cpu: &mut Cpu, tid: u32) {
+    if !owns_display(cpu) {
+        take_raw_vga(cpu, (640, 400, 8), VDD, tid);
+    }
+}
+
+/// The foreground switch (INT 2Fh AX=4002h) from the Win16 task `tid`:
+/// the desktop comes back in its own mode and is painted again, as on
+/// Windows 98 SE (fixtures/probe-win16-display-switch). The task gives
+/// back the VGA it took through the VDD, if it did; else the desktop is
+/// set again if nothing else has the display.
+pub fn win16_foreground_switch(cpu: &mut Cpu, tid: u32) {
+    let display = &cpu.bus.win32.ddraw.display;
+    if display.mode_owner == VDD && *display.vdd_tid == tid {
+        restore(cpu);
+    } else if !owns_display(cpu) {
+        crate::win32::user32::paint::restore_desktop(cpu);
+    }
+}
+
 /// A Win16 task that still owns the raw display has ended.
 pub fn end_win16_vga(cpu: &mut Cpu, tid: u32) {
     let display = &cpu.bus.win32.ddraw.display;
@@ -679,4 +705,23 @@ fn win16_dispdib_keeps_the_first_mode_until_its_last_end() {
     begin_win16_dispdib(&mut cpu, 240, 1);
     end_win16_vga(&mut cpu, 1);
     assert_eq!(win16_dispdib_owner(&cpu), None);
+}
+
+#[cfg(test)]
+#[test]
+fn win16_display_switches_hold_the_vga_between_them() {
+    let mut cpu = Cpu::new(crate::test_dir::path("win16-display-switch"));
+    win16_background_switch(&mut cpu, 1);
+    assert!(cpu.bus.win32.raw_vga_shown());
+    // Another task's foreground switch leaves the first one's VGA.
+    win16_foreground_switch(&mut cpu, 2);
+    assert!(cpu.bus.win32.raw_vga_shown());
+    win16_foreground_switch(&mut cpu, 1);
+    assert!(!cpu.bus.win32.raw_vga_shown());
+
+    // A background switch inside a DISPDIB session keeps DISPDIB's.
+    begin_win16_dispdib(&mut cpu, 200, 1);
+    win16_background_switch(&mut cpu, 1);
+    win16_foreground_switch(&mut cpu, 1);
+    assert_eq!(win16_dispdib_owner(&cpu), Some(1));
 }
