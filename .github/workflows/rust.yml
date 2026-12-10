@@ -261,6 +261,20 @@ jobs:
           key: test-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The built-in DLLs' and 16-bit modules' function tables only grow at
+      # their ends, as src/win32/stub_tables.txt records. A pull request
+      # that breaks that fails one lib test among thousands, which the
+      # whole run below reports a quarter of an hour in. This step builds
+      # the library's unit tests first, with the profile and the
+      # workspace's features the run below builds them with, so it adds no
+      # compiling, and runs the table tests alone: their failure, with the
+      # line to add or the entry to move, shows within minutes and as an
+      # error on the run's summary. It ends this job there; linux-aarch64
+      # still runs the whole suite.
+      - name: Check the built-in function tables (Linux x86_64)
+        if: matrix.label == 'linux-x86_64'
+        run: cargo test --workspace --locked --lib -- win32::stub_tables::
+
       # THIRD-PARTY-NOTICES carries the licence of every crate the release
       # packages are built with, so a change of the dependencies brings the
       # file up to date with it.

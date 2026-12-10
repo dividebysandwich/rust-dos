@@ -56,6 +56,10 @@ it locally only when you can't use CI.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
+- A change to a built-in DLL's or 16-bit module's functions or variables
+  runs `cargo test --lib stub_tables` before the push. New ones go at
+  their table's end, and the test's bless records them in
+  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
