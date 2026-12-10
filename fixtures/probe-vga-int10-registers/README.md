@@ -1,10 +1,10 @@
 # Probe: what INT 10h leaves in the VGA's registers
 
 `vgaregs.asm` asks the BIOS what its text, scroll and pixel calls leave
-in the VGA's sequencer and graphics controller in the planar modes, and
-which page AH=09h draws on when BH names a page that isn't on the
-screen (#3517). The file's comment lists the tests and the bytes each
-one stores.
+in the VGA's sequencer and graphics controller, mainly in the planar
+modes, and which page they use when BH names one that isn't on the
+screen, or that the mode doesn't have (#3517). The file's comments list
+the tests and the bytes each one stores.
 
 Run it with `tools/bios_probe.py`, which boots it on five vendors' VGA
 BIOSes in 86Box and on rust-dos (`docs/real-behaviour.md`, "BIOS
@@ -16,24 +16,38 @@ python tools/bios_probe.py fixtures/probe-vga-int10-registers/vgaregs.asm \
 ```
 
 `results.txt` is its output with 86Box 6.0 (build 9001, ROM set v6.0)
-and rust-dos with this change, its block re-recorded against those
-columns with `--no-86box`. What it shows:
+and rust-dos on #3517's branch. What it shows of the real BIOSes:
 
-- After AH=09h, 0Ah and 0Eh, every BIOS leaves the Map Mask at 0Fh and
-  Data Rotate at 00h, and the Bit Mask and the Mode register as the
-  program set them.
+- After AH=09h, 0Ah, 0Eh and 13h, every BIOS leaves the Map Mask at 0Fh
+  and Data Rotate at 00h, and the Bit Mask and the Mode register as the
+  program set them, after an XORed character too. A carriage return
+  changes nothing.
 - After the scroll (AH=06h and 07h), every BIOS leaves the Map Mask at
-  0Fh and the Mode register at 00h (write mode 0), and Data Rotate and
-  the Bit Mask as the program set them.
+  0Fh and Data Rotate and the Bit Mask as the program set them. One that
+  moves rows leaves the Mode register at 00h (write mode 0) on every
+  BIOS. One that only fills the window (by 0 rows, or by the window's
+  height) does too on the Tseng, Cirrus Logic and Trident cards, and
+  leaves the Mode register as the program set it on the IBM and Paradise
+  cards.
+- After AH=08h every BIOS leaves the Mode register at 00h. After AH=0Dh
+  the Read Map Select is 03h on the IBM and Paradise cards and 00h on
+  the others.
 - Set/Reset and Enable Set/Reset differ by vendor: the Cirrus Logic and
-  Trident BIOSes clear them after these calls, and the IBM, Tseng and
-  Paradise BIOSes leave them.
+  Trident BIOSes clear them after the calls that draw, with the
+  exception of one test on the Cirrus Logic card (21, the line feed that
+  scrolls), and the IBM, Tseng and Paradise BIOSes leave them.
 - After AH=0Ch every BIOS leaves the Bit Mask at FFh. The Map Mask
   differs: 0Fh on the Tseng and Cirrus Logic cards, FFh on the IBM and
   Paradise cards (which enables the same four planes), and as the
   program set it on the Trident card.
-- AH=09h with BH=1 in mode 0Dh draws on page 1 on every BIOS.
-- rust-dos with this change leaves the same registers as IBM's BIOS
-  after AH=09h, 0Ah, 0Eh, 06h and 07h (tests 0-4 and 6), and draws the
-  character on the page BH names (test 7). Test 5 (AH=0Ch) still differs
-  from every BIOS, by design: [#3534](https://github.com/dividebysandwich/rust-dos/issues/3534).
+- AH=08h, 09h, 0Ah, 0Ch, 0Dh and 13h use the page in BH on every BIOS.
+  It starts at BH times the page size (BDA 044Ch), in 16 bits, whether
+  the mode has that page or not: in mode 12h, page 1 is at A000h and
+  page 7 at 6000h, and in mode 10h, page 2 is at 0000h. AH=0Eh draws on
+  the page shown. AH=13h uses BH's page in mode 03h too.
+- In mode 13h, no BIOS's character or scroll changes the Map Mask or the
+  graphics controller's registers.
+
+rust-dos follows IBM's BIOS where they differ. It differs from every
+BIOS only after AH=0Ch (test 5) and AH=0Dh (test 46), which is
+[#3534](https://github.com/dividebysandwich/rust-dos/issues/3534).
