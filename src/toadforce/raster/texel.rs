@@ -11,7 +11,8 @@ use crate::video::dxt;
 
 /// A colour of 8 bits a channel, as its word's bytes: blue, green, red,
 /// alpha. A texel of a bump format has du where red is, dv where green
-/// is (both signed) and its luminance where blue is.
+/// is (each kept 128 above its signed value) and its luminance where
+/// blue is.
 pub type Rgba = [u8; 4];
 
 pub const B: usize = 0;
@@ -48,6 +49,30 @@ pub fn widen(value: u32, bits: u32) -> u8 {
 #[inline]
 fn widen_signed(value: u32, bits: u32) -> u8 {
     (value << (8 - bits)) as u8
+}
+
+/// A signed byte kept as an unsigned one 128 above it, so -128 is 0, 0
+/// is 128 and 127 is 255. The bump formats' offsets are kept so: a
+/// linear filter then mixes them as the signed numbers they are, where
+/// mixing their two's complement bytes would make -1 and 1 meet at
+/// -128.
+#[inline]
+fn offset_signed(byte: u8) -> u8 {
+    byte ^ 0x80
+}
+
+/// The texel a stage's `BORDERCOLOR` word gives where it samples a
+/// texture of `format` outside it. The word's red and green bytes are
+/// du and dv in two's complement for a bump format, as a pixel's are,
+/// so they are kept 128 above as `decode` keeps a pixel's: a border of
+/// 0 moves the next stage's coordinates by nothing.
+pub fn border(format: Format, argb: u32) -> Rgba {
+    let mut c = from_word(argb);
+    if matches!(format, Format::V8U8 | Format::L6V5U5 | Format::X8L8V8U8) {
+        c[R] = offset_signed(c[R]);
+        c[G] = offset_signed(c[G]);
+    }
+    c
 }
 
 #[inline]
@@ -89,14 +114,24 @@ pub fn decode(format: Format, v: u32) -> Rgba {
         A8 => [0, 0, 0, v as u8],
         L8 => [v as u8, v as u8, v as u8, 255],
         A8L8 => [v as u8, v as u8, v as u8, (v >> 8) as u8],
-        V8U8 => [255, (v >> 8) as u8, v as u8, 255],
-        L6V5U5 => [
-            widen(v >> 10 & 0x3F, 6),
-            widen_signed(v >> 5 & 0x1F, 5),
-            widen_signed(v & 0x1F, 5),
+        V8U8 => [
+            255,
+            offset_signed((v >> 8) as u8),
+            offset_signed(v as u8),
             255,
         ],
-        X8L8V8U8 => [(v >> 16) as u8, (v >> 8) as u8, v as u8, 255],
+        L6V5U5 => [
+            widen(v >> 10 & 0x3F, 6),
+            offset_signed(widen_signed(v >> 5 & 0x1F, 5)),
+            offset_signed(widen_signed(v & 0x1F, 5)),
+            255,
+        ],
+        X8L8V8U8 => [
+            (v >> 16) as u8,
+            offset_signed((v >> 8) as u8),
+            offset_signed(v as u8),
+            255,
+        ],
         // A depth buffer sampled as a texture has no defined colour.
         P8 | DXT1 | DXT2 | DXT3 | DXT4 | DXT5 | D16 | D24X8 | D24S8 => [0, 0, 0, 255],
     }
@@ -146,6 +181,50 @@ mod tests {
     }
 
     #[test]
+    fn bump_offsets_halfway_between_two_texels_are_halfway_between_them() {
+        use Format::*;
+        // du -1 and 1, and dv 1 and -1: a linear filter's mix of the
+        // two halfway is 0 for both, 128 as they are kept.
+        let (a, b) = (decode(V8U8, 0x01_FF), decode(V8U8, 0xFF_01));
+        for ch in [R, G] {
+            assert_eq!((a[ch] as u32 + b[ch] as u32) / 2, 128);
+        }
+        let (a, b) = (decode(X8L8V8U8, 0x0010_7F81), decode(X8L8V8U8, 0x0010_817F));
+        for ch in [R, G] {
+            assert_eq!((a[ch] as u32 + b[ch] as u32) / 2, 128);
+        }
+    }
+
+    #[test]
+    fn a_bump_texel_and_border_give_the_offsets_their_bytes_are() {
+        use Format::*;
+        // A texel taken by itself, as a point filter takes it, gives
+        // the offsets its two's complement bytes are.
+        let signed = |c: u8| c as i32 - 128;
+        for v in 0..=0xFFFFu32 {
+            let t = decode(V8U8, v);
+            assert_eq!(signed(t[R]), v as u8 as i8 as i32, "{v:#x}");
+            assert_eq!(signed(t[G]), (v >> 8) as u8 as i8 as i32, "{v:#x}");
+            let t = decode(X8L8V8U8, v << 8 | 0x40);
+            assert_eq!(signed(t[R]), (v << 8 | 0x40) as u8 as i8 as i32);
+            assert_eq!(signed(t[G]), v as u8 as i8 as i32, "{v:#x}");
+            let t = decode(L6V5U5, v);
+            assert_eq!(signed(t[R]), widen_signed(v & 0x1F, 5) as i8 as i32);
+            assert_eq!(signed(t[G]), widen_signed(v >> 5 & 0x1F, 5) as i8 as i32);
+        }
+        // The border's red and green bytes are du and dv the same way,
+        // so the reset border of 0 moves nothing; other formats take
+        // the word as it is.
+        for format in [V8U8, L6V5U5, X8L8V8U8] {
+            let b = border(format, 0);
+            assert_eq!((signed(b[R]), signed(b[G]), b[B], b[A]), (0, 0, 0, 0));
+            let b = border(format, 0x80FF_0140);
+            assert_eq!((signed(b[R]), signed(b[G])), (-1, 1), "{format:?}");
+        }
+        assert_eq!(to_word(border(A8R8G8B8, 0x8040_FF01)), 0x8040_FF01);
+    }
+
+    #[test]
     fn each_plain_format_gives_its_channels() {
         use Format::*;
         let word = |f, v| to_word(decode(f, v));
@@ -161,10 +240,11 @@ mod tests {
         assert_eq!(word(A8, 0x40), 0x4000_0000);
         assert_eq!(word(L8, 0x40), 0xFF40_4040);
         assert_eq!(word(A8L8, 0x8040), 0x8040_4040);
-        // du in red's place, dv in green's, luminance in blue's.
-        assert_eq!(word(V8U8, 0x80_7F), 0xFF7F_80FF);
-        assert_eq!(word(X8L8V8U8, 0x0040_FE02), 0xFF02_FE40);
-        assert_eq!(word(L6V5U5, 0x3F << 10 | 0x10 << 5 | 0x0F), 0xFF78_80FF);
+        // du in red's place, dv in green's, each 128 above its signed
+        // value; luminance in blue's.
+        assert_eq!(word(V8U8, 0x80_7F), 0xFFFF_00FF);
+        assert_eq!(word(X8L8V8U8, 0x0040_FE02), 0xFF82_7E40);
+        assert_eq!(word(L6V5U5, 0x3F << 10 | 0x10 << 5 | 0x0F), 0xFFF8_00FF);
     }
 
     #[test]

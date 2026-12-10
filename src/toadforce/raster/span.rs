@@ -160,8 +160,9 @@ impl<'a> Ctx<'a> {
                     let m = st.values.bump[stage as usize];
                     for i in 0..n {
                         let t = c.regs[Reg::Texture as usize][i];
-                        let du = t[R] as i8 as f32 / 128.0;
-                        let dv = t[G] as i8 as f32 / 128.0;
+                        // The offsets are kept 128 above their values.
+                        let du = (t[R] as i32 - 128) as f32 / 128.0;
+                        let dv = (t[G] as i32 - 128) as f32 / 128.0;
                         c.bump[i] = [m[0] * du + m[2] * dv, m[1] * du + m[3] * dv];
                         c.lum[i] = if luminance {
                             (t[B] as f32 / 255.0 * m[4] + m[5]).clamp(0.0, 1.0)

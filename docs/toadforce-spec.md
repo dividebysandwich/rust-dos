@@ -1493,22 +1493,20 @@ limited to 0 to 255.
   that copy goes to `TEMP`.
 
 **Bump mapping.** A stage whose `COLOROP` is `BUMPENVMAP` (22) or
-`BUMPENVMAPLUMINANCE` (23) changes neither `CURRENT` nor `TEMP`, and
-its alpha operation isn't worked out. It samples its texture as any
-stage does, and the sample's red and green bytes, read as signed
-numbers and divided by 128, are du and dv. With the stage's
-`BUMPENVMAT00` to `BUMPENVMAT11`, the stage after it samples its
-texture at coordinates moved by (du * mat00 + dv * mat10, du * mat01
-+ dv * mat11): the offsets are added to the two coordinates once
-they are divided, on a cube map to the coordinates on the face, and
-the level of detail is that of the coordinates unmoved. The colour
-key is looked up at the moved coordinates. With 23, the red, green
-and blue of that sample are multiplied by l = the bump sample's blue
-byte / 255 * `BUMPENVLSCALE` + `BUMPENVLOFFSET`, limited to 0 to 1:
-each becomes c * l + 0.5, rounded down. The stage after is the next
-in number. Where that stage samples no texture, or is itself a bump
-stage, the offsets are dropped. A bump stage without a texture does
-nothing.
+`BUMPENVMAPLUMINANCE` (23) changes neither `CURRENT` nor `TEMP`, and its
+alpha operation isn't worked out. It samples its texture as any stage
+does, and the sample's red and green bytes, less 128 and divided by 128,
+are du and dv. With the stage's `BUMPENVMAT00` to `BUMPENVMAT11`, the
+stage after it samples its texture at coordinates moved by (du * mat00 +
+dv * mat10, du * mat01 + dv * mat11): the offsets are added to the two
+coordinates once they are divided, on a cube map to the coordinates on
+the face, and the level of detail is that of the coordinates unmoved.
+The colour key is looked up at the moved coordinates. With 23, the red,
+green and blue of that sample are multiplied by l = the bump sample's
+blue byte / 255 * `BUMPENVLSCALE` + `BUMPENVLOFFSET`, limited to 0 to 1:
+each becomes c * l + 0.5, rounded down. The stage after is the next in
+number. Where that stage samples no texture, or is itself a bump stage,
+the offsets are dropped. A bump stage without a texture does nothing.
 
 **Blending.** The fragment s and the pixel d, each channel 0 to 255,
 with a factor for each, fs from `SRCBLEND` and fd from `DESTBLEND`,
@@ -1639,21 +1637,28 @@ no texels of another face. The level of detail comes from the
 squared length of the step all three coordinates take for a pixel,
 times the square of the face's width over 2 * m.
 
-**Texels.** A texel is four channels of 8 bits. A field of fewer bits
-is widened by repeating its bits from the top, so its largest value
-becomes 255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the
-luminance of `L6V5U5`. One bit of alpha is 0 or 255, and a format
-without alpha has 255. `A8` is black with its alpha, as Direct3D's
-`D3DFMT_A8` is: a probe on Windows (`fixtures/probe-d3d-a8`) draws it
-black, Direct3D 10 gives it `DXGI_FORMAT_A8_UNORM`, which reads as
-black, and Wine's Direct3D reads it the same way. A program that takes
-the colour of such a texture, as The Sims 2 does for the shadows under
-its trees and houses, draws black. `L8` and `A8L8` have their
-luminance as red, green and blue. A `P8` texel is its palette word,
-alpha included. The bump formats have du where red is, dv where green
-is and their luminance where blue is, 255 in `V8U8`, with alpha 255.
-The signed fields of five bits in `L6V5U5` are shifted up by three
-bits and not repeated, so -16 becomes -128 and 15 becomes 120.
+**Texels.** A texel is four channels of 8 bits. A field of fewer bits is
+widened by repeating its bits from the top, so its largest value becomes
+255, in `R5G6B5`, `X1R5G5B5`, `A1R5G5B5`, `A4R4G4B4` and the luminance
+of `L6V5U5`. One bit of alpha is 0 or 255, and a format without alpha
+has 255. `A8` is black with its alpha, as Direct3D's `D3DFMT_A8` is: a
+probe on Windows (`fixtures/probe-d3d-a8`) draws it black, Direct3D 10
+gives it `DXGI_FORMAT_A8_UNORM`, which reads as black, and Wine's
+Direct3D reads it the same way. A program that takes the colour of such
+a texture, as The Sims 2 does for the shadows under its trees and
+houses, draws black. `L8` and `A8L8` have their luminance as red, green
+and blue. A `P8` texel is its palette word, alpha included. The bump
+formats have du where red is, dv where green is and their luminance
+where blue is, 255 in `V8U8`, with alpha 255. The signed fields of five
+bits in `L6V5U5` are shifted up by three bits and not repeated, so -16
+becomes -128 and 15 becomes 120. Each signed du and dv is kept as its
+value plus 128, so -128 is 0, 0 is 128 and 127 is 255, and the linear
+filter mixes the offsets as the signed numbers they are: mixing their
+two's complement bytes would put -128 halfway between -1 and 1, which
+draws a line wherever the offsets change sign (the sea of Silent Hunter
+II). The `BORDERCOLOR` of a bump texture has du and dv in two's
+complement in its red and green bytes, as a pixel has, and is kept in
+the same way, so the border of 0 moves nothing.
 
 A block of `DXT1` to `DXT5` has two colours of 5-6-5 bits, c0 and
 c1, widened as above to a and b, and 2 bits for each texel that pick

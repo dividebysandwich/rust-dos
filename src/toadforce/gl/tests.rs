@@ -1445,9 +1445,10 @@ fn bump_mapping_fog_and_the_specular_colour_agree() {
             let smooth = rig.texels(TEXTURE + 0x1000, Format::A8R8G8B8, 16, 1, false, ramp(16));
             rig.texture(0, 1, &bumps);
             rig.texture(1, 2, &smooth);
-            // The offsets of the nearest texel: between two, the
-            // signed bytes are blended as unsigned ones, and the
-            // smallest difference of a weight can turn 127 to -128.
+            // The offsets of the nearest texel: `pattern`'s neighbours
+            // differ at random, so between two a weight one off could
+            // move the offsets far. The linear filter has smooth
+            // offsets in the anisotropy test.
             filter(rig, 0, 1, 1, 0);
             filter(rig, 1, 2, 2, 0);
             let matrix = [0.04f32, -0.02, 0.03, 0.05];
@@ -2341,10 +2342,13 @@ fn anisotropy_and_a_linearly_filtered_bump_texture_agree() {
     let declined = bench.compare(name, Format::A8R8G8B8, None, CLOSE, twice);
     assert_eq!(declined, 0, "{name}");
     bench.flat.set(false);
-    // Offsets from a bump texture filtered between texels, all of one
-    // sign, so the blend of the signed bytes as unsigned ones is the
-    // blend of the offsets.
-    let smooth_offsets = |_: u32, _: u32, x: u32, y: u32| (x * 6) | (y * 6) << 8 | 0xFF << 16;
+    // Offsets from a bump texture filtered between texels, from -24 to
+    // 18 across and down, so the filter mixes offsets of both signs.
+    let smooth_offsets = |_: u32, _: u32, x: u32, y: u32| {
+        let du = (x as i32 * 6 - 24) as u8 as u32;
+        let dv = (y as i32 * 6 - 24) as u8 as u32;
+        du | dv << 8 | 0xFF << 16
+    };
     for format in [Format::V8U8, Format::X8L8V8U8] {
         let name = format!("linear bump {format:?}");
         bench.sampled(&name, 2, false, |rig| {
