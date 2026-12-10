@@ -42,7 +42,10 @@ fn address(cpu: &Cpu) -> Option<u32> {
     let (kernel, offset) = (*OFFSET.get_or_init(|| {
         let def = &super::kernel::MODULE;
         let i = def.apis.iter().position(|a| a.name == "THHOOK")?;
-        Some((builtin::find("KERNEL")? as u16, builtin::data_offset(def, i)))
+        Some((
+            builtin::find("KERNEL")? as u16,
+            builtin::data_offset(def, i),
+        ))
     }))?;
     let m = cpu
         .bus
