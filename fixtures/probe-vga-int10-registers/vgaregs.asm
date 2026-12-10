@@ -6,7 +6,7 @@
 ;         fixtures/probe-vga-int10-registers/vgaregs.asm \
 ;         --rust-dos RUST_DOS --record 9
 ;
-; Every test stores 9 bytes. Tests 0-6, 8-21 and 36-46 store these, read
+; Every test stores 9 bytes. Tests 0-6, 8-21, 36-46 and 56-59 store these, read
 ; after the call, and the others what their comments say: the sequencer
 ; index, the graphics controller index, the Map Mask (sequencer 02h),
 ; then graphics controller registers 00h (Set/Reset), 01h (Enable
@@ -290,6 +290,62 @@ probe:
     xor al, al
     mov cx, 7
     rep stosb
+
+    ; 54: mode 12h, AH=09h with BH=1 on the row 28 of 30, which is past
+    ; 64 KB in page 1: where the character lands.
+    mov ax, 0012h
+    int 10h
+    mov ax, 0200h
+    mov bx, 0100h
+    mov dx, 1C00h
+    int 10h
+    mov ax, 0941h
+    mov bx, 0107h
+    mov cx, 1
+    int 10h
+    mov bp, 80
+    call find_glyph
+
+    ; 55: mode 03h, page 0 shown, AH=13h with BH=1 and two characters
+    ; from the bottom right corner, with "P" on row 1 of page 0 and "Q"
+    ; on row 1 of page 1: the first character of rows 0 and 1 of page 0,
+    ; then of page 1.
+    mov ax, 0003h
+    int 10h
+    push es
+    mov ax, 0B800h
+    mov es, ax
+    mov byte [es:00A0h], 'P'
+    mov byte [es:10A0h], 'Q'
+    pop es
+    mov ax, 1301h
+    mov bx, 0107h
+    mov cx, 2
+    mov dx, 184Fh
+    mov bp, text
+    int 10h
+    push ds
+    mov ax, 0B800h
+    mov ds, ax
+    mov al, [0000h]
+    stosb
+    mov al, [00A0h]
+    stosb
+    mov al, [1000h]
+    stosb
+    mov al, [10A0h]
+    stosb
+    pop ds
+    xor al, al
+    mov cx, 5
+    rep stosb
+
+    ; 56, 57: mode 12h, scrolls of windows that end above or left of
+    ; where they start. 58, 59: AH=0Ch and 0Dh in mode 13h.
+    probe_call 0012h, 0601h, 0000h, 0A00h, 054Fh ; 56
+    probe_call 0012h, 0601h, 0000h, 000Ah, 0505h ; 57
+    probe_call 0013h, 0C01h, 0000h, 5, 5     ; 58
+    probe_call 0013h, 0D00h, 0000h, 5, 5     ; 59
 
     jmp finish
 

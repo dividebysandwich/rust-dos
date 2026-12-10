@@ -43,9 +43,12 @@ and rust-dos on #3517's branch. What it shows of the real BIOSes:
 - AH=08h, 09h, 0Ah, 0Ch, 0Dh and 13h use the page in BH on every BIOS.
   It starts at BH times the page size (BDA 044Ch), in 16 bits, whether
   the mode has that page or not: in mode 12h, page 1 is at A000h and
-  page 7 at 6000h, and in mode 10h, page 2 is at 0000h. AH=0Eh draws on
-  the page shown. AH=13h uses BH's page in mode 03h too.
+  page 7 at 6000h, and in mode 10h, page 2 is at 0000h. A page's rows
+  that pass 64 KB wrap to the start. AH=0Eh draws on the page shown.
+  AH=13h uses BH's page in mode 03h too, but past the bottom row it
+  scrolls the page shown, except on the Tseng card.
 - In mode 13h, no BIOS's character or scroll changes the Map Mask or the
   graphics controller's registers.
 
-rust-dos leaves and draws what IBM's BIOS does in every test.
+rust-dos leaves and draws what IBM's BIOS does in every test but 5,
+where its Map Mask is 0Fh, as on the Tseng card.

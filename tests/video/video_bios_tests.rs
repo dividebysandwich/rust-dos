@@ -5,7 +5,8 @@
 use iced_x86::Register;
 use rust_dos::cpu::Cpu;
 use rust_dos::interrupts::int10;
-use rust_dos::video::{self, Frame};
+use rust_dos::video::adapter::{Adapter, VideoSetup};
+use rust_dos::video::{self, Frame, bios};
 use std::path::PathBuf;
 
 /// INT 10h with the given registers.
@@ -543,13 +544,14 @@ const UNTOUCHED: [u8; 9] = [0x00, 0x07, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C
 const CHARACTER: [u8; 9] = [0x02, 0x03, 0x0F, 0x05, 0x0A, 0x00, 0x02, 0x02, 0x3C];
 const SCROLL: [u8; 9] = [0x02, 0x05, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
 const CLEAR: [u8; 9] = [0x02, 0x07, 0x0F, 0x05, 0x0A, 0x1B, 0x02, 0x02, 0x3C];
-const PIXEL: [u8; 9] = [0x02, 0x08, 0xFF, 0x05, 0x0A, 0x00, 0x02, 0x02, 0xFF];
+/// The card keeps four bits of IBM's FFh in the Map Mask.
+const PIXEL: [u8; 9] = [0x02, 0x08, 0x0F, 0x05, 0x0A, 0x00, 0x02, 0x02, 0xFF];
 const READ_PIXEL: [u8; 9] = [0x00, 0x04, 0x08, 0x05, 0x0A, 0x1B, 0x03, 0x02, 0x3C];
 const READ: [u8; 9] = [0x00, 0x05, 0x08, 0x05, 0x0A, 0x1B, 0x02, 0x00, 0x3C];
 
 #[test]
 fn planar_bios_calls_leave_the_registers_ibms_bios_leaves() {
-    // The probe's tests 0-6, 8-16, 18, 36-42 and 44-46: the mode, AX,
+    // The probe's tests 0-6, 8-16, 18, 36-42, 44-46, 56 and 57: the mode, AX,
     // BX, CX, DX and the registers after the call.
     #[rustfmt::skip]
     let calls = [
@@ -578,13 +580,16 @@ fn planar_bios_calls_leave_the_registers_ibms_bios_leaves() {
         (0x12, 0x0701, 0, 0, 0x004F, CLEAR),
         (0x12, 0x0800, 0, 0, 0, READ),
         (0x0D, 0x0800, 0, 0, 0, READ),
+        (0x12, 0x0601, 0, 0x0A00, 0x054F, SCROLL),
+        (0x12, 0x0601, 0, 0x000A, 0x0505, SCROLL),
         (0x12, 0x0C0F, 0, 5, 5, PIXEL),
         (0x12, 0x0D00, 0, 5, 5, READ_PIXEL),
     ];
     for (mode, ax, bx, cx, dx, expected) in calls {
         let mut cpu = scrambled(mode);
         int10(&mut cpu, ax, bx, cx, dx);
-        assert_eq!(registers(&cpu), expected, "mode {mode:02X}h, AX={ax:04X}h, BX={bx:04X}h, DX={dx:04X}h");
+        let call = format!("mode {mode:02X}h, AX={ax:04X}h, BX={bx:04X}h, DX={dx:04X}h");
+        assert_eq!(registers(&cpu), expected, "{call}");
     }
 
     // Test 17, AH=13h.
@@ -601,7 +606,8 @@ fn planar_bios_calls_leave_the_registers_ibms_bios_leaves() {
     int10(&mut cpu, 0x0E0A, 0x0007, 0, 0);
     assert_eq!(registers(&cpu), SCROLL, "a line feed on the bottom row");
 
-    // Tests 19 and 20: no planes to select in mode 13h, nor in the CGA's.
+    // Tests 19, 20, 58 and 59 in mode 13h. The CGA's modes have no planes
+    // either.
     for mode in [0x04, 0x13] {
         for ax in [0x0941, 0x0601, 0x0800, 0x0C01, 0x0D00] {
             let mut cpu = scrambled(mode);
@@ -648,6 +654,20 @@ fn planar_characters_and_pixels_go_to_the_page_in_bh() {
         int10(&mut cpu, ax, bx, 1, 0);
         let first = (0..0x10000).find(|&at| cpu.bus.vga.vram_graphics[at] != 0);
         assert_eq!(first, Some(expected), "mode {mode:02X}h, AX={ax:04X}h, BX={bx:04X}h");
+    }
+}
+
+#[test]
+fn a_page_past_the_first_wraps_at_64_kb() {
+    // The probe's test 54, also with an ET4000's bigger planes.
+    for adapter in [Adapter::Svga, Adapter::Et4000] {
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        bios::install(&mut cpu.bus, VideoSetup { adapter, ..Default::default() });
+        int10(&mut cpu, 0x0012, 0, 0, 0);
+        int10(&mut cpu, 0x0200, 0x0100, 0, 0x1C00);
+        int10(&mut cpu, 0x0941, 0x0107, 1, 0);
+        let first = cpu.bus.vga.vram_graphics.iter().position(|&b| b != 0);
+        assert_eq!(first, Some(0x2CA0), "{adapter:?}");
     }
 }
 

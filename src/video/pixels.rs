@@ -156,7 +156,13 @@ fn pixel(bus: &Bus, base: usize, x: usize, y: usize) -> u8 {
 }
 
 fn planar_offset(bus: &Bus, base: usize, x: usize, y: usize, width: usize) -> usize {
-    (base + y * width / 8 + x / 8) & (bus.vga.plane_size() - 1)
+    let offset = y * width / 8 + x / 8;
+    // A page past the first wraps at 64 KB, as the probe shows. The
+    // modes of an ET4000 that take more than 64 KB have only the first.
+    if base != 0 {
+        return (base + offset) & 0xFFFF;
+    }
+    offset & (bus.vga.plane_size() - 1)
 }
 
 /// Whether `color` with bit 7 set is XORed onto the screen: in all but
@@ -175,10 +181,9 @@ fn xor_bit(bus: &Bus) -> u8 {
 /// modes have pages.
 pub fn put_pixel(bus: &mut Bus, page: u8, x: usize, y: usize, color: u8) {
     if planar(bus) {
-        // IBM's BIOS leaves FFh in the Map Mask here, which is all four
-        // planes too.
-        bus.io_write(0x3C4, 0x02);
-        bus.io_write(0x3C5, 0xFF);
+        // IBM's BIOS writes FFh to the Map Mask here. The card keeps the
+        // low four bits, as a Tseng's does.
+        select_all_planes(bus);
         gc_write(bus, 0x03, 0x00);
         gc_write(bus, 0x08, 0xFF);
     }
@@ -284,7 +289,7 @@ fn planar(bus: &Bus) -> bool {
 /// `fixtures/probe-vga-int10-registers/`. Any they don't write, IBM's
 /// leaves as the program set them. The EGA's BIOS wasn't probed, and
 /// gets the same. The writes go through the ports, so they take the time
-/// they take the BIOS.
+/// of a program's own.
 fn select_all_planes(bus: &mut Bus) {
     bus.io_write(0x3C4, 0x02);
     bus.io_write(0x3C5, 0x0F);
@@ -327,8 +332,7 @@ pub fn draw_char(bus: &mut Bus, page: u8, col: usize, row: usize, ch: u8, color:
 /// pixels against the font (INT 10h AH=08h in graphics modes), or 0.
 pub fn read_char(bus: &mut Bus, page: u8, col: usize, row: usize) -> u8 {
     if planar(bus) {
-        // The BIOS reads in read mode 0 and leaves the Mode register at
-        // 00h.
+        // The BIOS leaves the Mode register at 00h.
         gc_write(bus, 0x05, 0x00);
     }
     let base = named_page_base(bus, page);
@@ -358,7 +362,8 @@ pub fn scroll(bus: &mut Bus, up: bool, lines: usize, fill: u8, top: usize, left:
         select_all_planes(bus);
         // The BIOS moves rows in write mode 1 and leaves the Mode
         // register at 00h. IBM's BIOS only fills when the count is 0 or
-        // the window's height, and then leaves the Mode register alone.
+        // the window's height, and then leaves the Mode register alone. A
+        // window that ends before it starts sets the registers too.
         if lines != 0 && lines + top != bottom + 1 {
             gc_write(bus, 0x05, 0x00);
         }
