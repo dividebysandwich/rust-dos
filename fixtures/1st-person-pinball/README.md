@@ -31,4 +31,12 @@ file.
 
 ## Results
 
-@R@
+The pictures' XXH3-128 by build: main at 09381f1a7 and #3517's branch at
+33374c4a6. main leaves out the name's label and box, and the
+branch draws them.
+
+| Stop | Instructions, main | Instructions, branch | Picture, main | Picture, branch |
+|---|---|---|---|---|
+| `options` | 6857622 | 6857622 | `9a2e9ae3de7ece94020bdb69e07b054a` | the same |
+| `name-empty` | 11054951 | 11054951 | `182cabde3acb0aaadf0dd0b2678f706b` | `c62daef0f9cf9afae68a4e81e786f596` |
+| `name-typed` | 12854951 | 12854951 | `2b854ddbdc906cfb6848afb02a784ac3` | `830924074565b4171bcf17d585628047` |
