@@ -35,7 +35,22 @@
  },
  "stops": [
   {
-   "ms": 100000,
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "61b175920549bae405bf80dc",
+     "label": "menu",
+     "timeout_ms": 200000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 210000
+   },
    "shot": "menu",
    "input": [
     {
@@ -47,7 +62,11 @@
    ]
   },
   {
-   "ms": 107000,
+   "after": {
+    "wait": "menu",
+    "ms": 7000,
+    "limit_ms": 216000
+   },
    "shot": "load"
   }
  ]
