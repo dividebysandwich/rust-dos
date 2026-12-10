@@ -33,7 +33,8 @@ What Windows 98 SE does:
   docfile holds the file without sharing it.)
 - **It refuses version 4.** StgOpenStorage fails with STG_E_OLDDLL
   (80030105h) and leaves the out pointer NULL. StgIsStorageFile still
-  gives S_OK.
+  gives S_OK. rust-dos opens it, as a recorded difference: it wrote its
+  own docfiles in version 4 until #3712, and those keep working.
 - **It opens a file cut short** while the file holds its directory,
   and EnumElements and Stat give the stream its whole size. A file
   that lacks its directory fails with STG_E_READFAULT (8003001Eh): the

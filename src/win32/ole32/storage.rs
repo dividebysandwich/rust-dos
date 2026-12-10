@@ -44,7 +44,6 @@ pub const STG_E_INVALIDNAME: u32 = 0x8003_00FC;
 pub const STG_E_INVALIDFLAG: u32 = 0x8003_00FF;
 pub const STG_E_REVERTED: u32 = 0x8003_0102;
 pub const STG_E_MEDIUMFULL: u32 = 0x8003_0070;
-pub const STG_E_OLDDLL: u32 = 0x8003_0105;
 const S_FALSE: u32 = 1;
 
 /// The most bytes a stream of a docfile holds here: a write or SetSize
@@ -339,15 +338,16 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
 
 /// The elements of the compound file `data`. It fails as StgOpenStorage
 /// does on Windows 98 SE (`fixtures/probe-stg-open-short`):
-/// STG_E_FILEALREADYEXISTS when the file isn't a compound file,
-/// STG_E_OLDDLL for one of version 4, with 4096-byte sectors, which only
-/// a later OLE32 reads, and STG_E_READFAULT for one cut short before the
-/// end of its directory (`cut`).
+/// STG_E_FILEALREADYEXISTS when the file isn't a compound file, and
+/// STG_E_READFAULT for one cut short before the end of its directory
+/// (`cut`).
+///
+/// A file of version 4, with 4096-byte sectors, opens here, where
+/// Windows 98 SE refuses it with STG_E_OLDDLL and leaves the out pointer
+/// NULL. Until it wrote version 3, rust-dos wrote every docfile in
+/// version 4: programs' saves, such as Tiberian Sun's, and InstallShield's
+/// uninstall logs (setup.ilg). Those keep working.
 fn decode(data: &[u8]) -> Result<Vec<Element>, u32> {
-    const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-    if data.len() >= 512 && data[..8] == SIGNATURE && data[0x1A..0x1C] == [4, 0] {
-        return Err(STG_E_OLDDLL);
-    }
     match cut::read(data)? {
         Some(elements) => Ok(elements),
         None => decode_whole(data).ok_or(STG_E_FILEALREADYEXISTS),
@@ -1960,7 +1960,9 @@ mod tests {
     }
 
     #[test]
-    fn a_version_4_docfile_is_refused() {
+    fn a_version_4_docfile_opens() {
+        // Windows 98 SE refuses it; rust-dos wrote its own docfiles in
+        // version 4 before, and opens them (`decode`).
         let mut f = cfb::CompoundFile::create_with_version(
             cfb::Version::V4,
             std::io::Cursor::new(Vec::new()),
@@ -1969,7 +1971,8 @@ mod tests {
         f.create_stream("/Data").expect("made").write_all(b"x").expect("written");
         f.flush().expect("flushed");
         let bytes = f.into_inner().into_inner();
-        assert_eq!(decode(&bytes).err(), Some(STG_E_OLDDLL));
+        let read = decode(&bytes).expect("opens");
+        assert_eq!(stream(&read, "Data").data, b"x");
     }
 
     /// A version 3 docfile with a 65536-byte stream and two small ones,
