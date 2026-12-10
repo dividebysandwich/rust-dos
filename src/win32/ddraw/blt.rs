@@ -766,6 +766,13 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if src == 0 {
             return Some(DDERR_INVALIDPARAMS);
         }
+        // A fault left from earlier in the call (writing a Direct3D
+        // shadow into the destination, say) isn't the source's, and the
+        // arm below would drop it: the call ends here, and the program
+        // gets the fault or the call runs again after it.
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
         let (src_id, s) = match ready(cpu, src) {
             Ok(v) => v,
             Err(DDERR_SURFACEBUSY) if surface_of(cpu, src).is_ok_and(|(_, i)| i == dst_id) => {
