@@ -1819,8 +1819,14 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock.
+/// Milliseconds since the machine started, by its clock. A Win16 task
+/// with the shim `Win31Ticks` gets Windows 3.1's, which move on once a
+/// tick of the PC's timer (win32/shims/win31.rs): USER's GetTickCount and
+/// GetCurrentTime, and SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
+        return Some(crate::idle::win31_tick_count(cpu));
+    }
     Some(crate::idle::tick_count(cpu))
 }
 
