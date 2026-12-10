@@ -47,14 +47,44 @@ pub(crate) const TIB_TLS_ARRAY: u32 = 0x2C;
 pub(crate) const TIB_PROCESS: u32 = 0x30;
 
 /// Where the process's database is: in the block of the command line,
-/// after the ANSI one, in the shared arena. Of its fields only the process heap at 18h is
-/// filled, which Windows 95 has there as Windows NT has it in the PEB
-/// that fs:[30h] points to there: Wine's DLLs read it so for
-/// GetProcessHeap.
+/// after the ANSI one, in the shared arena. Of its fields only the
+/// process heap at 18h is filled, which Windows 95 has there as Windows
+/// NT has it in the PEB that fs:[30h] points to there: Wine's DLLs read
+/// it so for GetProcessHeap.
 pub(crate) fn process_block(command_line: u32) -> u32 {
     command_line + PAGE / 2
 }
 const PROCESS_HEAP: u32 = 0x18;
+
+/// Where the program's module record is: the page after the Unicode
+/// command line, in the same block. Windows 98 SE's KERNEL32 keeps one
+/// for each module (its IMTE), and GetModuleHandleA(NULL) leaves EDX
+/// pointing at the program's (fixtures/probe-getmodulehandle-edx).
+/// Protections read it: Battle Isle: The Andosia War's checks that +8 is
+/// FFFFFFFFh and then changes SizeOfImage in the headers' copy at +4.
+/// Only the fields the probe showed are filled:
+///
+/// | Offset | Field |
+/// |---|---|
+/// | 00h | 0 |
+/// | 04h | a copy of the NT headers and the section table |
+/// | 08h | FFFFFFFFh |
+/// | 0Ch | the program's path, as GetModuleFileNameA gives it |
+/// | 10h | its file name, in that path |
+/// | 14h, 16h | the path's and the name's lengths, words |
+/// | 24h | the image's base |
+pub(crate) fn module_record(command_line: u32) -> u32 {
+    command_line + 2 * PAGE
+}
+const RECORD_HEADERS: u32 = 0x04;
+const RECORD_MARK: u32 = 0x08;
+const RECORD_PATH: u32 = 0x0C;
+const RECORD_NAME: u32 = 0x10;
+const RECORD_PATH_LEN: u32 = 0x14;
+const RECORD_BASE: u32 = 0x24;
+/// Where the record's path and its headers' copy are, in its page.
+const RECORD_PATH_AT: u32 = 0x40;
+const RECORD_HEADERS_AT: u32 = 0x180;
 
 /// Windows 95's directories, where the built-in DLLs are said to be and
 /// which the search for a DLL goes through.
@@ -398,7 +428,7 @@ fn build(
     // fixtures/probe-vwin32-int21dispatch). Protections tell Windows 95
     // from NT by that: a database below 2 GB is NT's PEB, which they walk.
     let data = memory.reserve(None, GRANULARITY, SHARED, SYSTEM)?;
-    memory.commit(bus, data, 2 * PAGE, USER | WRITABLE)?;
+    memory.commit(bus, data, 3 * PAGE, USER | WRITABLE)?;
     let mut line = crate::dosstr::to_bytes(line);
     line.truncate(PAGE as usize / 2 - 1);
     line.push(0);
@@ -409,6 +439,7 @@ fn build(
     memory.write(bus, data + PAGE, &wide)?;
     process.command_line = data;
     memory.write_32(bus, process_block(data) + PROCESS_HEAP, process.heap.base)?;
+    write_module_record(bus, memory, module_record(data), base, &process.path)?;
 
     // The TIB.
     for (field, value) in [
@@ -1740,4 +1771,44 @@ mod tests {
         assert_eq!(builtin_for(&cpu.bus, "GLU32.DLL"), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+}
+
+/// Writes the program's module record (`module_record`) at `record`, for
+/// the image at `base`, mapped, whose file is `path`.
+fn write_module_record(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    record: u32,
+    base: u32,
+    path: &str,
+) -> Option<()> {
+    // The NT headers and the section table, as far as the page holds.
+    let nt = base.wrapping_add(memory.read_32(bus, base + 0x3C)?);
+    let counts = memory.read_32(bus, nt + 4)?;
+    let sections = counts >> 16;
+    let optional = memory.read_32(bus, nt + 20)? & 0xFFFF;
+    let room = PAGE - RECORD_HEADERS_AT;
+    let len = (24 + optional + 40 * sections).min(room);
+    let mut headers = vec![0; len as usize];
+    memory.read(bus, nt, &mut headers)?;
+    memory.write(bus, record + RECORD_HEADERS_AT, &headers)?;
+
+    let mut path = crate::dosstr::to_bytes(path);
+    path.truncate((RECORD_HEADERS_AT - RECORD_PATH_AT) as usize - 1);
+    let name = path.iter().rposition(|&b| b == b'\\').map_or(0, |i| i + 1) as u32;
+    let path_len = path.len() as u32;
+    path.push(0);
+    memory.write(bus, record + RECORD_PATH_AT, &path)?;
+
+    for (field, value) in [
+        (RECORD_HEADERS, record + RECORD_HEADERS_AT),
+        (RECORD_MARK, 0xFFFF_FFFF),
+        (RECORD_PATH, record + RECORD_PATH_AT),
+        (RECORD_NAME, record + RECORD_PATH_AT + name),
+        (RECORD_BASE, base),
+    ] {
+        memory.write_32(bus, record + field, value)?;
+    }
+    let lengths = path_len | (path_len - name) << 16;
+    memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
 }
