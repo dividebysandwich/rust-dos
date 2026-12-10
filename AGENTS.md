@@ -221,14 +221,16 @@ step.
   details: ask first.
 - **Never apply a crack or a no-CD yourself,** and never modify a
   program, on disk or in memory, so that it gets past its copy
-  protection. A vendor's official patch isn't a crack. Making a
-  protection work in the emulator with a good rip of the original disc
-  is fine.
-- **Use a game's files and disc images as they come.** Don't check or
-  guess whether a program in them was cracked or had a no-CD applied
-  before, and don't stop, ask or report over it. Shareware's
-  registration notices and reminders are part of the program: go past
-  them as a player would.
+  protection, by hand or with emulator code such as a game fix.
+  Installing a vendor's official patch is fine, even one that removes
+  the protection. So is making a protection work in the emulator with a
+  good rip of the original.
+- **Take the programs in a game's files and disc images as they come.**
+  Don't check or guess whether one was cracked or had a no-CD applied
+  before, and don't stop, ask or report over it, or over shareware's
+  registration notices and reminders: dismiss those as a player would.
+  Checking a program's version for a game fix, or why a protection fails
+  in the emulator, is still part of the work.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
