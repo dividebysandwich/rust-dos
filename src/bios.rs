@@ -512,7 +512,8 @@ pub fn install(bus: &mut Bus) {
     // out; stamp it here and whenever the shell image loads, which clears
     // the region.
     let dos_iret = crate::shell::dos_iret();
-    bus.write_8(((dos_iret >> 16) as usize) * 16 + (dos_iret as u16) as usize, 0xCF);
+    let at = ((dos_iret >> 16) as usize) * 16 + (dos_iret as u16) as usize;
+    bus.guest_write_bytes(at as u32, &[0xCF]);
     write_ivt(bus, &default_ivt());
     // The video BIOS's VESA data.
     crate::interrupts::vbe::install_rom(bus);

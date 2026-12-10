@@ -131,7 +131,7 @@ pub fn dos_iret() -> u32 {
 /// The offset of that IRET, within the shell's first paragraph: in the gap
 /// no PSP layout defines, between the DOS version at +40h, which
 /// `psp_fields` writes, and the INT 21h call/INT 20h entry at +50h. The
-/// parent's vectors at +2Eh and the command tail at +80h are written too,
+/// parent's vectors at +0Ah and the command tail at +80h are written too,
 /// so the byte is parked clear of every field a PSP holds.
 pub const DOS_IRET_OFFSET: u16 = 0x0048;
 

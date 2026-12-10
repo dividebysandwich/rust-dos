@@ -128,6 +128,32 @@ fn the_iret_is_there_before_the_shell_loads() {
 }
 
 #[test]
+fn an_erased_iret_is_stamped_again_at_the_next_loads() {
+    // James Bond: The Stealth Affair's LOADGAME.EXE erases the byte
+    // INT 1/3/4 point at while relocating in low memory. Parked at
+    // 0070:0048 nothing a program load writes reaches it, and the
+    // loads stamp it again wherever it was cleared: erased here,
+    // the next shell load puts it back and restores a finished
+    // program's INT 3 vector to it, and erased again, the next
+    // program load puts it back before the program runs.
+    let base = scratch("restamp", &[("INTS.COM", INTS)]);
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    let at = cpu.get_physical_addr(SHELL_SEGMENT, shell::DOS_IRET_OFFSET);
+
+    cpu.bus.write_8(at, 0);
+    cpu.bus.write_16(0x0C, 0x0000);
+    cpu.bus.write_16(0x0E, 0x2000);
+    cpu.load_shell();
+    assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the shell load");
+    assert_eq!(ivt(&cpu, 0x03), (SHELL_SEGMENT, shell::DOS_IRET_OFFSET));
+
+    cpu.bus.write_8(at, 0);
+    assert!(cpu.load_executable("INTS.COM", None));
+    assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the program load");
+}
+
+#[test]
 fn a_booted_system_gets_the_bioss_iret_for_int_1_3_and_4() {
     // A DOS booted from a disk sets these itself, as IO.SYS does; until
     // then they point at the BIOS's dummy handler, as on an AT.

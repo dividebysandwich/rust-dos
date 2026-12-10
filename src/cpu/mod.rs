@@ -1917,15 +1917,11 @@ impl Cpu {
             let iret = crate::shell::dos_iret();
             let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
             self.bus.guest_write_bytes(at as u32, &[0xCF]);
-            // COMMAND.COM's hand-off: the shell takes the INT 01h, 03h and
-            // 04h vectors as it loads, as the resident COMMAND does on real
-            // DOS, where IO.SYS's boot-time vectors are its parent's and the
-            // live ones are its own. A program or a resident handler that
-            // changed one is answered here at the next prompt; loads of
-            // programs restore these vectors too (`install_bios_traps`).
-            for vector in [0x01u16, 0x03, 0x04] {
-                self.bus.write_32(vector as usize * 4, iret);
-            }
+            // The vectors themselves come back with the shell's traps
+            // below (`install_bios_traps`), which restores a finished
+            // program's INT 01h/03h/04h to this IRET but keeps a
+            // resident handler's: taking them here unconditionally
+            // would answer a resident hook at every prompt.
         }
 
         // No program is running: every paragraph above the resident TSRs is
