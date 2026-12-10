@@ -924,6 +924,27 @@ impl CdImage {
         self.tracks.last().map_or(0, |t| t.end)
     }
 
+    /// The tracks Windows lists for the disc, to MSCDEX's callers and
+    /// MCI's cdaudio device, and the lead-out it gives.
+    ///
+    /// Windows 98 SE takes a data track after an audio track for the
+    /// second session of a CD-Extra disc, which holds its files after the
+    /// first session's music, and leaves it and the tracks after it out,
+    /// even on a disc of one session. The lead-out it gives is 2:30:00
+    /// before that track's start, where the first session's lead-out
+    /// would be, or the start itself when that is earlier than 2:30:00.
+    /// A probe showed this (fixtures/probe-mscdex-track-list). The
+    /// drive's own table of contents, which ASPI's READ TOC gives, keeps
+    /// every track. Windows 95 wasn't probed, and is taken to do the same,
+    /// as its CD file system and MSCDEX layer are the same family.
+    pub fn windows_toc(&self) -> (&[Track], u32) {
+        let shown = windows_track_list(self.tracks.iter().map(|t| (t.is_audio(), t.start)));
+        match shown {
+            Some((count, leadout)) => (&self.tracks[..count], leadout),
+            None => (&self.tracks, self.leadout()),
+        }
+    }
+
     /// Whether the disc has sector `lba`: one below the lead-out, or one
     /// of the first track's pregap in the two seconds before sector 0,
     /// where `lba` has wrapped below 0.
@@ -2177,10 +2198,50 @@ fn find_in(dir: &Path, name: &str, kind: fn(&Path) -> bool) -> Option<PathBuf> {
         .find(|p| p.file_name().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name)) && kind(p))
 }
 
+/// How far before a hidden data track's start Windows puts the
+/// lead-out it gives (`CdImage::windows_toc`): 2:30:00, the lead-out and
+/// lead-in between two sessions of a CD-Extra disc.
+const SESSION_GAP: u32 = 150 * super::FRAMES_PER_SECOND;
+
+/// `CdImage::windows_toc` of a disc whose tracks are `tracks` (audio or
+/// not, and the first sector of each): None when Windows lists every
+/// track, or else how many it lists and the lead-out.
+fn windows_track_list(tracks: impl Iterator<Item = (bool, u32)>) -> Option<(usize, u32)> {
+    let mut audio = false;
+    for (i, (is_audio, start)) in tracks.enumerate() {
+        if audio && !is_audio {
+            return Some((i, start.checked_sub(SESSION_GAP).unwrap_or(start)));
+        }
+        audio |= is_audio;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    /// The layouts of the probe's discs (D data, A audio, each track's
+    /// INDEX 01) and what Windows 98 SE listed of them: how many tracks
+    /// and the lead-out, or None for all of them.
+    #[test]
+    fn windows_leaves_out_a_data_track_after_audio_and_the_tracks_after_it() {
+        let list = |tracks: &[(bool, u32)]| windows_track_list(tracks.iter().copied());
+        let (d, a) = (false, true);
+        assert_eq!(list(&[(d, 0)]), None);
+        assert_eq!(list(&[(d, 0), (d, 3150)]), None);
+        assert_eq!(list(&[(d, 0), (a, 3150), (a, 3900)]), None);
+        assert_eq!(list(&[(a, 0)]), None);
+        assert_eq!(list(&[(a, 0), (d, 900)]), Some((1, 900)));
+        assert_eq!(list(&[(a, 0), (a, 750), (d, 1650)]), Some((2, 1650)));
+        assert_eq!(list(&[(d, 0), (a, 3300), (a, 3675), (d, 3975)]), Some((3, 3975)));
+        assert_eq!(list(&[(d, 0), (a, 3150), (d, 4050), (a, 5700)]), Some((2, 4050)));
+        assert_eq!(list(&[(d, 0), (a, 3150), (a, 3900), (d, 16050)]), Some((3, 4800)));
+        // Battle Isle: The Andosia War's disc.
+        let bitaw = [(d, 0), (a, 280238), (a, 280313), (d, 280613)];
+        assert_eq!(list(&bitaw), Some((3, 269363)));
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = PathBuf::from("target/test_cdimage").join(name);

@@ -833,6 +833,50 @@ fn mci_track_lengths_are_windows_98s() {
     }
 }
 
+/// A data track after an audio track is left out, with the tracks after
+/// it, as Windows 98 SE leaves out a CD-Extra disc's second session: the
+/// disc has the tracks before it, and ends at its start. A play from the
+/// left-out track is out of range.
+#[test]
+fn mci_leaves_out_a_data_track_after_audio() {
+    const COMMANDS: [&str; 6] = [
+        "open cdaudio alias cd",
+        "set cd time format msf",
+        "status cd number of tracks",
+        "status cd length",
+        "play cd from 3",
+        "close cd",
+    ];
+    for core in CORES {
+        let dir = cdimage::scratch("winmm_cd_extra");
+        let iso = cdimage::iso("TESTDISC", &[cdimage::file("A.TXT", b"a")]);
+        let data = (iso.len() / 2048) as u32;
+        // Five seconds of audio in track 2, then a data track after a
+        // 2-second pregap.
+        let cue = cdimage::mixed_disc(&dir, &iso, 375);
+        fs::write(dir.join("TRACK3.BIN"), cdimage::mode1_2352(&iso)).unwrap();
+        let mut sheet = fs::read_to_string(&cue).unwrap();
+        sheet.push_str(
+            "FILE \"TRACK3.BIN\" BINARY\r\n  TRACK 03 MODE1/2352\r\n    PREGAP 00:02:00\r\n    INDEX 01 00:00:00\r\n",
+        );
+        fs::write(&cue, sheet).unwrap();
+        let mut cpu = machine("cd_extra", core, &[("T.EXE", cd_program(&COMMANDS))], |cpu| {
+            let options = MountOptions::default();
+            cpu.bus.mount_drive(3, &cue, options, false).unwrap();
+        });
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        let text = printed(&cpu);
+        // Every string but the play works.
+        assert_eq!(cpu.errorlevel, 0x2F, "{core:?}: {text:?}");
+        let msf = |s: u32| format!("{:02}:{:02}:{:02}", s / 4500, s / 75 % 60, s % 75);
+        let lines: Vec<&str> = text.lines().collect();
+        // Track 3 starts at data + 150 + 375 + 150; the disc runs to a
+        // frame before it.
+        let length = msf(data + 150 + 375 + 150 - 1);
+        assert_eq!(lines, ["2", length.as_str()], "{core:?}");
+    }
+}
+
 /// A play or a seek whose flags name no parameter runs without the
 /// parameter block, as on Windows 98 SE: Drakan seeks to the end of its
 /// disc so. One that names one still needs the block.

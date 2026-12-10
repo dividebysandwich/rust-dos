@@ -31,6 +31,7 @@ pub const INTERRUPT_ENTRY: u16 = 0x1184;
 const DONE: u16 = 0x0100;
 const BUSY: u16 = 0x0200;
 const UNKNOWN_UNIT: u16 = 0x8101;
+const DRIVE_NOT_READY: u16 = 0x8102;
 const UNKNOWN_COMMAND: u16 = 0x8103;
 const CRC_ERROR: u16 = 0x8104;
 const SECTOR_NOT_FOUND: u16 = 0x8108;
@@ -52,6 +53,10 @@ const UNLOCKED: u32 = 0x0002;
 /// Bit 10 of the device status: the drive is playing audio, as the
 /// request header's busy bit says too.
 const AUDIO_PLAYING: u32 = 0x0400;
+/// The ADR field of a TOC entry and a Q subchannel that gives a position,
+/// which IOCTL input 0Bh reports in the low nibble of its control byte
+/// beside the control bits, on MS-DOS and on Windows 98 SE alike.
+const ADR_POSITION: u8 = 1;
 /// Volume size of a drive without an image, in 2048-byte sectors.
 const FOLDER_SECTORS: u32 = 0xFFFF;
 
@@ -622,6 +627,7 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
         Some(d) if d == drive => player.position(),
         _ => cpu.bus.mscdex.head[drive as usize],
     };
+    let windows = cpu.bus.win32.active();
     let bus = &mut cpu.bus;
     match bus.guest_read_8(buf as u32) {
         // Address of the device header.
@@ -661,9 +667,13 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
             let size = if bus.guest_read_8((buf + 1) as u32) == 1 { RAW_SECTOR } else { DATA_SECTOR };
             bus.guest_write_16((buf + 2) as u32, size as u16);
         }
-        // Volume size: the sectors up to the lead-out.
+        // Volume size: the sectors up to the lead-out. Windows 98 SE
+        // counts the lead-out's frames from 00:00:00, 150 more, and stops
+        // at the lead-out it reports (`CdImage::windows_toc`).
         0x08 => {
-            bus.guest_write_32((buf + 1) as u32, image.leadout());
+            let (_, leadout) = track_list(image, windows);
+            let size = if windows { leadout + cdrom::LBA_OFFSET } else { leadout };
+            bus.guest_write_32((buf + 1) as u32, size);
         }
         // Media changed: once after a new disc, then not.
         0x09 => {
@@ -672,20 +682,23 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
         }
         // Audio disk info: first and last track, lead-out address.
         0x0A => {
-            let tracks = image.tracks();
+            let (tracks, leadout) = track_list(image, windows);
             bus.guest_write_8((buf + 1) as u32, tracks.first().map_or(1, |t| t.number));
             bus.guest_write_8((buf + 2) as u32, tracks.last().map_or(1, |t| t.number));
-            bus.guest_write_32((buf + 3) as u32, cdrom::redbook(image.leadout()));
+            bus.guest_write_32((buf + 3) as u32, cdrom::redbook(leadout));
         }
-        // Audio track info: where a track starts and its control bits in
-        // the high nibble (40h for data).
+        // Audio track info: where a track starts, and its control bits in
+        // the high nibble (40h for data) over the ADR in the low one.
+        // Windows 98 SE fails a track it doesn't list with error 2, drive
+        // not ready.
         0x0B => {
             let number = bus.guest_read_8((buf + 1) as u32);
-            let Some(track) = image.tracks().iter().find(|t| t.number == number) else {
-                return SECTOR_NOT_FOUND;
+            let (tracks, _) = track_list(image, windows);
+            let Some(track) = tracks.iter().find(|t| t.number == number) else {
+                return if windows { DRIVE_NOT_READY } else { SECTOR_NOT_FOUND };
             };
             bus.guest_write_32((buf + 2) as u32, cdrom::redbook(track.start));
-            bus.guest_write_8((buf + 6) as u32, track.control << 4);
+            bus.guest_write_8((buf + 6) as u32, track.control << 4 | ADR_POSITION);
         }
         // Q channel: the track, index and times at the head, as the IDE
         // drive's READ SUB-CHANNEL reports them.
@@ -731,6 +744,13 @@ fn ioctl_input(cpu: &mut Cpu, drive: u8, image: &CdImage, buf: usize) -> u16 {
         _ => return UNKNOWN_COMMAND,
     }
     DONE
+}
+
+/// The tracks IOCTL input 0Ah, 0Bh and 08h report, and the lead-out:
+/// the disc's own on MS-DOS, and those Windows lists
+/// (`CdImage::windows_toc`) while the built-in Windows runs.
+fn track_list(image: &CdImage, windows: bool) -> (&[cdrom::image::Track], u32) {
+    if windows { image.windows_toc() } else { (image.tracks(), image.leadout()) }
 }
 
 /// IOCTL output: the control block at `buf` starts with its code.
