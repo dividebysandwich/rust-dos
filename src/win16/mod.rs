@@ -397,6 +397,21 @@ pub fn has_task_shim(cpu: &Cpu, shim: crate::win32::shims::Shim) -> bool {
     current_task(cpu).is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(shim))
 }
 
+/// Whether the thread `tid` is a Win16 task that hasn't ended and has
+/// the shim `shim`, as a timer's owner is checked where another thread
+/// runs.
+pub fn thread_has_task_shim(
+    win32: &crate::win32::Win32,
+    tid: u32,
+    shim: crate::win32::shims::Shim,
+) -> bool {
+    win32
+        .win16
+        .tasks
+        .iter()
+        .any(|t| t.tid == tid && t.exit_code.is_none() && t.shims.has(shim))
+}
+
 /// The time stamp `ms`, in milliseconds of the machine's clock, as the
 /// running task finds it: Windows 3.1's milliseconds at that time
 /// (`idle::win31_millis`) for a task with the shim `Win31Ticks`, so that

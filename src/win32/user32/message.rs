@@ -20,6 +20,7 @@ use super::{
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 use crate::win32::thread::{self, Wait};
 use std::collections::VecDeque;
@@ -1454,6 +1455,7 @@ fn take_message(
     super::input::poll(cpu);
     let now = cpu.bus.clock.now_micros();
     let pid = super::current_pid(cpu);
+    let win31 = crate::win16::thread_has_task_shim(&cpu.bus.win32, tid, Shim::Win31Ticks);
     let state = user(cpu);
     // Posted messages.
     let q = state.queue(tid)?;
@@ -1523,7 +1525,11 @@ fn take_message(
         .position(|t| t.tid == tid && t.due <= now && timer_wanted(state, t, &f))?;
     let t = &mut state.timers[i];
     if remove {
-        t.due = now + t.elapse as u64 * 1000;
+        t.due = if win31 {
+            crate::idle::win31_timer_due(now, t.elapse)
+        } else {
+            now + t.elapse as u64 * 1000
+        };
     }
     let (x, y) = state.input.cursor;
     let m = Msg {
@@ -2343,6 +2349,18 @@ fn idle_done(cpu: &mut Cpu, t: &Task, result: u32) -> Next {
 /// The smallest time between a timer's messages, in milliseconds.
 pub(super) const MIN_ELAPSE: u32 = 10;
 
+/// When a timer of the thread `owner` with a period of `elapse`
+/// milliseconds, counted from `now`, is due: at a tick of the PC's timer
+/// for a Win16 task with the shim `Win31Ticks`, as on Windows 3.1
+/// (`idle::win31_timer_due`), and `elapse` later for others.
+fn timer_due(cpu: &Cpu, owner: u32, now: u64, elapse: u32) -> u64 {
+    if crate::win16::thread_has_task_shim(&cpu.bus.win32, owner, Shim::Win31Ticks) {
+        crate::idle::win31_timer_due(now, elapse)
+    } else {
+        now + elapse as u64 * 1000
+    }
+}
+
 /// SetTimer(hwnd, id, elapse, proc): the timer's id.
 pub fn set_timer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     timer(cpu, args, false)
@@ -2379,6 +2397,8 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
         tid
     };
     let elapse = elapse.clamp(MIN_ELAPSE, 0x7FFF_FFFF);
+    let due = timer_due(cpu, owner, now, elapse);
+    let state = user(cpu);
     let mine = |t: &Timer| t.hwnd == 0 && t.id == id && t.tid == tid && t.system == system;
     let id = if hwnd == 0 && (id == 0 || !state.timers.iter().any(mine)) {
         // A timer without a window gets an id of its own, unless `id` is
@@ -2391,7 +2411,6 @@ fn timer(cpu: &mut Cpu, args: &[u32], system: bool) -> Option<u32> {
     } else {
         id
     };
-    let due = now + elapse as u64 * 1000;
     let timer = Timer {
         hwnd,
         id,

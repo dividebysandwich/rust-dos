@@ -109,7 +109,19 @@
 //! milliseconds at the time the message was stamped
 //! (`win16::task_time`, `win16::task_now`). TOOLHELP's TimerCount stays
 //! accurate to the millisecond, as KB Q81592 says it is on Windows 3.1,
-//! and reads timeGetTime's clock.
+//! and reads timeGetTime's clock. Windows for Workgroups 3.11 shows all
+//! of these: a posted message's time and GetMessageTime are GetTickCount
+//! when it was posted, a timer's callback gets the WM_TIMER's time, and
+//! TimerCount moves on by 1 ms with timeGetTime (`msgtime.c` there).
+//!
+//! A timer comes at the first tick at which GetTickCount has moved on its
+//! period since the timer's last message, as USER counts it down by each
+//! tick's step: one of 10 or 54 ms once a tick, of 56 to 100 ms every
+//! second tick, of 1000 ms every nineteenth, and one of 55 or 110 ms a
+//! tick later when a step of 54 ms falls in it (`timers.c` there). The
+//! built-in Windows sends it at its period, so a timer of 10 ms came five
+//! times a tick. With the shim, the task's timers come at those ticks
+//! (`idle::win31_timer_due`).
 
 pub mod gdi_heap;
 

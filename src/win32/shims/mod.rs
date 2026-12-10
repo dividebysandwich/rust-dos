@@ -61,8 +61,8 @@ pub enum Shim {
     /// GetTickCount, GetCurrentTime and GetSystemMSecCount give a Win16
     /// task Windows 3.1's time, which moves on once a tick of the PC's
     /// timer, every 54.925 ms, not every millisecond, and so do its
-    /// messages' times, GetMessageTime and its timers' callbacks
-    /// ([`win31`]).
+    /// messages' times, GetMessageTime and its timers' callbacks. Its
+    /// timers come at those ticks ([`win31`]).
     Win31Ticks = 5,
 }
 

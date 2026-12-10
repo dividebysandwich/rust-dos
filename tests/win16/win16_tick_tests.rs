@@ -11,6 +11,8 @@
 //! clock's step. TOOLHELP's TimerCount stays accurate to the millisecond,
 //! and the time of a message the task gets, and GetMessageTime, are
 //! Windows 3.1's milliseconds, which never run ahead of its GetTickCount.
+//! A timer comes at the tick at which GetTickCount has moved on its
+//! period.
 
 use crate::win16;
 
@@ -32,6 +34,7 @@ const GET_CURRENT_TASK: u16 = 36;
 const POST_APP_MESSAGE: u16 = 116;
 const GET_MESSAGE: u16 = 108;
 const GET_MESSAGE_TIME: u16 = 120;
+const SET_TIMER: u16 = 10;
 
 /// A program that waits until the clock `(module, ordinal)` moves on, so
 /// that it starts at a step, then until it moves on again, and ends with
@@ -140,6 +143,31 @@ fn message_time_after_step(message_time: bool) -> Code {
     code
 }
 
+/// A program that sets a timer of `elapse` ms without a window or a
+/// callback, gets two of its WM_TIMER messages, and ends with the low
+/// byte of the second one's time less the first one's.
+fn timer_period(elapse: u16) -> Code {
+    let user = GET_TICK_COUNT.0;
+    let mut code = Code::new();
+    code.emit(&[0x83, 0xEC, 0x14, 0x89, 0xE5]); // sub sp,20; mov bp,sp
+    // SetTimer(0, 0, elapse, NULL).
+    code.push(0).push(0).push(elapse).push(0).push(0);
+    code.call(user, SET_TIMER);
+    for i in 0..2 {
+        // GetMessage(ss:bp, 0, 0, 0).
+        code.emit(&[0x16, 0x55]); // push ss; push bp
+        code.push(0).push(0).push(0);
+        code.call(user, GET_MESSAGE);
+        code.emit(&[0x8B, 0x46, 0x0A]); // mov ax,[bp+10] (MSG16.time)
+        if i == 0 {
+            code.emit(&[0x89, 0xC6]); // mov si,ax
+        }
+    }
+    code.emit(&[0x29, 0xF0]); // sub ax,si
+    code.exit_al();
+    code
+}
+
 /// Whether `step` is a step of Windows 3.1's timer: 54.925 ms, rounded
 /// down to 54 or up to 55 by where the milliseconds fall.
 fn is_tick(step: u8) -> bool {
@@ -196,6 +224,24 @@ fn a_message_s_time_is_to_the_millisecond_without_the_shims() {
     assert!((5..54).contains(&late), "{late}\n{log}");
     let (late, log) = run_code("ticks_msgtime_98", &message_time_after_step(true), false);
     assert!((5..54).contains(&late), "{late}\n{log}");
+}
+
+#[test]
+fn a_timer_comes_once_a_tick_with_the_win31_shims() {
+    let (step, log) = run_code("ticks_timer_win31", &timer_period(10), true);
+    assert!(is_tick(step), "{step}\n{log}");
+}
+
+#[test]
+fn a_timer_of_56_ms_comes_every_second_tick_with_the_win31_shims() {
+    let (step, log) = run_code("ticks_timer56_win31", &timer_period(56), true);
+    assert!(step == 109 || step == 110, "{step}\n{log}");
+}
+
+#[test]
+fn a_timer_comes_at_its_period_without_the_shims() {
+    let (step, log) = run_code("ticks_timer_98", &timer_period(10), false);
+    assert!((10..=11).contains(&step), "{step}\n{log}");
 }
 
 /// `step_of(GET_TICK_COUNT)` as the file VAMPIRE.EXE, padded to the game's

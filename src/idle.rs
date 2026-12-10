@@ -1478,6 +1478,19 @@ pub(crate) fn win31_millis_start(ms: u64) -> u64 {
     (tick * WIN31_TICK_NS).div_ceil(1_000_000)
 }
 
+/// When a timer of Windows 3.1 with a period of `elapse` milliseconds,
+/// counted from `from` (microseconds of the machine's clock), is due: at
+/// the first tick of the PC's timer at which Windows 3.1's milliseconds
+/// have moved on at least `elapse` from theirs at `from`. A timer of 10
+/// or 55 ms so comes once a tick, one of 56 to 110 ms every second tick,
+/// and one of 110 ms a tick later when a step of 54 ms falls in it, as on
+/// Windows for Workgroups 3.11 (fixtures/probe-win16-ticks/).
+pub(crate) fn win31_timer_due(from: u64, elapse: u32) -> u64 {
+    let ms = win31_millis(from) + elapse as u64;
+    let tick = (ms * 1_000_000).div_ceil(WIN31_TICK_NS);
+    (tick * WIN31_TICK_NS).div_ceil(1000)
+}
+
 /// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
 /// same until the timer's next tick.
 pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
@@ -2492,6 +2505,35 @@ mod tests {
             let start = win31_millis_start(ms);
             assert_eq!(win31_millis(start * 1000), ms, "tick {tick}");
             assert!(start * 1_000_000 >= tick * WIN31_TICK_NS, "tick {tick}");
+        }
+    }
+
+    #[test]
+    fn a_windows_3_1_timer_comes_at_the_ticks_windows_for_workgroups_gives() {
+        // Period, and the ticks between two of its messages that
+        // fixtures/probe-win16-ticks/results-timers-wfw311-86box.txt
+        // shows.
+        let periods: [(u32, &[u64]); 9] = [
+            (10, &[1]),
+            (54, &[1]),
+            (55, &[1, 2]),
+            (56, &[2]),
+            (100, &[2]),
+            (110, &[2, 3]),
+            (120, &[3]),
+            (165, &[3, 4]),
+            (1000, &[19]),
+        ];
+        let tick = |micros: u64| micros * 1000 / WIN31_TICK_NS;
+        for (elapse, ticks) in periods {
+            let mut from = (5 * WIN31_TICK_NS).div_ceil(1000);
+            for _ in 0..500 {
+                let due = win31_timer_due(from, elapse);
+                let n = tick(due) - tick(from);
+                assert!(ticks.contains(&n), "{elapse} ms: {n} ticks");
+                assert_eq!(due, (tick(due) * WIN31_TICK_NS).div_ceil(1000));
+                from = due;
+            }
         }
     }
 
