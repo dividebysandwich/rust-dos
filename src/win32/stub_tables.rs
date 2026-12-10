@@ -22,8 +22,10 @@
 //! it, the test fails naming each line to add and the line it goes
 //! after; on a move, it names the entry to move to the end or to keep.
 //! CI runs these tests early in its linux-x86_64 test job, so the
-//! failure shows within minutes ("Function tables only grow at their
-//! ends" in docs/builtin-windows-architecture.md).
+//! failure shows within minutes, and there they also compare the tables
+//! with main's `stub_tables.txt`, which finds an entry put into the
+//! middle of both ("Function tables only grow at their ends" in
+//! docs/builtin-windows-architecture.md).
 //!
 //! Entries went into the middle of tables before that test was there.
 //! Those merged before the W32 section's version 71 (2026-11-15) can't
@@ -947,18 +949,31 @@ mod tests {
             for (i, table) in recorded.iter().enumerate() {
                 let Some(table_now) = now.get(i) else {
                     return Some(format!(
-                        "`{}` is gone from {list}: every table after it moved to another \
-                         index, and a saved state's stubs then call another DLL's \
-                         functions. Keep it at its place in the list",
+                        "`{}` is gone from {list}: a saved state's stubs may still call \
+                         its functions by their ids. Keep it at its place in the list",
                         table.0
                     ));
                 };
                 if table_now.0 != table.0 {
+                    let why = "every DLL or module after one put in or taken out moves to \
+                               another index, and a saved state's stubs then call another \
+                               DLL's functions";
+                    // Put in before it, or moved there from after it.
+                    if let Some(k) = now[i..].iter().position(|t| t.0 == table.0) {
+                        let put_in: Vec<String> =
+                            now[i..i + k].iter().map(|t| t.0.clone()).collect();
+                        let them = if k == 1 { "it" } else { "them" };
+                        return Some(format!(
+                            "{} went in before `{}` in {list}: {why}. Move {them} to the end \
+                             of the list",
+                            listed(&put_in),
+                            table.0
+                        ));
+                    }
                     return Some(format!(
-                        "`{}` is where `{}` was in {list}: every DLL or module after one \
-                         put in moves to another index, and a saved state's stubs then \
-                         call another DLL's functions. Move `{}` to the end of the list",
-                        table_now.0, table.0, table_now.0
+                        "`{}` is gone from {list} or renamed (`{}` is in its place): {why}. \
+                         Keep it under that name at its place in the list",
+                        table.0, table_now.0
                     ));
                 }
                 if let Some(why) = entry_moved(table, table_now) {
@@ -1030,8 +1045,7 @@ mod tests {
                 return Some(format!(
                     "`{table}`'s entry {j} was `{name}`, and {} went in before it: {why}. \
                      Move {them} to the end of the table, after `{}`, in the DLL's or \
-                     module's source, and record {them} at the end of the table's list \
-                     in stub_tables.txt",
+                     module's source. The bless command then records what is new",
                     listed(put_in),
                     names_now.last().unwrap(),
                 ));
@@ -1068,23 +1082,40 @@ mod tests {
     /// lacks, which went in at the ends of their tables and lists: what
     /// to write where in stub_tables.txt.
     fn unrecorded(text: &str, recorded: &[Table], now: &[Table]) -> Vec<String> {
+        let recorded_of = |table: &str| recorded.iter().find(|t| t.0 == table);
+        let at_line = |table: &str, count: usize| {
+            line_of(text, table, count).map_or(String::new(), |l| format!(" (line {l})"))
+        };
         let mut lacking = Vec::new();
-        for (table, names) in now {
-            match recorded.iter().find(|t| &t.0 == table) {
+        for (i, (table, names)) in now.iter().enumerate() {
+            match recorded_of(table) {
                 Some((_, old)) if old.len() < names.len() => {
                     let after = match old.last() {
                         Some(last) => format!("`{last}`"),
                         None => format!("`{table}`"),
                     };
-                    let line = line_of(text, table, old.len())
-                        .map_or(String::new(), |l| format!(" (line {l})"));
                     lacking.push(format!(
-                        "add {} to `{table}`, after {after}{line}",
-                        listed(&names[old.len()..])
+                        "add {} to `{table}`, after {after}{}",
+                        listed(&names[old.len()..]),
+                        at_line(table, old.len())
                     ));
                 }
                 Some(_) => {}
-                None => lacking.push(format!("add the table `{table}`, with {}", listed(names))),
+                None => {
+                    // The file has the tables in the order of `now`.
+                    let place = match i.checked_sub(1).map(|p| &now[p].0) {
+                        Some(previous) => {
+                            let line = recorded_of(previous)
+                                .map_or(String::new(), |(_, old)| at_line(previous, old.len()));
+                            format!("after the table `{previous}`{line}")
+                        }
+                        None => "before the first table".into(),
+                    };
+                    lacking.push(format!(
+                        "add the table `{table}`, with {}, {place}",
+                        listed(names)
+                    ));
+                }
             }
         }
         lacking
@@ -1105,6 +1136,18 @@ mod tests {
         }
     }
 
+    /// Why the tables only grow at their ends, and where the rule is.
+    const RULE: &str = "The built-in DLLs' and 16-bit modules' tables only grow at their \
+         ends, as saved states keep their order (\"Function tables only grow at their \
+         ends\" in docs/builtin-windows-architecture.md).";
+
+    /// Fails the test with `message`, which CI also shows on the run's
+    /// summary.
+    fn fail(message: &str) -> ! {
+        annotate(message);
+        panic!("{message}");
+    }
+
     /// The command that adds new entries and tables to stub_tables.txt.
     const BLESS: &str = "RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables";
 
@@ -1116,14 +1159,24 @@ mod tests {
         let recorded = read(&text);
         let now = tables_now();
         if let Some(why) = moved(&recorded, &now) {
-            let message = format!(
-                "{why}.\n\nThe built-in DLLs' and 16-bit modules' tables only grow at their \
-                 ends, as saved states keep their order (\"Function tables only grow at \
-                 their ends\" in docs/builtin-windows-architecture.md). `{BLESS}` writes \
-                 stub_tables.txt only once nothing has moved."
-            );
-            annotate(&message);
-            panic!("{message}");
+            fail(&format!(
+                "{why}.\n\n{RULE} `{BLESS}` writes stub_tables.txt only once nothing has moved."
+            ));
+        }
+        // The file as the change's base had it (main's, in CI). An entry
+        // put into the middle and written into the file by hand, or a
+        // merge that put the branch's entries before main's, keeps the
+        // file and the tables in step, and only this finds it.
+        if let Some(base) = std::env::var_os("RUST_DOS_STUB_TABLES_BASE") {
+            let base = read(&std::fs::read_to_string(base).unwrap());
+            if let Some(why) = moved(&base, &now) {
+                fail(&format!(
+                    "Against main's stub_tables.txt: {why}.\n\n{RULE} This file has \
+                     the same order as the tables, so put both back in main's order: move \
+                     the entries in the source, then run `git checkout origin/main -- \
+                     src/win32/stub_tables.txt` and `{BLESS}`."
+                ));
+            }
         }
         if recorded != now {
             if std::env::var_os("RUST_DOS_BLESS_STUB_TABLES").is_some() {
@@ -1134,14 +1187,12 @@ mod tests {
             if lacking.is_empty() {
                 lacking.push("put the tables in the order the bless run writes".into());
             }
-            let message = format!(
+            fail(&format!(
                 "src/win32/stub_tables.txt doesn't record what this change added at the \
                  ends of the tables:\n  - {}\nRun `{BLESS}`, which writes these lines, and \
                  commit the file.",
                 lacking.join("\n  - ")
-            );
-            annotate(&message);
-            panic!("{message}");
+            ));
         }
     }
 
@@ -1165,10 +1216,18 @@ mod tests {
         let mut dll_put_in = now.clone();
         dll_put_in.insert(1, ("DLL EARLY.DLL".into(), vec!["First".into()]));
         let why = moved(&now, &dll_put_in).unwrap();
+        assert!(why.contains("`DLL EARLY.DLL` went in before"), "{why}");
+        assert!(why.contains("Move it to the end of the list"), "{why}");
+        // A DLL taken out of the middle of the list, which moves those
+        // after it, isn't one put in.
+        let mut dll_taken_out = now.clone();
+        let gone = dll_taken_out.remove(1).0;
+        let why = moved(&now, &dll_taken_out).unwrap();
         assert!(
-            why.contains("Move `DLL EARLY.DLL` to the end of the list"),
+            why.contains(&format!("`{gone}` is gone from `DLLS`")),
             "{why}"
         );
+        assert!(!why.contains("Move"), "{why}");
         // A function renamed in place.
         let mut renamed = now.clone();
         renamed[4].1[2] = "Renamed".into();
@@ -1236,11 +1295,22 @@ mod tests {
                 "add `{added}` to `DLL OLEAUT32.DLL`, after `{last}` (line {line})"
             )]
         );
+        // A table not recorded, with the one it goes after.
+        let msvcrt = now.iter().position(|t| t.0 == "VARS MSVCRT.DLL").unwrap();
+        let (previous, previous_names) = &now[msvcrt - 1];
         let mut without = now.clone();
-        without.retain(|t| t.0 != "VARS MSVCRT.DLL");
-        let lacking = unrecorded(&write(&without), &without, &now);
+        without.remove(msvcrt);
+        let text = write(&without);
+        let header = text.lines().position(|l| l == previous).unwrap();
+        let line = header + previous_names.len() + 1;
+        let lacking = unrecorded(&text, &without, &now);
         assert_eq!(lacking.len(), 1);
         assert!(lacking[0].starts_with("add the table `VARS MSVCRT.DLL`, with `"));
+        assert!(
+            lacking[0].ends_with(&format!(", after the table `{previous}` (line {line})")),
+            "{}",
+            lacking[0]
+        );
     }
 
     #[test]
