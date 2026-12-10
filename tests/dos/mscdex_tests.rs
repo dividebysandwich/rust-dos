@@ -29,6 +29,12 @@ fn int2f(cpu: &mut Cpu, ax: u16, bx: u16, cx: u16) {
     cpu.set_bx(bx);
     cpu.set_cx(cx);
     int2f::handle(cpu);
+    // A read waits in MSCDEX until the drive has the sectors: let the
+    // time pass and call again, as the processor does.
+    while std::mem::take(&mut cpu.hle_retry) {
+        cpu.bus.clock.stall(100_000);
+        int2f::handle(cpu);
+    }
 }
 
 #[test]
@@ -501,6 +507,32 @@ fn a_copylok_band_fails_to_read() {
         0x77,
         "the sector after the band, raw"
     );
+}
+
+/// Reads take the drive's time (`cdrom::timing`): the caller waits in
+/// MSCDEX while the drive reaches the sectors, reads them and sends them.
+/// The sector after the last one read is in the drive's buffer almost at
+/// once, as the drive reads on, but one before it is a seek and most of
+/// a turn of the disc away. Copy protections time such reads.
+#[test]
+fn absolute_reads_take_the_drives_time() {
+    let (mut cpu, _) = disc("timing");
+    cpu.set_es(0x3100);
+    let read = |cpu: &mut Cpu, lba: u32| {
+        cpu.set_si((lba >> 16) as u16);
+        cpu.set_di(lba as u16);
+        cpu.set_dx(1);
+        let start = cpu.bus.clock.now_ns();
+        int2f(cpu, 0x1508, 0, 3);
+        assert!(!cpu.get_cpu_flag(CpuFlags::CF));
+        (cpu.bus.clock.now_ns() - start) as f64 / 1e6
+    };
+    let first = read(&mut cpu, 20);
+    assert!(first > 0.0, "{first} ms");
+    let next = read(&mut cpu, 21);
+    let back = read(&mut cpu, 19);
+    assert!(back > 2.0, "{first} ms, {next} ms, then {back} ms");
+    assert!(next * 4.0 < back, "{first} ms, {next} ms, then {back} ms");
 }
 
 /// Seek (83h) to sector `lba` in HSG addressing.
