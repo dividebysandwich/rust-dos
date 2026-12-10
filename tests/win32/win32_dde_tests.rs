@@ -4,7 +4,8 @@
 //! that reads an EXECUTE, POKE, ADVISE or DATA a block of its own with
 //! the data's bytes, and neither process sees what the other writes to
 //! its block, or loses its block when the other frees its own.
-//! PackDDElParam gives two words for an ACK.
+//! PackDDElParam gives two words for an ACK. The text of WM_GETTEXT
+//! and SetWindowTextA crosses between the processes too.
 //!
 //! In one process both ends have the same handle here. On Windows 98 SE
 //! only EXECUTE has that, and the others are copied.
@@ -91,6 +92,10 @@ const COMMANDS_2: u32 = 0x104;
 /// What T.EXE logs when the messages wait, and before it goes on.
 const WAITS: u32 = 0x110;
 const GOES_ON: u32 = 0x120;
+/// Text the other process's window gives or gets
+/// (`text_crosses_processes`).
+const GOT_TEXT: u32 = 0x130;
+const NEW_TEXT: u32 = 0x140;
 
 const KERNEL32: &[&str] = &[
     "ExitProcess",
@@ -117,6 +122,9 @@ const USER32: &[&str] = &[
     "PackDDElParam",
     "ReuseDDElParam",
     "UnpackDDElParam",
+    "SendMessageA",
+    "SetWindowTextA",
+    "GetWindowTextA",
 ];
 
 /// Where a program's data and imports are, for its code.
@@ -165,7 +173,7 @@ fn call(a: &mut CodeAssembler, l: &Layout, name: &str, args: &[Arg]) -> Result<(
 /// A program with the imports above and the code `f` makes. EBX is 0 at
 /// the start, and the code keeps its checks' bits there.
 fn program(f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>) -> Vec<u8> {
-    let mut data = vec![0u8; 0x130];
+    let mut data = vec![0u8; 0x150];
     let texts: [(u32, &[u8]); 7] = [
         (CHILD, b"C.EXE"),
         (STATIC, b"STATIC"),
@@ -1327,4 +1335,47 @@ fn a_state_keeps_the_dde_messages_and_commands_that_wait() {
     cpu.errorlevel = 0;
     let after = run_to_end(test, &mut cpu);
     assert_eq!((before, after), (0x1F, 0x1F));
+}
+
+#[test]
+fn text_crosses_processes() {
+    // T.EXE sends WM_GETTEXT to C.EXE's window, with a buffer in its own
+    // memory: bit 0 if the window's title, "DdeC", comes back there and
+    // the result is its length. Then it writes "Zz" at NEW_TEXT, which
+    // C.EXE's copy of the data doesn't have, and gives C.EXE's window
+    // that title: bit 1 if GetWindowTextA gives it back. Windows 98 SE
+    // copies the data of the system messages that point to it between
+    // processes, and changes the title of another process's window
+    // without WM_SETTEXT (fixtures/probe-cross-process-messages).
+    const WM_GETTEXT: i32 = 0x0D;
+    let parent = program(|a, l| {
+        start_child(a, l)?;
+        meet_child(a, l)?;
+        let failed = a.create_label();
+        let args = [Arg::Val(PEER), Arg::I(WM_GETTEXT), Arg::I(16), Arg::At(GOT_TEXT)];
+        call(a, l, "SendMessageA", &args)?;
+        check_eax(a, l, Arg::I(4), failed)?;
+        a.mov(eax, dword_ptr(l.at(GOT_TEXT)))?;
+        check_eax(a, l, Arg::I(i32::from_le_bytes(*b"DdeC")), failed)?;
+        passed(a, 1, failed)?;
+        let failed = a.create_label();
+        a.mov(dword_ptr(l.at(NEW_TEXT)), i32::from_le_bytes(*b"Zz\0\0"))?;
+        call(a, l, "SetWindowTextA", &[Arg::Val(PEER), Arg::At(NEW_TEXT)])?;
+        let args = [Arg::Val(PEER), Arg::At(GOT_TEXT), Arg::I(16)];
+        call(a, l, "GetWindowTextA", &args)?;
+        check_eax(a, l, Arg::I(2), failed)?;
+        // "Zz" and its NUL, over the "DdeC" of the first part.
+        a.mov(eax, dword_ptr(l.at(GOT_TEXT)))?;
+        a.and(eax, 0x00FF_FFFF)?;
+        check_eax(a, l, Arg::I(i32::from_le_bytes(*b"Zz\0\0")), failed)?;
+        passed(a, 2, failed)?;
+        post(a, l, WM_GO, Arg::I(0))?;
+        finish_with_child(a, l)
+    });
+    let child = program(|a, l| {
+        meet_parent(a, l)?;
+        take(a, l, WM_GO)?;
+        finish(a, l)
+    });
+    assert_eq!(run("text", parent, Some(child)), 3);
 }

@@ -1276,7 +1276,10 @@ pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
 
 /// Run `f` with the running process and the bus, for work on the
 /// process's memory.
-fn with_process<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T) -> T {
+pub(crate) fn with_process<T>(
+    cpu: &mut Cpu,
+    f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T,
+) -> T {
     let index = cpu.bus.win32.running;
     let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
     let result = f(&mut process, &mut cpu.bus);

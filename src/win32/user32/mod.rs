@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub mod hook;
 pub mod input;
+mod marshal;
 pub mod menu;
 pub mod message;
 pub mod monitor;
