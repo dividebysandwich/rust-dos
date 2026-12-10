@@ -145,10 +145,9 @@ fn an_exe_from_the_shell_starts_with_the_iret_stamped() {
     // holds the IRET INT 1/3/4 point at, in the shell's code, and
     // nothing wrote it again until the shell reloaded: every .EXE
     // started from the prompt or a batch file ran with those vectors
-    // aimed at zeros. (James Bond: The Stealth Affair wedges when
-    // its INT 61h handler runs INT 3 into the cleared byte.) The
-    // load stamps it again, and the program's INT 3, INT 1 and
-    // INT 4 come straight back.
+    // aimed at zeros, and James Bond: The Stealth Affair wedges on
+    // an INT 3 into the cleared byte. The load stamps it again,
+    // and the program's INT 3, INT 1 and INT 4 come straight back.
     let exe = ints_exe();
     let base = scratch("exe_iret", &[("INTS.EXE", &exe)]);
     let mut cpu = Cpu::new(base);
@@ -158,18 +157,27 @@ fn an_exe_from_the_shell_starts_with_the_iret_stamped() {
     assert_eq!(cpu.bus.read_8(at), 0xCF);
 
     assert!(cpu.load_executable("INTS.EXE", None));
-    assert_eq!(ivt(&cpu, 0x03), (SHELL_SEGMENT, offset));
+    for vector in [0x01, 0x03, 0x04] {
+        assert_eq!(
+            ivt(&cpu, vector),
+            (SHELL_SEGMENT, offset),
+            "INT {vector:02X}h"
+        );
+    }
     assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the program load");
 
     // Through INT 3, INT 1 and INT 4 to the HLT, wherever the .EXE
     // entry segment sits.
+    let mut reached = false;
     for _ in 0..1000 {
         let here = cpu.get_physical_addr(cpu.cs(), cpu.ip());
         if cpu.bus.read_8(here) == 0xF4 {
+            reached = true;
             break;
         }
         cpu.step();
     }
+    assert!(reached, "no HLT reached; at {:04X}:{:04X}", cpu.cs(), cpu.ip());
     assert_eq!(cpu.ax(), 0x1234);
 }
 

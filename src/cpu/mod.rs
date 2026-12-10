@@ -2271,11 +2271,11 @@ impl Cpu {
             // the DOS band cleared (0500h to the first MCB), which
             // holds the IRET that INT 01h, 03h and 04h point at
             // (`shell::dos_iret`), and nothing wrote it again: every
-            // such program ran with those vectors aimed at zeros.
-            // (James Bond: The Stealth Affair wedges when its INT 61h
-            // handler runs INT 3 into the cleared byte.) Stamp it, so
-            // a program starts with the byte in place. On a booted
-            // system the region is the guest's DOS's, not ours.
+            // such program ran with those vectors aimed at zeros,
+            // and James Bond: The Stealth Affair wedges on an INT 3
+            // into the cleared byte. Stamp it, so a program starts
+            // with the byte in place. On a booted system the region
+            // is the guest's DOS's, not ours.
             if self.bus.boot.is_none() {
                 crate::shell::stamp_dos_iret(&mut self.bus);
             }

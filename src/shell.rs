@@ -126,8 +126,9 @@ pub fn labels() -> ShellLabels {
 /// flags of a button it has no pointer to, and calls the button only
 /// while bit 4 of them is clear. The byte sits in the shell's code
 /// image, in the band the loaders clear (0500h to the first MCB:
-/// `load_shell`, and `load_exe` for a program started from the shell),
-/// so `stamp_dos_iret` puts it back at every program load.
+/// `load_shell`, and `load_exe` for a program started from the
+/// shell), so `stamp_dos_iret` puts it back at every successful
+/// program load.
 pub fn dos_iret() -> u32 {
     (crate::cpu::SHELL_SEGMENT as u32) << 16 | labels().int_iret as u32
 }

@@ -509,9 +509,9 @@ pub fn install(bus: &mut Bus) {
 
     // The IRET that INT 01h, 03h and 04h point at is in the shell's
     // code, which the shell puts there again each time it loads; this
-    // one is for a program that runs before it does. A program load
-    // stamps it again (`load_program_bytes`): the loaders clear the
-    // band it sits in before a shell-started .EXE.
+    // one is for a program that runs before it does. A successful
+    // program load stamps it again (`load_program_bytes`): the
+    // loaders clear the band it sits in before a shell-started .EXE.
     crate::shell::stamp_dos_iret(bus);
     write_ivt(bus, &default_ivt());
     // The video BIOS's VESA data.
