@@ -1409,7 +1409,7 @@ mod tests {
         (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
         (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
         (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
-        (169, 0xED73_0E50_98AE_EBEB), // WININET's sessions
+        (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

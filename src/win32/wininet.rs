@@ -190,8 +190,8 @@ const ERROR_INTERNET_INCORRECT_HANDLE_TYPE: u32 = 12018;
 const ERROR_INTERNET_CANNOT_CONNECT: u32 = 12029;
 /// What InternetSetStatusCallback returns when it fails.
 const INTERNET_INVALID_STATUS_CALLBACK: u32 = 0xFFFF_FFFF;
-/// The first handle a session gets, as on Windows 98 SE, and the step to
-/// the next.
+/// The first handle a process's session gets, as on Windows 98 SE. The
+/// next one gets the handle 4 above.
 const FIRST_HANDLE: u32 = 0x00CC_0004;
 
 const INTERNET_OPEN_TYPE_PRECONFIG: u32 = 0;
@@ -204,8 +204,6 @@ const HANDLE_TYPE_INTERNET: u32 = 1;
 /// A session InternetOpenA opened.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Session {
-    /// The process that opened it.
-    owner: u32,
     /// The user agent, None for a null one.
     agent: Option<Vec<u8>>,
     /// The access type asked for (INTERNET_OPEN_TYPE_*).
@@ -216,15 +214,17 @@ pub(crate) struct Session {
     callback: u32,
 }
 
-/// The sessions open, by handle, and the handle the next one gets.
+/// The sessions open, by the process that opened each and its handle,
+/// and the handle each process's next session gets. WININET's handles
+/// are the process's own on Windows, so each process's first session
+/// gets FIRST_HANDLE, whatever other processes opened.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct State {
-    sessions: BTreeMap<u32, Session>,
-    next: u32,
+    sessions: BTreeMap<(u32, u32), Session>,
+    next: BTreeMap<u32, u32>,
 }
 
 crate::state_fields!(Session {
-    owner,
     agent,
     access,
     proxy,
@@ -241,15 +241,14 @@ fn state(cpu: &mut Cpu) -> &mut State {
 /// one.
 fn session(cpu: &mut Cpu, handle: u32) -> Option<&mut Session> {
     let owner = super::process(cpu).id;
-    state(cpu)
-        .sessions
-        .get_mut(&handle)
-        .filter(|s| s.owner == owner)
+    state(cpu).sessions.get_mut(&(owner, handle))
 }
 
 /// A process's sessions close as it ends.
 pub(super) fn process_ended(cpu: &mut Cpu, owner: u32) {
-    state(cpu).sessions.retain(|_, s| s.owner != owner);
+    let state = state(cpu);
+    state.sessions.retain(|&(o, _), _| o != owner);
+    state.next.remove(&owner);
 }
 
 /// The string at `at`, None for a null pointer.
@@ -282,8 +281,8 @@ fn internet_open_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         (None, None)
     };
+    let owner = super::process(cpu).id;
     let session = Session {
-        owner: super::process(cpu).id,
         agent: string(cpu, agent),
         access,
         proxy,
@@ -291,9 +290,10 @@ fn internet_open_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         callback: 0,
     };
     let state = state(cpu);
-    let handle = state.next.max(FIRST_HANDLE);
-    state.next = handle + 4;
-    state.sessions.insert(handle, session);
+    let next = state.next.entry(owner).or_insert(FIRST_HANDLE);
+    let handle = *next;
+    *next += 4;
+    state.sessions.insert((owner, handle), session);
     super::set_last_error(cpu, 0);
     Some(handle)
 }
@@ -302,12 +302,11 @@ fn internet_open_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// of the process, else FALSE with ERROR_INVALID_HANDLE, a null handle
 /// and one closed before included.
 fn internet_close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0];
-    if session(cpu, handle).is_none() {
+    let owner = super::process(cpu).id;
+    if state(cpu).sessions.remove(&(owner, args[0])).is_none() {
         super::set_last_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    state(cpu).sessions.remove(&handle);
     super::set_last_error(cpu, 0);
     Some(TRUE)
 }
