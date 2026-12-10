@@ -506,6 +506,7 @@ impl Item {
             MidiPort => each(s, std::iter::once(String::new()).chain(midi_ports()), |s, port| s.sound.midiport = port),
             HardDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.hard_disk_speed = speed),
             FloppyDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.floppy_disk_speed = speed),
+            CdSpeed => each(s, crate::diskio::CdSpeed::all(), |s, speed| s.disk.cd_speed = speed),
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),

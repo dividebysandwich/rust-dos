@@ -229,9 +229,13 @@ impl Core {
             mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
         }
         mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
+        // A drive that can't be set up stops the start, as the program's
+        // does: a game would otherwise run without its CD and end at once.
         for (spec, replace) in mounts {
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
-                warnings.push(format!("drive {}: {}: {}", rust_dos::disk::drive_key(spec.drive), spec.path.display(), e));
+                let key = rust_dos::disk::drive_key(spec.drive);
+                let path = spec.path.display();
+                return Err(format!("Drive {}: can't be set up from {}: {}", key, path, e));
             }
         }
         cpu.bus.config_dir = Some(base.dir().to_path_buf());

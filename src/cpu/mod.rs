@@ -2097,16 +2097,42 @@ impl Cpu {
     }
 
     /// The contents of a program or batch file, on any drive: a host
-    /// directory, a disk or CD image or a drive held in memory. Reading it
-    /// takes the time the drive's speed says.
+    /// directory, a disk or CD image or a drive held in memory. Reading
+    /// what DOS's EXEC reads takes the time the drive's speed says
+    /// (`diskio::program_image_len`).
     pub(crate) fn read_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        let bytes = self.bus.disk.file_data(filename)?.read().ok()?;
+        self.read_program(filename, false)
+    }
+
+    /// `read_program_file` of a Windows program that the built-in Windows
+    /// loads: reading what its loader reads takes the drive's time.
+    pub(crate) fn read_module_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.read_program(filename, true)
+    }
+
+    fn read_program(&mut self, filename: &str, windows: bool) -> Option<crate::memfs::Bytes> {
+        let bytes = self.peek_program_file(filename)?;
+        let image = crate::diskio::program_image_len(&bytes, windows);
+        self.charge_program_read(filename, image as u32);
+        Some(bytes)
+    }
+
+    /// `read_program_file` without the drive's time, for a file that may
+    /// be passed over after a look at its headers: its caller charges
+    /// what it read (`charge_program_read`).
+    pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.bus.disk.file_data(filename)?.read().ok()
+    }
+
+    /// Charge the drive of the program file `filename` for opening it and
+    /// reading its first `bytes`, at the speed the drive's setting says.
+    pub(crate) fn charge_program_read(&mut self, filename: &str, bytes: u32) {
         if let Some(drive) = self.bus.disk.drive_of(filename) {
             let key = self.bus.disk.file_key(filename);
             let access = crate::disknoise::Access::File { write: false, key };
-            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes.len() as u32, access);
+            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes, access);
+            self.bus.cd_path_read(filename, bytes);
         }
-        Some(bytes)
     }
 
     /// Start the built-in DOS as the session does (`startup`): the shell,

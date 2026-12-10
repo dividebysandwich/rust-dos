@@ -32,7 +32,7 @@ pub const GA_IPCSHARE: u8 = 0x10;
 const GMEM_DISCARDED: u16 = 0x4000;
 
 /// The largest block: 16 MB less 64 KB.
-const MAX_ALLOC: u32 = 0x00FF_0000;
+pub const MAX_ALLOC: u32 = 0x00FF_0000;
 
 /// A block of the global heap.
 #[derive(Clone, Debug, Default)]
@@ -148,6 +148,7 @@ pub fn create_block(
             fixed_memory,
         },
     );
+    super::thhook::note(cpu, ldt::index(sel));
     Some(handle)
 }
 
@@ -191,7 +192,10 @@ pub fn alloc(cpu: &mut Cpu, flags: u16, size: u32, owner: u16, code: bool) -> u1
     if size == 0 {
         return create_block(cpu, flags, 0, 1, owner, code, false).unwrap_or(0);
     }
-    if size >= MAX_ALLOC - 0x1F {
+    // Windows 98 SE gives up to 16 MB less 64 KB, GlobalCompact's
+    // largest block, and a size just below it rounded up to that
+    // (fixtures/probe-win16-memmaninfo).
+    if size > MAX_ALLOC {
         return 0;
     }
     let size = (size + 0x1F) & !0x1F;
@@ -224,6 +228,7 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
+    super::thhook::note(cpu, ldt::index(sel));
     let system = win16(cpu).system;
     for i in 0..a.selectors {
         ldt::write(cpu, system, sel + i * ldt::AHINCR, 0);
@@ -369,6 +374,8 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
     };
     let handle = entry.handle;
     state.arena.insert(ldt::index(new_sel), entry);
+    super::thhook::note(cpu, ldt::index(sel));
+    super::thhook::note(cpu, ldt::index(new_sel));
     handle
 }
 

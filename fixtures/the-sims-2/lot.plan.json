@@ -30,7 +30,9 @@
      "dynrec.flushes",
      "dynrec.live_blocks",
      "free_space.folders",
-     "free_space.stats"
+     "free_space.stats",
+    "free_space.host_stats",
+    "free_space.host_listings"
     ]
    }
   }

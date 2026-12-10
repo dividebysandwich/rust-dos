@@ -1222,13 +1222,20 @@ fn enter_desktop_mode(cpu: &mut Cpu) {
     crate::win32::screen::set_desktop_mode(cpu);
 }
 
-/// Put the desktop back on the screen after a DirectDraw mode: its
-/// mode again, and everything painted.
+/// Put the desktop back on the screen after a DirectDraw mode or a
+/// Win16 program's own mode: its mode again, the mouse's range over it,
+/// and everything painted.
 pub fn restore_desktop(cpu: &mut Cpu) {
     if !user(cpu).desktop {
         return;
     }
     enter_desktop_mode(cpu);
+    // The mouse's range may still be the mode's that was on the screen:
+    // Glide's, or the VGA mode a Win16 program set through INT 10h
+    // between the display switches (`win16::dos`).
+    let (w, h) = sysparams::screen_size(cpu);
+    let mouse = &mut cpu.bus.mouse;
+    (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
     redraw_screen(cpu);
 }
 

@@ -437,13 +437,13 @@ const KEYBOARD_SETTINGS: [(u32, &str, u32); 2] =
 /// from WIN.INI's `[windows]` section. Windows 95's setup moves the
 /// WIN.INI values into the registry; here nothing does, so a value the
 /// registry doesn't have comes from WIN.INI, where a Windows 3.1 setup
-/// put it, and then Windows' default. WIN.INI's values are read as
-/// Windows 3.1 reads them, with GetProfileInt; the registry's as Wine
-/// reads them, the digits at the start (wcstol), so text with none is
-/// 0. Both are kept as they are, out of range or not, as Wine keeps
-/// the registry's: SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give
-/// them back, and `program_keyboard` takes a value over the largest as
-/// the largest.
+/// put it, and then Windows' default. WIN.INI's values are read with
+/// GetProfileInt, as Windows 98 SE reads them, hexadecimal included
+/// (fixtures/probe-profile-int); the registry's as Wine reads them, the
+/// digits at the start (wcstol), so text with none is 0. Both are kept
+/// as they are, out of range or not, as Wine keeps the registry's:
+/// SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give them back, and
+/// `program_keyboard` takes a value over the largest as the largest.
 pub fn read_keyboard_settings(cpu: &mut Cpu) {
     let hkcu = crate::win32::registry::HKEY_CURRENT_USER;
     let registry = crate::win32::registry::string_values(cpu, &[(hkcu, KEYBOARD_KEY)]);
@@ -454,7 +454,7 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, text)| {
                 let text = crate::dosstr::to_bytes(text.trim_start());
-                crate::win32::kernel32::parse_int(&text)
+                leading_decimal(&text)
             });
         let value = stored.or_else(|| {
             let key = name.as_bytes();
@@ -465,6 +465,22 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             None => user(cpu).params.retain(|p| p.0 != action),
         }
     }
+}
+
+/// The number at the start of a registry value's text: an optional '-'
+/// and decimal digits, in 32 bits; 0 if there are none. Wine reads the
+/// value with wcstol in base 10, which also takes a '+' and stops at
+/// the 32-bit limits; this does neither.
+fn leading_decimal(text: &[u8]) -> u32 {
+    let (negative, digits) = match text.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, text),
+    };
+    let n = digits
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .fold(0u32, |n, &d| n.wrapping_mul(10).wrapping_add((d - b'0') as u32));
+    if negative { n.wrapping_neg() } else { n }
 }
 
 /// SPI_SETKEYBOARDSPEED or SPI_SETKEYBOARDDELAY (`action`) set the
@@ -737,9 +753,10 @@ pub fn enum_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ChangeDisplaySettingsA(devmode, flags): set the mode the DEVMODEA
-/// gives (`set_display_mode`), the desktop's for what it leaves out;
-/// with no DEVMODEA the desktop's own mode again. CDS_TEST only says
-/// whether the mode is there.
+/// gives (`set_display_mode`). With no DEVMODEA it is the desktop's own
+/// mode again. A width or height that dmFields leaves out, or gives as
+/// 0, makes the size the desktop's own, and such a depth makes the depth
+/// its own (`mode_asked`). CDS_TEST only says whether the mode is there.
 pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CDS_TEST: u32 = 2;
     let (at, flags) = (args[0], args[1]);
@@ -747,30 +764,60 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(set_display_mode(cpu, None));
     }
     let fields = cpu.bus.guest_read_32(at + 40);
-    let d = screen::desktop(cpu);
-    let field = |cpu: &mut Cpu, bit: u32, offset: u32, own: u32| {
+    let named = |cpu: &mut Cpu, bit: u32, offset: u32| {
         if fields & bit != 0 {
             cpu.bus.guest_read_32(at + offset)
         } else {
-            own
+            0
         }
     };
     // DM_BITSPERPEL, DM_PELSWIDTH and DM_PELSHEIGHT.
-    let bpp = field(cpu, 0x4_0000, 104, d.bpp);
-    let width = field(cpu, 0x8_0000, 108, d.width);
-    let height = field(cpu, 0x10_0000, 112, d.height);
+    let bpp = named(cpu, 0x4_0000, 104);
+    let width = named(cpu, 0x8_0000, 108);
+    let height = named(cpu, 0x10_0000, 112);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let mode = (width, height, bpp);
+    let own = own_mode(cpu);
+    let mode = mode_asked((width, height, bpp), own);
     if flags & CDS_TEST != 0 {
-        return Some(if settable(cpu, mode) {
+        return Some(if mode == own || settable(cpu, mode) {
             DISP_CHANGE_SUCCESSFUL
         } else {
             DISP_CHANGE_BADMODE
         });
     }
+    if mode == own {
+        return Some(set_display_mode(cpu, None));
+    }
     Some(set_display_mode(cpu, Some(mode)))
+}
+
+/// The desktop's own mode, as Display Properties set it: its size and
+/// bits a pixel when no program has set another.
+fn own_mode(cpu: &Cpu) -> (u32, u32, u32) {
+    let (w, h) = crate::win32::version::own_size(&cpu.bus.win32);
+    (w, h, screen::own_bpp(cpu))
+}
+
+/// The mode ChangeDisplaySettingsA sets for a DEVMODEA's `width`,
+/// `height` and `bpp`, each 0 where dmFields leaves it out, on a desktop
+/// whose own mode is `own`. Windows 98 SE takes the desktop's own
+/// width and height together when either size is 0, and its own depth
+/// when the depth is, from whatever mode the screen is in
+/// (fixtures/probe-change-display-settings-zero-size): from 800x600 at
+/// 16 bits on a 640x480 desktop at 8, 0x600 or a width of 640 alone
+/// gives 640x480 at 16 bits, 800x600 with a depth of 0 gives 800x600 at
+/// 8, and no fields give 640x480 at 8. Trudy's Time & Place House quits
+/// with a size of 0x0 to get the desktop's mode back.
+fn mode_asked((width, height, bpp): (u32, u32, u32), own: (u32, u32, u32)) -> (u32, u32, u32) {
+    let (width, height) = if width == 0 || height == 0 {
+        (own.0, own.1)
+    } else {
+        (width, height)
+    };
+    let bpp = if bpp == 0 { own.2 } else { bpp };
+    (width, height, bpp)
 }
 
 /// GetThreadDesktop(tid): the handle Windows 98's USER32 gives for any
@@ -903,6 +950,53 @@ mod tests {
         set_display_mode(&mut cpu, Some((640, 480, 16)));
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
+        assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// A size that a DEVMODEA leaves out or gives as 0 is the desktop's
+    /// own size, and such a depth its own depth, from any mode, as on
+    /// Windows 98 SE (fixtures/probe-change-display-settings-zero-size).
+    /// CDS_TEST passes each of these calls and changes nothing.
+    #[test]
+    fn a_size_or_depth_of_0_or_left_out_is_the_desktops_own() {
+        const AT: u32 = 0x2_0000;
+        // DM_PELSWIDTH, DM_PELSHEIGHT and DM_BITSPERPEL.
+        const W: u32 = 0x8_0000;
+        const H: u32 = 0x10_0000;
+        const B: u32 = 0x4_0000;
+        let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+        let call = |cpu: &mut Cpu, fields: u32, w: u32, h: u32, bpp: u32, flags: u32| {
+            let mut dm = devmode((w, h, bpp));
+            dm[40..44].copy_from_slice(&fields.to_le_bytes());
+            cpu.bus.guest_write_bytes(AT, &dm);
+            change_display_settings(cpu, &[AT, flags]).unwrap()
+        };
+        // From 800x600 at the desktop's depth, then at 16 bits; fields,
+        // sizes and depth; the mode the call sets.
+        for (from, (fields, w, h, bpp), to) in [
+            (32, (W | H, 0, 0, 0), (640, 480, 32)),
+            (32, (W | H, 0, 600, 0), (640, 480, 32)),
+            (32, (W | H, 800, 0, 0), (640, 480, 32)),
+            (32, (B, 0, 0, 0), (640, 480, 32)),
+            (32, (W | H | B, 800, 600, 0), (800, 600, 32)),
+            (32, (0, 0, 0, 0), (640, 480, 32)),
+            (16, (W | H | B, 800, 600, 0), (800, 600, 32)),
+            (16, (W | H, 640, 480, 0), (640, 480, 32)),
+            (16, (W | B, 640, 0, 16), (640, 480, 16)),
+            (16, (H | B, 0, 600, 16), (640, 480, 16)),
+            (16, (0, 0, 0, 0), (640, 480, 32)),
+        ] {
+            let what = format!("fields {fields:#x} {w}x{h} {bpp} bits from {from}");
+            let start = call(&mut cpu, W | H | B, 800, 600, from, 4);
+            assert_eq!(start, DISP_CHANGE_SUCCESSFUL);
+            assert_eq!(display_mode(&cpu), (800, 600, from));
+            let test = call(&mut cpu, fields, w, h, bpp, 2);
+            assert_eq!(test, DISP_CHANGE_SUCCESSFUL, "CDS_TEST {what}");
+            assert_eq!(display_mode(&cpu), (800, 600, from), "CDS_TEST {what}");
+            let set = call(&mut cpu, fields, w, h, bpp, 0);
+            assert_eq!(set, DISP_CHANGE_SUCCESSFUL, "{what}");
+            assert_eq!(display_mode(&cpu), to, "{what}");
+        }
         assert_eq!(screen::desktop_size_owner(&cpu), None);
     }
 

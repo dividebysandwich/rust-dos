@@ -107,6 +107,8 @@ const LOG_BACKLOG_LINES: usize = 1000;
 /// The backlog's last line when it fills up.
 const LOG_BACKLOG_FULL: &str =
     "[DEBUG] Later lines from before the debug server started are only in the log file";
+/// The most lines `Bus::warnings` keeps.
+const WARNINGS_KEPT: usize = 100;
 /// An observer of the log's lines (`Bus::log_hook`).
 pub type LogHook = Box<dyn FnMut(&str)>;
 /// An observer of the mixed audio (`Bus::audio_hook`).
@@ -511,6 +513,11 @@ pub struct Bus {
     /// program started, by the hash of the kind's key. The log's, and
     /// left out of save states.
     limited_logs: std::collections::HashMap<u64, u8>,
+    /// The warnings logged since the machine was made, as their log lines
+    /// (`[CONFIG] Warning: ...`), the first `WARNINGS_KEPT` of them: what
+    /// /api/status shows, so that a script can tell a run whose setup
+    /// went wrong. The host's, and left out of save states.
+    pub warnings: Vec<String>,
 
     /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
     /// every write inside the Bus write helpers. The decoded-instruction
@@ -4176,6 +4183,9 @@ impl Bus {
 
     /// Write a line to the log file and the debug server's log.
     pub fn log_string(&mut self, s: &str) {
+        if is_warning(s) && self.warnings.len() < WARNINGS_KEPT {
+            self.warnings.push(s.to_string());
+        }
         if let Some(log) = &mut self.log_file {
             log.write_line(s);
         }
@@ -4262,6 +4272,15 @@ pub struct Scanout {
     pub device: &'static str,
     pub name: String,
     pub bpp: Option<u32>,
+}
+
+/// Whether the log line `line` is a warning: a tag such as `[CONFIG]`,
+/// then `Warning: `.
+fn is_warning(line: &str) -> bool {
+    line.starts_with('[')
+        && line
+            .split_once("] ")
+            .is_some_and(|(tag, rest)| !tag.contains(' ') && rest.starts_with("Warning: "))
 }
 
 /// The tick of the look for the clock's alarm after tick `now`: the next

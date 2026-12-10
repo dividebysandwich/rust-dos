@@ -1974,6 +1974,26 @@ fn a_linear_address_disassembles_as_the_running_code() {
 }
 
 #[test]
+fn an_adapter_without_a_dac_answers_present_false() {
+    use crate::video::adapter::Adapter;
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    let vga = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+    assert_eq!(vga["present"], true, "{}", vga);
+    assert_eq!(vga["entries"].as_array().map(Vec::len), Some(256));
+    for adapter in [
+        Adapter::Ega,
+        Adapter::Cga,
+        Adapter::Tandy,
+        Adapter::Pcjr,
+        Adapter::Hercules,
+    ] {
+        *cpu.bus.vga.adapter = adapter;
+        let v = reply(&mut cpu, &mut hub, Cmd::VgaDac).unwrap();
+        assert_eq!(v, json!({"adapter": adapter.name(), "present": false}));
+    }
+}
+
+#[test]
 fn status_says_what_draws_the_window() {
     let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
     hub.display = "OpenGL 3.3 on a chip (a vendor), Gl330".to_string();

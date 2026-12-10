@@ -1,0 +1,44 @@
+GetVersion C0000A04
+OleInitialize: 00000000
+picture: CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851} = "CLSID_StdPict"
+picture: CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851}\InprocServer32 = "oleaut32.dll"
+picture: CLSID\{0BE35204-8F91-11CE-9DE3-00AA004BB851}\ProgID = "StdPicture"
+picture: StdPicture\CLSID = "{0BE35204-8F91-11CE-9DE3-00AA004BB851}"
+font: CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851} = "CLSID_StdFont"
+font: CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851}\InprocServer32 = "oleaut32.dll"
+font: CLSID\{0BE35203-8F91-11CE-9DE3-00AA004BB851}\ProgID = "StdFont"
+font: StdFont\CLSID = "{0BE35203-8F91-11CE-9DE3-00AA004BB851}"
+picture IUnknown: CoCreateInstance ctx 1: 00000000, object
+picture IPicture: CoCreateInstance ctx 1: 00000000, object
+picture IPictureDisp: CoCreateInstance ctx 1: 00000000, object
+picture IPersistStream: CoCreateInstance ctx 1: 00000000, object
+picture IPicture: CoCreateInstance ctx 2: 80040154, null
+picture IPicture: CoCreateInstance ctx 4: 80040154, null
+picture IPicture: CoCreateInstance ctx 15: 00000000, object
+font IUnknown: CoCreateInstance ctx 1: 00000000, object
+font IFont: CoCreateInstance ctx 1: 00000000, object
+font IFontDisp: CoCreateInstance ctx 1: 00000000, object
+font IPersistStream: CoCreateInstance ctx 1: 00000000, object
+font IFont: CoCreateInstance ctx 4: 80040154, null
+picture CoGetClassObject: 00000000, object
+picture factory CreateInstance: 00000000
+font CoGetClassObject: 00000000, object
+new picture: get_Type 00000000 type -1, get_Width 00000000 0, get_Height 00000000 0, get_Handle 00000000 zero, get_Attributes 00000000 0
+new picture GetClassID: 00000000, StdPicture
+new picture Load: 00000000
+new picture Load: stream at 86
+new picture after Load: get_Type 00000000 type 1, get_Width 00000000 53, get_Height 00000000 26, get_Handle 00000000 nonzero, get_Attributes 00000000 0
+new picture second Load: 00000000
+OleLoadFromStream picture: 00000000, object
+OleLoadFromStream picture: stream at 86
+loaded picture: get_Type 00000000 type 1, get_Width 00000000 53, get_Height 00000000 26, get_Handle 00000000 nonzero, get_Attributes 00000000 0
+OleLoadFromStream empty picture: 00000000, object
+empty picture: get_Type 00000000 type 0, get_Width 00000000 0, get_Height 00000000 0, get_Handle 00000000 zero, get_Attributes 00000000 0
+new font: get_Name 00000000 "MS Serif", get_Size 00000000 82500, get_Bold 00000000 0, get_Italic 00000000 0, get_Weight 00000000 400, get_Charset 00000000 0, get_hFont 00000000 nonzero
+OleCreateFontIndirect: 00000000
+OleSaveToStream font: 00000000
+OleSaveToStream font: stream at 32
+OleLoadFromStream font: 00000000, object
+OleLoadFromStream font: stream at 32
+loaded font: get_Name 00000000 "Arial", get_Size 00000000 120000, get_Bold 00000000 1, get_Italic 00000000 1, get_Weight 00000000 700, get_Charset 00000000 0, get_hFont 00000000 nonzero
+done

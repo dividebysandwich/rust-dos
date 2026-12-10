@@ -1,0 +1,8 @@
+version 070A5F03 winflags 00002C29
+__0040H: GetProcAddress FFFF1017
+0040: selector 0040 base 00000000 limit 000002FF lar 1 F300 lsl 1 02FF verr 1 verw 1
+0040: [10h] C427 [13h] 0280 [49h] 69
+__0040H: selector 1017 base 00000400 limit 0000FFFF lar 1 F300 lsl 1 FFFF verr 1 verw 1
+__0040H: [10h] C427 [13h] 0280 [49h] 69
+write through 0040: [10h] C427 after C427
+done

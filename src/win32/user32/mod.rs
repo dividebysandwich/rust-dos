@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub mod hook;
 pub mod input;
+mod marshal;
 pub mod menu;
 pub mod message;
 pub mod monitor;
@@ -1501,6 +1502,8 @@ static APIS: &[Api] = &[
     stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
     // C:\WINDOWS\WRITE.EXE: the RTF Read Me viewer (notepad.rs).
     stdcall("WriteMain", 0, 0, notepad::write_main),
+    // Input: AttachThreadInput (input.rs).
+    stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
 ];
 
 crate::state_fields!(State {

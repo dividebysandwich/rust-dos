@@ -39,6 +39,7 @@ const CATEGORIES: [Category; 4] = [
             Item::FloppyController,
             Item::HardDiskSpeed,
             Item::FloppyDiskSpeed,
+            Item::CdSpeed,
         ],
     },
     Category {

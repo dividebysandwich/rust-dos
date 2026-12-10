@@ -80,3 +80,95 @@ program `eb3f4486f37a001b40de80cf05d6423d`), with the runner at
 Main at ee37f3167 (`bc93995d863ce2bd5e1577a1df0c186b`) doesn't reach the
 menu: `GAME.ICD` ends when it calls OLEAUT32's ordinal 33,
 RegisterActiveObject, and the wait for the menu times out at 200 s.
+
+## Scene: load-list
+
+    python fixtures/run.py \
+        fixtures/tiberian-sun/load-list.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `SUN.EXE` from power-on, as the skirmish scene
+  does. A second after the main menu shows (the wait `menu`), the plan
+  clicks Load Game, and 6 s later it takes the picture of the Load
+  dialog's list of saves.
+- **Setup:** as the skirmish scene's. `DIR` is the install with saves
+  added in `WESTWOOD\SUN`: the menu's picture differs from the one in a
+  folder with no save, so the wait's hash is that of a folder with one.
+  The scene is for #3642: which saves the game lists when one is cut
+  short or empty.
+- **What it reaches:** OLE32's StgOpenStorage, EnumElements and stream
+  reads, which the dialog makes for each `SAVE*.SAV` to show its
+  description and time.
+
+### Results
+
+Two folders, each with the install's files, and the builds of main at
+83c8abc2c (XXH3-128 of the program `8fae3f49fdb754fa1506720bb2d09b29`)
+and of #3712 at 051975077 (`355aee132026c6c59a16f17465caebad`), with
+the runner at 649455838 and `audio_output=null` added to
+`voodoo3.conf`, as the runner has no way yet to mute a run. The stops
+before the Load dialog, and the wait, are the same in all four runs:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 1 | 1007710 | 0 | none | `f96b216fb19349e5fcd89b5ba4bade6b` | 0 |
+| menu+1000 | 91000000000 | 16310448120 | `c224045ec0a3f1c4c09b106b188158f3` | `c36da17c14fb04a5cce83204e0b875d6` | 17727 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| menu | wait_frame | 90000000000 | 16110453862 | 89990 |
+
+The Load dialog at menu+7000 (97000000000 ns):
+
+| Saves | Build | Instructions | Picture | Named answers | List |
+|---|---|---|---|---|---|
+| an empty version-4 docfile, 12288 bytes | main | 17428896866 | `ce0c645e9ea91b7dde3687c8feb397f6` | `7b0db11e0067f90e617bb5b1e660ca53` | empty |
+| the same | #3712 | 17428896866 | `ce0c645e9ea91b7dde3687c8feb397f6` | `7b0db11e0067f90e617bb5b1e660ca53` | empty |
+| a whole save, and the same cut to 200000 bytes | main | 17428902446 | `0b1c57aa18a87bb67bee3496f55098b0` | `1a1c5d9b99f4b178a98a9e88861409f1` | the whole save |
+| the same | #3712 | 17428896584 | `ec2161cbaa708e3b82d69925aed0c41d` | `49d3f42665dbdd80b85b393449e8164c` | both |
+
+The saves were made on rust-dos: the empty one as a failed save left
+it before #3622, the whole one by Save Game in a mission on #3712's
+build, which writes version 3.
+
+## Scene: keyboard-options
+
+    python fixtures/run.py \
+        fixtures/tiberian-sun/keyboard-options.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `SUN.EXE` from power-on, as the skirmish scene
+  does. A second after the main menu shows (the wait `menu`), the plan
+  clicks Options, and at +3.5 s Keyboard. The dialog opens on the
+  Control category, and at +6 s the plan clicks its command Guard. At
+  +7 s it clicks the "Press new shortcut key" box, at +7.5 s presses K,
+  and at +8.5 s clicks Assign. At +10.5 s it clicks the box again, at
+  +11 s presses Num Lock, and at +12 s presses it again, so the run
+  ends with the lock as it began. The stops with pictures are the menu,
+  the Keyboard dialog (+6 s), Guard picked (+7 s), K pressed (+8.5 s),
+  K assigned (+9.5 s), and Num Lock pressed (+12 s and +13 s).
+- **Setup:** as the skirmish scene's.
+- **What it reaches:** the dialog's two `msctls_hotkey32` controls from
+  the built-in COMCTL32 (#3768): the game sets the "Current shortcut"
+  box with HKM_SETHOTKEY and reads the new key from the other with
+  HKM_GETHOTKEY, and the controls draw the keys' names with
+  GetKeyNameTextA.
+
+### Results
+
+Builds of main at 1e1125830 (XXH3-128 of the program
+`754c184c55d4ade4f42e09637936f889`) and of #3773 at 80b74c73f
+(`877b50f39490dae68519eb1940b3ae8e`), with the runner at 80b74c73f.
+The stops to +7.5 s have the same pictures in both runs; the wait for
+the menu is met at 90 s in both. From the keys on:
+
+| Stop (ms) | Main's picture | #3773's picture | What #3773 shows |
+|---|---|---|---|
+| menu+8500 | `51a3a182c65d352eeb7db3df9b124eee` | `fd5f378409bbafd8c8d7d4ffd7d6fe87` | "K" in the new key's box, "G" as Guard's current shortcut |
+| menu+9500 | `033230f9d8b8802233bf1560ae2ba31f` | `82513411450a1d45dab61da9ba11c9cf` | "K" as the current shortcut |
+| menu+12000 | `48239410c177848e39cb70b6dce6c867` | `37e5a9556fa7e64b10c8f92e9e652e26` | "Num Lock" in the new key's box |
+| menu+13000 | `48239410c177848e39cb70b6dce6c867` | `37e5a9556fa7e64b10c8f92e9e652e26` | the same |
+
+On main both boxes stay empty at every stop, and Assign changes nothing.

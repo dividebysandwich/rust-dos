@@ -420,7 +420,35 @@ static APIS: &[Api] = &[
     stdcall("RegisterActiveObject", 33, 4, active::register_active_object),
     stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
     stdcall("GetActiveObject", 35, 3, active::get_active_object),
+    stdcall("DllGetClassObject", 1, 3, dll_get_class_object),
 ];
+
+/// The classes whose objects CoCreateInstance and OleLoadFromStream
+/// make: OLE's standard picture and font. Windows 98 SE registers both
+/// with OLEAUT32.DLL as their in-process server, and a new one is empty:
+/// a picture of no type yet (PICTYPE_UNINITIALIZED), a font of 8.25
+/// point MS Serif. Visual Basic's runtime keeps the pictures of a form's
+/// controls as such objects, saved with their CLSIDs before them.
+pub static CLASSES: &[super::com::Class] = &[
+    super::com::Class {
+        clsid: picture::CLSID_STDPICTURE,
+        dll: "OLEAUT32.DLL",
+        name: "StdPicture",
+        create: picture::create_object,
+    },
+    super::com::Class {
+        clsid: font::CLSID_STDFONT,
+        dll: "OLEAUT32.DLL",
+        name: "StdFont",
+        create: font::create_object,
+    },
+];
+
+/// DllGetClassObject(clsid, iid, out): the class object of one of
+/// `CLASSES`.
+fn dll_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(super::ole32::dll_get_class_object(cpu, DLL.name, args))
+}
 
 /// CreateTypeLib2(kind, file, out): a type library to write, which the
 /// built-in OLEAUT32 doesn't make yet. The call does what a call of a

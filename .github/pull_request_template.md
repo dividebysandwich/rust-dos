@@ -1,55 +1,95 @@
-# Description
+<!--
+Open the pull request as a draft. It stays one until it is reviewed and
+shown to improve on main: see "A pull request's lifecycle" in AGENTS.md.
 
-_Describe a summary of your changes clearly and concisely, including motivation and context._
-_Breaking changes need extra explanation on backward compatibility considerations._
+Keep every heading. Under one that doesn't apply, write "N/A" and why.
+Replace the comments. Don't wrap your text by hand: GitHub shows each line
+break in a description.
+-->
 
-_Feel free to include additional details, but please respect the reviewer's time and keep it brief._
+# What changes
+
+<!--
+Open with what a user notices, in plain words: what happens on main, in
+which program and with which settings, and what happens with this change. If
+no user notices it, as with a refactor, say so first.
+
+Then how it works, as briefly as a reviewer needs. Explain what it breaks,
+such as save states that no longer load.
+
+For a change to what the emulated BIOS, DOS, Windows or hardware does, give
+each claim about the real system with its source: the probe or the document
+and section (docs/real-behaviour.md).
+-->
 
 
-## Related issues
+# Related issues
 
-_Related issues can be listed here._
-
-_(Remove the section if not applicable.)_
+<!-- Such as "Fixes #123" or "Refs #123". -->
 
 
-# Release notes
+# Evidence
 
-_If this is a user-facing change that should be mentioned in the release notes, please provide a draft of the notes here._
+<!--
+What shows that this improves on main: the game or program you ran on a
+build of the branch, and what it did on main and here, with the commit and
+the settings, or the tests or measurements. Say how to repeat it.
+-->
 
-_(Remove the section if no notes are needed.)_
-
-
-# Manual testing
-
-_Please describe the tests that you ran to verify your changes._
-
-_Provide clear instructions so the reviewers can reproduce and verify your results._
-
-_Include relevant details for your test configuration, operating system, etc._
-
-The change has been manually tested on:
+Run on:
 
 - [ ] Linux
 - [ ] macOS
 - [ ] Windows
 
 
+# Regression check
+
+<!--
+The tier and why, and the other programs you ran on main and on the branch
+("Checks in proportion to the change" in AGENTS.md).
+-->
+
+
+# Release notes
+
+<!-- A draft of the notes, if users should read about this change. -->
+
+
+# AI models
+
+<!--
+Required if a model wrote any part of this pull request: code, tests,
+documentation or this text. Give the exact ID and version of each, and what
+it did, such as "claude-opus-5-5: the fix, its tests and this description".
+"Claude", "GPT" or "Copilot" alone isn't enough. Name the reviewing model
+too. If no model was used, write "None".
+-->
+
+
 # Checklist
 
-_Please tick the items as you ave addressed them. Don't remove items; leave the ones that are not applicable unchecked._
+<!--
+Tick a box once it is true of the branch's head. Don't remove any. Where one
+doesn't apply, leave it unticked and add "N/A:" and why.
+-->
 
-I have:
+Before the review:
 
-- [ ] performed a self-review of my work (especially important for AI-assisted contributions).
-- [ ] commented on the particularly hard-to-understand areas of my code.
-- [ ] split my work into well-defined, bisectable commits, and I named my commits well
-- [ ] formatted my code with **rustfmt** and avoided any unnecessary whitespace churn
-- [ ] applied the appropriate labels (bug, enhancement, refactoring, documentation, etc.)
-- [ ] checked that all my commits can be built.
-- [ ] added or updated the on-line help insofar relevant for my changes
-- [ ] confirmed that my code does not cause performance regressions (e.g. by running the Heretic timedemo).
-- [ ] successfully executed the game regression test suite (```cargo test --release --test program game_suite:: -- --ignored --nocapture```)
-- [ ] added unit tests where applicable to prove the correctness of my code and to avoid future regressions.
-- [ ] provided the release notes draft (for significant user-facing changes).
+- [ ] **Understood:** I have read the whole diff and can answer questions about it. Parts that are hard to follow have comments.
+- [ ] **Real behaviour:** if this changes what the emulated BIOS, DOS, Windows or hardware does for a program, a probe on the real system, or on an emulated real PC that runs it (86Box), shows that the real one does the same. The probe's source and output are in this pull request. Where `docs/real-behaviour.md` accepts documentation instead, it is cited by section.
+- [ ] **Tests:** I added or updated tests that fail without this change, and the assertions and goldens that held the old behaviour.
+- [ ] **Documentation:** I updated what this change makes wrong or incomplete: the files in `docs/`, `CONFIGURATION.md`, `REFERENCE.md`, `README.md` and the on-line help.
+- [ ] **Style:** new code is in rustfmt's style, the lines around it aren't reformatted, and `cargo clippy` gives no warnings for it.
+- [ ] **Commits:** each one builds, does one thing and has a message that says what.
 
+Review:
+
+- [ ] **Review run:** a fresh session or another person, not the context that wrote the change, reviewed all of it (the `/code-review` command in `AGENTS.md`'s lifecycle, or its equal).
+- [ ] **Review addressed:** each finding was checked against the code. Confirmed ones are fixed and pushed, or have an issue. A comment here explains the judgement calls, and gives the evidence for each rejected finding.
+
+Ready:
+
+- [ ] **Validated after the review:** the evidence above is from a build with the review's fixes, and shows a clear improvement on main.
+- [ ] **No regressions:** the checks that the change calls for are done and listed above, timings included if it is made for speed or changes performance-sensitive code.
+- [ ] **Merges with main:** `git merge-tree --write-tree origin/main origin/<branch>` finds no conflict.

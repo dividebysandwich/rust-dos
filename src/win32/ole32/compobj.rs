@@ -21,7 +21,7 @@
 //! interface with no type library or proxy/stub DLL to copy its calls,
 //! is called directly by any thread of its process.
 
-use super::{CLSCTX_INPROC, calls, state};
+use super::{calls, state};
 use crate::cpu::Cpu;
 use crate::win32::com::{
     self, CO_E_NOTINITIALIZED, E_HANDLE, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
@@ -680,7 +680,12 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     if let Some(r) = found {
         return Some(Source::Registered(r.object));
     }
-    if context & CLSCTX_INPROC != 0
+    // A built-in class is an in-process server's: Windows registers the
+    // DLL that serves it with an InprocServer32 key and no
+    // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
+    // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
+    // (fixtures/probe-std-objects).
+    if context & CLSCTX_INPROC_SERVER != 0
         && let Some((index, _)) = com::find_class(clsid)
     {
         return Some(Source::Builtin(index));

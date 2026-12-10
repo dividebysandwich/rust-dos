@@ -172,6 +172,7 @@ impl Bus {
             host_blocked: Default::default(),
             unhandled_writes: vec![0; 0x10000],
             limited_logs: std::collections::HashMap::new(),
+            warnings: Vec::new(),
             page_gen: vec![0; ram_len >> GEN_SHIFT],
             observe: crate::idle::Observe::default(),
             code_blocks: vec![0; ram_len >> GEN_SHIFT],

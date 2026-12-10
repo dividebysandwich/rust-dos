@@ -399,6 +399,7 @@ impl Item {
             MidiPort => "midi-port",
             HardDiskSpeed => "hard-disk-speed",
             FloppyDiskSpeed => "floppy-disk-speed",
+            CdSpeed => "cd-speed",
             HardDiskNoise => "hard-disk-noise",
             FloppyDiskNoise => "floppy-disk-noise",
             Volume(Channel::Master) => "master-volume",

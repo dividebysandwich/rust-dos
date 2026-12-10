@@ -36,6 +36,7 @@ The scene takes two arguments:
   Voodoo 3's 3D in software.
 - **What it reaches:** the Instant Action screen, which ended the game
   with a page fault in DDRAW before #3665, and the flight. The first
-  view of the flight is the virtual cockpit, which shows the blue haze
-  of #3672.
+  view of the flight is the virtual cockpit, which showed the blue haze
+  of #3672 before the game fix `janes-fa18-hat-without-joystick`: with
+  it, the cockpit and the world ahead.
 - **Limits:** one mission, no input in the flight but the view key.

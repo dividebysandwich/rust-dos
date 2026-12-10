@@ -774,12 +774,14 @@ sign and extra range only inside an operation:
   `s = (a.r-128)*(b.r-128) + (a.g-128)*(b.g-128) + (a.b-128)*(b.b-128)`,
   is 0 when `s` is 0 or less and `min(255, (4 * s + 127) / 255)`
   otherwise, the division rounded down, replicated to all channels.
-- `BUMPENVMAP` reads signed (du, dv) from its texture as bytes
-  divided by 128, multiplies them by the stage's 2x2 matrix in floating
-  point, adds the result to the next stage's texture coordinates, and
-  passes `CURRENT` through. `BUMPENVMAPLUMINANCE` also multiplies the
-  next stage's sample by `L / 255 * scale + offset`, limited to 0 to
-  1.
+- `BUMPENVMAP` reads signed (du, dv) from its texture, kept 128 above
+  their values so that a linear filter mixes them as signed numbers,
+  divides them by 128, multiplies them by the stage's 2x2 matrix in
+  floating point, adds the result to the next stage's texture
+  coordinates, and passes `CURRENT` through. A border colour's red and
+  green bytes are du and dv as a texel's are, so a border of 0 moves
+  nothing. `BUMPENVMAPLUMINANCE` also multiplies the next stage's
+  sample by `L / 255 * scale + offset`, limited to 0 to 1.
 - Every stage result is clamped to 0 to 255.
 
 The generated shaders compute the cascade in GLSL integers with the same
@@ -815,7 +817,7 @@ smoke and particles.
 | Interpolation of colours and coordinates | 1 in 255 on a stage input. An operation that multiplies its result passes the step on multiplied: 8 after `DOTPRODUCT3` and `MODULATE2X` (Giants' ground, measured) |
 | A sample of a 2D texture | 1 in 255, and 2 with a projected texture. The shader takes the card's steps in the card's whole numbers (`shader::SAMPLING`): the level of detail, the levels and the filter, the coordinates in 1/256 of a texel, the weights of 8 bits. What is left is a coordinate or a level of detail that the host's interpolation puts on the other side of one of those steps: a weight one of 256 off, or the next level where the level of detail is within 1/4096 of the change. Coordinates the card has exactly (a texel to a pixel from whole coordinates) give the same texels |
 | A sample of a cube map | 1 in 255 on a smooth texture, 3 where neighbouring texels differ by most of a channel's range. The host's own filter samples it: it rounds a weight to its 8 bits where the card cuts it off, works out the face's coordinates in its own arithmetic, and picks the mip level |
-| Bump offsets from a linearly filtered bump texture | as the weights, except between texels whose offsets differ in sign: both renderers blend the signed bytes as unsigned ones, so there a weight that is one off can turn 127 into -128 |
+| Bump offsets from a linearly filtered bump texture | as the weights: both renderers blend the offsets kept 128 above their values, so a weight one of 256 off moves an offset by 1/256 of the difference between two texels' offsets |
 | Bump offsets and the bump stage's luminance | the shader multiplies the offsets by the stage's matrix and scales the luminance in the host's single precision: a coordinate one step of 1/256 of a texel off, as a sample's, and 1 in 255 on the colour the luminance scales |
 | A table fog factor | 1 in 255 on a channel: the shader works out the distance, the exponential and the factor's 8 bits in the host's single precision |
 | The colour key of a cube map | the host looks the key up at its own nearest texel, from face coordinates it works out itself: a pixel on the edge of a keyed texel may be dropped by one renderer and drawn by the other |

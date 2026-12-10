@@ -1105,6 +1105,9 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
     s.capture_dir = dir.join("capture");
+    // The CD drive reads at 4x (`cd_speed`), so the read of the image's
+    // sector 16 waits for the drive and its head is in the state (`CDTM`).
+    s.disk.cd_speed = rust_dos::diskio::CdSpeed::Rated(4);
     s
 }
 

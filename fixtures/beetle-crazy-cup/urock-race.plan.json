@@ -24,6 +24,10 @@
     "/api/status": [
      "video.voodoo.triangles",
      "activity.flips"
+    ],
+    "/api/stats": [
+     "host_files.stats",
+     "host_files.listings"
     ]
    }
   }

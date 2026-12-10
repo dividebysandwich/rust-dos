@@ -764,6 +764,7 @@ fn a_new_disc_starts_with_an_empty_buffer() {
         player: &mut bus.cdaudio,
         now: 0,
         hard_disk_ns_per_sector: 0,
+        cd_speed: Default::default(),
         faked: false,
         moved: 0,
     };
@@ -892,6 +893,7 @@ fn a_packet_run_at_once_gives_what_the_channel_gives() {
             player: &mut bus.cdaudio,
             now,
             hard_disk_ns_per_sector: 0,
+            cd_speed: Default::default(),
             faked: false,
             moved: 0,
         };
@@ -923,6 +925,7 @@ fn a_packet_run_at_once_sees_a_disc_change_once_its_timers_have_run() {
         player: &mut bus.cdaudio,
         now: 0,
         hard_disk_ns_per_sector: 0,
+        cd_speed: Default::default(),
         faked: false,
         moved: 0,
     };

@@ -250,7 +250,7 @@ jobs:
           # SDL3.dll for the program the tests start.
           echo "${{ github.workspace }}/SDL3/lib/x64" >> "$GITHUB_PATH"
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
       # Saved only from main: every PR restores main's entries, while a
@@ -260,6 +260,33 @@ jobs:
         with:
           key: test-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The built-in DLLs' and 16-bit modules' function tables only grow at
+      # their ends, as src/win32/stub_tables.txt records. A pull request
+      # that breaks that fails one lib test among thousands, which the
+      # whole run below reports after many minutes. This step builds the
+      # library's unit tests first, with the profile and the workspace's
+      # features the run below builds them with, so nothing is compiled
+      # twice, and runs the table tests alone: their failure, with the
+      # line to add or the entry to move, shows within minutes and as an
+      # error on the run's summary. Building that one crate first costs
+      # the job about two minutes, so the step is in linux-aarch64, whose
+      # job ends long before linux-x86_64's. A failure ends this job
+      # there; linux-x86_64 still runs the whole suite. The tests also
+      # compare the tables with main's stub_tables.txt, the first parent's
+      # (the checkout is the pull request merged into main, or main's new
+      # commit), which finds an entry put into the middle of both the
+      # table and the file.
+      - name: Check the built-in function tables (Linux AArch64)
+        if: matrix.label == 'linux-aarch64'
+        run: |
+          base="$RUNNER_TEMP/stub_tables.base.txt"
+          if git show HEAD^1:src/win32/stub_tables.txt > "$base"; then
+            export RUST_DOS_STUB_TABLES_BASE="$base"
+          else
+            echo "No first parent's stub_tables.txt: comparing with this tree only"
+          fi
+          cargo test --workspace --locked --lib -- win32::stub_tables::
 
       # THIRD-PARTY-NOTICES carries the licence of every crate the release
       # packages are built with, so a change of the dependencies brings the
@@ -588,7 +615,7 @@ jobs:
           strip openxr/libopenxr_loader.so.1
           cp "OpenXR-SDK-release-$OPENXR_VERSION/LICENSE" openxr/openxr-LICENSE.txt
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         if: ${{ !matrix.win7 }}
         with:
           toolchain: stable
@@ -597,7 +624,7 @@ jobs:
       # (is_console was missing), nightly-2026-10-31's does. Move it on now
       # and then, after checking with `cargo +nightly-<date> check
       # -Zbuild-std --target x86_64-win7-windows-msvc`.
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         if: matrix.win7
         with:
           toolchain: nightly-2026-10-31
@@ -799,7 +826,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown
@@ -970,7 +997,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
           components: clippy
@@ -1049,7 +1076,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
           components: clippy
@@ -1130,7 +1157,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+      - uses: $/.github/actions/rust-toolchain
         with:
           toolchain: stable
           targets: ${{ matrix.target }}

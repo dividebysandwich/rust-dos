@@ -754,6 +754,48 @@ fn get_file_attributes_ex_w_is_a_stub_of_windows_98() {
     assert!(text.contains("GetFileAttributesExW"), "{text}");
 }
 
+/// Windows 98 SE's GetCharABCWidthsFloatA and GetCharABCWidthsFloatW
+/// are stubs: they fail with ERROR_CALL_NOT_IMPLEMENTED (120) for a
+/// screen DC's font and leave the buffer as it was
+/// (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+/// calls the A one on its title screen.
+#[test]
+fn get_char_abc_widths_float_is_a_stub_of_windows_98() {
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", &["GetDC"]),
+        (
+            "GDI32.DLL",
+            &["GetCharABCWidthsFloatA", "GetCharABCWidthsFloatW"],
+        ),
+        ("KERNEL32.DLL", &["GetLastError"]),
+    ];
+    let data = vec![0x55u8; 0x40];
+    let exe = program(imports, &data, |a, l| {
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        for f in [1, 2] {
+            a.push(l.at(0) as i32)?;
+            a.push(0x43)?;
+            a.push(0x41)?;
+            a.push(esi)?;
+            a.call(l.import(f))?;
+            a.test(eax, eax)?;
+            a.jne(0)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 120)?;
+            a.jne(0)?;
+            a.cmp(dword_ptr(l.at(0)), 0x5555_5555)?;
+            a.jne(0)?;
+            a.cmp(dword_ptr(l.at(0x20)), 0x5555_5555)?;
+            a.jne(0)?;
+        }
+        a.mov(eax, 7)?;
+        a.ret()
+    });
+    assert_eq!(run(Win98Se, "abc_float", exe).0, 7);
+}
+
 #[test]
 fn get_long_path_name_gives_the_long_names() {
     let imports: &[(&str, &[&str])] =
@@ -1809,6 +1851,100 @@ fn wininet_checks_its_arguments_first() {
     assert_eq!(run(Win98Se, "wininet_ex_reserved", ex_reserved).0, 6);
     let no_length = connected_state("InternetGetConnectedStateExA", &[-1, -2, 0, 0]);
     assert_eq!(run(Win98Se, "wininet_no_length", no_length).0, 0);
+}
+
+/// A session opens on a machine with no network, as MFC's
+/// CInternetSession opens it in Cyberswine's player (issue 3743), and
+/// behaves as Windows 98 SE's does (`fixtures/probe-wininet-offline`):
+/// its user agent comes back without its 0, the status callback it had
+/// before comes back, a URL of a named server fails with
+/// ERROR_INTERNET_NAME_NOT_RESOLVED, and it closes once. The program
+/// ends with a bit set for each step that went as on Windows.
+#[test]
+fn wininet_opens_a_session_with_no_network() {
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "WININET.DLL",
+            &[
+                "InternetOpenA",
+                "InternetQueryOptionA",
+                "InternetSetStatusCallback",
+                "InternetOpenUrlA",
+                "InternetCloseHandle",
+            ],
+        ),
+        ("KERNEL32.DLL", &["GetLastError"]),
+    ];
+    let mut data = vec![0u8; 0x200];
+    data[..10].copy_from_slice(b"Projector\0");
+    let url = b"http://www.cyberswine.com/\0";
+    data[0x100..0x100 + url.len()].copy_from_slice(url);
+    let exe = program(imports, &data, |a, l| {
+        // Sets bit `n` of edi when the flags say equal.
+        let bit = |a: &mut CodeAssembler, n: u32| -> Result<(), IcedError> {
+            a.setz(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, n)?;
+            a.or(edi, eax)
+        };
+        a.xor(edi, edi)?;
+        // InternetOpenA("Projector", PRECONFIG, NULL, NULL, 0).
+        for arg in [0, 0, 0, 0] {
+            a.push(arg)?;
+        }
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        a.cmp(esi, 0x00CC_0004)?;
+        bit(a, 0)?;
+        // The user agent, 9 bytes and its 0, in 256.
+        a.mov(dword_ptr(l.at(0x20)), 256)?;
+        a.push(l.at(0x20) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(41)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.cmp(eax, 1)?;
+        bit(a, 1)?;
+        a.cmp(dword_ptr(l.at(0x20)), 9)?;
+        bit(a, 2)?;
+        // The first callback replaces none, the second the first.
+        a.push(0x1234)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        bit(a, 3)?;
+        a.push(0x5678)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.cmp(eax, 0x1234)?;
+        bit(a, 4)?;
+        // InternetOpenUrlA fails: the server's name isn't resolved.
+        for arg in [0, 0, 0, 0] {
+            a.push(arg)?;
+        }
+        a.push(l.at(0x100) as i32)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.mov(ebx, eax)?;
+        a.call(l.import(5))?;
+        a.cmp(eax, 12007)?;
+        bit(a, 5)?;
+        // It closes once; the second time the handle is invalid.
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, 1)?;
+        bit(a, 6)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        a.call(l.import(5))?;
+        a.cmp(eax, 6)?;
+        bit(a, 7)?;
+        a.mov(eax, edi)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    assert_eq!(run(Win98Se, "wininet_session", exe).0, 0xFF);
 }
 
 /// SHFOLDER.DLL is part of Windows 98 SE, from Internet Explorer 5, and
