@@ -1685,6 +1685,13 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         report(cpu, written, n as u32);
         return Some(result);
     }
+    // A copy that fails at its first read has nothing to write: the
+    // program's stream isn't called.
+    if n == 0 && result != S_OK {
+        report(cpu, read, 0);
+        report(cpu, written, 0);
+        return Some(result);
+    }
     let Some(write) = super::method(cpu, target, 4) else {
         return Some(STG_E_INVALIDPOINTER);
     };
