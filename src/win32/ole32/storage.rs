@@ -303,9 +303,15 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
             if e.storage {
                 f.create_storage(&path)?;
             } else {
+                // The bytes a cut file lacks are written as zeros. A
+                // stream larger than one here holds isn't written, as a
+                // Write past that size fails (`Element::fill`).
+                if e.size() > MAX_STREAM {
+                    return Err(std::io::Error::other("stream too large"));
+                }
                 let mut s = f.create_stream(&path)?;
                 s.write_all(&e.data)?;
-                s.write_all(&vec![0; *e.missing as usize])?;
+                std::io::copy(&mut std::io::repeat(0).take(*e.missing as u64), &mut s)?;
             }
         }
         if e.storage {
