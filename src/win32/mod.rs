@@ -841,10 +841,13 @@ pub struct Win32 {
 }
 
 impl Win32 {
-    /// No process: as after a program ends. The setting stays.
+    /// No process: as after a program ends. The settings stay, `win32`'s
+    /// `on_demand` among them: the shell's reload after each program and
+    /// a state's load come through here.
     pub fn reset(&mut self) {
         *self = Win32 {
             enabled: self.enabled,
+            on_demand: self.on_demand,
             guest_dlls: self.guest_dlls.take(),
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
@@ -1459,7 +1462,9 @@ const OWN_STUB: usize = 2048;
 /// The stub's code is the EXE's load image up to the new header: some
 /// linkers' MZ headers give the whole file's size.
 fn stub_is_own_program(bytes: &[u8]) -> bool {
-    let word = |at: usize| bytes.get(at..at + 2).map_or(0, |w| u16::from_le_bytes([w[0], w[1]]) as usize);
+    let word = |at: usize| {
+        bytes.get(at..at + 2).map_or(0, |w| u16::from_le_bytes([w[0], w[1]]) as usize)
+    };
     let (last, pages, header) = (word(2), word(4), word(8) * 16);
     let image = match last {
         0 => pages * 512,
