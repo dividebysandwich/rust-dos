@@ -1,9 +1,10 @@
 # How a message box sizes a text with an ampersand on Windows 98 SE
 
 `mbamp.c` is a Win32 program that shows two message boxes with
-MessageBoxA. Their texts have an ampersand: the first is the text that
-Read, Write & Type! shows when the display has more than 256 colours,
-and in the second the ampersands come before letters. A thread timer
+MessageBoxA. Their texts have an ampersand: in the first, the widest
+line has "& " in it, as in the message Read, Write & Type! shows when
+the display has more than 256 colours, and in the second the ampersands
+come before letters. A thread timer
 runs in each box's modal loop. It finds the box's text control, logs
 its ID, whether it has SS_NOPREFIX, whether its text is the one given,
 and its client size, and logs the height DrawTextA gives for the text
@@ -24,10 +25,11 @@ What Windows 98 SE does:
   the one given, ampersands included.
 - The control is as wide as the widest line with its ampersands drawn,
   and holds the text's height as DrawTextA gives it with DT_NOPREFIX
-  (52 pixels for the first text in 255, 26 for the second in 267). It
-  is 2 pixels taller than that height.
+  (52 pixels for the first text in 261, 26 for the second in 267). It
+  is 2 pixels wider and taller than the text (#3702).
 
 On main the box measures the text without DT_NOPREFIX, so an ampersand
 before a space or a letter counts for nothing. The control is narrower
-(247 and 253), the drawn lines wrap once more, and the last line is cut
-off.
+(253 for both), the drawn lines wrap once more, and the last line is
+cut off. On the branch the control holds the text, 259 x 52 and
+265 x 26.

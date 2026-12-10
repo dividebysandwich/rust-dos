@@ -20,13 +20,13 @@ static void put(const char *s)
     CloseHandle(out);
 }
 
-/* The text Read, Write & Type! shows when the display has more than
-   256 colours, and a shorter one whose ampersand comes before a letter. */
+/* A text whose widest line has "& " in it, and a shorter one whose
+   ampersands come before letters. */
 static const char *texts[] = {
-    "Your display must be set to 256 colors in order to run\n"
-    "Read, Write & Type! For information on changing your\n"
-    "display, see your video card installation manual and\n"
-    "your Windows documentation.",
+    "Setup copies the program's files to the folder you\n"
+    "picked, then checks them & writes the settings it needs\n"
+    "to start. This can take some minutes on an old PC,\n"
+    "so wait until this window closes.",
     "Save &Load and Save &As are on the File menu, next to\n"
     "Print, which prints the page with its margins.",
 };

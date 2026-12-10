@@ -1,4 +1,4 @@
-text 0: control ID FFFF, SS_NOPREFIX 1, text same, client 247 x 52, DrawText height 65 with DT_NOPREFIX, 52 without
+text 0: control ID FFFF, SS_NOPREFIX 1, text same, client 253 x 52, DrawText height 65 with DT_NOPREFIX, 52 without
 text 0: the control cuts the text's height with DT_NOPREFIX
 text 0: MessageBoxA = 1
 text 1: control ID FFFF, SS_NOPREFIX 1, text same, client 253 x 26, DrawText height 39 with DT_NOPREFIX, 26 without
