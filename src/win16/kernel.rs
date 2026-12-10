@@ -330,6 +330,7 @@ static APIS: &[Api16] = &[
     // at its end.
     register("VddPmApi", 0, super::vdd::call),
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
+    register("BootTask", 0, boot_task),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -1449,9 +1450,17 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
-/// entry point, which a self-loading module's loader relocates with.
+/// entry point, which a self-loading module's loader relocates with
+/// (`module::loader_entry_point`).
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::entry_point(cpu, args[0] as u16, args[1] as u16))
+    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+}
+
+/// Where the task of a program that loads its own segments starts: its
+/// loader runs, then the program (`task::boot_program`).
+fn boot_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::boot_program(cpu);
+    None
 }
 
 fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

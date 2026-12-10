@@ -318,8 +318,15 @@ fn create_task(
         .map(|t| t.instance)
         .next_back()
         .unwrap_or(0);
-    let instance = module::new_instance(cpu, index);
-    if parsed.auto_data != 0 && instance == 0 {
+    // A program that loads its own segments has its instance once its
+    // loader has run (`boot_program`).
+    let booting = m.unbooted;
+    let instance = if booting {
+        0
+    } else {
+        module::new_instance(cpu, index)
+    };
+    if parsed.auto_data != 0 && instance == 0 && !booting {
         module::release(cpu, m.handle);
         return Err(format!("There isn't enough memory to run {}.", m.name));
     }
@@ -353,46 +360,39 @@ fn create_task(
     // WaitEvent(0) takes without giving up its turn.
     super::write_16(cpu, tdb_base + TDB_EVENTS, 1);
 
-    // The 16-bit stack, in the automatic data segment unless the header
-    // says otherwise.
-    let (ss_seg, sp) = parsed.ss_sp;
-    let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
-        global::handle_to_sel(instance)
+    // Its registers as Windows 3.1 starts a program with them, or, for a
+    // program that loads its own segments, KERNEL's BootTask on a stack
+    // of its own, which runs the loader first (`boot_program`).
+    let ctx = if booting {
+        let stack = global::alloc(cpu, global::GMEM_ZEROINIT, BOOT_STACK as u32, tdb, false);
+        let stub = super::builtin::stub_address(cpu, 0, "BootTask").unwrap_or(0);
+        if stack == 0 || stub == 0 {
+            free_tdb(cpu, tdb, psp);
+            module::release(cpu, m.handle);
+            return Err(format!("There isn't enough memory to run {}.", m.name));
+        }
+        let ss = global::handle_to_sel(stack);
+        let mut ctx = Context {
+            eip: stub & 0xFFFF,
+            eflags: 0x0202,
+            seg: [psp, (stub >> 16) as u16, ss, ss, 0, 0],
+            ..Context::default()
+        };
+        ctx.gpr[ESP] = BOOT_STACK as u32;
+        ctx
     } else {
-        m.segments
-            .get(ss_seg as usize - 1)
-            .map_or(0, |s| s.selector)
+        match entry_context(&m, &parsed, instance, prev, psp) {
+            Some(ctx) => ctx,
+            None => {
+                free_tdb(cpu, tdb, psp);
+                free_instance(cpu, instance, m.dgroup);
+                module::release(cpu, m.handle);
+                return Err(format!("{} has no entry point.", m.name));
+            }
+        }
     };
-    let sp = if sp != 0 {
-        sp
-    } else {
-        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
-        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(parsed.stack)
-    } & !1;
-    let (cs_seg, ip) = parsed.cs_ip;
-    let Some(cs) = m
-        .segments
-        .get(cs_seg.max(1) as usize - 1)
-        .map(|s| s.selector)
-    else {
-        free_tdb(cpu, tdb, psp);
-        free_instance(cpu, instance, m.dgroup);
-        module::release(cpu, m.handle);
-        return Err(format!("{} has no entry point.", m.name));
-    };
-
-    // Its registers as Windows 3.1 starts a program with them.
-    let mut ctx = Context {
-        eip: ip as u32,
-        eflags: 0x0202,
-        seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
-        ..Context::default()
-    };
-    ctx.gpr[EBX] = parsed.stack as u32;
-    ctx.gpr[ECX] = parsed.heap as u32;
-    ctx.gpr[EDI] = instance as u32;
-    ctx.gpr[ESI] = prev as u32;
-    ctx.gpr[ESP] = sp as u32;
+    let (cs, ip) = (ctx.seg[Seg::CS as usize], ctx.eip as u16);
+    let (ss, sp) = (ctx.seg[Seg::SS as usize], ctx.gpr[ESP] as u16);
 
     // Its shims: the Win16 process's, which the `win32_shims` setting
     // gave it, and those of the game fixes for its file (CHIP's shop's
@@ -493,6 +493,116 @@ fn create_task(
         tdb, m.name, cs, ip, ss, sp
     ));
     Ok(cpu.bus.win32.win16.tasks.len() - 1)
+}
+
+/// The size of the stack a program that loads its own segments runs its
+/// loader on, as Wine's: a block of its own, which goes when the program
+/// starts.
+const BOOT_STACK: u16 = 0xFF00;
+
+/// The registers a task of the program `m` starts with, as Windows 3.1
+/// gives them: CS:IP its entry point, SS:SP its stack, in the automatic
+/// data segment unless the header says otherwise, DS and DI its instance,
+/// ES its PDB `psp`, SI the previous instance `prev`, BX the stack's size
+/// and CX the local heap's. None if the entry point's segment isn't
+/// there.
+fn entry_context(
+    m: &super::Module16,
+    parsed: &ne::Module,
+    instance: u16,
+    prev: u16,
+    psp: u16,
+) -> Option<Context> {
+    let (ss_seg, sp) = parsed.ss_sp;
+    let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
+        global::handle_to_sel(instance)
+    } else {
+        m.segments
+            .get(ss_seg as usize - 1)
+            .map_or(0, |s| s.selector)
+    };
+    let sp = if sp != 0 {
+        sp
+    } else {
+        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
+        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(parsed.stack)
+    } & !1;
+    let (cs_seg, ip) = parsed.cs_ip;
+    let cs = m.segments.get(cs_seg.max(1) as usize - 1)?.selector;
+    let mut ctx = Context {
+        eip: ip as u32,
+        eflags: 0x0202,
+        seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
+        ..Context::default()
+    };
+    ctx.gpr[EBX] = parsed.stack as u32;
+    ctx.gpr[ECX] = parsed.heap as u32;
+    ctx.gpr[EDI] = instance as u32;
+    ctx.gpr[ESI] = prev as u32;
+    ctx.gpr[ESP] = sp as u32;
+    Some(ctx)
+}
+
+/// KERNEL's BootTask, where the task of a program that loads its own
+/// segments starts (`create_task`): its loader runs in the task, as
+/// KRNL386 runs it, BootApp and then LoadAppSeg for each segment
+/// BootApp left (`module::boot`). Then `enter_booted` starts it.
+pub fn boot_program(cpu: &mut Cpu) {
+    let Some(t) = super::current_task(cpu) else {
+        return;
+    };
+    let module = cpu.bus.win32.win16.tasks[t].module;
+    let resume = Context::of(cpu);
+    module::boot(cpu, module, resume, 0, Vec::new());
+}
+
+/// The loader of the running task's program loaded its segments
+/// (`boot_program`), and the program starts at its entry point, with
+/// the automatic data segment the loader allocated as its instance and
+/// the stack its header names there, as Windows 3.1 starts any program
+/// (`entry_context`). The loader's stack, `booted`'s, goes. A program
+/// whose loader left its entry point's segment, or its automatic data
+/// segment, unloaded can't start, and the task ends.
+pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
+    let Some(t) = super::current_task(cpu) else {
+        return;
+    };
+    let (handle, module, psp) = {
+        let task = &cpu.bus.win32.win16.tasks[t];
+        (task.handle, task.module, task.psp)
+    };
+    let Some(index) = super::module_index(cpu, module) else {
+        return;
+    };
+    let m = cpu.bus.win32.win16.modules[index].clone();
+    let prev = super::read_16(cpu, super::lin(cpu, handle, 0x0E));
+    let instance = m.dgroup;
+    let ctx = module::parsed_of(cpu, &m)
+        .filter(|parsed| parsed.auto_data == 0 || instance != 0)
+        .and_then(|parsed| entry_context(&m, &parsed, instance, prev, psp))
+        .filter(|ctx| ctx.seg[Seg::CS as usize] != 0);
+    let Some(ctx) = ctx else {
+        cpu.bus.log_string(&format!(
+            "[W16] {} ended: its loader didn't load its entry point's segment or its \
+             automatic data segment.",
+            m.name
+        ));
+        end(cpu, 0xFF);
+        return;
+    };
+    let stack = global::handle_of(cpu, booted.seg[Seg::SS as usize]);
+    global::free(cpu, stack);
+    let (cs, ip) = (ctx.seg[Seg::CS as usize], ctx.eip as u16);
+    let (ss, sp) = (ctx.seg[Seg::SS as usize], ctx.gpr[ESP] as u16);
+    let task = &mut cpu.bus.win32.win16.tasks[t];
+    task.instance = instance;
+    task.stack16 = (ss, sp);
+    super::write_16(cpu, super::lin(cpu, handle, 0x1C), instance);
+    cpu.bus.log_string(&format!(
+        "[W16] Task {:04X} of {} starts at {:04X}:{:04X}, stack {:04X}:{:04X}",
+        handle, m.name, cs, ip, ss, sp
+    ));
+    crate::win32::system::load_context(cpu, &ctx);
 }
 
 /// Free the instance `new_instance` made for a task that couldn't start:
