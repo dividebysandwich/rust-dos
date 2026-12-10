@@ -1889,7 +1889,9 @@ pub fn dispatch_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !found {
             return Some(0);
         }
-        let time = now_ms(cpu);
+        // GetTickCount's time, Windows 3.1's for a Win16 task with its
+        // GetTickCount (`win16::task_now`).
+        let time = crate::win16::task_now(cpu);
         return task::start(
             cpu,
             TASK_DISPATCH,
@@ -2019,9 +2021,12 @@ pub fn get_message_pos(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(super::make_long(x, y))
 }
 
+/// GetMessageTime: the time of the thread's last message, as a Win16
+/// task with Windows 3.1's GetTickCount finds it (`win16::task_time`).
 pub fn get_message_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let tid = current_tid(cpu);
-    Some(user(cpu).queue_mut(tid).last_time)
+    let time = user(cpu).queue_mut(tid).last_time;
+    Some(crate::win16::task_time(cpu, time))
 }
 
 /// InSendMessage: whether the thread handles a message another thread

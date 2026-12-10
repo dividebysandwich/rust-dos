@@ -1607,7 +1607,7 @@ pub fn msg16(cpu: &mut Cpu, m: u32, m16: u32) {
     w16(cpu, m16 + 2, msg);
     w16(cpu, m16 + 4, wp);
     w32(cpu, m16 + 6, lp);
-    let time = r32(cpu, m + 16);
+    let time = super::task_time(cpu, r32(cpu, m + 16));
     w32(cpu, m16 + 10, time);
     let x = r32(cpu, m + 20);
     w16(cpu, m16 + 14, x);

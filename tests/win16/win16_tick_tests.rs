@@ -8,7 +8,9 @@
 //! the shim to every program, the game fix `vampires-coffin-win31-ticks`
 //! to The Vampire's Coffin (VAMPIRE.EXE, by name and size) alone. The
 //! programs are made byte by byte (tests/common/win16) and end with the
-//! clock's step.
+//! clock's step. TOOLHELP's TimerCount stays accurate to the millisecond,
+//! and the time of a message the task gets, and GetMessageTime, are
+//! Windows 3.1's milliseconds, which never run ahead of its GetTickCount.
 
 use crate::win16;
 
@@ -25,17 +27,32 @@ const TIME_GET_TIME: (&str, u16) = ("MMSYSTEM", 607);
 /// The size of the game's VAMPIRE.EXE, which the game fix matches.
 const VAMPIRE_SIZE: usize = 370_837;
 
+const TIMER_COUNT: u16 = 80;
+const GET_CURRENT_TASK: u16 = 36;
+const POST_APP_MESSAGE: u16 = 116;
+const GET_MESSAGE: u16 = 108;
+const GET_MESSAGE_TIME: u16 = 120;
+
 /// A program that waits until the clock `(module, ordinal)` moves on, so
 /// that it starts at a step, then until it moves on again, and ends with
 /// that step, the low byte of the difference of the two readings.
 fn step_of((module, ordinal): (&str, u16)) -> Code {
+    step_with(&[], |code| {
+        code.call(module, ordinal);
+    })
+}
+
+/// `step_of` for a clock that `read` reads into AX, keeping SI, DI and
+/// BP, after the code `prologue`.
+fn step_with(prologue: &[u8], read: impl Fn(&mut Code)) -> Code {
     let mut code = Code::new();
-    code.call(module, ordinal);
+    code.emit(prologue);
+    read(&mut code);
     code.emit(&[0x89, 0xC6]); // mov si,ax
     for _ in 0..2 {
         // Until the clock reads something else than SI, read it again.
         let again = code.here();
-        code.call(module, ordinal);
+        read(&mut code);
         code.emit(&[0x39, 0xF0]); // cmp ax,si
         let back = again.wrapping_sub(code.here() + 2) as u8;
         code.emit(&[0x74, back]); // je again
@@ -50,11 +67,77 @@ fn step_of((module, ordinal): (&str, u16)) -> Code {
 /// Run `step_of(clock)` as T.EXE, with Windows 3.1's shims when `win31`:
 /// the step it ended with, and the log.
 fn step(test: &str, clock: (&str, u16), win31: bool) -> (u8, String) {
-    run_with(test, program(&step_of(clock), CODE), |cpu, _| {
+    run_code(test, &step_of(clock), win31)
+}
+
+/// Run `code` as T.EXE, with Windows 3.1's shims when `win31`: its exit
+/// code, and the log.
+fn run_code(test: &str, code: &Code, win31: bool) -> (u8, String) {
+    run_with(test, program(code, CODE), |cpu, _| {
         if win31 {
             cpu.bus.win32.shims = shims::win31::WIN31;
         }
     })
+}
+
+/// `step_with` for TOOLHELP's TimerCount, its TIMERINFO on the stack at
+/// BP: the low word of its milliseconds since Windows started.
+fn timer_count_step() -> Code {
+    let prologue = [
+        0x83, 0xEC, 0x10, // sub sp,16
+        0x89, 0xE5, // mov bp,sp
+        0xC7, 0x46, 0x00, 0x0C, 0x00, // mov word [bp],12 (dwSize)
+        0xC7, 0x46, 0x02, 0x00, 0x00, // mov word [bp+2],0
+    ];
+    step_with(&prologue, |code| {
+        code.emit(&[0x16, 0x55]); // push ss; push bp
+        code.call("TOOLHELP", TIMER_COUNT);
+        code.emit(&[0x8B, 0x46, 0x04]); // mov ax,[bp+4]
+    })
+}
+
+/// A program that waits until GetTickCount moves on, then 5 ms more of
+/// timeGetTime, posts itself a message and gets it, and ends with the
+/// low byte of the message's time (or GetMessageTime's, when
+/// `message_time`) less GetTickCount's reading at the step.
+fn message_time_after_step(message_time: bool) -> Code {
+    let (user, tick) = GET_TICK_COUNT;
+    let (mm, time) = TIME_GET_TIME;
+    let mut code = Code::new();
+    code.emit(&[0x83, 0xEC, 0x14, 0x89, 0xE5]); // sub sp,20; mov bp,sp
+    code.call(user, tick);
+    code.emit(&[0x89, 0xC6]); // mov si,ax
+    let again = code.here();
+    code.call(user, tick);
+    code.emit(&[0x39, 0xF0]); // cmp ax,si
+    let back = again.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0x74, back]); // je again
+    code.emit(&[0x89, 0xC6]); // mov si,ax
+    code.call(mm, time);
+    code.emit(&[0x89, 0xC7]); // mov di,ax
+    let wait = code.here();
+    code.call(mm, time);
+    code.emit(&[0x29, 0xF8]); // sub ax,di
+    code.emit(&[0x83, 0xF8, 0x05]); // cmp ax,5
+    let back = wait.wrapping_sub(code.here() + 2) as u8;
+    code.emit(&[0x72, back]); // jb wait
+    // PostAppMessage(GetCurrentTask(), WM_USER, 0, 0).
+    code.call("KERNEL", GET_CURRENT_TASK);
+    code.emit(&[0x50]); // push ax
+    code.push(0x0400).push(0).push(0).push(0);
+    code.call(user, POST_APP_MESSAGE);
+    // GetMessage(ss:bp, 0, 0, 0).
+    code.emit(&[0x16, 0x55]); // push ss; push bp
+    code.push(0).push(0).push(0);
+    code.call(user, GET_MESSAGE);
+    if message_time {
+        code.call(user, GET_MESSAGE_TIME);
+    } else {
+        code.emit(&[0x8B, 0x46, 0x0A]); // mov ax,[bp+10] (MSG16.time)
+    }
+    code.emit(&[0x29, 0xF0]); // sub ax,si
+    code.exit_al();
+    code
 }
 
 /// Whether `step` is a step of Windows 3.1's timer: 54.925 ms, rounded
@@ -91,6 +174,28 @@ fn the_win31_shims_give_windows_3_1_s_get_system_msec_count() {
 fn time_get_time_moves_on_every_millisecond_with_the_win31_shims() {
     let (step, log) = step("ticks_mm_win31", TIME_GET_TIME, true);
     assert_eq!(step, 1, "{log}");
+}
+
+#[test]
+fn timer_count_moves_on_every_millisecond_with_the_win31_shims() {
+    let (step, log) = run_code("ticks_toolhelp_win31", &timer_count_step(), true);
+    assert_eq!(step, 1, "{log}");
+}
+
+#[test]
+fn a_message_s_time_is_get_tick_count_s_with_the_win31_shims() {
+    let (late, log) = run_code("ticks_msg_win31", &message_time_after_step(false), true);
+    assert_eq!(late, 0, "{log}");
+    let (late, log) = run_code("ticks_msgtime_win31", &message_time_after_step(true), true);
+    assert_eq!(late, 0, "{log}");
+}
+
+#[test]
+fn a_message_s_time_is_to_the_millisecond_without_the_shims() {
+    let (late, log) = run_code("ticks_msg_98", &message_time_after_step(false), false);
+    assert!((5..54).contains(&late), "{late}\n{log}");
+    let (late, log) = run_code("ticks_msgtime_98", &message_time_after_step(true), false);
+    assert!((5..54).contains(&late), "{late}\n{log}");
 }
 
 /// `step_of(GET_TICK_COUNT)` as the file VAMPIRE.EXE, padded to the game's

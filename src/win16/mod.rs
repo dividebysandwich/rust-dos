@@ -397,6 +397,33 @@ pub fn has_task_shim(cpu: &Cpu, shim: crate::win32::shims::Shim) -> bool {
     current_task(cpu).is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(shim))
 }
 
+/// The time stamp `ms`, in milliseconds of the machine's clock, as the
+/// running task finds it: Windows 3.1's milliseconds at that time
+/// (`idle::win31_millis`) for a task with the shim `Win31Ticks`, so that
+/// a message's time and GetMessageTime never run ahead of the
+/// GetTickCount it reads (win32/shims/win31.rs), and `ms` for others.
+pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis(ms as u64 * 1000) as u32
+    } else {
+        ms
+    }
+}
+
+/// The milliseconds of the machine's clock now, as the running task's
+/// GetTickCount gives them, without the idle detection's record of a
+/// read (`idle::tick_count`): Windows 3.1's for a task with the shim
+/// `Win31Ticks`. A Win16 timer's callback gets this time, as Windows 3.1's
+/// DispatchMessage passes it GetTickCount's (Microsoft KB Q81592).
+pub fn task_now(cpu: &Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis(micros) as u32
+    } else {
+        (micros / 1000) as u32
+    }
+}
+
 /// The task the running thread is, if it is one.
 pub fn current_task(cpu: &Cpu) -> Option<usize> {
     if !in_win16(cpu) {

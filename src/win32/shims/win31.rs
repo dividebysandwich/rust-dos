@@ -99,6 +99,17 @@
 //! scene waits so. The shim ([`super::Shim::Win31Ticks`]) gives a Win16
 //! task Windows 3.1's milliseconds from all three
 //! (`idle::win31_tick_count`), and leaves timeGetTime as it is.
+//!
+//! The times the task gets with its messages follow the same clock, so
+//! that none runs ahead of the GetTickCount it reads, which a program
+//! that subtracts one from the other would find a difference of some
+//! four billion milliseconds: a timer's callback gets GetTickCount's
+//! time, as Windows 3.1's DispatchMessage passes it (Microsoft KB
+//! Q81592), and a message's time and GetMessageTime are Windows 3.1's
+//! milliseconds at the time the message was stamped
+//! (`win16::task_time`, `win16::task_now`). TOOLHELP's TimerCount stays
+//! accurate to the millisecond, as KB Q81592 says it is on Windows 3.1,
+//! and reads timeGetTime's clock.
 
 pub mod gdi_heap;
 

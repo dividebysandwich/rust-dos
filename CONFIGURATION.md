@@ -2210,16 +2210,17 @@ order.
   80001000h with its page directory at 80038000h, and one set of debug
   registers for all 16-bit programs, which they keep until none of them runs,
   and Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, whose
-  milliseconds a 16-bit program finds moving on once a tick of the PC's
-  timer, every 54.925 ms, instead of every millisecond. A 16-bit program that
-  gets VMM from this setting alone starts without it where it can't be given.
-  `win32s` has those, Win32s's GlobalFlags, which
-  leaves out the lock count, and Win32s's UTLinearToSelectorOffset. The [game
-  fixes](#game-fixes) give them to the programs known to need them; the
-  setting is for others. A 16-bit program that asks for GDI's heap without the
-  shim gets a line in the [log file](REFERENCE.md#log-file) that names it. A
-  change takes effect for the next Win32 program that starts, and for 16-bit
-  programs, which share one process, once none of them runs.
+  milliseconds a 16-bit program finds moving on once a tick of the PC's timer,
+  every 54.925 ms, instead of every millisecond, as do the times of its
+  messages and of its timers' callbacks. A 16-bit program that gets VMM from
+  this setting alone starts without it where it can't be given. `win32s` has
+  those, Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
+  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
+  programs known to need them; the setting is for others. A 16-bit program
+  that asks for GDI's heap without the shim gets a line in the [log
+  file](REFERENCE.md#log-file) that names it. A change takes effect for the
+  next Win32 program that starts, and for 16-bit programs, which share one
+  process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
