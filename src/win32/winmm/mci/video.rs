@@ -86,6 +86,12 @@ pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
 /// MCI_PLAY's.
 const MCI_DGV_PLAY_REPEAT: u32 = 0x0001_0000;
 const MCI_DGV_PLAY_REVERSE: u32 = 0x0002_0000;
+/// MCI_INFO's (digitalv.h): "version", "window text", and an item,
+/// such as "usage".
+pub const MCI_INFO_VERSION: u32 = 0x0400;
+pub const MCI_DGV_INFO_TEXT: u32 = 0x0001_0000;
+pub const MCI_DGV_INFO_ITEM: u32 = 0x0002_0000;
+pub const MCI_DGV_INFO_USAGE: u32 = 0x4000;
 /// MCIAVI's (mciavi.h), which MCIQTZ takes too: the play shows in the
 /// device's window, or covers the screen (`full_screen`), the picture
 /// twice its size with FULLBY2.
@@ -428,15 +434,30 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
         MCI_SET => set(cpu, i, flags, p),
         MCI_GETDEVCAPS => capabilities(flags, p),
         MCI_INFO => {
+            // Windows 98 SE's MCIAVI answers "Video for Windows" and
+            // "4.03.1998", and has no file to name when none is open
+            // (fixtures/probe-mciavi-info-version).
+            let mpeg = is_mpeg(cpu, i);
             if flags & MCI_INFO_PRODUCT != 0 {
-                p.text = if is_mpeg(cpu, i) {
+                p.text = if mpeg {
                     "Built-in Windows MPEG video"
                 } else {
-                    "Built-in Windows AVI video"
+                    "Video for Windows"
                 }
                 .to_string();
             } else if flags & MCI_INFO_FILE != 0 {
+                if device(cpu, i).element.is_empty() {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                }
                 p.text = device(cpu, i).element.clone();
+            } else if flags & (MCI_DGV_INFO_TEXT | MCI_DGV_INFO_ITEM) != 0 {
+                // Windows 98 SE's MCIAVI answered neither with no file
+                // open; the built-in one keeps neither.
+                return MCIERR_UNSUPPORTED_FUNCTION;
+            } else if flags & MCI_INFO_VERSION != 0 && !mpeg {
+                p.text = "4.03.1998".to_string();
+            } else if flags & MCI_INFO_VERSION != 0 {
+                return MCIERR_UNRECOGNIZED_KEYWORD;
             } else {
                 return MCIERR_MISSING_PARAMETER;
             }

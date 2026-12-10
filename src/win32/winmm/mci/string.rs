@@ -442,11 +442,43 @@ const CAPABILITY: &[Keyword] = &[
     (&["outputs"], MCI_GETDEVCAPS_ITEM, Arg::Item(0x4002)),
 ];
 
+/// MCI_INFO's, of the devices other than digitalvideo.
 const INFO: &[Keyword] = &[
     (&["product"], MCI_INFO_PRODUCT, Arg::None),
     (&["file"], MCI_INFO_FILE, Arg::None),
     (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
     (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+];
+
+/// digitalvideo's MCI_INFO keywords, with "version", which has
+/// MCI_INFO_MEDIA_UPC's bit.
+const INFO_VIDEO: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
+];
+
+/// Every device's MCI_INFO keywords, which a command is parsed with
+/// before its device is known: `send_string` checks them against the
+/// device's own.
+const INFO_ANY: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
+    (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
 ];
 
 const SYSINFO: &[Keyword] = &[
@@ -473,7 +505,7 @@ const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("status", MCI_STATUS, STATUS),
     ("set", MCI_SET, SET),
     ("capability", MCI_GETDEVCAPS, CAPABILITY),
-    ("info", MCI_INFO, INFO),
+    ("info", MCI_INFO, INFO_ANY),
     ("sysinfo", MCI_SYSINFO, SYSINFO),
     ("break", MCI_BREAK, &[]),
     ("cue", MCI_CUE, CUE),
@@ -852,14 +884,27 @@ fn send_string(
             id = device(cpu, i).id;
             let auto = device(cpu, i).auto;
             was_open = !auto;
-            // A play's keywords are the device's: those only digitalvideo
-            // has are unknown to the others.
+            // A play's and an info's keywords are the device's: those
+            // only digitalvideo has are unknown to the others.
             let kind = device(cpu, i).kind;
             let is_video = matches!(kind, video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO);
-            if msg == MCI_PLAY
-                && !is_video
-                && let Err(e) = parse(&words[2..], PLAY, &mut Parms::default())
+            let own = match msg {
+                MCI_PLAY if !is_video => Some(PLAY),
+                MCI_INFO if is_video => Some(INFO_VIDEO),
+                MCI_INFO => Some(INFO),
+                _ => None,
+            };
+            let check = |table| parse(&words[2..], table, &mut Parms::default());
+            if let Some(table) = own
+                && let Err(e) = check(table)
             {
+                // MCIAVI takes the other devices' "upc" and "identity"
+                // as constants it has no use for.
+                let e = if msg == MCI_INFO && is_video && check(INFO).is_ok() {
+                    MCIERR_BAD_CONSTANT
+                } else {
+                    e
+                };
                 if auto {
                     close_device(cpu, i);
                 }

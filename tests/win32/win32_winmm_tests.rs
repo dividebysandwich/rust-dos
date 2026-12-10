@@ -893,6 +893,94 @@ fn mci_seeks_and_plays_a_cd_without_parameters() {
     }
 }
 
+/// What MCIAVI's "info" answers, as Windows 98 SE's did in
+/// fixtures/probe-mciavi-info-version, with the error each command
+/// gives. The Magic School Bus Explores Inside the Earth stops with
+/// "Use Video for Windows 1.1 or greater" unless "info avivideo
+/// version" answers.
+#[test]
+fn avivideo_info_answers_as_windows_98s() {
+    const COMMANDS: [(&str, i32); 11] = [
+        ("info avivideo version", 0),
+        ("info avivideo product", 0),
+        ("open avivideo alias v", 0),
+        ("info v version", 0),
+        ("info v file", 274),
+        ("info v window text", 274),
+        ("info v usage", 274),
+        ("info v upc", 290),
+        ("info v identity", 290),
+        ("close v", 0),
+        ("info waveaudio version", 259),
+    ];
+    const RET: u32 = 0x300;
+    const CRLF: u32 = 0x340;
+    const BANG: u32 = 0x344;
+    const WRITTEN: u32 = 0x348;
+    let mut data = vec![0u8; 0x350];
+    for (i, (command, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    put(&mut data, CRLF as usize, b"\r\n");
+    put(&mut data, BANG as usize, b"!");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        ("WINMM.dll", &["mciSendStringA"]),
+        // MCIAVI opens with USER32's and GDI32's help.
+        ("USER32.dll", &["GetDesktopWindow"]),
+        ("GDI32.dll", &["GetPixel"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        for (i, &(_, error)) in COMMANDS.iter().enumerate() {
+            let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
+            call(a, l.import(4), &args)?;
+            // A wrong error counts, and its line starts with '!'.
+            let mut right = a.create_label();
+            a.cmp(eax, error)?;
+            a.je(right)?;
+            a.inc(ebx)?;
+            a.push(0)?;
+            a.push(l.at(WRITTEN) as i32)?;
+            a.push(1)?;
+            a.push(l.at(BANG) as i32)?;
+            a.push(edi)?;
+            a.call(l.import(2))?;
+            a.set_label(&mut right)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine("avinfo", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, 0, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[..5],
+        ["4.03.1998", "Video for Windows", "1", "4.03.1998", ""],
+        "{text:?}"
+    );
+}
+
 // The program's data for the mmio test: two file names, and the
 // MMCKINFOs (ckid, cksize, fccType, dwDataOffset, dwFlags) it reads and
 // writes the chunks with.
