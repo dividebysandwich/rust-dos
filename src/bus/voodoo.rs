@@ -425,15 +425,17 @@ impl Bus {
         }
     }
 
-    /// Dwords written to the card's registers one after another, each
+    /// Dwords written to the card's window one after another, each
     /// `(offset, value)` as `voodoo_write` writes it with every byte: a
-    /// triangle that Glide sends, in one call instead of one for each
-    /// register. The emulated time doesn't move between them, so the swap
-    /// held back and the time are read once, and again after a write
-    /// whose effect (a stall, a hold) the machine carries out before the
-    /// next one, as it would between separate writes. Only for the 3D
-    /// registers: a Banshee's desktop start, which `voodoo_write` looks
-    /// for, isn't among them.
+    /// triangle that Glide sends, or a row of a Voodoo Graphics' or
+    /// Voodoo2's frame buffer (`voodoo_lfb_write_run`), in one call
+    /// instead of one for each dword. The emulated time doesn't move
+    /// between them, so the swap held back and the time are read once,
+    /// and again after a write whose effect (a stall, a hold) the machine
+    /// carries out before the next one, as it would between separate
+    /// writes. Only for the 3D registers and the frame buffer: a
+    /// Banshee's desktop start, which `voodoo_write` looks for, isn't
+    /// among them.
     pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         debug_assert!(
