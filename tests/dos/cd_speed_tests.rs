@@ -94,17 +94,28 @@ fn a_1x_drive_reads_half_as_fast_as_a_2x_one() {
 #[test]
 fn a_read_from_where_the_last_ended_waits_for_no_seek() {
     let mut cpu = machine("sequential", CdSpeed::Rated(2));
-    // Read the file in two halves: the second goes on from the first.
-    let code = [
+    // Read the file in two halves, timed apart: the second goes on from
+    // the first, with BX still the file's handle.
+    let first = [
         0xB8, 0x00, 0x3D, 0xBA, 0x00, 0x01, 0xCD, 0x21, 0x89, 0xC3, // open
         0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
         0xB9, 0x00, 0x78, 0xB4, 0x3F, 0xCD, 0x21, // read 30720 bytes
-        0xB9, 0x00, 0x78, 0xB4, 0x3F, 0xCD, 0x21, // and 30720 more
         0xF4,
     ];
-    let took = run(&mut cpu, &code, b"D:\\DATA.BIN\0");
+    let second = [
+        0xB8, 0x00, 0x50, 0x8E, 0xD8, 0x31, 0xD2, // DS=5000h, DX=0
+        0xB9, 0x00, 0x78, 0xB4, 0x3F, 0xCD, 0x21, // read 30720 more
+        0xF4,
+    ];
+    run(&mut cpu, &first, b"D:\\DATA.BIN\0");
     assert_eq!(cpu.ax(), (DATA / 2) as u16);
-    assert!((200_000..300_000).contains(&took), "took {took} us");
+    let took = run(&mut cpu, &second, b"D:\\DATA.BIN\0");
+    assert_eq!(cpu.ax(), (DATA / 2) as u16);
+    // Its 15 sectors at 150 a second, as they come under the head after
+    // the first half's: no seek and no wait for a sector to come round,
+    // and not the first half's sectors again, which the drive's buffer
+    // holds.
+    assert!((97_000..104_000).contains(&took), "took {took} us");
 }
 
 #[test]
