@@ -766,10 +766,27 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if src == 0 {
             return Some(DDERR_INVALIDPARAMS);
         }
+        // A fault left from earlier in the call (writing a Direct3D
+        // shadow into the destination, say) isn't the source's, and the
+        // arm below would drop it: the call ends here, and the program
+        // gets the fault or the call runs again after it.
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
         let (src_id, s) = match ready(cpu, src) {
             Ok(v) => v,
             Err(DDERR_SURFACEBUSY) if surface_of(cpu, src).is_ok_and(|(_, i)| i == dst_id) => {
                 return Some(DDERR_SURFACEBUSY);
+            }
+            // A source that isn't a surface is DDERR_INVALIDPARAMS on
+            // Windows 98 SE, as NULL is, and a pointer to memory the
+            // program can't read raises no exception in it: Blt checks
+            // the pointer first (`fixtures/probe-ddraw-bad-surface`).
+            // BltFast doesn't, and faults. A page the system puts there
+            // keeps its fault, and the call runs again after it.
+            Err(DDERR_INVALIDOBJECT) => {
+                cpu.bus.take_access_violation();
+                return Some(DDERR_INVALIDPARAMS);
             }
             Err(e) => return Some(e),
         };
