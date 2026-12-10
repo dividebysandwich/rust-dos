@@ -11,7 +11,7 @@
 use super::*;
 use crate::disk::{CharDevice, DosDirEntry};
 use crate::win32::kernel32;
-use crate::win32::object::{self, Kind};
+use crate::win32::object::{self, FindEntry, Kind};
 
 /// A descriptor's flags (`ioinfo.osfile`).
 pub const FOPEN: u32 = 0x01;
@@ -818,8 +818,8 @@ pub fn pipe(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(EOF)
 }
 
-/// The entry of the file or directory `path`, as a directory search
-/// finds it; a drive's root is a directory.
+/// The entry of the file or directory `path`, as FindFirstFileA finds
+/// it, by its long name or its 8.3 one; a drive's root is a directory.
 fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
     if path.contains(['*', '?']) {
         return None;
@@ -837,12 +837,19 @@ fn find_entry(cpu: &mut Cpu, path: &str) -> Option<DosDirEntry> {
     if trimmed.is_empty() || (trimmed.len() == 2 && trimmed.ends_with(':')) {
         return Some(directory);
     }
-    let disk = &cpu.bus.disk;
-    let found = disk
-        .list_directory(trimmed, 0x16)
-        .ok()
-        .and_then(|entries| entries.into_iter().next());
-    if disk.is_directory(trimmed) {
+    let found = search(cpu, trimmed)
+        .into_iter()
+        .next()
+        .map(|e| DosDirEntry {
+            size: e.size,
+            is_dir: e.attributes & 0x10 != 0,
+            is_readonly: e.attributes & 0x01 != 0,
+            dos_time: e.time,
+            dos_date: e.date,
+            attr: e.attributes as u8,
+            filename: e.name,
+        });
+    if cpu.bus.disk.is_directory(trimmed) {
         return Some(found.filter(|e| e.is_dir).unwrap_or(directory));
     }
     found
@@ -960,20 +967,30 @@ pub fn fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// _access(path, mode): 0 if the file is there and, for mode 2 or 6,
-/// writable; else -1 with errno ENOENT or EACCES.
+/// writable; else -1 with errno ENOENT or EACCES. MSVCRT asks
+/// GetFileAttributesA, so a long name or its alias names the file, and
+/// a failure gives GetFileAttributesA's error as `_dosmaperr` maps it.
 pub fn access(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
-    let Some(entry) = find_entry(cpu, &path) else {
-        set_errno(cpu, ENOENT);
-        set_doserrno(cpu, 2);
-        return Some(EOF);
+    // GetFileAttributesA("") fails with ERROR_PATH_NOT_FOUND.
+    let found = if path.is_empty() {
+        Err(3)
+    } else {
+        kernel32::files::attributes(cpu, &path)
+    };
+    let attributes = match found {
+        Ok(attributes) => attributes,
+        Err(code) => {
+            set_dos_error(cpu, code);
+            return Some(EOF);
+        }
     };
     if args[1] & !6 != 0 {
         set_errno(cpu, EINVAL);
         return Some(EOF);
     }
-    if args[1] & 2 != 0 && entry.attr & 1 != 0 {
+    if args[1] & 2 != 0 && attributes & 1 != 0 {
         set_errno(cpu, EACCES);
         set_doserrno(cpu, 5);
         return Some(EOF);
@@ -1191,88 +1208,89 @@ pub fn fullpath(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const FINDDATA: u32 = 280;
 
 /// Write the entry `entry` as a `_finddata_t` at `at`.
-fn write_finddata(cpu: &mut Cpu, at: u32, entry: &DosDirEntry) -> Option<()> {
+fn write_finddata(cpu: &mut Cpu, at: u32, entry: &FindEntry) -> Option<()> {
     let mut out = vec![0u8; FINDDATA as usize];
-    let time = super::time::dos_to_time_t(entry.dos_date, entry.dos_time);
-    out[0..4].copy_from_slice(&(entry.attr as u32).to_le_bytes());
+    let time = super::time::dos_to_time_t(entry.date, entry.time);
+    out[0..4].copy_from_slice(&entry.attributes.to_le_bytes());
     for field in [4, 8, 12] {
         out[field..field + 4].copy_from_slice(&time.to_le_bytes());
     }
     out[16..20].copy_from_slice(&entry.size.to_le_bytes());
-    let name = crate::dosstr::to_bytes(&entry.filename);
+    let name = crate::dosstr::to_bytes(&entry.name);
     let len = name.len().min(259);
     out[20..20 + len].copy_from_slice(&name[..len]);
     put(cpu, at, &out)
 }
 
-/// The entries a search's spec finds, "." and ".." first in a
-/// directory that isn't a root, as Windows lists them.
-fn search(cpu: &mut Cpu, spec: &str) -> Vec<DosDirEntry> {
-    cpu.bus.disk.list_directory(spec, 0x16).unwrap_or_default()
+/// The entries FindFirstFileA and FindNextFileA find for `spec`, which
+/// MSVCRT's searches are: "." and ".." first in a directory that isn't
+/// a root, a pattern matching long names as well as 8.3 ones, and each
+/// entry with its long name. Empty when FindFirstFileA fails.
+fn search(cpu: &mut Cpu, spec: &str) -> Vec<FindEntry> {
+    let found = kernel32::files::find_spec(cpu, spec).unwrap_or_default();
+    cpu.bus.log_listing_notes();
+    found
 }
 
-/// _findfirst(spec, data): a search's handle (a heap block with the
-/// entry it is at and the spec), the first entry in `data`; -1, errno
-/// ENOENT, when nothing matches.
+/// _findfirst(spec, data): the first entry FindFirstFileA finds for
+/// `spec` in `data`, and the search's handle, a FindFirstFileA handle as
+/// MSVCRT's is; -1, errno ENOENT, when nothing matches.
 pub fn findfirst(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
-    let spec = dos_path(&name);
-    let entries = search(cpu, &spec);
-    let Some(first) = entries.first() else {
+    let mut entries = search(cpu, &dos_path(&name));
+    if entries.is_empty() {
         set_errno(cpu, ENOENT);
         set_doserrno(cpu, 2);
         return Some(EOF);
-    };
-    if !cpu.bus.guest_probe(args[1], FINDDATA as usize, true) {
-        return None;
     }
-    let Some(handle) = heap_alloc(cpu, 8 + name.len() as u32 + 1) else {
-        set_errno(cpu, ENOMEM);
-        return Some(EOF);
-    };
-    write32(cpu, handle, 1)?;
-    write32(cpu, handle + 4, 0x4644_4E46)?;
-    put_cstr(cpu, handle + 8, &name)?;
-    write_finddata(cpu, args[1], first)?;
-    Some(handle)
+    let first = entries.remove(0);
+    write_finddata(cpu, args[1], &first)?;
+    Some(object::create(cpu, Kind::Find { entries }, None))
 }
 
-/// Whether `handle` is a search `findfirst` made.
-fn is_search(cpu: &mut Cpu, handle: u32) -> bool {
-    handle != EOF
-        && heap_size(cpu, handle).is_some()
-        && cpu.bus.guest_read_32(handle + 4) == 0x4644_4E46
+/// The entries the search `handle` has still to give, or None when it
+/// isn't a search.
+fn search_of(cpu: &mut Cpu, handle: u32) -> Option<&mut Vec<FindEntry>> {
+    let id = object::resolve(cpu, handle)?;
+    match object::objects(cpu).get_mut(id) {
+        Some(object::Object {
+            kind: Kind::Find { entries },
+            ..
+        }) => Some(entries),
+        _ => None,
+    }
 }
 
-/// _findnext(handle, data): the next entry; -1, errno ENOENT, past the
-/// last.
+/// _findnext(handle, data): the search's next entry, as FindNextFileA
+/// gives it, from what the search found at _findfirst, so deleting the
+/// entry it gave last skips none; -1, errno ENOENT, past the last.
 pub fn findnext(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let handle = args[0];
-    if !is_search(cpu, handle) {
-        set_errno(cpu, EINVAL);
-        return Some(EOF);
-    }
-    let index = read32(cpu, handle)?;
-    let name = cstr(cpu, handle + 8)?;
-    let entries = search(cpu, &dos_path(&name));
-    let Some(entry) = entries.get(index as usize) else {
+    let next = match search_of(cpu, args[0]) {
+        None => {
+            set_errno(cpu, EINVAL);
+            return Some(EOF);
+        }
+        Some(entries) => entries.first().cloned(),
+    };
+    let Some(next) = next else {
         set_errno(cpu, ENOENT);
         set_doserrno(cpu, 18);
         return Some(EOF);
     };
-    write_finddata(cpu, args[1], entry)?;
-    write32(cpu, handle, index + 1)?;
+    write_finddata(cpu, args[1], &next)?;
+    if let Some(entries) = search_of(cpu, args[0]) {
+        entries.remove(0);
+    }
     Some(0)
 }
 
-/// _findclose(handle).
+/// _findclose(handle): FindClose of the search.
 pub fn findclose(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !is_search(cpu, args[0]) {
+    if search_of(cpu, args[0]).is_none() {
         set_errno(cpu, EINVAL);
         return Some(EOF);
     }
-    write32(cpu, args[0] + 4, 0)?;
-    heap_free(cpu, args[0]);
+    object::close(cpu, args[0]);
     Some(0)
 }
 

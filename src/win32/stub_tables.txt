@@ -2153,6 +2153,7 @@ GetMetaFileBitsEx
 DeleteMetaFile
 PlayMetaFile
 GetAspectRatioFilterEx
+GetFontLanguageInfo
 
 DLL OLE32.DLL
 CoInitialize
