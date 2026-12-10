@@ -55,6 +55,11 @@ const CB_GETLBTEXT: u32 = 0x0148;
 /// the focus returned (`Arg::Press`).
 const SELECTION: u32 = 0x1BF0;
 const EM_GETSEL: u32 = 0x00B0;
+/// Where the program's recording window procedure (`Arg::Recorder`)
+/// keeps the number of WM_COMMAND messages it got, and the last one's
+/// wParam and lParam.
+const RECORD: u32 = 0x1A00;
+const WM_COMMAND: u32 = 0x0111;
 /// The file dialog's file type box, and the message a hook gets first.
 const CMB1: u32 = 0x0470;
 const WM_INITDIALOG: u32 = 0x0110;
@@ -174,6 +179,17 @@ const IMPORTS: &[(&str, &[&str])] = &[
         "WINSPOOL.DRV",
         &["OpenPrinterA", "ClosePrinter", "DocumentPropertiesA"],
     ),
+    (
+        "USER32.DLL",
+        &[
+            "RegisterClassA",
+            "DefWindowProcA",
+            "SetKeyboardState",
+            "GetCaretPos",
+            "EnableWindow",
+            "GetKeyNameTextA",
+        ],
+    ),
 ];
 
 /// The import slot of `name`.
@@ -211,6 +227,10 @@ enum Arg {
     /// gives the focus to the file type box (cmb1) of the dialog it is
     /// in, and returns 0 for every message.
     Hook,
+    /// The program's window procedure that counts the WM_COMMAND messages
+    /// it gets and keeps the last one's wParam and lParam at RECORD, and
+    /// passes every message on to DefWindowProcA.
+    Recorder,
 }
 
 /// A call a program makes: the function's name and its arguments.
@@ -324,6 +344,19 @@ fn program_with(
     a.xor(eax, eax).unwrap();
     a.ret_1(16).unwrap();
     code.extend(a.assemble(hook as u64).unwrap());
+    let recorder = ok + code.len() as u32;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut pass = a.create_label();
+    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
+    a.jne(pass).unwrap();
+    a.inc(dword_ptr(l.at(RECORD))).unwrap();
+    a.mov(eax, dword_ptr(esp + 12)).unwrap();
+    a.mov(dword_ptr(l.at(RECORD + 4)), eax).unwrap();
+    a.mov(eax, dword_ptr(esp + 16)).unwrap();
+    a.mov(dword_ptr(l.at(RECORD + 8)), eax).unwrap();
+    a.set_label(&mut pass).unwrap();
+    a.jmp(import(&l, "DefWindowProcA")).unwrap();
+    code.extend(a.assemble(recorder as u64).unwrap());
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -334,6 +367,7 @@ fn program_with(
                 Arg::Res(r) => a.push(dword_ptr(l.at(RESULTS + 4 * r as u32))).unwrap(),
                 Arg::Press => a.push(ok as i32).unwrap(),
                 Arg::Hook => a.push(hook as i32).unwrap(),
+                Arg::Recorder => a.push(recorder as i32).unwrap(),
                 Arg::Cancel => a.push(cancel as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
@@ -709,8 +743,8 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
     const PBM_SETPOS: u32 = 0x0402;
     const PBM_GETPOS: u32 = 0x0408;
     const S_COMCTL32: u32 = 0x260;
-    // The timer procedure's functions, and those the calls make: no
-    // COMCTL32, as in a setup program that uses SHELL32.
+    // The timer and window procedures' functions, and those the calls
+    // make: no COMCTL32, as in a setup program that uses SHELL32.
     const USER_ONLY: &[(&str, &[&str])] = &[
         (
             "USER32.DLL",
@@ -724,6 +758,7 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
                 "GetParent",
                 "GetDlgItem",
                 "SetFocus",
+                "DefWindowProcA",
             ],
         ),
         ("KERNEL32.DLL", &["GetModuleHandleA"]),
@@ -3010,4 +3045,183 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(inside, outside, "in the brush the window is erased with");
     assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
+}
+
+/// The hot key control takes keys with the modifiers the thread's key
+/// state holds, follows its rules, tells its parent with EN_CHANGE when
+/// a key changes the hot key, and draws its name in its font with the
+/// caret after it: what Windows 98 SE's does in
+/// fixtures/probe-hotkey-control.
+#[test]
+fn a_hot_key_control_takes_keys_as_windows_98s_does() {
+    use Arg::*;
+    const S_PARENT: u32 = 0x300;
+    const S_HOTKEY: u32 = 0x320;
+    const S_TITLE: u32 = 0x340;
+    const S_CTRL_G: u32 = 0x350;
+    const WC: u32 = FREE;
+    const RECT: u32 = 0x460;
+    const TEXT: u32 = 0x480;
+    const CARET: u32 = 0x4A0;
+    const SIZE: u32 = 0x4B0;
+    const CTRL_SHIFT: u32 = 0x500;
+    const NO_KEYS: u32 = 0x600;
+    const NAME: u32 = 0x700;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const SYSTEM_FONT: u32 = 13;
+    const WM_GETFONT: u32 = 0x0031;
+    const WM_KEYDOWN: u32 = 0x0100;
+    const WM_KEYUP: u32 = 0x0101;
+    const WM_CHAR: u32 = 0x0102;
+    const WM_GETDLGCODE: u32 = 0x0087;
+    const WM_SETTEXT: u32 = 0x000C;
+    const HKM_SETHOTKEY: u32 = 0x0401;
+    const HKM_GETHOTKEY: u32 = 0x0402;
+    const HKM_SETRULES: u32 = 0x0403;
+    const EN_CHANGE: u32 = 0x0300;
+    // A key's lParam: the scan code, the extended bit, going up.
+    let key = |scan: u32, extended: bool, up: bool| {
+        1 | scan << 16 | (extended as u32) << 24 | if up { 0xC000_0000 } else { 0 }
+    };
+    let get = || send(4, HKM_GETHOTKEY, I(0), I(0));
+    let mut d = data();
+    put(&mut d, S_PARENT, b"HotKeyParent\0");
+    put(&mut d, S_HOTKEY, b"msctls_hotkey32\0");
+    put(&mut d, S_TITLE, b"text\0");
+    put(&mut d, S_CTRL_G, b"Ctrl + G\0");
+    d[CTRL_SHIFT as usize + 0x10] = 0x80;
+    d[CTRL_SHIFT as usize + 0x11] = 0x80;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("InterlockedExchange", &[At(WC + 4), Recorder]),
+        call("RegisterClassA", &[At(WC)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_PARENT),
+                I(0),
+                I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_HOTKEY),
+                At(S_TITLE),
+                I(WS_CHILD | WS_VISIBLE),
+                I(10),
+                I(10),
+                I(200),
+                I(24),
+                Res(3),
+                I(101),
+                I(0),
+                I(0),
+            ],
+        ),
+        call("GetWindowLongA", &[Res(4), I(GWL_EXSTYLE)]),
+        call("GetClientRect", &[Res(4), At(RECT)]),
+        call("GetWindowTextA", &[Res(4), At(TEXT), I(16)]),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETFONT, I(0), I(0)),
+        call("GetStockObject", &[I(SYSTEM_FONT)]),
+        // 11: K alone.
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        // 13: Ctrl and Shift down in the key state, then Shift's own
+        // message, K, and Shift going up.
+        call("SetKeyboardState", &[At(CTRL_SHIFT)]),
+        send(4, WM_KEYDOWN, I(0x10), I(key(0x2A, false, false))),
+        get(),
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        send(4, WM_KEYUP, I(0x10), I(key(0x2A, false, true))),
+        get(),
+        // 20: no keys held; Insert, extended, then Backspace and a
+        // character.
+        call("SetKeyboardState", &[At(NO_KEYS)]),
+        send(4, WM_KEYDOWN, I(0x2D), I(key(0x52, true, false))),
+        get(),
+        send(4, WM_KEYDOWN, I(0x08), I(key(0x0E, false, false))),
+        get(),
+        send(4, WM_CHAR, I(b'a' as u32), I(key(0x1E, false, false))),
+        get(),
+        // 27: no modifiers and Shift alone become Ctrl + Alt.
+        send(4, HKM_SETRULES, I(0x03), I(0x06)),
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        // 30: HKM_SETHOTKEY keeps the word as it is.
+        send(4, HKM_SETHOTKEY, I(0xFF4B), I(0)),
+        get(),
+        send(4, HKM_SETRULES, I(0), I(0)),
+        // 33: Ctrl + G, drawn with the caret after it.
+        send(4, HKM_SETHOTKEY, I(0x0247), I(0)),
+        call("SetFocus", &[Res(4)]),
+        call("UpdateWindow", &[Res(4)]),
+        call("GetCaretPos", &[At(CARET)]),
+        call("GetDC", &[Res(4)]),
+        call("GetStockObject", &[I(SYSTEM_FONT)]),
+        call("SelectObject", &[Res(37), Res(38)]),
+        call(
+            "GetTextExtentPoint32A",
+            &[Res(37), At(S_CTRL_G), I(8), At(SIZE)],
+        ),
+        // 41: disabled, it still takes the keys it is sent.
+        call("EnableWindow", &[Res(4), I(0)]),
+        send(4, WM_KEYDOWN, I(0x4A), I(key(0x24, false, false))),
+        get(),
+        call("GetKeyNameTextA", &[I(0x0152_0000), At(NAME), I(16)]),
+        // 45: WM_SETTEXT keeps the text and returns 0.
+        send(4, WM_SETTEXT, I(0), At(S_TITLE)),
+        call("GetWindowTextA", &[Res(4), At(TEXT), I(16)]),
+    ];
+    let base = data_address(&calls);
+    put32(&mut d, WC + 36, base + S_PARENT);
+    let (cpu, at) = run("hotkey", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[4], 0, "the control is made");
+    assert_ne!(r[5] & 0x200, 0, "it has WS_EX_CLIENTEDGE");
+    let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, at + RECT + 4 * i)).collect();
+    assert_eq!(rect, [0, 0, 196, 20], "its client area, inside the edge");
+    assert_eq!(r[7], 0, "it doesn't keep the window name");
+    assert_eq!(r[8], 0x81, "DLGC_WANTCHARS | DLGC_WANTARROWS");
+    assert_eq!(r[9], r[10], "it starts with the system font");
+    assert_eq!(r[12], 0x004B);
+    assert_eq!(
+        r[15], 0x0300,
+        "Shift makes the modifiers the key state holds"
+    );
+    assert_eq!(r[17], 0x034B);
+    assert_eq!(r[19], 0x034B, "a key going up changes nothing");
+    assert_eq!(r[22], 0x082D, "an extended key has HOTKEYF_EXT");
+    assert_eq!(r[24], 0, "Backspace clears it");
+    assert_eq!(r[26], 0, "WM_CHAR does nothing");
+    assert_eq!(r[29], 0x064B, "the rules replace no modifiers");
+    assert_eq!(r[31], 0xFF4B);
+    assert_eq!(
+        peek(&cpu, at + CARET),
+        1 + peek(&cpu, at + SIZE),
+        "the caret"
+    );
+    assert_eq!(peek(&cpu, at + CARET + 4), 1);
+    assert_eq!(r[43], 0x004A);
+    assert_eq!(peek_str(&cpu, at + NAME), "Ins");
+    assert_eq!(r[45], 0, "WM_SETTEXT returns 0");
+    assert_eq!(r[46], 4, "and keeps the text");
+    // EN_CHANGE for K, Shift, Ctrl + Shift + K, Insert, Backspace, K
+    // under the rules and J: not for the key going up, WM_CHAR or
+    // HKM_SETHOTKEY.
+    assert_eq!(peek(&cpu, at + RECORD), 7, "EN_CHANGE messages");
+    assert_eq!(peek(&cpu, at + RECORD + 4), 101 | EN_CHANGE << 16);
+    assert_eq!(peek(&cpu, at + RECORD + 8), r[4]);
 }

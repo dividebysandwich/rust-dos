@@ -22,6 +22,7 @@ pub mod animate;
 pub mod dpa;
 pub mod gfx;
 pub mod header;
+pub mod hotkey;
 pub mod imagelist;
 pub mod listview;
 pub mod misc;
@@ -257,6 +258,7 @@ static APIS: &[Api] = &[
     // where USER32 has it and makes itself where not (Windows 95).
     stdcall("_TrackMouseEvent", 90, 1, user32::track::track_mouse_event),
     stdcall("AnimateWndProc", 0, 4, animate::proc_),
+    stdcall("HotkeyWndProc", 0, 4, hotkey::proc_),
 ];
 
 /// COMCTL32's place in `stubs::DLLS`.
@@ -318,6 +320,7 @@ pub const MRU: Module = 14;
 /// COMDLG32's file dialogs, which make their scripts with these.
 pub const FILEDLG: Module = 15;
 pub const ANIMATE: Module = 16;
+pub const HOTKEY: Module = 17;
 
 /// The continuation that paints: the module's `draw`, with the DC
 /// BeginPaint gave.
@@ -342,6 +345,7 @@ pub fn dispatch_then(cpu: &mut Cpu, module: u32, id: u16, c: &mut Ctx) -> Vec<Op
         MRU => mru::then(cpu, id, c),
         FILEDLG => super::comdlg32::filedlg::then(cpu, id, c),
         ANIMATE => animate::then(cpu, id, c),
+        HOTKEY => hotkey::then(cpu, id, c),
         _ => Vec::new(),
     }
 }
@@ -374,10 +378,13 @@ pub struct State {
     pub propsheet: propsheet::State,
     pub mru: mru::State,
     pub animate: crate::savestate::Since<ANIMATE_SAVED, BTreeMap<u32, animate::Animate>>,
+    pub hotkey: crate::savestate::Since<HOTKEY_SAVED, BTreeMap<u32, hotkey::Hotkey>>,
 }
 
 /// The W32 version that saves the animation controls.
 pub const ANIMATE_SAVED: u16 = 146;
+/// The W32 version that saves the hot key controls.
+pub const HOTKEY_SAVED: u16 = 170;
 
 crate::state_fields!(State {
     progress,
@@ -396,6 +403,7 @@ crate::state_fields!(State {
     propsheet,
     mru,
     animate,
+    hotkey,
 });
 
 /// COMCTL32's state.
@@ -404,7 +412,7 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 }
 
 /// The classes: name, style, window procedure, extra bytes, cursor (an
-/// IDC_ id), background (a COLOR_ index + 1, or 0).
+/// IDC_ id, or 0 for none), background (a COLOR_ index + 1, or 0).
 const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
     (
         "msctls_progress32",
@@ -487,15 +495,15 @@ const CLASSES: &[(&str, u32, &str, u32, u32, u32)] = &[
         32512,
         16,
     ),
+    // Windows 98 SE's class has no cursor and 24 extra bytes
+    // (fixtures/probe-hotkey-control).
+    ("msctls_hotkey32", 0, "HotkeyWndProc", 24, 0, 0),
 ];
 
 /// The classes Windows 95's COMCTL32 has that the built-in one doesn't
 /// draw yet: windows that draw their background and nothing else, for
 /// programs that make one they don't depend on.
-const PLACEHOLDERS: &[(&str, u32)] = &[
-    ("msctls_hotkey32", 0),
-    ("ComboBoxEx32", 0),
-];
+const PLACEHOLDERS: &[(&str, u32)] = &[("ComboBoxEx32", 0)];
 
 /// Register the common controls' classes, with USER32's own: USER32's
 /// `class::register_system` calls this.
@@ -509,7 +517,11 @@ pub fn register_classes(cpu: &mut Cpu) {
             proc,
             wnd_extra: extra,
             instance: DLL.base,
-            cursor: user32::resource::system_cursor(cpu, cursor),
+            cursor: if cursor != 0 {
+                user32::resource::system_cursor(cpu, cursor)
+            } else {
+                0
+            },
             background,
             global: true,
             system: true,
