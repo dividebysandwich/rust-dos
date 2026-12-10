@@ -437,13 +437,13 @@ const KEYBOARD_SETTINGS: [(u32, &str, u32); 2] =
 /// from WIN.INI's `[windows]` section. Windows 95's setup moves the
 /// WIN.INI values into the registry; here nothing does, so a value the
 /// registry doesn't have comes from WIN.INI, where a Windows 3.1 setup
-/// put it, and then Windows' default. WIN.INI's values are read as
-/// Windows 3.1 reads them, with GetProfileInt; the registry's as Wine
-/// reads them, the digits at the start (wcstol), so text with none is
-/// 0. Both are kept as they are, out of range or not, as Wine keeps
-/// the registry's: SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give
-/// them back, and `program_keyboard` takes a value over the largest as
-/// the largest.
+/// put it, and then Windows' default. WIN.INI's values are read with
+/// GetProfileInt, as Windows 98 SE reads them, hexadecimal included
+/// (fixtures/probe-profile-int); the registry's as Wine reads them, the
+/// digits at the start (wcstol), so text with none is 0. Both are kept
+/// as they are, out of range or not, as Wine keeps the registry's:
+/// SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give them back, and
+/// `program_keyboard` takes a value over the largest as the largest.
 pub fn read_keyboard_settings(cpu: &mut Cpu) {
     let hkcu = crate::win32::registry::HKEY_CURRENT_USER;
     let registry = crate::win32::registry::string_values(cpu, &[(hkcu, KEYBOARD_KEY)]);
@@ -467,9 +467,10 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
     }
 }
 
-/// The number at the start of a registry value's text, as Wine's wcstol
-/// reads it in base 10: an optional '-' and decimal digits, in 32 bits;
-/// 0 if there are none.
+/// The number at the start of a registry value's text: an optional '-'
+/// and decimal digits, in 32 bits; 0 if there are none. Wine reads the
+/// value with wcstol in base 10, which also takes a '+' and stops at
+/// the 32-bit limits; this does neither.
 fn leading_decimal(text: &[u8]) -> u32 {
     let (negative, digits) = match text.split_first() {
         Some((b'-', rest)) => (true, rest),
