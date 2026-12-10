@@ -10,6 +10,7 @@
 use crate::bus::Bus;
 use crate::cdrom::audio::PlayState;
 use crate::cdrom::image::{CdImage, is_unreadable};
+use crate::cdrom::timing::{self, Geometry, Head};
 use crate::cdrom::{self, DATA_SECTOR, RAW_SECTOR};
 use crate::cpu::{Cpu, CpuFlags};
 use crate::disk::DriveKind;
@@ -68,7 +69,26 @@ pub struct MscdexState {
     /// queries report where the subchannel there says the head is. A
     /// state keeps the heads in a section of their own (`save_heads`).
     head: [u32; 26],
+    /// Where each drive's optics are and what its buffer holds, for the
+    /// time its reads take (`cdrom::timing`), and the read the drive is
+    /// busy with. A state keeps them in a section of their own
+    /// (`save_timing`).
+    optics: [Head; 26],
+    busy: Option<Busy>,
 }
+
+/// A read the drive hasn't finished: the caller waits in MSCDEX until
+/// `until` (PIT ticks), as it waits on a real drive, and then gets
+/// `error` (0 for none) in AX and the carry, for an absolute read
+/// (1508h). A request through the driver has its status in its header
+/// already.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Busy {
+    until: u64,
+    error: u16,
+}
+
+crate::state_fields!(Busy { until, error });
 
 impl MscdexState {
     /// A new disc is in `drive`: the next media check reports it, and the
@@ -79,6 +99,31 @@ impl MscdexState {
         }
         if let Some(head) = self.head.get_mut(drive as usize) {
             *head = 0;
+        }
+        if let Some(optics) = self.optics.get_mut(drive as usize) {
+            *optics = Head::default();
+        }
+    }
+
+    /// Save the drives' optics and the read under way, in a section of
+    /// their own so that states saved before they were kept still load.
+    pub(crate) fn save_timing(&self, w: &mut Writer) {
+        self.optics.save(w);
+        self.busy.save(w);
+    }
+
+    /// Load what `save_timing` saved, or with `None` (a state saved before
+    /// it was kept) start every drive's optics at the disc's start, with
+    /// no read under way.
+    pub(crate) fn load_timing(&mut self, r: Option<&mut Reader>) -> crate::savestate::Result<()> {
+        self.optics = [Head::default(); 26];
+        self.busy = None;
+        match r {
+            Some(r) => {
+                self.optics.load(r)?;
+                self.busy.load(r)
+            }
+            None => Ok(()),
         }
     }
 
@@ -143,6 +188,17 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
     let cd_drives = cpu.bus.disk.drives_of_kind(DriveKind::CdRom);
     // Without CD-ROM drives MSCDEX isn't loaded: leave everything untouched.
     if cd_drives.is_empty() {
+        return;
+    }
+    // A read the drive is still busy with: wait, and then return.
+    if let Some(error) = waiting(cpu) {
+        if function == 0x08 {
+            match error {
+                Some(0) => clear_error(cpu),
+                Some(code) => set_error(cpu, code),
+                None => {}
+            }
+        }
         return;
     }
     // MSCDEX 2.25 has functions 00h to 10h. Above them it returns AX=1,
@@ -222,26 +278,36 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
         // Debugging on and off, and the reserved 0Ah: nothing to do.
         0x06 | 0x07 | 0x0A => {}
         // Absolute read: DX sectors from SI:DI into ES:BX.
+        // The caller waits until the drive has read them
+        // (`drive_busy`), and gets the error then.
         0x08 => match drive_image(cpu, drive) {
             Ok(image) => {
                 let start = (cpu.si() as u32) << 16 | cpu.di() as u32;
+                let count = cpu.dx() as u32;
                 let mut sector = [0u8; DATA_SECTOR];
-                for i in 0..cpu.dx() as u32 {
+                let mut error = 0;
+                let mut read = 0;
+                for i in 0..count {
                     if let Err(e) = image.read_data(start.wrapping_add(i), &mut sector) {
-                        set_error(
-                            cpu,
-                            if is_unreadable(&e) {
-                                DATA_ERROR
-                            } else {
-                                NOT_READY
-                            },
-                        );
-                        return;
+                        error = if is_unreadable(&e) {
+                            DATA_ERROR
+                        } else {
+                            NOT_READY
+                        };
+                        read = i + 1;
+                        break;
                     }
                     let at = es_bx + i as usize * DATA_SECTOR;
                     for (j, &b) in sector.iter().enumerate() {
                         cpu.bus.guest_write_8((at + j) as u32, b);
                     }
+                    read = i + 1;
+                }
+                drive_busy(cpu, drive, &image, start, read, DATA_SECTOR);
+                match (waiting(cpu), &mut cpu.bus.mscdex.busy) {
+                    (Some(None), Some(busy)) => busy.error = error,
+                    _ if error != 0 => set_error(cpu, error),
+                    _ => {}
                 }
             }
             Err(code) => set_error(cpu, code),
@@ -336,6 +402,9 @@ pub fn strategy(cpu: &mut Cpu) {
 /// The CD driver's interrupt entry: carry out the remembered request for
 /// the drive its subunit number names.
 pub fn interrupt(cpu: &mut Cpu) {
+    if waiting(cpu).is_some() {
+        return;
+    }
     let (seg, off) = cpu.bus.mscdex.request;
     let req = cpu.get_physical_addr(seg, off);
     let unit = cpu.bus.guest_read_8((req + 1) as u32) as usize;
@@ -500,29 +569,97 @@ fn read_long(
 ) -> u16 {
     let mut data = [0u8; RAW_SECTOR];
     let size = if raw { RAW_SECTOR } else { DATA_SECTOR };
+    let (status, read) = read_sectors(cpu, drive, image, buffer, start, count, size, &mut data);
+    drive_busy(cpu, drive, image, start, read, size);
+    // The caller waits for the drive in the driver (`waiting`): the
+    // request's status is in its header by then.
+    waiting(cpu);
+    status
+}
+
+/// `read_long`'s reads: its status, and how many sectors the drive went
+/// through, the one it failed on included.
+#[allow(clippy::too_many_arguments)]
+fn read_sectors(
+    cpu: &mut Cpu,
+    drive: u8,
+    image: &CdImage,
+    buffer: usize,
+    start: u32,
+    count: u32,
+    size: usize,
+    data: &mut [u8; RAW_SECTOR],
+) -> (u16, u32) {
+    let raw = size == RAW_SECTOR;
     for i in 0..count {
         // A read from the first track's pregap, below sector 0, goes on
         // to sector 0 and up.
         let lba = start.wrapping_add(i);
         move_head(cpu, drive, image, lba);
         let read = if raw {
-            image.read_raw(lba, &mut data)
+            image.read_raw(lba, data)
         } else {
             image.read_data(lba, (&mut data[..DATA_SECTOR]).try_into().unwrap())
         };
         if let Err(e) = read {
-            return if is_unreadable(&e) {
+            let status = if is_unreadable(&e) {
                 CRC_ERROR
             } else {
                 SECTOR_NOT_FOUND
             };
+            return (status, i + 1);
         }
         let at = buffer + i as usize * size;
         for (j, &b) in data[..size].iter().enumerate() {
             cpu.bus.guest_write_8((at + j) as u32, b);
         }
     }
-    DONE
+    (DONE, count)
+}
+
+/// The drive reads `count` sectors from `start` on `image` and sends
+/// them, `size` bytes each, to the host: from now it is busy for as long
+/// as a drive takes to reach the sectors, read them as the disc turns,
+/// and send them (`cdrom::timing`, the model the IDE drive's reads
+/// follow). A real MSCDEX returns once its driver has the data, so the
+/// caller waits that long (`waiting`). Copy protections time such reads,
+/// as Battle Isle: The Andosia War's does, and a read that takes no time
+/// fails them.
+fn drive_busy(cpu: &mut Cpu, drive: u8, image: &CdImage, start: u32, count: u32, size: usize) {
+    let Some(optics) = cpu.bus.mscdex.optics.get_mut(drive as usize) else {
+        return;
+    };
+    if count == 0 {
+        return;
+    }
+    let now = cpu.bus.clock.now_ticks();
+    let at = now as f64 / crate::timer::PIT_HZ as f64;
+    let disc = Geometry::new(image.dpm());
+    // A sector of the first track's pregap, below sector 0, is where it
+    // is on the disc, near its start, as for the IDE drive.
+    let lba = start as i32 as i64;
+    let ms = optics.read(&disc, at, lba, count) + timing::transfer_ms(count as usize * size);
+    cpu.bus.mscdex.busy = Some(Busy {
+        until: now + crate::ide::ticks(ms),
+        error: 0,
+    });
+}
+
+/// A read under way (`drive_busy`): while the drive is busy the call
+/// waits, with interrupts on, and runs again (`Cpu::hle_wait`), and this
+/// gives `Some(None)`. Once it is done this ends the wait and gives
+/// `Some(Some(error))`. With no read under way, `None`.
+fn waiting(cpu: &mut Cpu) -> Option<Option<u16>> {
+    let busy = cpu.bus.mscdex.busy?;
+    let now = cpu.bus.clock.now_ticks();
+    if now >= busy.until {
+        cpu.bus.mscdex.busy = None;
+        return Some(Some(busy.error));
+    }
+    cpu.hle_wait();
+    let clock = &mut cpu.bus.clock;
+    clock.deadline = clock.deadline.min(clock.icount_at(busy.until));
+    Some(None)
 }
 
 /// Minute, second and frame of a time in sectors, without the two-second
@@ -700,4 +837,4 @@ pub fn install_device(bus: &mut Bus, nul: usize) {
 }
 
 // The heads are saved in a section of their own: `save_heads`.
-crate::state_fields!(MscdexState { request, changed, locked } skip { head });
+crate::state_fields!(MscdexState { request, changed, locked } skip { head, optics, busy });

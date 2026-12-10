@@ -1590,6 +1590,7 @@ const STILL: &[(&str, &str)] = &[
     ("DOS.dos_high", "the settings' DOS=HIGH"),
     ("DOS.disk_io", "the disk's speed settings, and the time charged until the next instruction takes it"),
     ("CDHD", "MSCDEX's heads: the run's CD drive is a folder, which has no sectors to seek"),
+    ("CDTM", "MSCDEX's drive timing: the run's CD drive is a folder, which has no sectors to read"),
     ("VCPI", "VCPI's pages and PIC vectors: the run's program uses no DOS extender"),
     ("MCUR", "the mouse cursor a program defined (INT 33h AX=0009h): the run's program defines none"),
     ("MTXT", "the mouse's text cursor (INT 33h AX=000Ah): the run's program defines none"),
