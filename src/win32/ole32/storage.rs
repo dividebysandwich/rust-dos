@@ -1506,7 +1506,9 @@ pub fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(STG_E_INVALIDPOINTER);
     }
     cpu.bus.guest_write_bytes(buffer, &bytes);
-    obj(cpu, id).position = (start + n) as u64;
+    // The seek pointer moves by the bytes read (ISequentialStream::Read),
+    // so a Read past the bytes a file holds leaves it where it was.
+    obj(cpu, id).position = position + n as u64;
     if read != 0 {
         com::write_out(cpu, read, n as u32);
     }
@@ -1649,8 +1651,9 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (total as usize, S_OK)
     };
     let bytes = data[start..start + n].to_vec();
-    obj(cpu, id).position = (start + n) as u64;
-    let report = |cpu: &mut Cpu, at: u32, value: u32| {
+    // As Read, the seek pointer moves by the bytes copied.
+    obj(cpu, id).position = position + n as u64;
+    let report =|cpu: &mut Cpu, at: u32, value: u32| {
         if at != 0 && cpu.bus.guest_probe(at, 8, true) {
             cpu.bus.guest_write_32(at, value);
             cpu.bus.guest_write_32(at + 4, 0);
