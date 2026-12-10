@@ -1127,6 +1127,18 @@ impl Voodoo {
         (writes.len(), Effect::default())
     }
 
+    /// Whole dwords written to a Banshee's or Voodoo3's frame buffer from
+    /// byte `offset` of the window on, inside its LFB (`lfb_run`), one
+    /// after another, as `write` writes each with every byte. There they
+    /// have no effect and don't reach the FIFO, so they go through the
+    /// frame buffer's run (`lfb_write_run`). Counted as a run of writes.
+    pub fn lfb_write_dwords(&mut self, offset: u32, data: &[u32]) {
+        debug_assert!(self.lfb_run(offset, 4 * data.len() as u32).is_some());
+        self.runs += 1;
+        self.run_writes += data.len() as u64;
+        self.lfb_write_run((offset & 0xFF_FFFC) >> 2, data.iter().copied());
+    }
+
     /// A dword of the window written, or the half `mask` selects
     /// (`voodoo_w`).
     pub fn write(&mut self, offset: u32, data: u32, mask: u32, now: Now) -> Effect {

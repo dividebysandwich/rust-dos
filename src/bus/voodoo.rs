@@ -451,6 +451,29 @@ impl Bus {
         }
     }
 
+    /// Whole dwords of the 3dfx card's frame buffer written from byte
+    /// `offset` of its window on, one after another, as `voodoo_write`
+    /// writes each with every byte: a rectangle that a driver in Rust
+    /// copies in (Glide's grLfbWriteRegion). A Banshee or Voodoo3 takes
+    /// them as its frame buffer's run (`Voodoo::lfb_write_dwords`); the
+    /// older cards, whose frame buffer writes go through the FIFO, as a
+    /// run of writes (`voodoo_write_run`).
+    pub(crate) fn voodoo_lfb_write_run(&mut self, offset: u32, data: &[u32]) {
+        if self.banshee().is_none() {
+            let writes: Vec<(u32, u32)> = (0..)
+                .zip(data)
+                .map(|(i, &value)| (offset.wrapping_add(4 * i), value))
+                .collect();
+            self.voodoo_write_run(&writes);
+            return;
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo_swap_wait();
+        if let Some(v) = &mut self.voodoo {
+            v.lfb_write_dwords(offset, data);
+        }
+    }
+
     pub(crate) fn voodoo_write(&mut self, offset: u32, value: u32, mask: u32) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         self.voodoo_swap_wait();

@@ -190,6 +190,28 @@ pub fn lfb_write(cpu: &mut Cpu, offset: u32, value: u32, mask: u32) {
     cpu.bus.voodoo_write(base + (offset & span), value, mask);
 }
 
+/// Write whole dwords of the linear frame buffer from byte `offset` on,
+/// one after another, as `lfb_write` writes each with every byte. A run
+/// that would wrap at the end of the window goes a dword at a time.
+pub fn lfb_write_run(cpu: &mut Cpu, offset: u32, data: &[u32]) {
+    let (base, span) = if banshee(cpu) {
+        (0x100_0000, 0xFF_FFFC)
+    } else {
+        (0x40_0000, 0x3F_FFFC)
+    };
+    let Some(last) = (4 * data.len() as u32).checked_sub(4) else {
+        return;
+    };
+    let start = offset & span;
+    if start + last > span {
+        for (i, &value) in (0..).zip(data) {
+            lfb_write(cpu, offset.wrapping_add(4 * i), value, u32::MAX);
+        }
+        return;
+    }
+    cpu.bus.voodoo_lfb_write_run(base + start, data);
+}
+
 /// Write a dword of texture unit `tmu`'s texture space on a Voodoo
 /// Graphics or Voodoo2: `offset` is LOD << 17 | t << 9 | s << 1.
 pub fn texture_write(cpu: &mut Cpu, tmu: u32, offset: u32, value: u32) {

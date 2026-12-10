@@ -215,6 +215,7 @@ const GLIDE: &[&str] = &[
     "_grSstControl@4",
     "_grSstWinClose@0",
     "_grSstStatus@0",
+    "_grLfbWriteRegion@32",
 ];
 
 /// The functions' values the programs use.
@@ -1147,6 +1148,91 @@ fn a_small_modes_textures_are_above_the_desktops_picture() {
     let mut texel = [0u8; 2];
     card.banshee_memory_read(DESKTOP_END, &mut texel);
     assert_eq!(u16::from_le_bytes(texel), 0xF800, "the first texel");
+}
+
+/// The 5-6-5 pixels and the row of 8-8-8 ones that `write_region_program`
+/// writes.
+const REGION: u32 = 0xC00;
+const REGION_WIDE: u32 = 0xC40;
+
+/// A program that clears the back buffer to grey and writes, with
+/// grLfbWriteRegion, two rows of six 5-6-5 pixels from (3, 5), the first
+/// starting in a dword's high half, and three 8-8-8 red ones from
+/// (3, 7). It reads rows 5 to 7 back from x = 2, eight pixels a row.
+fn write_region_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    for i in 0..12 {
+        put(&mut d, REGION + 2 * i, &(0x1000 + i as u16).to_le_bytes());
+    }
+    for i in 0..3 {
+        put32(&mut d, REGION_WIDE + 4 * i, 0x00FF_0000);
+    }
+    program(&d, |a, l| {
+        let mut c = Calls { next: 0 };
+        open_card(&mut c, a, l, GR_RESOLUTION_640X480)?;
+        c.call(a, l, "_grDitherMode@4", &[Arg::I(GR_DITHER_DISABLE)])?;
+        let grey = [Arg::I(0x0080_8080), Arg::I(0), Arg::I(0)];
+        c.call(a, l, "_grBufferClear@12", &grey)?;
+        let write = |at: u32, y: u32, format: u32, w: u32, h: u32, stride: u32| {
+            [
+                Arg::I(GR_BUFFER_BACKBUFFER),
+                Arg::I(3),
+                Arg::I(y),
+                Arg::I(format),
+                Arg::I(w),
+                Arg::I(h),
+                Arg::I(stride),
+                Arg::At(at),
+            ]
+        };
+        c.call(a, l, "_grLfbWriteRegion@32", &write(REGION, 5, 0, 6, 2, 12))?;
+        c.call(
+            a,
+            l,
+            "_grLfbWriteRegion@32",
+            &write(REGION_WIDE, 7, 4, 3, 1, 12),
+        )?;
+        let read = [
+            Arg::I(GR_BUFFER_BACKBUFFER),
+            Arg::I(2),
+            Arg::I(5),
+            Arg::I(8),
+            Arg::I(3),
+            Arg::I(16),
+            Arg::At(PIXELS),
+        ];
+        c.call(a, l, "_grLfbReadRegion@28", &read)?;
+        finish(a, l)
+    })
+}
+
+/// grLfbWriteRegion puts each pixel where it belongs and leaves those
+/// beside the rectangle, on every card: rows that start in the high half
+/// of a dword and end in the low half of one, and 32-bit pixels.
+#[test]
+fn gr_lfb_write_region_writes_the_rectangle() {
+    for (test, board) in [
+        ("write_region_v1", Board::Standard),
+        ("write_region_v2", Board::Voodoo2),
+        ("write_region_v3", Board::Voodoo3),
+    ] {
+        let (program, data) = write_region_program();
+        let mut cpu = machine(test, Some(board), program);
+        run_until_done(&mut cpu, data);
+        assert_eq!(result(&cpu, data, 5), 1, "{test}: the 5-6-5 write");
+        assert_eq!(result(&cpu, data, 6), 1, "{test}: the 8-8-8 write");
+        assert_eq!(result(&cpu, data, 7), 1, "{test}: the read");
+        let row = |y: u32| -> Vec<u16> { (0..8).map(|x| pixel(&cpu, data, 8 * y + x)).collect() };
+        let grey = 0x8410;
+        for y in 0..2 {
+            let mut want = vec![grey];
+            want.extend((0..6).map(|i| 0x1000 + 6 * y as u16 + i));
+            want.push(grey);
+            assert_eq!(row(y), want, "{test}: row {}", 5 + y);
+        }
+        let red = vec![grey, 0xF800, 0xF800, 0xF800, grey, grey, grey, grey];
+        assert_eq!(row(2), red, "{test}: row 7");
+    }
 }
 
 /// The card's fbiInit0 (Voodoo Graphics and Voodoo2): bit 0 takes the
