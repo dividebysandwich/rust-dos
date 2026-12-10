@@ -220,7 +220,9 @@ pub fn start(
 ) -> Result<(), String> {
     let arguments = line.get(path.len()..).unwrap_or("").to_string();
     let made = ensure_process(cpu, environment)?;
-    if let Err(e) = create_task(cpu, path, &arguments, 1, 0) {
+    let created = load_program(cpu, path)
+        .and_then(|(index, inits)| create_task(cpu, index, &inits, &arguments, 1, 0));
+    if let Err(e) = created {
         if made {
             discard_process(cpu);
         }
@@ -250,35 +252,40 @@ pub fn spawn(
     environment: Vec<String>,
 ) -> Result<Spawned, String> {
     let made = ensure_process(cpu, environment)?;
-    let i = match create_task(cpu, path, arguments, show, parent) {
-        Ok(i) => i,
+    let created = load_program(cpu, path)
+        .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent));
+    match created {
+        Ok(i) => Ok(spawned(cpu, i)),
         Err(e) => {
             if made {
                 discard_process(cpu);
             }
-            return Err(e);
+            Err(e)
         }
-    };
+    }
+}
+
+/// What `spawn` made of the task at `i` in `State::tasks`.
+fn spawned(cpu: &Cpu, i: usize) -> Spawned {
     let task = &cpu.bus.win32.win16.tasks[i];
     let tid = task.tid;
     let thread_object = super::win16_ref(cpu)
         .and_then(|p| p.threads.iter().find(|t| t.id == tid))
         .map_or(0, |t| t.object);
-    Ok(Spawned {
+    Spawned {
         task: task.handle,
         process: (task.process_object, task.process_id),
         thread: (thread_object, tid),
-    })
+    }
 }
 
-/// Make a task of the program at `path`. Its place in `State::tasks`.
-fn create_task(
-    cpu: &mut Cpu,
-    path: &str,
-    arguments: &str,
-    show: u16,
-    parent: u16,
-) -> Result<usize, String> {
+/// Load the program at `path` for a new task, as LoadModule does before
+/// it makes one: the module and those it imports from. Its place in
+/// `State::modules`, and the handles of the libraries loaded with it
+/// whose entry points are yet to run, which the task runs first. Fails
+/// with a message, when there are too many tasks or the file is a
+/// library or a part of Windows.
+fn load_program(cpu: &mut Cpu, path: &str) -> Result<(usize, Vec<u16>), String> {
     let live = cpu
         .bus
         .win32
@@ -292,18 +299,36 @@ fn create_task(
     }
     let mut inits = Vec::new();
     let index = module::load(cpu, path, "", &mut inits)?;
-    let m = cpu.bus.win32.win16.modules[index].clone();
-    if m.flags & ne::LIBMODULE != 0 {
-        module::release(cpu, m.handle);
+    let m = &cpu.bus.win32.win16.modules[index];
+    let (handle, library, builtin) = (m.handle, m.flags & ne::LIBMODULE != 0, m.builtin);
+    if library {
+        module::release(cpu, handle);
         return Err(format!("{} is a library, not a program.", path));
     }
     // KERNEL, USER and GDI are programs by their flags, but the built-in
     // ones have stubs where a program's code starts: their files in the
     // system directory don't start.
-    if m.builtin.is_some() {
-        module::release(cpu, m.handle);
+    if builtin.is_some() {
+        module::release(cpu, handle);
         return Err(format!("{} is a part of Windows, not a program.", path));
     }
+    let modules = &cpu.bus.win32.win16.modules;
+    Ok((index, inits.iter().map(|&i| modules[i].handle).collect()))
+}
+
+/// Make a task of the program `load_program` loaded at `index` in
+/// `State::modules`, which runs the entry points of the libraries
+/// `inits` first. Its place in `State::tasks`. A task that can't be made
+/// releases the module.
+fn create_task(
+    cpu: &mut Cpu,
+    index: usize,
+    inits: &[u16],
+    arguments: &str,
+    show: u16,
+    parent: u16,
+) -> Result<usize, String> {
+    let m = cpu.bus.win32.win16.modules[index].clone();
     let Some(parsed) = module::parsed_of(cpu, &m) else {
         module::release(cpu, m.handle);
         return Err("The program can't be read.".to_string());
@@ -481,10 +506,7 @@ fn create_task(
         error_mode: 0,
         yielding: false,
         vectors: Vec::new(),
-        inits: inits
-            .iter()
-            .map(|&i| win32.win16.modules[i].handle)
-            .collect(),
+        inits: inits.to_vec(),
         directories: crate::savestate::Since(Some(directories)),
         shims: crate::savestate::Since(shims),
     });
@@ -513,6 +535,12 @@ const BOOT_STACK: u16 = 0xFF00;
 /// ES its PDB `psp`, SI the previous instance `prev`, BX the stack's size
 /// and CX the local heap's. None if the entry point's segment isn't
 /// there.
+///
+/// For a program that loads its own segments, Windows 98 counts the
+/// local heap into the stack: BX is the header's stack and heap sizes
+/// added, and with SP 0 in the header SP is the automatic data
+/// segment's minimum allocation plus both
+/// (fixtures/probe-win16-self-loading).
 fn entry_context(
     m: &super::Module16,
     parsed: &ne::Module,
@@ -528,11 +556,16 @@ fn entry_context(
             .get(ss_seg as usize - 1)
             .map_or(0, |s| s.selector)
     };
+    let stack = if parsed.flags & ne::SELFLOAD != 0 {
+        parsed.stack.wrapping_add(parsed.heap)
+    } else {
+        parsed.stack
+    };
     let sp = if sp != 0 {
         sp
     } else {
         let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
-        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(parsed.stack)
+        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack)
     } & !1;
     let (cs_seg, ip) = parsed.cs_ip;
     let cs = m.segments.get(cs_seg.max(1) as usize - 1)?.selector;
@@ -542,7 +575,7 @@ fn entry_context(
         seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
         ..Context::default()
     };
-    ctx.gpr[EBX] = parsed.stack as u32;
+    ctx.gpr[EBX] = stack as u32;
     ctx.gpr[ECX] = parsed.heap as u32;
     ctx.gpr[EDI] = instance as u32;
     ctx.gpr[ESI] = prev as u32;
@@ -1577,13 +1610,37 @@ pub fn exec32_ending(cpu: &mut Cpu, pid: u32) {
     }
 }
 
+/// Who called `exec`, for `then_exec_booted` to answer as that caller
+/// does: KERNEL's WinExec or LoadModule, or DOS's EXEC.
+pub const EXEC_BY_KERNEL: u32 = 0;
+pub const EXEC_BY_DOS: u32 = 1;
+
+/// `exec`'s answer when the program's loader runs first, in the calling
+/// task: the caller's context goes on later, from `then_exec_booted`,
+/// which gives the caller what `exec` would have.
+pub const EXEC_BOOTING: u16 = 0xFFFF;
+
 /// WinExec and EXEC from the running task: the program at `path`, or
 /// found where LoadModule looks for it (`module::find_program`), as a new
 /// task, unless it is loaded already and not MULTIPLEDATA
 /// (`module::loaded_single_instance`). What it started, or the error
 /// below 32 Windows gives (2 when no file is found). The caller then
 /// lets a new task run first (`after_exec`).
-pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Started, u16> {
+///
+/// A program that loads its own segments (`module::boot`) has its
+/// loader run first, in the calling task and on its stack, before the
+/// new task is made, as Windows 98 runs BootApp inside LoadModule
+/// (fixtures/probe-win16-self-loading). `exec` then gives
+/// `EXEC_BOOTING`, and once the loader is done the caller, `caller`,
+/// goes on at `resume` with the answer (`then_exec_booted`).
+pub fn exec(
+    cpu: &mut Cpu,
+    path: &str,
+    arguments: &str,
+    show: u16,
+    resume: Context,
+    caller: u32,
+) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
     let (path, file) = module::find_program(cpu, path).ok_or(2u16)?;
@@ -1619,20 +1676,124 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
             process: None,
         });
     }
-    match spawn(cpu, &path, arguments, show, parent, environment) {
-        Ok(spawned) => {
-            let win16 = &cpu.bus.win32.win16;
+    let made = match ensure_process(cpu, environment) {
+        Ok(made) => made,
+        Err(message) => return Err(exec_error(cpu, &path, &message)),
+    };
+    let (index, inits) = match load_program(cpu, &path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            if made {
+                discard_process(cpu);
+            }
+            return Err(exec_error(cpu, &path, &message));
+        }
+    };
+    if cpu.bus.win32.win16.modules[index].unbooted {
+        let module = cpu.bus.win32.win16.modules[index].handle;
+        let mut data = vec![caller, show as u32, parent as u32, module as u32];
+        data.push(inits.len() as u32);
+        data.extend(inits.iter().map(|&h| h as u32));
+        data.extend(crate::dosstr::to_bytes(arguments).into_iter().map(u32::from));
+        module::boot(cpu, module, resume, thunk::THEN_EXEC_BOOTED, data);
+        return Err(EXEC_BOOTING);
+    }
+    let created = create_task(cpu, index, &inits, arguments, show, parent);
+    exec_started(cpu, &path, created)
+}
+
+/// What `exec` gives for the task `create_task` made, or for its error.
+fn exec_started(
+    cpu: &mut Cpu,
+    path: &str,
+    created: Result<usize, String>,
+) -> Result<Started, u16> {
+    match created {
+        Ok(i) => {
+            let task = &cpu.bus.win32.win16.tasks[i];
+            let instance = task.instance;
+            let tid = task.tid;
             Ok(Started {
-                instance: super::live_task(win16, spawned.task)
-                    .map_or(0, |t| win16.tasks[t].instance),
-                thread: Some(spawned.thread.1),
+                instance,
+                thread: Some(tid),
                 process: None,
             })
         }
-        Err(message) => {
-            cpu.bus
-                .log_string(&format!("[W16] {} can't start: {}", path, message));
-            Err(if message.contains("memory") { 8 } else { 11 })
+        Err(message) => Err(exec_error(cpu, path, &message)),
+    }
+}
+
+/// The error below 32 that `exec` gives for a program that can't start
+/// with `message`, which is logged.
+fn exec_error(cpu: &mut Cpu, path: &str, message: &str) -> u16 {
+    cpu.bus
+        .log_string(&format!("[W16] {} can't start: {}", path, message));
+    if message.contains("memory") { 8 } else { 11 }
+}
+
+/// The loader of a program `exec` started ran in the calling task
+/// (`module::boot`), and gave `value`, an error below 32 or else 32 or
+/// more. The program's task is made now, with the segments the loader
+/// loaded, and given the blocks the loader allocated, which Windows 98
+/// has the new task own (fixtures/probe-win16-self-loading). The
+/// caller, whose context is `ctx`, then gets what `exec` gives, as
+/// WinExec, LoadModule or EXEC gives it (`data`'s first word,
+/// `EXEC_BY_KERNEL` or `EXEC_BY_DOS`).
+pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+    let &[caller, show, parent, module, count, ..] = data else {
+        return Some(ctx.gpr[EAX]);
+    };
+    // BootApp gave an error (`module::then_boot`): the module goes, and
+    // the caller gets the error.
+    if value < 32 {
+        module::release(cpu, module as u16);
+        let started = Err(value as u16);
+        return if caller == EXEC_BY_DOS {
+            super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
+        } else {
+            super::kernel::exec_result(cpu, *ctx, started, false)
+        };
+    }
+    let inits_end = (5 + count as usize).min(data.len());
+    let inits: Vec<u16> = data[5..inits_end].iter().map(|&h| h as u16).collect();
+    let bytes: Vec<u8> = data[inits_end..].iter().map(|&b| b as u8).collect();
+    let arguments = crate::dosstr::from_bytes(&bytes);
+    let (module, show, parent) = (module as u16, show as u16, parent as u16);
+    let caller_task = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
+    let (path, created) = match super::module_index(cpu, module) {
+        Some(index) => {
+            let path = cpu.bus.win32.win16.modules[index].path.clone();
+            let created = create_task(cpu, index, &inits, &arguments, show, parent);
+            if let Ok(t) = created {
+                let owner = cpu.bus.win32.win16.tasks[t].handle;
+                give_segments(cpu, index, caller_task, owner);
+            }
+            (path, created)
+        }
+        None => (String::new(), Err("Its module is gone.".to_string())),
+    };
+    let started = exec_started(cpu, &path, created);
+    if caller == EXEC_BY_DOS {
+        super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
+    } else {
+        super::kernel::exec_result(cpu, *ctx, started, false)
+    }
+}
+
+/// The segments of the module at `index` that the task `from` owns,
+/// those its loader allocated as it ran in that task, go to the task
+/// `to`.
+fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
+    let handles: Vec<u16> = cpu.bus.win32.win16.modules[index]
+        .segments
+        .iter()
+        .map(|s| s.handle)
+        .filter(|&h| h != 0)
+        .collect();
+    for handle in handles {
+        let owned = global::get(cpu, handle).is_some_and(|a| a.owner == from);
+        if owned {
+            module::set_owner(cpu, handle, to);
         }
     }
 }

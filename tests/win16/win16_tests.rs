@@ -1068,11 +1068,47 @@ fn a_self_loading_program_starts_with_the_segments_its_loader_loaded() {
 }
 
 #[test]
+fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance() {
+    // WinExec("C:\SELFPROG.EXE") from a task: the program's loader runs
+    // in the calling task, as Windows 98 runs BootApp inside LoadModule,
+    // and its BootApp's answer, the handle of the automatic data segment
+    // it allocated last, is 32 or more. The task is made after it, and
+    // WinExec gives its instance: the program ends with 10h for one,
+    // else with WinExec's error. SELFPROG ends with 42.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", 166) // WinExec
+        .emit(&[
+            0x3D, 0x20, 0x00, // cmp ax,20h
+            0x72, 0x02, // jb over the next
+            0xB0, 0x10, // mov al,10h
+        ])
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\SELFPROG.EXE\0");
+    code.patch(path_at, path);
+    let (exit, log) = win16::run_with("self_loading_exec", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program()).unwrap();
+    });
+    assert_eq!(exit, 0x10, "{log}");
+    let booted = log.find("The loader of SELFPROG loaded its segments");
+    let made = log.find(" of SELFPROG starts at ");
+    assert!(booted.is_some() && booted < made, "{log}");
+    assert!(log.contains(" ended with exit code 2A"), "{log}");
+}
+
+#[test]
 fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks() {
-    // EntryAddrProc(USER, 275), an ordinal Windows' USER has and the
-    // built-in one lacks, gives the stub a relocation to it gets, not 0:
-    // GeoSafari History's loader fails to load a segment that imports a
-    // function EntryAddrProc gives 0 for. 0 for a stub, 1 for 0.
+    // EntryAddrProc(USER, 275), an ordinal Windows 98's USER has
+    // (GetProcAddress gives an address for it in
+    // fixtures/probe-win16-self-loading) and the built-in one lacks,
+    // gives the stub a relocation to it gets, not 0: GeoSafari History's
+    // loader fails to load a segment that imports a function
+    // EntryAddrProc gives 0 for. 0 for a stub, 1 for 0. The test rests
+    // on the built-in USER lacking #275: one that adds it moves the test
+    // to another ordinal Windows' USER has and the built-in one lacks.
     let mut code = Code::new();
     let user = code.here() + 2;
     code.push_far(0);

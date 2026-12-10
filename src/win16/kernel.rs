@@ -1736,8 +1736,9 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(n) => (&line[..n], line[n..].trim_start()),
         None => (line, ""),
     };
-    let started = task::exec(cpu, path, arguments, args[1] as u16);
-    exec_result(cpu, started, true)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, true)
 }
 
 /// How long WinExec waits for a Win32 program it started to be idle, in
@@ -1759,7 +1760,12 @@ const EXEC_IDLE_MS: u32 = 10_000;
 /// fails at once, as it has no idle event. LoadModule of a Win32
 /// program returns at once: Wine's LoadModule16 doesn't start one (it
 /// returns 21), so nothing says it waits.
-fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -> Option<u32> {
+pub(super) fn exec_result(
+    cpu: &mut Cpu,
+    mut ctx: Context,
+    started: Result<task::Started, u16>,
+    idle: bool,
+) -> Option<u32> {
     match started {
         Ok(task::Started {
             instance,
@@ -1779,7 +1785,6 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
         }
         Ok(started) => {
             task::close_process(cpu, &started);
-            let mut ctx = Context::of(cpu);
             thunk::set_ax(&mut ctx, started.instance);
             if task::after_exec(cpu, ctx, &started) {
                 None
@@ -1787,6 +1792,9 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
                 Some(started.instance as u32)
             }
         }
+        // The program's loader runs first, in this task, and the caller
+        // goes on after it (`task::then_exec_booted`).
+        Err(task::EXEC_BOOTING) => None,
         Err(code) => Some(code as u32),
     }
 }
@@ -1809,8 +1817,9 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         1
     };
-    let started = task::exec(cpu, &path, arguments.trim(), show);
-    exec_result(cpu, started, false)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, &path, arguments.trim(), show, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, false)
 }
 
 // Resources.
