@@ -1838,7 +1838,7 @@ impl Cpu {
 
     /// Whether the screen is in the text mode the prompt runs in: mode 3
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
-    fn prompt_text_mode(&self) -> bool {
+    pub(crate) fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
@@ -1968,7 +1968,17 @@ impl Cpu {
         // Registers and palette as the mode set leaves them, so a program
         // that exits in mode X or with its own palette doesn't leave the
         // shell in a 60 Hz mode or odd colors.
-        crate::video::bios::reset_for_shell(&mut self.bus);
+        //
+        // Only when no command is queued to run next: DOS keeps the mode
+        // a program ended in, and a batch file's next command may rely on
+        // it. 688 Attack Sub's TITLE.EXE sets the chosen mode and exits
+        // with it as its code; 688.BAT then runs GAME with that code,
+        // and GAME never sets a mode, drawing to A000h as it finds it.
+        // Resetting here left GAME drawing in text mode, unseen. The
+        // prompt makes the same reset when it is shown (`shell::prompt`).
+        if !self.batch.is_active() && self.pending_command.is_none() {
+            crate::video::bios::reset_for_shell(&mut self.bus);
+        }
         // A program that ends without taking its mouse event handler back
         // (or that the debugger stopped) mustn't leave the driver calling
         // into memory the shell reuses.
