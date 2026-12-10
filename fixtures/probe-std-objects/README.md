@@ -16,9 +16,10 @@ error box for each control and no buttons.
   `InprocServer32` and `ProgID` keys, and the ProgIDs' `CLSID`;
 - what `CoCreateInstance` gives for each class, asked for `IUnknown`,
   the class's own interface, its dispatch interface and
-  `IPersistStream`, with `CLSCTX_INPROC_SERVER`, and for the picture
-  also with `CLSCTX_INPROC_HANDLER`, `CLSCTX_LOCAL_SERVER` and 15h,
-  the context VB's runtime gives through `OleLoadFromStream`;
+  `IPersistStream`, with `CLSCTX_INPROC_SERVER`; for each class also
+  with `CLSCTX_LOCAL_SERVER`, and for the picture with
+  `CLSCTX_INPROC_HANDLER` and with 15h, the context rust-dos's
+  `OleLoadFromStream` gives;
 - what `CoGetClassObject` gives for each, and the picture factory's
   `CreateInstance`;
 - what a new picture holds (type, size, handle, attributes, class ID),
@@ -54,11 +55,12 @@ only whether a handle is zero.
 - **Registry:** both CLSIDs have `InprocServer32` = `oleaut32.dll` and a
   `ProgID` (`StdPicture`, `StdFont`); their default values are
   `CLSID_StdPict` and `CLSID_StdFont`.
-- **CoCreateInstance** makes both classes with `CLSCTX_INPROC_SERVER`
-  and with 15h, for every interface asked, and gives
-  `REGDB_E_CLASSNOTREG` (80040154h) with `CLSCTX_INPROC_HANDLER` or
-  `CLSCTX_LOCAL_SERVER` alone. `CoGetClassObject` gives both class
-  objects.
+- **CoCreateInstance** makes both classes with `CLSCTX_INPROC_SERVER`,
+  for every interface asked, and the picture with 15h. It gives
+  `REGDB_E_CLASSNOTREG` (80040154h) for both with `CLSCTX_LOCAL_SERVER`
+  alone, and for the picture with `CLSCTX_INPROC_HANDLER` alone. The
+  probe didn't ask for the font with `CLSCTX_INPROC_HANDLER` or 15h.
+  `CoGetClassObject` gives both class objects.
 - **A new picture** has no type yet (`PICTYPE_UNINITIALIZED`, -1), a
   size of 0 by 0, no handle and no attributes; its class ID is
   StdPicture's.
