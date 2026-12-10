@@ -1719,10 +1719,6 @@ static APIS: &[Api] = &[
     ),
     stdcall("GetCharWidthW", 238, 4, font::get_char_width_w),
     stdcall("GetCharWidth32W", 234, 4, font::get_char_width_w),
-    // A stub on Windows 98 SE, for every font
-    // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
-    // Studio calls it as it lays out text.
-    stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
     stdcall("CreateFontW", 152, 14, not_implemented),
     stdcall("CreateFontIndirectW", 151, 1, not_implemented),
     stdcall("GetTextMetricsW", 315, 2, not_implemented),
@@ -1817,6 +1813,10 @@ static APIS: &[Api] = &[
     // calls the A one on its title screen.
     stdcall("GetCharABCWidthsFloatA", 230, 4, not_implemented),
     stdcall("GetCharABCWidthsFloatW", 231, 4, not_implemented),
+    // A stub on Windows 98 SE, for every font
+    // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
+    // Studio calls it as it lays out text.
+    stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
 ];
 
 crate::state_fields!(Pen {

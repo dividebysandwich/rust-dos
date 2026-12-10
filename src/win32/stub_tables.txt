@@ -2158,6 +2158,7 @@ GetAspectRatioFilterEx
 GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
+GetCharABCWidthsW
 
 DLL OLE32.DLL
 CoInitialize
