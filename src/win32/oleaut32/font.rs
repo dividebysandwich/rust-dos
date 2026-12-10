@@ -1,7 +1,8 @@
 //! OLE's standard font object (StdFont), which OleCreateFontIndirect
-//! makes: a font described by its name, size in points, weight, character
-//! set and style, with a GDI font made from that description when asked
-//! for. Visual Basic's runtime makes one for each form and control.
+//! makes, and CoCreateInstance as the class's object: a font described
+//! by its name, size in points, weight, character set and style, with a
+//! GDI font made from that description when asked for. Visual Basic's
+//! runtime makes one for each form and control.
 //!
 //! The object has the interfaces IFont, IFontDisp (its IDispatch),
 //! IPersistStream, IConnectionPointContainer and IPersistPropertyBag,

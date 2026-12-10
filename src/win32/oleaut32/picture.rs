@@ -1,10 +1,10 @@
 //! OLE's standard picture object (StdPicture), which OleLoadPicture and
-//! OleCreatePictureIndirect make: a bitmap, icon or metafile with its
-//! size in HIMETRIC units (hundredths of a millimeter), drawn into a DC
-//! by IPicture::Render. Visual Basic's runtime loads the pictures of
-//! forms and controls with it, from the program's form data, where each
-//! is a BMP, JPEG, GIF, icon or cursor file after an 8-byte header ("lt"
-//! and the length).
+//! OleCreatePictureIndirect make, and CoCreateInstance as the class's
+//! object: a bitmap, icon or metafile with its size in HIMETRIC units
+//! (hundredths of a millimeter), drawn into a DC by IPicture::Render.
+//! Visual Basic's runtime loads the pictures of forms and controls with
+//! it, from the program's form data, where each is a BMP, JPEG, GIF,
+//! icon or cursor file after an 8-byte header ("lt" and the length).
 //!
 //! The object has the interfaces IPicture, IPictureDisp (its
 //! IDispatch), IPersistStream and IConnectionPointContainer, and one
