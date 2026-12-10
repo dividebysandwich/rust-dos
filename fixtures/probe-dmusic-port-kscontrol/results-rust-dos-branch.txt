@@ -1,0 +1,45 @@
+version C0000A04
+CoInitialize 00000000
+CoCreateInstance(DirectMusic) 00000000
+SetDirectSound(NULL, NULL) 00000000
+CreatePort(GUID_NULL) 00000000
+GetCaps 00000000: flags 00000085 class 1 type 1 effects 00000001
+Activate(TRUE) 00000001
+QueryInterface(IKsControl) 00000000, an interface
+again 00000000, the same pointer
+IKsControl's QueryInterface(IDirectMusicPort) 00000000, the port
+-- effects
+effects id 0 flags 200 size 4: 00000000, returned 00000004, data 03 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 1 size 4: 00000000, returned 00000004, data 01 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 2 size 4: 00000000, returned EEEEEEEE, data 01 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 1 size 4: 00000000, returned 00000004, data 01 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 2 size 4: 00000000, returned EEEEEEEE, data 00 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 1 size 4: 00000000, returned 00000004, data 00 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 2 size 2: 80070057, returned EEEEEEEE, data 01 00 EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 1 size 2: 80070057, returned 00000002, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 2 size 8: 80070057, returned EEEEEEEE, data 01 00 00 00 34 01 00 00 EE EE EE EE EE EE EE EE
+effects id 0 flags 1 size 8: 80070057, returned 00000008, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 1 flags 1 size 4: 88781122, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+effects id 0 flags 0 size 4: 80070057, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+-- waves reverb
+reverb id 0 flags 200 size 4: 00000000, returned 00000004, data 02 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+reverb id 0 flags 1 size 16: 88781124, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+reverb id 0 flags 2 size 16: 00000000, returned EEEEEEEE, data 00 00 40 C0 00 00 A0 C0 00 00 FA 44 0A D7 23 3C
+reverb id 0 flags 1 size 16: 88781124, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+reverb id 0 flags 2 size 8: 80070057, returned EEEEEEEE, data 00 00 40 C0 00 00 A0 C0 EE EE EE EE EE EE EE EE
+reverb id 0 flags 1 size 8: 88781124, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+reverb id 1 flags 1 size 16: 88781122, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+-- others
+volume id 0 flags 200 size 4: 00000000, returned 00000004, data 02 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+volume id 0 flags 1 size 4: 88781124, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+gm id 0 flags 1 size 4: 00000000, returned 00000004, data 00 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+dls1 id 0 flags 1 size 4: 00000000, returned 00000004, data 01 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+memory id 0 flags 1 size 4: 00000000, returned 00000004, data FF FF FF 7F EE EE EE EE EE EE EE EE EE EE EE EE
+unknown id 0 flags 200 size 4: 88781122, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+unknown id 0 flags 1 size 4: 88781122, returned EEEEEEEE, data EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE EE
+unknown id 0 flags 2 size 4: 88781122, returned EEEEEEEE, data 01 00 00 00 EE EE EE EE EE EE EE EE EE EE EE EE
+KsMethod 88781122, returned EEEEEEEE
+KsEvent 88781122, returned EEEEEEEE
+Release(IKsControl) 1
+Release(port) 0
+done
