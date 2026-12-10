@@ -601,6 +601,12 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
         call("SetLastError", &[I(0)]),
         call("GetCharABCWidthsA", &[Res(0), I(0x41), I(0x41), abc(6)]),
         call("GetLastError", &[]),
+        // No buffer, in the TrueType font: Windows 98 ends the program,
+        // rust-dos fails the call.
+        call("SelectObject", &[Res(0), Res(1)]),
+        call("SetLastError", &[I(0)]),
+        call("GetCharABCWidthsA", &[Res(0), I(0x41), I(0x41), I(0)]),
+        call("GetLastError", &[]),
     ];
     let mut data = vec![0u8; DATA_SIZE];
     data[FACE as usize..][..6].copy_from_slice(b"Arial\0");
@@ -610,6 +616,7 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
     assert_eq!((r[9], r[10]), (0, 0));
     assert_eq!((r[11], r[12]), (0, 120));
     assert_eq!((r[16], r[17]), (0, 0));
+    assert_eq!((r[20], r[21]), (0, 87));
     let triple = |lin: u32| [0, 4, 8].map(|o| peek(&cpu, at + lin + o));
     let (a41, a7f) = (triple(ABC), triple(ABC + 0x20));
     assert_ne!(a41, a7f, "A and 7Fh are alike: the test can't tell");
