@@ -114,8 +114,7 @@ const DATA0: u16 = 0x30;
 /// The BIOS data area at level 3, linear 400h to 6FFh, which code
 /// written for real mode loads as segment 40h: The Magic School Bus
 /// Explores the Human Body's setup does. Windows 98 SE has it, with a
-/// limit of 2FFh and access byte F3h
-/// (fixtures/probe-win16-selector-0040).
+/// limit of 2FFh and access byte F3h (fixtures/probe-win16-selector-0040).
 const BIOS_DATA: u16 = 0x40;
 const GDT_ENTRIES: u32 = 9;
 
@@ -895,8 +894,9 @@ pub fn load_context(cpu: &mut Cpu, ctx: &Context) {
 }
 
 /// Load the segment registers of `ctx`: the flat selectors, the threads'
-/// TIB selectors (`tibs`), and the other selectors of the LDT of the
-/// system block at `system` (a Win16 task's) as their descriptors say.
+/// TIB selectors (`tibs`), and the other selectors of the LDT and the
+/// GDT of the system block at `system` (a Win16 task's) as their
+/// descriptors say.
 fn load_segments(cpu: &mut Cpu, ctx: &Context, tibs: &[(u16, u32)], system: u32) {
     let code = SegCache::from_descriptor(CODE3, 0, 0xFFFF_FFFF, attr(ACCESS_CODE3, FLAT));
     let data = SegCache::from_descriptor(DATA3, 0, 0xFFFF_FFFF, attr(ACCESS_DATA3, FLAT));
@@ -916,26 +916,34 @@ fn load_segments(cpu: &mut Cpu, ctx: &Context, tibs: &[(u16, u32)], system: u32)
                 Some(&(_, tib)) => {
                     SegCache::from_descriptor(selector, tib, PAGE - 1, attr(ACCESS_DATA3, BIG))
                 }
-                None => ldt_segment(cpu, system, seg, selector),
+                None => table_segment(cpu, system, seg, selector),
             },
         };
         cpu.set_seg_cache(seg, cache);
     }
 }
 
-/// The segment `selector` selects in the LDT of the system block at
-/// `system`, if it is a present segment at level 3; else a null one.
+/// The segment `selector` selects in the LDT or the GDT of the system
+/// block at `system`, if it is a present segment at level 3; else a
+/// null one. The GDT's are those of `BIOS_DATA`: a program that holds
+/// 0040h in ES across an INT 10h, as The Magic School Bus Explores the
+/// Human Body's setup does, still has it afterwards.
 ///
-/// A selector freed since the context was saved (its descriptor 0)
+/// A selector freed since the context was saved (its LDT descriptor 0)
 /// comes back as 0 in a data segment register `seg`, as the DPMI host
 /// of Windows zeroes the registers that hold a selector it frees
 /// (`win16::ldt::write` does it for the processor's). The context of an
 /// INT, of a call into 32-bit code or back to 16-bit code, or of
 /// another task was saved before the free, and the selector in it
 /// would fault when the program loads it again (`push es` ... `pop es`).
-fn ldt_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
+fn table_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
+    if selector & 4 == 0 {
+        return gdt_segment(cpu, system, selector).map_or(SegCache::null(selector), |desc| {
+            SegCache::from_descriptor(selector, desc.base(), desc.limit(), desc.attr())
+        });
+    }
     let index = selector as u32 >> 3;
-    if selector & 4 == 0 || index >= LDT_ENTRIES || system == 0 {
+    if index >= LDT_ENTRIES || system == 0 {
         return SegCache::null(selector);
     }
     let at = (system + LDT + 8 * index) as usize;
@@ -949,6 +957,21 @@ fn ldt_segment(cpu: &Cpu, system: u32, seg: Seg, selector: u16) -> SegCache {
         return SegCache::null(selector);
     }
     SegCache::from_descriptor(selector, desc.base(), desc.limit(), desc.attr())
+}
+
+/// The descriptor of `selector` in the GDT of the system block at
+/// `system`, if it is a present segment at level 3: `BIOS_DATA`'s, the
+/// one a program's LAR and LSL see there.
+pub fn gdt_segment(cpu: &Cpu, system: u32, selector: u16) -> Option<crate::cpu::Descriptor> {
+    let index = selector as u32 >> 3;
+    if selector & 4 != 0 || index == 0 || index >= GDT_ENTRIES || system == 0 {
+        return None;
+    }
+    let at = (system + GDT + 8 * index) as usize;
+    let raw = cpu.bus.read_32(at) as u64 | (cpu.bus.read_32(at + 4) as u64) << 32;
+    let desc = crate::cpu::Descriptor(raw);
+    let access = desc.attr() as u8;
+    (access & 0x80 != 0 && access & 0x60 == 0x60 && desc.is_segment()).then_some(desc)
 }
 
 /// The general registers, EIP and the flags of `ctx`.

@@ -1064,9 +1064,10 @@ fn two_linked_machines_give_a_program_different_selectors() {
 /// (fixtures/probe-win16-selector-0040). The Magic School Bus Explores
 /// the Human Body's setup loads 40h into ES itself to change the
 /// equipment bits around an INT 10h mode set. The exit code has bit 0
-/// for LSL's limit of 2FFh, bit 1 for LAR's access byte F3h, and bit 2
-/// for the equipment word read through it matching the one read through
-/// DPMI's selector of segment 0040h.
+/// for LSL's limit of 2FFh, bit 1 for LAR's access byte F3h, bit 2 for
+/// the equipment word read through it matching the one read through
+/// DPMI's selector of segment 0040h, and bit 3 for ES still holding
+/// 0040h after the INT 31h, as the setup's ES does across its INT 10h.
 #[test]
 fn selector_0040h_is_the_bios_data_area() {
     let mut code = Code::new();
@@ -1088,6 +1089,10 @@ fn selector_0040h_is_the_bios_data_area() {
         0xBB, 0x40, 0x00, // mov bx,0040h
         0xCD, 0x31, // int 31h
         0x5B, // pop bx
+        0x26, 0x8B, 0x3E, 0x10, 0x00, // mov di,es:[10h]
+        0x3B, 0xFE, // cmp di,si
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x08, // or bl,8
         0x8E, 0xC0, // mov es,ax
         0x26, 0x3B, 0x36, 0x10, 0x00, // cmp si,es:[10h]
         0x75, 0x03, // jne over the next
@@ -1096,5 +1101,5 @@ fn selector_0040h_is_the_bios_data_area() {
     ])
     .exit_al();
     let (exit, log) = run("selector_0040", program(&code, CODE));
-    assert_eq!(exit, 7, "{log}");
+    assert_eq!(exit, 15, "{log}");
 }
