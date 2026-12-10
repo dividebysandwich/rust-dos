@@ -1058,3 +1058,43 @@ fn two_linked_machines_give_a_program_different_selectors() {
         assert_eq!(linked, alone.0 + 8 * reserved, "{alone:?} {linked:X}");
     }
 }
+
+/// Selector 0040h is in the GDT, as on Windows 98 SE: a data segment at
+/// level 3 over the BIOS data area, linear 400h, with a limit of 2FFh
+/// (fixtures/probe-win16-selector-0040). The Magic School Bus Explores
+/// the Human Body's setup loads 40h into ES itself to change the
+/// equipment bits around an INT 10h mode set. The exit code has bit 0
+/// for LSL's limit of 2FFh, bit 1 for LAR's access byte F3h, and bit 2
+/// for the equipment word read through it matching the one read through
+/// DPMI's selector of segment 0040h.
+#[test]
+fn selector_0040h_is_the_bios_data_area() {
+    let mut code = Code::new();
+    code.emit(&[
+        0xB8, 0x40, 0x00, // mov ax,0040h
+        0x8E, 0xC0, // mov es,ax
+        0x32, 0xDB, // xor bl,bl
+        0x0F, 0x03, 0xC8, // lsl cx,ax
+        0x81, 0xF9, 0xFF, 0x02, // cmp cx,02FFh
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x01, // or bl,1
+        0x0F, 0x02, 0xD0, // lar dx,ax
+        0x80, 0xFE, 0xF3, // cmp dh,0F3h
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x02, // or bl,2
+        0x26, 0x8B, 0x36, 0x10, 0x00, // mov si,es:[10h]
+        0x53, // push bx
+        0xB8, 0x02, 0x00, // mov ax,0002h: segment to descriptor
+        0xBB, 0x40, 0x00, // mov bx,0040h
+        0xCD, 0x31, // int 31h
+        0x5B, // pop bx
+        0x8E, 0xC0, // mov es,ax
+        0x26, 0x3B, 0x36, 0x10, 0x00, // cmp si,es:[10h]
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x04, // or bl,4
+        0x8A, 0xC3, // mov al,bl
+    ])
+    .exit_al();
+    let (exit, log) = run("selector_0040", program(&code, CODE));
+    assert_eq!(exit, 7, "{log}");
+}
