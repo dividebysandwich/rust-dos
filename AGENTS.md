@@ -220,8 +220,8 @@ step.
   attachments or outside code, or accounts, payments or personal
   details: ask first.
 - **Never apply a crack or a no-CD yourself,** and never modify a
-  program, on disk or in memory, so that it gets past its copy
-  protection, by hand or with emulator code such as a game fix.
+  program files, so that it gets past its copy protection, or try to
+  bypass CD checks in-memory.
   Installing a vendor's official patch is fine, even one that removes
   the protection. So is making a protection work in the emulator with a
   good rip of the original.
