@@ -1255,8 +1255,9 @@ const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
 /// the virtual cockpit, whose camera the hat turns, the view turns up by
 /// about 55 degrees a second from the moment it shows, until it looks up
 /// through the canopy: the sky through the glass and the faint
-/// reflection of the panels the game draws on it (#3672). Windows 98 SE
-/// with no joystick gives JOYERR_PARMS for joyGetPos at every id
+/// reflection of the panels the game draws on it (#3672). The chase
+/// view (F8), whose camera the hat turns too, shows only sky. Windows 98
+/// SE with no joystick gives JOYERR_PARMS for joyGetPos at every id
 /// (`fixtures/probe-joystick-none`), so a real PC without one does the
 /// same.
 ///
@@ -1780,8 +1781,8 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "janes-fa18-hat-without-joystick",
         game: "Jane's F/A-18 Simulator 1.01F",
-        reason: "without a joystick the virtual cockpit's view turns up into the sky by \
-                 itself: the joystick hat reads as pushed forward",
+        reason: "without a joystick the virtual cockpit's and the chase view's camera \
+                 turns up into the sky by itself: the joystick hat reads as pushed forward",
         kind: Kind::Win32Decrypted {
             program: "F18.ICD",
             size: 2_490_413,
