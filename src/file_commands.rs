@@ -299,6 +299,12 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
         print_string(cpu, "File cannot be copied onto itself\r\n");
         return false;
     }
+    // COMMAND.COM creates the copy with AH=3Ch, which a running program's
+    // or loaded DLL's file refuses (`loaded_module`).
+    if crate::win32::kernel32::loaded_module(cpu, target) {
+        print_string(cpu, &format!("{} - {}\r\n", error_text(0x05), target));
+        return false;
+    }
     match cpu.bus.disk.write_whole_file(target, &data, stamp) {
         Ok(()) => {
             disk_activity(cpu, target, data.len(), true);
@@ -352,7 +358,11 @@ impl ShellCommand for DelCommand {
             Err(e) => return print_string(cpu, &format!("{}\r\n", error_text(e))),
         };
         for (path, name, long) in files {
-            let deleted = if long {
+            // COMMAND.COM deletes with AH=41h or AX=7141h, which leave a
+            // running program's or loaded DLL's file (`loaded_module`).
+            let deleted = if crate::win32::kernel32::loaded_module(cpu, &path) {
+                Err(0x05)
+            } else if long {
                 cpu.bus.disk.long_name_call(|disk| disk.delete_file(&path))
             } else {
                 cpu.bus.disk.delete_file(&path)
@@ -398,7 +408,11 @@ impl ShellCommand for RenCommand {
         let dir = directory_part(from);
         for (path, entry) in files {
             let target = format!("{}{}", dir, apply_template(&entry.filename, to));
-            if cpu.bus.disk.rename_file(&path, &target).is_err() {
+            // COMMAND.COM renames with AH=56h, which leaves a running
+            // program's or loaded DLL's file (`loaded_module`).
+            if crate::win32::kernel32::loaded_module(cpu, &path)
+                || cpu.bus.disk.rename_file(&path, &target).is_err()
+            {
                 print_string(cpu, "Duplicate file name or file not found\r\n");
             }
         }

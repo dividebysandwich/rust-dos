@@ -648,7 +648,11 @@ pub(super) fn delete(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if disk.get_file_attribute(path).is_ok_and(|a| a & 0x01 != 0) {
         return Err(ERROR_ACCESS_DENIED);
     }
-    disk.delete_file(path).map_err(u32::from)
+    // So does a program's or DLL's file while a process has it loaded.
+    if super::loaded_module(cpu, path) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    cpu.bus.disk.delete_file(path).map_err(u32::from)
 }
 
 /// A file's bytes, its DOS time and date and its attributes.
@@ -833,7 +837,8 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if from_full == to_full {
         return Ok(());
     }
-    if open_sharing(cpu, from).is_some() {
+    // Nor one whose program or DLL a process has loaded.
+    if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
         return Err(ERROR_ACCESS_DENIED);
     }
     let disk = &mut cpu.bus.disk;
