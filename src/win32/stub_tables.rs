@@ -22,8 +22,10 @@
 //! it, the test fails naming each line to add and the line it goes
 //! after; on a move, it names the entry to move to the end or to keep.
 //! CI runs these tests early in its linux-x86_64 test job, so the
-//! failure shows within minutes ("Function tables only grow at their
-//! ends" in docs/builtin-windows-architecture.md).
+//! failure shows within minutes, and there they also compare the tables
+//! with main's `stub_tables.txt`, which finds an entry put into the
+//! middle of both ("Function tables only grow at their ends" in
+//! docs/builtin-windows-architecture.md).
 //!
 //! Entries went into the middle of tables before that test was there.
 //! Those merged before the W32 section's version 71 (2026-11-15) can't
@@ -1134,6 +1136,18 @@ mod tests {
         }
     }
 
+    /// Why the tables only grow at their ends, and where the rule is.
+    const RULE: &str = "The built-in DLLs' and 16-bit modules' tables only grow at their \
+         ends, as saved states keep their order (\"Function tables only grow at their \
+         ends\" in docs/builtin-windows-architecture.md).";
+
+    /// Fails the test with `message`, which CI also shows on the run's
+    /// summary.
+    fn fail(message: &str) -> ! {
+        annotate(message);
+        panic!("{message}");
+    }
+
     /// The command that adds new entries and tables to stub_tables.txt.
     const BLESS: &str = "RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables";
 
@@ -1145,14 +1159,24 @@ mod tests {
         let recorded = read(&text);
         let now = tables_now();
         if let Some(why) = moved(&recorded, &now) {
-            let message = format!(
-                "{why}.\n\nThe built-in DLLs' and 16-bit modules' tables only grow at their \
-                 ends, as saved states keep their order (\"Function tables only grow at \
-                 their ends\" in docs/builtin-windows-architecture.md). `{BLESS}` writes \
-                 stub_tables.txt only once nothing has moved."
-            );
-            annotate(&message);
-            panic!("{message}");
+            fail(&format!(
+                "{why}.\n\n{RULE} `{BLESS}` writes stub_tables.txt only once nothing has moved."
+            ));
+        }
+        // The file as the change's base had it (main's, in CI). An entry
+        // put into the middle and written into the file by hand, or a
+        // merge that put the branch's entries before main's, keeps the
+        // file and the tables in step, and only this finds it.
+        if let Some(base) = std::env::var_os("RUST_DOS_STUB_TABLES_BASE") {
+            let base = read(&std::fs::read_to_string(base).unwrap());
+            if let Some(why) = moved(&base, &now) {
+                fail(&format!(
+                    "Against main's stub_tables.txt: {why}.\n\n{RULE} This file has \
+                     the same order as the tables, so put both back in main's order: move \
+                     the entries in the source, then run `git checkout origin/main -- \
+                     src/win32/stub_tables.txt` and `{BLESS}`."
+                ));
+            }
         }
         if recorded != now {
             if std::env::var_os("RUST_DOS_BLESS_STUB_TABLES").is_some() {
@@ -1163,14 +1187,12 @@ mod tests {
             if lacking.is_empty() {
                 lacking.push("put the tables in the order the bless run writes".into());
             }
-            let message = format!(
+            fail(&format!(
                 "src/win32/stub_tables.txt doesn't record what this change added at the \
                  ends of the tables:\n  - {}\nRun `{BLESS}`, which writes these lines, and \
                  commit the file.",
                 lacking.join("\n  - ")
-            );
-            annotate(&message);
-            panic!("{message}");
+            ));
         }
     }
 

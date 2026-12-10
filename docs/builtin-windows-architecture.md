@@ -248,16 +248,18 @@ nothing has moved:
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
 
-Without the bless, `tables_only_grow_at_their_ends` fails and names
-each line to add and the line it goes after. An entry put into the
-middle, moved, grown (a variable) or taken out fails it too, with the
-entry to move to the end or to keep. Run `cargo test --lib stub_tables`
-before the push. CI's linux-x86_64 test job runs these tests in a step
-of their own before the rest of the suite, so a failure shows there
-within minutes, with the same message as an error on the run's
-summary. When main and a branch both added to one table, the merge
-keeps main's entries first and the branch's after them, in the Rust
-table and in `stub_tables.txt` alike.
+Without the bless, `tables_only_grow_at_their_ends` fails and names each
+line to add and the line it goes after. An entry put into the middle,
+moved, grown (a variable) or taken out fails it too, with the entry to
+move to the end or to keep. Run `cargo test --lib stub_tables` before
+the push. CI's linux-x86_64 test job runs these tests in a step of their
+own before the rest of the suite, so a failure shows there within
+minutes, with the same message as an error on the run's summary. That
+step also compares the tables with main's `stub_tables.txt`
+(`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
+into the middle of both the table and the file. When main and a branch
+both added to one table, the merge keeps main's entries first and the
+branch's after them, in the Rust table and in `stub_tables.txt` alike.
 
 ## Calling the program from Rust
 
