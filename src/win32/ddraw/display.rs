@@ -435,10 +435,6 @@ pub fn restore(cpu: &mut Cpu) {
 fn restore_screen(cpu: &mut Cpu) {
     if cpu.bus.win32.user.desktop {
         crate::win32::user32::paint::restore_desktop(cpu);
-        // The mouse's range may still be Glide's mode's.
-        let (w, h) = crate::win32::user32::sysparams::screen_size(cpu);
-        let mouse = &mut cpu.bus.mouse;
-        (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w - 1, 0, h - 1);
     } else {
         screen::set_text_mode(cpu);
     }
