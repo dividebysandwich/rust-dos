@@ -30781,11 +30781,10 @@ fn vwin32_int31_dispatch_calls_mscdex_in_real_mode() {
 /// the List of Lists (5200h): DOS's INT 21h with those registers and the
 /// caller's others. As on Windows 98 SE, the caller gets the registers
 /// DOS leaves with their high words as they were, the carry clear, and
-/// the two arguments popped. A function that needs an address mapped for
-/// DOS (47h) fails with the carry and Invalid Function. The List of
-/// Lists comes as a flat address, and the word before it, the first
-/// memory block's segment, reads at ring 3. The exit code is the step
-/// that failed.
+/// the two arguments popped. The List of Lists comes as a flat address.
+/// A function that needs an address mapped for DOS (47h) fails with the
+/// carry and Invalid Function, and one DOS doesn't have (FFh) runs in
+/// DOS, which clears AL. The exit code is the step that failed.
 #[test]
 fn vwin32_int21_dispatch_runs_dos_calls() {
     let lol = u32::from(rust_dos::dos_data::SEGMENT) << 4 | u32::from(rust_dos::dos_data::SYSVARS);
@@ -30829,8 +30828,9 @@ fn vwin32_int21_dispatch_runs_dos_calls() {
         a.jne(fail)?;
         a.cmp(edi, 0x9999_AAAAu32 as i32)?;
         a.jne(fail)?;
-        // The List of Lists: EBX its flat address, ES * 16 + BX, which
-        // the program reads; AX as it was.
+        // The List of Lists: EBX its flat address, ES * 16 + BX; AX as
+        // it was. The program can't read it there: it is in the first
+        // ten pages, which are the system's.
         dispatch(a, 0x5200, 0)?;
         a.mov(ebp, 4)?;
         a.jc(fail)?;
@@ -30840,13 +30840,18 @@ fn vwin32_int21_dispatch_runs_dos_calls() {
         a.jne(fail)?;
         a.cmp(ebx, lol as i32)?;
         a.jne(fail)?;
-        a.mov(ebp, 6)?;
-        a.movzx(eax, word_ptr(ebx - 2))?;
-        a.test(eax, eax)?;
-        a.je(fail)?;
+        // A function DOS doesn't have: AL cleared, the rest as it was.
+        dispatch(a, 0xFF55, 0)?;
+        a.mov(ebp, 5)?;
+        a.cmp(eax, 0xFF00)?;
+        a.jne(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(ebx, 0x1111_2222)?;
+        a.jne(fail)?;
         // The current directory into a flat buffer: not given.
         dispatch(a, 0x4700, 0)?;
-        a.mov(ebp, 5)?;
+        a.mov(ebp, 6)?;
         a.jnc(fail)?;
         a.cmp(eax, 1)?;
         a.jne(fail)?;
