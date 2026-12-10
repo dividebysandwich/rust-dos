@@ -165,6 +165,30 @@ pub struct Input {
     /// the thread, the queue it shares and how many attaches no detach
     /// has undone yet.
     pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
+    /// SetCursorPos's last call made while the calling queue hid the
+    /// cursor, if the last call was such a one (`Recentring`). Only the
+    /// host's capture of the mouse looks at it, so it isn't saved, and
+    /// the program's next calls after a load note it again.
+    pub recentred: Option<Recentring>,
+}
+
+/// A queue that hid the cursor and put it somewhere with SetCursorPos.
+/// Once it puts it at the same place again within a second, it keeps
+/// putting it back there after each move and steers with the mouse's
+/// motion (`steers_with_mouse`), as Dungeon Siege does, which sets it to
+/// the middle of the screen many times a second. A single call doesn't
+/// count: a program that hides the cursor and draws its own may put it
+/// at the middle once as it starts, and reads where the pointer is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recentring {
+    pub queue: u32,
+    /// Where the call put the cursor, and when, in emulated nanoseconds.
+    pub at: (i32, i32),
+    pub at_ns: u64,
+    /// Whether the queue has put the cursor back at the same place
+    /// within a second since it last showed the cursor or called
+    /// SetCursorPos with the cursor showing.
+    pub again: bool,
 }
 
 impl Input {
@@ -172,16 +196,29 @@ impl Input {
         self.cursor_counts.get(&queue).copied().unwrap_or_default()
     }
 
+    /// A count of 0 or more ends the queue's `recentred`: it shows the
+    /// cursor, and only SetCursorPos calls made after it hides the
+    /// cursor again count.
     pub(super) fn set_cursor_count(&mut self, queue: u32, count: i32) {
         if count == 0 {
             self.forget_cursor_count(queue);
         } else {
             self.cursor_counts.insert(queue, count);
+            if count > 0 {
+                self.forget_recentring(queue);
+            }
         }
     }
 
     pub(crate) fn forget_cursor_count(&mut self, queue: u32) {
         self.cursor_counts.remove(&queue);
+        self.forget_recentring(queue);
+    }
+
+    fn forget_recentring(&mut self, queue: u32) {
+        if self.recentred.is_some_and(|r| r.queue == queue) {
+            self.recentred = None;
+        }
     }
 
     pub(super) fn forget_win16_queue(&mut self, pid: u32) {
@@ -481,11 +518,15 @@ pub fn seen(cpu: &mut Cpu) -> Option<Seen> {
 /// and has a capture that takes the mouse wherever it is
 /// (`captures_mouse`), as games do that put the cursor back in the middle
 /// after each move (Unreal), or it hid the cursor and reads the mouse
-/// through DirectInput without taking it (Adrenix). The host's mouse then
-/// moves the emulated one by its motion (`MouseState::note_steering`);
-/// where the host's pointer is on the picture means nothing to such a
-/// program. A background queue's capture takes only the clicks on its
-/// own windows, so the pointer's place counts again.
+/// through DirectInput without taking it (Adrenix), or it hid the cursor
+/// and keeps putting it back with SetCursorPos without a capture
+/// (`Recentring`), as the program in the foreground or on the full screen
+/// (Dungeon Siege, which reads GetCursorPos and sets it back to the
+/// middle). The host's mouse then moves the emulated one by its motion
+/// (`MouseState::note_steering`); where the host's pointer is on the
+/// picture means nothing to such a program. A background queue's capture
+/// takes only the clicks on its own windows, so the pointer's place
+/// counts again.
 fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
     let win32 = &cpu.bus.win32;
     let state = &win32.user;
@@ -495,10 +536,17 @@ fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
         Some(false) => input.cursor_count(fullscreen_cursor_queue(win32)) < 0,
         None => {
             let capture = input.capture;
+            let recentred = input.recentred;
             capture != 0
                 && state.is_window(capture)
                 && captures_mouse(state, capture)
                 && input.cursor_count(state.window_queue(capture)) < 0
+                || recentred.is_some_and(|r| {
+                    r.again
+                        && input.cursor_count(r.queue) < 0
+                        && (r.queue == input.foreground
+                            || r.queue == fullscreen_cursor_queue(win32))
+                })
         }
     }
 }
@@ -3063,6 +3111,22 @@ pub fn set_cursor_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = clipped(input, screen, args[0] as i32, args[1] as i32);
     input.cursor = (x, y);
     cpu.bus.mouse.warp(x, y);
+    // A program that hid the cursor and keeps putting it back steers
+    // with the mouse's motion (`Recentring`), as Dungeon Siege does.
+    let queue = current_queue(cpu);
+    let now = cpu.bus.clock.now_ns();
+    let input = &mut user(cpu).input;
+    let again = input.recentred.is_some_and(|r| {
+        r.queue == queue
+            && (r.again || (r.at == (x, y) && now.saturating_sub(r.at_ns) < 1_000_000_000))
+    });
+    let hidden = input.cursor_count(queue) < 0;
+    input.recentred = hidden.then_some(Recentring {
+        queue,
+        at: (x, y),
+        at_ns: now,
+        again,
+    });
     let (mx, my) = (cpu.bus.mouse.x, cpu.bus.mouse.y);
     user(cpu).input.device_pos = (mx, my);
     if user(cpu).desktop {
@@ -3474,6 +3538,8 @@ crate::state_fields!(Input {
     narrow_cursor_counts,
     cursor_counts,
     attached
+} skip {
+    recentred
 });
 crate::state_fields!(Activation {
     queue,
@@ -3844,6 +3910,40 @@ mod tests {
         user(&mut other).input.set_cursor_count(0, -1);
         poll(&mut other);
         assert!(!other.bus.mouse.in_use(now), "no capture");
+    }
+
+    /// A program that hid the cursor and keeps putting it back with
+    /// SetCursorPos steers with the mouse without a capture, as Dungeon
+    /// Siege does (issue 3721), while it is in the foreground. One that
+    /// moves a cursor that shows doesn't, nor one that puts the hidden
+    /// cursor somewhere once.
+    #[test]
+    fn a_hidden_cursor_put_back_with_set_cursor_pos_steers_with_the_mouse() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let now = cpu.bus.clock.now_ns();
+        set_cursor_pos(&mut cpu, &[320, 240]);
+        poll(&mut cpu);
+        assert!(!cpu.bus.mouse.in_use(now), "the cursor shows");
+        user(&mut cpu).input.set_cursor_count(0, -1);
+        poll(&mut cpu);
+        assert!(!cpu.bus.mouse.in_use(now), "not put back while hidden");
+        set_cursor_pos(&mut cpu, &[320, 240]);
+        poll(&mut cpu);
+        assert!(!cpu.bus.mouse.in_use(now), "put there once");
+        set_cursor_pos(&mut cpu, &[320, 240]);
+        poll(&mut cpu);
+        assert!(cpu.bus.mouse.in_use(now) && cpu.bus.mouse.moves_by_motion(now));
+        user(&mut cpu).input.foreground = 7;
+        assert!(!steers_with_mouse(&mut cpu, None), "in the background");
+        user(&mut cpu).input.foreground = 0;
+        assert!(steers_with_mouse(&mut cpu, None));
+        user(&mut cpu).input.set_cursor_count(0, 0);
+        assert!(!steers_with_mouse(&mut cpu, None), "the cursor shows again");
+        user(&mut cpu).input.set_cursor_count(0, -1);
+        assert!(
+            !steers_with_mouse(&mut cpu, None),
+            "hidden again, not put back"
+        );
     }
 
     /// A program that hides the cursor and reads the mouse through
