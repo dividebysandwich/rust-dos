@@ -306,6 +306,10 @@ impl DebugHub {
         // to end did.
         status["program"] = cpu.program.clone().into();
         status["last_exit"] = exit_json(cpu);
+        // The warnings logged since the machine was made, such as a
+        // configuration line that couldn't be used: a script stops on
+        // them (fixtures/run.py).
+        status["warnings"] = cpu.bus.warnings.clone().into();
         // What draws the window on the host (the `[DISPLAY]` line). Set
         // apart from the rest, which is at json!'s recursion limit.
         status["display"] = self.display.clone().into();

@@ -3214,6 +3214,15 @@ disk image](#booting-a-disk-image)).
   Explorer or a shortcut, with no console, Rust-DOS shows it in a
   message box. The box above the first DOS prompt names the folder or
   image that C: is.
+* Every other drive of `[drives]` that can't be set up stops the start
+  in the same way: a folder or image that isn't there (the error names
+  the line to change), or one that can't be mounted, such as a damaged
+  image. A game profile's drives do the same when it starts, from
+  `--game`, the Games page, a dropped game or the libretro core, which
+  shows the error in its frontend's message. In 1.10.1 and earlier,
+  such a drive gave only a `[CONFIG] Warning` line in the log, and the
+  machine started without it: a game whose CD image path was wrong
+  ended at once, with no word on the screen.
 * On Windows a path may end in a backslash before its closing quote, as
   in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
   `\"` as a quote inside the path and swallow the options after it,

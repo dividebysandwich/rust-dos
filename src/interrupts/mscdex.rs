@@ -142,7 +142,16 @@ pub fn redirector_check(cpu: &mut Cpu) {
 pub fn handle(cpu: &mut Cpu, function: u8) {
     let cd_drives = cpu.bus.disk.drives_of_kind(DriveKind::CdRom);
     // Without CD-ROM drives MSCDEX isn't loaded: leave everything untouched.
+    // A program that looks for one says so in the log, as a game that
+    // needs its CD ends then, often with no word of why.
     if cd_drives.is_empty() {
+        if function == 0x00 {
+            cpu.bus.log_limited("mscdex-no-drive", || {
+                "[MSCDEX] A program looked for CD-ROM drives (INT 2Fh AX=1500h), and none is \
+                 mounted"
+                    .to_string()
+            });
+        }
         return;
     }
     // MSCDEX 2.25 has functions 00h to 10h. Above them it returns AX=1,

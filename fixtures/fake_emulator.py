@@ -154,6 +154,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 {
                     "audio": {} if faults.get("no_peak") else audio,
                     "paused": not faults.get("not_paused"),
+                    "warnings": faults.get("status_warnings", []),
                     "icount": fake.icount + faults.get("icount", 0),
                     "deterministic": None if faults.get("live") else {"emulated_ms": fake.ns // MS},
                     "activity": {"emulated_ns": fake.ns, "flips": faults.get("flips", 7)},

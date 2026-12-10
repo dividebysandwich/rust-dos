@@ -159,12 +159,7 @@ pub(crate) fn create_cpu(
 ) -> Result<Box<Cpu>, String> {
     use crate::disk::DRIVE_C;
 
-    let mut warnings = config.warnings.clone();
-    warnings.extend(drive_c.warnings.iter().cloned());
-    let mut warn = |msg: String| {
-        eprintln!("[CONFIG] Warning: {}", msg);
-        warnings.push(msg);
-    };
+    let warnings: Vec<&String> = config.warnings.iter().chain(&drive_c.warnings).collect();
 
     let mut cpu = Cpu::with_memory(drive_c.root.clone(), memory.mb);
     cpu.bus.log_file = open_log_file(args.log.as_deref())?;
@@ -186,10 +181,19 @@ pub(crate) fn create_cpu(
             .mount_drive(DRIVE_C, &spec.path, spec.opts.clone(), true)
             .map_err(|e| format!("Drive C: can't be set up from {}: {}", spec.path.display(), e))?;
     }
-    for spec in config.drives.iter().filter(|s| s.drive != DRIVE_C) {
-        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), false) {
-            warn(format!("cannot mount {}: {}", disk::drive_key(spec.drive), e));
-        }
+    // The other drives too: a game whose CD image path is wrong would
+    // otherwise start without the drive and end at once (Lands of Lore's
+    // LOLCD.EXE with exit code 1), with a line in the log alone to say
+    // why. A path that isn't there is told with the line to change.
+    let others: Vec<_> = config.drives.iter().filter(|s| s.drive != DRIVE_C).cloned().collect();
+    let file = config.source.clone().unwrap_or_else(|| PathBuf::from("the configuration"));
+    crate::path_errors::check_profile_drives(&file, &others).map_err(|e| e.text)?;
+    for spec in &others {
+        let key = disk::drive_key(spec.drive);
+        let path = spec.path.display();
+        cpu.bus
+            .mount_drive(spec.drive, &spec.path, spec.opts.clone(), false)
+            .map_err(|e| format!("Drive {}: can't be set up from {}: {}", key, path, e))?;
     }
     // The log has it too, but a write that doesn't reach the image should
     // be told where the user sees it.
@@ -1162,5 +1166,28 @@ mod tests {
         assert_eq!(args(&["--fullscreen"]).fullscreen_choice(), Some(true));
         assert_eq!(args(&["--windowed"]).fullscreen_choice(), Some(false));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cd_image_that_is_not_there_stops_the_start() {
+        // Lands of Lore's package with its CD's path written wrong: the
+        // machine would start without D:, and LOLCD.EXE end at once.
+        let base = scratch("missing-cd");
+        let game = base.join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let disc = base.join("discLOLCD.iso");
+        let text = format!(
+            "[drives]\nC=\"{}\"\nD=\"{}\" cdrom\n",
+            game.display(),
+            disc.display()
+        );
+        let config = crate::config::parse(&text, &base, None);
+        let args = args(&[]);
+        let c = drive_c(&args, &config).unwrap();
+        let memory = crate::config::Memory { mb: 4, derived: false, source: "memsize".into() };
+        let error = super::create_cpu(&args, &config, &memory, &c).err().expect("an error");
+        assert!(error.contains("The CD-ROM drive D:"), "{error}");
+        assert!(error.contains("discLOLCD.iso"), "{error}");
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

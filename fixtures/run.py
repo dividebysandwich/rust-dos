@@ -4,6 +4,7 @@
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
                            [--voodoo-workers 0|default]
+                           [--allow-warning TEXT]...
 
 It starts the emulator FILE with --deterministic and --mute, plays PLAN
 from power-on and saves the pictures, answers and records in DIR/NAME.
@@ -232,6 +233,13 @@ so they don't confirm it.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
+
+A warning the emulator gives ends the run as incomplete: a line in its
+output as it starts, such as "[CONFIG] Warning: ...", or one in the
+"warnings" of /api/status at a stop. It says that the run isn't set up
+as the plan meant, such as a line of the configuration that couldn't be
+used. --allow-warning TEXT lets the warnings that contain TEXT through;
+it can be given more than once.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -899,8 +907,13 @@ def at_path(value, path):
 class Server:
     """The debug server of the emulator that this run started."""
 
-    def __init__(self, child, address, deadline):
+    def __init__(self, child, address, deadline, allowed=()):
         self.child, self.address, self.deadline = child, address, deadline
+        self.allowed = tuple(allowed)
+
+    def unexpected(self, warnings):
+        """The warnings that no --allow-warning names."""
+        return unexpected(warnings, self.allowed)
 
     def left(self, most=60.0):
         need(self.child.poll() is None, "the emulator ended by itself", Incomplete)
@@ -951,6 +964,11 @@ class Server:
         status = self.ask("GET", "/api/status")
         need(status.get("paused") is True, "the machine isn't paused", Incomplete)
         need(status.get("deterministic"), "the run isn't deterministic", Incomplete)
+        # A warning says the run isn't set up as the plan meant: a line of
+        # the configuration that couldn't be used, a folder that can't be
+        # read. A build from before /api/status had them has none here.
+        warned = self.unexpected(status.get("warnings") or [])
+        need(not warned, f"the emulator warns: {warned[0] if warned else ''}", Incomplete)
         ns, icount = at_path(status, "activity.emulated_ns"), at_path(status, "icount")
         need(type(ns) is int and type(icount) is int, "the status has no time", Incomplete)
         return status, ns, icount
@@ -1244,15 +1262,27 @@ def spawn(command, env, run):
         )
 
 
-def find_server(child, run, deadline):
+def warning_lines(text):
+    """The warnings in the emulator's output: lines such as
+    "[CONFIG] Warning: ..." (`is_warning` in src/bus.rs)."""
+    return re.findall(r"^\[[A-Z0-9]+\] Warning: .*$", text, re.M)
+
+
+def unexpected(warnings, allowed):
+    """The `warnings` that no text of `allowed` (--allow-warning) is in."""
+    return [w for w in warnings if not any(a in w for a in allowed)]
+
+
+def find_server(child, run, deadline, allowed=()):
     """Wait for the address that the emulator prints."""
-    server = Server(child, None, deadline)
+    server = Server(child, None, deadline, allowed)
     while True:
         server.left()
         text = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
         found = re.search(r"listening on http://(127\.0\.0\.1:\d+)/", text)
         if found:
-            need("[CONFIG] Warning" not in text, "the emulator warns: see output.txt", Incomplete)
+            warned = server.unexpected(warning_lines(text))
+            need(not warned, "the emulator warns: see output.txt", Incomplete)
             server.address = found[1]
             return server
         time.sleep(0.05)
@@ -1417,7 +1447,7 @@ def run_plan(options):
     options.started = True
     server, quit_when_asked = None, False
     try:
-        server = find_server(child, run, deadline)
+        server = find_server(child, run, deadline, options.allow_warning)
         play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
         result["status"] = "complete"
     except Incomplete as error:
@@ -1431,7 +1461,8 @@ def run_plan(options):
         need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
         # CONFIG -SET in [autoexec] can warn after the server has started.
         output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
-        need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
+        warned = unexpected(warning_lines(output), options.allow_warning)
+        need(not warned, "the emulator warned: see output.txt", Incomplete)
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
@@ -1473,6 +1504,7 @@ def main(argv=None):
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
+    parser.add_argument("--allow-warning", action="append", default=[], metavar="TEXT")
     options = parser.parse_args(argv)
     options.started = False
     try:
