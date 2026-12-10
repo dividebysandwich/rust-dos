@@ -2841,9 +2841,14 @@ fn button_label(id: u32) -> &'static str {
 /// The order of the buttons from left to right, by id.
 const BUTTON_ORDER: [u32; 10] = [6, 7, 1, 3, 4, 2, 5, 10, 11, 9];
 
-/// A message box's dialog style.
+/// A message box's dialog style. It has no WS_VISIBLE, so the modal loop
+/// shows the box the first time the queue is empty: the windows under it
+/// that wait for WM_PAINT, such as the button that lost the focus to it,
+/// paint first, and the screen the box keeps under it (CS_SAVEBITS) holds
+/// what they drew. On Windows 98 SE those paints come before the box
+/// shows (fixtures/probe-savebits-static).
 const BOX_STYLE: u32 =
-    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU;
+    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU;
 
 /// Template bytes.
 struct Bytes(Vec<u8>);
