@@ -1,0 +1,16 @@
+HKCC Display\Settings: open
+HKCC Display\Settings: "BitsPerPixel" REG_SZ "8"
+HKCC Display\Settings: "Resolution" REG_SZ "640,480"
+HKCC Display\Settings: end at 2 (259)
+HKLM Config\0001\Display\Settings: open
+HKLM Config\0001\Display\Settings: "BitsPerPixel" REG_SZ "8"
+HKLM Config\0001\Display\Settings: "Resolution" REG_SZ "640,480"
+HKLM Config\0001\Display\Settings: end at 2 (259)
+HKCU WindowMetrics: open error 2
+HKCC DPILogicalX: 2, type 0, size 9
+HKCC DPILogicalY: 2, type 0, size 9
+HKCU ScrollWidth: open error 2
+HKCU ScrollHeight: open error 2
+GetDeviceCaps LOGPIXELSX 96 LOGPIXELSY 96
+GetSystemMetrics SM_CXVSCROLL 16 SM_CYHSCROLL 16
+done
