@@ -1962,7 +1962,12 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     let Some(sft) = sft else {
                         return set_result(cpu, Err(0x06));
                     };
-                    cpu.set_dx(handle_info(cpu, sft, device));
+                    // AX gets the word too, as on Windows 98 SE's MS-DOS
+                    // 7.10 (fixtures/probe-vwin32-int21dispatch); Ralf
+                    // Brown's list has AX destroyed.
+                    let info = handle_info(cpu, sft, device);
+                    cpu.set_dx(info);
+                    cpu.set_ax(info);
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                     // cpu.bus.log_string(&format!("[DOS] IOCTL Get Device Info -> {:04X}", cpu.dx()));
                 }
