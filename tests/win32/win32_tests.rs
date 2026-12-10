@@ -5,7 +5,7 @@
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
-use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
@@ -578,16 +578,22 @@ fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it
     let starts = "The built-in Windows starts for T.EXE";
     assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
     // Its files are there while the program runs. The program is short,
-    // so small batches catch it between its start and its end.
-    let mut seen = false;
-    for _ in 0..20_000 {
-        cpu.bus.start_batch(cpu.bus.clock.icount + 1_000);
-        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+    // so the check is made before each of its instructions.
+    struct Seen(bool);
+    impl ExecHook for Seen {
+        fn before_exec(&mut self, cpu: &Cpu, _phys_ip: usize, _ram: &[u8]) -> bool {
+            self.0 |= cpu.bus.win32.active() && windows_files_shown(cpu);
+            false
+        }
+    }
+    let mut seen = Seen(false);
+    for _ in 0..200 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut seen, true) == StopReason::ShellReloaded {
             break;
         }
-        seen |= cpu.bus.win32.active() && windows_files_shown(&cpu);
     }
-    assert!(seen, "the system directory had no files while the program ran");
+    assert!(seen.0, "the system directory had no files while the program ran");
     assert!(printed(&cpu).contains("Hello from Win32"), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, HELLO.len() as u8);
     // Plain DOS again.
