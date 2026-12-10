@@ -261,6 +261,33 @@ jobs:
           key: test-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The built-in DLLs' and 16-bit modules' function tables only grow at
+      # their ends, as src/win32/stub_tables.txt records. A pull request
+      # that breaks that fails one lib test among thousands, which the
+      # whole run below reports after many minutes. This step builds the
+      # library's unit tests first, with the profile and the workspace's
+      # features the run below builds them with, so nothing is compiled
+      # twice, and runs the table tests alone: their failure, with the
+      # line to add or the entry to move, shows within minutes and as an
+      # error on the run's summary. Building that one crate first costs
+      # the job about two minutes, so the step is in linux-aarch64, whose
+      # job ends long before linux-x86_64's. A failure ends this job
+      # there; linux-x86_64 still runs the whole suite. The tests also
+      # compare the tables with main's stub_tables.txt, the first parent's
+      # (the checkout is the pull request merged into main, or main's new
+      # commit), which finds an entry put into the middle of both the
+      # table and the file.
+      - name: Check the built-in function tables (Linux AArch64)
+        if: matrix.label == 'linux-aarch64'
+        run: |
+          base="$RUNNER_TEMP/stub_tables.base.txt"
+          if git show HEAD^1:src/win32/stub_tables.txt > "$base"; then
+            export RUST_DOS_STUB_TABLES_BASE="$base"
+          else
+            echo "No first parent's stub_tables.txt: comparing with this tree only"
+          fi
+          cargo test --workspace --locked --lib -- win32::stub_tables::
+
       # THIRD-PARTY-NOTICES carries the licence of every crate the release
       # packages are built with, so a change of the dependencies brings the
       # file up to date with it.
