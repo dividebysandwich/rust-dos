@@ -1338,9 +1338,14 @@ const STREAM_STAT: u8 = 12;
 const NEXT: u8 = 3;
 
 /// TITLE.TDF in `dir`: a compound file with a stream "Contents" of 11
-/// bytes and a storage "Sub", as a Windows 3.1 title keeps its data.
+/// bytes and a storage "Sub", as a Windows 3.1 title keeps its data: in
+/// version 3, the only one OLE of Windows 98 opens.
 fn title_file(dir: &std::path::Path) {
-    let mut file = cfb::create(dir.join("TITLE.TDF")).unwrap();
+    let mut file = cfb::CompoundFile::create_with_version(
+        cfb::Version::V3,
+        std::fs::File::create(dir.join("TITLE.TDF")).unwrap(),
+    )
+    .unwrap();
     let mut stream = file.create_stream("/Contents").unwrap();
     std::io::Write::write_all(&mut stream, b"HELLO WORLD").unwrap();
     drop(stream);
@@ -1563,6 +1568,7 @@ fn a_program_reads_and_writes_compound_files() {
     });
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
     let mut file = cfb::open(dir.join("NEW.STG")).unwrap();
+    assert_eq!(file.version(), cfb::Version::V3);
     let mut data = Vec::new();
     let mut stream = file.open_stream("/Data").unwrap();
     std::io::Read::read_to_end(&mut stream, &mut data).unwrap();
