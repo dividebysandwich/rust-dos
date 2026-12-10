@@ -29,7 +29,7 @@ image.
   had purged the pictures it draws them from, the screens came later,
   and Start stopped with "Not enough memory to load "Game5"".
 
-On a build of 1cabfeb2e the pictures' hashes at the stops are:
+On a build of 22cf1d307 the pictures' hashes at the stops are:
 
 | Stop | Shot | Picture |
 |---|---|---|
