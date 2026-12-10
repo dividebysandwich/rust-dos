@@ -111,7 +111,13 @@ const TSS_SEL: u16 = 0x18;
 const LDT_SEL: u16 = 0x20;
 const CODE0: u16 = 0x28;
 const DATA0: u16 = 0x30;
-const GDT_ENTRIES: u32 = 7;
+/// The BIOS data area at level 3, linear 400h to 6FFh, which code
+/// written for real mode loads as segment 40h: The Magic School Bus
+/// Explores the Human Body's setup does. Windows 98 SE has it, with a
+/// limit of 2FFh and access byte F3h
+/// (fixtures/probe-win16-selector-0040).
+const BIOS_DATA: u16 = 0x40;
+const GDT_ENTRIES: u32 = 9;
 
 /// The program's selectors, in the LDT where Windows 95 has its flat code
 /// and data segments (0137h and 013Fh), and the thread's TIB after them.
@@ -154,6 +160,7 @@ pub fn build_tables(cpu: &mut Cpu, memory: &mut Memory, phys: u32, tib: u32) -> 
     let gdt = [
         (CODE0, descriptor(0, 0xFFFF_FFFF, ACCESS_CODE0, FLAT)),
         (DATA0, descriptor(0, 0xFFFF_FFFF, ACCESS_DATA0, FLAT)),
+        (BIOS_DATA, descriptor(0x400, 0x2FF, ACCESS_DATA3, 0)),
         (TSS_SEL, descriptor(SYSTEM + TSS, IOPB_END - TSS, 0x8B, 0)),
         (
             LDT_SEL,
