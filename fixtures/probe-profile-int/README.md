@@ -32,9 +32,10 @@ rust-dos-lock shared --name guest-probe-prfint -- \
 
 `results-win98se-86box.txt` is Windows 98 SE's log. With `--no-86box
 --rust-dos RUST_DOS --rust-dos-out FILE` the same line gave
-`results-rust-dos-main.txt` (main, 66040215c) and
-`results-rust-dos-branch.txt` (the change), which is the same as
-Windows 98 SE's.
+`results-rust-dos-main.txt` (main, 66040215c). The unit test
+`numbers_are_read_as_windows_98_reads_them` in
+`src/win32/kernel32/profile.rs` holds each value's result from
+Windows 98 SE's log and checks it with both defaults.
 
 ## Results
 
@@ -52,6 +53,7 @@ Windows 98 SE's.
   GetPrivateProfileStringA gives `"0x10"` and `'0x10'` as `0x10`.
 - **The number wraps at 32 bits:** `0x100000000` is 0, `0x123456789`
   is 0x23456789 and `4294967297` is 1.
-- **The default is used only for a missing key:** each value, `0x` and
-  `-` included, gives the same with both defaults.
+- **A value with no number in it gives 0:** each value, `0x` and `-`
+  included, gives the same with both defaults. The probe has no key
+  with an empty value.
 - **GetProfileIntA reads WIN.INI's values the same way.**
