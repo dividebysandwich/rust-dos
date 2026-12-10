@@ -295,6 +295,9 @@ The runner has to:
   and without a C: it mounts the current directory as C:. Screenshots
   and recordings go in `capture` in the current directory unless
   `capture_dir` names another folder;
+- start the emulator with `--mute`. The host's sound device then plays
+  silence at its usual rate, while the audio peak, `/ws/audio` and the
+  recordings get the sound as they would without it;
 - account for the files that the emulator finds by itself, even with
   `--config`. Its own folder is the program's folder if that holds a
   `rust-dos.conf`, and otherwise the per-user folder. Without
