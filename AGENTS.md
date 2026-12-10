@@ -225,6 +225,10 @@ step.
   Installing a vendor's official patch is fine, even one that removes
   the protection. So is making a protection work in the emulator with a
   good rip of the original.
+- **Games on floppy disks are the exception:** where a game relies on
+  floppies and not a CD, the emulator may get past its protection, with
+  a game fix for example. Floppies don't last, so good rips of them
+  can't be counted on. The game's own files still stay unchanged.
 - **Take the programs in a game's files and disc images as they come.**
   Don't check or guess whether one was cracked or had a no-CD applied
   before, and don't stop, ask or report over it, or over shareware's

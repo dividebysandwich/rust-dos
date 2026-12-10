@@ -1170,8 +1170,8 @@ rust-dos is GPL-2.0-or-later.
 5. **Copy protections run unchanged.** The built-in Windows provides
    what Windows 98 and the machine provide (KERNEL32's ordinal-only
    exports, VxDCall, SCSI commands through WNASPI32), and a protection
-   reads the disc image as on Windows 98. A protection is never patched,
-   skipped or detected by name. An image that can't pass the check
+   reads the disc image as on Windows 98. A CD's protection is never
+   patched, skipped or detected by name. An image that can't pass the check
    because of how it was made fails it, as on Windows 98.
 6. **Installs come from the game's own installer** where it runs, and
    from unpacking its archives or an installed copy with registry keys

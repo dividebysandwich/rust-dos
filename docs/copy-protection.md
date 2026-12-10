@@ -4,8 +4,13 @@ Rust-DOS runs a game's copy protection as it is, and the protection
 checks the disc image as it would check the disc in a real drive. That
 works with images of discs you own: a full rip of your original CD, made
 with a tool that keeps what the protection checks. Rust-DOS doesn't
-patch or skip a protection, and this page says only which images keep a
-disc as it is.
+patch or skip a CD's protection, and this page says only which images
+keep a disc as it is.
+
+Games that shipped on floppy disks are different. Floppies don't last,
+so a good image of one can be impossible to make, and for some of these
+games rust-dos skips the check for the original disk. CONFIGURATION.md's
+[Game fixes](../CONFIGURATION.md#game-fixes) lists them.
 
 ## Do this
 
