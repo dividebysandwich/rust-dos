@@ -522,6 +522,7 @@ Doesn't reach:
 | | Biosys `game.plan.json`, Beasts and Bumpkins `mission1.plan.json` (#3223) | exclusive full-screen DirectDraw whose window never loses the activation: messages pass DirectDraw's window procedure (177 and 79) | `[W32]` `DDRAW.DDrawWndProc` lines, and no `[DDRAW] Window` line | yes |
 | DirectDraw's exclusive mode around Glide on a Banshee or Voodoo3 (`display::take`, `give_back`) | Test Drive 4 (`TD4_3DFX.EXE`) to its language menu, `svga_voodoo3`, 150000 (#3331) | keeps exclusive mode through its Glide scenes and sets its 8-bit menu mode and palette through the same object afterwards; no plan yet | `[W32]` `GLIDE2X._grSstControl` and `DDRAW.IDirectDraw_SetDisplayMode` after it | no (a 75 s wall-clock run) |
 | | Hardcore 4x4 `fixtures/hardcore-4x4/quit-fade.plan.json`, setup `game` (#3331) | ten Glide races quit back to the menus, each ending in `grSstWinClose`; its object has gone back to the normal level (8) before Glide, so no exclusive mode comes back | `[W32]` `GLIDE2X._grSstWinClose` and `SetCooperativeLevel` lines | yes |
+| | Apache Longbow `fixtures/apache-longbow/mission-end.plan.json`, setup `voodoo3` (#3765) | a Quickstart flight ended with Alt+X: `grSstControl(GR_CONTROL_DEACTIVATE)` gives the display back to its exclusive object, whose 8-bit primary it then restores without setting the mode again | `[W32]` `GLIDE2X._grSstControl@4(00000002)` and `DDRAW.Surface_Restore` after it | yes |
 
 Doesn't reach:
 

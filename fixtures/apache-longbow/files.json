@@ -1,0 +1,15 @@
+{
+  "args": {
+    "installed": {
+      "DI/APACHE/APACHE95.EXE": "224848e721964b0f5a681cdd109305fd",
+      "DI/APACHE/WINSTR.DLL": "ce2a493d989d57d2f4c655637091f17e",
+      "DI/APACHE/WINPLAY.DLL": "753f8d817e6dab63941c5aad9f3f57c4"
+    },
+    "disc": {
+      ".": "b2ef21e7c5a5439a70308182ad57c076"
+    }
+  },
+  "glide": {
+    "GLIDE2X.OVL": "b7eabf8fe7978a55e45e9130885b4da5"
+  }
+}
