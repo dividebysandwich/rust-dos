@@ -167,6 +167,11 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
         0x00 => {
             cpu.set_bx(cd_drives.len() as u16);
             cpu.set_cx(cd_drives[0] as u16);
+            // Answer the redirector probe unconditionally, as DOSBox does: a
+            // caller in protected mode pushes its DADAh word on a stack this
+            // frame cannot see, so only a plain AL=FFh answer reaches it
+            // (4-4-2 Soccer calls MSCDEX absent otherwise; #1303).
+            cpu.set_reg8(Register::AL, 0xFF);
         }
         // Drive device list: a subunit number and the driver's header for
         // each drive.
