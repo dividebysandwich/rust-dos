@@ -57,7 +57,22 @@ const FIRST_HANDLE: u32 = 0x100;
 /// Setups use them even when they never load a codec driver by filename.
 const SEED: &str = r#"REGEDIT4
 
+; HKEY_CURRENT_CONFIG's display settings and the desktop's WindowMetrics
+; as Windows 98 SE has them (fixtures/probe-display-dpi-registry). The
+; DPI values are what GetDeviceCaps gives for LOGPIXELSX and LOGPIXELSY
+; (DPI in gdi32/dc.rs), and the metrics, in twips, the sizes that
+; GetSystemMetrics gives (user32/sysparams.rs): a change to one side
+; needs the same change to the other. The fonts are 16-bit LOGFONTs; the
+; bytes after the face name, which hold whatever was in memory on
+; Windows, are 0 here.
 [HKEY_LOCAL_MACHINE\Config\0001\Display\Settings]
+"fonts.fon"="vgasys.fon"
+"fixedfon.fon"="vgafix.fon"
+"oemfonts.fon"="vgaoem.fon"
+"DPILogicalX"="96"
+"DPILogicalY"="96"
+"DPIPhysicalX"="96"
+"DPIPhysicalY"="96"
 "BitsPerPixel"="8"
 "Resolution"="640,480"
 
@@ -132,6 +147,39 @@ const SEED: &str = r#"REGEDIT4
 
 [HKEY_USERS\.Default\Control Panel\International]
 "Locale"="00000409"
+
+[HKEY_USERS\.Default\Control Panel\desktop\WindowMetrics]
+"Shell Icon BPP"="16"
+"IconSpacingFactor"="100"
+"BorderWidth"="-15"
+"ScrollWidth"="-240"
+"ScrollHeight"="-240"
+"CaptionWidth"="-270"
+"CaptionHeight"="-270"
+"SmCaptionWidth"="-195"
+"SmCaptionHeight"="-225"
+"MenuWidth"="-270"
+"MenuHeight"="-270"
+"CaptionFont"=hex:08,00,00,00,00,00,00,00,bc,02,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"SmCaptionFont"=hex:04,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,\
+  4d,53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00,00
+"MenuFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,53,\
+  20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00
+"StatusFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"MessageFont"=hex:08,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,\
+  53,20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00,00
+"IconFont"=hex:06,00,00,00,00,00,00,00,90,01,00,00,00,00,00,00,00,00,4d,53,\
+  20,53,61,6e,73,20,53,65,72,69,66,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,00
+"IconSpacing"="-1125"
+"IconVerticalSpacing"="-1125"
 
 [HKEY_USERS\.Default\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders]
 "Desktop"="C:\\WINDOWS\\Desktop"
@@ -1548,6 +1596,35 @@ mod tests {
         let value = |name| registry.value(key, name).unwrap().data.clone();
         assert_eq!(value("Resolution"), b"800,600\0");
         assert_eq!(value("BitsPerPixel"), b"8\0");
+    }
+
+    /// HKEY_CURRENT_CONFIG's display settings give the screen's dots per
+    /// inch, and HKEY_CURRENT_USER has the desktop's window metrics, as
+    /// on Windows 98 SE (fixtures/probe-display-dpi-registry), also under
+    /// a registry file that has neither. Rowan's Battle of Britain scales
+    /// its dialogs by 96 / DPILogicalX, with no default (#3755).
+    #[test]
+    fn the_display_dpi_and_window_metrics_are_there() {
+        let file = "REGEDIT4\r\n\r\n\
+                    [HKEY_LOCAL_MACHINE\\Config\\0001\\Display\\Settings]\r\n\
+                    \"Resolution\"=\"640,480\"\r\n";
+        let mut registry = Registry::seeded(Some(file), Win98Se);
+        let config = registry.predefined(HKEY_CURRENT_CONFIG).unwrap();
+        let user = registry.predefined(HKEY_CURRENT_USER).unwrap();
+        let settings = registry.find(config, "Display\\Settings").unwrap();
+        let metrics = registry
+            .find(user, "Control Panel\\desktop\\WindowMetrics")
+            .unwrap();
+        let value = |key, name| registry.value(key, name).unwrap();
+        for name in ["DPILogicalX", "DPILogicalY", "DPIPhysicalX", "DPIPhysicalY"] {
+            assert_eq!(value(settings, name).data, b"96\0", "{name}");
+        }
+        assert_eq!(value(settings, "fonts.fon").data, b"vgasys.fon\0");
+        assert_eq!(value(metrics, "ScrollWidth").data, b"-240\0");
+        assert_eq!(value(metrics, "ScrollHeight").data, b"-240\0");
+        let font = value(metrics, "CaptionFont");
+        assert_eq!((font.kind, font.data.len()), (3, 50));
+        assert_eq!(&font.data[18..31], b"MS Sans Serif");
     }
 
     /// The newest DirectX the built-in DLLs allow is installed: 8.0a
