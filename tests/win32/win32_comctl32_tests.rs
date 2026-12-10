@@ -245,9 +245,10 @@ fn call(name: &'static str, args: &[Arg]) -> Call {
 
 /// A timer procedure at `at`, which keeps the first items of the file
 /// dialog's folder list (or of the Explorer-style dialog's file list) at
-/// FOLDERS, its Look in box at LOOK_IN and the selection of the control
-/// with the focus at SELECTION, then sends the active window the
-/// WM_COMMAND of the button `command`: 1 for OK, 2 for Cancel.
+/// FOLDERS, its Look in box at LOOK_IN, its file type box at FILE_TYPE
+/// and the selection of the control with the focus at SELECTION, then
+/// sends the active window the WM_COMMAND of the button `command`: 1 for
+/// OK, 2 for Cancel.
 fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
     a.call(import(l, "GetActiveWindow")).unwrap();
@@ -1426,16 +1427,17 @@ fn the_old_style_folder_list_keeps_the_path_in_order() {
 /// Microsoft's OPENFILENAME reference does: lpstrFilter's pairs from 1,
 /// and 0 for lpstrCustomFilter, which is the box's first entry. Iron
 /// Helix gives only a custom filter, with nFilterIndex 0, and its Save
-/// and Load dialogs showed an empty box (#3790).
+/// and Load dialogs showed an empty box (#3790). Index 0 without a custom
+/// filter is the first pair, and the program gets 1 back.
 #[test]
 fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
     use Arg::*;
-    for (test, index, custom, shown) in [
-        ("type_custom_0", 0, true, "Helix Files"),
-        ("type_custom_1", 1, true, "Text (*.txt)"),
-        ("type_custom_2", 2, true, "City (*.zz)"),
-        ("type_plain_0", 0, false, "Text (*.txt)"),
-        ("type_plain_2", 2, false, "City (*.zz)"),
+    for (test, index, custom, shown, back) in [
+        ("type_custom_0", 0, true, "Helix Files", 0),
+        ("type_custom_1", 1, true, "Text (*.txt)", 1),
+        ("type_custom_2", 2, true, "City (*.zz)", 2),
+        ("type_plain_0", 0, false, "Text (*.txt)", 1),
+        ("type_plain_2", 2, false, "City (*.zz)", 2),
     ] {
         let ofn = FREE;
         let file = FREE + 0x100;
@@ -1464,6 +1466,7 @@ fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
         put32(&mut d, ofn + 28, at + file);
         let (cpu, at) = run(test, &d, &calls);
         assert_eq!(peek_str(&cpu, at + FILE_TYPE), shown, "{test}");
+        assert_eq!(peek(&cpu, at + ofn + 24), back, "{test}: nFilterIndex");
     }
 }
 

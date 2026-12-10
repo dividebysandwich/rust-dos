@@ -224,6 +224,22 @@ crate::state_fields!(FileDlg {
     lbselch,
 });
 
+impl FileDlg {
+    /// The file type box's entry for the filter that nFilterIndex `index`
+    /// names: lpstrFilter's pairs count from 1, and 0 is
+    /// lpstrCustomFilter, which is the box's first entry when the program
+    /// gives one (Microsoft's OPENFILENAME reference, nFilterIndex).
+    pub fn type_entry(&self, index: u32) -> u32 {
+        index.wrapping_sub(1 - self.custom_filter as u32)
+    }
+
+    /// The nFilterIndex of the file type box's entry `entry`, the
+    /// reverse of `type_entry`.
+    pub fn type_index(&self, entry: u32) -> u32 {
+        entry + (!self.custom_filter) as u32
+    }
+}
+
 /// The id of the dialog `hwnd` in COMDLG32's state.
 pub fn id_of(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
     state(cpu)
