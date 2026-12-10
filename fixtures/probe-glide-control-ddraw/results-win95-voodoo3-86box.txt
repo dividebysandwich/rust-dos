@@ -1,0 +1,24 @@
+  message 001C 00000001 FFFF7937
+start: gdi 800x600x16
+glide2x.dll 10000000
+order glide, then ddraw
+  message 007E 00000010 01E00280
+grSstWinOpen 1
+  message 001C 00000001 FFFE2933
+open: gdi 640x480x16
+grSstControl(DEACTIVATE) 1
+deactivated: gdi 640x480x16
+DirectDrawCreate 00000000
+SetCooperativeLevel 88760245
+SetDisplayMode 887600E1
+CreateSurface 887600D4
+ddraw mode: gdi 640x480x16, ddraw 00000000 800x600x16
+grSstControl(ACTIVATE) 1
+activated: gdi 640x480x16, ddraw 00000000 800x600x16
+grSstControl(DEACTIVATE) 1
+deactivated again: gdi 640x480x16, ddraw 00000000 800x600x16
+  message 007E 00000010 02580320
+grSstWinClose
+closed: gdi 800x600x16, ddraw 00000000 800x600x16
+end: gdi 800x600x16
+done

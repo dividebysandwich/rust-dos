@@ -103,6 +103,42 @@ fn exclusive_mode_resumes_when_glide_gives_the_display_back() {
     assert_eq!(crate::win32::screen::colors(&cpu), want);
 }
 
+/// Apache Longbow (#3765): exclusive mode and an 8-bit mode with its
+/// primary surface, Glide's display over them, then grSstControl giving
+/// the display back. The display has the primary's mode again, and
+/// Restore finds it.
+#[test]
+fn the_display_takes_the_primarys_mode_again_when_glide_gives_it_back() {
+    let mut cpu = machine("primary");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    assert_eq!(set_mode(&mut cpu, dd, 640, 480, 8), DD_OK);
+    let mut format = super::super::Format::default();
+    format.bits = 8;
+    add_object(
+        &mut cpu,
+        Object {
+            owner: dd,
+            surface: Some(super::super::surface::Surface {
+                caps: [super::super::surface::DDSCAPS_PRIMARYSURFACE, 0, 0, 0],
+                width: 640,
+                height: 480,
+                pitch: 640,
+                format,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    give_back(&mut cpu);
+    assert!(!glide_has_display(&mut cpu));
+    assert_eq!(state(&mut cpu).display.mode, (640, 480, 8));
+    assert_eq!(state(&mut cpu).display.mode_owner, dd);
+    assert_eq!(state(&mut cpu).display.exclusive, dd);
+    assert_eq!(current(&mut cpu).2, 8);
+}
+
 #[test]
 fn exclusive_mode_resumes_when_a_mode_ends_glides_display() {
     let mut cpu = machine("mode");

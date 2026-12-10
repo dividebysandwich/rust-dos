@@ -354,15 +354,57 @@ pub fn glide_has_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode_owner == GLIDE
 }
 
-/// Give back the display Glide took: the desktop's mode again, repainted,
-/// or text mode when there is no desktop. The DirectDraw object whose
+/// Give back the display Glide took. The DirectDraw object whose
 /// cooperative level is still exclusive and full-screen has exclusive
-/// mode again (`resume_exclusive`).
+/// mode again (`resume_exclusive`), and the display its primary
+/// surface's mode, the one that object set: its primary is lost, as
+/// Glide's mode took the video memory, and Restore can bring it back.
+/// Without such an object or primary, or when that mode's picture is
+/// larger than the desktop's, over which Glide's textures are, the
+/// display is the desktop's mode again, repainted, or text mode when
+/// there is no desktop.
+///
+/// On a real Banshee or Voodoo3 a program never gets here with both
+/// open: 3dfx's Glide 2 takes exclusive mode on the program's window
+/// through a DirectDraw object of its own, so the program's own
+/// exclusive mode fails while Glide is open, and grSstWinOpen fails
+/// while the program has it (fixtures/probe-glide-control-ddraw).
+/// rust-dos lets both have the display and moves it between them as the
+/// program asks. Apache Longbow deactivates Glide at a mission's end and
+/// restores its 8-bit menus' primary without setting their mode again
+/// (#3765).
 pub fn give_back(cpu: &mut Cpu) {
-    if glide_has_display(cpu) {
-        restore(cpu);
-        resume_exclusive(cpu);
+    if !glide_has_display(cpu) {
+        return;
     }
+    let id = match state(cpu).display.exclusive {
+        0 => resumable(cpu),
+        id => id,
+    };
+    // Glide's textures on the card start above the desktop's picture
+    // (#441), so a mode whose picture is larger can't come back.
+    let d = screen::desktop(cpu);
+    let fits = |&(w, h, bpp): &(u32, u32, u32)| w * h * bpp.div_ceil(8) <= d.pitch * d.height;
+    let mode = primary_mode(cpu, id).filter(|m| fits(m) && modes(cpu).contains(m));
+    let set_again = mode.is_some_and(|(w, h, bpp)| set(cpu, id, w, h, bpp, 60).is_some());
+    if !set_again {
+        restore(cpu);
+    }
+    resume_exclusive(cpu);
+}
+
+/// The mode of the primary surface of the DirectDraw object `id`, the
+/// one the display had when the object made it: width, height and bits
+/// a pixel. None for no object (0), or one without a primary.
+fn primary_mode(cpu: &mut Cpu, id: u32) -> Option<(u32, u32, u32)> {
+    if id == 0 {
+        return None;
+    }
+    let state = state(cpu);
+    let primary =
+        state.ids(|o| o.owner == id && o.surface.as_ref().is_some_and(|s| s.is_primary()));
+    let s = state.surface(*primary.first()?)?;
+    Some((s.width, s.height, s.format.bits))
 }
 
 /// After Glide had the display (`take`), the display's DirectDraw object
