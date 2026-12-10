@@ -1079,7 +1079,8 @@ fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks(
     code.call("KERNEL", 47); // GetModuleHandle
     code.emit(&[0x50]).push(275); // push ax; push 275
     code.call("KERNEL", 667); // EntryAddrProc
-    code.emit(&[0x0B, 0xD2, 0xB0, 0x01, 0x74, 0x02, 0xB0, 0x00]); // or dx,dx; mov al,1; je; mov al,0
+    // or dx, dx; mov al, 1; je; mov al, 0
+    code.emit(&[0x0B, 0xD2, 0xB0, 0x01, 0x74, 0x02, 0xB0, 0x00]);
     code.exit_al();
     let at = code.here();
     code.patch(user, at);
