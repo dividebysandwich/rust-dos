@@ -1,0 +1,7 @@
+mode before E9
+4001h gives 4001
+mode in the test 13
+4002h gives 4002
+4006h gives 4006
+mode after E9
+done

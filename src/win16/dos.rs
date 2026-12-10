@@ -1162,6 +1162,14 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             set_w(ctx, EDI, entry as u16);
             ctx.seg[Seg::ES as usize] = (entry >> 16) as u16;
         }
+        // The display driver's background and foreground switches. A
+        // program that sets a VGA mode itself calls 4001h before and
+        // 4002h after, as The Magic School Bus Explores the Human Body's
+        // setup does around its animation test. On Windows 98 SE the
+        // desktop then comes back in its own mode, and 4001h, 4002h and
+        // 4006h leave AX as it was (fixtures/probe-win16-display-switch).
+        0x4001 | 0x4006 => {}
+        0x4002 => crate::win32::user32::paint::restore_desktop(cpu),
         // XMS: none for protected-mode programs.
         0x4300 => set_al(ctx, 0),
         _ => {

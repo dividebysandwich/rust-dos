@@ -1133,3 +1133,63 @@ fn selector_0040h_has_its_limit_and_no_base_in_kernel() {
     let (exit, log) = run("selector_0040_kernel", program(&code, CODE));
     assert_eq!(exit, 0, "{log}");
 }
+
+/// A program that sets VGA mode 13h itself between INT 2Fh AX=4001h
+/// and AX=4002h, as The Magic School Bus Explores the Human Body's setup
+/// does around its animation test, gets the desktop back in its own mode
+/// at 4002h, and 4001h and 4002h leave AX as it was, as on Windows 98 SE
+/// (fixtures/probe-win16-display-switch). The exit code has bit 0 if
+/// 4001h changed AX and bit 1 if 4002h did.
+#[test]
+fn the_foreground_switch_gives_the_desktop_back() {
+    // A shown window first, which puts the desktop on the screen.
+    const CREATE_WINDOW: u16 = 41;
+    const POPUP_VISIBLE: u32 = 0x9000_0000;
+    let mut code = Code::new();
+    let class_at = code.here() + 2;
+    code.push_far(0);
+    let title_at = code.here() + 2;
+    code.push_far(0)
+        .push((POPUP_VISIBLE >> 16) as u16)
+        .push(POPUP_VISIBLE as u16)
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(50)
+        .push(0) // no parent
+        .push(0) // no menu
+        .push(0) // instance
+        .push(0)
+        .push(0) // no parameter
+        .call("USER", CREATE_WINDOW);
+    code.emit(&[
+        0x32, 0xDB, // xor bl,bl
+        0xB8, 0x01, 0x40, // mov ax,4001h
+        0xCD, 0x2F, // int 2Fh
+        0x3D, 0x01, 0x40, // cmp ax,4001h
+        0x74, 0x03, // je over the next
+        0x80, 0xCB, 0x01, // or bl,1
+        0x53, // push bx
+        0xB8, 0x13, 0x00, // mov ax,0013h
+        0xCD, 0x10, // int 10h
+        0xB8, 0x02, 0x40, // mov ax,4002h
+        0xCD, 0x2F, // int 2Fh
+        0x5B, // pop bx
+        0x3D, 0x02, 0x40, // cmp ax,4002h
+        0x74, 0x03, // je over the next
+        0x80, 0xCB, 0x02, // or bl,2
+        0x8A, 0xC3, // mov al,bl
+    ])
+    .exit_al();
+    let class = code.here();
+    code.emit(b"BUTTON\0");
+    let title = code.here();
+    code.emit(b"\0");
+    code.patch(class_at, class);
+    code.patch(title_at, title);
+    let (exit, log) = run("display_switch", program(&code, CODE));
+    // The desktop's mode comes back after the program's mode 13h.
+    let vga = log.find("(320x200)").expect("mode 13h set");
+    assert!(log[vga..].contains("[BIOS] Switch to VESA"), "{log}");
+    assert_eq!(exit, 0, "{log}");
+}
