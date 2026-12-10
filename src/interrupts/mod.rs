@@ -50,6 +50,10 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 ///
 /// INT 25h/26h return with a RETF instead, leaving the caller's flags on
 /// the stack for it to pop, with interrupts enabled as DOS leaves them.
+/// INT 1Ah returns with interrupts enabled too, as DOSBox's handler
+/// does (its CB_IRET_STI): a program delaying on the tick count with
+/// interrupts off (5th Fleet's sound detection) needs the pending
+/// timer interrupt taken on return for the tick to advance.
 ///
 /// In virtual-8086 mode the service returns through the BIOS's IRET, with
 /// its results in the flags on the stack: the monitor (Windows' WIN386)
@@ -81,6 +85,9 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
                 if hle_zf {
                     flags |= CpuFlags::ZF.bits() as u16;
                 }
+                if vector == 0x1A {
+                    flags |= CpuFlags::IF.bits() as u16;
+                }
                 let _ = cpu.write_u16(crate::cpu::Seg::SS, at, flags);
             }
         }
@@ -107,6 +114,9 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     if matches!(vector, 0x25 | 0x26) {
         cpu.set_cpu_flag(CpuFlags::IF, true);
         cpu.set_cpu_flag(CpuFlags::TF, false);
+    }
+    if vector == 0x1A {
+        cpu.set_cpu_flag(CpuFlags::IF, true);
     }
 
     if !(0x08..=0x0F).contains(&vector) {

@@ -381,6 +381,47 @@ fn bios_timer_handler_returns_with_the_interrupted_flags() {
     }
 }
 
+#[test]
+fn int_1ah_returns_with_interrupts_enabled() {
+    use rust_dos::cpu::CpuFlags;
+    // 5th Fleet's sound detection delays in a loop on INT 1Ah's tick
+    // count with interrupts off, its caller having disabled them:
+    // INT 1Ah is the BIOS service DOSBox installs CB_IRET_STI,
+    // returning with IF set so the pending timer interrupt counts
+    // the tick the loop waits for. Restoring the caller's IF=0 left
+    // the tick frozen at its start value and the loop running
+    // forever on "Looking for Sound Card ...".
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.set_ss(0x3000);
+    cpu.set_sp(0x0100);
+    cpu.set_cpu_flags(CpuFlags::CF);
+    cpu.push(cpu.flags16());
+    cpu.push(0x1234);
+    cpu.push(0x0100);
+    cpu.set_cpu_flags(CpuFlags::ZF);
+
+    rust_dos::interrupts::return_from_hle(&mut cpu, 0x1A);
+
+    assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x0100));
+    assert!(cpu.get_cpu_flag(CpuFlags::IF), "INT 1Ah returns with IF set");
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF), "the handler's CF stands");
+    assert!(cpu.get_cpu_flag(CpuFlags::ZF), "the handler's ZF stands");
+
+    // A plain service still restores the caller's IF=0.
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.set_ss(0x3000);
+    cpu.set_sp(0x0100);
+    cpu.set_cpu_flags(CpuFlags::empty());
+    cpu.push(cpu.flags16());
+    cpu.push(0x1234);
+    cpu.push(0x0100);
+    cpu.set_cpu_flags(CpuFlags::ZF);
+
+    rust_dos::interrupts::return_from_hle(&mut cpu, 0x21);
+
+    assert!(!cpu.get_cpu_flag(CpuFlags::IF), "INT 21h keeps the caller's IF");
+}
+
 /// Whale's Voyage's music player hooks INT 1Ch with PUSHA, PUSH CS, POP
 /// DS ... POPA, IRET, and so returns with DS set to its own segment. The
 /// IBM AT's timer interrupt saves DS, AX and DX around INT 1Ch, so the
