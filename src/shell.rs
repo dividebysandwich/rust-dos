@@ -32,6 +32,8 @@ pub struct ShellLabels {
     pub shell_wait: u16,
     /// The key they waited for is handed over here, in AX.
     pub key_ready: u16,
+    /// An IRET, which INT 01h, 03h and 04h point at (`dos_iret`).
+    pub int_iret: u16,
 }
 
 /// A Tiny "OS" written in Machine Code, and its labels. Asks the emulator
@@ -88,12 +90,17 @@ fn assemble() -> (Vec<u8>, ShellLabels) {
     a.op(&[0xFE, 0x39, SERVICE_SHELL_KEY_READY]); // `key_ready`
     a.jump(0xEB, "PROMPT_START");
 
+    // The IRET that INT 01h, 03h and 04h point at (`dos_iret`).
+    a.label("INT_IRET");
+    a.op(&[0xCF]); // IRET
+
     let labels = ShellLabels {
         prompt_start: a.at("PROMPT_START"),
         key_read: a.at("KEY_READ"),
         after_trap: a.at("AFTER_TRAP"),
         shell_wait: a.at("SHELL_WAIT"),
         key_ready: a.at("KEY_READY"),
+        int_iret: a.at("INT_IRET"),
     };
     (a.finish(), labels)
 }
@@ -111,29 +118,26 @@ pub fn labels() -> ShellLabels {
 }
 
 /// Where the built-in DOS points INT 01h, 03h and 04h, as segment:offset:
-/// an IRET in the shell's first paragraph, at `DOS_IRET_OFFSET`.
-/// MS-DOS's IO.SYS points them at an IRET in its own segment, 0070h
-/// (INTRET, in MSINIT.ASM of MS-DOS 4.0's source), which is the shell's
+/// the IRET in the shell's code. MS-DOS's IO.SYS points them at an IRET
+/// in its own segment, 0070h (INTRET, in MSINIT.ASM of MS-DOS 4.0's
+/// source; the offset there is IO.SYS's own), which is the shell's
 /// segment here: a program that reads the vectors finds 0070h as their
 /// segment, not the BIOS's F000h. Maelstrom takes INT 3's segment as the
-/// flags of a button it has no pointer to, and calls the button only while
-/// bit 4 of them is clear. The byte is not in the shell's code image: a
-/// program relocating in low memory clears the 0100h band it copies over,
-/// as the LOADGAME of James Bond: The Stealth Affair does around 0149h, and
-/// would erase an IRET parked there. DOSBox-X keeps the same byte in a
-/// one-paragraph DOS_IHSEG block of its own (0070h:0Eh); here the shell's
-/// paragraph is that block, the chain never handing it out, and the offset
-/// avoids the PSP fields written into it.
+/// flags of a button it has no pointer to, and calls the button only
+/// while bit 4 of them is clear. The byte sits in the shell's code
+/// image, in the band the loaders clear (0500h to the first MCB:
+/// `load_shell`, and `load_exe` for a program started from the shell),
+/// so `stamp_dos_iret` puts it back at every program load.
 pub fn dos_iret() -> u32 {
-    (crate::cpu::SHELL_SEGMENT as u32) << 16 | DOS_IRET_OFFSET as u32
+    (crate::cpu::SHELL_SEGMENT as u32) << 16 | labels().int_iret as u32
 }
 
-/// The offset of that IRET, within the shell's first paragraph: in the gap
-/// no PSP layout defines, between the DOS version at +40h, which
-/// `psp_fields` writes, and the INT 21h call/INT 20h entry at +50h. The
-/// parent's vectors at +0Ah and the command tail at +80h are written too,
-/// so the byte is parked clear of every field a PSP holds.
-pub const DOS_IRET_OFFSET: u16 = 0x0048;
+/// Stamp that IRET byte, as the guest sees it through its paging.
+pub fn stamp_dos_iret(bus: &mut crate::bus::Bus) {
+    let iret = dos_iret();
+    let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
+    bus.guest_write_bytes(at as u32, &[0xCF]);
+}
 
 /// INT 10h with these registers.
 pub(crate) fn video_call(cpu: &mut Cpu, ax: u16, bx: u16, cx: u16, dx: u16) {

@@ -1909,20 +1909,11 @@ impl Cpu {
         self.bus
             .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
 
-        // The clearing above covers the shell's first paragraph, where the
-        // IRET that INT 01h, 03h and 04h point at lives (`shell::dos_iret`),
-        // so stamp it with the shell as the old code image carried it. On a
-        // booted system the region is the guest's DOS's, not ours.
-        if !booted {
-            let iret = crate::shell::dos_iret();
-            let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
-            self.bus.guest_write_bytes(at as u32, &[0xCF]);
-            // The vectors themselves come back with the shell's traps
-            // below (`install_bios_traps`), which restores a finished
-            // program's INT 01h/03h/04h to this IRET but keeps a
-            // resident handler's: taking them here unconditionally
-            // would answer a resident hook at every prompt.
-        }
+        // The clearing above covers the shell's code, IRET and all;
+        // the copy that follows puts the byte back, as it did before.
+        // The vectors come back with the shell's traps below
+        // (`install_bios_traps`), which restores a finished program's
+        // INT 01h/03h/04h to this IRET but keeps a resident handler's.
 
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
@@ -2247,17 +2238,17 @@ impl Cpu {
             self.load_com(bytes, placement)
         };
         if loaded {
-            // The loaders of programs from the shell clear the DOS band,
-            // 0500h to the first MCB, which holds the IRET that INT 01h,
-            // 03h and 04h point at (`shell::dos_iret`), and a program
-            // relocating in low memory can reach it too, as the LOADGAME
-            // of James Bond: The Stealth Affair does. A program starts
-            // with the byte in place; MS-DOS's IO.SYS keeps its own region
-            // clear of both.
+            // A program started from the shell as an .EXE first has
+            // the DOS band cleared (0500h to the first MCB), which
+            // holds the IRET that INT 01h, 03h and 04h point at
+            // (`shell::dos_iret`), and nothing wrote it again: every
+            // such program ran with those vectors aimed at zeros.
+            // (James Bond: The Stealth Affair wedges when its INT 61h
+            // handler runs INT 3 into the cleared byte.) Stamp it, so
+            // a program starts with the byte in place. On a booted
+            // system the region is the guest's DOS's, not ours.
             if self.bus.boot.is_none() {
-                let iret = crate::shell::dos_iret();
-                let at = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
-                self.bus.guest_write_bytes(at as u32, &[0xCF]);
+                crate::shell::stamp_dos_iret(&mut self.bus);
             }
             // A program starts with its DTA at PSP:0080h, over its command
             // tail.

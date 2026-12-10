@@ -507,13 +507,12 @@ pub fn install(bus: &mut Bus) {
     write_rom(bus, 0xFFF5, b"01/10/92");
     set_machine_id(bus);
 
-    // The IRET that INT 01h, 03h and 04h point at is in the shell's first
-    // paragraph (`shell::dos_iret`), which the program chain never hands
-    // out; stamp it here and whenever the shell image loads, which clears
-    // the region.
-    let dos_iret = crate::shell::dos_iret();
-    let at = ((dos_iret >> 16) as usize) * 16 + (dos_iret as u16) as usize;
-    bus.guest_write_bytes(at as u32, &[0xCF]);
+    // The IRET that INT 01h, 03h and 04h point at is in the shell's
+    // code, which the shell puts there again each time it loads; this
+    // one is for a program that runs before it does. A program load
+    // stamps it again (`load_program_bytes`): the loaders clear the
+    // band it sits in before a shell-started .EXE.
+    crate::shell::stamp_dos_iret(bus);
     write_ivt(bus, &default_ivt());
     // The video BIOS's VESA data.
     crate::interrupts::vbe::install_rom(bus);

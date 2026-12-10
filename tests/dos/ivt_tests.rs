@@ -101,10 +101,7 @@ fn a_handler_at_the_iret_is_not_the_shell() {
     cpu.queue_batch_lines(["REM"]);
 
     cpu.step();
-    assert_eq!(
-        (cpu.cs(), cpu.ip()),
-        (SHELL_SEGMENT, shell::DOS_IRET_OFFSET)
-    );
+    assert_eq!((cpu.cs(), cpu.ip()), (SHELL_SEGMENT, shell::labels().int_iret));
     assert!(!cpu.in_shell_code());
     assert!(!cpu.at_shell_prompt());
     assert!(!cpu.shell_idle());
@@ -127,30 +124,53 @@ fn the_iret_is_there_before_the_shell_loads() {
     assert_eq!(cpu.bus.read_8(cpu.get_physical_addr(segment, offset)), 0xCF);
 }
 
+/// `INTS` in an .EXE, so it loads as `load_exe` loads from the shell,
+/// clearing the DOS band first.
+fn ints_exe() -> Vec<u8> {
+    let mut exe = vec![0u8; 0x20];
+    exe[0..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(0x20 + INTS.len() as u16).to_le_bytes());
+    exe[4..6].copy_from_slice(&1u16.to_le_bytes());
+    exe[8..10].copy_from_slice(&2u16.to_le_bytes()); // header paragraphs
+    exe[10..12].copy_from_slice(&0x10u16.to_le_bytes()); // minimum allocation
+    exe[12..14].copy_from_slice(&0xFFFFu16.to_le_bytes()); // maximum
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes()); // SP
+    exe.extend_from_slice(INTS);
+    exe
+}
+
 #[test]
-fn an_erased_iret_is_stamped_again_at_the_next_loads() {
-    // James Bond: The Stealth Affair's LOADGAME.EXE erases the byte
-    // INT 1/3/4 point at while relocating in low memory. Parked at
-    // 0070:0048 nothing a program load writes reaches it, and the
-    // loads stamp it again wherever it was cleared: erased here,
-    // the next shell load puts it back and restores a finished
-    // program's INT 3 vector to it, and erased again, the next
-    // program load puts it back before the program runs.
-    let base = scratch("restamp", &[("INTS.COM", INTS)]);
+fn an_exe_from_the_shell_starts_with_the_iret_stamped() {
+    // `load_exe` from the shell clears 0500h to the first MCB, which
+    // holds the IRET INT 1/3/4 point at, in the shell's code, and
+    // nothing wrote it again until the shell reloaded: every .EXE
+    // started from the prompt or a batch file ran with those vectors
+    // aimed at zeros. (James Bond: The Stealth Affair wedges when
+    // its INT 61h handler runs INT 3 into the cleared byte.) The
+    // load stamps it again, and the program's INT 3, INT 1 and
+    // INT 4 come straight back.
+    let exe = ints_exe();
+    let base = scratch("exe_iret", &[("INTS.EXE", &exe)]);
     let mut cpu = Cpu::new(base);
     cpu.load_shell();
-    let at = cpu.get_physical_addr(SHELL_SEGMENT, shell::DOS_IRET_OFFSET);
+    let offset = shell::labels().int_iret;
+    let at = cpu.get_physical_addr(SHELL_SEGMENT, offset);
+    assert_eq!(cpu.bus.read_8(at), 0xCF);
 
-    cpu.bus.write_8(at, 0);
-    cpu.bus.write_16(0x0C, 0x0000);
-    cpu.bus.write_16(0x0E, 0x2000);
-    cpu.load_shell();
-    assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the shell load");
-    assert_eq!(ivt(&cpu, 0x03), (SHELL_SEGMENT, shell::DOS_IRET_OFFSET));
-
-    cpu.bus.write_8(at, 0);
-    assert!(cpu.load_executable("INTS.COM", None));
+    assert!(cpu.load_executable("INTS.EXE", None));
+    assert_eq!(ivt(&cpu, 0x03), (SHELL_SEGMENT, offset));
     assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the program load");
+
+    // Through INT 3, INT 1 and INT 4 to the HLT, wherever the .EXE
+    // entry segment sits.
+    for _ in 0..1000 {
+        let here = cpu.get_physical_addr(cpu.cs(), cpu.ip());
+        if cpu.bus.read_8(here) == 0xF4 {
+            break;
+        }
+        cpu.step();
+    }
+    assert_eq!(cpu.ax(), 0x1234);
 }
 
 #[test]
