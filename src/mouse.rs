@@ -297,8 +297,13 @@ impl MouseState {
     /// Size of the virtual screen the host pointer spans: 640 wide in the
     /// 320-pixel modes like the Microsoft driver, the mode's height, or the
     /// cursor range when the program set a larger one (AX=0007h/0008h), as
-    /// games that halve the coordinates do. Ranges of 2048 and up are left
-    /// alone; they stand for relative movement rather than a screen.
+    /// games that halve the coordinates do. A range the program set is its
+    /// screen whatever its size: 688 Attack Sub sets x 0-2432 and y
+    /// 0-1600 in mode 13h and divides the position by 8, so leaving x at
+    /// the driver's 640 because 2432 is past 2048 made the pointer crawl
+    /// across and stop a quarter of the way in, while down it moved four
+    /// times faster. DeluxePaint II Enhanced's 5112x3832 is a screen of
+    /// the same kind, as DOSBox-X spans it.
     ///
     /// In a mode narrower than the driver's 640, an x range from 0 that
     /// ends within 32 pixels of the mode's width counts the mode's pixels
@@ -314,7 +319,7 @@ impl MouseState {
     /// which the driver's reset and a mode set give, doesn't widen it.
     pub fn virtual_extent(&self, (w, h): (usize, usize), shown_rows: usize) -> (i32, i32) {
         let (driver_w, driver_h) = driver_extent((w, h));
-        let range = |max: i32, size: i32| if max < 2048 { size.max(max + 1) } else { size };
+        let range = |max: i32, size: i32| size.max(max + 1);
         let x = if self.counts_pixels(w as i32, driver_w) {
             w as i32
         } else {

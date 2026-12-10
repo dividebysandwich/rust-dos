@@ -413,12 +413,12 @@ pub fn frame_to_mouse(bus: &Bus, frame: &Frame, (x, y): (i32, i32)) -> (i32, i32
 
 /// Convert a position in screenshot pixels (`frame_size`, as
 /// `/api/input/mouse` takes it) into the driver's virtual coordinates.
-/// A range of 2048 and up, which `virtual_screen` leaves out for programs
-/// that steer by motion, is spanned to its last pixel: a position has to
-/// reach the whole range, such as Allegro's eight virtual pixels to a
-/// screen pixel. The rows of the driver's whole-mode range that the CRTC
-/// doesn't show are left out, as `frame_to_mouse` leaves them
-/// (`MouseState::leaves_out_rows`).
+/// A position has to reach the whole range the program set, such as
+/// Allegro's eight virtual pixels to a screen pixel, past the extent
+/// `virtual_screen` gives where that extent is the driver's screen and
+/// the range starts past its beginning. The rows of the driver's
+/// whole-mode range that the CRTC doesn't show are left out, as
+/// `frame_to_mouse` leaves them (`MouseState::leaves_out_rows`).
 pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
     let (w, h) = super::frame_size(bus);
     let (w, h) = (w as i32, h as i32);

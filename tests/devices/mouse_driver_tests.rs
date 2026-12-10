@@ -833,6 +833,32 @@ fn a_range_of_a_narrow_modes_width_spans_its_pixels() {
 }
 
 #[test]
+fn a_scaled_range_past_2048_is_the_screen_the_pointer_spans() {
+    // 688 Attack Sub in mode 13h: AX=0007h sets x 0-2432 and AX=0008h
+    // y 0-1600, then it divides the driver's position by 8 for its
+    // 320x200 screen. The host pointer crossing the picture must span
+    // that range on both axes alike; leaving x at the driver's 640
+    // made the cursor crawl across, a quarter of the way in at most,
+    // while down it moved four times faster.
+    use rust_dos::video::{Frame, overlay};
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    int10(&mut cpu, 0x0013, 0);
+    call(&mut cpu, 0x0000);
+    range(&mut cpu, 0x0007, 0, 2432);
+    range(&mut cpu, 0x0008, 0, 1600);
+    assert_eq!(cpu.bus.mouse.virtual_screen(&cpu.bus), (2433, 1601));
+    let frame = Frame::new(640, 400);
+    assert_eq!(
+        overlay::frame_to_mouse(&cpu.bus, &frame, (639, 399)),
+        (2429, 1596)
+    );
+    assert_eq!(
+        overlay::frame_motion_to_mouse(&cpu.bus, &frame, (640.0, 400.0)),
+        (2433.0, 1601.0)
+    );
+}
+
+#[test]
 fn a_font_load_that_changes_the_rows_gives_the_new_range() {
     // 80x25, then the 8x8 font for 80x50: CuteMouse takes AH=11h AL=10h-1Fh
     // for a mode set.
