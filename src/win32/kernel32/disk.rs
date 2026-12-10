@@ -85,21 +85,25 @@ pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(FALSE);
         }
     };
-    let Ok((sectors, free, bytes, total)) = cpu
-        .bus
-        .disk
-        .windows_free_space(drive + 1)
-        .map(|(spc, free, bps, total)| old_space(spc, free, bps, total))
-    else {
+    let Some((sectors, free, bytes, total)) = free_space(cpu, drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };
     for (at, value) in args[1..].iter().zip([sectors, bytes, free, total]) {
         if *at != 0 {
-            cpu.bus.guest_write_32(*at, value as u32);
+            cpu.bus.guest_write_32(*at, value);
         }
     }
     Some(TRUE)
+}
+
+/// What GetDiskFreeSpaceA gives for `drive` (0 for A:): sectors per
+/// cluster, free clusters, bytes per sector and total clusters, or None
+/// for a drive that isn't there. MSVCRT's _getdiskfree gives the same.
+pub(crate) fn free_space(cpu: &Cpu, drive: u8) -> Option<(u32, u32, u32, u32)> {
+    let (spc, free, bps, total) = cpu.bus.disk.windows_free_space(drive + 1).ok()?;
+    let (spc, free, bps, total) = old_space(spc, free, bps, total);
+    Some((spc.into(), free.into(), bps.into(), total.into()))
 }
 
 /// GetVolumeInformation's file system flags: FS_CASE_IS_PRESERVED and
