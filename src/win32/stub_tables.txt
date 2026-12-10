@@ -6265,6 +6265,7 @@ SwitchStackBack
 VddPmApi
 MsDosExtensions
 BootTask
+THHOOK
 
 MODULE USER
 MessageBox

@@ -949,9 +949,7 @@ fn mem_man_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // MEMMANINFO: dwSize and nine counts of bytes and pages, then the
     // page's size.
     let at = args[0];
-    let free = super::kernel::free_space(cpu);
-    let pages = free / 4096;
-    let values = [free, pages, pages, pages, pages, 0, pages * 2, 0, 0];
+    let values = super::kernel::memory_info(cpu).fields();
     for (i, v) in values.into_iter().enumerate() {
         super::write_32(cpu, at + 4 + 4 * i as u32, v);
     }

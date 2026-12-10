@@ -896,6 +896,12 @@ impl Win32 {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
     }
 
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
+    }
+
     /// The running program's modules (name, base, size), for debuggers.
     pub fn modules(&self) -> Vec<(String, u32, u32)> {
         self.processes

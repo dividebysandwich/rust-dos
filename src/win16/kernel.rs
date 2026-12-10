@@ -2,7 +2,7 @@
 //! their resources, tasks, files through DOS, and the profile and
 //! string functions, which go on to KERNEL32's.
 
-use super::builtin::{Api16, Def, cdecl, register, rust, value, win32};
+use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
@@ -331,6 +331,7 @@ static APIS: &[Api16] = &[
     register("VddPmApi", 0, super::vdd::call),
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
     register("BootTask", 0, boot_task),
+    variable("THHOOK", 332, &[0; super::thhook::SIZE]),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -641,15 +642,88 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(sel as u32)
 }
 
-/// The global heap's free bytes, as GetFreeSpace and GlobalCompact say
-/// them: what is free in its region, and what the process could commit.
-pub fn free_space(cpu: &Cpu) -> u32 {
-    let largest = cpu.bus.win32.win16.heap.largest_free();
-    largest.max(0x0100_0000)
+/// What the memory manager says of the machine's memory, in pages, as
+/// TOOLHELP's MemManInfo and DPMI's function 0500h give it on Windows
+/// 98 SE (fixtures/probe-win16-memmaninfo): the fields of both, in
+/// their order, the largest free block's bytes first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemoryInfo {
+    pub largest_free: u32,
+    pub max_pages_available: u32,
+    pub max_pages_lockable: u32,
+    pub total_linear_pages: u32,
+    pub total_unlocked_pages: u32,
+    pub free_pages: u32,
+    pub total_pages: u32,
+    pub free_linear_pages: u32,
+    pub swap_file_pages: u32,
 }
 
+impl MemoryInfo {
+    /// Its fields as MEMMANINFO and DPMI's structure have them.
+    pub fn fields(&self) -> [u32; 9] {
+        [
+            self.largest_free,
+            self.max_pages_available,
+            self.max_pages_lockable,
+            self.total_linear_pages,
+            self.total_unlocked_pages,
+            self.free_pages,
+            self.total_pages,
+            self.free_linear_pages,
+            self.swap_file_pages,
+        ]
+    }
+}
+
+/// The memory as Windows 98 SE reports it, from the built-in Windows'
+/// pool of physical pages and its page file. There, with 64 MB, the
+/// total is the machine's pages, the swap file is as large, and what
+/// can be allocated (MaxPagesAvailable and FreeLinearSpace, and in
+/// bytes LargestFreeBlock) is what is left of both; here that is what a
+/// program can commit (`Pool::commit_room`). The linear space is the
+/// paging file's pages and the memory's together, and the lockable and
+/// unlocked pages are about as many as the free ones.
+pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
+    let page = crate::win32::memory::PAGE;
+    let total = cpu.bus.ram().len() as u32 / page;
+    let Some(pool) = cpu.bus.win32.pool() else {
+        return MemoryInfo {
+            total_pages: total,
+            ..MemoryInfo::default()
+        };
+    };
+    let free = pool.available() / page;
+    let room = pool.commit_room();
+    let swap = pool.page_file.size;
+    MemoryInfo {
+        largest_free: room.saturating_mul(page),
+        max_pages_available: room,
+        max_pages_lockable: free,
+        total_linear_pages: swap.saturating_add(total),
+        total_unlocked_pages: free.saturating_add(pool.page_file.pageable_len() as u32),
+        free_pages: free,
+        total_pages: total,
+        free_linear_pages: room,
+        swap_file_pages: swap,
+    }
+}
+
+/// GetFreeSpace's bytes: what can be allocated, but no more than the
+/// machine's memory, as Windows 98 SE answers with the size of its
+/// memory while as much again is free in its swap file.
+pub fn free_space(cpu: &Cpu) -> u32 {
+    let info = memory_info(cpu);
+    info.max_pages_available
+        .min(info.total_pages)
+        .saturating_mul(crate::win32::memory::PAGE)
+}
+
+/// GlobalCompact(minimum): the largest block that can be allocated, no
+/// more than GlobalAlloc's limit of 16 MB less 64 KB, which is what
+/// Windows 98 SE answers while memory is free.
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(free_space(cpu))
+    Some(memory_info(cpu).largest_free.min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

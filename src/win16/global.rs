@@ -32,7 +32,7 @@ pub const GA_IPCSHARE: u8 = 0x10;
 const GMEM_DISCARDED: u16 = 0x4000;
 
 /// The largest block: 16 MB less 64 KB.
-const MAX_ALLOC: u32 = 0x00FF_0000;
+pub const MAX_ALLOC: u32 = 0x00FF_0000;
 
 /// A block of the global heap.
 #[derive(Clone, Debug, Default)]

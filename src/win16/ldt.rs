@@ -223,6 +223,9 @@ pub fn write_desc(cpu: &mut Cpu, system: u32, selector: u16, desc: u64) {
     if win16 && index(selector) >= FIRST {
         super::flat::reshare(cpu, selector);
     }
+    if win16 {
+        super::thhook::note(cpu, selector, desc);
+    }
 }
 
 /// Write the descriptor of `selector`. A data or stack segment register

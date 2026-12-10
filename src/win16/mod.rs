@@ -41,6 +41,7 @@ pub(crate) mod resource;
 mod setupx;
 mod storage;
 pub mod task;
+mod thhook;
 pub(crate) mod thunk;
 mod typelib;
 mod typelib_invoke;
