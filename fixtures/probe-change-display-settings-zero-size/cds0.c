@@ -61,18 +61,38 @@ static void change(const char *what, DWORD fields, DWORD w, DWORD h,
 void start(void)
 {
     const DWORD WH = DM_PELSWIDTH | DM_PELSHEIGHT;
+    const DWORD WHB = WH | DM_BITSPERPEL;
     screen("start");
     /* What the game does: 640x480 full screen, then 0x0 to go back. */
     change("640x480", WH, 640, 480, 0, CDS_FULLSCREEN);
     change("0x0", WH, 0, 0, 0, 0);
     change("800x600", WH, 800, 600, 0, CDS_FULLSCREEN);
     change("0x0 again", WH, 0, 0, 0, 0);
-    /* One of the two sizes 0, then the depth 0 with its field. */
+    /* One of the two sizes 0, then the depth 0 with its field alone and
+       beside sizes that aren't 0, then no fields; each from 800x600. */
     change("800x600 b", WH, 800, 600, 0, CDS_FULLSCREEN);
     change("0x600", WH, 0, 600, 0, 0);
+    change("800x600 c", WH, 800, 600, 0, CDS_FULLSCREEN);
     change("800x0", WH, 800, 0, 0, 0);
+    change("800x600 d", WH, 800, 600, 0, CDS_FULLSCREEN);
     change("bpp 0", DM_BITSPERPEL, 0, 0, 0, 0);
+    change("800x600 e", WH, 800, 600, 0, CDS_FULLSCREEN);
+    change("800x600 0 bits", WH | DM_BITSPERPEL, 800, 600, 0, 0);
+    change("800x600 f", WH, 800, 600, 0, CDS_FULLSCREEN);
     change("no fields", 0, 0, 0, 0, 0);
+    /* From 800x600 at 16 bits, where the screen's depth isn't the
+       desktop's: whether a depth of 0, and a field left out, take the
+       desktop's value or the screen's. */
+    change("800x600x16", WHB, 800, 600, 16, CDS_FULLSCREEN);
+    change("800x600 0 bits b", WHB, 800, 600, 0, 0);
+    change("800x600x16 b", WHB, 800, 600, 16, CDS_FULLSCREEN);
+    change("640x480 no depth", WH, 640, 480, 0, 0);
+    change("800x600x16 c", WHB, 800, 600, 16, CDS_FULLSCREEN);
+    change("640 wide x16", DM_PELSWIDTH | DM_BITSPERPEL, 640, 0, 16, 0);
+    change("800x600x16 d", WHB, 800, 600, 16, CDS_FULLSCREEN);
+    change("600 high x16", DM_PELSHEIGHT | DM_BITSPERPEL, 0, 600, 16, 0);
+    change("800x600x16 e", WHB, 800, 600, 16, CDS_FULLSCREEN);
+    change("no fields b", 0, 0, 0, 0, 0);
     ChangeDisplaySettingsA(NULL, 0);
     screen("NULL");
     put("done\r\n");
