@@ -16,12 +16,20 @@ a call, so that number means the call left the error as it was). It:
   callbacks it gets;
 - closes the handles twice.
 
-`build.sh` builds `INETPRB.EXE` with MinGW-w64's i686 compiler.
-`tools/guest_probe.py` ran it on Windows 98 SE in 86Box as
-`C:\INETPRB\INETPRB.EXE`, with its log `C:\INETPRB\INETPRB.TXT`. The
-86Box machine has no network adapter. `results-win98se-86box.txt` is
-Windows 98 SE's log (WININET 5.00.2614.3500), and
-`results-rust-dos-branch.txt` the change's.
+`urlprb.c` gives InternetCanonicalizeUrlA and InternetCrackUrlA 33
+URLs and file paths, the player's `D:\CSWINECD\EPISODE1.TXT` among
+them, with each flag, and cracks each URL with buffers, with pointers
+into the URL, and as MFC's AfxParseURL does: canonicalized in browser
+mode, with buffers for the server and the path only. The unit tests in
+`src/win32/wininet/url.rs` check its results.
+
+`build.sh` builds `INETPRB.EXE` and `URLPRB.EXE` with MinGW-w64's i686
+compiler. `tools/guest_probe.py` ran them on Windows 98 SE in 86Box,
+`INETPRB.EXE` as `C:\INETPRB\INETPRB.EXE`. They write their logs to
+`C:\INETPRB\INETPRB.TXT` and `C:\INETPRB\URLPRB.TXT`. The 86Box machine
+has no network adapter. `results-win98se-86box.txt` and
+`results-win98se-86box-urls.txt` are Windows 98 SE's logs (WININET
+5.00.2614.3500).
 
 What Windows 98 SE does:
 
