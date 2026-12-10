@@ -1731,7 +1731,11 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
     // The target's error, else the copy's own (C_RESULT is 0, S_OK, in
     // a state saved before it was kept).
-    Next::Done(if value as i32 >= 0 { t.var(C_RESULT) } else { value })
+    Next::Done(if value as i32 >= 0 {
+        t.var(C_RESULT)
+    } else {
+        value
+    })
 }
 
 /// IStream::Commit and Revert: a docfile's stream in direct mode has
@@ -1981,7 +1985,10 @@ mod tests {
             std::io::Cursor::new(Vec::new()),
         )
         .expect("made");
-        f.create_stream("/Data").expect("made").write_all(b"x").expect("written");
+        f.create_stream("/Data")
+            .expect("made")
+            .write_all(b"x")
+            .expect("written");
         f.flush().expect("flushed");
         let bytes = f.into_inner().into_inner();
         let read = decode(&bytes).expect("opens");
@@ -2004,7 +2011,10 @@ mod tests {
 
     fn stream<'a>(elements: &'a [Element], name: &str) -> &'a Element {
         let name: Vec<u16> = name.encode_utf16().collect();
-        elements.iter().find(|e| e.name == name).expect("the stream")
+        elements
+            .iter()
+            .find(|e| e.name == name)
+            .expect("the stream")
     }
 
     #[test]
@@ -2064,12 +2074,108 @@ mod tests {
             };
             let (a, b) = (&stream(&whole, "Data").data, &stream(&part, "Data").data);
             assert_eq!(b[..], big[..b.len()], "cut at {}", len + 100);
-            assert!(b.len() == a.len() || b.len() == a.len() + 100, "cut at {}", len + 100);
+            assert!(
+                b.len() == a.len() || b.len() == a.len() + 100,
+                "cut at {}",
+                len + 100
+            );
             if b.len() == a.len() + 100 {
                 longer += 1;
             }
         }
-        assert!(longer > 50, "only {longer} cuts read into their last sector");
+        assert!(
+            longer > 50,
+            "only {longer} cuts read into their last sector"
+        );
+    }
+
+    /// The probe's file with a 65536-byte stream, laid out as Windows 98
+    /// SE's OLE32 writes it: FAT sectors 0 and 2, the directory in
+    /// sector 1, and `Data` in sectors 3 to 130. cfb puts the second FAT
+    /// sector after the stream instead.
+    fn windows_layout() -> (Vec<u8>, Vec<u8>) {
+        const FREE: u32 = 0xFFFF_FFFF;
+        const END: u32 = 0xFFFF_FFFE;
+        const FAT: u32 = 0xFFFF_FFFD;
+        fn put(file: &mut [u8], at: usize, v: u32) {
+            file[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        fn entry(file: &mut [u8], i: usize, name: &str, kind: u8, child: u32, start: u32) {
+            let at = 2 * 512 + 128 * i;
+            let units: Vec<u16> = name.encode_utf16().collect();
+            for (k, u) in units.iter().enumerate() {
+                file[at + 2 * k..at + 2 * k + 2].copy_from_slice(&u.to_le_bytes());
+            }
+            let len = if units.is_empty() {
+                0
+            } else {
+                2 * units.len() as u16 + 2
+            };
+            file[at + 0x40..at + 0x42].copy_from_slice(&len.to_le_bytes());
+            file[at + 0x42] = kind;
+            file[at + 0x43] = 1;
+            put(file, at + 0x44, FREE);
+            put(file, at + 0x48, FREE);
+            put(file, at + 0x4C, child);
+            put(file, at + 0x74, start);
+        }
+        let big: Vec<u8> = (0..65536u32).map(|i| (i * 7) as u8).collect();
+        let mut file = vec![0u8; 512 * 132];
+        file[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+        file[0x18..0x20].copy_from_slice(&[0x3E, 0, 3, 0, 0xFE, 0xFF, 9, 0]);
+        file[0x20] = 6;
+        put(&mut file, 0x2C, 2);
+        put(&mut file, 0x30, 1);
+        put(&mut file, 0x38, 4096);
+        put(&mut file, 0x3C, END);
+        put(&mut file, 0x44, END);
+        for i in 2..109 {
+            put(&mut file, 0x4C + 4 * i, FREE);
+        }
+        put(&mut file, 0x50, 2);
+        // The FAT's two sectors are the file's sectors 0 and 2.
+        for id in 0..256 {
+            let next = match id {
+                0 | 2 => FAT,
+                1 | 130 => END,
+                3..130 => id as u32 + 1,
+                _ => FREE,
+            };
+            let at = if id < 128 {
+                512 + 4 * id
+            } else {
+                3 * 512 + 4 * (id - 128)
+            };
+            put(&mut file, at, next);
+        }
+        // The directory: the root, `Data`, and two empty entries.
+        entry(&mut file, 0, "Root Entry", 5, 1, END);
+        entry(&mut file, 1, "Data", 2, FREE, 3);
+        put(&mut file, 2 * 512 + 128 + 0x78, 65536);
+        entry(&mut file, 2, "", 0, FREE, FREE);
+        entry(&mut file, 3, "", 0, FREE, FREE);
+        file[4 * 512..].copy_from_slice(&big);
+        (file, big)
+    }
+
+    #[test]
+    fn a_docfile_in_windows_layout_cut_short_reads_as_on_windows() {
+        let (bytes, big) = windows_layout();
+        let whole = decode(&bytes).expect("opens");
+        assert_eq!(stream(&whole, "Data").data, big);
+        // The probe's 12288-byte copy holds both FAT sectors and 10240
+        // bytes of `Data`: Windows 98 reads those 10240.
+        let cut = decode(&bytes[..12288]).expect("opens");
+        let data = stream(&cut, "Data");
+        assert_eq!(data.data, big[..10240]);
+        assert_eq!((data.size(), *data.unreadable), (65536, false));
+        // The 1536-byte copy lacks FAT sector 2, which the stream's chain
+        // runs through: every Read before its end fails.
+        let cut = decode(&bytes[..1536]).expect("opens");
+        let data = stream(&cut, "Data");
+        assert_eq!((data.size(), *data.unreadable), (65536, true));
+        // The 512-byte copy lacks the directory.
+        assert_eq!(decode(&bytes[..512]).err(), Some(STG_E_READFAULT));
     }
 
     #[test]
