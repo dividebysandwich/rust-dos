@@ -10,9 +10,11 @@ description: >-
 # raised. These steps are what that action ran for us, with rustup alone.
 #
 # The runner images ship rustup. The bare Ubuntu containers (the -compat
-# jobs) don't: there rustup-init comes from sh.rustup.rs, the installer
-# rust-lang.org documents, as the action did it. It installs no toolchain
-# of its own, the next step does.
+# jobs and Conformance) don't: there rustup-init comes from sh.rustup.rs,
+# the installer rust-lang.org documents, as the action did it. It installs
+# no toolchain of its own, the next step does. Windows has no such step,
+# as every Windows image ships rustup; the next step stops with an error
+# where it is missing.
 #
 # It runs where there is no checkout yet too (`uses: $/...` needs none).
 
@@ -52,11 +54,24 @@ runs:
         TOOLCHAIN: ${{ inputs.toolchain }}
         TARGETS: ${{ inputs.targets }}
         COMPONENTS: ${{ inputs.components }}
+        # Lets rustup copy where a rename fails across file systems, as on
+        # a container's overlay file system (rustup's documentation). The
+        # action set it for the same reason.
+        RUSTUP_PERMIT_COPY_RENAME: "1"
       run: |
+        # GitHub doesn't enforce `required` on a composite action's inputs.
+        if [ -z "$TOOLCHAIN" ]; then
+          echo "::error::The toolchain input is empty."
+          exit 1
+        fi
         # rustup installed by the step above isn't on PATH until the next
         # step.
         if ! command -v rustup >/dev/null 2>&1; then
           PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+        fi
+        if ! command -v rustup >/dev/null 2>&1; then
+          echo "::error::No rustup on this runner ($RUNNER_OS)."
+          exit 1
         fi
         # Split the lists on commas and blanks, without glob expansion.
         set -f
@@ -65,13 +80,14 @@ runs:
         for c in ${COMPONENTS//,/ }; do flags+=(--component "$c"); done
         set +f
         # The release server briefly serves mismatched checksums while a
-        # release goes out, and downloads fail now and then: try again.
-        for attempt in 1 2 3; do
+        # release goes out, and downloads fail now and then: try again, for
+        # two minutes in all, as the action did.
+        for attempt in 1 2 3 4 5; do
           if rustup toolchain install "$TOOLCHAIN" "${flags[@]}" \
               --profile minimal --no-self-update; then
             break
           fi
-          if [ "$attempt" = 3 ]; then
+          if [ "$attempt" = 5 ]; then
             exit 1
           fi
           echo "rustup toolchain install failed; trying again in 30 s." >&2

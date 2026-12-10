@@ -40,6 +40,7 @@ on:
       - ".github/workflows/conformance.yml"
       - ".github/actions/apt-install/**"
       - ".github/actions/sdl3/**"
+      - ".github/actions/rust-toolchain/**"
   pull_request:
     paths: *paths
   schedule:
