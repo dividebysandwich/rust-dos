@@ -442,11 +442,43 @@ const CAPABILITY: &[Keyword] = &[
     (&["outputs"], MCI_GETDEVCAPS_ITEM, Arg::Item(0x4002)),
 ];
 
+/// MCI_INFO's, of the devices other than AVIVideo.
 const INFO: &[Keyword] = &[
     (&["product"], MCI_INFO_PRODUCT, Arg::None),
     (&["file"], MCI_INFO_FILE, Arg::None),
     (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
     (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+];
+
+/// AVIVideo's MCI_INFO keywords, with "version", which has
+/// MCI_INFO_MEDIA_UPC's bit.
+const INFO_AVI: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
+];
+
+/// Every device's MCI_INFO keywords, which a command is parsed with
+/// before its device is known: `send_string` reads them again with the
+/// device's own.
+const INFO_ANY: &[Keyword] = &[
+    (&["product"], MCI_INFO_PRODUCT, Arg::None),
+    (&["file"], MCI_INFO_FILE, Arg::None),
+    (&["upc"], MCI_INFO_MEDIA_UPC, Arg::None),
+    (&["identity"], MCI_INFO_MEDIA_IDENTITY, Arg::None),
+    (&["version"], video::MCI_INFO_VERSION, Arg::None),
+    (&["window", "text"], video::MCI_DGV_INFO_TEXT, Arg::None),
+    (
+        &["usage"],
+        video::MCI_DGV_INFO_ITEM,
+        Arg::Item(video::MCI_DGV_INFO_USAGE),
+    ),
 ];
 
 const SYSINFO: &[Keyword] = &[
@@ -473,7 +505,7 @@ const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("status", MCI_STATUS, STATUS),
     ("set", MCI_SET, SET),
     ("capability", MCI_GETDEVCAPS, CAPABILITY),
-    ("info", MCI_INFO, INFO),
+    ("info", MCI_INFO, INFO_ANY),
     ("sysinfo", MCI_SYSINFO, SYSINFO),
     ("break", MCI_BREAK, &[]),
     ("cue", MCI_CUE, CUE),
@@ -785,6 +817,11 @@ fn send_string(
     };
     let mut flags = match parse(&words[2..], table, &mut p) {
         Ok(f) => f,
+        // An info's keywords are its device's, read again once the
+        // device is found, which Windows 98 SE's MCI looks for first
+        // (fixtures/probe-mciavi-info-version). INFO_ANY takes "upc"
+        // and "version" together, which share a bit, for a duplicate.
+        Err(_) if msg == MCI_INFO => 0,
         Err(e) => return Some(e),
     };
     let mut id = 0;
@@ -852,18 +889,45 @@ fn send_string(
             id = device(cpu, i).id;
             let auto = device(cpu, i).auto;
             was_open = !auto;
-            // A play's keywords are the device's: those only digitalvideo
-            // has are unknown to the others.
+            // A play's and an info's keywords are the device's: the
+            // play keywords only digitalvideo has are unknown to the
+            // others, and so are the info keywords only MCIAVI has.
+            // MPEGVideo takes the other devices' info keywords, as
+            // MCIQTZ's weren't probed.
             let kind = device(cpu, i).kind;
             let is_video = matches!(kind, video::MCI_DEVTYPE_DIGITAL_VIDEO | video::AVI_VIDEO);
-            if msg == MCI_PLAY
-                && !is_video
-                && let Err(e) = parse(&words[2..], PLAY, &mut Parms::default())
-            {
-                if auto {
-                    close_device(cpu, i);
+            let is_avi = kind == video::AVI_VIDEO;
+            let own = match msg {
+                MCI_PLAY if !is_video => Some(PLAY),
+                MCI_INFO if is_avi => Some(INFO_AVI),
+                MCI_INFO => Some(INFO),
+                _ => None,
+            };
+            let check = |table, q: &mut Parms| parse(&words[2..], table, q);
+            if let Some(table) = own {
+                let mut q = Parms::default();
+                match check(table, &mut q) {
+                    // The flags and item of the device's own keywords.
+                    Ok(f) if msg == MCI_INFO => {
+                        flags = f;
+                        p.item = q.item;
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        // MCIAVI takes the other devices' "upc" and
+                        // "identity" as constants it has no use for.
+                        let other = check(INFO, &mut Parms::default());
+                        let e = if msg == MCI_INFO && is_avi && other.is_ok() {
+                            MCIERR_BAD_CONSTANT
+                        } else {
+                            e
+                        };
+                        if auto {
+                            close_device(cpu, i);
+                        }
+                        return Some(e);
+                    }
                 }
-                return Some(e);
             }
             let error = device_command(cpu, i, msg, flags, &mut p);
             // A device opened for the command closes, unless it plays,
