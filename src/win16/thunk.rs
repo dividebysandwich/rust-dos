@@ -496,6 +496,11 @@ pub fn call_return16(cpu: &mut Cpu) {
     if let Some(eax) = result {
         ctx.gpr[EAX] = eax;
         crate::win32::system::load_context(cpu, &ctx);
+        // The task's queued calls are made: a hold for the CD that they
+        // interrupted goes on.
+        if then == THEN_CALLS16 {
+            crate::win32::thread::hold_after_calls(cpu);
+        }
     }
 }
 

@@ -68,6 +68,16 @@ pub struct MscdexState {
     /// queries report where the subchannel there says the head is. A
     /// state keeps the heads in a section of their own (`save_heads`).
     head: [u32; 26],
+    /// What each drive last read, for the time its next read takes with
+    /// `cd_speed` (`Bus::cd_read`): DOS's, MSCDEX's and the built-in
+    /// Windows' reads all go through it. A state keeps them in a section
+    /// of their own, only when one has read (`save_timing`).
+    pub(crate) timing: [crate::cdrom::timing::Head; 26],
+    /// The Win16 tasks' threads held for the CD (`thread::hold_for_cd`),
+    /// with when each hold ends, by the clock's microseconds: one that
+    /// makes its interrupt-time calls goes on waiting after them. A state
+    /// keeps them with the heads.
+    pub(crate) cd_holds: Vec<(u32, u64)>,
 }
 
 impl MscdexState {
@@ -80,6 +90,38 @@ impl MscdexState {
         if let Some(head) = self.head.get_mut(drive as usize) {
             *head = 0;
         }
+        if let Some(head) = self.timing.get_mut(drive as usize) {
+            *head = Default::default();
+        }
+    }
+
+    /// Whether a drive has read with `cd_speed`, which a state then
+    /// keeps (`save_timing`).
+    pub(crate) fn has_timing(&self) -> bool {
+        self.timing.iter().any(|h| *h != Default::default()) || !self.cd_holds.is_empty()
+    }
+
+    /// Save what the drives last read with `cd_speed`, and the holds for
+    /// it.
+    pub(crate) fn save_timing(&self, w: &mut Writer) {
+        for head in &self.timing {
+            head.save(w);
+        }
+        self.cd_holds.save(w);
+    }
+
+    /// Load what `save_timing` saved, or with `None` (a state with none,
+    /// or saved before they were kept) start every drive afresh.
+    pub(crate) fn load_timing(&mut self, r: Option<&mut Reader>) -> crate::savestate::Result<()> {
+        self.timing = Default::default();
+        self.cd_holds.clear();
+        if let Some(r) = r {
+            for head in &mut self.timing {
+                head.load(r)?;
+            }
+            self.cd_holds.load(r)?;
+        }
+        Ok(())
     }
 
     /// Save the drives' heads, which a state keeps in a section of their
@@ -228,6 +270,10 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
                 let mut sector = [0u8; DATA_SECTOR];
                 for i in 0..cpu.dx() as u32 {
                     if let Err(e) = image.read_data(start.wrapping_add(i), &mut sector) {
+                        // With `cd_speed`, the drive's time for the sectors
+                        // it reached, the one it failed on included, which
+                        // the call waits for.
+                        charge_reached(cpu, drive, &image, start, i + 1);
                         set_error(
                             cpu,
                             if is_unreadable(&e) {
@@ -242,6 +288,9 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
                     for (j, &b) in sector.iter().enumerate() {
                         cpu.bus.guest_write_8((at + j) as u32, b);
                     }
+                }
+                if cpu.dx() > 0 {
+                    cpu.bus.cd_read(drive, start as i32 as i64, cpu.dx() as u32);
                 }
             }
             Err(code) => set_error(cpu, code),
@@ -437,6 +486,10 @@ fn image_request(cpu: &mut Cpu, drive: u8, image: &Rc<CdImage>, req: usize) -> u
         0x83 => {
             cpu.bus.cdaudio.stop_drive(drive);
             let to = sector(mode, cpu.bus.guest_read_32((req + 0x14) as u32));
+            // With `cd_speed`, the seek's time, to a sector the disc has.
+            if image.on_disc(to) {
+                cpu.bus.cd_seek(drive, to as i32 as i64);
+            }
             move_head(cpu, drive, image, to);
             DONE
         }
@@ -486,9 +539,23 @@ fn move_head(cpu: &mut Cpu, drive: u8, image: &CdImage, lba: u32) {
     }
 }
 
+/// With `cd_speed`, the drive's time for a read from sector `start` that
+/// reached `reached` sectors and failed on the last: those of them that
+/// the disc has. A drive finds no sector at or past the lead-out, so it
+/// neither seeks there nor waits for one to come round.
+fn charge_reached(cpu: &mut Cpu, drive: u8, image: &CdImage, start: u32, reached: u32) {
+    let on_disc = |k: &u32| image.on_disc(start.wrapping_add(*k));
+    let Some(first) = (0..reached).find(on_disc) else {
+        return;
+    };
+    let sectors = (first..reached).take_while(on_disc).count() as u32;
+    cpu.bus.cd_read(drive, start.wrapping_add(first) as i32 as i64, sectors);
+}
+
 /// Read `count` sectors from `start` into `buffer`. The head of `drive`
 /// stays on the last sector it reached, as a drive's does: the last one
-/// read, or the one it failed on.
+/// read, or the one it failed on. With `cd_speed`, the drive's time for
+/// the sectors it reached, which the call waits for.
 fn read_long(
     cpu: &mut Cpu,
     drive: u8,
@@ -511,6 +578,7 @@ fn read_long(
             image.read_data(lba, (&mut data[..DATA_SECTOR]).try_into().unwrap())
         };
         if let Err(e) = read {
+            charge_reached(cpu, drive, image, start, i + 1);
             return if is_unreadable(&e) {
                 CRC_ERROR
             } else {
@@ -521,6 +589,9 @@ fn read_long(
         for (j, &b) in data[..size].iter().enumerate() {
             cpu.bus.guest_write_8((at + j) as u32, b);
         }
+    }
+    if count > 0 {
+        cpu.bus.cd_read(drive, start as i32 as i64, count);
     }
     DONE
 }
@@ -699,5 +770,36 @@ pub fn install_device(bus: &mut Bus, nul: usize) {
     }
 }
 
-// The heads are saved in a section of their own: `save_heads`.
-crate::state_fields!(MscdexState { request, changed, locked } skip { head });
+// The heads are saved in sections of their own: `save_heads`,
+// `save_timing`.
+crate::state_fields!(MscdexState { request, changed, locked } skip { head, timing, cd_holds });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cdrom::timing::Head;
+
+    #[test]
+    fn a_state_keeps_what_the_drives_last_read_only_once_one_has() {
+        let mut state = MscdexState::default();
+        assert!(!state.has_timing());
+        state.timing[3] = Head { start: 20, next: 50, since: 1.25 };
+        assert!(state.has_timing());
+        let mut w = Writer::new();
+        state.save_timing(&mut w);
+        let mut loaded = MscdexState::default();
+        loaded.load_timing(Some(&mut Reader::new(&w.buf))).unwrap();
+        assert_eq!(loaded.timing, state.timing);
+        // A state without them starts every drive afresh.
+        loaded.load_timing(None).unwrap();
+        assert!(!loaded.has_timing());
+    }
+
+    #[test]
+    fn a_new_disc_starts_its_drive_afresh() {
+        let mut state = MscdexState::default();
+        state.timing[3] = Head { start: 20, next: 50, since: 1.25 };
+        state.disc_changed(3);
+        assert!(!state.has_timing());
+    }
+}

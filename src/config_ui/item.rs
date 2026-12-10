@@ -256,6 +256,7 @@ pub(super) enum Item {
     MidiPort,
     HardDiskSpeed,
     FloppyDiskSpeed,
+    CdSpeed,
     HardDiskNoise,
     FloppyDiskNoise,
     /// A volume in the host's mixer.
@@ -475,6 +476,7 @@ impl Item {
             MidiPort => "MIDI port",
             HardDiskSpeed => "Hard disk speed",
             FloppyDiskSpeed => "Floppy disk speed",
+            CdSpeed => "CD-ROM speed",
             HardDiskNoise => "Hard disk noise",
             FloppyDiskNoise => "Floppy disk noise",
             Volume(channel) => channel.label(),
@@ -722,8 +724,8 @@ impl Item {
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
-            HardDiskSpeed | FloppyDiskSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
-            | RecordShader => Applies::Now,
+            HardDiskSpeed | FloppyDiskSpeed | CdSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_)
+            | CaptureDir | RecordUi | RecordShader => Applies::Now,
             Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
@@ -1066,6 +1068,7 @@ impl Item {
             MidiPort => s.sound.midiport.clone(),
             HardDiskSpeed => s.disk.hard_disk_speed.describe(DiskClass::HardDisk),
             FloppyDiskSpeed => s.disk.floppy_disk_speed.describe(DiskClass::Floppy),
+            CdSpeed => s.disk.cd_speed.describe(),
             HardDiskNoise => s.disk.hard_disk_noise.name().to_string(),
             FloppyDiskNoise => s.disk.floppy_disk_noise.name().to_string(),
             Volume(channel) => percent_bar(s.mixer.level(channel), MAX_LEVEL),

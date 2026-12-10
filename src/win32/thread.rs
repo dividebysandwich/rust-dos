@@ -860,6 +860,114 @@ pub fn poll_objects(cpu: &mut Cpu, ids: &[u32], all: bool) -> Option<u32> {
     try_take(&mut cpu.bus.win32.objects, tid, ids, all)
 }
 
+/// The thread that runs as a service is called (`hold_for_cd`), if one
+/// does.
+pub fn caller(win32: &Win32) -> Option<(usize, usize)> {
+    current(win32)
+}
+
+/// A call of the thread `caller` (`caller`, taken before the call) read
+/// from a CD, which the drive takes the time the service charged to read
+/// with `cd_speed` (`Bus::cd_read`): the call has returned, and the thread
+/// goes on once that time has passed, with what the call returned in EAX.
+/// Other threads run meanwhile; a Win16 task keeps the turn, so the other
+/// tasks wait too, but it makes the calls queued for it at interrupt time
+/// (`cd_hold_makes_calls`). With no caller, the call started a program
+/// from DOS, and its first thread, which runs now, waits for the files
+/// its start read. A thread that the call left waiting already (it
+/// blocked) or that no longer runs (the call switched to another), or
+/// that a DOS program the call started is about to run in, isn't held,
+/// and nor is the thread that runs instead: the time is dropped
+/// (`Bus::drop_cd_time`).
+pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
+    if cpu.bus.disk_io.cd_pending() == 0 {
+        return;
+    }
+    let running = current(&cpu.bus.win32);
+    let held = caller.map_or(running.is_some(), |caller| running == Some(caller))
+        && !super::dosvm::is_pending(cpu)
+        && process(cpu).current_thread().is_some_and(|t| t.wait.is_none());
+    if !held {
+        cpu.bus.drop_cd_time();
+        return;
+    }
+    let ns = cpu.bus.disk_io.take_cd_pending();
+    let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let tid = process(cpu).current_thread().map_or(0, |t| t.id);
+    if crate::win16::current_task(cpu).is_some() {
+        let now = cpu.bus.clock.now_micros();
+        let holds = &mut cpu.bus.mscdex.cd_holds;
+        holds.retain(|&(t, until)| t != tid && until > now);
+        holds.push((tid, deadline));
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(deadline),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
+/// The Win16 task of the thread `tid` has a call to make at interrupt
+/// time (`win16::queue_call16`): if it is held for the CD (`hold_for_cd`),
+/// its wait ends, so it makes the call while the drive reads, as Windows
+/// 3.1 makes them at interrupt time during a read, and the hold goes on
+/// once the calls are made (`hold_after_calls`). Whether it was held.
+pub fn cd_hold_makes_calls(cpu: &mut Cpu, tid: u32) -> bool {
+    let now = cpu.bus.clock.now_micros();
+    let Some(&(_, until)) = cpu
+        .bus
+        .mscdex
+        .cd_holds
+        .iter()
+        .find(|&&(t, until)| t == tid && until > now)
+    else {
+        return false;
+    };
+    let Some((p, t)) = find(&cpu.bus.win32, tid) else {
+        return false;
+    };
+    let result = match &cpu.bus.win32.processes[p].threads[t].wait {
+        Some(wait) if wait.deadline == Some(until) && wait.objects.is_empty() => {
+            wait.timeout_result
+        }
+        _ => return false,
+    };
+    end_wait(&mut cpu.bus.win32, (p, t), result);
+    true
+}
+
+/// The running Win16 task made the calls queued for it, and goes on: if
+/// they ended its hold for the CD early (`cd_hold_makes_calls`), it waits
+/// for the rest of the drive's time, with EAX as it is.
+pub fn hold_after_calls(cpu: &mut Cpu) {
+    let now = cpu.bus.clock.now_micros();
+    let Some(thread) = process(cpu).current_thread() else {
+        return;
+    };
+    let (tid, waits) = (thread.id, thread.wait.is_some());
+    let holds = &mut cpu.bus.mscdex.cd_holds;
+    holds.retain(|&(_, until)| until > now);
+    let Some(&(_, until)) = holds.iter().find(|&&(t, _)| t == tid) else {
+        return;
+    };
+    if waits {
+        return;
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(until),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {

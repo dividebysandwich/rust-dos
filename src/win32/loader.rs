@@ -705,17 +705,17 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
         .and_then(|p| disk.qualify_path(&p))
 }
 
-/// The contents of the file at the DOS path `path`.
+/// The contents of the file at the DOS path `path`, a module to load:
+/// reading what the loader reads takes the drive's time
+/// (`diskio::program_image_len`).
 fn read_file(bus: &mut Bus, path: &str) -> Option<crate::memfs::Bytes> {
     let bytes = bus.disk.file_data(path)?.read().ok()?;
     if let Some(drive) = bus.disk.drive_of(path) {
         let key = bus.disk.file_key(path);
         let access = crate::disknoise::Access::File { write: false, key };
-        bus.drive_activity(
-            drive,
-            crate::diskio::OPEN_BYTES + bytes.len() as u32,
-            access,
-        );
+        let image = crate::diskio::program_image_len(&bytes, true) as u32;
+        bus.drive_activity(drive, crate::diskio::OPEN_BYTES + image, access);
+        bus.cd_path_read(path, image);
     }
     Some(bytes)
 }

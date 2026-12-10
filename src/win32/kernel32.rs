@@ -1135,6 +1135,11 @@ pub fn open_handle(
     Ok(file::new_file(cpu, sft, access, share))
 }
 
+/// The DOS file that the file `handle` is open as.
+pub fn sft_of(cpu: &mut Cpu, handle: u32) -> Option<u16> {
+    file::open_of(cpu, handle).map(|open| open.sft)
+}
+
 /// Up to `n` bytes of the file `handle` from its pointer, or the error.
 pub fn read_file(cpu: &mut Cpu, handle: u32, n: u32) -> Result<Vec<u8>, u32> {
     let open = file::open_of(cpu, handle).ok_or(ERROR_INVALID_HANDLE)?;

@@ -924,6 +924,13 @@ impl CdImage {
         self.tracks.last().map_or(0, |t| t.end)
     }
 
+    /// Whether the disc has sector `lba`: one below the lead-out, or one
+    /// of the first track's pregap in the two seconds before sector 0,
+    /// where `lba` has wrapped below 0.
+    pub fn on_disc(&self, lba: u32) -> bool {
+        lba < self.leadout() || (1..=super::LBA_OFFSET).contains(&lba.wrapping_neg())
+    }
+
     /// The track a sector belongs to, pregap included.
     pub fn track_at(&self, lba: u32) -> Option<&Track> {
         self.tracks.iter().find(|t| (t.pregap_start..t.end).contains(&lba))
@@ -3070,6 +3077,24 @@ mod tests {
                 absolute: 0
             })
         );
+    }
+
+    #[test]
+    fn the_disc_has_its_sectors_and_the_two_seconds_before_sector_0() {
+        let dir = scratch("on_disc");
+        let mut raw = sectors(17, 0);
+        raw[16 * RAW_SECTOR + 16 + 1..16 * RAW_SECTOR + 16 + 6].copy_from_slice(b"CD001");
+        fs::write(dir.join("game.bin"), &raw).unwrap();
+        let image = CdImage::open(&dir.join("game.bin")).unwrap();
+        // Sectors 0 to 16, and the first track's pregap from 00:00:00
+        // (-150) to 00:01:74 (-1), whose numbers wrap below 0.
+        for lba in [0, 16, 1u32.wrapping_neg(), 150u32.wrapping_neg()] {
+            assert!(image.on_disc(lba), "{lba:08X}");
+        }
+        // The lead-out on, and the rest of the numbers below 0.
+        for lba in [17, 0x7FFF_FF00, 0x8000_0000, 151u32.wrapping_neg()] {
+            assert!(!image.on_disc(lba), "{lba:08X}");
+        }
     }
 
     #[test]
