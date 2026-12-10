@@ -179,7 +179,7 @@ does: read in the wrong order, every sector of the dump comes out damaged.
 | disc-archiver 4.14+, `bincue-split` without DPM | `<name>.cue`, with the `.bin` files and `<name>.sub` beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [redumper](https://github.com/superg/redumper) | its `.cue`, with its `.bin` files and `.subcode` beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [Alcohol 120%](https://www.alcohol-soft.com/), raw, with subchannel and DPM | `.mds`, with its `.mdf` beside it | SafeDisc, SecuROM 1 and 4.8 |
-| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc, CopyLok. Rust-DOS reads no subchannel from a CHD. |
+| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc, CopyLok. A CHD made from a CUE sheet has no subchannel: chdman leaves out the `.sub` or `.subcode` beside it. |
 
 Each tool's own documentation says how to make an exact copy with it:
 raw sectors of 2352 bytes, the subchannel, and DPM where the tool has
