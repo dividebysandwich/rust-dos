@@ -518,21 +518,16 @@ fn internet_open_url_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else if url == 0 {
         ERROR_INVALID_PARAMETER
     } else {
-        let url = cpu.bus.guest_read_asciiz(url, 0x1000).to_ascii_lowercase();
-        let server = ["http://", "https://", "ftp://", "gopher://"]
-            .iter()
-            .find_map(|scheme| url.strip_prefix(scheme.as_bytes()))
-            .map(|rest| {
-                let end = rest.iter().position(|&c| c == b'/').unwrap_or(rest.len());
-                let host = &rest[..end];
-                // A user name and password come before the server's name,
-                // and a port after it.
-                let host = host.rsplit(|&c| c == b'@').next().unwrap_or(host);
-                host.split(|&c| c == b':').next().unwrap_or(host).to_vec()
-            });
-        match server {
-            Some(host) if host.is_empty() => ERROR_INTERNET_UNRECOGNIZED_SCHEME,
-            Some(host) if is_address(&host) => ERROR_INTERNET_CANNOT_CONNECT,
+        let text = cpu.bus.guest_read_asciiz(url, 0x1000);
+        // The server's name as InternetCrackUrlA finds it, between the
+        // user name and the port, and ended by the path, the query or the
+        // fragment, for the schemes whose URLs name one: FTP, Gopher,
+        // HTTP and HTTPS (INTERNET_SCHEME_* 1 to 4).
+        let host = url::crack(&text)
+            .filter(|c| (1..=4).contains(&c.number))
+            .and_then(|c| c.host);
+        match host {
+            Some(host) if is_address(&host.text) => ERROR_INTERNET_CANNOT_CONNECT,
             Some(_) => ERROR_INTERNET_NAME_NOT_RESOLVED,
             None => ERROR_INTERNET_UNRECOGNIZED_SCHEME,
         }
