@@ -3316,23 +3316,17 @@ pub fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if pid != current_pid(cpu) {
         // Windows 98 SE sends a window of another process no
-        // WM_SETTEXT: its text changes, and its caption shows it
-        // (fixtures/probe-cross-process-messages).
+        // WM_SETTEXT, and its text changes all the same
+        // (fixtures/probe-cross-process-messages). Its caption is drawn
+        // with the new title.
         let text = match text {
             0 => Vec::new(),
             at => super::bytes_at(cpu, at)?,
         };
-        let state = user(cpu);
-        let caption = state
-            .window(hwnd)
-            .is_some_and(|w| w.style & WS_CAPTION == WS_CAPTION);
-        let shown = caption && state.is_visible(hwnd);
-        if let Some(w) = state.window_mut(hwnd) {
+        if let Some(w) = user(cpu).window_mut(hwnd) {
             w.text = text;
         }
-        if shown && !super::menu::has_owner_drawn_bar(user(cpu), hwnd) {
-            super::defwnd::nc_paint(cpu, hwnd, 1);
-        }
+        super::defwnd::paint_caption(cpu, hwnd);
         return Some(TRUE);
     }
     task::start(cpu, TASK_MISC, vec![MISC_SET_TEXT, hwnd, text], 0)

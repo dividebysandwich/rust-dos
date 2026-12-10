@@ -13,11 +13,11 @@
 //! WM_TIMER for a timer that is due; with none, the thread waits, and
 //! the function runs again when something comes (task::Task::retry).
 
+use super::marshal::{self, MARSHAL_SAVED};
 use super::{
     DESKTOP, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE, FALSE, State, TRUE, address_of,
     current_tid, read_words, set_error, string_at, user, write_words,
 };
-use super::marshal::{self, MARSHAL_SAVED};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 use crate::win32::object::{self, Kind};
@@ -605,8 +605,9 @@ fn send(
     let me = current_tid(cpu);
     if tid != me && hwnd != DESKTOP && tid != 0 {
         // A window of another process gets a copy of the data lParam
-        // points to (`marshal`).
-        let data = if pid != super::current_pid(cpu) {
+        // points to (`marshal`). A send that runs again after its wait
+        // takes the reply and sends nothing (`send_other`): no copy.
+        let data = if pid != super::current_pid(cpu) && awaited_reply(cpu).is_none() {
             let data = marshal::pack(cpu, msg, wp, lp);
             if cpu.bus.guest_faulted() {
                 return None;
@@ -1035,7 +1036,7 @@ fn finish_sent(cpu: &mut Cpu, result: u32) -> bool {
         if sent.kind == 0 {
             give_back(cpu, &sent, result);
         }
-        marshal::free(cpu, *sent.copy);
+        marshal::free(cpu, *sent.copy, sent.data.len());
     }
     match sent.kind {
         0 | SENT_WIN16 => {
@@ -1127,7 +1128,7 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 1,
         callback: (0, 0),
-           ..Sent::default()
+        ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
@@ -1168,7 +1169,7 @@ pub fn send_message_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         lparam: lp,
         kind: 2,
         callback: (callback, data),
-           ..Sent::default()
+        ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);

@@ -92,7 +92,8 @@ const COMMANDS_2: u32 = 0x104;
 /// What T.EXE logs when the messages wait, and before it goes on.
 const WAITS: u32 = 0x110;
 const GOES_ON: u32 = 0x120;
-/// Text the other process's window gives or gets (`text_crosses_processes`).
+/// Text the other process's window gives or gets
+/// (`text_crosses_processes`).
 const GOT_TEXT: u32 = 0x130;
 const NEW_TEXT: u32 = 0x140;
 
