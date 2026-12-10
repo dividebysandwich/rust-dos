@@ -499,7 +499,9 @@ impl DebugHub {
     pub(super) fn stats_json(&self, cpu: &Cpu) -> Value {
         let cap = cpu.bus.frame_cap.get().counters();
         let calls = cpu.bus.win32.call_counts;
-        let (free_folders, free_stats) = cpu.bus.disk.free_space_work();
+        let (free_folders, free_stats, free_host_stats, free_host_listings) =
+            cpu.bus.disk.free_space_work();
+        let (host_stats, host_listings) = rust_dos::hostfs::host_calls();
         fn dynrec_exits(d: &rust_dos::dynrec::DynStats) -> Value {
             const NAMES: [&str; 16] = [
                 "", "fault", "smc", "panic", "next", "deadline", "stale", "gp0", "limit", "unlinked", "de", "watched",
@@ -698,10 +700,20 @@ impl DebugHub {
             // The work of counting a folder drive's free space since the
             // emulator started: the host folders listed and counted, and
             // the files whose size took a stat instead of coming with
-            // their folder's listing.
+            // their folder's listing, and the host's own path stats and
+            // listings that counting the folders made.
             "free_space": {
                 "folders": free_folders,
                 "stats": free_stats,
+                "host_stats": free_host_stats,
+                "host_listings": free_host_listings,
+            },
+            // The host's own file calls on the machine's thread since it
+            // started (`hostfs::host_calls`): the paths statted, and the
+            // folders listed. An open file's own stat isn't counted.
+            "host_files": {
+                "stats": host_stats,
+                "listings": host_listings,
             },
             // What the frame rate cap did to the frames that came to it
             // since the machine started (`frame_cap::Counters`).

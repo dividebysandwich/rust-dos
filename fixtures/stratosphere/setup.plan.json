@@ -26,6 +26,10 @@
      "video.width",
      "video.height",
      "program"
+    ],
+    "/api/stats": [
+     "host_files.stats",
+     "host_files.listings"
     ]
    }
   }

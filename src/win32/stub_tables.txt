@@ -535,6 +535,132 @@ IsProcessorFeaturePresent
 SetThreadExecutionState
 QueueUserAPC
 PeekNamedPipe
+AddAtomW
+BackupRead
+BackupSeek
+BackupWrite
+BeginUpdateResourceA
+BeginUpdateResourceW
+BuildCommDCBAndTimeoutsW
+BuildCommDCBW
+CallNamedPipeW
+CloseProfileUserMapping
+CommConfigDialogW
+ConnectNamedPipe
+CopyFileExA
+CopyFileExW
+CreateDirectoryExW
+CreateIoCompletionPort
+CreateMailslotW
+CreateNamedPipeA
+CreateNamedPipeW
+CreateTapePartition
+CreateWaitableTimerW
+DefineDosDeviceW
+DisconnectNamedPipe
+EndUpdateResourceA
+EndUpdateResourceW
+EnumCalendarInfoExW
+EnumCalendarInfoW
+EnumDateFormatsExW
+EnumDateFormatsW
+EnumSystemCodePagesW
+EnumSystemLocalesW
+EnumTimeFormatsW
+EraseTape
+FatalAppExitW
+FillConsoleOutputCharacterW
+FindAtomW
+FindFirstChangeNotificationW
+FindFirstFileExA
+FindFirstFileExW
+FoldStringA
+FoldStringW
+GetAtomNameW
+GetBinaryType
+GetBinaryTypeA
+GetBinaryTypeW
+GetCPInfoExW
+GetCalendarInfoW
+GetCompressedFileSizeA
+GetCompressedFileSizeW
+GetConsoleTitleW
+GetDefaultCommConfigW
+GetDiskFreeSpaceExW
+GetLongPathNameW
+GetNamedPipeHandleStateW
+GetPrivateProfileIntW
+GetPrivateProfileStructW
+GetProcessPriorityBoost
+GetProcessShutdownParameters
+GetProfileIntW
+GetProfileSectionW
+GetProfileStringW
+GetSystemTimeAdjustment
+GetTapeParameters
+GetTapePosition
+GetTapeStatus
+GetThreadPriorityBoost
+GlobalFindAtomW
+GlobalGetAtomNameW
+HeapSetFlags
+OpenProfileUserMapping
+OpenWaitableTimerW
+PeekConsoleInputW
+PostQueuedCompletionStatus
+PrepareTape
+QueryDosDeviceW
+QueryNumberOfEventLogRecords
+QueryOldestEventLogRecord
+ReadConsoleInputW
+ReadConsoleOutputCharacterW
+ReadConsoleOutputW
+ReadConsoleW
+ReadDirectoryChangesW
+ReadFileScatter
+ScrollConsoleScreenBufferW
+SetCalendarInfoW
+SetComputerNameW
+SetConsoleCP
+SetConsoleOutputCP
+SetConsoleTitleW
+SetCriticalSectionSpinCount
+SetDefaultCommConfigW
+SetLocaleInfoW
+SetProcessAffinityMask
+SetProcessPriorityBoost
+SetProcessWorkingSetSize
+SetSystemTimeAdjustment
+SetTapeParameters
+SetTapePosition
+SetThreadIdealProcessor
+SetThreadPriorityBoost
+SignalObjectAndWait
+SwitchToThread
+UpdateResourceA
+UpdateResourceW
+VerLanguageNameW
+VirtualAllocEx
+VirtualFreeEx
+WaitNamedPipeW
+WriteConsoleInputW
+WriteConsoleOutputCharacterW
+WriteConsoleOutputW
+WriteConsoleW
+WriteFileGather
+WritePrivateProfileSectionW
+WritePrivateProfileStructW
+WriteProfileSectionW
+WriteProfileStringW
+WriteTapemark
+lstrcat
+lstrcmp
+lstrcmpi
+lstrcpy
+lstrcpyn
+lstrlen
+TlsAllocInternal
+TlsFreeInternal
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -1214,6 +1340,7 @@ iostream: overflow
 iostream: underflow
 iostream: pbackfail
 iostream: doallocate
+_getdiskfree
 
 DLL USER32.DLL
 RegisterClassA
@@ -1782,6 +1909,7 @@ WinHelpMain
 Rundll32Main
 DisplayDibWndProc
 WriteMain
+AttachThreadInput
 
 DLL GDI32.DLL
 GetStockObject
@@ -2027,6 +2155,10 @@ GetMetaFileBitsEx
 DeleteMetaFile
 PlayMetaFile
 GetAspectRatioFilterEx
+GetFontLanguageInfo
+GetCharABCWidthsFloatA
+GetCharABCWidthsFloatW
+GetCharABCWidthsW
 
 DLL OLE32.DLL
 CoInitialize
@@ -2205,6 +2337,9 @@ OleIsCurrentClipboard
 StgCreateDocfileOnILockBytes
 StgOpenStorageOnILockBytes
 OleRun
+CoFileTimeNow
+OleCreateMenuDescriptor
+OleDestroyMenuDescriptor
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -3232,6 +3367,7 @@ PropSheetDlgProc
 ListViewEditProc
 _TrackMouseEvent
 AnimateWndProc
+HotkeyWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA
@@ -3313,6 +3449,9 @@ WSACleanup
 __WSAFDIsSet
 WSAIsBlocking
 WSACancelBlockingCall
+WSAAsyncGetHostByName
+WSAAsyncGetServByName
+WSACancelAsyncRequest
 
 DLL NTDLL.DLL
 _vsnprintf
@@ -3382,6 +3521,9 @@ Collection_GetInstrument
 Collection_EnumInstrument
 Instrument_GetPatch
 Instrument_SetPatch
+Ks_Property
+Ks_Method
+Ks_Event
 
 DLL DMIME.DLL
 DllCanUnloadNow
@@ -3817,6 +3959,23 @@ LHashValOfNameSysA
 VariantTimeToSystemTime
 DllRegisterServer
 DllUnregisterServer
+DispCallFunc
+CreateTypeLib2
+VarDateFromUdate
+VarUdateFromDate
+GetAltMonthNames
+VarNumFromParseNum
+VarParseNumFromStr
+VarDecFromR4
+VarDecFromR8
+VarDecFromDate
+VarDecFromI4
+VarDecFromCy
+VarR4FromDec
+RegisterActiveObject
+RevokeActiveObject
+GetActiveObject
+DllGetClassObject
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -4042,6 +4201,9 @@ WSASetLastError
 WSAStartup
 WSACleanup
 __WSAFDIsSet
+WSAAsyncGetHostByName
+WSAAsyncGetServByName
+WSACancelAsyncRequest
 
 DLL MSIMG32.DLL
 vSetDdrawflag
@@ -5855,6 +6017,19 @@ DLL WININET.DLL
 InternetGetConnectedState
 InternetGetConnectedStateEx
 InternetGetConnectedStateExA
+InternetOpenA
+InternetCloseHandle
+InternetSetStatusCallback
+InternetSetStatusCallbackA
+InternetQueryOptionA
+InternetOpenUrlA
+InternetReadFile
+InternetWriteFile
+InternetQueryDataAvailable
+InternetSetFilePointer
+InternetGetLastResponseInfoA
+InternetCanonicalizeUrlA
+InternetCrackUrlA
 
 DLL SHFOLDER.DLL
 SHGetFolderPathA
@@ -6103,6 +6278,8 @@ SwitchStackTo
 SwitchStackBack
 VddPmApi
 MsDosExtensions
+BootTask
+THHOOK
 
 MODULE USER
 MessageBox

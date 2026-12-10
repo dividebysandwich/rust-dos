@@ -11,7 +11,7 @@ use std::num::NonZeroU8;
 use super::seg::{
     Descriptor, INT_GATE16, INT_GATE32, TASK_GATE, TRAP_GATE16, TRAP_GATE32, is_null, rpl, sel_error,
 };
-use super::{Cpu, CpuFlags, Seg, SegCache};
+use super::{Cpu, CpuFlags, CpuModel, Seg, SegCache};
 
 /// The EXT bit of an error code: the fault happened while delivering an
 /// event from outside the program (a hardware interrupt or an exception).
@@ -19,6 +19,40 @@ pub const EXT: u32 = 1;
 
 /// DR6.BS: the debug exception was the single-step trap.
 pub const DR6_BS: u32 = 0x4000;
+/// DR6.BD: the debug exception was DR7.GD's, raised by a MOV that
+/// reached a debug register.
+const DR6_BD: u32 = 0x2000;
+/// DR7.GD: a MOV to or from a debug register raises a debug exception
+/// before it runs. The processor clears it as it enters a debug
+/// exception's handler, so the handler can reach them: Intel SDM volume
+/// 3, "Debug Control Register (DR7)".
+const DR7_GD: u32 = 0x2000;
+
+/// DR6's reserved bits that read as 1 (4-11 and 16-31), whatever was
+/// written: Intel SDM volume 3, "Debug Status Register (DR6)". With
+/// nothing set, DR6 reads FFFF0FF0h, its value at reset.
+const DR6_ONES: u32 = 0xFFFF_0FF0;
+/// DR7's reserved bits that read as 1 (10) and as 0 (11, 14 and 15):
+/// Intel SDM volume 3, "Debug Control Register (DR7)". With no
+/// breakpoint set, DR7 reads 400h, its value at reset.
+const DR7_ONES: u32 = 0x0000_0400;
+const DR7_ZEROS: u32 = 0x0000_C800;
+/// Bit 12 of DR6 and of DR7, reserved, which reads as 0 on a Pentium and
+/// later. An Intel486 keeps a 1 written there: Intel SDM volume 3,
+/// "Differences in Debug Register DR6" and "Differences in Debug Register
+/// DR7". The emulated 386 does as the 486 does.
+const DR_BIT12: u32 = 0x0000_1000;
+
+/// The debug register that MOV to or from DR`n` reaches: DR4 and DR5
+/// are DR6 and DR7, as they are while CR4.DE is clear, and the
+/// emulated CPU never sets it.
+pub const fn debug_reg_index(n: usize) -> usize {
+    match n & 7 {
+        4 => 6,
+        5 => 7,
+        n => n,
+    }
+}
 
 /// The instruction breakpoints DR7 `dr7` enables, a bit for each of DR0-DR3:
 /// L or G set, R/W 00 (break on execution) and LEN 00, as an instruction
@@ -483,6 +517,7 @@ impl Cpu {
             self.dr[6] &= !0xF;
         }
         self.dr[6] |= DR6_BS | hits;
+        self.dr[7] &= !DR7_GD;
         let (eip, esp) = (self.eip, self.esp());
         if let Err(fault) = self.deliver_interrupt(Fault::DB.vector, IntSource::Exception, None) {
             self.eip = eip;
@@ -515,6 +550,7 @@ impl Cpu {
             return false;
         }
         self.dr[6] = self.dr[6] & !0xF | hits;
+        self.dr[7] &= !DR7_GD;
         let (eip, esp) = (self.eip, self.esp());
         if let Err(fault) = self.deliver_interrupt(Fault::DB.vector, IntSource::Exception, None) {
             self.eip = eip;
@@ -531,6 +567,49 @@ impl Cpu {
         (0..4)
             .filter(|&n| mask >> n & 1 != 0 && self.dr[n] == lin)
             .fold(0, |hits, n| hits | 1 << n)
+    }
+
+    /// The reserved bits of the debug register `n` (DR0-DR3, DR6 or DR7)
+    /// that this model reads as 1 and as 0, whatever was written.
+    fn debug_reg_fixed_bits(&self, n: usize) -> (u32, u32) {
+        let pentium = self.model >= CpuModel::Pentium;
+        let bit12 = if pentium { DR_BIT12 } else { 0 };
+        match n {
+            6 => (DR6_ONES, bit12),
+            7 => (DR7_ONES, DR7_ZEROS | bit12),
+            _ => (0, 0),
+        }
+    }
+
+    /// Before a MOV to or from a debug register: with DR7.GD set, the
+    /// debug exception it asks for, a fault with DR6.BD set and GD
+    /// cleared for the handler.
+    pub fn general_detect(&mut self) -> CpuResult {
+        if self.dr[7] & DR7_GD == 0 {
+            return Ok(());
+        }
+        self.dr[6] |= DR6_BD;
+        self.dr[7] &= !DR7_GD;
+        Err(Fault::DB)
+    }
+
+    /// What MOV r32, DR`n` reads: the register `debug_reg_index` names,
+    /// with DR6's and DR7's reserved bits as the processor reads them.
+    pub fn read_debug_reg(&self, n: usize) -> u32 {
+        let n = debug_reg_index(n);
+        let (ones, zeros) = self.debug_reg_fixed_bits(n);
+        self.dr[n] & !zeros | ones
+    }
+
+    /// MOV DR`n`, r32: `value` into the register `debug_reg_index`
+    /// names, without the reserved bits the processor fixes, which
+    /// `read_debug_reg` adds back. So `dr` holds only the bits a program
+    /// sets, which a CONTEXT gives (`win32::seh::debug_registers`): a
+    /// program that writes back the 400h it read from DR7 leaves 0 there.
+    pub fn write_debug_reg(&mut self, n: usize, value: u32) {
+        let n = debug_reg_index(n);
+        let (ones, zeros) = self.debug_reg_fixed_bits(n);
+        self.dr[n] = value & !(ones | zeros);
     }
 
     /// Deliver the exception raised by an instruction. When its delivery

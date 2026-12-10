@@ -107,6 +107,8 @@ const LOG_BACKLOG_LINES: usize = 1000;
 /// The backlog's last line when it fills up.
 const LOG_BACKLOG_FULL: &str =
     "[DEBUG] Later lines from before the debug server started are only in the log file";
+/// The most lines `Bus::warnings` keeps.
+const WARNINGS_KEPT: usize = 100;
 /// An observer of the log's lines (`Bus::log_hook`).
 pub type LogHook = Box<dyn FnMut(&str)>;
 /// An observer of the mixed audio (`Bus::audio_hook`).
@@ -135,7 +137,11 @@ pub struct Bus {
     /// What the program does that tells `cycles=auto` the speed it needs:
     /// the frames it draws into video memory and flips, its polling.
     pub activity: crate::autospeed::Activity,
-    ram: Vec<u8>, // System RAM, reallocated only by a state of another size
+    /// System RAM, reallocated only by a state of another size and by a
+    /// game's profile of another size started at the prompt
+    /// (`resize_ram`): the libretro core publishes its memory map again
+    /// when it moves.
+    ram: Vec<u8>,
     pub video_mode: VideoMode, // Current State
     pub disk: DiskController,
     /// The operating system booted from a disk image (BOOT), which has the
@@ -254,6 +260,10 @@ pub struct Bus {
     /// The MIXER command changed the mixer's settings, which the frontend
     /// takes over into its own.
     pub mixer_changed: bool,
+    /// Display Properties picked the built-in Windows' desktop depth
+    /// (`sysparams::set_desktop_depth`), which the frontend takes over
+    /// into its `win32_depth` setting.
+    pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).
     pub frames_drawn: u64,
@@ -412,6 +422,13 @@ pub struct Bus {
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
     pub game_fixes_off: Vec<String>,
+    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// that could have one (`game_fixes::read_candidate`), by the file's
+    /// key (`DiskController::handle_key`) and size: None when its bytes
+    /// aren't the game's. A cache of what the file holds, so save states
+    /// don't keep it.
+    pub read_fixes:
+        std::collections::HashMap<(u64, u32), Option<&'static crate::game_fixes::Fix>>,
     /// The ISA Plug and Play cards: the Sound Blaster when it is a
     /// ViBRA16C (`sbtype=sb16vibra`), None for the others.
     pub isapnp: Option<crate::isapnp::IsaPnp>,
@@ -496,6 +513,11 @@ pub struct Bus {
     /// program started, by the hash of the kind's key. The log's, and
     /// left out of save states.
     limited_logs: std::collections::HashMap<u64, u8>,
+    /// The warnings logged since the machine was made, as their log lines
+    /// (`[CONFIG] Warning: ...`), the first `WARNINGS_KEPT` of them: what
+    /// /api/status shows, so that a script can tell a run whose setup
+    /// went wrong. The host's, and left out of save states.
+    pub warnings: Vec<String>,
 
     /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
     /// every write inside the Bus write helpers. The decoded-instruction
@@ -4161,6 +4183,9 @@ impl Bus {
 
     /// Write a line to the log file and the debug server's log.
     pub fn log_string(&mut self, s: &str) {
+        if is_warning(s) && self.warnings.len() < WARNINGS_KEPT {
+            self.warnings.push(s.to_string());
+        }
         if let Some(log) = &mut self.log_file {
             log.write_line(s);
         }
@@ -4247,6 +4272,15 @@ pub struct Scanout {
     pub device: &'static str,
     pub name: String,
     pub bpp: Option<u32>,
+}
+
+/// Whether the log line `line` is a warning: a tag such as `[CONFIG]`,
+/// then `Warning: `.
+fn is_warning(line: &str) -> bool {
+    line.starts_with('[')
+        && line
+            .split_once("] ")
+            .is_some_and(|(tag, rest)| !tag.contains(' ') && rest.starts_with("Warning: "))
 }
 
 /// The tick of the look for the clock's alarm after tick `now`: the next

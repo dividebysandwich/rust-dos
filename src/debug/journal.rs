@@ -45,6 +45,8 @@ pub const FEATURES: &[&str] = &[
     "build",
     "memory_json",
     "screen_attrs",
+    // /api/vga/dac: all 256 DAC entries and its index registers.
+    "vga_dac",
     // Memory reads, writes, breakpoints and watchpoints on pages in the
     // built-in Windows's page file (`lin:` spots), and /api/win32/page_file.
     "page_file",

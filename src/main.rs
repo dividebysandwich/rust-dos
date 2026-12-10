@@ -318,8 +318,9 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    // A C: that can't be mounted (a file that is no disk image) or a --log
-    // file that can't be made stops the start as a missing C: does.
+    // A drive that can't be mounted (a C: that is no disk image, another
+    // drive's damaged image) or a --log file that can't be made stops the
+    // start as a missing C: does.
     let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
@@ -543,6 +544,9 @@ fn main() -> Result<ExitCode, String> {
         };
     }
 
+    // The settings the window, the sound and the headset were opened with,
+    // which a game's profile can't change (`hardware::restart_settings`).
+    let started = settings.clone();
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
     macro_rules! host {
@@ -569,6 +573,7 @@ fn main() -> Result<ExitCode, String> {
                 deterministic: det.as_ref().map(|mode| mode.start),
                 fullscreen_arg,
                 clipboard: &host_clipboard,
+                started: &started,
             }
         };
     }
@@ -649,7 +654,14 @@ fn main() -> Result<ExitCode, String> {
         } else {
             match host!().start_game(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
-                Err(e) => config_warning(&mut cpu, &e),
+                // On the screen too, as a launch from the Games page has
+                // it: started without a console, the player would see
+                // only that the game has ended (a drive of its profile
+                // that can't be mounted, say).
+                Err(e) => {
+                    config_warning(&mut cpu, &e);
+                    osd.show(e);
+                }
             }
         }
     }
@@ -2234,6 +2246,11 @@ fn main() -> Result<ExitCode, String> {
         if std::mem::take(&mut cpu.bus.mixer_changed) {
             settings.mixer = cpu.bus.mixer.settings();
             ui.sync_mixer(settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut cpu, &mut settings) {
+            ui.sync_win32_depth(settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.

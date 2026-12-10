@@ -112,6 +112,11 @@ pub(super) struct UsageWork {
     pub(super) folders: u64,
     /// Files statted for their size.
     pub(super) stats: u64,
+    /// The host's own calls that counting the folders made, their times
+    /// taken included (`hostfs::host_calls`): paths statted, and folders
+    /// listed.
+    pub(super) host_stats: u64,
+    pub(super) host_listings: u64,
 }
 
 /// What the files of a host folder take, as counted.
@@ -359,13 +364,17 @@ impl HostDirCache {
         }
         // The time is taken before the count, so that a change made in
         // between shows as a newer time on a later look.
+        let before = crate::hostfs::host_calls();
         let settled = Self::settled(dir);
         #[cfg(test)]
         self.counts.set(self.counts.get() + 1);
         let count = count();
+        let after = crate::hostfs::host_calls();
         let mut work = self.usage_work.get();
         work.folders += 1;
         work.stats += count.stats;
+        work.host_stats += after.0 - before.0;
+        work.host_listings += after.1 - before.1;
         self.usage_work.set(work);
         let usage = (count.clusters, count.dirs.clone());
         if settled == Settled::Unknown {

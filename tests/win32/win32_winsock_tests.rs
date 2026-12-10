@@ -4,6 +4,8 @@
 //! Renegade looks up the name gethostname gives as it starts and reads
 //! the HOSTENT it gets without checking it for NULL. inet_ntoa gives
 //! the text of an address, as programs show the one they looked up.
+//! Each program starts Winsock first, as Windows refuses the lookups
+//! before WSAStartup.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
@@ -17,7 +19,7 @@ const BASE: u32 = 0x40_0000;
 const IMPORTS: &[(&str, &[&str])] = &[
     (
         "WSOCK32.DLL",
-        &["gethostname", "gethostbyname", "inet_ntoa"],
+        &["gethostname", "gethostbyname", "inet_ntoa", "WSAStartup"],
     ),
     ("KERNEL32.DLL", &["ExitProcess"]),
 ];
@@ -43,10 +45,10 @@ impl Layout {
     }
 }
 
-/// "localhost" at 0, "10.1.2.3" at 10h, "www.example.com" at 20h, and
-/// a buffer for gethostname at 40h.
+/// "localhost" at 0, "10.1.2.3" at 10h, "www.example.com" at 20h, a
+/// buffer for gethostname at 40h and the WSADATA at 100h.
 fn data() -> Vec<u8> {
-    let mut data = vec![0u8; 0x100];
+    let mut data = vec![0u8; 0x300];
     for (at, name) in [
         (0, &b"localhost"[..]),
         (0x10, b"10.1.2.3"),
@@ -99,6 +101,13 @@ fn bit_if_equal(a: &mut CodeAssembler, bit: u32) -> Result<(), IcedError> {
     a.movzx(eax, al)?;
     a.shl(eax, bit)?;
     a.or(ebx, eax)
+}
+
+/// WSAStartup(1.1).
+fn start(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
+    a.push(l.at(0x100))?;
+    a.push(0x0101)?;
+    a.call(l.f("WSAStartup"))
 }
 
 /// gethostbyname(`name`), then bit `bit` of EBX when the HOSTENT's
@@ -162,6 +171,7 @@ fn run(test: &str, files: &[(&str, Vec<u8>)]) -> u8 {
 fn gethostbyname_finds_the_local_host_and_dotted_addresses() {
     let exe = program(|a, l| {
         let mut checked = a.create_label();
+        start(a, l)?;
         a.xor(ebx, ebx)?;
         a.push(64)?;
         a.push(l.at(0x40))?;
@@ -203,6 +213,7 @@ fn inet_ntoa_gives_the_dotted_text() {
     let exe = program(|a, l| {
         let mut text_checked = a.create_label();
         let mut checked = a.create_label();
+        start(a, l)?;
         a.xor(ebx, ebx)?;
         a.push(l.at(0))?;
         a.call(l.f("gethostbyname"))?;

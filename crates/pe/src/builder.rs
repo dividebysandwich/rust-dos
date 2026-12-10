@@ -55,6 +55,8 @@ pub struct Builder {
     /// The subsystem's version, major and minor: the Windows the program
     /// was made for.
     subsystem_version: (u16, u16),
+    /// The file header's TimeDateStamp: when the file was linked.
+    time_stamp: u32,
     entry: u32,
     stack: (u32, u32),
     sections: Vec<Built>,
@@ -93,6 +95,7 @@ impl Builder {
             dll: None,
             subsystem: SUBSYSTEM_CONSOLE,
             subsystem_version: (4, 0),
+            time_stamp: 0,
             entry: 0,
             stack: (0x10_0000, 0x1000),
             sections: Vec::new(),
@@ -121,6 +124,12 @@ impl Builder {
     /// unless this says otherwise).
     pub fn subsystem_version(&mut self, major: u16, minor: u16) -> &mut Self {
         self.subsystem_version = (major, minor);
+        self
+    }
+
+    /// The time stamp of the file header (0 unless this says otherwise).
+    pub fn time_stamp(&mut self, stamp: u32) -> &mut Self {
+        self.time_stamp = stamp;
         self
     }
 
@@ -537,6 +546,7 @@ impl Builder {
         }
         put16(out, coff, MACHINE_I386);
         put16(out, coff + 2, self.sections.len() as u16);
+        put32(out, coff + 4, self.time_stamp);
         put16(out, coff + 16, 0xE0);
         put16(out, coff + 18, characteristics);
         let opt = coff + 20;

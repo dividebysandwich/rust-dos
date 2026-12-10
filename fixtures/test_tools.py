@@ -319,6 +319,20 @@ class Run(Tools):
     def test_a_warning_after_the_server_started_makes_the_run_incomplete(self):
         self.incomplete("the emulator warned", late_warning=True)
 
+    def test_a_warning_in_the_status_makes_the_run_incomplete(self):
+        # /api/status's warnings (src/debug/status.rs), which a warning
+        # that only reached the log has too.
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        self.incomplete("the emulator warns: [DISK]", status_warnings=[warning])
+
+    def test_an_allowed_warning_lets_the_run_through(self):
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        extra = ["--allow-warning", "it isn't there", "--allow-warning", "can't be listed"]
+        code, text = self.play(extra=extra, warning=True, status_warnings=[warning])
+        self.assertEqual(code, 0, text)
+        allowed = self.result()["allowed_warnings"]
+        self.assertEqual(allowed, ["it isn't there", "can't be listed"])
+
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
         self.incomplete("there is no video.nothing")
@@ -435,7 +449,7 @@ class Run(Tools):
         self.assertEqual(
             self.command[1:],
             ["--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--cycles", "1000"]
+            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--mute", "--cycles", "1000"]
             + ["--start-time", "1999-06-01 12:00:00", "--hidden"]
             + ["--exit-with-parent", str(os.getpid())],
         )
@@ -1300,6 +1314,12 @@ class Run(Tools):
                 lambda plan: plan["setups"]["gl"]["answers"].update({"http://x": ["a"]}),
                 "isn't a request",
             ),
+            (
+                lambda plan: plan["setups"]["gl"]["answers"].update(
+                    {"/api/status?reset_peak=true": ["audio.peak"]}
+                ),
+                "an answer can't reset the audio peak",
+            ),
             (stops(), "no stops"),
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),
@@ -1370,17 +1390,38 @@ class Run(Tools):
 
 
 class AudioPeak(Tools):
-    def test_each_stop_saves_the_peak_of_its_first_status(self):
-        # The answers ask for the status again, in the same pause. The
-        # fake's peak of 5 from before the startup pause doesn't count.
+    def test_each_stop_saves_the_peak_since_the_stop_before(self):
+        # The answers ask for the status too, in the same pause, and see
+        # the same value. The fake's peak of 5 from before the startup
+        # pause doesn't count.
         setup = self.plan["setups"]["gl"]
         setup["audio_peak"] = True
         setup["answers"] = {"/api/status": ["audio.peak"]}
         result = self.complete(peaks=[3, 0, 32768])
+        self.assertEqual(result["audio_peak_reset"], "on_request")
         self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
         run = self.compare.Run(self.root / "work" / "a")
-        named = [run.named(stop) for stop in run.result["stops"]]
-        self.assertEqual(named, [{("/api/status", "audio.peak"): 0}] * 3)
+        named = [run.named(stop)[("/api/status", "audio.peak")] for stop in run.result["stops"]]
+        self.assertEqual(named, [3, 0, 32768])
+
+    def test_a_build_that_resets_at_every_read_gives_the_same_peaks(self):
+        # Its window ends at the stop's first status, so the answers read
+        # 0, and the run says how its build resets.
+        setup = self.plan["setups"]["gl"]
+        setup["audio_peak"] = True
+        setup["answers"] = {"/api/status": ["audio.peak"]}
+        result = self.complete(peaks=[3, 0, 32768], every_read=True)
+        self.assertEqual(result["audio_peak_reset"], "every_read")
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
+        run = self.compare.Run(self.root / "work" / "a")
+        named = [run.named(stop)[("/api/status", "audio.peak")] for stop in run.result["stops"]]
+        self.assertEqual(named, [0, 0, 0])
+
+    def test_a_build_that_resets_at_every_read_is_named(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3], every_read=True)
+        self.assertEqual(code, 0, text)
+        self.assertIn("a: its build sets the audio peak back to 0 at every /api/status", text)
+        self.assertNotIn("b: its build", text)
 
     def test_a_breakpoints_stop_saves_its_peak(self):
         spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
@@ -1404,8 +1445,11 @@ class AudioPeak(Tools):
             self.assertEqual(saved, [1, 2, 3] if value else [None] * 3)
             self.assertEqual(["audio_peak" in stop for stop in stops], [value is True] * 3)
             requests.append(log.read_text("utf-8").splitlines())
-        # Three at the startup pause, then each stop's and its answers'.
+        # Three at the startup pause, then each stop's and its answers',
+        # and a reset at the end of each pause.
         self.assertEqual(requests[0].count("GET /api/status HTTP/1.1"), 3 + 2 * 3)
+        reset = "GET /api/status?reset_peak=true HTTP/1.1"
+        self.assertEqual(requests[0].count(reset), 1 + 3)
         self.assertIn("POST /api/breakpoints HTTP/1.1", requests[0])
         self.assertEqual(requests[0], requests[1])
         self.assertEqual(requests[0], requests[2])
@@ -1423,9 +1467,9 @@ class AudioPeak(Tools):
         self.plan["setups"]["gl"]["audio_peak"] = True
         self.incomplete("there is no audio.peak", no_peak=True)
 
-    def compare_peaks(self, a, b):
+    def compare_peaks(self, a, b, every_read=False):
         self.plan["setups"]["gl"]["audio_peak"] = True
-        self.complete("a", peaks=a)
+        self.complete("a", peaks=a, every_read=every_read)
         self.complete("b", exe="branch", peaks=b)
         return self.compared()
 
@@ -1433,6 +1477,7 @@ class AudioPeak(Tools):
         code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
         self.assertEqual(code, 0, text)
         self.assertIn("Audio peaks: 0 of 3 stops differ.", text)
+        self.assertNotIn("its build sets", text)
 
     def test_only_a_peak_differs(self):
         code, text = self.compare_peaks([0, 2, 3], [1, 2, 3])

@@ -537,6 +537,12 @@ pub(crate) fn shrink_dos_process(cpu: &mut Cpu) {
     let _ = crate::mcb::resize(&mut cpu.bus, psp, keep);
 }
 
+/// Whether a DOS program the service started waits to run
+/// (`start_pending`).
+pub fn is_pending(cpu: &Cpu) -> bool {
+    cpu.bus.win32.dosvm.pending.is_some()
+}
+
 /// The service that started a DOS program returned (or the program's
 /// code it called is about to go on): the program starts, and the
 /// caller goes on after it ends. Called once the service is done, when

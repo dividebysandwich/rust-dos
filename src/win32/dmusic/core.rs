@@ -8,11 +8,13 @@
 
 use super::files::Inst;
 use super::guids::*;
+use super::segment::{DMUS_E_GET_UNSUPPORTED, DMUS_E_SET_UNSUPPORTED};
 use super::{
     COLLECTION, E_INVALIDARG, E_POINTER, INSTRUMENT, Kind, MUSIC, PORT, S_FALSE, S_OK, add, alloc,
     arg64, dmus_e, give_new, read_u64, state, this_of, write_u64, write_wide,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, CLASS_E_NOAGGREGATION, Guid};
 
 pub const DMUS_E_INVALIDPATCH: u32 = dmus_e(0x114);
@@ -35,15 +37,22 @@ impl Music {
     }
 }
 
-/// A port: which of the two, its channel groups, whether active, and
-/// the events played on it to send (reference time, bytes).
+/// A port: which of the two, its channel groups, whether active, the
+/// events played on it to send (reference time, bytes), and the effects
+/// a program set through IKsControl (GUID_DMUS_PROP_Effects), if it did.
 #[derive(Clone, Debug, Default)]
 pub struct Port {
     pub synth: bool,
     pub groups: u32,
     pub active: bool,
     pub queue: Vec<(i64, Vec<u8>)>,
+    pub effects: Since<EFFECTS_SAVED, Option<u32>>,
 }
+
+/// The W32 version whose states first keep a port's effects, and whose
+/// images of DMUSIC.DLL first have IKsControl's stubs and vtable after
+/// the other vtables (`stub_tables::mend` adds them to older images).
+pub const EFFECTS_SAVED: u16 = 168;
 
 /// A buffer of events: its memory in the process, size, bytes used, the
 /// time its events count from, its read place and its format.
@@ -270,6 +279,7 @@ pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32) -> u32 {
                 groups,
                 active: true,
                 queue: Vec::new(),
+                effects: Since(None),
             },
         },
     )
@@ -590,6 +600,181 @@ pub fn port_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     p.active = want;
     Some(S_OK)
+}
+
+/// KSPROPERTY's flags (ks.h).
+const KSPROPERTY_TYPE_GET: u32 = 0x1;
+const KSPROPERTY_TYPE_SET: u32 = 0x2;
+const KSPROPERTY_TYPE_BASICSUPPORT: u32 = 0x200;
+pub const DMUS_E_UNKNOWN_PROPERTY: u32 = dmus_e(0x122);
+/// DMUS_EFFECT_REVERB: the synthesizer's reverb, which is on at first.
+const DMUS_EFFECT_REVERB: u32 = 1;
+
+/// DMUS_E_SYNTHINACTIVE: the synthesizer isn't active.
+const DMUS_E_SYNTHINACTIVE: u32 = dmus_e(0x131);
+
+/// A property of the synthesizer's port: whether it can be read and
+/// written (KSPROPERTY_TYPE_GET, _SET), its size, and whether a read
+/// takes a buffer of another size (`short`): it then gets as much of
+/// the value as fits, at most its four bytes.
+struct Prop {
+    support: u32,
+    size: u32,
+    short: bool,
+}
+
+/// The synthesizer port's properties that Windows 98 SE with DirectX 7
+/// knows, each with id 0, and what they read as
+/// (fixtures/probe-dmusic-port-kscontrol). GUID_DMUS_PROP_LegacyCaps
+/// isn't one of them.
+fn port_prop(set: &Guid, id: u32) -> Option<Prop> {
+    let (get, set_, both) = (KSPROPERTY_TYPE_GET, KSPROPERTY_TYPE_SET, 3);
+    let exact = |support, size| Some(Prop { support, size, short: false });
+    let short = |support| Some(Prop { support, size: 4, short: true });
+    if id != 0 {
+        return None;
+    }
+    match *set {
+        GUID_DMUS_PROP_EFFECTS => exact(both, 4),
+        GUID_DMUS_PROP_WAVES_REVERB => exact(set_, 16),
+        GUID_DMUS_PROP_VOLUME => exact(set_, 4),
+        GUID_DMUS_PROP_SAMPLE_PLAYBACK_RATE => exact(get, 4),
+        GUID_DMUS_PROP_WRITE_LATENCY => exact(both, 4),
+        GUID_DMUS_PROP_WRITE_PERIOD => short(both),
+        GUID_DMUS_PROP_GM_HARDWARE
+        | GUID_DMUS_PROP_GS_HARDWARE
+        | GUID_DMUS_PROP_XG_HARDWARE
+        | GUID_DMUS_PROP_GS_CAPABLE
+        | GUID_DMUS_PROP_XG_CAPABLE
+        | GUID_DMUS_PROP_DLS1
+        | GUID_DMUS_PROP_DLS2
+        | GUID_DMUS_PROP_INSTRUMENT2
+        | GUID_DMUS_PROP_MEMORY_SIZE
+        | GUID_DMUS_PROP_SYNTH_SINK_DSOUND
+        | GUID_DMUS_PROP_SYNTH_SINK_WAVE => short(get),
+        _ => None,
+    }
+}
+
+/// What a property of the synthesizer's port reads as on Windows 98 SE
+/// with DirectX 7: the effects DMUS_EFFECT_REVERB until a program sets
+/// them; GS, XG, DLS level 1, the second instrument format and the
+/// DirectSound sink 1; the hardware GM, GS and XG sets, DLS level 2 and
+/// the wave sink 0; the memory size 0x7FFFFFFF, the sample rate 22050
+/// and the write period 20 ms.
+fn port_value(cpu: &mut Cpu, id: u32, set: &Guid) -> Option<u32> {
+    Some(match *set {
+        GUID_DMUS_PROP_EFFECTS => port_mut(cpu, id)?.effects.unwrap_or(DMUS_EFFECT_REVERB),
+        GUID_DMUS_PROP_GS_CAPABLE
+        | GUID_DMUS_PROP_XG_CAPABLE
+        | GUID_DMUS_PROP_DLS1
+        | GUID_DMUS_PROP_INSTRUMENT2
+        | GUID_DMUS_PROP_SYNTH_SINK_DSOUND => 1,
+        GUID_DMUS_PROP_MEMORY_SIZE => 0x7FFF_FFFF,
+        GUID_DMUS_PROP_SAMPLE_PLAYBACK_RATE => 22050,
+        GUID_DMUS_PROP_WRITE_PERIOD => 20,
+        _ => 0,
+    })
+}
+
+/// IKsControl::KsProperty(this, property, size, data, data size,
+/// returned) of the synthesizer's port, as Windows 98 SE with DirectX 7
+/// answers it (fixtures/probe-dmusic-port-kscontrol):
+///
+/// - KSPROPERTY_TYPE_BASICSUPPORT gives the flags of what can be done
+///   with the property, four bytes.
+/// - A read gives the property's value (`port_value`) and its size in
+///   `returned`. A read of the wrong size fails with E_INVALIDARG and
+///   that size in `returned`, except for the properties that read into
+///   any buffer (`Prop::short`), which get what fits.
+/// - A write leaves `returned` as it is. A write of the effects keeps
+///   them for later reads; the reverb's parameters, the volume and the
+///   write period are taken and change nothing the synthesizer plays.
+/// - The write latency fails to be read or written with
+///   DMUS_E_SYNTHINACTIVE, as on the probe's machine, where the port
+///   couldn't be activated.
+/// - A property the port doesn't read or write fails with
+///   DMUS_E_GET_UNSUPPORTED or DMUS_E_SET_UNSUPPORTED, one it doesn't
+///   know with DMUS_E_UNKNOWN_PROPERTY, and no flags with E_INVALIDARG.
+pub fn ks_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, property, size, data, data_size, returned] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(id) = this_of(cpu, this, super::KS_CONTROL) else {
+        return Some(E_INVALIDARG);
+    };
+    // KSPROPERTY: the set's GUID, the id and the flags.
+    if property == 0 || size < 24 {
+        return Some(E_INVALIDARG);
+    }
+    let Some(set) = Guid::read(cpu, property) else {
+        return Some(E_POINTER);
+    };
+    let prop_id = cpu.bus.guest_read_32(property + 16);
+    let flags = cpu.bus.guest_read_32(property + 20);
+    let Some(prop) = port_prop(&set, prop_id) else {
+        return Some(DMUS_E_UNKNOWN_PROPERTY);
+    };
+    let set_returned = |cpu: &mut Cpu, length: u32| {
+        if returned != 0 {
+            cpu.bus.guest_write_32(returned, length);
+        }
+    };
+    if flags & KSPROPERTY_TYPE_BASICSUPPORT != 0 {
+        if data == 0 || data_size < 4 {
+            return Some(E_INVALIDARG);
+        }
+        cpu.bus.guest_write_32(data, prop.support);
+        set_returned(cpu, 4);
+        return Some(S_OK);
+    }
+    if flags & KSPROPERTY_TYPE_GET != 0 {
+        if prop.support & KSPROPERTY_TYPE_GET == 0 {
+            return Some(DMUS_E_GET_UNSUPPORTED);
+        }
+        if data == 0 || data_size != prop.size && !prop.short {
+            set_returned(cpu, data_size);
+            return Some(E_INVALIDARG);
+        }
+        if set == GUID_DMUS_PROP_WRITE_LATENCY {
+            set_returned(cpu, data_size);
+            return Some(DMUS_E_SYNTHINACTIVE);
+        }
+        let value = port_value(cpu, id, &set)?;
+        let length = data_size.min(4);
+        for (i, byte) in value.to_le_bytes().into_iter().take(length as usize).enumerate() {
+            cpu.bus.guest_write_8(data + i as u32, byte);
+        }
+        set_returned(cpu, length);
+        return Some(S_OK);
+    }
+    if flags & KSPROPERTY_TYPE_SET != 0 {
+        if prop.support & KSPROPERTY_TYPE_SET == 0 {
+            return Some(DMUS_E_SET_UNSUPPORTED);
+        }
+        if set == GUID_DMUS_PROP_WRITE_LATENCY {
+            return Some(DMUS_E_SYNTHINACTIVE);
+        }
+        if data == 0 || data_size != prop.size {
+            return Some(E_INVALIDARG);
+        }
+        if set == GUID_DMUS_PROP_EFFECTS {
+            let value = cpu.bus.guest_read_32(data);
+            *port_mut(cpu, id)?.effects = Some(value);
+        }
+        return Some(S_OK);
+    }
+    Some(E_INVALIDARG)
+}
+
+/// IKsControl::KsMethod and KsEvent of the synthesizer's port, which
+/// has neither: DMUS_E_UNKNOWN_PROPERTY, as on Windows 98 SE with
+/// DirectX 7.
+pub fn ks_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if this_of(cpu, args[0], super::KS_CONTROL).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    Some(DMUS_E_UNKNOWN_PROPERTY)
 }
 
 /// IDirectMusicPort::GetChannelPriority(this, group, channel, priority):
@@ -1004,7 +1189,8 @@ crate::state_fields!(Port {
     synth,
     groups,
     active,
-    queue
+    queue,
+    effects
 });
 crate::state_fields!(Buf {
     at,

@@ -3,11 +3,12 @@
 //! code for its protected-mode programs: the handler of a hardware
 //! interrupt that came while a program ran (system.rs), the handler a
 //! program put in the real-mode vector table for a Win16 task's INT n
-//! (win16/dos.rs), the code a Win16 task calls with DPMI's INT 31h
-//! AX=0300h, 0301h and 0302h (win16/dpmi.rs), the same calls of a Win32
-//! program through VWIN32's DPMI dispatch (kernel32/vxd.rs), and DOS's
-//! EXEC of a DOS program a Windows program started, which runs until the
-//! program ends (dosvm.rs).
+//! (win16/dos.rs), DOS's INT 21h for a Win32 program's call of VWIN32's
+//! DOS dispatch (kernel32/vxd.rs), the code a Win16 task calls with
+//! DPMI's INT 31h AX=0300h, 0301h and 0302h (win16/dpmi.rs), the same
+//! calls of a Win32 program through VWIN32's DPMI dispatch
+//! (kernel32/vxd.rs), and DOS's EXEC of a DOS program a Windows program
+//! started, which runs until the program ends (dosvm.rs).
 //!
 //! Each goes the same way. `call` keeps what the system goes on with
 //! afterwards in a `Frame`, switches the processor to real mode with the
@@ -42,9 +43,10 @@ pub enum Kind {
     /// on as the interrupt found it.
     #[default]
     Irq,
-    /// The real-mode handler of a Win16 task's INT n: the task goes on
-    /// after the INT with the general registers and arithmetic flags the
-    /// handler left.
+    /// The real-mode handler of a Win16 task's INT n, or DOS's INT 21h
+    /// for a Win32 program's VWIN32 Int21Dispatch: the program goes on
+    /// after the INT or the call with the general registers and
+    /// arithmetic flags the handler left.
     Int,
     /// Real-mode code a Win16 task called through DPMI: the call
     /// structure gets the registers the code left (win16/dpmi.rs).
@@ -166,7 +168,8 @@ pub fn handler_context(cpu: &Cpu, vector: u8, gpr: [u32; 8], seg: u16, flags: u3
 /// flag, and DS and ES `seg`, on the host's stack, interrupts off. The
 /// task goes on after its INT with the general registers and the
 /// arithmetic flags the handler left, its own stack and segment
-/// registers.
+/// registers. VWIN32's Int21Dispatch runs DOS's INT 21h for a Win32
+/// program so too (kernel32/vxd.rs).
 pub fn reflect_int(cpu: &mut Cpu, vector: u8, ctx: Context, seg: u16) {
     let flags = ctx.eflags & (STATUS_FLAGS | CpuFlags::DF.bits()) | 0x0002;
     let rm = handler_context(cpu, vector, ctx.gpr, seg, flags);

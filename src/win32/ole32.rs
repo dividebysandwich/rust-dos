@@ -33,6 +33,7 @@ pub(crate) mod storage;
 pub mod stream;
 
 pub use calls::step;
+pub(super) use moniker::{get_active, register_active, revoke_active};
 pub(super) use propvariant::call_all;
 pub(super) use rpc::ndr;
 pub(super) use stream::method;
@@ -299,6 +300,19 @@ static APIS: &[Api] = &[
         storage::stg_open_storage_on_ilockbytes,
     ),
     stdcall("OleRun", 207, 1, run::ole_run),
+    stdcall("CoFileTimeNow", 22, 1, co_file_time_now),
+    stdcall(
+        "OleCreateMenuDescriptor",
+        181,
+        2,
+        compobj::ole_create_menu_descriptor,
+    ),
+    stdcall(
+        "OleDestroyMenuDescriptor",
+        183,
+        1,
+        compobj::ole_destroy_menu_descriptor,
+    ),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
@@ -476,10 +490,6 @@ const CLASS_FACTORY: usize = 0;
 const MALLOC: usize = 1;
 
 const IID_IMALLOC: Guid = Guid::new(2, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
-
-/// CLSCTX_INPROC_SERVER and CLSCTX_INPROC_HANDLER: the contexts a built-in
-/// class has.
-const CLSCTX_INPROC: u32 = 0x3;
 
 /// OLE32's state: the system's, kept per thread and process.
 #[derive(Clone, Debug, Default)]
@@ -906,6 +916,19 @@ fn put_wide(cpu: &mut Cpu, at: u32, text: &str) {
     for (i, c) in text.bytes().chain([0]).enumerate() {
         cpu.bus.guest_write_16(at + 2 * i as u32, c as u16);
     }
+}
+
+/// CoFileTimeNow(out): the time now, in UTC, as a FILETIME. Tiberian
+/// Sun's saved games are docfiles, which take their times from it.
+fn co_file_time_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let out = args[0];
+    if out == 0 || !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    let now = super::kernel32::time::file_time_now(cpu);
+    cpu.bus.guest_write_32(out, now as u32);
+    cpu.bus.guest_write_32(out + 4, (now >> 32) as u32);
+    Some(S_OK)
 }
 
 /// StringFromGUID2(guid, buffer, characters): the characters written,
