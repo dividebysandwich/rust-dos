@@ -936,7 +936,7 @@ impl CdImage {
     /// A probe showed this (fixtures/probe-mscdex-track-list). The
     /// drive's own table of contents, which ASPI's READ TOC gives, keeps
     /// every track. Windows 95 wasn't probed, and is taken to do the same,
-    /// as its CD file system and MSCDEX layer are the same family.
+    /// as its CD file system and MSCDEX layer are the same family (#3794).
     pub fn windows_toc(&self) -> (&[Track], u32) {
         let shown = windows_track_list(self.tracks.iter().map(|t| (t.is_audio(), t.start)));
         match shown {
