@@ -2751,6 +2751,7 @@ crate::state_fields!(Win32 {
     winsock_sockets,
 } skip {
     enabled,
+    on_demand,
     guest_dlls,
     guest_replace,
     version,
