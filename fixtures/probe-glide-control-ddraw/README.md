@@ -38,8 +38,8 @@ and the same with GLCTLB.EXE and OUTB.TXT. What they show:
   mode then fails with DDERR_EXCLUSIVEMODEALREADYSET (88760245), as
   Glide's own DirectDraw object has it on the same window.
   `SetDisplayMode` fails with DDERR_NOEXCLUSIVEMODE (887600E1) and the
-  primary's `CreateSurface` with DDERR_PRIMARYSURFACEALREADYEXISTS
-  (887600D4).
+  primary's `CreateSurface` with DDERR_NOCOOPERATIVELEVELSET
+  (887600D4), as the program's object has no cooperative level.
 - With DirectDraw first, the program's exclusive mode and 8-bit mode
   work, and `grSstWinOpen` fails (returns 0). The mode stays the
   program's, and its primary is never lost.
