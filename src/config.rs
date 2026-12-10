@@ -241,6 +241,8 @@ pub struct Config {
     pub memsize: Option<usize>,
     /// Expanded memory (`ems`).
     pub ems: Option<bool>,
+    /// Extended memory's driver visible to programs (`xms`).
+    pub xms: Option<bool>,
     /// Upper memory blocks (`umb`).
     pub umb: Option<bool>,
     /// The DPMI host (`dpmi`).

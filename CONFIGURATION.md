@@ -1984,6 +1984,14 @@ order.
   mode. Diagnostic tools such as HWiNFO find EMM386 and virtual-8086
   mode and warn about them; with `ems=false` they find neither. A change
   takes effect at the DOS prompt.
+* `xms` gives programs extended memory's driver (INT 2Fh AX=4300h):
+  `true` (the default) or `false`. With `false` the driver is not
+  installed as far as programs can tell, so a guest memory manager
+  of its own (JEMMEX, loaded from the prompt) can take XMS (and
+  EMS, with `ems=false`) over, as 1942: The Pacific Air War needs
+  for its sound. The memory pool EMS's pages come from stays, so
+  EMS works with `xms=false` as it does on DOSBox. A change takes
+  effect at the DOS prompt.
 * `umb` gives DOS upper memory blocks between 640 KB and 1 MB, from
   D000h to EFFFh (to DFFFh with EMS), as DOS 5 with EMM386 has them:
   `true` (the default) or `false`. `LOADHIGH` (or `LH`) at the prompt

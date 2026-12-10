@@ -51,6 +51,7 @@ impl Bus {
             ide_hard_disks: true,
             floppy_controller: true,
             ansi_sys: true,
+            xms_visible: true,
             boot_cdrom: true,
             idle_hint: false,
             disk_notices: Vec::new(),
