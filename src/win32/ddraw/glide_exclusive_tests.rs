@@ -109,8 +109,10 @@ fn exclusive_mode_resumes_when_glide_gives_the_display_back() {
 /// x `bpp`, in video memory, with the palette interface `palette` (0
 /// for none): its id.
 fn primary(cpu: &mut Cpu, dd: u32, (w, h, bpp): (u32, u32, u32), palette: u32) -> u32 {
-    let mut format = super::super::Format::default();
-    format.bits = bpp;
+    let format = super::super::Format {
+        bits: bpp,
+        ..Default::default()
+    };
     add_object(
         cpu,
         Object {
