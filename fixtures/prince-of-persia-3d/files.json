@@ -1,0 +1,15 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "ca5c51b4dc3c41ef43c9de795c3b3e2f",
+   "Program Files/Red Orb/Prince of Persia 3D/pop3d.exe": "53a8d309827051e420deac0f38bba928",
+   "Program Files/Red Orb/Prince of Persia 3D/pop3d.icd": "34ecbe2207ad3ff158c146d5f3148630",
+   "Program Files/Red Orb/Prince of Persia 3D/config.dat": "aaae2b781a1b6b5851dbafedb0fec92c",
+   "Program Files/Red Orb/Prince of Persia 3D/cmdline.dat": "376f0be3cef89ea009eb78aad501f18a"
+  },
+  "disc": {
+   ".": "ec91fc77b5fc827122531930456afd5f",
+   "Prince of Persia 3D (USA) (Disc 2).bin": "26b8cf97085ff43522388530d2ecf436"
+  }
+ }
+}

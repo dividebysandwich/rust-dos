@@ -482,14 +482,31 @@ impl Memory {
                 let entry = bus.read_32((table + 4 * pte) as usize);
                 if is_paged(entry) {
                     paged.push(entry);
-                } else if entry != 0 && in_pool(entry & !0xFFF) && !bus.win32.shared(entry & !0xFFF)
+                } else if entry != 0
+                    && in_pool(entry & !0xFFF)
+                    && !bus.win32.shared(entry & !0xFFF)
+                    // The directory mapped as a page (the Win16 process's,
+                    // `loader::WIN31_PAGE_DIRECTORY`) goes back once, below.
+                    && entry & !0xFFF != self.cr3
                 {
                     pages.push(entry & !0xFFF);
                 }
             }
-            pages.push(table);
+            if in_pool(table) && !bus.win32.shared(table) && table != self.cr3 {
+                pages.push(table);
+            }
         }
         pages.push(self.cr3);
+        // The Win16 process's level 0 code can write its page directory
+        // (`loader::WIN31_PAGE_DIRECTORY`) and its tables, and so may map
+        // a table or a page in two places: a page that both still map
+        // goes back once here. The others go back in the order they
+        // are found, as before, so the pool hands out the same pages
+        // after every other process. (The page file's entries stay as
+        // they are: every untouched page and page of zeros has slot 0,
+        // and each counts.)
+        let mut seen = std::collections::HashSet::new();
+        pages.retain(|&phys| seen.insert(phys));
         if let Some(pool) = bus.win32.pool.as_mut() {
             for phys in pages {
                 pool.give(phys);
@@ -526,16 +543,7 @@ impl Memory {
     /// back to the pool unless a file mapping has it, or to the page file.
     /// Its physical address, if one was there.
     pub fn unmap(&mut self, bus: &mut Bus, lin: u32) -> Option<u32> {
-        let table = bus.read_32((self.cr3 + 4 * (lin >> 22)) as usize);
-        if table & PRESENT == 0 {
-            return None;
-        }
-        let pte = ((table & !0xFFF) + 4 * ((lin >> 12) & 0x3FF)) as usize;
-        let entry = bus.read_32(pte);
-        if entry == 0 {
-            return None;
-        }
-        bus.write_32(pte, 0);
+        let entry = self.take_entry(bus, lin)?;
         if is_paged(entry) {
             if let Some(pool) = bus.win32.pool.as_mut() {
                 pool.page_file.release(entry);
@@ -544,9 +552,11 @@ impl Memory {
         }
         let phys = entry & !0xFFF;
         let shared = bus.win32.shared(phys);
+        // (The directory itself, mapped in the Win16 process, stays.)
         if let Some(pool) = bus.win32.pool.as_mut()
             && pool.has(phys)
             && !shared
+            && phys != self.cr3
         {
             pool.give(phys);
         }
@@ -678,6 +688,18 @@ impl Memory {
     pub fn entry_at(&self, bus: &Bus, lin: u32) -> Option<usize> {
         let table = bus.read_32((self.cr3 + 4 * (lin >> 22)) as usize);
         (table & PRESENT != 0).then(|| ((table & !0xFFF) + 4 * ((lin >> 12) & 0x3FF)) as usize)
+    }
+
+    /// Remove and return an existing entry without creating page tables
+    /// or giving its page back. An alias doesn't own the pages it maps.
+    pub(crate) fn take_entry(&self, bus: &mut Bus, lin: u32) -> Option<u32> {
+        let at = self.entry_at(bus, lin)?;
+        let entry = bus.read_32(at);
+        if entry == 0 {
+            return None;
+        }
+        bus.write_32(at, 0);
+        Some(entry)
     }
 
     /// The reserved ranges, in order.
@@ -1679,6 +1701,22 @@ crate::state_fields!(Region {
 });
 crate::state_fields!(Memory { cr3, regions });
 
+/// Give a synthetic machine the same minimum workspace as our tests
+/// that construct page tables directly.
+#[cfg(test)]
+pub(crate) fn init_test_pool(bus: &mut Bus) {
+    bus.win32.pool = Some(Pool::take(bus, 0x40_0000).expect("a page pool"));
+}
+
+/// Leave a synthetic machine no pages for subsequent allocations.
+#[cfg(test)]
+pub(crate) fn exhaust_test_pool(bus: &mut Bus) {
+    let pool = bus.win32.pool.as_mut().expect("a page pool");
+    pool.len = pool.next;
+    pool.free.clear();
+    pool.page_file.size = 0;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2075,6 +2113,20 @@ mod tests {
             assert_eq!(f.free_slots.len(), f.slots.len(), "process ended: {end}");
             assert!(f.pageable.is_empty(), "process ended: {end}");
         }
+    }
+
+    /// Committed pages never touched all have the page file's entry of a
+    /// page of zeros, alike: each counts as one when it is committed, and
+    /// the process's end gives each one back.
+    #[test]
+    fn untouched_pages_go_back_to_the_page_file_at_the_end() {
+        let (mut cpu, mut memory) = machine(3, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 6 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        assert_eq!(file(&cpu).used, 6);
+        memory.release(&mut cpu.bus);
+        assert_eq!(file(&cpu).used, 0);
     }
 
     /// The faults of an instruction that needs the pages at `need` at

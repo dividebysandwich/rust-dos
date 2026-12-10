@@ -36,6 +36,7 @@ impl Bus {
             profile: None,
             video_cost: Default::default(),
             config_ui_requested: false,
+            installed: Default::default(),
             exit_requested: false,
             config_dir: None,
             cmos: crate::cmos::Cmos::new(((ram_len >> 10) - 1024) as u32),
@@ -65,6 +66,7 @@ impl Bus {
             cms: None,
             freezes: Vec::new(),
             mixer_changed: false,
+            win32_depth_changed: false,
             frames_drawn: 0,
             activity: crate::autospeed::Activity::new(),
             retraces: 0,
@@ -132,6 +134,7 @@ impl Bus {
             sb: Some(crate::sb::SoundBlaster::new(crate::sb::SbConfig::default(), 0)),
             game_fixes: true,
             game_fixes_off: Vec::new(),
+            read_fixes: std::collections::HashMap::new(),
             isapnp: None,
             dma: crate::dma::Dma::new(),
             mpu: crate::mpu401::Mpu401::new(),
@@ -169,6 +172,7 @@ impl Bus {
             host_blocked: Default::default(),
             unhandled_writes: vec![0; 0x10000],
             limited_logs: std::collections::HashMap::new(),
+            warnings: Vec::new(),
             page_gen: vec![0; ram_len >> GEN_SHIFT],
             observe: crate::idle::Observe::default(),
             code_blocks: vec![0; ram_len >> GEN_SHIFT],
@@ -282,6 +286,31 @@ impl Bus {
         self.sync_drive_bda();
         crate::dos_files::write_table(self);
         crate::dos_data::write_driver_code(self);
+    }
+
+    /// Make the RAM `memory_mb` MB (at least 2), keeping what the memory
+    /// that stays holds, and tell the CMOS the new size. The XMS driver,
+    /// the expanded memory manager, the DPMI host, the built-in Windows
+    /// and the BIOS's memory services read the size from the RAM when they
+    /// are called. The caller sees that nothing is held above the new end
+    /// (`Xms::used_end`) and drops the code worked out from the memory.
+    pub fn resize_ram(&mut self, memory_mb: usize) {
+        let len = memory_mb.max(2) << 20;
+        if len == self.ram.len() {
+            return;
+        }
+        // Its size is part of `Bus::banshee_direct`'s answer.
+        crate::voodoo::watch::bump();
+        // A new zeroed block, as `with_memory` makes: the host gives its
+        // pages as they are first written, where `Vec::resize` would write
+        // every new byte, and it is the exact size.
+        let mut ram = vec![0; len];
+        let kept = len.min(self.ram.len());
+        ram[..kept].copy_from_slice(&self.ram[..kept]);
+        self.ram = ram;
+        self.page_gen.resize(len >> GEN_SHIFT, 0);
+        self.code_blocks.resize(len >> GEN_SHIFT, 0);
+        self.cmos.set_extended_kb(((len >> 10) - 1024) as u32);
     }
 
     /// The layout text typed in from the host goes in as: the keyboard's,

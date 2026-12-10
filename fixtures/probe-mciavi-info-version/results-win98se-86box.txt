@@ -1,0 +1,21 @@
+info avivideo version                = 0 "4.03.1998" 
+info avivideo product                = 0 "Video for Windows" 
+open avivideo                        = 0 "1" 
+info avivideo version                = 0 "4.03.1998" 
+info avivideo product                = 0 "Video for Windows" 
+info avivideo file                   = 274 "" MMSYSTEM274 The MCI device you are using does not support the specified command.
+info avivideo window text            = 274 "" MMSYSTEM274 The MCI device you are using does not support the specified command.
+info avivideo usage                  = 274 "" MMSYSTEM274 The MCI device you are using does not support the specified command.
+info avivideo upc                    = 290 "" MMSYSTEM290 The constant used is invalid for this command.
+info avivideo identity               = 290 "" MMSYSTEM290 The constant used is invalid for this command.
+close avivideo                       = 0 "" 
+open avivideo alias v                = 0 "1" 
+info v version                       = 0 "4.03.1998" 
+close v                              = 0 "" 
+info digitalvideo version            = 263 "" MMSYSTEM263 This is not a registered MCI device.
+info waveaudio version               = 259 "" MMSYSTEM259 The command parameter used is not defined in the MCI command set.
+info waveaudio product               = 0 "Sound" 
+info sequencer version               = 259 "" MMSYSTEM259 The command parameter used is not defined in the MCI command set.
+info cdaudio version                 = 266 "" MMSYSTEM266 The device could not be loaded. Verify that the driver is installed correctly.
+info cdaudio product                 = 266 "" MMSYSTEM266 The device could not be loaded. Verify that the driver is installed correctly.
+done

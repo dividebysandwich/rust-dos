@@ -1,0 +1,21 @@
+{
+  "cycles": 200000,
+  "start_time": "1998-01-01 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {"arg": "game", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "intro-v3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": ["video.adapter", "svga_voodoo3"],
+      "answers": {}
+    }
+  },
+  "stops": [
+    {"ms": 30000, "shot": "intro"},
+    {"ms": 90000, "shot": "title"}
+  ]
+}

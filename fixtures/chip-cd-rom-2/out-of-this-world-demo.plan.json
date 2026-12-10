@@ -1,0 +1,195 @@
+{
+ "cycles": 50000,
+ "start_time": "1995-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "c",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  },
+  "2x": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "D:\nCD \\SW\\OOTWDEMO\\FREE\nOOTWDEMO\n"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "input": [
+    {
+     "type": "type",
+     "text": " "
+    }
+   ]
+  },
+  {
+   "ms": 9000,
+   "shot": "s009000"
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 11000,
+   "shot": "s011000"
+  },
+  {
+   "ms": 12000,
+   "shot": "s012000"
+  },
+  {
+   "ms": 13000,
+   "shot": "s013000"
+  },
+  {
+   "ms": 14000,
+   "shot": "s014000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 16000,
+   "shot": "s016000"
+  },
+  {
+   "ms": 17000,
+   "shot": "s017000"
+  },
+  {
+   "ms": 18000,
+   "shot": "s018000"
+  },
+  {
+   "ms": 19000,
+   "shot": "s019000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 21000,
+   "shot": "s021000"
+  },
+  {
+   "ms": 22000,
+   "shot": "s022000"
+  },
+  {
+   "ms": 23000,
+   "shot": "s023000"
+  },
+  {
+   "ms": 24000,
+   "shot": "s024000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 26000,
+   "shot": "s026000"
+  },
+  {
+   "ms": 27000,
+   "shot": "s027000"
+  },
+  {
+   "ms": 28000,
+   "shot": "s028000"
+  },
+  {
+   "ms": 29000,
+   "shot": "s029000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  },
+  {
+   "ms": 31000,
+   "shot": "s031000"
+  },
+  {
+   "ms": 32000,
+   "shot": "s032000"
+  },
+  {
+   "ms": 33000,
+   "shot": "s033000"
+  },
+  {
+   "ms": 34000,
+   "shot": "s034000"
+  },
+  {
+   "ms": 35000,
+   "shot": "s035000"
+  },
+  {
+   "ms": 36000,
+   "shot": "s036000"
+  },
+  {
+   "ms": 37000,
+   "shot": "s037000"
+  },
+  {
+   "ms": 38000,
+   "shot": "s038000"
+  },
+  {
+   "ms": 39000,
+   "shot": "s039000"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000"
+  }
+ ]
+}

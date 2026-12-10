@@ -4,8 +4,8 @@ Rust-DOS runs a game's copy protection as it is, and the protection
 checks the disc image as it would check the disc in a real drive. That
 works with images of discs you own: a full rip of your original CD, made
 with a tool that keeps what the protection checks. Rust-DOS doesn't
-patch or skip a protection, and this page says only which images keep a
-disc as it is.
+patch or skip a CD's protection, and this page says only which images
+keep a disc as it is.
 
 ## Do this
 
@@ -154,16 +154,26 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    the formats the table names for its protection. A BIN made from an
    ISO, or one whose dumper rebuilt the sectors it couldn't read, fails
    in the same way.
-2. **The wrong disc:** a game on several CDs may check only one of them.
+2. **An image built from the disc's files:** a burning tool can make an
+   ISO from a folder of files, and such an image isn't the disc. A
+   SafeDisc disc's primary volume descriptor (sector 16) holds a record
+   from its byte 1139 on, up to 256 bytes of binary data, and SafeDisc's
+   loader refuses a disc without it. Every tool that reads the disc
+   keeps the record, even one that writes an ISO, while an image built
+   from files has zeros there, spaces, or the tool's name at byte 883
+   (ImgBurn writes "ImgBurn v2.5.8.0"). When the log says that a
+   SafeDisc image "was built from the disc's files", rip the original
+   disc.
+3. **The wrong disc:** a game on several CDs may check only one of them.
    Its readme or [compatibility.md](compatibility.md) says which.
-3. **A file missing beside the image:** a `.sub` or `.subcode` file has to
+4. **A file missing beside the image:** a `.sub` or `.subcode` file has to
    have the name of the CUE sheet, the `.mds` or a data file, and an image's
    data files (and BlindWrite's `.bwa` file) stay beside its descriptor. The
    log file says which subchannel file is read, the sectors it has, and why
    any other one found isn't read.
-4. **The other Windows:** a game that fails on the built-in Windows may
+5. **The other Windows:** a game that fails on the built-in Windows may
    pass on a Windows 98 image, and the other way round.
-5. **On the built-in Windows, a message naming a function or DLL:** the
+6. **On the built-in Windows, a message naming a function or DLL:** the
    check may have passed, and the game stops at something the built-in
    Windows doesn't have yet. The last `[W32]` lines of the [log
    file](../REFERENCE.md#log-file) name it.

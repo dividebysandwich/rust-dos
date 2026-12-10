@@ -9,6 +9,7 @@ use crate::cpu::{ATTR_DB, Cpu, Seg};
 use crate::disk::LASTDRIVE;
 use crate::dpmi::Context;
 use crate::win32::advapi32;
+use crate::win32::shims::Shim;
 use rust_dos_ne as ne;
 
 pub static MODULE: Def = Def {
@@ -325,6 +326,11 @@ static APIS: &[Api16] = &[
     cdecl("_CallProcEx32W", 518, "lll", call_proc_ex32w),
     rust("SwitchStackTo", 108, "www", switch_stack_to),
     rust("SwitchStackBack", 109, "", switch_stack_back),
+    // The system's own, after the exported ones, as the table only grows
+    // at its end.
+    register("VddPmApi", 0, super::vdd::call),
+    register("MsDosExtensions", 0, dos::ms_dos_extensions),
+    register("BootTask", 0, boot_task),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -449,10 +455,23 @@ fn fatal_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetVersion: Windows 95's Windows version for 16-bit programs (3.95)
 /// in the low word, and in the high word the DOS version that INT 21h
-/// AH=30h gives.
+/// AH=30h gives. A task with the shim `Win31Version` gets Windows 3.1's,
+/// 3.10 (win32/shims/win31.rs).
 fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let dos = cpu.bus.dos_version;
-    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | 0x5F03)
+    let windows = if has_win31_version(cpu) {
+        0x0A03
+    } else {
+        0x5F03
+    };
+    Some((dos.major as u32) << 24 | (dos.minor as u32) << 16 | windows)
+}
+
+/// Whether the running task has the shim `Win31Version`, which gives it
+/// Windows 3.1's version: from GetVersion, and from INT 2Fh AX=1600h
+/// (dos.rs).
+pub(super) fn has_win31_version(cpu: &Cpu) -> bool {
+    super::has_task_shim(cpu, Shim::Win31Version)
 }
 
 // The local heap: DS's.
@@ -1431,9 +1450,17 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
-/// entry point, which a self-loading module's loader relocates with.
+/// entry point, which a self-loading module's loader relocates with
+/// (`module::loader_entry_point`).
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::entry_point(cpu, args[0] as u16, args[1] as u16))
+    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+}
+
+/// Where the task of a program that loads its own segments starts: its
+/// loader runs, then the program (`task::boot_program`).
+fn boot_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::boot_program(cpu);
+    None
 }
 
 fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1709,8 +1736,9 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(n) => (&line[..n], line[n..].trim_start()),
         None => (line, ""),
     };
-    let started = task::exec(cpu, path, arguments, args[1] as u16);
-    exec_result(cpu, started, true)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, true)
 }
 
 /// How long WinExec waits for a Win32 program it started to be idle, in
@@ -1732,7 +1760,12 @@ const EXEC_IDLE_MS: u32 = 10_000;
 /// fails at once, as it has no idle event. LoadModule of a Win32
 /// program returns at once: Wine's LoadModule16 doesn't start one (it
 /// returns 21), so nothing says it waits.
-fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -> Option<u32> {
+pub(super) fn exec_result(
+    cpu: &mut Cpu,
+    mut ctx: Context,
+    started: Result<task::Started, u16>,
+    idle: bool,
+) -> Option<u32> {
     match started {
         Ok(task::Started {
             instance,
@@ -1752,7 +1785,6 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
         }
         Ok(started) => {
             task::close_process(cpu, &started);
-            let mut ctx = Context::of(cpu);
             thunk::set_ax(&mut ctx, started.instance);
             if task::after_exec(cpu, ctx, &started) {
                 None
@@ -1760,6 +1792,9 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
                 Some(started.instance as u32)
             }
         }
+        // The program's loader runs first, in this task, and the caller
+        // goes on after it (`task::then_exec_booted`).
+        Err(task::EXEC_BOOTING) => None,
         Err(code) => Some(code as u32),
     }
 }
@@ -1782,8 +1817,9 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         1
     };
-    let started = task::exec(cpu, &path, arguments.trim(), show);
-    exec_result(cpu, started, false)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, &path, arguments.trim(), show, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, false)
 }
 
 // Resources.

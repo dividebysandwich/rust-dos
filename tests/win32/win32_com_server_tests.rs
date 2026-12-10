@@ -1,12 +1,13 @@
-//! COM between processes, as InstallShield 6's setup uses it: a class
-//! the registry names a local server for, started with "-Embedding" when
-//! a client asks for it, whose class object and objects the client calls
-//! through proxies; an object of one thread's apartment that another
-//! thread calls through a proxy; CoTreatAsClass writing the registry's
-//! TreatAs key; the SAFEARRAY functions its engine imports; and a
-//! docfile written and read back. Each runs on the interpreter and on
-//! the dynamic recompiler. The programs are PE files made with
-//! rust-dos-pe's builder, their code assembled with iced.
+//! COM between processes, as InstallShield 6's setup uses it: a class the
+//! registry names a local server for, started with "-Embedding" when a
+//! client asks for it, whose class object and objects the client calls
+//! through proxies; an object of one thread's apartment that another thread
+//! calls through a proxy; CoTreatAsClass writing the registry's TreatAs
+//! key; the SAFEARRAY functions its engine imports; a docfile written and
+//! read back; and a class's active object in the Running Object Table, as
+//! Tiberian Sun registers it. Each runs on the interpreter and on the
+//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
+//! builder, their code assembled with iced.
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
@@ -1382,6 +1383,8 @@ fn destroying_a_static_safearray_zeroes_its_data_in_place() {
 }
 
 const MK_E_UNAVAILABLE: i32 = 0x8004_01E3_u32 as i32;
+const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+const CO_E_NOTINITIALIZED: i32 = 0x8004_01F0_u32 as i32;
 const MK_S_MONIKERALREADYREGISTERED: i32 = 0x0004_01E7;
 const ROTFLAGS_ALLOWANYCLIENT: i32 = 2;
 const MKSYS_ITEMMONIKER: i32 = 4;
@@ -1699,5 +1702,174 @@ fn revoke_releases_the_object_and_register_sets_its_time() {
         let mut cpu = machine("rot_revoke_release", core, &code);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+#[test]
+fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
+    // As Command & Conquer: Tiberian Sun at its start. The table keeps
+    // the object under the item moniker "!" and the CLSID in braces, as
+    // Windows 98 SE does (fixtures/probe-win32-active-object).
+    //
+    // 0x00: "!", 0x04: the CLSID as text, 0x60: the CLSID, 0x80: a path,
+    // 0xA0: the file moniker that stands for the object, 0xA4: the item
+    // moniker, 0xA8: the table, 0xAC and 0xB0: the cookies, 0xB4: the
+    // object found.
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, &wide("!"));
+    put(&mut data, 0x04, &wide("{7E57AC71-0001-0002-0304-05060708090A}"));
+    put(&mut data, 0x60, &[0x71, 0xAC, 0x57, 0x7E, 1, 0, 2, 0]);
+    put(&mut data, 0x68, &[3, 4, 5, 6, 7, 8, 9, 10]);
+    put(&mut data, 0x80, &wide("C:\\A.TXT"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLE32.dll",
+            &[
+                "CoInitialize",
+                "CreateFileMoniker",
+                "CreateItemMoniker",
+                "GetRunningObjectTable",
+            ],
+        ),
+        (
+            "OLEAUT32.dll",
+            &[
+                "RegisterActiveObject",
+                "RevokeActiveObject",
+                "GetActiveObject",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        use Arg::{Imm, Var};
+        let (register, revoke, get) = (l.import(5), l.import(6), l.import(7));
+        let clsid = l.at(0x60);
+        a.xor(ebx, ebx)?;
+        // Before CoInitialize: CO_E_NOTINITIALIZED, and `found` as it
+        // was. A failure here, and of a revoke of a cookie the table
+        // doesn't have, is carried by ESI to the end.
+        a.xor(esi, esi)?;
+        a.mov(l.var(0xB4), 1)?;
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        let mut uninit = a.create_label();
+        let mut uninit_bad = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.jne(uninit_bad)?;
+        a.cmp(l.var(0xB4), 1)?;
+        a.je(uninit)?;
+        a.set_label(&mut uninit_bad)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit)?;
+        // RegisterActiveObject fails as well, before it looks at the
+        // object, which the path stands in for.
+        call(a, register, &[l.at(0x80), clsid, 0, l.at(0xAC)])?;
+        let mut uninit_register = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_register)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_register)?;
+        // RevokeActiveObject too, and GetRunningObjectTable, which
+        // writes 0 for the table.
+        call(a, revoke, &[1, 0])?;
+        let mut uninit_revoke = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.je(uninit_revoke)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_revoke)?;
+        a.mov(l.var(0xA8), 1)?;
+        call(a, l.import(4), &[0, l.at(0xA8)])?;
+        let mut uninit_table = a.create_label();
+        let mut uninit_table_bad = a.create_label();
+        a.cmp(eax, CO_E_NOTINITIALIZED)?;
+        a.jne(uninit_table_bad)?;
+        a.cmp(l.var(0xA8), 0)?;
+        a.je(uninit_table)?;
+        a.set_label(&mut uninit_table_bad)?;
+        a.inc(esi)?;
+        a.set_label(&mut uninit_table)?;
+        call(a, l.import(1), &[0])?;
+        call(a, l.import(2), &[l.at(0x80), l.at(0xA0)])?;
+        call(a, l.import(3), &[l.at(0), l.at(4), l.at(0xA4)])?;
+        call(a, l.import(4), &[0, l.at(0xA8)])?;
+        // RevokeActiveObject of a cookie the table doesn't have.
+        call(a, revoke, &[0, 0])?;
+        let mut revoke_none = a.create_label();
+        a.cmp(eax, E_INVALIDARG)?;
+        a.je(revoke_none)?;
+        a.inc(esi)?;
+        a.set_label(&mut revoke_none)?;
+        // GetActiveObject(clsid, 0, &found) before it is registered.
+        a.mov(l.var(0xB4), 1)?;
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        check_eax(a, MK_E_UNAVAILABLE, 0)?;
+        // RegisterActiveObject(object, clsid, ACTIVEOBJECT_STRONG,
+        // &cookie), and the table has it under the item moniker.
+        a.push(l.at(0xAC))?;
+        a.push(0)?;
+        a.push(clsid)?;
+        a.push(l.var(0xA0))?;
+        a.call(register)?;
+        check_eax(a, 0, 1)?;
+        call_with(a, l.at(0xA8), 6, &[Var(l.var(0xA4)), Imm(l.at(0xB4))])?;
+        check_same(a, l.var(0xB4), l.var(0xA0), 2)?;
+        call_method(a, l.at(0xB4), 2, &[])?;
+        // GetActiveObject gives the object itself.
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        check_same(a, l.var(0xB4), l.var(0xA0), 3)?;
+        call_method(a, l.at(0xB4), 2, &[])?;
+        // Once more, weakly: the class had an object already.
+        a.push(l.at(0xB0))?;
+        a.push(1)?;
+        a.push(clsid)?;
+        a.push(l.var(0xA0))?;
+        a.call(register)?;
+        check_eax(a, MK_S_MONIKERALREADYREGISTERED, 4)?;
+        // RevokeActiveObject(cookie, 0), then the same cookie again.
+        a.push(0)?;
+        a.push(l.var(0xAC))?;
+        a.call(revoke)?;
+        check_eax(a, 0, 5)?;
+        a.push(0)?;
+        a.push(l.var(0xAC))?;
+        a.call(revoke)?;
+        let mut revoked = a.create_label();
+        a.cmp(eax, E_INVALIDARG)?;
+        a.je(revoked)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut revoked)?;
+        a.push(0)?;
+        a.push(l.var(0xB0))?;
+        a.call(revoke)?;
+        check_eax(a, 0, 6)?;
+        // Gone, and the table's references with it: the program's
+        // Release is the last.
+        call(a, get, &[clsid, 0, l.at(0xB4)])?;
+        let mut gone = a.create_label();
+        a.cmp(eax, MK_E_UNAVAILABLE)?;
+        a.je(gone)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut gone)?;
+        check_var(a, l.var(0xB4), 0, 7)?;
+        call_method(a, l.at(0xA0), 2, &[])?;
+        let mut last = a.create_label();
+        a.test(eax, eax)?;
+        a.je(last)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut last)?;
+        let mut init_ok = a.create_label();
+        a.test(esi, esi)?;
+        a.je(init_ok)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut init_ok)?;
+        // 0 when every check passed: a call of a function the built-in
+        // Windows doesn't have ends the program with FF.
+        a.xor(ebx, 0xFF)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("active_object", core, &code);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {}", printed(&cpu));
     }
 }

@@ -808,15 +808,47 @@ fn dpmi_real_mode_code_calls_back_into_a_task_that_calls_real_mode_again() {
 }
 
 /// SELF.DLL, a library that loads its own segments, as a compressed one
-/// does: its first segment is the loader, with the loader's table at its
-/// start. BootApp allocates segment 2 with the MyAlloc KERNEL put in the
-/// table and writes its handle into the module database; LoadAppSeg reads
-/// the segment from the file into it through a data alias. Segment 2 has
-/// VALUE, which returns 42. With `dgroup`, segment 2 is instead the
-/// library's automatic data segment.
+/// does: its first segment is the loader (`loader_segment`), which loads
+/// segment 2. Segment 2 has VALUE, which returns 42. With `dgroup`,
+/// segment 2 is instead the library's automatic data segment.
 fn self_loading_dll(dgroup: bool) -> Vec<u8> {
     let mut b = ne::Builder::new("SELF", ne::LIBMODULE | ne::SELFLOAD | ne::PROTMODE);
     let kernel = b.import_module("KERNEL");
+    b.segment(loader_segment(kernel, 1));
+    b.segment(ne::SegmentSpec {
+        // VALUE: mov ax, 42; retf.
+        data: vec![0xB8, 0x2A, 0x00, 0xCB],
+        flags: if dgroup {
+            ne::SEG_MOVEABLE | ne::SEG_DATA
+        } else {
+            CODE
+        },
+        alloc: 0x10,
+        relocations: Vec::new(),
+    });
+    if dgroup {
+        b.auto_data(2, 0, 0);
+    }
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: 2,
+            offset: 0,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("VALUE", 1, true);
+    b.build()
+}
+
+/// The loader segment of a self-loading module whose KERNEL module
+/// reference is `kernel`, with the loader's table at its start. BootApp
+/// allocates the `segments` segments after it with the MyAlloc KERNEL
+/// put in the table, each as big as its minimum allocation, and writes
+/// their handles into the module database; LoadAppSeg reads a segment
+/// from the file into its block through a data alias.
+fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
     let mut relocations = Vec::new();
     let mut code = vec![0u8; 0x28];
     code[..2].copy_from_slice(b"A0");
@@ -839,13 +871,19 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
         0x1E, 0x56, // push ds; push si
         0x8E, 0x5E, 0x08, // mov ds, [bp+8] (the module database)
         0x8B, 0x36, 0x22, 0x00, // mov si, [22h] (the segment table)
-        0x83, 0xC6, 0x0A, // add si, 10 (segment 2's entry)
-        0xFF, 0x74, 0x04, // push word [si+4] (its flags)
-        0xFF, 0x74, 0x06, // push word [si+6] (its size)
-        0x6A, 0x00, // push 0
-        0x2E, 0xFF, 0x1E, 0x10, 0x00, // call far [cs:10h] (MyAlloc)
-        0x89, 0x54, 0x08, // mov [si+8], dx
-        0x83, 0x4C, 0x04, 0x02, // or word [si+4], 2 (allocated)
+    ]);
+    for _ in 0..segments {
+        code.extend_from_slice(&[
+            0x83, 0xC6, 0x0A, // add si, 10 (the next segment's entry)
+            0xFF, 0x74, 0x04, // push word [si+4] (its flags)
+            0xFF, 0x74, 0x06, // push word [si+6] (its size)
+            0x6A, 0x00, // push 0
+            0x2E, 0xFF, 0x1E, 0x10, 0x00, // call far [cs:10h] (MyAlloc)
+            0x89, 0x54, 0x08, // mov [si+8], dx
+            0x83, 0x4C, 0x04, 0x02, // or word [si+4], 2 (allocated)
+        ]);
+    }
+    code.extend_from_slice(&[
         0x5E, 0x1F, 0x5D, // pop si; pop ds; pop bp
         0xCA, 0x04, 0x00, // retf 4
     ]);
@@ -905,37 +943,12 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
             target: internal(offset),
         });
     }
-    b.segment(ne::SegmentSpec {
+    ne::SegmentSpec {
         data: code,
         flags: CODE,
         alloc: 0,
         relocations,
-    });
-    b.segment(ne::SegmentSpec {
-        // VALUE: mov ax, 42; retf.
-        data: vec![0xB8, 0x2A, 0x00, 0xCB],
-        flags: if dgroup {
-            ne::SEG_MOVEABLE | ne::SEG_DATA
-        } else {
-            CODE
-        },
-        alloc: 0x10,
-        relocations: Vec::new(),
-    });
-    if dgroup {
-        b.auto_data(2, 0, 0);
     }
-    b.entry(
-        1,
-        ne::Entry::Code {
-            segment: 2,
-            offset: 0,
-            flags: ne::ENTRY_EXPORTED,
-            moveable: true,
-        },
-    );
-    b.export("VALUE", 1, true);
-    b.build()
 }
 
 #[test]
@@ -1004,6 +1017,118 @@ fn load_library_gives_the_data_segment_a_self_loading_dlls_loader_made() {
     );
 }
 
+/// SELFPROG.EXE, a program that loads its own segments: segment 1 is the
+/// loader (`loader_segment`), segment 2 its code and segment 3 its
+/// automatic data segment, which has its stack at its end and 42 in its
+/// first byte. The code checks that DS and SS are that segment, as
+/// Windows starts a program, and ends with the byte as its exit code; 1
+/// if DS isn't SS.
+fn self_loading_program() -> Vec<u8> {
+    let mut b = ne::Builder::new("SELFPROG", ne::SELFLOAD | ne::PROTMODE | ne::MULTIPLEDATA);
+    let kernel = b.import_module("KERNEL");
+    b.segment(loader_segment(kernel, 2));
+    let code = b.segment(ne::SegmentSpec {
+        data: vec![
+            0x8C, 0xD8, // mov ax, ds
+            0x8C, 0xD3, // mov bx, ss
+            0x3B, 0xC3, // cmp ax, bx
+            0x75, 0x07, // jne fail
+            0xA0, 0x00, 0x00, // mov al, [0]
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah, 4Ch; int 21h
+            0xB0, 0x01, // fail: mov al, 1
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah, 4Ch; int 21h
+        ],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    let data = b.segment(ne::SegmentSpec {
+        data: vec![0x2A],
+        flags: ne::SEG_DATA | 0x0C00,
+        alloc: 0x1000,
+        relocations: Vec::new(),
+    });
+    b.auto_data(data, 0, 0x400);
+    b.entry_point(code, 0);
+    b.initial_stack(data, 0x1000);
+    b.build()
+}
+
+#[test]
+fn a_self_loading_program_starts_with_the_segments_its_loader_loaded() {
+    // The program's loader loads its code and its automatic data
+    // segment, and the program starts at its entry point with DS and SS
+    // that segment: its first byte, 42, is the exit code.
+    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(), |_, _| {});
+    assert_eq!(exit, 42, "{log}");
+    assert!(
+        log.contains("The loader of SELFPROG loaded its segments"),
+        "{log}"
+    );
+}
+
+#[test]
+fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance() {
+    // WinExec("C:\SELFPROG.EXE") from a task: the program's loader runs
+    // in the calling task, as Windows 98 runs BootApp inside LoadModule,
+    // and its BootApp's answer, the handle of the automatic data segment
+    // it allocated last, is 32 or more. The task is made after it, and
+    // WinExec gives its instance: the program ends with 10h for one,
+    // else with WinExec's error. SELFPROG ends with 42.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", 166) // WinExec
+        .emit(&[
+            0x3D, 0x20, 0x00, // cmp ax,20h
+            0x72, 0x02, // jb over the next
+            0xB0, 0x10, // mov al,10h
+        ])
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\SELFPROG.EXE\0");
+    code.patch(path_at, path);
+    let (exit, log) = win16::run_with("self_loading_exec", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program()).unwrap();
+    });
+    assert_eq!(exit, 0x10, "{log}");
+    let booted = log.find("The loader of SELFPROG loaded its segments");
+    let made = log.find(" of SELFPROG starts at ");
+    assert!(booted.is_some() && booted < made, "{log}");
+    assert!(log.contains(" ended with exit code 2A"), "{log}");
+}
+
+#[test]
+fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks() {
+    // EntryAddrProc(USER, 275), an ordinal Windows 98's USER has
+    // (GetProcAddress gives an address for it in
+    // fixtures/probe-win16-self-loading) and the built-in one lacks,
+    // gives the stub a relocation to it gets, not 0: GeoSafari History's
+    // loader fails to load a segment that imports a function
+    // EntryAddrProc gives 0 for. 0 for a stub, 1 for 0. The test rests
+    // on the built-in USER lacking #275: one that adds it moves the test
+    // to another ordinal Windows' USER has and the built-in one lacks.
+    let mut code = Code::new();
+    let user = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[0x50]).push(275); // push ax; push 275
+    code.call("KERNEL", 667); // EntryAddrProc
+    // or dx, dx; mov al, 1; je; mov al, 0
+    code.emit(&[0x0B, 0xD2, 0xB0, 0x01, 0x74, 0x02, 0xB0, 0x00]);
+    code.exit_al();
+    let at = code.here();
+    code.patch(user, at);
+    code.emit(b"USER\0");
+    let (exit, log) = win16::run("entry_addr_proc_missing", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+    assert!(
+        log.contains("An import of USER.#275 the module doesn't have"),
+        "{log}"
+    );
+}
+
 /// The handle of module T the loader logged, and how many selectors the
 /// Win16 process reserved for a link to another machine (0 for none).
 fn t_handle_and_reserved(log: &str) -> (u16, u16) {
@@ -1057,4 +1182,214 @@ fn two_linked_machines_give_a_program_different_selectors() {
         assert!((256..320).contains(&reserved), "{reserved}");
         assert_eq!(linked, alone.0 + 8 * reserved, "{alone:?} {linked:X}");
     }
+}
+
+/// Selector 0040h is in the GDT, as on Windows 98 SE: a data segment at
+/// level 3 over the BIOS data area, linear 400h, with a limit of 2FFh
+/// (fixtures/probe-win16-selector-0040). The Magic School Bus Explores
+/// the Human Body's setup loads 40h into ES itself to change the
+/// equipment bits around an INT 10h mode set. The exit code has bit 0
+/// for LSL's limit of 2FFh, bit 1 for LAR's access byte F3h, bit 2 for
+/// the equipment word read through it matching the one read through
+/// DPMI's selector of segment 0040h, and bit 3 for ES still holding
+/// 0040h after the INT 31h, as the setup's ES does across its INT 10h.
+#[test]
+fn selector_0040h_is_the_bios_data_area() {
+    let mut code = Code::new();
+    code.emit(&[
+        0xB8, 0x40, 0x00, // mov ax,0040h
+        0x8E, 0xC0, // mov es,ax
+        0x32, 0xDB, // xor bl,bl
+        0x0F, 0x03, 0xC8, // lsl cx,ax
+        0x81, 0xF9, 0xFF, 0x02, // cmp cx,02FFh
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x01, // or bl,1
+        0x0F, 0x02, 0xD0, // lar dx,ax
+        0x80, 0xFE, 0xF3, // cmp dh,0F3h
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x02, // or bl,2
+        0x26, 0x8B, 0x36, 0x10, 0x00, // mov si,es:[10h]
+        0x53, // push bx
+        0xB8, 0x02, 0x00, // mov ax,0002h: segment to descriptor
+        0xBB, 0x40, 0x00, // mov bx,0040h
+        0xCD, 0x31, // int 31h
+        0x5B, // pop bx
+        0x26, 0x8B, 0x3E, 0x10, 0x00, // mov di,es:[10h]
+        0x3B, 0xFE, // cmp di,si
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x08, // or bl,8
+        0x8E, 0xC0, // mov es,ax
+        0x26, 0x3B, 0x36, 0x10, 0x00, // cmp si,es:[10h]
+        0x75, 0x03, // jne over the next
+        0x80, 0xCB, 0x04, // or bl,4
+        0x8A, 0xC3, // mov al,bl
+    ])
+    .exit_al();
+    let (exit, log) = run("selector_0040", program(&code, CODE));
+    assert_eq!(exit, 15, "{log}");
+}
+
+/// KERNEL's GetSelectorLimit gives selector 0040h's limit, 2FFh, and
+/// GetSelectorBase gives 0 for it, as on Windows 98 SE
+/// (fixtures/probe-win16-selector-0040). The exit code has bit 0 for a
+/// wrong limit and bit 1 for a base other than 0.
+#[test]
+fn selector_0040h_has_its_limit_and_no_base_in_kernel() {
+    let mut code = Code::new();
+    code.push(0x40).call("KERNEL", 188); // GetSelectorLimit
+    code.emit(&[
+        0x2D, 0xFF, 0x02, // sub ax,02FFh
+        0x0B, 0xC2, // or ax,dx
+        0xF7, 0xD8, // neg ax: CF for a wrong limit
+        0x1B, 0xC0, // sbb ax,ax
+        0x25, 0x01, 0x00, // and ax,1
+        0x50, // push ax
+    ]);
+    code.push(0x40).call("KERNEL", 186); // GetSelectorBase
+    code.emit(&[
+        0x0B, 0xC2, // or ax,dx
+        0xF7, 0xD8, // neg ax: CF for a base other than 0
+        0x1B, 0xC0, // sbb ax,ax
+        0x25, 0x02, 0x00, // and ax,2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax,cx
+    ])
+    .exit_al();
+    let (exit, log) = run("selector_0040_kernel", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// A program that sets VGA mode 13h itself between INT 2Fh AX=4001h
+/// and AX=4002h, as The Magic School Bus Explores the Human Body's setup
+/// does around its animation test, gets the desktop back in its own mode
+/// at 4002h, and 4001h and 4002h leave AX as it was, as on Windows 98 SE
+/// (fixtures/probe-win16-display-switch). The exit code has bit 0 if
+/// 4001h changed AX and bit 1 if 4002h did.
+#[test]
+fn the_foreground_switch_gives_the_desktop_back() {
+    // A shown window first, which puts the desktop on the screen.
+    const CREATE_WINDOW: u16 = 41;
+    const POPUP_VISIBLE: u32 = 0x9000_0000;
+    let mut code = Code::new();
+    let class_at = code.here() + 2;
+    code.push_far(0);
+    let title_at = code.here() + 2;
+    code.push_far(0)
+        .push((POPUP_VISIBLE >> 16) as u16)
+        .push(POPUP_VISIBLE as u16)
+        .push(0)
+        .push(0)
+        .push(100)
+        .push(50)
+        .push(0) // no parent
+        .push(0) // no menu
+        .push(0) // instance
+        .push(0)
+        .push(0) // no parameter
+        .call("USER", CREATE_WINDOW);
+    code.emit(&[
+        0x32, 0xDB, // xor bl,bl
+        0xB8, 0x01, 0x40, // mov ax,4001h
+        0xCD, 0x2F, // int 2Fh
+        0x3D, 0x01, 0x40, // cmp ax,4001h
+        0x74, 0x03, // je over the next
+        0x80, 0xCB, 0x01, // or bl,1
+        0x53, // push bx
+        0xB8, 0x13, 0x00, // mov ax,0013h
+        0xCD, 0x10, // int 10h
+        0xB8, 0x02, 0x40, // mov ax,4002h
+        0xCD, 0x2F, // int 2Fh
+        0x5B, // pop bx
+        0x3D, 0x02, 0x40, // cmp ax,4002h
+        0x74, 0x03, // je over the next
+        0x80, 0xCB, 0x02, // or bl,2
+        0x8A, 0xC3, // mov al,bl
+    ])
+    .exit_al();
+    let class = code.here();
+    code.emit(b"BUTTON\0");
+    let title = code.here();
+    code.emit(b"\0");
+    code.patch(class_at, class);
+    code.patch(title_at, title);
+    let (exit, log) = run("display_switch", program(&code, CODE));
+    // The desktop's mode comes back after the program's mode 13h.
+    let vga = log.find("(320x200)").expect("mode 13h set");
+    assert!(log[vga..].contains("[BIOS] Switch to VESA"), "{log}");
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// A task sets DAC registers 1 to 4 with INT 10h AX=1012h from a buffer
+/// on its stack, which it addresses as SS:SP in ES:DX, as The Magic
+/// School Bus Explores the Human Body sets the colours of its full-screen
+/// animations, and reads them back with AX=1017h into another buffer on
+/// the stack. Windows 98 SE copies both buffers through its own below
+/// 1 MB, and gives DX back (fixtures/probe-win16-int10-buffers). Exit
+/// code 1 if the colours came back.
+#[test]
+fn int_10h_sets_and_reads_the_dac_through_a_tasks_buffer() {
+    let mut code = Code::new();
+    // The twelve bytes 10h, 14h, ... 3Ch, pushed from the last word.
+    for word in [0x3C38u16, 0x3430, 0x2C28, 0x2420, 0x1C18, 0x1410] {
+        code.push(word);
+    }
+    code.emit(&[
+        0x8B, 0xD4, // mov dx,sp
+        0x16, 0x07, // push ss / pop es
+        0xB8, 0x12, 0x10, // mov ax,1012h
+        0xBB, 0x01, 0x00, // mov bx,1
+        0xB9, 0x04, 0x00, // mov cx,4
+        0xCD, 0x10, // int 10h
+        0x83, 0xEC, 0x0C, // sub sp,12
+        0x8B, 0xD4, // mov dx,sp
+        0xB8, 0x17, 0x10, // mov ax,1017h
+        0xBB, 0x01, 0x00, // mov bx,1
+        0xB9, 0x04, 0x00, // mov cx,4
+        0xCD, 0x10, // int 10h
+        0x32, 0xC0, // xor al,al
+        0x3B, 0xD4, // cmp dx,sp
+        0x75, 0x13, // jne done
+        0x8B, 0xF4, // mov si,sp
+        0x8B, 0xFE, // mov di,si
+        0x83, 0xC7, 0x0C, // add di,12
+        0x16, 0x1F, // push ss / pop ds
+        0xB9, 0x06, 0x00, // mov cx,6
+        0xFC, // cld
+        0xF3, 0xA7, // repe cmpsw
+        0x75, 0x02, // jne done
+        0xB0, 0x01, // mov al,1
+        // done:
+        0x83, 0xC4, 0x18, // add sp,24
+    ])
+    .exit_al();
+    let (exit, log) = run("int10_dac", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// INT 10h AX=1130h gives a task the offset of a font in BP and leaves
+/// ES as it was, as Windows 98 SE does (fixtures/probe-win16-int10-buffers):
+/// exit code 1 if ES, null before the call, is still null and BP changed.
+#[test]
+fn int_10h_gives_a_fonts_offset_and_keeps_es() {
+    let mut code = Code::new();
+    code.emit(&[
+        0x6A, 0x00, // push 0
+        0x07, // pop es
+        0xBD, 0x34, 0x12, // mov bp,1234h
+        0xB8, 0x30, 0x11, // mov ax,1130h
+        0xB7, 0x06, // mov bh,6
+        0xCD, 0x10, // int 10h
+        0x32, 0xD2, // xor dl,dl
+        0x8C, 0xC0, // mov ax,es
+        0x0B, 0xC0, // or ax,ax
+        0x75, 0x08, // jnz done
+        0x81, 0xFD, 0x34, 0x12, // cmp bp,1234h
+        0x74, 0x02, // je done
+        0xB2, 0x01, // mov dl,1
+        // done:
+        0x8A, 0xC2, // mov al,dl
+    ])
+    .exit_al();
+    let (exit, log) = run("int10_font", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
 }

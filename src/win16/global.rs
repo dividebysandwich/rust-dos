@@ -78,6 +78,26 @@ pub fn get(cpu: &Cpu, handle: u16) -> Option<Arena> {
     arena(&cpu.bus.win32.win16, handle).cloned()
 }
 
+/// A global heap block's address and the unrounded bytes from this
+/// tile. A selector rebased or resized by hand need not still match
+/// what the arena says. Only a matching tile can use the arena's size
+/// in place of its descriptor's rounded limit.
+pub(super) fn heap_tile(cpu: &Cpu, sel: u16, base: u32, limit: u32) -> Option<(u32, u32)> {
+    let index = ldt::index(sel);
+    let (&first, a) = cpu.bus.win32.win16.arena.range(..=index).next_back()?;
+    let tile = index - first;
+    if a.base == 0 || a.fixed_memory || tile >= a.selectors {
+        return None;
+    }
+    let offset = u32::from(tile) * 0x1_0000;
+    let len = a.size.checked_sub(offset)?;
+    if len == 0 || a.base.checked_add(offset)? != base {
+        return None;
+    }
+    let expected = ldt::limit_of(ldt::segment(0, len - 1, ldt::ACCESS_DATA));
+    (expected == limit).then_some((a.base, len))
+}
+
 /// Make a block of the `size` bytes at `base` (taken by the caller),
 /// with its selectors: code (`code`) or data. Its handle.
 pub fn create_block(
@@ -143,7 +163,11 @@ pub fn take_memory(cpu: &mut Cpu, size: u32) -> Option<u32> {
 /// Give back the memory `take_memory` gave at `base`. False when it
 /// didn't.
 pub fn give_memory(cpu: &mut Cpu, base: u32) -> bool {
-    base != 0 && cpu.bus.win32.win16.heap.free_keeping_bytes(base)
+    if base == 0 || !cpu.bus.win32.win16.heap.free_keeping_bytes(base) {
+        return false;
+    }
+    super::flat::release_block(cpu, base);
+    true
 }
 
 fn zero(cpu: &mut Cpu, base: u32, len: u32) {

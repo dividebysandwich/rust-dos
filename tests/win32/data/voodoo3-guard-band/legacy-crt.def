@@ -1,0 +1,7 @@
+LIBRARY MSVCRT.dll
+EXPORTS
+    fopen
+    fprintf
+    fflush
+    fclose
+    memset

@@ -191,6 +191,27 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   driver's video mode (0 mono, 1 pages, 2 lines), the page select register,
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
+- **Read the VGA DAC with `/api/vga/dac`** (`features` has `vga_dac`).
+  The status's `video.vga.dac` has only the first 64 entries; this has
+  all 256, as `RRGGBB` of 6 or 8 bits a component (`bits`), which a
+  256-colour mode's palette effects need. It also gives the pixel mask,
+  `read_index` (what a read of 3C9h takes), `write_index` (what a write
+  takes), the `component` the two share, so a half-written entry shows,
+  and `state`, what 3C7h reads. Reading it moves no index, unlike reading
+  3C9h in the guest. An adapter without a DAC (EGA, CGA, Tandy, PCjr,
+  Hercules) answers `"present": false`. A 3dfx Banshee's or Voodoo3's
+  desktop and the ToadForce's 8-bit modes use the card's own palette,
+  which this doesn't show. On an ET4000, 3C6h also reads the Sierra
+  command register (in `video.et4000`), and `mask` is only the pixel
+  mask. A Vérité's RAMDAC writes these entries, but keeps its own
+  index, component and mask, which the fields here don't show.
+- **Check whether the program steers with the mouse with `/api/status`
+  → `mouse.steering`.** True when the program steers with the mouse's
+  motion (it reads the driver's motion, has DirectInput's mouse, or, in
+  the built-in Windows, hid the cursor and holds the capture or keeps
+  putting the cursor back with SetCursorPos). A click on the window then
+  captures the mouse, and with `mouse_autocapture` so does the pointer
+  coming over it.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
   the log's `[DISPLAY]` line: with OpenGL, the API and version the window
   got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
@@ -200,23 +221,32 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   has the API (`desktop` or `es`), the profile asked for (`core`,
   `compatibility` or `es`) and the version apart, or null without
   OpenGL (`gl_api` in CONFIGURATION.md).
-- **Check sound with `/api/status` → `audio`.** `driver` says what plays
-  the sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's
-  mute (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample since the
-  previous status request (0 means silence), `underruns` counts the video
-  frames that found the output device's queue empty (see `/api/underruns`
-  below), and `sound_blaster` is the card's BLASTER string for where it
-  answers now, after a driver or a Plug and Play configuration moved it
-  (null without a card, or while a ViBRA16C's audio device is inactive).
-  To listen or analyse, record `/ws/audio`: a JSON format header, then
-  s16le stereo PCM at 44.1 kHz
+- **Check sound with `/api/status` → `audio`.** `driver` says what plays the
+  sound (`wasapi`, `null`, `dummy`...), `muted` whether the mixer's mute
+  (`--mute`, Ctrl+F8) is on, `peak` is the loudest sample mixed since the
+  last `/api/status?reset_peak=true`, or since power-on (0 means only
+  silence was mixed), `underruns` counts the video frames that found the
+  output device's queue empty (see `/api/underruns` below), and
+  `sound_blaster` is the card's BLASTER string for where it answers now,
+  after a driver or a Plug and Play configuration moved it (null without a
+  card, or while a ViBRA16C's audio device is inactive). To listen or
+  analyse, record `/ws/audio`: a JSON format header, then s16le stereo PCM
+  at 44.1 kHz
   (`curl -s --max-time 3 ws://localhost:8086/ws/audio -o audio.bin`).
   `ultrasound` is the ULTRASND string, and `midi_synth` says what plays the
   MPU-401 (`soundfont`, `gus` or `none`), with its active voices and any
   patches it couldn't load. `cd` shows the CD audio a CD image drive plays
-  through MSCDEX: the drive, `playing`, `paused` or `stopped`, the track
-  and the position (MM:SS:FF), or null when nothing was played; the log
-  has a `[MSCDEX] Play audio` line for each Play request.
+  through MSCDEX: the drive, `playing`, `paused` or `stopped`, the track and
+  the position (MM:SS:FF), or null when nothing was played; the log has a
+  `[MSCDEX] Play audio` line for each Play request. A read of
+  `/api/status?reset_peak=true` returns `peak` and then sets it back to 0 in
+  the same step, so no sound falls between the two. Plain reads leave it, so
+  a watcher polling the status doesn't move another reader's window. For a
+  scene's peak, read with `reset_peak=true` at its start and at its end, and
+  let one reader reset it at a time (`fixtures/run.py` does at each stop of
+  a plan). `peak_reset` is `on_request` in a build that works this way.
+  Builds from before the parameter set the peak back to 0 at every read, and
+  their `audio` has no `peak_reset`.
 - **Find what ran the sound device dry with `/api/underruns`.** The queue
   is looked at once a video frame. `dry_checks` counts the looks that found
   it empty (`audio.underruns` of `/api/status`), and `events` the stretches
@@ -641,6 +671,13 @@ its entry point.
   `false` turns either off.
 - **How the last program ended:** `/api/status` has `program`, the program
   running (empty at the prompt), and `last_exit`.
+- **Whether the setup went wrong:** `/api/status` has `warnings`, the
+  log's warning lines since the machine was made (`[CONFIG] Warning:
+  ...`, `[DISK] Warning: ...`), the first 100. Check it is empty before
+  trusting a run: a configuration line that couldn't be used is told
+  there. A drive that can't be set up stops the start instead, with the
+  error on stderr. `fixtures/run.py` ends a run on a warning unless
+  `--allow-warning` names it.
 
 Otherwise, find out where the program was loaded. The log says so:
 

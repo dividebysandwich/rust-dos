@@ -102,6 +102,9 @@ pub fn loaded(win32: &mut super::Win32, version: u16) {
     if version < OWN_DEPTH_SAVED {
         *win32.own_depth = win32.desktop_depth;
     }
+    if version < super::wsock32::ANSWER_BLOCK_SAVED {
+        super::wsock32::restore_answer_blocks(win32);
+    }
 }
 
 /// The first program starts: the settings become the version the
@@ -341,6 +344,34 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "GetLongPathNameA",
             "IsProcessorFeaturePresent",
             "SetThreadExecutionState",
+            // Windows 98's shared stubs that Windows 95 OSR2.5's KERNEL32
+            // (4.00.1111) doesn't export.
+            "CopyFileExA",
+            "CopyFileExW",
+            "CreateWaitableTimerW",
+            "EnumCalendarInfoExW",
+            "EnumDateFormatsExW",
+            "FindFirstFileExA",
+            "FindFirstFileExW",
+            "GetCPInfoExW",
+            "GetCalendarInfoW",
+            "GetLongPathNameW",
+            "GetProcessPriorityBoost",
+            "GetThreadPriorityBoost",
+            "OpenWaitableTimerW",
+            "ReadDirectoryChangesW",
+            "ReadFileScatter",
+            "SetCalendarInfoW",
+            "SetCriticalSectionSpinCount",
+            "SetProcessAffinityMask",
+            "SetProcessPriorityBoost",
+            "SetThreadIdealProcessor",
+            "SetThreadPriorityBoost",
+            "SignalObjectAndWait",
+            "SwitchToThread",
+            "VirtualAllocEx",
+            "VirtualFreeEx",
+            "WriteFileGather",
         ],
     ),
 ];

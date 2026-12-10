@@ -460,7 +460,7 @@ pub const DIERR_INPUTLOST: u32 = 0x8007_001E;
 pub const DIERR_ACQUIRED: u32 = 0x8007_00AA;
 pub const DIERR_NOTACQUIRED: u32 = 0x8007_000C;
 pub const DIERR_NOTBUFFERED: u32 = 0x8004_0207;
-pub const E_HANDLE: u32 = 0x8007_0006;
+pub use super::com::E_HANDLE;
 
 /// The versions of DirectInput a program may ask for, as DirectX 7's
 /// DINPUT.DLL takes them: DirectX 3, 5, 5a, 5.2, 6, 6.1 and 7.

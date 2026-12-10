@@ -21,12 +21,13 @@
 //! interface with no type library or proxy/stub DLL to copy its calls,
 //! is called directly by any thread of its process.
 
-use super::{CLSCTX_INPROC, calls, state};
+use super::{calls, state};
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
+    self, CO_E_NOTINITIALIZED, E_HANDLE, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
@@ -679,7 +680,12 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     if let Some(r) = found {
         return Some(Source::Registered(r.object));
     }
-    if context & CLSCTX_INPROC != 0
+    // A built-in class is an in-process server's: Windows registers the
+    // DLL that serves it with an InprocServer32 key and no
+    // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
+    // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
+    // (fixtures/probe-std-objects).
+    if context & CLSCTX_INPROC_SERVER != 0
         && let Some((index, _)) = com::find_class(clsid)
     {
         return Some(Source::Builtin(index));
@@ -1174,6 +1180,44 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         _ => Next::Done(t.var(U_RESULT)),
     }
+}
+
+const MENU_DESCRIPTOR_SIZE: usize = 52;
+
+/// OleCreateMenuDescriptor(combined menu, group widths): a global block
+/// of 52 bytes, as Windows 98 SE makes, for a null or invalid menu too.
+/// It is moveable, so that GlobalFlags finds its handle invalid once it
+/// is freed, as the probe saw. Keep the menu and its six group widths in
+/// the descriptor so they follow the lifetime of the handle. A page of
+/// the widths that isn't there runs the call again before any block is
+/// made.
+pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[menu, widths] = args else { unreachable!() };
+    let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
+    descriptor[..4].copy_from_slice(&menu.to_le_bytes());
+    for (group, bytes) in descriptor[4..28].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
+        bytes.copy_from_slice(&width.to_le_bytes());
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
+}
+
+/// OleDestroyMenuDescriptor(descriptor) frees a global block. Windows
+/// 98 SE also frees caller-allocated blocks with data. An invalid
+/// handle or a moveable handle without a block returns E_HANDLE.
+pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    if kernel32::global_block(cpu, handle).is_none_or(|(address, _)| address == 0) {
+        return Some(E_HANDLE);
+    }
+    Some(if kernel32::global_free(cpu, handle) {
+        S_OK
+    } else {
+        E_HANDLE
+    })
 }
 
 /// OleSetMenuDescriptor(menu, frame, active, frame object, active

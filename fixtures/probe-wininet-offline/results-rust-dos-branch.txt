@@ -1,0 +1,100 @@
+version C0000A04
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+query version, no handle (40) size 8 = 00000001, error 0, length 8, first 00000001, second 00000002
+query connected state, no handle (50) size 4 = 00000001, error 57005, length 4, first 00000001
+query connect timeout, no handle (2) size 4 = 00000001, error 57005, length 4, first 000493E0
+query handle type, no handle (9) size 4 = 00000000, error 12018, length 0, first CCCCCCCC
+InternetGetConnectedState = 00000000, error 57005, flags 00000000
+InternetOpenA(Projector, preconfig) = 00CC0004, error 0
+InternetOpenA(null, direct) = 00CC0008, error 0
+InternetOpenA(x, proxy, async) = 00CC000C, error 0
+InternetOpenA(x, type 7) = 00000000, error 87
+InternetOpenA(x, proxy, no name) = 00CC0010, error 0
+InternetOpenA(x, offline flag) = 00CC0014, error 0
+session handle
+query handle type (9) size 4 = 00000001, error 57005, length 4, first 00000001
+query context (45) size 4 = 00000001, error 57005, length 4, first 00000000
+query connect timeout (2) size 4 = 00000001, error 57005, length 4, first 000493E0
+query connect retries (3) size 4 = 00000001, error 57005, length 4, first 00000005
+query send timeout (5) size 4 = 00000001, error 57005, length 4, first 000493E0
+query receive timeout (6) size 4 = 00000001, error 57005, length 4, first 000493E0
+query data send timeout (7) size 4 = 00000001, error 57005, length 4, first 000493E0
+query data receive timeout (8) size 4 = 00000001, error 57005, length 4, first 000493E0
+query read buffer size (12) size 4 = 00000000, error 12018, length 0, first CCCCCCCC
+query write buffer size (13) size 4 = 00000000, error 12018, length 0, first CCCCCCCC
+query user agent (41) size 256 = 00000001, error 57005, length 9, first 6A6F7250, text "Projector"
+query user agent, small (41) size 2 = 00000000, error 122, length 10, first CCCCCCCC
+query user agent, no room for the null (41) size 9 = 00000000, error 122, length 10, first CCCCCCCC
+query user agent, just room (41) size 10 = 00000001, error 57005, length 9, first 6A6F7250, text "Projector"
+query proxy, small (38) size 8 = 00000000, error 122, length 12, first CCCCCCCC
+query user agent, none (41) size 0 = 00000000, error 122, length 10, first CCCCCCCC
+query proxy (38) size 256 = 00000001, error 57005, length 12, first 00000001, proxy null, bypass null
+query connected state (50) size 4 = 00000001, error 57005, length 4, first 00000001
+query version (40) size 8 = 00000001, error 57005, length 8, first 00000001, second 00000002
+query url (34) size 256 = 00000000, error 12018, length 0, first CCCCCCCC
+query max conns per server (73) size 4 = 00000000, error 12016, length 0, first CCCCCCCC
+query handle type, small (9) size 2 = 00000000, error 122, length 4, first CCCCCCCC
+query option 9999 (9999) size 4 = 00000000, error 87, length 0, first CCCCCCCC
+direct session handle
+query proxy (38) size 256 = 00000001, error 57005, length 12, first 00000001, proxy null, bypass null
+proxy session handle
+query proxy (38) size 256 = 00000001, error 57005, length 38, first 00000003, proxy "proxy:80", bypass "proxy:80 <local>", proxy at +12, bypass at +21
+query user agent (41) size 256 = 00000001, error 57005, length 1, first CCCC0078
+null-agent session handle
+query user agent (41) size 256 = 00000001, error 57005, length 0, first CCCCCC00
+InternetSetStatusCallback(session, cb) = 00000000, error 57005
+InternetSetStatusCallback(session, cb) again = 0040109C, error 57005
+InternetSetStatusCallback(null, cb) = FFFFFFFF, error 12018
+InternetSetStatusCallback(bad handle, cb) = FFFFFFFF, error 6
+file calls on the session 00CC0004
+  InternetReadFile = 00000000, error 12018, read 00001234
+  InternetWriteFile = 00000000, error 6, written 00000000
+  InternetQueryDataAvailable = 00000000, error 12018, available 00000000
+  InternetSetFilePointer = FFFFFFFF, error 57005
+file calls on null 00000000
+  InternetReadFile = 00000000, error 6, read 00001234
+  InternetWriteFile = 00000000, error 6, written 00001234
+  InternetQueryDataAvailable = 00000000, error 6, available 00001234
+  InternetSetFilePointer = FFFFFFFF, error 57005
+file calls on a bad handle 12345678
+  InternetReadFile = 00000000, error 6, read 00001234
+  InternetWriteFile = 00000000, error 6, written 00001234
+  InternetQueryDataAvailable = 00000000, error 6, available 00001234
+  InternetSetFilePointer = FFFFFFFF, error 57005
+InternetOpenUrlA http://www.cyberswine.com/index.html flags 00000000 = 00000000, error 12007, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA http://192.168.200.1/x flags 80000000 = 00000000, error 12029, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA ftp://ftp.example.com/x flags 00000000 = 00000000, error 12007, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA https://www.cyberswine.com/ flags 00000000 = 00000000, error 12007, 1 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA HTTP://WWW.CYBERSWINE.COM/ flags 00000000 = 00000000, error 12007, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA gopher://gopher.example.com/ flags 00000000 = 00000000, error 12007, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA mailto:a@example.com flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA http:// flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA file://C:/WINDOWS/WIN.INI flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA(null session) = 00000000, error 6
+InternetOpenUrlA(null url) = 00000000, error 87
+InternetOpenUrlA file://C:/INETPRB/INETPRB.TXT flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA C:\INETPRB\INETPRB.TXT flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA nonsense flags 00000000 = 00000000, error 12006, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetOpenUrlA http://www.cyberswine.com/ flags 00000000 = 00000000, error 12007, 0 ms, 0 callbacks
+InternetGetLastResponseInfoA = 00000001, error 57005, code 00000000, length 0, first byte 00
+InternetSetStatusCallback(session, null) = 0040109C, error 57005
+InternetCloseHandle(session) = 00000001, error 0
+InternetCloseHandle(session) again = 00000000, error 6
+InternetCloseHandle(null) = 00000000, error 6
+InternetCloseHandle(bad handle) = 00000000, error 6
+query handle type, closed (9) size 4 = 00000000, error 6, length 0, first CCCCCCCC
+InternetCloseHandle(null-agent session) = 00000001, error 0
+InternetCloseHandle(proxy session) = 00000001, error 0
+done

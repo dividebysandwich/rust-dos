@@ -25,6 +25,7 @@ mod cpu_misc_tests;
 mod cpu_string_tests;
 mod cpu_tests;
 mod cpu_transfer_tests;
+mod debug_reg_tests;
 mod dyndiff_tests;
 mod dynrec_speed;
 mod dynrec_lfb_tests;

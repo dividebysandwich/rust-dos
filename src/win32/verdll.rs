@@ -483,10 +483,16 @@ const VFT_DLL: u32 = 2;
 const VFT_DRV: u32 = 3;
 const VFT_VXD: u32 = 5;
 
-/// The version and virtual device ID of the DirectSound driver Windows
-/// 98 SE has. Unlike the 32-bit DSOUND.DLL, this is a DirectX 6.1 file.
+/// The DirectSound driver's virtual device ID, the file subtype of
+/// Windows 98 SE's DSOUND.VXD and of those in the DirectX 7, 8.0 and
+/// 9.0c runtimes (tests/win32/data/win98-directsound-vxd-version.txt).
 pub(super) const DSOUND_VXD_DEVICE_ID: u16 = 0x357E;
 
+/// DSOUND.VXD's version resource, with the version of the installed
+/// DirectX as the DLLs have it (builtin_node). A DirectX runtime ships
+/// the driver with its own version, as the probe above recorded: the
+/// DirectX 7 runtime on Anakin's Speedway's disc has 4.07.00.0700, and
+/// the game rejects Windows 98 SE's 4.06.03.0518 at startup (#3532).
 pub(super) fn dsound_vxd_version(windows: WindowsVersion) -> Vec<u8> {
     write_ansi(&builtin_node(
         "DSOUND.VXD",
@@ -538,11 +544,13 @@ fn builtin_node(
     // version too.
     let directx = super::version::directx(windows).file;
     let version: [u16; 4] = match base.to_ascii_uppercase().as_str() {
-        "DSOUND" if name.eq_ignore_ascii_case("DSOUND.VXD") => [4, 6, 3, 518],
         "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET"
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        // DirectX's file format library, which its setups bring with the
+        // rest of the runtime.
+        "D3DXOF" => directx,
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
         // SE and a Windows 95 OSR2.5 machine with DirectX 7 both have
         // 4.06.02.0436, newer than DirectX 3's and 5's setups' own.
@@ -1444,6 +1452,7 @@ mod tests {
                 "D3D8.DLL",
                 "D3D9.DLL",
                 "DMUSIC.DLL",
+                "D3DXOF.DLL",
             ] {
                 let resource = builtin_resource(name, windows);
                 let found = query(resource.bytes(), key, true).unwrap();

@@ -1,0 +1,28 @@
+{
+  "args": {
+    "game": {
+      "Program Files/Carmageddon II Carpocalypse Now/carma2.exe": "f47598beb3ad274e42a7680ab67c60d3",
+      "Program Files/Carmageddon II Carpocalypse Now/Carma2_HW.exe": "83959500482b62c09f2c9b96c980a6bc",
+      "Program Files/Carmageddon II Carpocalypse Now/Carma2_SW.exe": "eb591b5f6010f39dac19a63b938be20f",
+      "Program Files/Carmageddon II Carpocalypse Now/SMACKW32.DLL": "a8647443666ef707774e936271a95d03",
+      "Program Files/Carmageddon II Carpocalypse Now/IFORCE2.dll": "d4c0274d41074197f233ad44e0fb01f8",
+      "Program Files/Carmageddon II Carpocalypse Now/3dfx_win.bdd": "71463457aa2beee37f2cdf146d6e1ec5",
+      "Program Files/Carmageddon II Carpocalypse Now/hardware_3dfx.bdd": "71463457aa2beee37f2cdf146d6e1ec5",
+      "Program Files/Carmageddon II Carpocalypse Now/DATA.TWT": "be372abba4df95f8c5a02d611170a208",
+      "Program Files/Carmageddon II Carpocalypse Now/DATA/RACES/newcity1.TWT": "b8300466455266c9459abf6c20bc27e5",
+      "REGISTRY.REG": "db3cd48d1065f0038e0e12630131e053"
+    },
+    "disc": {
+      ".": "a5231a60837fe3ef4ec3f99f76a859e2",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 1).bin": "c8844cdaa450a9d15dd174bcd2aa181f",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 2).bin": "ef8b4f947f149c5ec47babbe4bd5c8ca",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 3).bin": "0c6c933f850ed0989d49f80be04d678d",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 4).bin": "8b8b26b4df1817f3fc592f369be50be8",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 5).bin": "41bc3558d0b29a9db05d85e04077d59d",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 6).bin": "eef788b0a1905e43d00d2ae2debb93c4",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 7).bin": "6ae649576497648c4cf977c30d622e91",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 8).bin": "97997d494fa60af58bc174529d4651a3",
+      "Carmageddon II - Carpocalypse Now (Europe) (Sold Out Software) (Track 9).bin": "4de2b0922f28693bd699363be16a4938"
+    }
+  }
+}

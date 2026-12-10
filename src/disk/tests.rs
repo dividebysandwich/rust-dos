@@ -1608,7 +1608,7 @@ fn a_joliet_cd_has_long_names() {
     // A CD image with Joliet names, which GetVolumeInformationA reports
     // with FS_UNICODE_STORED_ON_DISK.
     assert!(disk.cd_image(3).is_some());
-    assert!(!disk.cd_without_joliet(3));
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Joliet));
 
     // DOS lists the primary tree's names.
     let listed: Vec<String> = disk
@@ -1654,6 +1654,51 @@ fn a_joliet_cd_has_long_names() {
         Some("PROGRAM_")
     );
     assert!(disk.is_file("D:setup.ini"));
+}
+
+/// A Windows installer can open the primary ISO name on a disc without
+/// Joliet. DOS still lists and opens the generated short name.
+#[test]
+fn a_primary_iso_cd_keeps_its_long_names_for_windows() {
+    let mut disk = DiskController::new(scratch("primary_iso_long_names"));
+    let disc = crate::cdrom::iso9660::primary_iso_disc();
+    disk.mount_memory_image(3, "PRIMARY.ISO", disc.into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Primary));
+
+    let long = r"D:\InstallData\SETUP.INI";
+    let short = r"D:\INSTAL~1\SETUP.INI";
+    let names = disk.list_directory(r"D:\*.*", 0x10).unwrap();
+    assert!(names.iter().any(|entry| entry.filename == "INSTAL~1"));
+    assert!(!names.iter().any(|entry| entry.filename == "INSTALLDATA"));
+    let alias = disk.open_file(short, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(alias, 8).unwrap(), [33; 7]);
+    // The same spelling follows the old DOS cutoff for an ordinary DOS
+    // open, but names INSTALLDATA when opened through the Windows path.
+    let dos = disk.open_file(long, 0, PSP).unwrap();
+    assert_eq!(disk.read_file(dos, 8).unwrap(), [37; 5]);
+
+    let entries = disk.long_names("D:\\").unwrap();
+    assert!(entries.contains(&("INSTALLDATA".to_string(), "INSTAL~1".to_string())));
+    let handle = disk.long_name_call(|disk| disk.open_file(long, 0, PSP)).unwrap();
+    assert_eq!(disk.read_file(handle, 8).unwrap(), [33; 7]);
+}
+
+/// On a UDF bridge disc without Joliet, Windows 98 lists the UDF name
+/// "B&W.DOC" as its own short name (fixtures/probe-cd-udf-names), so an
+/// ordinary DOS open finds it, as a Win16 program's open does, where the
+/// primary tree has LONGNAME.DOC.
+#[test]
+fn a_udf_cd_opens_its_udf_names_in_dos_calls() {
+    let mut disk = DiskController::new(scratch("udf_names"));
+    let disc = crate::cdrom::iso9660::udf_bridge_disc(1);
+    disk.mount_memory_image(3, "UDF.ISO", disc.into(), cdrom())
+        .unwrap();
+    assert_eq!(disk.cd_long_names(3), Some(LongNames::Udf));
+    let primary = disk.open_file(r"D:\LONGNAME.DOC", 0, PSP).unwrap();
+    let expected = disk.read_file(primary, 8).unwrap();
+    let udf = disk.open_file(r"D:\B&W.DOC", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(udf, 8).unwrap(), expected);
 }
 
 /// The built-in Windows gives a CD image's label as Windows 98's CDFS
@@ -2238,9 +2283,9 @@ fn free_space_of_an_overlay_drive_takes_sizes_from_the_listings() {
     disk.close_file(h);
     disk.host_dirs.forget();
 
-    let (folders, stats) = disk.free_space_work();
+    let (folders, stats, ..) = disk.free_space_work();
     let overlay = disk.windows_free_space(4).unwrap();
-    let (after_folders, after_stats) = disk.free_space_work();
+    let (after_folders, after_stats, ..) = disk.free_space_work();
     assert_eq!(after_folders - folders, 2, "the root and SAVES");
     if cfg!(windows) {
         assert_eq!(after_stats, stats, "no file statted");

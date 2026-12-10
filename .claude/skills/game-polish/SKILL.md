@@ -1,6 +1,6 @@
 ---
 name: game-polish
-description: Play a DOS game in the rust-dos emulator for a set time (30 minutes by default), file a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
+description: Play a DOS or Windows game in the rust-dos emulator for a set time (30 minutes by default), using rust-dos's built-in Windows for all Windows game testing. File a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
 argument-hint: <game> [minutes] [--no-fix] [--no-issues]
 ---
 
@@ -15,12 +15,45 @@ Read `docs/llm-debugging.md` before you start the emulator, and follow it
 and the `debug-emulator` skill for launching, input and stopping. This
 skill covers what to do on top of that.
 
+## Windows games: use built-in Windows throughout
+
+Run every Windows game and its installer under rust-dos's built-in
+Windows. This applies to first launch, runtime setup, play, finding
+reproduction, fix validation, baseline comparisons, timing runs and
+regression fixtures. Use built-in DOS for DOS games.
+
+Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
+before setup. For the headless `--config` launch below and for fixture
+replay, set `win32=true` explicitly under `[emulator]`. If you launch a
+game profile, use `windows=builtin` under `[game]` and check for a
+`win32=false` override. The profile setting takes effect only when the
+profile is launched. Use the hardware settings in "Windows games"
+and the game's documented `win32_version`, or start with `98se` if
+none is documented. The version controls the available Windows APIs
+and requires no Windows installation or boot disk image.
+
+Never boot a separate Windows installation to install the game, recover
+files or registry entries, play, or validate a fix. If the installer,
+launcher or game fails, follow "When a game doesn't run" in
+`CONFIGURATION.md` and save the last relevant `[W32]` or `[W16]` log
+lines. Check whether a DOS stub ran before diagnosing an installer
+launcher, installer engine or game failure. For a supported archive,
+you can continue play using files extracted with `rust-dos unpack` for
+a plain `--config` run. Keep the installer failure as a finding and
+record how you obtained the files used for play.
+
+A Windows install can only serve as a separate real-system reference
+when `docs/real-behaviour.md` calls for one. Record the built-in Windows
+settings with the findings and give this rule to any subagent that
+installs, runs or validates the game.
+
 ## Arguments
 
 - **game** (required): a directory with the game's files, a game package
-  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), or the name
-  of a game in the game suite (`tests/program/gamesuite/catalog.rs`,
-  for example `doom` or `keen1`). If none is given, ask which game.
+  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), a game
+  disc image, or the name of a game in the game suite
+  (`tests/program/gamesuite/catalog.rs`, for example `doom` or `keen1`).
+  If none is given, ask which game.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
 - **`--no-fix`**: skip Phase 3: file the issues, then go on with the
@@ -60,7 +93,17 @@ needs approval for each commit" in `AGENTS.md` too.
      so in the report.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
-     on the command line or with `--config $W/game.conf`.
+     on the command line or with `--config $W/game.conf`. For a Windows
+     game, configure built-in Windows. Leave out Windows system disk
+     mounts, any drive's `-boot` flag, and any `[autoexec]` command
+     that boots an operating system.
+   - A game disc image: put a private writable C: drive and a read-only
+     CD-ROM mount (`D=<absolute disc path> cdrom -ro`) under `[drives]`
+     in `$W/game.conf`. You can also mount the CD after launch with
+     `IMGMOUNT` or `PUT /api/drive/D` with `"type":"cdrom"` and
+     `"read_only":true`, as `docs/llm-debugging.md` describes. Enable
+     built-in Windows in the launch config for a Windows game, then run
+     the installer from the mounted CD onto C:.
 3. **Build** a release build of the default branch's latest commit,
    unless a shared build of that commit is already there; then use that
    one. The build goes into a folder named after the full commit hash,
@@ -100,7 +143,10 @@ needs approval for each commit" in `AGENTS.md` too.
    since the default branch moves during a long run and Windows can't
    replace a program that is running. Record the commit (`$C`): every
    finding is against it.
-4. **Launch** headless on a free port, with the log in `$W`:
+4. **Launch** headless on a free port, with the log in `$W`. For a
+   Windows game, replace `--no-config -d $W/c` below with
+   `--config "$W/game.conf"` containing the built-in Windows settings
+   and drive mounts from setup.
 
    ```sh
    : > $W/rust-dos.out
@@ -142,11 +188,13 @@ needs approval for each commit" in `AGENTS.md` too.
    ```
 
    It writes `stats.jsonl` (speed, frame rate, CPU use, video mode, audio
-   peak and underruns every 5 s), `alerts.log` (samples that ran slower
-   than real time or saturated the host thread) and `trouble.log` (log
-   lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does, after 4 hours, or when the quiet flag
-   is there. Start it again once the flag is gone.
+   peak and underruns every 5 s; the peak is the loudest sample since your
+   last `reset_peak=true` read, below, so it rises when sound starts and
+   stays up after the sound stops), `alerts.log` (samples that ran slower
+   than real time or saturated the host thread) and `trouble.log` (log lines
+   such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It stops when
+   the emulator does, after 4 hours, or when the quiet flag is there. Start
+   it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play
@@ -170,8 +218,12 @@ than replaying one level. A useful order:
 Work in the act-then-look loop. Use `/api/screen/text` in text modes and
 `/api/screenshot` in graphics modes, and look at each screenshot rather
 than assuming what it shows. Every few minutes, `tail` the watcher's
-`alerts.log` and `trouble.log`, and read `/api/status` for the audio
-`peak` (0 while the game should make sound is a finding).
+`alerts.log` and `trouble.log`, and read the audio `peak` in
+`/api/status?reset_peak=true`: the loudest sample since your previous such
+read (plain reads, the watcher's included, leave it). 0 while the game
+should make sound is a lead. Before you file "no sound" or "silent",
+record `/ws/audio` over the scene and look for non-zero samples, since a
+peak can read 0 when the game made sound, as when another reader reset it.
 
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
@@ -185,9 +237,11 @@ rate and the audio, and Phase 4 reads the card's, the recompiler's and
 ### What counts as a finding
 
 Report what is wrong in the emulator, not the game's own design. A good
-question to ask: would this happen on a real PC of the time, or in
-DOSBox? If it would, it isn't a finding, unless it is a known bug in the
-game that the emulator should work around the way real machines did.
+question to ask: would this happen on a real PC of the time? For
+Windows behavior, use real Windows or 86Box as specified in
+`docs/real-behaviour.md`. If the real system does the same, it isn't
+a finding, unless the game needs an emulator workaround for a known
+game bug under `AGENTS.md`'s "Game fixes" rules.
 
 | Kind | What to look for |
 |---|---|
@@ -362,9 +416,12 @@ paragraphs after this list say. For each one:
    the test can't build without the fix, because it calls what the fix adds,
    push both together and say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
-   the branch, and open the pull request as a draft. It follows
-   `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7.
+   the branch, and open the pull request as a draft. Its description
+   follows `.github/pull_request_template.md`, as `AGENTS.md`'s pull
+   request lifecycle says, with `Fixes #<N>` under "Related issues" and
+   the models under "AI models". It opens with what the player sees on
+   main and with the fix. Fill in "Evidence" in step 8, and tick each
+   box of the checklist as its step is done.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
@@ -430,8 +487,8 @@ paragraphs after this list say. For each one:
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
 8. **Write the evidence before marking the pull request ready.** Put
-   the positive comparison from step 7 in a dedicated `## Evidence`
-   section of the pull request description. Start with what improved on
+   the positive comparison from step 7 under the template's "Evidence"
+   heading in the pull request description. Start with what improved on
    the branch and how the comparison shows it. Give the main and
    reviewed branch commits, the game and scene, the settings and
    measurement window, and the trace or counter that shows the changed
@@ -458,13 +515,13 @@ paragraphs after this list say. For each one:
    requirement to a change that qualifies on removed work alone.
 
    Keep the target game's proof visible even when details are in a
-   fixture or log. `Manual testing` can list tests and procedure.
-   `Regression check` reports the other programs. Neither section
-   substitutes for the positive comparison. If evidence is missing,
-   say what's pending and keep the pull request a draft. If validation
-   fails, go back to step 2. When one session runs under a coordinator,
-   send the coordinator the evidence and let it mark the pull request
-   ready.
+   fixture or log. "Evidence" also lists the tests and how to repeat the
+   check. "Regression check" reports the other programs. Neither the
+   tests nor those programs substitute for the positive comparison. If
+   evidence is missing, say what's pending and keep the pull request a
+   draft. If validation fails, go back to step 2. When one session runs
+   under a coordinator, send the coordinator the evidence and let it
+   mark the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft

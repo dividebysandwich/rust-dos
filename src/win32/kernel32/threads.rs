@@ -283,7 +283,7 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(TRUE);
     }
-    thread::end(&mut cpu.bus.win32, p, t, args[1]);
+    thread::end(cpu, p, t, args[1]);
     thread::wake(cpu);
     Some(TRUE)
 }
@@ -437,10 +437,11 @@ pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetThreadContext(handle, context): the thread's registers, as it was
-/// when it last stopped, or for the running thread, as it calls. Only the
-/// parts the context's flags name are written: programs built with
-/// Windows 98's headers keep their CONTEXT in 0CCh bytes, with their own
-/// data after it.
+/// when it last stopped, or for the running thread, as it calls; a Win16
+/// task's debug registers are those the tasks share now, if they do
+/// (`win16::task::share_debug_registers`). Only the parts the context's
+/// flags name are written: programs built with Windows 98's headers keep
+/// their CONTEXT in 0CCh bytes, with their own data after it.
 pub(super) fn get_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(which) = thread_of(cpu, args[0]) else {
         return Some(FALSE);
@@ -454,10 +455,25 @@ pub(super) fn get_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (Context::of(cpu), control::save_image(cpu), seh::debug_registers(cpu))
     } else {
         let thread = thread_at(cpu, which);
-        (thread.ctx, thread.fpu_image(), thread.dr)
+        let (ctx, fpu) = (thread.ctx, thread.fpu_image());
+        (ctx, fpu, stopped_debug_registers(cpu, which))
     };
     seh::write_context_parts(cpu, at, &ctx, &fpu, &dr, flags);
     Some(TRUE)
+}
+
+/// The debug registers of the thread `which`, which doesn't run: its
+/// own, or for a Win16 task that shares them those all tasks share
+/// (`win16::task::debug_registers`), which the running task may have
+/// changed since this one stopped.
+fn stopped_debug_registers(cpu: &mut Cpu, which: (usize, usize)) -> seh::DebugRegs {
+    let thread = thread_at(cpu, which);
+    let (tid, dr) = (thread.id, thread.dr);
+    if crate::win16::task::shares_debug_registers(&cpu.bus.win32, tid) {
+        crate::win16::task::debug_registers(cpu)
+    } else {
+        dr
+    }
 }
 
 /// SetThreadContext(handle, context): the parts of the thread's registers
@@ -470,10 +486,11 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
+    let sets_dr = cpu.bus.guest_read_32(args[1]) & seh::CONTEXT_DEBUG_REGISTERS != 0;
+    let mut dr = stopped_debug_registers(cpu, which);
     let thread = thread_at(cpu, which);
     let mut ctx = thread.ctx;
     let mut fpu = thread.fpu_image();
-    let mut dr = thread.dr;
     let had_fpu = !thread.fpu.is_empty();
     seh::read_context(cpu, args[1], &mut ctx, &mut fpu, &mut dr);
     if cpu.bus.guest_faulted() {
@@ -481,9 +498,26 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let thread = thread_at(cpu, which);
     thread.ctx = ctx;
-    thread.dr = seh::settable(&dr);
     if had_fpu || fpu != thread::INITIAL_FPU {
         thread.fpu = fpu.to_vec();
+    }
+    // A context without the debug registers leaves them as they are:
+    // the thread's own, and the shared ones, which may be the processor's
+    // now and would lose the bits SetThreadContext can't set.
+    if !sets_dr {
+        return Some(TRUE);
+    }
+    thread.dr = seh::settable(&dr);
+    // Shared ones are every task's, the running one's included.
+    let (tid, dr) = (thread.id, thread.dr);
+    let win32 = &mut cpu.bus.win32;
+    let shared = crate::win16::task::share_debug_registers(win32, tid, &dr);
+    let running = win32
+        .processes
+        .get(win32.running)
+        .and_then(|p| p.current_thread());
+    if shared && running.is_some_and(|r| crate::win16::is_task(win32, r.id)) {
+        seh::set_debug_registers(cpu, &dr);
     }
     Some(TRUE)
 }

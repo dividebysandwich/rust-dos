@@ -47,14 +47,47 @@ pub(crate) const TIB_TLS_ARRAY: u32 = 0x2C;
 pub(crate) const TIB_PROCESS: u32 = 0x30;
 
 /// Where the process's database is: in the block of the command line,
-/// after the ANSI one. Of its fields only the process heap at 18h is
-/// filled, which Windows 95 has there as Windows NT has it in the PEB
-/// that fs:[30h] points to there: Wine's DLLs read it so for
-/// GetProcessHeap.
+/// after the ANSI one, in the shared arena. Of its fields only the
+/// process heap at 18h is filled, which Windows 95 has there as Windows
+/// NT has it in the PEB that fs:[30h] points to there: Wine's DLLs read
+/// it so for GetProcessHeap.
 pub(crate) fn process_block(command_line: u32) -> u32 {
     command_line + PAGE / 2
 }
 const PROCESS_HEAP: u32 = 0x18;
+
+/// Where the program's module record is: the page after the Unicode
+/// command line, in the same block. Windows 98 SE's KERNEL32 keeps one
+/// for each module (its IMTE), and GetModuleHandleA(NULL) leaves EDX
+/// pointing at the program's (fixtures/probe-getmodulehandle-edx).
+/// Protections read it: that of Battle Isle: The Andosia War checks that
+/// +8 is FFFFFFFFh and then changes SizeOfImage in the headers' copy at
+/// +4. Only the fields the probe showed are filled. The probe compared
+/// the copy's NT headers; the section table that follows them is copied
+/// too, as far as the page holds it. Windows 95 wasn't probed, and gets
+/// the same record.
+///
+/// | Offset | Field |
+/// |---|---|
+/// | 00h | 0 |
+/// | 04h | a copy of the NT headers and the section table |
+/// | 08h | FFFFFFFFh |
+/// | 0Ch | the program's path, as GetModuleFileNameA gives it |
+/// | 10h | its file name, in that path |
+/// | 14h, 16h | the path's and the name's lengths, words |
+/// | 24h | the image's base |
+pub(crate) fn module_record(command_line: u32) -> u32 {
+    command_line + 2 * PAGE
+}
+const RECORD_HEADERS: u32 = 0x04;
+const RECORD_MARK: u32 = 0x08;
+const RECORD_PATH: u32 = 0x0C;
+const RECORD_NAME: u32 = 0x10;
+const RECORD_PATH_LEN: u32 = 0x14;
+const RECORD_BASE: u32 = 0x24;
+/// Where the record's path and its headers' copy are, in its page.
+const RECORD_PATH_AT: u32 = 0x40;
+const RECORD_HEADERS_AT: u32 = 0x180;
 
 /// Windows 95's directories, where the built-in DLLs are said to be and
 /// which the search for a DLL goes through.
@@ -107,15 +140,106 @@ pub struct Loaded {
     pub stack: (u32, u32),
 }
 
+/// Where Windows 3.1's VMM is in the Win16 process: the start of the shared
+/// arena, 80000000h, as WIN386 has it in enhanced mode (Windows 95 has its
+/// shared arena there instead). Measured on Windows for Workgroups 3.11 on
+/// 86Box (tests/win16/data/win31-vmm/): VMM's pages, with its data, are
+/// there from 80001000h on, open to level 3 and writable from there, VMM's
+/// page directory among them at `WIN31_PAGE_DIRECTORY`. Windows 3.1
+/// programs that run their own code at level 0 may read and write VMM's
+/// pages and walk the page directory there; the shim `Win31Vmm` gives them
+/// the pages up to the directory and the directory (`commit_win31_vmm`).
+pub const WIN31_VMM: u32 = SHARED;
+
+/// Where Windows 3.1's VMM maps its page directory (`WIN31_VMM`).
+pub const WIN31_PAGE_DIRECTORY: u32 = WIN31_VMM + 0x3_8000;
+
+/// The linear address space `reserve_win31_vmm` reserves.
+const WIN31_VMM_LEN: u32 = 0x4_0000;
+
+/// Reserve Windows 3.1's VMM's place (`WIN31_VMM`) in the Win16
+/// process's memory, its address space alone: no page, no memory. The
+/// TIB and the other blocks the shared arena holds come after it, so it
+/// is free when a task with the shim `Win31Vmm` starts after others
+/// (`commit_win31_vmm`).
+fn reserve_win31_vmm(memory: &mut Memory) -> Option<()> {
+    memory.reserve(Some(WIN31_VMM), WIN31_VMM_LEN, SHARED, SYSTEM)?;
+    Some(())
+}
+
+/// Put Windows 3.1's VMM's pages in its place (`reserve_win31_vmm`): zeroed
+/// pages from 80001000h up to the page directory, and the process's own
+/// page directory at `WIN31_PAGE_DIRECTORY`, all writable and open to level
+/// 3, as Windows for Workgroups 3.11 maps them. A known problem comes with
+/// the writable directory: an entry a task writes there maps what it says,
+/// so a page mapped twice, or one of another process, can go back to the
+/// pool twice, or go out to the page file while another entry still maps it
+/// (#3489). VMM's code isn't the built-in Windows', so its pages are zeros
+/// where Windows 3.1 has VMM's data; what a program can find is that they
+/// are there, and the page directory it walks. The pages come from the pool
+/// and never go out to the page file, as the system's own don't. `NoPlace`
+/// without the reservation, as in a process restored from a state saved
+/// before it, whose shared arena may have blocks there; `NoMemory`, having
+/// given back what it took, when the pool runs out. Each failure has a line
+/// in the log.
+pub fn commit_win31_vmm(
+    memory: &mut Memory,
+    bus: &mut crate::bus::Bus,
+) -> Result<(), Win31VmmFailure> {
+    let reserved = memory.region(WIN31_VMM).map(|r| (r.start, r.len));
+    if reserved != Some((WIN31_VMM, WIN31_VMM_LEN)) {
+        bus.log_string(
+            "[W16] No Windows 3.1 VMM: its place at 80000000h isn't kept in this Win16 \
+             process, one restored from a state saved before it was",
+        );
+        return Err(Win31VmmFailure::NoPlace);
+    }
+    let pages = WIN31_VMM + PAGE..WIN31_PAGE_DIRECTORY;
+    let done = memory
+        .commit(bus, pages.start, pages.end - pages.start, WRITABLE | USER)
+        .and_then(|_| {
+            let directory = memory.cr3;
+            memory.map(bus, WIN31_PAGE_DIRECTORY, directory, WRITABLE | USER)
+        });
+    if done.is_none() {
+        for page in pages.step_by(PAGE as usize) {
+            memory.unmap(bus, page);
+        }
+        bus.log_string("[W16] No Windows 3.1 VMM: no memory left for its pages");
+    }
+    done.ok_or(Win31VmmFailure::NoMemory)
+}
+
+/// Why `commit_win31_vmm` couldn't put VMM's pages in place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Win31VmmFailure {
+    /// The Win16 process doesn't keep VMM's place: it was restored from
+    /// a state saved before it did.
+    NoPlace,
+    /// The pool has no pages left for them.
+    NoMemory,
+}
+
+/// Take Windows 3.1's VMM's pages away again (`commit_win31_vmm`), the
+/// page directory's mapping too; its place stays kept.
+pub fn release_win31_vmm(memory: &mut Memory, bus: &mut crate::bus::Bus) {
+    for page in (WIN31_VMM + PAGE..=WIN31_PAGE_DIRECTORY).step_by(PAGE as usize) {
+        memory.unmap(bus, page);
+    }
+}
+
 /// Make the process of the program `path`, whose file is `file`, with
-/// `environment`, whose PATH the search for its DLLs goes through. Fails
-/// with a message for the user; then nothing is left taken.
+/// `environment`, whose PATH the search for its DLLs goes through; for
+/// the Win16 process (`win16`), with Windows 3.1's VMM's place
+/// (`WIN31_VMM`). Fails with a message for the user; then nothing is
+/// left taken.
 pub fn load(
     cpu: &mut Cpu,
     path: &str,
     line: &str,
     file: &[u8],
     environment: Vec<String>,
+    win16: bool,
 ) -> Result<Loaded, String> {
     let name = path
         .rsplit(['\\', '/', ':'])
@@ -145,7 +269,7 @@ pub fn load(
         environment,
         ..Process::default()
     };
-    let loaded = build(cpu, &mut memory, &mut process, line, &mut image, &imports);
+    let loaded = build(cpu, &mut memory, &mut process, line, &mut image, &imports, win16);
     match loaded {
         Some(Ok(mut loaded)) => {
             process.memory = memory;
@@ -171,9 +295,16 @@ fn build(
     line: &str,
     image: &mut pe::Image,
     imports: &[pe::ImportedDll],
+    win16: bool,
 ) -> Option<Result<Loaded, String>> {
     let name = process.name.clone();
     let bus = &mut cpu.bus;
+
+    // The Win16 process: Windows 3.1's VMM's place, before anything else
+    // takes the start of the shared arena.
+    if win16 {
+        reserve_win31_vmm(memory)?;
+    }
 
     // The thread's TIB, and the system's tables.
     let tib = memory.reserve(None, GRANULARITY, SHARED, SYSTEM)?;
@@ -294,9 +425,13 @@ fn build(
     process.heap = Heap::new(heap, HEAP_RESERVE, true);
 
     // The command line, in a block of the process's own: in ANSI, and
-    // in the page after it in Unicode (GetCommandLineW).
-    let data = memory.reserve(None, GRANULARITY, PRIVATE, SHARED)?;
-    memory.commit(bus, data, 2 * PAGE, USER | WRITABLE)?;
+    // in the page after it in Unicode (GetCommandLineW). It is in the
+    // shared arena with the process's database, as on Windows 98 SE,
+    // where fs:[30h] and GetCommandLineA give addresses there (81719xxxh,
+    // fixtures/probe-vwin32-int21dispatch). Protections tell Windows 95
+    // from NT by that: a database below 2 GB is NT's PEB, which they walk.
+    let data = memory.reserve(None, GRANULARITY, SHARED, SYSTEM)?;
+    memory.commit(bus, data, 3 * PAGE, USER | WRITABLE)?;
     let mut line = crate::dosstr::to_bytes(line);
     line.truncate(PAGE as usize / 2 - 1);
     line.push(0);
@@ -307,6 +442,7 @@ fn build(
     memory.write(bus, data + PAGE, &wide)?;
     process.command_line = data;
     memory.write_32(bus, process_block(data) + PROCESS_HEAP, process.heap.base)?;
+    write_module_record(bus, memory, module_record(data), base, image, &process.path)?;
 
     // The TIB.
     for (field, value) in [
@@ -361,6 +497,52 @@ fn map_image(
         )?;
     }
     memory.write(bus, base, &image.data)
+}
+
+/// Writes the program's module record (`module_record`) at `record`, for
+/// `image`, mapped at `base`, whose file is `path`. The headers' copy is
+/// taken from `image`, which `map_image` wrote to the guest, so headers
+/// that run past the image's end are cut short and don't fail the load.
+fn write_module_record(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    record: u32,
+    base: u32,
+    image: &pe::Image,
+    path: &str,
+) -> Option<()> {
+    // The NT headers and the section table, as far as the page holds.
+    let data = &image.data;
+    let word = |at: usize, offset: usize| {
+        let at = at.saturating_add(offset);
+        data.get(at..at.saturating_add(2))
+            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]) as usize)
+    };
+    let nt = word(0x3C, 0) | word(0x3E, 0) << 16;
+    let (sections, optional) = (word(nt, 6), word(nt, 20));
+    let room = (PAGE - RECORD_HEADERS_AT) as usize;
+    let end = nt.saturating_add((24 + optional + 40 * sections).min(room));
+    let headers = &data[nt.min(data.len())..end.min(data.len())];
+    memory.write(bus, record + RECORD_HEADERS_AT, headers)?;
+
+    let mut path = crate::dosstr::to_bytes(path);
+    path.truncate((RECORD_HEADERS_AT - RECORD_PATH_AT) as usize - 1);
+    let name = path.iter().rposition(|&b| b == b'\\').map_or(0, |i| i + 1) as u32;
+    let path_len = path.len() as u32;
+    path.push(0);
+    memory.write(bus, record + RECORD_PATH_AT, &path)?;
+
+    for (field, value) in [
+        (RECORD_HEADERS, record + RECORD_HEADERS_AT),
+        (RECORD_MARK, 0xFFFF_FFFF),
+        (RECORD_PATH, record + RECORD_PATH_AT),
+        (RECORD_NAME, record + RECORD_PATH_AT + name),
+        (RECORD_BASE, base),
+    ] {
+        memory.write_32(bus, record + field, value)?;
+    }
+    let lengths = path_len | (path_len - name) << 16;
+    memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
 }
 
 /// The command line of a program DOS started: its path and the PSP's
@@ -565,6 +747,25 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
         let path = module_path(disk, name)?;
         return disk.is_file(&path).then_some(path);
     }
+    search_path(l, file)
+}
+
+/// Whether `name` is a relative path with a folder in it, such as
+/// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
+/// root, a separator, and a first folder other than `.` or `..`. A path
+/// that starts with `.\` or `..\` names a file from the current
+/// directory alone (fixtures/probe-loadlibrary-relative, cases C and N).
+fn relative_with_folder(name: &str) -> bool {
+    let first = name.split(['\\', '/']).next().unwrap_or("");
+    name.contains(['\\', '/']) && !name.contains(':') && !matches!(first, "" | "." | "..")
+}
+
+/// The first file `relative` names in a folder of the DLL search path, as
+/// `find_file` searches for a bare name: Windows appends a relative path
+/// to each folder of the search path in turn (Microsoft's LoadLibraryEx
+/// reference, Remarks). Its full DOS path.
+fn search_path(l: &Loader, relative: &str) -> Option<String> {
+    let disk = &l.bus.disk;
     let mut dirs = vec![l.first_dir.clone()];
     dirs.extend(disk.qualify_directory("X"));
     dirs.push(SYSTEM_DIR.to_string());
@@ -579,22 +780,22 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     }
     dirs.into_iter()
         .filter(|d| !d.is_empty())
-        .map(|d| join(&d, file))
+        .map(|d| join(&d, relative))
         .find(|p| disk.is_file(p))
         .and_then(|p| disk.qualify_path(&p))
 }
 
-/// The contents of the file at the DOS path `path`.
+/// The contents of the file at the DOS path `path`, a module to load:
+/// reading what the loader reads takes the drive's time
+/// (`diskio::program_image_len`).
 fn read_file(bus: &mut Bus, path: &str) -> Option<crate::memfs::Bytes> {
     let bytes = bus.disk.file_data(path)?.read().ok()?;
     if let Some(drive) = bus.disk.drive_of(path) {
         let key = bus.disk.file_key(path);
         let access = crate::disknoise::Access::File { write: false, key };
-        bus.drive_activity(
-            drive,
-            crate::diskio::OPEN_BYTES + bytes.len() as u32,
-            access,
-        );
+        let image = crate::diskio::program_image_len(&bytes, true) as u32;
+        bus.drive_activity(drive, crate::diskio::OPEN_BYTES + image, access);
+        bus.cd_path_read(path, image);
     }
     Some(bytes)
 }
@@ -722,6 +923,17 @@ pub(super) fn load_module(
     flags: u32,
     importer: &str,
 ) -> Result<u32, LoadError> {
+    // A relative path with a folder in it, as the mTropolis player loads
+    // its plug-ins (`mPlugins\Basic.x32`, beside the program): the first
+    // file it names along the search path, loaded by that full path. Its
+    // file name is the one `module_file_name` gives, so `SUB\DEP` looks
+    // for SUB\DEP.DLL, as a full path does (#2755).
+    if relative_with_folder(name) {
+        let relative = join(&directory_of(name), &module_file_name(name));
+        if let Some(path) = search_path(l, &relative) {
+            return load_module(l, &path, flags, importer);
+        }
+    }
     let file = module_file_name(name);
     let datafile = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
 
@@ -1041,9 +1253,13 @@ fn bind_imports(
         .modules
         .iter()
         .any(|m| m.base == base && m.flags & GUEST != 0);
-    for dll in imports {
+    for (index, dll) in imports.iter().enumerate() {
         let dep = load_module(l, &dll.name, 0, importer)?;
         deps.push(dep);
+        if let Some(descriptors) = descriptors {
+            let at = base.wrapping_add(descriptors + pe::IMPORT_DESCRIPTOR_SIZE * index as u32);
+            mark_bound(l, at, dep);
+        }
         // A built-in DLL, or a forwarder file of the system directory,
         // whose functions the built-in DLL behind it lacks are as missing
         // as the built-in DLL's own.
@@ -1121,6 +1337,22 @@ fn bind_imports(
     }
     open_import_pages(l, base, imports, descriptors);
     Ok(deps)
+}
+
+/// Mark the import descriptor at `at` as bound to the DLL at `dll`, as
+/// Windows 98's loader does when it binds the descriptor's address table:
+/// its TimeDateStamp gets the DLL's time stamp, and its ForwarderChain the
+/// DLL's base (fixtures/probe-suspended-process-win98). Carmageddon II's
+/// SafeDisc 1 loader reads a descriptor whose TimeDateStamp is 0 as
+/// unbound, and takes the address table's entries for names (#3636).
+fn mark_bound(l: &mut Loader, at: u32, dll: u32) {
+    let header = peek_32(l.bus, l.memory, dll.wrapping_add(0x3C));
+    let stamp = header
+        .and_then(|pe| peek_32(l.bus, l.memory, dll.wrapping_add(pe).wrapping_add(8)))
+        .unwrap_or(0);
+    // A damaged table fails the binding of its entries, which says so.
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(4), stamp);
+    let _ = l.memory.write_32(l.bus, at.wrapping_add(8), dll);
 }
 
 /// Leave writable the pages of the module at `base` that hold its import
@@ -1589,3 +1821,4 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+

@@ -1,5 +1,6 @@
-//! FormatMessageA: messages from a string or from the system's table,
-//! with inserts (%1 to %99) formatted as wsprintf formats them.
+//! FormatMessageA: messages from a string, a module's message table or
+//! the system's table, with inserts (%1 to %99) formatted as wsprintf
+//! formats them.
 
 use super::set_error;
 use super::text::{read_string, read_wide_string, wide_to_ansi};
@@ -301,14 +302,82 @@ pub(crate) fn system_text(id: u32) -> Option<&'static str> {
     MESSAGES.iter().find(|&&(n, _)| n == id).map(|&(_, text)| text)
 }
 
+/// The text of message `id` in a message table (the data of an
+/// RT_MESSAGETABLE resource, `table`), as ANSI bytes up to its first
+/// zero: its block's entries are counted from the block's first id, and
+/// a Unicode entry is converted. None if no block has `id`, or the table
+/// ends early. A damaged count of blocks or entry length can't make the
+/// search run past the table or for longer than its size.
+fn table_message(cpu: &Cpu, table: &[u8], id: u32) -> Option<Vec<u8>> {
+    let word = |at: usize| {
+        let bytes = table.get(at..at.checked_add(2)?)?;
+        Some(u16::from_le_bytes(bytes.try_into().ok()?))
+    };
+    let count = u32::from_le_bytes(table.get(..4)?.try_into().ok()?) as usize;
+    // Each block's header: its first and last id and its entries' offset.
+    let (low, mut at) = table
+        .get(4..)?
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .take(count)
+        .map(|header| {
+            let field = |i: usize| u32::from_le_bytes(header.as_chunks::<4>().0[i]);
+            (field(0), field(1), field(2))
+        })
+        .find(|&(low, high, _)| (low..=high).contains(&id))
+        .map(|(low, _, at)| (low, at as usize))?;
+    // An entry of length 0 would hold the walk on it to the end, so the
+    // walk stops there.
+    for _ in low..id {
+        match word(at)? {
+            0 => break,
+            length => at = at.checked_add(length as usize)?,
+        }
+    }
+    let (length, unicode) = (word(at)? as usize, word(at + 2)? & 1 != 0);
+    let text = table.get(at + 4..at.checked_add(length.max(4))?)?;
+    Some(if unicode {
+        let units: Vec<u16> = text
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_le_bytes(c))
+            .take_while(|&u| u != 0)
+            .collect();
+        wide_to_ansi(cpu, &units)
+    } else {
+        text.iter().copied().take_while(|&b| b != 0).collect()
+    })
+}
+
+/// Message `id` of the message table of the module `module` (0: the
+/// program) in `language`, as FORMAT_MESSAGE_FROM_HMODULE reads it.
+/// Some(None) if the module has no table in that language or the table
+/// has no such message; None if a page of the table isn't there.
+fn module_message(cpu: &mut Cpu, module: u32, id: u32, language: u16) -> Option<Option<Vec<u8>>> {
+    let Ok((at, size)) = super::module::message_table(cpu, module, language) else {
+        return Some(None);
+    };
+    let mut table = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(at, &mut table);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    Some(table_message(cpu, &table, id))
+}
+
 /// FormatMessageA: the message from the string `args[1]`
-/// (FORMAT_MESSAGE_FROM_STRING) or the system's message `args[2]`, with
+/// (FORMAT_MESSAGE_FROM_STRING), else message `args[2]` in language
+/// `args[3]` of the message table of the module `args[1]`
+/// (FORMAT_MESSAGE_FROM_HMODULE; 0 is the program), and if that has none
+/// and FORMAT_MESSAGE_FROM_SYSTEM is set, the system's message, with
 /// the arguments `args[6]`, into `args[4]` (`args[5]` bytes), or with
 /// FORMAT_MESSAGE_ALLOCATE_BUFFER into a buffer of the heap whose address
 /// goes to `args[4]`. Returns the length without the zero; 0 when the
 /// message is empty, without an error.
 pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[flags, source, id, _language, to, size, arguments] = args else {
+    let &[flags, source, id, language, to, size, arguments] = args else {
         unreachable!()
     };
     let from =
@@ -320,9 +389,17 @@ pub(super) fn format_message_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = if flags & FORMAT_MESSAGE_FROM_STRING != 0 {
         read_string(cpu, source)?
     } else {
-        let system =
-            flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 || source == 0 || source == super::DLL.base;
-        let Some(text) = system.then(|| system_message(id)).flatten() else {
+        // KERNEL32's messages are the system's.
+        let module = flags & FORMAT_MESSAGE_FROM_HMODULE != 0 && source != super::DLL.base;
+        let system = flags & FORMAT_MESSAGE_FROM_SYSTEM != 0 || source == super::DLL.base;
+        let mut text = None;
+        if module {
+            text = module_message(cpu, source, id, language as u16)?;
+        }
+        if text.is_none() && system {
+            text = system_message(id);
+        }
+        let Some(text) = text else {
             set_error(cpu, ERROR_MR_MID_NOT_FOUND);
             return Some(0);
         };

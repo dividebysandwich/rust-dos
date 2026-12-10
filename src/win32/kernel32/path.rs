@@ -648,7 +648,11 @@ pub(super) fn delete(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if disk.get_file_attribute(path).is_ok_and(|a| a & 0x01 != 0) {
         return Err(ERROR_ACCESS_DENIED);
     }
-    disk.delete_file(path).map_err(u32::from)
+    // So does a program's or DLL's file while a process has it loaded.
+    if super::loaded_module(cpu, path) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    cpu.bus.disk.delete_file(path).map_err(u32::from)
 }
 
 /// A file's bytes, its DOS time and date and its attributes.
@@ -657,15 +661,21 @@ type Whole = (Vec<u8>, (u16, u16), u16);
 /// The file `path`, read through DOS.
 pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
     let sft = open_to_read(cpu, path)?;
-    let disk = &mut cpu.bus.disk;
     let mut data = Vec::new();
     let result = loop {
-        match disk.read_file(sft, 0x8000) {
+        match cpu.bus.disk.read_file(sft, 0x8000) {
             Ok(bytes) if bytes.is_empty() => break Ok(()),
-            Ok(bytes) => data.extend(bytes),
+            Ok(bytes) => {
+                // The drive's time and noise, as a handle's read takes
+                // them.
+                let n = bytes.len() as u32;
+                data.extend(bytes);
+                crate::interrupts::int21::bus_file_io(&mut cpu.bus, sft, n, Some(false));
+            }
             Err(code) => break Err(code as u32),
         }
     };
+    let disk = &mut cpu.bus.disk;
     let stamp = disk.file_time(sft).unwrap_or((0, 0x21));
     disk.close_file(sft);
     let attr = disk.get_file_attribute(path).unwrap_or(0x20);
@@ -833,7 +843,8 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if from_full == to_full {
         return Ok(());
     }
-    if open_sharing(cpu, from).is_some() {
+    // Nor one whose program or DLL a process has loaded.
+    if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
         return Err(ERROR_ACCESS_DENIED);
     }
     let disk = &mut cpu.bus.disk;

@@ -120,6 +120,7 @@ fn make_process(cpu: &mut Cpu, environment: Vec<String>) -> Result<(), String> {
         None,
         Vec::new(),
         true,
+        true,
     )?;
     let pid = created.process.1;
     cpu.bus.win32.win16.pid = pid;
@@ -219,7 +220,9 @@ pub fn start(
 ) -> Result<(), String> {
     let arguments = line.get(path.len()..).unwrap_or("").to_string();
     let made = ensure_process(cpu, environment)?;
-    if let Err(e) = create_task(cpu, path, &arguments, 1, 0) {
+    let created = load_program(cpu, path)
+        .and_then(|(index, inits)| create_task(cpu, index, &inits, &arguments, 1, 0));
+    if let Err(e) = created {
         if made {
             discard_process(cpu);
         }
@@ -249,35 +252,40 @@ pub fn spawn(
     environment: Vec<String>,
 ) -> Result<Spawned, String> {
     let made = ensure_process(cpu, environment)?;
-    let i = match create_task(cpu, path, arguments, show, parent) {
-        Ok(i) => i,
+    let created = load_program(cpu, path)
+        .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent));
+    match created {
+        Ok(i) => Ok(spawned(cpu, i)),
         Err(e) => {
             if made {
                 discard_process(cpu);
             }
-            return Err(e);
+            Err(e)
         }
-    };
+    }
+}
+
+/// What `spawn` made of the task at `i` in `State::tasks`.
+fn spawned(cpu: &Cpu, i: usize) -> Spawned {
     let task = &cpu.bus.win32.win16.tasks[i];
     let tid = task.tid;
     let thread_object = super::win16_ref(cpu)
         .and_then(|p| p.threads.iter().find(|t| t.id == tid))
         .map_or(0, |t| t.object);
-    Ok(Spawned {
+    Spawned {
         task: task.handle,
         process: (task.process_object, task.process_id),
         thread: (thread_object, tid),
-    })
+    }
 }
 
-/// Make a task of the program at `path`. Its place in `State::tasks`.
-fn create_task(
-    cpu: &mut Cpu,
-    path: &str,
-    arguments: &str,
-    show: u16,
-    parent: u16,
-) -> Result<usize, String> {
+/// Load the program at `path` for a new task, as LoadModule does before
+/// it makes one: the module and those it imports from. Its place in
+/// `State::modules`, and the handles of the libraries loaded with it
+/// whose entry points are yet to run, which the task runs first. Fails
+/// with a message, when there are too many tasks or the file is a
+/// library or a part of Windows.
+fn load_program(cpu: &mut Cpu, path: &str) -> Result<(usize, Vec<u16>), String> {
     let live = cpu
         .bus
         .win32
@@ -291,19 +299,40 @@ fn create_task(
     }
     let mut inits = Vec::new();
     let index = module::load(cpu, path, "", &mut inits)?;
-    let m = cpu.bus.win32.win16.modules[index].clone();
-    if m.flags & ne::LIBMODULE != 0 {
-        module::release(cpu, m.handle);
+    let m = &cpu.bus.win32.win16.modules[index];
+    let (handle, library, builtin) = (m.handle, m.flags & ne::LIBMODULE != 0, m.builtin);
+    if library {
+        module::release(cpu, handle);
         return Err(format!("{} is a library, not a program.", path));
     }
     // KERNEL, USER and GDI are programs by their flags, but the built-in
     // ones have stubs where a program's code starts: their files in the
     // system directory don't start.
-    if m.builtin.is_some() {
-        module::release(cpu, m.handle);
+    if builtin.is_some() {
+        module::release(cpu, handle);
         return Err(format!("{} is a part of Windows, not a program.", path));
     }
-    let parsed = module::parsed_of(cpu, &m).ok_or("The program can't be read.")?;
+    let modules = &cpu.bus.win32.win16.modules;
+    Ok((index, inits.iter().map(|&i| modules[i].handle).collect()))
+}
+
+/// Make a task of the program `load_program` loaded at `index` in
+/// `State::modules`, which runs the entry points of the libraries
+/// `inits` first. Its place in `State::tasks`. A task that can't be made
+/// releases the module.
+fn create_task(
+    cpu: &mut Cpu,
+    index: usize,
+    inits: &[u16],
+    arguments: &str,
+    show: u16,
+    parent: u16,
+) -> Result<usize, String> {
+    let m = cpu.bus.win32.win16.modules[index].clone();
+    let Some(parsed) = module::parsed_of(cpu, &m) else {
+        module::release(cpu, m.handle);
+        return Err("The program can't be read.".to_string());
+    };
     let prev = cpu
         .bus
         .win32
@@ -314,8 +343,15 @@ fn create_task(
         .map(|t| t.instance)
         .next_back()
         .unwrap_or(0);
-    let instance = module::new_instance(cpu, index);
-    if parsed.auto_data != 0 && instance == 0 {
+    // A program that loads its own segments has its instance once its
+    // loader has run (`boot_program`).
+    let booting = m.unbooted;
+    let instance = if booting {
+        0
+    } else {
+        module::new_instance(cpu, index)
+    };
+    if parsed.auto_data != 0 && instance == 0 && !booting {
         module::release(cpu, m.handle);
         return Err(format!("There isn't enough memory to run {}.", m.name));
     }
@@ -323,6 +359,7 @@ fn create_task(
     // The task database in conventional memory, with the PDB at 100h,
     // which has a selector of its own (dos.rs).
     let Some((tdb, psp)) = new_tdb(cpu) else {
+        free_instance(cpu, instance, m.dgroup);
         module::release(cpu, m.handle);
         return Err(format!("There isn't enough memory to run {}.", m.name));
     };
@@ -348,45 +385,67 @@ fn create_task(
     // WaitEvent(0) takes without giving up its turn.
     super::write_16(cpu, tdb_base + TDB_EVENTS, 1);
 
-    // The 16-bit stack, in the automatic data segment unless the header
-    // says otherwise.
-    let (ss_seg, sp) = parsed.ss_sp;
-    let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
-        global::handle_to_sel(instance)
+    // Its registers as Windows 3.1 starts a program with them, or, for a
+    // program that loads its own segments, KERNEL's BootTask on a stack
+    // of its own, which runs the loader first (`boot_program`).
+    let ctx = if booting {
+        let stack = global::alloc(cpu, global::GMEM_ZEROINIT, BOOT_STACK as u32, tdb, false);
+        let stub = super::builtin::stub_address(cpu, 0, "BootTask").unwrap_or(0);
+        if stack == 0 || stub == 0 {
+            free_tdb(cpu, tdb, psp);
+            module::release(cpu, m.handle);
+            return Err(format!("There isn't enough memory to run {}.", m.name));
+        }
+        let ss = global::handle_to_sel(stack);
+        let mut ctx = Context {
+            eip: stub & 0xFFFF,
+            eflags: 0x0202,
+            seg: [psp, (stub >> 16) as u16, ss, ss, 0, 0],
+            ..Context::default()
+        };
+        ctx.gpr[ESP] = BOOT_STACK as u32;
+        ctx
     } else {
-        m.segments
-            .get(ss_seg as usize - 1)
-            .map_or(0, |s| s.selector)
+        match entry_context(&m, &parsed, instance, prev, psp) {
+            Some(ctx) => ctx,
+            None => {
+                free_tdb(cpu, tdb, psp);
+                free_instance(cpu, instance, m.dgroup);
+                module::release(cpu, m.handle);
+                return Err(format!("{} has no entry point.", m.name));
+            }
+        }
     };
-    let sp = if sp != 0 {
-        sp
-    } else {
-        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
-        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(parsed.stack)
-    } & !1;
-    let (cs_seg, ip) = parsed.cs_ip;
-    let Some(cs) = m
-        .segments
-        .get(cs_seg.max(1) as usize - 1)
-        .map(|s| s.selector)
-    else {
-        free_tdb(cpu, tdb, psp);
-        module::release(cpu, m.handle);
-        return Err(format!("{} has no entry point.", m.name));
-    };
+    let (cs, ip) = (ctx.seg[Seg::CS as usize], ctx.eip as u16);
+    let (ss, sp) = (ctx.seg[Seg::SS as usize], ctx.gpr[ESP] as u16);
 
-    // Its registers as Windows 3.1 starts a program with them.
-    let mut ctx = Context {
-        eip: ip as u32,
-        eflags: 0x0202,
-        seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
-        ..Context::default()
+    // Its shims: the Win16 process's, which the `win32_shims` setting
+    // gave it, and those of the game fixes for its file (CHIP's shop's
+    // Windows 3.1). Windows 3.1's VMM, which it may bring, is the whole
+    // process's from now on.
+    let fixed = crate::win32::fixed_shims(
+        cpu,
+        &m.path,
+        m.file.len(),
+        crate::win32::ShimFinder::Win16Task,
+    );
+    let shims = super::win16_ref(cpu)
+        .map_or(crate::win32::shims::Shims::NONE, |p| *p.shims)
+        .union(fixed);
+    // The debug registers of the process's threads, which VMM's set
+    // replaces, to give back if the task doesn't start after all.
+    let own_registers: Vec<(u32, crate::win32::seh::DebugRegs)> = super::win16_ref(cpu)
+        .map(|p| p.threads.iter().map(|t| (t.id, t.dr)).collect())
+        .unwrap_or_default();
+    let brings_vmm = match bring_win31_vmm(cpu, shims, fixed, &m.name) {
+        Ok(brings) => brings,
+        Err(message) => {
+            free_tdb(cpu, tdb, psp);
+            free_instance(cpu, instance, m.dgroup);
+            module::release(cpu, m.handle);
+            return Err(message);
+        }
     };
-    ctx.gpr[EBX] = parsed.stack as u32;
-    ctx.gpr[ECX] = parsed.heap as u32;
-    ctx.gpr[EDI] = instance as u32;
-    ctx.gpr[ESI] = prev as u32;
-    ctx.gpr[ESP] = sp as u32;
 
     // Its thread: the Win16 process's main thread for the first task,
     // else a new one.
@@ -401,7 +460,11 @@ fn create_task(
         match new_thread(cpu, ctx) {
             Some(made) => made,
             None => {
+                if brings_vmm {
+                    drop_win31_vmm(cpu, &own_registers);
+                }
                 free_tdb(cpu, tdb, psp);
+                free_instance(cpu, instance, m.dgroup);
                 module::release(cpu, m.handle);
                 return Err(format!("There isn't enough memory to run {}.", m.name));
             }
@@ -443,17 +506,165 @@ fn create_task(
         error_mode: 0,
         yielding: false,
         vectors: Vec::new(),
-        inits: inits
-            .iter()
-            .map(|&i| win32.win16.modules[i].handle)
-            .collect(),
+        inits: inits.to_vec(),
         directories: crate::savestate::Since(Some(directories)),
+        shims: crate::savestate::Since(shims),
     });
+    // A booting task logs where its program starts once its loader is
+    // done (`enter_booted`).
+    let starts = if booting {
+        "boots its loader"
+    } else {
+        "starts"
+    };
     cpu.bus.log_string(&format!(
-        "[W16] Task {:04X} of {} starts at {:04X}:{:04X}, stack {:04X}:{:04X}",
-        tdb, m.name, cs, ip, ss, sp
+        "[W16] Task {:04X} of {} {} at {:04X}:{:04X}, stack {:04X}:{:04X}",
+        tdb, m.name, starts, cs, ip, ss, sp
     ));
     Ok(cpu.bus.win32.win16.tasks.len() - 1)
+}
+
+/// The size of the stack a program that loads its own segments runs its
+/// loader on, as Wine's: a block of its own, which goes when the program
+/// starts.
+const BOOT_STACK: u16 = 0xFF00;
+
+/// The registers a task of the program `m` starts with, as Windows 3.1
+/// gives them: CS:IP its entry point, SS:SP its stack, in the automatic
+/// data segment unless the header says otherwise, DS and DI its instance,
+/// ES its PDB `psp`, SI the previous instance `prev`, BX the stack's size
+/// and CX the local heap's. None if the entry point's segment isn't
+/// there.
+///
+/// For a program that loads its own segments, Windows 98 counts the
+/// local heap into the stack: BX is the header's stack and heap sizes
+/// added, and with SP 0 in the header SP is the automatic data
+/// segment's minimum allocation plus both
+/// (fixtures/probe-win16-self-loading).
+fn entry_context(
+    m: &super::Module16,
+    parsed: &ne::Module,
+    instance: u16,
+    prev: u16,
+    psp: u16,
+) -> Option<Context> {
+    let (ss_seg, sp) = parsed.ss_sp;
+    let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
+        global::handle_to_sel(instance)
+    } else {
+        m.segments
+            .get(ss_seg as usize - 1)
+            .map_or(0, |s| s.selector)
+    };
+    let stack = if parsed.flags & ne::SELFLOAD != 0 {
+        parsed.stack.wrapping_add(parsed.heap)
+    } else {
+        parsed.stack
+    };
+    let sp = if sp != 0 {
+        sp
+    } else {
+        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
+        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack)
+    } & !1;
+    let (cs_seg, ip) = parsed.cs_ip;
+    let cs = m.segments.get(cs_seg.max(1) as usize - 1)?.selector;
+    let mut ctx = Context {
+        eip: ip as u32,
+        eflags: 0x0202,
+        seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
+        ..Context::default()
+    };
+    ctx.gpr[EBX] = stack as u32;
+    ctx.gpr[ECX] = parsed.heap as u32;
+    ctx.gpr[EDI] = instance as u32;
+    ctx.gpr[ESI] = prev as u32;
+    ctx.gpr[ESP] = sp as u32;
+    Some(ctx)
+}
+
+/// KERNEL's BootTask, where the task of a program that loads its own
+/// segments starts (`create_task`): its loader runs in the task, as
+/// KRNL386 runs it, BootApp and then LoadAppSeg for each segment
+/// BootApp left (`module::boot`). Then `enter_booted` starts it.
+///
+/// Two tasks of the program started before either ran (a Win32
+/// program's two CreateProcess calls, which don't hand the new task the
+/// turn as a task's WinExec does) both start here, and the second finds
+/// the module booted by the first. Its loader doesn't run again, which
+/// would allocate and load every segment a second time under the
+/// first task's feet: it starts at once, with an instance of its own.
+pub fn boot_program(cpu: &mut Cpu) {
+    let Some(t) = super::current_task(cpu) else {
+        return;
+    };
+    let module = cpu.bus.win32.win16.tasks[t].module;
+    let resume = Context::of(cpu);
+    if module::needs_boot(cpu, module) {
+        module::boot(cpu, module, resume, 0, Vec::new());
+    } else {
+        enter_booted(cpu, &resume);
+    }
+}
+
+/// The loader of the running task's program loaded its segments
+/// (`boot_program`), and the program starts at its entry point, with
+/// the automatic data segment the loader allocated as its instance, or
+/// a copy if another task of it has that one (`module::new_instance`),
+/// and the stack its header names there, as Windows 3.1 starts any
+/// program (`entry_context`). The loader's stack, `booted`'s, goes. A
+/// program whose loader left its entry point's segment, its stack's or
+/// its automatic data segment unloaded can't start, and the task ends.
+pub fn enter_booted(cpu: &mut Cpu, booted: &Context) {
+    let Some(t) = super::current_task(cpu) else {
+        return;
+    };
+    let (handle, module, psp) = {
+        let task = &cpu.bus.win32.win16.tasks[t];
+        (task.handle, task.module, task.psp)
+    };
+    let Some(index) = super::module_index(cpu, module) else {
+        return;
+    };
+    let m = cpu.bus.win32.win16.modules[index].clone();
+    let prev = super::read_16(cpu, super::lin(cpu, handle, 0x0E));
+    let instance = module::new_instance(cpu, index);
+    let ctx = module::parsed_of(cpu, &m)
+        .filter(|parsed| parsed.auto_data == 0 || instance != 0)
+        .and_then(|parsed| entry_context(&m, &parsed, instance, prev, psp))
+        .filter(|ctx| ctx.seg[Seg::CS as usize] != 0 && ctx.seg[Seg::SS as usize] != 0);
+    let Some(ctx) = ctx else {
+        free_instance(cpu, instance, m.dgroup);
+        cpu.bus.log_string(&format!(
+            "[W16] {} ended: its loader didn't load its entry point's segment, its \
+             stack's or its automatic data segment.",
+            m.name
+        ));
+        end(cpu, 0xFF);
+        return;
+    };
+    let stack = global::handle_of(cpu, booted.seg[Seg::SS as usize]);
+    global::free(cpu, stack);
+    let (cs, ip) = (ctx.seg[Seg::CS as usize], ctx.eip as u16);
+    let (ss, sp) = (ctx.seg[Seg::SS as usize], ctx.gpr[ESP] as u16);
+    let task = &mut cpu.bus.win32.win16.tasks[t];
+    task.instance = instance;
+    task.stack16 = (ss, sp);
+    super::write_16(cpu, super::lin(cpu, handle, 0x1C), instance);
+    cpu.bus.log_string(&format!(
+        "[W16] Task {:04X} of {} starts at {:04X}:{:04X}, stack {:04X}:{:04X}",
+        handle, m.name, cs, ip, ss, sp
+    ));
+    crate::win32::system::load_context(cpu, &ctx);
+}
+
+/// Free the instance `new_instance` made for a task that couldn't start:
+/// its own copy of the automatic data segment, unless it is the module's
+/// `dgroup`, which the module keeps.
+fn free_instance(cpu: &mut Cpu, instance: u16, dgroup: u16) {
+    if instance != 0 && instance != dgroup {
+        global::free(cpu, instance);
+    }
 }
 
 /// Where a task database keeps its events (Windows 3.1's nEvents): those
@@ -634,8 +845,9 @@ pub(super) fn end_client_task(cpu: &mut Cpu, tid: u32) {
             .iter()
             .position(|k| k.id == tid)
     {
-        crate::win32::thread::end(&mut cpu.bus.win32, p, i, 0);
+        crate::win32::thread::end(cpu, p, i, 0);
     }
+    crate::win32::end_win16_vga(cpu, tid);
     crate::win32::user32::destroy_thread_windows(cpu, tid);
     crate::win32::user32::ddeml::thread_ended(cpu, tid);
     super::comm::task_ended(cpu, task.handle);
@@ -804,6 +1016,7 @@ fn new_thread(cpu: &mut Cpu, ctx: Context) -> Option<(u32, u32)> {
         },
         None,
     );
+    let dr = debug_registers(cpu);
     super::win16(cpu).threads.push(Thread {
         id,
         object,
@@ -811,11 +1024,215 @@ fn new_thread(cpu: &mut Cpu, ctx: Context) -> Option<(u32, u32)> {
         selector,
         stack: (stack, top),
         ctx,
+        dr,
         ..Thread::default()
     });
     // A task that ran alone has a turn to end now, as after CreateThread.
     crate::win32::thread::arm_turn(cpu);
     Some((id, top))
+}
+
+/// Give the Win16 process Windows 3.1's VMM (`Shim::Win31Vmm`), once:
+/// VMM's pages and page directory (`loader::commit_win31_vmm`), the
+/// LDT's alias (`ldt::LDT_ALIAS`) and one set of debug registers for its
+/// tasks (`share_debug_registers`). They stay until the process ends, as
+/// they are the machine's on Windows 3.1. A task with the shim calls it
+/// as it starts; it holds all of Windows 3.1's VMM, so a Windows 3.1
+/// profile could call it as the Win16 process starts, with no shim. Why
+/// VMM's pages couldn't be put in place, if they couldn't.
+pub(crate) fn win31_vmm(cpu: &mut Cpu) -> Result<(), crate::win32::loader::Win31VmmFailure> {
+    use crate::win32::loader::Win31VmmFailure;
+    if *cpu.bus.win32.win16.win31_vmm {
+        return Ok(());
+    }
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| {
+        crate::win32::loader::commit_win31_vmm(&mut p.memory, bus)
+    })
+    .unwrap_or(Err(Win31VmmFailure::NoMemory))?;
+    let system = super::win16(cpu).system;
+    ldt::write(
+        cpu,
+        system,
+        ldt::LDT_ALIAS,
+        ldt::segment(
+            crate::win32::memory::SYSTEM + crate::win32::system::LDT_OFFSET,
+            8 * crate::win32::system::LDT_ENTRIES - 1,
+            ldt::ACCESS_DATA,
+        ),
+    );
+    *cpu.bus.win32.win16.win31_vmm = true;
+    start_sharing_debug_registers(cpu);
+    cpu.bus.log_string(
+        "[W16] Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers \
+         for the tasks",
+    );
+    Ok(())
+}
+
+/// Give the Win16 process Windows 3.1's VMM (`win31_vmm`) for the task
+/// `name` that starts with `shims`, of which `fixed` are those a game
+/// fix gave it, if it has the shim and the process hasn't VMM yet.
+/// Whether it brought it. When VMM can't be given, a program a game fix
+/// gives it to doesn't start (the message for the user); one that has it
+/// from the setting `win32_shims` alone starts without it, as the
+/// setting gives every program the whole set and most need only the
+/// rest of it (the GDI heap).
+fn bring_win31_vmm(
+    cpu: &mut Cpu,
+    shims: crate::win32::shims::Shims,
+    fixed: crate::win32::shims::Shims,
+    name: &str,
+) -> Result<bool, String> {
+    use crate::win32::loader::Win31VmmFailure;
+    let vmm = crate::win32::shims::Shim::Win31Vmm;
+    if !shims.has(vmm) || *cpu.bus.win32.win16.win31_vmm {
+        return Ok(false);
+    }
+    match win31_vmm(cpu) {
+        Ok(()) => Ok(true),
+        Err(_) if !fixed.has(vmm) => {
+            cpu.bus.log_string(&format!(
+                "[W16] {} starts without Windows 3.1's VMM, which only win32_shims gave it",
+                name
+            ));
+            Ok(false)
+        }
+        Err(Win31VmmFailure::NoPlace) => Err(format!(
+            "{} needs Windows 3.1's VMM, which the 16-bit programs restored from a state \
+             saved by an older Rust-DOS can't give it. Quit every Windows program, then start \
+             it again.",
+            name
+        )),
+        Err(Win31VmmFailure::NoMemory) => {
+            Err(format!("There isn't enough memory to run {}.", name))
+        }
+    }
+}
+
+/// As the tasks start sharing their debug registers (`win31_vmm`), give
+/// them all one set, as Windows 3.1 has one for the machine: the running
+/// task's, which its level 0 code may have armed, else, when a Win32
+/// program started the task that brought VMM, those of the task that ran
+/// last, or, before any task ran, the first live task's.
+fn start_sharing_debug_registers(cpu: &mut Cpu) {
+    let win32 = &cpu.bus.win32;
+    let running = win32
+        .processes
+        .get(win32.running)
+        .and_then(|p| p.current_thread())
+        .map(|t| t.id)
+        .filter(|&id| super::is_task(win32, id));
+    let last = *win32.win16.last_task;
+    let live = |t: &&Task16| t.exit_code.is_none();
+    let first = win32.win16.tasks.iter().find(live).map(|t| t.tid);
+    let from = running.or((last != 0).then_some(last)).or(first);
+    let Some(from) = from else { return };
+    let dr = match running {
+        Some(_) => crate::win32::seh::debug_registers(cpu),
+        None => super::win16_ref(cpu)
+            .and_then(|p| p.threads.iter().find(|t| t.id == from))
+            .map_or_else(Default::default, |t| t.dr),
+    };
+    share_debug_registers(&mut cpu.bus.win32, from, &dr);
+}
+
+/// Take Windows 3.1's VMM away again (`win31_vmm`), when the task that
+/// brought it couldn't start after all: its pages, the LDT's alias and
+/// the tasks' shared debug registers, each thread getting back its own,
+/// `registers`, as they were before.
+fn drop_win31_vmm(cpu: &mut Cpu, registers: &[(u32, crate::win32::seh::DebugRegs)]) {
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| {
+        crate::win32::loader::release_win31_vmm(&mut p.memory, bus)
+    });
+    let system = super::win16(cpu).system;
+    ldt::write(cpu, system, ldt::LDT_ALIAS, 0);
+    for thread in &mut super::win16(cpu).threads {
+        if let Some((_, dr)) = registers.iter().find(|(id, _)| *id == thread.id) {
+            thread.dr = *dr;
+        }
+    }
+    *cpu.bus.win32.win16.win31_vmm = false;
+    cpu.bus.log_string("[W16] Windows 3.1's VMM taken away: the task that brought it didn't start");
+}
+
+/// Whether the thread `tid` shares its debug registers with the other
+/// tasks (`share_debug_registers`): a task's, once the Win16 process has
+/// Windows 3.1's VMM (`win31_vmm`).
+pub fn shares_debug_registers(win32: &crate::win32::Win32, tid: u32) -> bool {
+    *win32.win16.win31_vmm && super::is_task(win32, tid)
+}
+
+/// Windows 3.1 has one set of debug registers for all its tasks: what
+/// one task's level 0 code writes in DR1 (the one probed,
+/// tests/win16/data/win31-vmm/) the other tasks read. Each task here is
+/// a thread, which keeps its own (`Thread::dr`), as on Windows 98. Once
+/// the Win16 process has Windows 3.1's VMM (`win31_vmm`), when the task
+/// `tid` stops running, ends or has its registers set, its debug
+/// registers `dr` become every task's. Whether they did.
+pub fn share_debug_registers(
+    win32: &mut crate::win32::Win32,
+    tid: u32,
+    dr: &crate::win32::seh::DebugRegs,
+) -> bool {
+    if !shares_debug_registers(win32, tid) {
+        return false;
+    }
+    // Each thread switch of a task comes here: the tasks that still run
+    // are looked up once, ended ones left out.
+    let crate::win32::Win32 {
+        processes, win16, ..
+    } = win32;
+    let live: std::collections::HashSet<u32> = win16
+        .tasks
+        .iter()
+        .filter(|t| t.exit_code.is_none())
+        .map(|t| t.tid)
+        .collect();
+    if let Some(process) = processes.iter_mut().find(|p| p.id == win16.pid) {
+        for thread in &mut process.threads {
+            if thread.exit_code.is_none() && live.contains(&thread.id) {
+                thread.dr = *dr;
+            }
+        }
+    }
+    true
+}
+
+/// The debug registers a new task starts with, and once the tasks share
+/// them (`share_debug_registers`) those GetThreadContext and
+/// SetThreadContext find for a task that doesn't run: all clear, as a
+/// new thread's are, until the Win16 process has Windows 3.1's VMM; then
+/// the processor's while a task runs, which its level 0 code may have
+/// changed since it last stopped, else those the tasks keep.
+pub fn debug_registers(cpu: &Cpu) -> crate::win32::seh::DebugRegs {
+    let win32 = &cpu.bus.win32;
+    if !*win32.win16.win31_vmm {
+        return Default::default();
+    }
+    let running = win32
+        .processes
+        .get(win32.running)
+        .and_then(|p| p.current_thread());
+    if running.is_some_and(|t| super::is_task(win32, t.id)) {
+        return crate::win32::seh::debug_registers(cpu);
+    }
+    let process = win32.processes.iter().find(|p| p.id == win32.win16.pid);
+    process
+        .and_then(|p| {
+            // Every task that still runs has them; an ended one's may be
+            // older (`share_debug_registers` leaves it out).
+            let live = |t: &&Thread| {
+                t.exit_code.is_none()
+                    && (win32.win16.tasks.iter()).any(|k| k.tid == t.id && k.exit_code.is_none())
+            };
+            // With none left (a client's task ended last), the task that
+            // ran last has them.
+            let last = |t: &&Thread| t.id == *win32.win16.last_task;
+            p.threads.iter().find(live).or_else(|| p.threads.iter().find(last))
+        })
+        .map_or_else(Default::default, |t| t.dr)
 }
 
 /// Whether the thread `t` of the process `p` may run now as the Win16
@@ -880,6 +1297,7 @@ pub fn entered(win32: &mut crate::win32::Win32, tid: u32) {
     }
     if super::is_task(win32, tid) {
         win32.win16.lock = tid;
+        *win32.win16.last_task = tid;
     }
 }
 
@@ -1104,6 +1522,11 @@ pub fn close_process(cpu: &mut Cpu, started: &Started) {
 /// (`State::exec32`).
 pub const EXEC32_SAVED: u16 = 147;
 
+/// The W32 version whose saves have each task's shims (`Task16::shims`),
+/// whether the Win16 process has Windows 3.1's VMM, and the task that
+/// ran last (`State::win31_vmm`, `State::last_task`).
+pub const TASK_SHIMS_SAVED: u16 = 155;
+
 /// A Win32 program `exec` started, and the 16-bit handle of its module.
 #[derive(Clone, Debug, Default)]
 pub struct Exec32 {
@@ -1187,13 +1610,37 @@ pub fn exec32_ending(cpu: &mut Cpu, pid: u32) {
     }
 }
 
+/// Who called `exec`, for `then_exec_booted` to answer as that caller
+/// does: KERNEL's WinExec or LoadModule, or DOS's EXEC.
+pub const EXEC_BY_KERNEL: u32 = 0;
+pub const EXEC_BY_DOS: u32 = 1;
+
+/// `exec`'s answer when the program's loader runs first, in the calling
+/// task: the caller's context goes on later, from `then_exec_booted`,
+/// which gives the caller what `exec` would have.
+pub const EXEC_BOOTING: u16 = 0xFFFF;
+
 /// WinExec and EXEC from the running task: the program at `path`, or
 /// found where LoadModule looks for it (`module::find_program`), as a new
 /// task, unless it is loaded already and not MULTIPLEDATA
 /// (`module::loaded_single_instance`). What it started, or the error
 /// below 32 Windows gives (2 when no file is found). The caller then
 /// lets a new task run first (`after_exec`).
-pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Started, u16> {
+///
+/// A program that loads its own segments (`module::boot`) has its
+/// loader run first, in the calling task and on its stack, before the
+/// new task is made, as Windows 98 runs BootApp inside LoadModule
+/// (fixtures/probe-win16-self-loading). `exec` then gives
+/// `EXEC_BOOTING`, and once the loader is done the caller, `caller`,
+/// goes on at `resume` with the answer (`then_exec_booted`).
+pub fn exec(
+    cpu: &mut Cpu,
+    path: &str,
+    arguments: &str,
+    show: u16,
+    resume: Context,
+    caller: u32,
+) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
     let (path, file) = module::find_program(cpu, path).ok_or(2u16)?;
@@ -1229,20 +1676,124 @@ pub fn exec(cpu: &mut Cpu, path: &str, arguments: &str, show: u16) -> Result<Sta
             process: None,
         });
     }
-    match spawn(cpu, &path, arguments, show, parent, environment) {
-        Ok(spawned) => {
-            let win16 = &cpu.bus.win32.win16;
+    let made = match ensure_process(cpu, environment) {
+        Ok(made) => made,
+        Err(message) => return Err(exec_error(cpu, &path, &message)),
+    };
+    let (index, inits) = match load_program(cpu, &path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            if made {
+                discard_process(cpu);
+            }
+            return Err(exec_error(cpu, &path, &message));
+        }
+    };
+    if cpu.bus.win32.win16.modules[index].unbooted {
+        let module = cpu.bus.win32.win16.modules[index].handle;
+        let mut data = vec![caller, show as u32, parent as u32, module as u32];
+        data.push(inits.len() as u32);
+        data.extend(inits.iter().map(|&h| h as u32));
+        data.extend(crate::dosstr::to_bytes(arguments).into_iter().map(u32::from));
+        module::boot(cpu, module, resume, thunk::THEN_EXEC_BOOTED, data);
+        return Err(EXEC_BOOTING);
+    }
+    let created = create_task(cpu, index, &inits, arguments, show, parent);
+    exec_started(cpu, &path, created)
+}
+
+/// What `exec` gives for the task `create_task` made, or for its error.
+fn exec_started(
+    cpu: &mut Cpu,
+    path: &str,
+    created: Result<usize, String>,
+) -> Result<Started, u16> {
+    match created {
+        Ok(i) => {
+            let task = &cpu.bus.win32.win16.tasks[i];
+            let instance = task.instance;
+            let tid = task.tid;
             Ok(Started {
-                instance: super::live_task(win16, spawned.task)
-                    .map_or(0, |t| win16.tasks[t].instance),
-                thread: Some(spawned.thread.1),
+                instance,
+                thread: Some(tid),
                 process: None,
             })
         }
-        Err(message) => {
-            cpu.bus
-                .log_string(&format!("[W16] {} can't start: {}", path, message));
-            Err(if message.contains("memory") { 8 } else { 11 })
+        Err(message) => Err(exec_error(cpu, path, &message)),
+    }
+}
+
+/// The error below 32 that `exec` gives for a program that can't start
+/// with `message`, which is logged.
+fn exec_error(cpu: &mut Cpu, path: &str, message: &str) -> u16 {
+    cpu.bus
+        .log_string(&format!("[W16] {} can't start: {}", path, message));
+    if message.contains("memory") { 8 } else { 11 }
+}
+
+/// The loader of a program `exec` started ran in the calling task
+/// (`module::boot`), and gave `value`, an error below 32 or else 32 or
+/// more. The program's task is made now, with the segments the loader
+/// loaded, and given the blocks the loader allocated, which Windows 98
+/// has the new task own (fixtures/probe-win16-self-loading). The
+/// caller, whose context is `ctx`, then gets what `exec` gives, as
+/// WinExec, LoadModule or EXEC gives it (`data`'s first word,
+/// `EXEC_BY_KERNEL` or `EXEC_BY_DOS`).
+pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+    let &[caller, show, parent, module, count, ..] = data else {
+        return Some(ctx.gpr[EAX]);
+    };
+    // BootApp gave an error (`module::then_boot`): the module goes, and
+    // the caller gets the error.
+    if value < 32 {
+        module::release(cpu, module as u16);
+        let started = Err(value as u16);
+        return if caller == EXEC_BY_DOS {
+            super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
+        } else {
+            super::kernel::exec_result(cpu, *ctx, started, false)
+        };
+    }
+    let inits_end = (5 + count as usize).min(data.len());
+    let inits: Vec<u16> = data[5..inits_end].iter().map(|&h| h as u16).collect();
+    let bytes: Vec<u8> = data[inits_end..].iter().map(|&b| b as u8).collect();
+    let arguments = crate::dosstr::from_bytes(&bytes);
+    let (module, show, parent) = (module as u16, show as u16, parent as u16);
+    let caller_task = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
+    let (path, created) = match super::module_index(cpu, module) {
+        Some(index) => {
+            let path = cpu.bus.win32.win16.modules[index].path.clone();
+            let created = create_task(cpu, index, &inits, &arguments, show, parent);
+            if let Ok(t) = created {
+                let owner = cpu.bus.win32.win16.tasks[t].handle;
+                give_segments(cpu, index, caller_task, owner);
+            }
+            (path, created)
+        }
+        None => (String::new(), Err("Its module is gone.".to_string())),
+    };
+    let started = exec_started(cpu, &path, created);
+    if caller == EXEC_BY_DOS {
+        super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
+    } else {
+        super::kernel::exec_result(cpu, *ctx, started, false)
+    }
+}
+
+/// The segments of the module at `index` that the task `from` owns,
+/// those its loader allocated as it ran in that task, go to the task
+/// `to`.
+fn give_segments(cpu: &mut Cpu, index: usize, from: u16, to: u16) {
+    let handles: Vec<u16> = cpu.bus.win32.win16.modules[index]
+        .segments
+        .iter()
+        .map(|s| s.handle)
+        .filter(|&h| h != 0)
+        .collect();
+    for handle in handles {
+        let owned = global::get(cpu, handle).is_some_and(|a| a.owner == from);
+        if owned {
+            module::set_owner(cpu, handle, to);
         }
     }
 }
@@ -1349,6 +1900,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     }
     // A Win32 process's client: the threads that wait for it go on.
     super::flat::task_ending(cpu, task.tid);
+    crate::win32::end_win16_vga(cpu, task.tid);
     // The serial ports it left open close, the last task's too, so that
     // their lines drop.
     super::comm::task_ended(cpu, task.handle);
@@ -1474,4 +2026,167 @@ fn interrupt_flag(cpu: &Cpu, ctx: &mut Context) -> bool {
         ctx.eip = if big { next } else { next & 0xFFFF };
     }
     is_cli_sti
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::seh::{DebugRegs, set_debug_registers};
+    use crate::win32::user32::message::tests::win16_process;
+
+    /// The tasks' debug registers, which `new_thread` gives a new task,
+    /// once the Win16 process has Windows 3.1's VMM: the processor's
+    /// while a task runs, else a task's, when a thread of the Win16
+    /// process that is no task's runs with its own in the processor.
+    #[test]
+    fn the_tasks_debug_registers_are_the_processor_s_while_a_task_runs() {
+        const TASKS: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0];
+        const OTHER: DebugRegs = [0, 0xAAAA_0000, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(debug_registers(&cpu), DebugRegs::default());
+        win16_process(&mut cpu, &[1, 2]);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        // Thread 1 runs, a task: the processor has the tasks' registers.
+        set_debug_registers(&mut cpu, &TASKS);
+        assert_eq!(debug_registers(&cpu), TASKS);
+        // Thread 1 is no task's, with registers of its own; task 2 keeps
+        // the tasks' ones.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid == 2);
+        cpu.bus.win32.processes[0].threads[1].dr = TASKS;
+        set_debug_registers(&mut cpu, &OTHER);
+        assert_eq!(debug_registers(&cpu), TASKS);
+    }
+
+    /// Without Windows 3.1's VMM the tasks keep their own debug
+    /// registers, as Windows 98's threads do: a task's don't go to the
+    /// others, and a new task starts with clear ones.
+    #[test]
+    fn without_windows_3_1_s_vmm_each_task_keeps_its_debug_registers() {
+        const TASK1: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2]);
+        set_debug_registers(&mut cpu, &TASK1);
+        assert!(!share_debug_registers(&mut cpu.bus.win32, 1, &TASK1));
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, DebugRegs::default());
+        assert_eq!(debug_registers(&cpu), DebugRegs::default());
+        // With it, they do.
+        *cpu.bus.win32.win16.win31_vmm = true;
+        assert!(share_debug_registers(&mut cpu.bus.win32, 1, &TASK1));
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, TASK1);
+        assert_eq!(debug_registers(&cpu), TASK1);
+    }
+
+    /// When the tasks start sharing their debug registers and a Win32
+    /// program runs (it started the task that brought VMM), they all get
+    /// those of the task that ran last, not those of the task listed
+    /// first; when a task runs, the processor's.
+    #[test]
+    fn sharing_starts_with_the_registers_of_the_task_that_ran_last() {
+        const ARMED: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        const RUNNING: DebugRegs = [0, 0xAAAA_0000, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        // Thread 1 runs and is no task's; task 2 is listed first, with
+        // clear registers; task 3 ran last, armed.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        cpu.bus.win32.processes[0].threads[2].dr = ARMED;
+        task_entered(&mut cpu, 3);
+        set_debug_registers(&mut cpu, &RUNNING);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, ARMED);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, ARMED);
+        assert_eq!(cpu.bus.win32.processes[0].threads[0].dr, DebugRegs::default());
+        // Thread 1 is a task now, running: the processor's.
+        let first = crate::win16::Task16 {
+            tid: 1,
+            ..Default::default()
+        };
+        cpu.bus.win32.win16.tasks.insert(0, first);
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, RUNNING);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, RUNNING);
+    }
+
+    /// In a Win16 process that doesn't keep VMM's place (one restored
+    /// from a state saved before it did), a task that has VMM from the
+    /// setting `win32_shims` alone starts without it, as on main; one a
+    /// game fix gives it to doesn't start.
+    #[test]
+    fn only_a_game_fix_s_vmm_stops_a_task_that_can_t_get_it() {
+        use crate::win32::shims::{Shim, Shims, win31::WIN31};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = lines.clone();
+        cpu.bus.log_hook = Some(Box::new(move |l: &str| sink.lock().unwrap().push(l.into())));
+        assert_eq!(bring_win31_vmm(&mut cpu, WIN31, Shims::NONE, "GAME"), Ok(false));
+        assert!(!*cpu.bus.win32.win16.win31_vmm);
+        let log = lines.lock().unwrap().join("\n");
+        assert!(log.contains("GAME starts without Windows 3.1's VMM"), "{log}");
+        let fixed = Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]);
+        let stopped = bring_win31_vmm(&mut cpu, WIN31, fixed, "ESD");
+        assert!(stopped.is_err_and(|m| m.contains("Quit every Windows program")));
+        // Without the shim nothing is tried.
+        assert_eq!(bring_win31_vmm(&mut cpu, Shims::NONE, Shims::NONE, "SOL"), Ok(false));
+    }
+
+    /// The thread `tid` runs, as `entered` hears of it.
+    fn task_entered(cpu: &mut Cpu, tid: u32) {
+        entered(&mut cpu.bus.win32, tid);
+        cpu.bus.win32.win16.lock = 0;
+    }
+
+    /// Sharing that starts before any task ran (a Win32 program started
+    /// the task with the shim) takes the first live task's registers.
+    #[test]
+    fn sharing_before_any_task_ran_takes_the_first_live_task_s_registers() {
+        const FIRST: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        // Thread 1 runs and is no task's; tasks 2 and 3 never ran.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        cpu.bus.win32.processes[0].threads[1].dr = FIRST;
+        *cpu.bus.win32.win16.win31_vmm = true;
+        start_sharing_debug_registers(&mut cpu);
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, FIRST);
+    }
+
+    /// When no task runs any more (a client's task ended last, and the
+    /// Win16 process goes on), a new task starts with the registers of
+    /// the task that ran last, as Windows 3.1 keeps one set.
+    #[test]
+    fn with_every_task_ended_a_new_task_gets_the_last_one_s_registers() {
+        const LAST: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0x0000_0404];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        // Thread 1 runs and is no task's; tasks 2 and 3 ended, 3 last.
+        cpu.bus.win32.win16.tasks.retain(|t| t.tid != 1);
+        for t in &mut cpu.bus.win32.win16.tasks {
+            t.exit_code = Some(0);
+        }
+        for t in &mut cpu.bus.win32.processes[0].threads[1..] {
+            t.exit_code = Some(0);
+        }
+        cpu.bus.win32.processes[0].threads[2].dr = LAST;
+        task_entered(&mut cpu, 3);
+        assert_eq!(debug_registers(&cpu), LAST);
+    }
+
+    /// Ended tasks don't get the shared registers: their threads are
+    /// done, and a long session has many.
+    #[test]
+    fn ended_tasks_are_left_out_of_the_shared_registers() {
+        const TASK1: DebugRegs = [0, 0x1234_5678, 0, 0, 0, 0];
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1, 2, 3]);
+        *cpu.bus.win32.win16.win31_vmm = true;
+        cpu.bus.win32.win16.tasks[1].exit_code = Some(0);
+        cpu.bus.win32.processes[0].threads[2].exit_code = Some(0);
+        assert!(share_debug_registers(&mut cpu.bus.win32, 1, &TASK1));
+        assert_eq!(cpu.bus.win32.processes[0].threads[1].dr, DebugRegs::default());
+        assert_eq!(cpu.bus.win32.processes[0].threads[2].dr, DebugRegs::default());
+        assert_eq!(cpu.bus.win32.processes[0].threads[0].dr, TASK1);
+    }
 }

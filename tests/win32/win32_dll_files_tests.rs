@@ -1269,12 +1269,13 @@ fn regsvr32_has_a_version_resource() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
-/// VERSION.DLL reads the version from the exposed LE file as well.
+/// VERSION.DLL reads the DirectX 8.0a version from the exposed LE file
+/// under the default built-in Windows 95.
 #[test]
 fn directsound_vxd_has_a_version_resource() {
     let probe = reads_file_version(
         b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0",
-        (0x0004_0006, 0x0003_0206),
+        (0x0004_0008, 0x0000_0190),
         (5, 0x357E),
     );
     let code = run("dsound_vxd_version", None, &[], probe);
@@ -1929,4 +1930,66 @@ fn del_node_does_what_windows_98s_does() {
         ("REL/R.TXT", true),
     ];
     del_node_case("advpack_del_node_windows_98", files, calls, &after);
+}
+
+/// Loads DLLs by relative paths with a folder in them, with C:\OTHER the
+/// current directory and C:\ the program's: a bit of the exit code for
+/// each that does what Windows 98 SE does
+/// (fixtures/probe-loadlibrary-relative). "SUB\DEP.DLL" is found in the
+/// program's folder (bit 0), and a second load gives the same module
+/// (bit 1); ".\SUB\DEP.DLL" names the current directory's alone and
+/// fails (bit 2), as does a folder that isn't anywhere (bit 3). "SUB/DEP",
+/// with a forward slash (probe case J) and no extension, to which ".DLL"
+/// is added as for a full path (#2755), gives the module of the first
+/// load again (bit 4). The mTropolis player loads its plug-ins as
+/// "mPlugins\Basic.x32".
+fn loads_by_relative_paths() -> Vec<u8> {
+    let mut data = vec![0; 0x100];
+    put(&mut data, 0, b"C:\\OTHER\0");
+    put(&mut data, 0x20, b"SUB\\DEP.DLL\0");
+    put(&mut data, 0x40, b".\\SUB\\DEP.DLL\0");
+    put(&mut data, 0x60, b"NODIR\\DEP.DLL\0");
+    put(&mut data, 0x80, b"SUB/DEP\0");
+    let imports: &[(&str, &[&'static str])] = &[(
+        "KERNEL32.DLL",
+        &["SetCurrentDirectoryA", "LoadLibraryA", "GetLastError"],
+    )];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("SetCurrentDirectoryA"), &[l.at(0)])?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.test(esi, esi)?;
+        let mut differ = a.create_label();
+        a.jz(differ)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 1)?;
+        a.set_label(&mut differ)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x40)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 2)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x60)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 3)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x80)])?;
+        a.test(esi, esi)?;
+        let mut done = a.create_label();
+        a.jz(done)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 4)?;
+        a.set_label(&mut done)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn a_relative_path_with_a_folder_is_searched_for() {
+    let dll = dependency_dll();
+    let files: &[(&str, &[u8])] = &[("SUB/DEP.DLL", &dll), ("OTHER/X.TXT", b"x")];
+    assert_eq!(
+        run("relative_path", None, files, loads_by_relative_paths()),
+        31
+    );
 }

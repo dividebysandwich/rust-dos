@@ -1,0 +1,25 @@
+# Native Windows 10.0 (build 26300), x64 probe.
+# Container bits, then each accepted input width and its GetFormat value.
+# The other widths in 0 through 33 returned E_INVALIDARG.
+# GetFormat tests start with a nonzero count sentinel.
+
+DirectSoundCreate 64
+8: 0->8, 8->8
+dst=True len=18 count=True hr=80070057 written=deadbeef
+dst=True len=0 count=True hr=80070057 written=deadbeef
+dst=False len=0 count=True hr=00000000 written=00000028
+dst=False len=18 count=True hr=00000000 written=00000028
+dst=False len=0 count=False hr=80070057 written=deadbeef
+16: 0->16, 16->16
+24: 0->24, 20->20, 24->24
+32: 0->32, 20->20, 24->24, 32->32
+DirectSoundCreate8 64
+8: 0->8, 8->8
+dst=True len=18 count=True hr=80070057 written=deadbeef
+dst=True len=0 count=True hr=80070057 written=deadbeef
+dst=False len=0 count=True hr=00000000 written=00000028
+dst=False len=18 count=True hr=00000000 written=00000028
+dst=False len=0 count=False hr=80070057 written=deadbeef
+16: 0->16, 16->16
+24: 0->24, 20->20, 24->24
+32: 0->32, 20->20, 24->24, 32->32

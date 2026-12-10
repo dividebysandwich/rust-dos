@@ -334,10 +334,6 @@ The results that aren't clean, and why:
 - dsound `propset.c:215`: OLE32's class factory gives E_POINTER for a
   CreateInstance without a place to put the object, where the test
   wants DSERR_INVALIDPARAM, as DirectSound's own factory gives.
-- dsound `dsound.c:741`, skipped 48 times: WAVEFORMATEXTENSIBLE primary
-  formats, which Windows 95's DirectSound doesn't take either.
-  `ds3d8.c` and `dsound8.c` skip all they test, as DirectSoundCreate8
-  is DirectX 8's.
 - ddraw `dsurface.c:1725`, `2199`, `3344`: tests of surfaces the
   display has no hardware for skip, as on a card of Windows 95's time:
   cube maps, DXT textures in video memory, and the R3G3B2, L8 and A8L8

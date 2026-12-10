@@ -1,0 +1,36 @@
+version C0000A04
+create by name and ordinal 00000001
+destroy by name and ordinal 00000001
+set by name and ordinal 00000001
+create with menu 00000001
+global handle valid 00000001
+global size 00000034
+set with valid windows 00000000
+remove from frame 00000000
+destroy 00000000
+global handle freed 00000001
+create with null menu 00000001
+null menu global size 00000034
+destroy null 80070006
+create with invalid menu 00000001
+unrelated global size 00000000
+unrelated global allocated 00000001
+destroy unrelated global 80070006
+unrelated global still valid 00000001
+unrelated global size 00000008
+unrelated global allocated 00000001
+destroy unrelated global 00000000
+unrelated global still valid 00000000
+unrelated global size 00000034
+unrelated global allocated 00000001
+destroy unrelated global 00000000
+unrelated global still valid 00000000
+unrelated global size 00000040
+unrelated global allocated 00000001
+destroy unrelated global 00000000
+unrelated global still valid 00000000
+fixed global size before 0000000C
+destroy fixed global 00000000
+fixed global still valid 00000000
+destroy invalid nonnull handle 80070006
+done

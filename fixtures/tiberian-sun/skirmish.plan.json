@@ -1,0 +1,228 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-09-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "audio.frames"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "50874dace00bd649d738ae08",
+     "label": "menu",
+     "timeout_ms": 200000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 210000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 289
+    },
+    {
+     "type": "wait_frame",
+     "hash": "b674ee17d2c729d691f8b420",
+     "label": "multiplayer",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "multiplayer",
+    "ms": 1000,
+    "limit_ms": 220000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 349
+    },
+    {
+     "type": "wait_frame",
+     "hash": "9c16c3d19efa06c6815c3484",
+     "label": "skirmish",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 1000,
+    "limit_ms": 230000
+   },
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 476,
+     "y": 404
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 20000,
+    "limit_ms": 240000
+   },
+   "shot": "field",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "x": 8,
+     "y": 24
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 240,
+     "y": 240
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 464,
+     "y": 470
+    },
+    {
+     "type": "wait",
+     "ms": 100
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "x": 464,
+     "y": 470
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 110,
+     "y": 290
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 24000,
+    "limit_ms": 250000
+   },
+   "shot": "move1"
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 28000,
+    "limit_ms": 260000
+   },
+   "shot": "move2"
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 32000,
+    "limit_ms": 270000
+   },
+   "shot": "move3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 120
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 36000,
+    "limit_ms": 280000
+   },
+   "shot": "move4"
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 40000,
+    "limit_ms": 290000
+   },
+   "shot": "move5"
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 44000,
+    "limit_ms": 300000
+   },
+   "shot": "move6"
+  },
+  {
+   "after": {
+    "wait": "skirmish",
+    "ms": 48000,
+    "limit_ms": 310000
+   },
+   "shot": "move7"
+  }
+ ]
+}

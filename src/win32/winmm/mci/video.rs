@@ -60,7 +60,16 @@ pub const MCI_PUT: u32 = 0x0842;
 pub const MCI_WHERE: u32 = 0x0843;
 pub const MCI_UPDATE: u32 = 0x0854;
 pub const MCI_SETAUDIO: u32 = 0x0873;
+pub const MCI_SIGNAL: u32 = 0x0875;
 pub const MCI_SETVIDEO: u32 = 0x0876;
+
+/// MCI_SIGNAL's flags and the message it posts.
+const MCI_DGV_SIGNAL_AT: u32 = 0x0001_0000;
+const MCI_DGV_SIGNAL_EVERY: u32 = 0x0002_0000;
+const MCI_DGV_SIGNAL_USERVAL: u32 = 0x0004_0000;
+const MCI_DGV_SIGNAL_CANCEL: u32 = 0x0008_0000;
+const MCI_DGV_SIGNAL_POSITION: u32 = 0x0010_0000;
+const MM_MCISIGNAL: u32 = 0x03CB;
 
 /// MCI_SETVIDEO's: an item and its value; the item that names the
 /// palette the pictures are drawn with.
@@ -77,6 +86,12 @@ pub const MCI_DGV_OPEN_PARENT: u32 = 0x0002_0000;
 /// MCI_PLAY's.
 const MCI_DGV_PLAY_REPEAT: u32 = 0x0001_0000;
 const MCI_DGV_PLAY_REVERSE: u32 = 0x0002_0000;
+/// MCI_INFO's (digitalv.h): "version", "window text", and an item,
+/// such as "usage".
+pub const MCI_INFO_VERSION: u32 = 0x0400;
+pub const MCI_DGV_INFO_TEXT: u32 = 0x0001_0000;
+pub const MCI_DGV_INFO_ITEM: u32 = 0x0002_0000;
+pub const MCI_DGV_INFO_USAGE: u32 = 0x4000;
 /// MCIAVI's (mciavi.h), which MCIQTZ takes too: the play shows in the
 /// device's window, or covers the screen (`full_screen`), the picture
 /// twice its size with FULLBY2.
@@ -117,10 +132,12 @@ const MCI_DGV_STEP_REVERSE: u32 = 0x0001_0000;
 const MCI_DGV_STEP_FRAMES: u32 = 0x0002_0000;
 
 /// The time formats besides milliseconds.
-const MCI_FORMAT_FRAMES: u32 = 3;
+pub const MCI_FORMAT_FRAMES: u32 = 3;
 
 const MCIERR_NONAPPLICABLE_FUNCTION: u32 = 302;
 const MCIERR_NO_WINDOW: u32 = 346;
+/// MCIAVI's private error for a second mark with a different user value.
+const MCIERR_AVI_SIGNAL_IN_USE: u32 = 0x0001_0200;
 
 /// What a command returns when it needs a call into USER32 first.
 pub const NEEDS_CALL: u32 = 0xFFFF_0001;
@@ -139,6 +156,24 @@ fn is_mpeg(cpu: &mut Cpu, i: usize) -> bool {
 const WM_CLOSE: u32 = 0x0010;
 const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
+
+pub const SIGNAL_SAVED: u16 = 156;
+
+/// MCIAVI has one position mark. It remembers the window that asked
+/// for it, not necessarily the window the device paints.
+#[derive(Clone, Copy, Debug, Default)]
+struct Signal {
+    hwnd: u32,
+    at: u32,
+    user: u32,
+    value: u32,
+    /// Delivery consumes the mark until a seek before it. Its user
+    /// value stays reserved until the program cancels or replaces it.
+    armed: bool,
+    /// The play during which the application registered a mark that
+    /// the live cursor had already reached.
+    skip_play: Option<u64>,
+}
 
 /// The device's state, in its `Device`.
 #[derive(Clone, Debug, Default)]
@@ -190,6 +225,7 @@ pub struct Video {
     /// size.
     pub cover: u32,
     pub by_two: bool,
+    signal: Since<SIGNAL_SAVED, Option<Signal>>,
 }
 
 /// A call into USER32, or into WINMM's mmio (`super::read_element`): the
@@ -331,14 +367,18 @@ pub fn media(cpu: &mut Cpu, i: usize) -> Option<Arc<Media>> {
     if element.is_empty() {
         return None;
     }
-    let m = Arc::new(read(cpu, i).ok()?);
+    let m = Arc::new(read(cpu, i, media::read_again).ok()?);
     video(cpu, i).media = Some(m.clone());
     Some(m)
 }
 
-/// Reads the device `i`'s element (`element_bytes`).
-fn read(cpu: &mut Cpu, i: usize) -> Result<Media, u32> {
-    let bytes = element_bytes(cpu, i)?;
+/// Reads the device `i`'s element (`element_bytes`) with `with`.
+fn read(
+    cpu: &mut Cpu,
+    i: usize,
+    with: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Media, u32> {
+    let bytes = element_bytes(cpu, i, with)?;
     Media::parse(&bytes, is_mpeg(cpu, i)).ok_or(MCIERR_INVALID_FILE)
 }
 
@@ -386,6 +426,8 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
             if video(cpu, i).paused {
                 video(cpu, i).paused = false;
                 start(cpu, i);
+                // The old deadline may have expired while paused.
+                super::super::schedule(cpu);
             }
             0
         }
@@ -396,15 +438,43 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
         MCI_SET => set(cpu, i, flags, p),
         MCI_GETDEVCAPS => capabilities(flags, p),
         MCI_INFO => {
+            // Windows 98 SE's MCIAVI answers "Video for Windows" and
+            // "4.03.1998", and with no file open has no file, window
+            // text or usage to give (fixtures/probe-mciavi-info-version).
+            // MCIQTZ wasn't probed: MPEGVideo answers only its product
+            // and file.
+            let mpeg = is_mpeg(cpu, i);
+            let element = device(cpu, i).element.clone();
             if flags & MCI_INFO_PRODUCT != 0 {
-                p.text = if is_mpeg(cpu, i) {
+                p.text = if mpeg {
                     "Built-in Windows MPEG video"
                 } else {
-                    "Built-in Windows AVI video"
+                    "Video for Windows"
                 }
                 .to_string();
             } else if flags & MCI_INFO_FILE != 0 {
-                p.text = device(cpu, i).element.clone();
+                if !mpeg && element.is_empty() {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                }
+                p.text = element;
+            } else if mpeg {
+                return MCIERR_MISSING_PARAMETER;
+            } else if flags & MCI_DGV_INFO_TEXT != 0 {
+                // The caption of the window the device paints, which
+                // Microsoft's MCI reference has digitalvideo's "info
+                // window text" give: the text USER keeps for it.
+                let hwnd = video(cpu, i).hwnd;
+                let caption = user32::user(cpu).window(hwnd).map(|w| w.text.clone());
+                let Some(caption) = caption.filter(|_| !element.is_empty()) else {
+                    return MCIERR_UNSUPPORTED_FUNCTION;
+                };
+                p.text = caption.iter().map(|&b| b as char).collect();
+            } else if flags & MCI_DGV_INFO_ITEM != 0 {
+                // What MCIAVI gives for "usage" with a file open wasn't
+                // probed (#3675).
+                return MCIERR_UNSUPPORTED_FUNCTION;
+            } else if flags & MCI_INFO_VERSION != 0 {
+                p.text = "4.03.1998".to_string();
             } else {
                 return MCIERR_MISSING_PARAMETER;
             }
@@ -416,6 +486,7 @@ pub fn command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Parms) -> 
         MCI_PUT => put(cpu, i, flags, p),
         MCI_WHERE => place(cpu, i, flags, p),
         MCI_UPDATE => update(cpu, i, flags, p),
+        MCI_SIGNAL if !is_mpeg(cpu, i) => signal(cpu, i, flags, p),
         MCI_SETVIDEO => set_video(cpu, i, flags, p),
         MCI_SETAUDIO => set_audio(cpu, i, flags, p),
         MCI_RECORD | MCI_SAVE => MCIERR_UNSUPPORTED_FUNCTION,
@@ -436,7 +507,7 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
             .map(|(_, m)| m.clone());
         let m = match cached {
             Some(m) => m,
-            None => match read(cpu, i) {
+            None => match read(cpu, i, media::open_file) {
                 Ok(m) => Arc::new(m),
                 Err(e) => return e,
             },
@@ -563,13 +634,23 @@ pub fn end_at(d: &Device) -> Option<u64> {
     Some(v.started? + (v.to.saturating_sub(v.pos) as u64) * 1000)
 }
 
-/// When the device `d` next shows a frame, or its play ends.
+/// When the mark is due in this play, if it is in the range played.
+fn signal_due(v: &Video) -> Option<u64> {
+    let started = v.started?;
+    let mark = v.signal.0?;
+    (mark.armed && mark.skip_play != Some(started) && v.pos < mark.at && mark.at <= v.to)
+        .then(|| started + u64::from(mark.at - v.pos) * 1000)
+}
+
+/// When the device `d` next shows a frame, reaches a mark, or its play
+/// ends.
 pub fn next_due(d: &Device) -> Option<u64> {
     let v = &d.video;
     let started = v.started?;
     let end = end_at(d)?;
+    let signal = signal_due(v).unwrap_or(end);
     if v.hwnd == 0 {
-        return Some(end);
+        return Some(end.min(signal));
     }
     // A file not read yet since a restore is read at once, by the next
     // draw; one without pictures (MPEG audio) has only its end to wait
@@ -578,7 +659,7 @@ pub fn next_due(d: &Device) -> Option<u64> {
         return Some(started.min(end));
     };
     if m.frames == 0 {
-        return Some(end);
+        return Some(end.min(signal));
     }
     // The millisecond the next frame shows in, from the frame drawn
     // last. `draw` finds the frame from the position in whole
@@ -587,7 +668,7 @@ pub fn next_due(d: &Device) -> Option<u64> {
     let next = v.drawn.map_or(0, |n| n + 1);
     let at = m.frame_shown_ms(next) as u64;
     let due = started + at.saturating_sub(v.pos as u64) * 1000;
-    Some(due.min(end))
+    Some(due.min(end).min(signal))
 }
 
 /// The open device `i` at the time `now`: its frame drawn, and true when
@@ -598,6 +679,16 @@ pub fn poll(cpu: &mut Cpu, i: usize, now: u64) -> bool {
     }
     let ended = end_at(device(cpu, i)).is_some_and(|end| end <= now);
     draw(cpu, i, None);
+    let v = video(cpu, i);
+    if signal_due(v).is_some_and(|at| at <= now) {
+        let mark = v.signal.0.as_mut().unwrap();
+        mark.armed = false;
+        let Signal { hwnd, value, .. } = *mark;
+        let id = device(cpu, i).id;
+        if user32::user(cpu).is_window(hwnd) {
+            user32::message::post_message(cpu, &[hwnd, MM_MCISIGNAL, id, value]);
+        }
+    }
     if !ended {
         return false;
     }
@@ -864,6 +955,63 @@ pub fn position_ms(cpu: &mut Cpu, i: usize) -> u32 {
     position(cpu, i)
 }
 
+/// MCI_SIGNAL plants a mark for playback, or cancels an existing one.
+fn signal(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
+    let test = flags & MCI_TEST != 0;
+    let user = flags & MCI_DGV_SIGNAL_USERVAL != 0;
+    if flags & MCI_DGV_SIGNAL_CANCEL != 0 {
+        if flags & (MCI_DGV_SIGNAL_AT | MCI_DGV_SIGNAL_EVERY | MCI_DGV_SIGNAL_POSITION) != 0 {
+            return MCIERR_FLAGS_NOT_COMPATIBLE;
+        }
+        let v = video(cpu, i);
+        if !v.signal.0.is_some_and(|mark| !user || mark.user == p.signal_value) {
+            return MCIERR_NONAPPLICABLE_FUNCTION;
+        }
+        if !test {
+            v.signal.0 = None;
+        }
+        return 0;
+    }
+    if flags & MCI_DGV_SIGNAL_EVERY != 0 {
+        return MCIERR_UNSUPPORTED_FUNCTION;
+    }
+    if flags & MCI_DGV_SIGNAL_AT == 0 {
+        return MCIERR_MISSING_PARAMETER;
+    }
+    let len = length(cpu, i);
+    if p.signal_position > from_ms(cpu, i, len) {
+        return MCIERR_OUTOFRANGE;
+    }
+    let at = to_ms(cpu, i, p.signal_position);
+    let user = if user { p.signal_value } else { 0 };
+    if video(cpu, i).signal.0.is_some_and(|mark| mark.user != user) {
+        return MCIERR_AVI_SIGNAL_IN_USE;
+    }
+    let value = if flags & MCI_DGV_SIGNAL_POSITION != 0 {
+        p.signal_position
+    } else {
+        user
+    };
+    if !test {
+        // MCIAVI reserves a late mark's value without delivering it
+        // during the play that has already passed it.
+        let skip_play = if at <= position(cpu, i) {
+            video(cpu, i).started
+        } else {
+            None
+        };
+        video(cpu, i).signal.0 = Some(Signal {
+            hwnd: p.callback,
+            at,
+            user,
+            value,
+            armed: true,
+            skip_play,
+        });
+    }
+    0
+}
+
 /// MCI_SEEK: to the start, the end or a position; it stops the play,
 /// and the frame there is drawn.
 fn seek(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
@@ -893,6 +1041,12 @@ fn seek(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     let v = video(cpu, i);
     v.pos = to;
     v.paused = false;
+    if let Some(mark) = &mut v.signal.0
+        && to < mark.at
+    {
+        mark.armed = true;
+        mark.skip_play = None;
+    }
     draw(cpu, i, None);
     0
 }
@@ -1486,10 +1640,20 @@ crate::state_fields!(Video {
     palette,
     background,
     cover,
-    by_two
+    by_two,
+    signal
 } skip {
     media,
     pictures
+});
+
+crate::state_fields!(Signal {
+    hwnd,
+    at,
+    user,
+    value,
+    armed,
+    skip_play
 });
 
 crate::state_fields!(Call {
@@ -1538,5 +1702,18 @@ mod tests {
         assert_eq!(next_due(&playing(2)), Some(1_200_000));
         // After the last frame, the end.
         assert_eq!(next_due(&playing(135)), Some(1_000_000 + 9_066_000));
+    }
+
+    #[test]
+    fn a_mark_between_frames_wakes_the_multimedia_thread() {
+        let mut d = playing(0);
+        d.video.signal.0 = Some(Signal {
+            at: 25,
+            armed: true,
+            ..Signal::default()
+        });
+        assert_eq!(next_due(&d), Some(1_025_000));
+        d.video.signal.0.as_mut().unwrap().armed = false;
+        assert_eq!(next_due(&d), Some(1_067_000));
     }
 }

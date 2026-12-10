@@ -147,7 +147,9 @@ pub struct Thread {
     /// with SSE; None for a thread that hasn't run yet.
     pub sse: Option<([u128; 8], u32)>,
     /// Its debug registers while it doesn't run, as a CONTEXT has them:
-    /// each thread has its own breakpoints.
+    /// each thread has its own breakpoints, except that the Win16 tasks
+    /// share theirs under Windows 3.1's VMM
+    /// (`win16::task::share_debug_registers`).
     pub dr: seh::DebugRegs,
     /// Its last error in a state saved before its TIB held it (`TIB_98`),
     /// which the load puts there.
@@ -175,6 +177,10 @@ pub struct Thread {
     /// The VxD control procedure it called at level 0 and what goes on
     /// when that returns (vxdldr.rs).
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
+    /// This thread's HOSTENT and inet_ntoa text, once either is needed.
+    pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
+    /// This thread's SERVENT and PROTOENT, once either is needed.
+    pub(crate) winsock_database: Since<{ super::wsock32::SOCKETS_SAVED }, Option<u32>>,
 }
 
 impl Thread {
@@ -308,12 +314,15 @@ fn save(cpu: &mut Cpu, ctx: Context) {
     let Some(process) = win32.processes.get_mut(win32.running) else {
         return;
     };
-    if let Some(thread) = process.current_thread_mut() {
-        thread.ctx = ctx;
-        thread.fpu = fpu;
-        thread.sse = sse;
-        thread.dr = dr;
-    }
+    let Some(thread) = process.current_thread_mut() else {
+        return;
+    };
+    thread.ctx = ctx;
+    thread.fpu = fpu;
+    thread.sse = sse;
+    thread.dr = dr;
+    let tid = thread.id;
+    crate::win16::task::share_debug_registers(win32, tid, &dr);
 }
 
 /// Run the thread `at`, from its saved state, with a new turn.
@@ -851,6 +860,114 @@ pub fn poll_objects(cpu: &mut Cpu, ids: &[u32], all: bool) -> Option<u32> {
     try_take(&mut cpu.bus.win32.objects, tid, ids, all)
 }
 
+/// The thread that runs as a service is called (`hold_for_cd`), if one
+/// does.
+pub fn caller(win32: &Win32) -> Option<(usize, usize)> {
+    current(win32)
+}
+
+/// A call of the thread `caller` (`caller`, taken before the call) read
+/// from a CD, which the drive takes the time the service charged to read
+/// with `cd_speed` (`Bus::cd_read`): the call has returned, and the thread
+/// goes on once that time has passed, with what the call returned in EAX.
+/// Other threads run meanwhile; a Win16 task keeps the turn, so the other
+/// tasks wait too, but it makes the calls queued for it at interrupt time
+/// (`cd_hold_makes_calls`). With no caller, the call started a program
+/// from DOS, and its first thread, which runs now, waits for the files
+/// its start read. A thread that the call left waiting already (it
+/// blocked) or that no longer runs (the call switched to another), or
+/// that a DOS program the call started is about to run in, isn't held,
+/// and nor is the thread that runs instead: the time is dropped
+/// (`Bus::drop_cd_time`).
+pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
+    if cpu.bus.disk_io.cd_pending() == 0 {
+        return;
+    }
+    let running = current(&cpu.bus.win32);
+    let held = caller.map_or(running.is_some(), |caller| running == Some(caller))
+        && !super::dosvm::is_pending(cpu)
+        && process(cpu).current_thread().is_some_and(|t| t.wait.is_none());
+    if !held {
+        cpu.bus.drop_cd_time();
+        return;
+    }
+    let ns = cpu.bus.disk_io.take_cd_pending();
+    let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let tid = process(cpu).current_thread().map_or(0, |t| t.id);
+    if crate::win16::current_task(cpu).is_some() {
+        let now = cpu.bus.clock.now_micros();
+        let holds = &mut cpu.bus.mscdex.cd_holds;
+        holds.retain(|&(t, until)| t != tid && until > now);
+        holds.push((tid, deadline));
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(deadline),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
+/// The Win16 task of the thread `tid` has a call to make at interrupt
+/// time (`win16::queue_call16`): if it is held for the CD (`hold_for_cd`),
+/// its wait ends, so it makes the call while the drive reads, as Windows
+/// 3.1 makes them at interrupt time during a read, and the hold goes on
+/// once the calls are made (`hold_after_calls`). Whether it was held.
+pub fn cd_hold_makes_calls(cpu: &mut Cpu, tid: u32) -> bool {
+    let now = cpu.bus.clock.now_micros();
+    let Some(&(_, until)) = cpu
+        .bus
+        .mscdex
+        .cd_holds
+        .iter()
+        .find(|&&(t, until)| t == tid && until > now)
+    else {
+        return false;
+    };
+    let Some((p, t)) = find(&cpu.bus.win32, tid) else {
+        return false;
+    };
+    let result = match &cpu.bus.win32.processes[p].threads[t].wait {
+        Some(wait) if wait.deadline == Some(until) && wait.objects.is_empty() => {
+            wait.timeout_result
+        }
+        _ => return false,
+    };
+    end_wait(&mut cpu.bus.win32, (p, t), result);
+    true
+}
+
+/// The running Win16 task made the calls queued for it, and goes on: if
+/// they ended its hold for the CD early (`cd_hold_makes_calls`), it waits
+/// for the rest of the drive's time, with EAX as it is.
+pub fn hold_after_calls(cpu: &mut Cpu) {
+    let now = cpu.bus.clock.now_micros();
+    let Some(thread) = process(cpu).current_thread() else {
+        return;
+    };
+    let (tid, waits) = (thread.id, thread.wait.is_some());
+    let holds = &mut cpu.bus.mscdex.cd_holds;
+    holds.retain(|&(_, until)| until > now);
+    let Some(&(_, until)) = holds.iter().find(|&&(t, _)| t == tid) else {
+        return;
+    };
+    if waits {
+        return;
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(until),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {
@@ -967,6 +1084,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     super::dsound::tick(cpu);
     super::wnaspi32::tick(cpu);
     super::dplayx::poll(cpu);
+    super::wsock32::udp::poll(cpu);
     // The change notifications the waiting threads wait for look at
     // their directories again.
     super::kernel32::change::poll_blocked(cpu);
@@ -1081,6 +1199,13 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
     let Some((p, t)) = current(&cpu.bus.win32) else {
         return;
     };
+    // A Win16 task that shares its debug registers leaves them to the
+    // others.
+    let (tid, dr) = (
+        cpu.bus.win32.processes[p].threads[t].id,
+        seh::debug_registers(cpu),
+    );
+    crate::win16::task::share_debug_registers(&mut cpu.bus.win32, tid, &dr);
     let others = cpu.bus.win32.processes[p]
         .threads
         .iter()
@@ -1090,14 +1215,16 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
         super::exit(cpu, code);
         return;
     }
-    end(&mut cpu.bus.win32, p, t, code);
+    end(cpu, p, t, code);
     wake(cpu);
     reschedule(cpu);
 }
 
 /// The thread `t` of the process `p` ends with `code`: its object is
 /// signaled, its mutexes are abandoned, and it lets go of its object.
-pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
+/// A Win16 thread that owned the raw VGA gives the screen back.
+pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
+    let win32 = &mut cpu.bus.win32;
     let thread = &mut win32.processes[p].threads[t];
     if thread.exit_code.is_some() {
         return;
@@ -1107,6 +1234,8 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
+    let winsock_blocks = [thread.winsock_block.0.take(), thread.winsock_database.0.take()];
+    win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     let objects = &mut win32.objects;
@@ -1133,6 +1262,14 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
+    if winsock_blocks.iter().any(Option::is_some) {
+        let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
+        for block in winsock_blocks.into_iter().flatten() {
+            process.heap.free(&process.memory, &mut cpu.bus, block);
+        }
+        cpu.bus.win32.processes[p] = process;
+    }
+    super::end_win16_vga(cpu, tid);
 }
 
 crate::state_fields!(Wait {
@@ -1204,7 +1341,9 @@ crate::state_fields!(Thread {
     apcs,
     execution_state,
     run_micros,
-    vxd_call
+    vxd_call,
+    winsock_block,
+    winsock_database
 });
 
 #[cfg(test)]
@@ -1213,6 +1352,31 @@ mod tests {
     use crate::savestate::Lost;
     use crate::win32::loader::{TIB_LAST_ERROR, TIB_TLS_ARRAY, TLS_ARRAY, TLS_SLOTS};
     use crate::win32::memory::{PAGE, Pool, SYSTEM};
+
+    #[test]
+    fn ending_the_vdd_owner_gives_the_screen_back() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let owner = 42;
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![
+                Thread {
+                    id: owner,
+                    ..Thread::default()
+                },
+                Thread {
+                    id: 43,
+                    ..Thread::default()
+                },
+            ],
+            ..Default::default()
+        });
+        super::super::take_win16_vga(&mut cpu, owner);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 1, 0);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 0, 0);
+        assert!(!cpu.bus.win32.raw_vga_shown());
+    }
 
     /// What an older state has in slot `slot` of the TIB at `tib`.
     fn value(tib: u32, slot: u32) -> u32 {

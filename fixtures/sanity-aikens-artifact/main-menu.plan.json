@@ -1,0 +1,74 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 440,
+     "y": 107
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "detail",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 297
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "intro"
+  },
+  {
+   "ms": 65000,
+   "shot": "films"
+  },
+  {
+   "ms": 85000,
+   "shot": "main-menu"
+  },
+  {
+   "ms": 95000,
+   "shot": "main-menu-later"
+  }
+ ]
+}

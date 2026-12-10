@@ -137,12 +137,21 @@ impl MemFs {
     /// looked for again cut to 8.3, as DOS's calls name a file: DOS cuts
     /// "MM_SLIDER.GXA" to MM_SLIDE.GXA (`fat::canonical_name`).
     pub fn resolve_cut(&self, components: &[&str], cut: bool) -> String {
+        self.resolve_names(components, cut, true)
+    }
+
+    /// Resolve an ordinary DOS path without consulting the long names.
+    pub(crate) fn resolve_short(&self, components: &[&str]) -> String {
+        self.resolve_names(components, true, false)
+    }
+
+    fn resolve_names(&self, components: &[&str], cut: bool, use_long: bool) -> String {
         let mut path = String::new();
         for component in components {
             let upper = Self::join(&path, &component.to_ascii_uppercase());
             let known = |p: &String| self.files.contains_key(p) || self.is_dir(p);
             let long = || {
-                if self.long.is_empty() {
+                if !use_long || self.long.is_empty() {
                     None
                 } else {
                     self.find_long(&path, component)

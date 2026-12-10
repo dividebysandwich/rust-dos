@@ -93,7 +93,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: temporary folders, WININIT.INI, RunOnce
+boot.rs       the session's start: TEMP, Program Files, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -211,6 +211,14 @@ ordinal, and a function the built-in DLL doesn't have keeps no ordinal
 of Windows': an import of it by ordinal binds to the missing-function
 stub below, as an import by name does.
 
+A missing function is bound to a stub that logs `dll!name` with its
+arguments and ends the program with a message saying which function it
+needed, so the log of a game that fails says what to write next. The
+trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
+and to the debug server.
+
+### Function tables only grow at their ends
+
 A function's id, which its stub's trap carries, is its DLL's place in
 `DLLS` and its own in the DLL's table, apart from its ordinal, and its
 stub is at that place in the image. Saved states keep the stubs in
@@ -231,11 +239,27 @@ window hold its addresses for every process. The few KERNEL32 stubs the
 system uses before a process runs are before the first insertion
 (`fixed_address`).
 
-A missing function is bound to a stub that logs `dll!name` with its
-arguments and ends the program with a message saying which function it
-needed, so the log of a game that fails says what to write next. The
-trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
-and to the debug server.
+A change that adds a function, a variable or a DLL puts it at the end
+of its table (or of `DLLS` or `MODULES`) and records it in
+`stub_tables.txt`. This command writes the new lines, and only once
+nothing has moved:
+
+```sh
+RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
+```
+
+Without the bless, `tables_only_grow_at_their_ends` fails and names each
+line to add and the line it goes after. An entry put into the middle,
+moved, grown (a variable) or taken out fails it too, with the entry to
+move to the end or to keep. Run `cargo test --lib stub_tables` before
+the push. CI's linux-aarch64 test job runs these tests in a step of
+their own before the rest of the suite, so a failure shows there within
+minutes, with the same message as an error on the run's summary. That
+step also compares the tables with main's `stub_tables.txt`
+(`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
+into the middle of both the table and the file. When main and a branch
+both added to one table, the merge keeps main's entries first and the
+branch's after them, in the Rust table and in `stub_tables.txt` alike.
 
 ## Calling the program from Rust
 
@@ -758,10 +782,12 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- The temporary folders are there when the session starts: the boot
-  makes the folders TEMP and TMP name and `C:\WINDOWS\TEMP`, as Windows
-  has them from its install on and a game's C: drive starts without
-  them. GetTempPathA makes its folder again when it isn't there.
+- The temporary folders and Program Files are there when the session
+  starts: the boot makes the folders TEMP and TMP name,
+  `C:\WINDOWS\TEMP`, and the folders the registry's ProgramFilesDir and
+  CommonFilesDir name (`C:\Program Files` and its `Common Files`), as
+  Windows has them from its install on and a game's C: drive starts
+  without them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 
@@ -842,6 +868,48 @@ everything after comes that many entries later:
 The reserved entries stay empty descriptors that no fixed selector
 uses. They are in the LDT's map of entries given out, which a save
 state keeps, so a restored machine has the layout it was saved with.
+
+### Level 0 code in Windows 3.1 programs
+
+Some Windows 3.1 programs run code of their own at level 0, through
+descriptors and call gates they write in the LDT, and expect enhanced mode's
+VMM around them. The built-in Windows is Windows 98's for every program, so
+they get Windows 3.1's VMM only from the shim `Win31Vmm` (`shims/win31.rs`),
+as a game fix or the `win32_shims` setting gives it. A task that starts with
+it gives the Win16 process what Windows for Workgroups 3.11 shows such
+programs, measured there with probes (`tests/win16/data/win31-vmm/`), until
+the process ends, as it is the machine's there (`task::win31_vmm`). Where
+VMM can't be given (a process restored from an older state, or too little
+memory), a task a game fix gives it to doesn't start, and one that has it
+from the setting alone starts without it (`task::bring_win31_vmm`):
+
+- The LDT's alias, a level 3 data selector whose segment is the LDT, at
+  00F7h (`ldt::LDT_ALIAS`). Descriptors written through it take effect at
+  once, call gates included. Windows 3.1 gives it through INT 2Fh AX=168Ah's
+  "MS-DOS" extensions (function 0100h), and its number isn't fixed (00DFh on
+  86Box, 00A7h on qemu); 00F7h is an entry nothing else uses here, and
+  168Ah's entry gives it as Windows 3.1's does (`dos::ms_dos_extensions`).
+- VMM's place at the start of the shared arena: zeroed pages from 80001000h
+  on, and the process's own page directory mapped at 80038000h, where
+  Windows for Workgroups 3.11 on 86Box maps its own among its pages
+  (`loader::commit_win31_vmm`). All are writable and open to level 3, as
+  there. That brings a known problem: a directory entry a task writes maps
+  what it says, so a page mapped twice, or one of another process, can go
+  back to the pool twice, or go out to the page file while another entry
+  still maps it (#3489). VMM's code isn't the built-in Windows', so the
+  pages hold zeros where Windows 3.1 has VMM's data. The place itself,
+  address space alone, is kept free in every Win16 process
+  (`loader::reserve_win31_vmm`), since the program with the shim may start
+  after others.
+- One set of debug registers for all tasks. On Windows for
+  Workgroups 3.11, what one task's level 0 code puts in DR1 (the one
+  probed) is what the other tasks read: one started after it, and one
+  started before that yields. Each task here is a thread, which has
+  its own, so a task that stops running, ends or has its registers set
+  passes them on to the others, and a new task starts with them
+  (`task::share_debug_registers`). The tasks that run a Win32
+  program's 16-bit calls are tasks too and share them; the Win32
+  threads keep their own.
 
 ## DOS programs
 
@@ -1126,8 +1194,8 @@ rust-dos is GPL-2.0-or-later.
 5. **Copy protections run unchanged.** The built-in Windows provides
    what Windows 98 and the machine provide (KERNEL32's ordinal-only
    exports, VxDCall, SCSI commands through WNASPI32), and a protection
-   reads the disc image as on Windows 98. A protection is never patched,
-   skipped or detected by name. An image that can't pass the check
+   reads the disc image as on Windows 98. A CD's protection is never
+   patched, skipped or detected by name. An image that can't pass the check
    because of how it was made fails it, as on Windows 98.
 6. **Installs come from the game's own installer** where it runs, and
    from unpacking its archives or an installed copy with registry keys

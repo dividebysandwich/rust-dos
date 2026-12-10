@@ -137,6 +137,7 @@ fn router(state: AppState) -> Router {
         .route("/api/gus", get(gus))
         .route("/api/sound", get(sound))
         .route("/api/awe32", get(awe32))
+        .route("/api/vga/dac", get(vga_dac))
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
@@ -829,8 +830,14 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
     Ok(json_ok(&op_json(req, &end)))
 }
 
-async fn status(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+#[derive(Deserialize)]
+struct StatusQuery {
+    reset_peak: Option<bool>,
+}
+
+async fn status(State(s): State<AppState>, Query(q): Query<StatusQuery>) -> ApiResult {
+    let reset_peak = q.reset_peak.unwrap_or(false);
+    s.call_json(Cmd::Status { reset_peak }, DEFAULT_TIMEOUT).await
 }
 
 async fn frame_hash(State(s): State<AppState>) -> ApiResult {
@@ -2063,6 +2070,10 @@ async fn awe32(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Awe32, DEFAULT_TIMEOUT).await
 }
 
+async fn vga_dac(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::VgaDac, DEFAULT_TIMEOUT).await
+}
+
 async fn exceptions(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Exceptions, DEFAULT_TIMEOUT).await
 }
@@ -2669,7 +2680,9 @@ REQUESTS AND THE JOURNAL
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
                                            and the journal: seq, first_seq, state_seq, stop, op,
-                                           quiescent, instance
+                                           quiescent, instance. audio.peak is the loudest sample since
+                                           the last ?reset_peak=true, which returns it and then sets
+                                           it back to 0; a plain read leaves it as it is
   GET  /api/stats                          execution speed (MIPS) and decode-cache hit rate, per ~1 s;
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
@@ -2722,6 +2735,12 @@ STATUS / SCREEN
   GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
                                            SHA-256 of the unscaled picture without cursors,
                                            blinking text shown; with width, height, mode
+  GET  /api/vga/dac                        the VGA DAC's 256 entries ("RRGGBB", bits 6 or 8),
+                                           mask, read_index (3C9h reads) and write_index
+                                           (writes), the component they share, state (what
+                                           3C7h reads), adapter; reads move no index;
+                                           "present":false without a DAC (EGA, CGA, ...)
+                                           (features has "vga_dac")
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the
@@ -3134,13 +3153,21 @@ mod tests {
         let addr = super::spawn(addr, tx, Arc::new(Shared::new(std::time::Instant::now()))).unwrap();
         std::thread::spawn(move || {
             for req in rx {
-                let status = matches!(req.cmd, Cmd::Status);
-                let _ = req.reply.send(Answer { reply: Reply::Json(json!({"status": status})), meta: Meta::default() });
+                let (status, reset) = match req.cmd {
+                    Cmd::Status { reset_peak } => (true, reset_peak),
+                    _ => (false, false),
+                };
+                let reply = Reply::Json(json!({"status": status, "reset_peak": reset}));
+                let _ = req.reply.send(Answer { reply, meta: Meta::default() });
             }
         });
         let response = get(addr, "/api/status");
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.contains(r#""status":true"#), "{response}");
+        // A plain read leaves the audio peak; only the parameter resets it.
+        assert!(response.contains(r#""reset_peak":false"#), "{response}");
+        let response = get(addr, "/api/status?reset_peak=true");
+        assert!(response.contains(r#""reset_peak":true"#), "{response}");
     }
 
     #[test]

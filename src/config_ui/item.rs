@@ -177,6 +177,9 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
+    /// The built-in Windows' desktop depth (`win32_depth`).
+    Win32Depth,
+    Win32SetupList,
     /// The DOS version programs are told.
     DosVersion,
     AnsiSys,
@@ -253,6 +256,7 @@ pub(super) enum Item {
     MidiPort,
     HardDiskSpeed,
     FloppyDiskSpeed,
+    CdSpeed,
     HardDiskNoise,
     FloppyDiskNoise,
     /// A volume in the host's mixer.
@@ -421,6 +425,8 @@ impl Item {
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
+            Win32Depth => "Windows color depth",
+            Win32SetupList => "Show what a setup installed",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",
@@ -470,6 +476,7 @@ impl Item {
             MidiPort => "MIDI port",
             HardDiskSpeed => "Hard disk speed",
             FloppyDiskSpeed => "Floppy disk speed",
+            CdSpeed => "CD-ROM speed",
             HardDiskNoise => "Hard disk noise",
             FloppyDiskNoise => "Floppy disk noise",
             Volume(channel) => channel.label(),
@@ -655,6 +662,8 @@ impl Item {
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
+            // The desktop is the built-in Windows'.
+            Item::Win32Depth => s.win32,
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -687,6 +696,7 @@ impl Item {
             // At 1x the lines are the card's own, whatever the look.
             Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
             Item::Relay => s.network.online,
+            Item::Win32SetupList => s.win32,
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
             Item::MouseType => s.serial.ports.contains(&crate::serial::PortType::Mouse),
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => s.serial.ports.contains(&crate::serial::PortType::Modem),
@@ -708,13 +718,14 @@ impl Item {
             | CrtGlow | Composite | CompositeEra => Applies::Now,
             Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
+            | Win32SetupList
             | ToadForceGamma
             | VoodooScale | VoodooScaleShader | VoodooMsaa | VoodooDither | VoodooTextureSampling | VoodooAnisotropy | VoodooOverlay | PowerVrFilter => Applies::Now,
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
-            HardDiskSpeed | FloppyDiskSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
-            | RecordShader => Applies::Now,
+            HardDiskSpeed | FloppyDiskSpeed | CdSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_)
+            | CaptureDir | RecordUi | RecordShader => Applies::Now,
             Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
@@ -939,6 +950,19 @@ impl Item {
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
             Win32 => on_off(s.win32),
+            Win32Depth => {
+                use crate::config::DesktopDepth;
+                match s.win32_depth {
+                    DesktopDepth::Adapter => "auto (the display card's)".to_string(),
+                    DesktopDepth::Palette => "8-bit, 256 colors".to_string(),
+                    DesktopDepth::HighColor => "16-bit High Color".to_string(),
+                    // The card's own True Color, whichever is asked for.
+                    DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32 => {
+                        format!("{}-bit True Color", s.machine.true_color_bits())
+                    }
+                }
+            }
+            Win32SetupList => on_off(s.win32_setup_list),
             DosVersion => s.dos_version.name(),
             AnsiSys => on_off(s.ansi_sys),
             IdeHardDisks => on_off(s.ide_hard_disks),
@@ -1044,6 +1068,7 @@ impl Item {
             MidiPort => s.sound.midiport.clone(),
             HardDiskSpeed => s.disk.hard_disk_speed.describe(DiskClass::HardDisk),
             FloppyDiskSpeed => s.disk.floppy_disk_speed.describe(DiskClass::Floppy),
+            CdSpeed => s.disk.cd_speed.describe(),
             HardDiskNoise => s.disk.hard_disk_noise.name().to_string(),
             FloppyDiskNoise => s.disk.floppy_disk_noise.name().to_string(),
             Volume(channel) => percent_bar(s.mixer.level(channel), MAX_LEVEL),

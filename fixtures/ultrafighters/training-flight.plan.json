@@ -1,0 +1,320 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "game": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "intro010"
+  },
+  {
+   "ms": 20000,
+   "shot": "intro020"
+  },
+  {
+   "ms": 30000,
+   "shot": "intro030"
+  },
+  {
+   "ms": 40000,
+   "shot": "intro040"
+  },
+  {
+   "ms": 50000,
+   "shot": "intro050"
+  },
+  {
+   "ms": 60000,
+   "shot": "intro060"
+  },
+  {
+   "ms": 70000,
+   "shot": "intro070"
+  },
+  {
+   "ms": 90000,
+   "shot": "t090"
+  },
+  {
+   "ms": 110000,
+   "shot": "t110",
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "0dd5fb5b19a28b8786a378d9",
+     "label": "menu",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 2000,
+    "limit_ms": 182000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 93,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 6000,
+    "limit_ms": 186000
+   },
+   "shot": "entry",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 267,
+     "y": 133
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 8000,
+    "limit_ms": 188000
+   },
+   "input": [
+    {
+     "type": "type",
+     "text": "Tester"
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 11000,
+    "limit_ms": 191000
+   },
+   "shot": "named",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 506,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 15000,
+    "limit_ms": 195000
+   },
+   "shot": "singlemenu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 93,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 19000,
+    "limit_ms": 199000
+   },
+   "shot": "learn",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 348,
+     "y": 193
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 23000,
+    "limit_ms": 203000
+   },
+   "shot": "goto",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 447,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 28000,
+    "limit_ms": 208000
+   },
+   "shot": "airair",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 592,
+     "y": 189
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 31000,
+    "limit_ms": 211000
+   },
+   "shot": "wolfbat",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 492,
+     "y": 436
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 34000,
+    "limit_ms": 214000
+   },
+   "shot": "tube034"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 37000,
+    "limit_ms": 217000
+   },
+   "shot": "tube037"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 40000,
+    "limit_ms": 220000
+   },
+   "shot": "tube040"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 43000,
+    "limit_ms": 223000
+   },
+   "shot": "tube043"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 46000,
+    "limit_ms": 226000
+   },
+   "shot": "tube046"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 49000,
+    "limit_ms": 229000
+   },
+   "shot": "tube049"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 52000,
+    "limit_ms": 232000
+   },
+   "shot": "tube052"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 55000,
+    "limit_ms": 235000
+   },
+   "shot": "tube055"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 58000,
+    "limit_ms": 238000
+   },
+   "shot": "tube058"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 61000,
+    "limit_ms": 241000
+   },
+   "shot": "tube061"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 64000,
+    "limit_ms": 244000
+   },
+   "shot": "tube064"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 67000,
+    "limit_ms": 247000
+   },
+   "shot": "tube067"
+  }
+ ]
+}

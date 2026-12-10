@@ -247,6 +247,77 @@ pub fn profile_text(
     Ok(text)
 }
 
+/// The text of a new profile named `name` that starts `launch` (a
+/// program a setup installed in the built-in Windows): `windows=builtin`,
+/// its settings and drives as they differ from `base`, as `profile_text`
+/// writes them, and the `[launch]` section in place of `[autoexec]`
+/// commands.
+pub fn launch_profile_text(
+    name: &str,
+    base: &Settings,
+    current: &Settings,
+    drives: &[DriveChange],
+    home: Option<&Path>,
+    launch: &crate::launch::Launch,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("The game needs a name".to_string());
+    }
+    let mut text = format!(
+        "[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        name.trim()
+    );
+    if let Some(uuid) = new_uuid() {
+        text.push_str(&format!("uuid={}\n", uuid));
+    }
+    // `windows=builtin` turns the built-in Windows on while it plays.
+    let current = Settings {
+        win32: base.win32,
+        ..current.clone()
+    };
+    let settings = config::update_text("", base, &current, drives, home);
+    if !settings.is_empty() {
+        text.push('\n');
+        text.push_str(&settings);
+    }
+    text.push('\n');
+    text.push_str(&launch.to_section());
+    Ok(text)
+}
+
+/// Of the profiles `profiles` (each its id and text, in the games folder
+/// `dir`), the one that starts what the new profile `new` would: the same
+/// `[launch]`, and each of its drives among the profile's, the same
+/// letter, options and folder, however the folder is spelt (`~/`, a
+/// relative path, case where the host ignores it). A setup run again, or
+/// a program added twice, gets that one instead of a second.
+pub fn same_launch<'a>(
+    profiles: &'a [(GameEntry, String)],
+    new: &str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Option<&'a GameEntry> {
+    let new = config::parse(new, dir, home);
+    let launch = new.launch.as_ref()?;
+    // The same folder, whatever its spelling (case, links).
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    profiles
+        .iter()
+        .find(|(_, text)| {
+            let have = config::parse(text, dir, home);
+            have.launch.as_ref() == Some(launch)
+                && new.drives.iter().all(|d| {
+                    have.drives
+                        .iter()
+                        .any(|h| h.drive == d.drive && h.opts == d.opts && same(&h.path, &d.path))
+                })
+        })
+        .map(|(entry, _)| entry)
+}
+
 /// A profile ready to launch: the settings it plays with, its drives and
 /// the commands that start it.
 #[derive(Debug)]
@@ -275,6 +346,9 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
+    /// Whether the profile has a `win32_depth` line of its own, which
+    /// ends Display Properties' pick (`hardware::profile_started`).
+    pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
 }
@@ -367,6 +441,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         install,
         registry,
         warnings,
+        own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
 }
@@ -1250,6 +1325,33 @@ pub struct ActiveGame {
     pub choose_after: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
+    /// What it did with the LAN its profile names (`start_lan`), which its
+    /// end undoes (`end_lan`).
+    pub lan: Option<GameLan>,
+}
+
+/// What a game's start did with the LAN its profile names (`start_lan`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameLan {
+    /// It hosted a relay (`lanhost`) and joined its room.
+    Hosted,
+    /// It joined a room on a relay (`lan`).
+    Joined,
+}
+
+/// Mount a game profile's `drives` as it starts, each over what the
+/// letter had. What couldn't be mounted, one line a drive: the front end
+/// ends the start with it, since the game would run without the drive.
+pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+    let mut failed = Vec::new();
+    for spec in drives {
+        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
+            let key = crate::disk::drive_key(spec.drive);
+            let path = spec.path.display();
+            failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
+        }
+    }
+    failed
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -1275,6 +1377,48 @@ pub fn ended(cpu: &Cpu, programs_before: u64) -> bool {
 pub fn tell_ended(cpu: &mut Cpu, name: &str) {
     let text = format!("{} has ended. Drive mounts restored.", name);
     crate::shell::print_above_prompt(cpu, &text);
+}
+
+/// Host or join the LAN a game's profile names (`lanhost`, `lan`) as
+/// the game starts: the program does so at startup (`Bus::start_lan`)
+/// with the configuration's settings only, before a game's reach the
+/// machine, and the libretro core not at all. Nothing happens where the
+/// machine is in a LAN already, the configuration's included. `wanted`
+/// is the game's settings, which have reached the machine. Returns what
+/// it started (`ActiveGame::lan`) and the problems.
+pub fn start_lan(cpu: &mut Cpu, wanted: &Settings) -> (Option<GameLan>, Vec<String>) {
+    let net = &wanted.network;
+    if (net.lan.is_none() && net.lan_host.is_none()) || in_lan(cpu) {
+        return (None, Vec::new());
+    }
+    // `Bus::start_lan` hosts where `lanhost` is set, and joins otherwise.
+    let lan = if net.lan_host.is_some() { GameLan::Hosted } else { GameLan::Joined };
+    let problems = cpu.bus.start_lan();
+    (problems.is_empty().then_some(lan), problems)
+}
+
+/// Whether the machine is in a LAN: it runs a relay, or is in a room,
+/// on its way into one or looking for its relay. A host request that
+/// the network thread hasn't taken yet doesn't count.
+fn in_lan(cpu: &Cpu) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(hub) = cpu.bus.net.status().hub {
+        use crate::net::hub::LanState;
+        return hub.hosting.is_some() || !matches!(hub.lan, LanState::Off | LanState::Failed(_));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = cpu;
+    false
+}
+
+/// Leave the LAN a game hosted or joined (`start_lan`), as it ends. The
+/// relay a game hosted stops, which takes the machine out of its room.
+pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
+    match game.lan {
+        Some(GameLan::Hosted) => cpu.bus.net.stop_hosting(),
+        Some(GameLan::Joined) => cpu.bus.net.leave(),
+        None => {}
+    }
 }
 
 /// The drives as they were (`drives_before`) again, where they changed.
@@ -1333,6 +1477,81 @@ mod tests {
     use super::*;
     use crate::timer::CpuSpeed;
     use std::path::PathBuf;
+
+    /// A profile that starts the same program from the same drives is
+    /// the one a program added again gets, its drives however written
+    /// (`~/` or the full path); another C: or program isn't.
+    #[test]
+    fn the_same_launch_is_found_among_the_profiles() {
+        let new = "[game]\nname=G\n\n[drives]\nC=~/c\nD=~/d.iso cdrom\n\n\
+                   [launch]\ngame=D:\\G.EXE\n";
+        let entry = |id: &str| GameEntry {
+            id: id.into(),
+            name: "G".into(),
+            command: String::new(),
+        };
+        let profile = |id: &str, text: &str| (entry(id), text.to_string());
+        let profiles = [
+            profile("other-c", &new.replace("~/c", "~/other")),
+            profile("other-game", &new.replace("G.EXE", "H.EXE")),
+            profile(
+                "same",
+                &format!(
+                    "# mine\n{}\n[emulator]\nscale=2\n",
+                    new.replace("C=~/c", "c = /home/u/c")
+                ),
+            ),
+        ];
+        let (dir, home) = (Path::new("/games"), Some(Path::new("/home/u")));
+        assert_eq!(
+            same_launch(&profiles, new, dir, home).map(|e| e.id.as_str()),
+            Some("same")
+        );
+        assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
+    }
+
+    /// A profile made for a program a setup installed: `windows=builtin`
+    /// in place of a `win32` line, its drives, and its `[launch]`; it
+    /// reads back with them.
+    #[test]
+    fn a_launch_profile_has_its_drives_and_launch() {
+        let base = Settings::default();
+        let current = Settings {
+            win32: true,
+            ..Settings::default()
+        };
+        let spec = |drive, path: &str| MountSpec {
+            drive,
+            path: PathBuf::from(path),
+            opts: crate::disk::MountOptions::default(),
+        };
+        let drives = [
+            (2, Some(spec(2, "/games/c"))),
+            (3, Some(spec(3, "/games/d"))),
+        ];
+        let launch = crate::launch::Launch {
+            game: "D:\\GAME\\GAME.EXE".into(),
+            folder: Some("D:\\".into()),
+            ..Default::default()
+        };
+        let text = launch_profile_text("A Game", &base, &current, &drives, None, &launch).unwrap();
+        assert!(
+            text.starts_with("[game]\nname=A Game\nwindows=builtin\n"),
+            "{}",
+            text
+        );
+        assert!(!text.contains("win32="), "{}", text);
+        assert!(
+            text.contains("[launch]\ngame=D:\\GAME\\GAME.EXE\nfolder=D:\\\n"),
+            "{}",
+            text
+        );
+        let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
+        assert!(prepared.settings.win32, "windows=builtin turns it on");
+        let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3]);
+        assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
+    }
 
     fn keen() -> NewGame {
         NewGame {
@@ -1823,6 +2042,7 @@ mod tests {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));

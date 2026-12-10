@@ -1421,6 +1421,7 @@ fn changed_settings() -> Settings {
         pad_menu_hold: false,
         pad_keyboard_hold: false,
         pause_in_settings: false,
+        win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
         rewind: true,
@@ -1436,6 +1437,7 @@ fn changed_settings() -> Settings {
             hard_disk_noise: NoiseMode::On,
             floppy_disk_noise: NoiseMode::SeekOnly,
             cd_pregap: crate::diskio::CdPregap::Unreadable,
+            cd_speed: crate::diskio::CdSpeed::Rated(2),
         },
         mixer: {
             let mut mixer = MixerSettings::default();

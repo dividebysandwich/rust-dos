@@ -153,6 +153,9 @@ pub struct Settings {
     /// The machine waits while the settings window is open (but for the
     /// Mixer and Stats pages); never while in a LAN room.
     pub pause_in_settings: bool,
+    /// Whether the settings window opens at the programs a setup typed at
+    /// the prompt installed in the built-in Windows.
+    pub win32_setup_list: bool,
     /// Ask rust-dos.com at startup whether there is a newer version; never
     /// in a copy shipped with a game, whose settings window leaves it out.
     pub version_check: crate::version_check::Setting,
@@ -260,6 +263,7 @@ impl Default for Settings {
             pad_menu_hold: true,
             pad_keyboard_hold: true,
             pause_in_settings: true,
+            win32_setup_list: true,
             version_check: crate::version_check::Setting::On,
             almanac_auto: false,
             rewind: false,
@@ -434,6 +438,7 @@ impl Settings {
             pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
             pad_keyboard_hold: config.pad_keyboard_hold.unwrap_or(default.pad_keyboard_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
+            win32_setup_list: config.win32_setup_list.unwrap_or(default.win32_setup_list),
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
             rewind: config.rewind.unwrap_or(default.rewind),
@@ -679,6 +684,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             "win32_dlls_replace",
             Some(settings.win32_dlls_replace.join(",")).filter(|names| !names.is_empty()),
         ),
+        (Emulator, "win32_setup_list", yes_no(settings.win32_setup_list)),
         (Emulator, "win32_version", Some(settings.win32_version.name().to_string())),
         (Emulator, "win32_depth", Some(settings.win32_depth.name().to_string())),
         (Emulator, "win32_desktop", Some(settings.win32_desktop.name().to_string())),
@@ -719,6 +725,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "hard_disk_speed", Some(settings.disk.hard_disk_speed.name().to_string())),
         (Emulator, "floppy_disk_speed", Some(settings.disk.floppy_disk_speed.name().to_string())),
         (Emulator, "cd_pregap", Some(settings.disk.cd_pregap.name().to_string())),
+        (Emulator, "cd_speed", Some(settings.disk.cd_speed.name())),
         (Sound, "sbtype", Some(sound.sb_type_name().to_string())),
         (Sound, "sbbase", Some(format!("{:X}", sb.base))),
         (Sound, "irq", Some(sb.irq.to_string())),

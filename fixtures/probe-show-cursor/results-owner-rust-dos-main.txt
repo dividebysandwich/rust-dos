@@ -1,0 +1,8 @@
+parent before worker foreground=1 visibility=1
+over parent foreground=1 visibility=0
+over worker foreground=1 visibility=0
+captured over worker foreground=1 visibility=0
+over desktop foreground=1 visibility=0
+back over parent foreground=1 visibility=0
+after worker exit foreground=1 visibility=0
+done

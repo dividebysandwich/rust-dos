@@ -770,6 +770,25 @@ fn nc_paint_then(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32>
     Some(result)
 }
 
+/// Draw the caption of `hwnd` again, if it has one and is visible, for a
+/// title that changed without WM_SETTEXT. Only the caption is drawn, so
+/// a menu bar with owner-drawn items, which the window draws itself,
+/// stays as it is.
+pub fn paint_caption(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    if !state.is_visible(hwnd) {
+        return;
+    }
+    let Some(r) = caption_rect(state, hwnd) else {
+        return;
+    };
+    let screen = state.screen_rect(hwnd);
+    let area = Region::from_rect(r.offset(screen.left, screen.top));
+    let rgn = gdi32::rgn::new_region(cpu, area);
+    nc_paint(cpu, hwnd, rgn);
+    gdi32::delete_object_now(cpu, rgn);
+}
+
 /// Draw the non-client area of `hwnd` where the region `rgn` (screen
 /// coordinates; 1 for all) is: WM_NCPAINT.
 pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {

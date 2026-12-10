@@ -90,7 +90,7 @@ const CONTEXT_CONTROL: u32 = 0x1;
 const CONTEXT_INTEGER: u32 = 0x2;
 const CONTEXT_SEGMENTS: u32 = 0x4;
 const CONTEXT_FLOATING_POINT: u32 = 0x8;
-const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
+pub(crate) const CONTEXT_DEBUG_REGISTERS: u32 = 0x10;
 /// Dr0-Dr3, Dr6 and Dr7, in this order.
 const CTX_DR0: u32 = 0x04;
 const CTX_FLOAT: u32 = 0x1C;
@@ -507,6 +507,10 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     // `page_in` holds a page (it told `memory::retry` of the instruction).
     if vector == 14 && error.is_some_and(|e| e & 1 == 0) && super::mapping::fault_in(cpu, cpu.cr2) {
         super::memory::hold(&mut cpu.bus, cpu.cr3, cpu.cr2);
+        // A CD drive's time for the page (`cd_speed`) isn't waited for
+        // (#3729). Dropped now, with the drive done by now, it doesn't put
+        // off where the drive's next read starts (`Bus::drop_cd_time`).
+        cpu.bus.drop_cd_time();
         super::system::enter_user(cpu, &ctx);
         return;
     }

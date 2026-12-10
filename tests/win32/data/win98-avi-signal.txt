@@ -1,0 +1,6 @@
+open = 0, default = 3, length = 4
+set end = 0, user = CAFE, device = 1
+seek = 0, replay = CAFE, different ID = 10200, clear = 0
+ms set = 0, position = 190
+wrong cancel = 12E, user = 1234
+matching cancel = 0, user = FFFFFFFF
