@@ -671,9 +671,9 @@ fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.dinput
 }
 
-/// A mouse device acquired in the foreground, exclusively or not, for
-/// tests of what reads the devices.
-/// A mouse acquired in the foreground, on no window: its id.
+/// A mouse device acquired in the foreground, exclusively or not, on no
+/// window and with an empty data format, for tests of what reads the
+/// devices: its id.
 #[cfg(test)]
 pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) -> u32 {
     let mut device = device::Device::new(0, objects::MOUSE, (0, 0));

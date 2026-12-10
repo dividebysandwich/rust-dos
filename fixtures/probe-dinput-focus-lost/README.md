@@ -30,9 +30,12 @@ it in the current folder.
 machine. Its log is `results-win98se-86box.txt`, with CRLF turned into
 LF.
 
-The first round's foreground lines say "another": Windows had not yet
-given the program the foreground when it started, so the last round
-but one makes the first round again.
+Two of the first round's foreground lines say "another": the first
+one, as Windows had not yet given the program the foreground when it
+started, and the one after Acquire, where the foreground went to
+neither of the program's windows. The device read as lost there too.
+The last round but one makes the first round again, and in it the
+other window takes the foreground.
 
 ## Results
 

@@ -8,4 +8,6 @@ INCLUDE="$(cygpath -w "$ow/h");$(cygpath -w "$ow/h/nt");$(cygpath -w "$ow/h/nt/d
 export WATCOM PATH INCLUDE
 rm -f ./dilost.obj ./DILOST.EXE
 wcl386 -q -bt=nt -l=nt_win -ox -fe=DILOST.EXE dilost.c dinput.lib dxguid.lib || exit 1
+# .gitignore doesn't cover the object file.
+rm -f ./dilost.obj
 ls -l DILOST.EXE

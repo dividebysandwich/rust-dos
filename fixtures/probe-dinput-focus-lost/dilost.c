@@ -130,7 +130,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
               DISCL_NONEXCLUSIVE | DISCL_FOREGROUND, 0);
         round(di, "keyboard", &GUID_SysKeyboard, &c_dfDIKeyboard, 256,
               DISCL_EXCLUSIVE | DISCL_FOREGROUND, 0);
-        /* Windows gave the first round's window the foreground only
+        /* In the first round the foreground went to neither window
            after its Acquire, so the first round is made again here. */
         round(di, "mouse", &GUID_SysMouse, &c_dfDIMouse, sizeof(DIMOUSESTATE),
               DISCL_NONEXCLUSIVE | DISCL_FOREGROUND, 0);
