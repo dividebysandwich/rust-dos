@@ -40,3 +40,23 @@ file.
   its right colours.
 - **Limits:** the stops are at fixed emulated times, with no waits for
   the launcher's windows.
+
+## Scene: game-start
+
+    python fixtures/run.py fixtures/no-one-lives-forever/game-start.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc1=CUE --arg disc2=CUE
+
+- **What it runs:** `NOLF.EXE` from `[autoexec]`. The plan clicks
+  Launch at 20 s; the launcher asks for disc 2 by 24 s, and at 32 s the
+  plan puts disc 2 in and presses Enter. The Performance Settings dialog
+  is up at 40 s, where Enter picks Average Performance, and the game's
+  main menu is up by 120 s. Stops at 20, 24, 28, 32, 40, 55, 70, 85,
+  100 and 120 s.
+- **Setup:** as in launcher-dialogs.
+- **What it reaches:** the game's DirectMusic port: CreatePort,
+  Activate, and IKsControl from QueryInterface, with KsProperty of the
+  synthesizer's Waves reverb and effects (#3716). The `[W32]` lines of
+  `DMUSIC.QueryInterface` and `DMUSIC.Ks_Property` in the log show them.
+- **Limits:** the stops are at fixed emulated times, with no waits; the
+  intro films aren't shown, and nothing is played past the menu.
