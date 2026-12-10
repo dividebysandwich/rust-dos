@@ -16,7 +16,9 @@ empty version-4 docfile when the save failed (#3642).
 `tools/guest_probe.py` ran it on Windows 98 SE in 86Box, with
 `C:\STGPRB\STGPRB.EXE` and its log `C:\STGPRB\STGPRB.TXT`:
 `results-win98se-86box.txt` is Windows 98 SE's log, and
-`results-rust-dos.txt` that of rust-dos with the fix.
+`results-rust-dos-main.txt` that of rust-dos on main before #3642: it
+wrote version 4, opened it, and refused the cut copies with
+STG_E_FILEALREADYEXISTS (80030050h).
 
 What Windows 98 SE does:
 
