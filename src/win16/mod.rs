@@ -410,6 +410,19 @@ pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
     }
 }
 
+/// A time `ms` that the running task gives back, in a MSG16, in
+/// milliseconds of the machine's clock: for a task with the shim
+/// `Win31Ticks`, whose times are Windows 3.1's milliseconds, the first
+/// millisecond of their tick (`idle::win31_millis_start`), so that
+/// `task_time` gives the task the same time again, and `ms` for others.
+pub fn task_time32(cpu: &Cpu, ms: u32) -> u32 {
+    if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
+        crate::idle::win31_millis_start(ms as u64) as u32
+    } else {
+        ms
+    }
+}
+
 /// The milliseconds of the machine's clock now, as the running task's
 /// GetTickCount gives them, without the idle detection's record of a
 /// read (`idle::tick_count`): Windows 3.1's for a task with the shim

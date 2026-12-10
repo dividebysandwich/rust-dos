@@ -1587,7 +1587,7 @@ pub fn msg32(cpu: &mut Cpu, m16: u32, m: u32) -> u32 {
     let mut data = Vec::new();
     let mut stack = Stack32 { top: m };
     let (msg, wp, lp) = to32(cpu, hwnd, msg, wp, lp, 0, &mut stack, &mut data);
-    let time = r32(cpu, m16 + 10);
+    let time = super::task_time32(cpu, r32(cpu, m16 + 10));
     let x = sx(r16(cpu, m16 + 14));
     let y = sx(r16(cpu, m16 + 16));
     for (i, v) in [hwnd, msg, wp, lp, time, x, y].into_iter().enumerate() {

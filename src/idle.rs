@@ -1467,6 +1467,17 @@ pub(crate) fn win31_millis(micros: u64) -> u64 {
     ticks * WIN31_TICK_NS / 1_000_000
 }
 
+/// The first millisecond of the machine's clock at which Windows 3.1's
+/// milliseconds read `ms`, when `ms` is one of their values: the tick
+/// whose milliseconds `ms` are, rounded up. A time that a Win16 task got
+/// in Windows 3.1's milliseconds and gives back (a MSG16's time) goes
+/// back to the machine's clock so, and `win31_millis` of it is `ms`
+/// again, where the time it read would lose a tick.
+pub(crate) fn win31_millis_start(ms: u64) -> u64 {
+    let tick = ((ms + 1) * 1_000_000 - 1) / WIN31_TICK_NS;
+    (tick * WIN31_TICK_NS).div_ceil(1_000_000)
+}
+
 /// `tick_count` as Windows 3.1 gives it (`win31_millis`), which stays the
 /// same until the timer's next tick.
 pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
@@ -2473,6 +2484,16 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    #[test]
+    fn windows_3_1_s_milliseconds_go_back_to_the_clock_and_again() {
+        for tick in 0..100_000u64 {
+            let ms = tick * WIN31_TICK_NS / 1_000_000;
+            let start = win31_millis_start(ms);
+            assert_eq!(win31_millis(start * 1000), ms, "tick {tick}");
+            assert!(start * 1_000_000 >= tick * WIN31_TICK_NS, "tick {tick}");
+        }
+    }
 
     #[test]
     fn a_load_watches_nothing_the_machine_before_it_watched() {
