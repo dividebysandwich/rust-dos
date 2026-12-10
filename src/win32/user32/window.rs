@@ -2706,8 +2706,10 @@ pub fn is_window_enabled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EnableWindow(hwnd, enable): whether it was disabled. A window that is
-/// disabled loses the focus if it has it; WM_ENABLE tells it. It sends
-/// no WM_CANCELMODE and keeps the capture (#2142). A window disabled
+/// disabled gets WM_CANCELMODE, whose DefWindowProc answer releases the
+/// capture if the window has it, loses the focus if it has it, and gets
+/// WM_ENABLE, as on Windows 98 SE (#2142, and the WM_CANCELMODE before
+/// WM_ENABLE in fixtures/probe-savebits-static). A window disabled
 /// while a window inside it has the focus leaves the focus there:
 /// Windows 98 SE sends a dialog disabled by a message box its WM_ENABLE
 /// and WM_ACTIVATE with the focus still on the button that had it, which
@@ -2732,8 +2734,7 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     if !enable && focus == hwnd {
-        // The focus goes nowhere, without messages here; WM_ENABLE
-        // follows.
+        // WM_CANCELMODE, then the focus goes nowhere, then WM_ENABLE.
         task::start(
             cpu,
             TASK_MISC,
@@ -2764,8 +2765,9 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         MISC_ENABLE => {
             let hwnd = t.var(1);
             match t.step {
-                0 if t.var(4) != 0 => Next::call(address_of(cpu, "SetFocus"), &[0], 1),
-                0 | 1 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 2),
+                0 if t.var(2) == 0 => send(cpu, hwnd, WM_CANCELMODE, 0, 0, 1),
+                0 | 1 if t.var(4) != 0 => Next::call(address_of(cpu, "SetFocus"), &[0], 2),
+                0..=2 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 3),
                 _ => Next::Done(t.var(3)),
             }
         }

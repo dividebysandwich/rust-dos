@@ -145,6 +145,8 @@ static LRESULT CALLBACK button_sub(HWND h, UINT m, WPARAM w, LPARAM l)
         i++;
     if (m == WM_PAINT || m == WM_KILLFOCUS || m == WM_SETFOCUS || m == BM_SETSTYLE)
         put_update(button_names[i], h, m);
+    if (m == WM_CANCELMODE)
+        put("%s: %s 001F\r\n", phase, button_names[i]);
     if (m == WM_KILLFOCUS)
         put("%s: %s loses the focus to %s, the dialog %s\r\n", phase, button_names[i],
             name_of((HWND)w), IsWindowEnabled(GetParent(h)) ? "enabled" : "disabled");
@@ -269,8 +271,8 @@ static const char *name_of(HWND h)
 static INT_PTR CALLBACK main_proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     /* Where the focus is as the dialog is disabled, enabled, activated
-       and deactivated. */
-    if (m == WM_ACTIVATE || m == WM_ENABLE)
+       and deactivated, and whether it gets WM_CANCELMODE. */
+    if (m == WM_ACTIVATE || m == WM_ENABLE || m == WM_CANCELMODE)
         put("%s: dialog %04X %d, focus %s\r\n", phase, m, (int)(w & 0xFFFF),
             name_of(GetFocus()));
     switch (m) {

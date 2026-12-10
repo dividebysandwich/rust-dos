@@ -20678,9 +20678,12 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
     // launcher drew its title art in false colours over its picture
     // control when the box showed first (#3715). The owner that the box
     // disables keeps the focus on its child until the box takes it, so
-    // the dialog can save it and give it back as the box closes.
+    // the dialog can save it and give it back as the box closes. It gets
+    // WM_CANCELMODE before WM_ENABLE, and DefWindowProc's answer releases
+    // its capture (#2142).
     const WM_PAINT: i32 = 0x000F;
     const WM_ENABLE: i32 = 0x000A;
+    const WM_CANCELMODE: i32 = 0x001F;
     const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
     const WM_COMMAND: i32 = 0x111;
     const IDOK: i32 = 1;
@@ -20697,6 +20700,8 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
         "MessageBoxA",
         "SetFocus",
         "GetFocus",
+        "SetCapture",
+        "GetCapture",
     ];
     let kernel: &[&str] = &["ExitProcess"];
     let imports: &[(&str, &[&str])] = &[("USER32.dll", names), ("KERNEL32.dll", kernel)];
@@ -20704,6 +20709,8 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
     let name = d.text("UnderTheBox");
     let button = d.text("Button");
     let disabled_focus = d.add(&[0; 4]);
+    let cancelled = d.add(&[0; 4]);
+    let cancelled_first = d.add(&[0; 4]);
     let box_class = d.text("#32770");
     let paints = d.add(&[0; 4]);
     let seen = d.add(&[0; 4]);
@@ -20720,10 +20727,18 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
         // the focus.
         let mut other = a.create_label();
         let mut not_enable = a.create_label();
+        let mut not_cancel = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_CANCELMODE)?;
+        a.jne(not_cancel)?;
+        a.mov(dword_ptr(l.at(cancelled)), 1)?;
+        a.jmp(other)?;
+        a.set_label(&mut not_cancel)?;
         a.cmp(dword_ptr(esp + 8), WM_ENABLE)?;
         a.jne(not_enable)?;
         a.cmp(dword_ptr(esp + 12), 0)?;
         a.jne(other)?;
+        a.mov(eax, dword_ptr(l.at(cancelled)))?;
+        a.mov(dword_ptr(l.at(cancelled_first)), eax)?;
         a.call(f("GetFocus"))?;
         a.mov(dword_ptr(l.at(disabled_focus)), eax)?;
         a.jmp(other)?;
@@ -20770,6 +20785,8 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
         a.mov(edi, eax)?;
         a.push(edi)?;
         a.call(f("SetFocus"))?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
         a.xor(ebx, ebx)?;
         // The timer procedure, whose address the call pushes: it kills
         // its timer and presses OK on the box.
@@ -20802,12 +20819,17 @@ fn a_message_box_shows_after_the_windows_under_it_paint() {
         bit_if(a, eq, 2)?;
         a.cmp(dword_ptr(l.at(disabled_focus)), edi)?;
         bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(cancelled_first)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.call(f("GetCapture"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
         a.push(ebx)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
     let code = run("msgbox_after_paints", exe).0;
-    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
 #[test]
