@@ -5,10 +5,12 @@
                            [--arg KEY=PATH]... [--limit SECONDS]
                            [--voodoo-workers 0|default]
 
-It starts the emulator FILE with --deterministic, plays PLAN from power-on
-and saves the pictures, answers and records in DIR/NAME. compare.py
-compares two such folders. docs/test-resources.md has the rules for plans
-and their files. It needs Python 3.11 and the xxhash package:
+It starts the emulator FILE with --deterministic and --mute, plays PLAN
+from power-on and saves the pictures, answers and records in DIR/NAME.
+--mute keeps the host's speakers silent, while the audio peak, /ws/audio
+and the recordings still get the sound. compare.py compares two such
+folders. docs/test-resources.md has the rules for plans and their files.
+It needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
@@ -1379,7 +1381,7 @@ def run_plan(options):
     for name in ("plan", "config", "files"):
         shutil.copyfile(tools[name], run / f"source-{tools[name].name}")
     command = [str(exe), "--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-    command += ["--debug-server", "127.0.0.1:0", "--deterministic"]
+    command += ["--debug-server", "127.0.0.1:0", "--deterministic", "--mute"]
     command += ["--cycles", str(plan["cycles"]), "--start-time", plan["start_time"]]
     command += ["--hidden"] if plan["setups"][options.setup]["window"] == "hidden" else []
     result = {

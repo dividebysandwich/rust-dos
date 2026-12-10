@@ -1265,8 +1265,12 @@ fn memory_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(len as u32)
 }
 
+/// TimerCount: milliseconds accurate to the millisecond on Windows 3.1
+/// (Microsoft KB Q81592), from the clock timeGetTime reads, so a task with
+/// Windows 3.1's GetTickCount (`Shim::Win31Ticks`) doesn't find them in its
+/// steps of a tick.
 fn timer_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, K, "GetTickCount", &[], vec![P_TIMER, args[0]])
+    go(cpu, MM, "timeGetTime", &[], vec![P_TIMER, args[0]])
 }
 
 // SHELL.

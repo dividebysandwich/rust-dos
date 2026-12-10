@@ -435,7 +435,7 @@ class Run(Tools):
         self.assertEqual(
             self.command[1:],
             ["--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--cycles", "1000"]
+            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--mute", "--cycles", "1000"]
             + ["--start-time", "1999-06-01 12:00:00", "--hidden"]
             + ["--exit-with-parent", str(os.getpid())],
         )

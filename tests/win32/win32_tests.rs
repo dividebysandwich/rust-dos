@@ -1151,6 +1151,179 @@ fn carmageddon_2_s_fix_waits_for_the_decrypted_code_and_gives_up_on_other_code()
     assert_eq!(run(0, false), Fault);
 }
 
+/// One test of a binding of Jane's F/A-18's joystick hat, for
+/// `fa18_hat_pressed`.
+#[derive(Clone, Copy, Debug)]
+struct Fa18Hat {
+    /// The `game_fixes` setting.
+    fixes: bool,
+    /// The joystick setup found a joystick (7FB258).
+    joystick: bool,
+    /// The hat's POV in the joystick's state (7F4D58): 0 as the game's
+    /// .bss leaves it, FFFFh centred.
+    pov: u32,
+    /// The POV the binding is for: 0 for JOY1_HATUP.
+    binding: u16,
+    /// Whether the program's code is the game's: false changes a byte of
+    /// the joystick setup, which the test doesn't run.
+    shipped: bool,
+}
+
+impl Default for Fa18Hat {
+    fn default() -> Self {
+        Fa18Hat {
+            fixes: true,
+            joystick: false,
+            pov: 0,
+            binding: 0,
+            shipped: true,
+        }
+    }
+}
+
+/// Whether Jane's F/A-18's test of a binding (004F1310) finds the
+/// binding of the hat that `hat` says pressed, in a program made of the
+/// `janes-fa18-hat-without-joystick` fix's pieces at their RVAs in a
+/// file of the size the fix wants. Its code is there from the start, as
+/// SafeDisc leaves it decrypted before the game's first call: main calls
+/// GetVersion, which lets the fix check and patch the code, sets the
+/// game's variables and calls the test with the binding (type 3, the
+/// hat). The test's check of the modifier keys (004F1400), which follows
+/// a match, is replaced by one that says they match. The program ends
+/// with the test's result.
+fn fa18_hat_pressed(hat: Fa18Hat) -> bool {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32Decrypted {
+        program,
+        size,
+        code,
+    } = by_name("janes-fa18-hat-without-joystick").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    const TEST: u32 = 0x4F_1310;
+    const MODIFIERS: u32 = 0x4F_1400;
+    let text_len = MODIFIERS + 0x10 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The .bss, to past 8378BCh, which the test reads.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x44_0000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(dword_ptr(u64::from(slot))).unwrap();
+    // The keymap is loaded (610BC0); nothing turns the bindings off
+    // (8378BC, which the .bss leaves 0).
+    a.mov(dword_ptr(0x61_0BC0u64), 1).unwrap();
+    a.mov(dword_ptr(0x7F_B258u64), u32::from(hat.joystick))
+        .unwrap();
+    a.mov(dword_ptr(0x7F_4D58u64), hat.pov).unwrap();
+    // The dword the test passes on with a match, then the binding: the
+    // POV's word and the type's.
+    a.push(0).unwrap();
+    a.push(0x0003_0000 | u32::from(hat.binding)).unwrap();
+    a.call(u64::from(TEST)).unwrap();
+    a.add(esp, 8).unwrap();
+    a.ret().unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.ret().unwrap();
+    let modifiers = a.assemble(u64::from(MODIFIERS)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..main.len()].copy_from_slice(&main);
+    text[at(MODIFIERS)..][..modifiers.len()].copy_from_slice(&modifiers);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    if !hat.shipped {
+        // The first byte of the joystick setup.
+        text[at(0x4E_0A00)] ^= 1;
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!(
+        "fa18_hat_{}_{}_{:X}_{:X}_{}",
+        hat.fixes, hat.joystick, hat.pov, hat.binding, hat.shipped
+    );
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = hat.fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    match cpu.errorlevel {
+        0 => false,
+        1 => true,
+        other => panic!("{hat:?} ended with {other:02X}"),
+    }
+}
+
+#[test]
+fn janes_fa18_s_hat_is_centred_without_a_joystick() {
+    // No joystick: the hat's state is the .bss's 0, which the game takes
+    // for the hat pushed forward, and as it shipped its binding fires on
+    // every test.
+    assert!(!fa18_hat_pressed(Fa18Hat::default()));
+    assert!(fa18_hat_pressed(Fa18Hat {
+        fixes: false,
+        ..Fa18Hat::default()
+    }));
+    // Code that differs from the game's isn't patched.
+    assert!(fa18_hat_pressed(Fa18Hat {
+        shipped: false,
+        ..Fa18Hat::default()
+    }));
+}
+
+#[test]
+fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
+    for fixes in [true, false] {
+        let pressed = |pov, binding| {
+            fa18_hat_pressed(Fa18Hat {
+                fixes,
+                joystick: true,
+                pov,
+                binding,
+                ..Fa18Hat::default()
+            })
+        };
+        // Centred, then forward and right, against the bindings of
+        // forward and right.
+        assert!(!pressed(0xFFFF, 0), "fixes {fixes}");
+        assert!(pressed(0, 0), "fixes {fixes}");
+        assert!(!pressed(0, 9000), "fixes {fixes}");
+        assert!(pressed(9000, 9000), "fixes {fixes}");
+    }
+}
+
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {

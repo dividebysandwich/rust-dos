@@ -2197,26 +2197,31 @@ order.
   counted. `all` writes every call, and `off` none. The debug server's
   `POST /api/win32 {"trace":"all"}` changes it while a program runs.
 * `win32_shims` gives every program the built-in Windows starts the
-  compatibility shims of an older Windows, the behaviours it had that Windows
-  98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has Windows
-  3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as hGDISegment, with
-  each bitmap's object and device BITMAP in it as Windows 3.1's GDI kept them,
-  and GDI reading and drawing the bitmap's pixels where its device BITMAP
-  says, which a program may point at its own buffer, Windows 3.1's version,
-  3.10, which a 16-bit program gets from GetVersion and INT 2Fh AX=1600h
-  instead of Windows 95's 3.95 and 4.0, and Windows 3.1's VMM, for 16-bit
-  programs that run code of their own at level 0: an alias of the LDT at
-  00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives, VMM's pages at
-  80001000h with its page directory at 80038000h, and one set of debug
-  registers for all 16-bit programs, which they keep until none of them runs.
-  A 16-bit program that gets VMM from this setting alone starts without it
-  where it can't be given. `win32s` has those, Win32s's GlobalFlags, which
-  leaves out the lock count, and Win32s's UTLinearToSelectorOffset. The [game
-  fixes](#game-fixes) give them to the programs known to need them; the
-  setting is for others. A 16-bit program that asks for GDI's heap without the
-  shim gets a line in the [log file](REFERENCE.md#log-file) that names it. A
-  change takes effect for the next Win32 program that starts, and for 16-bit
-  programs, which share one process, once none of them runs.
+  compatibility shims of an older Windows, the behaviours it had that
+  Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
+  Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
+  hGDISegment, with each bitmap's object and device BITMAP in it as Windows
+  3.1's GDI kept them, and GDI reading and drawing the bitmap's pixels where
+  its device BITMAP says, which a program may point at its own buffer,
+  Windows 3.1's version, 3.10, which a 16-bit program gets from GetVersion
+  and INT 2Fh AX=1600h instead of Windows 95's 3.95 and 4.0, and Windows
+  3.1's VMM, for 16-bit programs that run code of their own at level 0: an
+  alias of the LDT at 00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives,
+  VMM's pages at 80001000h with its page directory at 80038000h, and one set
+  of debug registers for all 16-bit programs, which they keep until none of
+  them runs, and Windows 3.1's GetTickCount, GetCurrentTime and
+  GetSystemMSecCount, whose milliseconds a 16-bit program finds moving on
+  once a tick of the PC's timer, every 54.925 ms, instead of every
+  millisecond, as do the times of its messages and of its timers' callbacks,
+  and its timers come at those ticks. A 16-bit program that gets VMM from
+  this setting alone starts without it where it can't be given. `win32s` has
+  those, Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
+  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
+  programs known to need them; the setting is for others. A 16-bit program
+  that asks for GDI's heap without the shim gets a line in the [log
+  file](REFERENCE.md#log-file) that names it. A change takes effect for the
+  next Win32 program that starts, and for 16-bit programs, which share one
+  process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -3933,9 +3938,11 @@ as Win32s's; its file and other programs don't change.
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
+| `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `win32_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
+| `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample
