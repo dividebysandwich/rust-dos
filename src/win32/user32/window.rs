@@ -1848,9 +1848,12 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         swp |= SWP_SHOWWINDOW;
                         if style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
                             new = restore(cpu, hwnd, cmd);
-                            if t.var(S_MINMAX) != 0 {
-                                // Restored to maximized: where and how
-                                // big WM_GETMINMAXINFO says.
+                            // Restored to maximized: where and how big
+                            // WM_GETMINMAXINFO says. `restore` decides
+                            // again, after the window procedure ran, so
+                            // its result counts.
+                            let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                            if t.var(S_MINMAX) != 0 && now & WS_MAXIMIZE != 0 {
                                 let mm = read_words(cpu, t.scratch, 6);
                                 let (cx, cy) = (mm[2] as i32, mm[3] as i32);
                                 new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
@@ -2880,13 +2883,22 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 1)
             }
             _ => {
+                let (hwnd, flags) = (t.var(1), t.var(3));
+                let [l, top, r, b] = [4, 5, 6, 7].map(|i| t.var(i) as i32);
+                let Some(w) = user(cpu).window_mut(hwnd) else {
+                    return Next::Done(TRUE);
+                };
+                // ShowWindow kept the rectangle of a window it minimized
+                // or maximized from its normal size as the normal one:
+                // the placement's rcNormalPosition is where a restore
+                // puts it instead.
+                if w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
+                    w.normal = Rect::new(l, top, r, b);
+                }
                 // For a window that is now minimized, the flags say
                 // whether SW_RESTORE maximizes it: Windows 98 SE takes
                 // WPF_RESTORETOMAXIMIZED, and its absence, from them.
-                let (hwnd, flags) = (t.var(1), t.var(3));
-                if let Some(w) = user(cpu).window_mut(hwnd)
-                    && w.style & WS_MINIMIZE != 0
-                {
+                if w.style & WS_MINIMIZE != 0 {
                     if flags & WPF_RESTORETOMAXIMIZED != 0 {
                         w.flags |= RESTORE_MAX;
                     } else {
@@ -3860,7 +3872,17 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             );
         }
     }
-    let vars = vec![MISC_PLACEMENT, hwnd, words[2], words[1]];
+    let (l, t, r, b) = (normal.left, normal.top, normal.right, normal.bottom);
+    let vars = vec![
+        MISC_PLACEMENT,
+        hwnd,
+        words[2],
+        words[1],
+        l as u32,
+        t as u32,
+        r as u32,
+        b as u32,
+    ];
     task::start(cpu, TASK_MISC, vars, 0)
 }
 

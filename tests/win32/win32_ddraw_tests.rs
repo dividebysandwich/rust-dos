@@ -2643,6 +2643,100 @@ fn a_window_minimized_from_maximized_is_restored_maximized() {
     assert_eq!(r[13], 0, "SW_SHOWNORMAL gives the normal size");
 }
 
+/// `restore_maximized_program`'s popup of no size, minimized by
+/// SetWindowPlacement with WPF_RESTORETOMAXIMIZED and restored with
+/// SW_RESTORE; minimized from maximized, given SetWindowPlacement's
+/// SW_SHOWMINIMIZED with no flags and restored with SW_RESTORE;
+/// maximized, minimized and restored with SW_SHOWNOACTIVATE. IsZoomed
+/// after each restore. Then, back at its normal size, maximized by
+/// SetWindowPlacement with another normal rectangle, and restored with
+/// SW_RESTORE: its rectangle.
+fn placement_restore_program() -> (Vec<u8>, u32) {
+    const SW_SHOWMINIMIZED: u32 = 2;
+    const SW_MAXIMIZE: u32 = 3;
+    const SW_SHOWNOACTIVATE: u32 = 4;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    const WPF_RESTORETOMAXIMIZED: u32 = 2;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_IS_ZOOMED: usize = 2;
+    const M_SET_WINDOW_PLACEMENT: usize = 3;
+    const M_GET_WINDOW_RECT: usize = 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "IsZoomed",
+            "SetWindowPlacement",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = screen_data();
+    // WINDOWPLACEMENTs: minimized at the default place with a normal
+    // rectangle of no size, with WPF_RESTORETOMAXIMIZED and without, and
+    // maximized with the normal rectangle 10,20 to 110,70.
+    let placements = [
+        (MODE, WPF_RESTORETOMAXIMIZED, SW_SHOWMINIMIZED, [0; 4]),
+        (MODE + 0x40, 0, SW_SHOWMINIMIZED, [0; 4]),
+        (MODE2, 0, SW_MAXIMIZE, [10, 20, 110, 70]),
+    ];
+    for (at, flags, cmd, normal) in placements {
+        let words = [44, flags, cmd, !0, !0, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, at + 4 * i, v);
+        }
+    }
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (0, 0))?;
+        let show = |cmd| [Arg::Val(HWND), Arg::I(cmd)];
+        let hwnd = [Arg::Val(HWND)];
+        let place = |at| [Arg::Val(HWND), Arg::At(at)];
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE + 0x40))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_SHOWNOACTIVATE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE2))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn set_window_placement_says_whether_a_restore_maximizes() {
+    // Windows 98 SE takes WPF_RESTORETOMAXIMIZED, and its absence, from
+    // SetWindowPlacement's flags for a window it minimizes, and
+    // SW_SHOWNOACTIVATE restores a window minimized from maximized to
+    // maximized, as SW_RESTORE does (fixtures/probe-restore-maximized).
+    // A window that SetWindowPlacement maximizes is restored to the
+    // placement's rcNormalPosition, which WINDOWPLACEMENT's
+    // documentation defines as its restored position.
+    let (program, data) = placement_restore_program();
+    let mut cpu = machine("placement_restore", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 16);
+    assert!(r[0] != 0, "{r:?}");
+    assert_eq!([r[1], r[5], r[13]], [1, 1, 1], "SetWindowPlacement succeeds");
+    assert_eq!(r[3], 1, "WPF_RESTORETOMAXIMIZED: maximized by SW_RESTORE");
+    assert_eq!(r[7], 0, "no flags: SW_RESTORE gives the normal size");
+    assert_eq!(r[11], 1, "maximized by SW_SHOWNOACTIVATE");
+    let rect: Vec<i32> = (0..4)
+        .map(|i| peek(&cpu, data + RECT + 4 * i) as i32)
+        .collect();
+    assert_eq!(rect, [10, 20, 110, 70], "the placement's normal rectangle");
+}
+
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets
 /// it: full screen at 800x600 from the window, which is minimized, then
 /// the DirectDraw object released, which gives the desktop's mode back;
