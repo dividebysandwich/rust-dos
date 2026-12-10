@@ -491,9 +491,12 @@ const MALLOC: usize = 1;
 
 const IID_IMALLOC: Guid = Guid::new(2, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
-/// CLSCTX_INPROC_SERVER and CLSCTX_INPROC_HANDLER: the contexts a built-in
-/// class has.
-const CLSCTX_INPROC: u32 = 0x3;
+/// CLSCTX_INPROC_SERVER: the context a built-in class has, as the DLL
+/// that serves it is registered with an InprocServer32 key and no
+/// InprocHandler32. For StdPicture and StdFont, Windows 98 SE gives
+/// REGDB_E_CLASSNOTREG to CoCreateInstance with CLSCTX_INPROC_HANDLER
+/// alone (fixtures/probe-std-objects).
+const CLSCTX_INPROC: u32 = 0x1;
 
 /// OLE32's state: the system's, kept per thread and process.
 #[derive(Clone, Debug, Default)]

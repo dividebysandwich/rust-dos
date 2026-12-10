@@ -38,7 +38,7 @@ const IID_IFONTDISP: Guid = Guid::new(
     0x101A,
     [0x8B, 0xBA, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB],
 );
-const CLSID_STDFONT: Guid = Guid::new(
+pub(super) const CLSID_STDFONT: Guid = Guid::new(
     0x0BE3_5203,
     0x8F91,
     0x11CE,
@@ -343,6 +343,27 @@ pub fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// A new font object of the description `font` has, with one reference:
 /// its id, or None when memory is out.
+/// The class's object (`super::CLASSES`), as CoCreateInstance and
+/// OleLoadFromStream make it, its interface `iid` at `out`. Windows 98
+/// SE's is 8.25 point MS Serif, of normal weight and the ANSI character
+/// set, without styles.
+pub(super) fn create_object(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    let font = Font {
+        name: "MS Serif".into(),
+        size: 82500,
+        weight: 400,
+        charset: 0,
+        ..Font::default()
+    };
+    let Some(id) = construct(cpu, font) else {
+        return E_OUTOFMEMORY;
+    };
+    let hr = query(cpu, id, iid, out);
+    // The new object has no sinks, so its release calls nothing.
+    release(cpu, id);
+    hr
+}
+
 fn construct(cpu: &mut Cpu, mut font: Font) -> Option<usize> {
     font.pid = crate::win32::user32::current_pid(cpu);
     font.refs = 1;
