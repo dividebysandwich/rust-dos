@@ -100,26 +100,27 @@ fn gate_array_addr(bus: &Bus, layout: Layout, x: usize, y: usize, width: usize) 
     base + offset
 }
 
-/// The base offset within a plane where the page a BIOS text write goes
-/// to begins: the byte offset the BIOS data area gives the active page
-/// (BDA 044Eh) for `None`, and `page` times the page stride (BDA 044Ch)
-/// for `Some`, as INT 10h AH=09h and 0Ah take it in BH. A real BIOS
-/// draws on the page BH names even when another is on the screen; the
-/// probe in `fixtures/probe-vga-int10-registers/` showed that on five
-/// vendors' BIOSes.
-fn page_base(bus: &Bus, page: Option<u8>) -> usize {
-    match page {
-        None => bus.read_16(0x044E) as usize,
-        // The BIOS data area's page starts are 16-bit, so a page that
-        // doesn't fit in 64 KB wraps there; do the same on a card with
-        // bigger planes, where the multiplication alone would not.
-        Some(page) => (page as usize * bus.read_16(0x044C) as usize) & 0xFFFF,
-    }
+/// The base offset within a plane of the active page: the byte offset
+/// the BIOS data area gives it (BDA 044Eh).
+fn active_page_base(bus: &Bus) -> usize {
+    bus.read_16(0x044E) as usize
+}
+
+/// The base offset within a plane of the page named by a BIOS text
+/// write: `page` times the page stride (BDA 044Ch), as INT 10h AH=09h
+/// and 0Ah take it in BH. A real BIOS draws on the page BH names even
+/// when another is on the screen; the probe in
+/// `fixtures/probe-vga-int10-registers/` showed that on five vendors'
+/// BIOSes. The BIOS data area's page starts are 16-bit, so a page that
+/// doesn't fit in 64 KB wraps there; do the same on a card with bigger
+/// planes, where the multiplication alone would not.
+fn named_page_base(bus: &Bus, page: u8) -> usize {
+    (page as usize * bus.read_16(0x044C) as usize) & 0xFFFF
 }
 
 /// The colour of pixel (`x`, `y`) of the active page, or 0 off the screen.
 pub fn get_pixel(bus: &Bus, x: usize, y: usize) -> u8 {
-    let base = page_base(bus, None);
+    let base = active_page_base(bus);
     pixel(bus, base, x, y)
 }
 
@@ -155,7 +156,7 @@ fn pixel(bus: &Bus, base: usize, x: usize, y: usize) -> u8 {
 }
 
 fn planar_offset(bus: &Bus, base: usize, x: usize, y: usize, width: usize) -> usize {
-    // The page's byte offset within the plane, as `page_base` names it.
+    // The page's byte offset within the plane, from its page base.
     (base + y * width / 8 + x / 8) & (bus.vga.plane_size() - 1)
 }
 
@@ -173,7 +174,7 @@ fn xor_bit(bus: &Bus) -> u8 {
 /// Set pixel (`x`, `y`) of the active page to `color`, or with bit 7 set
 /// XOR it with the colour it has, as INT 10h AH=0Ch does.
 pub fn put_pixel(bus: &mut Bus, x: usize, y: usize, color: u8) {
-    let base = page_base(bus, None);
+    let base = active_page_base(bus);
     put_pixel_page(bus, base, x, y, color);
 }
 
@@ -284,12 +285,13 @@ fn gc_write(bus: &mut Bus, index: u8, value: u8) {
     bus.io_write(0x3CF, value);
 }
 
-/// Draw `ch` in the character cell at (`col`, `row`) of `page`, or of the
-/// active page for `None`: the glyph's pixels in `color` and the rest in
-/// colour 0, or with bit 7 of `color` set the glyph's pixels XORed and
-/// the rest left alone. Like the real BIOS, and unlike the page on the
-/// screen, `Some(page)` draws on the page BH of AH=09h and 0Ah names.
-pub fn draw_char(bus: &mut Bus, page: Option<u8>, col: usize, row: usize, ch: u8, color: u8) {
+/// Draw `ch` in the character cell at (`col`, `row`) of `page`: the
+/// glyph's pixels in `color` and the rest in colour 0, or with bit 7 of
+/// `color` set the glyph's pixels XORed and the rest left alone. Like
+/// the real BIOS, and unlike the page on the screen, this draws on the
+/// page BH of AH=09h and 0Ah names (the active page for AH=0Eh, whose
+/// caller passes it).
+pub fn draw_char(bus: &mut Bus, page: u8, col: usize, row: usize, ch: u8, color: u8) {
     // The same probe: after AH=09h, 0Ah and 0Eh the BIOSes leave the
     // graphics controller's Data Rotate (index 3) at 00h and its Bit
     // Mask, Read Map Select and Mode as the program set them. Set/Reset
@@ -303,7 +305,7 @@ pub fn draw_char(bus: &mut Bus, page: Option<u8>, col: usize, row: usize, ch: u8
         select_all_planes(bus);
         gc_write(bus, 0x03, 0x00);
     }
-    let base = page_base(bus, page);
+    let base = named_page_base(bus, page);
     let height = char_height(bus);
     let (x0, y0) = (col * 8, row * height);
     let xor = xors(bus, color);

@@ -1786,7 +1786,7 @@ fn write_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8, char_code: u8, att
     if char_graphics(cpu) {
         // `attr` is the colour, XORed with bit 7. The BIOS draws on the
         // page the call names, not the one on the screen, so pass it.
-        pixels::draw_char(&mut cpu.bus, Some(page), col as usize, row as usize, char_code, attr);
+        pixels::draw_char(&mut cpu.bus, page, col as usize, row as usize, char_code, attr);
         return;
     }
     if !char_text(cpu) {

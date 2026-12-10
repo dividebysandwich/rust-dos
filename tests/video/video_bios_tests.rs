@@ -513,22 +513,26 @@ fn the_planar_bios_character_output_leaves_all_planes_selected() {
     // Data Rotate at 00h, and Read Map Select and Bit Mask as the program
     // set them. The index registers are left on the last register
     // written, the path this takes through the ports.
-    let mut cpu = machine(0x0D);
-    cpu.bus.vga.sequencer_index = 0x00;
-    cpu.bus.vga.sequencer_regs[2] = 0x08;
-    cpu.bus.vga.graphics_index = 0x00;
-    for (index, value) in [(0x01, 0x0F), (0x03, 0x0F), (0x04, 0x02), (0x05, 0x10), (0x08, 0x03)] {
-        cpu.bus.vga.graphics_regs[index] = value;
+    // AH=09h, 0Ah and 0Eh all draw through the same path and leave the
+    // same registers (probe tests 0, 1 and 2, mode 12h there).
+    for ax in [0x0941u16, 0x0A41, 0x0E41] {
+        let mut cpu = machine(0x0D);
+        cpu.bus.vga.sequencer_index = 0x00;
+        cpu.bus.vga.sequencer_regs[2] = 0x08;
+        cpu.bus.vga.graphics_index = 0x00;
+        for (index, value) in [(0x01, 0x0F), (0x03, 0x0F), (0x04, 0x02), (0x05, 0x10), (0x08, 0x03)] {
+            cpu.bus.vga.graphics_regs[index] = value;
+        }
+        int10(&mut cpu, ax, 0x0007, 1, 0);
+        assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask after AH={:02X}, as every BIOS leaves it", ax >> 8);
+        assert_eq!(cpu.bus.vga.sequencer_index, 2, "the index, written with it");
+        assert_eq!(cpu.bus.vga.graphics_regs[3], 0x00, "Data Rotate is reset");
+        assert_eq!(cpu.bus.vga.graphics_index, 3, "and its index too");
+        assert_eq!(cpu.bus.vga.graphics_regs[4], 0x02, "Read Map Select is the program's");
+        assert_eq!(cpu.bus.vga.graphics_regs[5], 0x10, "and so is Mode");
+        assert_eq!(cpu.bus.vga.graphics_regs[8], 0x03, "Bit Mask is too");
+        assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0F, "and IBM's BIOS leaves Enable Set/Reset");
     }
-    int10(&mut cpu, 0x0941, 0x0007, 1, 0);
-    assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask, as every BIOS leaves it");
-    assert_eq!(cpu.bus.vga.sequencer_index, 2, "the index, written with it");
-    assert_eq!(cpu.bus.vga.graphics_regs[3], 0x00, "Data Rotate is reset");
-    assert_eq!(cpu.bus.vga.graphics_index, 3, "and its index too");
-    assert_eq!(cpu.bus.vga.graphics_regs[4], 0x02, "Read Map Select is the program's");
-    assert_eq!(cpu.bus.vga.graphics_regs[5], 0x10, "and so is Mode");
-    assert_eq!(cpu.bus.vga.graphics_regs[8], 0x03, "Bit Mask is too");
-    assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0F, "and IBM's BIOS leaves Enable Set/Reset");
 
     // Modes whose character output has no planes to select: the CGA and
     // mode 13h leave the sequencer and the graphics controller alone.
@@ -554,23 +558,31 @@ fn the_planar_bios_scroll_leaves_all_planes_selected_too() {
     // a window with a scroll and then does its own planar copy depends
     // on the mask, as much as after a character write.
     let mut cpu = machine(0x0D);
+    cpu.bus.vga.sequencer_index = 0x00;
     cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_index = 0x00;
     cpu.bus.vga.graphics_regs[0] = 0x05;
     cpu.bus.vga.graphics_regs[1] = 0x0A;
     cpu.bus.vga.graphics_regs[3] = 0x0F;
     cpu.bus.vga.graphics_regs[5] = 0x10;
     int10(&mut cpu, 0x0600, 0x0000, 0x0000, 0x1827);
     assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x0F, "Map Mask, as every BIOS leaves it");
+    assert_eq!(cpu.bus.vga.sequencer_index, 2, "the index, written with it");
     assert_eq!(cpu.bus.vga.graphics_regs[5], 0x00, "Mode: write mode 0");
+    assert_eq!(cpu.bus.vga.graphics_index, 5, "and its index too");
     assert_eq!(cpu.bus.vga.graphics_regs[3], 0x0F, "Data Rotate is the program's");
     assert_eq!(cpu.bus.vga.graphics_regs[0], 0x05, "Set/Reset is the program's, as IBM leaves it");
     assert_eq!(cpu.bus.vga.graphics_regs[1], 0x0A, "and so is Enable Set/Reset");
 
-    // A CGA scroll has no planes to select.
+    // A CGA scroll has no planes to select, and touches neither index.
     let mut cpu = machine(0x04);
+    cpu.bus.vga.sequencer_index = 0x00;
     cpu.bus.vga.sequencer_regs[2] = 0x08;
+    cpu.bus.vga.graphics_index = 0x00;
     int10(&mut cpu, 0x0600, 0x0000, 0x0000, 0x1827);
     assert_eq!(cpu.bus.vga.sequencer_regs[2], 0x08);
+    assert_eq!(cpu.bus.vga.sequencer_index, 0x00);
+    assert_eq!(cpu.bus.vga.graphics_index, 0x00);
 }
 
 #[test]
