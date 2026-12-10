@@ -1,12 +1,7 @@
 {
  "args": {
-  "installed": {
-   "BDE/Projector.exe": "52b96cbdba3bdc70687e959ea9837090",
-   "BDE/bde_tsys.dll": "402c28b68266603c54b267f9990aa03f",
-   "BDE/vdk32118.dll": "99a480c0728929b8de2643905a6db4a5",
-   "BDE/cpuinf32.dll": "65b9bc24c0202a56b86af55e83ccdf02",
-   "BDE/Resource.bhf": "1a8e889e53f91da7de9a50ceb25e2b84",
-   "BDE/Resource.map": "8efa75738ad3da69c20e5a454390a116"
+  "game": {
+   "BDE/Projector.exe": "52b96cbdba3bdc70687e959ea9837090"
   },
   "disc": {
    ".": "e57c14c7e2491ad046c104fe10ebb55a",
