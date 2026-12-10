@@ -1,0 +1,87 @@
+name: Rust toolchain
+description: >-
+  Install a Rust toolchain with rustup, with the targets and components
+  asked for, and make it the default.
+
+# The workflows used dtolnay/rust-toolchain, which has no releases: it is
+# used by branch (master, stable, nightly...), so a hash pin has to carry
+# a branch name as its version comment. Each time that branch moved on,
+# zizmor's ref-version-mismatch audit failed every run until the pin was
+# raised. These steps are what that action ran for us, with rustup alone.
+#
+# The runner images ship rustup. The bare Ubuntu containers (the -compat
+# jobs) don't: there rustup-init comes from sh.rustup.rs, the installer
+# rust-lang.org documents, as the action did it. It installs no toolchain
+# of its own, the next step does.
+#
+# It runs where there is no checkout yet too (`uses: $/...` needs none).
+
+inputs:
+  toolchain:
+    description: >-
+      A rustup toolchain name: stable, or a dated nightly such as
+      nightly-2026-10-31.
+    required: true
+  targets:
+    description: Target triples to add, separated by spaces or commas.
+    default: ""
+  components:
+    description: Components to add, separated by spaces or commas.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # zizmor can't see the triggers of the workflows that use a composite
+    # action, so it reports any write to GITHUB_PATH. The one here is a
+    # fixed directory, rustup's own, with nothing from a run's input in it.
+    - name: Install rustup if missing
+      if: runner.os != 'Windows'
+      shell: bash
+      run: | # zizmor: ignore[github-env]
+        if ! command -v rustup >/dev/null 2>&1; then
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused \
+            --location --silent --show-error --fail https://sh.rustup.rs \
+            | sh -s -- --default-toolchain none --profile minimal -y
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+        fi
+
+    - name: rustup toolchain install ${{ inputs.toolchain }}
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ inputs.toolchain }}
+        TARGETS: ${{ inputs.targets }}
+        COMPONENTS: ${{ inputs.components }}
+      run: |
+        # rustup installed by the step above isn't on PATH until the next
+        # step.
+        if ! command -v rustup >/dev/null 2>&1; then
+          PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+        fi
+        # Split the lists on commas and blanks, without glob expansion.
+        set -f
+        flags=()
+        for t in ${TARGETS//,/ }; do flags+=(--target "$t"); done
+        for c in ${COMPONENTS//,/ }; do flags+=(--component "$c"); done
+        set +f
+        # The release server briefly serves mismatched checksums while a
+        # release goes out, and downloads fail now and then: try again.
+        for attempt in 1 2 3; do
+          if rustup toolchain install "$TOOLCHAIN" "${flags[@]}" \
+              --profile minimal --no-self-update; then
+            break
+          fi
+          if [ "$attempt" = 3 ]; then
+            exit 1
+          fi
+          echo "rustup toolchain install failed; trying again in 30 s." >&2
+          sleep 30
+        done
+        rustup default "$TOOLCHAIN"
+        # CI builds once from a clean or restored target directory, where
+        # incremental compilation only costs time and cache space.
+        if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+          echo CARGO_INCREMENTAL=0 >> "$GITHUB_ENV"
+        fi
+        rustc --version --verbose
+        cargo --version
