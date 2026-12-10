@@ -11,10 +11,10 @@ main, where the built-in Windows had no AttachThreadInput.
 `build.cmd` builds `attach.exe` with Visual Studio 2019's x86 tools.
 `tools/guest_probe.py` ran it on Windows 98 SE in 86Box and on
 rust-dos, with `C:\ATI\ATTACH.EXE` and its log `C:\ATI\ATI.TXT`:
-`results-win98se-86box.txt` is Windows 98 SE's log,
-`results-rust-dos-main.txt` main's (00eb0d56d), where the program
-stops at its first AttachThreadInput, and `results-rust-dos-branch.txt`
-the change's.
+`results-win98se-86box.txt` is Windows 98 SE's log and
+`results-rust-dos-branch.txt` the change's, which is the same. Main
+(83c8abc2c) writes no log: the program stops at its first
+AttachThreadInput, which main's built-in Windows doesn't have.
 
 What Windows 98 SE does:
 
@@ -31,5 +31,8 @@ What Windows 98 SE does:
   foreground window.
 - **After the detach the main thread keeps its own window** as its
   active window and focus.
+- **An attach from the thread that has the foreground keeps it.** Its
+  window stays the active window, the focus and the foreground window
+  while attached and after the detach.
 - Before the attach, SetFocus on the second thread's window from the
   main thread returned 0.

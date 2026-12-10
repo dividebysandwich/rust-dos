@@ -142,6 +142,12 @@ void start(void)
     state("second attached to self");
     attach("second, self", t2, t1, FALSE);
     state("detached again");
+    /* The main thread has the foreground now; it attaches to the
+       second, whose window isn't active. */
+    attach("self, second", t1, t2, TRUE);
+    state("attached from the foreground");
+    attach("self, second", t1, t2, FALSE);
+    state("detached from the foreground");
 
     PostThreadMessageA(t2, WM_QUIT, 0, 0);
     WaitForSingleObject(h, 5000);
