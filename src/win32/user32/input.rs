@@ -165,6 +165,13 @@ pub struct Input {
     /// the thread, the queue it shares and how many attaches no detach
     /// has undone yet.
     pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
+    /// The input queue that last put the cursor somewhere with
+    /// SetCursorPos while it hid the cursor, if it did: such a program puts it
+    /// back in the middle after each move and steers with the mouse's
+    /// motion (`steers_with_mouse`). Only the host's capture of the mouse
+    /// looks at it, so it isn't saved, and the program's next
+    /// SetCursorPos after a load notes it again.
+    pub recentred: Option<u32>,
 }
 
 impl Input {
@@ -481,7 +488,10 @@ pub fn seen(cpu: &mut Cpu) -> Option<Seen> {
 /// and has a capture that takes the mouse wherever it is
 /// (`captures_mouse`), as games do that put the cursor back in the middle
 /// after each move (Unreal), or it hid the cursor and reads the mouse
-/// through DirectInput without taking it (Adrenix). The host's mouse then
+/// through DirectInput without taking it (Adrenix), or it hid the cursor
+/// and puts it back with SetCursorPos without a capture, as the program
+/// in the foreground or on the full screen (Dungeon Siege, which reads
+/// GetCursorPos and sets it back to the middle). The host's mouse then
 /// moves the emulated one by its motion (`MouseState::note_steering`);
 /// where the host's pointer is on the picture means nothing to such a
 /// program. A background queue's capture takes only the clicks on its
@@ -495,10 +505,15 @@ fn steers_with_mouse(cpu: &mut Cpu, acquired: Option<bool>) -> bool {
         Some(false) => input.cursor_count(fullscreen_cursor_queue(win32)) < 0,
         None => {
             let capture = input.capture;
+            let recentred = input.recentred;
             capture != 0
                 && state.is_window(capture)
                 && captures_mouse(state, capture)
                 && input.cursor_count(state.window_queue(capture)) < 0
+                || recentred.is_some_and(|queue| {
+                    input.cursor_count(queue) < 0
+                        && (queue == input.foreground || queue == fullscreen_cursor_queue(win32))
+                })
         }
     }
 }
@@ -3063,6 +3078,11 @@ pub fn set_cursor_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = clipped(input, screen, args[0] as i32, args[1] as i32);
     input.cursor = (x, y);
     cpu.bus.mouse.warp(x, y);
+    // A program that hid the cursor and puts it back steers with the
+    // mouse's motion (`steers_with_mouse`), as Dungeon Siege does.
+    let queue = current_queue(cpu);
+    let input = &mut user(cpu).input;
+    input.recentred = (input.cursor_count(queue) < 0).then_some(queue);
     let (mx, my) = (cpu.bus.mouse.x, cpu.bus.mouse.y);
     user(cpu).input.device_pos = (mx, my);
     if user(cpu).desktop {
@@ -3474,6 +3494,8 @@ crate::state_fields!(Input {
     narrow_cursor_counts,
     cursor_counts,
     attached
+} skip {
+    recentred
 });
 crate::state_fields!(Activation {
     queue,
@@ -3838,6 +3860,26 @@ mod tests {
         user(&mut other).input.set_cursor_count(0, -1);
         poll(&mut other);
         assert!(!other.bus.mouse.in_use(now), "no capture");
+    }
+
+    /// A program that hid the cursor and puts it back with SetCursorPos
+    /// steers with the mouse without a capture, as Dungeon Siege does
+    /// (issue 3721); one that moves a cursor that shows doesn't.
+    #[test]
+    fn a_hidden_cursor_put_back_with_set_cursor_pos_steers_with_the_mouse() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let now = cpu.bus.clock.now_ns();
+        set_cursor_pos(&mut cpu, &[320, 240]);
+        poll(&mut cpu);
+        assert!(!cpu.bus.mouse.in_use(now), "the cursor shows");
+        user(&mut cpu).input.set_cursor_count(0, -1);
+        poll(&mut cpu);
+        assert!(!cpu.bus.mouse.in_use(now), "not put back while hidden");
+        set_cursor_pos(&mut cpu, &[320, 240]);
+        poll(&mut cpu);
+        assert!(cpu.bus.mouse.in_use(now) && cpu.bus.mouse.moves_by_motion(now));
+        user(&mut cpu).input.set_cursor_count(0, 0);
+        assert!(!steers_with_mouse(&mut cpu, None), "the cursor shows again");
     }
 
     /// A program that hides the cursor and reads the mouse through

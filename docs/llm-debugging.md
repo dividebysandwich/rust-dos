@@ -205,6 +205,12 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   command register (in `video.et4000`), and `mask` is only the pixel
   mask. A Vérité's RAMDAC writes these entries, but keeps its own
   index, component and mask, which the fields here don't show.
+- **Check whether the program steers with the mouse with `/api/status`
+  → `mouse.steering`.** True when the program steers with the mouse's
+  motion (it reads the driver's motion, has DirectInput's mouse, or, in
+  the built-in Windows, hid the cursor and holds the capture or puts the
+  cursor back). A click on the window then captures the mouse, and with
+  `mouse_autocapture` so does the pointer coming over it.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
   the log's `[DISPLAY]` line: with OpenGL, the API and version the window
   got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
