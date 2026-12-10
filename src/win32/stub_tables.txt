@@ -3517,6 +3517,9 @@ Collection_GetInstrument
 Collection_EnumInstrument
 Instrument_GetPatch
 Instrument_SetPatch
+Ks_Property
+Ks_Method
+Ks_Event
 
 DLL DMIME.DLL
 DllCanUnloadNow

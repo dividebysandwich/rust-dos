@@ -49,7 +49,9 @@ pub struct Port {
     pub effects: Since<EFFECTS_SAVED, Option<u32>>,
 }
 
-/// The W32 version whose states first keep a port's effects.
+/// The W32 version whose states first keep a port's effects, and whose
+/// images of DMUSIC.DLL first have IKsControl's stubs and vtable after
+/// the other vtables (`stub_tables::mend` adds them to older images).
 pub const EFFECTS_SAVED: u16 = 167;
 
 /// A buffer of events: its memory in the process, size, bytes used, the

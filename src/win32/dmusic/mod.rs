@@ -41,6 +41,7 @@ use super::stubs::{Api, Conv, Dll, Handler, Vtable};
 use super::task::{Next, Task};
 use crate::cpu::Cpu;
 use guids::*;
+pub(super) use self::core::EFFECTS_SAVED;
 
 const fn stdcall(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
     Api {
