@@ -48,7 +48,9 @@ fn parse(text: &[u8]) -> Vec<Section> {
         }
         if line[0] == b'[' {
             let end = line.iter().rposition(|&b| b == b']').unwrap_or(line.len());
-            let name = trim(&line[1..end.max(1)]).to_vec();
+            // Windows 98 keeps the spaces inside the brackets: a program
+            // asking for "sec" doesn't find "[ sec ]".
+            let name = line[1..end.max(1)].to_vec();
             sections.push(Section {
                 name: Some(name),
                 entries: Vec::new(),
@@ -95,15 +97,20 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-/// The section named `name`, its case ignored.
+/// The section named `name`, its case and the spaces around it
+/// ignored, as Windows 98 takes them off the name a program asks for.
 fn find<'a>(sections: &'a [Section], name: &[u8]) -> Option<&'a Section> {
+    let name = trim(name);
     sections
         .iter()
         .find(|s| s.name.as_deref().is_some_and(|n| same(n, name)))
 }
 
-/// The key's value, the quotes around it taken off.
+/// The key's value, the quotes around it taken off. The spaces around
+/// `key` are ignored, as Windows 98 takes them off the key a program
+/// asks for.
 fn value_of<'a>(section: &'a Section, key: &[u8]) -> Option<&'a [u8]> {
+    let key = trim(key);
     let value = section
         .entries
         .iter()
@@ -353,7 +360,7 @@ fn get_string(cpu: &mut Cpu, args: [u32; 5], file: Option<Vec<u8>>) -> Option<u3
     };
     let default = default.unwrap_or_default();
     let value = match found.and_then(|s| value_of(s, &key)) {
-        Some(value) if !key.is_empty() => value.to_vec(),
+        Some(value) if !trim(&key).is_empty() => value.to_vec(),
         _ => default.trim_ascii_end().to_vec(),
     };
     let take = value.len().min(size as usize - 1);
@@ -838,6 +845,34 @@ pub(super) fn write_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 mod tests {
     use super::*;
     use crate::printer::PrinterOutput;
+
+    /// What Windows 98 SE gave in fixtures/probe-profile-key-spaces: the
+    /// spaces around the section and key a program asks for don't count,
+    /// those inside a file's brackets do.
+    #[test]
+    fn lookups_ignore_spaces_around_the_names_asked_for() {
+        let sections =
+            parse(b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n[ sec2 ]\r\nk=three\r\n");
+        let get = |section: &[u8], key: &[u8]| {
+            find(&sections, section)
+                .and_then(|s| value_of(s, key))
+                .map(<[u8]>::to_vec)
+        };
+        for (section, key) in [
+            (&b"init"[..], &b"main"[..]),
+            (b"init", b"main "),
+            (b"init", b"  main  "),
+            (b"init", b"main\t"),
+            (b" init", b"main"),
+            (b"init ", b"main"),
+        ] {
+            assert_eq!(get(section, key).as_deref(), Some(&b"sys"[..]));
+        }
+        assert_eq!(get(b"init", b" spaced key ").as_deref(), Some(&b"two"[..]));
+        assert_eq!(get(b"init", b"spaced  key"), None);
+        assert_eq!(get(b"sec2", b"k"), None);
+        assert_eq!(get(b" sec2 ", b"k"), None);
+    }
 
     #[test]
     fn profile_flush_results_and_last_error_match_windows() {
