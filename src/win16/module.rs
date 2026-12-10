@@ -1376,8 +1376,9 @@ pub fn needs_boot(cpu: &Cpu, handle: u16) -> bool {
 /// file open, then LoadAppSeg(module, file, n) for each segment n the
 /// loader hasn't loaded (`then_boot`). Then, for a library,
 /// `task::call_lib_init` goes on with `then` and `data`, the context
-/// `resume` after it; a program starts at its entry point
-/// (`task::enter_booted`), and `then` and `data` go unused.
+/// `resume` after it. For a program, `then` goes on with `data`
+/// (`task::then_exec_booted`), or with `then` 0, in a task that booted
+/// it, the program starts at its entry point (`task::enter_booted`).
 ///
 /// Windows loads the segments BootApp leaves when a fault finds one not
 /// present; here, as in Wine, they all load before the entry point.
@@ -1431,6 +1432,25 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
     };
     let rest = data[4..].to_vec();
     let (module, file, done) = (module as u16, file as u16, done as u16);
+    let program = super::module_index(cpu, module)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE == 0);
+    // A program's BootApp gives its instance, the handle of its automatic
+    // data segment, or an error below 32, which LoadModule gives back
+    // (fixtures/probe-win16-self-loading: 0 gives 8).
+    if program && done == 0 && then != 0 && (value as u16) < 32 {
+        let code = match value as u16 {
+            0 => 8,
+            code => code,
+        };
+        cpu.bus.log_string(&format!(
+            "[W16] The loader of module {:04X} failed: BootApp returned {:04X}",
+            module, value as u16
+        ));
+        if file != 0xFFFF {
+            let _ = super::dos::call21(cpu, [0x3E00, file, 0, 0], None);
+        }
+        return super::thunk::THENS[then as usize](cpu, code as u32, &rest, ctx);
+    }
     if let Some(index) = super::module_index(cpu, module) {
         let count = cpu.bus.win32.win16.modules[index].segments.len() as u16;
         if done != 0 && value as u16 != 0 {
@@ -1466,6 +1486,10 @@ pub fn then_boot(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> 
         .is_none_or(|i| cpu.bus.win32.win16.modules[i].flags & ne::LIBMODULE != 0);
     if library {
         super::task::call_lib_init(cpu, module, *ctx, then as u16, rest);
+    } else if then != 0 {
+        let dgroup = super::module_index(cpu, module)
+            .map_or(0, |i| cpu.bus.win32.win16.modules[i].dgroup);
+        return super::thunk::THENS[then as usize](cpu, dgroup.max(32) as u32, &rest, ctx);
     } else {
         super::task::enter_booted(cpu, ctx);
     }
