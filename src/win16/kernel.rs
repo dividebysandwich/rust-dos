@@ -676,9 +676,12 @@ fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// 13 bytes a selector with the limit 1Fh and GlobalSize 20h
 /// (fixtures/probe-win16-globaldosalloc), and Battle Isle: The Andosia
 /// War's thunk DLL writes a request's fields up to offset 19h of such a
-/// block.
+/// block. A request for more than FFFE0h bytes fails: no block of
+/// conventional memory is that large.
 fn global_dos_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let paras = (args[0].max(1).div_ceil(32) * 2).min(0xFFFE) as u16;
+    let Ok(paras) = u16::try_from(args[0].max(1).div_ceil(32) * 2) else {
+        return Some(0);
+    };
     let psp = cpu.bus.win32.psp;
     let Ok(seg) = crate::mcb::alloc(&mut cpu.bus, psp, paras) else {
         return Some(0);

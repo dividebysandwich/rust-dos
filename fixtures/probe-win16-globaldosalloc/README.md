@@ -18,10 +18,9 @@ and GlobalSize. It writes `C:\PRB\PRB.TXT` and ends. `build.cmd` builds
 Windows 98 SE ran in 86Box 6.0 on the standard machine of
 `tools/guest_probe.py`, and rust-dos's built-in Windows 98 SE ran the
 same program beside it, through `guest_probe.py --kind windows` with
-`GDOSA.EXE` put in `C:\PRB` and run there.
-`results-win98se-86box.txt` is 86Box's log and
-`results-rust-dos-before.txt` rust-dos's, from a build of #3796's first
-commit, whose GlobalDOSAlloc is main's.
+`GDOSA.EXE` put in `C:\PRB` and run there. `results-win98se-86box.txt`
+is 86Box's log and `results-rust-dos-before.txt` rust-dos's, from a
+build of #3796's first commit, whose GlobalDOSAlloc is main's.
 
 ## Results
 
