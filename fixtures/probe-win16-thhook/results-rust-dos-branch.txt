@@ -1,0 +1,10 @@
+THHOOK=046F0000
+words 0477 0477 0000 0000 0000 0000 0000 0000 0000 0000 0000 8000 0020 0000
+hGlobalHeap=0477 pGlobalHeap=0477 base=015210E0
+SelTableLen=8000 SelTableStart=00000020
+used start=40
+ds sel=0507 entry=00008020 arena 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+used after 100 blocks=140
+block sel=052F entry=00008020 arena 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+used after freeing=40
+done

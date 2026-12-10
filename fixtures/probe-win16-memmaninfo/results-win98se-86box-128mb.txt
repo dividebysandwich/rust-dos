@@ -1,0 +1,27 @@
+WinFlags=2C29 Version=70A5F03
+[start]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=267313152 MaxPagesAvailable=65262 MaxPagesLockable=29120
+TotalLinearSpace=493903 TotalUnlockedPages=29168 FreePages=26801
+TotalPages=32631 FreeLinearSpace=65262 SwapFilePages=32631 PageSize=4096
+GetFreeSpace=133656576 GlobalCompact0=16711680
+DPMI0500 267313152 65262 29120 493903 29168 26801 32631 65262 461272 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+GlobalAlloc 4 MB=3286
+[4 MB taken]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=267313152 MaxPagesAvailable=65262 MaxPagesLockable=29117
+TotalLinearSpace=493903 TotalUnlockedPages=29165 FreePages=26798
+TotalPages=32631 FreeLinearSpace=65262 SwapFilePages=32631 PageSize=4096
+GetFreeSpace=133656576 GlobalCompact0=16711680
+DPMI0500 267313152 65262 29117 493903 29165 26798 32631 65262 461272 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+[freed]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=267313152 MaxPagesAvailable=65262 MaxPagesLockable=29117
+TotalLinearSpace=493903 TotalUnlockedPages=29165 FreePages=26798
+TotalPages=32631 FreeLinearSpace=65262 SwapFilePages=32631 PageSize=4096
+GetFreeSpace=133656576 GlobalCompact0=16711680
+DPMI0500 267313152 65262 29117 493903 29165 26798 32631 65262 461272 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+done

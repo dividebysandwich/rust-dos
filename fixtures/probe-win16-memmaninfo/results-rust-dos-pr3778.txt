@@ -1,0 +1,27 @@
+WinFlags=C29 Version=5005F03
+[start]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=16777216 MaxPagesAvailable=4096 MaxPagesLockable=4096
+TotalLinearSpace=4096 TotalUnlockedPages=4096 FreePages=0
+TotalPages=8192 FreeLinearSpace=0 SwapFilePages=0 PageSize=4096
+GetFreeSpace=16777216 GlobalCompact0=16777216
+DPMI0500 16777216 4096 4096 4096 4294967295 4096 4096 4294967295 4294967295 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+GlobalAlloc 4 MB=1318
+[4 MB taken]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=16777216 MaxPagesAvailable=4096 MaxPagesLockable=4096
+TotalLinearSpace=4096 TotalUnlockedPages=4096 FreePages=0
+TotalPages=8192 FreeLinearSpace=0 SwapFilePages=0 PageSize=4096
+GetFreeSpace=16777216 GlobalCompact0=16777216
+DPMI0500 16777216 4096 4096 4096 4294967295 4096 4096 4294967295 4294967295 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+[freed]
+MemManInfo=1 dwSize=42
+LargestFreeBlock=16777216 MaxPagesAvailable=4096 MaxPagesLockable=4096
+TotalLinearSpace=4096 TotalUnlockedPages=4096 FreePages=0
+TotalPages=8192 FreeLinearSpace=0 SwapFilePages=0 PageSize=4096
+GetFreeSpace=16777216 GlobalCompact0=16777216
+DPMI0500 16777216 4096 4096 4096 4294967295 4096 4096 4294967295 4294967295 4294967295 4294967295 4294967295
+DPMI0604 cf=0 bx=0 cx=4096
+done
