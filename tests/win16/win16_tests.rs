@@ -1103,3 +1103,33 @@ fn selector_0040h_is_the_bios_data_area() {
     let (exit, log) = run("selector_0040", program(&code, CODE));
     assert_eq!(exit, 15, "{log}");
 }
+
+/// KERNEL's GetSelectorLimit gives selector 0040h's limit, 2FFh, and
+/// GetSelectorBase gives 0 for it, as on Windows 98 SE
+/// (fixtures/probe-win16-selector-0040). The exit code has bit 0 for a
+/// wrong limit and bit 1 for a base other than 0.
+#[test]
+fn selector_0040h_has_its_limit_and_no_base_in_kernel() {
+    let mut code = Code::new();
+    code.push(0x40).call("KERNEL", 188); // GetSelectorLimit
+    code.emit(&[
+        0x2D, 0xFF, 0x02, // sub ax,02FFh
+        0x0B, 0xC2, // or ax,dx
+        0xF7, 0xD8, // neg ax: CF for a wrong limit
+        0x1B, 0xC0, // sbb ax,ax
+        0x25, 0x01, 0x00, // and ax,1
+        0x50, // push ax
+    ]);
+    code.push(0x40).call("KERNEL", 186); // GetSelectorBase
+    code.emit(&[
+        0x0B, 0xC2, // or ax,dx
+        0xF7, 0xD8, // neg ax: CF for a base other than 0
+        0x1B, 0xC0, // sbb ax,ax
+        0x25, 0x02, 0x00, // and ax,2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax,cx
+    ])
+    .exit_al();
+    let (exit, log) = run("selector_0040_kernel", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}

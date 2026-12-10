@@ -37,10 +37,10 @@ rust-dos-lock shared --name guest-probe-sel40 -- \
 
 - Selector 0040h is a data segment at level 3 (LAR's access byte F3h:
   present, writable, accessed) with a limit of 2FFh, and VERR and VERW
-  pass. GetSelectorBase and GetSelectorLimit give 0 for it. The three
-  values read through it are those read through `__0040H`'s selector,
-  whose base is 400h, so its base is 400h too: it covers linear 400h
-  to 6FFh.
+  pass. GetSelectorLimit gives its limit, 2FFh, and GetSelectorBase
+  gives 0 for it. The three values read through it are those read
+  through `__0040H`'s selector, whose base is 400h, so its base is 400h
+  too: it covers linear 400h to 6FFh.
 - A write through it works.
 - `__0040H` is another selector (a number that changes between runs),
   an LDT selector with base 400h and a limit of FFFFh.

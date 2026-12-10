@@ -127,8 +127,15 @@ pub fn set_base(cpu: &mut Cpu, sel: u16, base: u32) -> bool {
     })
 }
 
-/// The limit of `sel`, or 0.
+/// The limit of `sel`, or 0. GDT selector 0040h has its limit, 2FFh,
+/// as on Windows 98 SE, whose GetSelectorLimit gives what LSL does
+/// there (fixtures/probe-win16-selector-0040); its GetSelectorBase
+/// gives 0 for it, as `base` does.
 pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
+    let system = super::win16_ref(cpu).map_or(0, |p| p.system);
+    if let Some(desc) = crate::win32::system::gdt_segment(cpu, system, sel) {
+        return desc.limit();
+    }
     super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
 }
 
