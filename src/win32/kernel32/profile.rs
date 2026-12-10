@@ -108,9 +108,13 @@ fn find<'a>(sections: &'a [Section], name: &[u8]) -> Option<&'a Section> {
 
 /// The key's value, the quotes around it taken off. The spaces around
 /// `key` are ignored, as Windows 98 takes them off the key a program
-/// asks for.
+/// asks for. An empty key, or one of spaces alone, has no value, even
+/// where the section has a line that starts with '='.
 fn value_of<'a>(section: &'a Section, key: &[u8]) -> Option<&'a [u8]> {
     let key = trim(key);
+    if key.is_empty() {
+        return None;
+    }
     let value = section
         .entries
         .iter()
@@ -360,8 +364,8 @@ fn get_string(cpu: &mut Cpu, args: [u32; 5], file: Option<Vec<u8>>) -> Option<u3
     };
     let default = default.unwrap_or_default();
     let value = match found.and_then(|s| value_of(s, &key)) {
-        Some(value) if !trim(&key).is_empty() => value.to_vec(),
-        _ => default.trim_ascii_end().to_vec(),
+        Some(value) => value.to_vec(),
+        None => default.trim_ascii_end().to_vec(),
     };
     let take = value.len().min(size as usize - 1);
     let mut out = value[..take].to_vec();
@@ -425,7 +429,7 @@ fn get_int(
 /// when the section has no such key or its value is empty.
 fn int_in(sections: &[Section], section: &[u8], key: &[u8], default: u32) -> u32 {
     match find(sections, section).and_then(|s| value_of(s, key)) {
-        Some(value) if !value.is_empty() && !key.is_empty() => parse_int(value),
+        Some(value) if !value.is_empty() => parse_int(value),
         _ => default,
     }
 }
@@ -636,7 +640,7 @@ pub(in crate::win32) fn profile_number(
     let sections = load(cpu, Some(file));
     find(&sections, section)
         .and_then(|s| value_of(s, key))
-        .filter(|value| !value.is_empty() && !key.is_empty())
+        .filter(|value| !value.is_empty())
         .map(parse_int)
 }
 
@@ -851,8 +855,9 @@ mod tests {
     /// those inside a file's brackets do.
     #[test]
     fn lookups_ignore_spaces_around_the_names_asked_for() {
-        let sections =
-            parse(b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n[ sec2 ]\r\nk=three\r\n");
+        let sections = parse(
+            b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n=4\r\n[ sec2 ]\r\nk=three\r\n",
+        );
         let get = |section: &[u8], key: &[u8]| {
             find(&sections, section)
                 .and_then(|s| value_of(s, key))
@@ -872,6 +877,12 @@ mod tests {
         assert_eq!(get(b"init", b"spaced  key"), None);
         assert_eq!(get(b"sec2", b"k"), None);
         assert_eq!(get(b" sec2 ", b"k"), None);
+        // A key of spaces alone is the empty key, which has no value
+        // even where a line starts with '='.
+        for key in [&b""[..], b" ", b" \t "] {
+            assert_eq!(get(b"init", key), None);
+            assert_eq!(int_in(&sections, b"init", key, 77), 77);
+        }
     }
 
     #[test]
