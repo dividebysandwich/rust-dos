@@ -18,7 +18,7 @@ bytes where it put nothing) and the first 16 bytes of the data.
 installed from No One Lives Forever's second disc (its DirectX 7
 setup of 2000-09-13), and on rust-dos, as `C:\DMPRB\DMPRB.EXE` with its
 log `C:\DMPRB\DMPRB.TXT`: `results-win98se-dx7-86box.txt` is Windows
-98 SE's log, `results-rust-dos-main.txt` main's (bdba3399a) and
+98 SE's log, `results-rust-dos-main.txt` main's (83c8abc2c) and
 `results-rust-dos-branch.txt` the change's.
 
 What Windows 98 SE with DirectX 7 does:
