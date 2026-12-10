@@ -29,6 +29,8 @@ beyond this, such as which of their discs to mount.
 | Protection | The image it needs |
 |---|---|
 | SafeDisc 1 and 2 | Whole 2352-byte sectors: redumper's BIN and CUE, CHD, Alcohol 120% in raw mode, or another dumper's BIN and CUE that wrote zeros where the drive failed to read. An ISO fails. |
+| CopyLok (KISS Psycho Circus) | Whole 2352-byte sectors that keep the disc's band of unreadable sectors: redumper's BIN and CUE, as Redump's images are. An ISO fails, and so does a BIN made from one. |
+| ProtectCD (VOB; Battle Isle: The Andosia War) | Every track of the disc: redumper's BIN and CUE with all its tracks. An ISO, or an image of the first track only, fails. |
 | SecuROM 4.8, and any other disc protection | Alcohol 120% with the subchannel and DPM data, or disc-archiver's `.mds` with redumper's `.subcode` beside it |
 | Code wheels, manual lookups | The manual or wheel as a PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) |
 
@@ -47,6 +49,17 @@ What each image keeps:
   track proper (from its INDEX 01). The image works if the dumper
   wrote zeros there and didn't make the sector up: one that rebuilds
   each sector's sync, header and error-detection code fails the check.
+- A CopyLok disc has a band of sectors a drive can't read, and the game
+  runs only when reading them fails. redumper writes each sector it
+  couldn't read with an error-detection code that doesn't match, so
+  rust-dos reads the band as errors, as the drive did. When a CopyLok
+  disc is mounted, the log file says whether its image can pass the
+  check: an ISO can't, and an image of whole sectors passes only if it
+  kept the band.
+- ProtectCD reads sectors of the disc's last data track, which comes
+  after its audio tracks. The image needs every track, so an ISO or an
+  image of the first track only fails. On the built-in Windows, rust-dos
+  gives the protection the disc's track list as Windows 98 SE does.
 - SecuROM 4.8 also reads the subchannel and times reads to find where
   sectors lie on the disc. A CUE sheet keeps the subchannel only with a
   `.sub` or `.subcode` file beside it, and never the sectors' positions.
@@ -108,7 +121,7 @@ found. disc-archiver's README has the commands and says when it measures.
 
 | Tool | What it makes | Good for |
 |---|---|---|
-| [redumper](https://github.com/superg/redumper) | CUE, BIN and a `.subcode` subchannel file | SafeDisc, and any disc whose check reads only sectors and subchannel |
+| [redumper](https://github.com/superg/redumper) | CUE, BIN and a `.subcode` subchannel file | SafeDisc, CopyLok, ProtectCD, and any disc whose check reads only sectors and subchannel |
 | [disc-archiver](https://github.com/kibertoad/refurbished-dinosaurs-toolkit/tree/main/packages/disc-archiver) with redumper | redumper's dump, and an `.mds` with the DPM data; with redumper's `.subcode` copied beside it, the subchannel too | SecuROM 4.8 and later: the DPM data and the subchannel |
 | [Alcohol 120%](https://www.alcohol-soft.com/), with subchannel and DPM | `.mds` and `.mdf` | Every protection in the table, both in one image |
 | [chdman](https://docs.mamedev.org/tools/chdman.html), from a CUE and BIN dump | `.chd` | SafeDisc; rust-dos reads no subchannel from a CHD |
