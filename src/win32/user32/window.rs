@@ -189,6 +189,12 @@ pub const HIDDEN_BY_OWNER: u32 = 0x200;
 /// passes its messages on to that procedure, as Delphi's TScrollBar
 /// does.
 pub const SCROLL_CONTROL: u32 = 0x400;
+/// WINDOWPLACEMENT's WPF_RESTORETOMAXIMIZED: it was maximized when it
+/// was last minimized, so SW_RESTORE maximizes it again. Windows 98 SE
+/// sets it as the window is maximized and keeps it until the window is
+/// minimized from its normal size or SetWindowPlacement clears it
+/// (fixtures/probe-restore-maximized).
+pub const RESTORE_MAX: u32 = 0x800;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -1743,7 +1749,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if value != 0 && super::hook::has(cpu, WH_CBT) {
                     return Next::Done(was as u32);
                 }
-                if cmd != SW_SHOWMAXIMIZED {
+                // A window maximized, or restored to maximized from
+                // minimized (`restores_to_max`), is asked its size.
+                if cmd != SW_SHOWMAXIMIZED && !restores_to_max(cpu, hwnd, cmd) {
                     t.step = 30;
                     continue;
                 }
@@ -1839,7 +1847,14 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         swp |= SWP_SHOWWINDOW;
                         if style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
-                            new = restore(cpu, hwnd);
+                            new = restore(cpu, hwnd, cmd);
+                            if t.var(S_MINMAX) != 0 {
+                                // Restored to maximized: where and how
+                                // big WM_GETMINMAXINFO says.
+                                let mm = read_words(cpu, t.scratch, 6);
+                                let (cx, cy) = (mm[2] as i32, mm[3] as i32);
+                                new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                            }
                             swp |= SWP_FRAMECHANGED | SWP_STATECHANGED;
                         } else {
                             swp |= SWP_NOSIZE | SWP_NOMOVE;
@@ -2000,6 +2015,7 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     };
     if w.style & WS_MAXIMIZE == 0 {
         w.normal = w.rect;
+        w.flags &= !RESTORE_MAX;
     }
     w.style = (w.style | WS_MINIMIZE) & !WS_MAXIMIZE;
     let (x, y) = if w.icon_pos.0 >= 0 {
@@ -2076,6 +2092,7 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     if w.style & WS_MINIMIZE == 0 {
         w.normal = w.rect;
     }
+    w.flags |= RESTORE_MAX;
     w.style = (w.style | WS_MAXIMIZE) & !WS_MINIMIZE;
     Rect::new(
         area.left + frame.left,
@@ -2085,13 +2102,36 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     )
 }
 
-fn restore(cpu: &mut Cpu, hwnd: u32) -> Rect {
+/// Restore the window from minimized or maximized with ShowWindow's
+/// `cmd`: the rectangle it then has. One that was maximized when it was
+/// minimized is maximized again (`restores_to_max`).
+fn restore(cpu: &mut Cpu, hwnd: u32, cmd: u32) -> Rect {
+    if restores_to_max(cpu, hwnd, cmd) {
+        return maximize(cpu, hwnd);
+    }
     let Some(w) = user(cpu).window_mut(hwnd) else {
         return Rect::default();
     };
     w.style &= !(WS_MINIMIZE | WS_MAXIMIZE);
     w.normal
 }
+
+/// Whether ShowWindow's `cmd` maximizes the window: it is minimized with
+/// RESTORE_MAX, and `cmd` is SW_RESTORE or SW_SHOWNOACTIVATE, which
+/// Windows 98 SE restores such a window to maximized with (WM_SYSCOMMAND's
+/// SC_RESTORE and a double click on the caption give SW_RESTORE).
+/// SW_SHOWNORMAL, SW_SHOWDEFAULT and OpenIcon give it its normal size
+/// (fixtures/probe-restore-maximized).
+fn restores_to_max(cpu: &mut Cpu, hwnd: u32, cmd: u32) -> bool {
+    matches!(cmd, SW_RESTORE | SW_SHOWNOACTIVATE)
+        && user(cpu)
+            .window(hwnd)
+            .is_some_and(|w| w.style & WS_MINIMIZE != 0 && w.flags & RESTORE_MAX != 0)
+}
+
+/// WINDOWPLACEMENT's flag for a minimized window that a restore
+/// maximizes.
+const WPF_RESTORETOMAXIMIZED: u32 = 2;
 
 /// SetWindowPos's scratch space: the WINDOWPOS, then WM_NCCALCSIZE's
 /// NCCALCSIZE_PARAMS (three rectangles and a pointer to the WINDOWPOS).
@@ -2839,7 +2879,22 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let (hwnd, cmd) = (t.var(1), t.var(2));
                 Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 1)
             }
-            _ => Next::Done(TRUE),
+            _ => {
+                // For a window that is now minimized, the flags say
+                // whether SW_RESTORE maximizes it: Windows 98 SE takes
+                // WPF_RESTORETOMAXIMIZED, and its absence, from them.
+                let (hwnd, flags) = (t.var(1), t.var(3));
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && w.style & WS_MINIMIZE != 0
+                {
+                    if flags & WPF_RESTORETOMAXIMIZED != 0 {
+                        w.flags |= RESTORE_MAX;
+                    } else {
+                        w.flags &= !RESTORE_MAX;
+                    }
+                }
+                Next::Done(TRUE)
+            }
         },
         _ => Next::Done(0),
     }
@@ -3755,9 +3810,14 @@ pub fn get_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.rect
     };
     let icon = w.icon_pos;
+    let flags = if w.flags & RESTORE_MAX != 0 {
+        WPF_RESTORETOMAXIMIZED
+    } else {
+        0
+    };
     let words = [
         44,
-        0,
+        flags,
         show,
         icon.0 as u32,
         icon.1 as u32,
@@ -3800,7 +3860,8 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             );
         }
     }
-    task::start(cpu, TASK_MISC, vec![MISC_PLACEMENT, hwnd, words[2]], 0)
+    let vars = vec![MISC_PLACEMENT, hwnd, words[2], words[1]];
+    task::start(cpu, TASK_MISC, vars, 0)
 }
 
 /// BringWindowToTop(hwnd).
