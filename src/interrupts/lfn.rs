@@ -174,6 +174,10 @@ fn delete(cpu: &mut Cpu) {
         .filter(|e| e.attributes & DIRECTORY == 0 && wanted(e, allowed, required))
     {
         let file = format!("{dir}\\{}", entry.name);
+        // A program's file that a process has loaded stays (AH=41h).
+        if crate::win32::kernel32::loaded_module(cpu, &file) {
+            return fail(cpu, 0x05);
+        }
         if let Err(code) = cpu.bus.disk.delete_file(&file) {
             return fail(cpu, code as u32);
         }

@@ -1703,7 +1703,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let filename = read_asciiz_string(&mut cpu.bus, addr);
             // Attributes in CX are ignored for now (TODO)
             let psp = cpu.current_psp;
-            let opened = cpu.bus.disk.create_file(&filename, psp);
+            // Not over a file a Windows process has loaded (`in_use`).
+            let opened = in_use(cpu, &filename)
+                .and_then(|()| cpu.bus.disk.create_file(&filename, psp));
             match opened.and_then(|sft| attach(cpu, sft).map(|handle| (sft, handle))) {
                 Ok((sft, handle)) => {
                     file_io(cpu, sft, diskio::CREATE_BYTES, None);
@@ -1728,7 +1730,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let mode = cpu.get_al();
 
             let psp = cpu.current_psp;
-            let opened = cpu.bus.disk.open_file(&filename, mode, psp);
+            // To write, not a file a Windows process has loaded (`in_use`).
+            let opened = writing(cpu, &filename, mode)
+                .and_then(|()| cpu.bus.disk.open_file(&filename, mode, psp));
             match opened.and_then(|sft| attach(cpu, sft).map(|handle| (sft, handle))) {
                 Ok((sft, handle)) => {
                     file_io(cpu, sft, diskio::OPEN_BYTES, None);
@@ -2504,11 +2508,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             cpu.set_cpu_flag(CpuFlags::CF, false);
         }
 
-        // AH = 41h: Delete file (DS:DX).
+        // AH = 41h: Delete file (DS:DX). Not a program's or DLL's file
+        // that a Windows process has loaded (`in_use`).
         0x41 => {
             let addr = cpu.get_physical_addr(cpu.ds(), cpu.dx());
             let filename = read_asciiz_string(&mut cpu.bus, addr);
-            let result = cpu.bus.disk.delete_file(&filename).map(|_| cpu.ax());
+            let result = in_use(cpu, &filename)
+                .and_then(|()| cpu.bus.disk.delete_file(&filename))
+                .map(|_| cpu.ax());
             set_result(cpu, result);
         }
 
@@ -2524,11 +2531,14 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             set_result(cpu, result);
         }
 
-        // AH = 56h: Rename file DS:DX to ES:DI.
+        // AH = 56h: Rename file DS:DX to ES:DI. Not a program's or DLL's
+        // file that a Windows process has loaded (`in_use`).
         0x56 => {
             let (from, to) = (cpu.get_physical_addr(cpu.ds(), cpu.dx()), cpu.get_physical_addr(cpu.es(), cpu.di()));
             let (from, to) = (read_asciiz_string(&mut cpu.bus, from), read_asciiz_string(&mut cpu.bus, to));
-            let result = cpu.bus.disk.rename_file(&from, &to).map(|_| cpu.ax());
+            let result = in_use(cpu, &from)
+                .and_then(|()| cpu.bus.disk.rename_file(&from, &to))
+                .map(|_| cpu.ax());
             set_result(cpu, result);
         }
 
@@ -2845,9 +2855,15 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let action = cpu.get_dl();
             let exists = cpu.bus.disk.is_file(&filename);
             let psp = cpu.current_psp;
+            // An open to write or a replace isn't for a file a Windows
+            // process has loaded (`in_use`).
             let result = match (exists, action & 0x0F, action >> 4) {
-                (true, 1, _) => cpu.bus.disk.open_file(&filename, mode, psp).map(|h| (h, 1)),
-                (true, 2, _) => cpu.bus.disk.create_file(&filename, psp).map(|h| (h, 3)),
+                (true, 1, _) => writing(cpu, &filename, mode)
+                    .and_then(|()| cpu.bus.disk.open_file(&filename, mode, psp))
+                    .map(|h| (h, 1)),
+                (true, 2, _) => in_use(cpu, &filename)
+                    .and_then(|()| cpu.bus.disk.create_file(&filename, psp))
+                    .map(|h| (h, 3)),
                 (true, _, _) => Err(0x50),
                 (false, _, 1) => cpu.bus.disk.create_file(&filename, psp).map(|h| (h, 2)),
                 (false, _, _) => Err(0x02),
@@ -2892,6 +2908,31 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 }
 
 crate::state_fields!(ConLine { buffer, text });
+
+/// Access denied (05h) for the file `name` while a Windows process has it
+/// loaded as its program or a DLL: Windows 98 keeps those files open,
+/// and a delete, a rename, a create over it or an open for writing fails,
+/// whatever program asks (fixtures/probe-delete-running-program). In
+/// compatibility mode (AH=3Ch, AL=01h or 02h of AH=3Dh) DOS asks INT 24h
+/// first; Fail, what Windows answers for its programs, comes to this. An
+/// InstallShield 3 setup depends on it: its helper deletes the engine's
+/// file in a loop that ends once the engine has, and the engine starts
+/// itself again from that file to run another setup.
+fn in_use(cpu: &Cpu, name: &str) -> Result<(), u8> {
+    if crate::win32::kernel32::loaded_module(cpu, name) {
+        return Err(0x05);
+    }
+    Ok(())
+}
+
+/// `in_use` for an open with the DOS access mode `mode` (AL of AH=3Dh, BL
+/// of AH=6Ch) that writes: write only (1) or read and write (2).
+fn writing(cpu: &Cpu, name: &str, mode: u8) -> Result<(), u8> {
+    if mode & 0x03 == 0 {
+        return Ok(());
+    }
+    in_use(cpu, name)
+}
 
 
 /// INT 21h AX=73xxh, the FAT32 functions of MS-DOS 7: AL=00h locks and

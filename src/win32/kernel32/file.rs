@@ -261,9 +261,11 @@ pub(super) fn sharing_violation(cpu: &Cpu, name: &str, access: u32, share: u32) 
 /// loaded from it. Windows 9x keeps those open while they are loaded, and
 /// opening one for writing fails with ERROR_SHARING_VIOLATION: Windows 98
 /// SE's IMAGEHLP can't rebase a DLL the program has loaded
-/// (`win32_imagehlp_tests.rs`). The built-in DLLs aren't loaded from
-/// their files.
-fn loaded_module(cpu: &Cpu, name: &str) -> bool {
+/// (`win32_imagehlp_tests.rs`). Deleting or renaming one fails with
+/// access denied, through KERNEL32 and DOS alike, and so does a DOS open
+/// for writing (fixtures/probe-delete-running-program). The built-in
+/// DLLs aren't loaded from their files.
+pub(crate) fn loaded_module(cpu: &Cpu, name: &str) -> bool {
     let disk = &cpu.bus.disk;
     let key = disk.file_key(name);
     cpu.bus
