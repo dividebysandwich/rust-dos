@@ -2962,9 +2962,11 @@ fn a_timer_set_on_another_thread_s_window_goes_to_that_thread() {
 /// thread of a window: Windows 98 SE's answers
 /// (fixtures/probe-attach-thread-input). A thread attached to itself and
 /// a detach with no attach fail; while attached, SetFocus on the other
-/// thread's window works and GetFocus gives it; detaching once undoes
-/// one attach, and the main thread's focus isn't the other's window
-/// afterwards. Each check sets a bit of the exit code.
+/// thread's window works and GetFocus gives it; attaches count, so after
+/// two the first detach leaves the queue shared and the second ends it,
+/// and the main thread's focus isn't the other's window afterwards. Each
+/// check sets a bit of the exit code, and those that share a bit with
+/// the check before them clear it when they fail.
 #[test]
 fn attach_thread_input_shares_the_focus_until_the_detach() {
     let names: &[&str] = &[
@@ -2977,8 +2979,7 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
         "GetCurrentThreadId",
         "ExitProcess",
     ];
-    let imports: &[(&str, &[&str])] =
-        &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..4]), ("KERNEL32.DLL", &names[4..])];
     const HWND: u32 = 0x20;
     const TID: u32 = 0x24;
     const CLASS: u32 = 0x30;
@@ -3030,6 +3031,14 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
             a.or(ebx, bit)?;
             a.set_label(&mut skip)
         };
+        // Clears `bit`, which an earlier check set, when eax is zero.
+        let also = |a: &mut CodeAssembler, bit: i32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.test(eax, eax)?;
+            a.jnz(skip)?;
+            a.and(ebx, !bit)?;
+            a.set_label(&mut skip)
+        };
         // AttachThreadInput(thread, other, attach); `other` is this
         // thread or the second.
         let attach = |a: &mut CodeAssembler, own: bool, on: i32| -> Result<(), IcedError> {
@@ -3063,11 +3072,18 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
         check(a, 0x04, false)?;
         attach(a, false, 1)?;
         check(a, 0x08, true)?;
+        attach(a, false, 1)?;
+        also(a, 0x08)?;
         set_focus(a)?;
         focus_is_theirs(a)?;
         check(a, 0x10, true)?;
+        // The first detach undoes one attach: still shared.
         attach(a, false, 0)?;
         check(a, 0x20, true)?;
+        focus_is_theirs(a)?;
+        also(a, 0x20)?;
+        attach(a, false, 0)?;
+        also(a, 0x20)?;
         attach(a, false, 0)?;
         check(a, 0x40, false)?;
         focus_is_theirs(a)?;
