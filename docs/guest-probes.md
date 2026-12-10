@@ -40,6 +40,27 @@ The script writes the machine's configuration and its CMOS itself: the
 Award BIOS of the standard board would otherwise stop at "CMOS checksum
 error" and wait for a key.
 
+### Power throttling on Windows
+
+Windows 11 slows the timers of a program whose window is covered by
+others. 86Box then runs at 3 to 15% of real time behind the window you
+work in, and a Windows 98 boot and probe run past their time limit. Turn
+this off for 86Box once, in an elevated PowerShell (Run as
+administrator):
+
+```
+tools\86box-no-throttle.ps1 -Path C:\path\to\86Box.exe
+```
+
+Without `-Path` it takes `RUST_DOS_86BOX`. The script runs
+`powercfg /powerthrottling disable /path` on the program, which you can
+also type yourself, and the setting stays until
+`powercfg /powerthrottling reset /path` undoes it. `powercfg
+/powerthrottling list` shows it. With it, a probe runs at full speed
+whatever covers its window, so nothing has to raise or move that window.
+BIOS probes ([real-behaviour.md](real-behaviour.md)) run 86Box too, and
+gain the same.
+
 ### The standard machine
 
 Each kind of system has one machine, set in `MACHINES` in the script:
