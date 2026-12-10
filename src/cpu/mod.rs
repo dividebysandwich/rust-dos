@@ -2100,14 +2100,27 @@ impl Cpu {
     /// directory, a disk or CD image or a drive held in memory. Reading it
     /// takes the time the drive's speed says.
     pub(crate) fn read_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        let bytes = self.bus.disk.file_data(filename)?.read().ok()?;
+        let bytes = self.peek_program_file(filename)?;
+        self.charge_program_read(filename, bytes.len() as u32);
+        Some(bytes)
+    }
+
+    /// `read_program_file` without the drive's time, for a file that may
+    /// be passed over after a look at its headers: its caller charges
+    /// what it read (`charge_program_read`).
+    pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.bus.disk.file_data(filename)?.read().ok()
+    }
+
+    /// Charge the drive of the program file `filename` for opening it and
+    /// reading its first `bytes`, at the speed the drive's setting says.
+    pub(crate) fn charge_program_read(&mut self, filename: &str, bytes: u32) {
         if let Some(drive) = self.bus.disk.drive_of(filename) {
             let key = self.bus.disk.file_key(filename);
             let access = crate::disknoise::Access::File { write: false, key };
-            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes.len() as u32, access);
-            self.bus.cd_path_read(filename, bytes.len() as u32);
+            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes, access);
+            self.bus.cd_path_read(filename, bytes);
         }
-        Some(bytes)
     }
 
     /// Start the built-in DOS as the session does (`startup`): the shell,

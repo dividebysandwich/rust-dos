@@ -351,10 +351,26 @@ fn find_file(
 ) -> Option<(String, Vec<u8>)> {
     let name = with_extension(name, "DLL");
     search_paths(cpu, &name, dir).into_iter().find_map(|path| {
-        let file = cpu.read_program_file(&path)?;
-        (ne::is_ne(&file) && !fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
+        let file = cpu.peek_program_file(&path)?;
+        if !ne::is_ne(&file) {
+            // Passed over once its headers show it isn't an NE file: only
+            // they are read.
+            cpu.charge_program_read(&path, headers_len(&file) as u32);
+            return None;
+        }
+        cpu.charge_program_read(&path, file.len() as u32);
+        (!fallback.is_some_and(|i| builtin::of_file(&file) == Some(i)))
             .then(|| (path, file.to_vec()))
     })
+}
+
+/// How much of `file` LoadLibrary reads to see whether it is an NE file:
+/// the MZ header, and the 64 bytes of the new header it points to.
+fn headers_len(file: &[u8]) -> usize {
+    let new_header = file
+        .get(0x3C..0x40)
+        .map_or(0, |at| u32::from_le_bytes([at[0], at[1], at[2], at[3]]) as usize);
+    file.len().min(new_header.saturating_add(0x40).max(0x40))
 }
 
 /// The program `name` that LoadModule, WinExec or DOS's EXEC starts, and
@@ -1567,5 +1583,18 @@ mod tests {
         assert!(!loaded_from(&kernel, "KRNL386"));
         let pathless = module("P", 0x20, 1, &[]);
         assert!(!loaded_from(&pathless, file_name_of("C:\\WINDOWS\\")));
+    }
+
+    #[test]
+    fn a_file_passed_over_is_read_as_far_as_its_headers() {
+        // An MZ header pointing to a new header at 0x80: up to its end.
+        let mut file = vec![0u8; 4096];
+        file[0x3C] = 0x80;
+        assert_eq!(super::headers_len(&file), 0xC0);
+        // No pointer: the MZ header alone, and never past the file's end.
+        assert_eq!(super::headers_len(&[0u8; 0x20]), 0x20);
+        assert_eq!(super::headers_len(&[0u8; 0x200][..0x3C]), 0x3C);
+        file[0x3C..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(super::headers_len(&file), 4096);
     }
 }
