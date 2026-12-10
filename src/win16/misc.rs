@@ -1710,8 +1710,9 @@ pub type MmCall = [u32; 7];
 /// device's handle, the message, the instance and two parameters) for
 /// the task whose thread is `tid`. Windows 3.1 calls such a function at
 /// interrupt time, whatever the task is doing: the task makes the call
-/// when it next runs its own 16-bit code after an interrupt or a switch
-/// of threads (`interrupt_calls16`), when it asks for a message
+/// when it next runs its own 16-bit code after an interrupt, a switch
+/// of threads or a 32-bit function it called (`interrupt_calls16`,
+/// `thunk::win16_return`), when it asks for a message
 /// (`call_queued16`), or before the MMSYSTEM function it is in returns
 /// (`return_after_calls`). A task that waits is given WM_NULL, so that
 /// it asks; one that has ended makes no calls.
@@ -1809,19 +1810,20 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
     }
 }
 
-/// The running task goes on in its 16-bit code after an interrupt, or
-/// as its thread gets the processor back: it makes the calls queued for
-/// it (`queue_call16`) first, and then goes on where it was, with its
-/// registers as they were. Windows 3.1 makes them at interrupt time, so
-/// a task that spins on what its function sets, as WAVEMIX.DLL does
-/// after it writes its first buffers, sees the change without asking
-/// for a message. The function runs on the task's stack, below where
-/// the task's code left it. Windows runs it on the locked stack its
-/// DPMI host gives protected-mode interrupt handlers, which is why the
-/// function has to be in a DLL, whose code doesn't take SS for DS
-/// (issue #3434). Windows' virtual interrupt flag isn't kept
-/// (`task::interrupt_flag`), so a task's CLI doesn't hold the calls
-/// back (issue #3435). True when a call is made.
+/// The running task goes on in its 16-bit code after an interrupt, as
+/// its thread gets the processor back, or as a 32-bit function it
+/// called returns: it makes the calls queued for it (`queue_call16`)
+/// first, and then goes on where it was, with its registers as they
+/// were. Windows 3.1 makes them at interrupt time, so a task that spins
+/// on what its function sets, as WAVEMIX.DLL does after it writes its
+/// first buffers, sees the change without asking for a message. The
+/// function runs on the task's stack, below where the task's code left
+/// it. Windows runs it on the locked stack its DPMI host gives
+/// protected-mode interrupt handlers, which is why the function has to
+/// be in a DLL, whose code doesn't take SS for DS (issue #3434).
+/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// so a task's CLI doesn't hold the calls back (issue #3435). True when
+/// a call is made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
     // Most interrupts find nothing to call: the stack is touched only
     // for a call the task is to make.

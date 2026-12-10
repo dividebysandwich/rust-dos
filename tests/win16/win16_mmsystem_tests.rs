@@ -811,6 +811,74 @@ fn a_wave_callback_function_interrupts_a_task_that_asks_for_no_message() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// MMSYSTEM's timeGetTime, and a WAVEHDR's dwFlags and WHDR_DONE.
+const TIME_GET_TIME: u16 = 607;
+const HDR_FLAGS: u16 = 16;
+const WHDR_DONE: u8 = 1;
+
+#[test]
+fn a_wave_callback_function_is_called_before_the_block_shows_done() {
+    // Windows 3.1 calls a CALLBACK_FUNCTION at interrupt time, as the
+    // driver finishes the block and gives it WHDR_DONE, so a program
+    // that reads the clock until the header has WHDR_DONE never sees it
+    // before its function had MM_WOM_DONE. Miles' WAIL16.DLL times
+    // waveOut so, then frees the header, which its function reads: This
+    // Means War! faulted when the call came after (#3745). The block
+    // here mostly finishes while the task is in timeGetTime's 32-bit
+    // code. Exit code 1; 4 for no MM_WOM_DONE when the block shows done,
+    // 8 for a block never done; 7 and 13 are calls that failed.
+    let mut code = Code::new();
+    for at in [CALLS, FIRST, SECOND, DONE_P1, DONE_P1 + 2] {
+        set(&mut code, at, 0);
+    }
+    for (i, word) in [1u16, 1, 11025, 0, 11025, 0, 1, 8].into_iter().enumerate() {
+        set(&mut code, FORMAT + 2 * i as u16, word);
+    }
+    code.emit(&[0x1E]) // push ds
+        .push(HANDLE)
+        .push(0xFFFF) // WAVE_MAPPER
+        .emit(&[0x1E])
+        .push(FORMAT);
+    let callback_at = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0) // instance
+        .push(CALLBACK_FUNCTION)
+        .push(0)
+        .call("MMSYSTEM", WAVE_OUT_OPEN);
+    expect_ax(&mut code, 0, 13);
+    for i in 0..16 {
+        set(&mut code, HEADER + 2 * i, 0);
+    }
+    for i in 0..8 {
+        set(&mut code, SAMPLES + 2 * i, 0x8080);
+    }
+    set(&mut code, HEADER, SAMPLES);
+    set_seg(&mut code, HEADER + 2, true);
+    set(&mut code, HEADER + 4, 16);
+    header_call(&mut code, WAVE_OUT_PREPARE_HEADER, 7);
+    header_call(&mut code, WAVE_OUT_WRITE, 7);
+    // Read the clock until the header has WHDR_DONE, FFFFh times at
+    // most.
+    code.emit(&[0xBE, 0xFF, 0xFF]); // mov si,0FFFFh
+    let ask = code.here();
+    let flags = HEADER + HDR_FLAGS;
+    code.call("MMSYSTEM", TIME_GET_TIME)
+        .emit(&[0xF6, 0x06, lo(flags), hi(flags), WHDR_DONE]) // test byte [flags],WHDR_DONE
+        .emit(&[0x75, 0x09]) // jnz over the rest
+        .emit(&[0x4E]); // dec si
+    let back = ask as i32 - (code.here() as i32 + 2);
+    code.emit(&[0x75, back as i8 as u8]) // jnz ask
+        .emit(&[0xB0, 0x08, 0xB4, 0x4C, 0xCD, 0x21]); // mov al,8; exit
+    expect(&mut code, CALLS, 2, true, 4);
+    expect(&mut code, SECOND, MM_WOM_DONE, true, 4);
+    code.emit(&[0xB0, 0x01]).exit_al();
+    let callback = callback_function(&mut code, MM_WOM_DONE);
+    code.patch(callback_at, callback);
+    let (exit, log) = run("wave_callback_before_done", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 const MIDI_OUT_GET_NUM_DEVS: u16 = 201;
 const MIDI_OUT_GET_DEV_CAPS: u16 = 202;
 const MIDI_OUT_GET_ERROR_TEXT: u16 = 203;
