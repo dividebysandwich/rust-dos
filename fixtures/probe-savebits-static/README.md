@@ -49,4 +49,9 @@ The rest of the logs differ in ways the change leaves alone: the box's
 size and place, the BM_SETSTYLE messages the buttons get as the focus
 comes and goes (and the Advanced button's repaint after them), and what
 Windows 98 SE invalidates as the second box closes after part of the
-dialog was invalidated under it (also the static's part under the box).
+dialog was invalidated under it (also the static's part under the box),
+all three in #3726. The dialog also gets a WM_ACTIVATE (inactive) after
+its EndDialog in rust-dos, which Windows 98 SE doesn't send (#797). The
+86Box machine ran at 8 bits a pixel with a palette and rust-dos at 32,
+and Windows 98 SE's lines before the click include its welcome window,
+which the probe closes.
