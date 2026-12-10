@@ -1,0 +1,578 @@
+hkprb: Windows C0000A04
+
+Create: msctls_hotkey32, WS_CHILD | WS_VISIBLE | WS_TABSTOP, id 101, 10,10 200x24
+  made 1, style 50010000 ex style 00000200
+  class style 00004000, window extra 24, background 0, cursor is IDC_ARROW 0
+  window 200x24, client 196x20
+  window text "" (0)
+  WM_GETFONT: SYSTEM_FONT
+  WM_GETDLGCODE: 00000081
+  WM_GETDLGCODE with WM_KEYDOWN VK_TAB: 00000081
+  cursor is 0 1, is IDC_IBEAM 0
+  WM_GETTEXTLENGTH: 0
+  WM_SETTEXT abc returned 0; window text "abc" (3), WM_GETTEXTLENGTH 3
+  HKM_GETHOTKEY: 0000
+  unknown message WM_USER+10: 0
+  look as made, no focus: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    text "None" at 1,1
+    text width 34; caret at 0,0; focus elsewhere
+
+Focus
+  foreground is the parent 1, focus on the control 1
+  look focused: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  SetFocus(button): focus on the control 0
+  WM_LBUTTONDOWN returned 0, focus on the control 1
+  look focused by a click: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+
+Key messages sent to the control
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  look K: hot key 004B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x39
+    caret drawn at 10,1, 1x16
+    text "K" at 1,1
+    text width 9; caret at 10,1; focus on the control
+  send WM_KEYUP K
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_CONTROL
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000
+  look Ctrl held: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN VK_SHIFT
+  -> returned 0, hot key 0000
+  look Ctrl and Shift held: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  look Ctrl Shift K: hot key 004B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x39
+    caret drawn at 10,1, 1x16
+    text "K" at 1,1
+    text width 9; caret at 10,1; focus on the control
+  send WM_KEYUP K
+  -> returned 0, hot key 004B
+  send WM_KEYUP VK_SHIFT
+  -> returned 0, hot key 004B
+  send WM_KEYUP VK_CONTROL
+  -> returned 0, hot key 004B
+  look after Ctrl Shift K, all up: hot key 004B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x39
+    caret drawn at 10,1, 1x16
+    text "K" at 1,1
+    text width 9; caret at 10,1; focus on the control
+  send WM_KEYDOWN VK_SHIFT
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000
+  look Shift held after Ctrl Shift K: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYUP VK_SHIFT
+  -> returned 0, hot key 0000
+  look Shift up again: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_SYSKEYDOWN VK_MENU
+  -> returned 0, hot key 0000
+  send WM_SYSKEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  look Alt K: hot key 004B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x39
+    caret drawn at 10,1, 1x16
+    text "K" at 1,1
+    text width 9; caret at 10,1; focus on the control
+  send WM_SYSKEYUP K
+  -> returned 0, hot key 004B
+  send WM_SYSKEYUP VK_MENU
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_LCONTROL
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 00A2
+  send WM_KEYUP VK_LCONTROL
+  -> returned 0, hot key 00A2
+
+Modifiers from the thread's key state (SetKeyboardState)
+  GetKeyState(VK_CONTROL) down 1
+  send WM_KEYDOWN J with Ctrl down in the key state only
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 024A
+  send WM_KEYUP J
+  -> returned 0, hot key 024A
+
+Extended and other keys
+  send WM_KEYDOWN VK_INSERT extended
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 082D
+  look Insert extended: hot key 082D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x71
+    caret drawn at 21,1, 1x16
+    text "Ins" at 1,1
+    text width 20; caret at 21,1; focus on the control
+  send WM_KEYDOWN VK_INSERT not extended
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 002D
+  look Insert not extended: hot key 002D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x166
+    caret drawn at 43,1, 1x16
+    text "Num 0" at 1,1
+    text width 42; caret at 43,1; focus on the control
+  send WM_KEYDOWN VK_RIGHT extended
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0827
+  look Right extended: hot key 0827, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x159
+    caret drawn at 35,1, 1x16
+    text "Right" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN VK_CONTROL
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000
+  send WM_KEYDOWN VK_HOME extended
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0824
+  look Ctrl Home extended: hot key 0824, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x144
+    caret drawn at 39,1, 1x16
+    text "Home" at 1,1
+    text width 38; caret at 39,1; focus on the control
+  send WM_KEYUP VK_CONTROL
+  -> returned 0, hot key 0824
+  send WM_KEYDOWN VK_F5
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0074
+  look F5: hot key 0074, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x62
+    caret drawn at 17,1, 1x16
+    text "F5" at 1,1
+    text width 16; caret at 17,1; focus on the control
+  send WM_KEYDOWN VK_NUMPAD5
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0065
+  look Num 5: hot key 0065, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x159
+    caret drawn at 43,1, 1x16
+    text "Num 5" at 1,1
+    text width 42; caret at 43,1; focus on the control
+  send WM_KEYDOWN VK_OEM_PERIOD (BEh)
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 00BE
+  look period: hot key 00BE, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x4
+    caret drawn at 5,1, 1x16
+    text "." at 1,1
+    text width 4; caret at 5,1; focus on the control
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_RETURN
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_TAB
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_SPACE
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_DELETE
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_ESCAPE
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYDOWN VK_BACK
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000, focus on the control 1
+  look after VK_BACK: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN VK_SHIFT
+  -> returned 0, hot key 0000
+  send WM_KEYDOWN VK_SPACE
+  -> returned 0, hot key 0000
+  look Shift then Space: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYUP VK_SHIFT
+  -> returned 0, hot key 0000
+  send WM_CHAR a (scan 1Eh)
+  -> returned 0, hot key 0000
+  send WM_SYSCHAR a (scan 1Eh)
+  -> returned 0, hot key 0000
+
+HKM_SETHOTKEY
+  HKM_SETHOTKEY 064B
+  -> returned 0, hot key 064B
+  look set 064B: hot key 064B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x242
+    caret drawn at 80,1, 1x16
+    text "Ctrl + Alt + K" at 1,1
+    text width 79; caret at 80,1; focus on the control
+  HKM_SETHOTKEY 082D
+  -> returned 0, hot key 082D
+  look set 082D: hot key 082D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x71
+    caret drawn at 21,1, 1x16
+    text "Ins" at 1,1
+    text width 20; caret at 21,1; focus on the control
+  HKM_SETHOTKEY 002D
+  -> returned 0, hot key 002D
+  look set 002D: hot key 002D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x166
+    caret drawn at 43,1, 1x16
+    text "Num 0" at 1,1
+    text width 42; caret at 43,1; focus on the control
+  HKM_SETHOTKEY FF4B
+  -> returned 0, hot key FF4B
+  look set FF4B: hot key FF4B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x391
+    caret drawn at 125,1, 1x16
+    text "Ctrl + Shift + Alt + K" at 1,1
+    text width 124; caret at 125,1; focus on the control
+  HKM_SETHOTKEY 0300
+  -> returned 0, hot key 0300
+  look set 0300: hot key 0300, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x256
+    caret drawn at 84,1, 1x16
+    text "Ctrl + Shift + " at 1,1
+    text width 83; caret at 84,1; focus on the control
+  HKM_SETHOTKEY 0000
+  -> returned 0, hot key 0000
+  look set 0: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN VK_CONTROL
+  -> returned 0, hot key 0000
+  HKM_SETHOTKEY 0141
+  -> returned 0, hot key 0141
+  look set 0141 with Ctrl held: hot key 0141, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x187
+    caret drawn at 54,1, 1x16
+    text "Shift + A" at 1,1
+    text width 53; caret at 54,1; focus on the control
+  send WM_KEYUP VK_CONTROL
+  -> returned 0, hot key 0141
+  look Ctrl up after set 0141: hot key 0141, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x187
+    caret drawn at 54,1, 1x16
+    text "Shift + A" at 1,1
+    text width 53; caret at 54,1; focus on the control
+
+HKM_SETRULES
+  HKM_SETRULES 0003, 0006
+  -> returned 0
+  hot key after the rules 0000
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 064B
+  look K under the rules: hot key 064B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x242
+    caret drawn at 80,1, 1x16
+    text "Ctrl + Alt + K" at 1,1
+    text width 79; caret at 80,1; focus on the control
+  send WM_KEYDOWN VK_SHIFT
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0600
+  look Shift held under the rules: hot key 0600, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x203
+    caret drawn at 71,1, 1x16
+    text "Ctrl + Alt + " at 1,1
+    text width 70; caret at 71,1; focus on the control
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 064B
+  look Shift K under the rules: hot key 064B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x242
+    caret drawn at 80,1, 1x16
+    text "Ctrl + Alt + K" at 1,1
+    text width 79; caret at 80,1; focus on the control
+  send WM_KEYDOWN VK_CONTROL
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0600
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 064B
+  look Ctrl Shift K under the rules: hot key 064B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x242
+    caret drawn at 80,1, 1x16
+    text "Ctrl + Alt + K" at 1,1
+    text width 79; caret at 80,1; focus on the control
+  send WM_KEYUP VK_SHIFT
+  -> returned 0, hot key 064B
+  send WM_KEYDOWN K
+  -> returned 0, hot key 064B
+  send WM_KEYUP VK_CONTROL
+  -> returned 0, hot key 064B
+  HKM_SETHOTKEY 014B
+  -> returned 0, hot key 014B
+  HKM_SETHOTKEY 004B
+  -> returned 0, hot key 004B
+  HKM_SETRULES 0001, 0000
+  -> returned 0
+  send WM_KEYDOWN K, rules HKCOMB_NONE and 0
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  look K under HKCOMB_NONE, 0: hot key 004B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x39
+    caret drawn at 10,1, 1x16
+    text "K" at 1,1
+    text width 9; caret at 10,1; focus on the control
+  HKM_SETRULES 0004, 0004
+  -> returned 0
+  send WM_KEYDOWN VK_CONTROL
+  -> returned 0, hot key 0000
+  look Ctrl held under HKCOMB_C, ALT: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x136
+    caret drawn at 35,1, 1x16
+    text "None" at 1,1
+    text width 34; caret at 35,1; focus on the control
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_KEYUP VK_CONTROL
+  -> returned 0, hot key 004B
+  HKM_SETRULES 0008, 000A
+  -> returned 0
+  send WM_SYSKEYDOWN VK_MENU
+  -> returned 0, hot key 0000
+  send WM_SYSKEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  send WM_SYSKEYUP VK_MENU
+  -> returned 0, hot key 004B
+  HKM_SETRULES 0000, 0000
+  -> returned 0
+
+Disabled
+  send WM_KEYDOWN K
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004B
+  look disabled: hot key 004B, background C0C0C0 (COLOR_BTNFACE), 808080 (COLOR_GRAYTEXT) x39
+    text "K" at 1,1
+    text width 9; caret at 0,0; focus elsewhere
+  send WM_KEYDOWN J while disabled
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 004A
+  send WM_KEYDOWN VK_SHIFT while disabled
+    parent: WM_COMMAND code 0300 id 101
+  -> returned 0, hot key 0000
+  send WM_KEYUP VK_SHIFT while disabled
+  -> returned 0, hot key 0000
+  HKM_SETHOTKEY 024A
+  -> returned 0, hot key 024A
+  look set 024A while disabled: hot key 024A, background C0C0C0 (COLOR_BTNFACE), 808080 (COLOR_GRAYTEXT) x133
+    text "Ctrl + J" at 1,1
+    text width 45; caret at 0,0; focus elsewhere
+  WM_LBUTTONDOWN while disabled returned 0, focus on the control 0
+  look enabled again: hot key 024A, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x133
+    text "Ctrl + J" at 1,1
+    text width 45; caret at 0,0; focus elsewhere
+
+Fonts
+  WM_SETFONT Arial returned 0; WM_GETFONT is it 1
+  HKM_SETHOTKEY 034B
+  -> returned 0, hot key 034B
+  look Arial: hot key 034B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x443
+    text "Ctrl + Shift + K" at 1,1
+    text width 108; caret at 0,0; focus elsewhere
+  HKM_SETHOTKEY 034B
+  -> returned 0, hot key 034B
+  look DEFAULT_GUI_FONT: hot key 034B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x129
+    text "Ctrl + Shift + K" at 1,1
+    text width 67; caret at 0,0; focus elsewhere
+  WM_SETFONT 0 returned 0; WM_GETFONT 0
+  look font 0: hot key 034B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x295
+    text "Ctrl + Shift + K" at 1,1
+    text width 92; caret at 0,0; focus elsewhere
+
+HKM_SETHOTKEY on a control without the focus
+  HKM_SETHOTKEY 0247
+  -> returned 0, hot key 0247
+  look set 0247 without focus: hot key 0247, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x66
+    text "Ctrl + G" at 1,1
+    text width 35; caret at 0,0; focus elsewhere
+
+Real keys (keybd_event)
+  foreground is the parent 1, focus on the control 1
+  keybd_event Ctrl down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0200, focus on the control, GetKeyState shift 0 ctrl 1 alt 0
+  look Ctrl held: hot key 0200, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x46
+    caret drawn at 28,1, 1x13
+    text "Ctrl + " at 1,1
+    text width 27; caret at 28,1; focus on the control
+  keybd_event Shift down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0300, focus on the control, GetKeyState shift 1 ctrl 1 alt 0
+  keybd_event K down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 034B, focus on the control, GetKeyState shift 1 ctrl 1 alt 0
+  look Ctrl Shift K: hot key 034B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x129
+    caret drawn at 68,1, 1x13
+    text "Ctrl + Shift + K" at 1,1
+    text width 67; caret at 68,1; focus on the control
+  keybd_event K up
+  -> hot key 034B, focus on the control, GetKeyState shift 1 ctrl 1 alt 0
+  keybd_event Shift up
+  -> hot key 034B, focus on the control, GetKeyState shift 0 ctrl 1 alt 0
+  keybd_event Ctrl up
+  -> hot key 034B, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look all up: hot key 034B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x129
+    caret drawn at 68,1, 1x13
+    text "Ctrl + Shift + K" at 1,1
+    text width 67; caret at 68,1; focus on the control
+  keybd_event Alt down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0400, focus on the control, GetKeyState shift 0 ctrl 0 alt 1
+  keybd_event K down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 044B, focus on the control, GetKeyState shift 0 ctrl 0 alt 1
+  keybd_event K up
+  -> hot key 044B, focus on the control, GetKeyState shift 0 ctrl 0 alt 1
+  keybd_event Alt up
+  -> hot key 044B, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look Alt K: hot key 044B, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x61
+    caret drawn at 32,1, 1x13
+    text "Alt + K" at 1,1
+    text width 31; caret at 32,1; focus on the control
+  keybd_event Insert down, extended
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 082D, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event Insert up, extended
+  -> hot key 082D, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look Insert: hot key 082D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x33
+    caret drawn at 15,1, 1x13
+    text "Ins" at 1,1
+    text width 14; caret at 15,1; focus on the control
+  keybd_event Insert down, not extended (Num 0)
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 002D, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event Insert up, not extended
+  -> hot key 002D, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look Num 0: hot key 002D, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x74
+    caret drawn at 32,1, 1x13
+    text "Num 0" at 1,1
+    text width 31; caret at 32,1; focus on the control
+  keybd_event A down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0041, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event A up
+  -> hot key 0041, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look A: hot key 0041, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x20
+    caret drawn at 8,1, 1x13
+    text "A" at 1,1
+    text width 7; caret at 8,1; focus on the control
+  keybd_event F5 down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0074, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event F5 up
+  -> hot key 0074, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event Space down
+    parent: WM_COMMAND code 0300 id 101
+  -> hot key 0000, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  keybd_event Space up
+  -> hot key 0000, focus on the control, GetKeyState shift 0 ctrl 0 alt 0
+  look Space: hot key 0000, background FFFFFF (COLOR_WINDOW), 000000 (COLOR_WINDOWTEXT) x66
+    caret drawn at 27,1, 1x13
+    text "None" at 1,1
+    text width 26; caret at 27,1; focus on the control
+
+GetKeyNameTextA by scan code (normal / extended)
+  01: "Esc" / "Print Screen"
+  02: "1" / "1"
+  03: "2" / "2"
+  04: "3" / "3"
+  05: "4" / "4"
+  06: "5" / "5"
+  07: "6" / "6"
+  08: "7" / "7"
+  09: "8" / "8"
+  0A: "9" / "9"
+  0B: "0" / "0"
+  0C: "-" / "-"
+  0D: "=" / "="
+  0E: "Backspace" / ""
+  0F: "Tab" / ""
+  10: "Q" / "Q"
+  11: "W" / "W"
+  12: "E" / "E"
+  13: "R" / "R"
+  14: "T" / "T"
+  15: "Y" / "Y"
+  16: "U" / "U"
+  17: "I" / "I"
+  18: "O" / "O"
+  19: "P" / "P"
+  1A: "[" / "["
+  1B: "]" / "]"
+  1C: "Enter" / "Num Enter"
+  1D: "Ctrl" / "Right Ctrl"
+  1E: "A" / "A"
+  1F: "S" / "S"
+  20: "D" / "D"
+  21: "F" / "F"
+  22: "G" / "G"
+  23: "H" / "H"
+  24: "J" / "J"
+  25: "K" / "K"
+  26: "L" / "L"
+  27: ";" / ";"
+  28: "'" / "'"
+  29: "`" / "`"
+  2A: "Shift" / ""
+  2B: "\" / "\"
+  2C: "Z" / "Z"
+  2D: "X" / "X"
+  2E: "C" / "C"
+  2F: "V" / "V"
+  30: "B" / "B"
+  31: "N" / "N"
+  32: "M" / "M"
+  33: "," / ","
+  34: "." / "."
+  35: "/" / "Num /"
+  36: "Right Shift" / ""
+  37: "Num *" / ""
+  38: "Alt" / "Right Alt"
+  39: "Space" / ""
+  3A: "Caps Lock" / ""
+  3B: "F1" / ""
+  3C: "F2" / ""
+  3D: "F3" / ""
+  3E: "F4" / ""
+  3F: "F5" / ""
+  40: "F6" / ""
+  41: "F7" / ""
+  42: "F8" / ""
+  43: "F9" / ""
+  44: "F10" / ""
+  45: "Pause" / "Num Lock"
+  46: "Scroll Lock" / ""
+  47: "Num 7" / "Home"
+  48: "Num 8" / "Up"
+  49: "Num 9" / "Page Up"
+  4A: "Num -" / ""
+  4B: "Num 4" / "Left"
+  4C: "Num 5" / ""
+  4D: "Num 6" / "Right"
+  4E: "Num +" / ""
+  4F: "Num 1" / "End"
+  50: "Num 2" / "Down"
+  51: "Num 3" / "Page Down"
+  52: "Num 0" / "Ins"
+  53: "Num Del" / "Del"
+  54: "" / ""
+  55: "" / ""
+  56: "\" / "\"
+  57: "F11" / ""
+  58: "F12" / ""
+
+done

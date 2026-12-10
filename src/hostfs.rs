@@ -322,7 +322,7 @@ impl File {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            fs::metadata(path)
+            host_metadata(path)
                 .is_ok_and(|there| there.dev() == mine.dev() && there.ino() == mine.ino())
         }
         #[cfg(not(unix))]
@@ -502,11 +502,38 @@ fn std_meta(m: fs::Metadata) -> Meta {
     Meta { is_dir: m.is_dir(), len: m.len(), modified: m.modified().ok(), readonly: m.permissions().readonly() }
 }
 
+thread_local! {
+    /// The host's own calls on this thread, as the backends are its own:
+    /// the paths asked about (`metadata`, `folder_time`, `set_readonly`,
+    /// `File::is_at`) and the folders listed (`read_dir`), where no
+    /// backend answers. An open file's own stat (`File::len`) isn't one.
+    static HOST_CALLS: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The host's calls on this thread so far (`HOST_CALLS`): (stats,
+/// listings).
+pub fn host_calls() -> (u64, u64) {
+    HOST_CALLS.with(|calls| calls.get())
+}
+
+/// `stats` and `listings` more of the host's calls (`HOST_CALLS`).
+fn count_host_calls(stats: u64, listings: u64) {
+    HOST_CALLS.with(|calls| {
+        let (s, l) = calls.get();
+        calls.set((s + stats, l + listings));
+    });
+}
+
+fn host_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    count_host_calls(1, 0);
+    fs::metadata(path)
+}
+
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Meta> {
     let path = path.as_ref();
     match backend(path) {
         Some(backend) => backend.metadata(path),
-        None => fs::metadata(path).map(std_meta),
+        None => host_metadata(path).map(std_meta),
     }
 }
 
@@ -520,11 +547,21 @@ pub fn folder_time(path: impl AsRef<Path>) -> Option<SystemTime> {
     match backend(path) {
         Some(backend) => backend.folder_time(path),
         None if has_scheme(path) => None,
-        None => fs::metadata(path)
+        None => host_metadata(path)
             .ok()
             .filter(|m| m.is_dir())
             .and_then(|m| m.modified().ok()),
     }
+}
+
+/// What `folder_time` gives for `path`, whose metadata is `meta`: for a
+/// host folder, the modification time that `meta` has already, without
+/// asking the host again.
+pub fn folder_time_of(path: &Path, meta: &Meta) -> Option<SystemTime> {
+    if has_scheme(path) {
+        return folder_time(path);
+    }
+    meta.modified.filter(|_| meta.is_dir)
 }
 
 /// The entries of a folder, in no order.
@@ -542,26 +579,29 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                 len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
-        None => Ok(fs::read_dir(path)?
-            .filter_map(Result::ok)
-            .map(|e| {
-                let kind = e.file_type().ok();
-                let is_dir = kind.is_some_and(|t| t.is_dir());
-                // Windows' listing has each file's size: the entry's
-                // metadata costs no call there, and a stat elsewhere.
-                let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
-                    e.metadata().ok().map(|m| m.len())
-                } else {
-                    None
-                };
-                DirEntry {
-                    name: e.file_name(),
-                    path: e.path(),
-                    is_dir,
-                    len,
-                }
-            })
-            .collect()),
+        None => {
+            count_host_calls(0, 1);
+            Ok(fs::read_dir(path)?
+                .filter_map(Result::ok)
+                .map(|e| {
+                    let kind = e.file_type().ok();
+                    let is_dir = kind.is_some_and(|t| t.is_dir());
+                    // Windows' listing has each file's size: the entry's
+                    // metadata costs no call there, and a stat elsewhere.
+                    let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
+                        e.metadata().ok().map(|m| m.len())
+                    } else {
+                        None
+                    };
+                    DirEntry {
+                        name: e.file_name(),
+                        path: e.path(),
+                        is_dir,
+                        len,
+                    }
+                })
+                .collect())
+        }
     }
 }
 
@@ -757,7 +797,7 @@ pub fn set_readonly(path: impl AsRef<Path>, readonly: bool) -> io::Result<()> {
     if let Some(backend) = backend(path) {
         return backend.set_readonly(path, readonly);
     }
-    let mut permissions = fs::metadata(path)?.permissions();
+    let mut permissions = host_metadata(path)?.permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(readonly);
     fs::set_permissions(path, permissions)

@@ -15,6 +15,9 @@ column 77 or so, counting indentation, and never goes past 80.
   paragraphs you didn't touch as they are.
 - Tables, code blocks, headings, URLs and other things that can't be
   broken stay on one line.
+- Don't wrap what GitHub shows in a pull request, an issue or a comment:
+  it shows each line break. So the visible text of
+  `.github/pull_request_template.md` isn't wrapped either.
 
 ## Rust: rustfmt's default style for new code, no reformatting
 
@@ -53,6 +56,10 @@ it locally only when you can't use CI.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
+- A change to a built-in DLL's or 16-bit module's functions or variables
+  runs `cargo test --lib stub_tables` before the push. New ones go at
+  their table's end, and the test's bless records them in
+  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
@@ -79,7 +86,23 @@ it locally only when you can't use CI.
 ## A pull request's lifecycle: draft until it is proven better than main
 
 A pull request opens as a draft and stays one until there is evidence
-that it improves on main. Steps, in this order:
+that it improves on main. Every pull request an agent opens, however
+small, must follow this lifecycle and the template in
+`.github/pull_request_template.md`:
+
+- Start its description from the template's file, since `gh pr create
+  --body` and `--body-file` leave the template out. Keep every heading
+  and box.
+- Tick a box of its checklist once what it says is true of the branch's
+  head, and untick it when a later commit changes that. Where one
+  doesn't apply, leave it unticked and add "N/A:" and why. Of the
+  systems under "Evidence", tick those the change ran on.
+- Under "AI models", give the exact ID of each model that wrote any part
+  of the pull request or reviewed it, such as `claude-opus-5-5`. "Claude"
+  or "GPT" alone isn't enough. If you can't find out your own, say so and
+  don't guess.
+
+Steps, in this order:
 
 1. Open the pull request as a draft and implement the change. First
    look for an open pull request for the same problem (`gh pr list
@@ -91,6 +114,13 @@ that it improves on main. Steps, in this order:
    scenes, the first one included, and before you post text about any
    of them, make the checks in `docs/test-resources.md` ("Before each
    push or post").
+
+   The description opens with what a user notices, in plain words: what
+   happens on main, in which program with which settings (it crashes,
+   draws wrong, plays no sound, runs slowly, lacks a setting or a
+   feature), and what happens with the change. The mechanism, the tests
+   and the evidence come after it. A change that no user notices, such
+   as a refactor, says so first.
 2. Review it, with the fixes applied, by running this against it:
 
    ```
@@ -164,6 +194,9 @@ that it improves on main. Steps, in this order:
    save-state version.** It says which clashes to look for and which
    resolutions need a local build.
 
+   Then check that each box of the template's checklist is ticked or says
+   why it doesn't apply, and that the models are named.
+
 If the evidence isn't there yet, improve the change and go through the
 steps again. A pull request stays a draft only when the next step needs
 a decision with no clearly better option, is far beyond the change's
@@ -190,9 +223,18 @@ step.
   (`docs/test-resources.md`). This doesn't cover unapproved links,
   attachments or outside code, or accounts, payments or personal
   details: ask first.
-- **Never bypass a copy protection,** by emulator code or a cracked or
-  patched game file, unless the game's vendor ships the crack in its own
-  release, as some GOG releases do where the source code was lost.
+- **Never apply a crack or a no-CD yourself,** and never modify a
+  program files, so that it gets past its copy protection, or try to
+  bypass CD checks in-memory.
+  Installing a vendor's official patch is fine, even one that removes
+  the protection. So is making a protection work in the emulator with a
+  good rip of the original.
+- **Take the programs in a game's files and disc images as they come.**
+  Don't try to guess whether one was cracked or had a no-CD applied
+  before, and don't stop, ask or report over it, or over shareware's
+  registration notices and reminders: dismiss those as a player would. 
+  Checking a program's version for a game fix, or why a protection fails
+  in the emulator, is still part of the work.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.
@@ -665,6 +707,10 @@ list the kinds (code found in memory at a Sound Blaster reset, a DOS
 program at load or skipped at EXEC, a Win32 program at load, Win32
 shims) and what each fix needs.
 
+- A fix is written for the game's last patched version, with its last
+  official patch installed (as it shipped, if it had none), or for GOG's
+  release. Any other version, such as a release without the last patch
+  or another rerelease, needs a maintainer's approval first.
 - Never hand out a patched game file, bytes for a player to change, a
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.

@@ -188,11 +188,13 @@ needs approval for each commit" in `AGENTS.md` too.
    ```
 
    It writes `stats.jsonl` (speed, frame rate, CPU use, video mode, audio
-   peak and underruns every 5 s), `alerts.log` (samples that ran slower
-   than real time or saturated the host thread) and `trouble.log` (log
-   lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does, after 4 hours, or when the quiet flag
-   is there. Start it again once the flag is gone.
+   peak and underruns every 5 s; the peak is the loudest sample since your
+   last `reset_peak=true` read, below, so it rises when sound starts and
+   stays up after the sound stops), `alerts.log` (samples that ran slower
+   than real time or saturated the host thread) and `trouble.log` (log lines
+   such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It stops when
+   the emulator does, after 4 hours, or when the quiet flag is there. Start
+   it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play
@@ -216,8 +218,12 @@ than replaying one level. A useful order:
 Work in the act-then-look loop. Use `/api/screen/text` in text modes and
 `/api/screenshot` in graphics modes, and look at each screenshot rather
 than assuming what it shows. Every few minutes, `tail` the watcher's
-`alerts.log` and `trouble.log`, and read `/api/status` for the audio
-`peak` (0 while the game should make sound is a finding).
+`alerts.log` and `trouble.log`, and read the audio `peak` in
+`/api/status?reset_peak=true`: the loudest sample since your previous such
+read (plain reads, the watcher's included, leave it). 0 while the game
+should make sound is a lead. Before you file "no sound" or "silent",
+record `/ws/audio` over the scene and look for non-zero samples, since a
+peak can read 0 when the game made sound, as when another reader reset it.
 
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
@@ -410,9 +416,12 @@ paragraphs after this list say. For each one:
    the test can't build without the fix, because it calls what the fix adds,
    push both together and say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
-   the branch, and open the pull request as a draft. It follows
-   `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7.
+   the branch, and open the pull request as a draft. Its description
+   follows `.github/pull_request_template.md`, as `AGENTS.md`'s pull
+   request lifecycle says, with `Fixes #<N>` under "Related issues" and
+   the models under "AI models". It opens with what the player sees on
+   main and with the fix. Fill in "Evidence" in step 8, and tick each
+   box of the checklist as its step is done.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
@@ -478,8 +487,8 @@ paragraphs after this list say. For each one:
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
 8. **Write the evidence before marking the pull request ready.** Put
-   the positive comparison from step 7 in a dedicated `## Evidence`
-   section of the pull request description. Start with what improved on
+   the positive comparison from step 7 under the template's "Evidence"
+   heading in the pull request description. Start with what improved on
    the branch and how the comparison shows it. Give the main and
    reviewed branch commits, the game and scene, the settings and
    measurement window, and the trace or counter that shows the changed
@@ -506,13 +515,13 @@ paragraphs after this list say. For each one:
    requirement to a change that qualifies on removed work alone.
 
    Keep the target game's proof visible even when details are in a
-   fixture or log. `Manual testing` can list tests and procedure.
-   `Regression check` reports the other programs. Neither section
-   substitutes for the positive comparison. If evidence is missing,
-   say what's pending and keep the pull request a draft. If validation
-   fails, go back to step 2. When one session runs under a coordinator,
-   send the coordinator the evidence and let it mark the pull request
-   ready.
+   fixture or log. "Evidence" also lists the tests and how to repeat the
+   check. "Regression check" reports the other programs. Neither the
+   tests nor those programs substitute for the positive comparison. If
+   evidence is missing, say what's pending and keep the pull request a
+   draft. If validation fails, go back to step 2. When one session runs
+   under a coordinator, send the coordinator the evidence and let it
+   mark the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft

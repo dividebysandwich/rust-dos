@@ -108,7 +108,11 @@ impl Machine {
             self.end_game(previous);
         }
         let (base, _) = self.base_settings()?;
-        let mut prepared = games::prepare(id, &base, text, dir, content::home().as_deref())?;
+        // Display Properties' pick stays under the profile, which only a
+        // depth line of its own replaces (`hardware::keep_depth_pick`).
+        let mut over = base.clone();
+        let pick = rust_dos::hardware::keep_depth_pick(&self.cpu, &mut over, &self.settings);
+        let mut prepared = games::prepare(id, &over, text, dir, content::home().as_deref())?;
         for warning in &prepared.warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
@@ -117,13 +121,35 @@ impl Machine {
         if let Err(e) = self.apply(&settings) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &settings.memory()) {
+            self.warn(&format!("{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(&mut self.cpu, &settings);
+        for problem in problems {
+            self.warn(&format!("{}.conf: {}", id, problem));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(&self.cpu);
-        for spec in &prepared.drives {
-            match self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
-                Ok(_) => {}
-                Err(e) => self.warn(&format!("{}.conf: drive {}: {}", id, disk::drive_key(spec.drive), e)),
-            }
+        let failed = games::mount_profile_drives(&mut self.cpu, &prepared.drives);
+        if !failed.is_empty() {
+            // A drive that can't be set up ends the start: the game would
+            // run without it. The rest goes back as it was.
+            let text = format!("{}.conf: {}", id, failed.join("; "));
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
+            self.end_game(ActiveGame {
+                id: id.to_string(),
+                name: prepared.name,
+                saved: settings,
+                base,
+                replaced,
+                programs_before,
+                input: None,
+                pad: None,
+                choose_after: false,
+                saves_lock: prepared.saves_lock,
+                lan,
+            });
+            return Err(text);
         }
         self.cpu.bus.config_dir = fs::absolute(dir).ok();
         // A .conf loaded as content, or a folder's rust-dos.conf, has its
@@ -157,7 +183,26 @@ impl Machine {
         for warning in warnings {
             self.warn(&format!("{}.conf: {}", id, warning));
         }
-        self.game = Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        let saved = rust_dos::hardware::profile_started(
+            &mut self.cpu,
+            &settings,
+            &base,
+            pick.is_some(),
+            prepared.own_win32_depth,
+        );
+        self.game = Some(ActiveGame {
+            id: id.to_string(),
+            name: prepared.name,
+            saved,
+            base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            saves_lock: prepared.saves_lock,
+            lan,
+        });
         Ok(message)
     }
 
@@ -172,9 +217,16 @@ impl Machine {
     pub fn end_game(&mut self, game: ActiveGame) {
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.cpu.bus.config_dir = Some(self.base.dir().to_path_buf());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(&self.cpu, &mut base, &self.settings);
+        if let Err(e) = self.apply(&base) {
             self.warn(&e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(&mut self.cpu, &base.memory()) {
+            self.warn(&e);
+        }
+        games::end_lan(&mut self.cpu, &game);
         for e in games::restore_drives(&mut self.cpu, game.replaced) {
             self.warn(&e);
         }
@@ -210,6 +262,11 @@ impl Machine {
             }
             Err(e) => Err(e),
         };
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        let new = new.map(|mut new| {
+            rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            new
+        });
         match new {
             Ok(new) => match self.apply(&new) {
                 Ok(Some(note)) => self.notices.push(note),
@@ -361,11 +418,13 @@ impl Host for Machine {
         self.confirm_launch = None;
         rust_dos::keyboard::release_all(&mut self.cpu.bus);
         self.cpu.bus.joystick.set_pad(0, None);
+        self.cpu.close_program();
+        self.cpu.load_shell();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         if let Some(previous) = self.game.take() {
             self.end_game(previous);
         }
-        self.cpu.close_program();
-        self.cpu.load_shell();
     }
 
     fn launch_variant(&mut self, id: &str, variant: Option<&str>, tool: bool) -> Result<String, String> {

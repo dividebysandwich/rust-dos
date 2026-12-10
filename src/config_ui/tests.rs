@@ -1905,6 +1905,143 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
     assert!(!host.applied.last().unwrap().win32);
 }
 
+/// The built-in Windows' desktop depth (`win32_depth`) follows it on the
+/// Emulator page while it is on, and changes at the prompt.
+#[test]
+fn the_windows_color_depth_follows_the_built_in_windows() {
+    use crate::config::DesktopDepth;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    assert!(
+        !ui.items().contains(&Item::Win32Depth),
+        "hidden with the built-in Windows off"
+    );
+    ui.row = ui.items().iter().position(|&i| i == Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "on");
+    ui.key(UiKey::Down, &mut host);
+    assert_eq!(ui.item(), Some(Item::Win32Depth));
+    assert_eq!(Item::Win32Depth.label(), "Windows color depth");
+    assert_eq!(Item::Win32Depth.applies(), Applies::AtPrompt);
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        [
+            "auto (the display card's)",
+            "8-bit, 256 colors",
+            "16-bit High Color",
+            "32-bit True Color"
+        ]
+    );
+    pick(&mut ui, &mut host, "8-bit, 256 colors");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Palette
+    );
+    pick(&mut ui, &mut host, "auto (the display card's)");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Adapter
+    );
+    // Display Properties' pick is the setting the window shows. A list
+    // open then has the settings from before, and closes, so that
+    // nothing picked from it takes the depth back.
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.popup.is_some());
+    ui.sync_win32_depth(DesktopDepth::HighColor);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
+    assert!(ui.popup.is_none(), "the list from before closes");
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 2, "16-bit selected");
+    ui.key(UiKey::Esc, &mut host);
+    pick(&mut ui, &mut host, "auto (the display card's)");
+    assert_eq!(
+        host.applied.last().unwrap().win32_depth,
+        DesktopDepth::Adapter
+    );
+    ui.key(UiKey::Up, &mut host);
+    pick(&mut ui, &mut host, "off");
+    assert!(!ui.items().contains(&Item::Win32Depth));
+}
+
+/// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
+/// lists that one, as Display Properties does; 32 shows as the 24 the
+/// card has.
+#[test]
+fn the_windows_color_depth_lists_the_card_s_true_color() {
+    use crate::config::DesktopDepth;
+    use crate::video::adapter::Adapter;
+    let mut host = FakeHost::new();
+    let settings = Settings {
+        win32: true,
+        machine: Adapter::S3Virge,
+        win32_depth: DesktopDepth::TrueColor32,
+        ..Settings::default()
+    };
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui
+        .items()
+        .iter()
+        .position(|&i| i == Item::Win32Depth)
+        .unwrap();
+    assert_eq!(
+        Item::Win32Depth.value(&ui.settings, None),
+        "24-bit True Color"
+    );
+    assert_eq!(
+        listed(&mut ui, &mut host),
+        [
+            "auto (the display card's)",
+            "8-bit, 256 colors",
+            "16-bit High Color",
+            "24-bit True Color"
+        ]
+    );
+    // The list selects the True Color the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    ui.key(UiKey::Esc, &mut host);
+}
+
+/// A 24 from the configuration file on a card whose True Color is 32
+/// shows as that, the list and the steps go from there, and picking
+/// it writes the card's 32.
+#[test]
+fn the_windows_color_depth_steps_from_the_other_true_color() {
+    use crate::config::DesktopDepth;
+    let mut host = FakeHost::new();
+    let settings = Settings {
+        win32: true,
+        win32_depth: DesktopDepth::TrueColor24,
+        ..Settings::default()
+    };
+    let mut ui = ConfigUi::new();
+    ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Emulator);
+    ui.row = ui
+        .items()
+        .iter()
+        .position(|&i| i == Item::Win32Depth)
+        .unwrap();
+    assert_eq!(
+        Item::Win32Depth.value(&ui.settings, None),
+        "32-bit True Color"
+    );
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().unwrap().selected, 3);
+    ui.key(UiKey::Enter, &mut host);
+    assert!(ui.popup.is_none());
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::TrueColor32);
+    ui.settings.win32_depth = DesktopDepth::TrueColor24;
+    keys(&mut ui, &mut host, &[UiKey::Left]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::HighColor);
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::TrueColor32);
+    keys(&mut ui, &mut host, &[UiKey::Right]);
+    assert_eq!(ui.settings.win32_depth, DesktopDepth::Adapter);
+}
+
 #[test]
 fn the_parallel_port_dac_changes_at_the_prompt() {
     use crate::lpt_dac::LptDacType;

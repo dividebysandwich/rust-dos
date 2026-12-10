@@ -748,4 +748,6 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: underflow", 0, 0, iostream::buf_underflow),
     thiscall("iostream: pbackfail", 0, 1, iostream::buf_pbackfail),
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
+    // Drives: _getdiskfree (io.rs).
+    cdecl("_getdiskfree", 252, 2, io::getdiskfree),
 ];

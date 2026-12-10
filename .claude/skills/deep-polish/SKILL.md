@@ -38,7 +38,12 @@ files and fixes every finding.
    a patch the re-release folds in). Start with an empty `$W/c` and
    follow `game-polish`'s disc image setup to mount the disc and run its
    installer onto C:. If an earlier session used another release, say
-   which in the report.
+   which in the report. A game fix (`AGENTS.md`'s "Game fixes") is
+   written for the last patched version or GOG's release, so before
+   writing one for a bug of the game's own, install the last official
+   patch over a copy of this install (or use the GOG release), check
+   that the bug shows there, and match those files. A fix for this
+   release as it is needs a maintainer's approval.
 2. **Earlier issues.** List the repository's open and closed issues
    that name the game
    (`gh issue list --state all --limit 500 --search "<name>"`; without

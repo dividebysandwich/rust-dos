@@ -33,6 +33,7 @@ pub(crate) use ddraw::display::{
     begin_win16_dispdib, end_win16_dispdib, end_win16_vga, take_vdd as take_win16_vga,
     win16_dispdib_owner,
 };
+pub(crate) use screen::depth_bpp;
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
@@ -490,10 +491,34 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
-    /// The block of its heap where gethostbyname gives its HOSTENT and
-    /// inet_ntoa its text, once one of them has made it (wsock32.rs).
+    /// The answer buffer in states that kept one per process.
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
+    /// The game fix whose code a copy protection decrypts after the
+    /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
+    /// applied or given up (`decrypted_fix_call`): None for every other
+    /// process, which is all that each call of the built-in DLLs looks
+    /// at. A save state doesn't keep it. The protection decrypts the code
+    /// in the program's first moments, before its own code makes its
+    /// first call, so only a state saved in those moments could hold it,
+    /// and a state loaded from then runs the game unpatched until it
+    /// starts again, as a state saved before any fix applies does. One
+    /// saved after the patch has it in the process's memory.
+    pub(crate) decrypted_fix: Option<DecryptedFix>,
+}
+
+/// A game fix of `game_fixes::Kind::Win32Decrypted` that waits for its
+/// process's code (`Process::decrypted_fix`).
+#[derive(Clone, Debug)]
+pub(crate) struct DecryptedFix {
+    /// The fix's name (`game_fixes::by_name`).
+    name: &'static str,
+    /// The linear addresses of the image's section that holds the fix's
+    /// code: the calls made from there are checked.
+    section: std::ops::Range<u32>,
+    /// How many more checks fail before the fix gives up.
+    checks_left: u32,
 }
 
 impl Process {
@@ -612,6 +637,11 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
+    /// Whether the frontend's `win32_depth` setting is Display
+    /// Properties' pick (`hardware::take_depth_pick`), which settings
+    /// put back keep (`hardware::keep_depth_pick`) until the depth is
+    /// set again.
+    pub depth_picked: bool,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -799,6 +829,12 @@ pub struct Win32 {
     /// the running thread's run time (`Thread::run_micros`), None while
     /// no Win32 program runs. Saved, so a load goes on counting from it.
     pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
+    pub(crate) winsock_next: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
+    /// The processes' Winsock datagram sockets (wsock32/udp.rs).
+    pub(crate) winsock_sockets:
+        crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
+    /// WININET's sessions (wininet.rs).
+    pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
 }
 
 impl Win32 {
@@ -810,6 +846,7 @@ impl Win32 {
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
             depth: self.depth,
+            depth_picked: self.depth_picked,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -829,9 +866,11 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
     }
 
     /// Whether a Win32 program is running.
@@ -859,6 +898,12 @@ impl Win32 {
     /// the XMS pool after a state is loaded.
     pub fn reservations(&self) -> Vec<(u32, u32)> {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
+    }
+
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
     }
 
     /// The running program's modules (name, base, size), for debuggers.
@@ -956,6 +1001,11 @@ pub fn timer(cpu: &mut Cpu) {
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
+        // A Win16 task's callback that the work queued, such as a wave
+        // block's MM_WOM_DONE, is made now, between the task's
+        // instructions, as Windows 3.1 makes it at interrupt time: its
+        // next instruction may read the block's WHDR_DONE (#3745).
+        crate::win16::interrupt_calls16(cpu);
     } else {
         winmm::tick(cpu);
         dsound::tick(cpu);
@@ -1241,7 +1291,10 @@ pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
 
 /// Run `f` with the running process and the bus, for work on the
 /// process's memory.
-fn with_process<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T) -> T {
+pub(crate) fn with_process<T>(
+    cpu: &mut Cpu,
+    f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T,
+) -> T {
     let index = cpu.bus.win32.running;
     let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
     let result = f(&mut process, &mut cpu.bus);
@@ -1557,7 +1610,7 @@ fn create_process(
     suspended: bool,
 ) -> Result<Created, String> {
     let file = cpu
-        .read_program_file(path)
+        .read_module_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
     create_process_from(
         cpu,
@@ -1587,6 +1640,106 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
         fix.name, fix.game, fix.reason, path
     ));
     Some(patched)
+}
+
+/// The fix of `game_fixes::Kind::Win32Decrypted` for the program file
+/// `file`, read from `path` and loaded at `image_base`, that waits for
+/// the program's code: None when no fix is for it, or the fix's code
+/// isn't in one section of the file.
+fn decrypted_fix_at_load(
+    cpu: &mut Cpu,
+    path: &str,
+    file: &[u8],
+    image_base: u32,
+) -> Option<DecryptedFix> {
+    if !cpu.bus.game_fixes {
+        return None;
+    }
+    let bus = &cpu.bus;
+    let (fix, code) =
+        crate::game_fixes::decrypted_fix(path, file.len(), |fix| bus.game_fix_enabled(fix))?;
+    let span = crate::game_fixes::code_span(code);
+    let headers = rust_dos_pe::Headers::parse(file).ok()?;
+    let section = headers.sections.iter().find(|s| {
+        let start = s.rva as usize;
+        start <= span.start && span.end <= start + s.mapped_size() as usize
+    });
+    let Some(section) = section else {
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} isn't the game's: its sections don't hold the code",
+            fix.name, path
+        ));
+        return None;
+    };
+    let start = image_base.wrapping_add(section.rva);
+    Some(DecryptedFix {
+        name: fix.name,
+        section: start..start.wrapping_add(section.mapped_size()),
+        checks_left: crate::game_fixes::DECRYPTED_CHECKS,
+    })
+}
+
+/// A call of the built-in DLLs, with its return address at `esp`, by the
+/// running process, which has a fix waiting for its code
+/// (`Process::decrypted_fix`). A call from the section that holds the
+/// code comes from code the protection has decrypted: the fix's pieces
+/// are checked, and with all of them as the game shipped them, its
+/// patches are written, through the process's tables, as the loader
+/// writes an image, so read-only pages take them and the decoded
+/// instructions of those pages go. A check that fails counts towards
+/// the fix giving up. Calls from elsewhere, such as the protection's
+/// code, are left alone.
+pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
+    let Some(caller) = peek_32(cpu, esp) else {
+        return;
+    };
+    let Some(pending) = running(cpu).and_then(|p| p.decrypted_fix.clone()) else {
+        return;
+    };
+    if !pending.section.contains(&caller) {
+        return;
+    }
+    let Some(fix) = crate::game_fixes::by_name(pending.name) else {
+        return;
+    };
+    let crate::game_fixes::Kind::Win32Decrypted { code, .. } = fix.kind else {
+        return;
+    };
+    let shipped = with_process(cpu, |process, bus| {
+        let base = process.image_base;
+        let memory = &process.memory;
+        let shipped = crate::game_fixes::decrypted_code_is_shipped(code, |at, buf| {
+            memory
+                .read(bus, base.wrapping_add(at as u32), buf)
+                .is_some()
+        });
+        if shipped {
+            for (old, new) in code.patches {
+                memory.write(bus, base.wrapping_add(old.at as u32), new);
+            }
+            process.decrypted_fix = None;
+        } else if let Some(pending) = process.decrypted_fix.as_mut() {
+            pending.checks_left -= 1;
+            if pending.checks_left == 0 {
+                process.decrypted_fix = None;
+            }
+        }
+        shipped
+    });
+    let path = running(cpu).map_or(String::new(), |p| p.path.clone());
+    if shipped {
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} patched in memory",
+            fix.name, fix.game, fix.reason, path
+        ));
+    } else if pending.checks_left == 1 {
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {}'s code isn't the game's after {} checks: left as it is",
+            fix.name,
+            path,
+            crate::game_fixes::DECRYPTED_CHECKS
+        ));
+    }
 }
 
 /// The shims the program file `file`, read from `path`, gets: those of
@@ -1705,6 +1858,9 @@ pub(crate) fn create_process_from(
     // A program that a game fix gives an older Windows's behaviours
     // (Lunicus's, Win32s's).
     *process.shims = shims_at_load(cpu, path, file, win16);
+    // A program whose code a game fix patches once a copy protection has
+    // decrypted it (Carmageddon II's, under SafeDisc).
+    process.decrypted_fix = decrypted_fix_at_load(cpu, path, file, process.image_base);
     // It starts in the current directories of the program that starts
     // it, which DOS has.
     process.directories.0 = Some(directories::Directories::now(cpu));
@@ -2049,6 +2205,8 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
+    wsock32::udp::process_ended(cpu, process.id);
+    wininet::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2448,10 +2606,12 @@ crate::state_fields!(Process {
     atoms,
     olesvr,
     winsock_block,
+    winsock_startups,
     d3dxof,
 } skip {
     file_apis_oem,
     older_images,
+    decrypted_fix,
 });
 crate::state_fields!(Win32 {
     pending,
@@ -2512,12 +2672,16 @@ crate::state_fields!(Win32 {
     dosvm,
     directories,
     run_mark,
+    winsock_next,
+    winsock_sockets,
+    wininet,
 } skip {
     enabled,
     guest_dlls,
     guest_replace,
     version,
     depth,
+    depth_picked,
     desktop,
     locale,
     shims,

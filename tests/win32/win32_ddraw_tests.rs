@@ -1565,6 +1565,59 @@ fn a_windowed_program_blits_to_the_desktop_inside_its_window() {
     assert_ne!(pixel(&cpu, 100, 66), 0x00FF_0000);
 }
 
+/// A program that blits to its offscreen surface from source pointers
+/// that aren't surfaces: a small number, as Jane's F/A-18 Simulator
+/// passes from a field it never set, zeroed memory, and an address with
+/// no memory. Then a colour fill, to show it goes on.
+fn bad_source_program() -> (Vec<u8>, u32) {
+    let mut d = data();
+    desc(
+        &mut d,
+        LOCKED,
+        DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
+        DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY,
+        16,
+        16,
+        0,
+    );
+    put32(&mut d, FX, 100);
+    program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, (0, 0, 64, 64))?;
+        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let create = [Arg::At(LOCKED), Arg::At(OFFSCREEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        for source in [Arg::I(0x8D), Arg::At(RECT), Arg::I(0x7FFE_0000)] {
+            let args = [Arg::I(0), source, Arg::I(0), Arg::I(DDBLT_WAIT), Arg::I(0)];
+            c.com(a, l, OFFSCREEN, S_BLT, &args)?;
+        }
+        let fill = [
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::I(DDBLT_COLORFILL | DDBLT_WAIT),
+            Arg::At(FX),
+        ];
+        c.com(a, l, OFFSCREEN, S_BLT, &fill)?;
+        finish(a, l)
+    })
+}
+
+/// DirectDraw on Windows 98 SE fails a Blt whose source isn't a surface
+/// with DDERR_INVALIDPARAMS, as it does NULL, and raises no exception in
+/// the program, whether the pointer can be read or not
+/// (`fixtures/probe-ddraw-bad-surface`).
+#[test]
+fn blt_from_a_source_that_is_no_surface_fails_without_a_fault() {
+    let (program, data) = bad_source_program();
+    let mut cpu = machine("bad_source", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 8);
+    let bad = DDERR_INVALIDPARAMS;
+    assert_eq!(r[1..], [0, 0, 0, bad, bad, bad, 0], "{r:X?}");
+}
+
 /// A window with a frame and a caption, as Actua Soccer 2's setup
 /// screen has, its left edge at `x`, and the clip list of a clipper set
 /// to it. With `child`, the window has WS_CLIPCHILDREN and a child that
@@ -2509,6 +2562,179 @@ fn a_minimized_window_stays_on_the_screen_when_the_mode_shrinks() {
     };
     assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
     assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+}
+
+/// A popup of no size, as Iron Helix makes its window, maximized and
+/// minimized. Then, with IsZoomed after each: SW_RESTORE, which
+/// maximizes it again (its rectangle and GetWindowPlacement before it are
+/// kept), SW_RESTORE again, which gives it its normal size, and after it
+/// is maximized and minimized once more, SW_SHOWNORMAL.
+fn restore_maximized_program() -> (Vec<u8>, u32) {
+    const SW_SHOWNORMAL: u32 = 1;
+    const SW_MAXIMIZE: u32 = 3;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_GET_WINDOW_RECT: usize = 2;
+    const M_IS_ZOOMED: usize = 3;
+    const M_GET_WINDOW_PLACEMENT: usize = 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "GetWindowRect",
+            "IsZoomed",
+            "GetWindowPlacement",
+        ],
+    );
+    let mut d = screen_data();
+    put32(&mut d, MODE, 44);
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (0, 0))?;
+        let show = |cmd| [Arg::Val(HWND), Arg::I(cmd)];
+        let hwnd = [Arg::Val(HWND)];
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        let placement = [Arg::Val(HWND), Arg::At(MODE)];
+        c.api(a, l, M_GET_WINDOW_PLACEMENT, &placement)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT + 0x10)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_SHOWNORMAL))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn a_window_minimized_from_maximized_is_restored_maximized() {
+    // Windows 98 SE restores a window that was maximized when it was
+    // minimized to maximized with SW_RESTORE (and SC_RESTORE and a double
+    // click on its caption, which give SW_RESTORE), and says so with
+    // WPF_RESTORETOMAXIMIZED; SW_SHOWNORMAL gives it its normal size
+    // (fixtures/probe-restore-maximized). Iron Helix's Pause minimizes
+    // its maximized window of no size, which came back at 0x0 (#3789).
+    let (program, data) = restore_maximized_program();
+    let mut cpu = machine("restore_maximized", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 14);
+    assert!(r[0] != 0 && r[3] != 0, "{r:?}");
+    // GetWindowPlacement's flags and showCmd while minimized.
+    let placement = |at: u32| peek(&cpu, data + MODE + at);
+    assert_eq!([placement(4), placement(8)], [2, 2], "WPF_RESTORETOMAXIMIZED, minimized");
+    assert_eq!(r[5], 1, "maximized by SW_RESTORE");
+    let rect = |at: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, data + at + 4 * i) as i32)
+            .collect()
+    };
+    assert_eq!(rect(RECT), [0, 0, 640, 480], "the whole screen");
+    assert_eq!(r[8], 0, "SW_RESTORE again gives the normal size");
+    assert_eq!(rect(RECT + 0x10), [0, 0, 0, 0], "the normal size");
+    assert_eq!(r[13], 0, "SW_SHOWNORMAL gives the normal size");
+}
+
+/// `restore_maximized_program`'s popup of no size, minimized by
+/// SetWindowPlacement with WPF_RESTORETOMAXIMIZED and restored with
+/// SW_RESTORE; minimized from maximized, given SetWindowPlacement's
+/// SW_SHOWMINIMIZED with no flags and restored with SW_RESTORE;
+/// maximized, minimized and restored with SW_SHOWNOACTIVATE. IsZoomed
+/// after each restore. Then, back at its normal size, maximized by
+/// SetWindowPlacement with another normal rectangle, and restored with
+/// SW_RESTORE: its rectangle.
+fn placement_restore_program() -> (Vec<u8>, u32) {
+    const SW_SHOWMINIMIZED: u32 = 2;
+    const SW_MAXIMIZE: u32 = 3;
+    const SW_SHOWNOACTIVATE: u32 = 4;
+    const SW_MINIMIZE: u32 = 6;
+    const SW_RESTORE: u32 = 9;
+    const WPF_RESTORETOMAXIMIZED: u32 = 2;
+    const M_SHOW_WINDOW: usize = 1;
+    const M_IS_ZOOMED: usize = 2;
+    const M_SET_WINDOW_PLACEMENT: usize = 3;
+    const M_GET_WINDOW_RECT: usize = 4;
+    let user32: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "ShowWindow",
+            "IsZoomed",
+            "SetWindowPlacement",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = screen_data();
+    // WINDOWPLACEMENTs: minimized at the default place with a normal
+    // rectangle of no size, with WPF_RESTORETOMAXIMIZED and without, and
+    // maximized with the normal rectangle 10,20 to 110,70.
+    let placements = [
+        (MODE, WPF_RESTORETOMAXIMIZED, SW_SHOWMINIMIZED, [0; 4]),
+        (MODE + 0x40, 0, SW_SHOWMINIMIZED, [0; 4]),
+        (MODE2, 0, SW_MAXIMIZE, [10, 20, 110, 70]),
+    ];
+    for (at, flags, cmd, normal) in placements {
+        let words = [44, flags, cmd, !0, !0, !0, !0];
+        for (i, v) in (0..).zip(words.into_iter().chain(normal)) {
+            put32(&mut d, at + 4 * i, v);
+        }
+    }
+    program(&[user32], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (0, 0))?;
+        let show = |cmd| [Arg::Val(HWND), Arg::I(cmd)];
+        let hwnd = [Arg::Val(HWND)];
+        let place = |at| [Arg::Val(HWND), Arg::At(at)];
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE + 0x40))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MAXIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_MINIMIZE))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_SHOWNOACTIVATE))?;
+        c.api(a, l, M_IS_ZOOMED, &hwnd)?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        c.api(a, l, M_SET_WINDOW_PLACEMENT, &place(MODE2))?;
+        c.api(a, l, M_SHOW_WINDOW, &show(SW_RESTORE))?;
+        let rect = [Arg::Val(HWND), Arg::At(RECT)];
+        c.api(a, l, M_GET_WINDOW_RECT, &rect)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn set_window_placement_says_whether_a_restore_maximizes() {
+    // Windows 98 SE takes WPF_RESTORETOMAXIMIZED, and its absence, from
+    // SetWindowPlacement's flags for a window it minimizes, and
+    // SW_SHOWNOACTIVATE restores a window minimized from maximized to
+    // maximized, as SW_RESTORE does (fixtures/probe-restore-maximized).
+    // A window that SetWindowPlacement maximizes is restored to the
+    // placement's rcNormalPosition, which WINDOWPLACEMENT's
+    // documentation defines as its restored position.
+    let (program, data) = placement_restore_program();
+    let mut cpu = machine("placement_restore", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 16);
+    assert!(r[0] != 0, "{r:?}");
+    assert_eq!([r[1], r[5], r[13]], [1, 1, 1], "SetWindowPlacement succeeds");
+    assert_eq!(r[3], 1, "WPF_RESTORETOMAXIMIZED: maximized by SW_RESTORE");
+    assert_eq!(r[7], 0, "no flags: SW_RESTORE gives the normal size");
+    assert_eq!(r[11], 1, "maximized by SW_SHOWNOACTIVATE");
+    let rect: Vec<i32> = (0..4)
+        .map(|i| peek(&cpu, data + RECT + 4 * i) as i32)
+        .collect();
+    assert_eq!(rect, [10, 20, 110, 70], "the placement's normal rectangle");
 }
 
 /// `minimized_mode_program` with DirectDraw's mode, as Thrillride sets

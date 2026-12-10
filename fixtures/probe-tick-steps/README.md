@@ -57,6 +57,10 @@ after the runs.
   built-in Windows, whose GetTickCount counts the milliseconds of the
   machine's clock. The divide comes on Windows 98 too, whenever the
   frame before the quit is that many steps.
+- `fixtures/probe-win16-ticks/` found steps of 5 ms on a new install
+  of Windows 98 SE in 86Box, and of 1 ms after `timeBeginPeriod(1)`.
+  Its README gives a possible cause of the difference, which neither
+  probe shows.
 
 ## What it doesn't show
 

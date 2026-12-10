@@ -57,7 +57,9 @@ pub fn release_stg_medium(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut releases = Vec::new();
     match tymed {
-        TYMED_HGLOBAL if own => kernel32::global_free(cpu, handle),
+        TYMED_HGLOBAL if own => {
+            kernel32::global_free(cpu, handle);
+        }
         TYMED_FILE if handle != 0 => {
             if let Some(name) = name {
                 let _ = kernel32::files::delete_file(cpu, &name);

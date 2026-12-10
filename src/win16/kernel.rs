@@ -2,7 +2,7 @@
 //! their resources, tasks, files through DOS, and the profile and
 //! string functions, which go on to KERNEL32's.
 
-use super::builtin::{Api16, Def, cdecl, register, rust, value, win32};
+use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{Frame, dos, dpmi, global, ldt, local, module, resource, task};
 use crate::cpu::{ATTR_DB, Cpu, Seg};
@@ -330,6 +330,8 @@ static APIS: &[Api16] = &[
     // at its end.
     register("VddPmApi", 0, super::vdd::call),
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
+    register("BootTask", 0, boot_task),
+    variable("THHOOK", 332, &[0; super::thhook::SIZE]),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -470,8 +472,7 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// Windows 3.1's version: from GetVersion, and from INT 2Fh AX=1600h
 /// (dos.rs).
 pub(super) fn has_win31_version(cpu: &Cpu) -> bool {
-    super::current_task(cpu)
-        .is_some_and(|i| cpu.bus.win32.win16.tasks[i].shims.has(Shim::Win31Version))
+    super::has_task_shim(cpu, Shim::Win31Version)
 }
 
 // The local heap: DS's.
@@ -641,15 +642,95 @@ fn unlock_segment(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(sel as u32)
 }
 
-/// The global heap's free bytes, as GetFreeSpace and GlobalCompact say
-/// them: what is free in its region, and what the process could commit.
-pub fn free_space(cpu: &Cpu) -> u32 {
-    let largest = cpu.bus.win32.win16.heap.largest_free();
-    largest.max(0x0100_0000)
+/// What the memory manager says of the machine's memory, in pages, as
+/// TOOLHELP's MemManInfo and DPMI's function 0500h give it on Windows
+/// 98 SE (fixtures/probe-win16-memmaninfo): the fields of both, in
+/// their order, the largest free block's bytes first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MemoryInfo {
+    pub largest_free: u32,
+    pub max_pages_available: u32,
+    pub max_pages_lockable: u32,
+    pub total_linear_pages: u32,
+    pub total_unlocked_pages: u32,
+    pub free_pages: u32,
+    pub total_pages: u32,
+    pub free_linear_pages: u32,
+    pub swap_file_pages: u32,
 }
 
+impl MemoryInfo {
+    /// Its fields as MEMMANINFO and DPMI's structure have them.
+    pub fn fields(&self) -> [u32; 9] {
+        [
+            self.largest_free,
+            self.max_pages_available,
+            self.max_pages_lockable,
+            self.total_linear_pages,
+            self.total_unlocked_pages,
+            self.free_pages,
+            self.total_pages,
+            self.free_linear_pages,
+            self.swap_file_pages,
+        ]
+    }
+}
+
+/// The memory as Windows 98 SE reports it, from the built-in Windows'
+/// pool of physical pages and its page file. There, with 64 MB, the
+/// total is the machine's pages, the swap file is as large, and what
+/// can be allocated (MaxPagesAvailable and FreeLinearSpace, and in
+/// bytes LargestFreeBlock) is what is left of both; here that is what a
+/// program can commit (`Pool::commit_room`). The linear space is the
+/// paging file's pages and the memory's together, and the lockable and
+/// unlocked pages are about as many as the free ones. The page file is
+/// twice the RAM, so the figures for what can be allocated come out at
+/// about three times the RAM, where Windows 98 SE gives twice; the
+/// probe's README lists each figure that differs.
+pub fn memory_info(cpu: &Cpu) -> MemoryInfo {
+    let page = crate::win32::memory::PAGE;
+    let total = cpu.bus.ram().len() as u32 / page;
+    // A process's memory comes from the pool, which the built-in
+    // Windows takes before it loads a process (`create_process_from`),
+    // so a Win16 program never runs without one. A machine made for a
+    // unit test may have none, and then only the RAM is known.
+    let Some(pool) = cpu.bus.win32.pool() else {
+        return MemoryInfo {
+            total_pages: total,
+            ..MemoryInfo::default()
+        };
+    };
+    let free = pool.available() / page;
+    let room = pool.commit_room();
+    let swap = pool.page_file.size;
+    MemoryInfo {
+        largest_free: room.saturating_mul(page),
+        max_pages_available: room,
+        max_pages_lockable: free,
+        total_linear_pages: swap.saturating_add(total),
+        total_unlocked_pages: free.saturating_add(pool.page_file.pageable_len() as u32),
+        free_pages: free,
+        total_pages: total,
+        free_linear_pages: room,
+        swap_file_pages: swap,
+    }
+}
+
+/// GetFreeSpace's bytes: what can be allocated, but no more than the
+/// machine's memory, as Windows 98 SE answers with the size of its
+/// memory while as much again is free in its swap file.
+pub fn free_space(cpu: &Cpu) -> u32 {
+    let info = memory_info(cpu);
+    info.max_pages_available
+        .min(info.total_pages)
+        .saturating_mul(crate::win32::memory::PAGE)
+}
+
+/// GlobalCompact(minimum): the largest block that can be allocated, no
+/// more than GlobalAlloc's limit of 16 MB less 64 KB, which is what
+/// Windows 98 SE answers while memory is free.
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(free_space(cpu))
+    Some(memory_info(cpu).largest_free.min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -672,9 +753,17 @@ fn global_fix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GlobalDosAlloc(bytes): a fixed global block of conventional memory,
-/// its paragraph in the high word and its selector in the low one.
+/// its paragraph in the high word and its selector in the low one. The
+/// block is whole 32-byte units, as GlobalAlloc's are: Windows 98 SE gives
+/// 13 bytes a selector with the limit 1Fh and GlobalSize 20h
+/// (fixtures/probe-win16-globaldosalloc), and Battle Isle: The Andosia
+/// War's thunk DLL writes a request's fields up to offset 19h of such a
+/// block. A request for more than FFFE0h bytes fails: no block of
+/// conventional memory is that large.
 fn global_dos_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let paras = args[0].div_ceil(16).clamp(1, 0xFFFF) as u16;
+    let Ok(paras) = u16::try_from(args[0].max(1).div_ceil(32) * 2) else {
+        return Some(0);
+    };
     let psp = cpu.bus.win32.psp;
     let Ok(seg) = crate::mcb::alloc(&mut cpu.bus, psp, paras) else {
         return Some(0);
@@ -1450,9 +1539,17 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
-/// entry point, which a self-loading module's loader relocates with.
+/// entry point, which a self-loading module's loader relocates with
+/// (`module::loader_entry_point`).
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::entry_point(cpu, args[0] as u16, args[1] as u16))
+    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+}
+
+/// Where the task of a program that loads its own segments starts: its
+/// loader runs, then the program (`task::boot_program`).
+fn boot_task(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::boot_program(cpu);
+    None
 }
 
 fn patch_code_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1728,8 +1825,9 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(n) => (&line[..n], line[n..].trim_start()),
         None => (line, ""),
     };
-    let started = task::exec(cpu, path, arguments, args[1] as u16);
-    exec_result(cpu, started, true)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, true)
 }
 
 /// How long WinExec waits for a Win32 program it started to be idle, in
@@ -1751,7 +1849,12 @@ const EXEC_IDLE_MS: u32 = 10_000;
 /// fails at once, as it has no idle event. LoadModule of a Win32
 /// program returns at once: Wine's LoadModule16 doesn't start one (it
 /// returns 21), so nothing says it waits.
-fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -> Option<u32> {
+pub(super) fn exec_result(
+    cpu: &mut Cpu,
+    mut ctx: Context,
+    started: Result<task::Started, u16>,
+    idle: bool,
+) -> Option<u32> {
     match started {
         Ok(task::Started {
             instance,
@@ -1771,7 +1874,6 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
         }
         Ok(started) => {
             task::close_process(cpu, &started);
-            let mut ctx = Context::of(cpu);
             thunk::set_ax(&mut ctx, started.instance);
             if task::after_exec(cpu, ctx, &started) {
                 None
@@ -1779,6 +1881,9 @@ fn exec_result(cpu: &mut Cpu, started: Result<task::Started, u16>, idle: bool) -
                 Some(started.instance as u32)
             }
         }
+        // The program's loader runs first, in this task, and the caller
+        // goes on after it (`task::then_exec_booted`).
+        Err(task::EXEC_BOOTING) => None,
         Err(code) => Some(code as u32),
     }
 }
@@ -1801,8 +1906,9 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         1
     };
-    let started = task::exec(cpu, &path, arguments.trim(), show);
-    exec_result(cpu, started, false)
+    let ctx = Context::of(cpu);
+    let started = task::exec(cpu, &path, arguments.trim(), show, ctx, task::EXEC_BY_KERNEL);
+    exec_result(cpu, ctx, started, false)
 }
 
 // Resources.
@@ -2360,6 +2466,50 @@ fn call_proc_ex32w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::user32::message::tests::win16_process;
+
+    /// MemManInfo and DPMI 0500h write the fields in MEMMANINFO's order
+    /// after its dwSize: dwLargestFreeBlock, dwMaxPagesAvailable,
+    /// dwMaxPagesLockable, dwTotalLinearSpace, dwTotalUnlockedPages,
+    /// dwFreePages, dwTotalPages, dwFreeLinearSpace, dwSwapFilePages.
+    #[test]
+    fn memory_info_fields_are_in_memmaninfos_order() {
+        let info = MemoryInfo {
+            largest_free: 1,
+            max_pages_available: 2,
+            max_pages_lockable: 3,
+            total_linear_pages: 4,
+            total_unlocked_pages: 5,
+            free_pages: 6,
+            total_pages: 7,
+            free_linear_pages: 8,
+            swap_file_pages: 9,
+        };
+        assert_eq!(info.fields(), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    /// With a pool, the figures hang together as on Windows 98 SE: the
+    /// total is the RAM's pages, the free ones are no more than that,
+    /// what can be allocated is the pool's free pages and the page file
+    /// together, GetFreeSpace is no more than the RAM, and GlobalCompact
+    /// no more than GlobalAlloc's limit.
+    #[test]
+    fn memory_info_comes_from_the_pool_and_page_file() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let page = crate::win32::memory::PAGE;
+        let ram = cpu.bus.ram().len() as u32;
+        assert_eq!(memory_info(&cpu).total_pages, ram / page);
+        assert_eq!(memory_info(&cpu).free_pages, 0);
+        crate::win32::memory::init_test_pool(&mut cpu.bus);
+        let info = memory_info(&cpu);
+        assert_eq!(info.total_pages, ram / page);
+        assert!(info.free_pages > 0 && info.free_pages <= info.total_pages);
+        assert_eq!(info.swap_file_pages, ram / page * 2);
+        assert!(info.max_pages_available > info.free_pages);
+        assert_eq!(info.largest_free, info.max_pages_available * page);
+        assert_eq!(info.total_linear_pages, info.swap_file_pages + info.total_pages);
+        assert_eq!(free_space(&cpu), info.total_pages * page);
+        assert_eq!(global_compact(&mut cpu, &[0]), Some(global::MAX_ALLOC));
+    }
 
     /// DirectedYield hands its turn to the task it names, before another
     /// task that is ready, and its caller waits for its turn too: Memphis

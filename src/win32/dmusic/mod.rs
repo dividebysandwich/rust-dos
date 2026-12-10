@@ -41,6 +41,7 @@ use super::stubs::{Api, Conv, Dll, Handler, Vtable};
 use super::task::{Next, Task};
 use crate::cpu::Cpu;
 use guids::*;
+pub(super) use self::core::EFFECTS_SAVED;
 
 const fn stdcall(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
     Api {
@@ -218,6 +219,9 @@ static DMUSIC_APIS: &[Api] = &[
     method("Collection_EnumInstrument", 5, core::enum_instrument),
     method("Instrument_GetPatch", 2, core::get_patch),
     method("Instrument_SetPatch", 2, core::set_patch),
+    method("Ks_Property", 6, core::ks_property),
+    method("Ks_Method", 6, core::ks_method),
+    method("Ks_Event", 6, core::ks_method),
 ];
 
 static DMUSIC_VTABLES: &[Vtable] = &[
@@ -328,6 +332,17 @@ static DMUSIC_VTABLES: &[Vtable] = &[
     Vtable {
         name: "IPersistStream",
         methods: PERSIST_METHODS,
+    },
+    Vtable {
+        name: "IKsControl",
+        methods: &[
+            "QueryInterface",
+            "AddRef",
+            "Release",
+            "Ks_Property",
+            "Ks_Method",
+            "Ks_Event",
+        ],
     },
 ];
 
@@ -887,6 +902,7 @@ pub const INSTRUMENT: Iface = Iface(D_DMUSIC, 5);
 pub const DOWNLOADED: Iface = Iface(D_DMUSIC, 6);
 const DMUSIC_OBJECT: Iface = Iface(D_DMUSIC, 7);
 const DMUSIC_PERSIST: Iface = Iface(D_DMUSIC, 8);
+pub const KS_CONTROL: Iface = Iface(D_DMUSIC, 9);
 pub const PERFORMANCE: Iface = Iface(D_DMIME, 0);
 pub const SEGMENT: Iface = Iface(D_DMIME, 1);
 pub const SEGMENT_STATE: Iface = Iface(D_DMIME, 2);
@@ -1259,6 +1275,11 @@ impl Kind {
     fn interfaces(&self) -> &'static [(Guid, Iface)] {
         match self {
             Kind::Music { .. } => &[(IID_IDIRECTMUSIC, MUSIC), (IID_IDIRECTMUSIC2, MUSIC)],
+            // The synthesizer's port has IKsControl for its properties,
+            // as on Windows 98 SE with DirectX 7.
+            Kind::Port { p } if p.synth => {
+                &[(IID_IDIRECTMUSIC_PORT, PORT), (IID_IKSCONTROL, KS_CONTROL)]
+            }
             Kind::Port { .. } => &[(IID_IDIRECTMUSIC_PORT, PORT)],
             Kind::Buffer { .. } => &[(IID_IDIRECTMUSIC_BUFFER, BUFFER)],
             Kind::Clock {} => &[(IID_IREFERENCE_CLOCK, CLOCK)],

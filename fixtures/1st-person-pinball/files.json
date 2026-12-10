@@ -1,0 +1,19 @@
+{
+ "args": {
+  "game": {
+   "DISKVOL.DAT": "bf30d1fb552fc0217713e2bcb452c6e5",
+   "GAME.EXE": "a4e6e2b3930059330682ef653ac9faa9",
+   "HIGH.PI1": "7e1bd2ff3dae382b761c0fce78cbdbf7",
+   "PLANEGA.PI1": "0925f17909a949320e0c05f807561006",
+   "SCR1.PI1": "9525c4d144194eb4fcdc259d0ffbc0ac",
+   "SCR2.PI1": "888a9f59d76b8b4063779abc363aaed5",
+   "SCR3.PI1": "2ff604f2d097b86e1623361f6a91888d",
+   "SCR4.PI1": "04ca383aced08204e10d5879409f7671",
+   "SCR5.PI1": "499fd1808893fa429c7271c491964095",
+   "SCR6.PI1": "7c6ee63c4596e95da9e26b888f0a9e86",
+   "TITLESC.PI1": "537afbbbdfc71b712cff9d262979cbcc",
+   "WINDOW.PI1": "b976c6c0e9be24ce33ae814fddf0c793",
+   "WIZZIE.PI1": "a99a971fe89326f3b2c3dc41aba27094"
+  }
+ }
+}

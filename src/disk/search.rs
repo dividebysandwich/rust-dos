@@ -45,10 +45,11 @@ impl DiskController {
     }
 
     /// The work of counting free space since the emulator started: the
-    /// host folders counted, and the files statted for their size.
-    pub fn free_space_work(&self) -> (u64, u64) {
+    /// host folders counted, the files statted for their size, and the
+    /// host's own path stats and listings that counting them made.
+    pub fn free_space_work(&self) -> (u64, u64, u64, u64) {
         let work = self.host_dirs.usage_work.get();
-        (work.folders, work.stats)
+        (work.folders, work.stats, work.host_stats, work.host_listings)
     }
 
     /// The free space of `drive` (0 the current one, 1 A:) as AX=7303h

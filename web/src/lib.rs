@@ -420,6 +420,11 @@ impl Machine {
             self.settings.mixer = self.cpu.bus.mixer.settings();
             self.ui.sync_mixer(self.settings.mixer);
         }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut self.cpu, &mut self.settings) {
+            self.ui.sync_win32_depth(self.settings.win32_depth);
+        }
         // A launched game that has ended: the settings from before it come
         // back.
         if !self.ui.is_open()
@@ -1358,9 +1363,22 @@ impl PageHost<'_> {
         if !prepared.drives.is_empty() {
             self.cpu.bus.log_string("[CONFIG] Warning: a game's [drives] has no host directories in the browser");
         }
+        // The page's settings, Display Properties' pick in them, are what
+        // the profile is laid over.
+        let kept = self.cpu.bus.win32.depth_picked;
         if let Err(e) = self.apply(&prepared.settings) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
+            self.cpu.bus.log_string(&format!("[CONFIG] Warning: games/{}.conf: {}", id, e));
+        }
+        let saved = rust_dos::hardware::profile_started(
+            self.cpu,
+            &prepared.settings,
+            &self.saved.settings,
+            kept,
+            prepared.own_win32_depth,
+        );
         let programs_before = self.cpu.programs_loaded;
         let registry = prepared.registry.as_deref();
         for warning in games::start(self.cpu, &prepared.install, registry) {
@@ -1374,20 +1392,27 @@ impl PageHost<'_> {
             id: id.to_string(),
             name: prepared.name,
             base,
-            saved: prepared.settings,
+            saved,
             replaced: Vec::new(),
             programs_before,
             input: None,
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         });
         Ok(message)
     }
 
     /// A game has ended: the settings from before it.
     fn end_game(&mut self, game: ActiveGame) {
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base;
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
+        if let Err(e) = self.apply(&base) {
+            self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
+        }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &base.memory()) {
             self.cpu.bus.log_string(&format!("[CONFIG] Warning: {}", e));
         }
     }
@@ -1419,6 +1444,7 @@ impl Host for PageHost<'_> {
         if new.core != old.core {
             self.cpu.core = new.core;
         }
+        rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
         // running to end.

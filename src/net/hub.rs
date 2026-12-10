@@ -308,6 +308,7 @@ impl State {
                         }
                     }
                     Port::Ipx => self.switch.ipx = Some(mac),
+                    Port::Winsock => self.switch.winsock = Some(mac),
                     Port::Router => self.switch.router = Some(mac),
                     Port::Uplink => return,
                 }
@@ -322,6 +323,7 @@ impl State {
                         self.nat.clear();
                     }
                     Port::Ipx => self.switch.ipx = None,
+                    Port::Winsock => self.switch.winsock = None,
                     Port::Router => self.switch.router = None,
                     Port::Uplink => {}
                 }

@@ -40,6 +40,29 @@ The script writes the machine's configuration and its CMOS itself: the
 Award BIOS of the standard board would otherwise stop at "CMOS checksum
 error" and wait for a key.
 
+### Power throttling on Windows
+
+Windows 11 slows the timers of a program whose window is covered by
+others. 86Box then runs at 3 to 15% of real time behind the window you
+work in, and a Windows 98 boot and probe run past their time limit. Turn
+this off for 86Box once, in an elevated PowerShell (Run as
+administrator) at the root of the checkout. `-ExecutionPolicy Bypass`
+lets the script run where Windows' default policy blocks scripts:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\86box-no-throttle.ps1 -Path C:\path\to\86Box.exe
+```
+
+Without `-Path` it takes `RUST_DOS_86BOX`. The script runs
+`powercfg /powerthrottling disable /path` on the program, which you can
+also type yourself. The setting is kept for that path until
+`powercfg /powerthrottling reset /path` undoes it, so run the script
+again when 86Box moves to another folder. In an elevated shell,
+`powercfg /powerthrottling list` shows it. With it, a probe runs at
+full speed whatever covers its window, so nothing has to raise or move
+that window. BIOS probes ([real-behaviour.md](real-behaviour.md)) run
+86Box too, and gain the same.
+
 ### The standard machine
 
 Each kind of system has one machine, set in `MACHINES` in the script:
@@ -75,12 +98,19 @@ keep it as the base of every run:
    there, and puts `--cd` in an IDE CD-ROM drive and `--floppy` in
    drive A:. It starts nothing. Unlike a probe run, this machine uses
    the image itself.
-2. Start 86Box on it (`86Box -P w98se-setup`), and install the system
-   as on a real PC: partition and format the disk with FDISK and
-   FORMAT from the setup's boot disk or CD, then run its setup.
-   Change the BIOS's boot order in its setup (Del at start) if it has
-   to boot from the CD. Leave out what the probes don't need, such as
-   a network.
+2. Start 86Box on it under the run lock taken shared (AGENTS.md, "The
+   run lock"), as 86Box doesn't take the lock itself:
+
+   ```
+   rust-dos-lock shared --name guest-probe-setup -- \
+       "$RUST_DOS_86BOX" -P w98se-setup
+   ```
+
+   Install the system as on a real PC: partition and format the disk
+   with FDISK and FORMAT from the setup's boot disk or CD, then run its
+   setup. Change the BIOS's boot order in its setup (Del at start) if
+   it has to boot from the CD. Leave out what the probes don't need,
+   such as a network.
 3. Let Windows finish its first start, close what it shows then, such
    as the welcome window, and shut it down from the Start menu, so the
    disk is left clean. A disk left in use makes ScanDisk run at the
@@ -90,6 +120,22 @@ For MS-DOS, a hard disk image made in the same way, with `--kind dos`,
 or a floppy image that boots MS-DOS (its system files and
 `COMMAND.COM`) will do. A floppy has little room: `--delete` removes
 files from the run's copy, such as `A:\QBASIC.HLP`.
+
+An agent may make either image itself. While it does, it may send keys
+and clicks to the 86Box process it started, found by 86Box's own
+process ID (not that of `rust-dos-lock`), and to no other window on the
+host's desktop. Windows can refuse to bring a window to the front, and
+input then goes to whichever window has the focus: before each key or
+click, check that the foreground window belongs to that process, and
+if it doesn't, stop sending input and say so in the report.
+`tools/window_shot.py PID shot OUT.png` shows the screen without
+taking the focus. Use keys where they do the job, as both setups can
+be done from the keyboard: a click on the machine's screen captures
+the host's mouse until the keys that 86Box's status bar names release
+it. Where a setup asks for a user's name, type a placeholder such as
+`Probe`, and keep the product key out of commits and posts (AGENTS.md,
+"Test resources"). Probe runs need no input, and the script sends
+none.
 
 An installed image made for rust-dos can be used too. Its FAT boot
 sector gives 128 heads, where 86Box's BIOS gives a 2 GB disk 64 in its

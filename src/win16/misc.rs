@@ -949,9 +949,7 @@ fn mem_man_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // MEMMANINFO: dwSize and nine counts of bytes and pages, then the
     // page's size.
     let at = args[0];
-    let free = super::kernel::free_space(cpu);
-    let pages = free / 4096;
-    let values = [free, pages, pages, pages, pages, 0, pages * 2, 0, 0];
+    let values = super::kernel::memory_info(cpu).fields();
     for (i, v) in values.into_iter().enumerate() {
         super::write_32(cpu, at + 4 + 4 * i as u32, v);
     }
@@ -1265,8 +1263,12 @@ fn memory_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(len as u32)
 }
 
+/// TimerCount: milliseconds accurate to the millisecond on Windows 3.1
+/// (Microsoft KB Q81592), from the clock timeGetTime reads, so a task with
+/// Windows 3.1's GetTickCount (`Shim::Win31Ticks`) doesn't find them in its
+/// steps of a tick.
 fn timer_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    go(cpu, K, "GetTickCount", &[], vec![P_TIMER, args[0]])
+    go(cpu, MM, "timeGetTime", &[], vec![P_TIMER, args[0]])
 }
 
 // SHELL.
@@ -1706,11 +1708,12 @@ pub type MmCall = [u32; 7];
 /// device's handle, the message, the instance and two parameters) for
 /// the task whose thread is `tid`. Windows 3.1 calls such a function at
 /// interrupt time, whatever the task is doing: the task makes the call
-/// when it next runs its own 16-bit code after an interrupt or a switch
-/// of threads (`interrupt_calls16`), when it asks for a message
-/// (`call_queued16`), or before the MMSYSTEM function it is in returns
-/// (`return_after_calls`). A task that waits is given WM_NULL, so that
-/// it asks; one that has ended makes no calls.
+/// when it next runs its own 16-bit code after an interrupt, a timer
+/// event, a switch of threads or a 32-bit function it called
+/// (`interrupt_calls16`, `win32::timer`, `thunk::win16_return`), when it
+/// asks for a message (`call_queued16`), or before the MMSYSTEM
+/// function it is in returns (`return_after_calls`). A task that waits
+/// is given WM_NULL, so that it asks; one that has ended makes no calls.
 pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
     let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, tid) else {
         return;
@@ -1726,8 +1729,9 @@ pub fn queue_call16(cpu: &mut Cpu, tid: u32, function: u32, args: [u32; 5]) {
     let calls = &mut cpu.bus.win32.win16.mmsystem.calls;
     calls.push([tid, function, a, b, c, d, e]);
     // Each call, not only the first: a task that went on to wait in
-    // WaitMessage with a call queued would otherwise never be woken.
-    if waits {
+    // WaitMessage with a call queued would otherwise never be woken. One
+    // held for the CD makes it as the drive reads.
+    if waits && !crate::win32::thread::cd_hold_makes_calls(cpu, tid) {
         crate::win32::user32::message::post_thread_message(cpu, &[tid, 0, 0, 0]);
     }
 }
@@ -1805,19 +1809,22 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
     }
 }
 
-/// The running task goes on in its 16-bit code after an interrupt, or
-/// as its thread gets the processor back: it makes the calls queued for
-/// it (`queue_call16`) first, and then goes on where it was, with its
+/// The running task goes on in its 16-bit code after an interrupt or a
+/// timer event, as its thread gets the processor back, or as a 32-bit
+/// function it called returns: it makes the calls queued for it
+/// (`queue_call16`) first, and then goes on where it was, with its
 /// registers as they were. Windows 3.1 makes them at interrupt time, so
 /// a task that spins on what its function sets, as WAVEMIX.DLL does
 /// after it writes its first buffers, sees the change without asking
-/// for a message. The function runs on the task's stack, below where
-/// the task's code left it. Windows runs it on the locked stack its
-/// DPMI host gives protected-mode interrupt handlers, which is why the
-/// function has to be in a DLL, whose code doesn't take SS for DS
-/// (issue #3434). Windows' virtual interrupt flag isn't kept
-/// (`task::interrupt_flag`), so a task's CLI doesn't hold the calls
-/// back (issue #3435). True when a call is made.
+/// for a message, and one that spins until a block has WHDR_DONE, as
+/// WAIL16.DLL does, sees it only after its function had MM_WOM_DONE.
+/// The function runs on the task's stack, below where the task's code
+/// left it. Windows runs it on the locked stack its DPMI host gives
+/// protected-mode interrupt handlers, which is why the function has to
+/// be in a DLL, whose code doesn't take SS for DS (issue #3434).
+/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// so a task's CLI doesn't hold the calls back (issue #3435). True when
+/// a call is made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
     // Most interrupts find nothing to call: the stack is touched only
     // for a call the task is to make.

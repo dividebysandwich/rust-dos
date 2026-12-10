@@ -45,6 +45,8 @@ pub const FEATURES: &[&str] = &[
     "build",
     "memory_json",
     "screen_attrs",
+    // /api/vga/dac: all 256 DAC entries and its index registers.
+    "vga_dac",
     // /api/coverage: the instructions that ran, with their hits.
     "coverage",
     // Memory reads, writes, breakpoints and watchpoints on pages in the

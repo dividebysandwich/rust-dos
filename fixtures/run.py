@@ -4,11 +4,14 @@
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
                            [--voodoo-workers 0|default]
+                           [--allow-warning TEXT]...
 
-It starts the emulator FILE with --deterministic, plays PLAN from power-on
-and saves the pictures, answers and records in DIR/NAME. compare.py
-compares two such folders. docs/test-resources.md has the rules for plans
-and their files. It needs Python 3.11 and the xxhash package:
+It starts the emulator FILE with --deterministic and --mute, plays PLAN
+from power-on and saves the pictures, answers and records in DIR/NAME.
+--mute keeps the host's speakers silent, while the audio peak, /ws/audio
+and the recordings still get the sound. compare.py compares two such
+folders. docs/test-resources.md has the rules for plans and their files.
+It needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
@@ -51,15 +54,24 @@ NAME.conf. It has:
                 Each setup has its own, with the counters of its card:
                 a value that isn't there counts as a difference.
                 Optional "audio_peak": true saves the loudest sample of
-                the mixed sound (0 to 32768) at every stop: "audio.peak"
-                in the stop's first /api/status. Each /api/status sets
-                it back to 0, so it covers the time since the stop
-                before, or since the startup pause. 0 means silence,
-                and equal peaks don't show that the sound is the same.
-                In the "answers" it's always 0, because they come later
-                in the same pause. Leave monitor_effects off, as it is by
-                default: its sounds count too, and start at the host's
-                frames, so they could change a peak from run to run.
+                the mixed sound (0 to 32768) at every stop. It covers
+                the time since the stop before, or since the startup
+                pause: at the end of each pause, run.py reads
+                "audio.peak" with /api/status?reset_peak=true, which
+                sets it back to 0, and other readers of /api/status
+                don't change it. In the "answers", "audio.peak" is the
+                same running value, read earlier in the pause. 0 means
+                the mixer made only silence, and equal peaks don't show
+                that the sound is the same. result.json's
+                "audio_peak_reset" is "every_read" for a build from
+                before reset_peak, which sets the peak back to 0 at
+                every /api/status: its peaks come from the stop's first
+                status, its answers show 0, and anything else that read
+                /api/status during the run shortened its windows.
+                compare.py says when a run's build is one of those.
+                Leave monitor_effects off, as it is by default: its
+                sounds count too, and start at the host's frames, so
+                they could change a peak from run to run.
   "stops"       the stops in order, each with one of
                   "ms": N    emulated milliseconds since power-on
                   "break": {"lin": ADDR, "code": HEX, "limit_ms": N,
@@ -221,6 +233,14 @@ so they don't confirm it.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
+
+A warning the emulator gives ends the run as incomplete: a line in its
+output as it starts, such as "[CONFIG] Warning: ...", or one in the
+"warnings" of /api/status at a stop. It says that the run isn't set up
+as the plan meant, such as a line of the configuration that couldn't be
+used. --allow-warning TEXT lets the warnings that contain TEXT through;
+it can be given more than once. result.json's "allowed_warnings" lists
+the TEXTs given.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -433,6 +453,9 @@ def check_plan(plan, setup):
         need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
         for request, paths in value["answers"].items():
             need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            # It would end each stop's peak window before run.py's own
+            # read does, so every saved peak would be 0.
+            need("reset_peak" not in request, f"{request}: an answer can't reset the audio peak")
             need(
                 isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
                 f"{request} has no paths to compare",
@@ -885,8 +908,13 @@ def at_path(value, path):
 class Server:
     """The debug server of the emulator that this run started."""
 
-    def __init__(self, child, address, deadline):
+    def __init__(self, child, address, deadline, allowed=()):
         self.child, self.address, self.deadline = child, address, deadline
+        self.allowed = tuple(allowed)
+
+    def unexpected(self, warnings):
+        """The warnings that no --allow-warning names."""
+        return unexpected(warnings, self.allowed)
 
     def left(self, most=60.0):
         need(self.child.poll() is None, "the emulator ended by itself", Incomplete)
@@ -937,6 +965,11 @@ class Server:
         status = self.ask("GET", "/api/status")
         need(status.get("paused") is True, "the machine isn't paused", Incomplete)
         need(status.get("deterministic"), "the run isn't deterministic", Incomplete)
+        # A warning says the run isn't set up as the plan meant: a line of
+        # the configuration that couldn't be used, a folder that can't be
+        # read. A build from before /api/status had them has none here.
+        warned = self.unexpected(status.get("warnings") or [])
+        need(not warned, f"the emulator warns: {warned[0] if warned else ''}", Incomplete)
         ns, icount = at_path(status, "activity.emulated_ns"), at_path(status, "icount")
         need(type(ns) is int and type(icount) is int, "the status has no time", Incomplete)
         return status, ns, icount
@@ -970,6 +1003,21 @@ def clear_locks(server):
     _, after, _ = server.now()
     need(before == after, "emulated time passed at the startup pause", Incomplete)
     return after
+
+
+def end_peak_window(server):
+    """The status, read with the audio peak set back to 0 in the same
+    step, so that the next stop's peak counts from here."""
+    return server.ask("GET", "/api/status?reset_peak=true")
+
+
+def peak_reset(status):
+    """How the emulator sets the audio peak back to 0: "on_request",
+    or "every_read" for a build from before reset_peak, which does at
+    every /api/status and ignores the parameter."""
+    audio = status.get("audio")
+    on_request = isinstance(audio, dict) and audio.get("peak_reset") == "on_request"
+    return "on_request" if on_request else "every_read"
 
 
 def check_glide(status, files, folder, where="files.json"):
@@ -1147,6 +1195,8 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
     result["deterministic"] = True
     result["same"]["locks_cleared_ns"] = clear_locks(server)
     result["same"]["glide"] = check_glide(status, files, folder, where)
+    # The first stop's peak counts from the startup pause.
+    resets = result["audio_peak_reset"] = peak_reset(end_peak_window(server))
     path, value = plan["setups"][setup]["renderer"]
     waits, cursor = plan_waits(plan), 0
     for number, stop in enumerate(plan["stops"]):
@@ -1168,11 +1218,6 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         if target is not None:
             saved["after"] = {"wait": stop["after"]["wait"], "ms": stop["after"]["ms"]}
             saved["target_ms"] = target
-        if plan["setups"][setup].get("audio_peak"):
-            # From the stop's first status: asking again would give 0.
-            peak = saved["audio_peak"] = at_path(status, "audio.peak")
-            good = type(peak) is int and 0 <= peak <= 32768
-            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
         if "shot" in stop:
             picture = server.ask("GET", "/api/screenshot", kind="image/png")
             saved["shot"] = f"{stop['shot']}.png"
@@ -1181,6 +1226,15 @@ def play(server, plan, setup, files, folder, run, result, where="files.json"):
         answers = {request: server.ask("GET", request) for request in result["answers"]}
         saved["answers"] = f"answers-{number:03}.json"
         write_json(run / saved["answers"], answers)
+        # The read that ends the stop's window, after everything else
+        # in its pause. A build that sets the peak back to 0 at every
+        # read had its window end at the stop's first status.
+        ending = end_peak_window(server)
+        if plan["setups"][setup].get("audio_peak"):
+            read = ending if resets == "on_request" else status
+            peak = saved["audio_peak"] = at_path(read, "audio.peak")
+            good = type(peak) is int and 0 <= peak <= 32768
+            need(good, f"stop {number}: audio.peak is {peak!r}", Incomplete)
         check_inputs(server, result["inputs"], last)
         if "input" in stop:
             body = {"events": settled(stop["input"], plan.get("click_settle_ms", 0))}
@@ -1209,15 +1263,28 @@ def spawn(command, env, run):
         )
 
 
-def find_server(child, run, deadline):
+def warning_lines(text):
+    """The warnings in the emulator's output: lines such as
+    "[CONFIG] Warning: ...", a tag with no space in it, then "Warning: "
+    (`is_warning` in src/bus.rs)."""
+    return re.findall(r"^\[[^\]\s]+\] Warning: .*$", text, re.M)
+
+
+def unexpected(warnings, allowed):
+    """The `warnings` that no text of `allowed` (--allow-warning) is in."""
+    return [w for w in warnings if not any(a in w for a in allowed)]
+
+
+def find_server(child, run, deadline, allowed=()):
     """Wait for the address that the emulator prints."""
-    server = Server(child, None, deadline)
+    server = Server(child, None, deadline, allowed)
     while True:
         server.left()
         text = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
         found = re.search(r"listening on http://(127\.0\.0\.1:\d+)/", text)
         if found:
-            need("[CONFIG] Warning" not in text, "the emulator warns: see output.txt", Incomplete)
+            warned = server.unexpected(warning_lines(text))
+            need(not warned, "the emulator warns: see output.txt", Incomplete)
             server.address = found[1]
             return server
         time.sleep(0.05)
@@ -1346,7 +1413,7 @@ def run_plan(options):
     for name in ("plan", "config", "files"):
         shutil.copyfile(tools[name], run / f"source-{tools[name].name}")
     command = [str(exe), "--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-    command += ["--debug-server", "127.0.0.1:0", "--deterministic"]
+    command += ["--debug-server", "127.0.0.1:0", "--deterministic", "--mute"]
     command += ["--cycles", str(plan["cycles"]), "--start-time", plan["start_time"]]
     command += ["--hidden"] if plan["setups"][options.setup]["window"] == "hidden" else []
     result = {
@@ -1369,6 +1436,10 @@ def run_plan(options):
             "inputs": inputs,
             "listing": before,
         },
+        # What --allow-warning let through, which a reader of the
+        # evidence has to know. Not in "same": main may warn about what
+        # the branch fixes.
+        "allowed_warnings": list(options.allow_warning),
         "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],
@@ -1382,7 +1453,7 @@ def run_plan(options):
     options.started = True
     server, quit_when_asked = None, False
     try:
-        server = find_server(child, run, deadline)
+        server = find_server(child, run, deadline, options.allow_warning)
         play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
         result["status"] = "complete"
     except Incomplete as error:
@@ -1396,7 +1467,8 @@ def run_plan(options):
         need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
         # CONFIG -SET in [autoexec] can warn after the server has started.
         output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
-        need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
+        warned = unexpected(warning_lines(output), options.allow_warning)
+        need(not warned, "the emulator warned: see output.txt", Incomplete)
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
@@ -1438,6 +1510,7 @@ def main(argv=None):
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
+    parser.add_argument("--allow-warning", action="append", default=[], metavar="TEXT")
     options = parser.parse_args(argv)
     options.started = False
     try:

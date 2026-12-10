@@ -346,6 +346,9 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
+    /// Whether the profile has a `win32_depth` line of its own, which
+    /// ends Display Properties' pick (`hardware::profile_started`).
+    pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
 }
@@ -438,6 +441,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         install,
         registry,
         warnings,
+        own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
 }
@@ -1321,6 +1325,33 @@ pub struct ActiveGame {
     pub choose_after: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
+    /// What it did with the LAN its profile names (`start_lan`), which its
+    /// end undoes (`end_lan`).
+    pub lan: Option<GameLan>,
+}
+
+/// What a game's start did with the LAN its profile names (`start_lan`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameLan {
+    /// It hosted a relay (`lanhost`) and joined its room.
+    Hosted,
+    /// It joined a room on a relay (`lan`).
+    Joined,
+}
+
+/// Mount a game profile's `drives` as it starts, each over what the
+/// letter had. What couldn't be mounted, one line a drive: the front end
+/// ends the start with it, since the game would run without the drive.
+pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+    let mut failed = Vec::new();
+    for spec in drives {
+        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
+            let key = crate::disk::drive_key(spec.drive);
+            let path = spec.path.display();
+            failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
+        }
+    }
+    failed
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -1346,6 +1377,48 @@ pub fn ended(cpu: &Cpu, programs_before: u64) -> bool {
 pub fn tell_ended(cpu: &mut Cpu, name: &str) {
     let text = format!("{} has ended. Drive mounts restored.", name);
     crate::shell::print_above_prompt(cpu, &text);
+}
+
+/// Host or join the LAN a game's profile names (`lanhost`, `lan`) as
+/// the game starts: the program does so at startup (`Bus::start_lan`)
+/// with the configuration's settings only, before a game's reach the
+/// machine, and the libretro core not at all. Nothing happens where the
+/// machine is in a LAN already, the configuration's included. `wanted`
+/// is the game's settings, which have reached the machine. Returns what
+/// it started (`ActiveGame::lan`) and the problems.
+pub fn start_lan(cpu: &mut Cpu, wanted: &Settings) -> (Option<GameLan>, Vec<String>) {
+    let net = &wanted.network;
+    if (net.lan.is_none() && net.lan_host.is_none()) || in_lan(cpu) {
+        return (None, Vec::new());
+    }
+    // `Bus::start_lan` hosts where `lanhost` is set, and joins otherwise.
+    let lan = if net.lan_host.is_some() { GameLan::Hosted } else { GameLan::Joined };
+    let problems = cpu.bus.start_lan();
+    (problems.is_empty().then_some(lan), problems)
+}
+
+/// Whether the machine is in a LAN: it runs a relay, or is in a room,
+/// on its way into one or looking for its relay. A host request that
+/// the network thread hasn't taken yet doesn't count.
+fn in_lan(cpu: &Cpu) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(hub) = cpu.bus.net.status().hub {
+        use crate::net::hub::LanState;
+        return hub.hosting.is_some() || !matches!(hub.lan, LanState::Off | LanState::Failed(_));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = cpu;
+    false
+}
+
+/// Leave the LAN a game hosted or joined (`start_lan`), as it ends. The
+/// relay a game hosted stops, which takes the machine out of its room.
+pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
+    match game.lan {
+        Some(GameLan::Hosted) => cpu.bus.net.stop_hosting(),
+        Some(GameLan::Joined) => cpu.bus.net.leave(),
+        None => {}
+    }
 }
 
 /// The drives as they were (`drives_before`) again, where they changed.
@@ -1969,6 +2042,7 @@ mod tests {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));

@@ -26,6 +26,9 @@ struct Entry {
 struct Section {
     name: Option<Vec<u8>>,
     entries: Vec<Entry>,
+    /// Whether an empty line goes before it: Windows 98 writes one
+    /// before a section it adds to a file.
+    gap: bool,
 }
 
 fn trim(text: &[u8]) -> &[u8] {
@@ -38,6 +41,7 @@ fn parse(text: &[u8]) -> Vec<Section> {
     let mut sections = vec![Section {
         name: None,
         entries: Vec::new(),
+        gap: false,
     }];
     // The text ends at a zero, as Windows reads it as a string.
     let end = text.iter().position(|&b| b == 0).unwrap_or(text.len());
@@ -48,10 +52,13 @@ fn parse(text: &[u8]) -> Vec<Section> {
         }
         if line[0] == b'[' {
             let end = line.iter().rposition(|&b| b == b']').unwrap_or(line.len());
-            let name = trim(&line[1..end.max(1)]).to_vec();
+            // Windows 98 keeps the spaces inside the brackets: a program
+            // asking for "sec" doesn't find "[ sec ]".
+            let name = line[1..end.max(1)].to_vec();
             sections.push(Section {
                 name: Some(name),
                 entries: Vec::new(),
+                gap: false,
             });
             continue;
         }
@@ -74,6 +81,9 @@ fn parse(text: &[u8]) -> Vec<Section> {
 fn unparse(sections: &[Section]) -> Vec<u8> {
     let mut out = Vec::new();
     for section in sections {
+        if section.gap {
+            out.extend(b"\r\n");
+        }
         if let Some(name) = &section.name {
             out.push(b'[');
             out.extend(name);
@@ -95,15 +105,24 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-/// The section named `name`, its case ignored.
+/// The section named `name`, its case and the spaces around it
+/// ignored, as Windows 98 takes them off the name a program asks for.
 fn find<'a>(sections: &'a [Section], name: &[u8]) -> Option<&'a Section> {
+    let name = trim(name);
     sections
         .iter()
         .find(|s| s.name.as_deref().is_some_and(|n| same(n, name)))
 }
 
-/// The key's value, the quotes around it taken off.
+/// The key's value, the quotes around it taken off. The spaces around
+/// `key` are ignored, as Windows 98 takes them off the key a program
+/// asks for. An empty key, or one of spaces alone, has no value, even
+/// where the section has a line that starts with '='.
 fn value_of<'a>(section: &'a Section, key: &[u8]) -> Option<&'a [u8]> {
+    let key = trim(key);
+    if key.is_empty() {
+        return None;
+    }
     let value = section
         .entries
         .iter()
@@ -353,8 +372,8 @@ fn get_string(cpu: &mut Cpu, args: [u32; 5], file: Option<Vec<u8>>) -> Option<u3
     };
     let default = default.unwrap_or_default();
     let value = match found.and_then(|s| value_of(s, &key)) {
-        Some(value) if !key.is_empty() => value.to_vec(),
-        _ => default.trim_ascii_end().to_vec(),
+        Some(value) => value.to_vec(),
+        None => default.trim_ascii_end().to_vec(),
     };
     let take = value.len().min(size as usize - 1);
     let mut out = value[..take].to_vec();
@@ -379,19 +398,26 @@ pub(super) fn get_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_string(cpu, [args[0], args[1], args[2], args[3], args[4]], None)
 }
 
-/// The number at the start of `text` as Windows 95 reads it: an
-/// optional '-' and decimal digits, in 32 bits; 0 if there are none.
-pub(in crate::win32) fn parse_int(text: &[u8]) -> u32 {
-    let (negative, digits) = match text.split_first() {
-        Some((b'-', rest)) => (true, rest),
-        _ => (false, text),
-    };
-    let n = digits
-        .iter()
-        .take_while(|b| b.is_ascii_digit())
-        .fold(0u32, |n, &d| {
-            n.wrapping_mul(10).wrapping_add((d - b'0') as u32)
-        });
+/// The number at the start of `text` as GetPrivateProfileIntA reads it on
+/// Windows 98 SE (fixtures/probe-profile-int): digits in base 10, until an
+/// `x` or `X` switches to base 16 and keeps what was read (`12x1` is
+/// 0xC1, `0x07` is 7); each `-`, wherever it is, turns the sign over
+/// (`5-` is -5, `--5` is 5). Any other character ends the number, `+`
+/// and spaces included. The number wraps at 32 bits.
+fn parse_int(text: &[u8]) -> u32 {
+    let mut n = 0u32;
+    let mut base = 10;
+    let mut negative = false;
+    for &c in text {
+        match c {
+            b'-' => negative = !negative,
+            b'x' | b'X' => base = 16,
+            _ => match (c as char).to_digit(base) {
+                Some(d) => n = n.wrapping_mul(base).wrapping_add(d),
+                None => break,
+            },
+        }
+    }
     if negative { n.wrapping_neg() } else { n }
 }
 
@@ -418,7 +444,7 @@ fn get_int(
 /// when the section has no such key or its value is empty.
 fn int_in(sections: &[Section], section: &[u8], key: &[u8], default: u32) -> u32 {
     match find(sections, section).and_then(|s| value_of(s, key)) {
-        Some(value) if !value.is_empty() && !key.is_empty() => parse_int(value),
+        Some(value) if !value.is_empty() => parse_int(value),
         _ => default,
     }
 }
@@ -629,7 +655,7 @@ pub(in crate::win32) fn profile_number(
     let sections = load(cpu, Some(file));
     find(&sections, section)
         .and_then(|s| value_of(s, key))
-        .filter(|value| !value.is_empty() && !key.is_empty())
+        .filter(|value| !value.is_empty())
         .map(parse_int)
 }
 
@@ -697,46 +723,59 @@ fn store(
 
 /// The place of the section `name`, made at the end if there is none.
 fn section_index(sections: &mut Vec<Section>, name: &[u8]) -> usize {
-    let found = sections
-        .iter()
-        .position(|s| s.name.as_deref().is_some_and(|n| same(n, name)));
-    found.unwrap_or_else(|| {
+    position(sections, name).unwrap_or_else(|| {
+        // The name goes into the file without the spaces after it, and
+        // with those before it, which a lookup then doesn't find.
+        let gap = sections
+            .iter()
+            .any(|s| s.name.is_some() || !s.entries.is_empty());
         sections.push(Section {
-            name: Some(name.to_vec()),
+            name: Some(name.trim_ascii_end().to_vec()),
             entries: Vec::new(),
+            gap,
         });
         sections.len() - 1
     })
 }
 
+/// The index of the section `find` finds.
+fn position(sections: &[Section], name: &[u8]) -> Option<usize> {
+    let name = trim(name);
+    sections
+        .iter()
+        .position(|s| s.name.as_deref().is_some_and(|n| same(n, name)))
+}
+
 /// Set `key` of `section` to `value`, or remove it (no value) or the
-/// section (no key). Whether that changed anything.
+/// section (no key). Whether that changed anything. The names are
+/// looked up as reads look them up (`find`, `value_of`); a key that
+/// isn't there goes in without the spaces after it, as Windows 98
+/// writes it (fixtures/probe-profile-key-spaces).
 fn set_string(
     sections: &mut Vec<Section>,
     section: &[u8],
     key: Option<&[u8]>,
     value: Option<&[u8]>,
 ) -> bool {
-    let found = sections
-        .iter()
-        .position(|s| s.name.as_deref().is_some_and(|n| same(n, section)));
+    let found = position(sections, section);
     let Some(key) = key else {
         if let Some(i) = found {
             sections.remove(i);
         }
         return found.is_some();
     };
+    let name = trim(key);
     let Some(value) = value else {
         let Some(s) = found.map(|i| &mut sections[i]) else {
             return false;
         };
         let before = s.entries.len();
-        s.entries.retain(|e| !same(&e.key, key));
+        s.entries.retain(|e| !same(&e.key, name));
         return s.entries.len() != before;
     };
     let i = section_index(sections, section);
     let entries = &mut sections[i].entries;
-    match entries.iter_mut().find(|e| same(&e.key, key)) {
+    match entries.iter_mut().find(|e| same(&e.key, name)) {
         Some(e) if e.value.as_deref() == Some(value) => found.is_none(),
         Some(e) => {
             e.value = Some(value.to_vec());
@@ -744,7 +783,7 @@ fn set_string(
         }
         None => {
             entries.push(Entry {
-                key: key.to_vec(),
+                key: key.trim_ascii_end().to_vec(),
                 value: Some(value.to_vec()),
             });
             true
@@ -838,6 +877,174 @@ pub(super) fn write_profile_section_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 mod tests {
     use super::*;
     use crate::printer::PrinterOutput;
+
+    /// What Windows 98 SE gave in fixtures/probe-profile-key-spaces: the
+    /// spaces around the section and key a program asks for don't count,
+    /// those inside a file's brackets do.
+    #[test]
+    fn lookups_ignore_spaces_around_the_names_asked_for() {
+        let sections =
+            parse(b"[init]\r\nmain=sys\r\n  spaced key  = two\r\n=4\r\n[ sec2 ]\r\nk=three\r\n");
+        let get = |section: &[u8], key: &[u8]| {
+            find(&sections, section)
+                .and_then(|s| value_of(s, key))
+                .map(<[u8]>::to_vec)
+        };
+        for (section, key) in [
+            (&b"init"[..], &b"main"[..]),
+            (b"init", b"main "),
+            (b"init", b"  main  "),
+            (b"init", b"main\t"),
+            (b" init", b"main"),
+            (b"init ", b"main"),
+        ] {
+            assert_eq!(get(section, key).as_deref(), Some(&b"sys"[..]));
+        }
+        assert_eq!(get(b"init", b" spaced key ").as_deref(), Some(&b"two"[..]));
+        assert_eq!(get(b"init", b"spaced  key"), None);
+        assert_eq!(get(b"sec2", b"k"), None);
+        assert_eq!(get(b" sec2 ", b"k"), None);
+        // A key of spaces alone is the empty key, which has no value
+        // even where a line starts with '='.
+        for key in [&b""[..], b" ", b" \t "] {
+            assert_eq!(get(b"init", key), None);
+            assert_eq!(int_in(&sections, b"init", key, 77), 77);
+        }
+    }
+
+    /// What Windows 98 SE's GetPrivateProfileIntA gave for each value in
+    /// fixtures/probe-profile-int, the same with the defaults 77 and -1.
+    #[test]
+    fn numbers_are_read_as_windows_98_reads_them() {
+        let cases: &[(&str, u32)] = &[
+            ("0x07", 7),
+            ("0X1F", 31),
+            ("0x1a2B", 6699),
+            ("0x", 0),
+            ("0xg", 0),
+            ("0x7fffffff", 2147483647),
+            ("0x80000000", 2147483648),
+            ("0xffffffff", 4294967295),
+            ("0x100000000", 0),
+            ("0x123456789", 591751049),
+            ("-0x10", 4294967280),
+            ("+0x10", 0),
+            (" 0x10", 16),
+            ("0x10 ", 16),
+            ("\"0x10\"", 16),
+            ("'0x10'", 16),
+            ("00x10", 16),
+            ("x10", 16),
+            ("0x 10", 0),
+            ("0x10abc", 68284),
+            ("0xABCDEFGH", 11259375),
+            ("010", 10),
+            ("0", 0),
+            ("07", 7),
+            ("12abc", 12),
+            ("-5", 4294967291),
+            ("+5", 0),
+            ("- 5", 0),
+            ("4294967297", 1),
+            ("\t0x10", 16),
+            ("0x-1", 4294967295),
+            ("0x+1", 0),
+            ("1e3", 1),
+            ("0b101", 0),
+            ("0o17", 0),
+            ("&H10", 0),
+            ("$10", 0),
+            ("10h", 10),
+            ("1x10", 272),
+            ("12x1", 193),
+            ("-x10", 4294967280),
+            ("--5", 5),
+            ("-0x-1", 1),
+            ("0x1-2", 4294967278),
+            ("5-", 4294967291),
+            ("x", 0),
+            ("-", 0),
+            ("0x0x10", 16),
+            ("0xx10", 16),
+            ("1X", 1),
+            (" -5", 4294967291),
+            ("- 0x5", 0),
+            ("-'5'", 0),
+            ("'5", 0),
+            ("5'", 5),
+            ("\"5", 0),
+            ("x-5", 4294967291),
+            ("0x5x2", 82),
+            ("9x", 9),
+            ("-12x3", 4294967101),
+            ("0xFFFFFFFF0", 4294967280),
+            ("x1-", 4294967295),
+            ("0X-a", 4294967286),
+        ];
+        for &(value, want) in cases {
+            let text = format!("[s]\r\nk={value}\r\n");
+            let sections = parse(text.as_bytes());
+            assert_eq!(int_in(&sections, b"s", b"k", 77), want, "{value:?}");
+            assert_eq!(int_in(&sections, b"s", b"k", u32::MAX), want, "{value:?}");
+        }
+    }
+
+    /// The writes of fixtures/probe-profile-key-spaces, each on its own
+    /// copy of the file, and the text Windows 98 SE left.
+    #[test]
+    fn writes_find_names_as_lookups_do() {
+        const TEXT: &[u8] = b"[ sec2 ]\r\nk=three\r\n[ ]\r\nz=1\r\n[a]\r\nb=2\r\n";
+        const HEAD: &str = "[ sec2 ]\r\nk=three\r\n[ ]\r\nz=1\r\n";
+        let write = |section: &[u8], key: Option<&[u8]>, value: Option<&[u8]>| {
+            let mut sections = parse(TEXT);
+            set_string(&mut sections, section, key, value);
+            String::from_utf8(unparse(&sections)).unwrap()
+        };
+        let a = "[a]\r\nb=2\r\n";
+        for (section, key, value, after) in [
+            (
+                &b"sec2"[..],
+                Some(&b"k"[..]),
+                Some(&b"four"[..]),
+                "\r\n[sec2]\r\nk=four\r\n",
+            ),
+            (
+                b" sec2 ",
+                Some(b"k"),
+                Some(b"five"),
+                "\r\n[ sec2]\r\nk=five\r\n",
+            ),
+            (
+                b" sec2 ",
+                Some(b" k "),
+                Some(b"six"),
+                "\r\n[ sec2]\r\n k=six\r\n",
+            ),
+            (
+                b" new ",
+                Some(b" fresh "),
+                Some(b"nine"),
+                "\r\n[ new]\r\n fresh=nine\r\n",
+            ),
+        ] {
+            let text = format!("{HEAD}{a}{after}");
+            assert_eq!(write(section, key, value), text, "{section:?} {key:?}");
+        }
+        assert_eq!(
+            write(b"a ", Some(b" b "), Some(b"seven")),
+            format!("{HEAD}[a]\r\nb=seven\r\n")
+        );
+        assert_eq!(
+            write(b"a", Some(b"new "), Some(b"eight")),
+            format!("{HEAD}{a}new=eight\r\n")
+        );
+        assert_eq!(write(b"sec2", None, None), format!("{HEAD}{a}"));
+        assert_eq!(write(b" sec2 ", None, None), format!("{HEAD}{a}"));
+        assert_eq!(write(b"a ", None, None), HEAD);
+        assert_eq!(write(b"a", Some(b" b "), None), format!("{HEAD}[a]\r\n"));
+        let names: Vec<_> = parse(TEXT).into_iter().filter_map(|s| s.name).collect();
+        assert_eq!(names, [&b" sec2 "[..], b" ", b"a"]);
+    }
 
     #[test]
     fn profile_flush_results_and_last_error_match_windows() {

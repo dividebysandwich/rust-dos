@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::cdrom::image::CdImage;
 use crate::cdrom::Extent;
+use crate::cdrom::iso9660::LongNames;
 use crate::diskimage::{self, Chs, DiskImage, ImageKind, MemoryImage};
 use crate::fat::{self, EntryRef, FatVolume};
 use crate::hostfs::{self, File, OpenOptions};
@@ -458,8 +459,9 @@ enum Storage {
         /// The sectors of the CD's file system (`IsoVolume::sectors`): 0
         /// for a disc without one, or without a disc.
         sectors: u32,
-        /// The disc has a Joliet tree (`IsoVolume::joliet`).
-        joliet: bool,
+        /// The tree whose names Windows 98 shows for the disc
+        /// (`IsoVolume::long_names`): `Primary` without a disc.
+        long_names: LongNames,
         /// The label the built-in Windows gives for the disc in place of
         /// DOS's, kept from when it went in (`IsoVolume::win32_label`, or
         /// "Audio CD" for a disc of audio tracks alone). None without a
@@ -580,11 +582,17 @@ impl Drive {
         }
     }
 
-    /// Whether the drive holds a CD image whose names are ISO 9660's
-    /// alone, with no Joliet tree: Windows 98's CDFS stores no Unicode
-    /// names for it.
-    fn image_without_joliet(&self) -> bool {
-        matches!(&self.storage, Storage::Tree { image: Some(_), joliet: false, .. })
+    /// For a drive that holds a CD image, the tree whose names Windows
+    /// 98 shows for the disc.
+    fn cd_long_names(&self) -> Option<LongNames> {
+        match &self.storage {
+            Storage::Tree {
+                image: Some(_),
+                long_names,
+                ..
+            } => Some(*long_names),
+            _ => None,
+        }
     }
 
     /// The file system of a drive mounted from a disk image.
@@ -1300,7 +1308,7 @@ impl DiskController {
                 files,
                 image: None,
                 sectors: 0,
-                joliet: false,
+                long_names: LongNames::Primary,
                 win32_label: None,
             },
             current_dir: String::new(),
