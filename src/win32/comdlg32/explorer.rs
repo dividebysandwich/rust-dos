@@ -316,7 +316,7 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         }
         T_TYPE => {
             if let Some((_, patterns)) = d.filters.get(c.last as usize).cloned() {
-                d.index = c.last + (!d.custom_filter) as u32;
+                d.index = d.type_index(c.last);
                 cpu.bus.guest_write_32(d.ofn + 4 * O_INDEX as u32, d.index);
                 d.filter = patterns.to_ascii_lowercase();
                 let dir = d.dir.clone();
@@ -627,7 +627,7 @@ fn file_types(cpu: &mut Cpu, d: &mut FileDlg, o: &mut Ops) {
         if d.index == 0 && custom == 0 {
             d.index = 1;
         }
-        let cb = d.index - (1 - custom);
+        let cb = d.type_entry(d.index);
         o.send(cpu, cmb1, CB_SETCURSEL, cb, 0);
         if let Some((_, patterns)) = d.filters.get(cb as usize) {
             d.filter = patterns.to_ascii_lowercase();

@@ -142,7 +142,7 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         }
         T_TYPE => {
             if let Some((_, patterns)) = d.filters.get(index as usize).cloned() {
-                d.index = index + 1;
+                d.index = d.type_index(index);
                 cpu.bus.guest_write_32(d.ofn + 4 * O_INDEX as u32, d.index);
                 d.filter = patterns.to_ascii_lowercase();
                 o.set_item_text(cpu, dlg, EDT1, &d.filter);
@@ -220,11 +220,18 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<(Ops, u32)> {
     for (title, _) in &d.filters {
         o.send_text(cpu, cmb1, CB_ADDSTRING, 0, title);
     }
+    // Index 0 without a custom filter is lpstrFilter's first pair, and
+    // the program gets that index back when there is one (OPENFILENAME's
+    // nFilterIndex), as the Explorer-style dialog gives it.
     if d.index == 0 && !d.custom_filter {
         d.index = 1;
+        if !d.filters.is_empty() {
+            cpu.bus.guest_write_32(d.ofn + 4 * O_INDEX as u32, d.index);
+        }
     }
-    o.send(cpu, cmb1, CB_SETCURSEL, d.index.wrapping_sub(1), 0);
-    if let Some((_, patterns)) = d.filters.get(d.index.wrapping_sub(1) as usize) {
+    let entry = d.type_entry(d.index);
+    o.send(cpu, cmb1, CB_SETCURSEL, entry, 0);
+    if let Some((_, patterns)) = d.filters.get(entry as usize) {
         d.filter = patterns.to_ascii_lowercase();
     }
     let text = if d.file.is_empty() {
