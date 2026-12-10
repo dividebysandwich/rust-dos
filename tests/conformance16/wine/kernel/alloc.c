@@ -552,6 +552,17 @@ static void test_dos_alloc(void)
     }
 
     ok(GlobalDosFree(sel) == 0, "GlobalDosFree(%x) failed\n", sel);
+
+    /* A block of whole 32-byte units, as Windows 98 SE gives it. */
+    r = GlobalDosAlloc(13);
+    ok(r != 0, "GlobalDosAlloc(13) failed\n");
+    if (!r) return;
+    sel = LOWORD(r);
+    ok(GetSelectorLimit(sel) == 31, "selector's limit %lx\n",
+       GetSelectorLimit(sel));
+    ok(GlobalSize((HGLOBAL)sel) == 32, "GlobalSize %lx\n",
+       GlobalSize((HGLOBAL)sel));
+    GlobalDosFree(sel);
 }
 
 static void test_free_space(void)
