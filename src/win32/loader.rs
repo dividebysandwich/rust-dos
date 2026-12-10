@@ -47,10 +47,10 @@ pub(crate) const TIB_TLS_ARRAY: u32 = 0x2C;
 pub(crate) const TIB_PROCESS: u32 = 0x30;
 
 /// Where the process's database is: in the block of the command line,
-/// after the ANSI one, in the shared arena. Of its fields only the process heap at 18h is
-/// filled, which Windows 95 has there as Windows NT has it in the PEB
-/// that fs:[30h] points to there: Wine's DLLs read it so for
-/// GetProcessHeap.
+/// after the ANSI one, in the shared arena. Of its fields only the
+/// process heap at 18h is filled, which Windows 95 has there as Windows
+/// NT has it in the PEB that fs:[30h] points to there: Wine's DLLs read
+/// it so for GetProcessHeap.
 pub(crate) fn process_block(command_line: u32) -> u32 {
     command_line + PAGE / 2
 }

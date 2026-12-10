@@ -8,10 +8,12 @@
 //!
 //! The built-in Windows has the VWIN32 services that Win32 programs call
 //! this way (`vwin32`): its version, the coprocessor VxD's version, and
-//! the DPMI and debugger dispatch. CopyLok's protection uses the DPMI
-//! dispatch to call real-mode interrupts with DPMI 0300h. A call of any
-//! other service ends the program, as Windows 98 does on a call of a
-//! service no VxD provides ("invalid VxD dynamic link call").
+//! the DOS, DPMI and debugger dispatch. CopyLok's protection uses the
+//! DPMI dispatch to call real-mode interrupts with DPMI 0300h, and
+//! Battle Isle: The Andosia War's the DOS dispatch for the List of
+//! Lists. A call of any other service ends the program, as Windows 98
+//! does on a call of a service no VxD provides ("invalid VxD dynamic
+//! link call").
 
 use crate::cpu::{Cpu, CpuFlags, Seg};
 use crate::dos_data;
@@ -165,13 +167,20 @@ fn vwin32(cpu: &mut Cpu, number: u32, popped: u32) -> Option<Option<u32>> {
 
 /// The DOS functions Int21Dispatch runs in DOS: those that take no
 /// address and give none, and only ask DOS something, as AH (and AL, for
-/// 33h) name them. 19h the current drive, 2Ah the date, 2Ch the time, 30h
-/// the version, 33h's Ctrl+Break flag (00h), boot drive (05h) and true
-/// version (06h), 36h a drive's free space, 54h the verify flag.
+/// 33h and 44h) name them. 19h the current drive, 2Ah the date, 2Ch the
+/// time, 30h the version, 33h's Ctrl+Break flag (00h), boot drive (05h)
+/// and true version (06h), 36h a drive's free space, 44h's device
+/// information (00h), a handle's input and output status (06h, 07h),
+/// whether a drive is removable (08h) or remote (09h) and whether a
+/// handle is remote (0Ah), 54h the verify flag. The functions past 73h,
+/// MS-DOS 7.10's last, which DOS doesn't have, run too, and DOS clears
+/// AL. Windows 98 SE ran 4400h and FFh so, FFh with AL 00h and no carry
+/// (fixtures/probe-vwin32-int21dispatch).
 fn int21_runs(ax: u16) -> bool {
     match ax >> 8 {
-        0x19 | 0x2A | 0x2C | 0x30 | 0x36 | 0x54 => true,
+        0x19 | 0x2A | 0x2C | 0x30 | 0x36 | 0x54 | 0x74..=0xFF => true,
         0x33 => matches!(ax as u8, 0x00 | 0x05 | 0x06),
+        0x44 => matches!(ax as u8, 0x00 | 0x06..=0x0A),
         _ => false,
     }
 }
@@ -181,14 +190,15 @@ fn int21_runs(ax: u16) -> bool {
 /// the caller's EBX, EDX, ESI and EDI. The caller gets the registers DOS
 /// leaves, their high words as they were, and the carry, with its own
 /// segment registers. Windows 98 SE gives the List of Lists (52h) as a
-/// flat address in EBX, ES * 16 + BX, which a Win32 program reads
-/// through the first megabyte that every process maps
-/// (fixtures/probe-vwin32-int21dispatch). The built-in Windows answers
-/// that itself and runs the functions of `int21_runs` in DOS, in real
-/// mode. The others, the file functions among them, take flat addresses
-/// that Windows 98 maps for DOS, which the built-in Windows doesn't do:
-/// they fail with Invalid Function. The arguments are popped once
-/// nothing can fault any more: a page fault runs the service again.
+/// flat address in EBX, ES * 16 + BX (fixtures/probe-vwin32-int21dispatch).
+/// That is in the first ten pages, which a program reads only in some
+/// processes there, and in none in the built-in Windows
+/// (`memory::FIRST_USER_PAGE`). The built-in Windows answers 52h itself
+/// and runs the functions of `int21_runs` in DOS, in real mode. The
+/// others, the file functions among them, take flat addresses that
+/// Windows 98 maps for DOS, which the built-in Windows doesn't do: they
+/// fail with Invalid Function. The arguments are popped once nothing can
+/// fault any more: a page fault runs the service again.
 fn int21_dispatch(cpu: &mut Cpu, eax: u32, ecx: u32, popped: u32) -> Option<u32> {
     let mut ctx = Context::of(cpu);
     pop_arguments(cpu, 2, popped);
