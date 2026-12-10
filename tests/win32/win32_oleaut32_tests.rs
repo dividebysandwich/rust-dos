@@ -506,3 +506,162 @@ fn udate_decimal_and_month_name_functions() {
         assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
     }
 }
+
+/// The 16 bytes of a GUID.
+fn guid(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> Vec<u8> {
+    let mut bytes = d1.to_le_bytes().to_vec();
+    bytes.extend(d2.to_le_bytes());
+    bytes.extend(d3.to_le_bytes());
+    bytes.extend(d4);
+    bytes
+}
+
+/// Call method `index` of the object whose pointer is the dword `at`,
+/// with `args` after the object, pushed last first.
+fn method(
+    a: &mut CodeAssembler,
+    at: AsmMemoryOperand,
+    index: i32,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.mov(ecx, at)?;
+    a.push(ecx)?;
+    a.mov(eax, dword_ptr(ecx))?;
+    a.call(dword_ptr(eax + 4 * index))
+}
+
+/// CoCreateInstance makes OLE's standard picture and font (StdPicture
+/// and StdFont) in the in-process server context, as Windows 98 SE's
+/// OLEAUT32 does (fixtures/probe-std-objects): a picture of no type yet
+/// (PICTYPE_UNINITIALIZED, -1) and an 8.25 point font; with
+/// CLSCTX_INPROC_HANDLER alone, REGDB_E_CLASSNOTREG. OleLoadFromStream
+/// makes a picture from what Visual Basic's runtime keeps in a form, the
+/// CLSID and then a BMP file after an "lt" header: a bitmap 2 by 1
+/// pixels, 53 by 26 HIMETRIC units at 96 DPI, with the stream after it.
+/// CoGetClassObject gives the font's class object.
+#[test]
+fn co_create_instance_makes_the_standard_picture_and_font() {
+    const REGDB_E_CLASSNOTREG: i32 = 0x8004_0154_u32 as i32;
+    let ole = [0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+    // 0x00: CLSID_StdPicture, 0x10: CLSID_StdFont, 0x20: IID_IPicture,
+    // 0x30: IID_IFont, 0x40: IID_IClassFactory, 0x50: the object, 0x54:
+    // the stream, 0x58: a value, 0x60: the new position, 0x80: the
+    // stream's data.
+    let mut data = vec![0u8; 0x100];
+    let std = [0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51];
+    let picture = guid(0x0BE3_5204, 0x8F91, 0x11CE, std);
+    put(&mut data, 0, &picture);
+    put(&mut data, 0x10, &guid(0x0BE3_5203, 0x8F91, 0x11CE, std));
+    let ab = [0x8B, 0xBB, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB];
+    put(&mut data, 0x20, &guid(0x7BF8_0980, 0xBF32, 0x101A, ab));
+    let ba = [0x8B, 0xBA, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB];
+    put(&mut data, 0x30, &guid(0xBEF6_E002, 0xA874, 0x101A, ba));
+    put(&mut data, 0x40, &guid(1, 0, 0, ole));
+    // A BMP file of 2 by 1 pixels at 24 bits, a red and a green.
+    let mut bmp = b"BM".to_vec();
+    bmp.extend(62u32.to_le_bytes());
+    bmp.extend([0, 0, 0, 0]);
+    bmp.extend(54u32.to_le_bytes());
+    for v in [40u32, 2, 1] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend([1, 0, 24, 0]);
+    for v in [0u32, 8, 0, 0, 0, 0] {
+        bmp.extend(v.to_le_bytes());
+    }
+    bmp.extend([0, 0, 0xFF, 0, 0xFF, 0, 0, 0]);
+    let mut stream = picture.clone();
+    stream.extend(b"lt\0\0");
+    stream.extend((bmp.len() as u32).to_le_bytes());
+    stream.extend(&bmp);
+    let stream_len = stream.len() as i32;
+    put(&mut data, 0x80, &stream);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLE32.dll",
+            &[
+                "CoInitialize",
+                "CoCreateInstance",
+                "CreateStreamOnHGlobal",
+                "OleLoadFromStream",
+                "CoGetClassObject",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // IUnknown's Release; IPicture's get_Type and get_Width; IFont's
+        // get_Size; IStream's Write and Seek.
+        const RELEASE: i32 = 2;
+        const GET_TYPE: i32 = 5;
+        const GET_WIDTH: i32 = 6;
+        const GET_SIZE: i32 = 5;
+        const WRITE: i32 = 4;
+        const SEEK: i32 = 5;
+        let (object, value) = (l.var(0x50), l.var(0x58));
+        a.xor(ebx, ebx)?;
+        let mut n = 0;
+        let mut check = |a: &mut CodeAssembler, at: Option<AsmMemoryOperand>, v: i32| {
+            n += 1;
+            match at {
+                Some(at) => expect_var(a, at, v, n),
+                None => expect_eax(a, v, n),
+            }
+        };
+        call(a, l.import(1), &[0])?;
+        check(a, None, 0)?;
+        // A new picture, of no type yet.
+        call(a, l.import(2), &[l.at(0), 0, 1, l.at(0x20), l.at(0x50)])?;
+        check(a, None, 0)?;
+        a.mov(value, 0)?;
+        method(a, object, GET_TYPE, &[l.at(0x58)])?;
+        check(a, None, 0)?;
+        check(a, Some(value), 0xFFFF)?;
+        method(a, object, RELEASE, &[])?;
+        // Not as an in-process handler.
+        call(a, l.import(2), &[l.at(0), 0, 2, l.at(0x20), l.at(0x50)])?;
+        check(a, None, REGDB_E_CLASSNOTREG)?;
+        check(a, Some(object), 0)?;
+        // A new font, of 8.25 points.
+        call(a, l.import(2), &[l.at(0x10), 0, 1, l.at(0x30), l.at(0x50)])?;
+        check(a, None, 0)?;
+        a.mov(value, 0)?;
+        method(a, object, GET_SIZE, &[l.at(0x58)])?;
+        check(a, None, 0)?;
+        check(a, Some(value), 82500)?;
+        method(a, object, RELEASE, &[])?;
+        // A picture loaded from a stream.
+        call(a, l.import(3), &[0, 1, l.at(0x54)])?;
+        check(a, None, 0)?;
+        method(a, l.var(0x54), WRITE, &[l.at(0x80), stream_len, 0])?;
+        check(a, None, 0)?;
+        method(a, l.var(0x54), SEEK, &[0, 0, 0, 0])?;
+        check(a, None, 0)?;
+        a.push(l.at(0x50))?;
+        a.push(l.at(0x20))?;
+        a.push(l.var(0x54))?;
+        a.call(l.import(4))?;
+        check(a, None, 0)?;
+        a.mov(value, 0)?;
+        method(a, object, GET_TYPE, &[l.at(0x58)])?;
+        check(a, Some(value), 1)?;
+        method(a, object, GET_WIDTH, &[l.at(0x58)])?;
+        check(a, Some(value), 53)?;
+        method(a, object, RELEASE, &[])?;
+        method(a, l.var(0x54), SEEK, &[0, 0, 1, l.at(0x60)])?;
+        check(a, Some(l.var(0x60)), stream_len)?;
+        method(a, l.var(0x54), RELEASE, &[])?;
+        // The font's class object.
+        call(a, l.import(5), &[l.at(0x10), 1, 0, l.at(0x40), l.at(0x50)])?;
+        check(a, None, 0)?;
+        method(a, object, RELEASE, &[])?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("std_objects", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
