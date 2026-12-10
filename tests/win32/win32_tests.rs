@@ -31093,10 +31093,11 @@ fn process_database_and_command_line_are_in_the_shared_arena() {
 
 /// GetModuleHandleA(NULL) leaves EDX pointing at the program's module
 /// record, as Windows 98 SE's does (fixtures/probe-getmodulehandle-edx):
-/// in the shared arena, FFFFFFFFh at +8, a copy of the NT headers at +4,
-/// the path at +0Ch with its length at +14h, the file name at +10h with
-/// its length at +16h, and the base at +24h. Battle Isle: The Andosia
-/// War's protection reads it. The exit code is the step that failed.
+/// in the shared arena, 0 at +0, FFFFFFFFh at +8, a copy of the NT
+/// headers at +4 apart from the image's, the path at +0Ch with its length
+/// at +14h, the file name at +10h with its length at +16h, and the base
+/// at +24h, the same on a second call. Battle Isle: The Andosia War's
+/// protection reads it. The exit code is the step that failed.
 #[test]
 fn get_module_handle_null_leaves_edx_at_the_module_record() {
     let imports: &[(&str, &[&str])] = &[(
@@ -31116,6 +31117,8 @@ fn get_module_handle_null_leaves_edx_at_the_module_record() {
         a.mov(ebp, 2)?;
         a.cmp(dword_ptr(ebx + 8), -1)?;
         a.jne(fail)?;
+        a.cmp(dword_ptr(ebx), 0)?;
+        a.jne(fail)?;
         a.mov(ebp, 3)?;
         a.cmp(dword_ptr(ebx + 0x24), esi)?;
         a.jne(fail)?;
@@ -31129,6 +31132,11 @@ fn get_module_handle_null_leaves_edx_at_the_module_record() {
         a.mov(ebp, 5)?;
         a.cmp(dword_ptr(edi + 0x50), ecx)?;
         a.jne(fail)?;
+        // A copy kept apart from the image's own headers.
+        a.mov(ecx, dword_ptr(esi + 0x3C))?;
+        a.add(ecx, esi)?;
+        a.cmp(edi, ecx)?;
+        a.je(fail)?;
         // The path's length as GetModuleFileNameA's, and the name after
         // the last backslash.
         a.push(0x100)?;
@@ -31149,6 +31157,13 @@ fn get_module_handle_null_leaves_edx_at_the_module_record() {
         a.mov(edx, dword_ptr(ebx + 0x10))?;
         a.mov(ebp, 8)?;
         a.cmp(byte_ptr(edx - 1), b'\\' as i32)?;
+        a.jne(fail)?;
+        // A second call gives the same record.
+        a.mov(edx, 0x1234_5678)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 9)?;
+        a.cmp(edx, ebx)?;
         a.jne(fail)?;
         a.xor(ebp, ebp)?;
         a.set_label(&mut fail)?;

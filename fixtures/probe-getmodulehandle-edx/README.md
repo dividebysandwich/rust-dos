@@ -32,10 +32,15 @@ What Windows 98 SE does:
   shared arena, the same on every call, with 0 at +0, FFFFFFFFh at +8, a
   copy of the NT headers at +4 (a copy, not the image's), the path at
   +0Ch and the file name at +10h, their lengths in the words at +14h and
-  +16h, and the base at +24h. ECX is above 2 GB too.
+  +16h, and the base at +24h.
 - With a module's name, EDX points at another structure, with a nonzero
-  +0 and 0 at +8. ECX and EDX are above 2 GB after every call, the
-  failing one included.
+  +0 and 0 at +8.
+
+The values the probe puts in ECX and EDX first, 0CCCCCCCCh and
+0DDDDDDDDh, are above 2 GB themselves. So "above 2 GB" in the results
+doesn't show that a call changed the register: it says nothing of ECX,
+nor of EDX after the call that fails. EDX changed where the lines below
+a call describe what it points to.
 
 The built-in Windows fills the record that GetModuleHandleA(NULL) gives
 (`loader::module_record`). With a name, it leaves EDX as it was: nothing

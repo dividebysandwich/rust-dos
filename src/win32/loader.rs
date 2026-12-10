@@ -60,9 +60,12 @@ const PROCESS_HEAP: u32 = 0x18;
 /// command line, in the same block. Windows 98 SE's KERNEL32 keeps one
 /// for each module (its IMTE), and GetModuleHandleA(NULL) leaves EDX
 /// pointing at the program's (fixtures/probe-getmodulehandle-edx).
-/// Protections read it: Battle Isle: The Andosia War's checks that +8 is
-/// FFFFFFFFh and then changes SizeOfImage in the headers' copy at +4.
-/// Only the fields the probe showed are filled:
+/// Protections read it: that of Battle Isle: The Andosia War checks that
+/// +8 is FFFFFFFFh and then changes SizeOfImage in the headers' copy at
+/// +4. Only the fields the probe showed are filled. The probe compared
+/// the copy's NT headers; the section table that follows them is copied
+/// too, as far as the page holds it. Windows 95 wasn't probed, and gets
+/// the same record.
 ///
 /// | Offset | Field |
 /// |---|---|
@@ -439,7 +442,7 @@ fn build(
     memory.write(bus, data + PAGE, &wide)?;
     process.command_line = data;
     memory.write_32(bus, process_block(data) + PROCESS_HEAP, process.heap.base)?;
-    write_module_record(bus, memory, module_record(data), base, &process.path)?;
+    write_module_record(bus, memory, module_record(data), base, image, &process.path)?;
 
     // The TIB.
     for (field, value) in [
@@ -494,6 +497,52 @@ fn map_image(
         )?;
     }
     memory.write(bus, base, &image.data)
+}
+
+/// Writes the program's module record (`module_record`) at `record`, for
+/// `image`, mapped at `base`, whose file is `path`. The headers' copy is
+/// taken from `image`, which `map_image` wrote to the guest, so headers
+/// that run past the image's end are cut short and don't fail the load.
+fn write_module_record(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    record: u32,
+    base: u32,
+    image: &pe::Image,
+    path: &str,
+) -> Option<()> {
+    // The NT headers and the section table, as far as the page holds.
+    let data = &image.data;
+    let word = |at: usize, offset: usize| {
+        let at = at.saturating_add(offset);
+        data.get(at..at.saturating_add(2))
+            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]) as usize)
+    };
+    let nt = word(0x3C, 0) | word(0x3E, 0) << 16;
+    let (sections, optional) = (word(nt, 6), word(nt, 20));
+    let room = (PAGE - RECORD_HEADERS_AT) as usize;
+    let end = nt.saturating_add((24 + optional + 40 * sections).min(room));
+    let headers = &data[nt.min(data.len())..end.min(data.len())];
+    memory.write(bus, record + RECORD_HEADERS_AT, headers)?;
+
+    let mut path = crate::dosstr::to_bytes(path);
+    path.truncate((RECORD_HEADERS_AT - RECORD_PATH_AT) as usize - 1);
+    let name = path.iter().rposition(|&b| b == b'\\').map_or(0, |i| i + 1) as u32;
+    let path_len = path.len() as u32;
+    path.push(0);
+    memory.write(bus, record + RECORD_PATH_AT, &path)?;
+
+    for (field, value) in [
+        (RECORD_HEADERS, record + RECORD_HEADERS_AT),
+        (RECORD_MARK, 0xFFFF_FFFF),
+        (RECORD_PATH, record + RECORD_PATH_AT),
+        (RECORD_NAME, record + RECORD_PATH_AT + name),
+        (RECORD_BASE, base),
+    ] {
+        memory.write_32(bus, record + field, value)?;
+    }
+    let lengths = path_len | (path_len - name) << 16;
+    memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
 }
 
 /// The command line of a program DOS started: its path and the PSP's
@@ -1773,42 +1822,3 @@ mod tests {
     }
 }
 
-/// Writes the program's module record (`module_record`) at `record`, for
-/// the image at `base`, mapped, whose file is `path`.
-fn write_module_record(
-    bus: &mut Bus,
-    memory: &mut Memory,
-    record: u32,
-    base: u32,
-    path: &str,
-) -> Option<()> {
-    // The NT headers and the section table, as far as the page holds.
-    let nt = base.wrapping_add(memory.read_32(bus, base + 0x3C)?);
-    let counts = memory.read_32(bus, nt + 4)?;
-    let sections = counts >> 16;
-    let optional = memory.read_32(bus, nt + 20)? & 0xFFFF;
-    let room = PAGE - RECORD_HEADERS_AT;
-    let len = (24 + optional + 40 * sections).min(room);
-    let mut headers = vec![0; len as usize];
-    memory.read(bus, nt, &mut headers)?;
-    memory.write(bus, record + RECORD_HEADERS_AT, &headers)?;
-
-    let mut path = crate::dosstr::to_bytes(path);
-    path.truncate((RECORD_HEADERS_AT - RECORD_PATH_AT) as usize - 1);
-    let name = path.iter().rposition(|&b| b == b'\\').map_or(0, |i| i + 1) as u32;
-    let path_len = path.len() as u32;
-    path.push(0);
-    memory.write(bus, record + RECORD_PATH_AT, &path)?;
-
-    for (field, value) in [
-        (RECORD_HEADERS, record + RECORD_HEADERS_AT),
-        (RECORD_MARK, 0xFFFF_FFFF),
-        (RECORD_PATH, record + RECORD_PATH_AT),
-        (RECORD_NAME, record + RECORD_PATH_AT + name),
-        (RECORD_BASE, base),
-    ] {
-        memory.write_32(bus, record + field, value)?;
-    }
-    let lengths = path_len | (path_len - name) << 16;
-    memory.write_32(bus, record + RECORD_PATH_LEN, lengths)
-}
