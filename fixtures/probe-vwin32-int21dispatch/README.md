@@ -70,11 +70,11 @@ WIN.INI's `run=`. `results-rust-dos-branch.txt`: the built-in Windows
 
 ## What the built-in Windows does with the pull request
 
-The same for 30h, 52h (EBX the flat address, 1626h), 19h, 2Ah, 36h and
-FFh (the values are the emulated machine's: DOS 5.0, its drive), and
-fs:[30h] and GetCommandLineA above 2 GB. 4400h gives the same DX and
-no carry, but leaves AX as it was, where Windows 98 SE's DOS copies DX
-into it. 47h fails with the carry and Invalid Function: Int21Dispatch
-runs in DOS only the functions that take no address and give none. The
-reads of the first megabyte fault, as in the children. GetProcAddress
-by ordinal and GetModuleHandleA's ECX and EDX differ, as before.
+The same for 30h, 52h (EBX the flat address, 1626h), 19h, 2Ah, 36h,
+4400h (the device information in DX and AX) and FFh (the values are the
+emulated machine's: DOS 5.0, its drive), and fs:[30h] and
+GetCommandLineA above 2 GB. 47h fails with the carry and Invalid
+Function: Int21Dispatch runs in DOS only the functions that take no
+address and give none. The reads of the first megabyte fault, as in the
+children. GetProcAddress by ordinal and GetModuleHandleA's ECX and EDX
+differ, as before.
