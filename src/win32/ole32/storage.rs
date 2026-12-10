@@ -1535,17 +1535,22 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM {
         return Some(STG_E_MEDIUMFULL);
     }
+    // A Write of no bytes leaves the stream as it is, even with the seek
+    // pointer past its end (ISequentialStream::Write grows the stream only
+    // for a nonzero count); in a cut stream, growing `data` to the
+    // pointer would add to its size.
+    if count == 0 {
+        if written != 0 {
+            com::write_out(cpu, written, 0);
+        }
+        return Some(S_OK);
+    }
     let mut bytes = vec![0; count as usize];
     cpu.bus.guest_read_bytes(buffer, &mut bytes);
     let position = obj(cpu, id).position as usize;
-    if count > 0 {
-        element(cpu, doc_id, index).make_room(position + bytes.len());
-    }
-    let data = &mut element(cpu, doc_id, index).data;
-    if data.len() < position + bytes.len() {
-        data.resize(position + bytes.len(), 0);
-    }
-    data[position..position + bytes.len()].copy_from_slice(&bytes);
+    let e = element(cpu, doc_id, index);
+    e.make_room(position + bytes.len());
+    e.data[position..position + bytes.len()].copy_from_slice(&bytes);
     obj(cpu, id).position = (position + bytes.len()) as u64;
     doc(cpu, doc_id).dirty = true;
     if written != 0 {
@@ -1666,18 +1671,16 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM {
             return Some(STG_E_MEDIUMFULL);
         }
-        let at = obj(cpu, to).position as usize;
-        // As Write, into a stream of a file cut short.
+        // As Write: no bytes leave the target as it is, and others go
+        // into it as into a stream of a file cut short.
         if n > 0 {
-            element(cpu, to_doc, to_index).make_room(at + n);
+            let at = obj(cpu, to).position as usize;
+            let e = element(cpu, to_doc, to_index);
+            e.make_room(at + n);
+            e.data[at..at + n].copy_from_slice(&bytes);
+            obj(cpu, to).position = (at + n) as u64;
+            doc(cpu, to_doc).dirty = true;
         }
-        let data = &mut element(cpu, to_doc, to_index).data;
-        if data.len() < at + n {
-            data.resize(at + n, 0);
-        }
-        data[at..at + n].copy_from_slice(&bytes);
-        obj(cpu, to).position = (at + n) as u64;
-        doc(cpu, to_doc).dirty = true;
         report(cpu, read, n as u32);
         report(cpu, written, n as u32);
         return Some(result);
