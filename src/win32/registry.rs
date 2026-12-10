@@ -59,8 +59,12 @@ const SEED: &str = r#"REGEDIT4
 
 ; HKEY_CURRENT_CONFIG's display settings and the desktop's WindowMetrics
 ; as Windows 98 SE has them (fixtures/probe-display-dpi-registry). The
-; fonts are 16-bit LOGFONTs; the bytes after the face name, which hold
-; whatever was in memory on Windows, are 0 here.
+; DPI values are what GetDeviceCaps gives for LOGPIXELSX and LOGPIXELSY
+; (DPI in gdi32/dc.rs), and the metrics, in twips, the sizes that
+; GetSystemMetrics gives (user32/sysparams.rs): a change to one side
+; needs the same change to the other. The fonts are 16-bit LOGFONTs; the
+; bytes after the face name, which hold whatever was in memory on
+; Windows, are 0 here.
 [HKEY_LOCAL_MACHINE\Config\0001\Display\Settings]
 "fonts.fon"="vgasys.fon"
 "fixedfon.fon"="vgafix.fon"
