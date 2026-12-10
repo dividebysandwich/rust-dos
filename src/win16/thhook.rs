@@ -82,8 +82,10 @@ pub fn init(cpu: &mut Cpu, owner: u16) {
 }
 
 /// Keep `selector`'s entry in the table, as its descriptor becomes
-/// `desc`: the system's selectors are used while they have a
-/// descriptor, the others while the LDT has them given out.
+/// `desc`: a selector is used while it has a descriptor and, past the
+/// system's own, while the LDT has it given out. FreeSelector and DPMI's
+/// function 0001h write the descriptor of 0 before they give the entry
+/// back, so the descriptor alone clears the entry there.
 pub fn note(cpu: &mut Cpu, selector: u16, desc: u64) {
     let Some(at) = address(cpu) else {
         return;
@@ -97,11 +99,18 @@ pub fn note(cpu: &mut Cpu, selector: u16, desc: u64) {
     };
     let table = ldt::base_of(ldt::read(cpu, system, heap)) + TABLE;
     let index = ldt::index(selector);
-    let used = if index < ldt::FIRST {
-        desc != 0
-    } else {
-        cpu.bus.win32.win16.ldt.is_allocated(selector)
-    };
+    let used =
+        desc != 0 && (index < ldt::FIRST || cpu.bus.win32.win16.ldt.is_allocated(selector | 7));
     let entry = if used { ARENA } else { 0 };
     super::write_32(cpu, table + index as u32 * 4, entry);
+}
+
+/// Keep `selector`'s entry in the table after the LDT gave it back
+/// without writing its descriptor, as a task's PDB goes.
+pub fn refresh(cpu: &mut Cpu, selector: u16) {
+    let Some(system) = super::win16_ref(cpu).map(|p| p.system) else {
+        return;
+    };
+    let desc = ldt::read(cpu, system, selector);
+    note(cpu, selector, desc);
 }

@@ -901,6 +901,7 @@ fn free_tdb(cpu: &mut Cpu, tdb: u16, psp: u16) {
     global::free(cpu, tdb);
     super::dos::free_pdb(cpu, psp);
     cpu.bus.win32.win16.ldt.free(psp, 1);
+    super::thhook::refresh(cpu, psp);
 }
 
 /// The task's environment block: the Win16 process's environment, then
@@ -1957,6 +1958,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
         cpu.bus.win32.win16.tasks[t].instance = 0;
     }
     cpu.bus.win32.win16.ldt.free(task.psp, 1);
+    super::thhook::refresh(cpu, task.psp);
     global::free(cpu, task.handle);
     module::release(cpu, task.module);
     crate::win32::thread::exit_current(cpu, code as u32);
