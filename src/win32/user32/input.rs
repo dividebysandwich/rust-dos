@@ -3619,9 +3619,15 @@ mod tests {
         let tag = b"W32 ";
         let mut saved = Writer::new();
         saved.section(tag, CURSOR_COUNTS_SAVED, |w| {
-            Input::default().save(w);
-            // Replace the current empty map with the old map's encoding.
-            w.buf.truncate(w.buf.len() - size_of::<u64>());
+            let input = Input::default();
+            input.save(w);
+            // The fields version 158 lacks come last in the current
+            // layout: cut them, and put the old map where it had it. A
+            // field appended to Input later is saved into `newer` too.
+            let mut newer = Writer::new();
+            input.cursor_counts.save(&mut newer);
+            input.attached.save(&mut newer);
+            w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);
         });
@@ -3637,11 +3643,11 @@ mod tests {
 
         let legacy = 0xF231_607C_u32 as i32;
         win32.user.input.set_cursor_count(30, legacy);
+        // Saved and loaded in this build's own layout, which has the
+        // wide counts.
         let mut saved = Writer::new();
-        saved.section(tag, WIDE_CURSOR_COUNTS_SAVED, |w| win32.user.input.save(w));
-        let mut reader = Reader::new(&saved.buf)
-            .section(tag, WIDE_CURSOR_COUNTS_SAVED)
-            .unwrap();
+        win32.user.input.save(&mut saved);
+        let mut reader = Reader::new(&saved.buf);
         win32.user.input.load(&mut reader).unwrap();
         assert!(reader.is_empty());
         mend_cursor_count(&mut win32);

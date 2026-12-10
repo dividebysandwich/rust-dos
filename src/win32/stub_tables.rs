@@ -36,6 +36,14 @@
 //! addresses, as Windows 9x has one image of its system DLLs for all
 //! processes. The 16-bit system modules are mended the same way through
 //! their entry tables (`win16::builtin::mend_order`).
+//!
+//! Three entries went in while the test failed on main, and went back to
+//! their tables' ends in #3736: MSVCRT's `_getdiskfree` (8d3909ac0),
+//! GDI32's `GetCharABCWidthsW` (d30a3f9c8) and USER32's
+//! `AttachThreadInput` (a78d00505). No release had them in the middle. A
+//! state saved by a build of main between those merges and #3736 has a
+//! GDI32 or USER32 image in no order `mend` knows, so its load fails,
+//! and its MSVCRT stubs from `_getdrive` on are one entry off.
 
 use super::{Process, TRAP, TRAP_LEN, loader, stubs};
 use crate::bus::Bus;
