@@ -774,10 +774,11 @@ sign and extra range only inside an operation:
   `s = (a.r-128)*(b.r-128) + (a.g-128)*(b.g-128) + (a.b-128)*(b.b-128)`,
   is 0 when `s` is 0 or less and `min(255, (4 * s + 127) / 255)`
   otherwise, the division rounded down, replicated to all channels.
-- `BUMPENVMAP` reads signed (du, dv) from its texture as bytes
-  divided by 128, multiplies them by the stage's 2x2 matrix in floating
-  point, adds the result to the next stage's texture coordinates, and
-  passes `CURRENT` through. `BUMPENVMAPLUMINANCE` also multiplies the
+- `BUMPENVMAP` reads signed (du, dv) from its texture, kept 128 above
+  their values so that a linear filter mixes them as signed numbers,
+  divides them by 128, multiplies them by the stage's 2x2 matrix in
+  floating point, adds the result to the next stage's texture
+  coordinates, and passes `CURRENT` through. `BUMPENVMAPLUMINANCE` also multiplies the
   next stage's sample by `L / 255 * scale + offset`, limited to 0 to
   1.
 - Every stage result is clamped to 0 to 255.
