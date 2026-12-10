@@ -56,14 +56,17 @@ with an example of each.
    - Leave out a pull request that only reverts or redoes something of
      the same release, and say which in the report.
 5. Pick the highlights, at most 6: the mechanisms the release adds or
-   finally gets right that users meet across programs, such as a kind
-   of copy protection that now passes, a new front end feature,
-   networking, a kind of program that now runs, or a new default. One
-   game that now runs is never a highlight by itself: it goes in its
-   game's section, and a highlight may name it as an example. Each
-   highlight gets a paragraph: what the mechanism does, what it means
-   for users, and a game or two that show it. Fewer highlights are fine
-   when fewer such changes merged.
+   finally gets right that users meet across programs, such as a kind of
+   copy protection that now passes, a new front end feature, networking,
+   a kind of program that now runs, or a new default. When more than 6
+   qualify, take those that the most players and programs meet. A fix or
+   a speed-up of one game, whether it now runs, runs faster or draws
+   right, is never a highlight by itself: it goes in its game's section,
+   and a highlight may name the game as an example. Each highlight gets
+   a paragraph: what the mechanism does, what it means for users, and a
+   game or two that show it, where one does (a front end feature or a
+   new default may have none). Fewer highlights are fine when fewer such
+   changes merged.
 6. Find the bug reporters, with what each reported, other than the
    maintainers (dividebysandwich and kibertoad):
    - the authors of the issues the merged pull requests address (the
