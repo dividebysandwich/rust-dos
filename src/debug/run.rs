@@ -289,12 +289,12 @@ impl DebugHub {
             capture.before_exec(cpu);
         }
 
-        if self.coverage.enabled {
+        if self.coverage.records(cpu.cr3) {
             let cs = cpu.seg_cache(crate::cpu::Seg::CS);
             let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
             self.coverage.record(cs.base.wrapping_add(cpu.eip()), || {
                 let (bytes, len) = instruction_bytes(cpu, phys_ip, ram);
-                super::trace::instruction_len(&bytes[..len], code32)
+                super::trace::instruction_len(&bytes[..len], code32, cpu.pm())
             });
         }
 

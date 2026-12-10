@@ -188,11 +188,21 @@ pub fn disasm_one(bytes: &[u8], ip: u32, code32: bool) -> (usize, String) {
 }
 
 /// The length of the instruction that `bytes` start with, in 16-bit or
-/// 32-bit code: 1 for bytes that decode to none.
-pub fn instruction_len(bytes: &[u8], code32: bool) -> usize {
+/// 32-bit code, in protected mode (`pm`) or outside it: a service trap's
+/// as the trace gives it (`trap_len`), 1 for bytes that decode to none.
+/// None if they might be the start of a longer one: fewer than an
+/// instruction's 15 (the next page isn't present yet) that decode to none.
+pub fn instruction_len(bytes: &[u8], code32: bool, pm: bool) -> Option<usize> {
+    if is_trap(bytes, pm) {
+        return Some(trap_len(bytes));
+    }
     let bitness = if code32 { 32 } else { 16 };
     let instr = Decoder::new(bitness, bytes, DecoderOptions::NONE).decode();
-    if instr.is_invalid() { 1 } else { instr.len() }
+    match instr.is_invalid() {
+        false => Some(instr.len()),
+        true if bytes.len() < 15 => None,
+        true => Some(1),
+    }
 }
 
 pub struct TraceRing {
@@ -285,7 +295,7 @@ impl TraceRing {
 
 #[cfg(test)]
 mod tests {
-    use super::{TraceEntry, TraceRing, trap_name};
+    use super::{TraceEntry, TraceRing, instruction_len, trap_name};
 
     fn ring(capacity: usize, pushed: u64) -> TraceRing {
         let mut ring = TraceRing::new(capacity);
@@ -399,6 +409,58 @@ mod tests {
         assert_eq!(
             trap_name(&[0xFE, 0x3E, 0x02, 0x00, 0x10], None, true, true).as_deref(),
             Some("Win32 missing function 2")
+        );
+    }
+
+    #[test]
+    fn a_trap_s_length_is_the_trace_s() {
+        // As the trace shows them: an interrupt's and a service's three
+        // bytes, a built-in Windows stub's five.
+        assert_eq!(
+            instruction_len(&[0xFE, 0x38, 0x21, 0x90], false, false),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x39, 0x08, 0x90], false, false),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x3A, 0x01, 0x90], false, true),
+            Some(3)
+        );
+        assert_eq!(
+            instruction_len(&[0xFE, 0x3B, 0x31, 0x90], true, true),
+            Some(3)
+        );
+        let win32 = [0xFE, 0x3E, 0x02, 0x00, 0x10, 0x90];
+        assert_eq!(instruction_len(&win32, true, true), Some(5));
+        // In protected mode FE 38 is the invalid opcode it encodes.
+        assert_eq!(
+            instruction_len(
+                &[0xFE, 0x38, 0x21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                false,
+                true
+            ),
+            Some(1)
+        );
+        assert_eq!(instruction_len(&[0x90], false, false), Some(1));
+    }
+
+    #[test]
+    fn an_instruction_cut_short_has_no_length_yet() {
+        // The bytes stop where the next page isn't present: a CALL rel16
+        // without its last byte, a trap without its id.
+        assert_eq!(instruction_len(&[0xE8, 0x00], false, false), None);
+        assert_eq!(instruction_len(&[0xFE, 0x3E, 0x02], true, true), None);
+        assert_eq!(instruction_len(&[0xFE, 0x39], false, false), None);
+        // With all 15, bytes that decode to none are one byte long.
+        assert_eq!(
+            instruction_len(
+                &[0x0F, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                false,
+                false
+            ),
+            Some(1)
         );
     }
 

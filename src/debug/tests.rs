@@ -1994,10 +1994,31 @@ fn an_adapter_without_a_dac_answers_present_false() {
 }
 
 #[test]
+fn coverage_is_given_to_the_server_to_format() {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    let (mut cpu, mut hub) = (Cpu::new(".".into()), DebugHub::disabled());
+    // Up to a million entries: the emulator's thread hands them over
+    // rather than building their JSON while the machine waits.
+    let get = Cmd::CoverageGet {
+        filter: CoverageFilter::ALL,
+        format: CoverageFormat::Entries,
+        limit: 10,
+    };
+    assert!(matches!(
+        handle(&mut cpu, &mut hub, get),
+        Reply::Coverage(_)
+    ));
+}
+
+#[test]
 fn deterministic_mode_turns_coverage_on_and_off_only_while_paused() {
     let (mut cpu, mut hub) = mouse_machine(3, 639, 199);
     hub.deterministic = Some(rust_dos::deterministic::default_start());
-    let on = || Cmd::CoverageSet { enabled: Some(true), clear: true };
+    let on = || Cmd::CoverageSet {
+        enabled: Some(true),
+        clear: true,
+        cr3: None,
+    };
     assert_eq!(reply(&mut cpu, &mut hub, on()).unwrap_err().0, 409);
     hub.pause_at_start(&cpu);
     reply(&mut cpu, &mut hub, on()).unwrap();
