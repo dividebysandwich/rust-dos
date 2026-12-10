@@ -27,7 +27,10 @@ use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, 
 use crate::win32::kernel32::files;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::current_pid;
+use crate::savestate::Since;
 use std::io::{Read, Write};
+
+mod cut;
 
 pub const STG_E_FILENOTFOUND: u32 = 0x8003_0002;
 pub const STG_E_ACCESSDENIED: u32 = 0x8003_0005;
@@ -41,6 +44,7 @@ pub const STG_E_INVALIDNAME: u32 = 0x8003_00FC;
 pub const STG_E_INVALIDFLAG: u32 = 0x8003_00FF;
 pub const STG_E_REVERTED: u32 = 0x8003_0102;
 pub const STG_E_MEDIUMFULL: u32 = 0x8003_0070;
+pub const STG_E_OLDDLL: u32 = 0x8003_0105;
 const S_FALSE: u32 = 1;
 
 /// The most bytes a stream of a docfile holds here: a write or SetSize
@@ -61,6 +65,10 @@ const STGM_DELETEONRELEASE: u32 = 0x400_0000;
 const STGTY_STORAGE: u32 = 1;
 const STATFLAG_NONAME: u32 = 1;
 
+/// The W32 section's version that added the bytes a stream's file
+/// lacks (`Element::missing`).
+pub const CUT_SAVED: u16 = 167;
+
 /// The longest name an element has, in UTF-16 units, without its zero.
 const MAX_NAME: usize = 31;
 
@@ -74,11 +82,35 @@ pub struct Element {
     clsid: Vec<u8>,
     bits: u32,
     data: Vec<u8>,
+    /// The bytes of the stream past `data` that its file, cut short,
+    /// doesn't hold (`cut`): they count in its size, and reading them
+    /// fails.
+    missing: Since<CUT_SAVED, u32>,
     /// FILETIMEs: storages have them, streams have 0.
     created: u64,
     modified: u64,
     /// DestroyElement took it, or the storage it was in.
     gone: bool,
+}
+
+impl Element {
+    /// A stream's size, with the bytes its file lacks.
+    fn size(&self) -> u64 {
+        self.data.len() as u64 + *self.missing as u64
+    }
+
+    /// The bytes the file lacks as zeros, before a write: false when
+    /// there are more than a stream here holds.
+    fn fill(&mut self) -> bool {
+        if *self.missing != 0 {
+            if self.size() > MAX_STREAM {
+                return false;
+            }
+            self.data.resize(self.size() as usize, 0);
+            self.missing = Since(0);
+        }
+        true
+    }
 }
 
 /// A docfile open in a process.
@@ -246,9 +278,11 @@ fn uuid_of(clsid: &[u8]) -> uuid::Uuid {
     uuid::Uuid::from_bytes_le(<[u8; 16]>::try_from(clsid).unwrap_or_default())
 }
 
-/// The compound file of `elements`, as Windows writes one.
+/// The compound file of `elements`, as Windows 98 writes one: version 3,
+/// with 512-byte sectors, which is the only version its OLE32 opens.
 fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
-    let mut f = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new()))?;
+    let mut f =
+        cfb::CompoundFile::create_with_version(cfb::Version::V3, std::io::Cursor::new(Vec::new()))?;
     // Parents before children: an element's parent has a lower index
     // when it was made, but one renamed or read in keeps its place, so
     // the tree is walked.
@@ -269,7 +303,9 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
             if e.storage {
                 f.create_storage(&path)?;
             } else {
-                f.create_stream(&path)?.write_all(&e.data)?;
+                let mut s = f.create_stream(&path)?;
+                s.write_all(&e.data)?;
+                s.write_all(&vec![0; *e.missing as usize])?;
             }
         }
         if e.storage {
@@ -283,8 +319,26 @@ fn encode(elements: &[Element]) -> std::io::Result<Vec<u8>> {
     Ok(f.into_inner().into_inner())
 }
 
-/// The elements of the compound file `data`, or None when it isn't one.
-fn decode(data: &[u8]) -> Option<Vec<Element>> {
+/// The elements of the compound file `data`. It fails as StgOpenStorage
+/// does on Windows 98 SE (`fixtures/probe-stg-open-short`):
+/// STG_E_FILEALREADYEXISTS when the file isn't a compound file,
+/// STG_E_OLDDLL for one of version 4, with 4096-byte sectors, which only
+/// a later OLE32 reads, and STG_E_READFAULT for one cut short before the
+/// end of its directory (`cut`).
+fn decode(data: &[u8]) -> Result<Vec<Element>, u32> {
+    const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    if data.len() >= 512 && data[..8] == SIGNATURE && data[0x1A..0x1C] == [4, 0] {
+        return Err(STG_E_OLDDLL);
+    }
+    match cut::read(data)? {
+        Some(elements) => Ok(elements),
+        None => decode_whole(data).ok_or(STG_E_FILEALREADYEXISTS),
+    }
+}
+
+/// The elements of the compound file `data` that holds all its sectors,
+/// as cfb reads it, or None when cfb can't.
+fn decode_whole(data: &[u8]) -> Option<Vec<Element>> {
     let mut f = cfb::CompoundFile::open(std::io::Cursor::new(data)).ok()?;
     let root = f.root_entry();
     let mut elements = vec![Element {
@@ -328,6 +382,7 @@ fn decode(data: &[u8]) -> Option<Vec<Element>> {
             clsid: clsid.to_bytes_le().to_vec(),
             bits,
             data,
+            missing: Since(0),
             created: if storage { ticks_of(created) } else { 0 },
             modified: if storage { ticks_of(modified) } else { 0 },
             gone: false,
@@ -507,6 +562,7 @@ fn destroy(cpu: &mut Cpu, doc_id: u32, index: u32) {
     let d = doc(cpu, doc_id);
     d.elements[index as usize].gone = true;
     d.elements[index as usize].data = Vec::new();
+    d.elements[index as usize].missing = Since(0);
     loop {
         let mut more = false;
         for i in 1..d.elements.len() {
@@ -514,6 +570,7 @@ fn destroy(cpu: &mut Cpu, doc_id: u32, index: u32) {
             if !d.elements[i].gone && d.elements[p].gone {
                 d.elements[i].gone = true;
                 d.elements[i].data = Vec::new();
+                d.elements[i].missing = Since(0);
                 more = true;
             }
         }
@@ -562,7 +619,7 @@ fn write_stat(cpu: &mut Cpu, doc_id: u32, index: u32, mode: u32, out: u32, flag:
             STGTY_STREAM
         },
     );
-    cpu.bus.guest_write_32(out + 8, e.data.len() as u32);
+    cpu.bus.guest_write_32(out + 8, e.size() as u32);
     for (at, t) in [(16, e.modified), (24, e.created), (32, 0)] {
         cpu.bus.guest_write_32(out + at, t as u32);
         cpu.bus.guest_write_32(out + at + 4, (t >> 32) as u32);
@@ -740,8 +797,9 @@ pub fn stg_open_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(d) => d,
         Err(_) => return Some(STG_E_FILENOTFOUND),
     };
-    let Some(elements) = decode(&data) else {
-        return Some(STG_E_FILEALREADYEXISTS);
+    let elements = match decode(&data) {
+        Ok(elements) => elements,
+        Err(e) => return Some(e),
     };
     let doc_id = new_doc(cpu, path, mode, elements);
     if mode & STGM_DELETEONRELEASE != 0 {
@@ -1182,12 +1240,13 @@ pub fn revert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let path = d.path.clone();
     if let Some(mut read) = files::read_whole(cpu, &path)
         .ok()
-        .and_then(|data| decode(&data))
+        .and_then(|data| decode(&data).ok())
     {
         let d = doc(cpu, doc_id);
         for e in d.elements.iter_mut().skip(1) {
             e.gone = true;
             e.data = Vec::new();
+            e.missing = Since(0);
         }
         // The file's elements after the old ones: their parents move
         // with them, but the root stays at 0.
@@ -1414,10 +1473,18 @@ pub fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(e) => return Some(e),
     };
     let position = obj(cpu, id).position;
-    let data = &doc(cpu, doc_id).elements[index as usize].data;
+    let e = &doc(cpu, doc_id).elements[index as usize];
+    let (data, size) = (&e.data, e.size());
     let start = (position as usize).min(data.len());
     let n = (data.len() - start).min(count as usize);
     let bytes = data[start..start + n].to_vec();
+    // Before the stream's end, but past what its file holds.
+    if n == 0 && count > 0 && position < size {
+        if read != 0 {
+            com::write_out(cpu, read, 0);
+        }
+        return Some(STG_E_READFAULT);
+    }
     if n > 0 && !cpu.bus.guest_probe(buffer, n, true) {
         return Some(STG_E_INVALIDPOINTER);
     }
@@ -1446,7 +1513,9 @@ pub fn stream_write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Seek takes any position; a write that would make the stream larger
     // than a docfile's stream is here fails.
-    if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM {
+    if obj(cpu, id).position.saturating_add(count as u64) > MAX_STREAM
+        || !element(cpu, doc_id, index).fill()
+    {
         return Some(STG_E_MEDIUMFULL);
     }
     let mut bytes = vec![0; count as usize];
@@ -1478,7 +1547,7 @@ pub fn stream_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = match origin {
         0 => 0,
         1 => obj(cpu, id).position,
-        2 => doc(cpu, doc_id).elements[index as usize].data.len() as u64,
+        2 => doc(cpu, doc_id).elements[index as usize].size(),
         _ => return Some(STG_E_INVALIDFUNCTION),
     };
     let new = base.wrapping_add(by);
@@ -1508,7 +1577,9 @@ pub fn stream_set_size(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if high != 0 || low as u64 > MAX_STREAM {
         return Some(STG_E_INVALIDFUNCTION);
     }
-    element(cpu, doc_id, index).data.resize(low as usize, 0);
+    let e = element(cpu, doc_id, index);
+    e.missing = Since(0);
+    e.data.resize(low as usize, 0);
     doc(cpu, doc_id).dirty = true;
     Some(S_OK)
 }
@@ -1536,10 +1607,15 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let want = (high as u64) << 32 | low as u64;
     let position = obj(cpu, id).position;
-    let data = &doc(cpu, doc_id).elements[index as usize].data;
+    let e = &doc(cpu, doc_id).elements[index as usize];
+    let (data, size) = (&e.data, e.size());
     let start = (position as usize).min(data.len());
     let n = ((data.len() - start) as u64).min(want) as usize;
     let bytes = data[start..start + n].to_vec();
+    // As Read: before the stream's end, but past what its file holds.
+    if n == 0 && want > 0 && position < size {
+        return Some(STG_E_READFAULT);
+    }
     obj(cpu, id).position = (start + n) as u64;
     let report = |cpu: &mut Cpu, at: u32, value: u32| {
         if at != 0 && cpu.bus.guest_probe(at, 8, true) {
@@ -1746,6 +1822,7 @@ crate::state_fields!(Element {
     clsid,
     bits,
     data,
+    missing,
     created,
     modified,
     gone
@@ -1829,6 +1906,76 @@ mod tests {
         assert_eq!(read[0].bits, 7);
         // The same tree writes the same bytes: no host time goes in.
         assert_eq!(encode(&elements).expect("written"), bytes);
+    }
+
+    #[test]
+    fn docfiles_are_written_in_version_3() {
+        // Windows 98 SE writes an empty docfile in 1536 bytes: the header,
+        // a FAT sector and a directory sector of 512 bytes.
+        let bytes = encode(&[el("", 0, true, &[])]).expect("written");
+        assert_eq!(bytes.len(), 1536);
+        assert_eq!(u16::from_le_bytes([bytes[0x1A], bytes[0x1B]]), 3);
+        assert_eq!(u16::from_le_bytes([bytes[0x1E], bytes[0x1F]]), 9);
+    }
+
+    #[test]
+    fn a_version_4_docfile_is_refused() {
+        let mut f = cfb::CompoundFile::create_with_version(
+            cfb::Version::V4,
+            std::io::Cursor::new(Vec::new()),
+        )
+        .expect("made");
+        f.create_stream("/Data").expect("made").write_all(b"x").expect("written");
+        f.flush().expect("flushed");
+        let bytes = f.into_inner().into_inner();
+        assert_eq!(decode(&bytes).err(), Some(STG_E_OLDDLL));
+    }
+
+    /// A version 3 docfile with a 65536-byte stream and a small one.
+    fn full() -> (Vec<u8>, Vec<u8>) {
+        let big: Vec<u8> = (0..65536u32).map(|i| i as u8).collect();
+        let elements = vec![
+            el("", 0, true, &[]),
+            el("Data", 0, false, &big),
+            el("Small", 0, false, b"small stream"),
+        ];
+        (encode(&elements).expect("written"), big)
+    }
+
+    fn stream<'a>(elements: &'a [Element], name: &str) -> &'a Element {
+        let name: Vec<u16> = name.encode_utf16().collect();
+        elements.iter().find(|e| e.name == name).expect("the stream")
+    }
+
+    #[test]
+    fn a_docfile_cut_short_opens_with_what_it_holds() {
+        let (bytes, big) = full();
+        // Whole, cfb reads it and every byte is there.
+        let whole = decode(&bytes).expect("opens");
+        assert_eq!(stream(&whole, "Data").data, big);
+        assert_eq!(*stream(&whole, "Data").missing, 0);
+        // Cut a sector at a time: each stream keeps its size, and the
+        // bytes it has are the first of the stream's.
+        let (mut opened, mut partial) = (0, 0);
+        for len in (1024..bytes.len()).step_by(512) {
+            let Ok(read) = decode(&bytes[..len]) else {
+                continue;
+            };
+            opened += 1;
+            let data = stream(&read, "Data");
+            assert_eq!(data.size(), 65536, "cut at {len}");
+            assert_eq!(data.data[..], big[..data.data.len()], "cut at {len}");
+            if *data.missing != 0 && !data.data.is_empty() {
+                partial += 1;
+            }
+            let small = stream(&read, "Small");
+            assert_eq!(small.size(), 12, "cut at {len}");
+            assert!(b"small stream".starts_with(&small.data), "cut at {len}");
+        }
+        assert!(opened > 100, "only {opened} cuts opened");
+        assert!(partial > 100, "only {partial} cuts left part of the stream");
+        // With only its header, it doesn't open.
+        assert_eq!(decode(&bytes[..512]).err(), Some(STG_E_READFAULT));
     }
 
     #[test]
