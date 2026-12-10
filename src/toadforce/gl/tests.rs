@@ -2341,10 +2341,13 @@ fn anisotropy_and_a_linearly_filtered_bump_texture_agree() {
     let declined = bench.compare(name, Format::A8R8G8B8, None, CLOSE, twice);
     assert_eq!(declined, 0, "{name}");
     bench.flat.set(false);
-    // Offsets from a bump texture filtered between texels, all of one
-    // sign, so the blend of the signed bytes as unsigned ones is the
-    // blend of the offsets.
-    let smooth_offsets = |_: u32, _: u32, x: u32, y: u32| (x * 6) | (y * 6) << 8 | 0xFF << 16;
+    // Offsets from a bump texture filtered between texels, from -24 to
+    // 18 across and down, so the filter mixes offsets of both signs.
+    let smooth_offsets = |_: u32, _: u32, x: u32, y: u32| {
+        let du = (x as i32 * 6 - 24) as u8 as u32;
+        let dv = (y as i32 * 6 - 24) as u8 as u32;
+        du | dv << 8 | 0xFF << 16
+    };
     for format in [Format::V8U8, Format::X8L8V8U8] {
         let name = format!("linear bump {format:?}");
         bench.sampled(&name, 2, false, |rig| {
