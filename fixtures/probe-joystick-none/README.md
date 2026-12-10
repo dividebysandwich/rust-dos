@@ -37,7 +37,9 @@ was but for dwReserved1, where it writes A5h.
 
 So on a real PC without a joystick, F/A-18's setup finds none, as it
 does on rust-dos, whose joyGetPos gives JOYERR_UNPLUGGED (167) for its
-two ids when no joystick is attached on the host. rust-dos's answers
-differ in their numbers (2 ids, 167, dwReserved1 left alone), which
-doesn't change what the game does: it only tests for
-JOYERR_NOERROR.
+two ids when no joystick is attached on the host. Its other answers
+differ too (#3677): 2 ids, joyGetDevCaps succeeds for ids 0 and 1 and
+gives JOYERR_PARMS for id 2, and joyGetPosEx leaves dwReserved1 alone.
+None of that changes what the game does: it tests joyGetPos only for
+JOYERR_NOERROR, and its setup calls joyGetDevCaps only for the joystick
+that joyGetPos found.
