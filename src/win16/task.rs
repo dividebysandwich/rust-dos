@@ -488,9 +488,16 @@ fn create_task(
         directories: crate::savestate::Since(Some(directories)),
         shims: crate::savestate::Since(shims),
     });
+    // A booting task logs where its program starts once its loader is
+    // done (`enter_booted`).
+    let starts = if booting {
+        "boots its loader"
+    } else {
+        "starts"
+    };
     cpu.bus.log_string(&format!(
-        "[W16] Task {:04X} of {} starts at {:04X}:{:04X}, stack {:04X}:{:04X}",
-        tdb, m.name, cs, ip, ss, sp
+        "[W16] Task {:04X} of {} {} at {:04X}:{:04X}, stack {:04X}:{:04X}",
+        tdb, m.name, starts, cs, ip, ss, sp
     ));
     Ok(cpu.bus.win32.win16.tasks.len() - 1)
 }
