@@ -154,7 +154,13 @@ updates at the end:
   advanced none
   quit none
   art none
-end 2: launch 0008 no update
-end 2: launch loses the focus to other, the dialog enabled
-end 2: dialog 0006 0, focus other
+minimize: launch 0008 no update
+minimize: launch loses the focus to advanced, the dialog enabled
+minimize: advanced 0007 no update
+before: focus advanced, active the dialog
+minimized: focus advanced, active the dialog
+restored: focus advanced, active the dialog
+minimize: advanced 0008 update 0,0 93,26
+minimize: advanced loses the focus to other, the dialog enabled
+minimize: dialog 0006 0, focus other
 done

@@ -38,6 +38,7 @@ updates as the message box is called:
   advanced none
   quit none
   art none
+box up: dialog 001F 0, focus advanced
 box up: dialog 000A 0, focus advanced
 box up: dialog 0006 0, focus advanced
 box up: launch 00F4 update 0,0 105,26
@@ -86,6 +87,7 @@ pixels as MessageBox returns (phase box closed)
   GGGGGGGG
   GGGGGGGG
   green 48 red 0 other 0
+box closed: dialog 001F 0, focus advanced
 box closed: dialog 000A 0, focus advanced
 second up: dialog 0006 0, focus advanced
 second up: advanced 00F4 update 0,0 93,26
@@ -128,6 +130,7 @@ pixels at the end (phase end)
   GGGGGGGG
   GGGGGGGG
   green 48 red 0 other 0
+box 2 up: dialog 001F 0, focus advanced
 box 2 up: dialog 000A 0, focus advanced
 box 2 up: dialog 0006 0, focus advanced
 box 2 up: advanced 00F4 no update
@@ -172,6 +175,13 @@ updates at the end:
   advanced none
   quit none
   art none
-end 2: advanced 0008 no update
-end 2: advanced loses the focus to other, the dialog enabled
+before: focus advanced, active the dialog
+minimize: advanced 0008 no update
+minimize: advanced loses the focus to none, the dialog enabled
+minimized: focus none, active the dialog
+minimize: launch 0007 update 0,0 105,26
+minimize: dialog 0006 1, focus launch
+restored: focus launch, active the dialog
+minimize: launch 0008 update 0,0 105,26
+minimize: launch loses the focus to other, the dialog enabled
 done
