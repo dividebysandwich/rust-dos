@@ -1627,7 +1627,11 @@ pub fn stream_copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !writable(obj(cpu, to).mode) {
             return Some(STG_E_ACCESSDENIED);
         }
-        if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM {
+        // As Write: the bytes the target's file lacks become zeros
+        // first, so its size stays what it was.
+        if obj(cpu, to).position.saturating_add(n as u64) > MAX_STREAM
+            || (n > 0 && !element(cpu, to_doc, to_index).fill())
+        {
             return Some(STG_E_MEDIUMFULL);
         }
         let at = obj(cpu, to).position as usize;
