@@ -824,9 +824,10 @@ fn a_wave_callback_function_is_called_before_the_block_shows_done() {
     // before its function had MM_WOM_DONE. Miles' WAIL16.DLL times
     // waveOut so, then frees the header, which its function reads: This
     // Means War! faulted when the call came after (#3745). The block
-    // here mostly finishes while the task is in timeGetTime's 32-bit
-    // code. Exit code 1; 4 for no MM_WOM_DONE when the block shows done,
-    // 8 for a block never done; 7 and 13 are calls that failed.
+    // finishes while the task is in timeGetTime's 32-bit code or in its
+    // own loop, and the call comes first either way. Exit code 1; 4 for
+    // no MM_WOM_DONE when the block shows done, 8 for a block never
+    // done; 7 and 13 are calls that failed.
     let mut code = Code::new();
     for at in [CALLS, FIRST, SECOND, DONE_P1, DONE_P1 + 2] {
         set(&mut code, at, 0);
