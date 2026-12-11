@@ -559,9 +559,10 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     redraw_after(cpu, &shown);
 }
 
-/// A Win16 task, a thread of the Win16 process, ended: its windows go,
-/// with its timers and its queue. The process's classes and menus stay
-/// for its other tasks.
+/// A thread ended, a Win32 one or a Win16 task (a thread of the Win16
+/// process): its windows go, with its timers and its queue, and get no
+/// WM_DESTROY, as on Windows 98 SE (fixtures/probe-thread-exit-windows).
+/// The process's classes and menus stay for its other threads.
 pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     if user(cpu).windows.is_empty() {
         return;

@@ -1222,7 +1222,8 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
 
 /// The thread `t` of the process `p` ends with `code`: its object is
 /// signaled, its mutexes are abandoned, and it lets go of its object.
-/// A Win16 thread that owned the raw VGA gives the screen back.
+/// A Win16 thread that owned the raw VGA gives the screen back, and the
+/// thread's windows go.
 pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     let win32 = &mut cpu.bus.win32;
     let thread = &mut win32.processes[p].threads[t];
@@ -1270,6 +1271,10 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         cpu.bus.win32.processes[p] = process;
     }
     super::end_win16_vga(cpu, tid);
+    // Its windows go with it, without the messages DestroyWindow sends,
+    // however it ended: by returning, ExitThread or TerminateThread
+    // (fixtures/probe-thread-exit-windows).
+    super::user32::destroy_thread_windows(cpu, tid);
 }
 
 crate::state_fields!(Wait {
