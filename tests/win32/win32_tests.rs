@@ -20975,6 +20975,147 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
 }
 
 #[test]
+fn a_task_modal_message_box_hands_activation_back_without_deactivating_the_app() {
+    // As MessageBox(NULL, ..., MB_TASKMODAL) ends by its OK button, the
+    // window that was active before it is enabled again by the time the
+    // box hides, so activation goes from the box to that window and the
+    // thread never loses it: no WM_ACTIVATEAPP(FALSE). The Vampire's
+    // Coffin, a Director projector, makes a cover window each time it
+    // loses activation and destroys it once it gets activation back;
+    // told it lost activation as its "Failed to save game" box ended, it
+    // did so inside each destroy until its stack ran out (#3782).
+    let code = task_modal_box_end("task_modal_box_keeps_the_app_active", false);
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b}", !code & 0x1F);
+}
+
+#[test]
+fn a_task_modal_message_box_the_program_ends_leaves_its_windows_disabled() {
+    // The program's own EndDialog of the box enables nothing: the box
+    // hides with the window still disabled, the thread loses activation,
+    // and the window stays disabled after MessageBox returns, on Windows
+    // for Workgroups 3.11 and Windows 98, for a Win16 and a Win32 program
+    // (fixtures/probe-win16-taskmodal-end). Checks 2, 3 and 4 fail so.
+    let code = task_modal_box_end("task_modal_box_ended_by_the_program", true);
+    assert_eq!(code, 0x03, "the checks: {:05b}", code);
+}
+
+/// A window W, active, then MessageBox(NULL, ..., MB_TASKMODAL), which a
+/// timer ends: by posting the box OK's command, or, `direct`, by
+/// EndDialog(box, IDOK). The exit code's bits, each set if it held: 0 W
+/// was active, 1 MessageBox returned IDOK, 2 no WM_ACTIVATEAPP(FALSE)
+/// while the box was up or ending, 3 W is enabled after, 4 W is active
+/// after.
+fn task_modal_box_end(test: &str, direct: bool) -> u8 {
+    const WM_ACTIVATEAPP: i32 = 0x001C;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    const MB_TASKMODAL: i32 = 0x2000;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "FindWindowA",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "IsWindowEnabled",
+        "EndDialog",
+    ];
+    let kernel: &[&str] = &["ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names), ("KERNEL32.dll", kernel)];
+    let mut d = Data::default();
+    let name = d.text("TaskModalOwner");
+    let box_class = d.text("#32770");
+    let boxing = d.add(&[0; 4]);
+    let lost = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let all: Vec<&str> = names.iter().chain(kernel).copied().collect();
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(all.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: WM_ACTIVATEAPP(FALSE) while the box is
+        // up or ending counts.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
+        a.jne(other)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(other)?;
+        a.mov(eax, dword_ptr(l.at(boxing)))?;
+        a.add(dword_ptr(l.at(lost)), eax)?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 200, 300, 0, 0, WS_POPUP | WS_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 0)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the box, or ends it.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        if direct {
+            push_args(a, &[0, IDOK])?;
+            a.mov(dword_ptr(esp), eax)?;
+            a.call(f("EndDialog"))?;
+        } else {
+            push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+            a.mov(dword_ptr(esp), eax)?;
+            a.call(f("PostMessageA"))?;
+        }
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        a.mov(dword_ptr(l.at(boxing)), 1)?;
+        let text = l.at(name) as i32;
+        push_args(a, &[0, text, text, MB_TASKMODAL])?;
+        a.call(f("MessageBoxA"))?;
+        a.mov(dword_ptr(l.at(boxing)), 0)?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(lost)), 0)?;
+        bit_if(a, eq, 2)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 4)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    run(test, exe).0
+}
+
+#[test]
 fn a_message_box_shows_after_the_windows_under_it_paint() {
     // MessageBox shows its box the first time the modal loop finds the
     // queue empty, so a window under it that waits for WM_PAINT paints
