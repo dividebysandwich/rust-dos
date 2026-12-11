@@ -89,6 +89,10 @@ These differences stay, and aren't about the hook:
   WM_WINDOWPOSCHANGING of SWP_NOSIZE | SWP_NOMOVE (3), also when it is
   there already; the built-in Windows does it only when it isn't, and
   with SWP_NOACTIVATE (13h).
+- After SetFocus(B) activates B (9), Windows 98 SE sends B a second
+  WM_KILLFOCUS and WM_SETFOCUS, each with B itself in wParam, after
+  the WM_KILLFOCUS to A and the WM_SETFOCUS to B; the built-in Windows
+  sends only the first pair.
 - SetActiveWindow(NULL) (11) activates the next window on Windows 98
   SE, where Windows NT and the built-in Windows leave none active. The
   windows' order differs from there on, so DestroyWindow(A) (13)

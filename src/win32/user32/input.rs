@@ -1353,12 +1353,11 @@ const K_DEACTIVATE: u32 = 4;
 /// foreground came to the queue from another one, which WM_ACTIVATEAPP
 /// tells; a click activates (WA_CLICKACTIVE); SetFocus activates the
 /// window of the one it gives the focus, so the activation gives the
-/// window none; the CBT hook has been asked (`activate_step`).
+/// window none.
 const F_FOREGROUND: u32 = 1;
 const F_SWITCHED: u32 = 2;
 const F_CLICK: u32 = 4;
 const F_NOFOCUS: u32 = 8;
-const F_HOOKED: u32 = 16;
 
 const WA_CLICKACTIVE: u32 = 2;
 
@@ -2031,6 +2030,16 @@ const A_FLAGS: usize = 5;
 const A_OTHER: usize = 6;
 const A_LIST: usize = 7;
 
+/// Whether activating `hwnd` with `flags` in the queue `queue`, whose
+/// active window is `previous`, while `from` is the foreground queue,
+/// changes the active window or the foreground. The foreground comes to
+/// the queue with F_FOREGROUND, or when no queue has it. Only such an
+/// activation asks the CBT hook, which can refuse it (`activate_step`).
+fn activation_changes(from: u32, queue: u32, hwnd: u32, previous: u32, flags: u32) -> bool {
+    let take = flags & F_FOREGROUND != 0 || from == 0;
+    hwnd != previous || (take && from != queue)
+}
+
 fn iconic(state: &State, hwnd: u32) -> u32 {
     state
         .window(hwnd)
@@ -2104,16 +2113,12 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 let flags = t.var(A_FLAGS);
                 let from = state.input.foreground;
-                let take = flags & F_FOREGROUND != 0 || from == 0;
-                let changes = hwnd != previous || (take && from != queue);
-                if flags & F_HOOKED == 0
-                    && hwnd != 0
-                    && changes
+                if hwnd != 0
+                    && activation_changes(from, queue, hwnd, previous, flags)
                     && t.scratch != 0
                     && state.is_window(hwnd)
                     && super::hook::has(cpu, window::WH_CBT)
                 {
-                    t.set(A_FLAGS, flags | F_HOOKED);
                     let mouse = (flags & F_CLICK != 0) as u32;
                     write_words(cpu, t.scratch, &[mouse, previous]);
                     let code = window::HCBT_ACTIVATE;
@@ -2403,16 +2408,39 @@ fn switch_step(cpu: &Cpu, t: &mut Task) -> Next {
             1 => {
                 t.step = 2;
                 if t.var(4) != 0 {
+                    // The active window and the foreground queue before
+                    // the activation, to tell a refusal (below).
+                    t.set(S_ACTIVE, active(cpu));
+                    t.set(S_FOREGROUND, cpu.bus.win32.user.input.foreground);
                     let args = [t.var(5), t.var(6), t.var(7)];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 2);
                 }
             }
             // SetForegroundWindow fails when a CBT hook refused the
             // activation (fixtures/probe-cbt-activate).
-            _ if t.var(4) != 0 && active(cpu) != t.var(5) => return Next::Done(FALSE),
+            _ if t.var(4) != 0 && switch_refused(cpu, t) => return Next::Done(FALSE),
             _ => return Next::Done(t.var(1)),
         }
     }
+}
+
+/// The places of the switch's variables after the eight that
+/// `start_switch` sets: the active window and the foreground queue
+/// before its activation.
+const S_ACTIVE: usize = 8;
+const S_FOREGROUND: usize = 9;
+
+/// Whether the switch `t`'s activation was refused: it was to change the
+/// active window or the foreground (`activation_changes`), and neither
+/// changed. So a refused activation of the window that was already
+/// active in a background queue counts, and an activation whose
+/// messages activate another window in its place doesn't.
+fn switch_refused(cpu: &Cpu, t: &Task) -> bool {
+    let (hwnd, flags) = (t.var(5), t.var(6));
+    let (before, from) = (t.var(S_ACTIVE), t.var(S_FOREGROUND));
+    activation_changes(from, current_queue(cpu), hwnd, before, flags)
+        && active(cpu) == before
+        && cpu.bus.win32.user.input.foreground == from
 }
 
 /// SetForegroundWindow(hwnd): its top-level window becomes the active
