@@ -519,7 +519,7 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
         render_graphics_mode(
             &mut frame.rgba,
             width,
-            &bus.vga.vram_graphics,
+            (w, rows),
             bus,
             candidates,
             &mut frame.drawn_from,
@@ -1355,7 +1355,7 @@ fn planar_pixel(vram: &[u8], bytes_per_row: usize, x: usize, y: usize, base: usi
 fn render_graphics_mode(
     canvas: &mut [u8],
     canvas_w: usize,
-    vram: &[u8],
+    (width, rows): (usize, usize),
     bus: &Bus,
     candidates: std::ops::Range<usize>,
     drawn_from: &mut DrawnFrom,
@@ -1365,7 +1365,7 @@ fn render_graphics_mode(
     // mode 13h) that is where CPU address y * 320 + x lands. Unchained
     // "mode X" games draw into several pages and flip between them with
     // the Start Address.
-    let (width, rows) = bus.vga.graphics_size();
+    let vram = &bus.vga.vram_graphics;
     let start = bus.vga.latched_start_addr;
     let stride = match bus.vga.offset_words() {
         0 => 80,
