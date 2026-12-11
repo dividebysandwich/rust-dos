@@ -586,7 +586,7 @@ fn send(
     timeout: Option<(u32, u32)>,
 ) -> Option<u32> {
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        if private_broadcast(cpu, msg) {
             return Some(TRUE);
         }
         // Program Manager answers DDE from its first broadcast on.
@@ -1125,7 +1125,7 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        if private_broadcast(cpu, msg) {
             return Some(TRUE);
         }
         return broadcast(cpu, msg, wp, lp, BROADCAST_NOTIFY);
@@ -1279,7 +1279,7 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let progman = super::progman::proc_address(cpu);
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        if private_broadcast(cpu, msg) {
             return Some(TRUE);
         }
         for h in user(cpu).top_levels() {
@@ -2073,13 +2073,18 @@ const BROADCAST_SEND: u32 = 0;
 const BROADCAST_NOTIFY: u32 = 1;
 const BROADCAST_SYSTEM: u32 = 2;
 
-/// Whether a broadcast of `msg` reaches no window: on Windows 98 SE
-/// PostMessageA, SendMessageA and SendNotifyMessageA to the broadcast
-/// address give a message from WM_USER to 0xBFFF to none and return
-/// TRUE, and one of RegisterWindowMessageA's to all
-/// (fixtures/probe-display-change-sent).
-fn private_broadcast(msg: u32) -> bool {
-    (WM_USER..0xC000).contains(&msg)
+/// Whether a broadcast of `msg` by the running thread reaches no window:
+/// on Windows 98 SE PostMessageA, SendMessageA and SendNotifyMessageA of
+/// a Win32 program to the broadcast address give a message from WM_USER
+/// to 0xBFFF to none and return TRUE, and one of
+/// RegisterWindowMessageA's to all (fixtures/probe-display-change-sent).
+/// A Win16 task's broadcast, which 16-bit USER's SendMessage and
+/// PostMessage hand on to these, gives every message to all the
+/// top-level windows (fixtures/probe-win16-private-broadcast): the
+/// launcher that Civilization II Multiplayer Gold's IVI_95NT.EXE starts
+/// broadcasts WM_USER with SendMessage.
+fn private_broadcast(cpu: &Cpu, msg: u32) -> bool {
+    (WM_USER..0xC000).contains(&msg) && !crate::win16::is_task(&cpu.bus.win32, current_tid(cpu))
 }
 
 /// Give `msg` with `wp` and `lp` to the top-level windows there are now,
