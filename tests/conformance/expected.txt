@@ -376,11 +376,10 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12448 tests executed (0 marked as todo, 416 failures), 6 skipped.
+user32/msg: msg: 12591 tests executed (0 marked as todo, 392 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
-user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x48)
+user32/msg: failed msg.c:10734 (x44)
 user32/msg: failed msg.c:10731 (x2)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
@@ -417,17 +416,15 @@ user32/msg: failed msg.c:4165
 user32/msg: failed msg.c:4171
 user32/msg: failed msg.c:4177
 user32/msg: failed msg.c:4205
-user32/msg: failed msg.c:4220 (x10)
-user32/msg: failed msg.c:4223
+user32/msg: failed msg.c:4220 (x7)
 user32/msg: failed msg.c:4239
-user32/msg: failed msg.c:4244 (x10)
-user32/msg: failed msg.c:4256 (x10)
+user32/msg: failed msg.c:4244 (x7)
+user32/msg: failed msg.c:4256 (x7)
 user32/msg: failed msg.c:4269 (x6)
 user32/msg: failed msg.c:4274 (x2)
 user32/msg: failed msg.c:4951 (x2)
 user32/msg: failed msg.c:4959 (x2)
 user32/msg: failed msg.c:4967 (x2)
-user32/msg: failed msg.c:4975 (x2)
 user32/msg: failed msg.c:4983
 user32/msg: failed msg.c:4993 (x5)
 user32/msg: failed msg.c:5001 (x2)
@@ -462,7 +459,7 @@ user32/msg: failed msg.c:3670
 user32/msg: failed msg.c:3683
 user32/msg: failed msg.c:3696
 user32/msg: failed msg.c:3716 (x3)
-user32/msg: failed msg.c:3732 (x6)
+user32/msg: failed msg.c:3732 (x2)
 user32/msg: failed msg.c:3754
 user32/msg: failed msg.c:3773
 user32/msg: failed msg.c:3788
@@ -507,9 +504,6 @@ user32/msg: failed msg.c:7310
 user32/msg: skipped msg.c:8103
 user32/msg: failed msg.c:8928 (x10)
 user32/msg: failed msg.c:9028 (x3)
-user32/msg: failed msg.c:9066
-user32/msg: failed msg.c:9096
-user32/msg: failed msg.c:9107
 user32/msg: failed msg.c:9304 (x2)
 user32/msg: failed msg.c:9321 (x2)
 user32/msg: failed msg.c:11071

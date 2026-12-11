@@ -1215,7 +1215,7 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
         super::exit(cpu, code);
         return;
     }
-    end(cpu, p, t, code);
+    end_alone(cpu, p, t, code);
     wake(cpu);
     reschedule(cpu);
 }
@@ -1270,6 +1270,22 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         cpu.bus.win32.processes[p] = process;
     }
     super::end_win16_vga(cpu, tid);
+}
+
+/// The thread `t` of the process `p` ends with `code` (`end`) while the
+/// process goes on, and its windows go with it, without the messages
+/// DestroyWindow sends, however it ended: by returning, ExitThread or
+/// TerminateThread (fixtures/probe-thread-exit-windows). The windows of
+/// a process that ends, ExitProcess's other threads' included, go with
+/// it in `user32::process_ended`, after the VGA a DISPDIB window has is
+/// given back and before DirectDraw gives back the mode the process set.
+pub fn end_alone(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
+    end(cpu, p, t, code);
+    let process = &cpu.bus.win32.processes[p];
+    if !process.exiting {
+        let tid = process.threads[t].id;
+        super::user32::destroy_thread_windows(cpu, tid);
+    }
 }
 
 crate::state_fields!(Wait {

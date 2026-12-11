@@ -545,9 +545,13 @@ impl DebugHub {
             "recompiler": cpu.dynamic_active(),
             // `cycles=auto`: measurements behind right after a state loaded
             // or the machine entered or left protected mode, which set no
-            // limit on the speed (`FRESH`).
+            // limit on the speed (`FRESH`); limits set from falling behind,
+            // limits a trial ended whole, and trials that failed (`KEPT_UP`).
             "auto": {
                 "fresh_lags": cpu.bus.activity.fresh_lags,
+                "limits": cpu.bus.activity.limits.0,
+                "limit_lifts": cpu.bus.activity.limits.1,
+                "limit_fails": cpu.bus.activity.limits.2,
             },
             // The recompiler's counts since start: blocks translated and
             // their instructions (native: into host code; the others call

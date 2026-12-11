@@ -310,6 +310,16 @@ impl CdImage {
         }
     }
 
+    /// Whether the image is a CHD file, which keeps no subchannel that
+    /// rust-dos reads.
+    fn is_chd(&self) -> bool {
+        #[cfg(feature = "chd")]
+        if self.files.iter().any(|f| matches!(f.source, Source::Chd(_))) {
+            return true;
+        }
+        false
+    }
+
     /// The disc's copy protection, and what the image lacks for its check
     /// to pass (`super::protection`), for the log. Mounting the image asks
     /// for these: they read the disc's directories and programs, which
@@ -396,16 +406,6 @@ impl CdImage {
         let read = self.read_extent(&extent, at, &mut out).ok()?;
         out.truncate(read);
         Some(out)
-    }
-
-    /// Whether the image is a CHD file, which keeps no subchannel that
-    /// rust-dos reads.
-    fn is_chd(&self) -> bool {
-        #[cfg(feature = "chd")]
-        if self.files.iter().any(|f| matches!(f.source, Source::Chd(_))) {
-            return true;
-        }
-        false
     }
 
     fn open_cue(path: &Path, sheet: CueSheet) -> Result<Self, String> {
@@ -2954,11 +2954,25 @@ mod tests {
         let iso = iso_with_root_file(pvd, b"SETUP.EXE");
         let notes = protection_notes(&write_bin(&dir, &iso));
         assert!(
-            notes.contains("SecuROM 3.x-4.6x") && notes.contains("lacks the subchannel"),
+            notes.contains("SecuROM 3.x-4.6x") && notes.contains("has no subchannel data"),
             "{}",
             notes
         );
         assert!(!notes.contains("DPM"), "{}", notes);
+    }
+
+    #[test]
+    fn a_late_securom_disc_without_dpm_is_noted() {
+        let dir = scratch("securom_late_no_dpm");
+        let pvd = crate::cdrom::protection::test_late_securom_pvd();
+        let iso = iso_with_root_file(pvd, b"SETUP.EXE");
+        let notes = protection_notes(&write_bin(&dir, &iso));
+        assert!(
+            notes.contains("SecuROM 4.8x+") && notes.contains("its primary volume descriptor"),
+            "{}",
+            notes
+        );
+        assert!(notes.contains("lacks the DPM data"), "{}", notes);
     }
 
     #[test]
@@ -2979,7 +2993,7 @@ mod tests {
         fs::write(dir.join("disc.iso"), &iso).unwrap();
         let notes = protection_notes(&dir.join("disc.iso"));
         assert!(notes.contains("SecuROM 4.85.07") && notes.contains("GAME.EXE"), "{}", notes);
-        assert!(notes.contains("the subchannel") && notes.contains("DPM data"), "{}", notes);
+        assert!(notes.contains("subchannel") && notes.contains("DPM data"), "{}", notes);
     }
 
     #[test]
