@@ -28484,12 +28484,14 @@ fn indeo_3_key_frame() -> Vec<u8> {
 /// DIB here has 256 black colours, which the nearest-colour mapping of
 /// other codecs would make all index 0. A Fork in the Tale decodes its
 /// films so into an 8-bit DirectDraw surface whose palette is the
-/// codec's (#1153). The program ends with a bit for each check that
+/// codec's (#1153). After ICM_DECOMPRESS_SET_PALETTE of those black
+/// colours, which ir32_32.dll answers with ICERR_OK, the frame is
+/// indexes of them: 0. The program ends with a bit for each check that
 /// passed.
 #[test]
 fn indeo_3_writes_its_own_colours_into_8_bits() {
     let kernel32: &[&str] = &["ExitProcess"];
-    let msvfw32: &[&str] = &["ICOpen", "ICDecompress", "ICClose"];
+    let msvfw32: &[&str] = &["ICOpen", "ICDecompress", "ICSendMessage", "ICClose"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
     const OUT8: usize = 0x40;
     const FRAME: usize = 0x480;
@@ -28514,14 +28516,17 @@ fn indeo_3_writes_its_own_colours_into_8_bits() {
             l.import(kernel32.len() + index)
         };
         let at = |offset: usize| l.at(offset as u32) as i32;
+        let decompress = |a: &mut CodeAssembler| {
+            push_args(a, &[0, 0, at(0), at(FRAME), at(OUT8), at(BITS)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICDecompress"))?;
+            a.add(esp, 24)
+        };
         a.xor(ebx, ebx)?;
         push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
         a.call(f("ICOpen"))?;
         a.mov(esi, eax)?;
-        push_args(a, &[0, 0, at(0), at(FRAME), at(OUT8), at(BITS)])?;
-        a.mov(dword_ptr(esp), esi)?;
-        a.call(f("ICDecompress"))?;
-        a.add(esp, 24)?;
+        decompress(a)?;
         a.cmp(eax, 0)?;
         bit_if_equal(a, 0)?;
         // Nothing written past the picture.
@@ -28535,6 +28540,15 @@ fn indeo_3_writes_its_own_colours_into_8_bits() {
             a.cmp(pixel, 246)?;
             bit_if(a, |a, r| a.setb(r), bit + 1)?;
         }
+        const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
+        push_args(a, &[0, ICM_DECOMPRESS_SET_PALETTE, at(OUT8), 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICSendMessage"))?;
+        a.cmp(eax, 0)?;
+        bit_if_equal(a, 6)?;
+        decompress(a)?;
+        a.cmp(byte_ptr(l.at(BITS as u32)), 0)?;
+        bit_if_equal(a, 7)?;
         a.push(esi)?;
         a.call(f("ICClose"))?;
         a.push(ebx)?;
@@ -28542,7 +28556,7 @@ fn indeo_3_writes_its_own_colours_into_8_bits() {
         a.int3()
     });
     let code = run_family("icm_indeo_3_own_colours", &[("T.EXE", program)]);
-    assert_eq!(code, 0x3F, "the checks that passed: {code:06b}");
+    assert_eq!(code, 0xFF, "the checks that passed: {code:08b}");
 }
 
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two

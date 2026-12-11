@@ -1,16 +1,19 @@
 /* ir32pal.c: what Indeo 3's ir32_32.dll writes to an 8-bit output,
  * with frames it compressed itself. Makes FRAMES pictures of 64x64
- * whose 4x4 cells each have one colour, 512 colours spread over the RGB
- * cube, compresses each with the DLL as a key frame, and decompresses
- * it to 24 bits and to 8 bits three times: with the palette
+ * whose 4x4 cells each have one colour, 256 colours a picture spread
+ * over the RGB cube, and compresses each with the DLL as a key frame.
+ * Then it decodes each with a decompressor opened for the case, in the
+ * cases of `names`: to 24 bits; to 8 bits with the palette
  * ICM_DECOMPRESS_GET_PALETTE gives in the output's colour table (as A
- * Fork in the Tale does), with a 6x6x6 cube and greys there instead,
- * and with the first again and ICM_DECOMPRESS_SET_PALETTE. Logs whether
- * the three 8-bit pictures are the same. argv[1] is the DLL, argv[2]
- * the log, and argv[3], if given, a file for every picture (tag,
- * length, data records). Without arguments, as WIN.INI's run= line
- * starts it, the DLL is C:\WINDOWS\SYSTEM\IR32_32.DLL and the log
- * C:\IR32PAL.TXT. */
+ * Fork in the Tale does); with a 6x6x6 cube and greys there instead;
+ * with GET_PALETTE's colours there after ICM_DECOMPRESS_SET_PALETTE of
+ * the cube; and with ICM_DECOMPRESSEX at the picture's size and at
+ * twice it, with the cube in the colour table. It logs how many pixels
+ * of each 8-bit picture differ from those of the second case's, and
+ * how many are outside 10..245. argv[1] is the DLL, argv[2] the log,
+ * and argv[3], if given, a file for every picture (tag, length, data
+ * records). Without arguments, as WIN.INI's run= line starts it, the
+ * DLL is C:\WINDOWS\SYSTEM\IR32_32.DLL and the log C:\IR32PAL.TXT. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,6 +22,7 @@
 #define H 64
 #define FRAMES 2
 #define ICM_USER 0x4000
+#define CASES 6
 
 typedef LRESULT(WINAPI *DRVPROC)(DWORD, HDRVR, UINT, LPARAM, LPARAM);
 typedef struct {
@@ -48,14 +52,24 @@ typedef struct {
     DWORD ckid;
 } ICDEC;
 typedef struct {
+    DWORD dwFlags;
+    LPBITMAPINFOHEADER lpbiSrc;
+    LPVOID lpSrc;
+    LPBITMAPINFOHEADER lpbiDst;
+    LPVOID lpDst;
+    int xDst, yDst, dxDst, dyDst;
+    int xSrc, ySrc, dxSrc, dySrc;
+} ICDECEX;
+typedef struct {
     BITMAPINFOHEADER h;
     RGBQUAD c[256];
 } BI8;
 
 static FILE *log_, *dump;
 static DRVPROC proc;
-static BYTE rgb[W * H * 3], packed[W * H * 3], pix[4][W * H * 3];
+static BYTE rgb[W * H * 3], packed[W * H * 3], pix[CASES][4 * W * H * 3];
 static BITMAPINFOHEADER in24, cbi;
+static int frame_no;
 static BYTE cbuf[sizeof(BITMAPINFOHEADER) + 64];
 
 static void rec(const char *t, const void *p, DWORD n)
@@ -95,12 +109,90 @@ static void make(int k)
         }
 }
 
+static const char *names[CASES] = {
+    "DECOMPRESS to 24 bits",
+    "DECOMPRESS to 8 bits, GET_PALETTE's colours in the table",
+    "DECOMPRESS to 8 bits, the cube's colours in the table",
+    "SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table",
+    "ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table",
+    "ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table",
+};
+
+/* Decode the frame in `packed` as case m says (`names`), with a
+ * decompressor opened for it, into pix[m]. The answer of the decode. */
+static long decode(int m, BI8 *gp, BI8 *cube)
+{
+    static BI8 out;
+    DWORD d = open_codec(2); /* ICMODE_DECOMPRESS */
+    int zoom = m == 5 ? 2 : 1;
+    long r;
+    if (m == 0) {
+        out.h = in24;
+    } else {
+        out = m == 1 || m == 3 ? *gp : *cube;
+        out.h.biWidth = zoom * W;
+        out.h.biHeight = zoom * H;
+        out.h.biSizeImage = zoom * zoom * W * H;
+    }
+    if (m == 3)
+        fprintf(log_, "  SET_PALETTE of the cube: %ld\n",
+                (long)proc(d, (HDRVR)1, ICM_USER + 29, (LPARAM)cube, 0));
+    if (m < 4) {
+        ICDEC dc;
+        proc(d, (HDRVR)1, ICM_USER + 12, (LPARAM)&cbi, (LPARAM)&out.h);
+        memset(&dc, 0, sizeof dc);
+        dc.lpbiInput = &cbi;
+        dc.lpInput = packed;
+        dc.lpbiOutput = &out.h;
+        dc.lpOutput = pix[m];
+        r = (long)proc(d, (HDRVR)1, ICM_USER + 13, (LPARAM)&dc, sizeof dc);
+        proc(d, (HDRVR)1, ICM_USER + 14, 0, 0);
+    } else {
+        ICDECEX ex;
+        memset(&ex, 0, sizeof ex);
+        ex.lpbiSrc = &cbi;
+        ex.lpSrc = packed;
+        ex.lpbiDst = &out.h;
+        ex.lpDst = pix[m];
+        ex.dxDst = zoom * W;
+        ex.dyDst = zoom * H;
+        ex.dxSrc = W;
+        ex.dySrc = H;
+        proc(d, (HDRVR)1, ICM_USER + 60, (LPARAM)&ex, sizeof ex);
+        r = (long)proc(d, (HDRVR)1, ICM_USER + 62, (LPARAM)&ex, sizeof ex);
+        proc(d, (HDRVR)1, ICM_USER + 63, 0, 0);
+    }
+    proc(d, (HDRVR)1, DRV_CLOSE, 0, 0);
+    {
+        char t[5];
+        sprintf(t, "%c%03X", '0' + m, frame_no);
+        rec(t, pix[m], m == 0 ? W * H * 3 : zoom * zoom * W * H);
+    }
+    return r;
+}
+
+/* How many of pix[m]'s pixels differ from pix[base]'s, each of which
+ * stands for zoom by zoom of them, and how many are outside 10..245. */
+static void report(int base, int m, int zoom, const char *what)
+{
+    long diff = 0, low = 0;
+    int x, y;
+    for (y = 0; y < zoom * H; y++)
+        for (x = 0; x < zoom * W; x++) {
+            BYTE p = pix[m][y * zoom * W + x];
+            diff += p != pix[base][y / zoom * W + x / zoom];
+            low += p < 10 || p > 245;
+        }
+    fprintf(log_, "  %s: %ld pixels differ from GET_PALETTE's colours' picture, %ld outside 10..245\n",
+            what, diff, low);
+}
+
 int main(int argc, char **argv)
 {
     HMODULE lib;
     const char *dll;
     DWORD c, d, flags, ckid, size;
-    BI8 gp, cube, out8;
+    BI8 gp, cube;
     BITMAPINFOHEADER out24;
     ICCOMP cc;
     int k, m, i;
@@ -145,6 +237,7 @@ int main(int argc, char **argv)
             (long)proc(d, (HDRVR)1, ICM_USER + 30, (LPARAM)cbuf, (LPARAM)&gp));
     gp.h.biClrUsed = 256;
     rec("gpal", &gp, sizeof gp);
+    proc(d, (HDRVR)1, DRV_CLOSE, 0, 0);
     cube = gp;
     for (i = 0; i < 256; i++) {
         BYTE v = (BYTE)(i < 216 ? 0 : (i - 216) * 255 / 39);
@@ -153,10 +246,10 @@ int main(int argc, char **argv)
         cube.c[i].rgbBlue = i < 216 ? (BYTE)(i % 6 * 51) : v;
         cube.c[i].rgbReserved = 0;
     }
-    out24 = in24;
 
     for (k = 0; k < FRAMES; k++) {
         make(k);
+        frame_no = k;
         memset(&cc, 0, sizeof cc);
         cc.dwFlags = 1; /* ICCOMPRESS_KEYFRAME */
         cc.lpbiOutput = &cbi;
@@ -173,48 +266,15 @@ int main(int argc, char **argv)
         size = cbi.biSizeImage;
         fprintf(log_, " %lu bytes\n", (unsigned long)size);
         rec("src ", rgb, sizeof rgb);
-        for (m = 0; m < 4; m++) {
-            ICDEC dc;
-            LPBITMAPINFOHEADER ob;
-            if (m == 0) {
-                ob = &out24;
-            } else {
-                out8 = m == 2 ? cube : gp;
-                ob = &out8.h;
-                if (m == 3)
-                    proc(d, (HDRVR)1, ICM_USER + 29, (LPARAM)&out8, 0);
-            }
-            proc(d, (HDRVR)1, ICM_USER + 12, (LPARAM)&cbi, (LPARAM)ob);
-            memset(&dc, 0, sizeof dc);
-            dc.lpbiInput = &cbi;
-            dc.lpInput = packed;
-            dc.lpbiOutput = ob;
-            dc.lpOutput = pix[m];
-            fprintf(log_, "  DECOMPRESS to %s: %ld\n",
-                    m == 0 ? "24 bits" : m == 1 ? "8 bits, GET_PALETTE's colours"
-                    : m == 2 ? "8 bits, a 6x6x6 cube" : "8 bits, SET_PALETTE",
-                    (long)proc(d, (HDRVR)1, ICM_USER + 13, (LPARAM)&dc, sizeof dc));
-            proc(d, (HDRVR)1, ICM_USER + 14, 0, 0);
-            {
-                char t[5];
-                sprintf(t, "%c%03X", '0' + m, k);
-                rec(t, pix[m], m == 0 ? W * H * 3 : W * H);
-            }
-        }
-        {
-            long diff2 = 0, diff3 = 0, low = 0;
-            for (i = 0; i < W * H; i++) {
-                diff2 += pix[1][i] != pix[2][i];
-                diff3 += pix[1][i] != pix[3][i];
-                low += pix[1][i] < 10 || pix[1][i] > 245;
-            }
-            fprintf(log_, "  8-bit pixels that differ from GET_PALETTE's output: cube %ld, SET_PALETTE %ld; outside 10..245: %ld\n",
-                    diff2, diff3, low);
-        }
+        for (m = 0; m < CASES; m++)
+            fprintf(log_, "  %s: %ld\n", names[m], decode(m, &gp, &cube));
+        report(1, 2, 1, "8 bits, the cube's colours in the table");
+        report(1, 3, 1, "8 bits, after SET_PALETTE of the cube");
+        report(1, 4, 1, "ICM_DECOMPRESSEX, the cube's colours in the table");
+        report(1, 5, 2, "ICM_DECOMPRESSEX doubled, the cube's colours in the table");
     }
     proc(c, (HDRVR)1, ICM_USER + 9, 0, 0);
     proc(c, (HDRVR)1, DRV_CLOSE, 0, 0);
-    proc(d, (HDRVR)1, DRV_CLOSE, 0, 0);
     fprintf(log_, "done\n");
     fclose(log_);
     if (dump) fclose(dump);
