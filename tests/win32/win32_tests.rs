@@ -25763,6 +25763,55 @@ fn kernel32_has_windows_98s_ordinals_and_loads_16_bit_dlls() {
 }
 
 #[test]
+fn thunk_init_ls_fails_as_windows_98s_without_the_thunk_data() {
+    // ThunkInitLS, KERNEL32's #43, returns 0 and leaves the thunk as it
+    // was, as Windows 98 SE's does (fixtures/probe-thunkinitls): with the
+    // last error 2 when the 16-bit DLL isn't there, and with the last
+    // error as it was when the DLL has no thunk data of that name, as the
+    // built-in COMMDLG.DLL has none for Windows 95's COMDLG32.DLL.
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["#43", "SetLastError", "GetLastError", "ExitProcess"],
+    )];
+    let mut data = vec![0u8; 0x100];
+    data[..13].copy_from_slice(b"NOSUCH16.DLL\0");
+    data[0x10..0x1C].copy_from_slice(b"COMMDLG.DLL\0");
+    data[0x20..0x37].copy_from_slice(b"DlgThkConnectionDataLS\0");
+    data[0x40..0x4D].copy_from_slice(b"COMDLG32.DLL\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        for (step, dll16, error) in [(1, 0x00, 2), (4, 0x10, 0xABCD)] {
+            a.mov(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.push(0xABCD)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x40) as i32)?;
+            a.push(l.at(dll16) as i32)?;
+            a.push(0x40)?;
+            a.push(l.at(0x20) as i32)?;
+            a.push(l.at(0x80) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(ebx, step)?;
+            a.test(eax, eax)?;
+            a.jne(fail)?;
+            a.mov(ebx, step + 1)?;
+            a.cmp(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.jne(fail)?;
+            a.call(l.import(2))?;
+            a.mov(ebx, step + 2)?;
+            a.cmp(eax, error)?;
+            a.jne(fail)?;
+        }
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.int3()
+    });
+    let (code, text) = run("thunk_init_ls", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+#[test]
 fn built_in_dlls_export_windows_98_ses_ordinals() {
     // GetProcAddress by Windows 98 SE's ordinal finds the function it
     // finds by name: KERNEL32's GetStartupInfoA (441), GetStartupInfoW

@@ -2723,6 +2723,16 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_tab(user(cpu), args[0], args[1], args[2] != 0))
 }
 
+/// The first control of `dlg` with WS_TABSTOP that can take the focus, or
+/// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
+/// the first control there, as Windows 98 SE does (#3862). The property
+/// sheet takes a wizard page's focus from this, so a page with no tab
+/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
+/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
+    next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
 /// GetNextDlgGroupItem(hwnd, control, previous).
 pub fn get_next_dlg_group_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_group_item(user(cpu), args[0], args[1], args[2] != 0))
