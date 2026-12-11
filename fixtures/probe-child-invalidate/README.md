@@ -102,12 +102,14 @@ creating a static doesn't repaint the parent under it.
 
 ## The branch
 
-The built-in Windows of the branch, `results-rust-dos.txt`, gives the
-children WM_NCPAINT and WM_ERASEBKGND where Windows 98 SE does, and a
-WM_NCPAINT for RDW_FRAME inside the client area. The lines that still
-differ in the first part are the last three points above (#3824).
-In the second part the statics other than etched lines match, and the
-static control's own differences listed for main stay. Because an
-etched line keeps its 100 by 100, the parent's 20,20-30,30 now reaches
-it with WM_ERASEBKGND, and its WM_CTLCOLORSTATIC count in Wine's
-static.c goes from 1 to 2. These are #3866.
+The built-in Windows of the branch at a955cd18c ran the same program;
+its log is `results-rust-dos.txt`. It gives the children WM_NCPAINT and
+WM_ERASEBKGND where Windows 98 SE does, a WM_NCPAINT for RDW_FRAME
+inside the client area, and validates a child's frame with its parent's
+RDW_VALIDATE | RDW_ALLCHILDREN. The lines that still differ in the
+first part are the filtered PeekMessage and WM_NCPAINT's wParam
+(#3824). In the second part the statics other than etched lines match,
+and the static control's own differences listed for main stay (#3866).
+Because an etched line keeps its 100 by 100, the parent's 20,20-30,30
+now reaches it with WM_ERASEBKGND, and its WM_CTLCOLORSTATIC count in
+Wine's static.c goes from 1 to 2.

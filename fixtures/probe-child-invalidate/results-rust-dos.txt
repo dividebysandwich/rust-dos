@@ -96,10 +96,8 @@ RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
   B update 0 0,0-0,0
 then RedrawWindow(parent, 0,0-100,100, VALIDATE|ALLCHILDREN):
   parent update 0 0,0-0,0
-  A update 1 0,0-0,0
+  A update 0 0,0-0,0
   B update 0 0,0-0,0
-  A WM_NCPAINT 1
-  A WM_PAINT rect 0,0-0,0 erase 0
   end
 RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
   parent update 0 0,0-0,0
@@ -191,10 +189,8 @@ RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
   B update 0 0,0-0,0
 then RedrawWindow(parent, 0,0-100,100, VALIDATE|ALLCHILDREN):
   parent update 0 0,0-0,0
-  A update 1 0,0-0,0
+  A update 0 0,0-0,0
   B update 0 0,0-0,0
-  A WM_NCPAINT 1
-  A WM_PAINT rect 0,0-0,0 erase 0
   end
 RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
   parent update 0 0,0-0,0
