@@ -1317,7 +1317,7 @@ fn sc_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
 
 /// PROPSHEET_ShowPage: the page shown, the one before hidden; a
 /// wizard takes the page's caption and puts the focus on its first
-/// control.
+/// control with WS_TABSTOP, if it has one.
 fn show(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let Some(mut sheet) = get(cpu, id) else {
         return Vec::new();
