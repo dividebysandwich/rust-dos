@@ -1862,6 +1862,9 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if state(cpu).get(id).is_some_and(|o| o.refs == 1) && filter::has_filters(cpu, id) {
         return filter::close(cpu, id);
     }
+    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && graph::graph(cpu, id).is_some() {
+        return graph::release_last(cpu, id);
+    }
     Some(drop_ref(cpu, id))
 }
 

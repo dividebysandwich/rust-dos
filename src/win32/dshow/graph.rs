@@ -219,6 +219,24 @@ pub fn close(cpu: &mut Cpu, id: u32) {
     super::free_event(cpu, event);
 }
 
+/// IUnknown::Release of the graph `id`'s last reference: the video
+/// renderer's window is destroyed before the graph goes, as quartz's
+/// renderer destroys it when the graph lets go of it. Destroying it
+/// while it is active activates another window: on Windows 98 SE the
+/// program's window is active again when Release returns, after
+/// put_Owner(NULL) had made the renderer's window top-level and active
+/// (fixtures/probe-show-maximized, dsprb.c). The device's close then
+/// finds no window to post WM_CLOSE to.
+pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    with_calls(cpu, |cpu| {
+        let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
+        if window != 0 && user32::user(cpu).is_window(window) {
+            call(cpu, "DestroyWindow", &[window], &[])?;
+        }
+        Ok(super::drop_ref(cpu, id))
+    })
+}
+
 pub(super) fn graph(cpu: &mut Cpu, id: u32) -> Option<&mut Graph> {
     match super::kind(cpu, id)? {
         Kind::Graph { g } => Some(g),

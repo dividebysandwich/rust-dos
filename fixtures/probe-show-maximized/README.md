@@ -104,3 +104,44 @@ Windows has no taskbar, so 648 by 488 where Windows 98 SE cuts to 648
 by 460), SWP_NOMOVE added when the place doesn't change, and the frame
 of a WS_POPUP | WS_THICKFRAME window (J) and of a captioned child (L),
 which are #3833.
+
+## DirectShow: the renderer's window at the graph's last Release
+
+Formula 1 (1997) plays its intro film through a DirectShow graph in its
+maximized window, gives the video window back to the desktop with
+put_Owner(NULL), releases the graph and calls
+ShowWindow(SW_SHOWMAXIMIZED) on its window. Once that ShowWindow no
+longer activates a window that is maximized and shown already (case H),
+the program's window has to be active again by then on its own.
+
+`dsprb.c` does the same with `TEST.AVI`, a film of 20 uncompressed 64
+by 48 frames that `mkavi.py` writes, and logs the active, foreground
+and focus windows at each step, and whether the renderer's window is
+there, shown, whose child it is and whose thread it belongs to. Its
+logs are `results-dsprb-win98se-86box.txt`,
+`results-dsprb-rust-dos-main.txt` (main, c22963f72) and
+`results-dsprb-rust-dos.txt` (the branch).
+
+On Windows 98 SE, put_Owner(NULL) makes the renderer's window, which
+belongs to quartz's own thread, top-level and active. The graph's last
+Release destroys it, and the program's window is active again before
+Release returns. ShowWindow then finds it active.
+
+The built-in Windows of main left the renderer's window in place at the
+Release, still active: closing the graph's device posted it WM_CLOSE,
+which waits for the program's message loop. Main's
+ShowWindow(SW_SHOWMAXIMIZED) then activated the program's window. With
+the branch's ShowWindow, which leaves a shown maximized window as it is
+(case H), the renderer's window would stay active until a message loop
+took the WM_CLOSE, which Formula 1's didn't in the run on the branch's
+earlier commit: its menu stayed black. The branch destroys the window at
+the last Release, and the program's window is active again there, as on
+Windows 98 SE.
+
+Other differences in these logs stay as they are on main: Run returns
+S_FALSE on Windows 98 SE, which goes on to the running state on quartz's
+thread, and S_OK on the built-in one; while the film plays, the focus is
+on the renderer's window on Windows 98 SE and on the program's on the
+built-in one; the renderer's window belongs to the program's thread on
+the built-in Windows; and ShowWindow of a shown window returns 16 on
+Windows 98 SE and 1 on the built-in one (both nonzero).
