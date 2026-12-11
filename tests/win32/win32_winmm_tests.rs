@@ -3730,12 +3730,12 @@ fn a_loop_that_polls_a_movies_mode_by_string_is_skipped_until_the_play_ends() {
 /// The AVIFIL32 functions a player's video code binds with the rest
 /// though it never calls them (Age of Wonders' video package stops when
 /// one is missing): GetProcAddress finds each, counted in the low bits
-/// of the exit code. AVIStreamCreate with no handler fails with
-/// AVIERR_UNSUPPORTED and clears the stream pointer, as in Wine's
-/// api.c: bit 7.
+/// of the exit code. AVIFileReadData of something that isn't one of
+/// AVIFIL32's files fails with AVIERR_BADHANDLE, as the other AVIFile
+/// functions do, and leaves the size alone: bit 7.
 #[test]
 fn avifil32_has_the_functions_video_code_binds() {
-    const NAMES: [&str; 13] = [
+    const NAMES: [&str; 14] = [
         "AVIFileReadData",
         "AVIFileWriteData",
         "AVIFileEndRecord",
@@ -3749,9 +3749,10 @@ fn avifil32_has_the_functions_video_code_binds() {
         "AVISaveVA",
         "AVISave",
         "AVISaveA",
+        "CreateEditableStream",
     ];
     const SLOT: u32 = 0x1F0;
-    const AVIERR_UNSUPPORTED: u32 = 0x8004_4065;
+    const AVIERR_BADHANDLE: u32 = 0x8004_406C;
     let mut data = [0; 0x200];
     put(&mut data, 0, b"AVIFIL32.DLL\0");
     let mut at = 0x10;
@@ -3782,18 +3783,18 @@ fn avifil32_has_the_functions_video_code_binds() {
                 a.add(ebx, ecx)?;
             }
             a.mov(dword_ptr(l.at(SLOT)), 0x1234)?;
-            a.push(l.at(offsets[5]) as i32)?;
+            a.push(l.at(offsets[0]) as i32)?;
             a.push(esi)?;
             a.call(l.import(2))?;
             a.test(eax, eax)?;
             a.je(done)?;
-            for arg in [0, 0, 0, l.at(SLOT) as i32] {
+            for arg in [l.at(SLOT) as i32, 0, 0, 0] {
                 a.push(arg)?;
             }
             a.call(eax)?;
-            a.cmp(eax, AVIERR_UNSUPPORTED as i32)?;
+            a.cmp(eax, AVIERR_BADHANDLE as i32)?;
             a.jne(done)?;
-            a.cmp(dword_ptr(l.at(SLOT)), 0)?;
+            a.cmp(dword_ptr(l.at(SLOT)), 0x1234)?;
             a.jne(done)?;
             a.or(ebx, 0x80)?;
             a.set_label(&mut done)?;
@@ -3805,6 +3806,6 @@ fn avifil32_has_the_functions_video_code_binds() {
     for core in CORES {
         let mut cpu = machine("avifil32-binds", core, &[("T.EXE", exe.clone())], |_| {});
         run_to_exit(&mut cpu, 1_000, |_| {});
-        assert_eq!(cpu.errorlevel, 0x8D, "{core:?}: {:?}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x8E, "{core:?}: {:?}", printed(&cpu));
     }
 }

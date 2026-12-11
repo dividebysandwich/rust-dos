@@ -4735,6 +4735,7 @@ AVISaveOptionsFree
 AVISaveVA
 AVISave
 AVISaveA
+CreateEditableStream
 
 DLL DINPUT8.DLL
 DirectInput8Create
