@@ -24,8 +24,8 @@ message box, which the plan leaves open.
 The game's network thread calls `select` in a loop. On `5e45efb19`
 (#3911) its socket is INVALID_SOCKET, as the built-in WSOCK32 makes no
 socket out of a LAN room, and each call fails at once. On `853da3e9a`
-(the same with #3916) it has a socket, and each call waits for its
-timeout:
+(the same with #3916's first commit) it has a socket, and each call
+waits for its timeout:
 
 | | `5e45efb19` | `853da3e9a` |
 |---|---|---|

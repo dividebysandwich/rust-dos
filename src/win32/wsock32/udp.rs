@@ -457,14 +457,17 @@ fn write_sockaddr(cpu: &mut Cpu, at: u32, len_at: u32, address: SocketAddrV4) ->
 }
 
 /// Bind socket `id` to `address`:`port`, a free port for port 0. Any
-/// loopback address and the LAN address can be bound (6). A machine
-/// that was never in a room, which has no LAN address, binds any
-/// address, as Windows 98 SE with TCP/IP and no network card does (6 of
-/// `results-win98se-86box-no-card.txt`).
+/// loopback address and the LAN address can be bound (6). Any other
+/// address isn't the machine's, and gives WSAEADDRNOTAVAIL, as the
+/// Windows Sockets reference says under bind's return values. A machine
+/// that was never in a room has no LAN address, so it binds 0.0.0.0 and
+/// 127.0.0.0/8, as Windows 98 SE with no network card does (6 of
+/// `results-win98se-86box-no-card.txt`; that run's "dead(.77)" and
+/// "subnet-bcast" binds were of 0.0.0.0, as the probe works them out
+/// from an own address it didn't have).
 fn bind_to(cpu: &mut Cpu, id: u32, address: Ipv4Addr, port: u16) -> Result<(), u32> {
     let own = lan_address(cpu);
-    if own.is_some() && !address.is_unspecified() && !address.is_loopback() && Some(address) != own
-    {
+    if !address.is_unspecified() && !address.is_loopback() && Some(address) != own {
         return Err(WSAEADDRNOTAVAIL);
     }
     let address = u32::from(address);
@@ -604,10 +607,12 @@ fn send_datagram(
         return fail(cpu, WSAEACCES);
     }
     let own = lan_address(cpu);
-    // A machine that was never in a room sends anywhere with no error,
-    // and only what goes to 127.0.0.0/8 arrives, as on Windows 98 SE
-    // with no network card: not its broadcasts, not even to itself (10,
-    // 11, 12 and 13 of `results-win98se-86box-no-card.txt`).
+    // A machine that was never in a room sends with no error, and only
+    // what goes to 127.0.0.0/8 arrives, as on Windows 98 SE with no
+    // network card: what goes to 0.0.0.0 and to 255.255.255.255 is sent
+    // and lost (9 to 13 of `results-win98se-86box-no-card.txt`). That
+    // run sent to no other address, so a unicast to another host goes
+    // the same way until a probe shows otherwise (#3927).
     let nowhere = own.is_none() && !address.is_loopback();
     let to_room = is_broadcast(cpu, address) || in_network(cpu, address);
     if !nowhere
@@ -1706,11 +1711,12 @@ mod tests {
         let tx = bound(&mut cpu, Ipv4Addr::LOCALHOST, 0);
         assert_eq!(send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, 7200, b"lo"), 2);
         assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 1);
-        // Any address binds, and what goes anywhere but loopback is
-        // sent and arrives nowhere, broadcasts too.
-        write_address(&mut cpu, Ipv4Addr::new(0, 0, 0, 77), 0);
+        // Only 0.0.0.0 and loopback addresses bind. What goes anywhere
+        // but loopback is sent and arrives nowhere, broadcasts too.
+        write_address(&mut cpu, Ipv4Addr::new(10, 11, 12, 13), 0);
         let other = udp(&mut cpu);
-        assert_eq!(bind(&mut cpu, &[other, ADDR, 16]), Some(0));
+        assert_eq!(bind(&mut cpu, &[other, ADDR, 16]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEADDRNOTAVAIL);
         let far = Ipv4Addr::new(10, 1, 2, 3);
         assert_eq!(send_to(&mut cpu, tx, far, 7200, b"far"), 3);
         let anyone = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 0);

@@ -223,9 +223,9 @@ fn next_token(cpu: &mut Cpu) -> u32 {
     }
 }
 
-/// The local host's address: the loopback one, which a Winsock with
-/// only the loopback interface gives for the machine's own name. What
-/// Windows 98 gives there with no network adapter isn't probed.
+/// The local host's address: the loopback one, which Windows 98 SE
+/// with no network adapter gives for the machine's own name and for ""
+/// (probe-winsock-udp, 2 of `results-win98se-86box-no-card.txt`).
 const LOOPBACK: [u8; 4] = [127, 0, 0, 1];
 
 /// The layout of the block of Winsock's answers: the HOSTENT, the empty
