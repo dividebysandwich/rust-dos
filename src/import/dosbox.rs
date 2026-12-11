@@ -100,21 +100,28 @@ pub fn import_in(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Pa
     };
     // A Windows of files (3.1, say) set up in DOSBox on its S3 card has
     // the S3's driver, as one installed on a hard disk has: the system
-    // the game asks for, or a Windows in a mounted folder whose display
-    // driver is the S3's, as eXo's Windows 3.x games each have one.
-    // Without the card the driver asks the BIOS for S3 modes it hasn't
-    // got, and Windows ends at once.
+    // the game asks for, or a Windows on one of its drives (a folder or a
+    // package's archive) whose display driver is the S3's, as eXo's
+    // Windows 3.x games each have one. Without the card the driver asks
+    // the BIOS for S3 modes it hasn't got, and Windows ends at once. A
+    // disk the package boots (`boot_os`) runs in place of the
+    // configuration's commands: the Windows on its drives doesn't start
+    // then, and the booted system keeps the card it has.
     let machine = imported
         .settings
         .iter()
         .find(|(_, k, _)| *k == "machine")
         .map(|(_, _, v)| v.as_str());
+    let booted = os
+        .as_deref()
+        .and_then(|os| os_system(&scan, os))
+        .is_some_and(|system| !scan.holds_files(&system));
     if wants_s3(texts)
         && matches!(machine, None | Some("svga"))
         && (os
             .as_deref()
             .is_some_and(|os| on_system_of_files(&imported, &scan, os))
-            || imported.drives.iter().any(|d| has_s3_windows(&d.path)))
+            || (!booted && imported.drives.iter().any(|d| has_s3_windows(&d.path))))
     {
         imported.set("emulator", "machine", "svga_s3");
     }
@@ -188,34 +195,37 @@ fn wants_s3(texts: &[&str]) -> bool {
         .is_none_or(dosbox_s3)
 }
 
-/// Whether the folder `root` holds a Windows whose display driver
-/// (`display.drv` in the `[boot]` section of `WINDOWS\SYSTEM.INI`) is
-/// one of the S3's, named `S3*.DRV`: Windows 3.1's `S3.DRV`, and S3's
-/// own `S3TRIO.DRV` and `S3VSND.DRV`.
+/// Whether the drive `root`, a folder or a package's archive, holds a
+/// Windows whose display driver (`display.drv` in the `[boot]` section of
+/// `WINDOWS\SYSTEM.INI`, read as Windows reads it) is one of the S3's,
+/// named `S3*.DRV`: Windows 3.1's `S3.DRV`, and S3's own `S3TRIO.DRV` and
+/// `S3VSND.DRV`.
 fn has_s3_windows(root: &Path) -> bool {
-    if !crate::hostfs::is_dir(root) {
-        return false;
-    }
-    let Ok(bytes) = crate::hostfs::read(host_path(root, "WINDOWS\\SYSTEM.INI")) else {
+    let ini = if crate::hostfs::is_dir(root) {
+        crate::hostfs::read(host_path(root, "WINDOWS\\SYSTEM.INI")).ok()
+    } else if crate::archive::is_archive_name(root) {
+        crate::archive::read_member(&root.join("WINDOWS").join("SYSTEM.INI"))
+            .and_then(Result::ok)
+    } else {
+        None
+    };
+    let Some(ini) = ini else {
         return false;
     };
-    let mut boot = false;
-    String::from_utf8_lossy(&bytes).lines().map(str::trim).any(|line| {
-        if line.starts_with('[') {
-            boot = line.eq_ignore_ascii_case("[boot]");
-            return false;
-        }
-        boot && line.split_once('=').is_some_and(|(key, value)| {
-            key.trim().eq_ignore_ascii_case("display.drv")
-                && value.trim().to_ascii_uppercase().starts_with("S3")
-        })
-    })
+    crate::win32::kernel32::profile_text_value(&ini, b"boot", b"display.drv")
+        .is_some_and(|driver| driver.to_ascii_uppercase().starts_with(b"S3"))
+}
+
+/// The system `os` names: the package's own, or one of the OS images
+/// folder's, as `boot_os` takes it.
+fn os_system(scan: &crate::automount::Scan, os: &str) -> Option<PathBuf> {
+    scan.system(os).or_else(|| crate::os_images::find(os))
 }
 
 /// Whether the system `os` is files on C: (`boot_os`) rather than a
 /// disk booted.
 fn on_system_of_files(imported: &Imported, scan: &crate::automount::Scan, os: &str) -> bool {
-    let Some(system) = scan.system(os).or_else(|| crate::os_images::find(os)) else {
+    let Some(system) = os_system(scan, os) else {
         return false;
     };
     scan.holds_files(&system)
@@ -1322,7 +1332,8 @@ mod tests {
 
     /// A Windows 3.x in a mounted folder with the S3's display driver, as
     /// each of eXo's Windows 3.x games has, keeps the S3; one with
-    /// another driver, or another card, stays as it is.
+    /// another driver, another card, or a disk booted in its place stays
+    /// as it is.
     #[test]
     fn a_windows_folder_with_the_s3_s_driver_keeps_the_s3() {
         let dir = scratch("windows-s3-driver");
@@ -1330,26 +1341,75 @@ mod tests {
         fs::create_dir_all(&windows).unwrap();
         let machine = |ini: &str, conf: &str| {
             fs::write(windows.join("SYSTEM.INI"), ini).unwrap();
-            get(&import(&[conf], std::slice::from_ref(&dir), "x", None), "machine")
+            get(
+                &import(&[conf], std::slice::from_ref(&dir), "x", None),
+                "machine",
+            )
         };
         let conf = "[dosbox]\nmachine=svga_s3\n[autoexec]\nmount c .\\game\nc:\nwin runexit game\n";
         let s3 = "[boot]\r\nshell=progman.exe\r\ndisplay.drv=S3VSND.DRV\r\n[386Enh]\r\n";
         assert_eq!(machine(s3, conf).as_deref(), Some("svga_s3"));
-        assert_eq!(machine(&s3.replace("S3VSND", "s3trio"), conf).as_deref(), Some("svga_s3"));
+        assert_eq!(
+            machine(&s3.replace("S3VSND", "s3trio"), conf).as_deref(),
+            Some("svga_s3")
+        );
         assert_eq!(
             machine(s3, "[autoexec]\nmount c .\\game\nc:\nwin\n").as_deref(),
             Some("svga_s3"),
             "DOSBox's default machine"
         );
         let vga = "[boot]\r\ndisplay.drv=vga.drv\r\n[keyboard]\r\ndisplay.drv=S3VSND.DRV\r\n";
-        assert_eq!(machine(vga, conf).as_deref(), Some("svga"), "only [boot] counts");
+        assert_eq!(
+            machine(vga, conf).as_deref(),
+            Some("svga"),
+            "only [boot] counts"
+        );
+        // Windows takes the key's first line in the first [boot].
+        let twice = "[boot]\ndisplay.drv=vga.drv\ndisplay.drv=S3.DRV\n[boot]\ndisplay.drv=S3.DRV\n";
+        assert_eq!(
+            machine(twice, conf).as_deref(),
+            Some("svga"),
+            "the first line counts"
+        );
         assert_eq!(
             machine(s3, &conf.replace("svga_s3", "svga_et4000")).as_deref(),
             Some("svga_et4000")
         );
+        // The folder as a package's C:, which keeps the S3, unless the
+        // package boots a disk in its place: that system's driver isn't
+        // the folder's.
+        let os = dir.join("os");
+        fs::create_dir_all(&os).unwrap();
+        fs::write(os.join("Win98S3Test.img"), "").unwrap();
+        crate::os_images::add_search_dir(os);
+        let package = |conf: &str| {
+            let game = dir.join("game");
+            get(
+                &import_in(&[conf], std::slice::from_ref(&dir), "x", None, Some(&game)),
+                "machine",
+            )
+        };
+        assert_eq!(package("[autoexec]\nwin\n").as_deref(), Some("svga_s3"));
+        let booted = package("[dosbox]\nmachine=svga_s3\n[rust-dos]\nos=win98s3test\n");
+        assert_eq!(booted.as_deref(), Some("svga"), "a booted disk");
+        // A package's archive, with the Windows in it, is a drive as the
+        // folder is.
+        let zipped = dir.join("zipped.dosz");
+        let files = [
+            ("GAME.EXE", b"MZ".as_slice(), false),
+            ("Windows/System.ini", s3.as_bytes(), true),
+        ];
+        fs::write(&zipped, crate::archive::zip::tests::zip(&files)).unwrap();
+        let texts = ["[autoexec]\nwin\n"];
+        let imported = import_in(&texts, std::slice::from_ref(&dir), "x", None, Some(&zipped));
+        assert_eq!(get(&imported, "machine").as_deref(), Some("svga_s3"));
         fs::remove_file(windows.join("SYSTEM.INI")).unwrap();
         let imported = import(&[conf], std::slice::from_ref(&dir), "x", None);
-        assert_eq!(get(&imported, "machine").as_deref(), Some("svga"), "no Windows");
+        assert_eq!(
+            get(&imported, "machine").as_deref(),
+            Some("svga"),
+            "no Windows"
+        );
     }
 
     #[test]

@@ -2030,12 +2030,12 @@ order.
   A DOSBox configuration's `svga_s3`, DOSBox's default, imports as `svga`,
   which is what DOS games get from it there; one that boots a hard disk,
   runs in a Windows of files (a package's `os=win311`), or mounts a folder
-  with a Windows whose display driver is the S3's (`display.drv=S3*.DRV` in
-  `WINDOWS\SYSTEM.INI`, as in each game of eXoWin3x), keeps `svga_s3`, as
-  that Windows was installed with the S3's driver (unless the package's `os`
-  boots another system in its place). `machine=` in its `[rust-dos]` or
-  `[emulator]` section goes over the import's, as rust-dos's other settings
-  there do (see
+  or a package's archive with a Windows whose display driver is the S3's
+  (`display.drv=S3*.DRV` in `WINDOWS\SYSTEM.INI`, as in each game of
+  eXoWin3x), keeps `svga_s3`, as that Windows was installed with the S3's
+  driver (unless the package's `os` boots another system in its place).
+  `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
+  import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
 * `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
   `monochrome`, `composite`, `composite_era`, `monitor_effects` and
