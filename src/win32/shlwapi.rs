@@ -84,6 +84,8 @@ static APIS: &[Api] = &[
     stdcall("UrlGetLocationW", 694, 1, url_get_location_w),
     stdcall("PathFindExtensionW", 474, 1, path_find_extension_w),
     stdcall("PathFindFileNameW", 476, 1, path_find_file_name_w),
+    stdcall("UrlIsW", 704, 2, url_is_w),
+    stdcall("CreateFileWrapW", 52, 7, create_file_wrap_w),
 ];
 
 const TRUE: u32 = 1;
@@ -307,6 +309,7 @@ const E_INVALIDARG: u32 = 0x8007_0057;
 const URL_UNESCAPE_INPLACE: u32 = 0x0010_0000;
 const URL_DONT_UNESCAPE_EXTRA_INFO: u32 = 0x0200_0000;
 const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_PATH_NOT_FOUND: u32 = 3;
 const ERROR_BUFFER_OVERFLOW: u32 = 111;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
@@ -592,6 +595,38 @@ fn url_get_location_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
+/// Whether `url` is of the kind `kind` asks, as UrlIsW answers: a URL
+/// (URLIS_URL, 0), one with no '/' after its scheme's ':' (URLIS_OPAQUE,
+/// 1), a file URL (URLIS_FILEURL, 3), one that ends with '/'
+/// (URLIS_DIRECTORY, 5) or one with a '?' (URLIS_HASQUERY, 6). The probe
+/// found no URL that is URLIS_NOHISTORY (2) or URLIS_APPLIABLE (4), nor
+/// any kind of a string that isn't a URL; those are FALSE.
+fn url_is(url: &[u16], kind: u32) -> bool {
+    if !has_scheme(url) {
+        return false;
+    }
+    let colon = url.iter().position(|&c| c == u16::from(b':')).unwrap_or(0);
+    let ascii = ascii_units(url);
+    match kind {
+        0 => true,
+        1 => url.get(colon + 1) != Some(&u16::from(b'/')),
+        3 => ascii[..colon].eq_ignore_ascii_case(b"file"),
+        5 => ascii.last() == Some(&b'/'),
+        6 => ascii.contains(&b'?'),
+        _ => false,
+    }
+}
+
+/// UrlIsW(url, kind): `url_is`. NULL gives FALSE.
+fn url_is_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[url, kind] = args else { unreachable!() };
+    if url == 0 {
+        return Some(FALSE);
+    }
+    let url = kernel32::read_wide_string(cpu, url)?;
+    Some(if url_is(&url, kind) { TRUE } else { FALSE })
+}
+
 /// A Unicode string as bytes for the ANSI path functions: each
 /// character in its place, those past 7Fh as 'a', which none of them
 /// looks for.
@@ -622,6 +657,18 @@ fn path_find_file_name_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(at + 2 * file_name_at(&path) as u32)
 }
 
+
+/// CreateFileWrapW(name, access, share, security, disposition, flags,
+/// template), ordinal 52: CreateFileA of the name in ANSI. NULL gives
+/// INVALID_HANDLE_VALUE and ERROR_PATH_NOT_FOUND, as CreateFileA does.
+fn create_file_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        super::set_last_error(cpu, ERROR_PATH_NOT_FOUND);
+        return Some(u32::MAX);
+    }
+    let name = ansi_at(cpu, args[0])?;
+    kernel32::create_file_named(cpu, &crate::dosstr::from_bytes(&name), args)
+}
 
 #[cfg(test)]
 mod tests {
@@ -718,6 +765,17 @@ mod tests {
         assert_eq!(path(b"FILE:///C:/a.xml"), some("C:\\a.xml"));
         assert_eq!(path(b"http://host/a.xml"), None);
         assert_eq!(path(b"C:\\a.xml"), None);
+    }
+
+    /// The probe's UrlIsW cases on Windows 98 SE, kinds 0 to 6.
+    #[test]
+    fn kinds_of_urls() {
+        let kinds = |u: &str| (0..7).map(|k| u8::from(url_is(&w(u), k))).collect::<Vec<_>>();
+        assert_eq!(kinds("file:///C:/a.xml"), [1, 0, 0, 1, 0, 0, 0]);
+        assert_eq!(kinds("file:///C:/dir/"), [1, 0, 0, 1, 0, 1, 0]);
+        assert_eq!(kinds("http://host/a.xml?q=1"), [1, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(kinds("mailto:a@b"), [1, 1, 0, 0, 0, 0, 0]);
+        assert_eq!(kinds("C:\\a.xml"), [0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]

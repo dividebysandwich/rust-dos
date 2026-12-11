@@ -298,14 +298,20 @@ pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
 /// OPEN_ALWAYS found the file there. Windows 95 does no overlapped I/O
 /// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[name, access, share, _, disposition, flags, _] = args else {
-        unreachable!()
-    };
-    if name == 0 {
+    if args[0] == 0 {
         set_error(cpu, super::ERROR_PATH_NOT_FOUND);
         return Some(INVALID_HANDLE_VALUE);
     }
-    let name = string_at(cpu, name)?;
+    let name = string_at(cpu, args[0])?;
+    create_file_named(cpu, &name, args)
+}
+
+/// CreateFileA of the file `name`, with the other arguments of `args`.
+pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    let &[_, access, share, _, disposition, flags, _] = args else {
+        unreachable!()
+    };
+    let name = name.to_string();
     // A VxD's name opens it whatever the other arguments say.
     match super::device::open(cpu, &name, disposition, flags) {
         Some(crate::win32::vxdldr::Opened::Done(vxd)) => {

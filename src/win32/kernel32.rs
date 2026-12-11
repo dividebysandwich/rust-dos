@@ -1495,6 +1495,13 @@ pub fn named_resource_data(
     module::named_resource_data(cpu, module, kind, name)
 }
 
+/// CreateFileA(name, access, share, security, disposition, flags,
+/// template) of the file `name`, with the other arguments of `args`, for
+/// SHLWAPI's wrapper of CreateFileW.
+pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    file::create_file_named(cpu, name, args)
+}
+
 /// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
 pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     module::find_resource_w(cpu, args)
