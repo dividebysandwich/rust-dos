@@ -2064,6 +2064,10 @@ impl Cpu {
         // The loops of a program that ends here get their summaries.
         crate::win32::trace::flush(self);
         self.bus.win32.reset();
+        // Under win32=auto the built-in Windows' files go with its last
+        // program, also when the frontend closed it or it aborted, which
+        // don't pass through win32::process_ended.
+        crate::win32::dll_files::sync(&mut self.bus);
         // The addresses of its values mean nothing to the next program.
         self.bus.freezes.clear();
         if self.bus.ems.is_some() {
@@ -2127,7 +2131,7 @@ impl Cpu {
     /// be passed over after a look at its headers: its caller charges
     /// what it read (`charge_program_read`).
     pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        self.bus.disk.file_data(filename)?.read().ok()
+        self.bus.disk.program_data(filename)?.read().ok()
     }
 
     /// Charge the drive of the program file `filename` for opening it and

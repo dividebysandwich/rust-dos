@@ -535,8 +535,9 @@ pub(crate) struct RunArgs {
     #[arg(long)]
     pub(crate) screen: bool,
 
-    /// Run Win32 console programs with the built-in Windows (the config
-    /// file's win32)
+    /// Have the built-in Windows on from the start (the config file's
+    /// win32=true); without it, it starts for the first Windows program
+    /// (win32=auto)
     #[arg(long)]
     pub(crate) win32: bool,
 

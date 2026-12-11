@@ -39,6 +39,7 @@
 
 use super::{address_of, calls, state};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, S_OK};
 use crate::win32::oleaut32::signature::{self, Kind, Method};
 use crate::win32::task::{Next, Task};
@@ -101,7 +102,18 @@ pub struct Export {
     /// when the last goes: all but a class object registered with
     /// CoRegisterClassObject, whose registration holds one.
     owned: bool,
+    /// The strong locks CoLockObjectExternal took on an export as
+    /// IUnknown, each one of `refs`, which their unlocks let go of and
+    /// nothing else does.
+    locks: Since<LOCKS_SAVED, u32>,
+    /// Whether `refs` has one more that the last unlock kept, without
+    /// fLastUnlockReleases: it stays until CoDisconnectObject or the end
+    /// of the apartment, or serves the next lock.
+    kept: Since<LOCKS_SAVED, bool>,
 }
+
+/// The W32 version that saves CoLockObjectExternal's locks.
+pub const LOCKS_SAVED: u16 = 172;
 
 /// A proxy: an object of a process standing for an export of another.
 #[derive(Clone, Debug, Default)]
@@ -385,6 +397,7 @@ fn export_object(cpu: &mut Cpu, object: u32, iid: &Guid, owned: bool) -> (u32, b
         iid: iid.0.to_vec(),
         refs: 1,
         owned,
+        ..Export::default()
     });
     (id, true)
 }
@@ -395,6 +408,67 @@ fn export_object(cpu: &mut Cpu, object: u32, iid: &Guid, owned: bool) -> (u32, b
 /// reference to the object.
 pub fn hold(cpu: &mut Cpu, object: u32) -> (u32, bool) {
     export_object(cpu, object, &com::IID_IUNKNOWN, true)
+}
+
+/// The export `hold` made of the running process's `object`, if there is
+/// one.
+fn held(cpu: &mut Cpu, object: u32) -> Option<&mut Export> {
+    let pid = current_pid(cpu);
+    rpc(cpu)
+        .exports
+        .iter_mut()
+        .find(|e| e.pid == pid && e.object == object && e.iid == com::IID_IUNKNOWN.0)
+}
+
+/// Take a CoLockObjectExternal lock on the running process's `object`:
+/// its export as IUnknown, as `hold` makes it, with a lock and a
+/// reference more, and whether the export is new, when the caller adds
+/// COM's reference to the object. A reference the last unlock kept
+/// serves the lock instead of a new one.
+pub fn lock(cpu: &mut Cpu, object: u32) -> bool {
+    if let Some(e) = held(cpu, object).filter(|e| *e.kept) {
+        *e.kept = false;
+        *e.locks += 1;
+        return false;
+    }
+    let (id, new) = hold(cpu, object);
+    if let Some(e) = export(cpu, id) {
+        *e.locks += 1;
+    }
+    new
+}
+
+/// What `unlock` did.
+pub enum Unlock {
+    /// The object had no lock, and nothing changed.
+    NotLocked,
+    /// A lock went, and its reference to the export went or was kept.
+    Unlocked,
+    /// The last lock went with the export's last reference: the caller
+    /// releases COM's reference to the object now.
+    Released,
+}
+
+/// Let go of a CoLockObjectExternal lock on the running process's
+/// `object`. Only the locks' own references go, never those of other
+/// holders such as the Running Object Table, and they go as `let_go`
+/// lets go of one. Without `last_unlock_releases`, the last lock's
+/// reference is kept instead.
+pub fn unlock(cpu: &mut Cpu, object: u32, last_unlock_releases: bool) -> Unlock {
+    let Some(e) = held(cpu, object).filter(|e| *e.locks > 0) else {
+        return Unlock::NotLocked;
+    };
+    *e.locks -= 1;
+    if *e.locks == 0 && !last_unlock_releases {
+        *e.kept = true;
+        return Unlock::Unlocked;
+    }
+    let id = e.id;
+    if let_go(cpu, id).is_some() {
+        Unlock::Released
+    } else {
+        Unlock::Unlocked
+    }
 }
 
 /// Let go of the reference `hold` took to the export `id`. When it was
@@ -2272,6 +2346,7 @@ fn factory_proxy(cpu: &mut Cpu, remote: &Remote) -> u32 {
                 iid: iid.0.to_vec(),
                 refs: 1,
                 owned: false,
+                ..Export::default()
             });
             id
         }
@@ -2305,7 +2380,9 @@ crate::state_fields!(Export {
     object,
     iid,
     refs,
-    owned
+    owned,
+    locks,
+    kept
 });
 crate::state_fields!(Proxy {
     this,

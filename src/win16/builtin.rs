@@ -488,12 +488,12 @@ pub fn stub_address(cpu: &Cpu, module: usize, name: &str) -> Option<u32> {
     Some(((sel as u32) << 16) | stub_offset(m, i)? as u32)
 }
 
-/// The offset of the stub of the function `i` of the system module `m`
-/// in its code segment: its place in the table, or in the order of an
-/// older table that a loaded state's segment has (`mend_order`). None
-/// when that segment has no stub for it: one from an older table lacks
-/// the functions put into the table's middle or appended since
-/// (`stubs_in`).
+/// The offset of the stub of the entry `i` of the system module `m` in
+/// its code segment, which every entry of the table has, constants and
+/// variables too: its place in the table, or in the order of an older
+/// table that a loaded state's segment has (`mend_order`). None when
+/// that segment has no stub for it: one from an older table lacks the
+/// entries put into the table's middle or appended since (`stubs_in`).
 pub fn stub_offset(m: &super::Module16, i: usize) -> Option<u16> {
     match &m.older {
         Some(older) => older.get(i).copied().flatten(),

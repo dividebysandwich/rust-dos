@@ -180,7 +180,6 @@ const PM_REMOVE: u32 = 0x0001;
 const PM_NOYIELD: u32 = 0x0002;
 
 pub const HWND_BROADCAST: u32 = 0xFFFF;
-const ERROR_TIMEOUT: u32 = 1460;
 
 /// A message in a queue, as MSG has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -553,11 +552,22 @@ const SEND_MSG: usize = 1;
 const SEND_WP: usize = 2;
 const SEND_LP: usize = 3;
 const SEND_RESULT: usize = 4;
-/// What it is: a send within the thread (0), the wait for another
-/// thread's reply (1), a send with a timeout's place for the result (2).
+/// What it is: one of `SEND_HERE`, `SEND_WAIT`, `SEND_HERE_TIMEOUT` and
+/// `SEND_WAIT_TIMEOUT`.
 const SEND_KIND: usize = 5;
 const SEND_ID: usize = 6;
 const SEND_OUT: usize = 7;
+
+/// The kinds of SendMessageA's task: a send within the thread, and the
+/// wait for another thread's reply, which return the window procedure's
+/// result.
+const SEND_HERE: u32 = 0;
+const SEND_WAIT: u32 = 1;
+/// The same for SendMessageTimeoutA, which returns TRUE and puts the
+/// result in its place for it (`SEND_OUT`), if it isn't NULL, as on
+/// Windows 98 SE (fixtures/probe-send-message-timeout).
+const SEND_HERE_TIMEOUT: u32 = 2;
+const SEND_WAIT_TIMEOUT: u32 = 3;
 
 const TASK_SEND: u16 = 0;
 const TASK_DISPATCH: u16 = 1;
@@ -586,13 +596,18 @@ fn send(
     timeout: Option<(u32, u32)>,
 ) -> Option<u32> {
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        // Program Manager answers DDE from its first broadcast on.
-        if msg == super::progman::WM_DDE_INITIATE {
-            super::progman::server(cpu);
+        let Some(windows) = broadcast_windows(cpu, msg) else {
+            return Some(TRUE);
+        };
+        // SendMessageTimeoutA's broadcast gives each window the whole
+        // timeout (Microsoft's documentation of SendMessageTimeout,
+        // uTimeout).
+        if let Some((ms, _)) = timeout {
+            let mut vars = vec![msg, wp, lp, BROADCAST_TIMEOUT, 0, ms];
+            vars.extend(windows);
+            return task::start(cpu, TASK_BROADCAST, vars, 0);
         }
-        let mut vars = vec![msg, wp, lp, 0, 0];
-        vars.extend(user(cpu).top_levels());
-        return task::start(cpu, TASK_BROADCAST, vars, 0);
+        return broadcast(cpu, msg, wp, lp, BROADCAST_SEND, windows);
     }
     let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
@@ -630,21 +645,29 @@ fn send(
     // The shell's controls have no guest thread. Their procedure runs in
     // the sender's process, which needn't link COMCTL32 itself.
     if !callable(proc) || (tid == 0 && !super::class::map_dll(cpu, class)) {
+        // A window procedure that can't be called answers 0, and
+        // SendMessageTimeoutA returns TRUE with it, as `send_step` does.
+        if let Some((_, out)) = timeout {
+            if out != 0 {
+                cpu.bus.guest_write_32(out, 0);
+            }
+            return Some(TRUE);
+        }
         return Some(0);
     }
     let hooks = super::hook::has(cpu, WH_CALLWNDPROC) || super::hook::has(cpu, WH_CALLWNDPROCRET);
     // SendMessageTimeoutA's result goes to its `out` too, and it returns
     // TRUE.
     let vars = match timeout {
-        Some((_, out)) => vec![hwnd, msg, wp, lp, 0, 2, 0, out],
-        None => vec![hwnd, msg, wp, lp, 0, 0],
+        Some((_, out)) => vec![hwnd, msg, wp, lp, 0, SEND_HERE_TIMEOUT, 0, out],
+        None => vec![hwnd, msg, wp, lp, 0, SEND_HERE],
     };
     task::start(cpu, TASK_SEND, vars, if hooks { 20 } else { 0 })
 }
 
 /// What SendMessageA's task returns for the window procedure's `result`.
 fn send_result(cpu: &mut Cpu, t: &Task, result: u32) -> u32 {
-    if t.var(SEND_KIND) == 2 {
+    if matches!(t.var(SEND_KIND), SEND_HERE_TIMEOUT | SEND_WAIT_TIMEOUT) {
         if t.var(SEND_OUT) != 0 {
             cpu.bus.guest_write_32(t.var(SEND_OUT), result);
         }
@@ -675,9 +698,18 @@ fn send_other(cpu: &mut Cpu, tid: u32, mut sent: Sent, timeout: Option<(u32, u32
             queue_send(cpu, tid, sent.clone(), deadline)
         }
     };
-    let out = timeout.map_or(0, |(_, out)| out);
+    let (kind, out) = wait_kind(timeout);
     let (hwnd, msg, wp, lp) = (sent.hwnd, sent.message, sent.wparam, sent.lparam);
-    task::start(cpu, TASK_SEND, vec![hwnd, msg, wp, lp, 0, 1, id, out], 0)
+    task::start(cpu, TASK_SEND, vec![hwnd, msg, wp, lp, 0, kind, id, out], 0)
+}
+
+/// The kind of the wait for another thread's reply, and where the result
+/// goes: SendMessageTimeoutA's, with a timeout, puts it in `out`.
+fn wait_kind(timeout: Option<(u32, u32)>) -> (u32, u32) {
+    match timeout {
+        Some((_, out)) => (SEND_WAIT_TIMEOUT, out),
+        None => (SEND_WAIT, 0),
+    }
 }
 
 /// SendMessage16(hwnd, message, wParam, lParam), the built-in Windows's
@@ -777,11 +809,11 @@ fn resume_wait(
     timeout: Option<(u32, u32)>,
 ) -> Option<Option<u32>> {
     let id = awaited_reply(cpu)?;
-    let out = timeout.map_or(0, |(_, out)| out);
+    let (kind, out) = wait_kind(timeout);
     Some(task::start(
         cpu,
         TASK_SEND,
-        vec![hwnd, msg, wp, lp, 0, 1, id, out],
+        vec![hwnd, msg, wp, lp, 0, kind, id, out],
         0,
     ))
 }
@@ -832,7 +864,7 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
 
 /// SendMessageA's steps.
 pub fn send_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
-    if t.var(SEND_KIND) == 1 {
+    if matches!(t.var(SEND_KIND), SEND_WAIT | SEND_WAIT_TIMEOUT) {
         return reply_step(cpu, t, value);
     }
     let hwnd = t.var(SEND_HWND);
@@ -890,11 +922,7 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         let (msg, wp, lp) = (t.var(SEND_MSG), t.var(SEND_WP), t.var(SEND_LP));
                         marshal::unpack(cpu, msg, wp, lp, &data);
                     }
-                    if t.var(SEND_OUT) != 0 {
-                        cpu.bus.guest_write_32(t.var(SEND_OUT), result);
-                        return Next::Done(TRUE);
-                    }
-                    return Next::Done(result);
+                    return Next::Done(send_result(cpu, t, result));
                 }
                 let deadline = q
                     .waiting
@@ -904,7 +932,11 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if deadline != 0 && now >= deadline {
                     q.waiting.retain(|&(w, _)| w != id);
                     take_back_send(&mut state.queues, id);
-                    set_error(cpu, ERROR_TIMEOUT);
+                    // Windows 98 SE leaves the last error as it was and
+                    // the result 0 (fixtures/probe-send-message-timeout).
+                    if t.var(SEND_OUT) != 0 {
+                        cpu.bus.guest_write_32(t.var(SEND_OUT), 0);
+                    }
                     return Next::Done(0);
                 }
                 if let Some(next) = handle_sent(cpu, 1) {
@@ -1107,27 +1139,37 @@ pub fn send_message_timeout(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(next) = resume_wait(cpu, hwnd, msg, wp, lp, Some((timeout, out))) {
             return next;
         }
-        set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+        // Windows 98 SE leaves the last error as it was
+        // (fixtures/probe-send-message-timeout).
         return Some(0);
     }
     send(cpu, hwnd, msg, wp, lp, Some((timeout, out)))
 }
 
 /// SendNotifyMessageA: within the thread a send; to another thread's
-/// window queued without a wait for the reply.
+/// window queued without a wait for the reply. To the broadcast address
+/// each top-level window gets it so, one after the other (`broadcast`):
+/// on Windows 98 SE the windows of the calling thread get it before the
+/// call returns, and those of other threads when they next get messages
+/// (fixtures/probe-display-change-sent).
 pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hwnd, msg, wp, lp] = args else {
         unreachable!()
     };
-    if hwnd == HWND_BROADCAST {
-        return post_message(cpu, args);
+    if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
+        let Some(windows) = broadcast_windows(cpu, msg) else {
+            return Some(TRUE);
+        };
+        return broadcast(cpu, msg, wp, lp, BROADCAST_NOTIFY, windows);
     }
     let Some(w) = user(cpu).window(hwnd) else {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
         return Some(FALSE);
     };
     let tid = w.tid;
-    if tid == current_tid(cpu) {
+    // A window that SendMessageA handles in place, as the desktop, gets
+    // it so too.
+    if tid == current_tid(cpu) || hwnd == DESKTOP || tid == 0 {
         return send(cpu, hwnd, msg, wp, lp, None).map(|_| TRUE);
     }
     let state = user(cpu);
@@ -1269,7 +1311,10 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let progman = super::progman::proc_address(cpu);
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        for h in user(cpu).top_levels() {
+        let Some(windows) = broadcast_windows(cpu, msg) else {
+            return Some(TRUE);
+        };
+        for h in windows {
             // Program Manager's window has no thread whose queue is read.
             let Some(tid) = user(cpu)
                 .window(h)
@@ -1584,6 +1629,17 @@ fn take_message(
     if f.wants_message(WM_PAINT)
         && let Some(hwnd) = paint_window(state, tid, f.hwnd)
     {
+        // A WM_PAINT that only an internal paint asked for comes once:
+        // taken from the queue, it takes the internal paint back, so a
+        // window procedure that paints without BeginPaint doesn't get it
+        // again and again. Microsoft's documentation of WM_PAINT says
+        // so: "The system sends an internal WM_PAINT message only once."
+        if remove
+            && let Some(w) = state.window_mut(hwnd)
+            && w.update.is_empty()
+        {
+            w.paint &= !super::paint::PAINT_INTERNAL;
+        }
         let (x, y) = state.input.cursor;
         let m = Msg {
             hwnd,
@@ -2041,18 +2097,105 @@ pub fn dispatch_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// The variables of a broadcast: the message, its parameters, the
-/// result, the next window's place, then the windows.
+/// How a broadcast's task (`broadcast_step`) gives each window the
+/// message: with SendMessageA, returning TRUE; with SendNotifyMessageA,
+/// returning TRUE; with SendNotifyMessageA at the end of a call of the
+/// system's that returns 0 when it succeeds (`notify_all`).
+const BROADCAST_SEND: u32 = 0;
+const BROADCAST_NOTIFY: u32 = 1;
+const BROADCAST_SYSTEM: u32 = 2;
+/// With SendMessageTimeoutA and the timeout that follows the next
+/// window's place, returning TRUE.
+const BROADCAST_TIMEOUT: u32 = 3;
+
+/// The top-level windows that a broadcast of `msg` by the running thread
+/// goes to, or None when it goes to none and the call returns TRUE.
+///
+/// On Windows 98 SE PostMessageA, SendMessageA and SendNotifyMessageA of
+/// a Win32 program to the broadcast address give a message from WM_USER
+/// to 0xBFFF to no window, and one of RegisterWindowMessageA's to all
+/// (fixtures/probe-display-change-sent). A Win16 task's SendMessage and
+/// PostMessage to the broadcast address, which 16-bit USER hands on to
+/// these, give such a message to the windows of Win16 tasks, its own
+/// and another's, and not to a Win32 program's window, and return 1; a
+/// registered message goes to all of them
+/// (fixtures/probe-win16-private-broadcast). The launcher that
+/// Civilization II Multiplayer Gold's IVI_95NT.EXE starts broadcasts
+/// WM_USER with SendMessage.
+///
+/// Program Manager's window, which Explorer has on Windows 98 from the
+/// start, is made here by the first broadcast of WM_DDE_INITIATE, before
+/// the windows are listed, so that it gets the message: SendMessageA's
+/// and SendNotifyMessageA's broadcasts reach it, and PostMessageA's skip
+/// it, as it has no queue.
+fn broadcast_windows(cpu: &mut Cpu, msg: u32) -> Option<Vec<u32>> {
+    if msg == super::progman::WM_DDE_INITIATE {
+        super::progman::server(cpu);
+    }
+    let win32 = &cpu.bus.win32;
+    let windows = win32.user.top_levels();
+    if !(WM_USER..0xC000).contains(&msg) {
+        return Some(windows);
+    }
+    if !crate::win16::is_task(win32, current_tid(cpu)) {
+        return None;
+    }
+    let of_task = |h: &u32| {
+        let tid = win32.user.window(*h).map_or(0, |w| w.tid);
+        crate::win16::is_task(win32, tid)
+    };
+    Some(windows.into_iter().filter(of_task).collect())
+}
+
+/// Give `msg` with `wp` and `lp` to `windows`, one after the other, as
+/// `how` says.
+fn broadcast(
+    cpu: &mut Cpu,
+    msg: u32,
+    wp: u32,
+    lp: u32,
+    how: u32,
+    windows: Vec<u32>,
+) -> Option<u32> {
+    let mut vars = vec![msg, wp, lp, how, 0];
+    vars.extend(windows);
+    task::start(cpu, TASK_BROADCAST, vars, 0)
+}
+
+/// SendNotifyMessageA(HWND_BROADCAST, msg, wp, lp) as the system makes
+/// it at the end of a call that returns 0 when it succeeds, as
+/// ChangeDisplaySettings does with WM_DISPLAYCHANGE: the call returns 0.
+pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
+}
+
+/// The variables of a broadcast: the message, its parameters, how the
+/// windows get it (`BROADCAST_SEND` and the others), the next window's
+/// place, SendMessageTimeoutA's timeout with `BROADCAST_TIMEOUT`, then
+/// the windows.
 pub fn broadcast_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+    let how = t.var(3);
+    let first = if how == BROADCAST_TIMEOUT { 6 } else { 5 };
     loop {
         let at = t.var(4) as usize;
-        let Some(&hwnd) = t.vars.get(5 + at) else {
-            return Next::Done(TRUE);
+        let Some(&hwnd) = t.vars.get(first + at) else {
+            return Next::Done(if how == BROADCAST_SYSTEM { 0 } else { TRUE });
         };
         t.set(4, at as u32 + 1);
         if user(cpu).is_window(hwnd) {
             let args = [hwnd, t.var(0), t.var(1), t.var(2)];
-            return Next::call(address_of(cpu, "SendMessageA"), &args, 1);
+            if how == BROADCAST_TIMEOUT {
+                let [hwnd, msg, wp, lp] = args;
+                let timed = [hwnd, msg, wp, lp, 0, t.var(5), 0];
+                return Next::call(address_of(cpu, "SendMessageTimeoutA"), &timed, 1);
+            }
+            let call = if how == BROADCAST_SEND {
+                "SendMessageA"
+            } else {
+                "SendNotifyMessageA"
+            };
+            return Next::call(address_of(cpu, call), &args, 1);
         }
     }
 }
@@ -2985,6 +3128,39 @@ pub(crate) mod tests {
         let handled = queues[0].in_send[0].as_ref().unwrap();
         assert_eq!((handled.id, handled.kind), (3, 1));
         assert!(!handled.awaited());
+    }
+
+    /// The reply of another thread is what SendMessageA returns, and
+    /// SendMessageTimeoutA returns TRUE for it, whatever the window
+    /// procedure returned, as on Windows 98 SE
+    /// (fixtures/probe-send-message-timeout): a reply of 0 isn't a
+    /// timeout.
+    #[test]
+    fn send_message_timeout_returns_true_for_another_threads_reply() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        process_with_threads(&mut cpu, &[1, 7]);
+        let me = current_tid(&cpu);
+        let cases = [
+            (SEND_WAIT, 0, 0),
+            (SEND_WAIT, 42, 42),
+            (SEND_WAIT_TIMEOUT, 0, TRUE),
+            (SEND_WAIT_TIMEOUT, 42, TRUE),
+        ];
+        for (kind, result, returned) in cases {
+            let id = 5;
+            let q = user(&mut cpu).queue_mut(me);
+            q.waiting.push((id, 0));
+            q.replies.push((id, result));
+            let mut t = Task {
+                kind: TASK_SEND,
+                vars: vec![0x418, 0x400, 0, 0, 0, kind, id, 0],
+                ..Task::default()
+            };
+            let next = send_step(&mut cpu, &mut t, 0);
+            assert!(matches!(next, Next::Done(r) if r == returned));
+            let q = user(&mut cpu).queue_mut(me);
+            assert!(q.waiting.is_empty() && q.replies.is_empty());
+        }
     }
 
     /// A process with the threads `tids`, the first of which is the

@@ -1248,6 +1248,209 @@ fn type_info_invoke_returns_a_dispatchable_interface_as_vt_dispatch() {
     }
 }
 
+/// A property get with no parameters, given an argument, is applied to
+/// the object it returns, as Windows 98 SE's ITypeInfo::Invoke does
+/// (fixtures/probe-invoke-propget, whose type library this is): the
+/// object's Invoke gets DISPID_VALUE with the flags and the arguments,
+/// and its result is the call's. A property that isn't an object gives
+/// DISP_E_NOTACOLLECT. InstallShield 6's script reads `Errors(i)` so.
+#[test]
+fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
+    const VT_I4: i32 = 3;
+    const DISP_E_NOTACOLLECT: i32 = 0x8002_0011_u32 as i32;
+    // 0x00: IOuter's IID, 0x10: the library's file, 0x40: the library,
+    // 0x44: IOuter's ITypeInfo, 0x50: the outer object, 0x60: its
+    // vtable, 0x80: the inner object, 0x84: its vtable, 0xC0: the
+    // DISPPARAMS with one argument, 0xD0: the argument (VT_I4 5), 0xE0:
+    // the result, 0xF0: the EXCEPINFO, 0x110: argerr; what the inner
+    // Invoke got: 0x120: the DISPID, 0x124: the flags, 0x128: the IID's
+    // dwords ORed, 0x12C: the locale, 0x130: whether the result was the
+    // caller's (0) or not (1).
+    let mut data = vec![0u8; 0x140];
+    let mut iid = 0x6c1d_6d10_u32.to_le_bytes().to_vec();
+    iid.extend([
+        0x8a, 0x2b, 0x1d, 0x4e, 0x9b, 0x31, 0x5a, 0x77, 0x10, 0x42, 0x13, 0x01,
+    ]);
+    put(&mut data, 0x00, &iid);
+    put(&mut data, 0x10, &wide("C:\\PROPGET.TLB"));
+    put(&mut data, 0xD0, &[3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0]);
+    put(&mut data, 0x120, &[0xFF; 20]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("OLEAUT32.dll", &["LoadTypeLib"]),
+    ];
+    let code = program(imports, &data.clone(), |a, l| {
+        let code = |a: &mut CodeAssembler, at: [u32; 7]| -> Result<[CodeLabel; 7], IcedError> {
+            let mut query = a.create_label();
+            let mut add_ref = a.create_label();
+            let mut not_impl = a.create_label();
+            let mut get_errors = a.create_label();
+            let mut get_num = a.create_label();
+            let mut get_obj = a.create_label();
+            let mut invoke = a.create_label();
+
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0x10), l.at(0x40)])?;
+            a.mov(esi, eax)?;
+            call_method(a, l.at(0x40), 6, &[l.at(0), l.at(0x44)])?;
+            a.or(eax, esi)?;
+            check_eax(a, 0, 0)?;
+            // IOuter: IUnknown's, get_Errors, get_Obj, get_Num, Item.
+            for (i, m) in [0, 1, 1, 3, 6, 4, 2].into_iter().enumerate() {
+                a.mov(l.var(0x60 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x50), l.at(0x60))?;
+            // The inner object: IUnknown's, IDispatch's, then Invoke.
+            for (i, m) in [0, 1, 1, 2, 2, 2, 5].into_iter().enumerate() {
+                a.mov(l.var(0x84 + 4 * i as u32), at[m] as i32)?;
+            }
+            a.mov(l.var(0x80), l.at(0x84))?;
+            a.mov(l.var(0xC0), l.at(0xD0))?;
+            a.mov(l.var(0xC8), 1)?;
+            // Errors(5), as the script asks it: a method or a get.
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[
+                    l.at(0x50),
+                    1,
+                    3,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
+            )?;
+            check_eax(a, 0, 1)?;
+            check_var(a, l.var(0xE0), VT_I4, 2)?;
+            check_var(a, l.var(0xE8), 105, 3)?;
+            check_var(a, l.var(0x120), 0, 4)?;
+            check_var(a, l.var(0x124), 3, 5)?;
+            // Num(5): a long, not an object.
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[
+                    l.at(0x50),
+                    3,
+                    2,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
+            )?;
+            check_eax(a, DISP_E_NOTACOLLECT, 6)?;
+            // The exit code has 8 bits: bit 0 now says all those held.
+            let mut partial = a.create_label();
+            a.cmp(ebx, 0x7F)?;
+            a.mov(ebx, 0)?;
+            a.jne(partial)?;
+            a.or(ebx, 1)?;
+            a.set_label(&mut partial)?;
+            // What the inner Invoke got for Errors(5).
+            check_var(a, l.var(0x128), 0, 1)?;
+            check_var(a, l.var(0x12C), 0x409, 2)?;
+            check_var(a, l.var(0x130), 0, 3)?;
+            // Obj(5), an IDispatch*, with no result VARIANT: the inner
+            // Invoke gets one of Invoke's own.
+            a.mov(l.var(0x120), -1)?;
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[l.at(0x50), 2, 2, l.at(0xC0), 0, l.at(0xF0), l.at(0x110)],
+            )?;
+            check_eax(a, 0, 4)?;
+            check_var(a, l.var(0x120), 0, 5)?;
+            check_var(a, l.var(0x130), 1, 6)?;
+            exit(a, l.import(0))?;
+
+            // QueryInterface(this, iid, out).
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(ecx, dword_ptr(esp + 4))?;
+            a.mov(dword_ptr(eax), ecx)?;
+            method_returning(a, 0, 12)?;
+            // AddRef(this) and Release(this).
+            a.set_label(&mut add_ref)?;
+            method_returning(a, 1, 4)?;
+            // The methods not called.
+            a.set_label(&mut not_impl)?;
+            method_returning(a, E_NOTIMPL, 4)?;
+            // get_Errors(this, out): a VARIANT with the inner object.
+            a.set_label(&mut get_errors)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), 9)?;
+            a.mov(dword_ptr(ecx + 8), l.at(0x80))?;
+            method_returning(a, 0, 8)?;
+            // get_Num(this, out): 42.
+            a.set_label(&mut get_num)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), 42)?;
+            method_returning(a, 0, 8)?;
+            // get_Obj(this, out): the inner object.
+            a.set_label(&mut get_obj)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), l.at(0x80))?;
+            method_returning(a, 0, 8)?;
+            // Invoke(this, dispid, riid, lcid, flags, params, result,
+            // excepinfo, argerr): the result is 100 plus the argument.
+            a.set_label(&mut invoke)?;
+            a.mov(eax, dword_ptr(esp + 8))?;
+            a.mov(l.var(0x120), eax)?;
+            a.mov(eax, dword_ptr(esp + 20))?;
+            a.mov(l.var(0x124), eax)?;
+            a.mov(ecx, dword_ptr(esp + 12))?;
+            a.mov(eax, dword_ptr(ecx))?;
+            for k in 1..4 {
+                a.or(eax, dword_ptr(ecx + 4 * k))?;
+            }
+            a.mov(l.var(0x128), eax)?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(l.var(0x12C), eax)?;
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 28), l.at(0xE0))?;
+            a.setne(al)?;
+            a.mov(l.var(0x130), eax)?;
+            a.mov(eax, dword_ptr(esp + 24))?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.mov(eax, dword_ptr(eax + 8))?;
+            a.add(eax, 100)?;
+            a.mov(ecx, dword_ptr(esp + 28))?;
+            a.mov(dword_ptr(ecx), VT_I4)?;
+            a.mov(dword_ptr(ecx + 8), eax)?;
+            method_returning(a, 0, 36)?;
+            Ok([
+                query, add_ref, not_impl, get_errors, get_num, invoke, get_obj,
+            ])
+        };
+        let labels = code(a, [0; 7])?;
+        let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
+        let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
+        let result = a.assemble_options(ip, options)?;
+        let mut at = [0; 7];
+        for (i, label) in labels.iter().enumerate() {
+            at[i] = result.label_ip(label)? as u32;
+        }
+        a.reset();
+        code(a, at)?;
+        Ok(())
+    });
+    for core in CORES {
+        let mut cpu = machine("invoke_propget_args", core, &code);
+        fs::write(
+            "target/test_win32_com_server/invoke_propget_args/PROPGET.TLB",
+            include_bytes!("data/propget-win98se.tlb"),
+        )
+        .unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
 #[test]
 fn an_empty_safearray_grown_by_redim_holds_its_elements() {
     const VT_VARIANT: i32 = 12;

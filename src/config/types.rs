@@ -250,6 +250,42 @@ impl DesktopDepth {
     }
 }
 
+/// When the built-in Windows runs Win32 and Windows 3.1 programs (the
+/// `win32` setting): on demand, the first time DOS loads one (`auto`),
+/// always (`true`), or never, so their DOS stubs run (`false`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Win32Mode {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl Win32Mode {
+    /// "auto", or a yes or no in any of the forms `parse_bool` takes.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+        if s.eq_ignore_ascii_case("auto") {
+            return Some(Self::Auto);
+        }
+        parse_bool(s).map(|on| if on { Self::On } else { Self::Off })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::On => "true",
+            Self::Off => "false",
+        }
+    }
+
+    /// Whether Windows programs start in the built-in Windows, at once
+    /// or on demand.
+    pub fn runs_programs(self) -> bool {
+        self != Self::Off
+    }
+}
+
 /// Where the built-in Windows reads the outlines of Arial, Times New
 /// Roman and Courier New from (`win32_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font

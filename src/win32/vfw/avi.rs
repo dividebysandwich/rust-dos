@@ -55,8 +55,9 @@ const MAX_STREAMS: usize = 100;
 /// The largest header list read whole, and the most index entries.
 const MAX_HEADERS: u32 = 1 << 20;
 const MAX_ENTRIES: u32 = 1 << 22;
-/// The type of an audio stream.
+/// The types of an audio and a video stream.
 const AUDIO: u32 = u32::from_le_bytes(*b"auds");
+const VIDEO: u32 = u32::from_le_bytes(*b"vids");
 /// The size of AVIStreamHeader and MainAVIHeader.
 const HEADER: usize = 56;
 
@@ -89,9 +90,14 @@ impl Stream {
         self.field(32)
     }
     /// The size of a sample, 0 for samples of variable size: the block
-    /// align of a stream read by blocks (`block_align`), or the header's
-    /// dwSampleSize.
+    /// align of a stream read by blocks (`block_align`), 0 in a video
+    /// stream, or the header's dwSampleSize. Windows 98's AVIFIL32 gives
+    /// 0 for a video stream whose header has 4, and reads a chunk for
+    /// each of its samples (`fixtures/probe-avi-read-convenient`).
     pub fn sample_size(&self) -> u32 {
+        if self.kind() == VIDEO {
+            return 0;
+        }
         self.block_align().unwrap_or_else(|| self.field(44))
     }
 
@@ -102,12 +108,12 @@ impl Stream {
     /// `fixtures/probe-avi-read-win98`, where every chunk holds a block.
     ///
     /// Here, each chunk must hold a block. Only the last of several may
-    /// be shorter, if it isn't empty. Other streams are read by their
-    /// header's dwSampleSize and dwLength, deliberately unlike Windows
-    /// 11. It gave no data where every chunk was smaller than a block,
-    /// and none at the first sample after a small chunk in the two mixes
-    /// of sizes tried there, one for each block align. Empty chunks
-    /// weren't tried.
+    /// be shorter, if it isn't empty. Other streams but video ones
+    /// (`sample_size`) are read by their header's dwSampleSize and
+    /// dwLength, deliberately unlike Windows 11. It gave no data where
+    /// every chunk was smaller than a block, and none at the first sample
+    /// after a small chunk in the two mixes of sizes tried there, one for
+    /// each block align. Empty chunks weren't tried.
     pub fn block_align(&self) -> Option<u32> {
         if self.kind() != AUDIO {
             return None;
@@ -573,14 +579,15 @@ mod tests {
     }
 
     #[test]
-    fn a_video_streams_sample_size_is_its_headers() {
+    fn a_video_stream_has_a_sample_in_each_chunk() {
         // A BITMAPINFOHEADER has biPlanes, which is 1, where an audio
-        // format has its block align.
+        // format has its block align. The header's dwSampleSize of 4
+        // doesn't count, as on Windows 98.
         let mut bih = [0u8; 40];
         bih[0] = 40;
         bih[12] = 1;
         let strf = chunk(b"strf", &bih);
-        let avi = open(&one_stream(strh(b"vids", 0, 2), strf)).unwrap();
+        let avi = open(&one_stream(strh(b"vids", 4, 2), strf)).unwrap();
         let v = &avi.streams[0];
         assert_eq!(v.sample_size(), 0);
         assert_eq!(v.locate(1), Some((1, 0)));

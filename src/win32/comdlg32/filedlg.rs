@@ -224,6 +224,22 @@ crate::state_fields!(FileDlg {
     lbselch,
 });
 
+impl FileDlg {
+    /// The file type box's entry for the filter that nFilterIndex `index`
+    /// names: lpstrFilter's pairs count from 1, and 0 is
+    /// lpstrCustomFilter, which is the box's first entry when the program
+    /// gives one (Microsoft's OPENFILENAME reference, nFilterIndex).
+    pub fn type_entry(&self, index: u32) -> u32 {
+        index.wrapping_sub(1 - self.custom_filter as u32)
+    }
+
+    /// The nFilterIndex of the file type box's entry `entry`, the
+    /// reverse of `type_entry`.
+    pub fn type_index(&self, entry: u32) -> u32 {
+        entry + (!self.custom_filter) as u32
+    }
+}
+
 /// The id of the dialog `hwnd` in COMDLG32's state.
 pub fn id_of(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
     state(cpu)
@@ -1020,3 +1036,29 @@ const COLOR_WINDOW: u32 = 5;
 const COLOR_WINDOWTEXT: u32 = 8;
 const COLOR_HIGHLIGHT: u32 = 13;
 const COLOR_HIGHLIGHTTEXT: u32 = 14;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// nFilterIndex 0 is the custom filter, the type box's first entry
+    /// when there is one; lpstrFilter's pairs count from 1. A choice in
+    /// the box goes back to the same index.
+    #[test]
+    fn the_filter_index_counts_from_the_custom_filter() {
+        let custom = FileDlg {
+            custom_filter: true,
+            ..Default::default()
+        };
+        let plain = FileDlg::default();
+        for (d, index, entry) in [
+            (&custom, 0, 0),
+            (&custom, 2, 2),
+            (&plain, 1, 0),
+            (&plain, 3, 2),
+        ] {
+            assert_eq!(d.type_entry(index), entry);
+            assert_eq!(d.type_index(entry), index);
+        }
+    }
+}

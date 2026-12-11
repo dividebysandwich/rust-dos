@@ -12,8 +12,9 @@
 //! its attributes changes nothing, and renaming one copies it. The
 //! directories on the way to the files show while the drive hasn't them,
 //! and are made on the drive when a file or directory is made in them.
-//! So does a directory shown with no files, C:\WINDOWS\FONTS, which
-//! every Windows has and setups copy their fonts into.
+//! So does a directory shown on its own, with system files or none,
+//! C:\WINDOWS\FONTS, which every Windows has and setups copy their
+//! fonts into.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +31,9 @@ pub(super) struct SystemFiles {
     /// (`show_system_dir`), named as in `dirs`: taking their files away
     /// leaves them shown.
     own_dirs: BTreeSet<String>,
+    /// Programs that DOS's EXEC and the shell find by their full paths in
+    /// capitals while no directory shows them (`set_exec_programs`).
+    exec_programs: BTreeMap<String, Bytes>,
 }
 
 impl SystemFiles {
@@ -101,6 +105,31 @@ impl DiskController {
         self.host_dirs.forget();
     }
 
+    /// Programs (full path, contents) that DOS's EXEC and the shell's
+    /// search find and nothing else does: no directory lists them, and
+    /// opening one fails as for a file that isn't there. In place of those
+    /// set before; none takes them away. The built-in Windows' own
+    /// programs are such while it waits to start on demand
+    /// (`win32::dll_files::sync`), so that `C:\WINDOWS\NOTEPAD` starts it
+    /// on a machine that is otherwise plain DOS.
+    pub fn set_exec_programs(&mut self, programs: Vec<(String, Bytes)>) {
+        self.system_files.exec_programs = programs
+            .into_iter()
+            .map(|(path, data)| (path.to_ascii_uppercase(), data))
+            .collect();
+    }
+
+    /// The program `dos_path` names that only DOS's EXEC finds
+    /// (`set_exec_programs`).
+    pub(super) fn exec_program(&self, dos_path: &str) -> Option<Bytes> {
+        let programs = &self.system_files.exec_programs;
+        if programs.is_empty() {
+            return None;
+        }
+        let path = self.qualify_path(dos_path)?;
+        programs.get(&path.to_ascii_uppercase()).cloned()
+    }
+
     /// Show the directory `dir`, fully qualified, while `shown`, with no
     /// files of its own: a folder every Windows has, which setups copy
     /// into without making it, as Age of Empires II's copies its fonts to
@@ -110,7 +139,7 @@ impl DiskController {
     /// leaves the directory.
     pub fn show_system_dir(&mut self, dir: &str, shown: bool) {
         let dir = dir.trim_end_matches('\\').to_ascii_uppercase();
-        let SystemFiles { dirs, own_dirs } = &mut self.system_files;
+        let SystemFiles { dirs, own_dirs, .. } = &mut self.system_files;
         if shown {
             dirs.entry(dir.clone()).or_default();
             own_dirs.insert(dir);
@@ -188,7 +217,7 @@ impl DiskController {
 
     /// Whether `dos_path` names a system file or directory the drive
     /// hasn't.
-    pub(crate) fn is_system_entry(&self, dos_path: &str) -> bool {
+    pub fn is_system_entry(&self, dos_path: &str) -> bool {
         self.shown(dos_path).is_some()
     }
 

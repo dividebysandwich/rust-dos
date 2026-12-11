@@ -1,0 +1,116 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-10-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 11000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "x": 60,
+     "y": 410
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 60,
+     "y": 410,
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 13000,
+   "shot": "after1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 60,
+     "y": 410,
+     "hold_ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 15000,
+   "shot": "g15000"
+  },
+  {
+   "ms": 18000,
+   "shot": "g18000"
+  },
+  {
+   "ms": 21000,
+   "shot": "g21000"
+  },
+  {
+   "ms": 24000,
+   "shot": "g24000"
+  },
+  {
+   "ms": 27000,
+   "shot": "g27000"
+  },
+  {
+   "ms": 30000,
+   "shot": "g30000"
+  },
+  {
+   "ms": 33000,
+   "shot": "g33000"
+  },
+  {
+   "ms": 36000,
+   "shot": "g36000"
+  },
+  {
+   "ms": 39000,
+   "shot": "g39000"
+  },
+  {
+   "ms": 42000,
+   "shot": "g42000"
+  },
+  {
+   "ms": 45000,
+   "shot": "g45000"
+  }
+ ],
+ "click_settle_ms": 50
+}

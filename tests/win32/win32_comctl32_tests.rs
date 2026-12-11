@@ -51,6 +51,9 @@ const LOOK_IN: u32 = 0x1B00;
 const CMB2: u32 = 0x0471;
 const CB_GETCURSEL: u32 = 0x0147;
 const CB_GETLBTEXT: u32 = 0x0148;
+/// Where the timer procedure keeps the text of the file dialog's file
+/// type box (`Arg::Press`), empty when nothing in it is selected.
+const FILE_TYPE: u32 = 0x1B80;
 /// Where the timer procedure keeps what EM_GETSEL of the control with
 /// the focus returned (`Arg::Press`).
 const SELECTION: u32 = 0x1BF0;
@@ -242,9 +245,10 @@ fn call(name: &'static str, args: &[Arg]) -> Call {
 
 /// A timer procedure at `at`, which keeps the first items of the file
 /// dialog's folder list (or of the Explorer-style dialog's file list) at
-/// FOLDERS, its Look in box at LOOK_IN and the selection of the control
-/// with the focus at SELECTION, then sends the active window the
-/// WM_COMMAND of the button `command`: 1 for OK, 2 for Cancel.
+/// FOLDERS, its Look in box at LOOK_IN, its file type box at FILE_TYPE
+/// and the selection of the control with the focus at SELECTION, then
+/// sends the active window the WM_COMMAND of the button `command`: 1 for
+/// OK, 2 for Cancel.
 fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
     a.call(import(l, "GetActiveWindow")).unwrap();
@@ -268,6 +272,18 @@ fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     a.push(eax).unwrap();
     a.push(CB_GETLBTEXT as i32).unwrap();
     a.push(CMB2 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.push(l.at(FILE_TYPE) as i32).unwrap();
+    a.push(0).unwrap();
+    a.push(0).unwrap();
+    a.push(CB_GETCURSEL as i32).unwrap();
+    a.push(CMB1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.push(eax).unwrap();
+    a.push(CB_GETLBTEXT as i32).unwrap();
+    a.push(CMB1 as i32).unwrap();
     a.push(ebx).unwrap();
     a.call(import(l, "SendDlgItemMessageA")).unwrap();
     a.call(import(l, "GetFocus")).unwrap();
@@ -1405,6 +1421,53 @@ fn the_old_style_folder_list_keeps_the_path_in_order() {
         .map(|i| peek_str(&cpu, at + FOLDERS + FOLDER_SIZE * i))
         .collect();
     assert_eq!(folders, ["c:\\", "1997", "moto", "data"]);
+}
+
+/// The old-style dialog's file type box counts nFilterIndex as
+/// Microsoft's OPENFILENAME reference does: lpstrFilter's pairs from 1,
+/// and 0 for lpstrCustomFilter, which is the box's first entry. Iron
+/// Helix gives only a custom filter, with nFilterIndex 0, and its Save
+/// and Load dialogs showed an empty box (#3790). Index 0 without a custom
+/// filter is the first pair, and the program gets 1 back.
+#[test]
+fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
+    use Arg::*;
+    for (test, index, custom, shown, back) in [
+        ("type_custom_0", 0, true, "Helix Files", 0),
+        ("type_custom_1", 1, true, "Text (*.txt)", 1),
+        ("type_custom_2", 2, true, "City (*.zz)", 2),
+        ("type_plain_0", 0, false, "Text (*.txt)", 1),
+        ("type_plain_2", 2, false, "City (*.zz)", 2),
+    ] {
+        let ofn = FREE;
+        let file = FREE + 0x100;
+        let filter = FREE + 0x200;
+        let custom_filter = FREE + 0x280;
+        let mut d = data();
+        put32(&mut d, ofn, 76);
+        put(&mut d, file, b"T.EXE\0");
+        put(&mut d, filter, b"Text (*.txt)\0*.txt\0City (*.zz)\0*.zz\0\0");
+        put(&mut d, custom_filter, b"Helix Files\0*.hlx\0");
+        put32(&mut d, ofn + 20, 40);
+        put32(&mut d, ofn + 24, index);
+        put32(&mut d, ofn + 32, 260);
+        put32(&mut d, ofn + 52, OFN_ALLOWMULTISELECT);
+        let calls = [
+            call("SetTimer", &[I(0), I(0), I(100), Cancel]),
+            call("GetOpenFileNameA", &[At(ofn)]),
+        ];
+        // lpstrFilter, lpstrCustomFilter and lpstrFile: the data is where
+        // it is in every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, ofn + 12, at + filter);
+        if custom {
+            put32(&mut d, ofn + 16, at + custom_filter);
+        }
+        put32(&mut d, ofn + 28, at + file);
+        let (cpu, at) = run(test, &d, &calls);
+        assert_eq!(peek_str(&cpu, at + FILE_TYPE), shown, "{test}");
+        assert_eq!(peek(&cpu, at + ofn + 24), back, "{test}: nFilterIndex");
+    }
 }
 
 /// The Explorer-style dialog's Look in box shows a folder by its long
@@ -2785,6 +2848,62 @@ fn an_etched_frame_leaves_its_inside_as_it_was() {
     assert_eq!(r[7], 0, "its inside stays black");
     // GetPixel's CLR_INVALID would mean it read nothing there.
     assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
+}
+
+/// An etched line (SS_ETCHEDHORZ, SS_ETCHEDVERT) gets WS_EX_STATICEDGE
+/// as it is made, and its WM_CREATE sizes it to its client area's width
+/// by 2, or 2 by its height: made 100 by 100, it is 98 by 2 (or 2 by
+/// 98) with an empty client area, as on Windows 98 SE
+/// (fixtures/probe-child-invalidate, part 3). An etched frame keeps its
+/// size and gets no extended style.
+#[test]
+fn an_etched_line_is_its_static_edge() {
+    use Arg::*;
+    const SS_ETCHEDHORZ: u32 = 0x10;
+    const SS_ETCHEDVERT: u32 = 0x11;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const WS_EX_STATICEDGE: u32 = 0x0002_0000;
+    // A static made by the call at `n`, its window and client rectangles
+    // kept at `out`.
+    let made = |n: usize, style: u32, out: u32| {
+        [
+            child(S_STATIC, style, 100, 100, 0, 1),
+            call("GetWindowRect", &[Res(n), At(out)]),
+            call("GetClientRect", &[Res(n), At(out + 0x10)]),
+            call("GetWindowLongA", &[Res(n), I(GWL_EXSTYLE)]),
+            call("DestroyWindow", &[Res(n)]),
+        ]
+    };
+    let mut calls = vec![parent()];
+    calls.extend(made(1, SS_ETCHEDHORZ, FREE));
+    calls.extend(made(6, SS_ETCHEDVERT, FREE + 0x20));
+    calls.extend(made(11, SS_ETCHEDFRAME, FREE + 0x40));
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_line", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let rect = |out: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, at + out + 4 * i) as i32)
+            .collect()
+    };
+    let size = |out: u32| {
+        let r = rect(out);
+        [r[2] - r[0], r[3] - r[1]]
+    };
+    for (n, name) in [(1, "horizontal line"), (6, "vertical line"), (11, "frame")] {
+        assert_ne!(r[n], 0, "the {name} is made");
+    }
+    assert_eq!(size(FREE), [98, 2], "the horizontal line's window");
+    assert_eq!(rect(FREE + 0x10), [0, 0, 96, 0], "its client area");
+    assert_eq!(r[4] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x20), [2, 98], "the vertical line's window");
+    assert_eq!(rect(FREE + 0x30), [0, 0, 0, 96], "its client area");
+    assert_eq!(r[9] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x40), [100, 100], "the frame keeps its size");
+    assert_eq!(rect(FREE + 0x50), [0, 0, 100, 100], "and its client area");
+    assert_eq!(r[14], 0, "and has no extended style");
 }
 
 /// A program's first window that saves bits (a message box of a program

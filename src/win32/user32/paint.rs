@@ -659,10 +659,27 @@ fn redraw_in(
         area.and_rect(&wr)
     };
     let mut part = own.clone();
-    if flags & RDW_FRAME == 0 || hwnd == DESKTOP {
+    // A child that its parent validates loses the area over its frame
+    // too. A parent's invalidation gives its children their frames, and
+    // on Windows 98 SE RDW_VALIDATE | RDW_ALLCHILDREN of the parent over
+    // all of a child's invalid area leaves the child no WM_NCPAINT or
+    // WM_PAINT (fixtures/probe-child-invalidate, Wine's msg.c
+    // "WmChildPaintNc2"). Cropped to the client area, the frame's part
+    // would stay and bring both.
+    let validated_by_parent =
+        from_parent && flags & (RDW_INVALIDATE | RDW_VALIDATE) == RDW_VALIDATE;
+    if (flags & RDW_FRAME == 0 && !validated_by_parent) || hwnd == DESKTOP {
         part = part.and_rect(&client);
     }
-    let frame = !part.diff_rect(&client).is_empty();
+    // RDW_FRAME asks for a WM_NCPAINT even when the area lies inside the
+    // client area, as on Windows 98 SE (fixtures/probe-child-invalidate).
+    // What a change on the screen uncovers gives one only where it
+    // reaches the frame.
+    let frame = if uncovered || hwnd == DESKTOP {
+        !part.diff_rect(&client).is_empty()
+    } else {
+        flags & RDW_FRAME != 0 && !part.is_empty()
+    };
     if from_parent && flags & RDW_INVALIDATE != 0 && parent_dc(state, hwnd) && !own.is_empty() {
         part = area.clone();
     }
@@ -690,9 +707,6 @@ fn redraw_in(
                     w.paint |= PAINT_FRAME;
                 }
             }
-            if flags & RDW_INTERNALPAINT != 0 {
-                w.paint |= PAINT_INTERNAL;
-            }
         } else if flags & RDW_VALIDATE != 0 {
             if flags & RDW_NOFRAME != 0 {
                 w.paint &= !PAINT_FRAME;
@@ -706,9 +720,16 @@ fn redraw_in(
             if flags & RDW_NOERASE != 0 || w.update.is_empty() {
                 w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE | PAINT_BEGIN_ERASE);
             }
-            if flags & RDW_NOINTERNALPAINT != 0 {
-                w.paint &= !PAINT_INTERNAL;
-            }
+        }
+        // RDW_INTERNALPAINT asks for a WM_PAINT even where nothing is
+        // invalid, and RDW_NOINTERNALPAINT takes back one asked for so,
+        // whether or not RDW_INVALIDATE or RDW_VALIDATE come with them.
+        // Given both, the WM_PAINT comes, as on Windows 98 SE
+        // (fixtures/probe-redraw-internal-paint).
+        if flags & RDW_INTERNALPAINT != 0 {
+            w.paint |= PAINT_INTERNAL;
+        } else if flags & RDW_NOINTERNALPAINT != 0 {
+            w.paint &= !PAINT_INTERNAL;
         }
     }
     let to_children = flags & RDW_NOCHILDREN == 0
@@ -717,12 +738,20 @@ fn redraw_in(
         return;
     }
     let inside = area.and_rect(&client);
+    // A child that its parent's invalidation reaches is invalidated with
+    // its frame and to be erased, whatever the parent was given: on
+    // Windows 98 SE it gets WM_NCPAINT and WM_ERASEBKGND after an
+    // InvalidateRect of its parent with bErase FALSE
+    // (fixtures/probe-child-invalidate).
+    let mut flags = flags & !RDW_NOCHILDREN;
+    if flags & RDW_INVALIDATE != 0 {
+        flags |= RDW_ERASE | RDW_FRAME;
+    }
     for child in children {
         if state
             .window(child)
             .is_some_and(|c| c.style & WS_VISIBLE != 0)
         {
-            let flags = flags & !RDW_NOCHILDREN;
             redraw_in(state, child, &inside, flags, true, uncovered);
         }
     }
@@ -1352,11 +1381,26 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let w = state.window(hwnd)?;
                 // Only BeginPaint sends again an erase it kept.
                 let kept = keep && w.paint & PAINT_BEGIN_ERASE != 0;
-                let erase = w.paint & PAINT_ERASE != 0 || kept;
+                // A window gets WM_ERASEBKGND, from BeginPaint,
+                // RedrawWindow or GetUpdateRect, only where its update
+                // region reaches its own client area, even when it paints
+                // with its parent's DC (CS_PARENTDC; the DC's visible
+                // region is checked below). On Windows 98 SE a window
+                // invalidated only over its border, or whose client area
+                // is empty (an etched static line, a child or popup as
+                // small as its border, a minimized window), gets none,
+                // whatever RDW_ERASE asked for
+                // (fixtures/probe-child-invalidate, parts 3 to 5). One
+                // with no client area has nothing to erase, ever.
+                let iconic = w.style & WS_MINIMIZE != 0;
+                let empty = state.screen_client(hwnd).is_empty();
+                let erase = (w.paint & PAINT_ERASE != 0 || kept) && !empty;
+                if empty && let Some(w) = state.window_mut(hwnd) {
+                    w.paint &= !PAINT_ERASE;
+                }
                 if !erase && !keep {
                     return None;
                 }
-                let iconic = w.style & WS_MINIMIZE != 0;
                 let region = client_update(state, hwnd);
                 if let Some(w) = state.window_mut(hwnd) {
                     w.paint &= !PAINT_ERASE;
@@ -1368,14 +1412,16 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     hdc = window_dc(cpu, hwnd, flags, Some(region.clone()));
                     t.set(V_HDC, hdc);
                 }
-                let (vis, _) = {
+                let (vis, origin) = {
                     let dc = gdi32::gdi(cpu).dc(hdc).cloned();
                     match dc {
                         Some(dc) => gdi32::dc::visible(cpu, &dc),
                         None => (Region::new(), (0, 0)),
                     }
                 };
-                if erase && !vis.is_empty() {
+                // The window's own client area, in the DC's coordinates.
+                let own = user(cpu).screen_client(hwnd).offset(-origin.0, -origin.1);
+                if erase && !vis.and_rect(&own).is_empty() {
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
@@ -1811,6 +1857,13 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
             t.set(V_AT, at as u32 + 1);
             if needs {
+                // UpdateWindow sends an internal paint's WM_PAINT once
+                // too, as GetMessage gives it (`take_message`).
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && w.update.is_empty()
+                {
+                    w.paint &= !PAINT_INTERNAL;
+                }
                 t.step = 1;
                 return send(cpu, hwnd, WM_PAINT, 0, 0, 1);
             }
@@ -3103,6 +3156,13 @@ mod tests {
         redraw_tree(state, parent, &Region::from_rect(all), RDW_INVALIDATE);
         let reach = state.window(child).unwrap().update.bounds();
         assert!(reach.width() > size.width(), "child's region {reach:?}");
+        // The parent's invalidation gives the child its frame and an
+        // erase, though the parent was given neither, as on Windows 98
+        // SE (fixtures/probe-child-invalidate). This test has no process
+        // to send them to, so they go before BeginPaint.
+        let w = state.window_mut(child).unwrap();
+        assert_eq!(w.paint & (PAINT_FRAME | PAINT_ERASE), PAINT_FRAME | PAINT_ERASE);
+        w.paint &= !(PAINT_FRAME | PAINT_ERASE);
         begin_paint(&mut cpu, &[child, 0x1000]);
         let state = user(&mut cpu);
         let left = &state.window(parent).unwrap().update;

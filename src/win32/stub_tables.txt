@@ -661,6 +661,7 @@ lstrcpyn
 lstrlen
 TlsAllocInternal
 TlsFreeInternal
+ThunkInitLS
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2340,6 +2341,7 @@ OleRun
 CoFileTimeNow
 OleCreateMenuDescriptor
 OleDestroyMenuDescriptor
+CoLockObjectExternal
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -6279,6 +6281,7 @@ SwitchStackBack
 VddPmApi
 MsDosExtensions
 BootTask
+THHOOK
 
 MODULE USER
 MessageBox
