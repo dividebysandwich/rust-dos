@@ -433,6 +433,10 @@ pub fn wait_ready(win32: &crate::win32::Win32, tid: u32, wait: &QueueWait, now: 
     {
         return true;
     }
+    // Its journal playback hook has the next event to give.
+    if mask & QS_INPUT != 0 && super::hook::playing_in(state) && journal_due(win32, tid, now) {
+        return true;
+    }
     if mask & QS_PAINT != 0
         && f.wants_message(WM_PAINT)
         && paint_window(state, tid, f.hwnd).is_some()
@@ -1463,17 +1467,25 @@ pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         let tid = current_tid(cpu);
         let now = cpu.bus.clock.now_micros();
+        // Once the wait a journal playback hook of the thread asked for
+        // ends, the peek asks it for the event.
+        let journal = super::hook::has(cpu, WH_JOURNALPLAYBACK)
+            .then_some(*user(cpu).journal_wait)
+            .flatten()
+            .filter(|&due| due > now);
         let due = user(cpu)
             .timers
             .iter()
             .filter(|t| t.tid == tid && t.due > now)
             .map(|t| t.due)
+            .chain(journal)
             .min();
         let until = due.map(|due| cpu.bus.clock.icount_at_micros(due));
         crate::idle::pure_call(cpu, until);
         crate::idle::reads_arguments(cpu);
         // From when a timer whose message the peek takes is due, the peek
-        // finds that message.
+        // finds that message, and from the end of the journal's wait, the
+        // event the hook gives.
         let f = Filter { hwnd, min, max };
         let state: &super::State = user(cpu);
         let found = state
@@ -1481,6 +1493,7 @@ pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .iter()
             .filter(|t| t.tid == tid && t.due > now && timer_wanted(state, t, &f))
             .map(|t| t.due)
+            .chain(journal)
             .min();
         if let Some(due) = found {
             let at = cpu.bus.clock.icount_at_micros(due);
@@ -1750,7 +1763,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let mut deadline = next_timer(user(cpu), tid);
                 if super::hook::has(cpu, WH_JOURNALPLAYBACK)
-                    && let Some(due) = user(cpu).journal_wait
+                    && let Some(due) = *user(cpu).journal_wait
                 {
                     deadline = Some(deadline.map_or(due, |d| d.min(due)));
                 }
@@ -1821,13 +1834,19 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the wait it is asked again, for the same event.
                 if value != 0 {
                     let now = cpu.bus.clock.now_micros();
-                    user(cpu).journal_wait = Some(now + value as u64 * 1000);
+                    *user(cpu).journal_wait = Some(now + value as u64 * 1000);
                     t.step = 0;
                     continue;
                 }
-                user(cpu).journal_wait = None;
+                *user(cpu).journal_wait = None;
                 let w = read_words(cpu, t.scratch, 3);
+                let queues = user(cpu).queues.iter();
+                let before: Vec<_> = queues
+                    .map(|q| (q.tid, q.input.len(), q.input.back().cloned()))
+                    .collect();
                 super::input::play_event(cpu, w[0], w[1], w[2]);
+                let state = user(cpu);
+                *state.journal_to = input_changed(state, &before);
                 return super::hook::call(cpu, WH_JOURNALPLAYBACK, HC_SKIP, 0, 0, 10);
             }
             10 => t.step = 0,
@@ -1859,13 +1878,17 @@ const WH_JOURNALPLAYBACK: u32 = super::hook::WH_JOURNALPLAYBACK as u32;
 const HC_GETNEXT: u32 = 1;
 const HC_SKIP: u32 = 2;
 
+/// The W32 version that first keeps a journal playback hook's wait and
+/// the thread its last event went to.
+pub const JOURNAL_SAVED: u16 = 173;
+
 /// While a journal playback hook is set, the keys and the mouse come from
 /// it, one event each time the thread `tid` looks for a message of the
-/// devices: when no such message waits in any queue, and none of the
-/// messages posted to it that the filter `f` lets through, which come
-/// before the devices' (as the WM_CHAR of a key does). The hook is called
-/// with HC_GETNEXT and an EVENTMSG to fill (in the task's scratch space):
-/// it returns the milliseconds to wait, and once it returns 0 the event
+/// devices and the hook is due (`journal_due`), unless a message posted
+/// to it that the filter `f` lets through waits, as those come before the
+/// devices' (as the WM_CHAR of a key does). The hook is called with
+/// HC_GETNEXT and an EVENTMSG to fill (in the task's scratch space): it
+/// returns the milliseconds to wait, and once it returns 0 the event
 /// plays (`input::play_event`) and the hook is called with HC_SKIP, before
 /// the thread takes the event's message. So Windows 98 SE does it: it asks
 /// for the same event again after the wait, and calls HC_SKIP before the
@@ -1873,27 +1896,63 @@ const HC_SKIP: u32 = 2;
 /// next, if it calls the hook.
 fn journal_next(cpu: &mut Cpu, t: &mut Task, tid: u32, f: &Filter) -> Option<Next> {
     if !super::hook::playing(cpu) {
-        user(cpu).journal_wait = None;
-        return None;
-    }
-    if !super::hook::has(cpu, WH_JOURNALPLAYBACK) {
-        return None;
-    }
-    let state = user(cpu);
-    if state.queues.iter().any(|q| !q.input.is_empty()) {
-        return None;
-    }
-    let posted = state.queue(tid).is_some_and(|q| q.posted.iter().any(|m| f.wants(state, m)));
-    if posted {
+        let state = user(cpu);
+        *state.journal_wait = None;
+        *state.journal_to = 0;
         return None;
     }
     let now = cpu.bus.clock.now_micros();
-    if user(cpu).journal_wait.is_some_and(|due| now < due) {
+    if !journal_due(&cpu.bus.win32, tid, now) {
+        return None;
+    }
+    let state = user(cpu);
+    let posted = state
+        .queue(tid)
+        .is_some_and(|q| q.posted.iter().any(|m| f.wants(state, m)));
+    if posted {
         return None;
     }
     let at = scratch(cpu, t)?;
     write_words(cpu, at, &[0; 5]);
-    Some(super::hook::call(cpu, WH_JOURNALPLAYBACK, HC_GETNEXT, 0, at, 9))
+    let next = super::hook::call(cpu, WH_JOURNALPLAYBACK, HC_GETNEXT, 0, at, 9);
+    Some(next)
+}
+
+/// Whether the thread `tid` is to ask a journal playback hook for its
+/// next event at `now`: one of the thread's hooks would run
+/// (`hook::runs_for`), the wait the hook asked for has passed, and neither
+/// the thread's own queue nor that of the thread the last event went to
+/// holds a message of the devices. Windows asks for the next event only
+/// once the program took the last one (fixtures/probe-journal-playback).
+/// The thread that took it may not be the one whose hook plays: a thread
+/// waiting for a message is ready when this holds (`wait_ready`), so the
+/// hook's thread goes on once the other took the event. Input left in
+/// other threads' queues, which may never take it, doesn't hold the hook
+/// back.
+fn journal_due(win32: &crate::win32::Win32, tid: u32, now: u64) -> bool {
+    let Some((p, _)) = crate::win32::thread::find(win32, tid) else {
+        return false;
+    };
+    let pid = win32.processes[p].id;
+    let state = &win32.user;
+    let input = |tid: u32| state.queue(tid).is_some_and(|q| !q.input.is_empty());
+    super::hook::runs_for(state, tid, pid, super::hook::WH_JOURNALPLAYBACK)
+        && state.journal_wait.is_none_or(|due| now >= due)
+        && !input(tid)
+        && !input(*state.journal_to)
+}
+
+/// The thread whose input queue changed between `before` (each queue's
+/// thread, length and last message) and now, 0 for none: the one a
+/// journal playback hook's event went to.
+fn input_changed(state: &super::State, before: &[(u32, usize, Option<Msg>)]) -> u32 {
+    let same = |q: &Queue| {
+        let now = (q.input.len(), q.input.back());
+        before
+            .iter()
+            .any(|(tid, len, last)| *tid == q.tid && (*len, last.as_ref()) == now)
+    };
+    state.queues.iter().find(|q| !same(q)).map_or(0, |q| q.tid)
 }
 
 /// The task's scratch space for a hook's structure (a MOUSEHOOKSTRUCT or

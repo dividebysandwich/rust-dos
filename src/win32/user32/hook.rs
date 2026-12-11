@@ -95,12 +95,22 @@ pub struct HookModule {
 /// in the order they are called.
 fn chain(cpu: &Cpu, kind: i32) -> Vec<u32> {
     let (tid, pid) = (current_tid(cpu), current_pid(cpu));
-    let hooks = &cpu.bus.win32.user.hooks;
+    chain_of(&cpu.bus.win32.user, tid, pid, kind)
+}
+
+fn chain_of(state: &super::State, tid: u32, pid: u32, kind: i32) -> Vec<u32> {
+    let hooks = &state.hooks;
     let own = hooks.iter().filter(|h| h.kind == kind && h.tid == tid);
     let global = hooks
         .iter()
         .filter(|h| h.kind == kind && h.tid == 0 && h.pid == pid);
     own.chain(global).map(|h| h.handle).collect()
+}
+
+/// Whether a hook of `kind` would run for the thread `tid` of the process
+/// `pid`, as `has` tells for the running thread.
+pub fn runs_for(state: &super::State, tid: u32, pid: u32, kind: i32) -> bool {
+    !state.in_hooks.contains(&(tid, kind)) && !chain_of(state, tid, pid, kind).is_empty()
 }
 
 /// The first hook of `kind` that would run for the running thread now.
@@ -123,8 +133,11 @@ pub fn has(cpu: &Cpu, kind: u32) -> bool {
 /// Whether a journal playback hook is set, by any thread: the system's
 /// keys and mouse then come from it.
 pub fn playing(cpu: &Cpu) -> bool {
-    let hooks = &cpu.bus.win32.user.hooks;
-    hooks.iter().any(|h| h.kind == WH_JOURNALPLAYBACK)
+    playing_in(&cpu.bus.win32.user)
+}
+
+pub fn playing_in(state: &super::State) -> bool {
+    state.hooks.iter().any(|h| h.kind == WH_JOURNALPLAYBACK)
 }
 
 /// Whether CallHooks has something to do for `kind`: a hook would run

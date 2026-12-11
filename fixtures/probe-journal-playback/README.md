@@ -34,10 +34,12 @@ rust-dos's built-in Windows 98 SE:
 rust-dos at main e40e9acec, which never calls the hook: the log stops
 after the host's mouse move and says that the playback didn't end in
 10 s. `results-rust-dos-branch.txt` is the pull request's build, which
-gives Windows' calls and messages in Windows' order. The times differ:
-Windows gave every message the same time, and the branch the times the
-events played at. So does the key state at the last message, after the
-hook went (#3897).
+gives Windows' calls and messages in Windows' order. Before them it has
+the mouse move that main has too, from before the hook was set (its
+time is -1 ms), where Windows gave none. The times differ: Windows gave
+every message the same time, and the branch the times the events played
+at. So does the key state at the last message, after the hook went
+(#3897).
 
 ## Results
 
