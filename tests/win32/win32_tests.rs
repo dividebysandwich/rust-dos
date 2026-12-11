@@ -21559,6 +21559,47 @@ fn session_window(
     a.call(f("CreateWindowExA"))
 }
 
+/// Start a second thread that makes `windows` windows with
+/// `session_window`, sets the dword at 0xB4 of the data once they are
+/// made, and then takes its messages, with a MSG at 0xC0, until the
+/// program ends. Its id goes to 0xB0. The calling thread waits for the
+/// dword.
+fn session_thread(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    windows: usize,
+) -> Result<(), IcedError> {
+    // CreateThread(NULL, 0, thread, NULL, 0, &tid): the call pushes the
+    // code after it, the thread's, as the start address.
+    a.push(l.at(0xB0) as i32)?;
+    a.push(0)?;
+    a.push(0)?;
+    let mut create = a.create_label();
+    a.call(create)?;
+    for _ in 0..windows {
+        session_window(a, l, f)?;
+    }
+    a.mov(dword_ptr(l.at(0xB4)), 1)?;
+    let mut next = a.create_label();
+    a.set_label(&mut next)?;
+    push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+    a.call(f("GetMessageA"))?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(f("DispatchMessageA"))?;
+    a.jmp(next)?;
+    a.set_label(&mut create)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.call(f("CreateThread"))?;
+    let mut wait = a.create_label();
+    a.set_label(&mut wait)?;
+    a.push(10)?;
+    a.call(f("Sleep"))?;
+    a.cmp(dword_ptr(l.at(0xB4)), 0)?;
+    a.je(wait)
+}
+
 /// A program that calls ExitWindowsEx(EWX_REBOOT, 0) and ends with 9 if
 /// the call comes back.
 fn restarts_windows() -> Vec<u8> {
@@ -21981,6 +22022,65 @@ fn the_callers_own_windows_are_neither_asked_nor_told() {
 }
 
 #[test]
+fn a_window_that_refuses_keeps_the_session_going() {
+    // T.EXE's second thread makes two windows, which are asked, as only
+    // the calling thread's own windows are left out. The second window
+    // asked refuses: ExitWindowsEx returns FALSE, the first window learns
+    // that the session goes on, and the second isn't told.
+    let kernel32 = ["CreateThread", "Sleep", "ExitProcess"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
+        "ExitWindowsEx",
+    ];
+    // WM_QUERYENDSESSION's count at 0xA0, WM_ENDSESSION's at 0xA4 and its
+    // wParam at 0xA8, which starts at 1.
+    let mut data = session_data(&[(0x10, "Frame")]);
+    data[0xA8] = 1;
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut ended = a.create_label();
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.jne(ended)?;
+            a.inc(dword_ptr(l.at(0xA0)))?;
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+            a.setne(al)?;
+            a.ret_1(16)?;
+            a.set_label(&mut ended)?;
+            a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+            a.jne(other)?;
+            a.inc(dword_ptr(l.at(0xA4)))?;
+            a.mov(eax, dword_ptr(esp + 12))?;
+            a.mov(dword_ptr(l.at(0xA8)), eax)?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_thread(a, l, f, 2)?;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[EWX_REBOOT, 0])?;
+        a.call(f("ExitWindowsEx"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 0)?;
+        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(0xA4)), 1)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(0xA8)), 0)?;
+        bit_if(a, eq, 3)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run_family("session_refused", &[("T.EXE", program)]);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+}
+
+#[test]
 fn ewx_force_asks_no_window() {
     let kernel32 = ["ExitProcess"];
     let user32 = [
@@ -22011,43 +22111,116 @@ fn ewx_force_asks_no_window() {
 }
 
 #[test]
-fn another_programs_window_is_asked_and_told_when_the_caller_isnt() {
-    // T.EXE starts C.EXE, which shows a window, and ends the session. Its
-    // own window would end T.EXE with 0x51 on WM_ENDSESSION; the session
-    // ends with C.EXE gone and T.EXE not told.
-    let kernel32 = ["CreateProcessA", "ExitProcess"];
+fn the_callers_other_threads_learn_the_session_ends_after_the_others_have_gone() {
+    // T.EXE starts C.EXE, whose window ends C.EXE with 0x5C on
+    // WM_ENDSESSION, and ends the session from its main thread, whose own
+    // window would end T.EXE with 0x51 if it were asked or told. The
+    // window of T.EXE's second thread is told last, and ends T.EXE with
+    // what it saw: C.EXE has ended (1), with 0x5C, so its window was told
+    // (2), wParam is TRUE (4) and lParam isn't ENDSESSION_LOGOFF (8).
+    let child = {
+        let user32 = [
+            "RegisterClassA",
+            "CreateWindowExA",
+            "DefWindowProcA",
+            "GetMessageA",
+            "DispatchMessageA",
+        ];
+        // A MSG at 0xC0.
+        let data = session_data(&[(0x10, "Child")]);
+        win_program(pe::SUBSYSTEM_GUI, &["ExitProcess"], &user32, &data, |a, l, f| {
+            session_class(a, l, f, |a| {
+                let mut other = a.create_label();
+                a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+                a.jne(other)?;
+                a.push(0x5C)?;
+                a.call(f("ExitProcess"))?;
+                a.set_label(&mut other)?;
+                a.nop()
+            })?;
+            session_window(a, l, f)?;
+            let mut next = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)
+        })
+    };
+    let kernel32 = [
+        "CreateProcessA",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "ExitProcess",
+    ];
     let user32 = [
         "WaitForInputIdle",
         "RegisterClassA",
         "CreateWindowExA",
         "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
         "ExitWindowsEx",
     ];
+    // C.EXE's exit code at 0xA0, the main thread's window at 0xB8.
     let data = session_data(&[(0, "C.EXE"), (0x10, "Frame")]);
     let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
+            let mut query = a.create_label();
+            let mut caller = a.create_label();
             let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.je(query)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(l.at(0xB8)))?;
+            a.je(caller)?;
+            a.mov(esi, dword_ptr(esp + 12))?;
+            a.mov(edi, dword_ptr(esp + 16))?;
+            a.xor(ebx, ebx)?;
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.test(eax, eax)?;
+            bit_if(a, eq, 0)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x5C)?;
+            bit_if(a, eq, 1)?;
+            a.cmp(esi, 1)?;
+            bit_if(a, eq, 2)?;
+            a.test(edi, edi)?;
+            bit_if(a, eq, 3)?;
+            a.push(ebx)?;
+            a.call(f("ExitProcess"))?;
+            a.set_label(&mut query)?;
+            a.mov(eax, dword_ptr(esp + 4))?;
+            a.cmp(eax, dword_ptr(l.at(0xB8)))?;
+            a.jne(other)?;
+            a.set_label(&mut caller)?;
             a.push(0x51)?;
             a.call(f("ExitProcess"))?;
             a.set_label(&mut other)?;
             a.nop()
         })?;
         session_window(a, l, f)?;
+        a.mov(dword_ptr(l.at(0xB8)), eax)?;
         create_child(a, l, f, 0)?;
         idle(a, l, f, 5000)?;
+        session_thread(a, l, f, 1)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
         a.push(9)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family(
-        "session_order",
-        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
-    );
-    assert_eq!(code, 0);
+    let code = run_family("session_order", &[("T.EXE", parent), ("C.EXE", child)]);
+    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
 }
 
 #[test]

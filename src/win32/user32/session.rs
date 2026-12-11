@@ -22,10 +22,11 @@
 //! whoever calls.
 //!
 //! Windows returns TRUE from ExitWindowsEx once the shutdown has started,
-//! and ends the caller when its turn comes. That can come at any time
-//! after its WM_ENDSESSION, so a program can't count on the code after the
-//! call. Here it comes at once, and a call that isn't refused doesn't come
-//! back.
+//! and the caller ends with the session. That can come at any time after
+//! the call (the probe's caller still ran 20 s later), and the calling
+//! thread gets no WM_ENDSESSION to mark it, so a program can't count on
+//! the code after the call. Here it comes at once, and a call that isn't
+//! refused doesn't come back.
 //!
 //! A restart boots the built-in Windows once the session has ended: the
 //! work a setup program left for the boot runs then (boot.rs).
