@@ -1199,13 +1199,17 @@ fn decompress_picture(
     }
     // Indeo 4's driver writes indexes of its own palette in 8 bits,
     // whatever the DIB's colours, or dithers to the one the program gave
-    // it (`decompress_get_palette`, `decompress_set_palette`). Only
-    // Indeo 4 takes a palette.
-    let indeo_indexes = layout == msvideo1::Output::Indexes && fourcc == IV41;
+    // it (`decompress_get_palette`, `decompress_set_palette`). Indeo 3's
+    // writes its own palette's by its own dither (`indeo3::indexes`), and
+    // the nearest of one the program gave it (below).
+    let indexes = layout == msvideo1::Output::Indexes;
+    let indeo_3 = matches!(fourcc, IV31 | IV32);
     let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
+    let indeo_4_indexes = indexes && fourcc == IV41;
+    let indeo_3_indexes = indexes && indeo_3 && given.is_none();
     let dither = given
         .as_ref()
-        .filter(|_| indeo_indexes)
+        .filter(|_| indeo_4_indexes)
         .map(|given| dither_to(given));
     // Without a place, the output is the frame's size, or twice it
     // (`indeo_3_doubles`).
@@ -1215,37 +1219,37 @@ fn decompress_picture(
         zoom: if out_size == (width, height) { 1 } else { 2 },
     });
     let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
-    let picture = if indeo_indexes {
+    let picture = if indeo_4_indexes {
         decoder.indeo_4_indexes(width, height, zoom, dither.as_deref())
+    } else if indeo_3_indexes {
+        decoder.indeo_3_indexes(width, height, zoom)
     } else {
         decoder.picture(width, height)
     };
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if indeo_indexes {
+    let pixels = if indeo_4_indexes || indeo_3_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
             2 => zoom_by_two(&picture, width, height),
             _ => picture,
         };
-        // Indeo 3's ir32_32.dll writes indexes of its own palette in 8
-        // bits, or of the palette ICM_DECOMPRESS_SET_PALETTE gave it,
-        // whatever colours the output's table holds
-        // (fixtures/probe-indeo3-8-bit). The other codecs take the
-        // nearest of the output's colours.
-        let indeo_3 = matches!(fourcc, IV31 | IV32);
-        let (colours, first) = match layout {
-            msvideo1::Output::Indexes if indeo_3 => match given {
-                Some(given) => (given.iter().map(|&c| colorref_rgb(c)).collect(), 0),
-                None => (super::indeo3::colours(), super::indeo3::FIRST as u8),
-            },
-            msvideo1::Output::Indexes => (output_colours(cpu, output).unwrap_or_default(), 0),
-            _ => (Vec::new(), 0),
+        // Indeo 3's ir32_32.dll writes indexes of the palette
+        // ICM_DECOMPRESS_SET_PALETTE gave it, whatever colours the
+        // output's table holds (fixtures/probe-indeo3-8-bit), here the
+        // nearest of them. The other codecs take the nearest of the
+        // output's colours.
+        let colours = match (layout, &given) {
+            (msvideo1::Output::Indexes, Some(given)) if indeo_3 => {
+                given.iter().map(|&c| colorref_rgb(c)).collect()
+            }
+            (msvideo1::Output::Indexes, _) => output_colours(cpu, output).unwrap_or_default(),
+            _ => Vec::new(),
         };
         let (w, h) = (zoom * width, zoom * height);
-        from_rgb24(&picture, w, h, layout, top_down, (&colours, first))
+        from_rgb24(&picture, w, h, layout, top_down, &colours)
     };
     // The pixels the codec leaves as the output has them, when the
     // program asked for that (`set_state`).
@@ -1325,16 +1329,16 @@ fn zoom_by_two(picture: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 /// A bottom-up 24-bit DIB of `width` by `height` in `layout`, its rows
-/// from the top when `top_down`. In 8 bits each pixel is `first` plus
-/// the index of the nearest of `colours` (red, green and blue), found
-/// for its colour at 4 bits a channel.
+/// from the top when `top_down`. In 8 bits each pixel is the index of
+/// the nearest of `colours` (red, green and blue), found for its colour
+/// at 4 bits a channel.
 fn from_rgb24(
     picture: &[u8],
     width: u32,
     height: u32,
     layout: msvideo1::Output,
     top_down: bool,
-    (colours, first): (&[[u8; 3]], u8),
+    colours: &[[u8; 3]],
 ) -> Vec<u8> {
     use msvideo1::Output;
     let nearest = match layout {
@@ -1364,7 +1368,7 @@ fn from_rgb24(
                 Output::Rgb24 | Output::Rgb32 => o[..3].copy_from_slice(&[b, g, r]),
                 Output::Indexes => {
                     let [r, g, b] = [r, g, b].map(|c| usize::from(c >> 4));
-                    o[0] = first + nearest[r << 8 | g << 4 | b];
+                    o[0] = nearest[r << 8 | g << 4 | b];
                 }
             }
         }
