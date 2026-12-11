@@ -299,6 +299,20 @@ impl ConfigUi {
             }
 
             let end = note_col.saturating_sub(1);
+            if item == Item::PortableMode {
+                if selected {
+                    anchor = Some((value_col, row));
+                }
+                let value = if self.portable_default { "on" } else { "off" };
+                let after = Self::draw_button(g, value_col, row, value, end, false);
+                self.hits.push(Hit {
+                    row,
+                    col: value_col,
+                    width: after - value_col,
+                    target: Target::Button(i),
+                });
+                continue;
+            }
             if item.input() == Input::Link {
                 continue;
             }

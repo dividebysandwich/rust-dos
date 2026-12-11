@@ -60,7 +60,10 @@ deadlocks. Its `run-lock: waiting for ...` line on stderr shows it.
 ## Where the lock is
 
 Unless `RUST_DOS_RUN_LOCK_DIR` or an option names another folder, the
-lock lives in `run-lock` in the per-user profile directory
+desktop emulator in explicit portable mode takes its lock in the
+portable data folder's `run-lock`. Use the wrapper to share the machine
+lock with other installations. The wrapper and ordinary runs keep
+`run-lock` in the per-user profile directory
 (`%APPDATA%\rust-dos` on Windows, `~/.config/rust-dos` on Linux,
 `~/Library/Application Support/rust-dos` on macOS). A hold is an OS file
 lock, which ends with its process, so a killed job leaves nothing to

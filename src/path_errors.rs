@@ -237,7 +237,9 @@ pub(crate) fn game_not_found(
     ids: &[String],
 ) -> String {
     let mut text = format!("--game {}: there is no game profile of that name.", query);
-    if let Some(config) = config {
+    if rust_dos::hostdirs::portable().is_some() {
+        text.push_str("\nProfiles are read from the portable library.");
+    } else if let Some(config) = config {
         text.push_str(&format!(
             "\nProfiles are read from the games folder beside the configuration file in \
              use, {}.",

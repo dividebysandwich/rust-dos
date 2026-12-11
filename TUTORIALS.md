@@ -1,39 +1,114 @@
 # Tutorials: setting up a game
 
-Each tutorial here sets up one common case, with a whole configuration
-ready to copy and change. The paths are examples: put your own in their
-place. [CONFIGURATION.md](CONFIGURATION.md) has every setting the
-tutorials use, and the links after each one go to the part that explains
-it.
+These tutorials show you how to get a DOS or Windows game running and
+save its setup for next time. You can use the settings window or adapt
+one of the example configuration files.
 
-Most tutorials make a game profile: a small configuration file with the
-game's settings, its drives and the commands that start it. A profile
-holds only what differs from your `rust-dos.conf`, and its settings and
-drives are put back as they were when the game ends.
+Rust-DOS starts with a set of defaults called the **base configuration**.
+A **game profile** remembers where a game lives, how to start it and
+which settings to change for that game. For example, you can turn up
+the sound for one quiet game. When you quit, the old volume returns.
 
-* [Where the files go](#where-the-files-go)
-* [Which tutorial](#which-tutorial)
-* DOS games: [from a folder](#a-dos-game-from-a-folder),
-  [in a profile](#a-dos-game-in-a-profile),
-  [from a zip](#a-dos-game-from-a-zip-or-7z-archive),
-  [from GOG or DOSBox](#a-game-set-up-for-dosbox-or-gog),
-  [from a CD image](#a-dos-game-on-a-cd-image),
-  [from floppy images](#a-dos-game-on-floppy-images),
-  [with General MIDI or MT-32 music](#better-music-general-midi-mt-32-sound-canvas),
-  [with a 3dfx card](#a-dos-game-with-a-3dfx-card)
-* Windows games:
-  [installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image),
-  [already installed](#an-installed-windows-game-gog-or-a-copied-folder),
-  [demanding 3D, on the ToadForce](#a-demanding-windows-3d-game-toadforce),
-  [on a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image)
-  and [on a Voodoo2 in Windows 98](#a-windows-98-game-on-a-voodoo2)
+* [Set up your first game](#your-first-game-in-the-settings-window)
+  entirely in the settings window.
+* [Find a tutorial for your game](#which-tutorial) if you have a disc
+  image, need a particular graphics card or prefer a ready-made example.
+* [Set up a portable collection](#using-a-portable-collection) if you
+  want to take your games and settings with you on a USB drive.
+
+## Your first game in the settings window
+
+Start Rust-DOS by itself and press **Ctrl+F12**. Click **Games** or use
+**Tab** to reach it. You can do everything here without editing a file.
+
+### Add a game
+
+Choose the option that fits your game. Rust-DOS saves the profile as
+soon as you create it.
+
+* **Game package, GOG installation or DOSBox setup.** On **Games**
+  choose **+ Import**, then select the package, installation folder or
+  DOSBox configuration. Rust-DOS makes a profile for you.
+* **Windows game you just installed.** Select the game's program when
+  Rust-DOS offers to make a profile and press **Enter**. If you skipped
+  the offer, expand its group under **Installed in Windows**, highlight
+  the game and press **A**. The new entry under **Game profiles** is
+  separate from the Windows shortcut.
+* **DOS game in a folder.** On **Drives**, select **C:** and press
+  **Enter** to choose the game folder, or use **+ Mount a drive** for
+  a free letter. Make any game-specific changes now. Leave **F2** alone
+  until you have a profile running. On **Games** choose **+ New game
+  from the current settings**. For Doom with `DOOM.EXE` at the root of
+  C:, enter `Doom` for **Name**, `C:\` for **Directory** and `DOOM` for
+  **Command**. Choose **Create**. Use the drive letter you mounted.
+
+### Start the game and save your preferences
+
+1. On **Games**, select the entry under **Game profiles** and press
+   **Enter**. Highlighting a profile by itself leaves your settings
+   unchanged.
+2. While the game runs, press **Ctrl+F12**. Open **Mixer** and try
+   changing **Master**. Press **F2** to save the volume for this game, then
+   close the settings window to resume play.
+3. Quit the game normally. Rust-DOS restores your previous settings and
+   drives. Start the profile again to hear the volume you saved.
+
+**Want to change a default for all your games?** Open the settings
+window before starting a profile, make the change and press **F2**.
+Games with their own value for that setting will keep it.
+
+If you're unsure where a change will go, open **Games** and press **C**.
+With **Single config**, F2 saves to the base file. With **Merged config**,
+the game profile overrides some of the base settings. Look for **Profile
+(F2 saves here)** to see which profile you're changing.
+
+* [How settings combine](#which-settings-win-and-where-f2-saves)
+* [Turning off update checks](#turning-off-update-checks)
+
+## Which tutorial
+
+Find your game in the table. The examples include configurations you
+can copy and adapt. Replace the sample paths with your own.
+[Where the files go](#where-the-files-go) shows a complete folder layout.
+Each tutorial links to the settings it uses in
+[CONFIGURATION.md](CONFIGURATION.md).
+
+| The game | Tutorial | What you need besides the game |
+|---|---|---|
+| A DOS game in a folder | [From a folder](#a-dos-game-from-a-folder), then [in a profile](#a-dos-game-in-a-profile) | Nothing |
+| A DOS game in a zip or 7z | [From a zip](#a-dos-game-from-a-zip-or-7z-archive) | Nothing |
+| A GOG DOS game, or one set up for DOSBox | [From GOG or DOSBox](#a-game-set-up-for-dosbox-or-gog) | Nothing |
+| A DOS game on CD | [From a CD image](#a-dos-game-on-a-cd-image) | An image of the CD (CUE/BIN, ISO, CHD...) |
+| A DOS game on floppy disks | [From floppy images](#a-dos-game-on-floppy-images) | An image of each disk |
+| A DOS game with MIDI music | [Better music](#better-music-general-midi-mt-32-sound-canvas) | A SoundFont or the ROMs for your chosen synthesizer |
+| A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
+| A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
+| A Windows game already installed (GOG, or copied from a PC) | [Already installed](#an-installed-windows-game-gog-or-a-copied-folder) | Its registry keys, for some games |
+| A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
+| A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
+| A Windows 98 game that needs a Voodoo2 | [On a Voodoo2](#a-windows-98-game-on-a-voodoo2) | A Windows 98 image and the Voodoo2 driver |
+
+DOS games run on Rust-DOS's own DOS. Windows games run on its built-in
+Windows first: it needs no copy of Windows, and most of the Windows
+tutorials use it. A game that needs a real Windows driver, or a part of
+Windows the built-in one doesn't have, runs on a real Windows 98
+installed on a disk image, which takes a Windows CD and an hour or so
+of setting up ([win9x-howto.md](docs/win9x-howto.md)).
+
+Before you write settings by hand, check whether
+[almanac.rust-dos.com](https://almanac.rust-dos.com) has the game: the
+settings window's *Fetch settings from Almanac* puts other players'
+settings in place ([compatibility.md](docs/compatibility.md#the-almanac-first)).
+[compatibility.md](docs/compatibility.md) lists what particular games need
+beyond the tutorials here.
 
 ## Where the files go
 
 A game with a profile has files in two places: the profile in
 Rust-DOS's configuration folder, and the game's own files (its CD image,
 the folder that becomes drive C:) in a folder you choose. The
-configuration folder is:
+default configuration folder for an ordinary installation depends on
+your system.
 
 | System | Configuration folder |
 |---|---|
@@ -46,8 +121,8 @@ on Linux are:
 
 ```
 ~/.config/rust-dos/            the configuration folder
-├── rust-dos.conf              settings for every game, created on first start
-├── games/                     the profiles: create this folder yourself
+├── rust-dos.conf              base settings, created on first start
+├── games/                     created when you add a profile in the UI
 │   └── descent2.conf          the game's profile, the file in the tutorial
 └── saves/
     └── descent2/              what the game writes (overlay=true), created by Rust-DOS
@@ -79,7 +154,9 @@ the game's files can be in `D:\Games\Descent 2`, say.
   are two files). A path with spaces goes in quotes, and on Windows
   either kind of slash works: `C=D:\Games\Doom` or
   `C="D:/My Games/Doom"`.
-- **The `installed` folder** is the game's hard disk: the game sees it
+- **The game's `installed` folder** in this example is its hard disk.
+  The separate `installed` folder in the library holds Windows shortcut
+  records and icons. Leave that one in place. The game sees its own folder
   as drive C:, and its installer copies the game into it. Create it
   yourself before the first start, as an empty folder, in your file
   manager or with `mkdir -p ~/game-files/descent-2/installed`
@@ -94,41 +171,15 @@ the game's files can be in `D:\Games\Descent 2`, say.
   profile's drives and commands. Leave `-d` out with `--game`, as the
   profile mounts the drives.
 
-Rust-DOS reads the first `rust-dos.conf` it finds: the one `--config`
-names, one in the folder you start it from, one beside the program (a
-portable install), then the one in the configuration folder ([where
-Rust-DOS looks](CONFIGURATION.md#configuration-file)). The `games` and
-`saves` folders are always beside the `rust-dos.conf` it reads, so in a
-portable install they are beside the program. The first lines of the
-[log](REFERENCE.md#log-file) name the file it read.
+If you specify `--config`, Rust-DOS reads that file alone or reports an
+error if it is missing. Otherwise an ordinary installation looks for
+`rust-dos.conf` in the folder you start it from, beside the program and
+in the user configuration folder, in that order. It stops at the first
+one it finds and keeps `games` and `saves` beside it. The first lines of
+the [log](REFERENCE.md#log-file) name that file.
 
-## Which tutorial
-
-| The game | Tutorial | What you need besides the game |
-|---|---|---|
-| A DOS game in a folder | [From a folder](#a-dos-game-from-a-folder), then [in a profile](#a-dos-game-in-a-profile) | Nothing |
-| A DOS game in a zip or 7z | [From a zip](#a-dos-game-from-a-zip-or-7z-archive) | Nothing |
-| A GOG DOS game, or one set up for DOSBox | [From GOG or DOSBox](#a-game-set-up-for-dosbox-or-gog) | Nothing |
-| A DOS game on CD | [From a CD image](#a-dos-game-on-a-cd-image) | An image of the CD (CUE/BIN, ISO, CHD...) |
-| A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
-| A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
-| A Windows game already installed (GOG, or copied from a PC) | [Already installed](#an-installed-windows-game-gog-or-a-copied-folder) | Its registry keys, for some games |
-| A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
-| A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
-
-DOS games run on Rust-DOS's own DOS. Windows games run on its built-in
-Windows first: it needs no copy of Windows, and most of the Windows
-tutorials use it. A game that needs a real Windows driver, or a part of
-Windows the built-in one doesn't have, runs on a real Windows 98
-installed on a disk image, which takes a Windows CD and an hour or so
-of setting up ([win9x-howto.md](docs/win9x-howto.md)).
-
-Before you write settings by hand, check whether
-[almanac.rust-dos.com](https://almanac.rust-dos.com) has the game: the
-settings window's *Fetch settings from Almanac* puts other players'
-settings in place ([compatibility.md](docs/compatibility.md#the-almanac-first)).
-[compatibility.md](docs/compatibility.md) lists what particular games need
-beyond the tutorials here.
+On a removable drive, [portable mode](CONFIGURATION.md#portable-mode)
+shares one library even when each game has its own `--config` file.
 
 ## A DOS game from a folder
 
@@ -184,10 +235,10 @@ rust-dos --game doom
 them. When the game quits, Rust-DOS is back at its prompt with the
 drives as they were.
 
-The settings window makes the same file: start the game by hand, press
-Ctrl+F12, go to the Games page and press **Ins**. It writes the settings
-you changed since starting, the drives you mounted and the command that
-started the game.
+To do this in the settings window, follow
+[Add a game](#add-a-game). Enter the command that starts the game in
+the **Command** field. Rust-DOS keeps the settings you changed and
+the drives you mounted.
 
 See: [game profiles](CONFIGURATION.md#game-profiles),
 [`[drives]`](CONFIGURATION.md#drives).
@@ -698,3 +749,76 @@ needs one more step ([OpenGL games under
 Windows](CONFIGURATION.md#opengl-games-under-windows)).
 
 See: [3dfx.md](docs/3dfx.md).
+
+## Which settings win and where F2 saves
+
+The **base** is one file. A **game profile** can override individual
+settings from that file. For example, if the base sets window scale to
+2 and the profile sets it to 3, the game opens at 3. If the profile
+leaves scale alone, it inherits 2. A later change to the base affects
+games that inherit that setting. A game with its own value keeps it.
+
+| How you start | Do files merge? | Where F2 saves |
+|---|---|---|
+| Open Rust-DOS by itself | No. One base file, usually `rust-dos.conf`. | The base file |
+| Open a shortcut or batch file that passes `-c Game.conf` | No. `Game.conf` becomes the entire base. Rust-DOS skips `rust-dos.conf`. | `Game.conf` |
+| Type a program name at the DOS prompt or run a Windows shortcut directly | No profile is added to the current settings. | The current base if no profile is running |
+| Select a saved profile and press Enter, or use `--game` | Yes. The profile overrides its base. | Changed settings in the running profile |
+| Start with both `-c Game.conf` and `--game` | Yes. The profile normally overrides `Game.conf`. | The running profile |
+| Start with `--no-config` | No configuration file is loaded. | Saving is disabled |
+
+**The way you start matters.** A launcher can open a game straight away
+using just one file. Seeing the game on screen does not mean you have a
+profile running. Check **Games > C**. The settings pages show the values
+in effect. The details show the files behind them. Command-line options
+can also affect the result, for example a forced fullscreen window.
+
+**To change a default**, quit the profile, check the single file in
+**Games > C**, then change the setting and press **F2**. **To change
+one game**, start its profile first. F2 saves emulator settings.
+Use the game's own save menu to save your progress.
+
+## Using a portable collection
+
+1. Press **Ctrl+F12**, open **Emulator** and scroll down to **Portable
+   mode**. Click its value or press **Enter**, then choose **On**.
+   This choice saves immediately for this copy of Rust-DOS, even if a
+   game is running. You can skip **F2**.
+2. Quit Rust-DOS and start it again. Open **Games > C** to check the
+   library location. A new setup uses the `portable-data` folder beside
+   the program. Existing settings and games stay where they were. To
+   use your previous setup again, select **Off** and restart.
+3. [Add a game](#add-a-game). The same library appears when you open
+   Rust-DOS directly or through a launcher with its own configuration.
+   Portable mode doesn't merge every configuration in the collection.
+
+If you want the very first launch to avoid the user configuration
+folder, put an empty `portable.ini` beside Rust-DOS before starting it.
+This keeps the library directly beside the program. A `rust-dos.conf`
+already there also takes precedence over your user configuration in
+normal mode. Switching modes leaves that file in place.
+
+For example, install a Windows game through a launcher that selects
+`Game.conf`. Later, open Rust-DOS by itself, press **Ctrl+F12**, open
+**Games**, and add the installed shortcut with **A**. Start its profile.
+If the profile links to `Game.conf`, you will see that file as **Base**
+and the original startup file separately. The profile takes its machine
+settings from the linked file and overrides them with its own settings.
+It uses its saved drives and shortcut. The link alone never runs the
+installer's commands. A file selected directly with `-c` still runs its
+own startup commands.
+
+Move the emulator, library, launchers and game files together. Keep the
+same folder layout. A game that depends on a disc on another volume
+still needs that disc. See [Portable mode](CONFIGURATION.md#portable-mode)
+for other layouts and how paths work.
+
+## Turning off update checks
+
+Start Rust-DOS without a game profile. Press **Ctrl+F12** and check
+**Games > C** to see which base file you are changing. Open **Emulator**,
+set **Check for updates** to **Off** and press **F2**. The next launch
+with that base skips the version check. A profile starts too late to
+control the check. If you switch to portable mode, restart first and
+change the setting in the portable base. A copy packaged with checks
+permanently disabled hides this option.

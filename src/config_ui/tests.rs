@@ -266,6 +266,10 @@ impl Host for FakeHost {
         self.launched.last().cloned()
     }
 
+    fn config_sources(&self) -> Option<String> {
+        Some("Active configuration details".into())
+    }
+
     fn program_running(&self) -> bool {
         self.running
     }
@@ -1816,6 +1820,46 @@ fn a_voodoo3_with_voodoo_on_in_the_file_is_the_card_the_list_opens_on() {
 }
 
 #[test]
+fn portable_mode_switch_preserves_layout_and_leaves_this_session_alone() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let dir = std::env::temp_dir().join(format!("rust-dos-portable-ui-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let marker = dir.join("portable.ini");
+    let disabled = dir.join("portable.ini.disabled");
+    ui.portable_marker = Some(marker.clone());
+    ui.portable_default = false;
+    ui.show_page(Page::Emulator);
+    ui.row = ui.items().iter().position(|i| *i == Item::PortableMode).unwrap();
+    use UiKey::{Down, Enter, Esc, Up};
+    keys(&mut ui, &mut host, &[Enter, Down, Esc]);
+    assert!(!marker.exists());
+    keys(&mut ui, &mut host, &[Enter, Down, Enter]);
+    assert!(ui.portable_default);
+    let text = std::fs::read_to_string(&marker).unwrap();
+    assert!(text.contains("data_dir=portable-data"));
+    let layout = "[portable]\ndata_dir=../data\n";
+    std::fs::write(&marker, layout).unwrap();
+    std::fs::write(&disabled, "conflict").unwrap();
+    keys(&mut ui, &mut host, &[Enter, Up, Enter]);
+    assert!(status(&ui).1);
+    assert!(ui.portable_default);
+    assert_eq!(std::fs::read_to_string(&disabled).unwrap(), "conflict");
+    std::fs::remove_file(&disabled).unwrap();
+    keys(&mut ui, &mut host, &[Enter, Up, Enter]);
+    assert!(!ui.portable_default);
+    assert!(!marker.exists());
+    keys(&mut ui, &mut host, &[Enter, Down, Enter]);
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), layout);
+    std::fs::remove_file(&marker).unwrap();
+    std::fs::write(dir.join("rust-dos.conf"), "existing").unwrap();
+    crate::hostdirs::set_portable_default(&marker, true).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "");
+    assert!(host.applied.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     use crate::version_check::Setting;
     let item = Item::VersionCheck;
@@ -2353,6 +2397,11 @@ fn the_games_page_launches_makes_and_deletes_games() {
     assert_eq!(ui.active_game.as_deref(), Some("stunts"));
     ui.show_page(Page::Games);
     ui.draw(&mut Frame::new(640, 400));
+    keys(&mut ui, &mut host, &[Char('c')]);
+    assert_eq!(ui.help.as_ref().unwrap().body(), "Active configuration details");
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.help.is_none());
+    assert!(ui.is_open());
 }
 
 /// A PNG `width` x `height` big, all `color`.
@@ -3900,7 +3949,7 @@ fn an_install_on_another_c_is_launched_from_its_profile() {
     assert_eq!(
         status(&ui),
         (
-            "The Game: on another C:, A adds it to the games to launch",
+            "The Game needs its own settings or drives. Press A to add it to Games.",
             true
         )
     );

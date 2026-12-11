@@ -563,7 +563,7 @@ impl Item {
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize
             | Lan | LanHost | Room | Password | ModemListen | Phonebook => Vec::new(),
-            AlmanacFetch | AlmanacReport => Vec::new(),
+            PortableMode | AlmanacFetch | AlmanacReport => Vec::new(),
         }
     }
 

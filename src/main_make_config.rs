@@ -244,12 +244,14 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
     // it has one already.
     let rust_dos_path = match make.profile {
         Profile::RustDos => {
-            let config_dir = match (&make.config_dir, &args.config) {
-                (Some(dir), _) => absolute(dir)?,
-                (None, Some(config)) => {
+            let layout = rust_dos::hostdirs::portable();
+            let config_dir = match (&make.config_dir, layout, &args.config) {
+                (Some(dir), _, _) => absolute(dir)?,
+                (None, Some(layout), _) => layout.data.clone(),
+                (None, None, Some(config)) => {
                     absolute(config)?.parent().map(Path::to_path_buf).unwrap_or_default()
                 }
-                (None, None) => rust_dos::config::default_path()
+                (None, None, None) => rust_dos::config::default_path()
                     .and_then(|p| p.parent().map(Path::to_path_buf))
                     .ok_or("there is no configuration folder: give one with --config-dir")?,
             };

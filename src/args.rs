@@ -110,6 +110,10 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) no_config: bool,
 
+    /// Keep emulator data and the shared game library beside the executable
+    #[arg(long, global = true)]
+    pub(crate) portable: bool,
+
     /// Write the log to FILE, replacing it, instead of rust-dos.log in the
     /// configuration directory, so instances running at the same time keep
     /// separate logs

@@ -392,9 +392,10 @@ flame graphs. Without a profile running it costs nothing.
 
 ## Log file
 
-Rust-DOS logs what it does to `rust-dos.log` in the
-[per-user configuration directory](CONFIGURATION.md#configuration-file):
-the programs it runs, DOS and BIOS functions and I/O ports it doesn't
+Rust-DOS writes `rust-dos.log` in the
+[configuration directory](CONFIGURATION.md#configuration-file) or the
+[portable data folder](CONFIGURATION.md#portable-mode). It lists the
+programs it runs, DOS and BIOS functions and I/O ports it doesn't
 emulate, failed file operations, CPU exceptions, configuration warnings
 and the calls of the built-in Windows' functions (`win32_trace`). Attach
 it to bug reports. It is replaced on every start and holds at most
