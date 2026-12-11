@@ -296,6 +296,8 @@ the built-in DLLs.
 | VGA modes and text | Knights of Xentar `title-newgame.plan.json`, 20000 | mode 12h with the CRTC at 400 lines, the only one | `/api/status` `video` mode; `mapped_memory.video` | yes |
 | | Ultima VII Part Two `si.plan.json`, 14000 (#2189) | mode 13h with the DOS mouse | as above | yes |
 | | Prehistorik 2 `level1-start-det10000.plan.json` | flips by the CRTC's start address every frame | as above | yes |
+| | Dark Sun II `dark-sun-2/intro.plan.json`, 30000 | mode 13h opening logos | `/api/status` video mode 19 and DSUN.EXE | yes |
+| | Desert Strike `desert-strike/intro.plan.json`, 30000 | mode 13h CD intro | `/api/status` video mode 19 and DESERT.EXE | yes |
 | | A-Train's map (#1476) | EGA planar through the EGA Register Interface | as above | yes |
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | mode 0Eh (EGA 640x200, 16 colours) drawn through the ports: 404,953 writes to 3C4h-3CFh in the 299,993,167 instructions from instruction 9,061,500,056 (between `map`+34 s and `map`+50 s; the port log turned on with `{"enabled":true,"clear":true,"capacity":3000000,"ports":"03C4-03CF"}` while the plan ran, and read before it dropped an entry), 62,495 of them to the map mask and 61,479 to the data rotate (77c2c456) | as above; a port log of 3C4h-3CFh | yes |
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
