@@ -1,0 +1,320 @@
+version C0000A04
+== parent without WS_CLIPCHILDREN
+InvalidateRect(parent, NULL, FALSE):
+  parent update 1 0,0-192,173
+  A update 1 0,0-98,98
+  B update 1 0,0-50,50
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  A WM_PAINT rect 0,0-98,98 erase 0
+  B WM_PAINT rect 0,0-50,50 erase 0
+  end
+InvalidateRect(parent, NULL, TRUE):
+  parent update 1 0,0-192,173
+  A update 1 0,0-98,98
+  B update 1 0,0-50,50
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  A WM_ERASEBKGND
+  A WM_PAINT rect 0,0-98,98 erase 0
+  B WM_ERASEBKGND
+  B WM_PAINT rect 0,0-50,50 erase 0
+  end
+InvalidateRect(parent, 20,20-30,30 inside A's client, FALSE):
+  parent update 1 20,20-30,30
+  A update 1 9,9-19,19
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  A WM_PAINT rect 9,9-19,19 erase 0
+  end
+InvalidateRect(parent, 5,20-15,30 over A's left border, TRUE):
+  parent update 1 5,20-15,30
+  A update 1 0,9-4,19
+  B update 0 0,0-0,0
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 5,20-15,30 erase 0
+  A WM_ERASEBKGND
+  A WM_PAINT rect 0,9-4,19 erase 0
+  end
+InvalidateRect(parent, 150,150-160,160 on no child, TRUE):
+  parent update 1 150,150-160,160
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 150,150-160,160 erase 0
+  end
+RedrawWindow(parent, 20,20-30,30, INVALIDATE|ERASE|FRAME):
+  parent update 1 20,20-30,30
+  A update 1 9,9-19,19
+  B update 0 0,0-0,0
+PeekMessage filtered to A:
+  A WM_ERASEBKGND
+  A WM_PAINT rect 9,9-19,19 erase 0
+then all:
+  end
+RedrawWindow(parent, 0,0-30,30, INVALIDATE|ALLCHILDREN):
+  parent update 1 0,0-30,30
+  A update 1 0,0-19,19
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-30,30 erase 0
+  A WM_PAINT rect 0,0-19,19 erase 0
+  end
+RedrawWindow(parent, 0,0-200,200, INVALIDATE|NOCHILDREN):
+  parent update 1 0,0-192,173
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+RedrawWindow(parent, 20,20-30,30, INVALIDATE|FRAME|NOCHILDREN):
+  parent update 1 20,20-30,30
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  end
+RedrawWindow(A, 10,10-20,20, INVALIDATE|FRAME):
+  parent update 0 0,0-0,0
+  A update 1 10,10-20,20
+  B update 0 0,0-0,0
+  A WM_PAINT rect 10,10-20,20 erase 0
+  end
+RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+then RedrawWindow(parent, 0,0-100,100, VALIDATE|ALLCHILDREN):
+  parent update 0 0,0-0,0
+  A update 1 0,0-0,0
+  B update 0 0,0-0,0
+  A WM_NCPAINT 1
+  A WM_PAINT rect 0,0-0,0 erase 0
+  end
+RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+then RedrawWindow(parent, 0,0-20,20, VALIDATE|ALLCHILDREN):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+  A WM_NCPAINT 1
+  A WM_ERASEBKGND
+  A WM_PAINT rect 0,0-30,30 erase 0
+  end
+== parent with WS_CLIPCHILDREN
+InvalidateRect(parent, NULL, FALSE):
+  parent update 1 0,0-192,173
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+InvalidateRect(parent, NULL, TRUE):
+  parent update 1 0,0-192,173
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+InvalidateRect(parent, 20,20-30,30 inside A's client, FALSE):
+  parent update 1 20,20-30,30
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+InvalidateRect(parent, 5,20-15,30 over A's left border, TRUE):
+  parent update 1 5,20-15,30
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 5,20-10,30 erase 0
+  end
+InvalidateRect(parent, 150,150-160,160 on no child, TRUE):
+  parent update 1 150,150-160,160
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_ERASEBKGND
+  parent WM_PAINT rect 150,150-160,160 erase 0
+  end
+RedrawWindow(parent, 20,20-30,30, INVALIDATE|ERASE|FRAME):
+  parent update 1 20,20-30,30
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+PeekMessage filtered to A:
+then all:
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+RedrawWindow(parent, 0,0-30,30, INVALIDATE|ALLCHILDREN):
+  parent update 1 0,0-30,30
+  A update 1 0,0-19,19
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-30,30 erase 0
+  A WM_PAINT rect 0,0-19,19 erase 0
+  end
+RedrawWindow(parent, 0,0-200,200, INVALIDATE|NOCHILDREN):
+  parent update 1 0,0-192,173
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  end
+RedrawWindow(parent, 20,20-30,30, INVALIDATE|FRAME|NOCHILDREN):
+  parent update 1 20,20-30,30
+  A update 0 0,0-0,0
+  B update 0 0,0-0,0
+  parent WM_PAINT rect 0,0-0,0 erase 0
+  end
+RedrawWindow(A, 10,10-20,20, INVALIDATE|FRAME):
+  parent update 0 0,0-0,0
+  A update 1 10,10-20,20
+  B update 0 0,0-0,0
+  A WM_PAINT rect 10,10-20,20 erase 0
+  end
+RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+then RedrawWindow(parent, 0,0-100,100, VALIDATE|ALLCHILDREN):
+  parent update 0 0,0-0,0
+  A update 1 0,0-0,0
+  B update 0 0,0-0,0
+  A WM_NCPAINT 1
+  A WM_PAINT rect 0,0-0,0 erase 0
+  end
+RedrawWindow(A, -10,0-30,30, INVALIDATE|FRAME|ERASE):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+then RedrawWindow(parent, 0,0-20,20, VALIDATE|ALLCHILDREN):
+  parent update 0 0,0-0,0
+  A update 1 0,0-30,30
+  B update 0 0,0-0,0
+  A WM_NCPAINT 1
+  A WM_ERASEBKGND
+  A WM_PAINT rect 0,0-30,30 erase 0
+  end
+== static SS_LEFT
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, 20,20-30,30:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, all:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+== static SS_SIMPLE
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, 20,20-30,30:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, all:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+== static SS_BLACKRECT
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, 20,20-30,30:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, all:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+== static SS_WHITERECT
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, 20,20-30,30:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+static, all:
+  static WM_PAINT
+  parent WM_CTLCOLORSTATIC
+== static SS_ETCHEDHORZ
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+static, 20,20-30,30:
+  static WM_PAINT
+static, all:
+  static WM_PAINT
+== static SS_ETCHEDVERT
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+static, 20,20-30,30:
+  static WM_PAINT
+static, all:
+  static WM_PAINT
+== static SS_ETCHEDFRAME
+created:
+  static WM_PAINT
+  static WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  static WM_PAINT
+parent, 20,20-30,30:
+  parent WM_PAINT rect 20,20-30,30 erase 0
+  static WM_PAINT
+static, 20,20-30,30:
+  static WM_PAINT
+static, all:
+  static WM_PAINT
+done

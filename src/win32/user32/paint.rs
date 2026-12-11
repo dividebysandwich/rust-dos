@@ -662,7 +662,15 @@ fn redraw_in(
     if flags & RDW_FRAME == 0 || hwnd == DESKTOP {
         part = part.and_rect(&client);
     }
-    let frame = !part.diff_rect(&client).is_empty();
+    // RDW_FRAME asks for a WM_NCPAINT even when the area lies inside the
+    // client area, as on Windows 98 SE (fixtures/probe-child-invalidate).
+    // What a change on the screen uncovers gives one only where it
+    // reaches the frame.
+    let frame = if uncovered || hwnd == DESKTOP {
+        !part.diff_rect(&client).is_empty()
+    } else {
+        flags & RDW_FRAME != 0 && !part.is_empty()
+    };
     if from_parent && flags & RDW_INVALIDATE != 0 && parent_dc(state, hwnd) && !own.is_empty() {
         part = area.clone();
     }
@@ -721,12 +729,20 @@ fn redraw_in(
         return;
     }
     let inside = area.and_rect(&client);
+    // A child that its parent's invalidation reaches is invalidated with
+    // its frame and to be erased, whatever the parent was given: on
+    // Windows 98 SE it gets WM_NCPAINT and WM_ERASEBKGND after an
+    // InvalidateRect of its parent with bErase FALSE
+    // (fixtures/probe-child-invalidate).
+    let mut flags = flags & !RDW_NOCHILDREN;
+    if flags & RDW_INVALIDATE != 0 {
+        flags |= RDW_ERASE | RDW_FRAME;
+    }
     for child in children {
         if state
             .window(child)
             .is_some_and(|c| c.style & WS_VISIBLE != 0)
         {
-            let flags = flags & !RDW_NOCHILDREN;
             redraw_in(state, child, &inside, flags, true, uncovered);
         }
     }
