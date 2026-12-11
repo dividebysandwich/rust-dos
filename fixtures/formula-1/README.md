@@ -43,4 +43,19 @@ disc's tracks.
 
 ## Results
 
-RESULTS
+From a build of main c22963f72. Each row gives the emulated time, the
+instruction count, and the XXH3-128 of the picture and of the named
+answers at the stop, and the loudest sample since the stop before.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 30000 | 30000000010 | 3336352 | `d2efa772ab464827e1330ac0e60ffd9e` | `2abaa73a204370dee9269a12c4718ec3` | 6367 |
+| 40000 | 40000000010 | 3818094 | `9a3c3c7bfaadc6d8f688f6c3864d40c6` | `2abaa73a204370dee9269a12c4718ec3` | 28003 |
+| 46000 | 46000000003 | 805619753 | `d72572f9f1a12a89ce11c6cd6c11719c` | `2d5229aad1dd971ff81566184b7ddd44` | 7751 |
+| 50000 | 50000000003 | 1405611577 | `d72572f9f1a12a89ce11c6cd6c11719c` | `f39b67829b64df4b95b2ccdbfffdf322` | 0 |
+| 60000 | 60000000003 | 2820605081 | `815d1fdeea98f1c3e7bd75ca4c20bb93` | `320ded1525a19c4c27a4458e5156b05e` | 24750 |
+| 75000 | 75000000003 | 4934129574 | `3ce0c261cee7d2f3829029a005d5bbe0` | `d314d15ecbca1c8e1213157d6341bfab` | 24075 |
+| 85000 | 85000000003 | 6371528243 | `d8fcc7cb9d6905d65ccf7f9743eb0e32` | `c6737efc0a4744c5ab94c783f706a968` | 20657 |
+
+The instructions at 30 and 40 s are few because the game waits for the
+film, which the emulator's multimedia thread plays.
