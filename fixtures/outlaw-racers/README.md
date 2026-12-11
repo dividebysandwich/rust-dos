@@ -135,3 +135,23 @@ Build: main at dbd336288. One run, from power-on.
 | 110000 | 110000000010 | 8384498101 | none | `8eeb15aa25c6a63aeb67c4992951b909` | 19160 |
 | 116000 | 116000000010 | 8560691199 | `1c81e1ef27da095e5f53273a7e3c7225` | `2731ec5fbab505ee6b767f99090408a6` | 30299 |
 | 120000 | 120000000036 | 8677456262 | `5dcf32fe9f202df9a1df21d6af7129a2` | `a5a345cc19775e24b99710c9c48a481e` | 32768 |
+
+## Scene: setup
+
+    python fixtures/run.py fixtures/outlaw-racers/setup.plan.json \
+        --setup setup --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=DIR --arg disc=FILE
+
+- **What it runs:** the disc's installer, `D:\DATA\SOLDSET.EXE`, from
+  `[autoexec]` (`setup.conf`), on the built-in Windows 98 SE with an
+  empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` is an
+  empty folder; `setup.files.json` checks that it has no `WINDOWS`.
+  Next is clicked on each wizard page and Finish on the last.
+- **What it reaches:** the four pages of its PropertySheet wizard,
+  Welcome at 20 s, Installation Directory at 26 s, Select Shortcut
+  Folder at 32 s and Ready to Install at 38 s, then the copy at 60 s
+  and the prompt at 95 s. Welcome and Ready to Install have no control
+  with WS_TABSTOP, which is what #3874 is about.
+- **Limits:** the input is at fixed times, with no waits. run.py refuses
+  a CUE sheet with a subchannel file beside it, so `--arg disc` names a
+  folder with a copy of the .cue and the .img alone.
