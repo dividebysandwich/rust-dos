@@ -2219,14 +2219,14 @@ halves the wait. When the game drew frames at a speed it kept up at, a
 trial after the shortest wait ends the limit and goes back to that
 speed. Otherwise the limit rises halfway to the speed that fell, and
 ends once it reaches the top of the search.
+
 `/api/stats` → `auto.limits` counts the limits set where none was,
-`auto.limit_lifts` the limits that a trial ended, and
-`auto.limit_fails` the trials that failed. In the trace, each
-measurement's line ends with `limit=` (the limit: its `most`, the
-windows of 0.5 s `left` before its trial, and the speed it goes `back`
-to), `wait=` (the windows the next limit waits) and `spans=` (the
-windows the measurement took), and lines starting `[auto] limit at` and
-`[auto] a trial failed` mark the trials.
+`auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
+the trials that failed. In the trace, each measurement's line ends with
+`limit=` (the limit: its `most`, the windows of 0.5 s `left` before its
+trial, and the speed it goes `back` to), `wait=` (the windows the next
+limit waits) and `spans=` (the windows the measurement took), and lines
+starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
 
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in
