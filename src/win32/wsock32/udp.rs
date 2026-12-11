@@ -10,7 +10,7 @@
 //! SE's Winsock as `fixtures/probe-winsock-udp/` found it; the section
 //! of that probe is named where a choice rests on it.
 
-use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENETDOWN, WSAENOBUFS, WSAENOTSOCK, set_error};
+use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENOBUFS, WSAENOTSOCK, set_error};
 use crate::cpu::Cpu;
 use crate::win32::user32::message::{Msg, queue_window_notification};
 use std::collections::{BTreeMap, VecDeque};
@@ -366,22 +366,12 @@ fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     false
 }
 
-/// Whether the machine is in a LAN room, with its endpoint made.
-fn in_room(cpu: &mut Cpu) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    return lan(cpu).is_some();
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = cpu;
-        false
-    }
-}
-
-/// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room.
+/// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room or out
+/// of one. Windows 98 SE with TCP/IP makes the socket whether the
+/// network cable is in or not (19), so a machine that was never in a
+/// room has sockets too: they reach each other through 127.0.0.0/8, and
+/// as it has no LAN address, nothing else.
 pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
-    if !in_room(cpu) {
-        return fail(cpu, WSAENETDOWN);
-    }
     if sockets(cpu).list.len() >= MAX_SOCKETS {
         return fail(cpu, WSAENOBUFS);
     }
@@ -1687,5 +1677,35 @@ mod tests {
         let subnet = Ipv4Addr::new(10, 11, 12, 255);
         assert_eq!(send_to(&mut cpu, tx, subnet, 7100, b"all"), 3);
         assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 2);
+    }
+
+    /// A machine that was never in a room makes sockets, which reach
+    /// each other through loopback and wait in select for the timeout,
+    /// as Etherlords II's network thread does. It has no LAN address.
+    #[test]
+    fn sockets_work_on_a_machine_never_in_a_room() {
+        let (mut cpu, _, _) = machine("winsock-never-in-room");
+        cpu.bus.net.winsock = None;
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7200);
+        let tx = bound(&mut cpu, Ipv4Addr::LOCALHOST, 0);
+        assert_eq!(send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, 7200, b"lo"), 2);
+        assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 1);
+        write_address(&mut cpu, Ipv4Addr::new(10, 11, 12, 13), 0);
+        let lan = udp(&mut cpu);
+        assert_eq!(bind(&mut cpu, &[lan, ADDR, 16]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEADDRNOTAVAIL);
+        assert_eq!(
+            send_to(&mut cpu, tx, Ipv4Addr::new(10, 1, 2, 3), 7200, b"far"),
+            SOCKET_ERROR
+        );
+        assert_eq!(error(&mut cpu), WSAENETUNREACH);
+        let quiet = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7201);
+        cpu.bus.guest_write_32(SET, 1);
+        cpu.bus.guest_write_32(SET + 4, quiet);
+        cpu.bus.guest_write_32(TIMEOUT, 1);
+        cpu.bus.guest_write_32(TIMEOUT + 4, 0);
+        // The thread sleeps until a datagram or the timeout: select
+        // doesn't return yet.
+        assert_eq!(select(&mut cpu, &[0, SET, 0, 0, TIMEOUT]), None);
     }
 }

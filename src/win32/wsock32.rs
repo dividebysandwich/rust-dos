@@ -109,7 +109,8 @@ pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(SOCKET_ERROR)
 }
 
-/// Built-in Windows only has a datagram provider on its virtual LAN.
+/// Built-in Windows only has a datagram provider, on its virtual LAN or,
+/// out of a room, on loopback.
 pub(super) fn socket(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::process(cpu).winsock_startups.0 == 0 {
         set_error(cpu, WSANOTINITIALISED);
