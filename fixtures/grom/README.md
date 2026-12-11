@@ -33,36 +33,38 @@ SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
 
 - **menu**: a wait for the return from the call of `mmioOpenA` at
   `0053E004`, the first sound file the game opens, which is the main
-  menu's sound as the menu comes up under the pointer (at 50.3 s on
-  eea69e45d). 3 s later the shot `menu`, and a click on New game.
+  menu's sound as the menu comes up under the pointer (at 50.3 s). 3 s
+  later the shot `menu`, and a click on New game. The game then plays
+  its film (`INTRO.AVI`, 102 s), with the shots `film` (+5 s) and
+  `film-later` (+7 s) on its opening text.
 - **level**: a wait for the return from the first indexed draw of
   `D3D_RD.DLL` (`1000736D`), the first frame of the first level (at
-  60.8 s). The stops after it: `level` (+2 s, Grom and Petr talk,
+  163.0 s). The stops after it: `level` (+2 s, Grom and Petr talk,
   "Auto-saving"), `petr` (+15 s), `airship` (+60 s), `tutorial`
   (+100 s: the tutorial asks for a click on Grom's face, and the party
   can be moved). There the plan clicks Grom's face, at `grom-selected`
   (+103 s) a spot on the path, and at `walked` (+108 s) Grom has
   walked there.
 
-The film that the game plays after New game (an AVI file) ends at once,
-since its first frame can't be read (#3844). The plan doesn't depend on
-it: the wait for the level runs to 140 s after the click, and the stops
-after it to 200 s after power-on, so a film that plays still leaves
-time to reach the level.
+Before #3851, the film ended at once, as its first frame couldn't be
+read (#3844), and the level came at 60.8 s: `film` and `film-later`
+were black.
 
 On a Voodoo3, `GROM.EXE` stops before the menu, with the game's
 assertion `screen.Init(64, 64)` failing: the game needs A8R8G8B8
 textures, which the Voodoo3 doesn't have (#645). The plan has no
 Voodoo3 setup for that reason.
 
-Results of main eea69e45d (`compare.py --table`):
+Results of 0954f501b, #3851's branch (`compare.py --table`):
 
 | Stop | Instructions | Picture |
 |---|---|---|
 | menu+3000 | 3,369,447,268 | `027669269ceec9c6f20ce15387287853` |
-| level+2000 | 4,272,306,717 | `5cb9769234c16ffb81972b2216e1102f` |
-| level+15000 | 5,558,520,603 | `6e2bea7d325cc9df2c3f89e81d750af5` |
-| level+60000 | 9,934,805,081 | `23ee679b2016872c1dbda3032448748c` |
-| level+100000 | 13,898,055,095 | `bb0fa9b89790106eb3fdfb56e4b0fcf2` |
-| level+103000 | 14,195,738,533 | `20b38d9d69739d8f76943c5ea8aa183f` |
-| level+108000 | 14,691,796,087 | `4d462b70daa1f45afebfc67ea9a265da` |
+| menu+5000 | 3,447,310,571 | `c198b88cc94185beadf13030e7a1dd4d` |
+| menu+7000 | 3,503,542,730 | `7121364d809081db971752cfe9d396db` |
+| level+2000 | 7,145,255,096 | `bdf7a9e7e2bbf4f03e7ac197c103c144` |
+| level+15000 | 8,431,473,975 | `5170e0eefa28c08b5a1f2711a4d292d4` |
+| level+60000 | 12,802,866,493 | `51c536c7761bafe7b6b1e971ecd155d6` |
+| level+100000 | 16,765,946,735 | `685b970661b0d79976ef53fd394c728c` |
+| level+103000 | 17,063,624,789 | `b9bf87ddb3ad0f5f451b8678f639ad07` |
+| level+108000 | 17,559,731,681 | `00464956dd45ce22579120d8ed857821` |

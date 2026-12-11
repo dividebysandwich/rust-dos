@@ -58,7 +58,8 @@ and 6 gave the same lines as this one for the reads they share.
 
 `results-rust-dos.txt` is the same program on rust-dos's built-in
 Windows 98 SE, from a build of the pull request's branch, through the
-same script.
+same script with `--no-86box`. Only its second line differs from
+Windows 98's: the built-in AVIFIL32.DLL has the version 4.0.0.950.
 
 ## Results
 
