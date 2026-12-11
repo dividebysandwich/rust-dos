@@ -55,8 +55,9 @@ const MAX_STREAMS: usize = 100;
 /// The largest header list read whole, and the most index entries.
 const MAX_HEADERS: u32 = 1 << 20;
 const MAX_ENTRIES: u32 = 1 << 22;
-/// The type of an audio stream.
+/// The types of an audio and a video stream.
 const AUDIO: u32 = u32::from_le_bytes(*b"auds");
+const VIDEO: u32 = u32::from_le_bytes(*b"vids");
 /// The size of AVIStreamHeader and MainAVIHeader.
 const HEADER: usize = 56;
 
@@ -89,9 +90,14 @@ impl Stream {
         self.field(32)
     }
     /// The size of a sample, 0 for samples of variable size: the block
-    /// align of a stream read by blocks (`block_align`), or the header's
-    /// dwSampleSize.
+    /// align of a stream read by blocks (`block_align`), 0 in a video
+    /// stream, or the header's dwSampleSize. Windows 98's AVIFIL32 gives
+    /// 0 for a video stream whose header has 4, and reads a chunk for
+    /// each of its samples (`fixtures/probe-avi-read-convenient`).
     pub fn sample_size(&self) -> u32 {
+        if self.kind() == VIDEO {
+            return 0;
+        }
         self.block_align().unwrap_or_else(|| self.field(44))
     }
 
