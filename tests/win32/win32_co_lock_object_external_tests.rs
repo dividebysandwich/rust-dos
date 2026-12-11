@@ -20,6 +20,9 @@ const UNKNOWN: i32 = 16;
 const CONNECTION: i32 = 20;
 const UNK_TABLE: i32 = 32;
 const CONN_TABLE: i32 = 48;
+/// The cookie and the class of its registration as an active object.
+const COOKIE: i32 = 68;
+const CLSID: i32 = 72;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const E_NOINTERFACE: i32 = 0x8000_4002_u32 as i32;
 
@@ -63,6 +66,13 @@ fn program() -> Result<Vec<u8>, IcedError> {
                 Imp::Name("CoDisconnectObject"),
             ],
         ),
+        (
+            "OLEAUT32.DLL",
+            &[
+                Imp::Name("RegisterActiveObject"),
+                Imp::Name("RevokeActiveObject"),
+            ],
+        ),
     ]);
     let data = b.section(
         ".data",
@@ -76,6 +86,8 @@ fn program() -> Result<Vec<u8>, IcedError> {
     let co_initialize = dword_ptr(iat[1][0] as u64);
     let lock = dword_ptr(iat[1][1] as u64);
     let disconnect = dword_ptr(iat[1][2] as u64);
+    let register_active = dword_ptr(iat[2][0] as u64);
+    let revoke_active = dword_ptr(iat[2][1] as u64);
     let mem = |offset| dword_ptr((data + offset) as u64);
 
     // The object's methods. Both interfaces share its reference count.
@@ -174,6 +186,40 @@ fn program() -> Result<Vec<u8>, IcedError> {
     a.push(0)?;
     a.call(co_initialize)?;
 
+    // An unlock without a lock leaves the references of the object's
+    // other holders, here the Running Object Table's, as they are.
+    a.mov(ebx, 30)?;
+    a.push(data + COOKIE)?;
+    a.push(0)?;
+    a.push(data + CLSID)?;
+    a.push(data + UNKNOWN)?;
+    a.call(register_active)?;
+    a.cmp(eax, 0)?;
+    a.jne(fail)?;
+    a.cmp(mem(REFS), 1)?;
+    a.jne(fail)?;
+    a.mov(ebx, 31)?;
+    a.push(1)?;
+    a.push(0)?;
+    a.push(data + UNKNOWN)?;
+    a.call(lock)?;
+    a.cmp(eax, 0)?;
+    a.jne(fail)?;
+    a.cmp(mem(REFS), 1)?;
+    a.jne(fail)?;
+    a.cmp(mem(STRONG), 0)?;
+    a.jne(fail)?;
+    a.cmp(mem(LAST), -1)?;
+    a.jne(fail)?;
+    a.mov(ebx, 32)?;
+    a.push(0)?;
+    a.push(mem(COOKIE))?;
+    a.call(revoke_active)?;
+    a.cmp(eax, 0)?;
+    a.jne(fail)?;
+    a.cmp(mem(REFS), 0)?;
+    a.jne(fail)?;
+
     // (object, lock, last unlock releases, result, references, strong
     // connections, last ReleaseConnection's flag) for each call.
     let none = -1;
@@ -186,7 +232,16 @@ fn program() -> Result<Vec<u8>, IcedError> {
         (UNKNOWN, 0, 1, 0, 0, 0, 1),
         // An unlock without a lock does nothing.
         (UNKNOWN, 0, 1, 0, 0, 0, 1),
-        // Without fLastUnlockReleases the object stays held...
+        // Without fLastUnlockReleases the object stays held, with the
+        // reference that serves the next lock, whose last unlock
+        // releases it...
+        (UNKNOWN, 1, 0, 0, 1, 1, 1),
+        (UNKNOWN, 0, 0, 0, 1, 0, 0),
+        (UNKNOWN, 1, 1, 0, 1, 1, 0),
+        (UNKNOWN, 1, 1, 0, 1, 2, 0),
+        (UNKNOWN, 0, 1, 0, 1, 1, 1),
+        (UNKNOWN, 0, 1, 0, 0, 0, 1),
+        // ...or CoDisconnectObject lets it go.
         (UNKNOWN, 1, 0, 0, 1, 1, 1),
         (UNKNOWN, 0, 0, 0, 1, 0, 0),
     ];
@@ -206,7 +261,6 @@ fn program() -> Result<Vec<u8>, IcedError> {
         a.cmp(mem(LAST), last)?;
         a.jne(fail)?;
     }
-    // ...until CoDisconnectObject lets it go.
     a.mov(ebx, 20)?;
     a.push(0)?;
     a.push(data + UNKNOWN)?;

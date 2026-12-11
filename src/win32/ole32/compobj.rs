@@ -256,15 +256,18 @@ pub fn co_disconnect_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CoLockObjectExternal(object, lock, last_unlock_releases): a strong
 /// lock on the object, which keeps it alive for its clients, taken or
 /// let go of, as Windows counts them in the object's stub manager. Here
-/// the locks are references to the object's export as IUnknown, which
-/// the Running Object Table holds too (rpc.rs `hold`); the first holds a
-/// reference of COM's to the object. An object with IExternalConnection
-/// is told of each lock: AddConnection(EXTCONN_STRONG, 0) or
+/// each lock is a reference to the object's export as IUnknown, which
+/// the Running Object Table holds too (rpc.rs `hold`), and the export
+/// counts the locks apart from its other references, so an unlock lets
+/// go of a lock's reference only. The export holds a reference of COM's
+/// to the object. An object with IExternalConnection is told of each
+/// lock: AddConnection(EXTCONN_STRONG, 0) or
 /// ReleaseConnection(EXTCONN_STRONG, 0, last_unlock_releases). Letting
-/// go of the last lock releases COM's reference only with
+/// go of the last lock releases its reference only with
 /// `last_unlock_releases`; without it the object stays held until
-/// CoDisconnectObject. Letting go of a lock the object hasn't got
-/// returns S_OK and does nothing.
+/// CoDisconnectObject, or until a later lock's last unlock releases it.
+/// Letting go of a lock the object hasn't got returns S_OK and does
+/// nothing.
 pub fn co_lock_object_external(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[object, lock, last_unlock_releases] = args else {
         unreachable!()
@@ -274,13 +277,12 @@ pub fn co_lock_object_external(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let (mut add_ref, mut release) = (false, false);
     if lock != 0 {
-        add_ref = super::rpc::hold(cpu, object).1;
+        add_ref = super::rpc::lock(cpu, object);
     } else {
-        let Some((export, refs)) = super::rpc::held(cpu, object) else {
-            return Some(S_OK);
-        };
-        if refs > 1 || last_unlock_releases != 0 {
-            release = super::rpc::let_go(cpu, export).is_some();
+        match super::rpc::unlock(cpu, object, last_unlock_releases != 0) {
+            super::rpc::Unlock::NotLocked => return Some(S_OK),
+            super::rpc::Unlock::Unlocked => {}
+            super::rpc::Unlock::Released => release = true,
         }
     }
     let vars = vec![
