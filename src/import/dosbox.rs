@@ -99,7 +99,11 @@ pub fn import_in(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Pa
         }
     };
     // A Windows of files (3.1, say) set up in DOSBox on its S3 card has
-    // the S3's driver, as one installed on a hard disk has.
+    // the S3's driver, as one installed on a hard disk has: the system
+    // the game asks for, or a Windows in a mounted folder whose display
+    // driver is the S3's, as eXo's Windows 3.x games each have one.
+    // Without the card the driver asks the BIOS for S3 modes it hasn't
+    // got, and Windows ends at once.
     let machine = imported
         .settings
         .iter()
@@ -107,9 +111,10 @@ pub fn import_in(texts: &[&str], bases: &[PathBuf], name: &str, home: Option<&Pa
         .map(|(_, _, v)| v.as_str());
     if wants_s3(texts)
         && matches!(machine, None | Some("svga"))
-        && os
+        && (os
             .as_deref()
             .is_some_and(|os| on_system_of_files(&imported, &scan, os))
+            || imported.drives.iter().any(|d| has_s3_windows(&d.path)))
     {
         imported.set("emulator", "machine", "svga_s3");
     }
@@ -181,6 +186,30 @@ fn wants_s3(texts: &[&str]) -> bool {
         .and_then(|v| v.split_whitespace().next().map(str::to_ascii_lowercase))
         .as_deref()
         .is_none_or(dosbox_s3)
+}
+
+/// Whether the folder `root` holds a Windows whose display driver
+/// (`display.drv` in the `[boot]` section of `WINDOWS\SYSTEM.INI`) is
+/// one of the S3's, named `S3*.DRV`: Windows 3.1's `S3.DRV`, and S3's
+/// own `S3TRIO.DRV` and `S3VSND.DRV`.
+fn has_s3_windows(root: &Path) -> bool {
+    if !crate::hostfs::is_dir(root) {
+        return false;
+    }
+    let Ok(bytes) = crate::hostfs::read(host_path(root, "WINDOWS\\SYSTEM.INI")) else {
+        return false;
+    };
+    let mut boot = false;
+    String::from_utf8_lossy(&bytes).lines().map(str::trim).any(|line| {
+        if line.starts_with('[') {
+            boot = line.eq_ignore_ascii_case("[boot]");
+            return false;
+        }
+        boot && line.split_once('=').is_some_and(|(key, value)| {
+            key.trim().eq_ignore_ascii_case("display.drv")
+                && value.trim().to_ascii_uppercase().starts_with("S3")
+        })
+    })
 }
 
 /// Whether the system `os` is files on C: (`boot_os`) rather than a
@@ -1289,6 +1318,38 @@ mod tests {
         assert_eq!(machine("[dosbox]\nmachine=svga_s3\n[autoexec]\ngame.exe\n").as_deref(), Some("svga"));
         assert_eq!(machine("[dosbox]\nmachine=svga_s3\n[autoexec]\nboot game.img\n").as_deref(), Some("svga"));
         assert_eq!(machine("[dosbox]\nmachine=svga_s3\n[autoexec]\nimgmount a game.img -t floppy\nboot -l a\n").as_deref(), Some("svga"));
+    }
+
+    /// A Windows 3.x in a mounted folder with the S3's display driver, as
+    /// each of eXo's Windows 3.x games has, keeps the S3; one with
+    /// another driver, or another card, stays as it is.
+    #[test]
+    fn a_windows_folder_with_the_s3_s_driver_keeps_the_s3() {
+        let dir = scratch("windows-s3-driver");
+        let windows = dir.join("game").join("WINDOWS");
+        fs::create_dir_all(&windows).unwrap();
+        let machine = |ini: &str, conf: &str| {
+            fs::write(windows.join("SYSTEM.INI"), ini).unwrap();
+            get(&import(&[conf], std::slice::from_ref(&dir), "x", None), "machine")
+        };
+        let conf = "[dosbox]\nmachine=svga_s3\n[autoexec]\nmount c .\\game\nc:\nwin runexit game\n";
+        let s3 = "[boot]\r\nshell=progman.exe\r\ndisplay.drv=S3VSND.DRV\r\n[386Enh]\r\n";
+        assert_eq!(machine(s3, conf).as_deref(), Some("svga_s3"));
+        assert_eq!(machine(&s3.replace("S3VSND", "s3trio"), conf).as_deref(), Some("svga_s3"));
+        assert_eq!(
+            machine(s3, "[autoexec]\nmount c .\\game\nc:\nwin\n").as_deref(),
+            Some("svga_s3"),
+            "DOSBox's default machine"
+        );
+        let vga = "[boot]\r\ndisplay.drv=vga.drv\r\n[keyboard]\r\ndisplay.drv=S3VSND.DRV\r\n";
+        assert_eq!(machine(vga, conf).as_deref(), Some("svga"), "only [boot] counts");
+        assert_eq!(
+            machine(s3, &conf.replace("svga_s3", "svga_et4000")).as_deref(),
+            Some("svga_et4000")
+        );
+        fs::remove_file(windows.join("SYSTEM.INI")).unwrap();
+        let imported = import(&[conf], std::slice::from_ref(&dir), "x", None);
+        assert_eq!(get(&imported, "machine").as_deref(), Some("svga"), "no Windows");
     }
 
     #[test]
