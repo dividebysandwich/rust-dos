@@ -11,6 +11,9 @@ target
 *.EXE
 *.com
 *.COM
+# Compilers' object files, which hold the host's paths
+*.obj
+*.OBJ
 *_capture*.gif
 trace.log
 # Local emulator configuration (see rust-dos.conf.example)

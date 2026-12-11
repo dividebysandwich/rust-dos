@@ -9,4 +9,6 @@ export WATCOM PATH INCLUDE
 rm -f ./wbcast.obj ./WBCAST.EXE
 wcl -q -2 -bt=windows -ml -zW -l=windows -fe=WBCAST.EXE wbcast.c || exit 1
 wrc -q -31 -t WBCAST.EXE || exit 1
+# The object file holds this folder's path on the host.
+rm -f ./wbcast.obj
 ls -l WBCAST.EXE
