@@ -1815,6 +1815,13 @@ fn redraw_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         if flags & RDW_UPDATENOW != 0 && hwnd != DESKTOP {
             t.set(V_AT, at as u32 + 1);
             if needs {
+                // UpdateWindow sends an internal paint's WM_PAINT once
+                // too, as GetMessage gives it (`take_message`).
+                if let Some(w) = user(cpu).window_mut(hwnd)
+                    && w.update.is_empty()
+                {
+                    w.paint &= !PAINT_INTERNAL;
+                }
                 t.step = 1;
                 return send(cpu, hwnd, WM_PAINT, 0, 0, 1);
             }

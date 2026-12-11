@@ -1584,6 +1584,17 @@ fn take_message(
     if f.wants_message(WM_PAINT)
         && let Some(hwnd) = paint_window(state, tid, f.hwnd)
     {
+        // A WM_PAINT that only an internal paint asked for comes once:
+        // taken from the queue, it takes the internal paint back, so a
+        // window procedure that paints without BeginPaint doesn't get it
+        // again and again. Microsoft's documentation of WM_PAINT says
+        // so: "The system sends an internal WM_PAINT message only once."
+        if remove
+            && let Some(w) = state.window_mut(hwnd)
+            && w.update.is_empty()
+        {
+            w.paint &= !super::paint::PAINT_INTERNAL;
+        }
         let (x, y) = state.input.cursor;
         let m = Msg {
             hwnd,
