@@ -507,6 +507,14 @@ mod tests {
         assert!(!note.contains("lacks") && !note.contains("DPM"), "{}", note);
         // With the subchannel, nothing.
         assert_eq!(joined(&image(true, 5, true, false), &d), "");
+        // The CMS DLLs alone, as The War of the Worlds' disc has them, are
+        // the same versions.
+        let d = disc(test_pvd(), &["CMS16.DLL", "CMS32_95.DLL"]);
+        assert_eq!(found(&d)[0].version, "1-3");
+        assert_eq!(joined(&image(true, 5, true, false), &d), "");
+        // SINTF files leave the era open.
+        let d = disc(test_pvd(), &["SINTF32.DLL"]);
+        assert!(joined(&image(true, 1, true, false), &d).contains("if it is 4.8"));
         let d = disc(securom::early_pvd(0), &["SETUP.EXE"]);
         assert_eq!(joined(&image(true, 1, true, false), &d), "");
     }

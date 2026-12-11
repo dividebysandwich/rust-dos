@@ -130,14 +130,17 @@ pub fn from_pvd(pvd: &Pvd) -> Option<&'static str> {
 
 /// The files that mark a SecuROM disc, with the version each names
 /// (`SecuROM.cs`, `CheckDirectoryPath`). BinaryObjectScanner names no
-/// version for the CMS and SINTF files, so they leave the era open: the
+/// version for any of them but SecuROM 7's. The CMS DLLs are the loader
+/// of SecuROM's first versions, those whose programs carry the .cms_t and
+/// .cms_d sections, which `SecuROM.cs` names 1-3 (`from_program`), so
+/// they get that version here. The SINTF files leave the era open: the
 /// note then says the DPM data is needed if the version is 4.8 or later.
 const FILES: [(&str, &str); 11] = [
-    ("CMS16.DLL", ""),
-    ("CMS_95.DLL", ""),
-    ("CMS_NT.DLL", ""),
-    ("CMS32_95.DLL", ""),
-    ("CMS32_NT.DLL", ""),
+    ("CMS16.DLL", "1-3"),
+    ("CMS_95.DLL", "1-3"),
+    ("CMS_NT.DLL", "1-3"),
+    ("CMS32_95.DLL", "1-3"),
+    ("CMS32_NT.DLL", "1-3"),
     ("SINTF32.DLL", ""),
     ("SINTF16.DLL", ""),
     ("SINTFNT.DLL", ""),
