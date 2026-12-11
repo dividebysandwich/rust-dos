@@ -68,6 +68,8 @@ pub const CALLBACK_EX: u8 = 4;
 pub const FT_CALL: u8 = 5;
 /// UTRegister's (universal.rs): load a 16-bit DLL and call its UTInit.
 pub const UT_REGISTER: u8 = 6;
+/// ThunkInitLS's: load a 16-bit DLL and look up its thunk data.
+pub const INIT_LS: u8 = 7;
 
 /// The W32 save-state version that added 16-bit code's calls of 32-bit
 /// code (`Link::joined`, `State::backs`) and the windows of selectors
@@ -126,7 +128,8 @@ pub struct Request {
     /// where DX:AX goes, or 0. FT_CALL: the mask of the arguments mapped.
     /// UT_REGISTER: where the thunk's address goes, the names of the DLL,
     /// an empty one, the directory, UTInit (empty for none) and UTProc,
-    /// and the module loaded.
+    /// and the module loaded. INIT_LS: where the thunk's address goes,
+    /// and the names and the module as CONNECT has them.
     pub data32: u32,
     pub names: Vec<String>,
     pub module: u16,
@@ -1006,6 +1009,80 @@ pub fn thunk_connect32(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
+/// ThunkInitLS(thunk, 16-bit thunk data's name, length, 16-bit DLL,
+/// 32-bit DLL), ordinal 43: the older thunk compiler's 32-bit to 16-bit
+/// thunks, which Windows 95's own DLLs use (its COMDLG32.DLL calls it
+/// from its entry point with COMMDLG.DLL and DlgThkConnectionDataLS, and
+/// fails to load when it gets 0). The 16-bit DLL is loaded and its thunk
+/// data looked up, and the calling thread waits meanwhile. Windows 98
+/// SE's returns 0 and leaves the thunk as it was when the DLL can't be
+/// loaded, with the last error the load gives (2 for a DLL that isn't
+/// there), and when the DLL has no export of that name, with the last
+/// error as it was (fixtures/probe-thunkinitls). The built-in 16-bit
+/// DLLs have no such thunk data, so the calls through these thunks
+/// (Common32ThkLS) aren't here: thunk data that is there fails too, with
+/// a line in the log (#3877).
+pub fn thunk_init_ls(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (thunk, name_at, dll16_at) = (args[0], args[1], args[3]);
+    let dll16 = guest_string(cpu, dll16_at);
+    let name16 = guest_string(cpu, name_at);
+    let pid = running_pid(cpu);
+    // Looked for beside the 32-bit DLL that called it, as ThunkConnect32's
+    // 16-bit DLL is.
+    let dir = crate::win32::running(cpu)
+        .and_then(|p| {
+            p.modules
+                .iter()
+                .find(|m| thunk.wrapping_sub(m.base) < m.size)
+                .map(|m| crate::win32::loader::directory_of(&m.path))
+        })
+        .unwrap_or_default();
+    let Some(tid) = crate::win32::running(cpu)
+        .and_then(|p| p.current_thread())
+        .map(|t| t.id)
+    else {
+        return Some(0);
+    };
+    if ensure_client(cpu, pid).is_none() {
+        return Some(0);
+    }
+    post(
+        cpu,
+        pid,
+        Request {
+            kind: INIT_LS,
+            tid,
+            data32: thunk,
+            names: vec![dll16, name16, dir],
+            ..Request::default()
+        },
+    );
+    None
+}
+
+/// The ThunkInitLS of the client `c`, whose 16-bit DLL is loaded: 0, as
+/// `thunk_init_ls` says, with the reason in the log.
+fn init_ls(cpu: &mut Cpu, c: usize) -> u32 {
+    let Some(request) = cpu.bus.win32.win16.clients.get(c).and_then(|c| c.current.clone())
+    else {
+        return 0;
+    };
+    let (dll, name) = (&request.names[0], &request.names[1]);
+    let found = module::ordinal_of(cpu, request.module, name)
+        .map(|o| module::entry_point(cpu, request.module, o))
+        .is_some_and(|e| e != 0);
+    let why = if found {
+        "the older thunk compiler's 32-bit to 16-bit thunks aren't supported yet"
+    } else {
+        "it has no thunk data of that name"
+    };
+    cpu.bus.log_string(&format!(
+        "[W16] ThunkInitLS with {} and {}: {}",
+        dll, name, why
+    ));
+    0
+}
+
 /// ThunkConnect32 at DLL_PROCESS_DETACH, with the thunk data `data32`:
 /// for SL01 thunk data, the running process's table of targets goes from
 /// the thunk data's link, as its 32-bit DLL is unloaded. The 16-bit
@@ -1747,6 +1824,20 @@ pub(super) fn finish(cpu: &mut Cpu, tid: u32, eax: u32, f: impl FnOnce(&mut Cont
     crate::win32::thread::end_wait(&mut cpu.bus.win32, (p, t), eax);
 }
 
+/// Set the last error of the Win32 thread `tid`, which waits for a
+/// request, to `code`, in its TIB as SetLastError does.
+fn set_thread_error(cpu: &mut Cpu, tid: u32, code: u32) {
+    let Some((p, t)) = crate::win32::thread::find(&cpu.bus.win32, tid) else {
+        return;
+    };
+    let process = &cpu.bus.win32.processes[p];
+    let (pid, tib) = (process.id, process.threads[t].tib);
+    if tib != 0 {
+        let at = tib + crate::win32::loader::TIB_LAST_ERROR;
+        write(cpu, pid, at, &code.to_le_bytes());
+    }
+}
+
 /// The client `c` is done with its request: the Win32 thread goes on
 /// with `eax`.
 pub(super) fn done(cpu: &mut Cpu, c: usize, eax: u32) {
@@ -1852,8 +1943,15 @@ fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
     let index = match module::load(cpu, dll, dir, &mut inits) {
         Ok(index) => index,
         Err(e) => {
+            let what = match request.kind {
+                INIT_LS => {
+                    set_thread_error(cpu, request.tid, e.code);
+                    "ThunkInitLS"
+                }
+                _ => "ThunkConnect32",
+            };
             cpu.bus
-                .log_string(&format!("[W16] ThunkConnect32: {}", e.message));
+                .log_string(&format!("[W16] {}: {}", what, e.message));
             done(cpu, c, 0);
             return;
         }
@@ -1914,6 +2012,9 @@ pub fn then_inits(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Opt
             done(cpu, c, instance as u32);
         } else if load.is_some_and(|r| r.kind == UT_REGISTER) {
             return super::universal::loaded(cpu, c, ctx);
+        } else if load.is_some_and(|r| r.kind == INIT_LS) {
+            let value = init_ls(cpu, c);
+            done(cpu, c, value);
         } else {
             let joined = connect(cpu, c);
             done(cpu, c, joined as u32);
