@@ -27674,14 +27674,14 @@ fn icinfo_lists_the_installed_codecs() {
     assert_eq!(info("icinfo_vids", u32::from_le_bytes(*b"vids"), iv41, None), 0);
 }
 
-/// ICInfo finds a codec by its FourCC when a setup has named it in
-/// SYSTEM.INI's [drivers32], as Close Combat's setup names
-/// `VIDC.YVU9=iyvu9_32.dll`, even with no such file, as Windows 98 SE does
-/// (fixtures/probe-icinfo-drivers32); not by an index, and ICOpen gives
-/// no handle. A FourCC found nowhere fails with fccType, fccHandler and
+/// ICInfo finds a codec that a setup has named in SYSTEM.INI's
+/// [drivers32], as Close Combat's setup names `VIDC.YVU9=iyvu9_32.dll`,
+/// by its FourCC and by an index after the built-in codecs, even with no
+/// such file, as Windows 98 SE does (fixtures/probe-icinfo-drivers32);
+/// ICOpen gives no handle. A FourCC found nowhere fails with fccType, fccHandler and
 /// dwVersionICM written. Each check sets a bit of the exit code.
 #[test]
-fn icinfo_finds_a_codec_of_system_ini_by_its_fourcc() {
+fn icinfo_lists_a_codec_of_system_ini() {
     const ICMODE_DECOMPRESS: i32 = 2;
     let vidc = i32::from_le_bytes(*b"vidc");
     let yvu9 = i32::from_le_bytes(*b"yvu9");
@@ -27698,11 +27698,24 @@ fn icinfo_finds_a_codec_of_system_ini_by_its_fourcc() {
         bit_if(a, eq, 1)?;
         a.cmp(dword_ptr(l.at(8)), yvu9)?;
         bit_if(a, eq, 2)?;
-        // Index 6 is past the six codecs of Windows 98 SE here.
-        push_args(a, &[vidc, 6, l.at(0) as i32])?;
+        // Index 6, after the six built-in codecs, is `yvu9`; index 7 is
+        // past the list.
+        push_args(a, &[vidc, 6, l.at(0x300) as i32])?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[vidc, 7, l.at(0) as i32])?;
         a.call(l.import(0))?;
         a.test(eax, eax)?;
-        bit_if(a, eq, 3)?;
+        a.sete(al)?;
+        a.cmp(esi, 1)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.cmp(dword_ptr(l.at(0x308)), yvu9)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 3)?;
+        a.or(ebx, eax)?;
         push_args(a, &[vidc, yvu9, ICMODE_DECOMPRESS])?;
         a.call(l.import(1))?;
         a.test(eax, eax)?;

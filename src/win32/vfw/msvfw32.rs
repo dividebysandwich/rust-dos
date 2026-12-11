@@ -149,17 +149,20 @@ const ICVERSION: u32 = 0x0104;
 /// description (ICGetInfo's). Age of Empires asks for `iv41`, Indeo 4,
 /// before it plays its films.
 ///
-/// A FourCC is also found among SYSTEM.INI's `[drivers32]` keys
-/// (`VIDC.<FourCC>=<driver>`), where a setup that installs a codec puts
-/// it: Windows 98 SE finds such a codec by its FourCC even when its
-/// driver's file isn't there, though not by an index (the same probe).
-/// No decoder here takes it, so ICOpen still fails, as it does on
+/// The codecs that SYSTEM.INI's `[drivers32]` names (`VIDC.<FourCC>=
+/// <driver>`), where a setup that installs a codec puts it, come after
+/// the built-in ones, by index and by FourCC. Windows 98 SE lists every
+/// such line by index, in the file's order with the FourCC in lower case,
+/// and finds it by its FourCC, whether its driver's file is there or not
+/// (the same probe; its own list is these lines alone). No decoder here
+/// takes one that isn't built in, so ICOpen still fails, as it does on
 /// Windows 98 SE without the file. Close Combat's setup installs
-/// `VIDC.YVU9=iyvu9_32.dll`, and the game stops with "requires Indeo
-/// 4.1" unless ICInfo finds `yvu9`. A FourCC that isn't installed fails
-/// with the type, the handler and dwVersionICM written, as Windows 98 SE
-/// writes them for `vidc`. The type written is `vidc` for 0 and for
-/// `VIDC` too, which the probe didn't try.
+/// `VIDC.YVU9=iyvu9_32.dll`, and the game counts the codecs by index and
+/// stops with "requires Indeo 4.1" unless `yvu9` is among them. A FourCC
+/// that isn't installed fails with the type, the handler and
+/// dwVersionICM written, as Windows 98 SE writes them for `vidc`. The
+/// type written is `vidc` for 0 and for `VIDC` too, which the probe
+/// didn't try.
 pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, info] = args else {
         unreachable!()
@@ -171,18 +174,24 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     if handler < 256 {
-        let Some(&(fourcc, driver)) = codec::INSTALLED.get(handler as usize) else {
+        let built_in = codec::INSTALLED.len();
+        if let Some(&(fourcc, driver)) = codec::INSTALLED.get(handler as usize) {
+            write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
+            return Some(1);
+        }
+        let Some((fourcc, driver)) = ini_codecs(cpu).into_iter().nth(handler as usize - built_in)
+        else {
             return Some(0);
         };
-        write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
+        write_info(cpu, info, &fourcc, 0, 0, "", "", Some(&driver));
         return Some(1);
     }
     if let Some(&(fourcc, driver)) = installed(handler) {
         write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
         return Some(1);
     }
-    let fourcc = handler.to_le_bytes();
-    if let Some(driver) = ini_driver(cpu, handler) {
+    let wanted = handler.to_le_bytes().map(|b| b.to_ascii_lowercase());
+    if let Some((fourcc, driver)) = ini_codecs(cpu).into_iter().find(|(f, _)| *f == wanted) {
         write_info(cpu, info, &fourcc, 0, 0, "", "", Some(&driver));
         return Some(1);
     }
@@ -192,16 +201,28 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// The driver's file of the codec `handler` that SYSTEM.INI's
-/// `[drivers32]` names as `VIDC.<FourCC>`, the key compared without
-/// regard to case.
-fn ini_driver(cpu: &mut Cpu, handler: u32) -> Option<String> {
-    let mut key = b"VIDC.".to_vec();
-    key.extend_from_slice(&handler.to_le_bytes());
-    crate::win32::kernel32::profile_entries(cpu, b"SYSTEM.INI", b"drivers32")
-        .into_iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(&key))
-        .map(|(_, value)| crate::dosstr::from_bytes(&value))
+/// The video codecs that SYSTEM.INI's `[drivers32]` names as
+/// `VIDC.<FourCC>=<driver>`, the prefix in any case, in the file's order:
+/// each FourCC in lower case with its driver's file. A FourCC that a
+/// built-in codec has, or that an earlier line named, is left out, so
+/// each codec is listed once.
+fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
+    let mut codecs: Vec<([u8; 4], String)> = Vec::new();
+    for (key, value) in crate::win32::kernel32::profile_entries(cpu, b"SYSTEM.INI", b"drivers32") {
+        let Some(fourcc) = key
+            .get(..5)
+            .filter(|prefix| prefix.eq_ignore_ascii_case(b"VIDC."))
+            .and_then(|_| <[u8; 4]>::try_from(&key[5..]).ok())
+        else {
+            continue;
+        };
+        let fourcc = fourcc.map(|b| b.to_ascii_lowercase());
+        let handler = u32::from_le_bytes(fourcc);
+        if installed(handler).is_none() && codecs.iter().all(|(f, _)| *f != fourcc) {
+            codecs.push((fourcc, crate::dosstr::from_bytes(&value)));
+        }
+    }
+    codecs
 }
 
 /// An ICINFO at `at`: the codec `fourcc`'s type and handler, its flags
