@@ -51,18 +51,27 @@ pub enum Whose {
     Device { behavior: u32 },
 }
 
-/// D3DCAPS8's words, the adapter's or a device's, which Direct3D 9's
-/// caps start from. The guard band here is the HAL description's on
-/// every card: `write` zeroes it for the Voodoo3, whose driver reports
-/// none through Direct3D 8, and Direct3D 9 keeps it until measured
-/// (#3582).
-pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
+fn offer(cpu: &Cpu) -> hal::Offer {
     // `check_device` and `device::create` let only a machine with a card
     // here ask.
-    let offer = hal::adapter(cpu).unwrap_or(hal::Offer {
+    hal::adapter(cpu).unwrap_or(hal::Offer {
         kind: hal::Kind::Voodoo,
         units: 2,
-    });
+    })
+}
+
+/// The guard band D3DCAPS8 reports (left, top, right, bottom), which
+/// `ProcessVertices` clips against too (`hal::reported_guard_band`).
+pub(super) fn guard_band(cpu: &Cpu) -> [f32; 4] {
+    hal::reported_guard_band(cpu, offer(cpu).kind)
+}
+
+/// D3DCAPS8's words, the adapter's or a device's, which Direct3D 9's
+/// caps start from. The guard band here is the HAL description's on
+/// every card: `write` puts `guard_band`'s in its place, and Direct3D 9
+/// keeps the description's until measured (#3582).
+pub fn words(cpu: &Cpu, whose: Whose) -> [u32; 53] {
+    let offer = offer(cpu);
     let (kind, tmus) = (offer.kind, offer.units);
     let card = hal::description(kind);
     // The vertex processing Direct3D does on the processor is a
@@ -190,11 +199,7 @@ pub fn write(cpu: &mut Cpu, at: u32, whose: Whose) -> u32 {
         return D3DERR_INVALIDCALL;
     }
     let mut w = words(cpu, whose);
-    // The Voodoo3 driver reports zero extents in Direct3D 8. Direct3D 9
-    // builds on `words` and keeps its existing caps until measured.
-    if card(cpu).is_some_and(|kind| hal::is_voodoo3(cpu, kind)) {
-        w[GUARD_BAND_WORDS].fill(0);
-    }
+    w[GUARD_BAND_WORDS].copy_from_slice(&guard_band(cpu).map(f32::to_bits));
     for (i, v) in w.iter().enumerate() {
         cpu.bus.guest_write_32(at + 4 * i as u32, *v);
     }

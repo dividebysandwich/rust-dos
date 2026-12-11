@@ -1,0 +1,31 @@
+version C0000A04
+mci open 0
+mci tracks 3 ret 0
+mci length 0025333B ret 0
+mci track 1 type 1089/0 pos 000200/0 len 26103E/0
+mci track 2 type 1088/0 pos 26123E/0 len 000100/0
+mci track 3 type 1088/0 pos 26133E/0 len 000000/0
+mci track 4 type 0/282 pos 000000/282 len FF000000/282
+play from track 1: 0
+  after mode 525 pos 25333B01
+play from track 2: 282
+  after mode 525 pos 25333B01
+play from track 3: 282
+  after mode 525 pos 25333B01
+play from track 4: 282
+  after mode 525 pos 25333B01
+play track 2 to 3: 282
+  after mode 525 pos 25333B01
+seek to end: 0
+  after mode 525 pos 24333B01
+seek to track 4: 282
+seek to 62:30:00: 282
+  after mode 525 pos 0024353B
+play from 62:18:38: 282
+  after mode 525 pos 0024353B
+aspi info 00000101
+aspi cd at ha 0 target 0
+toc format 0 msf 1 status 1 ha 0 targ 0: 002A0104001401000000020000100200003E122600100300003E132600140400003E17260014AA00003F0526
+toc format 0 msf 0 status 1 ha 0 targ 0: 002A0104001401000000000000100200000446AE00100300000446F900140400000448250014AA0000045473
+toc format 1 msf 0 status 1 ha 0 targ 0: 000A01010014010000000000
+done

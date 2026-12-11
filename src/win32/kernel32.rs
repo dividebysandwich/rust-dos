@@ -22,9 +22,7 @@ pub(crate) mod path;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
-pub(in crate::win32) use profile::{
-    parse_int, profile_entries, profile_int, profile_number, profile_values,
-};
+pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number, profile_values};
 pub(crate) use profile::{profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
@@ -1052,6 +1050,9 @@ static APIS: &[Api] = &[
     stdcall("lstrlen", 863, 1, text::lstrlen_a),
     stdcall("TlsAllocInternal", 771, 0, memory::tls_alloc),
     stdcall("TlsFreeInternal", 773, 1, memory::tls_free),
+    // Windows 98's ThunkInitLS, which it exports by ordinal only
+    // (flat.rs).
+    stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

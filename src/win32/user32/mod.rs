@@ -166,6 +166,11 @@ pub struct State {
     /// The foreground window as threads with a palette ended, for
     /// `palette::task_ended`; None when none of them had one.
     pub palette_exit: Option<u32>,
+    /// While a program's call that changes the display's mode runs
+    /// (`sysparams::holding_notice`): Some, with the wParam and lParam
+    /// of the WM_DISPLAYCHANGE the call sends before it returns once the
+    /// mode changed. Only within that call, so save states leave it out.
+    pub display_notice: Option<Option<(u32, u32)>>,
     /// The step of the cascade the last overlapped window of
     /// CW_USEDEFAULT took (`window::next_default_place`).
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
@@ -529,8 +534,6 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
         user(cpu).input.forget_win16_queue(pid);
         return;
     }
-    // Before its windows go: one with the VGA gives the screen back.
-    dispdib::process_ending(cpu, pid);
     let shown = forget_windows(cpu, |w| w.pid == pid, tids);
     let state = user(cpu);
     // Let window teardown pass the foreground to another queue before
@@ -559,9 +562,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     redraw_after(cpu, &shown);
 }
 
-/// A Win16 task, a thread of the Win16 process, ended: its windows go,
-/// with its timers and its queue. The process's classes and menus stay
-/// for its other tasks.
+/// A thread ended, a Win32 one or a Win16 task (a thread of the Win16
+/// process), and its process goes on: its windows and their children go,
+/// with its timers and its queue, and get no WM_DESTROY, as on Windows 98
+/// SE (fixtures/probe-thread-exit-windows). The process's classes and
+/// menus stay for its other threads.
 pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     if user(cpu).windows.is_empty() {
         return;
@@ -571,17 +576,35 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     redraw_after(cpu, &shown);
 }
 
-/// Drop the windows `gone` says, without the messages DestroyWindow
-/// sends, and the timers and queues of the threads `tids`. The senders
-/// that wait for those threads get their replies. The windows leave the
-/// screen as `paint::windows_gone` says, CS_SAVEBITS windows giving back
-/// their saved bits, and what is left to paint is the result.
+/// Drop the windows `gone` says and their children, without the messages
+/// DestroyWindow sends, and the timers and queues of the threads `tids`.
+/// The senders that wait for those threads get their replies. The
+/// windows leave the screen as `paint::windows_gone` says, CS_SAVEBITS
+/// windows giving back their saved bits, and what is left to paint is
+/// the result.
 fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -> Region {
     let state = user(cpu);
-    let gone: Vec<u32> = (1..state.windows.len())
+    let mut gone: Vec<u32> = (1..state.windows.len())
         .filter(|&i| state.windows[i].as_ref().is_some_and(&gone))
         .map(handle)
         .collect();
+    // Their children go with them, those of other threads too, as
+    // DestroyWindow takes a window's children: none is left with a parent
+    // that is gone.
+    let mut next = 0;
+    while next < gone.len() {
+        let children = state
+            .window(gone[next])
+            .map_or(Vec::new(), |w| w.children.clone());
+        for child in children {
+            if !gone.contains(&child) {
+                gone.push(child);
+            }
+        }
+        next += 1;
+    }
+    // One with the VGA gives the screen back first.
+    dispdib::windows_going(cpu, &gone);
     let shown = paint::windows_gone(cpu, &gone);
     // The cache DCs they had lose them, as in DestroyWindow.
     for &hwnd in &gone {
@@ -606,7 +629,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
-    state.timers.retain(|t| !tids.contains(&t.tid));
+    state
+        .timers
+        .retain(|t| !tids.contains(&t.tid) && !gone.contains(&t.hwnd));
     // These threads' queues go, and the senders that wait for them get
     // their replies. The thread of a Win16 task that ends by itself ends
     // after this, unless it is the last task. The other threads, and the
@@ -1534,5 +1559,6 @@ crate::state_fields!(State {
     hook_modules
 } skip {
     help,
-    palette_exit
+    palette_exit,
+    display_notice
 });

@@ -397,13 +397,13 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             set_w(ctx, EDX, 0x0870);
         }
         0x0500 => {
-            let free = super::kernel::free_space(cpu);
+            // MemManInfo's nine fields, the rest -1, as Windows 98 SE
+            // gives them (fixtures/probe-win16-memmaninfo).
+            let fields = super::kernel::memory_info(cpu).fields();
             let at = super::lin(cpu, ctx.seg[Seg::ES as usize], w(ctx, EDI));
             let mut info = [0xFFu8; 0x30];
-            info[0..4].copy_from_slice(&free.to_le_bytes());
-            let pages = (free / 0x1000).to_le_bytes();
-            for field in [1, 2, 3, 5, 6] {
-                info[4 * field..4 * field + 4].copy_from_slice(&pages);
+            for (i, v) in fields.into_iter().enumerate() {
+                info[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
             }
             super::poke(cpu, at, &info);
         }

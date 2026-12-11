@@ -719,9 +719,21 @@ fn key_message(
     (message, lparam)
 }
 
-/// A key went down or up: the message for the window that gets the
-/// keyboard.
+/// A key of the keyboard went down or up: the message for the window
+/// that gets the keyboard. Num Lock's key (45h without E0h) has the
+/// extended bit in its message, as Windows gives it: Microsoft's
+/// "Keystroke Message Flags" lists NUM LOCK among the extended keys, and
+/// Windows 98 SE's GetKeyNameTextA names 45h "Num Lock" only with the bit
+/// and "Pause" without it (fixtures/probe-hotkey-control).
 fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) {
+    let flagged = extended || scan == 0x45;
+    post_key(cpu, scan, extended, flagged, down, repeat);
+}
+
+/// The key `scan` (E0h first when `extended`) went down or up: the
+/// message for the window that gets the keyboard, with `flagged` as its
+/// extended bit.
+fn post_key(cpu: &mut Cpu, scan: u8, extended: bool, flagged: bool, down: bool, repeat: bool) {
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     let vk = vk_of(scan, extended, num_lock);
     if vk == 0 {
@@ -730,7 +742,7 @@ fn key_event(cpu: &mut Cpu, scan: u8, extended: bool, down: bool, repeat: bool) 
     let time = message::now_ms(cpu);
     let state = user(cpu);
     let side = sided(vk, scan, extended);
-    let (message, lparam) = key_message(&mut state.input, vk, side, scan, extended, down, repeat);
+    let (message, lparam) = key_message(&mut state.input, vk, side, scan, flagged, down, repeat);
     let a = state.activation(state.input.foreground);
     let target = if a.focus != 0 { a.focus } else { a.active };
     let cursor = state.input.cursor;
@@ -1999,7 +2011,13 @@ pub fn activate_in_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn start_activation(cpu: &mut Cpu, hwnd: u32, flags: u32, other: u32) -> Option<u32> {
     let previous = active(cpu);
     let vars = vec![K_ACTIVATE, hwnd, previous, 0, 0, flags, other];
-    task::start(cpu, TASK_INPUT, vars, 0)
+    // Room for the CBTACTIVATESTRUCT that a CBT hook gets.
+    let scratch = if super::hook::has(cpu, window::WH_CBT) {
+        8
+    } else {
+        0
+    };
+    task::start(cpu, TASK_INPUT, vars, scratch)
 }
 
 /// The places of the activation's variables: whether WM_QUERYNEWPALETTE
@@ -2011,6 +2029,16 @@ const A_AT: usize = 4;
 const A_FLAGS: usize = 5;
 const A_OTHER: usize = 6;
 const A_LIST: usize = 7;
+
+/// Whether activating `hwnd` with `flags` in the queue `queue`, whose
+/// active window is `previous`, while `from` is the foreground queue,
+/// changes the active window or the foreground. The foreground comes to
+/// the queue with F_FOREGROUND, or when no queue has it. Only such an
+/// activation asks the CBT hook, which can refuse it (`activate_step`).
+fn activation_changes(from: u32, queue: u32, hwnd: u32, previous: u32, flags: u32) -> bool {
+    let take = flags & F_FOREGROUND != 0 || from == 0;
+    hwnd != previous || (take && from != queue)
+}
 
 fn iconic(state: &State, hwnd: u32) -> u32 {
     state
@@ -2070,12 +2098,41 @@ fn activate_app_list(state: &State, app: u32, wp: u32, lp: u32, list: &mut Vec<u
     }
 }
 
-fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let (hwnd, previous) = (t.var(1), t.var(2));
     let queue = current_queue(cpu);
     loop {
         match t.step {
             0 => {
+                // The CBT hook is asked first, with HCBT_ACTIVATE and a
+                // CBTACTIVATESTRUCT (fMouse, hWndActive), for an
+                // activation that changes the active window or the
+                // foreground. A nonzero answer stops it before anything
+                // changes, and the window that was active stays so, as
+                // on Windows 98 SE (fixtures/probe-cbt-activate).
+                let state = user(cpu);
+                let flags = t.var(A_FLAGS);
+                let from = state.input.foreground;
+                if hwnd != 0
+                    && activation_changes(from, queue, hwnd, previous, flags)
+                    && t.scratch != 0
+                    && state.is_window(hwnd)
+                    && super::hook::has(cpu, window::WH_CBT)
+                {
+                    let mouse = (flags & F_CLICK != 0) as u32;
+                    write_words(cpu, t.scratch, &[mouse, previous]);
+                    let code = window::HCBT_ACTIVATE;
+                    return super::hook::call(cpu, window::WH_CBT, code, hwnd, t.scratch, 50);
+                }
+                t.step = 51;
+            }
+            50 => {
+                if value != 0 {
+                    return Next::Done(previous);
+                }
+                t.step = 51;
+            }
+            51 => {
                 // The queue comes to the foreground: the one that was
                 // there learns it when its thread next looks for
                 // messages.
@@ -2351,13 +2408,39 @@ fn switch_step(cpu: &Cpu, t: &mut Task) -> Next {
             1 => {
                 t.step = 2;
                 if t.var(4) != 0 {
+                    // The active window and the foreground queue before
+                    // the activation, to tell a refusal (below).
+                    t.set(S_ACTIVE, active(cpu));
+                    t.set(S_FOREGROUND, cpu.bus.win32.user.input.foreground);
                     let args = [t.var(5), t.var(6), t.var(7)];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 2);
                 }
             }
+            // SetForegroundWindow fails when a CBT hook refused the
+            // activation (fixtures/probe-cbt-activate).
+            _ if t.var(4) != 0 && switch_refused(cpu, t) => return Next::Done(FALSE),
             _ => return Next::Done(t.var(1)),
         }
     }
+}
+
+/// The places of the switch's variables after the eight that
+/// `start_switch` sets: the active window and the foreground queue
+/// before its activation.
+const S_ACTIVE: usize = 8;
+const S_FOREGROUND: usize = 9;
+
+/// Whether the switch `t`'s activation was refused: it was to change the
+/// active window or the foreground (`activation_changes`), and neither
+/// changed. So a refused activation of the window that was already
+/// active in a background queue counts, and an activation whose
+/// messages activate another window in its place doesn't.
+fn switch_refused(cpu: &Cpu, t: &Task) -> bool {
+    let (hwnd, flags) = (t.var(5), t.var(6));
+    let (before, from) = (t.var(S_ACTIVE), t.var(S_FOREGROUND));
+    activation_changes(from, current_queue(cpu), hwnd, before, flags)
+        && active(cpu) == before
+        && cpu.bus.win32.user.input.foreground == from
 }
 
 /// SetForegroundWindow(hwnd): its top-level window becomes the active
@@ -2735,23 +2818,23 @@ pub fn set_keyboard_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// MapVirtualKeyA(vk, 0): the scan code of the virtual key `vk`.
+pub fn scan_code_of(vk: u32) -> u8 {
+    let code = vk as usize;
+    let vk = match code {
+        0xA0 | 0xA1 => VK_SHIFT,
+        0xA2 | 0xA3 => VK_CONTROL,
+        0xA4 | 0xA5 => VK_MENU,
+        _ => code,
+    };
+    if code == 0xA1 { 0x36 } else { scan_of(vk).0 }
+}
+
 /// MapVirtualKeyA(code, type).
 pub fn map_virtual_key(_cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (code, kind) = (args[0] as usize, args[1]);
     Some(match kind {
-        0 => {
-            let vk = match code {
-                0xA0 | 0xA1 => VK_SHIFT,
-                0xA2 | 0xA3 => VK_CONTROL,
-                0xA4 | 0xA5 => VK_MENU,
-                _ => code,
-            };
-            if code == 0xA1 {
-                0x36
-            } else {
-                scan_of(vk).0 as u32
-            }
-        }
+        0 => scan_code_of(args[0]) as u32,
         1 | 3 => {
             let vk = vk_of(code as u8, false, false) as u32;
             if kind == 3 {
@@ -2864,12 +2947,42 @@ pub fn key_name(scan: u8, extended: bool) -> Option<String> {
     Some(name.to_string())
 }
 
+/// GetKeyNameTextA's name of the key with the scan code `scan`, as
+/// Windows 98 SE's US keyboard gives it (fixtures/probe-hotkey-control):
+/// with the extended bit, only the keys of the extended layout and the
+/// keys that type a character have a name, and Esc's is "Print Screen";
+/// without it, 45h is "Pause".
+pub fn key_name_text(scan: u8, extended: bool) -> Option<String> {
+    let typed = matches!(
+        scan,
+        0x02..=0x0D | 0x10..=0x1B | 0x1E..=0x29 | 0x2B..=0x34 | 0x56
+    );
+    let name = match (scan, extended) {
+        (0x56, _) => "\\",
+        (_, false) if typed => return key_name(scan, false),
+        (0x45, false) => "Pause",
+        (0x54 | 0x55, false) => return None,
+        (_, false) => return key_name(scan, false),
+        (0x01, true) => "Print Screen",
+        (0x35, true) => "Num /",
+        (0x45, true) => "Num Lock",
+        (0x52, true) => "Ins",
+        (0x53, true) => "Del",
+        (0x1C | 0x1D | 0x38 | 0x47..=0x49 | 0x4B | 0x4D | 0x4F..=0x51, true) => {
+            return key_name(scan, true);
+        }
+        (_, true) if typed => return key_name(scan, false),
+        (_, true) => return None,
+    };
+    Some(name.to_string())
+}
+
 /// GetKeyNameTextA(lParam, buffer, size).
 pub fn get_key_name_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (lp, buffer, size) = (args[0], args[1], args[2]);
     let scan = (lp >> 16) as u8;
     let extended = lp & 1 << 24 != 0;
-    let name = key_name(scan, extended).unwrap_or_default();
+    let name = key_name_text(scan, extended).unwrap_or_default();
     Some(super::copy_out(cpu, buffer, size, name.as_bytes()))
 }
 
@@ -2981,7 +3094,7 @@ pub fn keybd_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let down = flags & 2 == 0;
     let num_lock = crate::keyboard::lock_lights(&cpu.bus) & 2 != 0;
     if args[1] != 0 && vk_of(scan, extended, num_lock) == vk {
-        key_event(cpu, scan, extended, down, false);
+        post_key(cpu, scan, extended, extended, down, false);
     } else {
         // The message has the scan code and extended flag as given,
         // 0 and all.
@@ -3566,6 +3679,34 @@ crate::state_fields!(Clipboard {
 mod tests {
     use super::*;
 
+    /// GetKeyNameTextA names every scan code up to 58h as Windows 98 SE
+    /// does, with and without the extended bit: the table the probe in
+    /// fixtures/probe-hotkey-control logged there.
+    #[test]
+    fn key_names_are_windows_98s() {
+        let log = include_str!("../../../fixtures/probe-hotkey-control/results-win98se-86box.txt");
+        let table = log
+            .split("GetKeyNameTextA by scan code")
+            .nth(1)
+            .expect("the probe's table of key names");
+        let mut rows = 0;
+        for line in table.lines().skip(1) {
+            let Some((code, names)) = line.trim().split_once(": ") else {
+                continue;
+            };
+            let Ok(scan) = u8::from_str_radix(code, 16) else {
+                continue;
+            };
+            let (normal, extended) = names.split_once(" / ").unwrap();
+            let unquote = |s: &str| s.trim_matches('"').to_string();
+            let name = |e| key_name_text(scan, e).unwrap_or_default();
+            assert_eq!(name(false), unquote(normal), "scan {scan:02X}");
+            assert_eq!(name(true), unquote(extended), "scan {scan:02X} extended");
+            rows += 1;
+        }
+        assert_eq!(rows, 0x58);
+    }
+
     /// The function an activation message for `hwnd` calls.
     fn activation_call(cpu: &mut Cpu, hwnd: u32) -> u32 {
         match activate_send(cpu, hwnd, WM_ACTIVATE, WA_INACTIVE, 0, 1) {
@@ -4149,6 +4290,33 @@ mod tests {
         assert_eq!(keys, [(WM_KEYDOWN, 0x0148_0001)]);
     }
 
+    /// Num Lock's message has the extended bit, as on Windows, so
+    /// GetKeyNameTextA names it "Num Lock" and not "Pause".
+    #[test]
+    fn num_lock_is_an_extended_key() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = window::Window {
+            tid: 1,
+            ..window::Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        user(&mut cpu).desktop = true;
+        user(&mut cpu).input.foreground = 1;
+        user(&mut cpu).activation_mut(1).focus = hwnd;
+        crate::keyboard::key_event(&mut cpu.bus, 0x45, false, true, None);
+        poll(&mut cpu);
+        let tid = user(&mut cpu).window(hwnd).map(|w| w.tid).unwrap_or(0);
+        let keys: Vec<(u32, u32, u32)> = user(&mut cpu)
+            .queue_mut(tid)
+            .input
+            .iter()
+            .map(|m| (m.message, m.wparam, m.lparam))
+            .collect();
+        assert_eq!(keys, [(WM_KEYDOWN, 0x90, 0x0145_0001)]);
+        let name = key_name_text(0x45, keys[0].2 & 1 << 24 != 0);
+        assert_eq!(name.as_deref(), Some("Num Lock"));
+    }
+
     /// With Num Lock on, the grey Left repeats and goes up, and Right goes
     /// down, before USER reads the keyboard: the repeat's keystroke, whose
     /// character is 0, is the grey Left's repeat, before its release. It
@@ -4349,5 +4517,30 @@ mod tests {
         assert_eq!(state.activation(10).focus, mine);
         assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(0));
         assert!(user(&mut cpu).input.attached.is_empty());
+    }
+
+    /// A thread that ends while its process goes on takes its windows
+    /// with it, and their children, another thread's child too
+    /// (fixtures/probe-thread-exit-windows). The other thread's own
+    /// windows stay.
+    #[test]
+    fn a_thread_s_windows_go_when_it_ends() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, theirs) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        let child = window::Window {
+            pid: 1,
+            tid: 10,
+            parent: theirs,
+            ..Default::default()
+        };
+        let child = state.new_window(child).expect("a window");
+        let parent = state.window_mut(theirs).expect("their window");
+        parent.children.push(child);
+        crate::win32::thread::end_alone(&mut cpu, 0, 1, 0);
+        let state = user(&mut cpu);
+        assert!(!state.is_window(theirs));
+        assert!(!state.is_window(child));
+        assert!(state.is_window(mine));
     }
 }

@@ -775,6 +775,43 @@ pub fn find_record(image: &CdImage, path: &str) -> Option<(Format, Vec<u8>)> {
     None
 }
 
+/// The files and directories of the primary tree, as the disc names them,
+/// with their extents: the root's entries, and those of the directories
+/// down to `depth` levels below it, reading at most `max_dirs`
+/// directories. A path's parts are joined by "\\", and a directory's
+/// ends with one ("SYS\\", "SYS\\DEVX.SYS"). `cdrom::protection` looks
+/// for its marks among them.
+pub fn list_tree(image: &CdImage, depth: usize, max_dirs: usize) -> Vec<(String, Extent)> {
+    let Ok(descriptors) = Descriptors::read(image) else {
+        return Vec::new();
+    };
+    let tree = descriptors.primary_tree();
+    let Ok(root) = descriptors.root() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut pending = std::collections::VecDeque::from([(String::new(), root, 0)]);
+    let mut read = 0;
+    let mut visited = HashSet::new();
+    while let Some((path, dir, level)) = pending.pop_front() {
+        if read >= max_dirs || !visited.insert(dir.lba) {
+            continue;
+        }
+        read += 1;
+        for record in read_directory(image, &dir, tree) {
+            let mut name = format!("{}{}", path, record.name);
+            if record.is_dir {
+                name.push('\\');
+                if level < depth {
+                    pending.push_back((name.clone(), record.extent, level + 1));
+                }
+            }
+            out.push((name, record.extent));
+        }
+    }
+    out
+}
+
 /// A small Joliet disc in 2048-byte sectors, whose trees differ the ways
 /// real discs' do. The primary tree has DOSONLY.BAT, EMPTY.TXT,
 /// LONGNAME.DOC, NSENGLIS.DLL, README.TXT, PROGRAM_\SETUP.INI and

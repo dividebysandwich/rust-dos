@@ -566,6 +566,13 @@ impl DiskController {
         if let Some(data) = self.system_file(dos_path) {
             return Some(FileData::Memory(data));
         }
+        self.own_file_data(dos_path)
+    }
+
+    /// Where the contents of the file a DOS path names are, if the drive
+    /// has it: a system file the machine shows there (`system_files`)
+    /// doesn't count.
+    pub fn own_file_data(&self, dos_path: &str) -> Option<FileData> {
         if let Some((_, volume, parts)) = self.locate_fat(dos_path) {
             let entry = self
                 .fat_find(&volume, &parts)

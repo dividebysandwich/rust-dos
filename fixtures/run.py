@@ -4,6 +4,7 @@
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
                            [--voodoo-workers 0|default]
+                           [--allow-warning TEXT]...
 
 It starts the emulator FILE with --deterministic and --mute, plays PLAN
 from power-on and saves the pictures, answers and records in DIR/NAME.
@@ -27,9 +28,10 @@ NAME.conf. It has:
                 drive's --arg, with HOW one of
                   overlay    a folder, with -overlay to a folder of the run
                   copy       a folder, which the run copies and writes to
-                  read-only  a folder, or an .iso, CUE sheet (.cue) or
-                             BlindWrite descriptor (.b5t or .b6t) with
-                             "cdrom" in options
+                  read-only  a folder, or an .iso, CUE sheet (.cue),
+                             BlindWrite descriptor (.b5t or .b6t) or
+                             Alcohol 120% descriptor (.mds) with "cdrom"
+                             in options
                 Optional "options": cdrom, then -label NAME, then
                 -pregap unreadable (for a disc whose first pregap a drive
                 can't read). Disk images and archives that a run could
@@ -152,9 +154,13 @@ lines' first words, without their quotes, include FILE and TRACK. With an
 (.sub or .subcode) that the emulator would look for. For a BlindWrite
 descriptor (.b5t or .b6t), "." is the descriptor, and each data file it
 names and its .bwa file, if there is one, are listed too, by their
-names. Those files are next to the descriptor, and their names are
-ASCII, with no folders. In a drive's folder, the case of PATH doesn't
-matter, since the emulator's drives ignore it.
+names. For an Alcohol 120% descriptor (.mds), "." is the descriptor,
+and each data file it names is listed too, and so is each subchannel
+file (.sub or .subcode, by the name of the descriptor or of a data file)
+that is there, since the emulator reads one. Those files are next to the
+descriptor, and their names are ASCII, with no folders. In a drive's
+folder, the case of PATH doesn't matter, since the emulator's drives
+ignore it.
 If two names in a folder match one part of PATH, the run is refused. null
 means that there must be no such file. Other names that the emulator
 finds a file by, such as its 8.3 name, aren't checked. Each --arg that
@@ -232,6 +238,14 @@ so they don't confirm it.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
+
+A warning the emulator gives ends the run as incomplete: a line in its
+output as it starts, such as "[CONFIG] Warning: ...", or one in the
+"warnings" of /api/status at a stop. It says that the run isn't set up
+as the plan meant, such as a line of the configuration that couldn't be
+used. --allow-warning TEXT lets the warnings that contain TEXT through;
+it can be given more than once. result.json's "allowed_warnings" lists
+the TEXTs given.
 
 Exit codes:
   0   complete: every stop and check passed
@@ -566,7 +580,8 @@ def is_cue(path):
 
 
 BLINDWRITE = (".b5t", ".b6t")
-CD_IMAGES = (".iso", ".cue", *BLINDWRITE)
+ALCOHOL = (".mds",)
+CD_IMAGES = (".iso", ".cue", *BLINDWRITE, *ALCOHOL)
 
 
 def disc_files(image):
@@ -575,6 +590,8 @@ def disc_files(image):
         return "CUE sheet", cue_files(image)
     if image.is_file() and image.suffix.lower() in BLINDWRITE:
         return "BlindWrite descriptor", blindwrite_files(image)
+    if image.is_file() and image.suffix.lower() in ALCOHOL:
+        return "Alcohol 120% descriptor", alcohol_files(image)
     return None, {}
 
 
@@ -700,6 +717,85 @@ def blindwrite_files(image):
     return found
 
 
+def alcohol_files(image):
+    """The data files that the Alcohol 120% descriptor names, read as
+    parse in src/cdrom/mds.rs reads them, and the subchannel files beside
+    it that the emulator looks for (sub_file_paths in
+    src/cdrom/image.rs), as {name in lower case: path}. A track without
+    a footer, or one named "*.EXT", is in the descriptor's own name with
+    that extension (data_file in src/cdrom/mds.rs). Only plain names are
+    taken, so the runner and the emulator look for each file in the
+    descriptor's folder. The emulator checks the rest of the descriptor:
+    its version, medium, modes and DPM data."""
+    need(image.name.isascii(), f"{image.name!r} isn't an ASCII name")
+    limit = 16 * 1024 * 1024
+    with image.open("rb") as file:
+        data = file.read(limit + 1)
+    why = f"{image.name}: invalid or oversized Alcohol 120% descriptor"
+    need(len(data) <= limit and data.startswith(b"MEDIA DESCRIPTOR"), why)
+
+    def words(form, at):
+        need(0 <= at and at + struct.calcsize(form) <= len(data), why)
+        return struct.unpack_from(form, data, at)
+
+    sessions, = words("<H", 20)
+    sessions_at, = words("<I", 80)
+    names = []
+    for session in range(sessions):
+        blocks, = words("<B", sessions_at + session * 24 + 10)
+        blocks_at, = words("<I", sessions_at + session * 24 + 20)
+        for block in range(blocks):
+            at = blocks_at + block * 80
+            need(at + 80 <= len(data), why)
+            number, = words("<B", at + 4)
+            if not 1 <= number <= 99:
+                continue  # Another point of the TOC (A0h to A2h, B0h, C0h).
+            files, footer = words("<2I", at + 48)
+            if files == 0 or footer == 0:
+                name = "*.mdf"
+            else:
+                need(files == 1, f"{image.name}: track {number} is split into {files} files")
+                name_at, wide = words("<2I", footer)
+                if wide:
+                    units = range(name_at, len(data) - 1, 2)
+                    end = next((i for i in units if data[i:i + 2] == b"\0\0"), None)
+                    need(end is not None, why)
+                    name = data[name_at:end].decode("utf-16-le", errors="replace")
+                else:
+                    end = data.find(b"\0", name_at)
+                    need(name_at < len(data) and end >= 0, why)
+                    name = data[name_at:end].decode("latin-1")
+            if name.startswith("*."):
+                name = image.stem + name[1:]
+            if name not in names:
+                names.append(name)
+    need(names, f"{image.name} names no tracks")
+    found = {}
+    for name in names:
+        need(plain_name(name), f"{image.name}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(image.parent, name, image.name)
+        need(path and path.is_file(), f"{image.name}: {name} is missing")
+        exact = image.parent / name
+        need(not exact.is_file() or exact.samefile(path), f"{image.name}: ambiguous name {name}")
+        found[name.lower()] = path
+    # The emulator looks for the subchannel file by the descriptor's name
+    # and by its data files' names, and reads the first that fits, so
+    # each one there is listed.
+    stems = [image.stem] + [name.rpartition(".")[0] or name for name in names]
+    for stem in stems:
+        for extension in ("sub", "subcode"):
+            sub = f"{stem}.{extension}"
+            path = in_any_case(image.parent, sub, image.name)
+            # The emulator tries the name as it is spelt first, which the
+            # host can match to a file that in_any_case doesn't find.
+            exact = image.parent / sub
+            same = not exact.is_file() or (path and exact.samefile(path))
+            need(same, f"{image.name}: ambiguous name {sub}")
+            if path and path.is_file():
+                found[sub.lower()] = path
+    return found
+
+
 def check_iso(image):
     """Refuse an .iso that the emulator could open other files for. What
     it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
@@ -808,7 +904,7 @@ def drive_lines(drives, args, run):
             for disc in discs:
                 need(
                     disc.is_file() and disc.suffix.lower() in CD_IMAGES,
-                    f"drive {letter}: {disc.name} isn't an .iso, .cue, .b5t or .b6t",
+                    f"drive {letter}: {disc.name} isn't an .iso, .cue, .b5t, .b6t or .mds",
                 )
             line = " ".join(quoted(disc) for disc in discs)
         elif drive["how"] == "read-only" and source.is_file():
@@ -899,8 +995,13 @@ def at_path(value, path):
 class Server:
     """The debug server of the emulator that this run started."""
 
-    def __init__(self, child, address, deadline):
+    def __init__(self, child, address, deadline, allowed=()):
         self.child, self.address, self.deadline = child, address, deadline
+        self.allowed = tuple(allowed)
+
+    def unexpected(self, warnings):
+        """The warnings that no --allow-warning names."""
+        return unexpected(warnings, self.allowed)
 
     def left(self, most=60.0):
         need(self.child.poll() is None, "the emulator ended by itself", Incomplete)
@@ -951,6 +1052,11 @@ class Server:
         status = self.ask("GET", "/api/status")
         need(status.get("paused") is True, "the machine isn't paused", Incomplete)
         need(status.get("deterministic"), "the run isn't deterministic", Incomplete)
+        # A warning says the run isn't set up as the plan meant: a line of
+        # the configuration that couldn't be used, a folder that can't be
+        # read. A build from before /api/status had them has none here.
+        warned = self.unexpected(status.get("warnings") or [])
+        need(not warned, f"the emulator warns: {warned[0] if warned else ''}", Incomplete)
         ns, icount = at_path(status, "activity.emulated_ns"), at_path(status, "icount")
         need(type(ns) is int and type(icount) is int, "the status has no time", Incomplete)
         return status, ns, icount
@@ -1244,15 +1350,28 @@ def spawn(command, env, run):
         )
 
 
-def find_server(child, run, deadline):
+def warning_lines(text):
+    """The warnings in the emulator's output: lines such as
+    "[CONFIG] Warning: ...", a tag with no space in it, then "Warning: "
+    (`is_warning` in src/bus.rs)."""
+    return re.findall(r"^\[[^\]\s]+\] Warning: .*$", text, re.M)
+
+
+def unexpected(warnings, allowed):
+    """The `warnings` that no text of `allowed` (--allow-warning) is in."""
+    return [w for w in warnings if not any(a in w for a in allowed)]
+
+
+def find_server(child, run, deadline, allowed=()):
     """Wait for the address that the emulator prints."""
-    server = Server(child, None, deadline)
+    server = Server(child, None, deadline, allowed)
     while True:
         server.left()
         text = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
         found = re.search(r"listening on http://(127\.0\.0\.1:\d+)/", text)
         if found:
-            need("[CONFIG] Warning" not in text, "the emulator warns: see output.txt", Incomplete)
+            warned = server.unexpected(warning_lines(text))
+            need(not warned, "the emulator warns: see output.txt", Incomplete)
             server.address = found[1]
             return server
         time.sleep(0.05)
@@ -1404,6 +1523,10 @@ def run_plan(options):
             "inputs": inputs,
             "listing": before,
         },
+        # What --allow-warning let through, which a reader of the
+        # evidence has to know. Not in "same": main may warn about what
+        # the branch fixes.
+        "allowed_warnings": list(options.allow_warning),
         "answers": plan["setups"][options.setup]["answers"],
         "stops": [],
         "inputs": [],
@@ -1417,7 +1540,7 @@ def run_plan(options):
     options.started = True
     server, quit_when_asked = None, False
     try:
-        server = find_server(child, run, deadline)
+        server = find_server(child, run, deadline, options.allow_warning)
         play(server, plan, options.setup, files, emulator_folder(exe), run, result, files_path.name)
         result["status"] = "complete"
     except Incomplete as error:
@@ -1431,7 +1554,8 @@ def run_plan(options):
         need(quit_when_asked, "the emulator ended early, or didn't quit when asked", Incomplete)
         # CONFIG -SET in [autoexec] can warn after the server has started.
         output = (run / "output.txt").read_text(encoding="utf-8", errors="replace")
-        need("[CONFIG] Warning" not in output, "the emulator warned: see output.txt", Incomplete)
+        warned = unexpected(warning_lines(output), options.allow_warning)
+        need(not warned, "the emulator warned: see output.txt", Incomplete)
         for name, path in tools.items():
             need(hash_file(path) == hashes[name], f"{path} changed during the run", Incomplete)
         try:
@@ -1473,6 +1597,7 @@ def main(argv=None):
     parser.add_argument("--arg", action="append", default=[], metavar="KEY=PATH")
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
+    parser.add_argument("--allow-warning", action="append", default=[], metavar="TEXT")
     options = parser.parse_args(argv)
     options.started = False
     try:

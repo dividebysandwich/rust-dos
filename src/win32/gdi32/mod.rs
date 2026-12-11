@@ -34,6 +34,7 @@ mod sans8;
 mod system16;
 mod truetype;
 mod ttf;
+mod unhinted;
 pub mod surface;
 
 pub use region::{Rect, Region};

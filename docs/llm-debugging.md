@@ -671,6 +671,13 @@ its entry point.
   `false` turns either off.
 - **How the last program ended:** `/api/status` has `program`, the program
   running (empty at the prompt), and `last_exit`.
+- **Whether the setup went wrong:** `/api/status` has `warnings`, the
+  log's warning lines since the machine was made (`[CONFIG] Warning:
+  ...`, `[DISK] Warning: ...`), the first 100. Check it is empty before
+  trusting a run: a configuration line that couldn't be used is told
+  there. A drive that can't be set up stops the start instead, with the
+  error on stderr. `fixtures/run.py` ends a run on a warning unless
+  `--allow-warning` names it.
 
 Otherwise, find out where the program was loaded. The log says so:
 
@@ -2041,10 +2048,12 @@ the software rasterizer's. A game that detects no card usually left
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
   that came in one call, and `run_writes` the writes in those runs. Each
-  triangle the built-in Glide draws is a run, split after each write
-  that the machine has to act on first, such as one that waits for a
-  full FIFO. The bus reads the held swap and the emulated time once for
-  a run.
+  triangle the built-in Glide draws is a run, and so is each row of its
+  grLfbWriteRegion, except a 16-bit pixel alone in its dword at either
+  end of the row, which is a bus write of its own. A run is split after
+  each write that the machine has to act on first, such as one that
+  waits for a full FIFO. The bus reads the held swap and the emulated
+  time once for a run.
 - **Triangle state:** `raster_states` counts the triangles that made
   what they draw with (the modes, colours, clip rectangle, fog table
   and texture units) anew, from the card's creation. The others drew
@@ -2203,6 +2212,23 @@ Windows starting, or the program ending). Those set no limit on the
 speed, as what a start does once (opening files, compiling code) says
 nothing of what the host has. A real-mode program started from the DOS
 prompt doesn't start the count over.
+
+A measurement that fell behind sets a limit on the speed, and the limit
+is tried once the host has kept up for a while: after 2 s of emulated
+time at it at first, and after 4, 8 and then 15 s for each trial that
+failed by falling behind again within 15 s. A trial that holds for 15 s
+halves the wait. When the game drew frames at a speed it kept up at, a
+trial after the shortest wait ends the limit and goes back to that
+speed. Otherwise the limit rises halfway to the speed that fell, and
+ends once it reaches the top of the search.
+
+`/api/stats` → `auto.limits` counts the limits set where none was,
+`auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
+the trials that failed. In the trace, each measurement's line ends with
+`limit=` (the limit: its `most`, the windows of 0.5 s `left` before its
+trial, and the speed it goes `back` to), `wait=` (the windows the next
+limit waits) and `spans=` (the windows the measurement took), and lines
+starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
 
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in

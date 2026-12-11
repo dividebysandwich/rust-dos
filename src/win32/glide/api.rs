@@ -2441,21 +2441,40 @@ pub fn lfb_write_region(
     let row_pixels = lfb_row_pixels(cpu);
     let wide = matches!(format, 4 | 5 | 0xC..=0xE);
     let byte = |at: usize| data.get(at).copied().unwrap_or(0);
+    // Each row goes to the card as one run of whole dwords; a 16-bit
+    // row's pixel left of a dword's start, or right of its last whole
+    // one, as a half on its own.
+    let mut dwords = Vec::with_capacity(w as usize);
     for row in 0..h {
         let src = (row * stride) as usize;
-        let line = (y + row) * row_pixels;
-        for col in 0..w {
-            let pixel = line + x + col;
-            if wide {
-                let at = src + 4 * col as usize;
+        let first = (y + row) * row_pixels + x;
+        dwords.clear();
+        if wide {
+            for col in 0..w as usize {
+                let at = src + 4 * col;
                 let v = u32::from_le_bytes([byte(at), byte(at + 1), byte(at + 2), byte(at + 3)]);
-                hw::lfb_write(cpu, pixel * 4, v, u32::MAX);
-            } else {
-                let at = src + 2 * col as usize;
-                let v = u16::from_le_bytes([byte(at), byte(at + 1)]) as u32;
-                let shift = 16 * (pixel & 1);
-                hw::lfb_write(cpu, (pixel * 2) & !3, v << shift, 0xFFFF << shift);
+                dwords.push(v);
             }
+            hw::lfb_write_run(cpu, first * 4, &dwords);
+            continue;
+        }
+        let pixel = |col: u32| {
+            let at = src + 2 * col as usize;
+            u16::from_le_bytes([byte(at), byte(at + 1)]) as u32
+        };
+        let (mut col, end) = (0, w);
+        if first & 1 != 0 {
+            hw::lfb_write(cpu, (first * 2) & !3, pixel(0) << 16, 0xFFFF_0000);
+            col = 1;
+        }
+        let start = first + col;
+        while col + 1 < end {
+            dwords.push(pixel(col) | pixel(col + 1) << 16);
+            col += 2;
+        }
+        hw::lfb_write_run(cpu, start * 2, &dwords);
+        if col < end {
+            hw::lfb_write(cpu, (first + col) * 2, pixel(col), 0xFFFF);
         }
     }
     hw::write(cpu, ALL, LFB_MODE, g.lfb_mode);

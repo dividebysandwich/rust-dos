@@ -12,8 +12,9 @@
 //! its attributes changes nothing, and renaming one copies it. The
 //! directories on the way to the files show while the drive hasn't them,
 //! and are made on the drive when a file or directory is made in them.
-//! So does a directory shown with no files, C:\WINDOWS\FONTS, which
-//! every Windows has and setups copy their fonts into.
+//! So does a directory shown on its own, with system files or none,
+//! C:\WINDOWS\FONTS, which every Windows has and setups copy their
+//! fonts into.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};

@@ -838,6 +838,8 @@ pub struct Win32 {
     /// The processes' Winsock datagram sockets (wsock32/udp.rs).
     pub(crate) winsock_sockets:
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
+    /// WININET's sessions (wininet.rs).
+    pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
 }
 
 impl Win32 {
@@ -872,9 +874,11 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
     }
 
     /// Whether a Win32 program is running.
@@ -909,6 +913,12 @@ impl Win32 {
     /// the XMS pool after a state is loaded.
     pub fn reservations(&self) -> Vec<(u32, u32)> {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
+    }
+
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
     }
 
     /// The running program's modules (name, base, size), for debuggers.
@@ -1565,6 +1575,7 @@ fn start(cpu: &mut Cpu) {
         screen::log_depth_fallback(cpu);
     }
     dll_files::sync(&mut cpu.bus);
+    dll_files::show_fonts(&mut cpu.bus);
     directories::session_starts(&mut cpu.bus.win32);
     boot::session_starts(cpu);
     // Windows sets the keyboard's typematic rate from its own settings,
@@ -2284,6 +2295,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
     wsock32::udp::process_ended(cpu, process.id);
+    wininet::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2754,6 +2766,7 @@ crate::state_fields!(Win32 {
     run_mark,
     winsock_next,
     winsock_sockets,
+    wininet,
 } skip {
     enabled,
     on_demand,

@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Microsoft Games/Close Combat/CC.EXE": "12da375e1c2f7efbdb8f6e8b7aa487cd",
+   "REGISTRY.REG": "6972c5d71a680385f305b18323a0c3aa",
+   "WINDOWS/SYSTEM.INI": "442ef87a0775cdd16bcabd25c1e328d7"
+  },
+  "disc": {
+   ".": "becd5e5f64ddf7122ef920214eb9f099",
+   "Close Combat (1996).bin": "3dfd13b3326b6ac411e605dc84657032"
+  }
+ }
+}

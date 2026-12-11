@@ -217,9 +217,18 @@ Animator player `AAPLAY.DLL` does, finds it. Loading one by its name,
 by its path in the system folder or as a copy of the file under another
 name gives the built-in module.
 
-`C:\WINDOWS\FONTS` is there too, empty until a setup copies its fonts
-into it, as Age of Empires II's does. The folder is made on the drive
-when the first file or folder is made in it.
+`C:\WINDOWS\FONTS` is there too. Setups copy their fonts into it, as
+Age of Empires II's does, and the folder is made on the drive when the
+first file or folder is made in it. Once a program starts, it has the
+files of Arial, Times New Roman and Courier New that Windows 98 has
+there, in each style (`ARIAL.TTF`, `ARIALBD.TTF` and so on), for the
+programs that draw their text from them with a rasterizer of their own,
+as Civilization: Call to Power does. Each is the file the built-in
+Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
+computer's own file, or for a font drawn from Liberation, a copy of the
+Liberation font without its hinting instructions, named Rust DOS Sans,
+Serif or Mono, which the rasterizers of the 1990s read. A file of that
+name that the drive has takes its place.
 
 ### DOS programs started from Windows
 

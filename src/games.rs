@@ -1339,6 +1339,21 @@ pub enum GameLan {
     Joined,
 }
 
+/// Mount a game profile's `drives` as it starts, each over what the
+/// letter had. What couldn't be mounted, one line a drive: the front end
+/// ends the start with it, since the game would run without the drive.
+pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+    let mut failed = Vec::new();
+    for spec in drives {
+        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
+            let key = crate::disk::drive_key(spec.drive);
+            let path = spec.path.display();
+            failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
+        }
+    }
+    failed
+}
+
 /// What each drive has mounted (None: nothing, or a drive held in
 /// memory), as a game starts.
 pub fn drives_before(cpu: &Cpu) -> Vec<(u8, Option<MountSpec>)> {

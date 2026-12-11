@@ -40,8 +40,11 @@
 //! DirectX whose work the built-in DLLs do (directx_files.rs), which
 //! DirectX's setups compare with theirs.
 //!
-//! C:\WINDOWS\FONTS shows too, with no files of its own: every Windows
-//! has it, and setups copy their fonts into it without making it.
+//! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
+//! their fonts into it without making it. From the start of a program,
+//! it has the files of Arial, Times New Roman and Courier New that
+//! Windows 98 has there, which programs with a rasterizer of their own
+//! read (`show_fonts`).
 //!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
@@ -149,7 +152,28 @@ pub fn sync(bus: &mut Bus) {
     }
     bus.disk.set_system_files(WINDOWS_DIR, windows);
     bus.disk.show_system_dir(FONTS_DIR, shown);
+    if !shown {
+        hide_fonts(bus);
+    }
     bus.win32.dll_files = Some(wanted);
+}
+
+/// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,
+/// which stays as `sync` shows it.
+pub fn hide_fonts(bus: &mut Bus) {
+    bus.disk.set_system_files(FONTS_DIR, Vec::new());
+}
+
+/// Show the font files of Arial, Times New Roman and Courier New in
+/// C:\WINDOWS\FONTS (`outlines::font_files`), as a program starts: the
+/// fonts are looked for then, so a machine that runs no program of the
+/// built-in Windows reads none.
+pub fn show_fonts(bus: &mut Bus) {
+    if !bus.win32.shown() {
+        return;
+    }
+    let files = super::gdi32::outlines::font_files(bus);
+    bus.disk.set_system_files(FONTS_DIR, files);
 }
 
 /// The built-in programs of the Windows directory: Notepad, Write,

@@ -2296,16 +2296,19 @@ order.
   newer Windows' Arial differs from them in a few characters, and
   Liberation in the shapes of most, by a pixel or two. Whatever draws
   them, each character takes the width it has on Windows 98, so text
-  takes the same room. The files are read the first time a program
-  draws or measures text in one of these faces, or lists the fonts, so
-  DOS programs, and a Windows installed on the emulated machine, never
-  read them. A font drawn from Liberation for want of a file is looked
-  for again by the next program, which finds a file a setup copied to
+  takes the same room. The files are read as a program of the built-in
+  Windows starts, and shown to it in `C:\WINDOWS\FONTS` under Windows'
+  names, for programs that read them themselves; a font drawn from
+  Liberation shows as Liberation's file without its hinting. DOS
+  programs, and a Windows installed on the emulated machine, never read
+  them. A font drawn from Liberation for want of a file is looked for
+  again by the next program, which finds a file a setup copied to
   `C:\WINDOWS\FONTS`. A `--deterministic` run doesn't read the
   computer's fonts folder, so its pictures are the same on every
   machine; the emulated C: and a folder named here are read as usual.
   The log names the file each font is drawn from. A change takes effect
-  for the text drawn after it.
+  for the text drawn after it, and for the files from the next program
+  on.
 
   With a Japanese, Chinese or Korean `win32_locale`, the characters of
   its code page that a font lacks, kana, ideographs and Hangul among
@@ -3228,6 +3231,16 @@ disk image](#booting-a-disk-image)).
   Explorer or a shortcut, with no console, Rust-DOS shows it in a
   message box. The box above the first DOS prompt names the folder or
   image that C: is.
+* Every other drive of `[drives]` that can't be set up stops the start
+  in the same way: a folder or image that isn't there (the error names
+  the line to change), or one that can't be mounted, such as a damaged
+  image. A game profile's drive that can't be set up ends the game's
+  start, from `--game`, the Games page, a dropped game or the libretro
+  core: the drives and settings go back as they were, and the error
+  shows on the screen, in the libretro core as its frontend's message.
+  In 1.10.1 and earlier, such a drive gave only a `[CONFIG] Warning`
+  line in the log, and the machine started without it: a game whose CD
+  image path was wrong ended at once, with no word on the screen.
 * On Windows a path may end in a backslash before its closing quote, as
   in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
   `\"` as a quote inside the path and swallow the options after it,

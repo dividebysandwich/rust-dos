@@ -17,7 +17,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Brush, Kind};
 use crate::win32::screen;
 
-const WM_DISPLAYCHANGE: u32 = 0x007E;
+pub const WM_DISPLAYCHANGE: u32 = 0x007E;
 
 /// ChangeDisplaySettings' results.
 pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
@@ -130,8 +130,13 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
 /// minimized windows stay on it (`window::keep_minimized_on_screen`), and
 /// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
-/// the size. Windows sends it with SendNotifyMessage, which to the
-/// broadcast address posts it.
+/// the size.
+///
+/// Within a program's call that changes the mode (`holding_notice`) the
+/// message waits until the call sends it (`send_notice`), as Windows 98
+/// SE's ChangeDisplaySettings, SetDisplayMode and RestoreDisplayMode do
+/// before they return (fixtures/probe-display-change-sent). Else, as
+/// when a process ends, it is posted.
 pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
     if mode == old {
@@ -145,9 +150,41 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     super::input::screen_changed(cpu);
     let before = (old.0 as i32, old.1 as i32);
     super::window::keep_minimized_on_screen(cpu, before, (w, h));
-    let lparam = super::make_long(w, h);
+    let (wparam, lparam) = (mode.2, super::make_long(w, h));
+    if let Some(held) = &mut user(cpu).display_notice {
+        *held = Some((wparam, lparam));
+        return;
+    }
     let broadcast = super::message::HWND_BROADCAST;
-    super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, mode.2, lparam]);
+    super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, wparam, lparam]);
+}
+
+/// Run `f`, the part of a program's call that changes the display's
+/// mode, holding back the WM_DISPLAYCHANGE of `display_changed`: `f`'s
+/// result, and the message's wParam and lParam if the mode changed, for
+/// `send_notice` at the call's end.
+pub fn holding_notice<R>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> R) -> (R, Option<(u32, u32)>) {
+    let outer = user(cpu).display_notice.replace(None);
+    let result = f(cpu);
+    let notice = std::mem::replace(&mut user(cpu).display_notice, outer).flatten();
+    (result, notice)
+}
+
+/// The end of a program's call that changed the display's mode, which
+/// returns 0 (DISP_CHANGE_SUCCESSFUL or DD_OK): WM_DISPLAYCHANGE goes to
+/// the top-level windows with `notice`'s wParam and lParam, if
+/// `holding_notice` gave one, as SendNotifyMessage sends it to the
+/// broadcast address (`message::notify_all`). On Windows 98 SE the
+/// windows of the calling thread get it before the call returns, and
+/// other threads' windows when they next get messages
+/// (fixtures/probe-display-change-sent). A Fork in the Tale stops its
+/// intro film when it gets the message, so one that came after the
+/// first frames, as a posted one did, ended the film at once.
+pub fn send_notice(cpu: &mut Cpu, notice: Option<(u32, u32)>) -> Option<u32> {
+    match notice {
+        Some((wparam, lparam)) => super::message::notify_all(cpu, WM_DISPLAYCHANGE, wparam, lparam),
+        None => Some(0),
+    }
 }
 
 /// The process `pid` ended: a desktop mode it set is given back.
@@ -437,13 +474,13 @@ const KEYBOARD_SETTINGS: [(u32, &str, u32); 2] =
 /// from WIN.INI's `[windows]` section. Windows 95's setup moves the
 /// WIN.INI values into the registry; here nothing does, so a value the
 /// registry doesn't have comes from WIN.INI, where a Windows 3.1 setup
-/// put it, and then Windows' default. WIN.INI's values are read as
-/// Windows 3.1 reads them, with GetProfileInt; the registry's as Wine
-/// reads them, the digits at the start (wcstol), so text with none is
-/// 0. Both are kept as they are, out of range or not, as Wine keeps
-/// the registry's: SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give
-/// them back, and `program_keyboard` takes a value over the largest as
-/// the largest.
+/// put it, and then Windows' default. WIN.INI's values are read with
+/// GetProfileInt, as Windows 98 SE reads them, hexadecimal included
+/// (fixtures/probe-profile-int); the registry's as Wine reads them, the
+/// digits at the start (wcstol), so text with none is 0. Both are kept
+/// as they are, out of range or not, as Wine keeps the registry's:
+/// SPI_GETKEYBOARDSPEED and SPI_GETKEYBOARDDELAY give them back, and
+/// `program_keyboard` takes a value over the largest as the largest.
 pub fn read_keyboard_settings(cpu: &mut Cpu) {
     let hkcu = crate::win32::registry::HKEY_CURRENT_USER;
     let registry = crate::win32::registry::string_values(cpu, &[(hkcu, KEYBOARD_KEY)]);
@@ -454,7 +491,7 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             .find(|(n, _)| n.eq_ignore_ascii_case(name))
             .map(|(_, text)| {
                 let text = crate::dosstr::to_bytes(text.trim_start());
-                crate::win32::kernel32::parse_int(&text)
+                leading_decimal(&text)
             });
         let value = stored.or_else(|| {
             let key = name.as_bytes();
@@ -465,6 +502,22 @@ pub fn read_keyboard_settings(cpu: &mut Cpu) {
             None => user(cpu).params.retain(|p| p.0 != action),
         }
     }
+}
+
+/// The number at the start of a registry value's text: an optional '-'
+/// and decimal digits, in 32 bits; 0 if there are none. Wine reads the
+/// value with wcstol in base 10, which also takes a '+' and stops at
+/// the 32-bit limits; this does neither.
+fn leading_decimal(text: &[u8]) -> u32 {
+    let (negative, digits) = match text.split_first() {
+        Some((b'-', rest)) => (true, rest),
+        _ => (false, text),
+    };
+    let n = digits
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .fold(0u32, |n, &d| n.wrapping_mul(10).wrapping_add((d - b'0') as u32));
+    if negative { n.wrapping_neg() } else { n }
 }
 
 /// SPI_SETKEYBOARDSPEED or SPI_SETKEYBOARDDELAY (`action`) set the
@@ -745,7 +798,7 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CDS_TEST: u32 = 2;
     let (at, flags) = (args[0], args[1]);
     if at == 0 {
-        return Some(set_display_mode(cpu, None));
+        return change_and_notify(cpu, None);
     }
     let fields = cpu.bus.guest_read_32(at + 40);
     let named = |cpu: &mut Cpu, bit: u32, offset: u32| {
@@ -771,10 +824,17 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             DISP_CHANGE_BADMODE
         });
     }
-    if mode == own {
-        return Some(set_display_mode(cpu, None));
+    change_and_notify(cpu, (mode != own).then_some(mode))
+}
+
+/// ChangeDisplaySettingsA's change to `mode` (`set_display_mode`), and
+/// its WM_DISPLAYCHANGE before it returns (`send_notice`).
+fn change_and_notify(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> Option<u32> {
+    let (result, notice) = holding_notice(cpu, |cpu| set_display_mode(cpu, mode));
+    if result != DISP_CHANGE_SUCCESSFUL {
+        return Some(result);
     }
-    Some(set_display_mode(cpu, Some(mode)))
+    send_notice(cpu, notice)
 }
 
 /// The desktop's own mode, as Display Properties set it: its size and

@@ -276,6 +276,29 @@ impl Codec {
         }
     }
 
+    /// The last picture of an Indeo 3 decoder as ir32_32.dll gives it in
+    /// 8 bits, `zoom` times its size (1 or 2): rows of indexes of its own
+    /// palette from the top (`indeo3::indexes`). None for another codec,
+    /// a picture of another size, or a luma plane smaller than it needs
+    /// (as `yvu9_dib` refuses one).
+    pub fn indeo_3_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
+        match self.0.as_ref()? {
+            Decoder::Indeo3(d) => {
+                let p = d.previous()?;
+                let pixels = width as usize * height as usize;
+                if (p.width, p.height) != (width, height) || p.luma.len() < pixels {
+                    return None;
+                }
+                let planes = (&p.luma[..], &p.chroma_u[..], &p.chroma_v[..]);
+                let size = (width as usize, height as usize);
+                let indexes =
+                    super::indeo3::indexes(planes, size, p.chroma_width as usize, zoom as usize);
+                Some(indexes)
+            }
+            _ => None,
+        }
+    }
+
     /// The last picture of an Indeo 4 decoder as ir41.dll gives it in 8
     /// bits, `zoom` times its size: rows of indexes from the top, of its
     /// own palette (`indeo4::palette`), or dithered to the one a program
@@ -1000,8 +1023,9 @@ mod tests {
         assert!(Codec::new(&format(0, 320, 240)).is_empty());
     }
 
-    /// What ICInfo says is installed is what the decoders take, and the
-    /// other way round.
+    /// The built-in codecs that ICInfo lists are what the decoders take,
+    /// and the other way round. Those that SYSTEM.INI names come after
+    /// them, with no decoder.
     #[test]
     fn installed_codecs_are_the_decoded_ones() {
         for (fourcc, _) in INSTALLED {

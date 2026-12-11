@@ -319,6 +319,20 @@ class Run(Tools):
     def test_a_warning_after_the_server_started_makes_the_run_incomplete(self):
         self.incomplete("the emulator warned", late_warning=True)
 
+    def test_a_warning_in_the_status_makes_the_run_incomplete(self):
+        # /api/status's warnings (src/debug/status.rs), which a warning
+        # that only reached the log has too.
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        self.incomplete("the emulator warns: [DISK]", status_warnings=[warning])
+
+    def test_an_allowed_warning_lets_the_run_through(self):
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        extra = ["--allow-warning", "it isn't there", "--allow-warning", "can't be listed"]
+        code, text = self.play(extra=extra, warning=True, status_warnings=[warning])
+        self.assertEqual(code, 0, text)
+        allowed = self.result()["allowed_warnings"]
+        self.assertEqual(allowed, ["it isn't there", "can't be listed"])
+
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
         self.incomplete("there is no video.nothing")
@@ -803,6 +817,85 @@ class Run(Tools):
         track = self.root / "Disc.B6I"
         self.incomplete("an input changed during the run: disc:Disc.B6I is ", run_file=str(track))
 
+    def alcohol_drive(self, name="Disc.bin", file="Disc.bin", wide=True):
+        """Make D: an Alcohol 120% descriptor of one track in the file
+        `name` (in its *.mdf if None), with the file `file` beside it, and
+        list both."""
+        sheet = self.root / "disc.mds"
+        header = bytearray(88)
+        header[:16] = b"MEDIA DESCRIPTOR"
+        header[16] = 1
+        struct.pack_into("<H", header, 20, 1)
+        struct.pack_into("<2I", header, 80, 88, 0)
+        session = bytearray(24)
+        session[10] = 2  # The track's block and one of point A0h.
+        struct.pack_into("<I", session, 20, 112)
+        extra_at, footer_at, name_at = 272, 280, 296
+        tracks = bytearray(160)
+        tracks[0], tracks[4] = 0xAA, 1
+        struct.pack_into("<IH", tracks, 12, extra_at, 2352)
+        if name is not None:
+            struct.pack_into("<2I", tracks, 48, 1, footer_at)
+        tracks[80 + 4] = 0xA0
+        encoded = name.encode("utf-16-le" if wide else "ascii") if name else b""
+        footer = struct.pack("<2I", name_at, int(wide)) + bytes(8)
+        rest = struct.pack("<2I", 0, 1) + footer + encoded + bytes(2)
+        sheet.write_bytes(header + session + tracks + rest)
+        track = self.root / file
+        track.write_bytes(bytes(2352))
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = sheet
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(sheet),
+            track.name: self.run.hash_file(track),
+        }
+
+    def test_alcohol_mount_checks_its_descriptor_and_data_file(self):
+        for wide in (True, False):
+            with self.case(wide=wide):
+                self.alcohol_drive("disc.bin", file="disc.bin", wide=wide)
+                self.complete()
+
+    def test_alcohol_takes_a_track_without_a_footer_to_be_in_its_mdf(self):
+        self.alcohol_drive(None, file="disc.mdf")
+        self.complete()
+
+    def test_alcohol_requires_its_data_file_to_be_listed(self):
+        self.alcohol_drive()
+        del self.files["args"]["disc"]["Disc.bin"]
+        self.refused("has to list disc's Alcohol 120% descriptor and its files")
+
+    def test_alcohol_requires_its_subchannel_file_to_be_listed(self):
+        for sub in ("DISC.SUB", "Disc.subcode"):
+            with self.case(sub=sub):
+                self.alcohol_drive()
+                path = self.root / sub
+                path.write_bytes(bytes(96))
+                self.refused("has to list disc's Alcohol 120% descriptor and its files")
+                self.files["args"]["disc"][sub] = self.run.hash_file(path)
+                self.complete()
+
+    def test_alcohol_rejects_names_that_hosts_read_differently(self):
+        for name in (r"..\Disc.bin", "Disc.bin.", " Disc.bin", "D:Disc.bin"):
+            with self.case(name=name):
+                self.alcohol_drive(name)
+                self.refused("isn't a plain ASCII name")
+
+    def test_alcohol_refuses_a_missing_data_file(self):
+        self.alcohol_drive("Other.bin")
+        self.refused("disc.mds: Other.bin is missing")
+
+    def test_alcohol_refuses_a_truncated_descriptor(self):
+        self.alcohol_drive()
+        sheet = self.arguments["disc"]
+        sheet.write_bytes(sheet.read_bytes()[:150])
+        self.refused("invalid or oversized Alcohol 120% descriptor")
+
+    def test_alcohol_refuses_a_data_file_that_changes_during_the_run(self):
+        self.alcohol_drive()
+        track = self.root / "Disc.bin"
+        self.incomplete("an input changed during the run: disc:Disc.bin is ", run_file=str(track))
+
     def iso_drive(self, data):
         """Make D: an .iso with these bytes, and list it."""
         self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
@@ -851,7 +944,7 @@ class Run(Tools):
             self.arguments["disc2"] = self.root / "game"
             game = self.run.hash_file(self.root / "game" / "GAME.EXE")
             self.files["args"]["disc2"] = {"GAME.EXE": game}
-            self.refused("drive D: game isn't an .iso, .cue, .b5t or .b6t")
+            self.refused("drive D: game isn't an .iso, .cue, .b5t, .b6t or .mds")
 
     def test_a_swap_goes_to_the_emulator_with_the_input(self):
         self.disc_list("disc1", "disc2")

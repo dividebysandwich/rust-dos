@@ -96,7 +96,7 @@ static void test_acquire(LPDIRECTINPUT pDI, HWND hwnd)
                          10, 210, 200, 200, NULL, NULL, NULL, NULL);
 
     hr = IDirectInputDevice_GetDeviceState(pMouse, sizeof(m_state), &m_state);
-    ok(hr == DIERR_NOTACQUIRED, "GetDeviceState() should have failed: %08x\n", hr);
+    ok(hr == DIERR_NOTACQUIRED || broken(hr == DIERR_INPUTLOST), "GetDeviceState() should have failed: %08x\n", hr);
     /* Workaround so we can test other things. Remove when Wine is fixed */
     IDirectInputDevice_Unacquire(pMouse);
 

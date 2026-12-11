@@ -156,3 +156,21 @@ both:
 | 5000 | 5000000010 | 323438 | `5d822c32ba53a8e38d1618fc71dfca7d` | `8b8d75e87ab0d66554054e2ea2be5153` |
 | 14000 | 14000000010 | 413167 | `805fac64e6dafc51a2a877f8174b3817` | `8b8d75e87ab0d66554054e2ea2be5153` |
 | 40000 | 40000000010 | 703355 | `4304e0ae2d61236581c7210de4262017` | `8b8d75e87ab0d66554054e2ea2be5153` |
+
+## Scene: dxsetup-restart
+
+    python fixtures/run.py fixtures/amok/dxsetup-restart.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg installed=DIR --arg disc=FILE
+
+- **What it runs:** dxsetup's stops, then a click on OK at (320, 268) at
+  40 s, the answer to the restart prompt, and a shot at 60 s.
+- **Setup:** as dxsetup.
+- **What it reaches:** DXSETUP.EXE calls
+  `ExitWindowsEx(EWX_REBOOT)`, whose windows all accept. The built-in
+  Windows restarts and carries out `WININIT.INI`: the log has
+  `USER32.ExitWindowsEx(00000002, 00000000)`, then "Boot: Windows
+  restarts" and WININIT.INI's lines. Made for #3873's regression check,
+  where main 37bfdc9ec and 94ca0ad15 gave four identical shots and the
+  same 16 boot lines.
+- **Limits:** the input is at fixed times, with no waits.

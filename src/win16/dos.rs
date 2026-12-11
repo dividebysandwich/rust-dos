@@ -1103,13 +1103,33 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
     } else {
         1
     };
-    match super::task::exec(cpu, &path, arguments.trim_start(), show) {
+    let started = super::task::exec(
+        cpu,
+        &path,
+        arguments.trim_start(),
+        show,
+        *ctx,
+        super::task::EXEC_BY_DOS,
+    );
+    exec_done(cpu, ctx, started)
+}
+
+/// EXEC's answer in `ctx` for what `task::exec` started: false when the
+/// caller's context goes on later, after the new task's first turn, or
+/// after the program's loader (`task::then_exec_booted`).
+pub(super) fn exec_done(
+    cpu: &mut Cpu,
+    ctx: &mut Context,
+    started: Result<super::task::Started, u16>,
+) -> bool {
+    match started {
         Ok(started) => {
             super::task::close_process(cpu, &started);
             set_w(ctx, EAX, started.instance);
             set_cf(ctx, false);
             !super::task::after_exec(cpu, *ctx, &started)
         }
+        Err(super::task::EXEC_BOOTING) => false,
         Err(code) => {
             fail(ctx, if code == 0 { BAD_FORMAT } else { code });
             true

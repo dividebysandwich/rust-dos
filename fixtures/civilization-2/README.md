@@ -15,6 +15,23 @@ give other results.
   overlay.
 - `--arg disc=FILE` is the CUE sheet of the CD, which is D:.
 
+## Scene: load-dialog
+
+    python fixtures/run.py fixtures/civilization-2/load-dialog.plan.json \
+        --setup game --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `CIV2.EXE` from power-on, with the input of
+  `civilopedia` up to the main menu at 130 s (the language dialog, the
+  heralds, the intro film). At 130 s a click on Load a Game, then OK.
+- **Setup:** as `civilopedia`.
+- **What it reaches:** COMMDLG's GetOpenFileName, the old-style file
+  dialog of a Win16 program, with a filter of its own ("Save Files
+  (*.SAV)") and no custom filter. The dialog, with `tutorial.sav` in its
+  list, is open at 136 s.
+- **Limits:** the input is at fixed times, with no waits. No game is
+  loaded, and the file type box isn't opened.
+
 ## Scene: civilopedia
 
     python fixtures/run.py fixtures/civilization-2/civilopedia.plan.json \
