@@ -102,6 +102,7 @@ static APIS: &[Api] = &[
     stdcall("LaunchINFSectionEx", 17, 4, launch_inf_section_ex),
     stdcall("DelNode", 4, 2, del_node),
     stdcall("DelNodeRunDLL32", 5, 4, del_node_run_dll32),
+    stdcall("RegInstall", 22, 3, reg_install),
 ];
 
 /// IsNTAdmin(reserved, reserved): FALSE, as on Windows 9x.
@@ -308,7 +309,7 @@ fn launch_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let params = parameters(&line);
     let param = |i: usize| params.get(i).cloned().flatten().unwrap_or_default();
     log_reboot(cpu, &param(3));
-    begin(cpu, &param(0), &param(1), None)
+    begin(cpu, &param(0), &param(1), None, None)
 }
 
 /// LaunchINFSectionEx(hwnd, instance, command line, show): the same for
@@ -341,7 +342,113 @@ fn launch_inf_section_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         source = from.rsplit_once('\\').map(|(dir, _)| dir.to_string());
     }
     log_reboot(cpu, &param(4));
-    begin(cpu, &file, &section, source.as_deref())
+    begin(cpu, &file, &section, source.as_deref(), None)
+}
+
+/// RegInstall(module, section, table): install the section `section` of
+/// the INF that is the module's resource of the type and the name
+/// "REGINST", as LaunchINFSection does a file's, with its result as an
+/// HRESULT: S_OK, or E_FAIL when the module has no such resource or the
+/// install fails. A section the INF doesn't have installs nothing, and
+/// gives S_OK. COM DLLs register themselves this way: MSXML 3's
+/// DllRegisterServer does, which Etherlords II's setup calls.
+///
+/// The INF is written to a file in the temporary folder for the
+/// install, and deleted after it. Its `%name%` strings are, the first
+/// definition of a name winning, those that RegInstall defines with the
+/// module's path, then the table's, a STRTABLEA (a count, and the
+/// address of that many pairs of addresses of a name and a value), then
+/// those of the INF's [Strings]. What Windows 98 SE's defines
+/// (`fixtures/probe-reginstall`): `_MOD_PATH` and `_SYS_MOD_PATH`
+/// without a table; `_MOD_PATH` alone with a table that names
+/// `_SYS_MOD_PATH`, whose own `_MOD_PATH` then goes unused; and
+/// `_SYS_MOD_PATH` alone with a table that doesn't, which leaves
+/// `%_MOD_PATH%` as it is. MSXML 3 passes a table of the second kind.
+fn reg_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[module, section, table] = args else {
+        unreachable!()
+    };
+    let section = read_line(cpu, section).unwrap_or_default();
+    let Ok((at, size)) = kernel32::resource_named(cpu, module, "REGINST", "REGINST") else {
+        cpu.bus
+            .log_string(&format!("[W32] ADVPACK.RegInstall: {module:08X} has no REGINST"));
+        return Some(E_FAIL);
+    };
+    let mut resource = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(at, &mut resource);
+    let given = table_strings(cpu, table)?;
+    let path = super::process(cpu)
+        .modules
+        .iter()
+        .find(|m| m.base == module)
+        .map(|m| m.path.clone())
+        .unwrap_or_default();
+    let names_sys = given
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("_SYS_MOD_PATH"));
+    let mut strings = Vec::new();
+    if table == 0 || names_sys {
+        strings.push(("_MOD_PATH".to_string(), path.clone()));
+    }
+    if table == 0 || !names_sys {
+        strings.push(("_SYS_MOD_PATH".to_string(), path.clone()));
+    }
+    strings.extend_from_slice(&given);
+    let mut text = b"[Strings]\r\n".to_vec();
+    for (name, value) in &strings {
+        let line = format!("{}=\"{}\"\r\n", name, value.replace('"', "\"\""));
+        text.extend_from_slice(&crate::dosstr::to_bytes(&line));
+    }
+    text.extend_from_slice(&resource);
+    cpu.bus.log_string(&format!(
+        "[W32] ADVPACK.RegInstall: [{section}] of {path}'s REGINST, {} strings of a table",
+        given.len()
+    ));
+    if !Inf::parse(&text).has_section(&section) {
+        return Some(S_OK);
+    }
+    let dir = kernel32::files::temp_dir(cpu);
+    let Some(file) = (0..0x1_0000u32)
+        .map(|n| format!("{dir}RGI{n:04X}.INF"))
+        .find(|f| !kernel32::files::name_taken(cpu, f))
+    else {
+        return Some(E_FAIL);
+    };
+    if kernel32::files::write_whole(cpu, &file, &text).is_err() {
+        cpu.bus
+            .log_string(&format!("[W32] ADVPACK.RegInstall: {file} can't be written"));
+        return Some(E_FAIL);
+    }
+    begin(cpu, &file, &section, None, Some(&file))
+}
+
+/// The strings of RegInstall's table at `at`: its names and values, in
+/// its order. None if a page isn't there; no strings for a null
+/// pointer.
+fn table_strings(cpu: &mut Cpu, at: u32) -> Option<Vec<(String, String)>> {
+    let mut strings = Vec::new();
+    if at == 0 {
+        return Some(strings);
+    }
+    let count = cpu.bus.guest_read_32(at);
+    let entries = cpu.bus.guest_read_32(at + 4);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    for i in 0..count.min(0x1_0000) {
+        let entry = entries.wrapping_add(i * 8);
+        let (name, value) = (cpu.bus.guest_read_32(entry), cpu.bus.guest_read_32(entry + 4));
+        let name = cpu.bus.guest_read_asciiz(name, MAX_LINE);
+        let value = cpu.bus.guest_read_asciiz(value, MAX_LINE);
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        strings.push((
+            crate::dosstr::from_bytes(&name),
+            crate::dosstr::from_bytes(&value),
+        ));
+    }
+    Some(strings)
 }
 
 /// The command line at `at`, None for a null pointer.
@@ -425,6 +532,9 @@ mod kind {
     pub const POST: u8 = b'R';
     /// A folder of DelDirs.
     pub const DEL_DIR: u8 = b'D';
+    /// The INF file RegInstall wrote, deleted at the end: the install's
+    /// result is then an HRESULT.
+    pub const TEMP: u8 = b'T';
 }
 
 /// The scratch space, by offset: the structures the calls take, the
@@ -522,9 +632,19 @@ mod step {
 
 /// The install of `section` of the INF file `name`: its plan made and
 /// its task started. `source` is the folder of the INF when `name` names
-/// none.
-fn begin(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Option<u32> {
-    let Some(plan) = plan(cpu, name, section, source) else {
+/// none. `temp` is RegInstall's file, deleted at the end.
+fn begin(
+    cpu: &mut Cpu,
+    name: &str,
+    section: &str,
+    source: Option<&str>,
+    temp: Option<&str>,
+) -> Option<u32> {
+    let Some(plan) = plan(cpu, name, section, source, temp) else {
+        if let Some(temp) = temp {
+            let _ = kernel32::files::delete_file(cpu, temp);
+            return Some(E_FAIL);
+        }
         return Some(ADV_FAILURE);
     };
     let mut vars = vec![0; V_PLAN + 1];
@@ -540,7 +660,13 @@ fn begin(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Opti
 /// The plan of an install: the INF's folder, path, section and LDIDs,
 /// then the steps. None, written to the log, when the INF or its section
 /// isn't there.
-fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Option<Vec<u8>> {
+fn plan(
+    cpu: &mut Cpu,
+    name: &str,
+    section: &str,
+    source: Option<&str>,
+    temp: Option<&str>,
+) -> Option<Vec<u8>> {
     let file_name = name.rsplit_once('\\').map_or(name, |(_, f)| f);
     let dir = match name.rsplit_once('\\') {
         Some((dir, _)) => dir.to_string(),
@@ -593,6 +719,9 @@ fn plan(cpu: &mut Cpu, name: &str, section: &str, source: Option<&str>) -> Optio
         (kind::FILE, path),
         (kind::SECTION, section.to_string()),
     ];
+    if let Some(temp) = temp {
+        steps.push((kind::TEMP, temp.to_string()));
+    }
     for (ldid, folder) in &ldids {
         steps.push((kind::LDID, format!("{ldid}={folder}")));
     }
@@ -988,7 +1117,7 @@ fn next(cpu: &mut Cpu, t: &mut Task) -> Next {
         match current.kind {
             kind::END => return finish(cpu, t),
             kind::LIST if t.var(V_FAILED) != 0 => return finish(cpu, t),
-            kind::DIR | kind::FILE | kind::SECTION | kind::LDID | kind::LIST => {
+            kind::DIR | kind::FILE | kind::SECTION | kind::TEMP | kind::LDID | kind::LIST => {
                 advance(cpu, t);
                 continue;
             }
@@ -1211,7 +1340,24 @@ fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
     } else {
         "[W32] ADVPACK: the install is done"
     });
+    if let Some(temp) = temp_file(cpu, t) {
+        let _ = kernel32::files::delete_file(cpu, &temp);
+        return Next::Done(hresult(!failed));
+    }
     Next::Done(if failed { ADV_FAILURE } else { ADV_SUCCESS })
+}
+
+/// The INF file RegInstall wrote for the install, if it is RegInstall's.
+fn temp_file(cpu: &mut Cpu, t: &Task) -> Option<String> {
+    let mut offset = plan_offset();
+    loop {
+        let planned = planned(cpu, t, offset);
+        match planned.kind {
+            kind::TEMP => return Some(text_of(cpu, &planned)),
+            kind::DIR | kind::FILE | kind::SECTION => offset = planned.next,
+            _ => return None,
+        }
+    }
 }
 
 /// The install's files, registry, INI files and PerUserInstall, from
@@ -1228,6 +1374,7 @@ fn install(cpu: &mut Cpu, t: &Task) -> bool {
             kind::DIR => dir = text_of(cpu, &planned),
             kind::FILE => path = text_of(cpu, &planned),
             kind::SECTION => section = text_of(cpu, &planned),
+            kind::TEMP => {}
             kind::LDID => {
                 let text = text_of(cpu, &planned);
                 if let Some((id, folder)) = text.split_once('=')

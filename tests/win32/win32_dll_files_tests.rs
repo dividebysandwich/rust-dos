@@ -1802,6 +1802,143 @@ fn launch_inf_section_installs() {
 }
 
 
+/// The REGINST resource of `reginst_dll`: what msxml3.dll's has, a
+/// section that writes values with the strings RegInstall defines,
+/// %REG_EXPAND_SZ% as the flags, and the INF's own [Strings].
+const REGINST_INF: &str = r#"[Version]
+Signature="$CHICAGO$"
+
+[Reg]
+AddReg=Probe.Reg
+
+[Probe.Reg]
+HKCU,Software\RegInstTest,ModPath,,"%_MOD_PATH%"
+HKCU,Software\RegInstTest,SysModPath,%REG_EXPAND_SZ%,"%_SYS_MOD_PATH%"
+HKCU,Software\RegInstTest,ExpandLiteral,0x00020000,"%10%"
+HKCU,Software\RegInstTest,DwordLiteral,0x00010001,1
+HKCU,Software\RegInstTest,FromTable,,"%TABLEONLY%"
+HKCU,Software\RegInstTest,FromStrings,,"%INFONLY%"
+HKCU,Software\RegInstTest,TableAndStrings,,"%BOTH%"
+HKCU,Software\RegInstTest,Undefined,,"%NOSUCHSTRING%"
+
+[Strings]
+INFONLY="from the INF"
+BOTH="the INF's value"
+REG_EXPAND_SZ = 0x00020000
+"#;
+
+/// A DLL with nothing but a DllMain and the REGINST resource
+/// `REGINST_INF`, as ADVPACK's RegInstall reads it.
+fn reginst_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "REGTEST.DLL");
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.ret_1(12).unwrap();
+    let code = a.assemble((DLL_BASE + rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.entry(rva);
+    b.named_named_resource("REGINST", "REGINST", 0x409, REGINST_INF.as_bytes());
+    b.build()
+}
+
+/// Calls ADVPACK's RegInstall as msxml3.dll's DllRegisterServer does; a
+/// bit of the exit code for each call that returns what Windows 98 SE's
+/// does.
+fn calls_reg_install() -> Vec<u8> {
+    let mut data = vec![0u8; 0xE0];
+    put(&mut data, 0x000, b"C:\\REG\\REGTEST.DLL\0");
+    put(&mut data, 0x040, b"Reg\0");
+    put(&mut data, 0x048, b"NoSuchSection\0");
+    put(&mut data, 0x060, b"TABLEONLY\0");
+    put(&mut data, 0x070, b"from the table\0");
+    put(&mut data, 0x080, b"BOTH\0");
+    put(&mut data, 0x090, b"the table's value\0");
+    // 0x0B0: the table, a count and the address of its entries at 0x0C0.
+    let imports: &[(&str, &[&'static str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess", "LoadLibraryA"]),
+        ("ADVPACK.DLL", &["RegInstall"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.mov(dword_ptr(l.at(0xB0) as u64), 2)?;
+        a.mov(dword_ptr(l.at(0xB4) as u64), l.at(0xC0) as i32)?;
+        for (i, offset) in [0x60, 0x70, 0x80, 0x90].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(0xC0 + 4 * i as u32) as u64), l.at(offset) as i32)?;
+        }
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(esi, eax)?;
+        // RegInstall(dll, "Reg", table): S_OK.
+        a.push(l.at(0xB0) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("RegInstall"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 0)?;
+        // A section the INF doesn't have installs nothing: S_OK.
+        a.push(0)?;
+        a.push(l.at(0x48) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("RegInstall"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 1)?;
+        // The program has no REGINST: E_FAIL.
+        call(a, l.import("RegInstall"), &[BASE, l.at(0x40), 0])?;
+        a.cmp(eax, E_FAIL as i32)?;
+        check(a, false, 2)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// ADVPACK's RegInstall installs a section of the INF in a module's
+/// REGINST resource, as msxml3.dll's DllRegisterServer has it do when
+/// Etherlords II's setup registers MSXML 3 (#3891). What Windows 98 SE
+/// does, from fixtures/probe-reginstall: with a table that doesn't name
+/// _SYS_MOD_PATH, as MSXML 3's, _SYS_MOD_PATH is the module's path and
+/// _MOD_PATH isn't defined, the table's strings come before the INF's
+/// [Strings], a string that isn't defined stays as it is, %REG_EXPAND_SZ%
+/// in the flags isn't put in (0: REG_SZ), and the flags 0x20000 write a
+/// REG_SZ value. A section the INF lacks gives S_OK, a module without
+/// REGINST E_FAIL. The temporary INF is deleted.
+#[test]
+fn reg_install_installs_a_modules_reginst() {
+    let dll = reginst_dll();
+    let files: &[(&str, &[u8])] = &[("REG/REGTEST.DLL", &dll)];
+    let test = "advpack_reg_install";
+    let (code, lines) = run_logged(test, None, files, calls_reg_install());
+    assert_eq!(code, 7, "the calls that failed: {:03b}: {lines:#?}", !code & 7);
+    let base = PathBuf::from("target/test_win32_dll_files").join(test);
+    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    // HKCU is .Default's key, as on Windows 98 without user profiles.
+    let key = "[HKEY_USERS\\.Default\\Software\\RegInstTest]";
+    let values = registry
+        .split(key)
+        .nth(1)
+        .unwrap_or_else(|| panic!("{key} isn't in {registry}"))
+        .replace("\r\n", "\n");
+    let values = values.split("\n\n").next().unwrap();
+    for line in [
+        r#""ModPath"="%_MOD_PATH%""#,
+        r#""SysModPath"="C:\\REG\\REGTEST.DLL""#,
+        r#""ExpandLiteral"="C:\\WINDOWS""#,
+        r#""DwordLiteral"=dword:00000001"#,
+        r#""FromTable"="from the table""#,
+        r#""FromStrings"="from the INF""#,
+        r#""TableAndStrings"="the table's value""#,
+        r#""Undefined"="%NOSUCHSTRING%""#,
+    ] {
+        assert!(values.contains(line), "{line} isn't in {values}");
+    }
+    let temp = base.join("WINDOWS/TEMP");
+    let left: Vec<_> = fs::read_dir(&temp)
+        .map(|d| d.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "left in TEMP: {left:?}");
+}
+
 /// A call of `calls_del_node`: DelNodeRunDLL32's command line or
 /// DelNode's path, DelNode's flags, and what it returns.
 type DelNodeCall = (bool, &'static str, u32, u32);

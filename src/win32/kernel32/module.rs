@@ -855,6 +855,19 @@ pub(super) fn named_resource_data(
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }
 
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let (kind, name) = (Res::Name(kind.to_string()), Res::Name(name.to_string()));
+    data_of(cpu, module, &kind, &name)
+}
+
 /// `named_resource_data` with `name` a Unicode string, or an id.
 pub(super) fn named_resource_data_w(
     cpu: &mut Cpu,

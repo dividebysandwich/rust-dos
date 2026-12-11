@@ -3987,6 +3987,7 @@ LaunchINFSection
 LaunchINFSectionEx
 DelNode
 DelNodeRunDLL32
+RegInstall
 
 DLL WINSPOOL.DRV
 EnumPortsA
@@ -5790,6 +5791,8 @@ PathIsUNCA
 PathRemoveFileSpecA
 PathStripToRootA
 SHDeleteKeyA
+GetModuleHandleWrapW
+CreateEventWrapW
 
 DLL D3D9.DLL
 Direct3DShaderValidatorCreate9

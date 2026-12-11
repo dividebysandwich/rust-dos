@@ -386,6 +386,13 @@ fn environment(cpu: &mut Cpu, name: &str) -> Option<String> {
 /// game's C: drive starts without it, and Wise's installer stops with
 /// "Internal Error" when GetTempFileNameA can't make its file there.
 pub(super) fn get_temp_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dir = temp_dir(cpu);
+    put_string(cpu, args[1], args[0], &dir)
+}
+
+/// The folder GetTempPathA gives, with a backslash at its end, made if
+/// it isn't there.
+pub(super) fn temp_dir(cpu: &mut Cpu) -> String {
     let dir = environment(cpu, "TMP")
         .or_else(|| environment(cpu, "TEMP"))
         .unwrap_or_else(|| ".".to_string());
@@ -396,7 +403,7 @@ pub(super) fn get_temp_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !dir.ends_with('\\') {
         dir.push('\\');
     }
-    put_string(cpu, args[1], args[0], &dir)
+    dir
 }
 
 /// GetTempFileNameA(directory, prefix, unique, buffer): the name

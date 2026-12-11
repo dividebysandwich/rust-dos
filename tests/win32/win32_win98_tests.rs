@@ -1766,6 +1766,119 @@ fn shlwapi_dll_comes_with_windows_98() {
     assert_eq!(run(Win98Se, "shlwapi", finds()).0, 7);
 }
 
+/// The UTF-16 of `text`, with a zero after it.
+fn wide(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(|u| u.to_le_bytes())
+        .collect()
+}
+
+/// Calls SHLWAPI's ordinals 83 (GetModuleHandleWrapW) and 51
+/// (CreateEventWrapW) as msxml3.dll's DllMain does; a bit of the exit
+/// code for each that returns what Windows 98 SE's does.
+fn calls_shlwapi_wrappers() -> Vec<u8> {
+    let mut data = vec![0u8; 0x80];
+    data[..13].copy_from_slice(b"KERNEL32.DLL\0");
+    data[0x10..0x1C].copy_from_slice(b"SHLWAPI.DLL\0");
+    let put = |data: &mut Vec<u8>, at: usize, bytes: &[u8]| {
+        data[at..at + bytes.len()].copy_from_slice(bytes)
+    };
+    put(&mut data, 0x20, &wide("KERNEL32.DLL"));
+    put(&mut data, 0x40, &wide("NOSUCH.DLL"));
+    put(&mut data, 0x58, &wide("ShlEvent"));
+    put(&mut data, 0x70, b"S\0");
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &[
+            "ExitProcess",
+            "LoadLibraryA",
+            "GetProcAddress",
+            "GetModuleHandleA",
+            "GetLastError",
+            "OpenEventA",
+        ],
+    )];
+    let (exit, load, get_proc, get_module, last_error, open_event) = (0, 1, 2, 3, 4, 5);
+    program(imports, &data, |a, l| {
+        let bit = |a: &mut CodeAssembler, n: u32| -> Result<(), IcedError> {
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, n)?;
+            a.or(ebx, eax)
+        };
+        a.xor(ebx, ebx)?;
+        a.push(l.at(0x10) as i32)?;
+        a.call(l.import(load))?;
+        a.mov(esi, eax)?;
+        a.push(83)?;
+        a.push(esi)?;
+        a.call(l.import(get_proc))?;
+        a.mov(edi, eax)?;
+        a.test(edi, edi)?;
+        let mut end = a.create_label();
+        a.je(end)?;
+        // 83: GetModuleHandleA of the name, the program's for NULL, and
+        // 0 with ERROR_MOD_NOT_FOUND for a module that isn't loaded.
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(get_module))?;
+        a.mov(ebp, eax)?;
+        a.push(l.at(0x20) as i32)?;
+        a.call(edi)?;
+        a.cmp(eax, ebp)?;
+        bit(a, 0)?;
+        a.push(0)?;
+        a.call(edi)?;
+        a.cmp(eax, BASE as i32)?;
+        bit(a, 1)?;
+        a.push(l.at(0x40) as i32)?;
+        a.call(edi)?;
+        a.test(eax, eax)?;
+        bit(a, 2)?;
+        a.call(l.import(last_error))?;
+        a.cmp(eax, 126)?;
+        bit(a, 3)?;
+        // 51: an event named by the bytes of the name, "S".
+        a.push(51)?;
+        a.push(esi)?;
+        a.call(l.import(get_proc))?;
+        a.test(eax, eax)?;
+        a.je(end)?;
+        a.push(l.at(0x58) as i32)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.call(eax)?;
+        a.test(eax, eax)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 4)?;
+        a.or(ebx, eax)?;
+        a.push(l.at(0x70) as i32)?;
+        a.push(0)?;
+        a.push(0x1F_0003)?;
+        a.call(l.import(open_event))?;
+        a.test(eax, eax)?;
+        a.setne(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 5)?;
+        a.or(ebx, eax)?;
+        a.set_label(&mut end)?;
+        a.push(ebx)?;
+        a.call(l.import(exit))
+    })
+}
+
+/// SHLWAPI's ordinals 83 and 51, which msxml3.dll's DllMain calls when
+/// Etherlords II's setup registers MSXML 3 (#3891). Windows 98 SE's
+/// (fixtures/probe-reginstall): 83 gives what GetModuleHandleA gives for
+/// the name in ANSI, and 51 makes an event named by the name's bytes as
+/// an ANSI string, so L"ShlEvent" names "S".
+#[test]
+fn shlwapi_wrappers_of_windows_98_se() {
+    assert_eq!(run(Win98Se, "shlwapi_wrappers", calls_shlwapi_wrappers()).0, 0x3F);
+}
+
 /// RICHED20.DLL, Rich Edit 2.0, is part of Windows 98 beside Rich Edit
 /// 1.0's RICHED32.DLL, which Windows 95 has alone. The built-in one
 /// exports no CreateTextServices, so the program ends with 3.

@@ -63,11 +63,12 @@ pub struct Builder {
     dirs: [DataDir; 16],
     exports: Vec<(Option<String>, u16, Target)>,
     relocs: Vec<u32>,
-    resources: BTreeMap<ResKey, BTreeMap<u16, BTreeMap<u16, Vec<u8>>>>,
+    resources: BTreeMap<ResKey, BTreeMap<ResKey, BTreeMap<u16, Vec<u8>>>>,
 }
 
-/// A resource type: a name ("WAVE") or a number. Names sort first, as a
-/// resource directory lists its named entries before its numbered ones.
+/// A resource type or name: a name ("WAVE") or a number. Names sort
+/// first, as a resource directory lists its named entries before its
+/// numbered ones.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ResKey {
     Name(String),
@@ -265,7 +266,7 @@ impl Builder {
 
     /// A resource with numeric type, name and language.
     pub fn resource(&mut self, kind: u16, name: u16, language: u16, data: &[u8]) -> &mut Self {
-        self.add_resource(ResKey::Id(kind), name, language, data)
+        self.add_resource(ResKey::Id(kind), ResKey::Id(name), language, data)
     }
 
     /// A resource with a named type ("WAVE"), and numeric name and
@@ -277,10 +278,29 @@ impl Builder {
         language: u16,
         data: &[u8],
     ) -> &mut Self {
-        self.add_resource(ResKey::Name(kind.to_uppercase()), name, language, data)
+        self.add_resource(ResKey::Name(kind.to_uppercase()), ResKey::Id(name), language, data)
     }
 
-    fn add_resource(&mut self, kind: ResKey, name: u16, language: u16, data: &[u8]) -> &mut Self {
+    /// A resource whose type and name are names ("REGINST", as ADVPACK's
+    /// RegInstall reads it), with a numeric language.
+    pub fn named_named_resource(
+        &mut self,
+        kind: &str,
+        name: &str,
+        language: u16,
+        data: &[u8],
+    ) -> &mut Self {
+        let (kind, name) = (kind.to_uppercase(), name.to_uppercase());
+        self.add_resource(ResKey::Name(kind), ResKey::Name(name), language, data)
+    }
+
+    fn add_resource(
+        &mut self,
+        kind: ResKey,
+        name: ResKey,
+        language: u16,
+        data: &[u8],
+    ) -> &mut Self {
         self.resources
             .entry(kind)
             .or_default()
@@ -402,13 +422,21 @@ impl Builder {
                 at += dir_size(languages.len());
             }
         }
-        // The names of the named types: a length, then UTF-16.
+        // The names of the named types, then of the named names: a
+        // length, then UTF-16.
         let mut type_names = Vec::new();
-        for kind in self.resources.keys() {
-            if let ResKey::Name(name) = kind {
+        let mut names_of_names = Vec::new();
+        let keys = self.resources.keys().map(|k| (true, k));
+        let names = self.resources.values().flat_map(|n| n.keys().map(|k| (false, k)));
+        for (is_type, key) in keys.chain(names) {
+            if let ResKey::Name(name) = key {
                 let units: Vec<u16> = name.encode_utf16().collect();
                 let size = 2 + 2 * units.len();
-                type_names.push((at, units));
+                if is_type {
+                    type_names.push((at, units));
+                } else {
+                    names_of_names.push((at, units));
+                }
                 at += size;
             }
         }
@@ -441,7 +469,7 @@ impl Builder {
                 ResKey::Id(id) => *id as u32,
             })
             .collect();
-        for (at, units) in &type_names {
+        for (at, units) in type_names.iter().chain(&names_of_names) {
             put16(&mut out, *at, units.len() as u16);
             for (i, unit) in units.iter().enumerate() {
                 put16(&mut out, at + 2 + 2 * i, *unit);
@@ -455,15 +483,23 @@ impl Builder {
             type_dirs.iter().map(|&d| 0x8000_0000 | d as u32).collect(),
         );
         let mut name_dir = name_dirs.iter();
+        let mut name_at = names_of_names.iter();
         for (names, &type_dir) in self.resources.values().zip(&type_dirs) {
             let dirs: Vec<usize> = (0..names.len())
                 .map(|_| *name_dir.next().unwrap())
                 .collect();
-            let ids = names.keys().map(|&id| id as u32).collect();
+            let named = names.keys().filter(|k| matches!(k, ResKey::Name(_))).count();
+            let ids = names
+                .keys()
+                .map(|key| match key {
+                    ResKey::Name(_) => 0x8000_0000 | name_at.next().unwrap().0 as u32,
+                    ResKey::Id(id) => *id as u32,
+                })
+                .collect();
             directory(
                 &mut out,
                 type_dir,
-                0,
+                named,
                 ids,
                 dirs.iter().map(|&d| 0x8000_0000 | d as u32).collect(),
             );
