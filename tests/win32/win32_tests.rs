@@ -28504,7 +28504,10 @@ fn indeo_3_writes_its_own_colours_into_8_bits() {
     assert!(frame.len() <= BITS - FRAME);
     data.extend(frame);
     data.resize(BITS, 0);
-    data.extend_from_slice(&[0xCC; 16 * 16 + 4]);
+    // The picture's bytes start outside 10 to 245, so a frame that isn't
+    // decoded fails the checks of its pixels.
+    data.extend_from_slice(&[0xFF; 16 * 16]);
+    data.extend_from_slice(&[0xCC; 4]);
     let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
         let f = |name: &str| {
             let index = msvfw32.iter().position(|n| *n == name).unwrap();

@@ -515,11 +515,12 @@ fn decodes(fourcc: u32, compression: u32) -> bool {
 /// uncompressed DIB of its size of 16, 24 or 32 bits, or of 8 bits
 /// with a colour table that can be read (`output_colours`). codec.rs
 /// gives a picture of 24 bits, which is written in the output's format,
-/// in 8 bits as the nearest of the DIB's colours, but for Indeo 4, which
-/// writes indexes of its own palette or the nearest of the one
-/// ICM_DECOMPRESS_SET_PALETTE gave (`decompress_picture`). iccvid.dll
-/// gives 8 bits dithered to a palette of its own, or the one
-/// ICM_DECOMPRESS_SET_PALETTE gives (#2202).
+/// in 8 bits as the nearest of the DIB's colours, but for Indeo 3 and 4
+/// (`decompress_picture`). Indeo 3 writes indexes of its own colours,
+/// and Indeo 4 those of its own palette or the nearest of the one
+/// ICM_DECOMPRESS_SET_PALETTE gave. iccvid.dll gives 8 bits dithered to
+/// a palette of its own, or the one ICM_DECOMPRESS_SET_PALETTE gives
+/// (#2202).
 fn codec_formats(
     cpu: &mut Cpu,
     fourcc: u32,
@@ -563,8 +564,8 @@ fn indeo_3_doubles(
 /// The colours of the 8-bit DIB whose BITMAPINFO is at `output`, red,
 /// green and blue: biClrUsed of them, or 256 for 0. A picture these
 /// codecs decode goes out in 8 bits as the nearest of them
-/// (`from_rgb24`), but Indeo 4's (`decompress_picture`). None for a DIB
-/// whose colours can't be read.
+/// (`from_rgb24`), but Indeo 3's and Indeo 4's (`decompress_picture`).
+/// None for a DIB whose colours can't be read.
 fn output_colours(cpu: &mut Cpu, output: u32) -> Option<Vec<[u8; 3]>> {
     let info = read_info(cpu, output)?;
     let count = match info.clr_used {
@@ -1220,9 +1221,9 @@ fn decompress_picture(
             _ => picture,
         };
         // Indeo 3's ir32_32.dll writes indexes of its own palette in 8
-        // bits, whatever the output's colours or ICM_DECOMPRESS_SET_
-        // PALETTE give (fixtures/probe-indeo3-8-bit). The other codecs
-        // take the nearest of the output's colours.
+        // bits, whatever colours the output's table holds
+        // (fixtures/probe-indeo3-8-bit). The other codecs take the
+        // nearest of the output's colours.
         let indeo_3 = matches!(fourcc, IV31 | IV32);
         let (colours, first) = match layout {
             msvideo1::Output::Indexes if indeo_3 => {

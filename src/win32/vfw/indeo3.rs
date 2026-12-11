@@ -6,10 +6,10 @@
 //! the palette of its films from that answer (#1153).
 //!
 //! The DLL writes indexes of its own colours to an 8-bit output,
-//! whatever colours the output has or ICM_DECOMPRESS_SET_PALETTE gave
-//! (fixtures/probe-indeo3-8-bit), and never the static colours. Here
-//! each pixel is the nearest of its own colours (`colours`,
-//! `msvfw32::from_rgb24`), not by ir32_32.dll's own dither (#3314).
+//! whatever colours the output's colour table holds, and never the
+//! static colours (fixtures/probe-indeo3-8-bit). Here each pixel is the
+//! nearest of its own colours (`colours`, `msvfw32::from_rgb24`), not
+//! by ir32_32.dll's own dither (#3314).
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
