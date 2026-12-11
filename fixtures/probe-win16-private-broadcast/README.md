@@ -23,5 +23,7 @@ Windows 98 SE in 86Box as `C:\WBCAST.EXE`, with its log
 What Windows 98 SE does: the window gets all three broadcasts. The
 WM_USER+1 of SendMessage comes inside the call, the WM_USER+2 of
 PostMessage when the program next takes messages, and each call
-returns 1. A Win16 program's broadcasts of private messages reach the
-windows, where a Win32 program's reach none.
+returns 1. A Win16 program's broadcasts of private messages reach its
+own window, where a Win32 program's reach none, its own included. The
+probe has no window of another task or of a Win32 program, so it
+doesn't show whether those get them.

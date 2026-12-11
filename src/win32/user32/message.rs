@@ -2073,16 +2073,19 @@ const BROADCAST_SEND: u32 = 0;
 const BROADCAST_NOTIFY: u32 = 1;
 const BROADCAST_SYSTEM: u32 = 2;
 
-/// Whether a broadcast of `msg` by the running thread reaches no window:
-/// on Windows 98 SE PostMessageA, SendMessageA and SendNotifyMessageA of
-/// a Win32 program to the broadcast address give a message from WM_USER
-/// to 0xBFFF to none and return TRUE, and one of
-/// RegisterWindowMessageA's to all (fixtures/probe-display-change-sent).
-/// A Win16 task's broadcast, which 16-bit USER's SendMessage and
-/// PostMessage hand on to these, gives every message to all the
-/// top-level windows (fixtures/probe-win16-private-broadcast): the
-/// launcher that Civilization II Multiplayer Gold's IVI_95NT.EXE starts
-/// broadcasts WM_USER with SendMessage.
+/// Whether a broadcast of `msg` by the running thread reaches no window: on
+/// Windows 98 SE PostMessageA, SendMessageA and SendNotifyMessageA of a
+/// Win32 program to the broadcast address give a message from WM_USER to
+/// 0xBFFF to none and return TRUE, and one of RegisterWindowMessageA's to
+/// all (fixtures/probe-display-change-sent).
+///
+/// A Win16 task's SendMessage and PostMessage to the broadcast address,
+/// which 16-bit USER hands on to these, give such a message to the task's
+/// own window, and return 1 (fixtures/probe-win16-private-broadcast).
+/// So a Win16 task's broadcast goes to every top-level window, as other
+/// broadcasts do. The probe had no window of another task or of a Win32
+/// program. The launcher that Civilization II Multiplayer Gold's
+/// IVI_95NT.EXE starts broadcasts WM_USER with SendMessage.
 fn private_broadcast(cpu: &Cpu, msg: u32) -> bool {
     (WM_USER..0xC000).contains(&msg) && !crate::win16::is_task(&cpu.bus.win32, current_tid(cpu))
 }
