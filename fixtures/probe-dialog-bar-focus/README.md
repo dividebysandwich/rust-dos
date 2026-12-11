@@ -51,8 +51,10 @@ rust-dos-lock shared --name guest-probe-dlgact -- \
 
 - **With no tab stop, GetNextDlgTabItem gives the first control.** In
   A, GetNextDlgTabItem(dialog, NULL, FALSE) was the button, which has
-  no WS_TABSTOP, and WM_INITDIALOG's wParam was a control too. With
-  TRUE it was 0 in all four, as with a tab stop.
+  no WS_TABSTOP, and WM_INITDIALOG's wParam wasn't 0. The log names it
+  "other", since the probe doesn't know the dialog's handle yet then,
+  so it doesn't show which control it was. With TRUE GetNextDlgTabItem
+  gave 0 in all four, as with a tab stop.
 - **That control gets the focus, which activates the hidden window.**
   After CreateDialogIndirectParamA in A and B, the hidden main window
   was the active and the foreground window, and the button had the

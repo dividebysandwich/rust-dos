@@ -23639,10 +23639,12 @@ fn tab_dialog_template(style: u32, button_style: u32) -> Vec<u8> {
 fn a_dialog_with_no_tab_stops_focuses_its_first_control_as_windows_98_does() {
     // Windows 98 SE (fixtures/probe-dialog-bar-focus, in 86Box):
     // GetNextDlgTabItem(dialog, NULL, FALSE) gives the first control when
-    // none has WS_TABSTOP, so a WS_CHILD dialog whose WM_INITDIALOG
-    // returns TRUE gets it as WM_INITDIALOG's wParam and gives it the
-    // focus, which activates the hidden top-level window the dialog is
-    // in. A DS_CONTROL dialog gets 0 as the wParam and activates nothing.
+    // none has WS_TABSTOP, and a WS_CHILD dialog whose WM_INITDIALOG
+    // returns TRUE gives it the focus, which activates the hidden
+    // top-level window the dialog is in. WM_INITDIALOG's wParam isn't 0
+    // there; the probe can't name it, and the built-in one is the control
+    // GetNextDlgTabItem gives. A DS_CONTROL dialog gets 0 as the wParam
+    // and activates nothing.
     // Spearhead's mission editor, an MFC program, makes such dialog bars
     // in its hidden frame and then reads GetActiveWindow.
     const WM_INITDIALOG: i32 = 0x0110;
