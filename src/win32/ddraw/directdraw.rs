@@ -354,6 +354,8 @@ const WINDOW_REACTIVATE: u32 = 6;
 const ACTIVATED: u16 = 20;
 /// The step of `WINDOW_DEVICE` after SetForegroundWindow.
 const FOCUSED: u16 = 21;
+/// The step after the WM_DISPLAYCHANGE of `NOTICE` went out.
+const NOTIFIED: u16 = 22;
 
 /// DirectDraw's task on the window of exclusive mode, which returns
 /// DD_OK: SetCooperativeLevel makes it the active one
@@ -518,6 +520,13 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// none.
 const FILTERED: usize = 5;
 
+/// The variables of `WINDOW_FULLSCREEN` with the wParam and lParam of the
+/// WM_DISPLAYCHANGE that SetDisplayMode or RestoreDisplayMode sends once
+/// the window is placed (`sysparams::send_notice`); 0 for none. Windows
+/// 98 SE sends it after the window's WM_WINDOWPOSCHANGED and WM_SIZE
+/// (fixtures/probe-display-change-sent).
+const NOTICE: usize = 6;
+
 /// Whether a task of Direct3D 8's device changes its windows with `hwnd`
 /// its focus window (`FILTERED`). The task counts while its call into
 /// the program hasn't returned: one its thread didn't come back from, as
@@ -540,10 +549,20 @@ fn window_step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
         let args = [hwnd, after, 0, 0, 0, 0, flags];
         Next::call(user32::address_of(cpu, "SetWindowPos"), &args, next)
     };
-    // The window placed: SetCooperativeLevel's task goes on to activate
-    // it.
-    let placed = |cpu: &Cpu| {
-        if t.var(0) == WINDOW_EXCLUSIVE && !cpu.bus.win32.user.is_active(hwnd) {
+    // The window placed: the windows are told of the new mode, and
+    // SetCooperativeLevel's task goes on to activate it.
+    let placed = |cpu: &Cpu, t: &mut Task| {
+        if t.var(NOTICE) != 0 {
+            let message = [
+                user32::message::HWND_BROADCAST,
+                user32::sysparams::WM_DISPLAYCHANGE,
+                t.var(NOTICE),
+                t.var(NOTICE + 1),
+            ];
+            t.set(NOTICE, 0);
+            let notify = user32::address_of(cpu, "SendNotifyMessageA");
+            Next::call(notify, &message, NOTIFIED)
+        } else if t.var(0) == WINDOW_EXCLUSIVE && !cpu.bus.win32.user.is_active(hwnd) {
             Next::call(
                 user32::address_of(cpu, "SetActiveWindow"),
                 &[hwnd],
@@ -562,7 +581,8 @@ fn window_step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
             let args = [hwnd, 0, 0, 0, t.var(2), t.var(3), flags];
             Next::call(user32::address_of(cpu, "SetWindowPos"), &args, 1)
         }
-        (1, _) if cpu.bus.win32.user.foreground_window() != t.var(4) => placed(cpu),
+        (NOTIFIED, _) => placed(cpu, t),
+        (1, _) if cpu.bus.win32.user.foreground_window() != t.var(4) => placed(cpu, t),
         (1, _) if style & WS_VISIBLE == 0 => {
             Next::call(user32::address_of(cpu, "ShowWindow"), &[hwnd, SW_SHOW], 2)
         }
@@ -572,7 +592,7 @@ fn window_step(cpu: &mut Cpu, t: &mut Task, _: u32) -> Next {
             &[hwnd, SW_RESTORE],
             9,
         ),
-        _ => placed(cpu),
+        _ => placed(cpu, t),
     }
 }
 
@@ -780,7 +800,8 @@ pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if exclusive != 0 && exclusive != id {
         return Some(DDERR_NOEXCLUSIVEMODE);
     }
-    let hr = display::set_mode(cpu, id, w, h, bpp);
+    let set = |cpu: &mut Cpu| display::set_mode(cpu, id, w, h, bpp);
+    let (hr, notice) = user32::sysparams::holding_notice(cpu, set);
     if hr != DD_OK {
         return Some(hr);
     }
@@ -789,18 +810,25 @@ pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             d.mode_changed = other != id;
         }
     }
-    cover_screen(cpu, id)
+    cover_screen(cpu, id, notice)
 }
 
 /// The display's mode changed for the object `id`: its window of
 /// exclusive mode is made to cover the screen, and while the focus
 /// window is the foreground one shown, topmost and not maximized
-/// (`activate_step`), unless it was set with DDSCL_NOWINDOWCHANGES.
-/// DD_OK.
-fn cover_screen(cpu: &mut Cpu, id: u32) -> Option<u32> {
+/// (`activate_step`), unless it was set with DDSCL_NOWINDOWCHANGES. Then
+/// the windows get the WM_DISPLAYCHANGE of `notice`, if there is one
+/// (`NOTICE`). DD_OK.
+fn cover_screen(cpu: &mut Cpu, id: u32, notice: Option<(u32, u32)>) -> Option<u32> {
     match fullscreen_vars(cpu, id, WINDOW_FULLSCREEN) {
-        Some(vars) => task::start(cpu, task::DD_ACTIVATE, vars, 0),
-        None => Some(DD_OK),
+        Some(mut vars) => {
+            if let Some((wparam, lparam)) = notice {
+                vars.resize(NOTICE, 0);
+                vars.extend([wparam, lparam]);
+            }
+            task::start(cpu, task::DD_ACTIVATE, vars, 0)
+        }
+        None => user32::sysparams::send_notice(cpu, notice),
     }
 }
 
@@ -898,11 +926,11 @@ pub fn restore_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // With no mode of DirectDraw's to give back, the window stays as it
     // is.
     let changed = display::owns_display(cpu);
-    display::restore(cpu);
+    let (_, notice) = user32::sysparams::holding_notice(cpu, display::restore);
     if !changed {
         return Some(DD_OK);
     }
-    cover_screen(cpu, id)
+    cover_screen(cpu, id, notice)
 }
 
 /// The desktop's mode is back (`display::restore`): no object's mode
