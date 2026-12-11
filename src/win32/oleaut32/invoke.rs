@@ -27,9 +27,9 @@
 //! IID_NULL, the user's locale (0409h on a US machine), the same flags
 //! and DISPPARAMS, the caller's EXCEPINFO and argerr, and the caller's
 //! VARIANT for its result, or one of its own when the caller gave none;
-//! its HRESULT is the call's. A value that isn't
-//! an object gives DISP_E_NOTACOLLECT. InstallShield 6's script engine
-//! reads its `Errors(i)` this way.
+//! its HRESULT is the call's. A value that isn't an object gives
+//! DISP_E_NOTACOLLECT. InstallShield 6's script engine reads its
+//! `Errors(i)` this way.
 
 use super::model::*;
 use super::typelib;
@@ -579,11 +579,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let failed = ret == RET_HRESULT && value & 0x8000_0000 != 0;
             let mut release = 0;
             if failed {
-                let excepinfo = t.var(V_EXCEPINFO);
-                if excepinfo != 0 && cpu.bus.guest_probe(excepinfo, EXCEPINFO_SIZE, true) {
-                    cpu.bus.guest_fill(excepinfo, EXCEPINFO_SIZE, 0);
-                    cpu.bus.guest_write_32(excepinfo + EI_SCODE, value);
-                }
+                set_exception(cpu, t.var(V_EXCEPINFO), value);
                 t.set(V_HRESULT, DISP_E_EXCEPTION);
             } else {
                 t.set(V_HRESULT, S_OK);
@@ -648,38 +644,61 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+/// The caller's EXCEPINFO, if it gave one, for a method that failed
+/// with `scode`.
+fn set_exception(cpu: &mut Cpu, excepinfo: u32, scode: u32) {
+    if excepinfo != 0 && cpu.bus.guest_probe(excepinfo, EXCEPINFO_SIZE, true) {
+        cpu.bus.guest_fill(excepinfo, EXCEPINFO_SIZE, 0);
+        cpu.bus.guest_write_32(excepinfo + EI_SCODE, scode);
+    }
+}
+
 /// Step 1 of a property get whose arguments go to what it returned
 /// (`RET_FORWARD`): the getter returned `value`.
 fn forward_get(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let count = t.var(V_COUNT) as usize;
     let block = t.var(V_BLOCK);
+    let ret = t.var(V_RET) & !RET_FORWARD;
     let (retval_vt, retval) = (t.var(V_RETVAL_VT) as u16, t.var(V_RETVAL));
     let n = t.vars.len();
     let (flags, params, argerr) = (t.var(n - 3), t.var(n - 2), t.var(n - 1));
-    if value & 0x8000_0000 != 0 {
-        let excepinfo = t.var(V_EXCEPINFO);
-        if excepinfo != 0 && cpu.bus.guest_probe(excepinfo, EXCEPINFO_SIZE, true) {
-            cpu.bus.guest_fill(excepinfo, EXCEPINFO_SIZE, 0);
-            cpu.bus.guest_write_32(excepinfo + EI_SCODE, value);
-        }
+    if ret == RET_HRESULT && value & 0x8000_0000 != 0 {
+        set_exception(cpu, t.var(V_EXCEPINFO), value);
         task_free(cpu, block);
         return Next::Done(DISP_E_EXCEPTION);
     }
-    // What the getter returned, as a VARIANT in the [retval] slot.
-    if retval != 0 && retval_vt != VT_VARIANT {
-        let bits = read32(cpu, retval);
-        cpu.bus.guest_write_16(retval, retval_vt);
-        cpu.bus.guest_write_32(retval + 8, bits);
-    }
-    let vt = if retval != 0 { read16(cpu, retval) } else { 0 };
-    let object = if retval != 0 { read32(cpu, retval + 8) } else { 0 };
-    let invoke = (vt == VT_DISPATCH && object != 0)
-        .then(|| crate::win32::ole32::method(cpu, object, 6))
-        .flatten();
+    // What the getter returned, as a VARIANT: the [retval] slot made into
+    // one, or, for a getter that returns its value, the block's first
+    // slot, which no parameter uses then, as its only parameters are
+    // [lcid] ones.
+    let got = if retval != 0 {
+        if retval_vt != VT_VARIANT {
+            let bits = read32(cpu, retval);
+            cpu.bus.guest_write_16(retval, retval_vt);
+            cpu.bus.guest_write_32(retval + 8, bits);
+        }
+        retval
+    } else if ret & RET_VALUE != 0 {
+        cpu.bus.guest_write_16(block, ret as u16);
+        cpu.bus.guest_write_32(block + 8, value);
+        block
+    } else {
+        0
+    };
+    let (vt, object) = if got != 0 {
+        (read16(cpu, got), read32(cpu, got + 8))
+    } else {
+        (0, 0)
+    };
+    let invoke = if vt == VT_DISPATCH && object != 0 {
+        crate::win32::ole32::method(cpu, object, 6)
+    } else {
+        None
+    };
     let Some(invoke) = invoke else {
         let mut calls = Vec::new();
-        if retval != 0 {
-            super::safearray::clear_variant(cpu, retval, &mut calls);
+        if got != 0 {
+            super::safearray::clear_variant(cpu, got, &mut calls);
         }
         task_free(cpu, block);
         t.set(V_HRESULT, DISP_E_NOTACOLLECT);

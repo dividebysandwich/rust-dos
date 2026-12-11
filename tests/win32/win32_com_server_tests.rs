@@ -1266,7 +1266,9 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
     // and 0x124: the flags the inner Invoke got.
     let mut data = vec![0u8; 0x140];
     let mut iid = 0x6c1d_6d10_u32.to_le_bytes().to_vec();
-    iid.extend([0x8a, 0x2b, 0x1d, 0x4e, 0x9b, 0x31, 0x5a, 0x77, 0x10, 0x42, 0x13, 0x01]);
+    iid.extend([
+        0x8a, 0x2b, 0x1d, 0x4e, 0x9b, 0x31, 0x5a, 0x77, 0x10, 0x42, 0x13, 0x01,
+    ]);
     put(&mut data, 0x00, &iid);
     put(&mut data, 0x10, &wide("C:\\PROPGET.TLB"));
     put(&mut data, 0xD0, &[3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0]);
@@ -1307,7 +1309,15 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
                 a,
                 l.at(0x44),
                 11,
-                &[l.at(0x50), 1, 3, l.at(0xC0), l.at(0xE0), l.at(0xF0), l.at(0x110)],
+                &[
+                    l.at(0x50),
+                    1,
+                    3,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
             )?;
             check_eax(a, 0, 1)?;
             check_var(a, l.var(0xE0), VT_I4, 2)?;
@@ -1319,7 +1329,15 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
                 a,
                 l.at(0x44),
                 11,
-                &[l.at(0x50), 3, 2, l.at(0xC0), l.at(0xE0), l.at(0xF0), l.at(0x110)],
+                &[
+                    l.at(0x50),
+                    3,
+                    2,
+                    l.at(0xC0),
+                    l.at(0xE0),
+                    l.at(0xF0),
+                    l.at(0x110),
+                ],
             )?;
             check_eax(a, DISP_E_NOTACOLLECT, 6)?;
             exit(a, l.import(0))?;
