@@ -32,48 +32,53 @@ The game's version is unknown: `deep6.exe` has no version resource.
 
 - `--arg installed=DIR` is that C: folder, with `Program Files`,
   `WINDOWS` and `REGISTRY.REG`. The runner writes through an overlay.
-- `--arg disc2=FILE` and `--arg disc1=FILE` are the two cue sheets.
-  D: is a CD drive with disc 2 in it from power-on, as the game needs,
-  and disc 1 next in its list.
+- `--arg disc2=FILE` is disc 2's cue sheet. D: is a CD drive with disc
+  2 in it from power-on, as the game needs. The scene doesn't read disc
+  1, which only setup uses.
 
 `files.json` gives the XXH3-128 of `deep6.exe`, of the Bink and Miles
 libraries beside it that it loads (`binkw32.dll` and `Mss32.dll`), and
-of both discs' cue sheets and bin files. `voodoo3.conf` runs the game
-on the built-in Windows 98 SE with `svga_voodoo3`, `pentium_ii` and
-128 MB.
+of disc 2's cue sheet and bin files. `voodoo3.conf` runs the game on
+the built-in Windows 98 SE with `svga_voodoo3`, `pentium_ii` and 128 MB.
 
 ## Scene: skills
 
 ```sh
 python fixtures/run.py fixtures/wizards-and-warriors/skills.plan.json \
     --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
-    --arg installed=DIR --arg disc1=FILE --arg disc2=FILE
+    --arg installed=DIR --arg disc2=FILE
 ```
 
 - **What it runs:** the game from power-on, at 150000 cycles from
   2000-06-01 12:00:00. Escape at 45 s ends the intro film. At 60 s the
   pointer is moved far up and left, where the game stops it at the
   corner, and every later click moves it from there by relative
-  motion, as the game reads the mouse through DirectInput. The plan
-  starts the game, goes into the Town Inn of Valeia and makes a human
-  male warrior: his clan, gender, likeness and role, five points on
-  Strength, and on the Skills page it moves onto Sword at 131 s, clicks
-  it at 133 s and clicks Shield at 135 s. The shots at 133, 135 and
-  137 s show each step. Summed from the corner at (0, 0), the moves aim
-  at (318, 302) at 61 s, (430, 155) at 80 s, (28, 228) at 90 s,
-  (160, 195) at 97 s, (280, 245) at 102 s, (160, 192) at 107 s,
-  (200, 245) at 112 s, (200, 292) from 117 to 123 s, (82, 265) at
-  125 s, (140, 189) at 131 and 133 s and (140, 308) at 135 s. Stops
-  save the picture of each screen.
+  motion, as the game reads the mouse through DirectInput. Summed from
+  the corner at (0, 0), the clicks aim at (318, 302) on the menu's
+  Start, (430, 155) on the Town Inn, and (28, 228) on the inn's button
+  that makes a character. Each of these waits for the picture the
+  click before it leads to (`wait_frame`), the menu, the town and the
+  inn, and comes 500 ms after it: those screens are still, and come
+  after loads. Character creation's screens show the character's
+  figure moving, so their input comes at fixed times after the inn's
+  picture: a human male warrior, his clan at (160, 195) after 7.5 s,
+  gender (280, 245) after 12.5 s, likeness (160, 192) after 17.5 s and
+  role (200, 245) after 22.5 s, five points on Strength at (200, 292)
+  from 27.5 to 33.5 s, and Continue at (82, 265) after 35.5 s. On the
+  Skills page the pointer moves onto Sword at (140, 189) after 41.5 s,
+  clicks it after 43.5 s and clicks Shield at (140, 308) after
+  45.5 s. Stops save the picture of each screen.
 - **What it reaches:** the game's DirectDraw 16-bit screens, its
   software-drawn 3D figure of the character, Bink's intro film and
   DirectInput's buffered mouse. On the Skills page the hover text and
-  the Sword skill's mark show that the game took the pointer's place
-  and the click.
-- **Limits:** the input is at fixed times, with no wait. A change that
-  moves a screen later sends the clicks to the one before it. The
-  character's attributes are rolled at random, so they show what the
-  run did, not a fixed sheet.
+  the Sword and Shield skills' marks show that the game took the
+  pointer's place and the clicks. The answers are the adapter, the
+  number of copies to the screen (`activity.copies`), CD audio, the
+  program and DirectDraw's mode.
+- **Limits:** character creation's input is at fixed times after the
+  inn's picture; a build that is slower there sends a click to the
+  screen before. The character's attributes are rolled at random, so
+  they show what the run did, not a fixed sheet.
 
 ### Results
 
@@ -82,22 +87,28 @@ program's XXH3-128 is `b59bcbdede3a555a969307239b600232`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 45000 | 45000000010 | 6358288482 | none | `981e0ade8885720ca57549fda7925845` | 32768 |
-| 60000 | 60000000003 | 8591357203 | `c18dc1475d44c0d11ea4b3e75e9e0b6b` | `2e98f24fef921f86de663dcf5410f54d` | 19239 |
-| 61000 | 61000000003 | 8740410866 | none | `2e98f24fef921f86de663dcf5410f54d` | 6682 |
-| 80000 | 80000000003 | 11546065421 | `b8cf7e4dc919340ab7f9a8452a89a5f9` | `2e98f24fef921f86de663dcf5410f54d` | 15250 |
-| 90000 | 90000000003 | 13023325891 | `6ba41ae5612a1845ab062b8278b77542` | `2e98f24fef921f86de663dcf5410f54d` | 21993 |
-| 97000 | 97000000003 | 14062837207 | `e959c952bde3522eb17496407469748f` | `2e98f24fef921f86de663dcf5410f54d` | 18223 |
-| 102000 | 102000000003 | 14806889204 | `03d080bbe23dad75c9fbbfacdefdd4bb` | `2e98f24fef921f86de663dcf5410f54d` | 15188 |
-| 107000 | 107000000003 | 15550929776 | `7edcf023a81487beb8b804192ed2c91b` | `2e98f24fef921f86de663dcf5410f54d` | 13936 |
-| 112000 | 112000000003 | 16294990919 | `58b32bdbb633af63a5974b624f9eb78d` | `2e98f24fef921f86de663dcf5410f54d` | 15156 |
-| 117000 | 117000000003 | 16845792461 | `59c94cc9bc0d2e770c3d0d188a0a40f5` | `2e98f24fef921f86de663dcf5410f54d` | 17250 |
-| 118500 | 118500000003 | 16999294250 | none | `2e98f24fef921f86de663dcf5410f54d` | 13118 |
-| 120000 | 120000000003 | 17152694742 | none | `2e98f24fef921f86de663dcf5410f54d` | 10824 |
-| 121500 | 121500000003 | 17306219867 | none | `2e98f24fef921f86de663dcf5410f54d` | 12181 |
-| 123000 | 123000000003 | 17474895079 | none | `2e98f24fef921f86de663dcf5410f54d` | 14792 |
-| 125000 | 125000000003 | 17700819278 | `0b98bb00089a8e49075b3c678d9ed8bb` | `2e98f24fef921f86de663dcf5410f54d` | 11179 |
-| 131000 | 131000000003 | 18454807428 | `736a8ab4e2bee9895538428f20ede083` | `2e98f24fef921f86de663dcf5410f54d` | 23219 |
-| 133000 | 133000000003 | 18703908543 | `aa1c704ae96be56cbd7da72ae236795c` | `2e98f24fef921f86de663dcf5410f54d` | 15924 |
-| 135000 | 135000000003 | 18952589158 | `d71a4b8702b6b63da6590d4294d465ba` | `2e98f24fef921f86de663dcf5410f54d` | 15086 |
-| 137000 | 137000000003 | 19201628370 | `882c7b2f9d5e515a38b95b0636c1053c` | `2e98f24fef921f86de663dcf5410f54d` | 18100 |
+| 45000 | 45000000010 | 6358288482 | none | `18f1cfcf275e88c2b0b2bfaedd5eda6b` | 32768 |
+| 60000 | 60000000003 | 8591357203 | none | `c20679ed961a523e0ea5d5add84bee91` | 19239 |
+| menu+500 | 60520000003 | 8668850281 | `b263cdb69ed68b4f773f6df31868f49e` | `c20679ed961a523e0ea5d5add84bee91` | 6038 |
+| town+500 | 64800000003 | 9280192445 | `b8cf7e4dc919340ab7f9a8452a89a5f9` | `c20679ed961a523e0ea5d5add84bee91` | 11353 |
+| inn+500 | 65960000003 | 9439366627 | `6ba41ae5612a1845ab062b8278b77542` | `8dd3a883d4b6c91da4ccb2d2bd3af7ae` | 9467 |
+| inn+7500 | 72960000003 | 10478892886 | `e959c952bde3522eb17496407469748f` | `2a93224ab50f41fe2cea4207911a72b3` | 13198 |
+| inn+12500 | 77960000003 | 11222954597 | `03d080bbe23dad75c9fbbfacdefdd4bb` | `2a93224ab50f41fe2cea4207911a72b3` | 15250 |
+| inn+17500 | 82960000003 | 11966986665 | `7edcf023a81487beb8b804192ed2c91b` | `2a93224ab50f41fe2cea4207911a72b3` | 16790 |
+| inn+22500 | 87960000003 | 12711049779 | `58b32bdbb633af63a5974b624f9eb78d` | `2a93224ab50f41fe2cea4207911a72b3` | 20324 |
+| inn+27500 | 92960000203 | 13261728292 | `59c94cc9bc0d2e770c3d0d188a0a40f5` | `2a93224ab50f41fe2cea4207911a72b3` | 31428 |
+| inn+29000 | 94460000003 | 13414976015 | none | `2a93224ab50f41fe2cea4207911a72b3` | 12287 |
+| inn+30500 | 95960000003 | 13568362140 | none | `2a93224ab50f41fe2cea4207911a72b3` | 11764 |
+| inn+32000 | 97460000003 | 13722053266 | none | `2a93224ab50f41fe2cea4207911a72b3` | 18223 |
+| inn+33500 | 98960000256 | 13890736271 | none | `2a93224ab50f41fe2cea4207911a72b3` | 20814 |
+| inn+35500 | 100960000003 | 14116398176 | `0b98bb00089a8e49075b3c678d9ed8bb` | `2a93224ab50f41fe2cea4207911a72b3` | 13663 |
+| inn+41500 | 106960000210 | 14870432608 | `182665d504a2b93f55c0c71c260589b7` | `2a93224ab50f41fe2cea4207911a72b3` | 17845 |
+| inn+43500 | 108960000003 | 15119474938 | `4fde32d819461a43b315af6dfa2400c7` | `2a93224ab50f41fe2cea4207911a72b3` | 14887 |
+| inn+45500 | 110960000003 | 15368107977 | `5e912e8c674df72f3ef79d86dcb6ff4a` | `fa6e25811c7b4f9821a0cd80938f6375` | 14784 |
+| inn+47500 | 112960000003 | 15617123453 | `9d4c569627e0f7e5acff7fcaa8b7acf9` | `f5e6824c4359124f689403074c742b4b` | 15156 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| menu | wait_frame | 60020000003 | 8594308306 | 10 |
+| town | wait_frame | 64300000143 | 9205937186 | 3670 |
+| inn | wait_frame | 65460000003 | 9364826355 | 550 |

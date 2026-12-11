@@ -8,17 +8,14 @@
    "how": "overlay"
   },
   "D": {
-   "arg": [
-    "disc2",
-    "disc1"
-   ],
+   "arg": "disc2",
    "how": "read-only",
    "options": "cdrom"
   }
  },
  "setups": {
   "voodoo3": {
-   "window": "hidden",
+   "window": "none",
    "toadforce_gl": false,
    "renderer": [
     "video.adapter",
@@ -27,8 +24,13 @@
    "audio_peak": true,
    "answers": {
     "/api/status": [
-     "program",
-     "video.name"
+     "video.name",
+     "activity.copies",
+     "audio.cd",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
     ]
    }
   }
@@ -45,29 +47,49 @@
   },
   {
    "ms": 60000,
-   "shot": "menu",
    "input": [
     {
      "type": "mouse",
      "action": "move",
      "dx": -1500,
      "dy": -1500
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e8ff0f65237ece1ee274d805",
+     "label": "menu",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 61000,
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
+   "shot": "menu",
    "input": [
     {
      "type": "mouse",
      "dx": 318,
      "dy": 302,
      "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5899eff933ce028e25840d9b",
+     "label": "town",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 80000,
+   "after": {
+    "wait": "town",
+    "ms": 500,
+    "limit_ms": 85000
+   },
    "shot": "town",
    "input": [
     {
@@ -75,11 +97,21 @@
      "dx": 112,
      "dy": -147,
      "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e42f9aa183f378eb64890694",
+     "label": "inn",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 90000,
+   "after": {
+    "wait": "inn",
+    "ms": 500,
+    "limit_ms": 100000
+   },
    "shot": "inn",
    "input": [
     {
@@ -91,7 +123,11 @@
    ]
   },
   {
-   "ms": 97000,
+   "after": {
+    "wait": "inn",
+    "ms": 7500,
+    "limit_ms": 127500
+   },
    "shot": "clan",
    "input": [
     {
@@ -103,7 +139,11 @@
    ]
   },
   {
-   "ms": 102000,
+   "after": {
+    "wait": "inn",
+    "ms": 12500,
+    "limit_ms": 132500
+   },
    "shot": "gender",
    "input": [
     {
@@ -115,7 +155,11 @@
    ]
   },
   {
-   "ms": 107000,
+   "after": {
+    "wait": "inn",
+    "ms": 17500,
+    "limit_ms": 137500
+   },
    "shot": "likeness",
    "input": [
     {
@@ -127,7 +171,11 @@
    ]
   },
   {
-   "ms": 112000,
+   "after": {
+    "wait": "inn",
+    "ms": 22500,
+    "limit_ms": 142500
+   },
    "shot": "role",
    "input": [
     {
@@ -139,7 +187,11 @@
    ]
   },
   {
-   "ms": 117000,
+   "after": {
+    "wait": "inn",
+    "ms": 27500,
+    "limit_ms": 147500
+   },
    "shot": "attributes",
    "input": [
     {
@@ -151,7 +203,11 @@
    ]
   },
   {
-   "ms": 118500,
+   "after": {
+    "wait": "inn",
+    "ms": 29000,
+    "limit_ms": 149000
+   },
    "input": [
     {
      "type": "mouse",
@@ -162,7 +218,11 @@
    ]
   },
   {
-   "ms": 120000,
+   "after": {
+    "wait": "inn",
+    "ms": 30500,
+    "limit_ms": 150500
+   },
    "input": [
     {
      "type": "mouse",
@@ -173,7 +233,11 @@
    ]
   },
   {
-   "ms": 121500,
+   "after": {
+    "wait": "inn",
+    "ms": 32000,
+    "limit_ms": 152000
+   },
    "input": [
     {
      "type": "mouse",
@@ -184,7 +248,11 @@
    ]
   },
   {
-   "ms": 123000,
+   "after": {
+    "wait": "inn",
+    "ms": 33500,
+    "limit_ms": 153500
+   },
    "input": [
     {
      "type": "mouse",
@@ -195,7 +263,11 @@
    ]
   },
   {
-   "ms": 125000,
+   "after": {
+    "wait": "inn",
+    "ms": 35500,
+    "limit_ms": 155500
+   },
    "shot": "spent",
    "input": [
     {
@@ -207,7 +279,11 @@
    ]
   },
   {
-   "ms": 131000,
+   "after": {
+    "wait": "inn",
+    "ms": 41500,
+    "limit_ms": 161500
+   },
    "shot": "skills",
    "input": [
     {
@@ -219,7 +295,11 @@
    ]
   },
   {
-   "ms": 133000,
+   "after": {
+    "wait": "inn",
+    "ms": 43500,
+    "limit_ms": 163500
+   },
    "shot": "hover",
    "input": [
     {
@@ -231,7 +311,11 @@
    ]
   },
   {
-   "ms": 135000,
+   "after": {
+    "wait": "inn",
+    "ms": 45500,
+    "limit_ms": 165500
+   },
    "shot": "sword",
    "input": [
     {
@@ -243,7 +327,11 @@
    ]
   },
   {
-   "ms": 137000,
+   "after": {
+    "wait": "inn",
+    "ms": 47500,
+    "limit_ms": 167500
+   },
    "shot": "shield"
   }
  ]
