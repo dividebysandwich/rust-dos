@@ -20073,13 +20073,13 @@ fn avi_stream_read_gives_a_short_last_chunk() {
 /// smaller than a block, if a chunk is empty, or if its only chunk is
 /// smaller than a block: a chunk is a sample if dwSampleSize is 0, read
 /// as a video stream's (`avi_stream_read_gives_a_frame_whatever_the_count`),
-/// and reads of fixed-size samples end at dwLength, with the error past
-/// the end that Windows 98's AVIFIL32 gives in other streams. Windows
-/// 11's AVIFIL32 gave no data where every
-/// chunk was smaller than a block. In the two mixes of sizes tried there,
-/// one for each block align, it gave none at the first sample after a
-/// small chunk. Empty chunks weren't tried. The Windows 98 probe has no
-/// empty chunks and none smaller than a block.
+/// and reads of fixed-size samples end at dwLength, with the counts, the
+/// whole samples in a buffer and the error past the end that Windows
+/// 98's AVIFIL32 gives in streams read by blocks. Windows 11's AVIFIL32
+/// gave no data where every chunk was smaller than a block. In the two
+/// mixes of sizes tried there, one for each block align, it gave none at
+/// the first sample after a small chunk. Empty chunks weren't tried. The
+/// Windows 98 probes have no empty chunks and none smaller than a block.
 #[test]
 fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
@@ -20092,14 +20092,17 @@ fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
         [7, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small", AUDS, small, &reads);
-    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength.
+    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength,
+    // counted and taken by a buffer as a stream read by blocks is.
     let sized = one_stream_avi(AUDS, [0, 4, 3], 4, &[3; 6]);
     let reads = [
         [1, 1, 16, 0, 4, 1, 4],
         [2, 4, 16, 0, 4, 1, 8],
-        [0, 2, 7, AVIERR_BUFFERTOOSMALL, 7, 1, 0],
-        [3, 1, 16, 0, 0, 0, 0],
-        [4, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [0, 2, 7, 0, 4, 1, 0],
+        [0, 0, 9, 0, 8, 2, 0],
+        [0, -2, 0, 0, 12, 3, 0],
+        [3, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [4, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small_sized", AUDS, sized, &reads);
     let mixed = one_stream_avi(AUDS, [0, 0, 6], 4, &[3, 4, 14, 6, 2, 12]);

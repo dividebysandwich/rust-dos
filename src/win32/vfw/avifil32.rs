@@ -1261,13 +1261,14 @@ fn block_read(
     Ok((chunk, offset, bytes, count))
 }
 
-/// The count of blocks of `align` bytes that AVIStreamRead's `samples`
-/// asks for, given a buffer of `size` bytes (or a size with no buffer),
-/// as Windows 98's AVIFIL32 counts them in
-/// `fixtures/probe-avi-read-convenient`. AVISTREAMREAD_CONVENIENT stays
-/// as it is. 0 is as many as `size` holds: with a buffer, as many as fit,
-/// and with no buffer and a size of 0, none. Another count below 0 is
-/// as many as 7FFFFFFFh bytes hold, which a buffer then limits.
+/// The count of samples of `align` bytes (blocks, or another stream's
+/// fixed-size samples) that AVIStreamRead's `samples` asks for, given a
+/// buffer of `size` bytes (or a size with no buffer), as Windows 98's
+/// AVIFIL32 counts them in `fixtures/probe-avi-read-convenient`.
+/// AVISTREAMREAD_CONVENIENT stays as it is. 0 is as many as `size` holds:
+/// with a buffer, as many as fit, and with no buffer and a size of 0,
+/// none. Another count below 0 is as many as 7FFFFFFFh bytes hold, which
+/// a buffer then limits.
 fn block_count(samples: i32, size: u32, align: u32) -> i32 {
     match samples {
         AVISTREAMREAD_CONVENIENT => samples,
@@ -1308,7 +1309,10 @@ fn past_end(size: u32) -> u32 {
 ///   with the chunk's size in `bytes` and 0 in `read`.
 /// - Another stream of fixed-size samples reads across its chunks and
 ///   ends at the header's length, as Wine reads it. The probe has no
-///   such stream.
+///   such stream, so it counts and fills a buffer by the probe's rules
+///   for fixed-size samples (`block_count`, `block_read`): 0 and other
+///   counts below 0 as there, and a buffer takes whole samples, so one
+///   smaller than a sample gets nothing, and no error.
 fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, start, samples, buffer, size, bytes_out, samples_out] = args else {
         unreachable!()
@@ -1350,15 +1354,19 @@ fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let sample_size = s.sample_size();
     let handle = file(cpu, slot).handle;
     if sample_size != 0 {
-        if start > first.saturating_add(length) {
+        // `from` and not `start`: with a negative dwStart, `start` can be
+        // past the end as a number below `first`.
+        if from >= length {
             return Some(past_end(size));
         }
-        let samples = if samples == AVISTREAMREAD_CONVENIENT {
-            size.checked_div(sample_size).unwrap_or(0)
-        } else {
-            samples.max(0) as u32
+        let mut samples = match block_count(samples, size, sample_size) {
+            AVISTREAMREAD_CONVENIENT => size / sample_size,
+            count => count as u32,
         };
-        let samples = (samples as i64).min(length as i64 - from as i64).max(0) as u32;
+        samples = samples.min(length - from);
+        if buffer != 0 {
+            samples = samples.min(size / sample_size);
+        }
         if samples == 0 {
             return Some(AVIERR_OK);
         }
@@ -1370,18 +1378,16 @@ fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let Some(at) = file(cpu, slot).avi.streams[n].locate(from) else {
             return Some(past_end(size));
         };
+        // At most `size`, as the buffer takes whole samples. Fewer where
+        // the data ends before dwLength.
         let want = samples as u64 * sample_size as u64;
-        let (done, error) = read_chunks(cpu, slot, n, at, buffer, want.min(size as u64));
+        let (done, error) = read_chunks(cpu, slot, n, at, buffer, want);
         if error != AVIERR_OK {
             return Some(error);
         }
         write_32(cpu, bytes_out, done);
         write_32(cpu, samples_out, done / sample_size);
-        return Some(if done as u64 == want {
-            AVIERR_OK
-        } else {
-            AVIERR_BUFFERTOOSMALL
-        });
+        return Some(AVIERR_OK);
     }
     // One sample of its own size, whatever the count.
     let Some(c) = file(cpu, slot).avi.streams[n]
