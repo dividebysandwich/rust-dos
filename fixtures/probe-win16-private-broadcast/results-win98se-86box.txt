@@ -1,7 +1,14 @@
-  window: WM_USER+n w 0001 l 00000011, InSendMessage 0
+WinExec of the other Win16 task: 9926
+WinExec of the Win32 program: 9863
+other task's window there, Win32 program's window there
+  own window: WM_USER+n w 0001 l 00000011, InSendMessage 0
 SendMessage(HWND_BROADCAST, WM_USER+1) returned 00000001
 PostMessage(HWND_BROADCAST, WM_USER+2) returned 00000001
-  window: WM_USER+n w 0002 l 00000022, InSendMessage 0
-  window: registered w 0003 l 00000033, InSendMessage 0
+  own window: WM_USER+n w 0002 l 00000022, InSendMessage 0
+  own window: registered w 0003 l 00000033, InSendMessage 0
 SendMessage(HWND_BROADCAST, registered) returned 00000001
+  other Win16 task's window: WM_USER+n w 0001 l 00000011, InSendMessage 1
+  other Win16 task's window: WM_USER+n w 0002 l 00000022, InSendMessage 0
+  other Win16 task's window: registered w 0003 l 00000033, InSendMessage 1
+  Win32 program's window: registered w 0003 l 00000033, InSendMessage 1
 done

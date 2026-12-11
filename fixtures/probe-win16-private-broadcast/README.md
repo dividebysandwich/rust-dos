@@ -9,21 +9,31 @@ rust-dos's 16-bit USER hands on to SendMessageA. The question is
 whether a Win16 program's broadcasts of private messages reach the
 windows.
 
-`wbcast.c` makes a top-level window, then broadcasts WM_USER+1 with
-SendMessage, WM_USER+2 with PostMessage and a message from
-RegisterWindowMessage with SendMessage, to HWND_BROADCAST (FFFFh). It
-pumps messages for half a second after each and logs what each call
-returned and which messages its window got.
+`wbcast.c` starts a second copy of itself (`WBCAST.EXE recv`), another
+Win16 task, and `W32RECV.EXE` (`w32recv.c`), a Win32 program. Each
+makes a top-level window and logs the messages it gets to a file of its
+own. Once both windows are there, `WBCAST.EXE` makes its own window and
+broadcasts WM_USER+1 with SendMessage, WM_USER+2 with PostMessage and a
+message from RegisterWindowMessage with SendMessage, to HWND_BROADCAST
+(FFFFh). It logs what each call returned and which messages its window
+got, waits for the other two to end, and copies their logs into its
+own.
 
 `build.sh` builds `WBCAST.EXE` with Open Watcom (`WATCOM` set to its
-folder) and marks it for Windows 3.10. `tools/guest_probe.py` ran it on
-Windows 98 SE in 86Box as `C:\WBCAST.EXE`, with its log
-`C:\WBCAST.TXT`: `results-win98se-86box.txt` is that log.
+folder), marks it for Windows 3.10, and builds `W32RECV.EXE`.
+`tools/guest_probe.py` ran them on Windows 98 SE in 86Box as
+`C:\WBCAST.EXE` and `C:\W32RECV.EXE`, with the log `C:\WBCAST.TXT`:
+`results-win98se-86box.txt` is that log.
 
-What Windows 98 SE does: the window gets all three broadcasts. The
-WM_USER+1 of SendMessage comes inside the call, the WM_USER+2 of
-PostMessage when the program next takes messages, and each call
-returns 1. A Win16 program's broadcasts of private messages reach its
-own window, where a Win32 program's reach none, its own included. The
-probe has no window of another task or of a Win32 program, so it
-doesn't show whether those get them.
+What Windows 98 SE does:
+
+- The private messages, WM_USER+1 and WM_USER+2, reach the windows of
+  both Win16 tasks and not the Win32 program's window. The sender's
+  own window gets the WM_USER+1 of SendMessage inside the call, the
+  other task's window with InSendMessage 1; the WM_USER+2 of
+  PostMessage comes when each task next takes messages.
+- The registered message reaches all three windows.
+- Each call returns 1.
+
+A Win32 program's broadcasts of private messages reach no window, its
+own included (`fixtures/probe-display-change-sent`).
