@@ -211,7 +211,7 @@ pub struct Disc<'a> {
 pub fn notes(image: &Image, disc: &Disc) -> Vec<String> {
     found(disc)
         .iter()
-        .filter_map(|f| note(image, disc, f))
+        .flat_map(|f| note(image, disc, f))
         .collect()
 }
 
@@ -293,9 +293,9 @@ pub fn found(disc: &Disc) -> Vec<Found> {
         .collect()
 }
 
-/// The note for protection `found` on an image that lacks something its
-/// check reads.
-fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
+/// The notes for protection `found` on an image that lacks something its
+/// check reads, each a line of the log.
+fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
     let shown = &image.shown;
     let named = if found.version.is_empty() {
         found.kind.name().to_string()
@@ -303,8 +303,13 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
         format!("{} {}", found.kind.name(), found.version)
     };
     match found.kind {
-        Kind::SafeDisc => safedisc::note(shown, image.raw, safedisc::has_record(&disc.pvd.0)),
-        Kind::CopyLok => copylok::variant(&disc.pvd.0).map(|v| copylok::note(shown, image.raw, v)),
+        Kind::SafeDisc => safedisc::note(shown, image.raw, safedisc::has_record(&disc.pvd.0))
+            .into_iter()
+            .collect(),
+        Kind::CopyLok => copylok::variant(&disc.pvd.0)
+            .map(|v| copylok::note(shown, image.raw, v))
+            .into_iter()
+            .collect(),
         // No game has been shown to need the subchannel, so its note says
         // only that some versions check it (see `securom`'s comment).
         Kind::SecuRom => {
@@ -318,11 +323,11 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
                     found.how,
                     if image.chd {
                         "mount the BIN and CUE the CHD file was made from, with the .sub \
-                         file that disc-archiver or redumper wrote beside the CUE sheet, as \
-                         rust-dos reads no subchannel from a CHD file"
+                         or .subcode file that disc-archiver or redumper wrote beside the \
+                         CUE sheet, as rust-dos reads no subchannel from a CHD file"
                     } else {
-                        "rip it again keeping the .sub file that disc-archiver or redumper \
-                         writes beside the CUE sheet"
+                        "rip it again keeping the .sub or .subcode file that disc-archiver \
+                         or redumper writes beside the CUE sheet or the .mds"
                     }
                 ));
             }
@@ -332,8 +337,8 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
                     Some("the DPM data, which SecuROM 4.8 and later time reads against")
                 }
                 securom::Era::Unknown => Some(
-                    "the DPM data, which SecuROM checks if it is 4.8 or later; the marks \
-                     don't tell which version this is",
+                    "the DPM data, which SecuROM checks if it is 4.8 or later, and the \
+                     marks don't tell whether it is",
                 ),
             };
             if let Some(lacks) = dpm.filter(|_| !image.dpm) {
@@ -344,7 +349,7 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
                     shown, named, found.how, lacks
                 ));
             }
-            (!said.is_empty()).then(|| said.join("\n"))
+            said
         }
         Kind::ProtectCd => {
             let mut lacks = Vec::new();
@@ -358,9 +363,9 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
                 lacks.push("the subchannel, which the check has needed in rust-dos");
             }
             if lacks.is_empty() {
-                return None;
+                return Vec::new();
             }
-            Some(format!(
+            vec![format!(
                 "{} is a {} disc ({}), and the image lacks {}. A dump of every track, as \
                  disc-archiver's or redumper's BIN and CUE, with the .sub or .subcode file \
                  beside the CUE sheet, keeps them",
@@ -368,7 +373,7 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
                 named,
                 found.how,
                 lacks.join(", and ")
-            ))
+            )]
         }
         _ => {
             let mut lacks = Vec::new();
@@ -386,12 +391,12 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
             } else {
                 format!(", and the image lacks {}", lacks.join(", "))
             };
-            Some(format!(
+            vec![format!(
                 "{} carries the marks of {} ({}). rust-dos hasn't been shown to pass its \
                  check{}. Make the most complete image: dump the disc with disc-archiver on \
                  Windows with --dpm always, and mount its .mds with the .sub beside it",
                 shown, named, found.how, lacking
-            ))
+            )]
         }
     }
 }
@@ -533,13 +538,12 @@ mod tests {
             "{}",
             note
         );
-        // Without either, both notes.
-        let note = joined(&image(true, 1, false, false), &d);
-        assert!(
-            note.contains("has no subchannel data") && note.contains("lacks the DPM data"),
-            "{}",
-            note
-        );
+        // Without either, both notes, each a line of its own.
+        let both = notes(&image(true, 1, false, false), &d);
+        assert_eq!(both.len(), 2, "{:?}", both);
+        assert!(both[0].contains("has no subchannel data"), "{:?}", both);
+        assert!(both[1].contains("lacks the DPM data"), "{:?}", both);
+        assert!(both.iter().all(|n| !n.contains('\n')), "{:?}", both);
         // An .mds with the DPM data and no subchannel gets only the
         // subchannel's line; with both, nothing.
         let note = joined(&image(true, 1, false, true), &d);
