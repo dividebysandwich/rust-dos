@@ -389,7 +389,8 @@ pub fn destroyed(cpu: &mut Cpu, id: u32, o: &Object) {
     }
     if d.dd_iface != 0 {
         if d.params.get(PP_WINDOWED) == Some(&0) {
-            directdraw::restore_display_mode(cpu, &[d.dd_iface]);
+            // WM_DISPLAYCHANGE posted, as in `build_into`.
+            directdraw::restore_display_mode_posted(cpu, &[d.dd_iface]);
             // DDSCL_NOWINDOWCHANGES, as in `build_into`: the device never
             // had DirectDraw change its window, so leaving exclusive mode
             // doesn't either.
@@ -555,8 +556,12 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
         Some(0) => Ok(()),
         _ => Err(D3DERR_INVALIDCALL),
     };
+    // The mode is set and given back with the WM_DISPLAYCHANGE posted
+    // (`directdraw::set_display_mode_posted`): the program's
+    // SetDisplayMode sends it from a task, and none can start in the
+    // middle of CreateDevice or Reset (#3831).
     if windowed {
-        directdraw::restore_display_mode(cpu, &[dd_iface]);
+        directdraw::restore_display_mode_posted(cpu, &[dd_iface]);
         let window = if p[PP_WINDOW] != 0 {
             p[PP_WINDOW]
         } else {
@@ -597,7 +602,7 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
             &[dd_iface, focus, flags],
         ))?;
         let bpp = display_bpp(p[PP_FORMAT]).ok_or(D3DERR_INVALIDCALL)?;
-        ok(directdraw::set_display_mode(
+        ok(directdraw::set_display_mode_posted(
             cpu,
             &[dd_iface, size.0, size.1, bpp],
         ))?;

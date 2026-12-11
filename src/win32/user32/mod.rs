@@ -166,6 +166,11 @@ pub struct State {
     /// The foreground window as threads with a palette ended, for
     /// `palette::task_ended`; None when none of them had one.
     pub palette_exit: Option<u32>,
+    /// While a program's call that changes the display's mode runs
+    /// (`sysparams::holding_notice`): Some, with the wParam and lParam
+    /// of the WM_DISPLAYCHANGE the call sends before it returns once the
+    /// mode changed. Only within that call, so save states leave it out.
+    pub display_notice: Option<Option<(u32, u32)>>,
     /// The step of the cascade the last overlapped window of
     /// CW_USEDEFAULT took (`window::next_default_place`).
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
@@ -1554,5 +1559,6 @@ crate::state_fields!(State {
     hook_modules
 } skip {
     help,
-    palette_exit
+    palette_exit,
+    display_notice
 });

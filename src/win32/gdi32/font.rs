@@ -3158,7 +3158,10 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 ///
 /// The file is kept by its full path, which tells it is a file added
 /// already, by the program or as an installed font (`load_installed`),
-/// however it was named (`added_fonts`).
+/// however it was named (`added_fonts`). The file of one of Windows' own
+/// fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts its one font
+/// and adds nothing: GDI has that face already, as Windows 98 has its
+/// installed fonts loaded.
 pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::winmm::mci::media::read_file;
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
@@ -3170,12 +3173,25 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    let (_, bytes) = font_data(cpu, &name, bytes, read_file);
+    let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
+    init(cpu);
+    if shown_font(cpu, &data_path) {
+        return Some(1);
+    }
     let file = added_file(name, &bytes);
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
-    init(cpu);
     gdi(cpu).font_files.push(file);
     Some(count)
+}
+
+/// Whether the font data at the DOS path `path` is the file of one of
+/// Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
+/// (`outlines::font_files`). It is the font GDI draws its built-in face
+/// with, which it has already: added again, its file would give a second
+/// face of the same name, drawn from the file without Windows 98's
+/// widths, or one named Rust DOS for Liberation's.
+fn shown_font(cpu: &Cpu, path: &str) -> bool {
+    cpu.bus.disk.is_system_entry(path)
 }
 
 /// The path and the bytes of the fonts of the file at `path`, whose
@@ -3258,7 +3274,9 @@ pub(super) fn load_installed(cpu: &mut Cpu) {
             continue;
         };
         let (data_path, bytes) = font_data(cpu, &path, bytes, disk_file);
-        if !loaded.insert(data_path.to_ascii_uppercase()) {
+        // A setup may list Arial's file and the rest, which GDI has as
+        // its built-in faces, as Encarta 97 lists its ARIAL.TTF.
+        if shown_font(cpu, &data_path) || !loaded.insert(data_path.to_ascii_uppercase()) {
             continue;
         }
         let file = added_file(path, &bytes);
@@ -3372,12 +3390,17 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// RemoveFontResourceA(file): the file is found by its full path, as
-/// AddFontResourceA keeps it.
+/// AddFontResourceA keeps it. The file of one of Windows' own fonts
+/// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
+/// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
     let name = crate::win32::kernel32::path::full_path(cpu, &name);
+    if shown_font(cpu, &name) {
+        return Some(TRUE);
+    }
     let files = &mut gdi(cpu).font_files;
     match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
         Some(i) => {
