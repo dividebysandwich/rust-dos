@@ -333,6 +333,10 @@ The results that aren't clean, and why:
   differences are Windows 95's own: it has no WM_UNINITMENUPOPUP,
   WM_MENUCOMMAND or TrackMouseEvent, and keeps a BS_USERBUTTON a user
   button where XP makes it a push button.
+- user32 `msg.c:9028`: a SendMessageTimeoutA that times out leaves the
+  last error as it was, as Windows 98 SE does
+  (`fixtures/probe-send-message-timeout`). The test wants ERROR_TIMEOUT,
+  or 0 through `broken()` for Windows 9x.
 - user32 `win.c:4252` and `4264`: the clip box of a CS_PARENTDC
   window's DC, which Wine marks `todo_wine` too.
 - dsound `dsound.c:1087`: DSOUND.DLL is still loaded after the last
