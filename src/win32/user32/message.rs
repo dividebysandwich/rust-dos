@@ -180,7 +180,6 @@ const PM_REMOVE: u32 = 0x0001;
 const PM_NOYIELD: u32 = 0x0002;
 
 pub const HWND_BROADCAST: u32 = 0xFFFF;
-const ERROR_TIMEOUT: u32 = 1460;
 
 /// A message in a queue, as MSG has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -554,7 +553,8 @@ const SEND_WP: usize = 2;
 const SEND_LP: usize = 3;
 const SEND_RESULT: usize = 4;
 /// What it is: a send within the thread (0), the wait for another
-/// thread's reply (1), a send with a timeout's place for the result (2).
+/// thread's reply (1), a send with a timeout's place for the result (2),
+/// the wait for another thread's reply to such a send (3).
 const SEND_KIND: usize = 5;
 const SEND_ID: usize = 6;
 const SEND_OUT: usize = 7;
@@ -675,9 +675,20 @@ fn send_other(cpu: &mut Cpu, tid: u32, mut sent: Sent, timeout: Option<(u32, u32
             queue_send(cpu, tid, sent.clone(), deadline)
         }
     };
-    let out = timeout.map_or(0, |(_, out)| out);
+    let (kind, out) = wait_kind(timeout);
     let (hwnd, msg, wp, lp) = (sent.hwnd, sent.message, sent.wparam, sent.lparam);
-    task::start(cpu, TASK_SEND, vec![hwnd, msg, wp, lp, 0, 1, id, out], 0)
+    task::start(cpu, TASK_SEND, vec![hwnd, msg, wp, lp, 0, kind, id, out], 0)
+}
+
+/// The kind of the wait for another thread's reply, and where the result
+/// goes: SendMessageTimeoutA's (3) returns TRUE with the result in `out`,
+/// if it isn't NULL, as on Windows 98 SE
+/// (fixtures/probe-send-message-timeout).
+fn wait_kind(timeout: Option<(u32, u32)>) -> (u32, u32) {
+    match timeout {
+        Some((_, out)) => (3, out),
+        None => (1, 0),
+    }
 }
 
 /// SendMessage16(hwnd, message, wParam, lParam), the built-in Windows's
@@ -777,11 +788,11 @@ fn resume_wait(
     timeout: Option<(u32, u32)>,
 ) -> Option<Option<u32>> {
     let id = awaited_reply(cpu)?;
-    let out = timeout.map_or(0, |(_, out)| out);
+    let (kind, out) = wait_kind(timeout);
     Some(task::start(
         cpu,
         TASK_SEND,
-        vec![hwnd, msg, wp, lp, 0, 1, id, out],
+        vec![hwnd, msg, wp, lp, 0, kind, id, out],
         0,
     ))
 }
@@ -832,7 +843,7 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
 
 /// SendMessageA's steps.
 pub fn send_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
-    if t.var(SEND_KIND) == 1 {
+    if matches!(t.var(SEND_KIND), 1 | 3) {
         return reply_step(cpu, t, value);
     }
     let hwnd = t.var(SEND_HWND);
@@ -890,8 +901,10 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         let (msg, wp, lp) = (t.var(SEND_MSG), t.var(SEND_WP), t.var(SEND_LP));
                         marshal::unpack(cpu, msg, wp, lp, &data);
                     }
-                    if t.var(SEND_OUT) != 0 {
-                        cpu.bus.guest_write_32(t.var(SEND_OUT), result);
+                    if t.var(SEND_KIND) == 3 {
+                        if t.var(SEND_OUT) != 0 {
+                            cpu.bus.guest_write_32(t.var(SEND_OUT), result);
+                        }
                         return Next::Done(TRUE);
                     }
                     return Next::Done(result);
@@ -904,7 +917,11 @@ fn reply_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if deadline != 0 && now >= deadline {
                     q.waiting.retain(|&(w, _)| w != id);
                     take_back_send(&mut state.queues, id);
-                    set_error(cpu, ERROR_TIMEOUT);
+                    // Windows 98 SE leaves the last error as it was and
+                    // the result 0 (fixtures/probe-send-message-timeout).
+                    if t.var(SEND_OUT) != 0 {
+                        cpu.bus.guest_write_32(t.var(SEND_OUT), 0);
+                    }
                     return Next::Done(0);
                 }
                 if let Some(next) = handle_sent(cpu, 1) {
@@ -1107,7 +1124,8 @@ pub fn send_message_timeout(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(next) = resume_wait(cpu, hwnd, msg, wp, lp, Some((timeout, out))) {
             return next;
         }
-        set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
+        // Windows 98 SE leaves the last error as it was
+        // (fixtures/probe-send-message-timeout).
         return Some(0);
     }
     send(cpu, hwnd, msg, wp, lp, Some((timeout, out)))
