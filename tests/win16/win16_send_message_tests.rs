@@ -455,6 +455,46 @@ fn in_send_message_is_0_while_another_tasks_posted_message_is_handled() {
 }
 
 #[test]
+fn a_tasks_posted_broadcast_of_a_private_message_reaches_the_windows() {
+    // The program posts a message from WM_USER to 0xBFFF to
+    // HWND_BROADCAST, and ends with exit code 1 if PostMessage returns
+    // nonzero, else 2. CHILD ends with exit code 7 once its window QB gets
+    // the message. On Windows 98 SE a Win16 program's broadcast of such a
+    // message reaches its own window, and PostMessage returns 1, where a
+    // Win32 program's reaches none
+    // (fixtures/probe-win16-private-broadcast). The broadcast goes to
+    // every top-level window, as others do.
+    const POSTED: u16 = WM_USER + 0x40;
+    let mut child = Program::default();
+    child.create_window(b"QB\0");
+    child.msg_space();
+    child.push_msg();
+    child
+        .code
+        .push(0)
+        .push(POSTED)
+        .push(POSTED)
+        .call("USER", GET_MESSAGE)
+        .emit(&[0xB0, 0x07]) // mov al,7
+        .exit_al();
+
+    let mut p = Program::default();
+    p.start_and_wait(b"C:\\CHILD.EXE\0", b"QB\0");
+    p.code
+        .push(HWND_BROADCAST)
+        .push(POSTED)
+        .push(0)
+        .push(0)
+        .push(0)
+        .call("USER", POST_MESSAGE);
+    p.need_ax(true);
+    p.code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let others = vec![("CHILD.EXE", child.build(Some("CHILD")), 7)];
+    let (exit, log) = run_tasks("posted_broadcast", p.build(None), others);
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
 fn in_send_message_stays_nonzero_after_messages_sent_while_handling_one() {
     // While QR's procedure handles CHILD's message, it sends one to QB,
     // which CHILD handles as it waits for its own reply, and

@@ -586,14 +586,10 @@ fn send(
     timeout: Option<(u32, u32)>,
 ) -> Option<u32> {
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        let Some(windows) = broadcast_windows(cpu, msg) else {
             return Some(TRUE);
-        }
-        // Program Manager answers DDE from its first broadcast on.
-        if msg == super::progman::WM_DDE_INITIATE {
-            super::progman::server(cpu);
-        }
-        return broadcast(cpu, msg, wp, lp, BROADCAST_SEND);
+        };
+        return broadcast(cpu, msg, wp, lp, BROADCAST_SEND, windows);
     }
     let state = user(cpu);
     let Some(w) = state.window(hwnd) else {
@@ -1125,10 +1121,10 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        let Some(windows) = broadcast_windows(cpu, msg) else {
             return Some(TRUE);
-        }
-        return broadcast(cpu, msg, wp, lp, BROADCAST_NOTIFY);
+        };
+        return broadcast(cpu, msg, wp, lp, BROADCAST_NOTIFY, windows);
     }
     let Some(w) = user(cpu).window(hwnd) else {
         set_error(cpu, ERROR_INVALID_WINDOW_HANDLE);
@@ -1279,10 +1275,10 @@ pub fn post_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let progman = super::progman::proc_address(cpu);
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        if private_broadcast(msg) {
+        let Some(windows) = broadcast_windows(cpu, msg) else {
             return Some(TRUE);
-        }
-        for h in user(cpu).top_levels() {
+        };
+        for h in windows {
             // Program Manager's window has no thread whose queue is read.
             let Some(tid) = user(cpu)
                 .window(h)
@@ -2073,20 +2069,57 @@ const BROADCAST_SEND: u32 = 0;
 const BROADCAST_NOTIFY: u32 = 1;
 const BROADCAST_SYSTEM: u32 = 2;
 
-/// Whether a broadcast of `msg` reaches no window: on Windows 98 SE
-/// PostMessageA, SendMessageA and SendNotifyMessageA to the broadcast
-/// address give a message from WM_USER to 0xBFFF to none and return
-/// TRUE, and one of RegisterWindowMessageA's to all
-/// (fixtures/probe-display-change-sent).
-fn private_broadcast(msg: u32) -> bool {
-    (WM_USER..0xC000).contains(&msg)
+/// The top-level windows that a broadcast of `msg` by the running thread
+/// goes to, or None when it goes to none and the call returns TRUE.
+///
+/// On Windows 98 SE PostMessageA, SendMessageA and SendNotifyMessageA of
+/// a Win32 program to the broadcast address give a message from WM_USER
+/// to 0xBFFF to no window, and one of RegisterWindowMessageA's to all
+/// (fixtures/probe-display-change-sent). A Win16 task's SendMessage and
+/// PostMessage to the broadcast address, which 16-bit USER hands on to
+/// these, give such a message to the windows of Win16 tasks, its own
+/// and another's, and not to a Win32 program's window, and return 1; a
+/// registered message goes to all of them
+/// (fixtures/probe-win16-private-broadcast). The launcher that
+/// Civilization II Multiplayer Gold's IVI_95NT.EXE starts broadcasts
+/// WM_USER with SendMessage.
+///
+/// Program Manager's window, which Explorer has on Windows 98 from the
+/// start, is made here by the first broadcast of WM_DDE_INITIATE, before
+/// the windows are listed, so that it gets the message: SendMessageA's
+/// and SendNotifyMessageA's broadcasts reach it, and PostMessageA's skip
+/// it, as it has no queue.
+fn broadcast_windows(cpu: &mut Cpu, msg: u32) -> Option<Vec<u32>> {
+    if msg == super::progman::WM_DDE_INITIATE {
+        super::progman::server(cpu);
+    }
+    let win32 = &cpu.bus.win32;
+    let windows = win32.user.top_levels();
+    if !(WM_USER..0xC000).contains(&msg) {
+        return Some(windows);
+    }
+    if !crate::win16::is_task(win32, current_tid(cpu)) {
+        return None;
+    }
+    let of_task = |h: &u32| {
+        let tid = win32.user.window(*h).map_or(0, |w| w.tid);
+        crate::win16::is_task(win32, tid)
+    };
+    Some(windows.into_iter().filter(of_task).collect())
 }
 
-/// Give `msg` with `wp` and `lp` to the top-level windows there are now,
-/// one after the other, as `how` says.
-fn broadcast(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32, how: u32) -> Option<u32> {
+/// Give `msg` with `wp` and `lp` to `windows`, one after the other, as
+/// `how` says.
+fn broadcast(
+    cpu: &mut Cpu,
+    msg: u32,
+    wp: u32,
+    lp: u32,
+    how: u32,
+    windows: Vec<u32>,
+) -> Option<u32> {
     let mut vars = vec![msg, wp, lp, how, 0];
-    vars.extend(user(cpu).top_levels());
+    vars.extend(windows);
     task::start(cpu, TASK_BROADCAST, vars, 0)
 }
 
@@ -2094,7 +2127,8 @@ fn broadcast(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32, how: u32) -> Option<u32>
 /// it at the end of a call that returns 0 when it succeeds, as
 /// ChangeDisplaySettings does with WM_DISPLAYCHANGE: the call returns 0.
 pub fn notify_all(cpu: &mut Cpu, msg: u32, wp: u32, lp: u32) -> Option<u32> {
-    broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM)
+    let windows = user(cpu).top_levels();
+    broadcast(cpu, msg, wp, lp, BROADCAST_SYSTEM, windows)
 }
 
 /// The variables of a broadcast: the message, its parameters, how the
