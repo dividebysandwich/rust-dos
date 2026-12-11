@@ -1580,10 +1580,10 @@ pub fn wide_to_ansi(cpu: &Cpu, units: &[u16]) -> Vec<u8> {
     text::wide_to_ansi(cpu, units)
 }
 
-/// What CreateEventA gives for an event named `name` (None or "": no
-/// name), manual-reset or not, signalled or not.
-pub fn create_event(cpu: &mut Cpu, manual: bool, signaled: bool, name: Option<String>) -> u32 {
-    sync::new_event(cpu, manual, signaled, name)
+/// CreateEventA(attributes, manual, initial, name), for SHLWAPI's
+/// wrapper of CreateEventW.
+pub fn create_event_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sync::create_event(cpu, args)
 }
 
 /// The UTF-16 string at `at` up to its zero, without it. None if a page

@@ -31,12 +31,19 @@
 //! `rundll32 advpack.dll,DelNodeRunDLL32 "folder"` in RunOnce, to delete
 //! its temporary folder after the restart.
 //!
+//! RegInstall installs a section of the INF that a module carries as its
+//! REGINST resource, as COM DLLs such as MSXML 3 register themselves. It
+//! writes the INF, with the strings it defines, to a file in the
+//! temporary folder, installs it as LaunchINFSection does, and deletes
+//! the file at the end.
+//!
 //! The folder of the INF, which the source files are in, is its path's,
 //! or else the current folder if the INF is there, or else Windows' INF
 //! folder. A failure stops the install where Wine's ADVPACK stops it:
 //! after the commands of a list that one of them failed in, at a DLL
 //! that doesn't load or has no registration function, or when the files
-//! can't be copied. The function then returns 1 (ADV_FAILURE), else 0.
+//! can't be copied. The function then returns 1 (ADV_FAILURE), else 0;
+//! RegInstall returns E_FAIL or S_OK.
 //! Windows' ADVPACK says what failed in a message box unless the install
 //! is quiet; here the log says it.
 //!
@@ -372,6 +379,9 @@ fn reg_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let section = read_line(cpu, section).unwrap_or_default();
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     let Ok((at, size)) = kernel32::resource_named(cpu, module, "REGINST", "REGINST") else {
         cpu.bus
             .log_string(&format!("[W32] ADVPACK.RegInstall: {module:08X} has no REGINST"));
@@ -380,10 +390,18 @@ fn reg_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut resource = vec![0; size as usize];
     cpu.bus.guest_read_bytes(at, &mut resource);
     let given = table_strings(cpu, table)?;
-    let path = super::process(cpu)
+    // The module's path as GetModuleFileNameA gives it: NULL is the
+    // program, as it is for the resource above.
+    let process = super::process(cpu);
+    let base = if module == 0 {
+        process.image_base
+    } else {
+        module
+    };
+    let path = process
         .modules
         .iter()
-        .find(|m| m.base == module)
+        .find(|m| m.base == base)
         .map(|m| m.path.clone())
         .unwrap_or_default();
     let names_sys = given

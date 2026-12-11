@@ -820,8 +820,10 @@ fn find_for(
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
     // Windows 98 SE's FindResourceA leaves the last error as it was when
-    // the module has no such type, name or resource data
-    // (fixtures/probe-reginstall), where Windows NT sets these errors.
+    // the module has no such type or name (fixtures/probe-reginstall),
+    // where Windows NT sets these errors. A module without resources and
+    // a language FindResourceExA asks for that the resource lacks end in
+    // the same lookup, so they leave it too; the probe didn't try them.
     let not_found = [
         ERROR_RESOURCE_DATA_NOT_FOUND,
         ERROR_RESOURCE_TYPE_NOT_FOUND,

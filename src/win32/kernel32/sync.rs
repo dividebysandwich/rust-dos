@@ -79,13 +79,11 @@ fn open(cpu: &mut Cpu, at: u32, same: fn(&Kind) -> bool) -> Option<u32> {
 /// CreateEventA(attributes, manual, initial, name).
 pub(super) fn create_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = name_at(cpu, args[3])?;
-    Some(new_event(cpu, args[1] != 0, args[2] != 0, name))
-}
-
-/// CreateEventA's event, with its name read already ("" is none).
-pub(super) fn new_event(cpu: &mut Cpu, manual: bool, signaled: bool, name: Option<String>) -> u32 {
-    let name = name.filter(|n| !n.is_empty());
-    create(cpu, Kind::Event { manual, signaled }, name)
+    let kind = Kind::Event {
+        manual: args[1] != 0,
+        signaled: args[2] != 0,
+    };
+    Some(create(cpu, kind, name))
 }
 
 /// OpenEventA(access, inherit, name).

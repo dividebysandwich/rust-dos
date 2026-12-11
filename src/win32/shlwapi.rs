@@ -276,21 +276,12 @@ fn find_resource_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CreateEventWrapW(attributes, manual, initial, name), ordinal 51:
-/// CreateEventA's event. Windows 98 SE's reads the name as CreateEventA
-/// does, an ANSI string at that address, so a Unicode name in ASCII
-/// gives its first character, the bytes before the first zero.
+/// CreateEventA with the same arguments. Windows 98 SE's reads the name
+/// as CreateEventA does, an ANSI string at that address, so a Unicode
+/// name in ASCII gives its first character, the bytes before the first
+/// zero. Passing the call on keeps the name read in one place.
 fn create_event_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let name = match args[3] {
-        0 => None,
-        at => {
-            let bytes = cpu.bus.guest_read_asciiz(at, 0x1_0000);
-            if cpu.bus.guest_faulted() {
-                return None;
-            }
-            Some(crate::dosstr::from_bytes(&bytes))
-        }
-    };
-    Some(kernel32::create_event(cpu, args[1] != 0, args[2] != 0, name))
+    kernel32::create_event_a(cpu, args)
 }
 
 #[cfg(test)]
