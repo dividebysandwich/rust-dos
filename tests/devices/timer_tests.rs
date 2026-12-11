@@ -381,6 +381,83 @@ fn bios_timer_handler_returns_with_the_interrupted_flags() {
     }
 }
 
+#[test]
+fn int_1ah_returns_with_interrupts_enabled() {
+    use rust_dos::cpu::CpuFlags;
+    // 5th Fleet's sound detection delays in a loop on INT 1Ah's tick
+    // count with interrupts off, its caller having disabled them.
+    // INT 1Ah returns with IF set (probed on the AMI 286 system BIOS
+    // in 86Box: fixtures/probe-int1a-sti), so the pending timer
+    // interrupt counts the tick the loop waits for. Restoring the
+    // caller's IF=0 left the tick frozen at its start value and the
+    // loop running forever on "Looking for Sound Card ...".
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.set_ss(0x3000);
+    cpu.set_sp(0x0100);
+    cpu.set_cpu_flags(CpuFlags::CF);
+    cpu.push(cpu.flags16());
+    cpu.push(0x1234);
+    cpu.push(0x0100);
+    cpu.set_cpu_flags(CpuFlags::ZF);
+
+    rust_dos::interrupts::return_from_hle(&mut cpu, 0x1A);
+
+    assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x0100));
+    assert!(cpu.get_cpu_flag(CpuFlags::IF), "INT 1Ah returns with IF set");
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF), "the handler's CF stands");
+    assert!(cpu.get_cpu_flag(CpuFlags::ZF), "the handler's ZF stands");
+
+    // A plain service still restores the caller's IF=0.
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.set_ss(0x3000);
+    cpu.set_sp(0x0100);
+    cpu.set_cpu_flags(CpuFlags::empty());
+    cpu.push(cpu.flags16());
+    cpu.push(0x1234);
+    cpu.push(0x0100);
+    cpu.set_cpu_flags(CpuFlags::ZF);
+
+    rust_dos::interrupts::return_from_hle(&mut cpu, 0x21);
+
+    assert!(!cpu.get_cpu_flag(CpuFlags::IF), "INT 21h keeps the caller's IF");
+}
+
+#[test]
+fn int_1ah_v86_return_writes_if_into_the_stacked_flags() {
+    use rust_dos::cpu::{CpuFlags, Seg};
+    // Under a guest's own v86 monitor the return goes through the
+    // BIOS's IRET: the IF result rides in the stacked flags word at
+    // SS:SP+4 (the frame INT pushed), not in the live flags.
+    for (vector, leaves_if_set) in [(0x1A, true), (0x21, false)] {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.set_ss(0x3000);
+        cpu.set_sp(0x0100);
+        cpu.set_cpu_flags(CpuFlags::CF);
+        cpu.push(cpu.flags16());
+        cpu.push(0x1234);
+        cpu.push(0x0100);
+        cpu.set_cpu_flags(CpuFlags::ZF);
+        cpu.set_cpu_flag(CpuFlags::VM, true); // v86, with an IDT of the guest's own
+        assert!(cpu.guest_v86(), "INT {vector:02X}h setup");
+
+        rust_dos::interrupts::return_from_hle(&mut cpu, vector);
+
+        assert_eq!(
+            (cpu.cs(), cpu.ip()),
+            (0xF000, rust_dos::bios::IRET_HANDLER),
+            "INT {vector:02X}h returns through the BIOS IRET"
+        );
+        let stacked = cpu
+            .read_u16(Seg::SS, cpu.sp().wrapping_add(4) as u32)
+            .expect("the stacked flags word");
+        assert_eq!(
+            stacked & CpuFlags::IF.bits() as u16 != 0,
+            leaves_if_set,
+            "INT {vector:02X}h stacked IF"
+        );
+    }
+}
+
 /// Whale's Voyage's music player hooks INT 1Ch with PUSHA, PUSH CS, POP
 /// DS ... POPA, IRET, and so returns with DS set to its own segment. The
 /// IBM AT's timer interrupt saves DS, AX and DX around INT 1Ch, so the
