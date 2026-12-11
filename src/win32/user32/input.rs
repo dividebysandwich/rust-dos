@@ -1353,11 +1353,12 @@ const K_DEACTIVATE: u32 = 4;
 /// foreground came to the queue from another one, which WM_ACTIVATEAPP
 /// tells; a click activates (WA_CLICKACTIVE); SetFocus activates the
 /// window of the one it gives the focus, so the activation gives the
-/// window none.
+/// window none; the CBT hook has been asked (`activate_step`).
 const F_FOREGROUND: u32 = 1;
 const F_SWITCHED: u32 = 2;
 const F_CLICK: u32 = 4;
 const F_NOFOCUS: u32 = 8;
+const F_HOOKED: u32 = 16;
 
 const WA_CLICKACTIVE: u32 = 2;
 
@@ -2011,7 +2012,13 @@ pub fn activate_in_queue(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn start_activation(cpu: &mut Cpu, hwnd: u32, flags: u32, other: u32) -> Option<u32> {
     let previous = active(cpu);
     let vars = vec![K_ACTIVATE, hwnd, previous, 0, 0, flags, other];
-    task::start(cpu, TASK_INPUT, vars, 0)
+    // Room for the CBTACTIVATESTRUCT that a CBT hook gets.
+    let scratch = if super::hook::has(cpu, window::WH_CBT) {
+        8
+    } else {
+        0
+    };
+    task::start(cpu, TASK_INPUT, vars, scratch)
 }
 
 /// The places of the activation's variables: whether WM_QUERYNEWPALETTE
@@ -2082,12 +2089,45 @@ fn activate_app_list(state: &State, app: u32, wp: u32, lp: u32, list: &mut Vec<u
     }
 }
 
-fn activate_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
+fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let (hwnd, previous) = (t.var(1), t.var(2));
     let queue = current_queue(cpu);
     loop {
         match t.step {
             0 => {
+                // The CBT hook is asked first, with HCBT_ACTIVATE and a
+                // CBTACTIVATESTRUCT (fMouse, hWndActive), for an
+                // activation that changes the active window or the
+                // foreground. A nonzero answer stops it before anything
+                // changes, and the window that was active stays so, as
+                // on Windows 98 SE (fixtures/probe-cbt-activate).
+                let state = user(cpu);
+                let flags = t.var(A_FLAGS);
+                let from = state.input.foreground;
+                let take = flags & F_FOREGROUND != 0 || from == 0;
+                let changes = hwnd != previous || (take && from != queue);
+                if flags & F_HOOKED == 0
+                    && hwnd != 0
+                    && changes
+                    && t.scratch != 0
+                    && state.is_window(hwnd)
+                    && super::hook::has(cpu, window::WH_CBT)
+                {
+                    t.set(A_FLAGS, flags | F_HOOKED);
+                    let mouse = (flags & F_CLICK != 0) as u32;
+                    write_words(cpu, t.scratch, &[mouse, previous]);
+                    let code = window::HCBT_ACTIVATE;
+                    return super::hook::call(cpu, window::WH_CBT, code, hwnd, t.scratch, 50);
+                }
+                t.step = 51;
+            }
+            50 => {
+                if value != 0 {
+                    return Next::Done(previous);
+                }
+                t.step = 51;
+            }
+            51 => {
                 // The queue comes to the foreground: the one that was
                 // there learns it when its thread next looks for
                 // messages.
@@ -2367,6 +2407,9 @@ fn switch_step(cpu: &Cpu, t: &mut Task) -> Next {
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 2);
                 }
             }
+            // SetForegroundWindow fails when a CBT hook refused the
+            // activation (fixtures/probe-cbt-activate).
+            _ if t.var(4) != 0 && active(cpu) != t.var(5) => return Next::Done(FALSE),
             _ => return Next::Done(t.var(1)),
         }
     }
