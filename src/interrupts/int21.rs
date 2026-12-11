@@ -1255,7 +1255,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case("COMMAND.COM"));
                 let target_filename = if is_command_com { "Z:\\COMMAND.COM".to_string() } else { filename.clone() };
-                let target_cmd_tail_bytes = cmd_tail.clone();
+                let target_cmd_tail_bytes = cmd_tail;
 
                 // DOS 3.0+ puts a word count of 1 and the program's fully
                 // qualified path after the environment. Programs find their
