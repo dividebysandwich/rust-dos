@@ -19,13 +19,10 @@ const DRIVE_CDROM: u32 = 5;
 const ERROR_BAD_PATHNAME: u32 = 161;
 
 /// The drives a Windows program sees (0 for A:), in order: those there
-/// are, but not rust-dos's own drives held in memory (Z: and the built-in
-/// Ultrasound software), which a real PC doesn't have. Their files stay
-/// reachable by path.
-fn drives(cpu: &Cpu) -> impl Iterator<Item = u8> + '_ {
-    (0..LASTDRIVE).filter(|&d| {
-        cpu.bus.disk.is_mounted(d) && cpu.bus.disk.drive_kind(d) != Some(DriveKind::Virtual)
-    })
+/// are, but not rust-dos's own drives held in memory
+/// (`windows_drive_kind`).
+pub(crate) fn drives(cpu: &Cpu) -> impl Iterator<Item = u8> + '_ {
+    (0..LASTDRIVE).filter(|&d| cpu.bus.disk.windows_drive_kind(d).is_some())
 }
 
 /// A bit for each drive there is, A: the lowest.
@@ -71,9 +68,11 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 /// drive, and NULL, "\" and "/" the current one. "C:" alone, a folder or
 /// a file, even one that is there, are DRIVE_NO_ROOT_DIR, as are drives
 /// that aren't there and rust-dos's own drives held in memory
-/// (`drives`). An empty string, or one that starts with a character
-/// other than a letter, "\" or ".", sets ERROR_BAD_PATHNAME. The root of
-/// a hard disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
+/// (`windows_drive_kind`). An empty string, and a colon after a
+/// character that isn't a letter ("1:\", "?:\", "1:"), set
+/// ERROR_BAD_PATHNAME; other strings that name no root, such as "?",
+/// "1" or "/WINDOWS", leave the last error as it was. The root of a hard
+/// disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = if args[0] == 0 {
         cpu.bus.disk.get_current_drive()
@@ -84,18 +83,20 @@ pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic() => {
                 letter.to_ascii_uppercase() - b'A'
             }
-            [letter, ..] if letter.is_ascii_alphabetic() || *letter == b'\\' || *letter == b'.' => {
-                return Some(DRIVE_NO_ROOT_DIR);
-            }
-            _ => {
+            [] => {
                 set_error(cpu, ERROR_BAD_PATHNAME);
                 return Some(DRIVE_NO_ROOT_DIR);
             }
+            [first, b':', ..] if !first.is_ascii_alphabetic() => {
+                set_error(cpu, ERROR_BAD_PATHNAME);
+                return Some(DRIVE_NO_ROOT_DIR);
+            }
+            _ => return Some(DRIVE_NO_ROOT_DIR),
         }
     };
-    Some(match cpu.bus.disk.drive_kind(drive) {
-        // A drive that isn't there, and rust-dos's own drives held in
-        // memory, which a real PC doesn't have (`drives`).
+    Some(match cpu.bus.disk.windows_drive_kind(drive) {
+        // A drive that isn't there, or one of rust-dos's own drives held
+        // in memory, which windows_drive_kind never gives.
         None | Some(DriveKind::Virtual) => DRIVE_NO_ROOT_DIR,
         Some(DriveKind::Floppy) => DRIVE_REMOVABLE,
         Some(DriveKind::HardDisk) => {
@@ -133,8 +134,10 @@ pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// What GetDiskFreeSpaceA gives for `drive` (0 for A:): sectors per
 /// cluster, free clusters, bytes per sector and total clusters, or None
-/// for a drive that isn't there. MSVCRT's _getdiskfree gives the same.
+/// for a drive that a Windows program doesn't see
+/// (`windows_drive_kind`). MSVCRT's _getdiskfree gives the same.
 pub(crate) fn free_space(cpu: &Cpu, drive: u8) -> Option<(u32, u32, u32, u32)> {
+    cpu.bus.disk.windows_drive_kind(drive)?;
     let (spc, free, bps, total) = cpu.bus.disk.windows_free_space(drive + 1).ok()?;
     let (spc, free, bps, total) = old_space(spc, free, bps, total);
     Some((spc.into(), free.into(), bps.into(), total.into()))
@@ -167,7 +170,7 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
             return Some(FALSE);
         }
     };
-    let Some(kind) = cpu.bus.disk.drive_kind(drive) else {
+    let Some(kind) = cpu.bus.disk.windows_drive_kind(drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };
@@ -232,7 +235,7 @@ pub(super) fn set_volume_label(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(FALSE);
         }
     };
-    let Some(kind) = cpu.bus.disk.drive_kind(drive) else {
+    let Some(kind) = cpu.bus.disk.windows_drive_kind(drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };

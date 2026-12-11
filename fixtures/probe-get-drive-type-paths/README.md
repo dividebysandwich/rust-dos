@@ -41,5 +41,8 @@ The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
   Z:.
 - **The last error:** the hard disk's root sets error 2
   (ERROR_FILE_NOT_FOUND), though the answer is DRIVE_FIXED. The roots of
-  the floppy and CD drives leave it alone. An empty string and "1:\" set
-  error 161 (ERROR_BAD_PATHNAME). The other strings leave it alone.
+  the floppy and CD drives leave it alone. An empty string sets error
+  161 (ERROR_BAD_PATHNAME), and so does a colon after a character that
+  isn't a letter: "1:\", "?:\", "@:\", "[:\", "1:" and "1:X". The
+  other strings leave it alone, "?", "1", " ", " C:\", "/WINDOWS" and
+  "./WINDOWS" among them.

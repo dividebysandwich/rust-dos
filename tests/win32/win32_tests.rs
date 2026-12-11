@@ -24660,18 +24660,23 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
 /// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
 /// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
 /// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
-/// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched.
+/// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched; bit 5: so is
+/// "?"; bit 6: "1:", a colon after a character that isn't a letter, sets
+/// ERROR_BAD_PATHNAME; bit 7: "/WINDOWS" leaves the error untouched.
 #[test]
 fn get_drive_type_answers_for_roots_alone() {
     let names: &[&str] = &["GetDriveTypeA", "SetLastError", "GetLastError"];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let mut data = vec![0u8; 0x100];
-    let cases: [(&[u8], u32, u32); 5] = [
+    let cases: [(&[u8], u32, u32); 8] = [
         (b"C:\\", 3, 2),
         (b"C:", 1, 1234),
         (b"Z:\\", 1, 1234),
         (b"", 1, 161),
         (b"C:\\WINDOWS", 1, 1234),
+        (b"?", 1, 1234),
+        (b"1:", 1, 161),
+        (b"/WINDOWS", 1, 1234),
     ];
     for (i, (text, _, _)) in cases.iter().enumerate() {
         data[0x20 * i..0x20 * i + text.len()].copy_from_slice(text);
@@ -24698,7 +24703,7 @@ fn get_drive_type_answers_for_roots_alone() {
         a.ret()
     });
     let (code, text) = run("drive_type", exe);
-    assert_eq!(code, 0x1F, "{:?}", text);
+    assert_eq!(code, 0xFF, "{:?}", text);
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the

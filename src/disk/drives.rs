@@ -40,6 +40,16 @@ impl DiskController {
         self.drive(drive).map(|d| d.kind)
     }
 
+    /// The kind of `drive` as the built-in Windows shows it to its
+    /// programs, or None for a drive they don't see: one that isn't
+    /// there, and rust-dos's own drives held in memory (Z: and the
+    /// built-in Ultrasound software), which a real PC running Windows 98
+    /// doesn't have. Lists of drives and the calls that take a drive's
+    /// root leave them out. Their files stay reachable by path.
+    pub fn windows_drive_kind(&self, drive: u8) -> Option<DriveKind> {
+        self.drive_kind(drive).filter(|&kind| kind != DriveKind::Virtual)
+    }
+
     pub fn is_writable(&self, drive: u8) -> bool {
         self.drive(drive).is_some_and(|d| d.writable())
     }

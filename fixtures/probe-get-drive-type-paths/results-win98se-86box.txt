@@ -26,6 +26,18 @@ current directory "C:\PRB"
 "\" 3 err 2
 "/" 3 err 2
 "\WINDOWS" 1 err 1234
+"/WINDOWS" 1 err 1234
+"./WINDOWS" 1 err 1234
+"?" 1 err 1234
+"1" 1 err 1234
+"1\WINDOWS" 1 err 1234
+"?:\" 1 err 161
+"@:\" 1 err 161
+"[:\" 1 err 161
+"1:" 1 err 161
+"1:X" 1 err 161
+" " 1 err 1234
+" C:\" 1 err 1234
 "WINDOWS" 1 err 1234
 "NOTEPAD.EXE" 1 err 1234
 "." 1 err 1234

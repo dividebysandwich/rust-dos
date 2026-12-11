@@ -2271,6 +2271,8 @@ fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows 3.1 has no DRIVE_CDROM, and Windows 95 and 98 give 16-bit
 /// programs the same. Programs that look for their disc ask MSCDEX
 /// (INT 2Fh AX=150Bh) which of the remote drives is a CD-ROM.
+/// rust-dos's own drives held in memory are 0, as Windows 98 has no such
+/// drives (`windows_drive_kind`), the same as the 32-bit GetDriveTypeA.
 fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const DRIVE_REMOVABLE: u32 = 2;
     const DRIVE_FIXED: u32 = 3;
@@ -2278,7 +2280,7 @@ fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     /// IOCTL 4409h's bit for a redirected drive.
     const REMOTE: u16 = 0x1000;
     let drive = args[0] as u16;
-    if drive >= LASTDRIVE as u16 {
+    if drive >= LASTDRIVE as u16 || cpu.bus.disk.windows_drive_kind(drive as u8).is_none() {
         return Some(0);
     }
     let number = drive + 1;
