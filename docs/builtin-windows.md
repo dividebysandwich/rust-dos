@@ -86,12 +86,12 @@ Many setups offer to install runtimes from the CD after the game:
 DirectX, QuickTime, a media player, codecs, a browser. Whatever they
 copy, the built-in Windows keeps its own DLLs. A DLL it has, loaded by
 its name or from the system folder, is the built-in one, and COM makes
-its built-in classes before any server the registry names for them.
-The installer's copies stay on drive C:, where a program that opens the
-file or asks for its version sees them, but they don't run. A DLL the
-built-in Windows doesn't have runs from the copy its installer leaves,
-so a runtime is worth installing when it brings what the built-in
-Windows lacks:
+its built-in classes before any server the registry names for them,
+apart from MSXML's (below). The installer's copies stay on drive C:,
+where a program that opens the file or asks for its version sees them,
+but they don't run. A DLL the built-in Windows doesn't have runs from
+the copy its installer leaves, so a runtime is worth installing when it
+brings what the built-in Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
   DirectX 8.0a, or 9.0c with `win32_version=98` or `98se`, and DirectX
@@ -128,6 +128,14 @@ Windows lacks:
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
   brings aren't used (#2306).
+- **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
+  `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
+  of Windows 98 SE's Internet Explorer 5, whose XML DOM document
+  `Microsoft.XMLDOM` makes, as Etherlords uses it. A setup that
+  registers MSXML 3, as Etherlords II's does, makes its MSXML3.DLL the
+  server of that class, and COM then makes the class from it, as
+  Windows does, along with the classes only MSXML 3 has, such as
+  `Msxml2.DOMDocument`.
 - **Visual Basic runtimes:** install one when a program says it needs
   `MSVBVM50.DLL` or `MSVBVM60.DLL`, which the built-in Windows doesn't
   have. If the package's setup doesn't run, open it with 7-Zip and copy

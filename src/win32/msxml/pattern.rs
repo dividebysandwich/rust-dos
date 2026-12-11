@@ -1,0 +1,363 @@
+//! The patterns of selectNodes and selectSingleNode. MSXML 2 takes XSL
+//! Patterns, the language of the XSL working draft that came before
+//! XPath; this is the part of it that games use: paths of element names,
+//! `*`, `.`, `..`, `@name`, `text()`, `/` and `//` from the document or
+//! the node, and filters of an index (from 0) or of an attribute or a
+//! child, alone or compared with a string. Names match with case, as on
+//! Windows 98 SE (fixtures/probe-msxml-dom). A pattern that uses
+//! anything else fails, as one Windows can't read does, with a log line
+//! that names it.
+
+use super::dom::{ATTRIBUTE, CDATA, DOCUMENT, ELEMENT, ROOT, TEXT, Tree};
+
+#[derive(Clone, Debug, PartialEq)]
+enum Test {
+    /// An element of this name, or any for `*`.
+    Element(String),
+    /// An attribute of this name, or any for `*`.
+    Attribute(String),
+    Text,
+    Node,
+    Itself,
+    Parent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Filter {
+    Index(usize),
+    /// A child element or an attribute (`@` first) that is there, or
+    /// whose text is the string.
+    Has(Test, Option<(bool, String)>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Step {
+    /// `//` before it: the step looks at every node under the ones
+    /// before.
+    descendants: bool,
+    test: Test,
+    filters: Vec<Filter>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Path {
+    absolute: bool,
+    steps: Vec<Step>,
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn rest(&self) -> &str {
+        &self.text[self.at..]
+    }
+
+    fn skip_spaces(&mut self) {
+        let rest = self.rest();
+        self.at += rest.len() - rest.trim_start().len();
+    }
+
+    fn eat(&mut self, s: &str) -> bool {
+        self.skip_spaces();
+        if self.rest().starts_with(s) {
+            self.at += s.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn name(&mut self) -> Option<String> {
+        self.skip_spaces();
+        let rest = self.text[self.at..].to_string();
+        if rest.starts_with('*') {
+            self.at += 1;
+            return Some("*".to_string());
+        }
+        let len = rest
+            .char_indices()
+            .find(|&(i, c)| {
+                !(c.is_alphanumeric() || c == '_' || c == ':' || (i > 0 && (c == '-' || c == '.')))
+            })
+            .map_or(rest.len(), |(i, _)| i);
+        if len == 0 || rest.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
+        self.at += len;
+        Some(rest[..len].to_string())
+    }
+
+    fn literal(&mut self) -> Option<String> {
+        self.skip_spaces();
+        let quote = self
+            .rest()
+            .chars()
+            .next()
+            .filter(|&c| c == '\'' || c == '"')?;
+        let body = &self.rest()[1..];
+        let end = body.find(quote)?;
+        let value = body[..end].to_string();
+        self.at += end + 2;
+        Some(value)
+    }
+
+    fn test(&mut self) -> Option<Test> {
+        if self.eat("..") {
+            return Some(Test::Parent);
+        }
+        if self.eat(".") {
+            return Some(Test::Itself);
+        }
+        if self.eat("@") {
+            return Some(Test::Attribute(self.name()?));
+        }
+        let name = self.name()?;
+        if self.eat("(") {
+            if !self.eat(")") {
+                return None;
+            }
+            return match name.as_str() {
+                "text" => Some(Test::Text),
+                "node" => Some(Test::Node),
+                _ => None,
+            };
+        }
+        Some(Test::Element(name))
+    }
+
+    fn filter(&mut self) -> Option<Filter> {
+        self.skip_spaces();
+        let rest = self.rest();
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let filter = if digits > 0 {
+            let index = rest[..digits].parse().ok()?;
+            self.at += digits;
+            Filter::Index(index)
+        } else {
+            let test = self.test()?;
+            if !matches!(test, Test::Element(_) | Test::Attribute(_) | Test::Text) {
+                return None;
+            }
+            let compare = if self.eat("!=") {
+                Some((false, self.literal()?))
+            } else if self.eat("=") {
+                Some((true, self.literal()?))
+            } else {
+                None
+            };
+            Filter::Has(test, compare)
+        };
+        if !self.eat("]") {
+            return None;
+        }
+        Some(filter)
+    }
+
+    fn path(&mut self) -> Option<Path> {
+        self.skip_spaces();
+        let mut descendants = false;
+        let absolute = if self.eat("//") {
+            descendants = true;
+            true
+        } else {
+            self.eat("/")
+        };
+        let mut steps = Vec::new();
+        loop {
+            let test = self.test()?;
+            let mut filters = Vec::new();
+            while self.eat("[") {
+                filters.push(self.filter()?);
+            }
+            steps.push(Step {
+                descendants,
+                test,
+                filters,
+            });
+            if self.eat("//") {
+                descendants = true;
+            } else if self.eat("/") {
+                descendants = false;
+            } else {
+                break;
+            }
+        }
+        self.skip_spaces();
+        self.rest().is_empty().then_some(Path { absolute, steps })
+    }
+}
+
+fn parse(pattern: &str) -> Option<Path> {
+    Reader {
+        text: pattern,
+        at: 0,
+    }
+    .path()
+}
+
+/// The nodes `test` takes from `node`: its children, attributes, itself
+/// or its parent.
+fn take(tree: &Tree, node: usize, test: &Test, out: &mut Vec<usize>) {
+    let n = &tree.nodes[node];
+    match test {
+        Test::Itself => out.push(node),
+        Test::Parent => out.extend(n.parent.filter(|_| n.kind != ATTRIBUTE)),
+        Test::Attribute(name) => out.extend(
+            n.attributes
+                .iter()
+                .copied()
+                .filter(|&a| name == "*" || tree.nodes[a].name == *name),
+        ),
+        _ => out.extend(tree.children(node).into_iter().filter(|&c| {
+            let c = &tree.nodes[c];
+            match test {
+                Test::Element(name) => c.kind == ELEMENT && (name == "*" || c.name == *name),
+                Test::Text => matches!(c.kind, TEXT | CDATA),
+                _ => true,
+            }
+        })),
+    }
+}
+
+/// `node` and every node under it, in document order.
+fn subtree(tree: &Tree, node: usize, out: &mut Vec<usize>) {
+    out.push(node);
+    for c in tree.children(node) {
+        subtree(tree, c, out);
+    }
+}
+
+fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
+    let Filter::Has(test, compare) = filter else {
+        return true;
+    };
+    let mut found = Vec::new();
+    take(tree, node, test, &mut found);
+    match compare {
+        None => !found.is_empty(),
+        Some((equal, value)) => found
+            .iter()
+            .any(|&f| (tree.text(f, preserve) == *value) == *equal),
+    }
+}
+
+/// The nodes `pattern` selects from `context`, in document order, or None
+/// for a pattern this can't read.
+pub fn select(tree: &Tree, context: usize, pattern: &str, preserve: bool) -> Option<Vec<usize>> {
+    let path = parse(pattern)?;
+    let mut current = if path.absolute {
+        vec![ROOT]
+    } else {
+        vec![context]
+    };
+    for step in &path.steps {
+        let mut next = Vec::new();
+        for &node in &current {
+            let mut from = Vec::new();
+            if step.descendants {
+                subtree(tree, node, &mut from);
+            } else {
+                from.push(node);
+            }
+            let mut taken = Vec::new();
+            for f in from {
+                take(tree, f, &step.test, &mut taken);
+            }
+            // Filters apply to what one node gave, as XSL Patterns'
+            // index counts among siblings.
+            let mut kept: Vec<usize> = Vec::new();
+            for &t in &taken {
+                if step
+                    .filters
+                    .iter()
+                    .all(|f| matches!(f, Filter::Index(_)) || passes(tree, t, f, preserve))
+                {
+                    kept.push(t);
+                }
+            }
+            for filter in &step.filters {
+                if let Filter::Index(i) = filter {
+                    kept = kept.get(*i).copied().into_iter().collect();
+                }
+            }
+            for k in kept {
+                if !next.contains(&k) {
+                    next.push(k);
+                }
+            }
+        }
+        current = next;
+    }
+    // Document order: the order of a walk of the whole tree.
+    let mut order = Vec::new();
+    subtree(tree, ROOT, &mut order);
+    let mut placed: Vec<(usize, usize)> = current
+        .into_iter()
+        .map(|n| {
+            let place = order.iter().position(|&o| o == n).unwrap_or_else(|| {
+                // An attribute comes right after its element.
+                let owner = tree.nodes[n].parent.unwrap_or(ROOT);
+                order.iter().position(|&o| o == owner).unwrap_or(0)
+            });
+            (place, n)
+        })
+        .collect();
+    placed.sort_by_key(|&(place, _)| place);
+    let _ = DOCUMENT;
+    Some(placed.into_iter().map(|(_, n)| n).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::dom;
+    use super::*;
+
+    const GOOD: &str = "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b='x &amp; y'>\r\n  \
+        <point name=\"Target\" teg_name=\"\"> 0 </point>\r\n  <e/>\r\n  \
+        <t>  hi  <b>there</b>  x </t>\r\n  \
+        <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>y</x>\r\n</root>";
+
+    fn names(tree: &Tree, context: usize, pattern: &str) -> Option<Vec<String>> {
+        select(tree, context, pattern, false).map(|nodes| {
+            nodes
+                .into_iter()
+                .map(|n| tree.node_name(n).to_string())
+                .collect()
+        })
+    }
+
+    /// What Windows 98 SE selects (fixtures/probe-msxml-dom).
+    #[test]
+    fn selects_as_windows_98_se() {
+        let tree = dom::parse(GOOD, false, true).unwrap();
+        let root = tree.document_element().unwrap();
+        let list = |p: &str| names(&tree, root, p).map(|v| v.join(" "));
+        assert_eq!(list("point").unwrap(), "point");
+        assert_eq!(list("nodes/node").unwrap(), "node node");
+        assert_eq!(list("nosuch").unwrap(), "");
+        assert_eq!(list("*").unwrap(), "point e t nodes x");
+        assert_eq!(list("//b").unwrap(), "b b");
+        assert_eq!(list(".//b").unwrap(), "b b");
+        assert_eq!(list("@a").unwrap(), "a");
+        assert_eq!(list("nodes/node[@id='2']").unwrap(), "node");
+        assert_eq!(list("nodes/node[1]").unwrap(), "node");
+        assert_eq!(list("nodes/node[0]").unwrap(), "node");
+        assert_eq!(list("nodes/node/@id").unwrap(), "id id");
+        assert_eq!(list("..").unwrap(), "#document");
+        assert_eq!(list(".").unwrap(), "root");
+        assert_eq!(list("/root/t").unwrap(), "t");
+        assert_eq!(list("POINT").unwrap(), "");
+        assert_eq!(list("t/text()").unwrap(), "#text #text");
+        assert_eq!(list("nodes/node/b/ancestor(nodes)"), None);
+        assert_eq!(list("["), None);
+        let doc = |p: &str| names(&tree, ROOT, p).map(|v| v.join(" "));
+        assert_eq!(doc("root/nodes/node").unwrap(), "node node");
+        assert_eq!(doc("nodes").unwrap(), "");
+        assert_eq!(doc("//node").unwrap(), "node node");
+        let second = select(&tree, root, "nodes/node[1]", false).unwrap()[0];
+        assert_eq!(tree.nodes[tree.attribute(second, "id").unwrap()].value, "2");
+    }
+}

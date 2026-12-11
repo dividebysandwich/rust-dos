@@ -63,6 +63,7 @@ mod mpr;
 mod msacm32;
 mod msimg32;
 mod msvcrt;
+mod msxml;
 mod netapi32;
 pub mod nls;
 mod ntdll;
@@ -495,6 +496,8 @@ pub struct Process {
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
     pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
+    /// Its XML documents and their nodes' objects (MSXML.DLL).
+    msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
     /// The game fix whose code a copy protection decrypts after the
     /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
     /// applied or given up (`decrypted_fix_call`): None for every other
@@ -2700,6 +2703,7 @@ crate::state_fields!(Process {
     winsock_block,
     winsock_startups,
     d3dxof,
+    msxml,
 } skip {
     file_apis_oem,
     older_images,

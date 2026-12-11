@@ -1,0 +1,1024 @@
+IID_IXMLDOMDocument {2933BF81-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMParseError {3EFAA426-272F-11D2-836F-0000F87A7782}
+IID_IXMLDOMNodeList {2933BF82-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMNamedNodeMap {2933BF83-7B36-11D2-B20E-00C04F983E60}
+IID_IXMLDOMDocumentFragment {3EFAA413-272F-11D2-836F-0000F87A7782}
+IID_IXTLRuntime {3EFAA425-272F-11D2-836F-0000F87A7782}
+CLSIDFromProgID(Microsoft.XMLDOM): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.XMLDOM.1.0): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(MSXML.DOMDocument): hr 00000000 {2933BF90-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Microsoft.FreeThreadedXMLDOM): hr 00000000 {2933BF91-7B36-11D2-B20E-00C04F983E60}
+CLSIDFromProgID(Msxml2.DOMDocument): hr 800401F3 {00000000-0000-0000-0000-000000000000}
+CLSIDFromProgID(Msxml2.DOMDocument.3.0): hr 800401F3 {00000000-0000-0000-0000-000000000000}
+CLSIDFromProgID(Microsoft.XMLHTTP): hr 00000000 {ED8C108E-4349-11D2-91A4-00C04F7969E8}
+CLSIDFromProgID(Msxml): hr 00000000 {CFC399AF-D876-11D0-9C10-00C04FC99C8E}
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}]
+reg   "@"="Msxml"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\ProgID]
+reg   "@"="Msxml"
+reg [CLSID\{CFC399AF-D876-11d0-9C10-00C04FC99C8E}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="XML DOM Document"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLDOM"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}]
+reg   "@"="Free Threaded XML DOM Document"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\ProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+reg   "@"="Microsoft.FreeThreadedXMLDOM"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\Version]
+reg   "@"="1.0"
+reg [CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}]
+reg   "@"="MsxmlIsland"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{379E501F-B231-11d1-ADC1-00805FC752D8}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}]
+reg   "@"="XML Script Engine"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\ProgID]
+reg   "@"="XML"
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\OLEScript]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories\{F0B7A1A1-9847-11CF-8F20-00805F2CD064}]
+reg   "@"=""
+reg [CLSID\{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}\Implemented Categories\{F0B7A1A2-9847-11CF-8F20-00805F2CD064}]
+reg   "@"=""
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}]
+reg   "@"="XML Parser"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Both"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\ProgID]
+reg   "@"="Microsoft.XMLParser.1.0"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLParser"
+reg [CLSID\{d2423620-51a0-11d2-9caf-0060b0ec3d39}\Version]
+reg   "@"="1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}]
+reg   "@"="XML Data Source Object"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\ProgID]
+reg   "@"="Microsoft.XMLDSO.1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLDSO"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\Version]
+reg   "@"="1.0"
+reg [CLSID\{550dda30-0541-11d2-9ca9-0060b0ec3d39}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}]
+reg   "@"="XML HTTP Request"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\ProgID]
+reg   "@"="Microsoft.XMLHTTP.1"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\VersionIndependentProgID]
+reg   "@"="Microsoft.XMLHTTP"
+reg [CLSID\{ED8C108E-4349-11D2-91A4-00C04F7969E8}\TypeLib]
+reg   "@"="{d63e0ce2-a0a2-11d0-9c02-00c04fc99c8e}"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}]
+reg   "@"="XML Document"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\BrowseInPlace]
+reg   "@"=""
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL,0"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\MiscStatus]
+reg   "@"="2228625"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\ProgID]
+reg   "@"="xmlfile"
+reg [CLSID\{48123bc4-99d9-11d1-a6b3-00c04fd91555}\Version]
+reg   "@"="1.0"
+reg [CLSID\{4419DD31-28A5-11d2-AE08-0080C7337EA1}]
+reg   "@"="XML Viewer Behavior"
+reg [CLSID\{4419DD31-28A5-11d2-AE08-0080C7337EA1}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [CLSID\{7E3FCEA1-31B4-11d2-AE1F-0080C7337EA1}]
+reg   "@"="XML Viewer Moniker"
+reg [CLSID\{7E3FCEA1-31B4-11d2-AE1F-0080C7337EA1}\InProcServer32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg   "ThreadingModel"="Apartment"
+reg [Msxml]
+reg   "@"="Msxml"
+reg [Msxml\CLSID]
+reg   "@"="{CFC399AF-D876-11d0-9C10-00C04FC99C8E}"
+reg [Microsoft.XMLDOM]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.XMLDOM\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [MSXML.DOMDocument]
+reg   "@"="XML DOM Document"
+reg [MSXML.DOMDocument\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.DOMDocument\CurVer]
+reg   "@"="Microsoft.XMLDOM.1.0"
+reg [Microsoft.XMLDOM.1.0]
+reg   "@"="XML DOM Document"
+reg [Microsoft.XMLDOM.1.0\CLSID]
+reg   "@"="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.FreeThreadedXMLDOM]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [Microsoft.FreeThreadedXMLDOM\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [MSXML.FreeThreadedDOMDocument]
+reg   "@"="Free Threaded XML DOM Document"
+reg [MSXML.FreeThreadedDOMDocument\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [MSXML.FreeThreadedDOMDocument\CurVer]
+reg   "@"="Microsoft.FreeThreadedXMLDOM.1.0"
+reg [Microsoft.FreeThreadedXMLDOM.1.0]
+reg   "@"="Free Threaded XML DOM Document"
+reg [Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
+reg   "@"="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+reg [XML]
+reg   "@"="XML Script Engine"
+reg [XML\CLSID]
+reg   "@"="{989D1DC0-B162-11d1-B6EC-D27DDCF9A923}"
+reg [XML\OLEScript]
+reg   "@"=""
+reg [Microsoft.XMLParser]
+reg   "@"="XML Parser"
+reg [Microsoft.XMLParser\CLSID]
+reg   "@"="{d2423620-51a0-11d2-9caf-0060b0ec3d39}"
+reg [Microsoft.XMLParser\CurVer]
+reg   "@"="Microsoft.XMLParser.1.0"
+reg [Microsoft.XMLParser.1.0]
+reg   "@"="XML Parser0"
+reg [Microsoft.XMLParser.1.0\CLSID]
+reg   "@"="{d2423620-51a0-11d2-9caf-0060b0ec3d39}"
+reg [Microsoft.XMLDSO]
+reg   "@"="XML Data Source Object"
+reg [Microsoft.XMLDSO\CLSID]
+reg   "@"="{550dda30-0541-11d2-9ca9-0060b0ec3d39}"
+reg [Microsoft.XMLDSO\CurVer]
+reg   "@"="Microsoft.XMLDSO.1.0"
+reg [Microsoft.XMLDSO.1.0]
+reg   "@"="XML Data Source Object"
+reg [Microsoft.XMLDSO.1.0\CLSID]
+reg   "@"="{550dda30-0541-11d2-9ca9-0060b0ec3d39}"
+reg [Microsoft.XMLHTTP]
+reg   "@"="XML HTTP Request"
+reg [Microsoft.XMLHTTP\CLSID]
+reg   "@"="{ED8C108E-4349-11D2-91A4-00C04F7969E8}"
+reg [Microsoft.XMLHTTP\CurVer]
+reg   "@"="Microsoft.XMLHTTP.1"
+reg [Microsoft.XMLHTTP.1]
+reg   "@"="XML HTTP Request"
+reg [Microsoft.XMLHTTP.1\CLSID]
+reg   "@"="{ED8C108E-4349-11D2-91A4-00C04F7969E8}"
+reg [xmlfile]
+reg   "@"="XML Document"
+reg   "EditFlags"=type 3, 4 bytes
+reg [xmlfile\BrowseInPlace]
+reg   "@"=""
+reg [xmlfile\CLSID]
+reg   "@"="{48123bc4-99d9-11d1-a6b3-00c04fd91555}"
+reg [xmlfile\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL,0"
+reg [xmlfile\shell]
+reg   "@"="Open"
+reg [xmlfile\shell\Open]
+reg   "@"="&Open"
+reg [xmlfile\shell\Open\command]
+reg   "@"=""C:\PROGRA~1\INTERN~1\iexplore.exe" -nohome"
+reg [xmlfile\shell\Open\ddeexec]
+reg   "@"=""file:%1",,-1,,,,,"
+reg [xslfile]
+reg   "@"="XSL Stylesheet"
+reg   "EditFlags"=type 3, 4 bytes
+reg [xslfile\BrowseInPlace]
+reg   "@"=""
+reg [xslfile\CLSID]
+reg   "@"="{48123bc4-99d9-11d1-a6b3-00c04fd91555}"
+reg [xslfile\DefaultIcon]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL,1"
+reg [xslfile\shell]
+reg   "@"="Open"
+reg [xslfile\shell\Open]
+reg   "@"="&Open"
+reg [xslfile\shell\Open\command]
+reg   "@"=""C:\PROGRA~1\INTERN~1\iexplore.exe" -nohome"
+reg [xslfile\shell\Open\ddeexec]
+reg   "@"=""file:%1",,-1,,,,,"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}]
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0]
+reg   "@"="Microsoft XML, version 2.0"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\FLAGS]
+reg   "@"="0"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\0]
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\0\win32]
+reg   "@"="C:\WINDOWS\SYSTEM\MSXML.DLL"
+reg [TypeLib\{D63E0CE2-A0A2-11D0-9C02-00C04FC99C8E}\2.0\HELPDIR]
+reg   "@"="C:\WINDOWS\SYSTEM"
+Microsoft.XMLDOM made: hr 00000000; MSXML.DLL loaded, MSXML3.DLL not loaded
+its text of <a> x </a>: hr 00000000 "x"
+QueryInterface(IUnknown): hr 00000000 object
+QueryInterface(IDispatch): hr 00000000 object, the same pointer
+QueryInterface(IXMLDOMNode): hr 00000000 object
+QueryInterface(IXMLDOMDocument): hr 00000000 object, the same pointer
+QueryInterface(IXMLDOMDocument2): hr 80004002 NULL
+QueryInterface(IXMLDOMElement): hr 80004002 NULL
+QueryInterface(IPersistStreamInit): hr 00000000 object
+QueryInterface(IPersistStream): hr 00000000 object
+QueryInterface(IObjectSafety): hr 00000000 object
+QueryInterface(IXTLRuntime): hr 80004002 NULL
+GetTypeInfoCount: hr 00000000 1
+document GetIDsOfNames(nodeName): hr 00000000 2
+document GetIDsOfNames(nodeValue): hr 00000000 3
+document GetIDsOfNames(nodeType): hr 00000000 4
+document GetIDsOfNames(parentNode): hr 00000000 6
+document GetIDsOfNames(childNodes): hr 00000000 7
+document GetIDsOfNames(firstChild): hr 00000000 8
+document GetIDsOfNames(lastChild): hr 00000000 9
+document GetIDsOfNames(previousSibling): hr 00000000 10
+document GetIDsOfNames(nextSibling): hr 00000000 11
+document GetIDsOfNames(attributes): hr 00000000 12
+document GetIDsOfNames(insertBefore): hr 00000000 13
+document GetIDsOfNames(replaceChild): hr 00000000 14
+document GetIDsOfNames(removeChild): hr 00000000 15
+document GetIDsOfNames(appendChild): hr 00000000 16
+document GetIDsOfNames(hasChildNodes): hr 00000000 17
+document GetIDsOfNames(ownerDocument): hr 00000000 18
+document GetIDsOfNames(cloneNode): hr 00000000 19
+document GetIDsOfNames(nodeTypeString): hr 00000000 21
+document GetIDsOfNames(text): hr 00000000 24
+document GetIDsOfNames(specified): hr 00000000 22
+document GetIDsOfNames(definition): hr 00000000 23
+document GetIDsOfNames(nodeTypedValue): hr 00000000 25
+document GetIDsOfNames(dataType): hr 00000000 26
+document GetIDsOfNames(xml): hr 00000000 27
+document GetIDsOfNames(transformNode): hr 00000000 28
+document GetIDsOfNames(selectNodes): hr 00000000 29
+document GetIDsOfNames(selectSingleNode): hr 00000000 30
+document GetIDsOfNames(parsed): hr 00000000 31
+document GetIDsOfNames(namespaceURI): hr 00000000 32
+document GetIDsOfNames(prefix): hr 00000000 33
+document GetIDsOfNames(baseName): hr 00000000 34
+document GetIDsOfNames(transformNodeToObject): hr 00000000 35
+document GetIDsOfNames(doctype): hr 00000000 38
+document GetIDsOfNames(implementation): hr 00000000 39
+document GetIDsOfNames(documentElement): hr 00000000 40
+document GetIDsOfNames(createElement): hr 00000000 41
+document GetIDsOfNames(createDocumentFragment): hr 00000000 42
+document GetIDsOfNames(createTextNode): hr 00000000 43
+document GetIDsOfNames(createComment): hr 00000000 44
+document GetIDsOfNames(createCDATASection): hr 00000000 45
+document GetIDsOfNames(createProcessingInstruction): hr 00000000 46
+document GetIDsOfNames(createAttribute): hr 00000000 47
+document GetIDsOfNames(createEntityReference): hr 00000000 49
+document GetIDsOfNames(getElementsByTagName): hr 00000000 50
+document GetIDsOfNames(createNode): hr 00000000 54
+document GetIDsOfNames(nodeFromID): hr 00000000 56
+document GetIDsOfNames(load): hr 00000000 58
+document GetIDsOfNames(readyState): hr 00000000 -525
+document GetIDsOfNames(parseError): hr 00000000 59
+document GetIDsOfNames(url): hr 00000000 60
+document GetIDsOfNames(async): hr 00000000 61
+document GetIDsOfNames(abort): hr 00000000 62
+document GetIDsOfNames(loadXML): hr 00000000 63
+document GetIDsOfNames(save): hr 00000000 64
+document GetIDsOfNames(validateOnParse): hr 00000000 65
+document GetIDsOfNames(resolveExternals): hr 00000000 66
+document GetIDsOfNames(preserveWhiteSpace): hr 00000000 67
+document GetIDsOfNames(onreadystatechange): hr 00000000 68
+document GetIDsOfNames(ondataavailable): hr 00000000 69
+document GetIDsOfNames(ontransformnode): hr 00000000 70
+document GetIDsOfNames(NODENAME): hr 00000000 2
+document GetIDsOfNames(nosuch): hr 80020006 -1
+new async: hr 00000000 -1
+new validateOnParse: hr 00000000 -1
+new resolveExternals: hr 00000000 -1
+new preserveWhiteSpace: hr 00000000 0
+new readyState: hr 00000000 4
+new url: hr 00000001 (null)
+new xml: hr 00000000 ""
+new text: hr 00000000 ""
+new documentElement: hr 00000001 NULL
+new document: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "" typestring 00000000 "document"
+new children: hr 00000000 object
+new children length: hr 00000000 0
+new children item(length): hr 00000001 NULL
+new children item(-1): hr 00000001 NULL
+new children nextNode: 0 nodes, then hr 00000001 NULL
+new children reset: hr 00000000
+new firstChild: hr 00000001 NULL
+new parseError: hr 00000000 object
+new parseError errorCode: hr 00000001 0
+new parseError reason: hr 00000001 (null)
+new parseError line: hr 00000001 0
+new parseError linepos: hr 00000001 0
+new parseError filepos: hr 00000001 0
+new parseError srcText: hr 00000001 (null)
+new parseError url: hr 00000001 (null)
+good loadXML: hr 00000000 -1
+good parseError: hr 00000000 object
+good parseError errorCode: hr 00000001 0
+good parseError reason: hr 00000001 (null)
+good parseError line: hr 00000001 0
+good parseError linepos: hr 00000001 0
+good parseError filepos: hr 00000001 0
+good parseError srcText: hr 00000001 (null)
+good parseError url: hr 00000001 (null)
+good readyState: hr 00000000 4
+good url: hr 00000001 (null)
+good doc: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "document"
+good doc children: hr 00000000 object
+good doc children length: hr 00000000 2
+good doc children[0] hr 00000000: name 00000000 "xml" type 00000000 7 (pi) value 00000000 vt 8 "version=\"1.0\"" text 00000000 "version=\"1.0\"" typestring 00000000 "processinginstruction"
+good doc children[1] hr 00000000: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "element"
+good doc children item(length): hr 00000001 NULL
+good doc children item(-1): hr 00000001 NULL
+good doc children nextNode: 2 nodes, then hr 00000001 NULL
+good doc children reset: hr 00000000
+good root: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000    hi  there  x  <AB>\"'" typestring 00000000 "element"
+good root children: hr 00000000 object
+good root children length: hr 00000000 5
+good root children[0] hr 00000000: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "element"
+good root children[1] hr 00000000: name 00000000 "e" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+good root children[2] hr 00000000: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "hi  there  x" typestring 00000000 "element"
+good root children[3] hr 00000000: name 00000000 "nodes" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+good root children[4] hr 00000000: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+good root children item(length): hr 00000001 NULL
+good root children item(-1): hr 00000001 NULL
+good root children nextNode: 5 nodes, then hr 00000001 NULL
+good root children reset: hr 00000000
+good root xml: hr 00000000 "<root a=\"1\" b=\"x &amp; y\">\r\n\t<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n\t<e/>\r\n\t<t>  hi  <b>there</b>  x </t>\r\n\t<nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n\t<x>&lt;AB&gt;\"'</x>\r\n</root>"
+good doc xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b=\"x &amp; y\">\r\n\t<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n\t<e/>\r\n\t<t>  hi  <b>there</b>  x </t>\r\n\t<nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n\t<x>&lt;AB&gt;\"'</x>\r\n</root>\r\n"
+good tagName: hr 00000000 "root"
+good getAttribute(a): hr 00000000 vt 8 "1"
+good getAttribute(b): hr 00000000 vt 8 "x & y"
+good getAttribute(zz): hr 00000001 vt 1 
+good getAttributeNode(zz): hr 00000001 NULL
+good getAttributeNode(a): hr 00000000 object
+good attribute a: name 00000000 "a" type 00000000 2 (attribute) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "attribute"
+good attribute a name: hr 00000000 "a"
+good attribute a value: hr 00000000 vt 8 "1"
+good attribute a xml: hr 00000000 "a=\"1\""
+good attribute a parentNode: hr 00000001 NULL
+good attribute a children: hr 00000000 object
+good attribute a children length: hr 00000000 1
+good attribute a children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "text"
+good attribute a children item(length): hr 00000001 NULL
+good attribute a children item(-1): hr 00000001 NULL
+good attribute a children nextNode: 1 nodes, then hr 00000001 NULL
+good attribute a children reset: hr 00000000
+good root attributes: hr 00000000 object
+good attributes length: hr 00000000 2
+good getNamedItem(b) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+good getNamedItem(zz): hr 00000001 NULL
+good attributes item(1) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+good attributes item(2): hr 00000001 NULL
+good getElementsByTagName(point): hr 00000000 object
+good point: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "element"
+good point children: hr 00000000 object
+good point children length: hr 00000000 1
+good point children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 " 0.000000 0.000000 0.000000 " text 00000000 "0.000000 0.000000 0.000000" typestring 00000000 "text"
+good point children item(length): hr 00000001 NULL
+good point children item(-1): hr 00000001 NULL
+good point children nextNode: 1 nodes, then hr 00000001 NULL
+good point children reset: hr 00000000
+good point xml: hr 00000000 "<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>"
+good point hasChildNodes: hr 00000000 -1
+good point ownerDocument: hr 00000000 another
+good point parentNode: hr 00000000 another
+good documentElement twice: different pointers
+good root nextSibling: hr 00000001 NULL
+good doc parentNode: hr 00000001 NULL
+good doc attributes: hr 00000001 NULL
+good e firstChild: hr 00000001 NULL
+good e text: hr 00000000 ""
+good e hasChildNodes: hr 00000001 0
+good e xml: hr 00000000 "<e/>"
+good t: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "hi  there  x" typestring 00000000 "element"
+good t children: hr 00000000 object
+good t children length: hr 00000000 3
+good t children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  hi  " text 00000000 "hi" typestring 00000000 "text"
+good t children[1] hr 00000000: name 00000000 "b" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "there" typestring 00000000 "element"
+good t children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  x " text 00000000 "x" typestring 00000000 "text"
+good t children item(length): hr 00000001 NULL
+good t children item(-1): hr 00000001 NULL
+good t children nextNode: 3 nodes, then hr 00000001 NULL
+good t children reset: hr 00000000
+good t xml: hr 00000000 "<t>  hi  <b>there</b>  x </t>"
+good x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+good x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
+good root selectNodes(point): hr 00000000 list length 1: "point"
+good root selectSingleNode(point): hr 00000000 "point"
+good root selectNodes(nodes/node): hr 00000000 list length 2: "node" "node"
+good root selectSingleNode(nodes/node): hr 00000000 "node"
+good root selectNodes(nodes): hr 00000000 list length 1: "nodes"
+good root selectSingleNode(nodes): hr 00000000 "nodes"
+good root selectNodes(nosuch): hr 00000000 list length 0:
+good root selectSingleNode(nosuch): hr 00000001 (untouched)
+good root selectNodes(*): hr 00000000 list length 5: "point" "e" "t" "nodes" "x"
+good root selectSingleNode(*): hr 00000000 "point"
+good root selectNodes(//b): hr 00000000 list length 2: "b" "b"
+good root selectSingleNode(//b): hr 00000000 "b"
+good root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
+good root selectSingleNode(.//b): hr 00000000 "b"
+good root selectNodes(@a): hr 00000000 list length 1: "a"
+good root selectSingleNode(@a): hr 00000000 "a"
+good root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node"
+good root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node"
+good root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node"
+good root selectSingleNode(nodes/node[1]): hr 00000000 "node"
+good root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node"
+good root selectSingleNode(nodes/node[0]): hr 00000000 "node"
+good root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
+good root selectSingleNode(nodes/node/@id): hr 00000000 "id"
+good root selectNodes(..): hr 00000000 list length 1: "#document"
+good root selectSingleNode(..): hr 00000000 "#document"
+good root selectNodes(.): hr 00000000 list length 1: "root"
+good root selectSingleNode(.): hr 00000000 "root"
+good root selectNodes(/root/t): hr 00000000 list length 1: "t"
+good root selectSingleNode(/root/t): hr 00000000 "t"
+good root selectNodes(POINT): hr 00000000 list length 0:
+good root selectSingleNode(POINT): hr 00000001 (untouched)
+good root selectNodes(t/text()): hr 00000000 list length 2: "#text" "#text"
+good root selectSingleNode(t/text()): hr 00000000 "#text"
+good root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+good root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+good root selectNodes([): hr 80004005 (untouched)
+good root selectSingleNode([): hr 80004005 (untouched)
+good doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" "node"
+good doc selectSingleNode(root/nodes/node): hr 00000000 "node"
+good doc selectNodes(root): hr 00000000 list length 1: "root"
+good doc selectSingleNode(root): hr 00000000 "root"
+good doc selectNodes(nodes): hr 00000000 list length 0:
+good doc selectSingleNode(nodes): hr 00000001 (untouched)
+good doc selectNodes(//node): hr 00000000 list length 2: "node" "node"
+good doc selectSingleNode(//node): hr 00000000 "node"
+good doc getElementsByTagName("b"): hr 00000000 length 2
+good doc getElementsByTagName("*"): hr 00000000 length 10
+good doc getElementsByTagName("node"): hr 00000000 length 2
+good doc getElementsByTagName("nosuch"): hr 00000000 length 0
+good doc getElementsByTagName("B"): hr 00000000 length 0
+QueryInterface(element IXMLDOMElement): hr 00000000 object, the same pointer
+QueryInterface(element IXMLDOMNode): hr 00000000 object
+QueryInterface(element IDispatch): hr 00000000 object
+QueryInterface(element IXMLDOMText): hr 80004002 NULL
+QueryInterface(element IXMLDOMDocument): hr 80004002 NULL
+element GetIDsOfNames(tagName): hr 00000000 97
+element GetIDsOfNames(getAttribute): hr 00000000 99
+element GetIDsOfNames(setAttribute): hr 00000000 100
+element GetIDsOfNames(removeAttribute): hr 00000000 101
+element GetIDsOfNames(getAttributeNode): hr 00000000 102
+element GetIDsOfNames(setAttributeNode): hr 00000000 103
+element GetIDsOfNames(removeAttributeNode): hr 00000000 104
+element GetIDsOfNames(getElementsByTagName): hr 00000000 105
+element GetIDsOfNames(normalize): hr 00000000 106
+QueryInterface(text IXMLDOMText): hr 80004002 NULL
+QueryInterface(text IXMLDOMCharacterData): hr 80004002 NULL
+QueryInterface(text IXMLDOMElement): hr 00000000 object
+text GetIDsOfNames(data): hr 80020006 -1
+text GetIDsOfNames(length): hr 80020006 -1
+text GetIDsOfNames(substringData): hr 80020006 -1
+text GetIDsOfNames(appendData): hr 80020006 -1
+text GetIDsOfNames(insertData): hr 80020006 -1
+text GetIDsOfNames(deleteData): hr 80020006 -1
+text GetIDsOfNames(replaceData): hr 80020006 -1
+text GetIDsOfNames(splitText): hr 80020006 -1
+QueryInterface(map IXMLDOMNamedNodeMap): hr 00000000 object, the same pointer
+map GetIDsOfNames(getNamedItem): hr 00000000 83
+map GetIDsOfNames(setNamedItem): hr 00000000 84
+map GetIDsOfNames(removeNamedItem): hr 00000000 85
+map GetIDsOfNames(item): hr 00000000 0
+map GetIDsOfNames(length): hr 00000000 74
+map GetIDsOfNames(getQualifiedItem): hr 00000000 87
+map GetIDsOfNames(removeQualifiedItem): hr 00000000 88
+map GetIDsOfNames(nextNode): hr 00000000 89
+map GetIDsOfNames(reset): hr 00000000 90
+map GetIDsOfNames(_newEnum): hr 00000000 -4
+QueryInterface(list IXMLDOMNodeList): hr 00000000 object, the same pointer
+list GetIDsOfNames(item): hr 00000000 0
+list GetIDsOfNames(length): hr 00000000 74
+list GetIDsOfNames(nextNode): hr 00000000 76
+list GetIDsOfNames(reset): hr 00000000 77
+list GetIDsOfNames(_newEnum): hr 00000000 -4
+QueryInterface(parseError IXMLDOMParseError): hr 00000000 object, the same pointer
+parseError GetIDsOfNames(errorCode): hr 00000000 0
+parseError GetIDsOfNames(url): hr 00000000 179
+parseError GetIDsOfNames(reason): hr 00000000 180
+parseError GetIDsOfNames(srcText): hr 00000000 181
+parseError GetIDsOfNames(line): hr 00000000 182
+parseError GetIDsOfNames(linepos): hr 00000000 183
+parseError GetIDsOfNames(filepos): hr 00000000 184
+QueryInterface(attribute IXMLDOMAttribute): hr 00000000 object, the same pointer
+attribute GetIDsOfNames(name): hr 00000000 118
+attribute GetIDsOfNames(value): hr 00000000 120
+Invoke(nodeName): hr 00000000 vt 8 "root"
+Invoke(getAttribute a): hr 00000000 vt 8 "1"
+Invoke(childNodes): hr 00000000 vt 9 object
+white loadXML: hr 00000000 -1
+white doc: name 00000000 "#document" type 00000000 9 (document) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "document"
+white doc children: hr 00000000 object
+white doc children length: hr 00000000 2
+white doc children[0] hr 00000000: name 00000000 "xml" type 00000000 7 (pi) value 00000000 vt 8 "version=\"1.0\"" text 00000000 "version=\"1.0\"" typestring 00000000 "processinginstruction"
+white doc children[1] hr 00000000: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "element"
+white doc children item(length): hr 00000001 NULL
+white doc children item(-1): hr 00000001 NULL
+white doc children nextNode: 2 nodes, then hr 00000001 NULL
+white doc children reset: hr 00000000
+white root: name 00000000 "root" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "\r\n   0.000000 0.000000 0.000000 \r\n  \r\n    hi  there  x \r\n  \r\n  <AB>\"'\r\n" typestring 00000000 "element"
+white root children: hr 00000000 object
+white root children length: hr 00000000 11
+white root children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[1] hr 00000000: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "element"
+white root children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[3] hr 00000000: name 00000000 "e" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+white root children[4] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[5] hr 00000000: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "  hi  there  x " typestring 00000000 "element"
+white root children[6] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[7] hr 00000000: name 00000000 "nodes" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "" typestring 00000000 "element"
+white root children[8] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n  " text 00000000 "\r\n  " typestring 00000000 "text"
+white root children[9] hr 00000000: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+white root children[10] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "\r\n" text 00000000 "\r\n" typestring 00000000 "text"
+white root children item(length): hr 00000001 NULL
+white root children item(-1): hr 00000001 NULL
+white root children nextNode: 11 nodes, then hr 00000001 NULL
+white root children reset: hr 00000000
+white root xml: hr 00000000 "<root a=\"1\" b=\"x &amp; y\">\r\n  <point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n  <e/>\r\n  <t>  hi  <b>there</b>  x </t>\r\n  <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>&lt;AB&gt;\"'</x>\r\n</root>"
+white doc xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b=\"x &amp; y\">\r\n  <point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>\r\n  <e/>\r\n  <t>  hi  <b>there</b>  x </t>\r\n  <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>&lt;AB&gt;\"'</x>\r\n</root>\r\n"
+white tagName: hr 00000000 "root"
+white getAttribute(a): hr 00000000 vt 8 "1"
+white getAttribute(b): hr 00000000 vt 8 "x & y"
+white getAttribute(zz): hr 00000001 vt 1 
+white getAttributeNode(zz): hr 00000001 NULL
+white getAttributeNode(a): hr 00000000 object
+white attribute a: name 00000000 "a" type 00000000 2 (attribute) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "attribute"
+white attribute a name: hr 00000000 "a"
+white attribute a value: hr 00000000 vt 8 "1"
+white attribute a xml: hr 00000000 "a=\"1\""
+white attribute a parentNode: hr 00000001 NULL
+white attribute a children: hr 00000000 object
+white attribute a children length: hr 00000000 1
+white attribute a children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "1" text 00000000 "1" typestring 00000000 "text"
+white attribute a children item(length): hr 00000001 NULL
+white attribute a children item(-1): hr 00000001 NULL
+white attribute a children nextNode: 1 nodes, then hr 00000001 NULL
+white attribute a children reset: hr 00000000
+white root attributes: hr 00000000 object
+white attributes length: hr 00000000 2
+white getNamedItem(b) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+white getNamedItem(zz): hr 00000001 NULL
+white attributes item(1) hr 00000000: name 00000000 "b" type 00000000 2 (attribute) value 00000000 vt 8 "x & y" text 00000000 "x & y" typestring 00000000 "attribute"
+white attributes item(2): hr 00000001 NULL
+white getElementsByTagName(point): hr 00000000 object
+white point: name 00000000 "point" type 00000000 1 (element) value 00000001 vt 1  text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "element"
+white point children: hr 00000000 object
+white point children length: hr 00000000 1
+white point children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 " 0.000000 0.000000 0.000000 " text 00000000 " 0.000000 0.000000 0.000000 " typestring 00000000 "text"
+white point children item(length): hr 00000001 NULL
+white point children item(-1): hr 00000001 NULL
+white point children nextNode: 1 nodes, then hr 00000001 NULL
+white point children reset: hr 00000000
+white point xml: hr 00000000 "<point name=\"Target\" teg_name=\"\"> 0.000000 0.000000 0.000000 </point>"
+white point hasChildNodes: hr 00000000 -1
+white point ownerDocument: hr 00000000 another
+white point parentNode: hr 00000000 another
+white documentElement twice: different pointers
+white root nextSibling: hr 00000001 NULL
+white doc parentNode: hr 00000001 NULL
+white doc attributes: hr 00000001 NULL
+white e firstChild: hr 00000001 NULL
+white e text: hr 00000000 ""
+white e hasChildNodes: hr 00000001 0
+white e xml: hr 00000000 "<e/>"
+white t: name 00000000 "t" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "  hi  there  x " typestring 00000000 "element"
+white t children: hr 00000000 object
+white t children length: hr 00000000 3
+white t children[0] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  hi  " text 00000000 "  hi  " typestring 00000000 "text"
+white t children[1] hr 00000000: name 00000000 "b" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "there" typestring 00000000 "element"
+white t children[2] hr 00000000: name 00000000 "#text" type 00000000 3 (text) value 00000000 vt 8 "  x " text 00000000 "  x " typestring 00000000 "text"
+white t children item(length): hr 00000001 NULL
+white t children item(-1): hr 00000001 NULL
+white t children nextNode: 3 nodes, then hr 00000001 NULL
+white t children reset: hr 00000000
+white t xml: hr 00000000 "<t>  hi  <b>there</b>  x </t>"
+white x: name 00000000 "x" type 00000000 1 (element) value 00000001 vt 1  text 00000000 "<AB>\"'" typestring 00000000 "element"
+white x xml: hr 00000000 "<x>&lt;AB&gt;\"'</x>"
+white root selectNodes(point): hr 00000000 list length 1: "point"
+white root selectSingleNode(point): hr 00000000 "point"
+white root selectNodes(nodes/node): hr 00000000 list length 2: "node" "node"
+white root selectSingleNode(nodes/node): hr 00000000 "node"
+white root selectNodes(nodes): hr 00000000 list length 1: "nodes"
+white root selectSingleNode(nodes): hr 00000000 "nodes"
+white root selectNodes(nosuch): hr 00000000 list length 0:
+white root selectSingleNode(nosuch): hr 00000001 (untouched)
+white root selectNodes(*): hr 00000000 list length 5: "point" "e" "t" "nodes" "x"
+white root selectSingleNode(*): hr 00000000 "point"
+white root selectNodes(//b): hr 00000000 list length 2: "b" "b"
+white root selectSingleNode(//b): hr 00000000 "b"
+white root selectNodes(.//b): hr 00000000 list length 2: "b" "b"
+white root selectSingleNode(.//b): hr 00000000 "b"
+white root selectNodes(@a): hr 00000000 list length 1: "a"
+white root selectSingleNode(@a): hr 00000000 "a"
+white root selectNodes(nodes/node[@id='2']): hr 00000000 list length 1: "node"
+white root selectSingleNode(nodes/node[@id='2']): hr 00000000 "node"
+white root selectNodes(nodes/node[1]): hr 00000000 list length 1: "node"
+white root selectSingleNode(nodes/node[1]): hr 00000000 "node"
+white root selectNodes(nodes/node[0]): hr 00000000 list length 1: "node"
+white root selectSingleNode(nodes/node[0]): hr 00000000 "node"
+white root selectNodes(nodes/node/@id): hr 00000000 list length 2: "id" "id"
+white root selectSingleNode(nodes/node/@id): hr 00000000 "id"
+white root selectNodes(..): hr 00000000 list length 1: "#document"
+white root selectSingleNode(..): hr 00000000 "#document"
+white root selectNodes(.): hr 00000000 list length 1: "root"
+white root selectSingleNode(.): hr 00000000 "root"
+white root selectNodes(/root/t): hr 00000000 list length 1: "t"
+white root selectSingleNode(/root/t): hr 00000000 "t"
+white root selectNodes(POINT): hr 00000000 list length 0:
+white root selectSingleNode(POINT): hr 00000001 (untouched)
+white root selectNodes(t/text()): hr 00000000 list length 2: "#text" "#text"
+white root selectSingleNode(t/text()): hr 00000000 "#text"
+white root selectNodes(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+white root selectSingleNode(nodes/node/b/ancestor(nodes)): hr 80004005 (untouched)
+white root selectNodes([): hr 80004005 (untouched)
+white root selectSingleNode([): hr 80004005 (untouched)
+white doc selectNodes(root/nodes/node): hr 00000000 list length 2: "node" "node"
+white doc selectSingleNode(root/nodes/node): hr 00000000 "node"
+white doc selectNodes(root): hr 00000000 list length 1: "root"
+white doc selectSingleNode(root): hr 00000000 "root"
+white doc selectNodes(nodes): hr 00000000 list length 0:
+white doc selectSingleNode(nodes): hr 00000001 (untouched)
+white doc selectNodes(//node): hr 00000000 list length 2: "node" "node"
+white doc selectSingleNode(//node): hr 00000000 "node"
+white doc getElementsByTagName("b"): hr 00000000 length 2
+white doc getElementsByTagName("*"): hr 00000000 length 10
+white doc getElementsByTagName("node"): hr 00000000 length 2
+white doc getElementsByTagName("nosuch"): hr 00000000 length 0
+white doc getElementsByTagName("B"): hr 00000000 length 0
+createElement: hr 00000000 object
+createTextNode: hr 00000000 object
+setAttribute: hr 00000000
+appendChild text: hr 00000000 object
+appendChild b: hr 00000000 object
+appendChild a: hr 00000000 object
+built xml: hr 00000000 "<a><b k=\"v&quot;'&lt;&amp;\"> t&amp;&lt;&gt; </b></a>\r\n"
+built text: hr 00000000 "t&<>"
+save: hr 00000000
+saved file: 54 bytes: 3C 61 3E 3C 62 20 6B 3D 22 76 26 71 75 6F 74 3B 27 26 6C 74 3B 26 61 6D 70 3B 22 3E 20 74 26 61 6D 70 3B 26 6C 74 3B 26 67 74 3B 20 3C 2F 62 3E 3C 2F 61 3E 0D 0A
+-- empty: ""
+empty loadXML: hr 00000000 -1
+empty loadXML: hr 00000001 0
+empty: hr 00000000 object
+empty errorCode: hr 00000000 -1072896680
+empty reason: hr 00000000 "XML document must have a top level element.\r\n"
+empty line: hr 00000000 0
+empty linepos: hr 00000000 0
+empty filepos: hr 00000000 0
+empty srcText: hr 00000001 (null)
+empty url: hr 00000001 (null)
+empty documentElement: hr 00000001 NULL
+empty xml: hr 00000000 ""
+-- spaces: "  \r\n "
+spaces loadXML: hr 00000000 -1
+spaces loadXML: hr 00000001 0
+spaces: hr 00000000 object
+spaces errorCode: hr 00000000 -1072896680
+spaces reason: hr 00000000 "XML document must have a top level element.\r\n"
+spaces line: hr 00000000 0
+spaces linepos: hr 00000000 0
+spaces filepos: hr 00000000 0
+spaces srcText: hr 00000001 (null)
+spaces url: hr 00000001 (null)
+spaces documentElement: hr 00000001 NULL
+spaces xml: hr 00000000 ""
+-- unclosed: "<a>"
+unclosed loadXML: hr 00000000 -1
+unclosed loadXML: hr 00000001 0
+unclosed: hr 00000000 object
+unclosed errorCode: hr 00000000 -1072896685
+unclosed reason: hr 00000000 "The following tags were not closed: a.\r\n"
+unclosed line: hr 00000000 0
+unclosed linepos: hr 00000000 0
+unclosed filepos: hr 00000000 0
+unclosed srcText: hr 00000001 (null)
+unclosed url: hr 00000001 (null)
+unclosed documentElement: hr 00000001 NULL
+unclosed xml: hr 00000000 ""
+-- unclosed nested: "<a>\r\n  <b>\r\n</a>"
+unclosed nested loadXML: hr 00000000 -1
+unclosed nested loadXML: hr 00000001 0
+unclosed nested: hr 00000000 object
+unclosed nested errorCode: hr 00000000 -1072896659
+unclosed nested reason: hr 00000000 "End tag 'a' does not match the start tag 'b'.\r\n"
+unclosed nested line: hr 00000000 3
+unclosed nested linepos: hr 00000000 3
+unclosed nested filepos: hr 00000000 14
+unclosed nested srcText: hr 00000000 "</a>"
+unclosed nested url: hr 00000001 (null)
+unclosed nested documentElement: hr 00000001 NULL
+unclosed nested xml: hr 00000000 ""
+-- mismatch: "<a></b>"
+mismatch loadXML: hr 00000000 -1
+mismatch loadXML: hr 00000001 0
+mismatch: hr 00000000 object
+mismatch errorCode: hr 00000000 -1072896659
+mismatch reason: hr 00000000 "End tag 'b' does not match the start tag 'a'.\r\n"
+mismatch line: hr 00000000 1
+mismatch linepos: hr 00000000 6
+mismatch filepos: hr 00000000 5
+mismatch srcText: hr 00000000 "<a></b>"
+mismatch url: hr 00000001 (null)
+mismatch documentElement: hr 00000001 NULL
+mismatch xml: hr 00000000 ""
+-- unquoted: "<a b=1/>"
+unquoted loadXML: hr 00000000 -1
+unquoted loadXML: hr 00000001 0
+unquoted: hr 00000000 object
+unquoted errorCode: hr 00000000 -1072896766
+unquoted reason: hr 00000000 "A string literal was expected, but no opening quote character was found.\r\n"
+unquoted line: hr 00000000 1
+unquoted linepos: hr 00000000 6
+unquoted filepos: hr 00000000 5
+unquoted srcText: hr 00000000 "<a b=1/>"
+unquoted url: hr 00000001 (null)
+unquoted documentElement: hr 00000001 NULL
+unquoted xml: hr 00000000 ""
+-- entity: "<a>&foo;</a>"
+entity loadXML: hr 00000000 -1
+entity loadXML: hr 00000001 0
+entity: hr 00000000 object
+entity errorCode: hr 00000000 -1072898046
+entity reason: hr 00000000 "Reference to undefined entity 'foo'.\r\n"
+entity line: hr 00000000 1
+entity linepos: hr 00000000 5
+entity filepos: hr 00000000 4
+entity srcText: hr 00000000 "<a>&foo;</a>"
+entity url: hr 00000001 (null)
+entity documentElement: hr 00000001 NULL
+entity xml: hr 00000000 ""
+-- text only: "text"
+text only loadXML: hr 00000000 -1
+text only loadXML: hr 00000001 0
+text only: hr 00000000 object
+text only errorCode: hr 00000000 -1072896682
+text only reason: hr 00000000 "Invalid at the top level of the document.\r\n"
+text only line: hr 00000000 1
+text only linepos: hr 00000000 1
+text only filepos: hr 00000000 0
+text only srcText: hr 00000000 "text"
+text only url: hr 00000001 (null)
+text only documentElement: hr 00000001 NULL
+text only xml: hr 00000000 ""
+-- two roots: "<a/><b/>"
+two roots loadXML: hr 00000000 -1
+two roots loadXML: hr 00000001 0
+two roots: hr 00000000 object
+two roots errorCode: hr 00000000 -1072896683
+two roots reason: hr 00000000 "Only one top level element is allowed in an XML document.\r\n"
+two roots line: hr 00000000 1
+two roots linepos: hr 00000000 6
+two roots filepos: hr 00000000 5
+two roots srcText: hr 00000000 "<a/><b/>"
+two roots url: hr 00000001 (null)
+two roots documentElement: hr 00000001 NULL
+two roots xml: hr 00000000 ""
+-- duplicate attribute: "<?xml version=\"1.0\"?><a x='1' x='2'/>"
+duplicate attribute loadXML: hr 00000000 -1
+duplicate attribute loadXML: hr 00000001 0
+duplicate attribute: hr 00000000 object
+duplicate attribute errorCode: hr 00000000 -1072896684
+duplicate attribute reason: hr 00000000 "Duplicate attribute.\r\n"
+duplicate attribute line: hr 00000000 1
+duplicate attribute linepos: hr 00000000 31
+duplicate attribute filepos: hr 00000000 30
+duplicate attribute srcText: hr 00000000 "<?xml version=\"1.0\"?><a x='1' x='2'/>"
+duplicate attribute url: hr 00000001 (null)
+duplicate attribute documentElement: hr 00000001 NULL
+duplicate attribute xml: hr 00000000 ""
+-- bad name: "<a><1/></a>"
+bad name loadXML: hr 00000000 -1
+bad name loadXML: hr 00000001 0
+bad name: hr 00000000 object
+bad name errorCode: hr 00000000 -1072896764
+bad name reason: hr 00000000 "A name was started with an invalid character.\r\n"
+bad name line: hr 00000000 1
+bad name linepos: hr 00000000 5
+bad name filepos: hr 00000000 4
+bad name srcText: hr 00000000 "<a><1/></a>"
+bad name url: hr 00000001 (null)
+bad name documentElement: hr 00000001 NULL
+bad name xml: hr 00000000 ""
+-- lt in attribute: "<a x='<'/>"
+lt in attribute loadXML: hr 00000000 -1
+lt in attribute loadXML: hr 00000001 0
+lt in attribute: hr 00000000 object
+lt in attribute errorCode: hr 00000000 -1072896762
+lt in attribute reason: hr 00000000 "The character '<' cannot be used in an attribute value.\r\n"
+lt in attribute line: hr 00000000 1
+lt in attribute linepos: hr 00000000 7
+lt in attribute filepos: hr 00000000 6
+lt in attribute srcText: hr 00000000 "<a x='<'/>"
+lt in attribute url: hr 00000001 (null)
+lt in attribute documentElement: hr 00000001 NULL
+lt in attribute xml: hr 00000000 ""
+-- text after root: "<a/>x"
+text after root loadXML: hr 00000000 -1
+text after root loadXML: hr 00000001 0
+text after root: hr 00000000 object
+text after root errorCode: hr 00000000 -1072896682
+text after root reason: hr 00000000 "Invalid at the top level of the document.\r\n"
+text after root line: hr 00000000 1
+text after root linepos: hr 00000000 5
+text after root filepos: hr 00000000 4
+text after root srcText: hr 00000000 "<a/>x"
+text after root url: hr 00000001 (null)
+text after root documentElement: hr 00000001 NULL
+text after root xml: hr 00000000 ""
+-- decl late: " <?xml version=\"1.0\"?><a/>"
+decl late loadXML: hr 00000000 -1
+decl late loadXML: hr 00000000 -1
+decl late: hr 00000000 object
+decl late errorCode: hr 00000001 0
+decl late reason: hr 00000001 (null)
+decl late line: hr 00000001 0
+decl late linepos: hr 00000001 0
+decl late filepos: hr 00000001 0
+decl late srcText: hr 00000001 (null)
+decl late url: hr 00000001 (null)
+decl late documentElement: hr 00000000 object
+decl late xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<a/>\r\n"
+-- long line: "<root><first/><second/><third></fourth></root>"
+long line loadXML: hr 00000000 -1
+long line loadXML: hr 00000001 0
+long line: hr 00000000 object
+long line errorCode: hr 00000000 -1072896659
+long line reason: hr 00000000 "End tag 'fourth' does not match the start tag 'third'.\r\n"
+long line line: hr 00000000 1
+long line linepos: hr 00000000 33
+long line filepos: hr 00000000 32
+long line srcText: hr 00000000 "<root><first/><second/><third></fourth></root>"
+long line url: hr 00000001 (null)
+long line documentElement: hr 00000001 NULL
+long line xml: hr 00000000 ""
+-- comment ok: "<!-- c --><a><!--x--></a>"
+comment ok loadXML: hr 00000000 -1
+comment ok loadXML: hr 00000000 -1
+comment ok: hr 00000000 object
+comment ok errorCode: hr 00000001 0
+comment ok reason: hr 00000001 (null)
+comment ok line: hr 00000001 0
+comment ok linepos: hr 00000001 0
+comment ok filepos: hr 00000001 0
+comment ok srcText: hr 00000001 (null)
+comment ok url: hr 00000001 (null)
+comment ok documentElement: hr 00000000 object
+comment ok xml: hr 00000000 "<!-- c -->\r\n<a><!--x--></a>\r\n"
+-- cdata ok: "<a><![CDATA[<x>]]></a>"
+cdata ok loadXML: hr 00000000 -1
+cdata ok loadXML: hr 00000000 -1
+cdata ok: hr 00000000 object
+cdata ok errorCode: hr 00000001 0
+cdata ok reason: hr 00000001 (null)
+cdata ok line: hr 00000001 0
+cdata ok linepos: hr 00000001 0
+cdata ok filepos: hr 00000001 0
+cdata ok srcText: hr 00000001 (null)
+cdata ok url: hr 00000001 (null)
+cdata ok documentElement: hr 00000000 object
+cdata ok xml: hr 00000000 "<a><![CDATA[<x>]]></a>\r\n"
+-- doctype ok: "<!DOCTYPE a><a/>"
+doctype ok loadXML: hr 00000000 -1
+doctype ok loadXML: hr 00000001 0
+doctype ok: hr 00000000 object
+doctype ok errorCode: hr 00000000 -1072898035
+doctype ok reason: hr 00000000 "The element 'a' is used but not declared in the DTD/Schema.\r\n"
+doctype ok line: hr 00000000 1
+doctype ok linepos: hr 00000000 17
+doctype ok filepos: hr 00000000 16
+doctype ok srcText: hr 00000000 "<!DOCTYPE a><a/>"
+doctype ok url: hr 00000001 (null)
+doctype ok documentElement: hr 00000001 NULL
+doctype ok xml: hr 00000000 ""
+-- pi ok: "<?xml version=\"1.0\"?><?pi data?><a/>"
+pi ok loadXML: hr 00000000 -1
+pi ok loadXML: hr 00000000 -1
+pi ok: hr 00000000 object
+pi ok errorCode: hr 00000001 0
+pi ok reason: hr 00000001 (null)
+pi ok line: hr 00000001 0
+pi ok linepos: hr 00000001 0
+pi ok filepos: hr 00000001 0
+pi ok srcText: hr 00000001 (null)
+pi ok url: hr 00000001 (null)
+pi ok documentElement: hr 00000000 object
+pi ok xml: hr 00000000 "<?xml version=\"1.0\"?>\r\n<?pi data?>\r\n<a/>\r\n"
+file sync load: hr 00000000 -1, readyState 4, documentElement there
+file sync url: hr 00000000 "file:///C:/MSX/GOOD.XML"
+file sync: hr 00000000 object
+file sync errorCode: hr 00000001 0
+file sync reason: hr 00000001 (null)
+file sync line: hr 00000001 0
+file sync linepos: hr 00000001 0
+file sync filepos: hr 00000001 0
+file sync srcText: hr 00000001 (null)
+file sync url: hr 00000001 (null)
+file default async load: hr 00000000 -1, readyState 4, documentElement there
+file default async url: hr 00000000 "file:///C:/MSX/GOOD.XML"
+file default async: hr 00000000 object
+file default async errorCode: hr 00000001 0
+file default async reason: hr 00000001 (null)
+file default async line: hr 00000001 0
+file default async linepos: hr 00000001 0
+file default async filepos: hr 00000001 0
+file default async srcText: hr 00000001 (null)
+file default async url: hr 00000001 (null)
+file relative load: hr 00000000 -1, readyState 4, documentElement there
+file relative url: hr 00000000 "file:///C:/MSX/GOOD.XML"
+file relative: hr 00000000 object
+file relative errorCode: hr 00000001 0
+file relative reason: hr 00000001 (null)
+file relative line: hr 00000001 0
+file relative linepos: hr 00000001 0
+file relative filepos: hr 00000001 0
+file relative srcText: hr 00000001 (null)
+file relative url: hr 00000001 (null)
+file bad load: hr 00000001 0, readyState 4, documentElement NULL
+file bad url: hr 00000000 "file:///C:/MSX/BAD.XML"
+file bad: hr 00000000 object
+file bad errorCode: hr 00000000 -1072896659
+file bad reason: hr 00000000 "End tag 'a' does not match the start tag 'b'.\r\n"
+file bad line: hr 00000000 4
+file bad linepos: hr 00000000 3
+file bad filepos: hr 00000000 36
+file bad srcText: hr 00000000 "</a>"
+file bad url: hr 00000000 "file:///C:/MSX/BAD.XML"
+file missing load: hr 00000001 0, readyState 4, documentElement NULL
+file missing url: hr 00000000 "file:///C:/MSX/NOSUCH.XML"
+file missing: hr 00000000 object
+file missing errorCode: hr 00000000 -2146697210
+file missing reason: hr 00000000 "The system cannot locate the object specified.\r\n"
+file missing line: hr 00000000 0
+file missing linepos: hr 00000000 0
+file missing filepos: hr 00000000 0
+file missing srcText: hr 00000001 (null)
+file missing url: hr 00000000 "C:\\MSX\\NOSUCH.XML"
+file missing dir load: hr 00000001 0, readyState 4, documentElement NULL
+file missing dir url: hr 00000000 "file:///C:/NODIR/NOSUCH.XML"
+file missing dir: hr 00000000 object
+file missing dir errorCode: hr 00000000 -2147024893
+file missing dir reason: hr 00000000 "The system cannot find the path specified.\r\n"
+file missing dir line: hr 00000000 0
+file missing dir linepos: hr 00000000 0
+file missing dir filepos: hr 00000000 0
+file missing dir srcText: hr 00000001 (null)
+file missing dir url: hr 00000000 "C:\\NODIR\\NOSUCH.XML"
+file empty name load: hr 00000001 0, readyState 4, documentElement NULL
+file empty name url: hr 00000000 ""
+file empty name: hr 00000000 object
+file empty name errorCode: hr 00000000 -2147024809
+file empty name reason: hr 00000000 "The parameter is incorrect.\r\n"
+file empty name line: hr 00000000 0
+file empty name linepos: hr 00000000 0
+file empty name filepos: hr 00000000 0
+file empty name srcText: hr 00000001 (null)
+file empty name url: hr 00000001 (null)
+file VT_I4 load: hr 00000001 0, readyState 4, documentElement NULL
+file VT_I4 url: hr 00000000 "file:///C:/MSX/5"
+file VT_I4: hr 00000000 object
+file VT_I4 errorCode: hr 00000000 -2146697210
+file VT_I4 reason: hr 00000000 "The system cannot locate the object specified.\r\n"
+file VT_I4 line: hr 00000000 0
+file VT_I4 linepos: hr 00000000 0
+file VT_I4 filepos: hr 00000000 0
+file VT_I4 srcText: hr 00000001 (null)
+file VT_I4 url: hr 00000000 "5"
+file: no documentElement
+done
