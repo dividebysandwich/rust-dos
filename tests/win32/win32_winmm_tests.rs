@@ -1038,6 +1038,77 @@ fn avivideo_info_answers_as_windows_98s() {
     }
 }
 
+/// What "sysinfo ... installname" answers, as Windows 98 SE's MCI did in
+/// fixtures/probe-mci-sysinfo: an open device's driver name, whatever
+/// the number, "all" refused, and a device type that isn't open
+/// refused. F1 Racing Simulation plays no CD music when the
+/// MCI_SYSINFO_INSTALLNAME of its open cdaudio device fails.
+#[test]
+fn sysinfo_installname_answers_as_windows_98s() {
+    const COMMANDS: [(&str, i32, Option<&str>); 6] = [
+        ("open sequencer", 0, None),
+        ("sysinfo sequencer installname", 0, Some("sequencer")),
+        ("sysinfo all installname", 279, Some("")),
+        ("sysinfo cdaudio installname", 263, Some("")),
+        ("sysinfo sequencer name 1", 0, Some("sequencer")),
+        ("close sequencer", 0, Some("")),
+    ];
+    const RET: u32 = 0x200;
+    const CRLF: u32 = 0x240;
+    const WRITTEN: u32 = 0x248;
+    let mut data = vec![0u8; 0x250];
+    for (i, (command, _, _)) in COMMANDS.iter().enumerate() {
+        put(&mut data, i * 0x40, command.as_bytes());
+    }
+    put(&mut data, CRLF as usize, b"\r\n");
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetStdHandle", "WriteFile", "lstrlenA"],
+        ),
+        ("WINMM.dll", &["mciSendStringA"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // EBX gets a bit for each command that gives its error.
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[STD_OUTPUT_HANDLE])?;
+        a.mov(edi, eax)?;
+        for (i, &(_, error, _)) in COMMANDS.iter().enumerate() {
+            // An empty answer for each command, then its own.
+            a.mov(dword_ptr(l.at(RET)), 0)?;
+            let args = [l.at(i as u32 * 0x40) as i32, l.at(RET) as i32, 64, 0];
+            call(a, l.import(4), &args)?;
+            check_eax(a, error, i as u32)?;
+            call(a, l.import(3), &[l.at(RET) as i32])?;
+            for (text, len) in [(l.at(RET) as i32, None), (l.at(CRLF) as i32, Some(2))] {
+                a.push(0)?;
+                a.push(l.at(WRITTEN) as i32)?;
+                match len {
+                    Some(n) => a.push(n)?,
+                    None => a.push(eax)?,
+                }
+                a.push(text)?;
+                a.push(edi)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let mut cpu = machine("sysinfo", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    let text = printed(&cpu);
+    assert_eq!(cpu.errorlevel, (1 << COMMANDS.len()) - 1, "{text:?}");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), COMMANDS.len(), "{text:?}");
+    for (line, (command, _, answer)) in lines.iter().zip(COMMANDS) {
+        if let Some(answer) = answer {
+            assert_eq!(*line, answer, "{command}: {text:?}");
+        }
+    }
+}
+
 // The program's data for the mmio test: two file names, and the
 // MMCKINFOs (ckid, cksize, fccType, dwDataOffset, dwFlags) it reads and
 // writes the chunks with.
