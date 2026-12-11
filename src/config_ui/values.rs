@@ -370,6 +370,7 @@ impl Item {
                 each(s, [Filter::Auto, Filter::Point, Filter::Bilinear], |s, filter| s.powervr_filter = filter)
             }
             Ems => on_off(|s, on| s.ems = on),
+            Xms => on_off(|s, on| s.xms = on),
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),

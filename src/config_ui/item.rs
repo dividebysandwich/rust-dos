@@ -168,8 +168,10 @@ pub(super) enum Item {
     /// The identity the built-in Windows reports for a ToadForce.
     ToadForceIdentity,
     Memsize,
-    /// Expanded memory and upper memory blocks.
+    /// Expanded memory, extended memory and upper memory blocks.
     Ems,
+    /// Extended memory's driver visible to programs.
+    Xms,
     Umb,
     /// DOS's tables packed low, as DOS=HIGH has them.
     DosHigh,
@@ -421,6 +423,7 @@ impl Item {
             ToadForceGamma => "  ToadForce gamma",
             ToadForceIdentity => "  ToadForce identity",
             Ems => "Expanded memory (EMS)",
+            Xms => "Extended memory (XMS)",
             Umb => "Upper memory (UMB)",
             DosHigh => "DOS high",
             Dpmi => "DPMI host",
@@ -716,7 +719,7 @@ impl Item {
         match self {
             Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Shader | CrtCurvature
             | CrtGlow | Composite | CompositeEra => Applies::Now,
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | Xms | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
             | Renderer
             | Win32SetupList
             | ToadForceGamma
@@ -946,6 +949,7 @@ impl Item {
             }
             .to_string(),
             Ems => on_off(s.ems),
+            Xms => on_off(s.xms),
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),

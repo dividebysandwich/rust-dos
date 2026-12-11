@@ -203,6 +203,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     // the machine's (`Hardware::apply`), which waits for the program
     // running to end.
     cpu.bus.dpmi.enabled = new.dpmi;
+    cpu.bus.xms_visible = new.xms;
     cpu.bus.win32.guest_dlls = new.win32_dlls.clone();
     cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
     cpu.bus.win32.version = new.win32_version;
@@ -283,6 +284,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.kbd.layout = settings.keyboard_layout.layout(host_layout);
     warnings.extend(cpu.set_dos_high(settings.dos_high).err());
     warnings.extend(cpu.set_upper_memory(settings.ems, settings.umb).err());
+    cpu.bus.xms_visible = settings.xms;
     cpu.bus.dpmi.enabled = settings.dpmi;
     set_win32(cpu, settings.win32);
     cpu.bus.win32.guest_dlls = settings.win32_dlls.clone();

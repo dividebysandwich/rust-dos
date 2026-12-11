@@ -394,8 +394,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(mb) => config.memsize = Some(mb),
                             Err(e) => warn(e),
                         },
-                        "ems" | "umb" | "dpmi" | "dos_high" => match parse_bool(value) {
+                        "ems" | "xms" | "umb" | "dpmi" | "dos_high" => match parse_bool(value) {
                             Some(on) if key.eq_ignore_ascii_case("ems") => config.ems = Some(on),
+                            Some(on) if key.eq_ignore_ascii_case("xms") => config.xms = Some(on),
                             Some(on) if key.eq_ignore_ascii_case("umb") => config.umb = Some(on),
                             Some(on) if key.eq_ignore_ascii_case("dos_high") => config.dos_high = Some(on),
                             Some(on) => config.dpmi = Some(on),

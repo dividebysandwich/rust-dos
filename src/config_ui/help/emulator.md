@@ -350,6 +350,13 @@ EMS is the memory many games of the early 1990s ask for (they say
 "EMS", "expanded memory" or "EMM386"). Leave it **on**. Turn it off only
 for a game that says it can't run with EMS or a memory manager.
 
+# Extended memory (XMS) {#xms}
+
+Extended memory is what HIMEM386 gives DOS programs. Leave it **on**.
+Turn it **off** only so a guest memory manager of its own (JEMMEX,
+loaded from the prompt) can provide XMS instead, as some games need;
+EMS keeps working with it off.
+
 # Upper memory (UMB) {#umb}
 
 Memory between 640 KB and 1 MB where drivers can go with `LH` (LOADHIGH),

@@ -245,6 +245,10 @@
 # EMM386 has it. true (the default) or false. A change takes effect at the
 # DOS prompt.
 #ems=true
+# Extended memory's driver (XMS), through which programs ask for extended
+# memory in 1 KB blocks. true (the default) or false: off leaves the role
+# to a guest memory manager of the program's own (JEMMEX).
+#xms=true
 # Upper memory blocks between 640 KB and 1 MB, D000h to EFFFh (to DFFFh with
 # EMS), where LOADHIGH (LH) loads TSRs and drivers out of the way of the
 # programs. true (the default) or false. A change takes effect at the DOS

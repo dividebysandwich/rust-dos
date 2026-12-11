@@ -90,6 +90,9 @@ pub struct Settings {
     pub memsize: Option<usize>,
     /// Expanded memory (EMS).
     pub ems: bool,
+    /// Extended memory's driver visible to programs (XMS): off
+    /// leaves the role to a guest memory manager (JEMMEX).
+    pub xms: bool,
     /// Upper memory blocks.
     pub umb: bool,
     /// The DPMI host for DOS extenders.
@@ -237,6 +240,7 @@ impl Default for Settings {
             fpu_fast: false,
             memsize: None,
             ems: true,
+            xms: true,
             umb: true,
             dpmi: true,
             win32: Win32Mode::Auto,
@@ -410,6 +414,7 @@ impl Settings {
                 .memsize
                 .map(|mb| mb.min(config.cpu_model().max_memsize())),
             ems: config.ems.unwrap_or(default.ems),
+            xms: config.xms.unwrap_or(default.xms),
             umb: config.umb.unwrap_or(default.umb),
             dpmi: config.dpmi.unwrap_or(default.dpmi),
             win32: config.win32.unwrap_or(default.win32),
@@ -675,6 +680,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fpu", Some(if settings.fpu_fast { "fast" } else { "exact" }.to_string())),
         (Emulator, "memsize", settings.memsize.map(|mb| mb.to_string())),
         (Emulator, "ems", yes_no(settings.ems)),
+        (Emulator, "xms", yes_no(settings.xms)),
         (Emulator, "umb", yes_no(settings.umb)),
         (Emulator, "dpmi", yes_no(settings.dpmi)),
         (Emulator, "win32", Some(settings.win32.name().to_string())),
