@@ -352,6 +352,7 @@ pub fn interrupt(cpu: &mut Cpu, vector: u8, mut ctx: Context) {
             super::task::exit(cpu, 0, &ctx);
             return;
         }
+        0x25 | 0x26 => absolute_disk(cpu, &mut ctx, vector == 0x26),
         // A handler a program put in the real-mode vector table, as
         // Windows 98 Setup does for INT 12h to run code of its own in
         // real mode.
@@ -1269,6 +1270,86 @@ fn task_address(cpu: &Cpu, sel: u16, off: u16) -> Option<u32> {
         }
     };
     Some(base.wrapping_add(off as u32))
+}
+
+/// INT 25h, or INT 26h with `write`: DOS's absolute disk read (write)
+/// of the drive in AL, with CX sectors from sector DX to DS:BX, or with
+/// CX = FFFFh and DS:BX a packet of the first sector (dword), the count
+/// and the buffer's far pointer. Windows translates the call: the task's
+/// buffer and packet are addressed by selector, and DOS gets them in the
+/// transfer buffer, in pieces of `CHUNK`. As from DOS, the call returns
+/// with a RETF, its result in CF and AX, and the flags the INT pushed
+/// still on the stack for the task to pop.
+fn absolute_disk(cpu: &mut Cpu, ctx: &mut Context, write: bool) {
+    const SECTOR: u32 = crate::diskimage::SECTOR_SIZE as u32;
+    let vector = if write { 0x26 } else { 0x25 };
+    let (tb_seg, tb_base) = tb(cpu);
+    let packet = w(ctx, ECX) == 0xFFFF;
+    let (ds, bx) = (sel(ctx, Seg::DS), w(ctx, EBX));
+    let request = if packet {
+        task_address(cpu, ds, bx)
+            .and_then(|at| super::peek(cpu, at, 10))
+            .and_then(|p| {
+                let word = |i: usize| u16::from_le_bytes([p[i], p[i + 1]]);
+                let start = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                Some((start, word(4), task_address(cpu, word(8), word(6))?))
+            })
+    } else {
+        task_address(cpu, ds, bx).map(|at| (w(ctx, EDX) as u32, w(ctx, ECX), at))
+    };
+    let flags = ctx.eflags as u16;
+    let mut result = *ctx;
+    match request {
+        None => {
+            cpu.bus.log_string(&format!(
+                "[W16] INT {vector:02X}h: no buffer at {ds:04X}:{bx:04X}"
+            ));
+            fail(&mut result, 0x0207);
+        }
+        Some((start, count, buffer)) => {
+            let per_piece = (CHUNK / SECTOR) as u16;
+            let mut done = 0u16;
+            loop {
+                let piece = (count - done).min(per_piece);
+                let bytes = piece as u32 * SECTOR;
+                let at = buffer.wrapping_add(done as u32 * SECTOR);
+                // The task's bytes go to DOS for a read too, so that
+                // those it doesn't write come back as they were.
+                to_tb(cpu, at, 0, bytes);
+                let mut regs = *ctx;
+                let first = start.wrapping_add(done as u32);
+                if packet {
+                    let at = tb_base + OTHER;
+                    let words = [first as u16, (first >> 16) as u16, piece, 0, tb_seg];
+                    for (i, word) in words.into_iter().enumerate() {
+                        cpu.bus.write_16(at as usize + 2 * i, word);
+                    }
+                    set_w(&mut regs, EBX, OTHER as u16);
+                } else {
+                    set_w(&mut regs, ECX, piece);
+                    set_w(&mut regs, EDX, first as u16);
+                    set_w(&mut regs, EBX, 0);
+                }
+                let (out, _, _) = call_real(cpu, vector, &regs, tb_seg, tb_seg);
+                let failed = out.eflags & CF != 0;
+                if !write && !failed {
+                    from_tb(cpu, 0, at, bytes);
+                }
+                set_w(&mut result, EAX, w(&out, EAX));
+                set_cf(&mut result, failed);
+                done += piece;
+                if failed || done >= count {
+                    break;
+                }
+            }
+        }
+    }
+    let ss = sel(ctx, Seg::SS);
+    let base = super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b);
+    let sp = w(ctx, ESP).wrapping_sub(2);
+    super::write_16(cpu, base.wrapping_add(sp as u32), flags);
+    set_w(&mut result, ESP, sp);
+    *ctx = result;
 }
 
 /// INT 34h-3Dh: the floating-point emulator's calls Microsoft's
