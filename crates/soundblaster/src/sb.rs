@@ -243,6 +243,10 @@ pub struct SoundBlaster {
     /// IRQ requests of 8-bit and 16-bit transfers.
     pub irq8: bool,
     pub irq16: bool,
+    /// When the interrupts commands F2h and F3h asked for assert, in PIT
+    /// ticks; `irq8` and `irq16` themselves wait for that time.
+    irq8_at: Option<u64>,
+    irq16_at: Option<u64>,
     /// Emulated time (PIT ticks) the DSP has run up to, and the remainder
     /// of units not yet due (in units * PIT ticks).
     last_ticks: u64,
@@ -300,6 +304,14 @@ const E2_ADD: [[i16; 9]; 4] = [
 /// slot in five, never in two slots in a row.
 const BUSY_TICKS: u64 = 4;
 
+/// How long the DSP takes to assert the interrupt commands F2h and F3h ask
+/// for, in PIT ticks (about 84 us). The write itself does not raise it: a
+/// driver searching for the IRQ sends the command, clears its flag and
+/// waits for the handler to set it (3D Lemmings' SBL0 driver), and an
+/// interrupt delivered with the write lands before the clear and is never
+/// seen.
+const IRQ_TRIGGER_TICKS: u64 = 100;
+
 /// Whether the DSP is busy in time slot `slot` while a transfer runs. A
 /// hash of the slot number picks the busy slots instead of a fixed period,
 /// so a poll loop whose period happens to be a multiple of a fixed
@@ -338,6 +350,8 @@ impl SoundBlaster {
             silence: None,
             irq8: false,
             irq16: false,
+            irq8_at: None,
+            irq16_at: None,
             last_ticks: now,
             frac: 0,
             dac: (0, 0),
@@ -399,6 +413,8 @@ impl SoundBlaster {
         self.silence = None;
         self.irq8 = false;
         self.irq16 = false;
+        self.irq8_at = None;
+        self.irq16_at = None;
         self.sb16_rate = None;
         self.pending_left = None;
         self.dac = (0, 0);
@@ -548,6 +564,14 @@ impl SoundBlaster {
     fn run_to(&mut self, now: u64, dma: &mut Dma, ram: &[u8]) {
         let elapsed = now.saturating_sub(self.last_ticks);
         self.last_ticks = now;
+        if self.irq8_at.is_some_and(|at| at <= now) {
+            self.irq8_at = None;
+            self.irq8 = true;
+        }
+        if self.irq16_at.is_some_and(|at| at <= now) {
+            self.irq16_at = None;
+            self.irq16 = true;
+        }
         let Some(t) = self.transfer.filter(|t| !t.paused) else {
             if let Some(left) = self.silence {
                 // Command 80h: count silent units at the time-constant rate,
@@ -645,14 +669,20 @@ impl SoundBlaster {
     /// (or of a silence period), in PIT ticks.
     #[inline]
     pub fn next_event(&self) -> Option<u64> {
+        let mut at = match (self.irq8_at, self.irq16_at) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        let mut soonest = |event: u64| at = Some(at.map_or(event, |a| a.min(event)));
         if let Some(t) = self.transfer.filter(|t| !t.paused && t.rate > 0) {
             let need = (t.remaining as u128 * PIT_HZ as u128).saturating_sub(self.frac as u128);
-            return Some(self.last_ticks + need.div_ceil(t.rate as u128) as u64);
+            soonest(self.last_ticks + need.div_ceil(t.rate as u128) as u64);
         }
-        self.silence.map(|left| {
+        if let Some(left) = self.silence {
             let need = (left as u128 * PIT_HZ as u128).saturating_sub(self.frac as u128);
-            self.last_ticks + need.div_ceil(self.tc_rate.max(1) as u128) as u64
-        })
+            soonest(self.last_ticks + need.div_ceil(self.tc_rate.max(1) as u128) as u64);
+        }
+        at
     }
 
     /// Port write at `offset` from the base (6 reset, 0Ch command, 4/5
@@ -1004,9 +1034,11 @@ impl SoundBlaster {
             // ESS's "identify chip": Creative's cards don't answer it.
             // Setup programs (HMI's) send it to tell an ESS AudioDrive apart.
             0xE7 => {}
-            // Raise the 8-bit (F2h) or 16-bit (F3h) interrupt.
-            0xF2 => self.irq8 = true,
-            0xF3 if sb16 => self.irq16 = true,
+            // Ask for the 8-bit (F2h) or 16-bit (F3h) interrupt: the DSP
+            // asserts it once it has processed the command, not with the
+            // write (see IRQ_TRIGGER_TICKS).
+            0xF2 => self.irq8_at = Some(self.last_ticks + IRQ_TRIGGER_TICKS),
+            0xF3 if sb16 => self.irq16_at = Some(self.last_ticks + IRQ_TRIGGER_TICKS),
             // The DSPs before the SB16 (2.xx, 3.xx) decode group F by bits
             // of the command: bit 3 runs the internal RAM test, which
             // answers the address that failed, 00h when none did; bit 2
@@ -1019,7 +1051,7 @@ impl SoundBlaster {
             // card for one only when exactly one byte other than 0 comes
             // back. The test also overwrites the 8051's RAM, which this
             // DSP doesn't model; DMX resets the DSP after the probe.
-            0xF3 => self.irq8 = true,
+            0xF3 => self.irq8_at = Some(self.last_ticks + IRQ_TRIGGER_TICKS),
             0xF8..=0xFF if !sb16 => self.read_buf.push_back(0),
             0xF8 => self.read_buf.push_back(0),
             // The SB16's ASP socket, empty, as Windows' driver probes it:
@@ -1055,7 +1087,10 @@ rust_dos_savestate::state_fields!(SoundBlaster {
 } skip {
     // E2h's state isn't kept, so states saved before it load: the bus
     // starts its sequence over after a load (restart_dma_identification).
-    config, e2_value, e2_count, e2_pending,
+    // An F2h/F3h interrupt asked for but not yet asserted is dropped by a
+    // load: the wait for it starts over with the program, as it would on
+    // a reset.
+    config, e2_value, e2_count, e2_pending, irq8_at, irq16_at,
 });
 
 #[cfg(test)]
@@ -1134,8 +1169,11 @@ mod tests {
                 [sb.read(0xA), sb.read(0xA)],
                 <[u8; 2]>::from(model.dsp_version())
             );
-            // F3h raises the 8-bit interrupt, as F2h does.
+            // F3h asks for the 8-bit interrupt, as F2h does, and the DSP
+            // asserts it a little later, not with the write.
             sb.write(0xC, 0xF3, &mut log);
+            assert!(!sb.irq8, "{:?}", model);
+            sb.advance(IRQ_TRIGGER_TICKS, &mut Dma::new(), &[]);
             assert!(sb.irq8, "{:?}", model);
             assert!(log.is_empty(), "{:?}: {:?}", model, log);
         }
