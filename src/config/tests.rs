@@ -1395,6 +1395,7 @@ fn changed_settings() -> Settings {
         fpu_fast: true,
         memsize: Some(32),
         ems: false,
+        xms: false,
         umb: false,
         dpmi: false,
         win32: true,
