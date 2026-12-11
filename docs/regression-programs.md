@@ -146,8 +146,9 @@ the tables below say which areas each reaches.
 | Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` and 34 at `cycles=max` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
 
 Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
-reaches the built-in GLIDE2X.DLL. Omikron and Soldier of Fortune have no
-plan yet: record one before using them.
+reaches the built-in GLIDE2X.DLL. Soldier of Fortune has no plan yet:
+record one before using it. Omikron's is
+`fixtures/omikron/alley.plan.json`.
 
 ## CPU, timing and memory
 
@@ -190,6 +191,7 @@ plan yet: record one before using them.
 | | Project IGI `fixtures/project-igi/voodoo3.conf` and `toadforce.conf` | mission 1 at 12.3 and 18.5 fps | as above | no |
 | | Soldier of Fortune, the New York cut scene (Voodoo3) | where `auto` held at its 20000 floor (#1859) | as above | no |
 | | Nocturne, No One Lives Forever, Grom, Black & White's name entry, Quake `timedemo demo1` (#1408) | | as above | no |
+| | Omikron `fixtures/omikron/alley.plan.json`'s input (setup `voodoo3`): the main menu, the name entry, Kay'l's dialogue from `kayl`+45 s and the alley from +135 s; Grom `fixtures/grom/tutorial.plan.json`'s input (setup `toadforce`): the main menu, the load after New game and the first level | the scenes of #854, #859, #1163, #1187 and #1425 | as above | no |
 | | Prehistorik 2 `prehistorik2-game.conf`, `pace.py` (#1604, #1733) | polls the retrace: too few cycles miss it | as above | no |
 | | Wizardry 7 Gold, Prehistorik (#1677, #1688) | mostly halted programs `auto` once stepped up | as above | no |
 | | The Sims 2's lot load from a state saved just after the move-in click; Myth III's Defense of Yursgrad and Redguard's ship fight from their timing scenes' states (#3398) | the first two measurements after a state load: the Sims 2 falls behind in the first (pace 0.57); Myth III did once, on its first load on the machine (one 840 ms frame), and not in four later loads; Redguard didn't | `/api/stats` `auto.fresh_lags`; `right after a start` in the trace | no |
@@ -366,7 +368,7 @@ the built-in DLLs.
 | | Max Payne `intro-menu` on `machine=svga_voodoo3` (#1263, #2231) | asks for 640x480x32: `vidProcCfg` `000C0001` and a gamma ramp | as above | yes |
 | Voodoo3 Direct3D HAL (the built-in Windows) | Project IGI `m1-play-800.plan.json`, 150000 | the heaviest HAL load per second: about 4,800 draws and 3.7 million vertices a second (#2085); the only program on the extents path, about 6,500 draws a second (#2378); sparse indexed draws; vertex fog, lighting | `/api/status` `video.voodoo.triangles`; `--trace-3d` counts of draws and render states | yes |
 | | Giants, first mission's beach; `fixtures/giants-citizen-kabuto/beach-inland.plan.json` (setup `voodoo3`, 150000) plays there | the plan: 60,359,093 triangles up to 284 s (`video.voodoo`), drawn in software, loading and menus included (405c7409). Its results don't show that the HAL drew them: check with `--trace-3d`. Earlier work, without the plan (its build and setup aren't given here): 1.36 million draws in a trace; table fog on 221,372; DESTCOLOR/SRCCOLOR blends | as above | yes |
-| | Omikron, Kay'l's dialogue (no plan yet) | a `DDBLT_DEPTHFILL` every frame; 33,539 to 44,468 triangles in the window (#835) | as above | yes |
+| | Omikron, Kay'l's dialogue: `fixtures/omikron/alley.plan.json`, setup `voodoo3`, 150000, from `kayl` (+45 s) | a `DDBLT_DEPTHFILL` every frame; 33,539 to 44,468 triangles in the window (#835) | as above | yes |
 | | Stratosphere, the build mode and flying | the most draw calls traced: 8.2 million (Direct3D 2 and execute buffers), table fog on all. `fixtures/stratosphere/flying.plan.json` (150000) sets the game's 3D Driver to Primary 3D, the HAL; with its default, Software, `video.voodoo.triangles` stays 0. The plan: 4,178,603 triangles to `menu`+95 s (3ce399dde) | as above | yes |
 | | Beetle Crazy Cup `urock-race.plan.json` | 6,226,418 triangles to 90 s; palettized (P8) textures, as in MageSlayer; ZFUNC GREATER | as above | yes |
 | | MageSlayer `fixtures/mageslayer/demos.plan.json`, 200000 | execute buffers (Direct3D 1): 42,928 `Execute` calls to 76 s, and 1,195,478 triangles (42aaf952); every texture surface is P8 (`/api/win32/ddraw`). Alpha test and blending only in a `--trace-3d` file of a play session. Its README has the calls to count | as above | yes |
@@ -946,9 +948,9 @@ clipped blits (Stratosphere); a windowed primary's palette (Bedlam);
 COMCTL32 property sheets (Outlaw Racers); TLS (Rage Rally, Demolition
 Racer).
 
-Heavy programs with no plan yet: Omikron, Soldier of Fortune, Unreal
-Gold. Soldier of Fortune II's plan plays its opening cut scenes and
-doesn't reach the helicopter ride.
+Heavy programs with no plan yet: Soldier of Fortune, Unreal Gold.
+Soldier of Fortune II's plan plays its opening cut scenes and doesn't
+reach the helicopter ride.
 
 ## Tiers
 
