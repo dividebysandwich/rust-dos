@@ -44,6 +44,7 @@ use crate::config::{self, DriveChange, Settings};
 use crate::cpu::Cpu;
 use crate::hostfs;
 use crate::mount::MountSpec;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 /// A game in the list.
@@ -1328,6 +1329,11 @@ pub struct ActiveGame {
     /// What it did with the LAN its profile names (`start_lan`), which its
     /// end undoes (`end_lan`).
     pub lan: Option<GameLan>,
+    /// Consecutive polls that found the prompt back (`done`): a launcher
+    /// chain (a menu program that exits before the game it starts runs)
+    /// leaves the prompt idle for a frame between its programs, and only
+    /// a prompt that stays back is the game over.
+    pub idle_polls: Cell<u32>,
 }
 
 /// What a game's start did with the LAN its profile names (`start_lan`).
@@ -1365,6 +1371,8 @@ pub fn drives_before(cpu: &Cpu) -> Vec<(u8, Option<MountSpec>)> {
 pub fn ended(cpu: &Cpu, programs_before: u64) -> bool {
     cpu.programs_loaded > programs_before
         && !cpu.batch.is_active()
+        && cpu.batch.is_empty()
+        && cpu.secondary.is_none()
         && cpu.pending_command.is_none()
         && cpu.shell_wait.is_none()
         && cpu.shell_idle()
@@ -1468,7 +1476,13 @@ impl ActiveGame {
     /// (no program to start) stays with its drives until another is
     /// launched.
     pub fn done(&self, cpu: &Cpu) -> bool {
-        ended(cpu, self.programs_before)
+        if !ended(cpu, self.programs_before) {
+            self.idle_polls.set(0);
+            return false;
+        }
+        let polls = self.idle_polls.get() + 1;
+        self.idle_polls.set(polls);
+        polls >= 3
     }
 }
 
@@ -2043,12 +2057,15 @@ mod tests {
             choose_after: false,
             saves_lock: None,
             lan: None,
+            idle_polls: Cell::new(0),
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));
         cpu.batch.clear();
         assert!(!game.done(&cpu), "it ran no program: it stays at the prompt");
         cpu.programs_loaded += 1;
+        assert!(!game.done(&cpu), "one idle poll is a launcher's gap, not the end");
+        assert!(!game.done(&cpu));
         assert!(game.done(&cpu));
     }
 

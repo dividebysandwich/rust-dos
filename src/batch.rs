@@ -173,6 +173,11 @@ impl Default for Batch {
 }
 
 impl Batch {
+    /// Whether no batch frame is left, run out or waiting.
+    pub fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+
     /// Whether batch lines are waiting to run.
     pub fn is_active(&self) -> bool {
         // A pipe's last command has only run once the line after it comes.

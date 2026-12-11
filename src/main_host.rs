@@ -168,6 +168,7 @@ impl MainHost<'_, '_> {
                 choose_after: false,
                 saves_lock: prepared.saves_lock,
                 lan,
+                idle_polls: std::cell::Cell::new(0),
             });
             return Err(text);
         }
@@ -214,6 +215,7 @@ impl MainHost<'_, '_> {
             choose_after: false,
             saves_lock: prepared.saves_lock,
             lan,
+            idle_polls: std::cell::Cell::new(0),
         });
         Ok(message)
     }
