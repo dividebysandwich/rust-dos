@@ -1381,11 +1381,20 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let w = state.window(hwnd)?;
                 // Only BeginPaint sends again an erase it kept.
                 let kept = keep && w.paint & PAINT_BEGIN_ERASE != 0;
-                let erase = w.paint & PAINT_ERASE != 0 || kept;
+                // A window with an empty client area has nothing to erase,
+                // even one that paints with its parent's DC: Windows 98
+                // sends an etched static line, 98 by 2 with a 96 by 0
+                // client area, no WM_ERASEBKGND (fixtures/
+                // probe-child-invalidate, part 3).
+                let iconic = w.style & WS_MINIMIZE != 0;
+                let empty = w.client.is_empty();
+                let erase = (w.paint & PAINT_ERASE != 0 || kept) && !empty;
+                if empty && let Some(w) = state.window_mut(hwnd) {
+                    w.paint &= !PAINT_ERASE;
+                }
                 if !erase && !keep {
                     return None;
                 }
-                let iconic = w.style & WS_MINIMIZE != 0;
                 let region = client_update(state, hwnd);
                 if let Some(w) = state.window_mut(hwnd) {
                     w.paint &= !PAINT_ERASE;

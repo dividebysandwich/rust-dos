@@ -104,8 +104,8 @@ const K_PAINT: u32 = 0;
 const K_ERASE: u32 = 1;
 /// WM_SETTEXT: DefWindowProcA, then painting.
 const K_SETTEXT: u32 = 2;
-/// WM_NCCREATE with an icon to size the control to, then
-/// DefWindowProcA.
+/// WM_CREATE of an etched line: SetWindowPos to the line's size.
+const K_CREATE: u32 = 3;
 /// STM_SETICON and STM_SETIMAGE: SetWindowPos to the image's size,
 /// then painting.
 const K_SETIMAGE: u32 = 4;
@@ -253,6 +253,9 @@ pub fn static_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let style = w.style;
     let s = w.control.stat.clone();
     match msg {
+        WM_CREATE if matches!(type_of(style), SS_ETCHEDHORZ | SS_ETCHEDVERT) => {
+            begin(cpu, hwnd, K_CREATE, &[])
+        }
         WM_CREATE => Some(0),
         WM_ERASEBKGND => {
             if etched(style) {
@@ -352,13 +355,18 @@ fn image_set(cpu: &mut Cpu, hwnd: u32, old: u32, size: Option<(i32, i32)>) -> Op
     }
 }
 
-/// WM_NCCREATE: SS_SUNKEN gives WS_EX_STATICEDGE, SS_ICON and
-/// SS_BITMAP load their image from the window's name; then
+/// WM_NCCREATE: SS_SUNKEN and the etched lines give WS_EX_STATICEDGE,
+/// SS_ICON and SS_BITMAP load their image from the window's name; then
 /// DefWindowProcA.
 fn nc_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, cs) = (args[0], args[3]);
     let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
-    if style & SS_SUNKEN != 0
+    // Windows 98 gives an etched line the static edge before its first
+    // WM_NCCALCSIZE (fixtures/probe-child-invalidate, part 3): the edge
+    // is what draws the line, and WM_CREATE sizes the line from the
+    // client area it leaves.
+    let line = matches!(type_of(style), SS_ETCHEDHORZ | SS_ETCHEDVERT);
+    if (style & SS_SUNKEN != 0 || line)
         && let Some(w) = user(cpu).window_mut(hwnd)
     {
         w.ex_style |= WS_EX_STATICEDGE;
@@ -408,6 +416,24 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Next::call(address_of(cpu, "DefWindowProcA"), &args, 1)
             }
             _ => try_paint_then(cpu, t, value, 0),
+        },
+        // An etched line takes the client area's width (SS_ETCHEDHORZ) or
+        // height (SS_ETCHEDVERT) and is 2 pixels across, so all of it is
+        // the static edge and its client area is empty: a 100x100 line
+        // with the edge becomes 98x2, with a 96x0 client area, on
+        // Windows 98 (fixtures/probe-child-invalidate, part 3).
+        K_CREATE => match t.step {
+            0 => {
+                let r = button::client_rect(cpu, hwnd);
+                let (cx, cy) = match type_of(user(cpu).window(hwnd).map_or(0, |w| w.style)) {
+                    SS_ETCHEDHORZ => (r.right, 2),
+                    _ => (2, r.bottom),
+                };
+                let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER;
+                let args = [hwnd, 0, 0, 0, cx as u32, cy as u32, flags];
+                Next::call(address_of(cpu, "SetWindowPos"), &args, 1)
+            }
+            _ => Next::Done(0),
         },
         K_SETIMAGE => match t.step {
             0 => {
@@ -502,14 +528,17 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if hdc == 0 || !paints(style) {
                 return button::close(cpu, t, STEP_PAINT + 4);
             }
+            // Windows 98 sends an etched line's parent
+            // WM_CTLCOLORSTATIC as the line paints; its empty client
+            // area leaves it no erase (fixtures/probe-child-invalidate,
+            // part 2).
+            if matches!(type_of(style), SS_ETCHEDHORZ | SS_ETCHEDVERT) {
+                let parent = button::parent_of(cpu, hwnd);
+                return window::send(cpu, parent, WM_CTLCOLORSTATIC, hdc, hwnd, STEP_PAINT + 5);
+            }
             if etched(style) {
                 let r = button::client_rect(cpu, hwnd);
-                let flags = match type_of(style) {
-                    SS_ETCHEDHORZ => BF_TOP | BF_BOTTOM,
-                    SS_ETCHEDVERT => BF_LEFT | BF_RIGHT,
-                    _ => BF_RECT,
-                };
-                paint::edge(cpu, hdc, r, EDGE_ETCHED, flags);
+                paint::edge(cpu, hdc, r, EDGE_ETCHED, BF_RECT);
                 return button::close(cpu, t, STEP_PAINT + 4);
             }
             let parent = button::parent_of(cpu, hwnd);
@@ -562,6 +591,16 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             button::close(cpu, t, STEP_PAINT + 4)
         }
         3 => button::close(cpu, t, STEP_PAINT + 4),
+        5 => {
+            let hdc = t.var(P_HDC);
+            let r = button::client_rect(cpu, hwnd);
+            let flags = match type_of(style) {
+                SS_ETCHEDHORZ => BF_TOP | BF_BOTTOM,
+                _ => BF_LEFT | BF_RIGHT,
+            };
+            paint::edge(cpu, hdc, r, EDGE_ETCHED, flags);
+            button::close(cpu, t, STEP_PAINT + 4)
+        }
         _ => button::finish(t),
     }
 }
