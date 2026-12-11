@@ -5,7 +5,7 @@
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
-use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
@@ -549,6 +549,57 @@ fn without_the_built_in_windows_the_dos_stub_runs() {
         printed(&cpu)
     );
     assert_eq!(cpu.errorlevel, 1);
+    // A notice says why, and how to turn it on.
+    let (title, detail) = cpu.bus.notices.last().expect("a notice");
+    assert_eq!(title, "T.EXE is a Windows program");
+    assert_eq!(detail, "The built-in Windows is off: set win32=auto");
+}
+
+/// The built-in Windows' system files are in `C:\WINDOWS\SYSTEM`.
+fn windows_files_shown(cpu: &Cpu) -> bool {
+    cpu.bus.disk.is_system_entry("C:\\WINDOWS\\SYSTEM\\KERNEL32.DLL")
+}
+
+/// On demand (`win32=auto`), the machine is plain DOS, with nothing of the
+/// built-in Windows in `C:\WINDOWS`, until DOS loads a Windows program;
+/// the built-in Windows then starts for it with a notice, and goes again
+/// once it has ended.
+#[test]
+fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it() {
+    let mut cpu = Cpu::new(scratch("auto", &[("T.EXE", hello(BASE, false))]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.on_demand = true;
+    rust_dos::win32::dll_files::sync(&mut cpu.bus);
+    assert!(!cpu.bus.win32.shown());
+    assert!(!windows_files_shown(&cpu));
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let starts = "The built-in Windows starts for T.EXE";
+    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
+    // Its files are there while the program runs. The program is short,
+    // so the check is made before each of its instructions.
+    struct Seen(bool);
+    impl ExecHook for Seen {
+        fn before_exec(&mut self, cpu: &Cpu, _phys_ip: usize, _ram: &[u8]) -> bool {
+            self.0 |= cpu.bus.win32.active() && windows_files_shown(cpu);
+            false
+        }
+    }
+    let mut seen = Seen(false);
+    for _ in 0..200 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut seen, true) == StopReason::ShellReloaded {
+            break;
+        }
+    }
+    assert!(seen.0, "the system directory had no files while the program ran");
+    assert!(printed(&cpu).contains("Hello from Win32"), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, HELLO.len() as u8);
+    // Plain DOS again.
+    assert!(!cpu.bus.win32.active());
+    assert!(!cpu.bus.win32.shown());
+    assert!(!windows_files_shown(&cpu));
 }
 
 /// 1000 calls of QueryPerformanceCounter in a row take the time Windows
@@ -21559,6 +21610,47 @@ fn session_window(
     a.call(f("CreateWindowExA"))
 }
 
+/// Start a second thread that makes `windows` windows with
+/// `session_window`, sets the dword at 0xB4 of the data once they are
+/// made, and then takes its messages, with a MSG at 0xC0, until the
+/// program ends. Its id goes to 0xB0. The calling thread waits for the
+/// dword.
+fn session_thread(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    windows: usize,
+) -> Result<(), IcedError> {
+    // CreateThread(NULL, 0, thread, NULL, 0, &tid): the call pushes the
+    // code after it, the thread's, as the start address.
+    a.push(l.at(0xB0) as i32)?;
+    a.push(0)?;
+    a.push(0)?;
+    let mut create = a.create_label();
+    a.call(create)?;
+    for _ in 0..windows {
+        session_window(a, l, f)?;
+    }
+    a.mov(dword_ptr(l.at(0xB4)), 1)?;
+    let mut next = a.create_label();
+    a.set_label(&mut next)?;
+    push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+    a.call(f("GetMessageA"))?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(f("DispatchMessageA"))?;
+    a.jmp(next)?;
+    a.set_label(&mut create)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.call(f("CreateThread"))?;
+    let mut wait = a.create_label();
+    a.set_label(&mut wait)?;
+    a.push(10)?;
+    a.call(f("Sleep"))?;
+    a.cmp(dword_ptr(l.at(0xB4)), 0)?;
+    a.je(wait)
+}
+
 /// A program that calls ExitWindowsEx(EWX_REBOOT, 0) and ends with 9 if
 /// the call comes back.
 fn restarts_windows() -> Vec<u8> {
@@ -21938,24 +22030,72 @@ fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
 }
 
 #[test]
-fn a_window_that_refuses_keeps_the_session_going() {
-    // The second window asked refuses: ExitWindowsEx returns FALSE, the
-    // first window learns that the session goes on, and the second isn't
-    // told.
-    let kernel32 = ["ExitProcess"];
+fn the_callers_own_windows_are_neither_asked_nor_told() {
+    // Windows 98 SE leaves the calling process out of ExitWindowsEx, the
+    // windows of its other threads too (fixtures/probe-exitwindowsex-caller):
+    // a window that would refuse gets no WM_QUERYENDSESSION, and the
+    // session ends. Close Combat's Acme setup refuses in its own window and
+    // restarts Windows this way. T.EXE has two windows on its calling
+    // thread and one on a second thread, which end T.EXE with 0x51 if asked
+    // and 0x52 if told; 9 is a call that came back.
+    let kernel32 = ["CreateThread", "Sleep", "ExitProcess"];
     let user32 = [
         "RegisterClassA",
         "CreateWindowExA",
         "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
         "ExitWindowsEx",
     ];
-    // WM_QUERYENDSESSION's count at 0xA0, WM_ENDSESSION's at 0xA4 and its
-    // wParam at 0xA8, which starts at 1.
-    let mut data = session_data(&[(0x10, "Frame")]);
-    data[0xA8] = 1;
+    let data = session_data(&[(0x10, "Frame")]);
     let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
             let mut ended = a.create_label();
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.jne(ended)?;
+            a.push(0x51)?;
+            a.call(f("ExitProcess"))?;
+            a.set_label(&mut ended)?;
+            a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+            a.jne(other)?;
+            a.push(0x52)?;
+            a.call(f("ExitProcess"))?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        session_window(a, l, f)?;
+        session_thread(a, l, f, 1)?;
+        push_args(a, &[EWX_REBOOT, 0])?;
+        a.call(f("ExitWindowsEx"))?;
+        a.push(9)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    assert_eq!(run_family("session_caller_left_out", &[("T.EXE", program)]), 0);
+}
+
+/// A program with two windows that takes its messages until it is ended.
+/// The second window asked refuses WM_QUERYENDSESSION. On WM_ENDSESSION a
+/// window makes the folder C:\GOESON if wParam is FALSE, and C:\ENDS if
+/// it is TRUE.
+fn refuses_second() -> Vec<u8> {
+    let kernel32 = ["CreateDirectoryA"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
+    ];
+    // The folders' names at 0x20 and 0x30, WM_QUERYENDSESSION's count at
+    // 0xA0 and a MSG at 0xC0.
+    let data = session_data(&[(0x10, "Child"), (0x20, "C:\\GOESON"), (0x30, "C:\\ENDS")]);
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut ended = a.create_label();
+            let mut ending = a.create_label();
             let mut other = a.create_label();
             a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
             a.jne(ended)?;
@@ -21967,31 +22107,78 @@ fn a_window_that_refuses_keeps_the_session_going() {
             a.set_label(&mut ended)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.inc(dword_ptr(l.at(0xA4)))?;
-            a.mov(eax, dword_ptr(esp + 12))?;
-            a.mov(dword_ptr(l.at(0xA8)), eax)?;
+            a.cmp(dword_ptr(esp + 12), 0)?;
+            a.jne(ending)?;
+            a.push(0)?;
+            a.push(l.at(0x20) as i32)?;
+            a.call(f("CreateDirectoryA"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(16)?;
+            a.set_label(&mut ending)?;
+            a.push(0)?;
+            a.push(l.at(0x30) as i32)?;
+            a.call(f("CreateDirectoryA"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(16)?;
             a.set_label(&mut other)?;
             a.nop()
         })?;
         session_window(a, l, f)?;
         session_window(a, l, f)?;
+        let mut next = a.create_label();
+        a.set_label(&mut next)?;
+        push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+        a.call(f("GetMessageA"))?;
+        a.push(l.at(0xC0) as i32)?;
+        a.call(f("DispatchMessageA"))?;
+        a.jmp(next)
+    })
+}
+
+#[test]
+fn a_window_that_refuses_keeps_the_session_going() {
+    // C.EXE's second window asked refuses: ExitWindowsEx returns FALSE (1)
+    // and C.EXE goes on (2). Its first window learns that the session goes
+    // on (C:\GOESON), and neither is told that it ends (C:\ENDS).
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "TerminateProcess",
+        "ExitProcess",
+    ];
+    let user32 = ["WaitForInputIdle", "ExitWindowsEx"];
+    let data = child_data(&[(0, "C.EXE")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        create_child(a, l, f, 0)?;
+        idle(a, l, f, 5000)?;
         a.xor(ebx, ebx)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
         a.test(eax, eax)?;
         bit_if(a, eq, 0)?;
-        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.cmp(eax, 0x102)?;
         bit_if(a, eq, 1)?;
-        a.cmp(dword_ptr(l.at(0xA4)), 1)?;
-        bit_if(a, eq, 2)?;
-        a.cmp(dword_ptr(l.at(0xA8)), 0)?;
-        bit_if(a, eq, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("TerminateProcess"))?;
         a.push(ebx)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family("session_refused", &[("T.EXE", program)]);
-    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+    let files = [("T.EXE", program), ("C.EXE", refuses_second())];
+    let base = scratch("session_refused", &files);
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 3, "the checks that failed: {:02b}", !cpu.errorlevel & 3);
+    assert!(base.join("GOESON").is_dir(), "the first window wasn't told");
+    assert!(!base.join("ENDS").exists());
 }
 
 #[test]
@@ -22025,37 +22212,68 @@ fn ewx_force_asks_no_window() {
 }
 
 #[test]
-fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
-    // T.EXE's window ends T.EXE on WM_ENDSESSION, with what it saw: C.EXE
-    // has ended (1), wParam is TRUE (2) and lParam isn't ENDSESSION_LOGOFF
-    // (4).
-    let kernel32 = ["CreateProcessA", "WaitForSingleObject", "ExitProcess"];
+fn another_programs_window_is_asked_and_told_when_the_caller_isnt() {
+    // T.EXE starts C.EXE, which shows a window, and ends the session from
+    // its main thread. C.EXE's window is told that the session ends, with
+    // wParam TRUE (C:\ENDS); T.EXE's windows, on its calling thread and
+    // on a second one, would end T.EXE with 0x51 if asked or told.
+    let child = {
+        let kernel32 = ["CreateDirectoryA"];
+        let user32 = [
+            "RegisterClassA",
+            "CreateWindowExA",
+            "DefWindowProcA",
+            "GetMessageA",
+            "DispatchMessageA",
+        ];
+        // The folder's name at 0x30 and a MSG at 0xC0.
+        let data = session_data(&[(0x10, "Child"), (0x30, "C:\\ENDS")]);
+        win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+            session_class(a, l, f, |a| {
+                let mut other = a.create_label();
+                a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+                a.jne(other)?;
+                a.cmp(dword_ptr(esp + 12), 1)?;
+                a.jne(other)?;
+                a.cmp(dword_ptr(esp + 16), 0)?;
+                a.jne(other)?;
+                a.push(0)?;
+                a.push(l.at(0x30) as i32)?;
+                a.call(f("CreateDirectoryA"))?;
+                a.set_label(&mut other)?;
+                a.nop()
+            })?;
+            session_window(a, l, f)?;
+            let mut next = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)
+        })
+    };
+    let kernel32 = ["CreateProcessA", "CreateThread", "Sleep", "ExitProcess"];
     let user32 = [
         "WaitForInputIdle",
         "RegisterClassA",
         "CreateWindowExA",
         "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
         "ExitWindowsEx",
     ];
     let data = session_data(&[(0, "C.EXE"), (0x10, "Frame")]);
     let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
+            let mut query = a.create_label();
             let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.je(query)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.mov(esi, dword_ptr(esp + 12))?;
-            a.mov(edi, dword_ptr(esp + 16))?;
-            a.xor(ebx, ebx)?;
-            a.push(0)?;
-            a.push(dword_ptr(l.at(0x90)))?;
-            a.call(f("WaitForSingleObject"))?;
-            a.test(eax, eax)?;
-            bit_if(a, eq, 0)?;
-            a.cmp(esi, 1)?;
-            bit_if(a, eq, 1)?;
-            a.test(edi, edi)?;
-            bit_if(a, eq, 2)?;
-            a.push(ebx)?;
+            a.set_label(&mut query)?;
+            a.push(0x51)?;
             a.call(f("ExitProcess"))?;
             a.set_label(&mut other)?;
             a.nop()
@@ -22063,17 +22281,23 @@ fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
         session_window(a, l, f)?;
         create_child(a, l, f, 0)?;
         idle(a, l, f, 5000)?;
+        session_thread(a, l, f, 1)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
         a.push(9)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family(
-        "session_order",
-        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
-    );
-    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+    let files = [("T.EXE", parent), ("C.EXE", child)];
+    let base = scratch("session_order", &files);
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0);
+    assert!(base.join("ENDS").is_dir(), "C.EXE's window wasn't told");
 }
 
 #[test]
@@ -23609,6 +23833,152 @@ fn a_dialog_selects_the_edit_text_it_gives_the_focus_as_windows_98_does() {
     });
     let (code, _) = run("dialog_edit_selection", program);
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
+/// A dialog template with `style`: a button (id 100) with `button_style`
+/// added and a static control (id 101) with WS_GROUP, no menu, class or
+/// title.
+fn tab_dialog_template(style: u32, button_style: u32) -> Vec<u8> {
+    const WS_CHILD: u32 = 0x4000_0000;
+    const WS_GROUP: u32 = 0x0002_0000;
+    let mut t = Vec::new();
+    t.extend(style.to_le_bytes());
+    t.extend(0u32.to_le_bytes());
+    for word in [2u16, 0, 0, 200, 40, 0, 0, 0] {
+        t.extend(word.to_le_bytes());
+    }
+    let items = [(button_style, 4, 100, 0x80), (WS_GROUP, 16, 101, 0x82)];
+    for (style, y, id, atom) in items {
+        t.resize(t.len().next_multiple_of(4), 0);
+        t.extend((style | WS_CHILD | WS_VISIBLE as u32).to_le_bytes());
+        t.extend(0u32.to_le_bytes());
+        for word in [4, y, 60, 10, id, 0xFFFF, atom, 0, 0] {
+            t.extend((word as u16).to_le_bytes());
+        }
+    }
+    t
+}
+
+#[test]
+fn a_dialog_with_no_tab_stops_focuses_its_first_control_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-dialog-bar-focus, in 86Box):
+    // GetNextDlgTabItem(dialog, NULL, FALSE) gives the first control when
+    // none has WS_TABSTOP, and a WS_CHILD dialog whose WM_INITDIALOG
+    // returns TRUE gives it the focus, which activates the hidden
+    // top-level window the dialog is in. WM_INITDIALOG's wParam isn't 0
+    // there; the probe can't name it, and the built-in one is the control
+    // GetNextDlgTabItem gives. A DS_CONTROL dialog gets 0 as the wParam
+    // and activates nothing.
+    // Spearhead's mission editor, an MFC program, makes such dialog bars
+    // in its hidden frame and then reads GetActiveWindow.
+    const WM_INITDIALOG: i32 = 0x0110;
+    const WS_CHILD: u32 = 0x4000_0000;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    const DS_CONTROL: u32 = 0x0400;
+    const WS_OVERLAPPEDWINDOW: i32 = 0x00CF_0000;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateDialogIndirectParamA",
+        "CreateWindowExA",
+        "DestroyWindow",
+        "GetDlgItem",
+        "GetActiveWindow",
+        "GetFocus",
+        "GetNextDlgTabItem",
+    ];
+    // The class "Static" at 0x10, WM_INITDIALOG's wParam at 0x20, the
+    // button at 0x24; the templates at 0x100 and 0x200.
+    let mut data = vec![0; 0x100];
+    data[0x10..0x16].copy_from_slice(b"Static");
+    data.extend(tab_dialog_template(WS_CHILD, 0));
+    data.resize(0x200, 0);
+    data.extend(tab_dialog_template(WS_CHILD | DS_CONTROL, WS_TABSTOP));
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let mut dialog_proc = a.create_label();
+        let mut main = a.create_label();
+        a.jmp(main)?;
+
+        // The dialog procedure: keeps WM_INITDIALOG's wParam and returns
+        // TRUE.
+        a.set_label(&mut dialog_proc)?;
+        let mut not_init = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_INITDIALOG)?;
+        a.jne(not_init)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(l.at(0x20)), eax)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut not_init)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+
+        a.set_label(&mut main)?;
+        a.xor(ebx, ebx)?;
+        let class = l.at(0x10) as i32;
+        let hidden = [0, class, 0, WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, 0, 0, 0, 0];
+        push_args(a, &hidden)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetActiveWindow"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 0)?;
+        // CreateDialogIndirectParamA(instance, template, esi, procedure,
+        // 0), the procedure pushed first.
+        a.push(0)?;
+        push_label(a, dialog_proc)?;
+        a.push(esi)?;
+        push_args(a, &[BASE as i32, l.at(0x100) as i32])?;
+        a.call(f("CreateDialogIndirectParamA"))?;
+        a.mov(edi, eax)?;
+        a.push(100)?;
+        a.push(edi)?;
+        a.call(f("GetDlgItem"))?;
+        a.mov(dword_ptr(l.at(0x24)), eax)?;
+        a.cmp(eax, dword_ptr(l.at(0x20)))?;
+        bit_if(a, eq, 1)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        a.call(f("GetFocus"))?;
+        a.cmp(eax, dword_ptr(l.at(0x24)))?;
+        bit_if(a, eq, 3)?;
+        push_args(a, &[0, 0, 0])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.call(f("GetNextDlgTabItem"))?;
+        a.cmp(eax, dword_ptr(l.at(0x24)))?;
+        bit_if(a, eq, 4)?;
+        push_args(a, &[0, 0, 1])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.call(f("GetNextDlgTabItem"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+
+        // The DS_CONTROL dialog, in another hidden window.
+        a.mov(dword_ptr(l.at(0x20)), -1)?;
+        push_args(a, &hidden)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.push(0)?;
+        push_label(a, dialog_proc)?;
+        a.push(esi)?;
+        push_args(a, &[BASE as i32, l.at(0x200) as i32])?;
+        a.call(f("CreateDialogIndirectParamA"))?;
+        a.cmp(dword_ptr(l.at(0x20)), 0)?;
+        bit_if(a, eq, 6)?;
+        a.call(f("GetActiveWindow"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 7)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let (code, _) = run("dialog_no_tab_stops", program);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 const WS_HSCROLL: i32 = 0x0010_0000;
@@ -25440,6 +25810,55 @@ fn kernel32_has_windows_98s_ordinals_and_loads_16_bit_dlls() {
         a.int3()
     });
     let (code, text) = run("kernel32_ordinals", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+#[test]
+fn thunk_init_ls_fails_as_windows_98s_without_the_thunk_data() {
+    // ThunkInitLS, KERNEL32's #43, returns 0 and leaves the thunk as it
+    // was, as Windows 98 SE's does (fixtures/probe-thunkinitls): with the
+    // last error 2 when the 16-bit DLL isn't there, and with the last
+    // error as it was when the DLL has no thunk data of that name, as the
+    // built-in COMMDLG.DLL has none for Windows 95's COMDLG32.DLL.
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["#43", "SetLastError", "GetLastError", "ExitProcess"],
+    )];
+    let mut data = vec![0u8; 0x100];
+    data[..13].copy_from_slice(b"NOSUCH16.DLL\0");
+    data[0x10..0x1C].copy_from_slice(b"COMMDLG.DLL\0");
+    data[0x20..0x37].copy_from_slice(b"DlgThkConnectionDataLS\0");
+    data[0x40..0x4D].copy_from_slice(b"COMDLG32.DLL\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        for (step, dll16, error) in [(1, 0x00, 2), (4, 0x10, 0xABCD)] {
+            a.mov(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.push(0xABCD)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x40) as i32)?;
+            a.push(l.at(dll16) as i32)?;
+            a.push(0x40)?;
+            a.push(l.at(0x20) as i32)?;
+            a.push(l.at(0x80) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(ebx, step)?;
+            a.test(eax, eax)?;
+            a.jne(fail)?;
+            a.mov(ebx, step + 1)?;
+            a.cmp(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.jne(fail)?;
+            a.call(l.import(2))?;
+            a.mov(ebx, step + 2)?;
+            a.cmp(eax, error)?;
+            a.jne(fail)?;
+        }
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.int3()
+    });
+    let (code, text) = run("thunk_init_ls", exe);
     assert_eq!(code, 0, "{}", text);
 }
 
@@ -27503,7 +27922,8 @@ fn imm32_has_no_input_method() {
 
 /// ICInfo finds the codecs Windows 98 SE installs, by FourCC in either
 /// case or by index, and fills ICINFO with the type, the handler and the
-/// driver's file; it finds no other codec and no other type.
+/// driver's file. With SYSTEM.INI's [drivers32] empty, as the built-in
+/// Windows has it, it finds no other codec, and it finds no other type.
 #[test]
 fn icinfo_lists_the_installed_codecs() {
     let vidc = u32::from_le_bytes(*b"vidc");
@@ -27525,6 +27945,88 @@ fn icinfo_lists_the_installed_codecs() {
     assert_eq!(info("icinfo_msvc", vidc, u32::from_le_bytes(*b"MSVC"), None), 1);
     assert_eq!(info("icinfo_mrle", vidc, u32::from_le_bytes(*b"mrle"), None), 0);
     assert_eq!(info("icinfo_vids", u32::from_le_bytes(*b"vids"), iv41, None), 0);
+}
+
+/// ICInfo finds a codec that a setup has named in SYSTEM.INI's
+/// [drivers32], as Close Combat's setup names `VIDC.YVU9=iyvu9_32.dll`,
+/// by its FourCC and by an index after the built-in codecs, even with no
+/// such file, as Windows 98 SE does (fixtures/probe-icinfo-drivers32);
+/// ICOpen gives no handle. A `vidc.` line for a built-in codec and an
+/// `msacm.` line add nothing to the list. A FourCC found nowhere fails
+/// with fccType, fccHandler and dwVersionICM written. Each check sets a
+/// bit of the exit code.
+#[test]
+fn icinfo_lists_a_codec_of_system_ini() {
+    const ICMODE_DECOMPRESS: i32 = 2;
+    let vidc = i32::from_le_bytes(*b"vidc");
+    let yvu9 = i32::from_le_bytes(*b"yvu9");
+    let imports: &[(&str, &[&str])] = &[("MSVFW32.DLL", &["ICInfo", "ICOpen"])];
+    // An ICINFO at 0, another at 0x300.
+    let exe = program(BASE, false, imports, &[0; 0x600], |a, l| {
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, yvu9, l.at(0) as i32])?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 0)?;
+        // szDriver, at 312, starts with 'i' of "iyvu9_32.dll".
+        a.cmp(byte_ptr(l.at(312)), b'i' as i32)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(8)), yvu9)?;
+        bit_if(a, eq, 2)?;
+        // Index 6, after the six built-in codecs, is `yvu9`; index 7 is
+        // past the list.
+        push_args(a, &[vidc, 6, l.at(0x300) as i32])?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[vidc, 7, l.at(0) as i32])?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        a.sete(al)?;
+        a.cmp(esi, 1)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.cmp(dword_ptr(l.at(0x308)), yvu9)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 3)?;
+        a.or(ebx, eax)?;
+        push_args(a, &[vidc, yvu9, ICMODE_DECOMPRESS])?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 4)?;
+        // 'mrle' is in neither: the call fails with three fields written.
+        let mrle = i32::from_le_bytes(*b"mrle");
+        push_args(a, &[vidc, mrle, l.at(0x300) as i32])?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.cmp(dword_ptr(l.at(0x304)), vidc)?;
+        bit_if(a, eq, 6)?;
+        a.cmp(dword_ptr(l.at(0x308)), mrle)?;
+        a.sete(al)?;
+        a.cmp(dword_ptr(l.at(0x314)), 0x104)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(ebx, eax)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let base = scratch("icinfo_system_ini", &[("T.EXE", exe)]);
+    fs::create_dir_all(base.join("WINDOWS")).unwrap();
+    let ini = "[drivers32]\r\nmsacm.imaadpcm=imaadp32.acm\r\nvidc.IV41=ir41_32.ax\r\n\
+               VIDC.YVU9=iyvu9_32.dll\r\n";
+    fs::write(base.join("WINDOWS").join("SYSTEM.INI"), ini).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    let code = cpu.errorlevel;
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// What `ICOpen(kind, handler, mode)` and two ICCloses of its handle give

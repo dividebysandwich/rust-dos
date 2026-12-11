@@ -313,6 +313,12 @@ static APIS: &[Api] = &[
         1,
         compobj::ole_destroy_menu_descriptor,
     ),
+    stdcall(
+        "CoLockObjectExternal",
+        51,
+        3,
+        compobj::co_lock_object_external,
+    ),
 ];
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,

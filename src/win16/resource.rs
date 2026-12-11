@@ -644,18 +644,27 @@ fn data(cpu: &Cpu, index: usize, hrsrc: u16) -> Option<Vec<u8>> {
 }
 
 /// Where the data of the resource `hrsrc` of `module` is in the
-/// module's file.
-pub fn offset(cpu: &Cpu, module: u16, hrsrc: u16) -> Option<u32> {
+/// module's file, and its length in bytes, as the module's resource
+/// table gives them, whether or not the file holds that much.
+fn place(cpu: &Cpu, module: u16, hrsrc: u16) -> Option<(u32, u32)> {
     let index = super::module_index(cpu, module)?;
     let parsed = ne::Module::parse(&cpu.bus.win32.win16.modules[index].file).ok()?;
-    entry(&parsed, hrsrc).map(|r| r.offset)
+    entry(&parsed, hrsrc).map(|r| (r.offset, r.length))
 }
 
-/// SizeofResource.
+/// Where the data of the resource `hrsrc` of `module` is in the
+/// module's file.
+pub fn offset(cpu: &Cpu, module: u16, hrsrc: u16) -> Option<u32> {
+    place(cpu, module, hrsrc).map(|(offset, _)| offset)
+}
+
+/// SizeofResource: the length the module's resource table gives, in
+/// bytes, even where it runs past the end of the file, as it does for
+/// the last resource of Mordor's UNWIP.EXE. Windows 98 SE's does so,
+/// while its LoadResource fails for such a resource
+/// (fixtures/probe-ne-resource-eof).
 pub fn size(cpu: &Cpu, module: u16, hrsrc: u16) -> u32 {
-    super::module_index(cpu, module)
-        .and_then(|i| data(cpu, i, hrsrc))
-        .map_or(0, |d| d.len() as u32)
+    place(cpu, module, hrsrc).map_or(0, |(_, length)| length)
 }
 
 /// LoadResource: a global block with the resource's data, owned by the

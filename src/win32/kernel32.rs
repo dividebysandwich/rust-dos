@@ -1050,6 +1050,9 @@ static APIS: &[Api] = &[
     stdcall("lstrlen", 863, 1, text::lstrlen_a),
     stdcall("TlsAllocInternal", 771, 0, memory::tls_alloc),
     stdcall("TlsFreeInternal", 773, 1, memory::tls_free),
+    // Windows 98's ThunkInitLS, which it exports by ordinal only
+    // (flat.rs).
+    stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

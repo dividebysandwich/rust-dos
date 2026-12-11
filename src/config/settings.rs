@@ -2,7 +2,7 @@
 
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Section,
-    SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::diskio::DiskSettings;
@@ -97,9 +97,9 @@ pub struct Settings {
     pub umb: bool,
     /// The DPMI host for DOS extenders.
     pub dpmi: bool,
-    /// The built-in Windows runs Win32 and Win16 programs (`win32`); see
-    /// docs/builtin-windows.md.
-    pub win32: bool,
+    /// When the built-in Windows runs Win32 and Win16 programs (`win32`):
+    /// on demand, always or never; see docs/builtin-windows.md.
+    pub win32: Win32Mode,
     /// A host folder of Win32 DLLs (`win32_dlls`) that programs may load
     /// as guest code when no built-in DLL has the name, or when the
     /// built-in one is named in `win32_dlls_replace` (lowercase, without
@@ -243,7 +243,7 @@ impl Default for Settings {
             xms: true,
             umb: true,
             dpmi: true,
-            win32: false,
+            win32: Win32Mode::Auto,
             win32_dlls: None,
             win32_dlls_replace: Vec::new(),
             win32_version: WindowsVersion::Win95,
@@ -683,7 +683,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "xms", yes_no(settings.xms)),
         (Emulator, "umb", yes_no(settings.umb)),
         (Emulator, "dpmi", yes_no(settings.dpmi)),
-        (Emulator, "win32", yes_no(settings.win32)),
+        (Emulator, "win32", Some(settings.win32.name().to_string())),
         (Emulator, "win32_dlls", settings.win32_dlls.as_deref().map(|p| contract_home(p, home))),
         (
             Emulator,

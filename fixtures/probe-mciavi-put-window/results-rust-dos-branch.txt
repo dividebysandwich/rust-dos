@@ -1,0 +1,34 @@
+'open C:\MCIPUT\T.AVI type avivideo alias v parent 1028 style child wait' = 0 '1'
+'status v window handle wait' = 0 '1032'
+== after open
+  window: at 0,0 in the parent, 32x24, visible 0
+'where v window' = 0 '4 23 32 24'
+'where v destination' = 0 '0 0 32 24'
+'put v window at 237 158 0 0 wait' = 0 ''
+== after put window at 237 158 0 0
+  window: at 237,158 in the parent, 32x24, visible 1
+'where v window' = 0 '241 181 32 24'
+'where v destination' = 0 '0 0 32 24'
+'put v window at 20 30 0 50 wait' = 0 ''
+== after put window at 20 30 0 50
+  window: at 20,30 in the parent, 32x50, visible 1
+'where v window' = 0 '24 53 32 50'
+'where v destination' = 0 '0 0 32 50'
+'put v window at 40 50 60 0 wait' = 0 ''
+== after put window at 40 50 60 0
+  window: at 40,50 in the parent, 60x50, visible 1
+'where v window' = 0 '44 73 60 50'
+'where v destination' = 0 '0 0 60 50'
+'put v window at 237 158 0 0 wait' = 0 ''
+'play v from 0 wait' = 0 ''
+== after put window at 237 158 0 0 and a play
+  window: at 237,158 in the parent, 60x50, visible 1
+'where v window' = 0 '241 181 60 50'
+'where v destination' = 0 '0 0 60 50'
+'put v window at 10 10 100 80 wait' = 0 ''
+== after put window at 10 10 100 80
+  window: at 10,10 in the parent, 100x80, visible 1
+'where v window' = 0 '14 33 100 80'
+'where v destination' = 0 '0 0 100 80'
+'close v wait' = 0 ''
+done

@@ -26,6 +26,7 @@ pub const NDR_STUB: u32 = 12;
 pub const NDR_INVOKE: u32 = 13;
 pub const RELEASE: u32 = 14;
 pub const RUN_OBJECT: u32 = 15;
+pub const LOCK: u32 = 16;
 
 /// Start the task with `vars` (the function first) and `scratch` bytes of
 /// scratch space.
@@ -52,6 +53,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         NDR_INVOKE => super::rpc::ndr::call_step(cpu, t, value),
         RELEASE => super::rpc::release_step(cpu, t),
         RUN_OBJECT => super::run::step(cpu, t, value),
+        LOCK => super::compobj::lock_step(cpu, t, value),
         _ => Next::Done(crate::win32::com::E_INVALIDARG),
     }
 }

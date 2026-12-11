@@ -46,7 +46,7 @@ pub use settings::{Settings, parse_mouse_sensitivity};
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
-    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
 };
 
 /// Written to the default location on first start.
@@ -248,7 +248,7 @@ pub struct Config {
     /// The DPMI host (`dpmi`).
     pub dpmi: Option<bool>,
     /// The built-in Windows (`win32`).
-    pub win32: Option<bool>,
+    pub win32: Option<Win32Mode>,
     /// A host folder of Win32 DLLs programs may load as guest code
     /// (`win32_dlls`), and the built-in DLLs they replace
     /// (`win32_dlls_replace`).
