@@ -32,11 +32,13 @@ in 86Box, and on the built-in Windows 98 SE of rust-dos:
         --rust-dos RUST-DOS \
         --rust-dos-out fixtures/probe-mci-sysinfo/results-rust-dos-main.txt
 
-`results-win98se-86box.txt` is Windows 98 SE's log, and
-`results-rust-dos-main.txt` rust-dos's on main e40e9acec. The cdaudio
-device didn't open on either (266, MCIERR_CANNOT_LOAD_DRIVER: the CD
-wasn't in a drive the probe's machine had), so the rules come from the
-waveaudio and sequencer devices.
+`results-win98se-86box.txt` is Windows 98 SE's log,
+`results-rust-dos-main.txt` rust-dos's on main e40e9acec, and
+`results-rust-dos-branch.txt` rust-dos's on the pull request's build
+(`--no-86box`), where every MCI_SYSINFO_INSTALLNAME line matches
+Windows'. The cdaudio device didn't open on either (266,
+MCIERR_CANNOT_LOAD_DRIVER: the CD wasn't in a drive the probe's machine
+had), so the rules come from the waveaudio and sequencer devices.
 
 ## Results
 
