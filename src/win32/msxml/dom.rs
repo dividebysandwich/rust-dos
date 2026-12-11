@@ -434,11 +434,17 @@ impl Tree {
     }
 
     /// Add the nodes of `other` to this tree, under the document node in
-    /// place of its children, which leave the tree but stay in it for
-    /// the objects that hold them.
-    pub fn replace_content(&mut self, other: Tree) {
-        for c in std::mem::take(&mut self.nodes[ROOT].children) {
-            self.nodes[c].parent = None;
+    /// place of its children. With `held`, the old ones leave the tree
+    /// but stay in it for the objects that hold them; without, nothing
+    /// refers to them and they go.
+    pub fn replace_content(&mut self, other: Tree, held: bool) {
+        if held {
+            for c in std::mem::take(&mut self.nodes[ROOT].children) {
+                self.nodes[c].parent = None;
+            }
+        } else {
+            self.nodes.truncate(1);
+            self.nodes[ROOT].children.clear();
         }
         let base = self.nodes.len();
         let top = other.nodes[ROOT].children.clone();
@@ -610,6 +616,20 @@ fn token_failure(source: &str, skip: usize, error: TokenError, after_root: bool)
     failure_at(source, place, code, reason + "\r\n")
 }
 
+/// Whether the document type's markup `dtd` has an element type
+/// declaration for `name`: `<!ELEMENT`, white space, then that name,
+/// ended by white space or what follows the name.
+fn declares_element(dtd: &str, name: &str) -> bool {
+    dtd.match_indices("<!ELEMENT").any(|(at, decl)| {
+        let rest = &dtd[at + decl.len()..];
+        let after = rest.trim_start_matches(is_space);
+        after.len() < rest.len()
+            && after.strip_prefix(name).is_some_and(|tail| {
+                tail.starts_with(|c: char| is_space(c) || matches!(c, '(' | '>'))
+            })
+    })
+}
+
 fn qualified(prefix: &str, local: &str) -> String {
     if prefix.is_empty() {
         local.to_string()
@@ -634,6 +654,7 @@ pub fn parse(source: &str, preserve: bool, validate: bool) -> Result<Tree, Failu
     // The element whose start tag is being read.
     let mut started: Option<usize> = None;
     let mut doctype: Option<String> = None;
+    let mut external_dtd = false;
     let mut entities: Vec<(String, String)> = Vec::new();
     for token in Tokenizer::from(text) {
         let after_root = root_seen && open.len() == 1;
@@ -662,9 +683,22 @@ pub fn parse(source: &str, preserve: bool, validate: bool) -> Result<Tree, Failu
                 let node = tree.add(COMMENT, "", text.as_str());
                 tree.link(parent, node, None);
             }
-            Token::DtdStart { name, span, .. } | Token::EmptyDtd { name, span, .. } => {
+            Token::DtdStart {
+                name,
+                external_id,
+                span,
+            }
+            | Token::EmptyDtd {
+                name,
+                external_id,
+                span,
+            } => {
                 let node = tree.add(DOCTYPE, name.as_str(), span.as_str());
                 tree.link(parent, node, None);
+                // The declarations of an external subset aren't read,
+                // so only a document type that is all inside the
+                // document is checked against.
+                external_dtd = external_id.is_some();
                 doctype = Some(String::new());
             }
             Token::EntityDeclaration {
@@ -731,9 +765,10 @@ pub fn parse(source: &str, preserve: bool, validate: bool) -> Result<Tree, Failu
                     let element = started.take().expect("an element's tag ends");
                     if let Some(dtd) = &doctype
                         && validate
+                        && !external_dtd
                     {
                         let name = &tree.nodes[element].name;
-                        if !dtd.contains(&format!("<!ELEMENT {name}")) {
+                        if !declares_element(dtd, name) {
                             return Err(failure_at(
                                 source,
                                 skip + span.end(),
@@ -1052,6 +1087,41 @@ mod tests {
                 16
             )
         );
+    }
+
+    /// An element type declaration names the whole name, after any white
+    /// space; an external subset, which isn't read, checks nothing.
+    #[test]
+    fn document_types_declare_whole_names() {
+        assert!(parse("<!DOCTYPE a [<!ELEMENT\r\n\ta ANY>]><a/>", false, true).is_ok());
+        assert!(parse("<!DOCTYPE a [<!ELEMENT a(#PCDATA)>]><a/>", false, true).is_ok());
+        let f = parse("<!DOCTYPE a [<!ELEMENT ab ANY>]><a/>", false, true).unwrap_err();
+        assert_eq!(f.code, XML_E_ELEMENT_UNDECLARED);
+        assert!(parse("<!DOCTYPE a SYSTEM \"a.dtd\"><a/>", false, true).is_ok());
+        assert!(
+            parse(
+                "<!DOCTYPE a SYSTEM \"a.dtd\" [<!ELEMENT b ANY>]><a/>",
+                false,
+                true
+            )
+            .is_ok()
+        );
+    }
+
+    /// A load drops the old nodes when nothing holds them, and keeps
+    /// them out of the tree when something does.
+    #[test]
+    fn replaced_content_goes_unless_held() {
+        let mut tree = parse("<a><b/></a>", false, true).unwrap();
+        let old = tree.document_element().unwrap();
+        tree.replace_content(parse("<c/>", false, true).unwrap(), true);
+        assert_eq!(tree.nodes[old].parent, None);
+        assert_eq!(tree.node_name(tree.document_element().unwrap()), "c");
+        let kept = tree.nodes.len();
+        tree.replace_content(parse("<d/>", false, true).unwrap(), false);
+        assert_eq!(tree.nodes.len(), 2);
+        assert!(kept > 2);
+        assert_eq!(tree.xml(ROOT), "<d/>\r\n");
     }
 
     /// What Windows 98 SE takes (fixtures/probe-msxml-dom).

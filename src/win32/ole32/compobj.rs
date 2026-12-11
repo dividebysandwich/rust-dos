@@ -827,9 +827,16 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
 /// Windows makes every class. Only the classes `com::yields_to_registry`
 /// gives go this way: the others are the built-in DLL's whatever a setup
 /// registered (docs/builtin-windows.md, "Runtimes a setup offers").
+///
+/// Such a class is the registry's too while its DLL isn't a built-in one
+/// (`loader::builtin_for`): MSXML.DLL under Windows 95, where a setup's
+/// own MSXML.DLL serves it, as on main, or else nothing does.
 fn served_elsewhere(cpu: &mut Cpu, clsid: &Guid, class: &com::Class) -> bool {
     if !com::yields_to_registry(class) {
         return false;
+    }
+    if crate::win32::loader::builtin_for(&cpu.bus, class.dll).is_none() {
+        return true;
     }
     let path = format!("CLSID\\{}\\InprocServer32", clsid);
     let Some(server) = class_value(cpu, &path) else {

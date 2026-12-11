@@ -8,7 +8,7 @@
 //! anything else fails, as one Windows can't read does, with a log line
 //! that names it.
 
-use super::dom::{ATTRIBUTE, CDATA, DOCUMENT, ELEMENT, ROOT, TEXT, Tree};
+use super::dom::{ATTRIBUTE, CDATA, ELEMENT, ROOT, TEXT, Tree};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Test {
@@ -255,6 +255,7 @@ pub fn select(tree: &Tree, context: usize, pattern: &str, preserve: bool) -> Opt
     };
     for step in &path.steps {
         let mut next = Vec::new();
+        let mut seen = vec![false; tree.nodes.len()];
         for &node in &current {
             let mut from = Vec::new();
             if step.descendants {
@@ -262,51 +263,60 @@ pub fn select(tree: &Tree, context: usize, pattern: &str, preserve: bool) -> Opt
             } else {
                 from.push(node);
             }
-            let mut taken = Vec::new();
-            for f in from {
-                take(tree, f, &step.test, &mut taken);
-            }
             // Filters apply to what one node gave, as XSL Patterns'
-            // index counts among siblings.
-            let mut kept: Vec<usize> = Vec::new();
-            for &t in &taken {
-                if step
-                    .filters
-                    .iter()
-                    .all(|f| matches!(f, Filter::Index(_)) || passes(tree, t, f, preserve))
-                {
-                    kept.push(t);
+            // index counts among siblings: under `//`, each node's
+            // children are counted by themselves.
+            for f in from {
+                let mut taken = Vec::new();
+                take(tree, f, &step.test, &mut taken);
+                let mut kept: Vec<usize> = Vec::new();
+                for &t in &taken {
+                    if step
+                        .filters
+                        .iter()
+                        .all(|f| matches!(f, Filter::Index(_)) || passes(tree, t, f, preserve))
+                    {
+                        kept.push(t);
+                    }
                 }
-            }
-            for filter in &step.filters {
-                if let Filter::Index(i) = filter {
-                    kept = kept.get(*i).copied().into_iter().collect();
+                for filter in &step.filters {
+                    if let Filter::Index(i) = filter {
+                        kept = kept.get(*i).copied().into_iter().collect();
+                    }
                 }
-            }
-            for k in kept {
-                if !next.contains(&k) {
-                    next.push(k);
+                for k in kept {
+                    if !std::mem::replace(&mut seen[k], true) {
+                        next.push(k);
+                    }
                 }
             }
         }
         current = next;
     }
-    // Document order: the order of a walk of the whole tree.
+    if current.len() < 2 {
+        return Some(current);
+    }
+    // Document order: the order of a walk of the whole tree. A node out
+    // of it, such as one made and not put in, keeps its place among the
+    // others out of it, first; an attribute comes right after its
+    // element.
     let mut order = Vec::new();
     subtree(tree, ROOT, &mut order);
+    let mut place = vec![0; tree.nodes.len()];
+    for (i, &n) in order.iter().enumerate() {
+        place[n] = i + 1;
+    }
     let mut placed: Vec<(usize, usize)> = current
         .into_iter()
         .map(|n| {
-            let place = order.iter().position(|&o| o == n).unwrap_or_else(|| {
-                // An attribute comes right after its element.
-                let owner = tree.nodes[n].parent.unwrap_or(ROOT);
-                order.iter().position(|&o| o == owner).unwrap_or(0)
-            });
-            (place, n)
+            let at = match place[n] {
+                0 => tree.nodes[n].parent.map_or(0, |owner| place[owner]),
+                at => at,
+            };
+            (at, n)
         })
         .collect();
-    placed.sort_by_key(|&(place, _)| place);
-    let _ = DOCUMENT;
+    placed.sort_by_key(|&(at, _)| at);
     Some(placed.into_iter().map(|(_, n)| n).collect())
 }
 
@@ -359,5 +369,27 @@ mod tests {
         assert_eq!(doc("//node").unwrap(), "node node");
         let second = select(&tree, root, "nodes/node[1]", false).unwrap()[0];
         assert_eq!(tree.nodes[tree.attribute(second, "id").unwrap()].value, "2");
+    }
+
+    /// Under `//`, an index counts each parent's children by themselves.
+    #[test]
+    fn descendant_indexes_count_among_siblings() {
+        let tree = dom::parse(
+            "<r><n><b i='1'/><b i='2'/></n><n><b i='3'/></n></r>",
+            false,
+            true,
+        )
+        .unwrap();
+        let ids = |p: &str| {
+            select(&tree, ROOT, p, false)
+                .unwrap()
+                .into_iter()
+                .map(|n| tree.nodes[tree.attribute(n, "i").unwrap()].value.clone())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(ids("//b[0]"), "1 3");
+        assert_eq!(ids("//b[1]"), "2");
+        assert_eq!(ids("//b"), "1 2 3");
     }
 }

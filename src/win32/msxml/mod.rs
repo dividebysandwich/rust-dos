@@ -1429,12 +1429,20 @@ fn node_replace_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if new != old {
         let tree = tree(cpu, d);
         // The old node goes first, so that a new element can take the
-        // document element's place.
-        let next = tree.nodes[n].children.iter().position(|&c| c == old);
-        let after = next.and_then(|i| tree.nodes[n].children.get(i + 1).copied());
+        // document element's place. The new one goes before the node
+        // after the old one, or before the next when that is the new
+        // one, which leaves its place first.
+        let children = &tree.nodes[n].children;
+        let mut following = children.iter().skip_while(|&&c| c != old).skip(1).copied();
+        let next = following.next();
+        let after = if next == Some(new) {
+            following.next()
+        } else {
+            next
+        };
         tree.unlink(old);
         if !insert(tree, n, new, after) {
-            tree.link(n, old, after);
+            tree.link(n, old, next);
             return Some(E_FAIL);
         }
     }
@@ -1813,15 +1821,22 @@ fn document_get_elements_by_tag_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 /// What a load or loadXML leaves: the tree, or the error and an empty
 /// document. Returns whether the document loaded.
 fn finish_load(cpu: &mut Cpu, d: usize, parsed: Result<Tree, Failure>) -> bool {
+    // The old tree's nodes stay only while an object holds one of them:
+    // a node other than the document, a list or a map. A program that
+    // loads file after file into one document doesn't keep them all.
+    let held =
+        state(cpu).objects.iter().flatten().any(|o| {
+            o.document == d && !matches!(o.kind, Kind::Node { node: ROOT } | Kind::Error {})
+        });
     let doc = document(cpu, d);
     match parsed {
         Ok(tree) => {
-            doc.tree.replace_content(tree);
+            doc.tree.replace_content(tree, held);
             doc.error = None;
             true
         }
         Err(failure) => {
-            doc.tree.replace_content(Tree::default());
+            doc.tree.replace_content(Tree::default(), held);
             doc.error = Some(failure);
             false
         }
@@ -1876,6 +1891,31 @@ fn decode(bytes: &[u8]) -> String {
     }
 }
 
+/// The path of a file URL with its escapes (`%20` and the others)
+/// replaced by the bytes they stand for.
+fn unescape_url(url: &str) -> String {
+    let bytes = url.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        match (bytes[i], hex) {
+            (b'%', Some(b)) => {
+                out.push(b);
+                i += 3;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect())
+}
+
 /// The file URL of the path `path`, as load gives it: the full path
 /// with forward slashes, after "file:///".
 fn file_url(cpu: &mut Cpu, path: &str) -> String {
@@ -1926,7 +1966,7 @@ fn document_load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return missing(cpu, "IXMLDOMDocument::load from the network");
     }
     let path = match lower.strip_prefix("file:") {
-        Some(_) => source[5..].trim_start_matches('/').replace('/', "\\"),
+        Some(_) => unescape_url(source[5..].trim_start_matches('/')).replace('/', "\\"),
         None => source.clone(),
     };
     let failure = |code: u32, reason: &str, url: Option<String>| {
@@ -2574,5 +2614,15 @@ mod tests {
         assert_eq!(decode(b"\xEF\xBB\xBF<a/>"), "<a/>");
         assert_eq!(decode(b"<a>\xE9</a>"), "<a>\u{e9}</a>");
         assert_eq!(decode(b"\xFF\xFE<\0a\0/\0>\0"), "<a/>");
+    }
+
+    #[test]
+    fn file_urls_unescape() {
+        assert_eq!(
+            unescape_url("C:/Program%20Files/a.xml"),
+            "C:/Program Files/a.xml"
+        );
+        assert_eq!(unescape_url("C:/100%/a%2"), "C:/100%/a%2");
+        assert_eq!(unescape_url("C:/a%+1"), "C:/a%+1");
     }
 }
