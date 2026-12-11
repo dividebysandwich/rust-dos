@@ -32,3 +32,7 @@ What it shows:
 That is what the Intel SDM's SGDT and SIDT pages give in "Operation"
 (the full 32-bit base is stored for operand size 16 or 32), and its
 LGDT and LIDT pages for the 24-bit load.
+
+`results-rust-dos-main.txt` is the same program on rust-dos before the
+fix (its built-in DOS with `ems=false`, so in real mode): the 16-bit
+SGDT and SIDT stored 00h as the base's top byte.
