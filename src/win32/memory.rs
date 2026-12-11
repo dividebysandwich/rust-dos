@@ -564,7 +564,10 @@ impl Memory {
     }
 
     /// Write the page table entry of `lin`, making its page table if
-    /// there is none yet.
+    /// there is none yet. A present entry that changes takes the
+    /// services' translations with it (`Bus::forget_guest_translations`):
+    /// not every caller flushes the CPU's TLB, and a service may reach
+    /// the page again before one does.
     pub fn set_entry(&mut self, bus: &mut Bus, lin: u32, entry: u32) -> Option<()> {
         let pde = (self.cr3 + 4 * (lin >> 22)) as usize;
         let mut table = bus.read_32(pde);
@@ -575,6 +578,10 @@ impl Memory {
             bus.write_32(pde, table);
         }
         let pte = ((table & !0xFFF) + 4 * ((lin >> 12) & 0x3FF)) as usize;
+        let old = bus.read_32(pte);
+        if old & PRESENT != 0 && old != entry {
+            bus.forget_guest_translations();
+        }
         bus.write_32(pte, entry);
         Some(())
     }
@@ -692,11 +699,16 @@ impl Memory {
 
     /// Remove and return an existing entry without creating page tables
     /// or giving its page back. An alias doesn't own the pages it maps.
+    /// A present one takes the services' translations with it, as in
+    /// `set_entry`.
     pub(crate) fn take_entry(&self, bus: &mut Bus, lin: u32) -> Option<u32> {
         let at = self.entry_at(bus, lin)?;
         let entry = bus.read_32(at);
         if entry == 0 {
             return None;
+        }
+        if entry & PRESENT != 0 {
+            bus.forget_guest_translations();
         }
         bus.write_32(at, 0);
         Some(entry)
@@ -2047,6 +2059,40 @@ mod tests {
         assert!(!cpu.bus.guest_faulted());
         cpu.bus.set_guest_paging(None);
         assert_eq!(bytes(&cpu, &memory, page(0) + 5, data.len()), data);
+    }
+
+    /// A service that reached a page, which the system then takes away
+    /// or makes read-only without flushing the CPU's TLB, as
+    /// `marshal::free` gives back a copy before the next message's goes
+    /// in its place, finds the tables as they are now: the services'
+    /// translations go with the entry (`set_entry`, `take_entry`).
+    #[test]
+    fn a_service_finds_a_page_the_system_changed_since_it_reached_it() {
+        let (mut cpu, mut memory) = machine(8, 0);
+        cpu.bus.set_a20(true);
+        cpu.bus.set_guest_paging(Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        }));
+        memory.commit_page(&mut cpu.bus, page(0), PAGE_READWRITE).expect("room");
+        cpu.bus.guest_write_32(page(0), 0x1111_1111);
+        // Given back, and another page committed in its place: its
+        // physical page goes to the next page first.
+        memory.unmap(&mut cpu.bus, page(0));
+        memory.commit_page(&mut cpu.bus, page(1), PAGE_READWRITE).expect("room");
+        memory.commit_page(&mut cpu.bus, page(0), PAGE_READWRITE).expect("room");
+        cpu.bus.guest_write_32(page(0) + 4, 0x2222_2222);
+        assert!(!cpu.bus.guest_faulted());
+        assert_eq!(memory.read_32(&cpu.bus, page(0) + 4), Some(0x2222_2222));
+        assert_eq!(memory.read_32(&cpu.bus, page(1) + 4), Some(0));
+        // Made read-only: a write faults.
+        assert!(memory.set_protection(&mut cpu.bus, page(0), PAGE_READONLY));
+        cpu.bus.guest_write_32(page(0), 0x3333_3333);
+        assert!(cpu.bus.guest_faulted());
+        cpu.bus.set_guest_paging(None);
+        assert_eq!(memory.read_32(&cpu.bus, page(0)), Some(0));
     }
 
     /// An image of more pages than the pool has, mapped page by page as

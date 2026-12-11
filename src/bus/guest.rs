@@ -36,8 +36,10 @@ struct GuestTlbEntry {
 /// the services' page tables are set (`Bus::set_guest_paging`, at the
 /// start of each service, as the program has run since the last one),
 /// when the CPU's TLB is flushed (`Cpu::flush_tlb`), when the built-in
-/// Windows changes page tables from the bus (`Bus::mark_tlb_stale`), at
-/// a change of the A20 gate, and when a state is loaded.
+/// Windows changes page tables from the bus (`Bus::mark_tlb_stale`) or
+/// changes or removes a present entry (`Memory::set_entry` and
+/// `take_entry`), at a change of the A20 gate, and when a state is
+/// loaded.
 #[derive(Default)]
 pub(crate) struct GuestTlb {
     entries: [GuestTlbEntry; GUEST_TLB_ENTRIES],
@@ -89,7 +91,8 @@ impl Bus {
     }
 
     /// Forget the translations of the services' accesses
-    /// (`Cpu::flush_tlb` calls this).
+    /// (`Cpu::flush_tlb` calls this, and so does `Memory::set_entry` when
+    /// it changes a present entry).
     pub fn forget_guest_translations(&mut self) {
         self.guest_tlb.forget();
     }
