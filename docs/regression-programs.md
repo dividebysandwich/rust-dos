@@ -767,6 +767,7 @@ Doesn't reach:
 | | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
 | | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
 | | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
+| | A Fork in the Tale `fixtures/a-fork-in-the-tale/directx.plan.json` (#1153, #3836) | the only Indeo 3 at 8 bits: `ICDecompressEx` into an 8-bit DirectDraw surface, the frames doubled | as above | yes |
 | Video for Windows: `ICM_SETSTATE` and Indeo 4's transparency | Civilization II: Multiplayer Gold Edition's heralds (#2555) | the only Indeo 4 films with a transparency plane; the 2Ch structure with flags 80000004h, then frames through `ICDecompressEx` at 8 bits | `[W32]` `ICSendMessage` with 5001h; the heralds' frames | no |
 | | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2555) | the 2Ch structure with flags 0, and the 70h one; no transparency plane | `[W32]` `ICSendMessage` with 5001h | yes |
 | | Civilization II's intro (#2555) | 16-bit `ICM_SETSTATE` with structures of 28h and 54h bytes | `[W16]` `MSVIDEO.ICSendMessage` with 5001 | yes |

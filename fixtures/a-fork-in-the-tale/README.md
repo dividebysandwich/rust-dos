@@ -55,3 +55,27 @@ Results with #3304 at c6e8204ab:
 Main at dbd336288, before #3304, stops at its start with a message box
 ("The specified format is not supported or cannot be translated"), the
 same picture from 55 s on, and no sound.
+
+## Scene: directx
+
+    python fixtures/run.py fixtures/a-fork-in-the-tale/directx.plan.json --setup voodoo3 --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
+
+- **Setup:** `DIR` is a copy of the install whose `REGISTRY.REG` has
+  the game's `"VideoMode"` set to `"directx"` in place of `"none"`, as
+  the game's own options set it (`directx.files.json` has the hash).
+  `voodoo3.conf`: the built-in Windows 98 SE, `svga_voodoo3`,
+  `pentium_ii`, 64 MB. 150000 cycles, from 1997-10-01 12:00:00.
+- **What it runs:** the game from power-on. At 12 and 13 s it clicks
+  New Game, and the first scene's films play. Stops every 3 s from 15
+  to 45 s save the picture.
+- **What it reaches** (#1153): the films decoded with
+  `ICM_DECOMPRESSEX` straight into an 8-bit DirectDraw surface, twice
+  their size, with the palette the game built from
+  `ICM_DECOMPRESS_GET_PALETTE`'s colours.
+- **Limits:** the clicks come at fixed times, with no wait. Some frames
+  fail to decode (#3317); from 39 s on they show as pale smears.
+
+Main at c22963f72 and #3836 at 74ca4e81a run the same number of
+instructions to every stop. On main the films are blobs of wrong
+colours; on #3836 they have their colours, and about 60% of each
+stop's pixels differ from main's.
