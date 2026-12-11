@@ -1405,6 +1405,7 @@ fn changed_settings() -> Settings {
         win32_desktop: DesktopSize::Svga,
         win32_locale: Win32Locale::RuRu,
         win32_fonts: Win32Fonts::Liberation,
+        win32_indeo3_dither: crate::config::Indeo3Dither::Smooth,
         win32_trace: Win32Trace::Off,
         win32_shims: crate::win32::shims::win32s::WIN32S,
         dos_high: false,
@@ -1600,6 +1601,31 @@ fn voodoo_dither_parsing_and_default() {
     let config = parse("[emulator]\nvoodoo_dither=sometimes\n", Path::new("."), None);
     assert_eq!(config.warnings.len(), 1);
     assert!(Settings::from_config(&config).voodoo.dither);
+}
+
+#[test]
+fn win32_indeo3_dither_parsing_and_default() {
+    use crate::config::Indeo3Dither;
+    assert_eq!(Settings::default().win32_indeo3_dither, Indeo3Dither::Codec);
+    for (value, expected) in [
+        ("codec", Indeo3Dither::Codec),
+        ("Smooth", Indeo3Dither::Smooth),
+    ] {
+        let text = format!("[emulator]\nwin32_indeo3_dither={value}\n");
+        let config = parse(&text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).win32_indeo3_dither, expected);
+    }
+    let config = parse(
+        "[emulator]\nwin32_indeo3_dither=dither\n",
+        Path::new("."),
+        None,
+    );
+    assert_eq!(config.warnings.len(), 1);
+    assert_eq!(
+        Settings::from_config(&config).win32_indeo3_dither,
+        Indeo3Dither::Codec
+    );
 }
 
 #[test]

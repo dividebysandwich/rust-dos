@@ -1218,11 +1218,12 @@ fn decompress_picture(
         top: 0,
         zoom: if out_size == (width, height) { 1 } else { 2 },
     });
-    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    let smooth = cpu.bus.win32.indeo3_dither == crate::config::Indeo3Dither::Smooth;
+    let decoder = &mut crate::win32::process(cpu).vfw.decoders[slot];
     let picture = if indeo_4_indexes {
         decoder.indeo_4_indexes(width, height, zoom, dither.as_deref())
     } else if indeo_3_indexes {
-        decoder.indeo_3_indexes(width, height, zoom)
+        decoder.indeo_3_indexes(width, height, zoom, smooth)
     } else {
         decoder.picture(width, height)
     };

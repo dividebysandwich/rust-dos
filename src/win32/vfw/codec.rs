@@ -139,7 +139,9 @@ pub fn supported(format: &Format) -> bool {
 const MS_VIDEO_1_MAX: u32 = 4096;
 
 enum Decoder {
-    Indeo3(Box<Indeo3PictureDecoder>),
+    /// With what the smooth dither keeps of the last picture it put in
+    /// 8 bits.
+    Indeo3(Box<Indeo3PictureDecoder>, Box<super::indeo3::Smooth>),
     /// It keeps its picture when a frame fails to decode, but for a
     /// key frame that changes the picture's size or bands: that one
     /// clears it until the next key frame decodes.
@@ -152,7 +154,7 @@ enum Decoder {
 impl Decoder {
     fn new(format: &Format) -> Option<Decoder> {
         Some(match upper(format.compression) {
-            IV31 | IV32 => Decoder::Indeo3(Box::default()),
+            IV31 | IV32 => Decoder::Indeo3(Box::default(), Box::default()),
             IV50 => Decoder::Indeo5(Box::default()),
             IV41 => Decoder::Indeo4(Box::new(super::indeo4::Decoder::new())),
             CVID => Decoder::Cinepak(Box::default()),
@@ -194,7 +196,7 @@ impl Clone for Codec {
 impl std::fmt::Debug for Codec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self.0 {
-            Some(Decoder::Indeo3(_)) => "Codec(Indeo 3)",
+            Some(Decoder::Indeo3(..)) => "Codec(Indeo 3)",
             Some(Decoder::Indeo5(_)) => "Codec(Indeo 5)",
             Some(Decoder::Indeo4(_)) => "Codec(Indeo 4)",
             Some(Decoder::Cinepak(_)) => "Codec(Cinepak)",
@@ -239,7 +241,7 @@ impl Codec {
     /// picture.
     pub fn decode(&mut self, frame: &[u8]) -> Result<(), String> {
         match &mut self.0 {
-            Some(Decoder::Indeo3(d)) => {
+            Some(Decoder::Indeo3(d, _)) => {
                 // The crate takes a NULL frame as a repeat once a frame
                 // has passed its header checks, and panics when that
                 // frame then failed and there is no picture to repeat.
@@ -278,12 +280,19 @@ impl Codec {
 
     /// The last picture of an Indeo 3 decoder as ir32_32.dll gives it in
     /// 8 bits, `zoom` times its size (1 or 2): rows of indexes of its own
-    /// palette from the top (`indeo3::indexes`). None for another codec,
-    /// a picture of another size, or a luma plane smaller than it needs
-    /// (as `yvu9_dib` refuses one).
-    pub fn indeo_3_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
-        match self.0.as_ref()? {
-            Decoder::Indeo3(d) => {
+    /// palette from the top, by its own dither (`indeo3::indexes`), or by
+    /// error diffusion with `smooth` (`indeo3::smooth_indexes`). None for
+    /// another codec, a picture of another size, or a luma plane smaller
+    /// than it needs (as `yvu9_dib` refuses one).
+    pub fn indeo_3_indexes(
+        &mut self,
+        width: u32,
+        height: u32,
+        zoom: u32,
+        smooth: bool,
+    ) -> Option<Vec<u8>> {
+        match self.0.as_mut()? {
+            Decoder::Indeo3(d, last) => {
                 let p = d.previous()?;
                 let pixels = width as usize * height as usize;
                 if (p.width, p.height) != (width, height) || p.luma.len() < pixels {
@@ -291,9 +300,12 @@ impl Codec {
                 }
                 let planes = (&p.luma[..], &p.chroma_u[..], &p.chroma_v[..]);
                 let size = (width as usize, height as usize);
-                let indexes =
-                    super::indeo3::indexes(planes, size, p.chroma_width as usize, zoom as usize);
-                Some(indexes)
+                let (chroma_width, zoom) = (p.chroma_width as usize, zoom as usize);
+                Some(if smooth {
+                    super::indeo3::smooth_indexes(planes, size, chroma_width, zoom, last)
+                } else {
+                    super::indeo3::indexes(planes, size, chroma_width, zoom)
+                })
             }
             _ => None,
         }
@@ -368,7 +380,7 @@ impl Codec {
     pub fn picture(&self, width: u32, height: u32) -> Option<Vec<u8>> {
         let size = (width as usize, height as usize);
         match self.0.as_ref()? {
-            Decoder::Indeo3(d) => {
+            Decoder::Indeo3(d, _) => {
                 let p = d.previous()?;
                 if (p.width, p.height) != (width, height) {
                     return None;

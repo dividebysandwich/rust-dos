@@ -666,6 +666,9 @@ pub struct Win32 {
     /// `win32_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
     pub outlines: gdi32::outlines::Outlines,
+    /// How the Indeo 3 codec dithers to 8 bits (the `win32_indeo3_dither`
+    /// setting).
+    pub indeo3_dither: crate::config::Indeo3Dither,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
     /// process that set it: None while its size and depth are its own
@@ -851,6 +854,7 @@ impl Win32 {
             locale: self.locale,
             shims: self.shims,
             outlines: self.outlines.for_next_program(),
+            indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
@@ -2687,6 +2691,7 @@ crate::state_fields!(Win32 {
     locale,
     shims,
     outlines,
+    indeo3_dither,
     dll_files,
     trace,
     trace3d,
