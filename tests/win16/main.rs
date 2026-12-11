@@ -18,6 +18,7 @@ mod win16_conformance_tests;
 mod win16_ddeml_tests;
 mod win16_drive_tests;
 mod win16_exec_tests;
+mod win16_file_dialog_tests;
 mod win16_gdi_heap_tests;
 mod win16_gdi_tests;
 mod win16_generic_thunk_tests;

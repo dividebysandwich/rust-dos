@@ -1,14 +1,14 @@
 //! Compatibility shims: API behaviours of an older Windows that some
-//! programs need and Windows 98 no longer has. The built-in Windows
-//! behaves as Windows 98 does for every program but those a game fix
-//! names (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims`
-//! setting, every program a run starts: each of them gets a set of
-//! [`Shim`]s when it starts, which lives on its process, or for a Win16
-//! program on its task (`win16::Task16::shims`), so other programs keep
-//! Windows 98's behaviour. The 16-bit programs share one process, whose
-//! shims are the setting's: of a game fix's shims, only those checked on
-//! the task change what a Win16 program finds: [`Shim::Win31Version`],
-//! [`Shim::Win31Ticks`], and [`Shim::Win31Vmm`], which a task starting
+//! programs need and Windows 98 no longer has. The built-in Windows behaves
+//! as Windows 98 does for every program but those a game fix names
+//! (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims` setting,
+//! every program a run starts: each of them gets a set of [`Shim`]s when it
+//! starts, which lives on its process, or for a Win16 program on its task
+//! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
+//! The 16-bit programs share one process, whose shims are the setting's: of
+//! a game fix's shims, only those checked on the task change what a Win16
+//! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
+//! [`Shim::Win31FileDialog`], and [`Shim::Win31Vmm`], which a task starting
 //! with it gives the whole Win16 process until it ends, as it is the
 //! machine's on Windows 3.1.
 //!
@@ -64,6 +64,11 @@ pub enum Shim {
     /// messages' times, GetMessageTime and its timers' callbacks. Its
     /// timers come at those ticks ([`win31`]).
     Win31Ticks = 5,
+    /// The old-style file dialog gives a Win16 task Windows 3.1's: the
+    /// File name box and the program's lpstrFile have its file name in
+    /// lower case ([`win31`]). Windows 98 shows the name as the program
+    /// gave it, and leaves lpstrFile in upper case after Cancel.
+    Win31FileDialog = 6,
 }
 
 impl Shim {
@@ -75,6 +80,7 @@ impl Shim {
         Shim::Win31Version,
         Shim::Win31Vmm,
         Shim::Win31Ticks,
+        Shim::Win31FileDialog,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -88,6 +94,7 @@ impl Shim {
                 "Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers"
             }
             Shim::Win31Ticks => "Windows 3.1's GetTickCount, in steps of 54.925 ms",
+            Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
         }
     }
 
@@ -95,7 +102,10 @@ impl Shim {
     /// (`win16::Task16::shims`): a Win32 program given it finds nothing
     /// of it, so the log doesn't say it gets it.
     pub fn is_task_only(self) -> bool {
-        matches!(self, Shim::Win31Version | Shim::Win31Vmm | Shim::Win31Ticks)
+        matches!(
+            self,
+            Shim::Win31Version | Shim::Win31Vmm | Shim::Win31Ticks | Shim::Win31FileDialog
+        )
     }
 
     const fn bit(self) -> u32 {

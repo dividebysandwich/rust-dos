@@ -1,0 +1,20 @@
+msg=0111 wp=0470 lp=80001BD4: name=[] dir=[] lst2.sel=-1 focus.lst2=0
+msg=0111 wp=0480 lp=0400197C: name=[*.*] dir=[] lst2.sel=-1 focus.lst2=0
+msg=0111 wp=0480 lp=0300197C: name=[*.*] dir=[] lst2.sel=-1 focus.lst2=0
+msg=0111 wp=0471 lp=80001D2C: name=[*.*] dir=[] lst2.sel=-1 focus.lst2=0
+msg=0111 wp=0480 lp=0400197C: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+msg=0111 wp=0480 lp=0300197C: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+msg=0111 wp=0480 lp=0100197C: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+msg=0111 wp=0480 lp=0200197C: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=1
+msg=0111 wp=0461 lp=00041AF0: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=1
+ready for keys: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=1
+msg=0111 wp=0461 lp=00011AF0: name=[c:\prb\report.doc] dir=[c:\prb\sub] lst2.sel=1 focus.lst2=1
+msg=0111 wp=0480 lp=0400197C: name=[report.doc] dir=[c:\prb\sub] lst2.sel=1 focus.lst2=1
+msg=0111 wp=0480 lp=0300197C: name=[report.doc] dir=[c:\prb\sub] lst2.sel=1 focus.lst2=1
+msg=0111 wp=0001 lp=00001E3C: name=[report.doc] dir=[c:\prb\sub] lst2.sel=1 focus.lst2=1
+end: name=[report.doc] dir=[c:\prb] lst2.sel=1 focus.lst2=1
+msg=0111 wp=0002 lp=00001E80: name=[report.doc] dir=[c:\prb] lst2.sel=1 focus.lst2=1
+msg=0111 wp=0461 lp=00051AF0: name=[report.doc] dir=[c:\prb] lst2.sel=1 focus.lst2=0
+dialog 1 returned 0 file=[c:\prb\report.doc] error=0
+done
+

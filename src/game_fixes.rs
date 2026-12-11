@@ -181,9 +181,9 @@ pub enum Kind {
     /// [`Kind::Win32`] is, by name and size alone, since the shims don't
     /// touch its code. A Win16 program's shims are its task's, and only
     /// those checked on the task ([`Shim::Win31Version`],
-    /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`]) change what it finds:
-    /// the others are checked on the process, which the 16-bit programs
-    /// share (`win32::shims`).
+    /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`])
+    /// change what it finds: the others are checked on the process, which
+    /// the 16-bit programs share (`win32::shims`).
     Win32Shims {
         program: &'static str,
         size: usize,

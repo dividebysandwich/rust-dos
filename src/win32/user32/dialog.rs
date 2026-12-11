@@ -151,6 +151,11 @@ const DF_END: u16 = 0x0001;
 /// A modal dialog disabled its owner, which it enables again if the
 /// dialog can't be made. EndDialog enables the owner in any case.
 const DF_OWNERENABLED: u16 = 0x0002;
+/// EndDialog enabled the windows a task-modal message box disabled.
+const DF_TASK_ENABLED: u16 = 0x0004;
+/// The program's own EndDialog ended a message box: what a task-modal
+/// box disabled stays disabled.
+const DF_DIRECT: u16 = 0x0010;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -1008,6 +1013,12 @@ const C_I: usize = 29;
 const M_MODAL: u32 = 1;
 const M_MSGBOX: u32 = 2;
 const M_TASKMODAL: u32 = 4;
+/// The box's EndDialog enabled the windows it disabled.
+const M_ENABLED: u32 = 8;
+/// The program's own EndDialog ended the box (`DF_DIRECT`).
+const M_DIRECT: u32 = 16;
+/// DefDlgProcA's step after a message box's button called EndDialog.
+const BUTTON_END: u16 = 302;
 
 // DefDlgProcA's variables: the message, the dialog procedure's result
 // and a value a branch keeps.
@@ -1663,6 +1674,12 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         220 => {
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
+            if i.flags & DF_TASK_ENABLED != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_ENABLED);
+            }
+            if i.flags & DF_DIRECT != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_DIRECT);
+            }
             // The owner isn't enabled here: EndDialog did, and Windows
             // leaves one the program disabled again, or one the loop
             // left by WM_QUIT, disabled (Wine's test_dialog_parent).
@@ -1670,12 +1687,18 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         221 => call_api(cpu, "DestroyWindow", &[hwnd], 222),
         222 => finish(t, t.var(C_RESULT)),
-        // The end: what a task-modal message box disabled is enabled.
+        // The end: what a task-modal message box disabled is enabled,
+        // unless its EndDialog did so already. The program's own
+        // EndDialog of the box leaves it disabled, after MessageBox
+        // returns too, on Windows for Workgroups 3.11 and Windows 98
+        // (fixtures/probe-win16-taskmodal-end). A state saved by an older
+        // rust-dos during an EndDialog has neither mark and gets them
+        // enabled here, as it did.
         250 | 251 => {
             if t.step == 251 {
                 t.set(C_I, t.var(C_I) + 1);
             }
-            if t.var(C_MODE) & M_TASKMODAL != 0
+            if t.var(C_MODE) & (M_TASKMODAL | M_ENABLED | M_DIRECT) == M_TASKMODAL
                 && let Some(h) = list_at(t, t.var(C_I))
             {
                 return call_api(cpu, "EnableWindow", &[h, TRUE], 251);
@@ -1793,11 +1816,11 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 && msg == WM_COMMAND
                 && let Some(code) = message_box_end(state, hwnd, i.mb_style as u32, wp)
             {
-                return call_api(cpu, "EndDialog", &[hwnd, code], 302);
+                return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
             }
             goto(301)
         }
-        302 => goto(301),
+        BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
             let state = user(cpu);
@@ -2117,6 +2140,12 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+// EndDialog's variables after the owner (3): the index into the list
+// of windows to enable, its length and the list.
+const E_I: usize = 4;
+const E_LEN: usize = 5;
+const E_LIST: usize = 6;
+
 // EndDialog.
 
 fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
@@ -2130,7 +2159,26 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         400 => {
             let owner = t.var(3);
             if owner != 0 && owner != DESKTOP && user(cpu).is_window(owner) {
-                return call_api(cpu, "EnableWindow", &[owner, TRUE], 401);
+                return call_api(cpu, "EnableWindow", &[owner, TRUE], 405);
+            }
+            goto(405)
+        }
+        // A task-modal message box has no owner: the windows it disabled
+        // are enabled, so that the window that was active before the box
+        // can be activated as it hides. Otherwise its end activates no
+        // window and the thread loses activation for a moment. The
+        // Vampire's Coffin, a Director projector, makes a cover window
+        // each time it loses activation and destroys it as it gets
+        // activation back: with its windows still disabled, each destroy
+        // lost activation again, nested, until its stack ran out (#3782).
+        405 | 406 => {
+            if t.step == 406 {
+                t.set(E_I, t.var(E_I) + 1);
+            }
+            let i = t.var(E_I);
+            if i < t.var(E_LEN) {
+                let h = t.var(E_LIST + i as usize);
+                return call_api(cpu, "EnableWindow", &[h, TRUE], 406);
             }
             goto(401)
         }
@@ -2564,13 +2612,47 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut i) = info(state, hwnd) else {
         return Some(FALSE);
     };
+    // A task-modal message box's windows, which it disabled: enabled
+    // before it hides, as an owner is, when its own button ends it.
+    // Windows for Workgroups 3.11 enables them so for a click on OK;
+    // the program's own EndDialog of the box leaves them disabled there
+    // and on Windows 98 (fixtures/probe-win16-taskmodal-end).
+    // The button's end is DefDlgProc's call for the box's WM_COMMAND,
+    // told by the caller, so a state an older rust-dos saved as that
+    // call was made ends the same way.
+    let mut list = Vec::new();
+    let button = i.flags & DF_MSGBOX != 0
+        && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
+            v.first() == Some(&K_DEFDLG)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(D_MSG) == Some(&WM_COMMAND)
+        });
+    if i.flags & DF_MSGBOX != 0 && !button {
+        i.flags |= DF_DIRECT;
+    }
+    if button && i.flags & DF_TASK_ENABLED == 0 {
+        let vars = task::running_vars(cpu, TASK_DIALOG, |v| {
+            v.first() == Some(&K_CREATE)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(C_MODE).is_some_and(|m| m & M_TASKMODAL != 0)
+        });
+        if let Some(v) = vars {
+            let len = v.get(LIST_LEN).copied().unwrap_or(0) as usize;
+            list = v.iter().skip(LIST).take(len).copied().collect();
+            i.flags |= DF_TASK_ENABLED;
+        }
+    }
+    let state = user(cpu);
     i.result = result;
     i.flags |= DF_END;
     set_info(state, hwnd, &i);
     // The variable after the dialog is unused. The owner keeps its
-    // place, so a state saved during an EndDialog goes on after a load.
+    // place, so a state saved during an EndDialog goes on after a load;
+    // so does the list's place after it (E_I, E_LIST).
     let owner = state.window(hwnd).map_or(0, super::window::hwnd_parent_of);
-    task::start(cpu, TASK_DIALOG, vec![K_END, hwnd, 0, owner], 0)
+    let mut vars = vec![K_END, hwnd, 0, owner, 0, list.len() as u32];
+    vars.extend_from_slice(&list);
+    task::start(cpu, TASK_DIALOG, vars, 0)
 }
 
 /// DefDlgProcA(hwnd, msg, wParam, lParam).
