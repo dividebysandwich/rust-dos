@@ -37,3 +37,7 @@ What Windows 98 SE does:
 
 A Win32 program's broadcasts of private messages reach no window, its
 own included (`fixtures/probe-display-change-sent`).
+
+`results-rust-dos-branch.txt` is the log of the same run on rust-dos's
+built-in Windows 98 SE with #3834 at 96a5f7f1d. Apart from the
+handles WinExec returned, it is the same as Windows 98 SE's.
