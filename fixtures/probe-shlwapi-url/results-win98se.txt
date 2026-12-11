@@ -1,0 +1,46 @@
+URLPROBE in C:\URLPROBE
+PathIsURLW there, UrlUnescapeW there, PathSearchAndQualifyW there
+PathIsURLW(".\resources\Effects.xml") = 0, GetLastError 1234
+PathIsURLW("C:\WINDOWS\WIN.INI") = 0, GetLastError 1234
+PathIsURLW("http://host/a.xml") = 1, GetLastError 1234
+PathIsURLW("HTTP://host/a.xml") = 1, GetLastError 1234
+PathIsURLW("file:///C:/a.xml") = 1, GetLastError 1234
+PathIsURLW("file:C:\a.xml") = 1, GetLastError 1234
+PathIsURLW("res://x.dll/a") = 1, GetLastError 1234
+PathIsURLW("mk:@MSITStore:a.chm::/b.htm") = 1, GetLastError 1234
+PathIsURLW("foo:bar") = 1, GetLastError 1234
+PathIsURLW("ab:c") = 1, GetLastError 1234
+PathIsURLW("a:b") = 0, GetLastError 1234
+PathIsURLW("x-y.z+1:q") = 1, GetLastError 1234
+PathIsURLW("http:") = 1, GetLastError 1234
+PathIsURLW("") = 0, GetLastError 1234
+UrlUnescapeW(".\resources\Effects.xml", room 256, flags 0) = 0, GetLastError 1234, count 23, ".\resources\Effects.xml"
+UrlUnescapeW("a%20b%41%7e", room 256, flags 0) = 0, GetLastError 1234, count 5, "a bA~"
+UrlUnescapeW("a%2", room 256, flags 0) = 0, GetLastError 1234, count 3, "a%2"
+UrlUnescapeW("a%zzb%", room 256, flags 0) = 0, GetLastError 1234, count 6, "a%zzb%"
+UrlUnescapeW("a%25b", room 256, flags 0) = 0, GetLastError 1234, count 3, "a%b"
+UrlUnescapeW("a%e9b", room 256, flags 0) = 0, GetLastError 1234, count 3, "a<e9>b"
+UrlUnescapeW("a+b", room 256, flags 0) = 0, GetLastError 1234, count 3, "a+b"
+UrlUnescapeW("a%20b?c%20d#e%20f", room 256, flags 0) = 0, GetLastError 1234, count 11, "a b?c d#e f"
+UrlUnescapeW("a%20b?c%20d#e%20f", room 256, flags 2000000) = 0, GetLastError 1234, count 15, "a b?c%20d#e%20f"
+UrlUnescapeW("a%20b#e%20f", room 256, flags 2000000) = 0, GetLastError 1234, count 9, "a b#e%20f"
+UrlUnescapeW("abcdef", room 6, flags 0) = 80004003, GetLastError 1234, count 7, "xxxxxxxx"
+UrlUnescapeW("abcdef", room 7, flags 0) = 0, GetLastError 1234, count 6, "abcdef"
+UrlUnescapeW("ab%20cd", room 6, flags 0) = 0, GetLastError 1234, count 5, "ab cd"
+UrlUnescapeW("ab%20cd", room 5, flags 0) = 80004003, GetLastError 1234, count 6, "xxxxxxx"
+UrlUnescapeW("", room 4, flags 0) = 0, GetLastError 1234, count 0, ""
+UrlUnescapeW("a%20b%41", in place, flags 100000) = 0, GetLastError 1234, "a bA"
+PathSearchAndQualifyW(".\SUB\THERE.XML", room 260) = 1, GetLastError 1234, "C:\URLPROBE\SUB\THERE.XML"
+PathSearchAndQualifyW("SUB\THERE.XML", room 260) = 1, GetLastError 1234, "C:\URLPROBE\SUB\THERE.XML"
+PathSearchAndQualifyW("SUB\NOSUCH.XML", room 260) = 1, GetLastError 1234, "C:\URLPROBE\SUB\NOSUCH.XML"
+PathSearchAndQualifyW(".\nosuch\a.xml", room 260) = 1, GetLastError 1234, "C:\URLPROBE\nosuch\a.xml"
+PathSearchAndQualifyW("URLPROBE.EXE", room 260) = 1, GetLastError 1234, "C:\URLPROBE\URLPROBE.EXE"
+PathSearchAndQualifyW("NOTEPAD.EXE", room 260) = 1, GetLastError 1234, "C:\WINDOWS\NOTEPAD.EXE"
+PathSearchAndQualifyW("WIN.INI", room 260) = 1, GetLastError 1234, "C:\WINDOWS\WIN.INI"
+PathSearchAndQualifyW("NOSUCH.TXT", room 260) = 1, GetLastError 2, "C:\URLPROBE\NOSUCH.TXT"
+PathSearchAndQualifyW("C:\WINDOWS\..\AUTOEXEC.BAT", room 260) = 1, GetLastError 1234, "C:\AUTOEXEC.BAT"
+PathSearchAndQualifyW("\WINDOWS\WIN.INI", room 260) = 1, GetLastError 1234, "C:\WINDOWS\WIN.INI"
+PathSearchAndQualifyW("c:\windows\win.ini", room 260) = 1, GetLastError 1234, "c:\windows\win.ini"
+PathSearchAndQualifyW("SUB\THERE.XML", room 8) = 1, GetLastError 111, ""
+PathSearchAndQualifyW("", room 260) = 0, GetLastError 161, ""
+done

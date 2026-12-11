@@ -5794,6 +5794,9 @@ SHDeleteKeyA
 GetModuleHandleWrapW
 CreateEventWrapW
 FindResourceWrapW
+PathIsURLW
+UrlUnescapeW
+PathSearchAndQualifyW
 
 DLL D3D9.DLL
 Direct3DShaderValidatorCreate9

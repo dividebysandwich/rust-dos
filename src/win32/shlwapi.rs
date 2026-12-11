@@ -22,6 +22,15 @@
 //! the event that CreateEventA makes, but it doesn't convert the name:
 //! it takes the name's bytes as an ANSI string, so L"Event" names an
 //! event "E".
+//!
+//! When a program loads an XML file by its path, MSXML 3 asks
+//! PathIsURLW whether the path is a URL, and if not, takes the escapes
+//! out with UrlUnescapeW and makes the path full with
+//! PathSearchAndQualifyW. Etherlords II loads its resources so. What
+//! Windows 98 SE's three do is in `fixtures/probe-shlwapi-url`; none of
+//! them changes the last error, except PathSearchAndQualifyW's
+//! ERROR_FILE_NOT_FOUND from its search, ERROR_BUFFER_OVERFLOW and
+//! ERROR_BAD_PATHNAME.
 
 use super::advapi32;
 use super::kernel32;
@@ -67,6 +76,9 @@ static APIS: &[Api] = &[
     stdcall("GetModuleHandleWrapW", 83, 1, get_module_handle_wrap_w),
     stdcall("CreateEventWrapW", 51, 4, create_event_wrap_w),
     stdcall("FindResourceWrapW", 66, 3, find_resource_wrap_w),
+    stdcall("PathIsURLW", 518, 1, path_is_url_w),
+    stdcall("UrlUnescapeW", 706, 4, url_unescape_w),
+    stdcall("PathSearchAndQualifyW", 544, 3, path_search_and_qualify_w),
 ];
 
 const TRUE: u32 = 1;
@@ -284,6 +296,160 @@ fn create_event_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     kernel32::create_event_a(cpu, args)
 }
 
+const S_OK: u32 = 0;
+const E_POINTER: u32 = 0x8000_4003;
+const E_INVALIDARG: u32 = 0x8007_0057;
+const URL_UNESCAPE_INPLACE: u32 = 0x0010_0000;
+const URL_DONT_UNESCAPE_EXTRA_INFO: u32 = 0x0200_0000;
+const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BUFFER_OVERFLOW: u32 = 111;
+const ERROR_BAD_PATHNAME: u32 = 161;
+
+/// Whether `url` starts with a scheme and a ':', as PathIsURLW asks: a
+/// scheme of two or more letters, digits, '+', '-' or '.', so that "a:b"
+/// is a path on drive A and "foo:bar" a URL.
+fn has_scheme(url: &[u16]) -> bool {
+    let scheme = url
+        .iter()
+        .take_while(|&&c| {
+            u8::try_from(c).is_ok_and(|c| c.is_ascii_alphanumeric() || b"+-.".contains(&c))
+        })
+        .count();
+    scheme >= 2 && url.get(scheme) == Some(&u16::from(b':'))
+}
+
+/// `url` with each "%XX" of two hex digits made the character XX: other
+/// '%'s and '+' stay. With `extra` false, nothing from the first '?' or
+/// '#' on is unescaped (URL_DONT_UNESCAPE_EXTRA_INFO).
+fn unescape(url: &[u16], extra: bool) -> Vec<u16> {
+    let hex = |c: Option<&u16>| {
+        c.and_then(|&c| char::from_u32(u32::from(c)))
+            .and_then(|c| c.to_digit(16))
+    };
+    let mut out = Vec::with_capacity(url.len());
+    let mut i = 0;
+    while i < url.len() {
+        let c = url[i];
+        if !extra && (c == u16::from(b'?') || c == u16::from(b'#')) {
+            out.extend_from_slice(&url[i..]);
+            break;
+        }
+        if c == u16::from(b'%')
+            && let (Some(high), Some(low)) = (hex(url.get(i + 1)), hex(url.get(i + 2)))
+        {
+            out.push((high * 16 + low) as u16);
+            i += 3;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+/// Write `units` and a zero at `at`.
+fn put_wide(cpu: &mut Cpu, at: u32, units: &[u16]) {
+    let bytes: Vec<u8> = units
+        .iter()
+        .chain(&[0])
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
+    cpu.bus.guest_write_bytes(at, &bytes);
+}
+
+/// PathIsURLW(path): TRUE when the path starts with a URL's scheme and a
+/// ':' (`has_scheme`), whether the scheme is known or not.
+fn path_is_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return Some(FALSE);
+    }
+    let url = kernel32::read_wide_string(cpu, args[0])?;
+    Some(if has_scheme(&url) { TRUE } else { FALSE })
+}
+
+/// UrlUnescapeW(url, out, count, flags): `unescape` of the URL, into
+/// itself with URL_UNESCAPE_INPLACE, or else into `out`, which holds
+/// `*count` characters with the zero. That gives S_OK and the length
+/// without the zero in `*count`; a buffer too small is left as it is,
+/// with E_POINTER and the length with the zero in `*count`. The probe
+/// passed no NULL pointers; those give E_INVALIDARG.
+fn url_unescape_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[url, out, count, flags] = args else {
+        unreachable!()
+    };
+    if url == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let text = kernel32::read_wide_string(cpu, url)?;
+    let plain = unescape(&text, flags & URL_DONT_UNESCAPE_EXTRA_INFO == 0);
+    if flags & URL_UNESCAPE_INPLACE != 0 {
+        put_wide(cpu, url, &plain);
+        return Some(S_OK);
+    }
+    if out == 0 || count == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let room = cpu.bus.guest_read_32(count);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let len = plain.len() as u32;
+    if len + 1 > room {
+        cpu.bus.guest_write_32(count, len + 1);
+        return Some(E_POINTER);
+    }
+    put_wide(cpu, out, &plain);
+    cpu.bus.guest_write_32(count, len);
+    Some(S_OK)
+}
+
+/// PathSearchAndQualifyW(path, out, room): the full path. A bare file
+/// name is looked for where SearchPathA looks, and if it isn't found,
+/// taken as in the current directory with ERROR_FILE_NOT_FOUND; any
+/// other path is made full as GetFullPathNameA makes it. A path that
+/// doesn't fit in `room` characters with its zero gives an empty string,
+/// ERROR_BUFFER_OVERFLOW and still TRUE; an empty path gives an empty
+/// string, ERROR_BAD_PATHNAME and FALSE.
+fn path_search_and_qualify_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[path, out, room] = args else {
+        unreachable!()
+    };
+    let units = if path == 0 {
+        Vec::new()
+    } else {
+        kernel32::read_wide_string(cpu, path)?
+    };
+    let name = crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &units));
+    if name.is_empty() {
+        super::set_last_error(cpu, ERROR_BAD_PATHNAME);
+        if room > 0 {
+            put_wide(cpu, out, &[]);
+        }
+        return Some(FALSE);
+    }
+    let full = if name.contains(['\\', '/', ':']) {
+        kernel32::path::full_path(cpu, &name)
+    } else {
+        match kernel32::search_file(cpu, &name) {
+            Some(found) => found,
+            None => {
+                super::set_last_error(cpu, ERROR_FILE_NOT_FOUND);
+                kernel32::path::full_path(cpu, &name)
+            }
+        }
+    };
+    let full = kernel32::ansi_to_wide(cpu, &crate::dosstr::to_bytes(&full));
+    if full.len() as u32 + 1 > room {
+        super::set_last_error(cpu, ERROR_BUFFER_OVERFLOW);
+        if room > 0 {
+            put_wide(cpu, out, &[]);
+        }
+    } else {
+        put_wide(cpu, out, &full);
+    }
+    Some(TRUE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,6 +461,47 @@ mod tests {
     fn strip(path: &str) -> (bool, &str) {
         let (rooted, len) = strip_to_root(path.as_bytes());
         (rooted, &path[..len])
+    }
+
+    fn w(s: &str) -> Vec<u16> {
+        s.encode_utf16().collect()
+    }
+
+    /// The probe's PathIsURLW cases on Windows 98 SE.
+    #[test]
+    fn a_url_has_a_scheme_of_two_characters_or_more() {
+        for url in [
+            "http://host/a.xml",
+            "HTTP://host/a.xml",
+            "file:///C:/a.xml",
+            "file:C:\\a.xml",
+            "res://x.dll/a",
+            "mk:@MSITStore:a.chm::/b.htm",
+            "foo:bar",
+            "ab:c",
+            "x-y.z+1:q",
+            "http:",
+        ] {
+            assert!(has_scheme(&w(url)), "{url}");
+        }
+        for path in [".\\resources\\Effects.xml", "C:\\WINDOWS\\WIN.INI", "a:b", ""] {
+            assert!(!has_scheme(&w(path)), "{path}");
+        }
+    }
+
+    /// The probe's UrlUnescapeW cases on Windows 98 SE.
+    #[test]
+    fn unescaping_takes_out_two_digit_escapes() {
+        let u = |s: &str, extra| String::from_utf16(&unescape(&w(s), extra)).unwrap();
+        assert_eq!(u("a%20b%41%7e", true), "a bA~");
+        assert_eq!(u("a%2", true), "a%2");
+        assert_eq!(u("a%zzb%", true), "a%zzb%");
+        assert_eq!(u("a%25b", true), "a%b");
+        assert_eq!(u("a%e9b", true), "a\u{e9}b");
+        assert_eq!(u("a+b", true), "a+b");
+        assert_eq!(u("a%20b?c%20d#e%20f", true), "a b?c d#e f");
+        assert_eq!(u("a%20b?c%20d#e%20f", false), "a b?c%20d#e%20f");
+        assert_eq!(u("a%20b#e%20f", false), "a b#e%20f");
     }
 
     #[test]
