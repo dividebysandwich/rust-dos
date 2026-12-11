@@ -17,19 +17,21 @@ WM_DISPLAYCHANGE (#3823), which made this a question.
 `build.sh` builds `DCHANGE.EXE` with Open Watcom (`WATCOM` set to its
 folder). `tools/guest_probe.py` ran it on Windows 98 SE in 86Box and on
 rust-dos, as `C:\DCHANGE.EXE` with its log `C:\DCHANGE.TXT`:
-`results-win98se-86box.txt` is Windows 98 SE's log and
-`results-rust-dos-branch.txt` the change's. On main (a2843f360) both
-windows got every WM_DISPLAYCHANGE and every SendNotifyMessageA's
-message after the call returned, as posted messages, and the broadcasts
-from WM_USER to 0xBFFF reached both windows.
+`results-win98se-86box.txt` is Windows 98 SE's log. On rust-dos's main
+(a2843f360) both windows got every WM_DISPLAYCHANGE and every
+SendNotifyMessageA's message after the call returned, as posted
+messages, and the broadcasts from WM_USER to 0xBFFF reached both
+windows.
 
 What Windows 98 SE does:
 
 - **SetDisplayMode and RestoreDisplayMode send WM_DISPLAYCHANGE before
   they return,** to the calling thread's window after its
   WM_WINDOWPOSCHANGED and WM_SIZE, with InSendMessage 0. The other
-  thread's window got it while the main thread was still inside the
-  call, with InSendMessage 1.
+  thread's window got it with InSendMessage 1, after SetDisplayMode
+  returned and while the main thread was still inside
+  RestoreDisplayMode: as SendNotifyMessageA does, the other thread
+  taking it when it next ran.
 - **ChangeDisplaySettings sends it to the calling thread's window
   before it returns,** and the other thread's window gets it after the
   call returned, with InSendMessage 1: as SendNotifyMessageA does.
@@ -37,6 +39,7 @@ What Windows 98 SE does:
   to the calling thread's window before it returned, with InSendMessage
   0, and to the other thread's window after, with InSendMessage 1.
 - **A broadcast of a message from WM_USER to 0xBFFF reaches no window,**
-  with SendNotifyMessageA, PostMessageA and SendMessageA alike. Each
+  with SendNotifyMessageA, PostMessageA and SendMessageA alike: the
+  probe tried WM_USER + 1, WM_APP, WM_APP + 1 and WM_APP + 2. Each
   returned 1.
 - wParam is the new mode's bits a pixel and lParam its width and height.
