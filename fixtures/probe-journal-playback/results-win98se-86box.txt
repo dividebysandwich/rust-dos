@@ -1,0 +1,24 @@
+window 0120, focus 0120, click at 84,93 on the screen
+hook set
+hook GETNEXT event 0 wParam 0000, returns 200
+hook GETNEXT event 0 wParam 0000, returns 0
+hook SKIP event 0 wParam 0000
+WM_KEYDOWN wParam 0041 lParam 001E0001, after 321 ms, key A FF81 Left 0000 LButton 0000
+WM_CHAR wParam 0061 lParam 001E0001, after 321 ms, key A FF81 Left 0000 LButton 0000
+hook GETNEXT event 1 wParam 0000, returns 0
+hook SKIP event 1 wParam 0000
+WM_KEYUP wParam 0041 lParam C01E0001, after 321 ms, key A 0001 Left 0000 LButton 0000
+hook GETNEXT event 2 wParam 0000, returns 0
+hook SKIP event 2 wParam 0000
+WM_KEYDOWN wParam 0025 lParam 014B0001, after 321 ms, key A 0001 Left FF81 LButton 0000
+hook GETNEXT event 3 wParam 0000, returns 0
+hook SKIP event 3 wParam 0000
+WM_KEYUP wParam 0025 lParam C14B0001, after 321 ms, key A 0001 Left 0001 LButton 0000
+hook GETNEXT event 4 wParam 0000, returns 0
+hook SKIP event 4 wParam 0000
+WM_LBUTTONDOWN wParam 0001 lParam 0014001E, after 321 ms, key A 0001 Left 0001 LButton FF81
+hook GETNEXT event 5 wParam 0000, returns 0
+hook SKIP event 5 wParam 0000
+UnhookWindowsHook 1
+WM_LBUTTONUP wParam 0000 lParam 0014001E, after 321 ms, key A 0000 Left 0000 LButton 0000
+done

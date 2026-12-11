@@ -176,6 +176,15 @@ pub struct State {
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
     /// The DLLs loaded into processes for other processes' hooks.
     pub hook_modules: crate::savestate::Since<{ hook::MODULES_SAVED }, Vec<hook::HookModule>>,
+    /// When the event a journal playback hook asked to wait for is due,
+    /// in the clock's microseconds (`message::journal_due`). A hook may
+    /// give its wait only the first time it is asked for an event, as
+    /// the probe's does, so save states keep it.
+    pub journal_wait: crate::savestate::Since<{ message::JOURNAL_SAVED }, Option<u64>>,
+    /// The thread whose queue got the last event a journal playback hook
+    /// played, 0 for none: the hook is asked for the next one once that
+    /// thread took it (`message::journal_due`).
+    pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
 }
 
 impl State {
@@ -1556,7 +1565,9 @@ crate::state_fields!(State {
     saved_bits,
     palette_threads,
     cascade,
-    hook_modules
+    hook_modules,
+    journal_wait,
+    journal_to
 } skip {
     help,
     palette_exit,

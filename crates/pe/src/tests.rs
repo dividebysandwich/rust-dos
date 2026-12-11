@@ -373,6 +373,30 @@ fn resources_are_found_by_type_name_and_language() {
 }
 
 #[test]
+fn resources_with_named_types_and_names_are_found() {
+    let mut b = Builder::dll(0x1000_0000, "R.DLL");
+    b.named_named_resource("reginst", "reginst", 0x409, b"[Reg]")
+        .named_named_resource("REGINST", "OTHER", 0x409, b"other")
+        .named_resource("WAVE", 2, 0, b"wave")
+        .resource(6, 1, 0x409, b"strings");
+    let image = Image::load(&b.build()).unwrap();
+    let resources = image.resources().unwrap();
+    assert_eq!(resources.len(), 4);
+    let data = |kind: ResId, name: ResId| {
+        let r = resources
+            .iter()
+            .find(|r| r.kind == kind && r.name == name)
+            .unwrap_or_else(|| panic!("{kind:?} {name:?} in {resources:?}"));
+        image.data[r.rva as usize..(r.rva + r.size) as usize].to_vec()
+    };
+    let name = |s: &str| ResId::Name(s.to_string());
+    assert_eq!(data(name("REGINST"), name("REGINST")), b"[Reg]");
+    assert_eq!(data(name("REGINST"), name("OTHER")), b"other");
+    assert_eq!(data(name("WAVE"), ResId::Id(2)), b"wave");
+    assert_eq!(data(ResId::Id(6), ResId::Id(1)), b"strings");
+}
+
+#[test]
 fn bad_images_are_refused() {
     let file = Builder::exe(0x40_0000).build();
     let pe = 0x80;

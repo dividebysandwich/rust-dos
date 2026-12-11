@@ -1239,7 +1239,10 @@ fn same_folder(a: &Path, b: &Path) -> bool {
         let text = p.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
         if cfg!(windows) { text.to_ascii_lowercase() } else { text }
     };
+    // On Unix absolute() keeps ".." in a command-line path. A drive
+    // read back from a relative profile has already resolved it.
     text(a) == text(b)
+        || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Where the `rust-dos` profile writes the profile of the game named
@@ -1282,6 +1285,7 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     let mut own = about(game);
     own.push("overlay=true".to_string());
     let text = crate::games::with_uuid(&text(game, &game_section(game, own), &drives));
+    let text = crate::config::output_text(path.parent().unwrap_or(Path::new(".")), text);
     File { path, text }
 }
 

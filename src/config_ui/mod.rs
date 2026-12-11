@@ -215,7 +215,7 @@ impl Page {
                 FloppyDiskSpeed, CdSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes,
-                VersionCheck, AlmanacAuto,
+                PortableMode, VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
             ],
             Page::Sound => &[
@@ -403,6 +403,9 @@ pub struct ConfigUi {
     /// What a booted system has of them, while one runs.
     booted: Option<BootView>,
     config_file: Option<PathBuf>,
+    // The next launch can use a different layout from this session.
+    portable_marker: Option<PathBuf>,
+    portable_default: bool,
     home: Option<PathBuf>,
     status: Option<Status>,
     /// The AWE32 ROM's download under way.
@@ -436,6 +439,7 @@ pub struct ConfigUi {
     /// made, and one asked to be deleted, or reset (`confirm_reset`).
     games: Vec<GameEntry>,
     active_game: Option<String>,
+    config_sources: Option<String>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -560,6 +564,8 @@ impl ConfigUi {
             drives: Vec::new(),
             booted: None,
             config_file: None,
+            portable_marker: None,
+            portable_default: false,
             home: None,
             status: None,
             edit: None,
@@ -575,6 +581,7 @@ impl ConfigUi {
             muted: false,
             games: Vec::new(),
             active_game: None,
+            config_sources: None,
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,
@@ -755,6 +762,10 @@ impl ConfigUi {
         self.drives = host.drives();
         self.booted = host.booted();
         self.config_file = config_file;
+        if Item::PortableMode.available(self.frontend) {
+            self.portable_marker = crate::hostdirs::portable_marker().ok();
+            self.portable_default = self.portable_marker.as_ref().is_some_and(|p| p.is_file());
+        }
         self.home = crate::hostdirs::home_dir();
         self.status = None;
         self.edit = None;

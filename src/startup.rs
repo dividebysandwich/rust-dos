@@ -546,6 +546,22 @@ pub(crate) fn open_log_file(path: Option<&std::path::Path>) -> Result<Option<rus
 /// A game to launch: its entry, its text and its folder.
 type Launch = (GameEntry, String, PathBuf);
 
+/// Apply command-line settings to whichever file supplies the base.
+pub(crate) fn prepare_game(
+    args: &Args,
+    id: &str,
+    base: &Settings,
+    text: &str,
+    dir: &std::path::Path,
+) -> Result<games::Prepared, String> {
+    let home = rust_dos::hostdirs::home_dir();
+    if rust_dos::hostdirs::portable().is_none() {
+        return games::prepare(id, base, text, dir, home.as_deref());
+    }
+    let configure = |s: &mut Settings| apply_args(s, args);
+    games::prepare_with_launcher(id, base, text, dir, home.as_deref(), Some(&configure))
+}
+
 /// The game to launch at startup (`--game`, or the one `--import` made a
 /// profile of): its entry, its text and its folder, and the memory of the
 /// machine, which is the game's.
@@ -572,8 +588,7 @@ pub(crate) fn game_to_launch(
     };
     let memory = match &startup_game {
         Some((entry, text, dir)) => {
-            let home = rust_dos::hostdirs::home_dir();
-            let prepared = games::prepare(&entry.id, settings, text, dir, home.as_deref())?;
+            let prepared = prepare_game(args, &entry.id, settings, text, dir)?;
             // A missing folder or image stops the start here, before the
             // window opens, naming the line to change.
             let file = dir.join(format!("{}.conf", entry.id));
@@ -675,6 +690,13 @@ pub(crate) fn start_dos(
     let update = update.as_deref().map(rust_dos::version_check::console_line);
     let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
     let mut notes = banner_notes(config, args.no_config);
+    if let Some((entry, _, dir)) = startup_game {
+        let profile = dir.join(format!("{}.conf", entry.id));
+        notes.push(("Requested profile: ".into(), rust_dos::mount::display_host_path(&profile)));
+    }
+    if rust_dos::hostdirs::portable().is_some() || startup_game.is_some() || args.config.is_some() {
+        notes.push(("Settings: ".into(), "Games > C shows active files and F2 target".into()));
+    }
     notes.extend(rust_dos::boot::drive_c_note(&cpu.bus.disk));
     cpu.startup = Startup {
         notes,

@@ -77,6 +77,10 @@ pub trait Host {
     fn active_game(&self) -> Option<String> {
         None
     }
+    /// The files supplying the current settings, in precedence order.
+    fn config_sources(&self) -> Option<String> {
+        None
+    }
     /// Whether a DOS program is running instead of waiting at the prompt.
     /// `launch_game` and `launch_variant` still start it; the settings
     /// window asks first and calls `close_program` if the user agrees.

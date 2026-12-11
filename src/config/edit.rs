@@ -401,6 +401,7 @@ pub fn save(
         }
         Saving::Changes => update_text(&original, baseline, settings, drives, home),
     };
+    let text = super::output_text(path.parent().unwrap_or(Path::new(".")), text);
     replace_file(path, &encoding.encode(&text))
 }
 

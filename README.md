@@ -145,14 +145,15 @@ of PCSX2, DuckStation, RetroArch, DOSBox and other emulators.
 
 Rust-DOS keeps its settings in `rust-dos.conf`, in `%APPDATA%\rust-dos\`
 on Windows, `~/.config/rust-dos/` on Linux and
-`~/Library/Application Support/rust-dos/` on macOS. A `rust-dos.conf`
-beside the program makes a portable install, which keeps everything in
-the program's folder instead ([where Rust-DOS
-looks](CONFIGURATION.md#configuration-file)). The settings window
-(Ctrl+F12) changes them while a game runs, and F2 there saves them to
-the file. A game's own settings go in a game profile, a file in the
-`games` folder beside it, so they don't change the others' ([where the
-files go](TUTORIALS.md#where-the-files-go)). The
+`~/Library/Application Support/rust-dos/` on macOS. For a USB drive or a
+collection with separate launcher files, turn on **Ctrl+F12 > Emulator >
+Portable mode** and restart. [Portable mode](CONFIGURATION.md#portable-mode)
+keeps one library even when each game starts with its own `--config`.
+
+The settings window (Ctrl+F12) changes settings while a game runs, and F2
+there saves them to the file. A game's own settings go in a game profile
+in the `games` folder, so they don't change the others' ([where the files
+go](TUTORIALS.md#where-the-files-go)). The
 [tutorials](TUTORIALS.md) have whole configurations to copy.
 
 ### When a game doesn't run

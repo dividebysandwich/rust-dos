@@ -105,6 +105,7 @@ impl ConfigUi {
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();
+        self.config_sources = host.config_sources();
         self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
@@ -134,6 +135,15 @@ impl ConfigUi {
             } else {
                 self.status = None;
             }
+            return;
+        }
+        if matches!(key, UiKey::Char('c' | 'C'))
+            && let Some(text) = &self.config_sources
+        {
+            self.help = Some(super::help::HelpView::of_text(
+                "Active configuration".into(),
+                text.clone(),
+            ));
             return;
         }
         if self.row >= self.installed_base() {
@@ -254,6 +264,25 @@ impl ConfigUi {
         // The heading is the profiles' while any of their rows shows.
         if placed.first().is_some_and(|&(i, _)| i < base) {
             g.text(2, content.start, "Game profiles", draw::NOTE);
+        }
+        if self.config_sources.is_some() {
+            let label = if self.active_game.is_some() {
+                "[C] Merged config"
+            } else if self.config_file.is_some() {
+                "[C] Single config"
+            } else {
+                "[C] No config"
+            };
+            let col = cols.saturating_sub(label.len() + 2);
+            if col > 15 {
+                g.text(col, content.start, label, draw::KEY);
+                self.hits.push(Hit {
+                    row: content.start,
+                    col,
+                    width: label.len(),
+                    target: Target::Key(UiKey::Char('c')),
+                });
+            }
         }
         let mut installed = Vec::new();
         for (i, row) in placed {

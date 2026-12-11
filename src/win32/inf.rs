@@ -10,7 +10,8 @@
 //! comment, and a '\' at the end of a line goes on to the next line.
 //! Sections of the same name are one section. `%name%` in a field is the
 //! string of that name in [Strings], `%number%` the directory of that
-//! logical disk id (LDID), and `%%` a '%'.
+//! logical disk id (LDID), and `%%` a '%', in every field but AddReg's
+//! flags.
 //!
 //! An install section names what to do in its lines:
 //!
@@ -66,7 +67,10 @@ const COPY_REPLACE_ONLY: u16 = 0x400;
 /// AddReg's flags (FLG_ADDREG_*): the value's type (BINVALUETYPE and
 /// the type in the high word), don't replace a value that is there
 /// (NOCLOBBER), delete the value (DELVAL), only make the key (KEYONLY),
-/// only replace a value that is there (OVERWRITEONLY).
+/// only replace a value that is there (OVERWRITEONLY). On Windows 98 SE
+/// the type REG_EXPAND_SZ (0x20000) writes a REG_SZ value, and a
+/// `%name%` in the flags' field isn't put in, so it makes no flags
+/// (`fixtures/probe-reginstall`).
 const ADDREG_BINARY: u32 = 0x0000_0001;
 const ADDREG_NOCLOBBER: u32 = 0x0000_0002;
 const ADDREG_DELVAL: u32 = 0x0000_0004;
@@ -584,7 +588,9 @@ impl Install<'_> {
             };
             let path = self.field(line, 1);
             let name = self.field(line, 2);
-            let flags = number(&self.field(line, 3));
+            // SETUPX reads the flags as they are written: a %name% there
+            // isn't the string of that name, and makes no number (0).
+            let flags = number(line.fields.get(3).map_or("", String::as_str));
             let reg = registry::get(cpu);
             if flags & ADDREG_DELVAL != 0 {
                 if let Some(key) = reg.find(root, &path) {
@@ -745,7 +751,8 @@ fn reg_data(flags: u32, values: &[String]) -> (u32, Vec<u8>) {
             (registry::REG_DWORD, number(first).to_le_bytes().to_vec())
         }
         ADDREG_TYPE_DWORD => (registry::REG_DWORD, hex_bytes(values)),
-        ADDREG_TYPE_EXPAND_SZ => (registry::REG_EXPAND_SZ, text(first)),
+        // Windows 98 SE's SETUPX writes it as REG_SZ.
+        ADDREG_TYPE_EXPAND_SZ => (registry::REG_SZ, text(first)),
         ADDREG_TYPE_MULTI_SZ => {
             let mut data: Vec<u8> = values.iter().flat_map(|v| text(v)).collect();
             data.push(0);
@@ -1006,6 +1013,11 @@ Product=\"Media\"\r\n\
         assert_eq!(
             reg_data(0x10000, &values(&["a", "b"])),
             (REG_MULTI_SZ, b"a\0b\0\0".to_vec())
+        );
+        // Windows 98 SE's SETUPX writes REG_EXPAND_SZ's text as REG_SZ.
+        assert_eq!(
+            reg_data(0x20000, &values(&["%SystemRoot%"])),
+            (registry::REG_SZ, b"%SystemRoot%\0".to_vec())
         );
     }
 

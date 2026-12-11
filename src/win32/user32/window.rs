@@ -2737,17 +2737,43 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED and its WM_PAINT, unless
                 // SWP_DEFERERASE says not to: a program that draws with
                 // GetDC in WM_PAINT keeps what it drew, as on Windows. Its
-                // children, and a child window shown, wait for their
-                // BeginPaint.
+                // children wait for their BeginPaint. A child window shown
+                // is erased before the call returns too, and its children
+                // with it (step 8): on Windows 98 SE, ShowWindow of a
+                // child, WM_MDIRESTORE of a hidden MDI child and
+                // CreateWindow of a visible child send them WM_NCPAINT and
+                // WM_ERASEBKGND then (fixtures/probe-setredraw-children).
+                // Visual Basic 3 sends its MDI client WM_SETREDRAW FALSE
+                // after it showed a form, which validates the form before
+                // its WM_PAINT, so the erase is all the form gets (Mordor,
+                // #3901). The parent erases first what it had to erase,
+                // as it gets its WM_ERASEBKGND before the child's on
+                // Windows (case C of the probe): erased later, a parent
+                // without WS_CLIPCHILDREN would paint over the child.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 let child = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| is_child_style(w.style));
                 if flags & SWP_SHOWWINDOW != 0
                     && flags & SWP_DEFERERASE == 0
-                    && !child
                     && user(cpu).is_visible(hwnd)
                 {
+                    if child {
+                        t.step = 8;
+                        let parent = user(cpu).parent(hwnd);
+                        let pending = user(cpu)
+                            .window(parent)
+                            .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
+                        if pending && parent != DESKTOP {
+                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            return Next::call(
+                                address_of(cpu, "RedrawWindow"),
+                                &[parent, 0, 0, erase],
+                                8,
+                            );
+                        }
+                        continue;
+                    }
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
@@ -2809,6 +2835,15 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
                 t.step = 5;
+            }
+            8 => {
+                // The child window shown, after its parent (step 7), is
+                // erased with its children.
+                t.step = 5;
+                if user(cpu).is_visible(hwnd) {
+                    let erase = super::paint::RDW_ERASENOW;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
             }
             5 => {
                 if !user(cpu).is_window(hwnd) {

@@ -347,6 +347,19 @@ impl ConfigUi {
             (UiKey::Enter, Input::File) if item == Item::Sc55Roms => self.open_browser(Pick::Sc55Roms),
             (UiKey::Enter, Input::File) if item == Item::VrScene => self.open_scenes(),
             (UiKey::Enter, Input::File) => self.open_browser(Pick::SoundFont),
+            (UiKey::Enter, Input::Link) if item == Item::PortableMode => {
+                self.popup = Some(Popup {
+                    item,
+                    choices: vec![self.settings.clone(); 2],
+                    labels: Some(vec![
+                        "Off - use normal settings on restart".into(),
+                        "On - use portable library on restart".into(),
+                    ]),
+                    selected: usize::from(self.portable_default),
+                    scroll: 0,
+                    visible: self.visible,
+                });
+            }
             (UiKey::Enter, Input::Link) if item == Item::Rooms => self.open_rooms(),
             (UiKey::Enter, Input::Link) if item == Item::Phonebook => self.open_phonebook(),
             (UiKey::Enter, Input::Link) if item == Item::AlmanacFetch => {
@@ -439,6 +452,23 @@ impl ConfigUi {
                 else {
                     return;
                 };
+                if item == Item::PortableMode {
+                    let enabled = selected == 1;
+                    if enabled == self.portable_default {
+                        return;
+                    }
+                    let Some(marker) = &self.portable_marker else {
+                        return self.error("Cannot find the Rust-DOS program folder");
+                    };
+                    match crate::hostdirs::set_portable_default(marker, enabled) {
+                        Ok(()) => {
+                            self.portable_default = enabled;
+                            self.info("Saved. Restart Rust-DOS to switch. Existing files stay put.");
+                        }
+                        Err(e) => self.error(format!("Cannot switch portable.ini: {e}")),
+                    }
+                    return;
+                }
                 // The hotkeys' profiles, custom ones among them.
                 if item == Item::HotkeyProfile && labels.is_some() {
                     return self.pick_hotkeys(selected, host);

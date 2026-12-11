@@ -31,6 +31,38 @@ fn run_lock_is_off_on_or_a_directory() {
     assert!(get("\"\"").warnings.iter().any(|w| w.contains("invalid run_lock")));
 }
 
+/// `win32` is auto by default, on demand; true and false, in any of a
+/// yes or no's forms, are always and never; and the file writes back
+/// what it read.
+#[test]
+fn win32_is_auto_true_or_false() {
+    let read = |text: &str| parse(text, Path::new("/cfg"), None);
+    let get = |value: &str| read(&format!("[emulator]\nwin32={}\n", value));
+    assert_eq!(Settings::from_config(&read("")).win32, Win32Mode::Auto);
+    assert_eq!(get("auto").win32, Some(Win32Mode::Auto));
+    assert_eq!(get("AUTO").win32, Some(Win32Mode::Auto));
+    assert_eq!(get("true").win32, Some(Win32Mode::On));
+    assert_eq!(get("on").win32, Some(Win32Mode::On));
+    assert_eq!(get("false").win32, Some(Win32Mode::Off));
+    assert_eq!(get("0").win32, Some(Win32Mode::Off));
+    let bad = get("sometimes");
+    assert_eq!(bad.win32, None);
+    let warning = "invalid win32 'sometimes' (auto, true or false)";
+    assert!(bad.warnings.iter().any(|w| w.contains(warning)), "{:?}", bad.warnings);
+    let pairs = [
+        (Win32Mode::Auto, Win32Mode::Off),
+        (Win32Mode::On, Win32Mode::Off),
+        (Win32Mode::Off, Win32Mode::On),
+    ];
+    for (mode, other) in pairs {
+        let settings = Settings { win32: mode, ..Settings::default() };
+        let baseline = Settings { win32: other, ..Settings::default() };
+        let text = update_text("", &baseline, &settings, &[], None);
+        assert!(text.contains(&format!("win32={}", mode.name())), "{text}");
+        assert_eq!(Settings::from_config(&read(&text)).win32, mode, "{text}");
+    }
+}
+
 /// The renderer setting of configuration text, and its warnings.
 fn renderer_of(text: &str) -> (Renderer, Vec<String>) {
     let config = parse(text, Path::new("/cfg"), None);
@@ -1397,7 +1429,7 @@ fn changed_settings() -> Settings {
         ems: false,
         umb: false,
         dpmi: false,
-        win32: true,
+        win32: crate::config::Win32Mode::On,
         win32_dlls: None,
         win32_dlls_replace: Vec::new(),
         win32_version: WindowsVersion::Win98Se,
