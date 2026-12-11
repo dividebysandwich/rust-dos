@@ -202,3 +202,25 @@ in these runs Windows never knew that the cable was out.
   fails with WSANO_DATA after about 21.5 s, against 4.5 s with the link
   up, and of the own address (section 2) it took longer than the
   section's 20 s limit, where it answers at once with the link up.
+
+## No network card
+
+`results-win98se-86box-no-card.txt` is a run of sections 1 to 18 on the
+same disk image in 86Box with no network card, so TCP/IP is installed
+but has no adapter. This is the machine the built-in Windows is when it
+has never been in a LAN room. The command is the one above without the
+four `--set` options of the network:
+
+- Sockets are made and bound as with the card. The machine has no
+  address: the own address the probe looks up is 0.0.0.0, and
+  `gethostbyname` of its own name and of "" gives 127.0.0.1.
+- Any address binds: 0.0.0.77 and the subnet broadcast, which the probe
+  works out from the own address, as well as 127.0.0.2 (6).
+- Every `sendto` succeeds with the full length. Only what goes to
+  127.0.0.0/8 arrives, 127.255.255.255 included. Nothing sent to
+  0.0.0.0, to the limited or the subnet broadcast, or to a missing host
+  arrives on the machine (9 to 13). Section 10 ran out of time in its
+  sends to the own address with a receive buffer of FF00h.
+- `gethostbyname("127.0.0.1")` fails with WSAHOST_NOT_FOUND, and
+  `gethostbyaddr` of 127.0.0.1 and of any other address fails with
+  WSANO_DATA at once (2, 18g).
