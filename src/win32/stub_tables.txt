@@ -661,6 +661,7 @@ lstrcpyn
 lstrlen
 TlsAllocInternal
 TlsFreeInternal
+ThunkInitLS
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

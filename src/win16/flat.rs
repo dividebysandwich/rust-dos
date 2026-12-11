@@ -94,9 +94,9 @@ pub struct Client {
     pub pid: u32,
     /// The task's thread.
     pub tid: u32,
-    /// The 16-bit DLLs its ThunkConnect32s and LoadLibrary16s loaded, a
-    /// reference for each call, which go at a FreeLibrary16 or when it
-    /// ends.
+    /// The 16-bit DLLs its ThunkConnect32s, ThunkInitLSs and
+    /// LoadLibrary16s loaded, a reference for each call, which go at a
+    /// FreeLibrary16 or when it ends.
     pub modules: Vec<u16>,
     /// The requests waiting, and the one the task runs.
     pub queue: Vec<Request>,
@@ -105,8 +105,9 @@ pub struct Client {
 
 /// A Win32 thread's request: a call of a 16-bit function (`CALL` from
 /// QT_Thunk, `CALLBACK` and `CALLBACK_EX` from WOW32 and the Universal
-/// Thunks), a ThunkConnect32 (`CONNECT`), a LoadLibrary16 (`LOAD`) or a
-/// UTRegister (`UT_REGISTER`). The thread waits until it is done.
+/// Thunks), a ThunkConnect32 (`CONNECT`), a LoadLibrary16 (`LOAD`), a
+/// UTRegister (`UT_REGISTER`) or a ThunkInitLS (`INIT_LS`). The thread
+/// waits until it is done.
 #[derive(Clone, Debug, Default)]
 pub struct Request {
     pub kind: u8,
@@ -1934,9 +1935,9 @@ fn unmap_args(cpu: &mut Cpu, request: &Request) {
     }
 }
 
-/// Load the 16-bit DLL of the ThunkConnect32 `request` on the client
-/// `c`'s task, from Win16Serve, and run the entry points of the modules
-/// that came with it.
+/// Load the 16-bit DLL of the ThunkConnect32 or ThunkInitLS `request` on
+/// the client `c`'s task, from Win16Serve, and run the entry points of
+/// the modules that came with it.
 fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
     let mut inits = Vec::new();
     let (dll, dir) = (&request.names[0], &request.names[2]);
@@ -1959,9 +1960,10 @@ fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
     let handle = cpu.bus.win32.win16.modules[index].handle;
     let client = &mut cpu.bus.win32.win16.clients[c];
     // Each ThunkConnect32 keeps the reference it took, as on Windows 95,
-    // where it holds a LoadLibrary16 of the DLL. A LoadLibrary16 of the
-    // process holds one of its own in the same list, so a FreeLibrary16
-    // can't take this one's away. They all go when the process ends.
+    // where it holds a LoadLibrary16 of the DLL, and so does each
+    // ThunkInitLS, failed or not. A LoadLibrary16 of the process holds
+    // one of its own in the same list, so a FreeLibrary16 can't take this
+    // one's away. They all go when the process ends.
     let attached = client.modules.contains(&handle);
     client.modules.push(handle);
     if let Some(current) = client.current.as_mut() {
@@ -1989,10 +1991,11 @@ fn start_connect(cpu: &mut Cpu, c: usize, request: Request) {
 }
 
 /// The modules `data[1..]` are to have their entry points run, for the
-/// ThunkConnect32, LoadLibrary16 or UTRegister of the client whose
-/// thread is `data[0]`: a ThunkConnect32 then joins the thunk data, a
-/// LoadLibrary16 returns the instance, a UTRegister goes on to the
-/// DLL's UTInit. None when an entry point or UTInit runs first.
+/// ThunkConnect32, ThunkInitLS, LoadLibrary16 or UTRegister of the
+/// client whose thread is `data[0]`: a ThunkConnect32 then joins the
+/// thunk data, a ThunkInitLS looks its thunk data up (`init_ls`), a
+/// LoadLibrary16 returns the instance, a UTRegister goes on to the DLL's
+/// UTInit. None when an entry point or UTInit runs first.
 pub fn then_inits(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let tid = data.first().copied().unwrap_or(0);
     if data.len() > 1 {

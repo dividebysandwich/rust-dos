@@ -1,7 +1,8 @@
 #!/bin/sh
-# Builds THUNKLS.EXE and DLLPATH.EXE with Open Watcom, in this folder. WATCOM has the
-# compiler's folder. ThunkInitLS is KERNEL32's ordinal 43, which no
-# import library has, so the build makes one with that import.
+# Builds THUNKLS.EXE and DLLPATH.EXE with Open Watcom, in this folder.
+# WATCOM has the compiler's folder. ThunkInitLS is KERNEL32's ordinal
+# 43, which no import library has, so the build makes one with that
+# import.
 ow=$(cygpath -u "$WATCOM")
 WATCOM=$(cygpath -w "$ow")
 PATH="$ow/binnt64:$PATH"

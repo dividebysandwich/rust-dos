@@ -14,11 +14,12 @@ the setup stopped with "Setup failed to run installation:
 `thunkls.c` imports ThunkInitLS by its ordinal and calls it twice,
 with the thunk set to 12345678h and the last error to ABCDh before
 each: once with a 16-bit DLL that isn't there (`NOSUCH16.DLL`), once
-with COMMDLG.DLL and a thunk data name it doesn't export. It logs the
-return value, the thunk and the last error to `C:\PRB\THUNKLS.TXT`.
-`build.sh` builds `THUNKLS.EXE` with Open Watcom (`WATCOM` set to its
-folder), and makes the import library for the ordinal, which Open
-Watcom's doesn't have.
+with COMMDLG.DLL. Both calls name the thunk data `LS01`, which
+COMMDLG.DLL doesn't export, and give a made-up name as the 32-bit
+DLL's. It logs the return value, the thunk and the last error to
+`C:\PRB\THUNKLS.TXT`. `build.sh` builds `THUNKLS.EXE` with Open Watcom
+(`WATCOM` set to its folder), and makes the import library for the
+ordinal, which Open Watcom's doesn't have.
 
 `dllpath.c` copies the system `COMDLG32.DLL` to `C:\PRB\COPY` and
 loads the copy by its full path with LOAD_WITH_ALTERED_SEARCH_PATH,
@@ -41,7 +42,8 @@ is to `C:\PRB\DLLPATH.TXT`.
 `dllpath-results-rust-dos-main.txt` rust-dos's on main e40e9acec.
 `results-rust-dos-branch.txt` is rust-dos's on the pull request's build
 (`--no-86box --rust-dos`), which matches it. On main the program ends
-at its first call, as KERNEL32 has no ordinal 43, and writes no log.
+at its first call, as KERNEL32 has no ordinal 43, and its log stays
+empty.
 
 ## Results
 

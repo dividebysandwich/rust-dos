@@ -5,8 +5,11 @@
 #include <windows.h>
 #include <stdio.h>
 
-DWORD WINAPI ThunkInitLS(LPDWORD thunk, LPCSTR thkbuf, DWORD len, LPCSTR dll16,
-                         LPCSTR thkbuf16);
+/* The thunk, the name of the 16-bit DLL's thunk data, a length, the
+ * 16-bit DLL and the 32-bit DLL: Windows 95's COMDLG32.DLL passes
+ * DlgThkConnectionDataLS second and COMMDLG.DLL fourth. */
+DWORD WINAPI ThunkInitLS(LPDWORD thunk, LPCSTR name16, DWORD len, LPCSTR dll16,
+                         LPCSTR dll32);
 
 int main(void)
 {
@@ -14,6 +17,10 @@ int main(void)
     char buf[64];
     DWORD thunk, r;
 
+    /* The thunk data's name both calls pass is "LS01", which COMMDLG.DLL
+     * doesn't export, and the 32-bit DLL's name is "X_ThunkData16" and
+     * "NOSUCH_ThunkData16". The runs in this folder were made with these
+     * arguments. */
     memset(buf, 0, sizeof buf);
     lstrcpyA(buf, "LS01");
 
