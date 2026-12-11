@@ -1,0 +1,16 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Activision/WizardsWarriors/deep6.exe": "8328cd9cbe91ae22e187e784411eb347"
+  },
+  "disc1": {
+   ".": "52325dfde5384882bb9c048a6ec7de65",
+   "Wizards & Warriors (Europe) (Disc 1) (Install Disc) (Xplosiv).bin": "67d938a6e9cd04daae62e04fe199c397"
+  },
+  "disc2": {
+   ".": "3a284a4d089343a85d55e63849dd47cd",
+   "WWKEY0C (Track 1).bin": "d609295aba2347e7357db2ccbb77a8b5",
+   "WWKEY0C (Track 2).bin": "e4a388ddc34916bd7cb984032517111c"
+  }
+ }
+}

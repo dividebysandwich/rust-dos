@@ -1,0 +1,250 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc2",
+    "disc1"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -1500,
+     "dy": -1500
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 318,
+     "dy": 302,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "town",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 112,
+     "dy": -147,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "inn",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -402,
+     "dy": 73,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 97000,
+   "shot": "clan",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 132,
+     "dy": -33,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 102000,
+   "shot": "gender",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 120,
+     "dy": 50,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 107000,
+   "shot": "likeness",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -120,
+     "dy": -53,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 112000,
+   "shot": "role",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 40,
+     "dy": 53,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 117000,
+   "shot": "attributes",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 47,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 118500,
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 121500,
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 123000,
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "shot": "spent",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -118,
+     "dy": -27,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 131000,
+   "shot": "skills",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 58,
+     "dy": -76,
+     "action": "move"
+    }
+   ]
+  },
+  {
+   "ms": 133000,
+   "shot": "hover",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 135000,
+   "shot": "sword",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 119,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 137000,
+   "shot": "shield"
+  }
+ ]
+}
