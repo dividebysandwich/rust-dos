@@ -651,11 +651,20 @@ pub fn offset(cpu: &Cpu, module: u16, hrsrc: u16) -> Option<u32> {
     entry(&parsed, hrsrc).map(|r| r.offset)
 }
 
-/// SizeofResource.
+/// SizeofResource: the length the module's resource table gives, in
+/// bytes, even where it runs past the end of the file, as it does for
+/// the last resource of Mordor's UNWIP.EXE. Windows 98 SE's does so,
+/// while its LoadResource fails for such a resource
+/// (fixtures/probe-ne-resource-eof).
 pub fn size(cpu: &Cpu, module: u16, hrsrc: u16) -> u32 {
-    super::module_index(cpu, module)
-        .and_then(|i| data(cpu, i, hrsrc))
-        .map_or(0, |d| d.len() as u32)
+    let Some(index) = super::module_index(cpu, module) else {
+        return 0;
+    };
+    let file = &cpu.bus.win32.win16.modules[index].file;
+    ne::Module::parse(file)
+        .ok()
+        .and_then(|parsed| entry(&parsed, hrsrc).map(|r| r.length))
+        .unwrap_or(0)
 }
 
 /// LoadResource: a global block with the resource's data, owned by the

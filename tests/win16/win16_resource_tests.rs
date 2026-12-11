@@ -175,3 +175,41 @@ fn a_global_alloc_that_fails_takes_no_memory() {
         "a block of {alloc:#X} bytes after one of {huge:#X} failed:\n{log}"
     );
 }
+
+/// SizeofResource gives the length of the module's resource table even
+/// for a resource that runs past the end of the file, as Windows 98
+/// SE's does (fixtures/probe-ne-resource-eof). Mordor's UNWIP.EXE reads
+/// its last resource, whose length in the table is rounded up past the
+/// end of the file, with AccessResource and _lread of that size, and
+/// said "Out of memory" when the size was 0.
+#[test]
+fn sizeof_resource_gives_the_table_length_past_the_end_of_the_file() {
+    const FIND_RESOURCE: u16 = 60;
+    const SIZEOF_RESOURCE: u16 = 65;
+    let mut code = Code::new();
+    code.emit(&[0x57]) // push di: the instance
+        .push(0)
+        .push(1)
+        .push(0)
+        .push(RT_RCDATA)
+        .call("KERNEL", FIND_RESOURCE)
+        .emit(&[0x57, 0x50]) // push di, push ax
+        .call("KERNEL", SIZEOF_RESOURCE);
+    code.exit_al();
+    let data = vec![0x5A; 0x60];
+    let mut exe = program_with_resources(
+        &code,
+        CODE,
+        &[(ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), &data)],
+    );
+    let parsed = ne::Module::parse(&exe).unwrap();
+    let res = parsed
+        .find_resource(&ne::ResId::Int(RT_RCDATA), &ne::ResId::Int(1))
+        .unwrap();
+    let (end, length) = ((res.offset + res.length) as usize, res.length);
+    assert_eq!(end, exe.len(), "the resource is the file's last data");
+    // The file ends 16 bytes into the resource.
+    exe.truncate(res.offset as usize + 16);
+    let (code, log) = win16::run("sizeof_resource_past_end", exe);
+    assert_eq!(code, length as u8, "SizeofResource's low byte:\n{log}");
+}
