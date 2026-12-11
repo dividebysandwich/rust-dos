@@ -1595,8 +1595,11 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
             if cpu.pm() {
                 // The service took the caller to protected mode (VCPI's
                 // switch, AX=DE0Ch): its frame is gone with the call.
+                // The service is over, and so are the page tables its
+                // accesses went through.
                 cpu.bus.clear_disk_time();
                 flush_stale_tlb(cpu);
+                cpu.bus.set_guest_paging(None);
                 return;
             }
             // A service that tries again, an interrupt handler's, and one
