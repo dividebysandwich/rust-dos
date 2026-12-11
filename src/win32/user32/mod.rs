@@ -176,6 +176,11 @@ pub struct State {
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
     /// The DLLs loaded into processes for other processes' hooks.
     pub hook_modules: crate::savestate::Since<{ hook::MODULES_SAVED }, Vec<hook::HookModule>>,
+    /// When the event a journal playback hook asked to wait for is due,
+    /// in the clock's microseconds (`message::journal_next`). Save states
+    /// leave it out: after a load, the hook is asked again at once, and
+    /// gives its wait again.
+    pub journal_wait: Option<u64>,
 }
 
 impl State {
@@ -1560,5 +1565,6 @@ crate::state_fields!(State {
 } skip {
     help,
     palette_exit,
-    display_notice
+    display_notice,
+    journal_wait
 });

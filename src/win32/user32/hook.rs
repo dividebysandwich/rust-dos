@@ -42,6 +42,7 @@ use crate::win32::{Process, stubs};
 
 pub const WH_MSGFILTER: i32 = -1;
 pub const WH_JOURNALRECORD: i32 = 0;
+pub const WH_JOURNALPLAYBACK: i32 = 1;
 pub const WH_KEYBOARD: i32 = 2;
 pub const WH_GETMESSAGE: i32 = 3;
 pub const WH_CALLWNDPROC: i32 = 4;
@@ -117,6 +118,13 @@ fn first(cpu: &Cpu, kind: i32) -> Option<u32> {
 /// thread now.
 pub fn has(cpu: &Cpu, kind: u32) -> bool {
     first(cpu, kind as i32).is_some()
+}
+
+/// Whether a journal playback hook is set, by any thread: the system's
+/// keys and mouse then come from it.
+pub fn playing(cpu: &Cpu) -> bool {
+    let hooks = &cpu.bus.win32.user.hooks;
+    hooks.iter().any(|h| h.kind == WH_JOURNALPLAYBACK)
 }
 
 /// Whether CallHooks has something to do for `kind`: a hook would run

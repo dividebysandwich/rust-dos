@@ -1706,6 +1706,9 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     min: t.var(GET_MIN),
                     max: t.var(GET_MAX),
                 };
+                if let Some(next) = journal_next(cpu, t, tid, &f) {
+                    return next;
+                }
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
                 if let Some((m, at)) = take_message(cpu, tid, f, remove) {
@@ -1745,7 +1748,12 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // Peeking finds nothing.
                     return Next::Done(FALSE);
                 }
-                let deadline = next_timer(user(cpu), tid);
+                let mut deadline = next_timer(user(cpu), tid);
+                if super::hook::has(cpu, WH_JOURNALPLAYBACK)
+                    && let Some(due) = user(cpu).journal_wait
+                {
+                    deadline = Some(deadline.map_or(due, |d| d.min(due)));
+                }
                 let wait = Wait {
                     deadline,
                     timeout_result: 0,
@@ -1807,6 +1815,22 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return next;
                 }
             }
+            9 => {
+                // What the journal playback hook returned for HC_GETNEXT:
+                // the milliseconds to wait before its event plays. After
+                // the wait it is asked again, for the same event.
+                if value != 0 {
+                    let now = cpu.bus.clock.now_micros();
+                    user(cpu).journal_wait = Some(now + value as u64 * 1000);
+                    t.step = 0;
+                    continue;
+                }
+                user(cpu).journal_wait = None;
+                let w = read_words(cpu, t.scratch, 3);
+                super::input::play_event(cpu, w[0], w[1], w[2]);
+                return super::hook::call(cpu, WH_JOURNALPLAYBACK, HC_SKIP, 0, 0, 10);
+            }
+            10 => t.step = 0,
             7 => {
                 // What the keyboard's or the mouse's hook returned.
                 let w: [u32; 7] = std::array::from_fn(|k| t.var(GET_HOOKED + k));
@@ -1828,6 +1852,67 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
     }
 }
+
+/// WH_JOURNALPLAYBACK, and the codes it is called with: for the event to
+/// play, and to go on to the next.
+const WH_JOURNALPLAYBACK: u32 = super::hook::WH_JOURNALPLAYBACK as u32;
+const HC_GETNEXT: u32 = 1;
+const HC_SKIP: u32 = 2;
+
+/// While a journal playback hook is set, the keys and the mouse come from
+/// it, one event each time the thread `tid` looks for a message of the
+/// devices: when no such message waits in any queue, and none of the
+/// messages posted to it that the filter `f` lets through, which come
+/// before the devices' (as the WM_CHAR of a key does). The hook is called
+/// with HC_GETNEXT and an EVENTMSG to fill (in the task's scratch space):
+/// it returns the milliseconds to wait, and once it returns 0 the event
+/// plays (`input::play_event`) and the hook is called with HC_SKIP, before
+/// the thread takes the event's message. So Windows 98 SE does it: it asks
+/// for the same event again after the wait, and calls HC_SKIP before the
+/// program gets the message (fixtures/probe-journal-playback). What comes
+/// next, if it calls the hook.
+fn journal_next(cpu: &mut Cpu, t: &mut Task, tid: u32, f: &Filter) -> Option<Next> {
+    if !super::hook::playing(cpu) {
+        user(cpu).journal_wait = None;
+        return None;
+    }
+    if !super::hook::has(cpu, WH_JOURNALPLAYBACK) {
+        return None;
+    }
+    let state = user(cpu);
+    if state.queues.iter().any(|q| !q.input.is_empty()) {
+        return None;
+    }
+    let posted = state.queue(tid).is_some_and(|q| q.posted.iter().any(|m| f.wants(state, m)));
+    if posted {
+        return None;
+    }
+    let now = cpu.bus.clock.now_micros();
+    if user(cpu).journal_wait.is_some_and(|due| now < due) {
+        return None;
+    }
+    let at = scratch(cpu, t)?;
+    write_words(cpu, at, &[0; 5]);
+    Some(super::hook::call(cpu, WH_JOURNALPLAYBACK, HC_GETNEXT, 0, at, 9))
+}
+
+/// The task's scratch space for a hook's structure (a MOUSEHOOKSTRUCT or
+/// an EVENTMSG), made on the stack the first time; None where the stack
+/// can't take it.
+fn scratch(cpu: &mut Cpu, t: &mut Task) -> Option<u32> {
+    if t.scratch == 0 {
+        let at = cpu.esp().wrapping_sub(SCRATCH_SIZE) & !3;
+        if !cpu.bus.guest_probe(at, SCRATCH_SIZE as usize, true) {
+            return None;
+        }
+        cpu.set_esp(at);
+        t.scratch = at;
+    }
+    Some(t.scratch)
+}
+
+/// The scratch space's size: MOUSEHOOKSTRUCT's and EVENTMSG's.
+const SCRATCH_SIZE: u32 = 20;
 
 /// HC_ACTION and HC_NOREMOVE: the code a keyboard or mouse hook gets
 /// for a message taken out of the queue, and for one left in it.
@@ -1932,21 +2017,11 @@ fn input_hook(cpu: &mut Cpu, t: &mut Task, m: &Msg) -> Option<(u32, u32, u32)> {
     if !super::hook::has(cpu, WH_MOUSE) {
         return None;
     }
-    if t.scratch == 0 {
-        let at = cpu.esp().wrapping_sub(MOUSEHOOKSTRUCT_SIZE) & !3;
-        if !cpu.bus.guest_probe(at, MOUSEHOOKSTRUCT_SIZE as usize, true) {
-            return None;
-        }
-        cpu.set_esp(at);
-        t.scratch = at;
-    }
+    let at = scratch(cpu, t)?;
     let words = [m.x as u32, m.y as u32, m.hwnd, hit, 0];
-    write_words(cpu, t.scratch, &words);
-    Some((WH_MOUSE, m.message, t.scratch))
+    write_words(cpu, at, &words);
+    Some((WH_MOUSE, m.message, at))
 }
-
-/// MOUSEHOOKSTRUCT's size.
-const MOUSEHOOKSTRUCT_SIZE: u32 = 20;
 
 /// Take the devices' message `m`, which a hook threw away, out of the
 /// thread `tid`'s queue, where a peek left it.
