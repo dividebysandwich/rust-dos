@@ -1296,9 +1296,11 @@ fn client(cpu: &mut Cpu, i: usize) -> [i32; 4] {
         .map_or([0; 4], |w| [0, 0, w.client.width(), w.client.height()])
 }
 
-/// Shows the device's own window, when it paints that one and the
-/// program hasn't shown or hidden it itself ("window ... state"): a play
-/// and a put of the window do. None while ShowWindow's call is made.
+/// Shows the device's own window, when it paints that one, it is hidden,
+/// and a DirectShow graph hasn't turned IVideoWindow's AutoShow off
+/// (`manual_show`): a play, and AVIVideo's put of the window, do. A
+/// window that "window ... state hide" hid shows again too. None while
+/// ShowWindow's call is made.
 fn show_own(cpu: &mut Cpu, i: usize) -> Option<()> {
     let (own, hwnd) = (video(cpu, i).own, video(cpu, i).hwnd);
     let manual = video(cpu, i).manual_show;
@@ -1320,18 +1322,20 @@ fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         let Some([x, y, w, h]) = rect else {
             return MCIERR_MISSING_PARAMETER;
         };
-        // A width or height of 0 keeps the window's own, and the put shows
-        // the device's own window, as Windows 98 SE's MCIAVI does
-        // (fixtures/probe-mciavi-put-window). Close Combat puts its films'
-        // window "at 237 158 0 0".
-        let now = user32::user(cpu).window(hwnd).map(|w| w.rect);
-        let w = if w == 0 { now.map_or(0, |r| r.width()) } else { w };
-        let h = if h == 0 { now.map_or(0, |r| r.height()) } else { h };
+        // AVIVideo: a width or height of 0 keeps the window's own, and
+        // the put shows the device's own window, as Windows 98 SE's
+        // MCIAVI does (fixtures/probe-mciavi-put-window). Close Combat
+        // puts its films' window "at 237 158 0 0". MPEGVideo, Windows 98
+        // SE's MCIQTZ, wasn't probed, and moves the window as asked.
+        let avi = !is_mpeg(cpu, i);
+        let now = user32::user(cpu).window(hwnd).map(|w| w.rect).filter(|_| avi);
+        let w = now.filter(|_| w == 0).map_or(w, |r| r.width());
+        let h = now.filter(|_| h == 0).map_or(h, |r| r.height());
         let args = [hwnd, x as u32, y as u32, w as u32, h as u32, TRUE];
         if made(cpu, "MoveWindow", &args, &[]).is_none() {
             return NEEDS_CALL;
         }
-        if show_own(cpu, i).is_none() {
+        if avi && show_own(cpu, i).is_none() {
             return NEEDS_CALL;
         }
     }
@@ -1361,15 +1365,17 @@ fn place(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
             _ => client(cpu, i),
         }
     } else if flags & MCI_DGV_PUT_WINDOW != 0 {
-        // The window's rectangle on the screen, as GetWindowRect gives it,
-        // also for a child window, as Windows 98 SE's MCIAVI gives it
-        // (fixtures/probe-mciavi-put-window).
+        // AVIVideo: the window's rectangle on the screen, as GetWindowRect
+        // gives it, also for a child window, as Windows 98 SE's MCIAVI
+        // gives it (fixtures/probe-mciavi-put-window). MPEGVideo, which
+        // wasn't probed, gives its place in its parent.
+        let avi = !is_mpeg(cpu, i);
         let hwnd = video(cpu, i).hwnd;
         let state = user32::user(cpu);
-        if state.window(hwnd).is_none() {
+        let Some(w) = state.window(hwnd) else {
             return MCIERR_NO_WINDOW;
-        }
-        let r = state.screen_rect(hwnd);
+        };
+        let r = if avi { state.screen_rect(hwnd) } else { w.rect };
         [r.left, r.top, r.width(), r.height()]
     } else if flags & (MCI_DGV_PUT_FRAME | MCI_DGV_PUT_VIDEO) != 0 {
         return MCIERR_UNSUPPORTED_FUNCTION;
