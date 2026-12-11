@@ -42,8 +42,13 @@ before each call:
 
 It runs in its own folder, which is also the current folder, and makes
 `SUB\THERE.XML` there first. The log is `URLPROBE.TXT` next to the
-program. No test reads the results; the unit tests in
-`src/win32/shlwapi.rs` check the same cases.
+program. No test reads the results. The unit tests in
+`src/win32/shlwapi.rs` check the cases of the functions that work on the
+strings alone: PathIsURLW, UrlUnescapeW, UrlCreateFromPathW,
+PathCreateFromUrlW, UrlIsW, UrlGetLocationW, PathFindExtensionW,
+PathFindFileNameW and the StrCmp forms. PathSearchAndQualifyW, the
+buffers that are too small, ordinals 52 and 45 and CreateFileA have only
+the probe's runs.
 
 `build.cmd` builds it with Visual Studio 2022's compiler (14.44) in an
 x86 developer command prompt, without the C runtime, and sets its

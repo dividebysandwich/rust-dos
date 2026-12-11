@@ -586,23 +586,25 @@ fn path_create_from_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put_counted(cpu, out, count, &path)
 }
 
-/// UrlGetLocationW(url): the address of the first '#' of a URL, the
-/// location after the query, or NULL when there is none or the string
+/// Where the location of `url` starts, as UrlGetLocationW finds it: the
+/// first '#', after the query, or None when there is none or the string
 /// isn't a URL (`has_scheme`).
+fn location_at(url: &[u16]) -> Option<usize> {
+    if !has_scheme(url) {
+        return None;
+    }
+    url.iter().position(|&c| c == u16::from(b'#'))
+}
+
+/// UrlGetLocationW(url): the address of `location_at` in the URL, or
+/// NULL.
 fn url_get_location_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     if at == 0 {
         return Some(0);
     }
     let url = kernel32::read_wide_string(cpu, at)?;
-    if !has_scheme(&url) {
-        return Some(0);
-    }
-    Some(
-        url.iter()
-            .position(|&c| c == u16::from(b'#'))
-            .map_or(0, |i| at + 2 * i as u32),
-    )
+    Some(location_at(&url).map_or(0, |i| at + 2 * i as u32))
 }
 
 /// Whether `url` is of the kind `kind` asks, as UrlIsW answers: a URL
@@ -935,6 +937,17 @@ mod tests {
         assert_eq!(kinds("C:\\a.xml"), [0, 0, 0, 0, 0, 0, 0]);
     }
 
+    /// The probe's UrlGetLocationW cases on Windows 98 SE.
+    #[test]
+    fn the_location_is_the_first_hash_of_a_url() {
+        let at = |u: &str| location_at(&w(u));
+        assert_eq!(at("http://host/a.xml#frag"), Some(17));
+        assert_eq!(at("http://host/a.xml?q#frag"), Some(19));
+        assert_eq!(at("http://host/a.xml"), None);
+        assert_eq!(at("file:///C:/a.xml#frag"), Some(16));
+        assert_eq!(at("C:\\a.xml#b"), None);
+    }
+
     #[test]
     fn the_extension_is_the_last_dot_of_the_last_part() {
         fn ext(p: &str) -> &str {
@@ -956,6 +969,7 @@ mod tests {
         assert_eq!(name("C:\\GAMES\\SETUP.EXE"), "SETUP.EXE");
         assert_eq!(name("C:SETUP.EXE"), "SETUP.EXE");
         assert_eq!(name("D:/x/y.txt"), "y.txt");
+        assert_eq!(name("file:///C:/a/b.xml"), "b.xml");
         assert_eq!(name("C:\\GAMES\\"), "GAMES\\");
         assert_eq!(name("C:\\"), "C:\\");
         assert_eq!(name("SETUP.EXE"), "SETUP.EXE");

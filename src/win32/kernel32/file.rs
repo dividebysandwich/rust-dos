@@ -318,9 +318,8 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
         set_error(cpu, ERROR_BAD_PATHNAME);
         return Some(INVALID_HANDLE_VALUE);
     }
-    let name = name.to_string();
     // A VxD's name opens it whatever the other arguments say.
-    match super::device::open(cpu, &name, disposition, flags) {
+    match super::device::open(cpu, name, disposition, flags) {
         Some(crate::win32::vxdldr::Opened::Done(vxd)) => {
             return Some(vxd.unwrap_or_else(|code| {
                 set_error(cpu, code);
@@ -338,10 +337,10 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(INVALID_HANDLE_VALUE);
     }
-    match open_file(cpu, &name, access, share, disposition) {
+    match open_file(cpu, name, access, share, disposition) {
         Ok((sft, existed)) => {
             if !existed && flags & FILE_ATTRIBUTE_READONLY != 0 {
-                let name = path::dos_path(&name);
+                let name = path::dos_path(name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
             let handle = new_file(cpu, sft, access, share);
