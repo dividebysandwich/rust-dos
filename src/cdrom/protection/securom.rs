@@ -4,6 +4,17 @@
 //! where sectors lie on the disc, which only data position measurement
 //! (DPM) keeps (`crate::cdrom::dpm`).
 //!
+//! No version has been shown to need the subchannel file in rust-dos.
+//! SecuROM 1 in The War of the Worlds passes from a BIN and CUE without
+//! one, where rust-dos reports each sector's position as the disc's
+//! layout has it, and the versions after it haven't been tried without
+//! one. So the note only says that some versions check the subchannel.
+//! SecuROM checks the DPM data from 4.8 on, as Alcohol 120%'s "SecuROM
+//! NEW (4.8x and higher)" preset has it: The War of the Worlds' SecuROM 1
+//! runs without the DPM data, and Grom's 4.84 needs it. So a version
+//! from 4.8 on, or one the marks leave open, is told when the image
+//! lacks the DPM data, and one below it isn't.
+//!
 //! The marks that tell a SecuROM disc and its version are those
 //! BinaryObjectScanner (MIT) looks for, in its `Protection/SecuROM.cs` and
 //! the reader of the "AddD" header in SabreTools.Serialization's
@@ -15,9 +26,10 @@ use super::{Found, Kind, Pvd, has_file, is_pure_data};
 /// Which checks a SecuROM version makes that an image has to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Era {
-    /// Before 4.8: the subchannel.
-    Subchannel,
-    /// 4.8 and later: the subchannel and the DPM data.
+    /// Before 4.8: none known. SecuROM 1 passes without the subchannel
+    /// file; the versions after it haven't been tried without one.
+    Early,
+    /// 4.8 and later: the DPM data.
     Dpm,
     /// The marks don't tell which.
     Unknown,
@@ -31,7 +43,7 @@ pub fn era(version: &str) -> Era {
         return Era::Unknown;
     }
     if version.starts_with("(very old") {
-        return Era::Subchannel;
+        return Era::Early;
     }
     let last = version.rsplit('-').next().unwrap_or(version);
     let mut parts = last.split('.');
@@ -41,9 +53,9 @@ pub fn era(version: &str) -> Era {
     // The minor version's first digit: "85" and "8x" are 4.8.
     let tenth = parts.next().and_then(|m| m.chars().next()?.to_digit(10));
     match (major, tenth) {
-        (0..=3, _) => Era::Subchannel,
+        (0..=3, _) => Era::Early,
         (4, Some(8..)) => Era::Dpm,
-        (4, Some(_)) => Era::Subchannel,
+        (4, Some(_)) => Era::Early,
         (4, None) => Era::Unknown,
         _ => Era::Dpm,
     }
@@ -118,14 +130,17 @@ pub fn from_pvd(pvd: &Pvd) -> Option<&'static str> {
 
 /// The files that mark a SecuROM disc, with the version each names
 /// (`SecuROM.cs`, `CheckDirectoryPath`). BinaryObjectScanner names no
-/// version for the CMS and SINTF files, so they leave the era open: the
+/// version for any of them but SecuROM 7's. The CMS DLLs are the loader
+/// of SecuROM's first versions, those whose programs carry the .cms_t and
+/// .cms_d sections, which `SecuROM.cs` names 1-3 (`from_program`), so
+/// they get that version here. The SINTF files leave the era open: the
 /// note then says the DPM data is needed if the version is 4.8 or later.
 const FILES: [(&str, &str); 11] = [
-    ("CMS16.DLL", ""),
-    ("CMS_95.DLL", ""),
-    ("CMS_NT.DLL", ""),
-    ("CMS32_95.DLL", ""),
-    ("CMS32_NT.DLL", ""),
+    ("CMS16.DLL", "1-3"),
+    ("CMS_95.DLL", "1-3"),
+    ("CMS_NT.DLL", "1-3"),
+    ("CMS32_95.DLL", "1-3"),
+    ("CMS32_NT.DLL", "1-3"),
     ("SINTF32.DLL", ""),
     ("SINTF16.DLL", ""),
     ("SINTFNT.DLL", ""),
@@ -313,17 +328,17 @@ mod tests {
 
     #[test]
     fn eras() {
-        assert_eq!(era("3.x-4.6x"), Era::Subchannel);
-        assert_eq!(era("2.x-3.x"), Era::Subchannel);
-        assert_eq!(era("1-3"), Era::Subchannel);
-        assert_eq!(era("4.70.11"), Era::Subchannel);
+        assert_eq!(era("3.x-4.6x"), Era::Early);
+        assert_eq!(era("2.x-3.x"), Era::Early);
+        assert_eq!(era("1-3"), Era::Early);
+        assert_eq!(era("4.70.11"), Era::Early);
         assert_eq!(era("4.85.07"), Era::Dpm);
         assert_eq!(era("4.8x+"), Era::Dpm);
         assert_eq!(era("5.03.04.0005"), Era::Dpm);
         assert_eq!(era("7"), Era::Dpm);
         assert_eq!(era("4.7x-4.8x"), Era::Unknown);
         assert_eq!(era(""), Era::Unknown);
-        assert_eq!(era("(very old, v3 or less)"), Era::Subchannel);
+        assert_eq!(era("(very old, v3 or less)"), Era::Early);
     }
 
     #[test]
