@@ -435,6 +435,8 @@ pub enum Cmd {
     Gus,
     Sound,
     Awe32,
+    /// The VGA DAC: all 256 entries, and its index registers.
+    VgaDac,
     /// A host gamepad that the front end makes (an SDL virtual gamepad),
     /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
     /// The front end carries it out (`next_host_pad_request`).

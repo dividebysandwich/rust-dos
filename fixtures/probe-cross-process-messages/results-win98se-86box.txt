@@ -1,0 +1,19 @@
+version C0000A04
+A: WM_WINDOWPOSCHANGING from B: lParam readable
+A: WINDOWPOS hwnd is the window 1, cx 200 cy 150 flags 16
+A: WM_GETMINMAXINFO from B: lParam readable
+A: WM_NCCALCSIZE from B: lParam readable
+A: NCCALCSIZE_PARAMS lppos readable 1
+A: WM_GETTEXT from B: lParam readable
+A: WM_WINDOWPOSCHANGED from B: lParam readable
+A: WM_GETTEXT from B: lParam readable
+A: WM_WINDOWPOSCHANGING from B: lParam readable
+A: WINDOWPOS hwnd is the window 1, cx 0 cy 0 flags 3
+A: title now "set by B"
+B: SetWindowTextA 1
+B: SetWindowPos 1
+B: width after SetWindowPos 123
+B: WM_GETTEXT gave 11 "text from A"
+B: BringWindowToTop 1
+B: done
+done

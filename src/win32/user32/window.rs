@@ -189,6 +189,12 @@ pub const HIDDEN_BY_OWNER: u32 = 0x200;
 /// passes its messages on to that procedure, as Delphi's TScrollBar
 /// does.
 pub const SCROLL_CONTROL: u32 = 0x400;
+/// WINDOWPLACEMENT's WPF_RESTORETOMAXIMIZED: it was maximized when it
+/// was last minimized, so SW_RESTORE maximizes it again. Windows 98 SE
+/// sets it as the window is maximized and keeps it until the window is
+/// minimized from its normal size or SetWindowPlacement clears it
+/// (fixtures/probe-restore-maximized).
+pub const RESTORE_MAX: u32 = 0x800;
 
 /// A window.
 #[derive(Clone, Debug, Default)]
@@ -1169,8 +1175,11 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 w.style &= !(WS_MINIMIZE | WS_MAXIMIZE);
                 t.step = 30;
                 if super::hook::has(cpu, WH_CBT) {
+                    // Windows 98 SE passes SW_SHOWMINNOACTIVE for a
+                    // window made minimized
+                    // (fixtures/probe-showwindow-minmax, C).
                     let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_MINIMIZE
+                        SW_SHOWMINNOACTIVE
                     } else {
                         SW_MAXIMIZE
                     };
@@ -1248,14 +1257,12 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let style = t.var(C_STYLE);
                 if style & WS_VISIBLE != 0 {
-                    let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_SHOWMINIMIZED
-                    } else if style & WS_MAXIMIZE != 0 {
-                        SW_SHOWMAXIMIZED
-                    } else {
-                        SW_SHOW
-                    };
-                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 12);
+                    // A window made maximized or minimized is shown as it
+                    // is, with WM_SHOWWINDOW and an activation: Windows
+                    // 98 SE doesn't maximize or minimize it a second time
+                    // (fixtures/probe-show-maximized, M;
+                    // fixtures/probe-showwindow-minmax, C).
+                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_SHOW], 12);
                 }
                 t.step = 12;
             }
@@ -1680,6 +1687,9 @@ const S_HWND: usize = 0;
 const S_CMD: usize = 1;
 const S_WAS: usize = 2;
 const S_FLAGS: usize = 3;
+/// The place and size SetWindowPos gets. Until step 30 sets them, its
+/// first two hold the ptMaxPosition offered to a hidden window
+/// maximized again.
 const S_RECT: usize = 4;
 /// Whether WM_GETMINMAXINFO filled the MINMAXINFO in the scratch space.
 const S_MINMAX: usize = 8;
@@ -1689,6 +1699,19 @@ const S_PALETTE: usize = 9;
 /// Whether it restores a minimized top-level window, whose owned
 /// windows are then to show again.
 const S_OWNED: usize = 10;
+/// What the focus does: 1, a window minimized loses it if it is in it;
+/// 2, the active window restored from minimized takes it if no window
+/// has it.
+const S_FOCUS: usize = 11;
+/// Whether SW_MINIMIZE minimizes the foreground window, which then
+/// gives the activation to another window (step 4).
+const S_DEACTIVATE: usize = 12;
+/// Whether step 30 has taken the focus from the window SW_MINIMIZE
+/// minimizes, before it moves.
+const S_UNFOCUSED: usize = 13;
+/// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
+/// 4), or 0, which RestoreDefaultPalette is given.
+const S_ACTIVATED: usize = 14;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1716,13 +1739,15 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => {
                 // A change between minimized, maximized and restored goes
                 // by the CBT hook, and a window to maximize is asked its
-                // size.
+                // size. SW_SHOWMAXIMIZED and the commands that minimize
+                // go by the hook even for a window maximized or
+                // minimized already, as on Windows 98 SE
+                // (fixtures/probe-show-maximized,
+                // fixtures/probe-showwindow-minmax).
                 let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
                 let changes = match cmd {
-                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
-                        style & WS_MINIMIZE == 0
-                    }
-                    SW_SHOWMAXIMIZED => style & WS_MAXIMIZE == 0,
+                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => true,
+                    SW_SHOWMAXIMIZED => true,
                     SW_HIDE | SW_SHOWNA | SW_SHOW => false,
                     _ => style & (WS_MINIMIZE | WS_MAXIMIZE) != 0,
                 };
@@ -1739,15 +1764,84 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if value != 0 && super::hook::has(cpu, WH_CBT) {
                     return Next::Done(was as u32);
                 }
-                if cmd != SW_SHOWMAXIMIZED {
-                    t.step = 30;
+                // A window maximized, or restored to maximized from
+                // minimized (`restores_to_max`), is asked its size.
+                if cmd != SW_SHOWMAXIMIZED && !restores_to_max(cpu, hwnd, cmd) {
+                    t.step = 25;
                     continue;
                 }
-                write_min_max(cpu, hwnd, t.scratch);
+                let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                // A window shown and maximized already stays as it is.
+                // One maximized but hidden is maximized again: from where
+                // it is now, which is where WM_GETMINMAXINFO's
+                // ptMaxPosition says it goes, at the maximized size
+                // (fixtures/probe-show-maximized, A, C and E).
+                if cmd == SW_SHOWMAXIMIZED && style & WS_MAXIMIZE != 0 {
+                    if style & WS_VISIBLE != 0 {
+                        return Next::Done(was as u32);
+                    }
+                    write_min_max(cpu, hwnd, t.scratch);
+                    let rect = user(cpu).window(hwnd).map_or_else(Rect::default, |w| w.rect);
+                    let offered = [rect.left as u32, rect.top as u32];
+                    write_words(cpu, t.scratch + 16, &offered);
+                    t.set(S_RECT, offered[0]);
+                    t.set(S_RECT + 1, offered[1]);
+                } else {
+                    write_min_max(cpu, hwnd, t.scratch);
+                }
                 t.set(S_MINMAX, 1);
-                return send(cpu, hwnd, WM_GETMINMAXINFO, 0, t.scratch, 30);
+                return send(cpu, hwnd, WM_GETMINMAXINFO, 0, t.scratch, 25);
+            }
+            25 => {
+                // A minimized window to restore or maximize is asked
+                // with WM_QUERYOPEN, after the hook and WM_GETMINMAXINFO,
+                // and stays minimized if it answers FALSE (Windows 98 SE,
+                // fixtures/probe-showwindow-minmax; the Win32 SDK's
+                // WM_QUERYOPEN).
+                let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                let opens = !matches!(
+                    cmd,
+                    SW_HIDE
+                        | SW_SHOW
+                        | SW_SHOWNA
+                        | SW_SHOWMINNOACTIVE
+                        | SW_MINIMIZE
+                        | SW_FORCEMINIMIZE
+                        | SW_SHOWMINIMIZED
+                );
+                if opens && style & WS_MINIMIZE != 0 {
+                    return send(cpu, hwnd, WM_QUERYOPEN, 0, 0, 26);
+                }
+                t.step = 30;
+            }
+            26 => {
+                if value == 0 {
+                    return Next::Done(was as u32);
+                }
+                t.step = 30;
             }
             30 => {
+                // SW_MINIMIZE of the foreground window takes the focus
+                // from it first, before it moves, and gives the
+                // activation to another window once it is minimized
+                // (step 4), as Windows 98 SE does
+                // (fixtures/probe-showwindow-minmax). SW_SHOWMINIMIZED
+                // and SW_SHOWMINNOACTIVE leave it active.
+                if cmd == SW_MINIMIZE && t.var(S_UNFOCUSED) == 0 {
+                    t.set(S_UNFOCUSED, 1);
+                    let focus = super::input::focus(cpu);
+                    let state = user(cpu);
+                    let style = state.window(hwnd).map_or(0, |w| w.style);
+                    if style & WS_MINIMIZE == 0 && !is_child_style(style) {
+                        let foreground = state.foreground_window() == hwnd;
+                        t.set(S_DEACTIVATE, foreground as u32);
+                        let inside =
+                            focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
+                        if inside {
+                            return Next::call(address_of(cpu, "SetFocus"), &[0], 30);
+                        }
+                    }
+                }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(was as u32);
@@ -1758,6 +1852,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let mut swp = 0;
                 let mut new = rect;
                 let mut show = true;
+                // No WM_SHOWWINDOW: a hidden window minimized already
+                // shown with a command that minimizes.
+                let mut quiet = false;
                 match cmd {
                     SW_HIDE => {
                         if !was {
@@ -1770,8 +1867,25 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                     }
                     SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
-                        swp |= SWP_SHOWWINDOW | SWP_FRAMECHANGED;
-                        if cmd != SW_SHOWMINIMIZED {
+                        // A window minimized already got only the hook's
+                        // HCBT_MINMAX if it is shown. One hidden is shown
+                        // where it is, with no WM_SHOWWINDOW and no frame
+                        // change (Windows 98 SE,
+                        // fixtures/probe-showwindow-minmax, 20 to 23).
+                        if style & WS_MINIMIZE != 0 {
+                            if was {
+                                return Next::Done(TRUE);
+                            }
+                            quiet = true;
+                        }
+                        swp |= SWP_SHOWWINDOW;
+                        if style & WS_MINIMIZE == 0 {
+                            swp |= SWP_FRAMECHANGED;
+                        }
+                        // SW_SHOWMINIMIZED activates a window it
+                        // minimizes; one minimized already is shown
+                        // without an activation, as by the others (M).
+                        if cmd != SW_SHOWMINIMIZED || style & WS_MINIMIZE != 0 {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                         if style & WS_MINIMIZE == 0 {
@@ -1788,17 +1902,36 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     SW_SHOWMAXIMIZED | 3 if cmd == SW_SHOWMAXIMIZED => {
                         swp |= SWP_SHOWWINDOW | SWP_FRAMECHANGED;
-                        if style & WS_MAXIMIZE == 0 {
-                            new = maximize(cpu, hwnd);
-                            if t.var(S_MINMAX) != 0 {
-                                // Where and how big WM_GETMINMAXINFO says.
-                                let mm = read_words(cpu, t.scratch, 6);
-                                let (cx, cy) = (mm[2] as i32, mm[3] as i32);
-                                new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                        // A hidden window maximized already is maximized
+                        // again (step 20), with no change of state.
+                        let again = style & WS_MAXIMIZE != 0;
+                        let default = maximize(cpu, hwnd);
+                        new = default;
+                        if t.var(S_MINMAX) != 0 {
+                            // Where and how big WM_GETMINMAXINFO says.
+                            let mm = read_words(cpu, t.scratch, 6);
+                            let (cx, cy) = (mm[2] as i32, mm[3] as i32);
+                            new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                            // A top-level window with a sizing border
+                            // maximized again, whose WM_GETMINMAXINFO left
+                            // ptMaxPosition as step 20 offered it, goes
+                            // where a first maximize offers instead, as
+                            // Windows 98 SE does
+                            // (fixtures/probe-show-maximized, D and J). A
+                            // popup without one (A, I), a position the
+                            // window procedure gave (K) and a child (L)
+                            // stay where ptMaxPosition says.
+                            let offered = (t.var(S_RECT) as i32, t.var(S_RECT + 1) as i32);
+                            if again
+                                && !child
+                                && style & WS_THICKFRAME != 0
+                                && (mm[4] as i32, mm[5] as i32) == offered
+                            {
+                                new = Rect::sized(default.left, default.top, cx, cy);
                             }
+                        }
+                        if !again {
                             swp |= SWP_STATECHANGED;
-                        } else {
-                            swp |= SWP_NOSIZE | SWP_NOMOVE;
                         }
                     }
                     SW_SHOWNA => {
@@ -1835,7 +1968,17 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         swp |= SWP_SHOWWINDOW;
                         if style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
-                            new = restore(cpu, hwnd);
+                            new = restore(cpu, hwnd, cmd);
+                            // Restored to maximized: where and how big
+                            // WM_GETMINMAXINFO says. `restore` decides
+                            // again, after the window procedure ran, so
+                            // its result counts.
+                            let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                            if t.var(S_MINMAX) != 0 && now & WS_MAXIMIZE != 0 {
+                                let mm = read_words(cpu, t.scratch, 6);
+                                let (cx, cy) = (mm[2] as i32, mm[3] as i32);
+                                new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                            }
                             swp |= SWP_FRAMECHANGED | SWP_STATECHANGED;
                         } else {
                             swp |= SWP_NOSIZE | SWP_NOMOVE;
@@ -1853,7 +1996,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if swp & SWP_STATECHANGED != 0 && !child {
                     let now = user(cpu).window(hwnd).map_or(0, |w| w.style);
                     hide_owned = now & WS_MINIMIZE != 0;
-                    t.set(S_OWNED, (!hide_owned && style & WS_MINIMIZE != 0) as u32);
+                    let restored = !hide_owned && style & WS_MINIMIZE != 0;
+                    t.set(S_OWNED, restored as u32);
+                    t.set(S_FOCUS, if hide_owned { 1 } else { 2 * restored as u32 });
                 }
                 t.set(S_FLAGS, swp);
                 t.set(S_RECT, new.left as u32);
@@ -1861,6 +2006,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.set(S_RECT + 2, new.width() as u32);
                 t.set(S_RECT + 3, new.height() as u32);
                 if (show != was || cmd == SW_SHOWNA)
+                    && !quiet
                     && cmd != SW_SHOWMAXIMIZED
                     && swp & SWP_STATECHANGED == 0
                 {
@@ -1917,6 +2063,24 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     return Next::Done(was as u32);
                 }
+                // A window minimized loses the focus if it is in it, and
+                // the active window restored from minimized takes it, as
+                // on Windows 98 SE (fixtures/probe-savebits-static).
+                let focus_rule = t.var(S_FOCUS);
+                if focus_rule != 0 {
+                    t.set(S_FOCUS, 0);
+                    let focus = super::input::focus(cpu);
+                    let state = user(cpu);
+                    let inside = focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
+                    if focus_rule == 1 && inside {
+                        t.step = 6;
+                        return Next::call(address_of(cpu, "SetFocus"), &[0], 6);
+                    }
+                    if focus_rule == 2 && focus == 0 && state.is_active(hwnd) {
+                        t.step = 6;
+                        return Next::call(address_of(cpu, "SetFocus"), &[hwnd], 6);
+                    }
+                }
                 let state = user(cpu);
                 let Some(w) = state.window_mut(hwnd) else {
                     return Next::Done(was as u32);
@@ -1951,13 +2115,26 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.set(S_OWNED, 0);
                     return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 4);
                 }
+                // The foreground window minimized by SW_MINIMIZE: another
+                // is activated, or none, after its WM_SIZE (step 30).
+                if t.var(S_DEACTIVATE) != 0 {
+                    t.set(S_DEACTIVATE, 0);
+                    if user(cpu).is_active(hwnd) {
+                        // The window ActivateOtherWindow picks. One of
+                        // another thread is activated by that thread
+                        // later, so the foreground window isn't it yet.
+                        let next = super::input::other_window(cpu, hwnd);
+                        t.set(S_ACTIVATED, next);
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 4);
+                    }
+                }
                 // A window with a palette was minimized. Windows 98 passes
                 // the window SW_MINIMIZE activates, and none for the other
-                // commands, which means the active window; the built-in
-                // SW_MINIMIZE activates none, so the active window it is.
+                // commands or when it activates none, which means the
+                // active window.
                 t.step = 7;
                 if t.var(S_PALETTE) != 0 {
-                    let args = [0, hwnd];
+                    let args = [t.var(S_ACTIVATED), hwnd];
                     return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 7);
                 }
             }
@@ -1976,6 +2153,7 @@ fn minimize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     };
     if w.style & WS_MAXIMIZE == 0 {
         w.normal = w.rect;
+        w.flags &= !RESTORE_MAX;
     }
     w.style = (w.style | WS_MINIMIZE) & !WS_MAXIMIZE;
     let (x, y) = if w.icon_pos.0 >= 0 {
@@ -2049,9 +2227,12 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     };
     let area = Rect::sized(0, 0, area.width(), area.height());
     let w = state.window_mut(hwnd).unwrap();
-    if w.style & WS_MINIMIZE == 0 {
+    // A window minimized or maximized already keeps the normal rectangle
+    // it had before.
+    if w.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
         w.normal = w.rect;
     }
+    w.flags |= RESTORE_MAX;
     w.style = (w.style | WS_MAXIMIZE) & !WS_MINIMIZE;
     Rect::new(
         area.left + frame.left,
@@ -2061,13 +2242,36 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     )
 }
 
-fn restore(cpu: &mut Cpu, hwnd: u32) -> Rect {
+/// Restore the window from minimized or maximized with ShowWindow's
+/// `cmd`: the rectangle it then has. One that was maximized when it was
+/// minimized is maximized again (`restores_to_max`).
+fn restore(cpu: &mut Cpu, hwnd: u32, cmd: u32) -> Rect {
+    if restores_to_max(cpu, hwnd, cmd) {
+        return maximize(cpu, hwnd);
+    }
     let Some(w) = user(cpu).window_mut(hwnd) else {
         return Rect::default();
     };
     w.style &= !(WS_MINIMIZE | WS_MAXIMIZE);
     w.normal
 }
+
+/// Whether ShowWindow's `cmd` maximizes the window: it is minimized with
+/// RESTORE_MAX, and `cmd` is SW_RESTORE or SW_SHOWNOACTIVATE, which
+/// Windows 98 SE restores such a window to maximized with (WM_SYSCOMMAND's
+/// SC_RESTORE and a double click on the caption give SW_RESTORE).
+/// SW_SHOWNORMAL, SW_SHOWDEFAULT and OpenIcon give it its normal size
+/// (fixtures/probe-restore-maximized).
+fn restores_to_max(cpu: &mut Cpu, hwnd: u32, cmd: u32) -> bool {
+    matches!(cmd, SW_RESTORE | SW_SHOWNOACTIVATE)
+        && user(cpu)
+            .window(hwnd)
+            .is_some_and(|w| w.style & WS_MINIMIZE != 0 && w.flags & RESTORE_MAX != 0)
+}
+
+/// WINDOWPLACEMENT's flag for a minimized window that a restore
+/// maximizes.
+const WPF_RESTORETOMAXIMIZED: u32 = 2;
 
 /// SetWindowPos's scratch space: the WINDOWPOS, then WM_NCCALCSIZE's
 /// NCCALCSIZE_PARAMS (three rectangles and a pointer to the WINDOWPOS).
@@ -2706,7 +2910,15 @@ pub fn is_window_enabled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// EnableWindow(hwnd, enable): whether it was disabled. A window that is
-/// disabled loses the focus and the capture; WM_ENABLE tells it.
+/// disabled gets WM_CANCELMODE, whose DefWindowProc answer releases the
+/// capture if the window has it, loses the focus if it has it, and gets
+/// WM_ENABLE, as on Windows 98 SE (#2142, and the WM_CANCELMODE before
+/// WM_ENABLE in fixtures/probe-savebits-static). A window disabled
+/// while a window inside it has the focus leaves the focus there:
+/// Windows 98 SE sends a dialog disabled by a message box its WM_ENABLE
+/// and WM_ACTIVATE with the focus still on the button that had it, which
+/// the dialog saves and gives back as the box closes
+/// (fixtures/probe-savebits-static).
 pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, enable) = (args[0], args[1] != 0);
     let Some(w) = get(cpu, hwnd) else {
@@ -2725,9 +2937,8 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             w.style |= WS_DISABLED;
         }
     }
-    if !enable && (focus == hwnd || state.is_descendant(hwnd, focus)) {
-        // The focus goes nowhere, without messages here; WM_ENABLE
-        // follows.
+    if !enable && focus == hwnd {
+        // WM_CANCELMODE, then the focus goes nowhere, then WM_ENABLE.
         task::start(
             cpu,
             TASK_MISC,
@@ -2758,8 +2969,9 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         MISC_ENABLE => {
             let hwnd = t.var(1);
             match t.step {
-                0 if t.var(4) != 0 => Next::call(address_of(cpu, "SetFocus"), &[0], 1),
-                0 | 1 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 2),
+                0 if t.var(2) == 0 => send(cpu, hwnd, WM_CANCELMODE, 0, 0, 1),
+                0 | 1 if t.var(4) != 0 => Next::call(address_of(cpu, "SetFocus"), &[0], 2),
+                0..=2 => send(cpu, hwnd, WM_ENABLE, t.var(2), 0, 3),
                 _ => Next::Done(t.var(3)),
             }
         }
@@ -2807,7 +3019,31 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let (hwnd, cmd) = (t.var(1), t.var(2));
                 Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 1)
             }
-            _ => Next::Done(TRUE),
+            _ => {
+                let (hwnd, flags) = (t.var(1), t.var(3));
+                let [l, top, r, b] = [4, 5, 6, 7].map(|i| t.var(i) as i32);
+                let Some(w) = user(cpu).window_mut(hwnd) else {
+                    return Next::Done(TRUE);
+                };
+                // ShowWindow kept the rectangle of a window it minimized
+                // or maximized from its normal size as the normal one:
+                // the placement's rcNormalPosition is where a restore
+                // puts it instead.
+                if w.style & (WS_MINIMIZE | WS_MAXIMIZE) != 0 {
+                    w.normal = Rect::new(l, top, r, b);
+                }
+                // For a window that is now minimized, the flags say
+                // whether SW_RESTORE maximizes it: Windows 98 SE takes
+                // WPF_RESTORETOMAXIMIZED, and its absence, from them.
+                if w.style & WS_MINIMIZE != 0 {
+                    if flags & WPF_RESTORETOMAXIMIZED != 0 {
+                        w.flags |= RESTORE_MAX;
+                    } else {
+                        w.flags &= !RESTORE_MAX;
+                    }
+                }
+                Next::Done(TRUE)
+            }
         },
         _ => Next::Done(0),
     }
@@ -3308,11 +3544,26 @@ fn send_message_now(cpu: &mut Cpu, hwnd: u32, msg: u32, wp: u32, lp: u32) -> Opt
     super::message::send_message(cpu, &[hwnd, msg, wp, lp])
 }
 
-/// SetWindowTextA(hwnd, text): WM_SETTEXT.
+/// SetWindowTextA(hwnd, text): WM_SETTEXT, for a window of the process.
 pub fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, text) = (args[0], args[1]);
-    if get(cpu, hwnd).is_none() {
+    let Some(pid) = get(cpu, hwnd).map(|w| w.pid) else {
         return Some(FALSE);
+    };
+    if pid != current_pid(cpu) {
+        // Windows 98 SE sends a window of another process no
+        // WM_SETTEXT, and its text changes all the same
+        // (fixtures/probe-cross-process-messages). Its caption is drawn
+        // with the new title.
+        let text = match text {
+            0 => Vec::new(),
+            at => super::bytes_at(cpu, at)?,
+        };
+        if let Some(w) = user(cpu).window_mut(hwnd) {
+            w.text = text;
+        }
+        super::defwnd::paint_caption(cpu, hwnd);
+        return Some(TRUE);
     }
     task::start(cpu, TASK_MISC, vec![MISC_SET_TEXT, hwnd, text], 0)
 }
@@ -3708,9 +3959,14 @@ pub fn get_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         w.rect
     };
     let icon = w.icon_pos;
+    let flags = if w.flags & RESTORE_MAX != 0 {
+        WPF_RESTORETOMAXIMIZED
+    } else {
+        0
+    };
     let words = [
         44,
-        0,
+        flags,
         show,
         icon.0 as u32,
         icon.1 as u32,
@@ -3753,7 +4009,18 @@ pub fn set_window_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             );
         }
     }
-    task::start(cpu, TASK_MISC, vec![MISC_PLACEMENT, hwnd, words[2]], 0)
+    let (l, t, r, b) = (normal.left, normal.top, normal.right, normal.bottom);
+    let vars = vec![
+        MISC_PLACEMENT,
+        hwnd,
+        words[2],
+        words[1],
+        l as u32,
+        t as u32,
+        r as u32,
+        b as u32,
+    ];
+    task::start(cpu, TASK_MISC, vars, 0)
 }
 
 /// BringWindowToTop(hwnd).

@@ -1,0 +1,5 @@
+LIBRARY msvcrt.dll
+EXPORTS
+    _getdiskfree
+    _errno
+    __doserrno

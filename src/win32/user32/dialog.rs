@@ -532,13 +532,21 @@ fn next_tab_item(state: &State, main: u32, dlg: u32, ctrl: u32, prev: bool, dept
     if ret != 0 { ret } else { ctrl }
 }
 
-/// GetNextDlgTabItem.
+/// GetNextDlgTabItem. With no control to start from, and none with
+/// WS_TABSTOP, Windows 98 SE gives the dialog's first control
+/// (`fixtures/probe-dialog-bar-focus`), so a dialog whose controls have
+/// no tab stops still gets the focus, which activates its top-level
+/// window.
 fn next_tab(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
     if ctrl == 0 && prev {
         return 0;
     }
-    next_tab_item(state, dlg, dlg, ctrl, prev, 0)
+    let found = next_tab_item(state, dlg, dlg, ctrl, prev, 0);
+    if found == 0 && ctrl == 0 {
+        return first_child(state, dlg);
+    }
+    found
 }
 
 /// DIALOG_FindMsgDestination: a DS_CONTROL dialog's messages go up to the
@@ -1497,13 +1505,19 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(111)
         }
-        // WM_INITDIALOG, with the control that would get the focus.
+        // WM_INITDIALOG, with the control that would get the focus. A
+        // DS_CONTROL dialog gets 0, as on Windows 98 SE
+        // (fixtures/probe-dialog-bar-focus).
         111 => {
             let hwnd = t.var(V_HWND);
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
             }
-            let focus = next_tab(user(cpu), hwnd, 0, false);
+            let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
+                0
+            } else {
+                next_tab(user(cpu), hwnd, 0, false)
+            };
             send(cpu, hwnd, WM_INITDIALOG, focus, t.var(C_PARAM), 112)
         }
         112 => {
@@ -1984,7 +1998,15 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(S_CTRL, focus);
             gosub(t, SUB_SET_FOCUS, 611)
         }
-        611 => ret(t),
+        // The saved control is forgotten once it has the focus back, so
+        // a later WM_SETFOCUS with none saved goes to the first control:
+        // a dialog restored from minimized on Windows 98 SE gives its
+        // first button the focus, not the one that had it before
+        // (fixtures/probe-savebits-static).
+        611 => {
+            update_info(user(cpu), hwnd, |i| i.focus = 0);
+            ret(t)
+        }
         // DEFDLG_FindDefButton: S_FOUND.
         620 => {
             let mut list = Vec::new();
@@ -2701,6 +2723,16 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_tab(user(cpu), args[0], args[1], args[2] != 0))
 }
 
+/// The first control of `dlg` with WS_TABSTOP that can take the focus, or
+/// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
+/// the first control there, as Windows 98 SE does (#3862). The property
+/// sheet takes a wizard page's focus from this, so a page with no tab
+/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
+/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
+    next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
 /// GetNextDlgGroupItem(hwnd, control, previous).
 pub fn get_next_dlg_group_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_group_item(user(cpu), args[0], args[1], args[2] != 0))
@@ -2841,9 +2873,14 @@ fn button_label(id: u32) -> &'static str {
 /// The order of the buttons from left to right, by id.
 const BUTTON_ORDER: [u32; 10] = [6, 7, 1, 3, 4, 2, 5, 10, 11, 9];
 
-/// A message box's dialog style.
+/// A message box's dialog style. It has no WS_VISIBLE, so the modal loop
+/// shows the box the first time the queue is empty: the windows under it
+/// that wait for WM_PAINT, such as the button that lost the focus to it,
+/// paint first, and the screen the box keeps under it (CS_SAVEBITS) holds
+/// what they drew. On Windows 98 SE those paints come before the box
+/// shows (fixtures/probe-savebits-static).
 const BOX_STYLE: u32 =
-    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU;
+    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU;
 
 /// Template bytes.
 struct Bytes(Vec<u8>);
@@ -2923,7 +2960,10 @@ fn box_template(
     let ileft = mul_div(8, xb, 4);
     let (iwidth, iheight) = if icon { (m(11), m(12)) } else { (0, 0) };
     let wrap = Rect::new(0, 0, mul_div(176, xb, 4), 0);
-    let tr = measure(cpu, text, wrap, super::text::DT_WORDBREAK);
+    // The text control has SS_NOPREFIX and draws an ampersand as it is,
+    // so the text is measured with it too.
+    let flags = super::text::DT_WORDBREAK | super::text::DT_NOPREFIX;
+    let tr = measure(cpu, text, wrap, flags);
     gdi32::dc::delete_dc(cpu, &[hdc]);
     let mut tleft = ileft;
     if iwidth != 0 {

@@ -376,13 +376,20 @@ try: those games then run as on plain DOS.
 
 # Built-in Windows {#win32}
 
-Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
-it **on**, type a Windows program's name at the DOS prompt, as for a DOS
-program, and it runs on rust-dos's own Windows. With it **off**, the
-program's DOS stub runs instead and says it needs Windows. It is the
-recommended way to run Windows games; one that needs a real Windows
-driver runs on a Windows booted from a disk image instead. A change
-takes effect at the DOS prompt.
+Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
+a Windows program's name at the DOS prompt, as for a DOS program, and it
+runs on rust-dos's own Windows. It is the recommended way to run Windows
+games; one that needs a real Windows driver runs on a Windows booted
+from a disk image instead.
+
+- **auto** (the default) starts it when a Windows program runs, with a
+  notice on the screen, and the machine is plain DOS again once that
+  program ends: before and after, `C:\WINDOWS` has none of its files.
+- **on** has it there from the start, with its files in `C:\WINDOWS`.
+- **off** never starts it: a Windows program's DOS stub runs instead and
+  says it needs Windows.
+
+A change takes effect at the DOS prompt.
 
 # Windows color depth {#win32-depth}
 
@@ -457,6 +464,17 @@ play their music or animations in step, and it sounds more real with the
 Slows floppy disks down to the speed of real floppy drives. **maximum**
 loads instantly. Slower speeds are for the feel of it, with the
 *Floppy disk noise*.
+
+# CD-ROM speed {#cd-speed}
+
+Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
+second) to **72x**. **max**, the default, reads at once.
+
+A game made for a slow drive can play its videos, sounds or opening too
+fast with **max**: give it the drive it was made for, such as **2x** for
+a game of 1993, in that game's settings. The drive also takes a real
+one's time to find what it reads, about a third of a second on the
+slowest.
 
 # Joystick {#joystick}
 

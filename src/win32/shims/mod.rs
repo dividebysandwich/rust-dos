@@ -8,8 +8,9 @@
 //! Windows 98's behaviour. The 16-bit programs share one process, whose
 //! shims are the setting's: of a game fix's shims, only those checked on
 //! the task change what a Win16 program finds: [`Shim::Win31Version`],
-//! and [`Shim::Win31Vmm`], which a task starting with it gives the whole
-//! Win16 process until it ends, as it is the machine's on Windows 3.1.
+//! [`Shim::Win31Ticks`], and [`Shim::Win31Vmm`], which a task starting
+//! with it gives the whole Win16 process until it ends, as it is the
+//! machine's on Windows 3.1.
 //!
 //! A shim is checked at the functions whose behaviour it changes, where
 //! a comment points back here. The sets of the systems the shims come
@@ -57,6 +58,12 @@ pub enum Shim {
     /// Win16 task that starts with it gives them to the Win16 process,
     /// all its tasks, until the process ends (`win16::task::win31_vmm`).
     Win31Vmm = 4,
+    /// GetTickCount, GetCurrentTime and GetSystemMSecCount give a Win16
+    /// task Windows 3.1's time, which moves on once a tick of the PC's
+    /// timer, every 54.925 ms, not every millisecond, and so do its
+    /// messages' times, GetMessageTime and its timers' callbacks. Its
+    /// timers come at those ticks ([`win31`]).
+    Win31Ticks = 5,
 }
 
 impl Shim {
@@ -67,6 +74,7 @@ impl Shim {
         Shim::UtRegionSelectors,
         Shim::Win31Version,
         Shim::Win31Vmm,
+        Shim::Win31Ticks,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -79,6 +87,7 @@ impl Shim {
             Shim::Win31Vmm => {
                 "Windows 3.1's VMM: the LDT's alias, VMM's pages, one set of debug registers"
             }
+            Shim::Win31Ticks => "Windows 3.1's GetTickCount, in steps of 54.925 ms",
         }
     }
 
@@ -86,7 +95,7 @@ impl Shim {
     /// (`win16::Task16::shims`): a Win32 program given it finds nothing
     /// of it, so the log doesn't say it gets it.
     pub fn is_task_only(self) -> bool {
-        matches!(self, Shim::Win31Version | Shim::Win31Vmm)
+        matches!(self, Shim::Win31Version | Shim::Win31Vmm | Shim::Win31Ticks)
     }
 
     const fn bit(self) -> u32 {

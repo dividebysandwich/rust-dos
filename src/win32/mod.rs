@@ -621,6 +621,11 @@ pub struct Win32 {
     /// Whether PE programs run (the `win32` setting); off, their DOS stub
     /// runs as on DOS.
     pub enabled: bool,
+    /// Whether it starts on demand (`win32=auto`): until DOS loads a
+    /// Windows program, and again once its programs have ended, the
+    /// machine is plain DOS, with no files of its in `C:\WINDOWS`
+    /// (`shown`).
+    pub on_demand: bool,
     /// The host folder of DLLs programs may load as guest code (the
     /// `win32_dlls` setting), and the built-in DLLs its DLLs replace
     /// (`win32_dlls_replace`, lowercase names without ".dll").
@@ -833,13 +838,18 @@ pub struct Win32 {
     /// The processes' Winsock datagram sockets (wsock32/udp.rs).
     pub(crate) winsock_sockets:
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
+    /// WININET's sessions (wininet.rs).
+    pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
 }
 
 impl Win32 {
-    /// No process: as after a program ends. The setting stays.
+    /// No process: as after a program ends. The settings stay, `win32`'s
+    /// `on_demand` among them: the shell's reload after each program and
+    /// a state's load come through here.
     pub fn reset(&mut self) {
         *self = Win32 {
             enabled: self.enabled,
+            on_demand: self.on_demand,
             guest_dlls: self.guest_dlls.take(),
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
@@ -864,14 +874,23 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
     }
 
     /// Whether a Win32 program is running.
     pub fn active(&self) -> bool {
         !self.processes.is_empty()
+    }
+
+    /// Whether the machine has the built-in Windows' files: always while
+    /// it is on, and on demand only while a program of its starts or
+    /// runs.
+    pub fn shown(&self) -> bool {
+        self.enabled && (!self.on_demand || self.active() || self.pending())
     }
 
     /// Whether a program has the 3dfx card open through Glide
@@ -894,6 +913,12 @@ impl Win32 {
     /// the XMS pool after a state is loaded.
     pub fn reservations(&self) -> Vec<(u32, u32)> {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
+    }
+
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
     }
 
     /// The running program's modules (name, base, size), for debuggers.
@@ -991,6 +1016,11 @@ pub fn timer(cpu: &mut Cpu) {
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
+        // A Win16 task's callback that the work queued, such as a wave
+        // block's MM_WOM_DONE, is made now, between the task's
+        // instructions, as Windows 3.1 makes it at interrupt time: its
+        // next instruction may read the block's WHDR_DONE (#3745).
+        crate::win16::interrupt_calls16(cpu);
     } else {
         winmm::tick(cpu);
         dsound::tick(cpu);
@@ -1276,7 +1306,10 @@ pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
 
 /// Run `f` with the running process and the bus, for work on the
 /// process's memory.
-fn with_process<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T) -> T {
+pub(crate) fn with_process<T>(
+    cpu: &mut Cpu,
+    f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T,
+) -> T {
     let index = cpu.bus.win32.running;
     let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
     let result = f(&mut process, &mut cpu.bus);
@@ -1310,18 +1343,44 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 }
 
 /// DOS loaded the program `filename` (its file is `bytes`) as an EXE: if
-/// the built-in Windows is on, make a PE file start as a Win32 program,
-/// InstallShield's setup launcher as the engine it unpacks (`launcher`),
-/// and any other Windows 3.1 program as a Win16 task. Returns whether it
-/// does.
+/// the built-in Windows is on, or on demand (`win32=auto`), make a PE
+/// file start as a Win32 program, InstallShield's setup launcher as the
+/// engine it unpacks (`launcher`), and any other Windows 3.1 program as a
+/// Win16 task. Returns whether it does. Off, a notice says how to turn
+/// it on.
 pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
-    if !cpu.bus.win32.enabled {
-        return false;
-    }
     // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and files
     // that don't parse run their DOS stub.
     let pe = rust_dos_pe::is_pe(bytes);
     if !pe && !launcher::is_win16(bytes) {
+        return false;
+    }
+    let name = dos_file_name(filename);
+    if !cpu.bus.win32.enabled {
+        // A stub that is a program of its own runs as on plain DOS, with
+        // no notice.
+        if !stub_is_own_program(bytes) {
+            cpu.bus.log_string(&format!(
+                "[W32] {} is a Windows program, and the built-in Windows is off (win32=false \
+                 in [emulator]): its DOS stub runs. win32=auto or true runs it",
+                filename
+            ));
+            cpu.bus.notices.push((
+                format!("{} is a Windows program", name),
+                "The built-in Windows is off: set win32=auto".to_string(),
+            ));
+        }
+        return false;
+    }
+    // On demand, a program whose DOS stub is a program of its own (a DOS
+    // extender's loader, a DOS version of it) runs as on plain DOS.
+    let starts = cpu.bus.win32.on_demand && !cpu.bus.win32.shown();
+    if starts && stub_is_own_program(bytes) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} is a Windows program with a DOS program of its own in front: on plain DOS \
+             (win32=auto in [emulator]) that runs. win32=true runs the Windows program",
+            filename
+        ));
         return false;
     }
     // A DOS program the built-in Windows started can't start a Windows
@@ -1383,10 +1442,57 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     cpu.bus.kbd.take_pressed();
     let kind = if program.win16 { "Windows 3.1" } else { "Win32" };
     cpu.bus.log_string(&format!("[W32] {} is a {} program", program.path, kind));
+    if starts {
+        cpu.bus.log_string(&format!(
+            "[W32] The built-in Windows starts for {} (win32=auto in [emulator])",
+            filename
+        ));
+        cpu.bus.notices.push((
+            format!("The built-in Windows starts for {}", name),
+            "On demand: win32=auto".to_string(),
+        ));
+    }
     cpu.bus.win32.pending = Some(program);
     cpu.set_cs(ROM_SEG);
     cpu.set_ip(START);
     true
+}
+
+/// The DOS stub of a Windows program at least this long can be a program
+/// of its own (`stub_is_own_program`). Of about 2,700 Windows 3.1 and
+/// Win32 programs and DLLs from games and their setups, all but six have
+/// a stub under 2 KB.
+const OWN_STUB: usize = 2048;
+
+/// Whether the DOS stub of the Windows program `bytes` is a program of
+/// its own, such as the DOS installer in Lands of Lore 2's SETUP.EXE or a
+/// DOS extender's loader: a stub of `OWN_STUB` bytes or more that never
+/// names Windows. Stubs that only say the program needs Windows do,
+/// whatever their size (Button Madness's is an 11 KB Borland C program).
+/// The stub's code is the EXE's load image up to the new header: some
+/// linkers' MZ headers give the whole file's size.
+fn stub_is_own_program(bytes: &[u8]) -> bool {
+    let word = |at: usize| {
+        bytes.get(at..at + 2).map_or(0, |w| u16::from_le_bytes([w[0], w[1]]) as usize)
+    };
+    let (last, pages, header) = (word(2), word(4), word(8) * 16);
+    let image = match last {
+        0 => pages * 512,
+        _ => pages.saturating_sub(1) * 512 + last,
+    };
+    let new_header = bytes
+        .get(0x3C..0x40)
+        .map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as usize);
+    let end = image.min(new_header).min(bytes.len());
+    let Some(stub) = bytes.get(header..end) else {
+        return false;
+    };
+    stub.len() >= OWN_STUB && !stub.windows(7).any(|w| w.eq_ignore_ascii_case(b"windows"))
+}
+
+/// The file name at the end of the DOS path `path`.
+fn dos_file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/', ':']).next().unwrap_or(path)
 }
 
 /// Whether the trap with id `id` at the physical address `phys_ip` is one
@@ -1469,6 +1575,7 @@ fn start(cpu: &mut Cpu) {
         screen::log_depth_fallback(cpu);
     }
     dll_files::sync(&mut cpu.bus);
+    dll_files::show_fonts(&mut cpu.bus);
     directories::session_starts(&mut cpu.bus.win32);
     boot::session_starts(cpu);
     // Windows sets the keyboard's typematic rate from its own settings,
@@ -1592,7 +1699,7 @@ fn create_process(
     suspended: bool,
 ) -> Result<Created, String> {
     let file = cpu
-        .read_program_file(path)
+        .read_module_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
     create_process_from(
         cpu,
@@ -2188,6 +2295,7 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
     wsock32::udp::process_ended(cpu, process.id);
+    wininet::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2496,6 +2604,9 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
     }
     cpu.bus.win32.pending = None;
     boot::dos_process_ended(cpu);
+    // Started on demand, the built-in Windows goes once its programs
+    // have: the machine is plain DOS again (`Win32::shown`).
+    dll_files::sync(&mut cpu.bus);
 }
 
 /// Put the .reg file `text` into the registry, as a game profile's
@@ -2655,8 +2766,10 @@ crate::state_fields!(Win32 {
     run_mark,
     winsock_next,
     winsock_sockets,
+    wininet,
 } skip {
     enabled,
+    on_demand,
     guest_dlls,
     guest_replace,
     version,
@@ -2679,6 +2792,57 @@ crate::state_fields!(Win32 {
     mappings_due,
     call_counts,
 });
+
+#[cfg(test)]
+mod stub_tests {
+    use super::{dos_file_name, stub_is_own_program};
+
+    /// A Windows program whose DOS stub, after a 64-byte MZ header, is
+    /// `code`, with its new header right after it.
+    fn program(code: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; 0x40];
+        bytes[0..2].copy_from_slice(b"MZ");
+        let image = 0x40 + code.len();
+        bytes[2..4].copy_from_slice(&((image % 512) as u16).to_le_bytes());
+        bytes[4..6].copy_from_slice(&(image.div_ceil(512) as u16).to_le_bytes());
+        bytes[8..10].copy_from_slice(&4u16.to_le_bytes());
+        bytes[0x3C..0x40].copy_from_slice(&(image as u32).to_le_bytes());
+        bytes.extend_from_slice(code);
+        bytes.extend_from_slice(b"NE");
+        bytes.resize(bytes.len() + 0x40, 0);
+        bytes
+    }
+
+    /// A stub that says the program needs Windows is the stub of a
+    /// Windows program, whatever its size; one of 2 KB or more that
+    /// never names Windows is a program of its own.
+    #[test]
+    fn a_stub_of_2_kb_that_never_names_windows_is_a_program_of_its_own() {
+        let message = b"This program requires Microsoft Windows.\r\n$";
+        assert!(!stub_is_own_program(&program(message)));
+        let mut long_message = message.to_vec();
+        long_message.resize(11 * 1024, 0x90);
+        assert!(!stub_is_own_program(&program(&long_message)));
+        assert!(stub_is_own_program(&program(&[0x90; 2048])));
+        assert!(!stub_is_own_program(&program(&[0x90; 2047])));
+        // An MZ header that gives the whole file's size: the stub ends at
+        // the new header.
+        let mut whole = program(&[0x90; 100]);
+        let size = whole.len() + 4096;
+        whole.resize(size, 0);
+        whole[2..4].copy_from_slice(&((size % 512) as u16).to_le_bytes());
+        whole[4..6].copy_from_slice(&(size.div_ceil(512) as u16).to_le_bytes());
+        assert!(!stub_is_own_program(&whole));
+        assert!(!stub_is_own_program(b"MZ"));
+    }
+
+    #[test]
+    fn the_notice_names_the_file() {
+        assert_eq!(dos_file_name("C:\\GAMES\\SETUP.EXE"), "SETUP.EXE");
+        assert_eq!(dos_file_name("D:SETUP.EXE"), "SETUP.EXE");
+        assert_eq!(dos_file_name("SETUP.EXE"), "SETUP.EXE");
+    }
+}
 
 #[cfg(test)]
 mod shim_finder_tests {

@@ -3,7 +3,8 @@
 use super::types::parse_bool;
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, RunLockSetting,
-    Section, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion, parse_mouse_sensitivity,
+    Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
 use crate::disk::DRIVE_Z;
@@ -400,9 +401,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.dpmi = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32" => match parse_bool(value) {
-                            Some(on) => config.win32 = Some(on),
-                            None => warn(format!("invalid win32 '{}' (true or false)", value)),
+                        "win32" => match Win32Mode::parse(value) {
+                            Some(mode) => config.win32 = Some(mode),
+                            None => warn(format!("invalid win32 '{value}' (auto, true or false)")),
                         },
                         "win32_setup_list" => match parse_bool(value) {
                             Some(on) => config.win32_setup_list = Some(on),
@@ -613,6 +614,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         "cd_pregap" => match crate::diskio::CdPregap::parse(value) {
                             Some(pregap) => config.disk.cd_pregap = pregap,
                             None => warn(format!("invalid cd_pregap '{value}' (zeros or unreadable)")),
+                        },
+                        "cd_speed" => match crate::diskio::CdSpeed::parse(value) {
+                            Some(speed) => config.disk.cd_speed = speed,
+                            None => warn(format!("invalid cd_speed '{value}' (max, or 1x to 72x)")),
                         },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }

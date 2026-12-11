@@ -40,8 +40,11 @@
 //! DirectX whose work the built-in DLLs do (directx_files.rs), which
 //! DirectX's setups compare with theirs.
 //!
-//! C:\WINDOWS\FONTS shows too, with no files of its own: every Windows
-//! has it, and setups copy their fonts into it without making it.
+//! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
+//! their fonts into it without making it. From the start of a program,
+//! it has the files of Arial, Times New Roman and Courier New that
+//! Windows 98 has there, which programs with a rasterizer of their own
+//! read (`show_fonts`).
 //!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
@@ -57,6 +60,7 @@ use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
+use crate::memfs::Bytes;
 use crate::win16::builtin as builtin16;
 
 /// WIN.INI and SYSTEM.INI as the Windows directory shows them: the
@@ -76,7 +80,7 @@ const INI_FILES: [(&str, &str); 2] = [
 
 /// The built-in DLLs there are, by their places in `DLLS`.
 fn present(bus: &Bus) -> Vec<usize> {
-    if !bus.win32.enabled {
+    if !bus.win32.shown() {
         return Vec::new();
     }
     (0..DLLS.len())
@@ -87,23 +91,30 @@ fn present(bus: &Bus) -> Vec<usize> {
 /// Show the built-in DLLs there are in the system directory, of the
 /// version of Windows the programs see, and the built-in programs and
 /// INI files in the Windows directory; none while the built-in Windows
-/// is off.
+/// is off. While it waits to start on demand (`win32=auto`, `shown`
+/// false), its programs are there only for DOS's EXEC and the shell
+/// (`set_exec_programs`): `C:\WINDOWS\NOTEPAD` starts it, and no
+/// directory or file of its shows to DOS programs.
 pub fn sync(bus: &mut Bus) {
     let version = super::version::shown(&bus.win32);
-    let wanted = (version, present(bus));
+    let waits = bus.win32.enabled && !bus.win32.shown();
+    let wanted = (version, present(bus), waits);
     if bus.win32.dll_files.as_ref() == Some(&wanted) {
         return;
     }
+    let shown = bus.win32.shown();
     let mut files: Vec<_> = wanted
         .1
         .iter()
         .map(|&i| (DLLS[i].name.to_string(), stubs::file(i, version).into()))
         .collect();
-    if bus.win32.enabled {
-        files.push((
-            "REGSVR32.EXE".to_string(),
-            super::regsvr32::file(bus).into(),
-        ));
+    let regsvr32: Option<(String, Bytes)> = bus
+        .win32
+        .enabled
+        .then(|| ("REGSVR32.EXE".to_string(), super::regsvr32::file(bus).into()));
+    let programs = if bus.win32.enabled { programs(bus) } else { Vec::new() };
+    if shown {
+        files.extend(regsvr32.clone());
         files.extend(
             forwarders::FORWARDERS
                 .iter()
@@ -120,45 +131,82 @@ pub fn sync(bus: &mut Bus) {
         );
     }
     bus.disk.set_system_files(SYSTEM_DIR, files);
-    let programs = if bus.win32.enabled {
-        let mut programs = vec![
-            (
-                "NOTEPAD.EXE".to_string(),
-                super::user32::notepad::file(bus).into(),
-            ),
-            (
-                "WRITE.EXE".to_string(),
-                super::user32::notepad::write_file(bus).into(),
-            ),
-            ("REGEDIT.EXE".to_string(), super::regedit::file(bus).into()),
-            (
-                "RUNDLL32.EXE".to_string(),
-                super::rundll32::file(bus).into(),
-            ),
-        ];
-        let help = super::user32::winhelp::program::file(bus);
-        programs.extend(
-            super::user32::winhelp::program::FILES
-                .iter()
-                .map(|name| (name.to_string(), help.clone().into())),
-        );
-        programs.extend(
+    let exec_only = if waits {
+        let at = |dir: &str, (name, data): (String, Bytes)| (format!("{dir}\\{name}"), data);
+        let mut exec_only: Vec<_> =
+            programs.iter().cloned().map(|p| at(WINDOWS_DIR, p)).collect();
+        exec_only.extend(regsvr32.map(|p| at(SYSTEM_DIR, p)));
+        exec_only
+    } else {
+        Vec::new()
+    };
+    bus.disk.set_exec_programs(exec_only);
+    let mut windows = Vec::new();
+    if shown {
+        windows = programs;
+        windows.extend(
             INI_FILES
                 .iter()
                 .map(|(name, text)| (name.to_string(), text.as_bytes().to_vec().into())),
         );
-        programs
-    } else {
-        Vec::new()
-    };
-    bus.disk.set_system_files(WINDOWS_DIR, programs);
-    bus.disk.show_system_dir(FONTS_DIR, bus.win32.enabled);
+    }
+    bus.disk.set_system_files(WINDOWS_DIR, windows);
+    bus.disk.show_system_dir(FONTS_DIR, shown);
+    if !shown {
+        hide_fonts(bus);
+    }
     bus.win32.dll_files = Some(wanted);
 }
 
+/// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,
+/// which stays as `sync` shows it.
+pub fn hide_fonts(bus: &mut Bus) {
+    bus.disk.set_system_files(FONTS_DIR, Vec::new());
+}
+
+/// Show the font files of Arial, Times New Roman and Courier New in
+/// C:\WINDOWS\FONTS (`outlines::font_files`), as a program starts: the
+/// fonts are looked for then, so a machine that runs no program of the
+/// built-in Windows reads none.
+pub fn show_fonts(bus: &mut Bus) {
+    if !bus.win32.shown() {
+        return;
+    }
+    let files = super::gdi32::outlines::font_files(bus);
+    bus.disk.set_system_files(FONTS_DIR, files);
+}
+
+/// The built-in programs of the Windows directory: Notepad, Write,
+/// RegEdit, RunDLL32 and WinHelp.
+fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
+    let mut programs = vec![
+        (
+            "NOTEPAD.EXE".to_string(),
+            super::user32::notepad::file(bus).into(),
+        ),
+        (
+            "WRITE.EXE".to_string(),
+            super::user32::notepad::write_file(bus).into(),
+        ),
+        ("REGEDIT.EXE".to_string(), super::regedit::file(bus).into()),
+        (
+            "RUNDLL32.EXE".to_string(),
+            super::rundll32::file(bus).into(),
+        ),
+    ];
+    let help = super::user32::winhelp::program::file(bus);
+    programs.extend(
+        super::user32::winhelp::program::FILES
+            .iter()
+            .map(|name| (name.to_string(), help.clone().into())),
+    );
+    programs
+}
+
 /// The DLLs the system directory shows and the version of Windows they
-/// are of (`sync`).
-pub(super) type Shown = (WindowsVersion, Vec<usize>);
+/// are of, and whether the built-in Windows waits to start on demand
+/// (`sync`).
+pub(super) type Shown = (WindowsVersion, Vec<usize>, bool);
 
 #[cfg(test)]
 mod tests {

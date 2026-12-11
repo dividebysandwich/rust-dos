@@ -1,0 +1,20 @@
+RESFULL.EXE:
+  FindResource: found
+  SizeofResource: 1000
+  LoadResource: a block, GlobalSize 1024
+  LockResource: sum of 1000 bytes 126492, byte 999 82
+  AccessResource: a handle
+  _lread of 1000: 1000
+RESLONG.EXE:
+  FindResource: found
+  SizeofResource: 0
+  LoadResource: 0, GlobalSize 0
+  AccessResource: a handle
+  _lread of 0: 0
+RESCUT.EXE:
+  FindResource: found
+  SizeofResource: 0
+  LoadResource: 0, GlobalSize 0
+  AccessResource: a handle
+  _lread of 0: 0
+done

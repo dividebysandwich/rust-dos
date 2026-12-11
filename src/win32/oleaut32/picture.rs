@@ -1,10 +1,10 @@
 //! OLE's standard picture object (StdPicture), which OleLoadPicture and
-//! OleCreatePictureIndirect make: a bitmap, icon or metafile with its
-//! size in HIMETRIC units (hundredths of a millimeter), drawn into a DC
-//! by IPicture::Render. Visual Basic's runtime loads the pictures of
-//! forms and controls with it, from the program's form data, where each
-//! is a BMP, JPEG, GIF, icon or cursor file after an 8-byte header ("lt"
-//! and the length).
+//! OleCreatePictureIndirect make, and CoCreateInstance as the class's
+//! object: a bitmap, icon or metafile with its size in HIMETRIC units
+//! (hundredths of a millimeter), drawn into a DC by IPicture::Render.
+//! Visual Basic's runtime loads the pictures of forms and controls with
+//! it, from the program's form data, where each is a BMP, JPEG, GIF,
+//! icon or cursor file after an 8-byte header ("lt" and the length).
 //!
 //! The object has the interfaces IPicture, IPictureDisp (its
 //! IDispatch), IPersistStream and IConnectionPointContainer, and one
@@ -43,7 +43,7 @@ const IID_IPICTUREDISP: Guid = Guid::new(
     0x101A,
     [0x8B, 0xBB, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB],
 );
-const CLSID_STDPICTURE: Guid = Guid::new(
+pub(super) const CLSID_STDPICTURE: Guid = Guid::new(
     0x0BE3_5204,
     0x8F91,
     0x11CE,
@@ -406,6 +406,19 @@ pub fn create_picture_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hr = query(cpu, id, &iid, out);
     let calls = release(cpu, id).unwrap_or_default();
     crate::win32::ole32::call_all(cpu, hr, &calls)
+}
+
+/// The class's object (`super::CLASSES`), as CoCreateInstance and
+/// OleLoadFromStream make it: a picture of no type yet, which owns the
+/// picture a Load gives it, its interface `iid` at `out`.
+pub(super) fn create_object(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    let Some(id) = construct(cpu, true) else {
+        return E_OUTOFMEMORY;
+    };
+    let hr = query(cpu, id, iid, out);
+    // The new object has no sinks, so its release calls nothing.
+    release(cpu, id);
+    hr
 }
 
 /// OleLoadPicture(stream, size, runmode, iid, out): a new picture object

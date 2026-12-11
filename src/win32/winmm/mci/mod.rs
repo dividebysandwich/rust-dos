@@ -848,16 +848,47 @@ fn read_element(cpu: &mut Cpu, element: &str) -> Result<Option<Arc<Vec<u8>>>, u3
 }
 
 /// The bytes of the device `i`'s element: those the program's procedure
-/// read when it opened (`read_element`), or the file's.
-pub fn element_bytes(cpu: &mut Cpu, i: usize) -> Result<Arc<Vec<u8>>, u32> {
+/// read when it opened (`read_element`), or the file's, read with `read`
+/// (`media::read_file`, `open_file` or `read_again`), which says what of
+/// it takes a CD drive's time.
+pub fn element_bytes(
+    cpu: &mut Cpu,
+    i: usize,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Arc<Vec<u8>>, u32> {
     let d = device(cpu, i);
     if let Some(data) = d.procedure_data.as_ref() {
         return Ok(data.clone());
     }
     let element = d.element.clone();
-    media::read_file(cpu, &element)
+    read(cpu, &element)
         .map(Arc::new)
         .ok_or(MCIERR_FILE_NOT_FOUND)
+}
+
+/// MCI_SYSINFO_INSTALLNAME: the name the driver of the open device at
+/// `index` is installed under, such as "cdaudio" or "waveaudio".
+/// Windows 98 SE answers it for an open device whatever dwNumber holds,
+/// and with MCIERR_INVALID_DEVICE_NAME for a device that isn't open
+/// (fixtures/probe-mci-sysinfo). The callers answer MCI_ALL_DEVICE_ID
+/// and "all" with MCIERR_CANNOT_USE_ALL. A 16-bit driver's device
+/// (`Mci::drivers16`) isn't among those `index` comes from, so it gets
+/// MCIERR_INVALID_DEVICE_NAME too (#3863).
+pub fn install_name(cpu: &mut Cpu, index: Option<usize>, flags: u32, p: &mut Parms) -> u32 {
+    let kind = index.map(|i| device(cpu, i).kind);
+    let name = installed()
+        .into_iter()
+        .find(|&(t, _)| Some(t) == kind)
+        .map(|(_, name)| name);
+    let Some(name) = name else {
+        return MCIERR_INVALID_DEVICE_NAME;
+    };
+    p.text = name.to_string();
+    p.ret_kind = Ret::Text;
+    if flags & MCI_NOTIFY != 0 {
+        post(cpu, p.callback, MCI_NOTIFY_SUCCESSFUL, 0);
+    }
+    0
 }
 
 /// MCI_SYSINFO, of all devices (`kind` None) or those of a type: how
@@ -894,7 +925,7 @@ pub fn sysinfo(cpu: &mut Cpu, kind: Option<u32>, flags: u32, p: &mut Parms) -> u
     if flags & MCI_SYSINFO_QUANTITY != 0 {
         p.ret = list.len() as u32;
         p.ret_kind = Ret::Int;
-    } else if flags & (MCI_SYSINFO_NAME | MCI_SYSINFO_INSTALLNAME) != 0 {
+    } else if flags & MCI_SYSINFO_NAME != 0 {
         let n = p.number as usize;
         let Some(name) = n.checked_sub(1).and_then(|k| list.get(k)) else {
             return MCIERR_OUTOFRANGE;
@@ -1060,7 +1091,13 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         _ => {}
     }
-    let error = if msg == MCI_SYSINFO {
+    let error = if msg == MCI_SYSINFO && flags & MCI_SYSINFO_INSTALLNAME != 0 {
+        if is_all(id) {
+            return Some(MCIERR_CANNOT_USE_ALL);
+        }
+        let index = find(cpu, id);
+        install_name(cpu, index, flags, &mut p)
+    } else if msg == MCI_SYSINFO {
         let kind = if is_all(id) {
             None
         } else if let Some(i) = find(cpu, id) {

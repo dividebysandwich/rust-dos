@@ -20,13 +20,16 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
-  or turn on "Built-in Windows" on the settings window's Emulator page,
-  and type the program's name, as for a DOS program. It runs in
-  protected mode and comes back to the prompt when it ends. With `win32`
-  off, the program's DOS stub runs instead and says it needs Windows.
+- **At the prompt:** type the program's name, as for a DOS program.
+  With [`win32=auto`](../CONFIGURATION.md#emulator), the default, the
+  built-in Windows starts for it, with a notice, and the machine is
+  plain DOS again when it ends. `win32=true` ("on" for "Built-in
+  Windows" on the settings window's Emulator page) has it there from the
+  start. The program runs in protected mode and comes back to the
+  prompt when it ends. With `win32=false`, the program's DOS stub runs
+  instead and says it needs Windows.
 - **From a game profile:** `windows=builtin` in the profile's `[game]`
-  turns `win32` on while the game plays, unless the profile has its own
+  sets `win32=true` while the game plays, unless the profile has its own
   `win32=false` (the settings window writes one when the switch is
   turned off and saved while the game plays); the profile then gets a
   warning.
@@ -214,9 +217,18 @@ Animator player `AAPLAY.DLL` does, finds it. Loading one by its name,
 by its path in the system folder or as a copy of the file under another
 name gives the built-in module.
 
-`C:\WINDOWS\FONTS` is there too, empty until a setup copies its fonts
-into it, as Age of Empires II's does. The folder is made on the drive
-when the first file or folder is made in it.
+`C:\WINDOWS\FONTS` is there too. Setups copy their fonts into it, as
+Age of Empires II's does, and the folder is made on the drive when the
+first file or folder is made in it. Once a program starts, it has the
+files of Arial, Times New Roman and Courier New that Windows 98 has
+there, in each style (`ARIAL.TTF`, `ARIALBD.TTF` and so on), for the
+programs that draw their text from them with a rasterizer of their own,
+as Civilization: Call to Power does. Each is the file the built-in
+Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
+computer's own file, or for a font drawn from Liberation, a copy of the
+Liberation font without its hinting instructions, named Rust DOS Sans,
+Serif or Mono, which the rasterizers of the 1990s read. A file of that
+name that the drive has takes its place.
 
 ### DOS programs started from Windows
 
@@ -230,6 +242,14 @@ Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)
 aren't used yet.
+
+### Its programs with `win32=auto`
+
+With `win32=auto`, the built-in programs below, Notepad, WinHelp,
+RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
+directory listing until the built-in Windows starts, but the DOS prompt,
+a batch file and DOS's EXEC find them by their paths, and starting one
+starts the built-in Windows.
 
 ### Notepad
 
@@ -349,6 +369,11 @@ see these differences:
   WM_NCPAINT and WM_ERASEBKGND at another time than on Windows.
 - A child with a border gets its frame later, with one more WM_PAINT
   and WM_NCPAINT after UpdateWindow.
+- PeekMessage filtered on a child finds the child's WM_PAINT while its
+  parent's is still to come, where Windows gives none until the parent
+  has painted (`fixtures/probe-child-invalidate`).
+- WM_NCPAINT's wParam is 1, where Windows passes a region when only part
+  of the window is invalid.
 
 ### Direct3D's devices
 

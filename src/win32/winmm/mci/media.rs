@@ -115,10 +115,38 @@ impl Media {
 }
 
 /// The bytes of the file at `path`, as the running process opens it.
-/// None if it can't be opened.
+/// None if it can't be opened. Reading all of it takes a CD drive's time
+/// (`cd_speed`).
 pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
+    read(cpu, path, Read::Whole)
+}
+
+/// `read_file` of a media file that a player opens to play: only what
+/// the player reads as it opens it takes the drive's time
+/// (`opened_ranges`). The data it plays it reads as it plays, which
+/// takes none (#3746).
+pub fn open_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
+    read(cpu, path, Read::Opened)
+}
+
+/// `read_file` of a media file a player has open, read again after a
+/// restore: the drive reads nothing.
+pub fn read_again(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
+    read(cpu, path, Read::Again)
+}
+
+/// Which of a file's reads take a CD drive's time (`read_file`).
+#[derive(Clone, Copy, PartialEq)]
+enum Read {
+    Whole,
+    Opened,
+    Again,
+}
+
+fn read(cpu: &mut crate::cpu::Cpu, path: &str, kind: Read) -> Option<Vec<u8>> {
     use crate::win32::kernel32;
     let handle = kernel32::open_handle(cpu, path, 0x8000_0000, 1, 3).ok()?;
+    let quiet = std::mem::replace(&mut cpu.bus.disk_io.cd_quiet, kind != Read::Whole);
     let mut bytes = Vec::new();
     loop {
         match kernel32::read_file(cpu, handle, 1 << 20) {
@@ -126,8 +154,59 @@ pub fn read_file(cpu: &mut crate::cpu::Cpu, path: &str) -> Option<Vec<u8>> {
             _ => break,
         }
     }
+    cpu.bus.disk_io.cd_quiet = quiet;
+    if kind == Read::Opened
+        && let Some(sft) = kernel32::sft_of(cpu, handle)
+    {
+        for (offset, len) in opened_ranges(&bytes) {
+            cpu.bus.cd_handle_range(sft, offset, len);
+        }
+    }
     crate::win32::object::close(cpu, handle);
     Some(bytes)
+}
+
+/// How much a media file's player reads of `file` as it opens it, as
+/// byte ranges in the file's order. Of a RIFF file (AVI, WAVE), every
+/// chunk but the data it plays: an AVI file's headers and its index at
+/// the end (`idx1`), which AVIFile reads at the open, without the `movi`
+/// list's frames; a WAVE file's format, without its samples. Of another
+/// format (MPEG), whose player finds the streams at the start and the
+/// length at the end, the first and the last `MEDIA_PROBE` bytes.
+pub fn opened_ranges(file: &[u8]) -> Vec<(u64, u32)> {
+    const MEDIA_PROBE: usize = 64 * 1024;
+    let len = file.len();
+    if len < 12 || &file[..4] != b"RIFF" {
+        if len <= 2 * MEDIA_PROBE {
+            return vec![(0, len as u32)];
+        }
+        return vec![
+            (0, MEDIA_PROBE as u32),
+            ((len - MEDIA_PROBE) as u64, MEDIA_PROBE as u32),
+        ];
+    }
+    let mut ranges: Vec<(u64, u32)> = vec![(0, 12)];
+    let mut add = |at: usize, n: usize| match ranges.last_mut() {
+        Some(last) if last.0 as usize + last.1 as usize == at => last.1 += n as u32,
+        _ => ranges.push((at as u64, n as u32)),
+    };
+    let mut at = 12;
+    while at + 8 <= len {
+        let id = &file[at..at + 4];
+        let size = u32::from_le_bytes(file[at + 4..at + 8].try_into().unwrap()) as usize;
+        let end = (at + 8).saturating_add(size).saturating_add(size & 1).min(len);
+        let movi = id == b"LIST" && file.get(at + 8..at + 12) == Some(b"movi");
+        // The chunk's header (and the list's type) of the data that
+        // plays; all of any other chunk.
+        let read = match (id == b"data", movi) {
+            (true, _) => 8,
+            (_, true) => 12,
+            _ => end - at,
+        };
+        add(at, read.min(end - at));
+        at = end;
+    }
+    ranges
 }
 
 /// A file's picture decoder, made for its format when the first frame
@@ -159,6 +238,58 @@ impl std::fmt::Debug for Pictures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A RIFF chunk `id` holding `data`.
+    fn chunk(id: &[u8], data: &[u8]) -> Vec<u8> {
+        let mut c = id.to_vec();
+        c.extend((data.len() as u32).to_le_bytes());
+        c.extend(data);
+        if data.len() % 2 == 1 {
+            c.push(0);
+        }
+        c
+    }
+
+    fn riff(kind: &[u8], chunks: &[Vec<u8>]) -> Vec<u8> {
+        let body: Vec<u8> = chunks.concat();
+        let mut file = b"RIFF".to_vec();
+        file.extend((body.len() as u32 + 4).to_le_bytes());
+        file.extend(kind);
+        file.extend(body);
+        file
+    }
+
+    #[test]
+    fn an_avi_file_is_opened_without_its_frames() {
+        let hdrl = chunk(b"LIST", &[b"hdrl".as_slice(), &[0; 100]].concat());
+        let movi = chunk(b"LIST", &[b"movi".as_slice(), &[0; 5000]].concat());
+        let idx1 = chunk(b"idx1", &[0; 64]);
+        let file = riff(b"AVI ", &[hdrl.clone(), movi.clone(), idx1.clone()]);
+        let movi_at = 12 + hdrl.len();
+        let idx1_at = movi_at + movi.len();
+        assert_eq!(
+            opened_ranges(&file),
+            vec![(0, movi_at as u32 + 12), (idx1_at as u64, idx1.len() as u32)]
+        );
+    }
+
+    #[test]
+    fn a_wave_file_is_opened_without_its_samples() {
+        let fmt = chunk(b"fmt ", &[0; 16]);
+        let data = chunk(b"data", &[0x80; 9999]);
+        let file = riff(b"WAVE", &[fmt.clone(), data]);
+        assert_eq!(opened_ranges(&file), vec![(0, 12 + fmt.len() as u32 + 8)]);
+    }
+
+    #[test]
+    fn another_file_is_opened_at_its_start_and_its_end() {
+        assert_eq!(opened_ranges(&[0; 1000]), vec![(0, 1000)]);
+        let file = vec![0; 1 << 20];
+        assert_eq!(
+            opened_ranges(&file),
+            vec![(0, 0x10000), ((1 << 20) - 0x10000, 0x10000)]
+        );
+    }
 
     fn media(rate: (u32, u32), frames: u32) -> Media {
         Media {

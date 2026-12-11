@@ -211,6 +211,14 @@ ordinal, and a function the built-in DLL doesn't have keeps no ordinal
 of Windows': an import of it by ordinal binds to the missing-function
 stub below, as an import by name does.
 
+A missing function is bound to a stub that logs `dll!name` with its
+arguments and ends the program with a message saying which function it
+needed, so the log of a game that fails says what to write next. The
+trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
+and to the debug server.
+
+### Function tables only grow at their ends
+
 A function's id, which its stub's trap carries, is its DLL's place in
 `DLLS` and its own in the DLL's table, apart from its ordinal, and its
 stub is at that place in the image. Saved states keep the stubs in
@@ -231,11 +239,27 @@ window hold its addresses for every process. The few KERNEL32 stubs the
 system uses before a process runs are before the first insertion
 (`fixed_address`).
 
-A missing function is bound to a stub that logs `dll!name` with its
-arguments and ends the program with a message saying which function it
-needed, so the log of a game that fails says what to write next. The
-trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
-and to the debug server.
+A change that adds a function, a variable or a DLL puts it at the end
+of its table (or of `DLLS` or `MODULES`) and records it in
+`stub_tables.txt`. This command writes the new lines, and only once
+nothing has moved:
+
+```sh
+RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
+```
+
+Without the bless, `tables_only_grow_at_their_ends` fails and names each
+line to add and the line it goes after. An entry put into the middle,
+moved, grown (a variable) or taken out fails it too, with the entry to
+move to the end or to keep. Run `cargo test --lib stub_tables` before
+the push. CI's linux-aarch64 test job runs these tests in a step of
+their own before the rest of the suite, so a failure shows there within
+minutes, with the same message as an error on the run's summary. That
+step also compares the tables with main's `stub_tables.txt`
+(`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
+into the middle of both the table and the file. When main and a branch
+both added to one table, the merge keeps main's entries first and the
+branch's after them, in the Rust table and in `stub_tables.txt` alike.
 
 ## Calling the program from Rust
 
@@ -1170,8 +1194,8 @@ rust-dos is GPL-2.0-or-later.
 5. **Copy protections run unchanged.** The built-in Windows provides
    what Windows 98 and the machine provide (KERNEL32's ordinal-only
    exports, VxDCall, SCSI commands through WNASPI32), and a protection
-   reads the disc image as on Windows 98. A protection is never patched,
-   skipped or detected by name. An image that can't pass the check
+   reads the disc image as on Windows 98. A CD's protection is never
+   patched, skipped or detected by name. An image that can't pass the check
    because of how it was made fails it, as on Windows 98.
 6. **Installs come from the game's own installer** where it runs, and
    from unpacking its archives or an installed copy with registry keys

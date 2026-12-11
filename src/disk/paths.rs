@@ -106,10 +106,14 @@ impl DiskController {
     pub(super) fn memory_path(&self, drive: &Drive, rest: &str) -> String {
         let components = self.logical_components(drive, rest);
         match drive.tree() {
-            Some(files) if !self.long_call && drive.image_without_joliet() => {
+            Some(files) if !self.long_call && drive.cd_long_names() == Some(LongNames::Primary) => {
                 // A primary ISO name is visible to Windows and to DOS
                 // long-name calls, not to an ordinary DOS open. That
-                // open may name a different entry once cut to 8.3.
+                // open may name a different entry once cut to 8.3. On a
+                // Joliet or UDF disc, an ordinary open finds a long name
+                // that is a valid 8.3 one, such as UDF's "B&WU.BMP" for
+                // the primary tree's B_WU.BMP, as Windows 98 lists it
+                // with that short name (fixtures/probe-cd-udf-names).
                 files.resolve_short(&refs(&components))
             }
             Some(files) => files.resolve_cut(&refs(&components), !self.long_call),
@@ -544,11 +548,31 @@ impl DiskController {
         self.real_is_file(dos_path) || self.is_directory(dos_path)
     }
 
+    /// `file_data` of a program DOS's EXEC or the shell runs: also one
+    /// of those only EXEC finds (`set_exec_programs`), when the drive
+    /// has no file of that name.
+    pub fn program_data(&self, dos_path: &str) -> Option<FileData> {
+        self.file_data(dos_path).or_else(|| self.exec_program(dos_path).map(FileData::Memory))
+    }
+
+    /// Whether `dos_path` names a program DOS's EXEC runs: a file, or a
+    /// program only EXEC finds (`program_data`).
+    pub fn is_program_file(&self, dos_path: &str) -> bool {
+        self.is_file(dos_path) || self.exec_program(dos_path).is_some()
+    }
+
     /// Where the contents of the file a DOS path names are, on any drive.
     pub fn file_data(&self, dos_path: &str) -> Option<FileData> {
         if let Some(data) = self.system_file(dos_path) {
             return Some(FileData::Memory(data));
         }
+        self.own_file_data(dos_path)
+    }
+
+    /// Where the contents of the file a DOS path names are, if the drive
+    /// has it: a system file the machine shows there (`system_files`)
+    /// doesn't count.
+    pub fn own_file_data(&self, dos_path: &str) -> Option<FileData> {
         if let Some((_, volume, parts)) = self.locate_fat(dos_path) {
             let entry = self
                 .fat_find(&volume, &parts)

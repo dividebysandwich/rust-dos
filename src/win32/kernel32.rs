@@ -7,9 +7,10 @@ pub(crate) mod comm;
 mod console;
 mod device;
 mod disk;
+pub(crate) use disk::free_space;
 mod env;
 mod file;
-pub(crate) use file::retry_at;
+pub(crate) use file::{loaded_module, retry_at};
 mod global;
 mod locale;
 pub(crate) mod lz;
@@ -21,9 +22,7 @@ pub(crate) mod path;
 mod process;
 pub use process::ProgramInLine;
 mod profile;
-pub(in crate::win32) use profile::{
-    parse_int, profile_entries, profile_int, profile_number, profile_values,
-};
+pub(in crate::win32) use profile::{profile_entries, profile_int, profile_number, profile_values};
 pub(crate) use profile::{profile_value, update_profile};
 mod sort;
 pub(super) mod sync;
@@ -1051,6 +1050,9 @@ static APIS: &[Api] = &[
     stdcall("lstrlen", 863, 1, text::lstrlen_a),
     stdcall("TlsAllocInternal", 771, 0, memory::tls_alloc),
     stdcall("TlsFreeInternal", 773, 1, memory::tls_free),
+    // Windows 98's ThunkInitLS, which it exports by ordinal only
+    // (flat.rs).
+    stdcall("ThunkInitLS", 43, 5, flat::thunk_init_ls),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
@@ -1132,6 +1134,11 @@ pub fn open_handle(
 ) -> Result<u32, u32> {
     let (sft, _) = file::open_file(cpu, name, access, share, disposition)?;
     Ok(file::new_file(cpu, sft, access, share))
+}
+
+/// The DOS file that the file `handle` is open as.
+pub fn sft_of(cpu: &mut Cpu, handle: u32) -> Option<u16> {
+    file::open_of(cpu, handle).map(|open| open.sft)
 }
 
 /// Up to `n` bytes of the file `handle` from its pointer, or the error.
@@ -1747,9 +1754,16 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// name loaded last, and a path the module loaded from that file, as
 /// Windows 95 does with two X.DLL from two folders (#2681). A path that
 /// no module was loaded from finds the module by its file name.
+///
+/// With NULL, EDX is left pointing at the program's module record, as
+/// Windows 98 SE's KERNEL32 leaves it (`loader::module_record`), which
+/// protections read.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        return Some(super::process(cpu).image_base);
+        let process = super::process(cpu);
+        let (base, record) = (process.image_base, process.command_line);
+        cpu.set_edx(super::loader::module_record(record));
+        return Some(base);
     }
     let name = crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(args[0], 260));
     if cpu.bus.guest_faulted() {
@@ -1818,8 +1832,14 @@ fn set_file_apis_to_ansi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// Milliseconds since the machine started, by its clock.
+/// Milliseconds since the machine started, by its clock. A Win16 task
+/// with the shim `Win31Ticks` gets Windows 3.1's, which move on once a
+/// tick of the PC's timer (win32/shims/win31.rs): USER's GetTickCount and
+/// GetCurrentTime, and SYSTEM.DRV's GetSystemMSecCount, come here.
 fn get_tick_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if crate::win16::has_task_shim(cpu, super::shims::Shim::Win31Ticks) {
+        return Some(crate::idle::win31_tick_count(cpu));
+    }
     Some(crate::idle::tick_count(cpu))
 }
 
@@ -1911,5 +1931,32 @@ mod tests {
         assert_eq!(write_file(&mut cpu, handle, &data), Ok(data.len() as u32));
         crate::win32::object::close(&mut cpu, handle);
         assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
+    }
+
+    /// On a disk image, DOS's 8.3 calls don't find a long name, and a
+    /// module's path has long names (GetModuleFileNameA). A DOS call's
+    /// 8.3 path is still the module's file (`loaded_module`).
+    #[test]
+    fn a_dos_call_finds_a_module_loaded_by_its_long_name_on_an_image() {
+        let root = crate::test_dir::path("kernel32-loaded-long");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut cpu = Cpu::new(root);
+        let image = crate::diskimage::DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+        let disk = &mut cpu.bus.disk;
+        disk.mount_disk_image(2, image, Default::default()).unwrap();
+        disk.long_name_call(|d| d.create_directory(r"C:\My Game")).unwrap();
+        let h = disk
+            .long_name_call(|d| d.create_file(r"C:\My Game\Run Me.exe", 0x1000))
+            .unwrap();
+        disk.close_file(h);
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        let mut process = crate::win32::Process::default();
+        process.modules.push(crate::win32::Module {
+            path: r"C:\My Game\Run Me.exe".into(),
+            ..Default::default()
+        });
+        cpu.bus.win32.processes.push(process);
+        assert!(loaded_module(&mut cpu, r"C:\MYGAME~1\RUNME~1.EXE"));
+        assert!(!loaded_module(&mut cpu, r"C:\MYGAME~1\OTHER.EXE"));
     }
 }

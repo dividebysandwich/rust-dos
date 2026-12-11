@@ -23,6 +23,7 @@ const SOUND_VERSION: u16 = 5;
 const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
+const CD_TIMING_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
@@ -34,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 164;
-/// The W32 versions this rust-dos loads: 136 to 163 and its own (138's
+const WIN32_VERSION: u16 = 172;
+/// The W32 versions this rust-dos loads: 136 to 171 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -61,14 +62,23 @@ const WIN32_VERSION: u16 = 164;
 /// DISPDIB nesting, `ddraw::display::DISPDIB16_SAVED`, 160's no
 /// DirectX file objects, `d3dxof::SAVED`, 161's no Winsock startup
 /// references or tokens, `wsock32::STARTUP_SAVED`, 162's no
-/// per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`, and 163's
-/// no datagram sockets, `wsock32::SOCKETS_SAVED`).
+/// per-thread answer buffers, `wsock32::ANSWER_BLOCK_SAVED`, 163's no
+/// datagram sockets, `wsock32::SOCKETS_SAVED`, 164's no threads
+/// AttachThreadInput joined, `user32::input::ATTACHED_SAVED`, 165's no
+/// data of messages sent to another process,
+/// `user32::marshal::MARSHAL_SAVED`, 166's no record of what a docfile's
+/// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
+/// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
+/// sessions, `wininet::HANDLES_SAVED`, 169's no hot key controls,
+/// `comctl32::HOTKEY_SAVED`, 170's no Direct3D 8 vertex buffer clip
+/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, and 171's no
+/// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 29] = [
+const WIN32_LOADS: [u16; 37] = [
     136,
     137,
     138,
@@ -97,6 +107,14 @@ const WIN32_LOADS: [u16; 29] = [
     161,
     162,
     163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -259,6 +277,7 @@ impl Bus {
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
             disk_notices: _,
             // Worked out again after a load.
             sb_irq: _,
@@ -318,6 +337,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             memory_derived: _,
             cpu_derived: _,
@@ -456,6 +476,11 @@ impl Bus {
         // Where MSCDEX's drives' heads are, in a section of their own so
         // states saved before it load (with every head at sector 0).
         w.section(b"CDHD", CD_HEAD_VERSION, |w| mscdex.save_heads(w));
+        // What the CD drives last read with `cd_speed`, only once one has,
+        // so other states are as they were.
+        if mscdex.has_timing() {
+            w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
@@ -694,6 +719,7 @@ impl Bus {
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
             disk_notices: _,
             sb_irq: _,
             irq_ready: _,
@@ -743,6 +769,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             // The front end's, which sets them from the settings a load
             // leaves (`slots::loaded_settings`).
@@ -945,6 +972,11 @@ impl Bus {
             mscdex.load_heads(Some(&mut r.section(b"CDHD", CD_HEAD_VERSION)?))?;
         } else {
             mscdex.load_heads(None)?;
+        }
+        if r.next_is(b"CDTM") {
+            mscdex.load_timing(Some(&mut r.section(b"CDTM", CD_TIMING_VERSION)?))?;
+        } else {
+            mscdex.load_timing(None)?;
         }
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
@@ -1216,6 +1248,14 @@ impl Bus {
         // The built-in DLLs' files are of the version of Windows the
         // state's programs run under, which may not be the settings'.
         crate::win32::dll_files::sync(self);
+        // The fonts' files, which a program of the state may have open.
+        // A state with no program running has none, whatever programs ran
+        // before the load, so the folder holds what the state alone says.
+        if self.win32.processes.is_empty() {
+            crate::win32::dll_files::hide_fonts(self);
+        } else {
+            crate::win32::dll_files::show_fonts(self);
+        }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
@@ -1394,6 +1434,14 @@ mod tests {
         (162, 0xC736_5416_A689_F1D8), // Winsock startup refs and tokens
         (163, 0x097F_DC68_AF77_E7A8), // Winsock's per-thread answers
         (164, 0xB46F_2404_CF23_16F0), // Winsock datagram sockets
+        (165, 0x25F1_B2ED_DBC6_CC5A), // the threads AttachThreadInput joined
+        (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
+        (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
+        (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
+        (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
+        (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
+        (171, 0x3823_D4F2_A044_F7DC), // Direct3D 8 vertex buffer clip coordinates
+        (172, 0xB4DC_7B66_2E8F_AEF6), // OLE32's CoLockObjectExternal locks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -407,12 +407,12 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         // `win32` line turns that off (the settings window writes one
         // there when it is turned off and saved while the game plays).
         Some("builtin") => {
-            if own.win32 == Some(false) {
+            if own.win32 == Some(config::Win32Mode::Off) {
                 let warning = "windows=builtin, but win32=false: \
                                the game's programs run their DOS stubs";
                 warnings.push(warning.to_string());
             } else {
-                settings.win32 = true;
+                settings.win32 = config::Win32Mode::On;
             }
             if boots {
                 warnings.push("windows=builtin, but [autoexec] boots a system".to_string());
@@ -1339,6 +1339,21 @@ pub enum GameLan {
     Joined,
 }
 
+/// Mount a game profile's `drives` as it starts, each over what the
+/// letter had. What couldn't be mounted, one line a drive: the front end
+/// ends the start with it, since the game would run without the drive.
+pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+    let mut failed = Vec::new();
+    for spec in drives {
+        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
+            let key = crate::disk::drive_key(spec.drive);
+            let path = spec.path.display();
+            failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
+        }
+    }
+    failed
+}
+
 /// What each drive has mounted (None: nothing, or a drive held in
 /// memory), as a game starts.
 pub fn drives_before(cpu: &Cpu) -> Vec<(u8, Option<MountSpec>)> {
@@ -1502,7 +1517,7 @@ mod tests {
     fn a_launch_profile_has_its_drives_and_launch() {
         let base = Settings::default();
         let current = Settings {
-            win32: true,
+            win32: config::Win32Mode::On,
             ..Settings::default()
         };
         let spec = |drive, path: &str| MountSpec {
@@ -1532,7 +1547,7 @@ mod tests {
             text
         );
         let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
-        assert!(prepared.settings.win32, "windows=builtin turns it on");
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On, "windows=builtin turns it on");
         let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [2, 3]);
         assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
@@ -2042,7 +2057,7 @@ mod tests {
         let text = "[game]\nname=Oni\nwindows=builtin\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         let booted = "[game]\nwindows=builtin\n[autoexec]\nboot -l c\n";
         let prepared = prepare("x", &Settings::default(), booted, Path::new("/"), None).unwrap();
         assert_eq!(prepared.warnings, ["windows=builtin, but [autoexec] boots a system"]);
@@ -2051,12 +2066,12 @@ mod tests {
         // .exe runs its DOS stub.
         let off = "[game]\nwindows=builtin\n\n[emulator]\nwin32=false\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off);
         let warning = "windows=builtin, but win32=false: the game's programs run their DOS stubs";
         assert_eq!(prepared.warnings, [warning]);
-        let on = Settings { win32: true, ..Settings::default() };
+        let on = Settings { win32: config::Win32Mode::On, ..Settings::default() };
         let prepared = prepare("oni", &on, off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32, "the profile's line wins over the configuration's");
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off, "the profile's line wins");
     }
 
     #[test]
@@ -2065,7 +2080,7 @@ mod tests {
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         let warning = "windows=image needs [autoexec] to BOOT a Windows disk image";
         assert_eq!(prepared.warnings, [warning]);
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Auto, "the configuration's");
         let text = "[game]\nwindows=image\n[autoexec]\nBOOT -l C\n";
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
@@ -2125,7 +2140,7 @@ mod tests {
         // Prepared as a launch does, it has the built-in Windows and the
         // profile's Windows settings.
         let prepared = prepare(&id, &Settings::default(), &made, &games, None).unwrap();
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
         assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
         // Its registry file came with it.

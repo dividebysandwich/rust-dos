@@ -2576,9 +2576,20 @@ fn char_widths(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
 /// GetCharABCWidthsA(hdc, first, last, abc): for a TrueType font (an
 /// added file's, Arial, Times New Roman or Courier New), each byte's ABC
 /// in logical units, from its glyph as TextOut draws it (`Realized::abc`).
-/// A raster font has none, and the call fails, as on Windows 98. Magic:
-/// The Gathering lays out Shandalar's text with them, in fonts of its own
-/// TrueType files.
+/// Magic: The Gathering lays out Shandalar's text with them, in fonts of
+/// its own TrueType files.
+///
+/// Windows 98 SE (fixtures/probe-get-char-abc-widths-w): a raster font
+/// has none, and the call fails, as does a range that ends before it
+/// starts, both with no error set. A range may go past FFh: a code is
+/// taken modulo 10000h, and one from 100h to FFFFh has no character,
+/// so it gets the ABC of 7Fh, which has none in code page 1252 either.
+/// The probe ran on code page 1252 only: a double-byte code page's
+/// characters past FFh get 7Fh's here too (#3693).
+///
+/// Two cases fail here with ERROR_INVALID_PARAMETER where Windows 98
+/// does otherwise: no buffer, which ends the program there, and a range
+/// of more than 10000h codes, which keeps the buffer within reason.
 pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, first, last, at] = args else {
         unreachable!()
@@ -2586,7 +2597,10 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(FALSE);
     };
-    if !f.truetype_face || last < first || last > 0xFF || at == 0 {
+    if !f.truetype_face || last < first {
+        return Some(FALSE);
+    }
+    if at == 0 || last - first >= 0x1_0000 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
@@ -2595,7 +2609,8 @@ pub fn get_char_abc_widths(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let logical = |w: i32| w.signum() * to_logical_width(&dc, w.abs());
     let words: Vec<u32> = (first..=last)
         .flat_map(|ch| {
-            let (a, b, c) = f.abc(ch as u8);
+            let byte = u8::try_from(ch & 0xFFFF).unwrap_or(0x7F);
+            let (a, b, c) = f.abc(byte);
             [logical(a) as u32, logical(b) as u32, logical(c) as u32]
         })
         .collect();
@@ -3143,7 +3158,10 @@ const ERROR_FILE_NOT_FOUND: u32 = 2;
 ///
 /// The file is kept by its full path, which tells it is a file added
 /// already, by the program or as an installed font (`load_installed`),
-/// however it was named (`added_fonts`).
+/// however it was named (`added_fonts`). The file of one of Windows' own
+/// fonts that C:\WINDOWS\FONTS shows (`shown_font`) counts its one font
+/// and adds nothing: GDI has that face already, as Windows 98 has its
+/// installed fonts loaded.
 pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::winmm::mci::media::read_file;
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
@@ -3155,12 +3173,25 @@ pub fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let name = crate::win32::kernel32::path::full_path(cpu, &name);
-    let (_, bytes) = font_data(cpu, &name, bytes, read_file);
+    let (data_path, bytes) = font_data(cpu, &name, bytes, read_file);
+    init(cpu);
+    if shown_font(cpu, &data_path) {
+        return Some(1);
+    }
     let file = added_file(name, &bytes);
     let count = (file.fonts.len() + file.truetype.len()).max(1) as u32;
-    init(cpu);
     gdi(cpu).font_files.push(file);
     Some(count)
+}
+
+/// Whether the font data at the DOS path `path` is the file of one of
+/// Windows' own fonts that C:\WINDOWS\FONTS shows and the drive hasn't
+/// (`outlines::font_files`). It is the font GDI draws its built-in face
+/// with, which it has already: added again, its file would give a second
+/// face of the same name, drawn from the file without Windows 98's
+/// widths, or one named Rust DOS for Liberation's.
+fn shown_font(cpu: &Cpu, path: &str) -> bool {
+    cpu.bus.disk.is_system_entry(path)
 }
 
 /// The path and the bytes of the fonts of the file at `path`, whose
@@ -3243,7 +3274,9 @@ pub(super) fn load_installed(cpu: &mut Cpu) {
             continue;
         };
         let (data_path, bytes) = font_data(cpu, &path, bytes, disk_file);
-        if !loaded.insert(data_path.to_ascii_uppercase()) {
+        // A setup may list Arial's file and the rest, which GDI has as
+        // its built-in faces, as Encarta 97 lists its ARIAL.TTF.
+        if shown_font(cpu, &data_path) || !loaded.insert(data_path.to_ascii_uppercase()) {
             continue;
         }
         let file = added_file(path, &bytes);
@@ -3357,12 +3390,17 @@ pub fn create_scalable_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// RemoveFontResourceA(file): the file is found by its full path, as
-/// AddFontResourceA keeps it.
+/// AddFontResourceA keeps it. The file of one of Windows' own fonts
+/// that C:\WINDOWS\FONTS shows (`shown_font`) succeeds and leaves GDI's
+/// face, as AddFontResourceA added nothing for it.
 pub fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = crate::win32::user32::string_at(cpu, args[0]) else {
         return Some(FALSE);
     };
     let name = crate::win32::kernel32::path::full_path(cpu, &name);
+    if shown_font(cpu, &name) {
+        return Some(TRUE);
+    }
     let files = &mut gdi(cpu).font_files;
     match files.iter().position(|f| f.name.eq_ignore_ascii_case(&name)) {
         Some(i) => {

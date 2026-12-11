@@ -1,13 +1,51 @@
 //! The 8-bit output of Intel's Indeo 3 codec: the palette it gives for
-//! ICM_DECOMPRESS_GET_PALETTE. Windows 98 SE's ir32_32.dll answers an
-//! 8-bit output with the system palette's static colours (the first ten
-//! and the last ten) and 236 colours of its own between them, each with
+//! ICM_DECOMPRESS_GET_PALETTE, and the ordered dither that puts a YVU9
+//! picture in it. Windows 98 SE's ir32_32.dll answers an 8-bit output
+//! with the system palette's static colours (the first ten and the last
+//! ten) and 236 colours of its own between them, each with
 //! PC_NOCOLLAPSE, read here from its data. A Fork in the Tale builds
 //! the palette of its films from that answer (#1153).
 //!
-//! The codec's frames go to an 8-bit output as the nearest of the
-//! output's colours (`msvfw32::from_rgb24`), not by ir32_32.dll's own
-//! dither.
+//! The DLL writes indexes of its own colours to an 8-bit output,
+//! whatever colours the output's colour table holds, and never the
+//! static colours, unless ICM_DECOMPRESS_SET_PALETTE gave it a palette:
+//! then it writes indexes of that one (fixtures/probe-indeo3-8-bit).
+//!
+//! Its own colours are a lattice in YUV (`index`): 16 chroma points, two
+//! sets of eight (`POINTS`), each at luma levels 16 apart. The first set
+//! is at indexes 12 to 123, eight to a level, from Y 16 up to 224; the
+//! second at 124 to 243, from Y 240 down to 16. The four colours left
+//! (10, 11, 244 and 245) are greys it doesn't write.
+//!
+//! What it writes for each pixel was read back from a probe that drives
+//! the DLL on Windows 98 SE in 86Box (fixtures/probe-indeo3-dither):
+//! 150 frames of A Fork in the Tale's films and 12 frames it compressed
+//! itself, whose YVU9 planes were then decoded here, against the
+//! indexes it wrote at the frames' size and at twice it.
+//!
+//! - The luma level is `16 * ((Y + t) / 16)`, kept to 16..240, where
+//!   the threshold `t` is one of a 4 by 4 matrix by the output pixel's
+//!   place, one matrix at the frame's size (`LUMA`) and another at twice
+//!   it (`LUMA_DOUBLED`), where Y is the source pixel's. That gives
+//!   99.8% of the films' pixels' levels at both sizes, and all of the
+//!   synthetic frames'.
+//! - The chroma point depends only on the block's U and V and the output
+//!   pixel's place in a 4 by 4 matrix; the probe's synthetic frames show
+//!   no effect of Y or of the blocks around. It is modelled here as the
+//!   point nearest to U and V moved by an offset of the place
+//!   (`CHROMA`, `CHROMA_DOUBLED`). For half the places that gives 98% of
+//!   the films' pixels, for the others 65% to 93%: the DLL's choice
+//!   there follows a rule not worked out. With the luma, 77% to 98% of
+//!   the pixels of three films get the DLL's index, and their pictures,
+//!   averaged over 4 by 4 pixels, are 0.3 to 3.2 apart per channel from
+//!   the DLL's, where the nearest of the palette's colours without a
+//!   dither, as rust-dos took before, is 3.4 to 10.1 apart (the probe's
+//!   README).
+//!
+//! The matrices start at the frame's top left pixel. The probe's frames
+//! are all a multiple of 4 high and fill bottom-up DIBs, so it can't
+//! tell that from a start at the bottom row, or at the corner of a
+//! larger DIB that ICM_DECOMPRESSEX puts the frame in.
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -51,4 +89,160 @@ pub fn palette_8(statics: &[u32; 20]) -> [u32; 256] {
     colours[246..].copy_from_slice(&statics[10..]);
     colours[FIRST..FIRST + COLOURS.len()].copy_from_slice(&COLOURS);
     colours
+}
+
+/// The 16 chroma points, U and V less 128: the first set's eight, then
+/// the second's, in the order of their colours at each level.
+const POINTS: [(i32, i32); 16] = [
+    (16, 16),
+    (48, -16),
+    (32, -32),
+    (0, -32),
+    (-48, -16),
+    (-48, 16),
+    (-16, 48),
+    (-48, 48),
+    (0, 0),
+    (32, 0),
+    (16, -16),
+    (-16, -16),
+    (-32, 0),
+    (-16, 16),
+    (0, 32),
+    (-32, 32),
+];
+
+/// The luma thresholds at the frame's size, by row and column.
+const LUMA: [[i32; 4]; 4] = [[10, 2, 8, 0], [6, 14, 4, 12], [8, 0, 10, 2], [4, 12, 6, 14]];
+
+/// The luma thresholds at twice the frame's size.
+const LUMA_DOUBLED: [[i32; 4]; 4] = [
+    [3, 15, 7, 11],
+    [7, 11, 3, 15],
+    [15, 7, 11, 3],
+    [11, 3, 15, 7],
+];
+
+/// The offsets added to U and V before the nearest chroma point is
+/// taken, at the frame's size, by row and column.
+const CHROMA: [[(i32, i32); 4]; 4] = [
+    [(-8, 2), (-10, 4), (0, 2), (2, 0)],
+    [(0, 2), (2, 0), (-8, 2), (0, -14)],
+    [(0, 14), (-8, 2), (2, 0), (0, 2)],
+    [(2, 0), (0, 2), (0, -14), (-8, 2)],
+];
+
+/// The chroma offsets at twice the frame's size.
+const CHROMA_DOUBLED: [[(i32, i32); 4]; 4] = [
+    [(0, 2), (2, 0), (0, 2), (2, 0)],
+    [(-8, 2), (0, -14), (-8, 2), (-10, 4)],
+    [(2, 0), (0, 2), (2, 0), (0, 2)],
+    [(0, -14), (-8, 2), (0, 14), (-8, 2)],
+];
+
+/// The chroma point nearest to `u` and `v` (less 128), the first of
+/// those as near.
+fn point(u: i32, v: i32) -> usize {
+    let distance = |&(pu, pv): &(i32, i32)| (u - pu).pow(2) + (v - pv).pow(2);
+    (0..POINTS.len())
+        .min_by_key(|&p| distance(&POINTS[p]))
+        .unwrap_or(0)
+}
+
+/// The palette index of chroma point `point` at luma `level` (16 to
+/// 240 in steps of 16). The first set has no colour at 240 and takes
+/// the one at 224.
+fn index(point: usize, level: i32) -> u8 {
+    let k = level / 16;
+    let index = if point < 8 {
+        12 + 8 * (k.min(14) - 1) + point as i32
+    } else {
+        124 + 8 * (15 - k) + (point as i32 - 8)
+    };
+    index as u8
+}
+
+/// A YVU9 picture of `width` by `height` as ir32_32.dll writes it in 8
+/// bits at `zoom` (1 or 2) times its size: rows of indexes of its own
+/// palette from the top. `luma` has `width` samples a row, `u` and `v`
+/// `chroma_width`.
+pub fn indexes(
+    (luma, u, v): (&[u8], &[u8], &[u8]),
+    (width, height): (usize, usize),
+    chroma_width: usize,
+    zoom: usize,
+) -> Vec<u8> {
+    let (luma_t, chroma_t) = if zoom == 2 {
+        (&LUMA_DOUBLED, &CHROMA_DOUBLED)
+    } else {
+        (&LUMA, &CHROMA)
+    };
+    let z = zoom.max(1);
+    let (w, h) = (z * width, z * height);
+    let mut out = vec![0; w * h];
+    // Each chroma block's point for each of the 16 places.
+    let mut points = vec![[0u8; 16]; u.len().min(v.len())];
+    for (b, places) in points.iter_mut().enumerate() {
+        let (cu, cv) = (i32::from(u[b]) - 128, i32::from(v[b]) - 128);
+        for (place, p) in places.iter_mut().enumerate() {
+            let (du, dv) = chroma_t[place / 4][place % 4];
+            *p = point(cu + du, cv + dv) as u8;
+        }
+    }
+    for (oy, row) in out.chunks_exact_mut(w.max(1)).enumerate() {
+        let (sy, ty) = (oy / z, oy % 4);
+        for (ox, o) in row.iter_mut().enumerate() {
+            let (sx, tx) = (ox / z, ox % 4);
+            let y = i32::from(luma[sy * width + sx]);
+            let level = (16 * ((y + luma_t[ty][tx]) / 16)).clamp(16, 240);
+            let block = (sy / 4) * chroma_width + sx / 4;
+            let p = points.get(block).map_or(8, |p| usize::from(p[ty * 4 + tx]));
+            *o = index(p, level);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A grey picture of 4 by 4: every pixel is the second set's grey
+    /// (point 8), at the level the luma threshold of its place gives.
+    #[test]
+    fn grey_takes_the_grey_column_by_the_luma_matrix() {
+        let (luma, u, v) = ([136u8; 16], [128u8], [128u8]);
+        let out = indexes((&luma, &u, &v), (4, 4), 1, 1);
+        // 136 + t reaches 144 for t of 8 and more: index 172, else 128:
+        // index 180.
+        let expected: Vec<u8> = LUMA
+            .iter()
+            .flatten()
+            .map(|&t| if t >= 8 { 172 } else { 180 })
+            .collect();
+        assert_eq!(out, expected);
+        assert_eq!(COLOURS[180 - FIRST], 0x828282);
+    }
+
+    #[test]
+    fn the_first_set_has_no_colour_at_240() {
+        assert_eq!(index(0, 16), 12);
+        assert_eq!(index(0, 224), 116);
+        assert_eq!(index(0, 240), 116);
+        assert_eq!(index(8, 240), 124);
+        assert_eq!(index(15, 16), 243);
+    }
+
+    /// At twice the size each source pixel covers 2 by 2 output pixels,
+    /// with the doubled matrices over the output.
+    #[test]
+    fn doubled_output_uses_the_output_places() {
+        let (luma, u, v) = ([136u8; 16], [128u8], [128u8]);
+        let out = indexes((&luma, &u, &v), (4, 4), 1, 2);
+        assert_eq!(out.len(), 64);
+        for (i, &o) in out.iter().enumerate() {
+            let t = LUMA_DOUBLED[(i / 8) % 4][i % 4];
+            assert_eq!(o, if t >= 8 { 172 } else { 180 }, "pixel {i}");
+        }
+    }
 }

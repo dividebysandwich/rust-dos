@@ -256,6 +256,7 @@ pub(super) enum Item {
     MidiPort,
     HardDiskSpeed,
     FloppyDiskSpeed,
+    CdSpeed,
     HardDiskNoise,
     FloppyDiskNoise,
     /// A volume in the host's mixer.
@@ -475,6 +476,7 @@ impl Item {
             MidiPort => "MIDI port",
             HardDiskSpeed => "Hard disk speed",
             FloppyDiskSpeed => "Floppy disk speed",
+            CdSpeed => "CD-ROM speed",
             HardDiskNoise => "Hard disk noise",
             FloppyDiskNoise => "Floppy disk noise",
             Volume(channel) => channel.label(),
@@ -661,7 +663,7 @@ impl Item {
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
             // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32,
+            Item::Win32Depth => s.win32.runs_programs(),
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -694,7 +696,7 @@ impl Item {
             // At 1x the lines are the card's own, whatever the look.
             Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
             Item::Relay => s.network.online,
-            Item::Win32SetupList => s.win32,
+            Item::Win32SetupList => s.win32.runs_programs(),
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
             Item::MouseType => s.serial.ports.contains(&crate::serial::PortType::Mouse),
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => s.serial.ports.contains(&crate::serial::PortType::Modem),
@@ -722,8 +724,8 @@ impl Item {
             Monochrome => Applies::NowAndAtPrompt,
             MonitorEffects => Applies::Now,
             Post => Applies::NextStart,
-            HardDiskSpeed | FloppyDiskSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_) | CaptureDir | RecordUi
-            | RecordShader => Applies::Now,
+            HardDiskSpeed | FloppyDiskSpeed | CdSpeed | HardDiskNoise | FloppyDiskNoise | Volume(_)
+            | CaptureDir | RecordUi | RecordShader => Applies::Now,
             Joystick | Deadzone | PadMode | PadMouse | MouseSensitivity | SpeakerFilter | SbFilter | SbCoupling | Reverb | Chorus | ReverbMix | ChorusMix => Applies::Now,
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
@@ -947,7 +949,12 @@ impl Item {
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
-            Win32 => on_off(s.win32),
+            Win32 => match s.win32 {
+                crate::config::Win32Mode::Auto => "auto (for Windows programs)",
+                crate::config::Win32Mode::On => "on",
+                crate::config::Win32Mode::Off => "off",
+            }
+            .to_string(),
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {
@@ -1066,6 +1073,7 @@ impl Item {
             MidiPort => s.sound.midiport.clone(),
             HardDiskSpeed => s.disk.hard_disk_speed.describe(DiskClass::HardDisk),
             FloppyDiskSpeed => s.disk.floppy_disk_speed.describe(DiskClass::Floppy),
+            CdSpeed => s.disk.cd_speed.describe(),
             HardDiskNoise => s.disk.hard_disk_noise.name().to_string(),
             FloppyDiskNoise => s.disk.floppy_disk_noise.name().to_string(),
             Volume(channel) => percent_bar(s.mixer.level(channel), MAX_LEVEL),

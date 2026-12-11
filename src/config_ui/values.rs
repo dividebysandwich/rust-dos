@@ -373,7 +373,10 @@ impl Item {
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
-            Win32 => on_off(|s, on| s.win32 = on),
+            Win32 => {
+                use crate::config::Win32Mode;
+                each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
+            }
             Win32Depth => {
                 // The depths Display Properties lists: the card has one
                 // True Color depth, which picking writes, also over the
@@ -506,6 +509,7 @@ impl Item {
             MidiPort => each(s, std::iter::once(String::new()).chain(midi_ports()), |s, port| s.sound.midiport = port),
             HardDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.hard_disk_speed = speed),
             FloppyDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.floppy_disk_speed = speed),
+            CdSpeed => each(s, crate::diskio::CdSpeed::all(), |s, speed| s.disk.cd_speed = speed),
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),

@@ -40,9 +40,11 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// machine a game runs on, the frame rate cap, which some games need
 /// (Test Drive 4 misbehaves above 60) and a benchmark's entry turns off,
 /// and what draws the 3D cards (`renderer`), as some games draw right
-/// with only one of OpenGL and software, and how CD drives read the first
-/// pregap (`cd_pregap`), as some games run with only one of the two.
-pub const KEYS: [(&str, &str); 44] = [
+/// with only one of OpenGL and software, how CD drives read the first
+/// pregap (`cd_pregap`), as some games run with only one of the two, and
+/// how fast they read (`cd_speed`), for games that pace themselves by
+/// their reads.
+pub const KEYS: [(&str, &str); 45] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -70,6 +72,7 @@ pub const KEYS: [(&str, &str); 44] = [
     ("emulator", "fps_cap"),
     ("emulator", "renderer"),
     ("emulator", "cd_pregap"),
+    ("emulator", "cd_speed"),
     ("sound", "sbtype"),
     ("sound", "sbbase"),
     ("sound", "irq"),
