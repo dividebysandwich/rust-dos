@@ -1175,8 +1175,11 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 w.style &= !(WS_MINIMIZE | WS_MAXIMIZE);
                 t.step = 30;
                 if super::hook::has(cpu, WH_CBT) {
+                    // Windows 98 SE passes SW_SHOWMINNOACTIVE for a
+                    // window made minimized
+                    // (fixtures/probe-showwindow-minmax, C).
                     let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_MINIMIZE
+                        SW_SHOWMINNOACTIVE
                     } else {
                         SW_MAXIMIZE
                     };
@@ -1254,15 +1257,12 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let style = t.var(C_STYLE);
                 if style & WS_VISIBLE != 0 {
-                    // A window made maximized is shown as it is, with
-                    // WM_SHOWWINDOW: Windows 98 SE doesn't maximize it a
-                    // second time (fixtures/probe-show-maximized, M).
-                    let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_SHOWMINIMIZED
-                    } else {
-                        SW_SHOW
-                    };
-                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 12);
+                    // A window made maximized or minimized is shown as it
+                    // is, with WM_SHOWWINDOW and an activation: Windows
+                    // 98 SE doesn't maximize or minimize it a second time
+                    // (fixtures/probe-show-maximized, M;
+                    // fixtures/probe-showwindow-minmax, C).
+                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_SHOW], 12);
                 }
                 t.step = 12;
             }
@@ -1704,10 +1704,14 @@ const S_OWNED: usize = 10;
 /// has it.
 const S_FOCUS: usize = 11;
 /// Whether SW_MINIMIZE minimizes the foreground window, which then
-/// gives the activation to another window (step 4), and whether it has
-/// taken the focus from it before it moves (step 30).
+/// gives the activation to another window (step 4).
 const S_DEACTIVATE: usize = 12;
+/// Whether step 30 has taken the focus from the window SW_MINIMIZE
+/// minimizes, before it moves.
 const S_UNFOCUSED: usize = 13;
+/// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
+/// 4), or 0, which RestoreDefaultPalette is given.
+const S_ACTIVATED: usize = 14;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1878,7 +1882,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         if style & WS_MINIMIZE == 0 {
                             swp |= SWP_FRAMECHANGED;
                         }
-                        if cmd != SW_SHOWMINIMIZED {
+                        // SW_SHOWMINIMIZED activates a window it
+                        // minimizes; one minimized already is shown
+                        // without an activation, as by the others (M).
+                        if cmd != SW_SHOWMINIMIZED || style & WS_MINIMIZE != 0 {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                         if style & WS_MINIMIZE == 0 {
@@ -2113,17 +2120,21 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if t.var(S_DEACTIVATE) != 0 {
                     t.set(S_DEACTIVATE, 0);
                     if user(cpu).is_active(hwnd) {
+                        // The window ActivateOtherWindow picks. One of
+                        // another thread is activated by that thread
+                        // later, so the foreground window isn't it yet.
+                        let next = super::input::other_window(cpu, hwnd);
+                        t.set(S_ACTIVATED, next);
                         return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 4);
                     }
                 }
                 // A window with a palette was minimized. Windows 98 passes
                 // the window SW_MINIMIZE activates, and none for the other
-                // commands, which means the active window: after the
-                // activation above, that is the window SW_MINIMIZE
-                // activated too.
+                // commands or when it activates none, which means the
+                // active window.
                 t.step = 7;
                 if t.var(S_PALETTE) != 0 {
-                    let args = [0, hwnd];
+                    let args = [t.var(S_ACTIVATED), hwnd];
                     return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 7);
                 }
             }

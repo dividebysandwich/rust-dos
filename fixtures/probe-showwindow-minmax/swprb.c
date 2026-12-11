@@ -20,6 +20,8 @@
 static HANDLE log;
 static HWND watched;
 static int logging;
+/* Part 2: the window to watch is the first one that gets a message. */
+static int adopt;
 
 static void put(const char *fmt, ...)
 {
@@ -74,6 +76,8 @@ static const char *name(UINT m)
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
+    if (logging && adopt && !watched)
+        watched = h;
     if (logging && h == watched) {
         const char *n = name(m);
         if (m == WM_WINDOWPOSCHANGING || m == WM_WINDOWPOSCHANGED) {
@@ -87,6 +91,17 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         }
     }
     return DefWindowProcA(h, m, wp, lp);
+}
+
+/* A window procedure that refuses to be opened: FALSE to WM_QUERYOPEN. */
+static LRESULT CALLBACK refuse_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    if (m == WM_QUERYOPEN) {
+        if (logging && h == watched)
+            put("  WM_QUERYOPEN, answered FALSE\r\n");
+        return FALSE;
+    }
+    return proc(h, m, wp, lp);
 }
 
 static LRESULT CALLBACK cbt(int code, WPARAM wp, LPARAM lp)
@@ -143,6 +158,81 @@ static const struct {
     {SW_SHOW, "SW_SHOW"},
 };
 
+static void one(const char *what, int cmd)
+{
+    RECT r;
+    BOOL ret;
+    put("%s, style %08X\r\n", what, GetWindowLongA(watched, GWL_STYLE) & ~WS_BASE);
+    logging = 1;
+    ret = ShowWindow(watched, cmd);
+    pump();
+    logging = 0;
+    GetWindowRect(watched, &r);
+    put("  returned %d, style %08X, rect %d,%d %dx%d, active %d\r\n", ret,
+        GetWindowLongA(watched, GWL_STYLE) & ~WS_BASE, r.left, r.top, r.right - r.left,
+        r.bottom - r.top, GetActiveWindow() == watched);
+}
+
+static HWND make(const char *cls, DWORD style)
+{
+    return CreateWindowExA(0, cls, 0, WS_BASE | style, 120, 120, 90, 90, 0, 0,
+                           GetModuleHandleA(0), 0);
+}
+
+/* Part 2: WM_QUERYOPEN answered FALSE, and the commands that minimize
+   on a hidden window minimized already. */
+static void part2(void)
+{
+    static const struct {
+        int cmd;
+        const char *name;
+    } opens[] = {
+        {SW_RESTORE, "SW_RESTORE"},
+        {SW_SHOWNORMAL, "SW_SHOWNORMAL"},
+        {SW_SHOWMAXIMIZED, "SW_SHOWMAXIMIZED"},
+    };
+    char what[80];
+    int i, hidden;
+
+    for (hidden = 0; hidden < 2; hidden++) {
+        for (i = 0; i < 3; i++) {
+            watched = make("SwPrbNo", WS_MINIMIZE | (hidden ? 0 : WS_VISIBLE));
+            pump();
+            wsprintfA(what, "Q %s minimized, WM_QUERYOPEN FALSE: %s",
+                      hidden ? "hidden" : "shown", opens[i].name);
+            one(what, opens[i].cmd);
+            DestroyWindow(watched);
+            pump();
+        }
+    }
+
+    watched = make("SwPrb", WS_MINIMIZE);
+    pump();
+    one("M hidden minimized: SW_SHOWMINIMIZED", SW_SHOWMINIMIZED);
+    DestroyWindow(watched);
+    pump();
+
+    watched = make("SwPrb", WS_MINIMIZE);
+    pump();
+    one("M hidden minimized: SW_MINIMIZE", SW_MINIMIZE);
+    DestroyWindow(watched);
+    pump();
+
+    /* CreateWindow of a shown minimized window, from its first message. */
+    put("C CreateWindow WS_MINIMIZE | WS_VISIBLE\r\n");
+    watched = 0;
+    adopt = 1;
+    logging = 1;
+    make("SwPrb", WS_MINIMIZE | WS_VISIBLE);
+    pump();
+    logging = 0;
+    adopt = 0;
+    put("  style %08X, active %d\r\n", GetWindowLongA(watched, GWL_STYLE) & ~WS_BASE,
+        GetActiveWindow() == watched);
+    DestroyWindow(watched);
+    pump();
+}
+
 void start(void)
 {
     WNDCLASSA wc = {0};
@@ -163,6 +253,10 @@ void start(void)
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = "SwPrb";
     RegisterClassA(&wc);
+    wc.lpfnWndProc = refuse_proc;
+    wc.lpszClassName = "SwPrbNo";
+    RegisterClassA(&wc);
+    wc.lpszClassName = "SwPrb";
     SetWindowsHookExA(WH_CBT, cbt, 0, GetCurrentThreadId());
 
     watched = CreateWindowExA(0, "SwPrb", 0, WS_BASE, 120, 120, 90, 90, 0, 0, wc.hInstance, 0);
@@ -188,6 +282,8 @@ void start(void)
     }
 
     DestroyWindow(watched);
+    pump();
+    part2();
     put("done\r\n");
     CloseHandle(log);
     ExitProcess(0);

@@ -19,6 +19,16 @@ GetWindowLongW, which Wine's test uses. It waits 8 seconds first, as
 Windows 98 gives the foreground to the desktop for a while after it
 starts a program from WIN.INI.
 
+After the 57 commands, a second part makes a new window for each case:
+
+- Q: a minimized window, shown or hidden, whose window procedure
+  answers FALSE to WM_QUERYOPEN, given SW_RESTORE, SW_SHOWNORMAL or
+  SW_SHOWMAXIMIZED.
+- M: a hidden minimized window given SW_SHOWMINIMIZED, then another
+  given SW_MINIMIZE.
+- C: CreateWindow of a window with WS_MINIMIZE and WS_VISIBLE, logged
+  from its first message.
+
 `build.cmd` builds `SWPRB.EXE` with Visual Studio 2019's compiler in an
 x86 developer command prompt, without the C runtime.
 
@@ -26,10 +36,12 @@ x86 developer command prompt, without the C runtime.
 
 Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 through
 `tools/guest_probe.py`, from a copy of an installed disk image:
-`results-win98se-86box.txt`. An earlier run gave the same lines but for
-the brush and region handles in WM_ERASEBKGND and WM_NCPAINT. The
-built-in Windows of main ran it as `results-rust-dos-main.txt`, and
-that of the branch as `results-rust-dos.txt`.
+`results-win98se-86box.txt`. Two earlier runs, without the second
+part, gave the same lines but for the brush and region handles in
+WM_ERASEBKGND and WM_NCPAINT. The built-in Windows of main at
+1d3064c66, before #3846 added the CBT hook's HCBT_ACTIVATE, ran it as
+`results-rust-dos-main.txt`, and that of the branch, which has #3846,
+as `results-rust-dos.txt`.
 
 ## Results on Windows 98 SE
 
@@ -52,11 +64,22 @@ that of the branch as `results-rust-dos.txt`.
   (20, 23, 41, 45), and returns nonzero. A hidden one is shown where it
   is, with no WM_SHOWWINDOW and no frame change (22: flags 57h,
   SWP_SHOWWINDOW, SWP_NOACTIVATE, SWP_NOZORDER, SWP_NOMOVE and
-  SWP_NOSIZE).
+  SWP_NOSIZE), by SW_SHOWMINIMIZED and SW_MINIMIZE too (M). In M the
+  window given SW_MINIMIZE then gets WM_NCACTIVATE, WM_ACTIVATE and
+  WM_ACTIVATEAPP (FALSE): Windows 98 SE had made the hidden window
+  active as the window before it was destroyed, which the built-in
+  Windows doesn't.
 - **A minimized window restored or maximized gets WM_QUERYOPEN**, after
   HCBT_MINMAX and the WM_GETMINMAXINFO of a maximize, before it moves
-  (9, 30, 42, 46, 56). The Win32 SDK's WM_QUERYOPEN entry says a window
-  that returns FALSE stays minimized. DefWindowProc returns TRUE.
+  (9, 30, 42, 46, 56). DefWindowProc returns TRUE. **A window that
+  answers FALSE** gets nothing more (Q): it stays minimized, a hidden
+  one stays hidden, nothing is activated, and ShowWindow returns
+  whether it was visible.
+- **CreateWindow of a visible minimized window** (C) calls the hook
+  with HCBT_MINMAX and SW_SHOWMINNOACTIVE (7), minimizes the window,
+  and then shows it as SW_SHOW does: WM_SHOWWINDOW, flags 43h, and an
+  activation. Main passed SW_MINIMIZE (6) to the hook and showed the
+  window with SW_SHOWMINIMIZED, with a frame change.
 - **GetWindowLongW** returns 0, with no error, on Windows 98 SE, as in
   the built-in Windows. So Wine's test_messages, which asks
   GetWindowLongW whether its window is minimized before it restores it,
@@ -67,8 +90,9 @@ that of the branch as `results-rust-dos.txt`.
 Main left the window active through SW_MINIMIZE, took its focus away
 only after WM_SIZE, gave a window minimized already a SetWindowPos with
 a frame change (WM_NCCALCSIZE, WM_NCPAINT) and no HCBT_MINMAX, sent the
-hidden one WM_SHOWWINDOW, and sent no WM_QUERYOPEN. The branch does
-these as Windows 98 SE does.
+hidden one WM_SHOWWINDOW, activated a hidden minimized window given
+SW_SHOWMINIMIZED, and sent no WM_QUERYOPEN, so a window that answers
+FALSE was restored. The branch does these as Windows 98 SE does.
 
 These differences stay, and the change leaves them alone:
 
@@ -85,6 +109,11 @@ These differences stay, and the change leaves them alone:
   window has 20h in the high word where the built-in Windows has 1. A
   minimized window shown again gets a WM_NCPAINT in the built-in
   Windows (22) and none on Windows 98 SE.
+- SW_MINIMIZE's flags have no SWP_NOZORDER on Windows 98 SE when it
+  gives the activation away (19, 44: 8170h) and for a hidden window
+  (54), and keep SWP_SHOWWINDOW for a visible one; the built-in
+  Windows passes 8034h and 8074h. So Windows 98 SE may move the window
+  in the z-order, which the probe doesn't log (40 has SWP_NOZORDER).
 - SW_SHOWNOACTIVATE of a minimized hidden window (56) activates it on
   Windows 98 SE, after it is restored. Restoring a window from
   minimized gives it WM_NCACTIVATE (0) then WM_ACTIVATE (1) there (30),
@@ -92,4 +121,4 @@ These differences stay, and the change leaves them alone:
 - After a window restored from minimized is hidden (32), Windows 98 SE
   keeps it the active window, and SW_NORMALNA (CCh) does nothing (34,
   35); the built-in Windows deactivates it and shows it.
-- The HCBT_ACTIVATE lines are #3846's.
+- Main's log has no HCBT_ACTIVATE lines, which #3846 added.
