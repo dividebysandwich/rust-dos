@@ -7,10 +7,13 @@
 //! No version has been shown to need the subchannel file in rust-dos.
 //! SecuROM 1 in The War of the Worlds passes from a BIN and CUE without
 //! one, where rust-dos reports each sector's position as the disc's
-//! layout has it. Grom's SecuROM 4.84 passes from disc-archiver's .mds,
-//! which keeps the DPM data, and an image without the DPM data fails
-//! SecuROM 4.8's check. So the note names only the DPM data, for a
-//! version from 4.8 on or one the marks leave open.
+//! layout has it, and the versions after it haven't been tried without
+//! one. So the note only says that some versions check the subchannel.
+//! SecuROM checks the DPM data from 4.8 on, as Alcohol 120%'s "SecuROM
+//! NEW (4.8x and higher)" preset has it: The War of the Worlds' SecuROM 1
+//! runs without the DPM data, and Grom's 4.84 needs it. So a version
+//! from 4.8 on, or one the marks leave open, is told when the image
+//! lacks the DPM data, and one below it isn't.
 //!
 //! The marks that tell a SecuROM disc and its version are those
 //! BinaryObjectScanner (MIT) looks for, in its `Protection/SecuROM.cs` and
@@ -23,7 +26,8 @@ use super::{Found, Kind, Pvd, has_file, is_pure_data};
 /// Which checks a SecuROM version makes that an image has to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Era {
-    /// Before 4.8: none that an image without the subchannel fails.
+    /// Before 4.8: none known. SecuROM 1 passes without the subchannel
+    /// file; the versions after it haven't been tried without one.
     Early,
     /// 4.8 and later: the DPM data.
     Dpm,

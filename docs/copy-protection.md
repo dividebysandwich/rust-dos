@@ -51,7 +51,7 @@ works.
 | SafeDisc 1 and 2 | Age of Empires II, Oni | Whole 2352-byte sectors, the unreadable ones included | disc-archiver or redumper: BIN and CUE | CHD made from such a BIN and CUE; Alcohol 120% in raw mode; another dumper's BIN and CUE that wrote zeros for unreadable sectors | ISO, or a BIN made from one; a BIN whose dumper rebuilt the unreadable sectors; an image built from the disc's files |
 | CopyLok | KISS Psycho Circus | Whole 2352-byte sectors with the band of unreadable sectors | disc-archiver or redumper: BIN and CUE, as Redump's images are | CHD made from such a BIN and CUE | ISO, or a BIN made from one |
 | ProtectCD (VOB) | Battle Isle: The Andosia War | Every track, and the subchannel | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | | ISO; an image of the first track only |
-| SecuROM 1 | Jeff Wayne's The War of the Worlds | No subchannel file: a BIN and CUE without one passes | disc-archiver or redumper: BIN and CUE | The same with the `.sub` or `.subcode` beside the CUE | |
+| SecuROM 1 | Jeff Wayne's The War of the Worlds | The disc's tracks; keep the subchannel to be safe | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | A BIN and CUE without the subchannel file works for some versions, this one included | |
 | SecuROM 4.8 | Grom | The DPM data | disc-archiver on Windows: its `.mds` with the DPM data, and the `.sub` beside it | Alcohol 120% or BlindWrite with DPM | Any image without DPM |
 | Not listed here | | The most a dump keeps: whole sectors, the subchannel and the DPM data | disc-archiver on Windows with `--dpm always`: its `.mds`, with the `.sub` beside it | Alcohol 120% with subchannel and DPM | |
 | Code wheels, manual lookups | | The manual or wheel | A PDF or picture (see [Manuals and code wheels](#manuals-and-code-wheels)) | | |
@@ -99,17 +99,21 @@ What each image keeps:
   an image with the dump's subchannel file beside the CUE sheet, so keep
   it there.
 - SecuROM marks the disc in its subchannel. SecuROM 1 seeks and asks the
-  drive where its head is. rust-dos answers from the subchannel the
-  image keeps, and where it keeps none, from where the disc's layout has
-  the sector. The War of the Worlds' check passes from a BIN and CUE
-  without a subchannel file, so the log names no need for SecuROM
-  before 4.8.
+  drive where its head is. rust-dos answers from the Q subchannel the
+  image keeps for the sector, and from where the disc's layout has the
+  sector when the image keeps none or its Q there has a bad CRC. The War
+  of the Worlds' check passes from a BIN and CUE without a subchannel
+  file. Later versions haven't been tried without one and may check the
+  marks, so the log says, for any SecuROM disc mounted without
+  subchannel data, that some versions check it.
 - SecuROM 4.8 also times reads to find where sectors lie on the disc,
   which only data position measurement (DPM) keeps: an Alcohol 120% or
   BlindWrite image made with DPM, or disc-archiver's `.mds` when it
-  measured them. When the disc's marks don't tell whether its SecuROM is
-  4.8 or older, the log says that an image without the DPM data fails if
-  it is 4.8 or later.
+  measured them. SecuROM checks the DPM data from 4.8 on, as Alcohol
+  120%'s "SecuROM NEW (4.8x and higher)" preset has it. The War of the
+  Worlds' SecuROM 1 runs without the DPM data, and Grom's 4.84 needs it.
+  The log names the DPM data for a disc whose marks show 4.8 or later,
+  or leave the version open.
 
 ## DOS games
 
@@ -119,7 +123,8 @@ error there, and a file read over it as a data error, as on a real
 drive. MSCDEX's reads aren't timed, so a DOS protection that times the
 drive doesn't see a real drive's times. Where MSCDEX says the head is,
 after a seek or a read, comes from the image's subchannel, or from the
-disc's layout where the image keeps none, as for SecuROM 1 above.
+disc's layout where the image keeps none or its Q has a bad CRC, as for
+SecuROM 1 above.
 
 Floppy protections need an 86Box `.86f` image, which keeps sectors with
 bad CRCs and missing sectors. The built-in DOS has no floppy controller,
