@@ -157,9 +157,15 @@ pub fn sync(bus: &mut Bus) {
     bus.disk.set_system_files(WINDOWS_DIR, programs);
     bus.disk.show_system_dir(FONTS_DIR, bus.win32.enabled);
     if !bus.win32.enabled {
-        bus.disk.set_system_files(FONTS_DIR, Vec::new());
+        hide_fonts(bus);
     }
     bus.win32.dll_files = Some(wanted);
+}
+
+/// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,
+/// which stays as `sync` shows it.
+pub fn hide_fonts(bus: &mut Bus) {
+    bus.disk.set_system_files(FONTS_DIR, Vec::new());
 }
 
 /// Show the font files of Arial, Times New Roman and Courier New in
