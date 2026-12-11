@@ -17,6 +17,7 @@ pub mod win32;
 pub mod win9x;
 
 mod capture;
+mod coverage;
 mod dispatch;
 mod events;
 mod input;
@@ -242,6 +243,8 @@ pub enum Reply {
     /// `since`, the page stopped before the newest entry).
     Trace { entries: Vec<TraceEntry>, next: u64, dropped: u64, truncated: bool },
     Bytes { addr: usize, segoff: Option<(u16, u32)>, data: Vec<u8> },
+    /// What code coverage recorded, for the server to format.
+    Coverage(Box<coverage::CoveragePage>),
     Error(u16, String),
     /// An error whose body has fields beside its message (`error`).
     ErrorJson(u16, Value),
@@ -500,6 +503,21 @@ pub enum Cmd {
     CaptureDisarm,
     /// The entry capture's state.
     CaptureStatus,
+    /// Turn code coverage on or off (`None`: leave it), after forgetting
+    /// what it recorded if `clear`. Turned on, it records only while CR3
+    /// holds `cr3` (its page directory's address), if given; turned off
+    /// and cleared, it forgets that filter too.
+    CoverageSet {
+        enabled: Option<bool>,
+        clear: bool,
+        cr3: Option<u32>,
+    },
+    /// What code coverage recorded, at most `limit` entries or ranges.
+    CoverageGet {
+        filter: coverage::CoverageFilter,
+        format: coverage::CoverageFormat,
+        limit: usize,
+    },
 }
 
 /// An entry capture as `POST /api/capture` asks for it, its addresses
@@ -1027,6 +1045,8 @@ pub struct DebugHub {
     /// one before.
     capture: Option<Box<capture::Capture>>,
     capture_last: Option<Value>,
+    /// The instructions that ran while code coverage was on.
+    coverage: coverage::Coverage,
 }
 
 /// Execution speed, measured over windows of about a second of wall time.
@@ -1148,6 +1168,7 @@ impl DebugHub {
             profile: None,
             capture: None,
             capture_last: None,
+            coverage: coverage::Coverage::default(),
             display: String::new(),
             display_gl: None,
             addr: None,

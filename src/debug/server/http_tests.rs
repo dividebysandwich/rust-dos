@@ -658,6 +658,259 @@ fn the_vga_dac_gives_all_256_entries_and_the_index_state() {
 }
 
 #[test]
+fn coverage_gives_each_instruction_that_ran_once_with_its_hits() {
+    let rig = Rig::new("coverage");
+    let cs = rig.at_entry("COUNT.COM");
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    assert_eq!(rig.get("/api/coverage").json()["enabled"], false);
+    let on = rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    assert_eq!(on.status, 200, "{}", on.body);
+    let stepped = rig.post("/api/control/step", json!({"count": 1000}));
+    assert_eq!(stepped.status, 200, "{}", stepped.body);
+    // COUNT.COM is INC WORD [0200h] (4 bytes) at 0100h, then JMP 0100h (2
+    // bytes): two instructions, one run of six bytes.
+    let read = rig.get(&format!("/api/coverage?seg={cs}"));
+    assert_eq!(read.status, 200, "{}", read.body);
+    let cov = read.json();
+    assert_eq!(cov["enabled"], true);
+    // Formatted off the request's task, it still names the request.
+    assert!(cov["req"].is_u64(), "{cov}");
+    let entries = cov["entries"].as_array().unwrap();
+    let starts: Vec<_> = entries
+        .iter()
+        .map(|e| (e["lin"].as_str().unwrap(), e["len"].as_u64().unwrap()))
+        .collect();
+    let (inc, jmp) = (
+        format!("{:08X}", base + 0x100),
+        format!("{:08X}", base + 0x104),
+    );
+    assert_eq!(starts, [(inc.as_str(), 4), (jmp.as_str(), 2)], "{}", cov);
+    let at: Vec<_> = entries
+        .iter()
+        .map(|e| e["cs_ip"].as_str().unwrap())
+        .collect();
+    assert_eq!(at, [format!("{cs}:0100"), format!("{cs}:0104")]);
+    let hits: Vec<u64> = entries
+        .iter()
+        .map(|e| e["hits"].as_u64().unwrap())
+        .collect();
+    assert!(
+        hits[0] >= 400 && hits[0].abs_diff(hits[1]) <= 1,
+        "{:?}",
+        hits
+    );
+    // Everything that ran, the BIOS's interrupt handlers too, counts.
+    let all = rig.get("/api/coverage").json();
+    assert!(all["instructions"].as_u64().unwrap() >= 2, "{}", all);
+    assert_eq!(
+        all["executed"].as_u64(),
+        Some(1000),
+        "the steps' instructions, each once"
+    );
+    let ranges = rig
+        .get(&format!("/api/coverage?seg={cs}&format=ranges"))
+        .json();
+    assert_eq!(
+        ranges["ranges"],
+        json!([{"lin": inc, "len": 6}]),
+        "{}",
+        ranges
+    );
+    // Stopped, it keeps what it has; cleared, it has nothing.
+    rig.post("/api/coverage", json!({"enabled": false}));
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(
+        rig.get("/api/coverage").json()["executed"].as_u64(),
+        Some(1000)
+    );
+    assert_eq!(
+        http(rig.addr, "DELETE", "/api/coverage", &[], None).status,
+        200
+    );
+    let cleared = rig.get("/api/coverage").json();
+    let cleared = (
+        cleared["enabled"].as_bool(),
+        cleared["instructions"].as_u64(),
+    );
+    assert_eq!(cleared, (Some(false), Some(0)));
+    assert_eq!(rig.get("/api/coverage?format=bitmap").status, 400);
+    assert_eq!(
+        rig.post("/api/coverage", json!({"enable": true})).status,
+        400
+    );
+}
+
+/// COUNT.COM stepped 10 instructions with coverage on: its code segment,
+/// the linear addresses of its INC and JMP, and `lin=` for its 6 bytes.
+fn count_covered(rig: &Rig) -> (String, String, String, String) {
+    let cs = rig.at_entry("COUNT.COM");
+    rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    assert_eq!(
+        rig.post("/api/control/step", json!({"count": 10})).status,
+        200
+    );
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    let lin = format!("lin={:X}-{:X}", base + 0x100, base + 0x105);
+    (
+        cs,
+        format!("{:08X}", base + 0x100),
+        format!("{:08X}", base + 0x104),
+        lin,
+    )
+}
+
+#[test]
+fn coverage_pages_a_long_reply_with_limit_and_from() {
+    let rig = Rig::new("coverage-pages");
+    let (_, inc, jmp, lin) = count_covered(&rig);
+    let first = rig.get(&format!("/api/coverage?{lin}&limit=1"));
+    assert_eq!(first.status, 200, "{}", first.body);
+    let first = first.json();
+    assert_eq!(first["entries"][0]["lin"], inc.as_str(), "{}", first);
+    assert_eq!(
+        first["entries"].as_array().map(Vec::len),
+        Some(1),
+        "{}",
+        first
+    );
+    assert_eq!(
+        (first["truncated"].as_bool(), first["next"].as_str()),
+        (Some(true), Some(&*jmp))
+    );
+    let rest = rig
+        .get(&format!("/api/coverage?{lin}&limit=1&from={jmp}"))
+        .json();
+    assert_eq!(rest["entries"][0]["lin"], jmp.as_str(), "{}", rest);
+    assert_eq!(
+        (rest["truncated"].as_bool(), rest["next"].as_str()),
+        (Some(false), None)
+    );
+    assert_eq!(rig.get("/api/coverage?limit=0").status, 400);
+    // A page is at most a million, as the trace's ring is.
+    assert_eq!(rig.get("/api/coverage?limit=1000000").status, 200);
+    let over = rig.get("/api/coverage?limit=1000001");
+    assert_eq!(over.status, 400, "{}", over.body);
+}
+
+#[test]
+fn coverage_filters_by_seg_and_refuses_cs() {
+    let rig = Rig::new("coverage-seg");
+    let (cs, _, _, _) = count_covered(&rig);
+    // `cs` in /api/trace matches CS; this is a window of linear addresses,
+    // so it has another name.
+    assert_eq!(rig.get(&format!("/api/coverage?cs={cs}")).status, 400);
+    let seg = rig.get(&format!("/api/coverage?seg={cs}"));
+    assert_eq!(seg.status, 200, "{}", seg.body);
+    assert_eq!(seg.json()["entries"][0]["cs_ip"], format!("{cs}:0100"));
+    assert_eq!(
+        rig.get(&format!("/api/coverage?seg={cs}&lin=0-FF")).status,
+        400
+    );
+}
+
+#[test]
+fn coverage_gives_linear_addresses_in_8_digits() {
+    let rig = Rig::new("coverage-digits");
+    let (_, inc, _, lin) = count_covered(&rig);
+    let entries = rig.get(&format!("/api/coverage?{lin}")).json();
+    assert_eq!(entries["entries"][0]["lin"], inc.as_str(), "{}", entries);
+    let ranges = rig
+        .get(&format!("/api/coverage?{lin}&format=ranges"))
+        .json();
+    assert_eq!(ranges["ranges"][0]["lin"], inc.as_str(), "{}", ranges);
+}
+
+#[test]
+fn coverage_takes_hex_as_the_other_endpoints_do() {
+    let rig = Rig::new("coverage-hex");
+    let (_, inc, _, _) = count_covered(&rig);
+    // 0x, 0X and an h or H suffix, as pm::parse_hex takes them.
+    for query in [format!("lin=0x{inc}-{inc}h"), format!("lin=0X{inc}-{inc}H")] {
+        let r = rig.get(&format!("/api/coverage?{query}"));
+        assert_eq!(r.status, 200, "{query}: {}", r.body);
+        let lin = r.json()["entries"][0]["lin"]
+            .as_str()
+            .map(|l| u32::from_str_radix(l, 16));
+        assert_eq!(lin, Some(u32::from_str_radix(&inc, 16)), "{query}");
+    }
+}
+
+#[test]
+fn coverage_records_only_the_process_cr3_names() {
+    let rig = Rig::new("coverage-cr3");
+    rig.at_entry("COUNT.COM");
+    // Real mode runs with CR3 0: a filter on another records nothing.
+    let other = rig.post(
+        "/api/coverage",
+        json!({"enabled": true, "clear": true, "cr3": "1000"}),
+    );
+    assert_eq!(other.status, 200, "{}", other.body);
+    assert_eq!(other.json()["cr3"], "00001000", "{}", other.body);
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(rig.get("/api/coverage").json()["executed"], 0);
+    // Turned on again without one, it records every process.
+    rig.post("/api/coverage", json!({"enabled": true}));
+    rig.post("/api/control/step", json!({"count": 10}));
+    let all = rig.get("/api/coverage").json();
+    assert_eq!(
+        (&all["executed"], &all["cr3"]),
+        (&json!(10), &Value::Null),
+        "{all}"
+    );
+    let zero = rig.post(
+        "/api/coverage",
+        json!({"enabled": true, "clear": true, "cr3": "0"}),
+    );
+    assert_eq!(zero.status, 200, "{}", zero.body);
+    rig.post("/api/control/step", json!({"count": 10}));
+    assert_eq!(rig.get("/api/coverage").json()["executed"], 10);
+    let bad = rig.post("/api/coverage", json!({"enabled": true, "cr3": "x"}));
+    assert_eq!(bad.status, 400, "{}", bad.body);
+    // It goes with turning it on.
+    assert_eq!(
+        rig.post("/api/coverage", json!({"cr3": "1000"})).status,
+        400
+    );
+    // DELETE stops and clears it, its filter too.
+    let deleted = http(rig.addr, "DELETE", "/api/coverage", &[], None);
+    assert_eq!(deleted.status, 200);
+    assert_eq!(rig.get("/api/coverage").json()["cr3"], Value::Null);
+}
+
+#[test]
+fn coverage_records_a_plain_run() {
+    let rig = Rig::new("coverage-run");
+    let cs = rig.at_entry("COUNT.COM");
+    rig.post("/api/coverage", json!({"enabled": true, "clear": true}));
+    // Nothing else asks for the hook: no step, breakpoint or trace.
+    rig.post("/api/control/resume", json!({}));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while rig.get("/api/coverage").json()["executed"].as_u64() < Some(10_000) {
+        assert!(
+            Instant::now() < deadline,
+            "coverage counts while the machine runs"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    rig.post("/api/control/pause", json!({}));
+    let base = u32::from_str_radix(&cs, 16).unwrap() * 16;
+    let cov = rig
+        .get(&format!(
+            "/api/coverage?lin={:X}-{:X}",
+            base + 0x100,
+            base + 0x105
+        ))
+        .json();
+    let lens: Vec<_> = cov["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["len"].clone())
+        .collect();
+    assert_eq!(lens, [json!(4), json!(2)], "the INC and the JMP: {}", cov);
+}
+
+#[test]
 fn a_superseded_step_answers_with_the_stop_that_ended_the_run() {
     let rig = Rig::new("supersede");
     let cs = rig.at_entry("LOOP.COM");

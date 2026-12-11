@@ -117,6 +117,12 @@ fn router(state: AppState) -> Router {
         .route("/api/memory", get(mem_get).put(mem_put))
         .route("/api/memory/dump", post(mem_dump))
         .route("/api/capture", get(capture_get).post(capture_post).delete(capture_delete))
+        .route(
+            "/api/coverage",
+            get(coverage_get)
+                .post(coverage_post)
+                .delete(coverage_delete),
+        )
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
@@ -2193,6 +2199,122 @@ async fn capture_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::CaptureDisarm, DEFAULT_TIMEOUT).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoveragePost {
+    enabled: Option<bool>,
+    #[serde(default)]
+    clear: bool,
+    /// Record only while CR3 holds this, hex (with `enabled` true).
+    cr3: Option<String>,
+}
+
+async fn coverage_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CoveragePost = from_value(parse_body(&body)?)?;
+    let cr3 = match b.cr3.as_deref() {
+        Some(_) if b.enabled != Some(true) => return Err(bad("cr3: with \"enabled\": true")),
+        Some(cr3) => Some(
+            super::pm::parse_hex(cr3).map_err(|_| bad("cr3: a page directory's address, hex"))?
+                & !0xFFF,
+        ),
+        None => None,
+    };
+    let cmd = Cmd::CoverageSet {
+        enabled: b.enabled,
+        clear: b.clear,
+        cr3,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn coverage_delete(State(s): State<AppState>) -> ApiResult {
+    let cmd = Cmd::CoverageSet {
+        enabled: Some(false),
+        clear: true,
+        cr3: None,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoverageQuery {
+    /// A real-mode segment, hex: the 64 KB at it, with CS:IP.
+    seg: Option<String>,
+    /// Linear addresses, hex: `START-END` (END included).
+    lin: Option<String>,
+    /// Where to go on from, hex: a reply's `next`.
+    from: Option<String>,
+    /// The most entries or ranges in the reply.
+    limit: Option<usize>,
+    /// `entries` (the default) or `ranges`.
+    format: Option<String>,
+}
+
+/// How many entries or ranges a coverage reply holds unless asked, and
+/// at most (as many as the trace's ring).
+const COVERAGE_LIMIT: usize = 100_000;
+const COVERAGE_LIMIT_MAX: usize = 1_000_000;
+
+async fn coverage_get(State(s): State<AppState>, Query(q): Query<CoverageQuery>) -> ApiResult {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    use super::pm::parse_hex;
+    let mut filter = match (q.seg.as_deref(), q.lin.as_deref()) {
+        (Some(_), Some(_)) => return Err(bad("seg or lin, not both")),
+        (Some(seg), None) => match parse_hex(seg) {
+            Ok(seg) if seg <= 0xFFFF => CoverageFilter::segment(seg as u16),
+            _ => return Err(bad("seg: a real-mode segment, hex, as 1234")),
+        },
+        (None, Some(lin)) => match lin
+            .split_once('-')
+            .map(|(a, b)| (parse_hex(a), parse_hex(b)))
+        {
+            Some((Ok(from), Ok(end))) if from <= end => CoverageFilter {
+                from,
+                to: u64::from(end) + 1,
+                seg: None,
+            },
+            _ => return Err(bad("lin: START-END, hex, as 85000-8FFFF")),
+        },
+        (None, None) => CoverageFilter::ALL,
+    };
+    if let Some(from) = q.from.as_deref() {
+        let from =
+            parse_hex(from).map_err(|_| bad("from: a linear address, hex, as a reply's next"))?;
+        filter.from = filter.from.max(from);
+    }
+    let format = match q.format.as_deref() {
+        None | Some("entries") => CoverageFormat::Entries,
+        Some("ranges") => CoverageFormat::Ranges,
+        Some(_) => return Err(bad("format: entries or ranges")),
+    };
+    let limit = match q.limit {
+        Some(0) => return Err(bad("limit: at least 1")),
+        Some(limit) if limit > COVERAGE_LIMIT_MAX => return Err(bad("limit: at most 1000000")),
+        limit => limit.unwrap_or(COVERAGE_LIMIT),
+    };
+    let (Reply::Coverage(page), meta) = s
+        .call(
+            Cmd::CoverageGet {
+                filter,
+                format,
+                limit,
+            },
+            DEFAULT_TIMEOUT,
+        )
+        .await?
+    else {
+        return Err(unexpected());
+    };
+    // Serialized there too, as `trace_get` does: a million entries are
+    // tens of MB of JSON, too long a wait for one of the runtime's two
+    // workers.
+    let req = current_req();
+    tokio::task::spawn_blocking(move || json_response_to(StatusCode::OK, page.json(), &meta, req))
+        .await
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
 async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult {
     let b: ToadForceCaptureBody = from_value(parse_body(&body)?)?;
     let cmd = Cmd::ToadForceCapture {
@@ -2870,6 +2992,20 @@ EXECUTION CONTROL
                              the last. GET: armed, captures, bytes, stopped.
                              DELETE ends it and writes capture.json. Paused only
                              in deterministic mode (409)
+  GET/POST/DELETE /api/coverage  code coverage: POST {"enabled":true,"clear":true}
+                             records each instruction that runs (on the
+                             interpreter), by linear address, ["cr3":"1234000"]
+                             only while CR3 holds it (turned on without it,
+                             every process); {"enabled":false} stops, keeping
+                             what it has; DELETE stops and clears.
+                             Paused only in deterministic mode (409).
+                             GET[?seg=SEG|lin=START-END][&format=entries|ranges]
+                             [&limit=100000, at most 1000000][&from=LIN]: enabled,
+                             cr3, executed, instructions, pages, full, skipped,
+                             matched, then entries ({lin, len, hits}, starting in
+                             the window, with cs_ip for seg=: the 64 KB at SEG)
+                             or ranges ({lin, len}: runs of the window's bytes
+                             that ran); truncated and next (pass it as from)
   GET  /api/disasm?addr=CS:IP&count=20[&format=json]   json: "lines" and "rows"
                                            ({label, phys, bytes, asm, len, current, breakpoint})
                   a lin: or phys: address decodes as the running code does (32-bit

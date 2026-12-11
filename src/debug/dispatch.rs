@@ -188,6 +188,33 @@ impl DebugHub {
                 None => Reply::Error(404, "no capture is armed".into()),
             },
             Cmd::CaptureStatus => Reply::Json(self.capture_status()),
+            Cmd::CoverageSet {
+                enabled,
+                clear,
+                cr3,
+            } => {
+                if clear {
+                    self.coverage.clear();
+                }
+                if let Some(enabled) = enabled {
+                    self.coverage.enabled = enabled;
+                }
+                // The filter is set when it is turned on, and goes when it
+                // is stopped and cleared (DELETE).
+                match (enabled, clear) {
+                    (Some(true), _) => self.coverage.cr3 = cr3,
+                    (Some(false), true) => self.coverage.cr3 = None,
+                    _ => {}
+                }
+                let mut reply = self.coverage.summary();
+                reply["ok"] = true.into();
+                Reply::Json(reply)
+            }
+            Cmd::CoverageGet {
+                filter,
+                format,
+                limit,
+            } => Reply::Coverage(Box::new(self.coverage.page(filter, format, limit))),
             Cmd::Screenshot { .. }
             | Cmd::SaveState { .. }
             | Cmd::LoadState { .. }
@@ -791,6 +818,9 @@ fn changes_machine(cmd: &Cmd) -> bool {
             // the capture's records depends on where it is.
             | Cmd::CaptureArm(_)
             | Cmd::CaptureDisarm
+            // Nor does this, but where coverage starts and stops counting
+            // does.
+            | Cmd::CoverageSet { .. }
     )
 }
 

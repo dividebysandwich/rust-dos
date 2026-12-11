@@ -47,6 +47,8 @@ pub const FEATURES: &[&str] = &[
     "screen_attrs",
     // /api/vga/dac: all 256 DAC entries and its index registers.
     "vga_dac",
+    // /api/coverage: the instructions that ran, with their hits.
+    "coverage",
     // Memory reads, writes, breakpoints and watchpoints on pages in the
     // built-in Windows's page file (`lin:` spots), and /api/win32/page_file.
     "page_file",
