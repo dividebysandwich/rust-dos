@@ -153,7 +153,8 @@ impl Bus {
         }
         match walk {
             Ok(walked) => {
-                self.guest_tlb.fill(page, walked.page, walked.writable(paging));
+                self.guest_tlb
+                    .fill(page, walked.page, walked.writable(paging));
                 Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize)
             }
             Err(error) => {
@@ -381,5 +382,95 @@ impl Bus {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIRECTORY: usize = 0x1_0000;
+    const TABLE: usize = 0x1_1000;
+    /// The linear page the tests map, and two physical pages for it.
+    const LIN: u32 = 0x40_0000;
+    const FIRST: u32 = 0x20_0000;
+    const SECOND: u32 = 0x21_0000;
+
+    /// A bus whose page tables map `LIN` to `FIRST`, writable at
+    /// privilege level 3, with the services reaching memory through them.
+    fn bus() -> Bus {
+        let mut bus = Bus::new(std::path::PathBuf::from("."));
+        bus.set_a20(true);
+        bus.write_32(DIRECTORY + 4, TABLE as u32 | 0x7);
+        bus.write_32(TABLE, FIRST | 0x7);
+        bus.write_32(FIRST as usize, 0x1111_1111);
+        bus.write_32(SECOND as usize, 0x2222_2222);
+        bus.set_guest_paging(Some(GuestPaging {
+            cr3: DIRECTORY as u32,
+            user: true,
+            write_protect: false,
+            pse: false,
+        }));
+        bus
+    }
+
+    /// Point `LIN` at `SECOND`, as code that changes page tables does
+    /// before it flushes the TLB.
+    fn remap(bus: &mut Bus) {
+        bus.write_32(TABLE, SECOND | 0x7 | 0x20);
+    }
+
+    #[test]
+    fn a_service_keeps_a_translation_until_the_tables_may_have_changed() {
+        let forgets: [fn(&mut Bus); 4] = [
+            Bus::forget_guest_translations,
+            Bus::mark_tlb_stale,
+            |bus| {
+                let paging = bus.guest_paging();
+                bus.set_guest_paging(paging);
+            },
+            |bus| bus.set_a20(true),
+        ];
+        for (n, forget) in forgets.into_iter().enumerate() {
+            let mut bus = bus();
+            assert_eq!(bus.guest_read_32(LIN), 0x1111_1111, "{n}");
+            // The walk set the accessed bit.
+            assert_eq!(bus.read_32(TABLE) & 0x20, 0x20, "{n}");
+            // Kept, as the CPU's TLB keeps it, until a flush.
+            remap(&mut bus);
+            assert_eq!(bus.guest_read_32(LIN + 4), 0, "{n}");
+            assert_eq!(bus.guest_read_32(LIN), 0x1111_1111, "{n}");
+            forget(&mut bus);
+            assert_eq!(bus.guest_read_32(LIN), 0x2222_2222, "{n}");
+        }
+    }
+
+    /// A page read first and written after still has its dirty bit set by
+    /// the write, which walks again.
+    #[test]
+    fn the_first_write_after_a_read_sets_the_dirty_bit() {
+        let mut bus = bus();
+        assert_eq!(bus.guest_read_32(LIN), 0x1111_1111);
+        assert_eq!(bus.read_32(TABLE) & 0x40, 0);
+        bus.guest_write_32(LIN, 0x3333_3333);
+        assert_eq!(bus.read_32(TABLE) & 0x40, 0x40);
+        assert_eq!(bus.read_32(FIRST as usize), 0x3333_3333);
+        // Now writes use the translation: one more after a remap still
+        // goes to the first page.
+        remap(&mut bus);
+        bus.guest_write_32(LIN, 0x4444_4444);
+        assert_eq!(bus.read_32(FIRST as usize), 0x4444_4444);
+    }
+
+    /// A read-only page keeps no translation for writes, which walk and
+    /// fault.
+    #[test]
+    fn a_write_to_a_read_only_page_still_faults() {
+        let mut bus = bus();
+        bus.write_32(TABLE, FIRST | 0x5);
+        assert_eq!(bus.guest_read_32(LIN), 0x1111_1111);
+        bus.guest_write_32(LIN, 0x3333_3333);
+        assert!(bus.guest_faulted());
+        assert_eq!(bus.read_32(FIRST as usize), 0x1111_1111);
     }
 }
