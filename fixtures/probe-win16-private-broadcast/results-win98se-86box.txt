@@ -1,0 +1,7 @@
+  window: WM_USER+n w 0001 l 00000011, InSendMessage 0
+SendMessage(HWND_BROADCAST, WM_USER+1) returned 00000001
+PostMessage(HWND_BROADCAST, WM_USER+2) returned 00000001
+  window: WM_USER+n w 0002 l 00000022, InSendMessage 0
+  window: registered w 0003 l 00000033, InSendMessage 0
+SendMessage(HWND_BROADCAST, registered) returned 00000001
+done
