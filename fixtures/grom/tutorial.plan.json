@@ -71,7 +71,7 @@
    "after": {
     "wait": "menu",
     "ms": 5000,
-    "limit_ms": 130000
+    "limit_ms": 125000
    },
    "shot": "film"
   },
