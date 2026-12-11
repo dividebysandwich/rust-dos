@@ -275,6 +275,7 @@ impl Bus {
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
             disk_notices: _,
             // Worked out again after a load.
             sb_irq: _,
@@ -716,6 +717,7 @@ impl Bus {
             ansi_sys: _,
             boot_cdrom: _,
             idle_hint: _,
+            yielded: _,
             disk_notices: _,
             sb_irq: _,
             irq_ready: _,

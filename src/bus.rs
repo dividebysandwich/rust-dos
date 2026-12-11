@@ -227,6 +227,12 @@ pub struct Bus {
     pub boot_cdrom: bool,
     /// Windows' idle call-outs wait for the next event (`idle_hint`).
     pub idle_hint: bool,
+    /// Of `Clock::stalled`, the counts a program let pass by saying it is
+    /// idle (`idle_until_event`, `release_time_slice`). It had nothing to
+    /// do then, so the host's speed doesn't count them as a stall that
+    /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
+    /// between two points count, so a save state leaves it out.
+    pub yielded: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -2865,13 +2871,21 @@ impl Bus {
     pub fn idle_until_event(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().unwrap_or(now + IDLE_SLICE_TICKS).max(now);
-        self.clock.stall_to(until);
+        self.yield_to(until);
     }
 
     pub fn release_time_slice(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().map_or(now + IDLE_SLICE_TICKS, |t| t.min(now + IDLE_SLICE_TICKS));
-        self.clock.stall_to(until);
+        self.yield_to(until);
+    }
+
+    /// Stall to PIT tick `ticks` for a program that said it is idle
+    /// (`yielded`).
+    fn yield_to(&mut self, ticks: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall_to(ticks);
+        self.yielded += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its

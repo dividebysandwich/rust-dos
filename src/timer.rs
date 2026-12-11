@@ -804,12 +804,18 @@ pub struct Pacer {
     /// The frames measured for the host's speed so far: the instructions
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
-    /// `Clock::offloaded`, `Clock::idle`, `Clock::handed_over` and
-    /// `Clock::icount` as the last frame left them.
+    /// `Clock::offloaded`, `Clock::idle`, `Clock::handed_over`,
+    /// `Clock::icount`, `Clock::stalled` and `Bus::yielded` as the last
+    /// frame or a jump of the clock left them (`sync_counts`).
     offloaded: u64,
     idle: u64,
     handed_over: u64,
     icount: u64,
+    stalled: u64,
+    yielded: u64,
+    /// The counts of the frame `end_cpu_frame` passes on that stalled
+    /// without the host's work (`HostSample::waited`).
+    waited: u64,
     /// The counts of the recent frames, those of them the processor
     /// halted, and of those the ones handed over, each frame's weighing
     /// `BUSY_DECAY` times the next one's.
@@ -868,6 +874,9 @@ impl Pacer {
             idle: 0,
             handed_over: 0,
             icount: 0,
+            stalled: 0,
+            yielded: 0,
+            waited: 0,
             recent_ran: 0.0,
             recent_idle: 0.0,
             recent_handed: 0.0,
@@ -915,6 +924,21 @@ impl Pacer {
         bus.activity.work_return = None;
         bus.activity.jumped();
         self.anchor_to(&bus.clock, now);
+        // The next frame's counts start from the state's: the jump to them
+        // isn't a frame's. Taken as one, a state loaded forward, at the
+        // start of a run too, gave a frame whose stalls were all the
+        // state's, and the host's speed twice what it runs (`MOST_PER_RUN`).
+        self.sync_counts(bus);
+        self.waited = 0;
+    }
+
+    /// Take the counts the next frame's are measured from
+    /// (`end_cpu_frame`) as `bus` has them now.
+    fn sync_counts(&mut self, bus: &Bus) {
+        let clock = &bus.clock;
+        (self.offloaded, self.idle, self.handed_over) =
+            (clock.offloaded, clock.idle, clock.handed_over);
+        (self.icount, self.stalled, self.yielded) = (clock.icount, clock.stalled, bus.yielded);
     }
 
     /// Make `now` the wall-clock time of the clock's emulated time.
@@ -1037,8 +1061,22 @@ impl Pacer {
         let ran = clock.icount.saturating_sub(self.icount);
         let idle = clock.idle.saturating_sub(self.idle).min(ran);
         let handed = clock.handed_over.saturating_sub(self.handed_over).min(idle);
-        (self.offloaded, self.idle, self.handed_over, self.icount) =
-            (clock.offloaded, clock.idle, clock.handed_over, clock.icount);
+        // The counts that passed with the processor stalled rather than
+        // halted (`HostSample::waited`): a device holding the bus, or a
+        // 3dfx card's full FIFO behind a swap that waits for the retrace.
+        // The blits among them are the host's work, and count as run below
+        // as far as `share` lets them. The time a program let pass by
+        // saying it is idle (`Bus::yielded`) is a wait as a halt is: a
+        // menu that releases its time slice while it waits for a key would
+        // otherwise promise `MOST_PER_RUN` times what the host runs, for
+        // the work that comes after it.
+        let stalled = clock.stalled.saturating_sub(self.stalled);
+        let yielded = cpu.bus.yielded.saturating_sub(self.yielded);
+        self.waited = stalled
+            .saturating_sub(offloaded)
+            .saturating_sub(yielded)
+            .min(ran - idle);
+        self.sync_counts(&cpu.bus);
         self.recent_ran = self.recent_ran * BUSY_DECAY + ran as f64;
         self.recent_idle = self.recent_idle * BUSY_DECAY + idle as f64;
         self.recent_handed = self.recent_handed * BUSY_DECAY + handed as f64;
@@ -1248,15 +1286,16 @@ impl Pacer {
     }
 
     /// Frame bookkeeping after a batch, on `bus` as it is after it. At max,
-    /// retune the speed so that executing one frame's worth of
-    /// instructions plus the rest of the frame's work (`overhead`) fits
-    /// into `MAX_BUSY_SHARE` of a frame. At auto, the speed the running
-    /// program needs (`AutoSpeed`), which each measurement keeps to what
-    /// the host's estimate and the emulated time it dropped allow;
-    /// `protected` says whether it switched to protected mode
-    /// (`Cpu::pm_latched`), and a program starting or ending starts the
-    /// search over. `executed` counts only instructions that actually ran,
-    /// not ones skipped while waiting for an interrupt.
+    /// retune the speed so that executing the instructions of one frame's
+    /// worth of counts, those that didn't pass stalled (`waited`, which
+    /// `end_cpu_frame` passes on), plus the rest of the frame's work
+    /// (`overhead`) fits into `MAX_BUSY_SHARE` of a frame. At auto, the
+    /// speed the running program needs (`AutoSpeed`), which each
+    /// measurement keeps to what the host's estimate and the emulated time
+    /// it dropped allow; `protected` says whether it switched to protected
+    /// mode (`Cpu::pm_latched`), and a program starting or ending starts
+    /// the search over. `executed` counts only instructions that actually
+    /// ran, not ones skipped while waiting for an interrupt.
     /// Returns the new speed if it changed.
     pub fn end_frame(
         &mut self,
@@ -1271,9 +1310,10 @@ impl Pacer {
         self.ran = ns > self.last_ns;
         self.last_ns = ns;
         let frame_ns = self.period.as_nanos() as f64;
-        let ideal_of = |ns_per_instr: f64, overhead_ns: f64| {
+        let waited = std::mem::take(&mut self.waited);
+        let ideal_of = |ns_per_instr: f64, overhead_ns: f64, per_run: f64| {
             let budget_ns = (frame_ns * MAX_BUSY_SHARE - overhead_ns).max(frame_ns * 0.1);
-            budget_ns / ns_per_instr / (frame_ns / 1_000_000.0)
+            budget_ns / ns_per_instr / (frame_ns / 1_000_000.0) * per_run
         };
         // At auto, a frame of a stall stays out of the samples
         // (`HostEstimate::outlier`).
@@ -1281,6 +1321,7 @@ impl Pacer {
             ideal_of(
                 exec.as_nanos() as f64 / executed as f64,
                 overhead.as_nanos() as f64,
+                counts_per_run(executed, waited),
             )
         });
         let outlier = matches!(self.speed, CpuSpeed::Auto(_))
@@ -1288,9 +1329,9 @@ impl Pacer {
         let ideal = if outlier {
             None
         } else {
-            self.sample
-                .add(executed, exec, overhead)
-                .map(|(ns_per_instr, overhead_ns)| ideal_of(ns_per_instr, overhead_ns))
+            self.sample.add(executed, waited, exec, overhead).map(
+                |(ns_per_instr, overhead_ns, per_run)| ideal_of(ns_per_instr, overhead_ns, per_run),
+            )
         };
         match self.speed {
             CpuSpeed::Fixed(_) => None,
@@ -1511,6 +1552,7 @@ pub fn test_stall(now_ns: u64) -> Option<Duration> {
 #[derive(Default)]
 struct HostSample {
     executed: u64,
+    waited: u64,
     exec: Duration,
     overhead: Duration,
     frames: u32,
@@ -1518,14 +1560,33 @@ struct HostSample {
 
 impl HostSample {
     /// Add a frame that ran `executed` instructions in `exec`, with
-    /// `overhead` of other work. Once there are enough, the nanoseconds an
-    /// instruction took and a frame's other work, and start over. Frames
-    /// that hardly ran anything (waiting for an interrupt) don't count.
-    fn add(&mut self, executed: u64, exec: Duration, overhead: Duration) -> Option<(f64, f64)> {
+    /// `overhead` of other work, and stalled `waited` counts. Once there
+    /// are enough, the nanoseconds an instruction took, a frame's other
+    /// work and the counts of the speed per instruction run
+    /// (`counts_per_run`), and start over. Frames that hardly ran anything
+    /// (waiting for an interrupt) don't count.
+    ///
+    /// The speed counts the stalls too, which take emulated time and none
+    /// of the host's: a 3dfx game whose FIFO fills behind a swap waits for
+    /// the retrace, and a port access waits out the bus. As instructions
+    /// alone, the host's speed would be short of the speed it keeps up
+    /// with by their share. Carmageddon II's race spends 37% of its counts
+    /// waiting so at 226,000 and 30 frames a second, where the host ran
+    /// its instructions in half of each frame: taken as the speed, its
+    /// estimate held the speed there, under the 300,000 at which a frame
+    /// of the race fits in a retrace and it draws 60 a second (#3801).
+    fn add(
+        &mut self,
+        executed: u64,
+        waited: u64,
+        exec: Duration,
+        overhead: Duration,
+    ) -> Option<(f64, f64, f64)> {
         if executed < SAMPLE_INSTRUCTIONS {
             return None;
         }
         self.executed += executed;
+        self.waited += waited;
         self.exec += exec;
         self.overhead += overhead;
         self.frames += 1;
@@ -1536,9 +1597,29 @@ impl HostSample {
         Some((
             sample.exec.as_nanos() as f64 / sample.executed as f64,
             sample.overhead.as_nanos() as f64 / sample.frames as f64,
+            counts_per_run(sample.executed, sample.waited),
         ))
     }
 }
+
+/// The counts of the speed per instruction run, of `executed` instructions
+/// run and `waited` counts stalled (`HostSample::add`), up to
+/// `MOST_PER_RUN`.
+fn counts_per_run(executed: u64, waited: u64) -> f64 {
+    ((executed + waited) as f64 / executed.max(1) as f64).min(MOST_PER_RUN)
+}
+
+/// The most `counts_per_run` gives. A stall's share changes with the
+/// speed: a game that waits for the retrace after each frame waits less
+/// once its frames fit in fewer retraces, and at the speed its stalls
+/// promise, the host can fall behind. Then, at `auto`, the limits of a
+/// host that fell behind hold the speed (`AutoSpeed::decide`). At `max`,
+/// which has no such limits, the next sample measures the stalls at the
+/// speed it went to, and the speed moves back by up to a tenth a sample
+/// (`end_frame`). A program that waits most of the time, polling a port,
+/// would promise many times what the host runs. Chosen: twice what it
+/// runs, where Carmageddon II's race needs 1.6 times.
+const MOST_PER_RUN: f64 = 2.0;
 
 /// `Auto`'s estimate of as fast as the host keeps up with, from the
 /// samples of its speed (`HostSample`).
@@ -2753,17 +2834,18 @@ mod tests {
         // the host's speed comes from enough frames to time.
         let mut sample = HostSample::default();
         let ms = Duration::from_millis;
-        assert_eq!(sample.add(50_000, Duration::ZERO, Duration::ZERO), None);
-        assert_eq!(sample.add(50_000, ms(1), Duration::ZERO), None);
-        assert_eq!(sample.add(100, ms(5), Duration::ZERO), None);
+        assert_eq!(sample.add(50_000, 0, Duration::ZERO, Duration::ZERO), None);
+        assert_eq!(sample.add(50_000, 0, ms(1), Duration::ZERO), None);
+        assert_eq!(sample.add(100, 0, ms(5), Duration::ZERO), None);
         for _ in 0..7 {
-            assert_eq!(sample.add(50_000, Duration::ZERO, ms(1)), None);
+            assert_eq!(sample.add(50_000, 0, Duration::ZERO, ms(1)), None);
         }
-        let (ns_per_instr, overhead_ns) = sample.add(50_000, ms(9), ms(1)).unwrap();
+        let (ns_per_instr, overhead_ns, per_run) = sample.add(50_000, 0, ms(9), ms(1)).unwrap();
         assert_eq!(ns_per_instr, 10_000_000.0 / 500_000.0);
         assert_eq!(overhead_ns, 800_000.0);
+        assert_eq!(per_run, 1.0);
         // And starts over.
-        assert_eq!(sample.add(50_000, ms(1), Duration::ZERO), None);
+        assert_eq!(sample.add(50_000, 0, ms(1), Duration::ZERO), None);
     }
 
     /// The speed `max` settles at from 20,000 after 400 frames that each
@@ -2815,6 +2897,74 @@ mod tests {
         let busy = 20_000 * 16_667 / 1000;
         assert!(max_after(busy, 0, ms(33), ms(30)) < 20_000);
         assert!(max_after(busy, 0, ms(3), ms(2)) > 20_000);
+    }
+
+    /// Run `frames` frames at `max` that each ran 100,000 instructions in
+    /// 5 ms, with 1 ms of other work, and stalled `stalled` counts, of
+    /// which the program let `yielded` pass saying it is idle.
+    fn max_frames(
+        cpu: &mut crate::cpu::Cpu,
+        pacer: &mut Pacer,
+        frames: u32,
+        stalled: u64,
+        yielded: u64,
+    ) {
+        for _ in 0..frames {
+            cpu.bus.clock.icount += 100_000 + stalled;
+            cpu.bus.clock.stalled += stalled;
+            cpu.bus.yielded += yielded;
+            let (exec, overhead) = (Duration::from_millis(5), Duration::from_millis(1));
+            if let Some(next) = pacer.end_cpu_frame(cpu, 100_000, exec, overhead) {
+                cpu.bus.clock.set_cycles_per_ms(next);
+            }
+        }
+    }
+
+    /// A machine and a pacer at `max` from 20,000.
+    fn at_max() -> (Box<crate::cpu::Cpu>, Pacer) {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.pm_latched = true;
+        cpu.bus.clock.set_cycles_per_ms(20_000);
+        (cpu, Pacer::new(CpuSpeed::Max, None, Instant::now()))
+    }
+
+    /// The speed `max` settles at from 20,000 after 400 frames
+    /// (`max_frames`).
+    fn max_with_stalls(stalled: u64, yielded: u64) -> u32 {
+        let (mut cpu, mut pacer) = at_max();
+        max_frames(&mut cpu, &mut pacer, 400, stalled, yielded);
+        cpu.bus.clock.cycles_per_ms()
+    }
+
+    /// Counts that pass stalled (a 3dfx card's FIFO full behind a swap
+    /// that waits for the retrace, #3801) take none of the host's time:
+    /// the speed it keeps up with is that much higher, up to
+    /// `MOST_PER_RUN` times what it runs. Those a program let pass saying
+    /// it is idle (INT 2Fh AX=1680h) are a wait, as a halt is, and raise
+    /// nothing.
+    #[test]
+    fn stalled_counts_raise_the_hosts_speed() {
+        let none = max_with_stalls(0, 0) as f64;
+        let some = max_with_stalls(60_000, 0) as f64 / none;
+        assert!((some - 1.6).abs() < 0.02, "{some}");
+        let most = max_with_stalls(1_000_000, 0) as f64 / none;
+        assert!((most - MOST_PER_RUN).abs() < 0.02, "{most}");
+        let yielded = max_with_stalls(60_000, 60_000) as f64 / none;
+        assert!((yielded - 1.0).abs() < 0.02, "{yielded}");
+    }
+
+    /// A state loaded forward makes the clock's counts jump (`rebase`):
+    /// the stalls of the jump aren't a frame's, and the speed stays.
+    #[test]
+    fn a_state_loaded_forward_keeps_the_hosts_speed() {
+        let (mut cpu, mut pacer) = at_max();
+        max_frames(&mut cpu, &mut pacer, 400, 0, 0);
+        let settled = cpu.bus.clock.cycles_per_ms();
+        cpu.bus.clock.icount += 1_000_000_000;
+        cpu.bus.clock.stalled += 1_000_000_000;
+        pacer.rebase(&mut cpu.bus, Instant::now());
+        max_frames(&mut cpu, &mut pacer, 4, 0, 0);
+        assert_eq!(cpu.bus.clock.cycles_per_ms(), settled);
     }
 
     #[test]
