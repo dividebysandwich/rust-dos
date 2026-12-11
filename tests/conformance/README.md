@@ -337,6 +337,13 @@ The results that aren't clean, and why:
   last error as it was, as Windows 98 SE does
   (`fixtures/probe-send-message-timeout`). The test wants ERROR_TIMEOUT,
   or 0 through `broken()` for Windows 9x.
+- user32 `msg.c:4597`, `4626`, `4635`, `4641`, `4654` and `4659`,
+  comctl32 `listview.c:1485`, and the Win16 `user/msg.c:484`, `494` and
+  `500`: a child window shown, or made visible, gets WM_NCPAINT and
+  WM_ERASEBKGND before its WM_WINDOWPOSCHANGED, as Windows 98 SE sends
+  them (`fixtures/probe-setredraw-children`). The sequences are NT's,
+  which leaves them for the child's WM_PAINT, so the list view's
+  WM_NCPAINT that the test wants there came earlier.
 - user32 `win.c:4252` and `4264`: the clip box of a CS_PARENTDC
   window's DC, which Wine marks `todo_wine` too.
 - dsound `dsound.c:1087`: DSOUND.DLL is still loaded after the last

@@ -1,6 +1,10 @@
   WM_NCPAINT frame
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED frame
 A: child invalidated whole
+  WM_WINDOWPOSCHANGED other
+  WM_WINDOWPOSCHANGED other
+  WM_WINDOWPOSCHANGED other
   WM_PAINT frame 0,0-442,333
   WM_ERASEBKGND parent
   WM_PAINT parent 0,0-400,300
@@ -28,7 +32,11 @@ A: child invalidated whole
   kid1 update none
   kid2 update none
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED parent
 B: parent invalidated whole
+  WM_WINDOWPOSCHANGED other
+  WM_WINDOWPOSCHANGED other
+  WM_WINDOWPOSCHANGED other
   WM_PAINT frame 0,0-0,0
   WM_ERASEBKGND parent
   WM_PAINT parent 0,0-400,300
@@ -52,13 +60,17 @@ B: parent invalidated whole
   kid1 update none
   kid2 update none
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED parent
 C: hidden child shown
+  WM_WINDOWPOSCHANGED other
+  WM_WINDOWPOSCHANGED other
   WM_PAINT frame 0,0-0,0
   WM_ERASEBKGND parent
   WM_PAINT parent 0,0-400,300
   WM_NCPAINT kid1
   WM_ERASEBKGND kid1
   WM_PAINT kid1 0,0-98,48
+  WM_WINDOWPOSCHANGED kid2
  after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
   parent update none
   kid1 update none
@@ -73,13 +85,16 @@ C: hidden child shown
   kid1 update none
   kid2 update none
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED parent
 D: hidden child of an MDICLIENT shown
+  WM_WINDOWPOSCHANGED other
   WM_PAINT frame 0,0-0,0
   WM_PAINT parent 0,0-400,300
   WM_ERASEBKGND parent
   WM_NCPAINT kid1
   WM_ERASEBKGND kid1
   WM_PAINT kid1 0,0-98,48
+  WM_WINDOWPOSCHANGED kid2
  after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
   parent update none
   kid1 update none
@@ -94,7 +109,9 @@ D: hidden child of an MDICLIENT shown
   kid1 update none
   kid2 update none
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED parent
 E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
+  WM_WINDOWPOSCHANGED other
   WM_PAINT frame 0,0-0,0
   WM_PAINT parent 0,0-400,300
   WM_ERASEBKGND parent
@@ -102,6 +119,9 @@ E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
   WM_ERASEBKGND kid1
   WM_PAINT kid1 0,0-98,48
   WM_ERASEBKGND parent
+  WM_WINDOWPOSCHANGED kid1
+  WM_WINDOWPOSCHANGED kid1
+  WM_WINDOWPOSCHANGED other
   WM_PAINT parent 10,10-110,60
   WM_NCPAINT kid1
   WM_ERASEBKGND kid1
@@ -110,8 +130,10 @@ E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
   WM_ERASEBKGND kid2
   WM_PAINT kid2 0,0-118,58
   WM_ERASEBKGND parent
+  WM_WINDOWPOSCHANGED kid1
   WM_PAINT parent 10,10-210,160
  WM_MDIRESTORE:
+  WM_WINDOWPOSCHANGED kid1
  after WM_MDIRESTORE: parent WS_VISIBLE 1
   parent update none
   kid1 update 0,0-192,123
@@ -131,4 +153,5 @@ E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
   kid1 update none
   kid2 update none
   WM_ERASEBKGND frame
+  WM_WINDOWPOSCHANGED parent
 done
