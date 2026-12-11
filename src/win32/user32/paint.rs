@@ -3139,6 +3139,13 @@ mod tests {
         redraw_tree(state, parent, &Region::from_rect(all), RDW_INVALIDATE);
         let reach = state.window(child).unwrap().update.bounds();
         assert!(reach.width() > size.width(), "child's region {reach:?}");
+        // The parent's invalidation gives the child its frame and an
+        // erase, though the parent was given neither, as on Windows 98
+        // SE (fixtures/probe-child-invalidate). This test has no process
+        // to send them to, so they go before BeginPaint.
+        let w = state.window_mut(child).unwrap();
+        assert_eq!(w.paint & (PAINT_FRAME | PAINT_ERASE), PAINT_FRAME | PAINT_ERASE);
+        w.paint &= !(PAINT_FRAME | PAINT_ERASE);
         begin_paint(&mut cpu, &[child, 0x1000]);
         let state = user(&mut cpu);
         let left = &state.window(parent).unwrap().update;
