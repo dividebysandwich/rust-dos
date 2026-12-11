@@ -1304,15 +1304,23 @@ fn task_range(cpu: &Cpu, sel: u16, off: u16, len: u32) -> Option<u32> {
 /// and the buffer's far pointer. Windows translates the call: the task's
 /// buffer and packet are addressed by selector, and DOS gets them in the
 /// transfer buffer, in pieces of `CHUNK`. As from DOS, the call returns
-/// with a RETF, its result in CF and AX, and the flags the INT pushed
-/// still on the stack for the task to pop.
+/// with a RETF and the flags the INT pushed still on the stack for the
+/// task to pop. On Windows 98 SE a read that succeeds clears CF and
+/// leaves AX as the task passed it; a drive that isn't there fails with
+/// CF set and AX=0207h. A FAT32 drive, which takes INT 21h AX=7305h
+/// instead, fails with AX=0001h, and CF set in the flags left on the
+/// stack too (fixtures/probe-win16-int25).
 fn absolute_disk(cpu: &mut Cpu, ctx: &mut Context, write: bool) {
-    let flags = ctx.eflags as u16;
-    match disk_sectors(cpu, ctx, write) {
-        Ok(ax) => {
-            set_w(ctx, EAX, ax);
-            set_cf(ctx, false);
-        }
+    let drive = w(ctx, EAX) as u8;
+    let fat32 = cpu
+        .bus
+        .disk
+        .fat_volume(drive)
+        .is_some_and(|v| v.fat_type() == crate::fat::FatType::Fat32);
+    let flags = ctx.eflags as u16 | if fat32 { CF as u16 } else { 0 };
+    let result = if fat32 { Err(0x0001) } else { disk_sectors(cpu, ctx, write) };
+    match result {
+        Ok(()) => set_cf(ctx, false),
         Err(ax) => fail(ctx, ax),
     }
     let ss = sel(ctx, Seg::SS);
@@ -1323,15 +1331,19 @@ fn absolute_disk(cpu: &mut Cpu, ctx: &mut Context, write: bool) {
 }
 
 /// The sectors of INT 25h or 26h (`write`) in `ctx`, moved between the
-/// task's buffer and DOS in the transfer buffer's pieces: AX that DOS
-/// returned, or its error in AX. A packet, or a buffer of the sectors,
-/// that isn't all inside the task's segment fails the call with
+/// task's buffer and DOS in the transfer buffer's pieces, or DOS's error
+/// for AX. A drive that isn't there, or a packet or a buffer of the
+/// sectors that isn't all inside the task's segment, fails the call with
 /// `BAD_REQUEST` before any sector moves.
-fn disk_sectors(cpu: &mut Cpu, ctx: &Context, write: bool) -> Result<u16, u16> {
+fn disk_sectors(cpu: &mut Cpu, ctx: &Context, write: bool) -> Result<(), u16> {
     use crate::interrupts::int25::BAD_REQUEST;
     const SECTOR: u32 = crate::diskimage::SECTOR_SIZE as u32;
     let vector = if write { 0x26 } else { 0x25 };
     let (tb_seg, tb_base) = tb(cpu);
+    let drive = w(ctx, EAX) as u8;
+    if cpu.bus.disk.drive_kind(drive).is_none() {
+        return Err(BAD_REQUEST);
+    }
     let packet = w(ctx, ECX) == 0xFFFF;
     let (ds, bx) = (sel(ctx, Seg::DS), w(ctx, EBX));
     let (start, count, seg, off) = if packet {
@@ -1387,7 +1399,7 @@ fn disk_sectors(cpu: &mut Cpu, ctx: &Context, write: bool) -> Result<u16, u16> {
         }
         done += piece;
         if done >= count {
-            return Ok(w(&out, EAX));
+            return Ok(());
         }
     }
 }
