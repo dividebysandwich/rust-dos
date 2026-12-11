@@ -313,8 +313,19 @@ pub fn running_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Opti
         .map(<[u32]>::to_vec)
 }
 
+/// Whether a task `kind` that `any_running` would find for `test` waits
+/// at `step`: the call it made to go on there hasn't returned.
+pub fn any_running_at(cpu: &Cpu, kind: u16, step: u16, test: impl Fn(&[u32]) -> bool) -> bool {
+    running_steps(cpu, kind).any(|(at, vars)| at == step && test(vars))
+}
+
 /// The variables of the running process's tasks `kind` that are running.
 fn running(cpu: &Cpu, kind: u16) -> impl Iterator<Item = &[u32]> {
+    running_steps(cpu, kind).map(|(_, vars)| vars)
+}
+
+/// The step each of `running`'s tasks goes on at, with its variables.
+fn running_steps(cpu: &Cpu, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
     super::running(cpu)
         .into_iter()
         .flat_map(|p| &p.threads)
@@ -322,7 +333,10 @@ fn running(cpu: &Cpu, kind: u16) -> impl Iterator<Item = &[u32]> {
         .flat_map(|t| &t.calls)
         .filter(|c| c.then == call::TASK)
         .filter(move |c| c.data.first().is_some_and(|&head| head as u16 == kind))
-        .map(|c| c.data.get(2..).unwrap_or_default())
+        .map(|c| {
+            let step = (c.data[0] >> 16) as u16;
+            (step, c.data.get(2..).unwrap_or_default())
+        })
 }
 
 /// A call a task made returned `value`: it goes on.

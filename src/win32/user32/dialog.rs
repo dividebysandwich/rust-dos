@@ -153,9 +153,6 @@ const DF_END: u16 = 0x0001;
 const DF_OWNERENABLED: u16 = 0x0002;
 /// EndDialog enabled the windows a task-modal message box disabled.
 const DF_TASK_ENABLED: u16 = 0x0004;
-/// A message box's own button ends it: its EndDialog enables what a
-/// task-modal box disabled before the box hides.
-const DF_BUTTON: u16 = 0x0008;
 /// The program's own EndDialog ended a message box: what a task-modal
 /// box disabled stays disabled.
 const DF_DIRECT: u16 = 0x0010;
@@ -1020,6 +1017,8 @@ const M_TASKMODAL: u32 = 4;
 const M_ENABLED: u32 = 8;
 /// The program's own EndDialog ended the box (`DF_DIRECT`).
 const M_DIRECT: u32 = 16;
+/// DefDlgProcA's step after a message box's button called EndDialog.
+const BUTTON_END: u16 = 302;
 
 // DefDlgProcA's variables: the message, the dialog procedure's result
 // and a value a branch keeps.
@@ -1817,13 +1816,11 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 && msg == WM_COMMAND
                 && let Some(code) = message_box_end(state, hwnd, i.mb_style as u32, wp)
             {
-                let flags = i.flags | DF_BUTTON;
-                set_info(state, hwnd, &Info { flags, ..i });
-                return call_api(cpu, "EndDialog", &[hwnd, code], 302);
+                return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
             }
             goto(301)
         }
-        302 => goto(301),
+        BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
             let state = user(cpu);
@@ -2620,11 +2617,20 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Windows for Workgroups 3.11 enables them so for a click on OK;
     // the program's own EndDialog of the box leaves them disabled there
     // and on Windows 98 (fixtures/probe-win16-taskmodal-end).
+    // The button's end is DefDlgProc's call for the box's WM_COMMAND,
+    // told by the caller, so a state an older rust-dos saved as that
+    // call was made ends the same way.
     let mut list = Vec::new();
-    if i.flags & (DF_MSGBOX | DF_BUTTON) == DF_MSGBOX {
+    let button = i.flags & DF_MSGBOX != 0
+        && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
+            v.first() == Some(&K_DEFDLG)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(D_MSG) == Some(&WM_COMMAND)
+        });
+    if i.flags & DF_MSGBOX != 0 && !button {
         i.flags |= DF_DIRECT;
     }
-    if i.flags & (DF_MSGBOX | DF_BUTTON | DF_TASK_ENABLED) == DF_MSGBOX | DF_BUTTON {
+    if button && i.flags & DF_TASK_ENABLED == 0 {
         let vars = task::running_vars(cpu, TASK_DIALOG, |v| {
             v.first() == Some(&K_CREATE)
                 && v.get(V_HWND) == Some(&hwnd)
