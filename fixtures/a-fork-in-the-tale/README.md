@@ -56,6 +56,11 @@ Main at dbd336288, before #3304, stops at its start with a message box
 ("The specified format is not supported or cannot be translated"), the
 same picture from 55 s on, and no sound.
 
+Main at f4a989491 and #3847 at 80af5be06 run the same number of
+instructions to every stop, with the same audio peaks. The pictures at
+55, 65 and 80 s differ only in the film's 536 by 344 pixels: main takes
+the nearest of the codec's colours, #3847 dithers as `ir32_32.dll` does.
+
 ## Scene: directx
 
     python fixtures/run.py fixtures/a-fork-in-the-tale/directx.plan.json --setup voodoo3 --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
@@ -79,3 +84,9 @@ Main at c22963f72 and #3836 at 74ca4e81a run the same number of
 instructions to every stop. On main the films are blobs of wrong
 colours; on #3836 they have their colours, and about 60% of each
 stop's pixels differ from main's.
+
+Main at f4a989491 and #3847 at 80af5be06 run the same number of
+instructions to every stop. Their pictures differ only in the film's
+536 by 344 pixels, from 15 s on, and in the intro film's title at 12
+s: main takes the nearest of the codec's colours, #3847 dithers as
+`ir32_32.dll` does.
