@@ -152,9 +152,6 @@ pub struct Bus {
     /// page they found missing (its linear address and the page fault's
     /// error code): see `guest.rs`.
     guest_paging: Option<crate::cpu::paging::GuestPaging>,
-    /// The translations the service's accesses walked the page tables
-    /// for, while `guest_paging` stays the same (`guest.rs`).
-    guest_tlb: guest::GuestTlb,
     pub guest_fault: Option<(u32, u32)>,
     /// Whether the page of `guest_fault` is one the program may touch that
     /// the system's handler puts there: a page of its memory in the page
@@ -163,6 +160,9 @@ pub struct Bus {
     /// the handler grows the stack to. The others are pages the program
     /// can't reach (`Bus::take_access_violation`).
     pub guest_fault_waits: bool,
+    /// The translations the service's accesses walked the page tables
+    /// for, until the tables may have changed (`guest.rs`).
+    guest_tlb: guest::GuestTlb,
     pub keyboard_buffer: VecDeque<u16>, // Stores (Scancode << 8) | ASCII
     /// How many times a service waited for a key (`Cpu::key_wait`):
     /// `rust-dos run` ends a program that waits for good.
