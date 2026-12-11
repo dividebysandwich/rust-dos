@@ -22,12 +22,13 @@ of the .iso. `toadforce.conf` starts the game by its 8.3 folder name.
 
 - **What it runs:** the game from power-on to its welcome screen, in
   its 800x600 DirectDraw mode. At 45 s a click on Pinball Vault, at
-  51 s on View ReadMe file: the game minimizes its window, the desktop's
-  640x480 comes back, and Notepad shows the readme. After a click at
-  (626, 57) at 61 s, Notepad is gone by 67 s, where a second one lands
-  on the empty desktop. At 77 s a click on the restore button of the
-  game's minimized caption, at the bottom left, brings the game back to
-  the Vault in 800x600 by 90 s.
+  51 s on View ReadMe file: the game minimizes its window, which gives
+  the activation away, the desktop's 640x480 comes back, and Notepad
+  shows the readme at its size for 640x480. After a click on its close
+  button at (509, 57) at 61 s, Notepad is gone by 67 s, where a second
+  click lands on the empty desktop. At 77 s a click on the restore
+  button of the game's minimized caption, at the bottom left, brings
+  the game back to the Vault in 800x600 by 90 s.
 - **What it reaches:** ShowWindow minimizing the game's top-level
   window while its 800x600 mode is set, the game's MoveWindow of the
   minimized window 38 pixels down (`MoveWindow(00000404, 00000000,
