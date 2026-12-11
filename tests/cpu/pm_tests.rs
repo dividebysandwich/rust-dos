@@ -1952,3 +1952,49 @@ fn a_profile_leaves_ring_changes_as_they_would_be() {
     assert_eq!(plain.1[..4], (1u32..=50).sum::<u32>().to_le_bytes(), "the loop's sum");
     assert_eq!(ring_changes(true), plain);
 }
+
+#[test]
+fn sgdt_and_sidt_store_the_whole_base_with_either_operand_size() {
+    // A 16-bit SGDT or SIDT stores all 32 bits of the base, as a 32-bit
+    // one does; a 16-bit LGDT or LIDT loads only 24 of them. Win32s's
+    // W32SYS finds the LDT through the base a 16-bit SGDT stores. The
+    // Intel SDM's SGDT and SIDT pages give it ("Operation"), and
+    // fixtures/probe-sgdt-operand-size shows 86Box's Pentium II doing it.
+    let mut rig = Rig::new();
+    let image = DATA;
+    rig.write16(image, 0x1234);
+    rig.write32(image + 2, 0x89AB_CDEF);
+    for i in 0..6 {
+        rig.write32(DATA + 0x10 + i * 8, 0x5A5A_5A5A);
+        rig.write32(DATA + 0x14 + i * 8, 0x5A5A_5A5A);
+    }
+    // The 16-bit forms, which the assembler doesn't take with a 32-bit
+    // address: the 66h prefix, 0F 01 /r, a disp32.
+    let o16 = |reg: u8, addr: u32| {
+        let mut bytes = vec![0x66, 0x0F, 0x01, reg << 3 | 0x05];
+        bytes.extend_from_slice(&addr.to_le_bytes());
+        bytes
+    };
+    rig.run(|a| {
+        a.lgdt(ptr(image))?;
+        a.lidt(ptr(image))?;
+        a.db(&o16(0, DATA + 0x10))?;
+        a.sgdt(ptr(DATA + 0x18))?;
+        a.db(&o16(1, DATA + 0x20))?;
+        a.sidt(ptr(DATA + 0x28))?;
+        a.db(&o16(2, image))?;
+        a.db(&o16(3, image))?;
+        a.sgdt(ptr(DATA + 0x30))?;
+        a.sidt(ptr(DATA + 0x38))?;
+        a.lgdt(ptr(0x7B00))?;
+        a.lidt(ptr(0x7B08))?;
+        a.hlt()
+    });
+    let stored = |at: u32| (rig.cpu.bus.read_16(at as usize), rig.read32(at + 2));
+    assert_eq!(stored(DATA + 0x10), (0x1234, 0x89AB_CDEF), "16-bit SGDT");
+    assert_eq!(stored(DATA + 0x18), (0x1234, 0x89AB_CDEF), "32-bit SGDT");
+    assert_eq!(stored(DATA + 0x20), (0x1234, 0x89AB_CDEF), "16-bit SIDT");
+    assert_eq!(stored(DATA + 0x28), (0x1234, 0x89AB_CDEF), "32-bit SIDT");
+    assert_eq!(stored(DATA + 0x30), (0x1234, 0x00AB_CDEF), "after a 16-bit LGDT");
+    assert_eq!(stored(DATA + 0x38), (0x1234, 0x00AB_CDEF), "after a 16-bit LIDT");
+}
