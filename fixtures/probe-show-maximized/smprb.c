@@ -63,6 +63,9 @@ static const char *name(UINT m)
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
 {
+    /* Case M watches the window it creates from its first message. */
+    if (logging && !watched)
+        watched = h;
     if (logging && h == watched) {
         const char *n = name(m);
         if (m == WM_WINDOWPOSCHANGING || m == WM_WINDOWPOSCHANGED) {
@@ -305,6 +308,17 @@ void start(void)
         DestroyWindow(parent);
         pump();
     }
+
+    /* M: CreateWindow of a shown WS_MAXIMIZE popup, logged from its
+       first message (Wine's test 3). */
+    put("M CreateWindow WS_POPUP | WS_MAXIMIZE | WS_VISIBLE:\r\n");
+    watched = 0;
+    logging = 1;
+    h = make(WS_POPUP | WS_MAXIMIZE | WS_VISIBLE);
+    logging = 0;
+    state("M created", h);
+    DestroyWindow(h);
+    pump();
 
     UnhookWindowsHookEx(hook);
     put("done\r\n");

@@ -1254,10 +1254,11 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let style = t.var(C_STYLE);
                 if style & WS_VISIBLE != 0 {
+                    // A window made maximized is shown as it is, with
+                    // WM_SHOWWINDOW: Windows 98 SE doesn't maximize it a
+                    // second time (fixtures/probe-show-maximized, M).
                     let cmd = if style & WS_MINIMIZE != 0 {
                         SW_SHOWMINIMIZED
-                    } else if style & WS_MAXIMIZE != 0 {
-                        SW_SHOWMAXIMIZED
                     } else {
                         SW_SHOW
                     };

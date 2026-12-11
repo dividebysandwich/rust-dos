@@ -34,6 +34,8 @@ is.
   the size.
 - L: a WS_CHILD | WS_OVERLAPPEDWINDOW child of a shown window, maximized,
   hidden, moved to 10,10 in its parent and shown maximized.
+- M: CreateWindow of a WS_POPUP | WS_MAXIMIZE | WS_VISIBLE window,
+  logged from its first message (Wine's test 3).
 
 SW_MAXIMIZE is SW_SHOWMAXIMIZED, 3, so it is the same call.
 
@@ -72,6 +74,12 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
   no SWP_NOSIZE or SWP_NOMOVE, and WM_SIZE comes with SIZE_MAXIMIZED
   when the size changed (A, D, F), none when it didn't (B).
 - SW_SHOW of such a window (G) shows it where it is.
+- CreateWindow of a shown maximized window (M) maximizes it once, with
+  HCBT_MINMAX and WM_GETMINMAXINFO, then shows it as SW_SHOW does:
+  WM_SHOWWINDOW and a WM_WINDOWPOSCHANGING with SWP_SHOWWINDOW |
+  SWP_NOSIZE | SWP_NOMOVE. Main called ShowWindow(SW_SHOWMAXIMIZED)
+  there, which on the branch would maximize it a second time; the
+  branch shows it with SW_SHOW.
 - The second WM_GETMINMAXINFO in D, J, K and L comes from
   DefWindowProc's WM_WINDOWPOSCHANGING for a window with a sizing
   border.
