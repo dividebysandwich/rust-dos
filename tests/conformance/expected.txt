@@ -25,8 +25,7 @@ comctl32/header: skipped header.c:1017
 comctl32/header: skipped v6util.h:96
 comctl32/imagelist: imagelist: 1592 tests executed (0 marked as todo, 0 failures), 1 skipped.
 comctl32/imagelist: skipped v6util.h:96
-comctl32/listview: listview: 1702 tests executed (0 marked as todo, 6 failures), 5 skipped.
-comctl32/listview: failed listview.c:1485
+comctl32/listview: listview: 1715 tests executed (0 marked as todo, 5 failures), 5 skipped.
 comctl32/listview: failed listview.c:1856
 comctl32/listview: failed listview.c:3284
 comctl32/listview: failed listview.c:2126
@@ -376,7 +375,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13395 tests executed (0 marked as todo, 319 failures), 6 skipped.
+user32/msg: msg: 13486 tests executed (0 marked as todo, 302 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
 user32/msg: failed msg.c:10734 (x28)
@@ -470,13 +469,9 @@ user32/msg: failed msg.c:11591
 user32/msg: failed msg.c:11598
 user32/msg: failed msg.c:11604
 user32/msg: failed msg.c:11612 (x6)
-user32/msg: failed msg.c:6291 (x4)
-user32/msg: failed msg.c:6301 (x3)
+user32/msg: failed msg.c:6301
 user32/msg: failed msg.c:6306
-user32/msg: failed msg.c:6310 (x3)
-user32/msg: failed msg.c:6316 (x2)
-user32/msg: failed msg.c:6322 (x4)
-user32/msg: failed msg.c:6361
+user32/msg: failed msg.c:6310
 user32/msg: failed msg.c:6383
 user32/msg: failed msg.c:6385
 user32/msg: failed msg.c:6391
@@ -484,8 +479,6 @@ user32/msg: failed msg.c:6395
 user32/msg: failed msg.c:6407
 user32/msg: failed msg.c:6415
 user32/msg: failed msg.c:6418
-user32/msg: failed msg.c:6427
-user32/msg: failed msg.c:6445
 user32/msg: skipped msg.c:6692
 user32/msg: failed msg.c:7171 (x6)
 user32/msg: failed msg.c:7180 (x7)
@@ -533,7 +526,8 @@ user32/msg: failed msg.c:12135
 user32/msg: failed msg.c:12143
 user32/resource: resource: 77 tests executed (0 marked as todo, 0 failures), 1 skipped.
 user32/resource: skipped resource.c:50
-user32/static: static: 41 tests executed (0 marked as todo, 0 failures), 0 skipped.
+user32/static: static: 43 tests executed (0 marked as todo, 2 failures), 0 skipped.
+user32/static: failed static.c:96 (x2)
 user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
