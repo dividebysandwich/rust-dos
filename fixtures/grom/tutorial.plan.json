@@ -63,7 +63,7 @@
      "lin": "1000736D",
      "code": "5F 5E C2 18 00",
      "label": "level",
-     "timeout_ms": 60000
+     "timeout_ms": 140000
     }
    ]
   },

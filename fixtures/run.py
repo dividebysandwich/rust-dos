@@ -786,10 +786,12 @@ def alcohol_files(image):
         for extension in ("sub", "subcode"):
             sub = f"{stem}.{extension}"
             path = in_any_case(image.parent, sub, image.name)
+            # The emulator tries the name as it is spelt first, which the
+            # host can match to a file that in_any_case doesn't find.
+            exact = image.parent / sub
+            same = not exact.is_file() or (path and exact.samefile(path))
+            need(same, f"{image.name}: ambiguous name {sub}")
             if path and path.is_file():
-                exact = image.parent / sub
-                same = not exact.is_file() or exact.samefile(path)
-                need(same, f"{image.name}: ambiguous name {sub}")
                 found[sub.lower()] = path
     return found
 

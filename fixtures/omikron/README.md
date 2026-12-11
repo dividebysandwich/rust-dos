@@ -37,18 +37,19 @@ the deterministic run, Pentium II, 256 MB, the built-in Windows 98 SE),
   `0046163C`, the start of Kay'l's scene (53.3 s). At `kayl` (+45 s)
   Kay'l speaks his first line, and from there the plan presses Enter
   every 3 s to +150 s, through his dialogue, the crossing into Omikron
-  and the first scene in the alley (the attacker, the police robot).
-  The dialogue waits for a key at each line, so the presses come at
-  fixed times after the wait; a press with no line to skip does
-  nothing. By +135 s the player has control in the alley. At `alley`
-  (+160 s) the plan holds Up for 3 s, and at `walked` (+165 s) the
-  player has walked forward.
+  and the first scene in the alley (the attacker, the police robot),
+  with a shot every 15 s (`k060` to `k150`). The dialogue waits for a
+  key at each line, so the presses come at fixed times after the wait;
+  a press with no line to skip does nothing. By +135 s the player has
+  control in the alley. At `alley` (+160 s) the plan holds Up for 3 s,
+  and at `walked` (+165 s) the player has walked forward.
 
 The waits for addresses are kept short: while one is pending, the
 machine runs without the recompiler, which slows the run. That is why
 the alley has no wait of its own.
 
-Results of main eea69e45d (`compare.py --table`):
+Results of main eea69e45d at the stops with a shot (`compare.py
+--table`):
 
 | Stop | Instructions | Picture |
 |---|---|---|
@@ -57,8 +58,12 @@ Results of main eea69e45d (`compare.py --table`):
 | menu+3000 | 1,785,521,023 | `fc0180c2b28bf9fc894c0fac268feb5a` |
 | name+2000 | 1,986,309,789 | `6ab885d2d7f16366b945f2dd2f770dd7` |
 | kayl+45000 | 5,212,747,432 | `43aed27c91992b0771b5685c1125298d` |
+| kayl+60000 | 6,114,912,339 | `b7d40e2d887095c31612e207376ea2c1` |
 | kayl+75000 | 6,976,101,214 | `409f18edd18d812f2a54473a3cc82097` |
+| kayl+90000 | 8,204,515,937 | `ef05ee1bf8a4f3e35f81047d1d9d2235` |
 | kayl+105000 | 9,383,775,008 | `31afc93b9b83ac46bedeb82085f5164b` |
+| kayl+120000 | 10,925,881,884 | `c9f6d12c7e92cc21f1b694f7420f3dcd` |
 | kayl+135000 | 12,202,841,242 | `6f30d6f1bf56ea52c5893ee1b9cda610` |
+| kayl+150000 | 13,250,283,205 | `f228c11e97c0b7cdf6642847a3e6f5ce` |
 | kayl+160000 | 13,916,484,980 | `0edb44fe20369bc26654256c735e8bd7` |
 | kayl+165000 | 14,235,513,145 | `4fe98e2f246eaf4c0fa3bf3ef6a8626e` |

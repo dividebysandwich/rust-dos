@@ -45,7 +45,10 @@ SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
   walked there.
 
 The film that the game plays after New game (an AVI file) ends at once,
-since its first frame can't be read. The plan doesn't depend on it.
+since its first frame can't be read (#3844). The plan doesn't depend on
+it: the wait for the level runs to 140 s after the click, and the stops
+after it to 200 s after power-on, so a film that plays still leaves
+time to reach the level.
 
 On a Voodoo3, `GROM.EXE` stops before the menu, with the game's
 assertion `screen.Init(64, 64)` failing: the game needs A8R8G8B8
