@@ -143,21 +143,23 @@ const ICVERSION: u32 = 0x0104;
 /// (`vidc`, or any with 0) is installed. A handler under 256 is an index
 /// into the type's codecs, which a program counts up from 0 until the
 /// call fails; any other is the codec's FourCC, compared without regard
-/// to case. The ICINFO filled is as Wine's ICInfo fills it: the type and
-/// handler, dwVersionICM and the driver's file, with no name or
+/// to case. The ICINFO filled is as Windows 98 SE's ICInfo fills it
+/// (`fixtures/probe-icinfo-drivers32`): the type and handler,
+/// dwVersionICM and the driver's file, with no flags, version, name or
 /// description (ICGetInfo's). Age of Empires asks for `iv41`, Indeo 4,
 /// before it plays its films.
 ///
 /// A FourCC is also found among SYSTEM.INI's `[drivers32]` keys
 /// (`VIDC.<FourCC>=<driver>`), where a setup that installs a codec puts
 /// it: Windows 98 SE finds such a codec by its FourCC even when its
-/// driver's file isn't there, though not by an index
-/// (`fixtures/probe-icinfo-drivers32`). No decoder here takes it, so
-/// ICOpen still fails, as it does on Windows 98 SE without the file.
-/// Close Combat's setup installs `VIDC.YVU9=iyvu9_32.dll`, and the game
-/// stops with "requires Indeo 4.1" unless ICInfo finds `yvu9`. A FourCC
-/// that isn't installed fails with the type, the handler and
-/// dwVersionICM written, as Windows 98 SE writes them.
+/// driver's file isn't there, though not by an index (the same probe).
+/// No decoder here takes it, so ICOpen still fails, as it does on
+/// Windows 98 SE without the file. Close Combat's setup installs
+/// `VIDC.YVU9=iyvu9_32.dll`, and the game stops with "requires Indeo
+/// 4.1" unless ICInfo finds `yvu9`. A FourCC that isn't installed fails
+/// with the type, the handler and dwVersionICM written, as Windows 98 SE
+/// writes them for `vidc`. The type written is `vidc` for 0 and for
+/// `VIDC` too, which the probe didn't try.
 pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, info] = args else {
         unreachable!()
