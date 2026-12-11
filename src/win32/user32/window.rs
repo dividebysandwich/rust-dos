@@ -1726,13 +1726,15 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => {
                 // A change between minimized, maximized and restored goes
                 // by the CBT hook, and a window to maximize is asked its
-                // size.
+                // size. SW_SHOWMAXIMIZED goes by the hook even for a
+                // window maximized already, as on Windows 98 SE
+                // (fixtures/probe-show-maximized).
                 let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
                 let changes = match cmd {
                     SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
                         style & WS_MINIMIZE == 0
                     }
-                    SW_SHOWMAXIMIZED => style & WS_MAXIMIZE == 0,
+                    SW_SHOWMAXIMIZED => true,
                     SW_HIDE | SW_SHOWNA | SW_SHOW => false,
                     _ => style & (WS_MINIMIZE | WS_MAXIMIZE) != 0,
                 };
@@ -1755,7 +1757,22 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.step = 30;
                     continue;
                 }
-                write_min_max(cpu, hwnd, t.scratch);
+                let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                // A window shown and maximized already stays as it is.
+                // One maximized but hidden is maximized again: from where
+                // it is now, which is where WM_GETMINMAXINFO's
+                // ptMaxPosition says it goes, at the maximized size
+                // (fixtures/probe-show-maximized, A, C and E).
+                if cmd == SW_SHOWMAXIMIZED && style & WS_MAXIMIZE != 0 {
+                    if style & WS_VISIBLE != 0 {
+                        return Next::Done(was as u32);
+                    }
+                    write_min_max(cpu, hwnd, t.scratch);
+                    let rect = user(cpu).window(hwnd).map_or_else(Rect::default, |w| w.rect);
+                    write_words(cpu, t.scratch + 16, &[rect.left as u32, rect.top as u32]);
+                } else {
+                    write_min_max(cpu, hwnd, t.scratch);
+                }
                 t.set(S_MINMAX, 1);
                 return send(cpu, hwnd, WM_GETMINMAXINFO, 0, t.scratch, 30);
             }
@@ -1800,17 +1817,31 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     SW_SHOWMAXIMIZED | 3 if cmd == SW_SHOWMAXIMIZED => {
                         swp |= SWP_SHOWWINDOW | SWP_FRAMECHANGED;
-                        if style & WS_MAXIMIZE == 0 {
-                            new = maximize(cpu, hwnd);
-                            if t.var(S_MINMAX) != 0 {
-                                // Where and how big WM_GETMINMAXINFO says.
-                                let mm = read_words(cpu, t.scratch, 6);
-                                let (cx, cy) = (mm[2] as i32, mm[3] as i32);
-                                new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                        // A hidden window maximized already is maximized
+                        // again (step 20), with no change of state.
+                        let again = style & WS_MAXIMIZE != 0;
+                        let default = maximize(cpu, hwnd);
+                        new = default;
+                        if t.var(S_MINMAX) != 0 {
+                            // Where and how big WM_GETMINMAXINFO says.
+                            let mm = read_words(cpu, t.scratch, 6);
+                            let (cx, cy) = (mm[2] as i32, mm[3] as i32);
+                            new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
+                            // A captioned window maximized again at the
+                            // full size goes where a new maximize puts it,
+                            // whatever ptMaxPosition says: Windows 98 SE
+                            // takes it to the work area's corner, while a
+                            // popup stays where it is
+                            // (fixtures/probe-show-maximized, D and A).
+                            if again
+                                && style & WS_CAPTION == WS_CAPTION
+                                && (cx, cy) == (default.width(), default.height())
+                            {
+                                new = default;
                             }
+                        }
+                        if !again {
                             swp |= SWP_STATECHANGED;
-                        } else {
-                            swp |= SWP_NOSIZE | SWP_NOMOVE;
                         }
                     }
                     SW_SHOWNA => {
@@ -2092,7 +2123,9 @@ fn maximize(cpu: &mut Cpu, hwnd: u32) -> Rect {
     };
     let area = Rect::sized(0, 0, area.width(), area.height());
     let w = state.window_mut(hwnd).unwrap();
-    if w.style & WS_MINIMIZE == 0 {
+    // A window minimized or maximized already keeps the normal rectangle
+    // it had before.
+    if w.style & (WS_MINIMIZE | WS_MAXIMIZE) == 0 {
         w.normal = w.rect;
     }
     w.flags |= RESTORE_MAX;
