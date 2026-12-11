@@ -56,6 +56,3 @@ answers at the stop, and the loudest sample since the stop before.
 | 60000 | 60000000003 | 2820605081 | `815d1fdeea98f1c3e7bd75ca4c20bb93` | `320ded1525a19c4c27a4458e5156b05e` | 24750 |
 | 75000 | 75000000003 | 4934129574 | `3ce0c261cee7d2f3829029a005d5bbe0` | `d314d15ecbca1c8e1213157d6341bfab` | 24075 |
 | 85000 | 85000000003 | 6371528243 | `d8fcc7cb9d6905d65ccf7f9743eb0e32` | `c6737efc0a4744c5ab94c783f706a968` | 20657 |
-
-The instructions at 30 and 40 s are few because the game waits for the
-film, which the emulator's multimedia thread plays.
