@@ -1066,7 +1066,7 @@ fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) ->
             .iter()
             .map(|&[r, g, b]| u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16)
             .collect();
-        let is_own = colours.get(first..first + own.len()) == Some(&own[..]);
+        let is_own = colours.get(first..first + own.len()) == Some(own);
         (!is_own).then_some(colours)
     };
     let vfw = &mut crate::win32::process(cpu).vfw;
