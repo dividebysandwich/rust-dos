@@ -801,6 +801,11 @@ Doesn't reach:
 - ICInfo: Outlaw Racers' films go through `ICLocate` and call no
   ICInfo; Age of Empires II's and Civilization II: Multiplayer Gold
   Edition's programs don't import it (#3878).
+- MCI_PUT and MCI_WHERE of a digitalvideo device's window: only Close
+  Combat (`fixtures/close-combat/start-films.plan.json`) sends them.
+  Men in Black and Star Wars: Galactic Battlegrounds play through
+  MCIWnd, which sends neither, and no other run on the machine had them
+  (#3886).
 - MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
   (RGB555) and Leadfoot (RGB565) take other paths (#2328).
 - Sound through `AVIStreamRead`: Outlaw Racers reads its films that way,
