@@ -367,20 +367,23 @@ const TWO_STEPS: f64 = FINE_STEP * FINE_STEP;
 /// disk read, another process) leaves a few long frames that read as lag,
 /// and a limit that rose a step per half a minute held Carmageddon II at
 /// 12 frames a second for minutes after a stall of a second (#3812).
-/// After the host has kept up for `lag_wait` windows of emulated time
-/// (`WINDOW_NS`; `RETEST` at first), the limit is tried. At `RETEST` it
-/// ends whole, and a search with frames goes back to `Limit::back`, the
-/// speed the host kept up at before it fell, as a step up that is
-/// watched frame by frame. Where it waited longer it rises halfway, in
-/// the logarithm, to a step under where the host fell behind
-/// (`fell_at`), and by `FINE_STEP` at least. A fall within
-/// `AGAIN_WINDOWS` of a trial fails it: the limit comes back as any limit
-/// does, and the wait doubles, up to `LAGGED_WINDOWS`, so a host that
-/// can't run a speed meets it after 2, 4 and 8 s and then every 15 s. A
-/// trial that holds that long, and each `AGAIN_WINDOWS` without a limit
-/// after it, halves the wait again. The windows count emulated time, so a
-/// low frame rate doesn't stretch the wait: 30 measurements of 20 frames
-/// took a minute at 12 frames a second.
+/// After the host has kept up at the limit for `lag_wait` windows of
+/// emulated time (`WINDOW_NS`; `RETEST` at first), the limit is tried;
+/// windows the search spends under it show nothing of its speed and
+/// don't count. At `RETEST`, a limit with a speed the host kept up at
+/// before it fell (`Limit::back`) ends whole, and a search with frames
+/// goes back there, as a step up that is watched frame by frame.
+/// Otherwise, or where it waited longer, it rises halfway, in the
+/// logarithm, to a step under where the host fell behind (`fell_at`), and
+/// by `FINE_STEP` at least, and ends once it passes what the host has. A
+/// fall within `AGAIN_WINDOWS` at the speed a trial tried fails it: the
+/// limit comes back as any limit does, and the wait doubles, up to
+/// `LAGGED_WINDOWS`, so a host that can't run a speed meets it after 2, 4
+/// and 8 s and then every 15 s. A trial that holds until the next, and
+/// each `AGAIN_WINDOWS` without a limit after it, halves the wait again.
+/// The windows count emulated time, so a low frame rate doesn't stretch
+/// the wait: 30 measurements of 20 frames took a minute at 12 frames a
+/// second.
 ///
 /// A scene that takes more work says nothing of a limit a lighter one
 /// found (Unreal's 60 frame a second fly-through at 100,000 and the 10
@@ -2010,8 +2013,6 @@ impl Frames {
     }
 }
 
-/// Finds the speed for `CpuSpeed::Auto`.
-#[derive(Clone, Debug)]
 /// The most the speed goes to since the host fell behind (`KEPT_UP`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Limit {
@@ -2020,11 +2021,14 @@ struct Limit {
     left: u32,
     /// Where the search goes back to when the limit ends whole: the
     /// highest speed of this limit's falls that came after a measurement
-    /// that kept up at that speed. None where none did (a step up that
-    /// was never kept), as the speed it holds then is what the host had.
+    /// with frames that kept up at that speed or more. None where none
+    /// did (a step up that was never kept), as the speed it holds then is
+    /// what the host had.
     back: Option<u32>,
 }
 
+/// Finds the speed for `CpuSpeed::Auto`.
+#[derive(Clone, Debug)]
 pub struct AutoSpeed {
     /// The speed of real-mode programs without frames to go by, and the
     /// least there is.
@@ -2086,12 +2090,14 @@ pub struct AutoSpeed {
     /// The windows a limit waits before it is tried (`RETEST` to
     /// `LAGGED_WINDOWS`, see `KEPT_UP`).
     lag_wait: u32,
-    /// A trial under judgement: the limit it left, and that limit's
-    /// `back`. A fall before `AGAIN_WINDOWS` pass fails it.
+    /// A trial under judgement: the speed it tried (the limit raised, or
+    /// the speed gone back to), and the limit's `back`. A fall before
+    /// `AGAIN_WINDOWS` at that speed pass fails it.
     tried: Option<(u32, Option<u32>)>,
     /// Windows without a fall since the last trial, fall or halving of
-    /// `lag_wait`, counted while a trial is under judgement or no limit
-    /// is set: a limit held says nothing of the speeds above it.
+    /// `lag_wait`, counted while the speed runs at what a trial under
+    /// judgement tried, or no limit is set: a limit held says nothing of
+    /// the speeds above it.
     calm: u32,
     /// The speed of the last measurement that kept up and was no fall.
     kept_at: Option<u32>,
@@ -2516,7 +2522,7 @@ impl AutoSpeed {
         self.limit_fails += 1;
         if trace() {
             eprintln!(
-                "[auto] a trial failed at {}: the limit was {}, next in {} windows",
+                "[auto] a trial failed at {}: it tried {}, next in {} windows",
                 at, most, self.lag_wait
             );
         }
@@ -3448,7 +3454,10 @@ impl AutoSpeed {
             // of the limit's and a failed trial's (see `Limit::back`).
             let was = self.lagged;
             let tried = self.trial_failed(current);
-            let here = self.kept_at.filter(|&kept| kept == current);
+            let here = self
+                .kept_at
+                .filter(|&kept| kept >= current)
+                .map(|_| current);
             let back = here.max(was.and_then(|limit| limit.back)).max(tried);
             self.calm = 0;
             self.limits += u64::from(was.is_none());
@@ -3464,67 +3473,8 @@ impl AutoSpeed {
             self.far_more = 0;
             self.slow_host = Some(slow.map_or(host_max, |h| h.min(host_max)));
         }
-        // A trial that held for `AGAIN_WINDOWS`, and each `AGAIN_WINDOWS`
-        // without a limit after it, halve the wait. Before the count down
-        // below, so that a limit tried in the same measurement halves it
-        // once.
-        if !lagged && (self.tried.is_some() || self.lagged.is_none()) {
-            self.calm += self.windows;
-            if self.calm >= AGAIN_WINDOWS {
-                self.calm = 0;
-                self.tried = None;
-                self.lag_wait = (self.lag_wait / 2).max(RETEST);
-            }
-        }
-        // The limit is tried once the host has kept up for its wait (see
-        // `KEPT_UP`). The estimate dipping to the limit doesn't end it.
-        let mut restore = None;
-        if let (false, Some(limit)) = (lagged, self.lagged) {
-            let left = limit.left.saturating_sub(self.windows);
-            if left > 0 {
-                self.lagged = Some(Limit { left, ..limit });
-            } else {
-                // The trial before this one held.
-                if self.tried.is_some() {
-                    self.lag_wait = (self.lag_wait / 2).max(RETEST);
-                }
-                self.tried = Some((limit.most, limit.back));
-                self.calm = 0;
-                if self.lag_wait <= RETEST {
-                    self.lagged = None;
-                    self.fell_at = None;
-                    self.unsure = true;
-                    (self.pace, self.behind, self.slipped) = (1.0, false, None);
-                    self.limit_lifts += 1;
-                    restore = limit.back;
-                    if trace() {
-                        eprintln!(
-                            "[auto] limit at {} ends after {} windows: back to {:?}",
-                            limit.most, self.lag_wait, limit.back
-                        );
-                    }
-                } else {
-                    // Halfway, in the logarithm, to a step under where the
-                    // host fell behind, and a step at least.
-                    let under = self.fell_at.map_or(0.0, |at| at as f64 / FINE_STEP);
-                    let most =
-                        (limit.most as f64 * FINE_STEP).max((limit.most as f64 * under).sqrt());
-                    let most = most as u32;
-                    self.lagged = (most < top).then_some(Limit {
-                        most,
-                        left: self.lag_wait,
-                        ..limit
-                    });
-                    if trace() {
-                        eprintln!(
-                            "[auto] limit at {} rises to {}, next in {} windows",
-                            limit.most, most, self.lag_wait
-                        );
-                    }
-                }
-            }
-        }
-        // The limits end once the host has shown far more (`far_more`).
+        // The limits end once the host has shown far more (`far_more`),
+        // before a trial would: that ends them with `fell_at`.
         if let Some(Limit { most, .. }) = self.lagged {
             let far = host_max as f64 >= most as f64 * FIRST_STEP
                 && self
@@ -3536,6 +3486,85 @@ impl AutoSpeed {
                 self.lagged = None;
                 self.fell_at = None;
                 self.unsure = true;
+            }
+        }
+        // A trial that held for `AGAIN_WINDOWS` at the speed it tried, and
+        // each `AGAIN_WINDOWS` without a limit after it, halve the wait.
+        // Before the count down below, so that a limit tried in the same
+        // measurement halves it once.
+        let tried_here = self.tried.is_some_and(|(at, _)| c * 1.01 >= at as f64);
+        if !lagged && (tried_here || self.lagged.is_none()) {
+            self.calm += self.windows;
+            if self.calm >= AGAIN_WINDOWS {
+                self.calm = 0;
+                self.tried = None;
+                self.lag_wait = (self.lag_wait / 2).max(RETEST);
+            }
+        }
+        // The limit is tried once the host has kept up for its wait (see
+        // `KEPT_UP`). The estimate dipping to the limit doesn't end it.
+        let mut restore = None;
+        // Only the windows the speed ran at the limit count: under it, the
+        // host shows nothing of whether it runs it (a search that holds
+        // below for its own reasons).
+        let at_limit = self
+            .lagged
+            .is_some_and(|limit| c * 1.01 >= limit.most as f64);
+        if let (false, Some(limit), true) = (lagged, self.lagged, at_limit) {
+            let left = limit.left.saturating_sub(self.windows);
+            if left > 0 {
+                self.lagged = Some(Limit { left, ..limit });
+            } else {
+                // The trial before this one held.
+                if self.tried.is_some() {
+                    self.lag_wait = (self.lag_wait / 2).max(RETEST);
+                }
+                self.calm = 0;
+                if let Some(back) = limit.back.filter(|_| self.lag_wait <= RETEST) {
+                    // Steps up past `back` still go a `FINE_STEP` at a time
+                    // (`fell_at`): cleared, the next step up would go to
+                    // the estimate at once.
+                    self.lagged = None;
+                    self.fell_at = Some(back);
+                    self.unsure = true;
+                    (self.pace, self.behind, self.slipped) = (1.0, false, None);
+                    self.limit_lifts += 1;
+                    restore = Some(back);
+                    self.tried = Some((back, Some(back)));
+                    if trace() {
+                        eprintln!(
+                            "[auto] limit at {} ends after {} windows: back to {}",
+                            limit.most, self.lag_wait, back
+                        );
+                    }
+                } else {
+                    // Without a speed the host kept up at to go back to (a
+                    // step up that fell behind, a load without frames),
+                    // ending it whole would jump: to the estimate, or a
+                    // faster CPU model's least speed to a step past where
+                    // the host fell behind, two past the limit. Omikron's
+                    // dialogue went from 23,000 to 45,000 or 30,417, with
+                    // frames of 77 ms until the watch ended them.
+                    // Halfway, in the logarithm, to a step under where the
+                    // host fell behind, and a step at least.
+                    let under = self.fell_at.map_or(0.0, |at| at as f64 / FINE_STEP);
+                    let most =
+                        (limit.most as f64 * FINE_STEP).max((limit.most as f64 * under).sqrt());
+                    let most = most as u32;
+                    self.lagged = (most < top).then_some(Limit {
+                        most,
+                        left: self.lag_wait,
+                        ..limit
+                    });
+                    self.limit_lifts += u64::from(self.lagged.is_none());
+                    self.tried = Some((most, limit.back));
+                    if trace() {
+                        eprintln!(
+                            "[auto] limit at {} rises to {}, next in {} windows",
+                            limit.most, most, self.lag_wait
+                        );
+                    }
+                }
             }
         }
         // Limits that ended, here or as they rose past what the host has,
@@ -4713,17 +4742,25 @@ mod tests {
         };
         assert_eq!(auto.decide(60_000, &behind, true, 60_000), 52_174);
         // The estimate rises to 70000 and holds the least speed there no
-        // more than the cap does: the cap holds it until its trial, after
-        // `RETEST` windows the host keeps up, and the estimate then.
+        // more than the cap does. With no speed the host kept up at to go
+        // back to, the cap rises once the speed has run at it for
+        // `RETEST` windows, a step or halfway to a step under where the
+        // host fell behind, and ends once it rises past the estimate. The
+        // search steps up to each new cap in its own time.
         let mut speed = 52_174;
-        for _ in 1..RETEST {
+        let cap = |auto: &AutoSpeed| auto.lagged.map(|limit| limit.most);
+        let mut caps = vec![cap(&auto)];
+        for _ in 0..4 * HOLD_WINDOWS {
             speed = auto.decide(speed, &myth(speed), true, 70_000);
-            assert_eq!(speed, 52_174);
+            assert!(cap(&auto).is_none_or(|most| speed <= most), "{speed}");
+            if caps.last() != Some(&cap(&auto)) {
+                caps.push(cap(&auto));
+            }
         }
-        speed = auto.decide(speed, &myth(speed), true, 70_000);
-        assert_eq!(auto.lagged, None);
-        assert_eq!(speed, 70_000);
+        assert_eq!(caps, [Some(52_174), Some(60_000), Some(69_000), None]);
         assert_eq!(auto.limit_counts(), (1, 1, 0));
+        // The speed goes to the least speed the estimate gives.
+        assert_eq!(speed, 70_000);
     }
 
     /// Carmageddon II on the grid (#3812): 30 frames a second from 180,689
@@ -4866,73 +4903,85 @@ mod tests {
 
     #[test]
     fn a_host_that_cannot_run_a_speed_meets_it_less_and_less_often() {
-        // The host keeps real time up to 100,000 only, while its estimate
-        // reads 160,000, and Myth wants more than that for its frames. The
-        // trials come after 4, 8, 16 and then 30 windows.
+        // A game that draws its 30 frames a second from 120,000 up, on a
+        // host whose estimate reads 160,000. It keeps up with 140,000 at
+        // first, and then only with 100,000 (another program took the
+        // rest). The trials of the speed it held come after 4, 8, 16 and
+        // then 30 windows, and fail.
+        let program = |speed: u32| Measurement {
+            fps: Some((speed as f64 * 30.0 / 120_000.0).min(30.0)),
+            refresh: 60.0,
+            ..STILL
+        };
         let mut auto = past_start(AutoSpeed::new(3000, None));
         let mut speed = 90_000;
-        let mut behind = Vec::new();
+        let (mut behind, mut fails) = (Vec::new(), Vec::new());
         for i in 0..400 {
-            let pace = (100_000.0 / speed as f64).min(1.0);
+            let host = if i < 100 { 140_000.0 } else { 100_000.0 };
+            let pace = (host / speed as f64).min(1.0);
             let m = Measurement {
                 pace,
-                ..myth(speed)
+                ..program(speed)
             };
-            if pace < KEPT_UP {
+            if i >= 100 && pace < KEPT_UP {
                 behind.push(i);
             }
+            let failed = auto.limit_counts().2;
             speed = auto.decide(speed, &m, true, 160_000);
+            if auto.limit_counts().2 > failed {
+                fails.push(i);
+            }
         }
-        // Episodes behind start where the one before is over two
-        // measurements back.
-        let starts: Vec<usize> = behind
-            .iter()
-            .enumerate()
-            .filter(|&(k, &i)| k == 0 || i > behind[k - 1] + 2)
-            .map(|(_, &i)| i)
-            .collect();
-        let gaps: Vec<usize> = starts.windows(2).map(|w| w[1] - w[0]).collect();
-        assert!(gaps.len() >= 4, "{starts:?}");
+        let gaps: Vec<usize> = fails.windows(2).map(|w| w[1] - w[0]).collect();
+        let report = format!("fails {fails:?}, behind {behind:?}");
+        assert!(gaps.len() >= 4, "{report}");
         // The waits grow, and a host that keeps failing meets the speed
-        // every `LAGGED_WINDOWS` at most, main's rate.
-        assert!(gaps[..3].windows(2).all(|w| w[1] > w[0]), "{gaps:?}");
-        let late = &gaps[gaps.len() / 2..];
+        // every `LAGGED_WINDOWS` at most, main's rate at 30 frames a
+        // second.
+        assert!(gaps[..3].windows(2).all(|w| w[1] > w[0]), "{report}");
+        let late = &gaps[3..];
         assert!(
             late.iter().all(|&gap| gap > LAGGED_WINDOWS as usize),
-            "{gaps:?}"
+            "{report}"
         );
-        // Behind for a few measurements each time.
-        let later = behind.iter().filter(|&&i| i >= 100).count();
-        assert!(later <= 300 / LAGGED_WINDOWS as usize * 3, "{behind:?}");
         assert_eq!(auto.lag_wait, LAGGED_WINDOWS);
+        // Behind for a measurement or two each time.
+        assert!(behind.len() <= 2 * (fails.len() + 2), "{report}");
     }
 
     #[test]
     fn a_trial_that_holds_halves_the_wait() {
-        // A limit that failed its trials twice waits 16 windows, and rises
-        // halfway to where the host fell behind. Each trial that holds
-        // until the next halves the wait, and the limit ends whole once
-        // the wait is back at `RETEST`.
+        // A limit that failed its trials twice waits 16 windows at its
+        // speed, then rises halfway to where the host fell behind. Each
+        // trial that holds until the next halves the wait, and the limit
+        // ends once it rises to what the host has. The game draws more at
+        // each speed up, so the search goes up to each limit.
+        // The estimate stays under `FIRST_STEP` times the limits, which
+        // would end them (`far_more`).
+        const HOST: u32 = 300_000;
+        let wants = |speed: u32| Measurement {
+            fps: Some(speed as f64 / 10_000.0),
+            refresh: 60.0,
+            ..STILL
+        };
         let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.lag_wait = 4 * RETEST;
         auto.fell_at = Some(400_000);
         auto.lagged = limit(100_000, 1);
         let mut speed = 100_000;
-        speed = auto.decide(speed, &STILL, true, HOST);
-        assert_eq!(auto.lag_wait, 4 * RETEST);
-        assert!(auto.tried.is_some());
-        let rose = auto.lagged.unwrap();
-        assert_eq!(rose.left, 4 * RETEST);
-        for _ in 0..4 * RETEST {
-            speed = auto.decide(speed, &STILL, true, HOST);
+        let mut waits = Vec::new();
+        for _ in 0..8 * HOLD_WINDOWS {
+            let was = auto.lagged.map(|limit| limit.most);
+            speed = auto.decide(speed, &wants(speed), true, HOST);
+            match auto.lagged {
+                Some(limit) if was != Some(limit.most) => waits.push(limit.left),
+                Some(_) => {}
+                None => break,
+            }
         }
-        assert_eq!(auto.lag_wait, 2 * RETEST);
-        assert!(auto.lagged.unwrap().most > rose.most);
-        for _ in 0..2 * RETEST {
-            speed = auto.decide(speed, &STILL, true, HOST);
-        }
-        assert_eq!(auto.lag_wait, RETEST);
+        assert_eq!(waits, [4 * RETEST, 2 * RETEST, RETEST]);
         assert_eq!(auto.lagged, None);
+        assert_eq!(auto.lag_wait, RETEST);
         assert_eq!(auto.limit_counts(), (0, 1, 0));
     }
 
@@ -4940,6 +4989,7 @@ mod tests {
     fn calm_windows_forget_a_failed_trial() {
         // After a trial failed, each `AGAIN_WINDOWS` without a limit halves
         // the wait again, down to `RETEST`; a limit held counts none.
+        const HOST: u32 = 150_000;
         let mut auto = past_start(AutoSpeed::new(3000, None));
         auto.lag_wait = LAGGED_WINDOWS;
         auto.lagged = limit(50_000, 1000);
@@ -4968,7 +5018,7 @@ mod tests {
             auto.lag_wait = 2 * RETEST;
             auto.fell_at = Some(fell_at);
             auto.lagged = limit(most, 1);
-            auto.decide(most / 2, &STILL, true, HOST);
+            auto.decide(most, &STILL, true, HOST);
             auto.lagged.map(|limit| limit.most)
         };
         // Halfway in the logarithm to a step under 400,000.
@@ -4987,10 +5037,17 @@ mod tests {
         // At 12 frames a second a measurement of 20 frames spans three
         // windows: the limit is tried after two of them, not four.
         let mut auto = past_start(AutoSpeed::new(3000, None));
-        auto.lagged = limit(50_000, RETEST);
+        let kept = |left| {
+            Some(Limit {
+                most: 50_000,
+                left,
+                back: Some(60_000),
+            })
+        };
+        auto.lagged = kept(RETEST);
         auto.windows = 3;
         auto.decide(50_000, &STILL, true, HOST);
-        assert_eq!(auto.lagged, limit(50_000, RETEST - 3));
+        assert_eq!(auto.lagged, kept(RETEST - 3));
         auto.decide(50_000, &STILL, true, HOST);
         assert_eq!(auto.lagged, None);
     }
@@ -7437,10 +7494,13 @@ mod tests {
         auto.decide(speed, &behind(speed), true, HOST);
         speed = auto.decide(speed, &behind(speed), true, HOST);
         assert!(auto.lagged.is_some());
-        for _ in 0..2 * JUDGED {
+        // Until the limit's trial, the estimate reading far more doesn't
+        // end it.
+        for _ in 1..RETEST {
             speed = auto.decide(speed, &program(speed), true, HOST);
         }
         assert!(auto.lagged.is_some(), "{speed}");
+        assert_eq!(auto.far_more, 0);
         // Limits a heavier scene ended after that measurement's check: the
         // next fall behind starts its own slow host.
         let mut auto = past_start(AutoSpeed::new(3000, None));
