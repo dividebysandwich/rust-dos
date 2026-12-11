@@ -1599,6 +1599,12 @@ pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
     text::read_wide_string(cpu, at)
 }
 
+/// lstrcmpA's comparison of two Unicode strings, without their zeros:
+/// CompareString's word sort, with case.
+pub fn compare_wide(a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    sort::compare(0, a, b)
+}
+
 /// lstrcmpiA's comparison of two strings of the code page `page`,
 /// without their zeros.
 pub fn compare_nocase(

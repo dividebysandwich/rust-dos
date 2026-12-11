@@ -5804,6 +5804,7 @@ PathFindExtensionW
 PathFindFileNameW
 UrlIsW
 CreateFileWrapW
+StrCmpNW
 
 DLL D3D9.DLL
 Direct3DShaderValidatorCreate9

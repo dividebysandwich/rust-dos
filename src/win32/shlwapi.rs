@@ -86,6 +86,7 @@ static APIS: &[Api] = &[
     stdcall("PathFindFileNameW", 476, 1, path_find_file_name_w),
     stdcall("UrlIsW", 704, 2, url_is_w),
     stdcall("CreateFileWrapW", 52, 7, create_file_wrap_w),
+    stdcall("StrCmpNW", 640, 3, str_cmp_n_w),
 ];
 
 const TRUE: u32 = 1;
@@ -425,7 +426,10 @@ fn path_search_and_qualify_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // The drive's letter stays as the path writes it.
         if let [d, b':', ..] = name.as_bytes()
             && d.is_ascii_alphabetic()
-            && full.as_bytes().first().is_some_and(|f| f.eq_ignore_ascii_case(d))
+            && full
+                .as_bytes()
+                .first()
+                .is_some_and(|f| f.eq_ignore_ascii_case(d))
         {
             full.replace_range(..1, &name[..1]);
         }
@@ -657,7 +661,6 @@ fn path_find_file_name_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(at + 2 * file_name_at(&path) as u32)
 }
 
-
 /// CreateFileWrapW(name, access, share, security, disposition, flags,
 /// template), ordinal 52: CreateFileA of the name in ANSI. NULL gives
 /// INVALID_HANDLE_VALUE and ERROR_PATH_NOT_FOUND, as CreateFileA does.
@@ -668,6 +671,34 @@ fn create_file_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let name = ansi_at(cpu, args[0])?;
     kernel32::create_file_named(cpu, &crate::dosstr::from_bytes(&name), args)
+}
+
+/// StrCmpNW(a, b, count): -1, 0 or 1 as the first `count` characters of
+/// `a` sort before, with or after those of `b`, by lstrcmpA's word sort:
+/// "abc" before "ABC", "ab" before "a-b", 'é' before 'f'. A count of 0
+/// or less gives 0. NULL is taken as an empty string; the probe passed
+/// none.
+fn str_cmp_n_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[a, b, count] = args else { unreachable!() };
+    let Ok(count) = usize::try_from(count as i32) else {
+        return Some(0);
+    };
+    if count == 0 {
+        return Some(0);
+    }
+    let mut first = if a == 0 {
+        Vec::new()
+    } else {
+        kernel32::read_wide_string(cpu, a)?
+    };
+    let mut second = if b == 0 {
+        Vec::new()
+    } else {
+        kernel32::read_wide_string(cpu, b)?
+    };
+    first.truncate(count);
+    second.truncate(count);
+    Some(kernel32::compare_wide(&first, &second) as i32 as u32)
 }
 
 #[cfg(test)]
@@ -704,7 +735,12 @@ mod tests {
         ] {
             assert!(has_scheme(&w(url)), "{url}");
         }
-        for path in [".\\resources\\Effects.xml", "C:\\WINDOWS\\WIN.INI", "a:b", ""] {
+        for path in [
+            ".\\resources\\Effects.xml",
+            "C:\\WINDOWS\\WIN.INI",
+            "a:b",
+            "",
+        ] {
             assert!(!has_scheme(&w(path)), "{path}");
         }
     }
@@ -728,7 +764,10 @@ mod tests {
     #[test]
     fn a_path_becomes_a_file_url() {
         let url = |p: &[u8]| String::from_utf8(file_url(p)).unwrap();
-        assert_eq!(url(b"C:\\URLPROBE\\THERE.XML"), "file:///C:/URLPROBE/THERE.XML");
+        assert_eq!(
+            url(b"C:\\URLPROBE\\THERE.XML"),
+            "file:///C:/URLPROBE/THERE.XML"
+        );
         assert_eq!(
             url(b"C:\\Program Files\\a b.xml"),
             "file:///C:/Program%20Files/a%20b.xml"
@@ -740,7 +779,10 @@ mod tests {
         assert_eq!(url(b"C:\\a\xe9b.xml"), "file:///C:/a%E9b.xml");
         assert_eq!(url(b"c:/a/b.xml"), "file:///c:/a/b.xml");
         assert_eq!(url(b"C:\\"), "file:///C:/");
-        assert_eq!(url(b"\\\\server\\share\\a.xml"), "file://server/share/a.xml");
+        assert_eq!(
+            url(b"\\\\server\\share\\a.xml"),
+            "file://server/share/a.xml"
+        );
         assert_eq!(url(b"SUB\\THERE.XML"), "file:SUB/THERE.XML");
         assert_eq!(url(b"http://host/a.xml"), "http://host/a.xml");
         assert_eq!(url(b"file:///C:/a.xml"), "file:///C:/a.xml");
@@ -752,7 +794,10 @@ mod tests {
     fn a_file_url_becomes_a_path() {
         let path = |u: &[u8]| url_file_path(u).map(|p| String::from_utf8(p).unwrap());
         let some = |p: &str| Some(p.to_string());
-        assert_eq!(path(b"file:///C:/URLPROBE/THERE.XML"), some("C:\\URLPROBE\\THERE.XML"));
+        assert_eq!(
+            path(b"file:///C:/URLPROBE/THERE.XML"),
+            some("C:\\URLPROBE\\THERE.XML")
+        );
         assert_eq!(
             path(b"file:///C:/Program%20Files/a%20b.xml"),
             some("C:\\Program Files\\a b.xml")
@@ -760,7 +805,10 @@ mod tests {
         assert_eq!(path(b"file://C:\\a\\b.xml"), some("C:\\a\\b.xml"));
         assert_eq!(path(b"file:C:/a/b.xml"), some("C:\\a\\b.xml"));
         assert_eq!(path(b"file:///C|/a/b.xml"), some("C:\\a\\b.xml"));
-        assert_eq!(path(b"file://server/share/a.xml"), some("\\\\server\\share\\a.xml"));
+        assert_eq!(
+            path(b"file://server/share/a.xml"),
+            some("\\\\server\\share\\a.xml")
+        );
         assert_eq!(path(b"file:///C:/a.xml#frag"), some("C:\\a.xml"));
         assert_eq!(path(b"FILE:///C:/a.xml"), some("C:\\a.xml"));
         assert_eq!(path(b"http://host/a.xml"), None);
@@ -770,7 +818,11 @@ mod tests {
     /// The probe's UrlIsW cases on Windows 98 SE, kinds 0 to 6.
     #[test]
     fn kinds_of_urls() {
-        let kinds = |u: &str| (0..7).map(|k| u8::from(url_is(&w(u), k))).collect::<Vec<_>>();
+        let kinds = |u: &str| {
+            (0..7)
+                .map(|k| u8::from(url_is(&w(u), k)))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(kinds("file:///C:/a.xml"), [1, 0, 0, 1, 0, 0, 0]);
         assert_eq!(kinds("file:///C:/dir/"), [1, 0, 0, 1, 0, 1, 0]);
         assert_eq!(kinds("http://host/a.xml?q=1"), [1, 0, 0, 0, 0, 0, 1]);

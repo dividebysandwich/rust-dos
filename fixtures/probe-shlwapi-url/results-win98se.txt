@@ -43,4 +43,78 @@ PathSearchAndQualifyW("\WINDOWS\WIN.INI", room 260) = 1, GetLastError 1234, "C:\
 PathSearchAndQualifyW("c:\windows\win.ini", room 260) = 1, GetLastError 1234, "c:\windows\win.ini"
 PathSearchAndQualifyW("SUB\THERE.XML", room 8) = 1, GetLastError 111, ""
 PathSearchAndQualifyW("", room 260) = 0, GetLastError 161, ""
+UrlCreateFromPathW there, PathCreateFromUrlW there, UrlCanonicalizeW there, UrlIsW there, UrlGetLocationW there, PathFindExtensionW there, PathFindFileNameW there
+UrlCreateFromPathW("C:\URLPROBE\SUB\THERE.XML", room 260, flags 0) = 0, GetLastError 1234, count 33, "file:///C:/URLPROBE/SUB/THERE.XML"
+UrlCreateFromPathW("C:\Program Files\Etherlords II\a b.xml", room 260, flags 0) = 0, GetLastError 1234, count 52, "file:///C:/Program%20Files/Etherlords%20II/a%20b.xml"
+UrlCreateFromPathW("C:\a#b%c&d?e;f=g+h'i~j.xml", room 260, flags 0) = 0, GetLastError 1234, count 42, "file:///C:/a%23b%25c%26d%3Fe;f=g+h'i~j.xml"
+UrlCreateFromPathW("C:\a<e9>b.xml", room 260, flags 0) = 0, GetLastError 1234, count 20, "file:///C:/a%E9b.xml"
+UrlCreateFromPathW("c:/a/b.xml", room 260, flags 0) = 0, GetLastError 1234, count 18, "file:///c:/a/b.xml"
+UrlCreateFromPathW("C:\", room 260, flags 0) = 0, GetLastError 1234, count 11, "file:///C:/"
+UrlCreateFromPathW("\\server\share\a.xml", room 260, flags 0) = 0, GetLastError 1234, count 25, "file://server/share/a.xml"
+UrlCreateFromPathW("SUB\THERE.XML", room 260, flags 0) = 0, GetLastError 1234, count 18, "file:SUB/THERE.XML"
+UrlCreateFromPathW("http://host/a.xml", room 260, flags 0) = 0, GetLastError 1234, count 17, "http://host/a.xml"
+UrlCreateFromPathW("file:///C:/a.xml", room 260, flags 0) = 0, GetLastError 1234, count 16, "file:///C:/a.xml"
+UrlCreateFromPathW("C:\a.xml", room 16, flags 0) = 80004003, GetLastError 1234, count 17, "xxxxxxxxxxxxxxxxxx"
+UrlCreateFromPathW("C:\a.xml", room 17, flags 0) = 0, GetLastError 1234, count 16, "file:///C:/a.xml"
+UrlCreateFromPathW("", room 260, flags 0) = 0, GetLastError 1234, count 5, "file:"
+PathCreateFromUrlW("file:///C:/URLPROBE/SUB/THERE.XML", room 260, flags 0) = 0, GetLastError 1234, count 25, "C:\URLPROBE\SUB\THERE.XML"
+PathCreateFromUrlW("file:///C:/Program%20Files/a%20b.xml", room 260, flags 0) = 0, GetLastError 1234, count 24, "C:\Program Files\a b.xml"
+PathCreateFromUrlW("file://C:\a\b.xml", room 260, flags 0) = 0, GetLastError 1234, count 10, "C:\a\b.xml"
+PathCreateFromUrlW("file:C:/a/b.xml", room 260, flags 0) = 0, GetLastError 1234, count 10, "C:\a\b.xml"
+PathCreateFromUrlW("file:///C|/a/b.xml", room 260, flags 0) = 0, GetLastError 1234, count 10, "C:\a\b.xml"
+PathCreateFromUrlW("file://server/share/a.xml", room 260, flags 0) = 0, GetLastError 1234, count 20, "\\server\share\a.xml"
+PathCreateFromUrlW("file:///C:/a.xml#frag", room 260, flags 0) = 0, GetLastError 1234, count 8, "C:\a.xml"
+PathCreateFromUrlW("FILE:///C:/a.xml", room 260, flags 0) = 0, GetLastError 1234, count 8, "C:\a.xml"
+PathCreateFromUrlW("http://host/a.xml", room 260, flags 0) = 80070057, GetLastError 1234, count 260, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+PathCreateFromUrlW("C:\a.xml", room 260, flags 0) = 80070057, GetLastError 1234, count 260, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+PathCreateFromUrlW("file:///C:/a.xml", room 8, flags 0) = 80004003, GetLastError 1234, count 9, "xxxxxxxxxx"
+PathCreateFromUrlW("file:///C:/a.xml", room 9, flags 0) = 0, GetLastError 1234, count 8, "C:\a.xml"
+UrlCanonicalizeW("file:///C:/URLPROBE/SUB/THERE.XML", room 260, flags 0) = 0, GetLastError 1234, count 33, "file:///C:/URLPROBE/SUB/THERE.XML"
+UrlCanonicalizeW("file:///C:/a/./b/../c d.xml", room 260, flags 0) = 0, GetLastError 1234, count 20, "file:///C:/a/c d.xml"
+UrlCanonicalizeW("file://C:\a\b.xml", room 260, flags 0) = 0, GetLastError 1234, count 18, "file:///C:/a/b.xml"
+UrlCanonicalizeW("http://Host/a/./b/../c d.xml", room 260, flags 0) = 0, GetLastError 1234, count 21, "http://host/a/c d.xml"
+UrlCanonicalizeW("http://host/a%20b", room 260, flags 0) = 0, GetLastError 1234, count 17, "http://host/a%20b"
+UrlCanonicalizeW("C:\a\b.xml", room 260, flags 0) = 0, GetLastError 1234, count 18, "file:///C:/a/b.xml"
+UrlCanonicalizeW("http://host/a", room 13, flags 0) = 80004003, GetLastError 1234, count 14, "xxxxxxxxxxxxxxx"
+UrlCanonicalizeW("http://host/a", room 14, flags 0) = 0, GetLastError 1234, count 13, "http://host/a"
+UrlIsW("file:///C:/a.xml") 1 0 0 1 0 0 0, GetLastError 1234
+UrlIsW("file:///C:/dir/") 1 0 0 1 0 1 0, GetLastError 1234
+UrlIsW("http://host/a.xml?q=1") 1 0 0 0 0 0 1, GetLastError 1234
+UrlIsW("mailto:a@b") 1 1 0 0 0 0 0, GetLastError 1234
+UrlIsW("C:\a.xml") 0 0 0 0 0 0 0, GetLastError 1234
+UrlGetLocationW("http://host/a.xml#frag") = +17, GetLastError 1234
+UrlGetLocationW("http://host/a.xml?q#frag") = +19, GetLastError 1234
+UrlGetLocationW("http://host/a.xml") = NULL, GetLastError 1234
+UrlGetLocationW("file:///C:/a.xml#frag") = +16, GetLastError 1234
+UrlGetLocationW("C:\a.xml#b") = NULL, GetLastError 1234
+PathFindExtensionW("C:\GAMES\SETUP.EXE") = +14, GetLastError 1234
+PathFindExtensionW("C:\DIR.X\FILE") = +13, GetLastError 1234
+PathFindExtensionW("file. name") = +10, GetLastError 1234
+PathFindExtensionW("a.tar.gz") = +5, GetLastError 1234
+PathFindFileNameW("C:\GAMES\SETUP.EXE") = +9, GetLastError 1234
+PathFindFileNameW("C:\GAMES\") = +3, GetLastError 1234
+PathFindFileNameW("D:/x/y.txt") = +5, GetLastError 1234
+PathFindFileNameW("file:///C:/a/b.xml") = +13, GetLastError 1234
+#52 there, isn't CreateFileA
+#52("SUB\THERE.XML", access 80000000, disposition 3) = a handle, GetLastError 1234, size 0; SUB\THERE.XML there, S missing
+#52("C:\URLPROBE\SUB\THERE.XML", access 80000000, disposition 3) = a handle, GetLastError 1234, size 0; C missing, C:\URLPROBE\SUB\THERE.XML there
+#52("NOSUCH.XML", access 80000000, disposition 3) = INVALID_HANDLE_VALUE, GetLastError 2, size 0; NOSUCH.XML missing, N missing
+#52("NEW52.TXT", access 40000000, disposition 2) = a handle, GetLastError 0, size 0; NEW52.TXT there, N missing
+#52("", access 80000000, disposition 3) = INVALID_HANDLE_VALUE, GetLastError 161, size 0;  missing,  missing
+StrCmpNW there
+StrCmpNW("xml", "xml version", 3) = 0, GetLastError 1234
+StrCmpNW("abc", "abd", 3) = -1, GetLastError 1234
+StrCmpNW("abd", "abc", 3) = 1, GetLastError 1234
+StrCmpNW("abc", "abz", 3) = -1, GetLastError 1234
+StrCmpNW("abc", "ABC", 3) = -1, GetLastError 1234
+StrCmpNW("ABC", "abc", 3) = 1, GetLastError 1234
+StrCmpNW("a-b", "ab", 3) = 1, GetLastError 1234
+StrCmpNW("ab", "a-b", 3) = -1, GetLastError 1234
+StrCmpNW("abc", "abcd", 4) = -1, GetLastError 1234
+StrCmpNW("abcd", "abc", 4) = 1, GetLastError 1234
+StrCmpNW("abcd", "abc", 3) = 0, GetLastError 1234
+StrCmpNW("a", "b", 0) = 0, GetLastError 1234
+StrCmpNW("a", "b", -1) = 0, GetLastError 1234
+StrCmpNW("<e9>", "f", 1) = -1, GetLastError 1234
+StrCmpNW("<100>", "f", 1) = -1, GetLastError 1234
 done

@@ -3,7 +3,9 @@
    path, as Etherlords II does: PathIsURLW, UrlUnescapeW,
    PathSearchAndQualifyW and UrlCreateFromPathW first, then
    PathCreateFromUrlW, UrlIsW, UrlGetLocationW, UrlCanonicalizeW,
-   PathFindExtensionW and PathFindFileNameW. Logs what each
+   PathFindExtensionW and PathFindFileNameW, and ordinal 52, which Wine
+   names CreateFileWrapW, which it opens the file with, and StrCmpNW,
+   which it compares the file's text with. Logs what each
    returns and writes for a list of inputs, with the last error, which
    is set to 1234 before each call. Writes URLPROBE.TXT next to the
    program, whose folder is also the current folder. Built without the
@@ -17,6 +19,9 @@ typedef BOOL(WINAPI *PathSearchAndQualifyWFn)(const WCHAR *, WCHAR *, UINT);
 typedef HRESULT(WINAPI *ConvertFn)(const WCHAR *, WCHAR *, DWORD *, DWORD);
 typedef BOOL(WINAPI *UrlIsWFn)(const WCHAR *, int);
 typedef const WCHAR *(WINAPI *FindFn)(const WCHAR *);
+typedef int(WINAPI *StrCmpNWFn)(const WCHAR *, const WCHAR *, int);
+typedef HANDLE(WINAPI *CreateFileWFn)(const WCHAR *, DWORD, DWORD, SECURITY_ATTRIBUTES *, DWORD,
+                                      DWORD, HANDLE);
 
 static HANDLE log;
 
@@ -160,6 +165,38 @@ static void find(const char *name, FindFn f, const WCHAR *text)
         put("%s(\"%s\") = NULL, GetLastError %d\r\n", name, a, GetLastError());
 }
 
+/* Ordinal 52 on `name` with `access` and `disposition`, then whether
+   the files `check` and `check2` are there. */
+static void create_file(CreateFileWFn f, const WCHAR *name, DWORD access, DWORD disposition,
+                        const char *check, const char *check2)
+{
+    char a[512];
+    HANDLE h;
+    DWORD e, size = 0;
+    ansi(name, a);
+    SetLastError(1234);
+    h = f(name, access, FILE_SHARE_READ, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0);
+    e = GetLastError();
+    if (h != INVALID_HANDLE_VALUE) {
+        size = GetFileSize(h, 0);
+        CloseHandle(h);
+    }
+    put("#52(\"%s\", access %x, disposition %d) = %s, GetLastError %d, size %d; %s %s, %s %s\r\n",
+        a, access, disposition, h == INVALID_HANDLE_VALUE ? "INVALID_HANDLE_VALUE" : "a handle", e,
+        size, check, GetFileAttributesA(check) == 0xFFFFFFFF ? "missing" : "there", check2,
+        GetFileAttributesA(check2) == 0xFFFFFFFF ? "missing" : "there");
+}
+
+static void cmp(StrCmpNWFn f, const WCHAR *a, const WCHAR *b, int n)
+{
+    char x[256], y[256];
+    ansi(a, x);
+    ansi(b, y);
+    SetLastError(1234);
+    put("StrCmpNW(\"%s\", \"%s\", %d) = %d, GetLastError %d\r\n", x, y, n, f(a, b, n),
+        GetLastError());
+}
+
 void start(void)
 {
     char path[MAX_PATH], *p;
@@ -170,6 +207,8 @@ void start(void)
     ConvertFn create, frompath, canon;
     UrlIsWFn urlis;
     FindFn location, ext, fname;
+    CreateFileWFn wrap52;
+    StrCmpNWFn strcmpn;
     HANDLE f;
     GetModuleFileNameA(0, path, MAX_PATH);
     for (p = path + lstrlenA(path); p > path && p[-1] != '\\'; p--)
@@ -316,6 +355,39 @@ void start(void)
         find("PathFindFileNameW", fname, L"C:\\GAMES\\");
         find("PathFindFileNameW", fname, L"D:/x/y.txt");
         find("PathFindFileNameW", fname, L"file:///C:/a/b.xml");
+    }
+    wrap52 = (CreateFileWFn)GetProcAddress(shlwapi, (const char *)52);
+    put("#52 %s, %s CreateFileA\r\n", wrap52 ? "there" : "missing",
+        (FARPROC)wrap52 == GetProcAddress(GetModuleHandleA("KERNEL32.DLL"), "CreateFileA")
+            ? "is"
+            : "isn't");
+    if (wrap52) {
+        create_file(wrap52, L"SUB\\THERE.XML", GENERIC_READ, OPEN_EXISTING, "SUB\\THERE.XML",
+                    "S");
+        create_file(wrap52, L"C:\\URLPROBE\\SUB\\THERE.XML", GENERIC_READ, OPEN_EXISTING,
+                    "C", "C:\\URLPROBE\\SUB\\THERE.XML");
+        create_file(wrap52, L"NOSUCH.XML", GENERIC_READ, OPEN_EXISTING, "NOSUCH.XML", "N");
+        create_file(wrap52, L"NEW52.TXT", GENERIC_WRITE, CREATE_ALWAYS, "NEW52.TXT", "N");
+        create_file(wrap52, L"", GENERIC_READ, OPEN_EXISTING, "", "");
+    }
+    strcmpn = (StrCmpNWFn)GetProcAddress(shlwapi, "StrCmpNW");
+    put("StrCmpNW %s\r\n", strcmpn ? "there" : "missing");
+    if (strcmpn) {
+        cmp(strcmpn, L"xml", L"xml version", 3);
+        cmp(strcmpn, L"abc", L"abd", 3);
+        cmp(strcmpn, L"abd", L"abc", 3);
+        cmp(strcmpn, L"abc", L"abz", 3);
+        cmp(strcmpn, L"abc", L"ABC", 3);
+        cmp(strcmpn, L"ABC", L"abc", 3);
+        cmp(strcmpn, L"a-b", L"ab", 3);
+        cmp(strcmpn, L"ab", L"a-b", 3);
+        cmp(strcmpn, L"abc", L"abcd", 4);
+        cmp(strcmpn, L"abcd", L"abc", 4);
+        cmp(strcmpn, L"abcd", L"abc", 3);
+        cmp(strcmpn, L"a", L"b", 0);
+        cmp(strcmpn, L"a", L"b", -1);
+        cmp(strcmpn, L"\xe9", L"f", 1);
+        cmp(strcmpn, L"\x100", L"f", 1);
     }
     put("done\r\n");
     CloseHandle(log);
