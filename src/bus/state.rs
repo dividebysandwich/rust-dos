@@ -1242,6 +1242,10 @@ impl Bus {
         // The built-in DLLs' files are of the version of Windows the
         // state's programs run under, which may not be the settings'.
         crate::win32::dll_files::sync(self);
+        // The fonts' files, which a program of the state may have open.
+        if !self.win32.processes.is_empty() {
+            crate::win32::dll_files::show_fonts(self);
+        }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;

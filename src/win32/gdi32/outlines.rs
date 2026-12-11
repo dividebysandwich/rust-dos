@@ -27,8 +27,10 @@
 //! game's own files. A machine made without settings, as the tests make
 //! them, draws with Liberation alone.
 //!
-//! The fonts are looked for the first time GDI draws or measures text in
-//! one of the faces, or lists the faces: a DOS program, or a Windows
+//! The fonts are looked for as a program of the built-in Windows starts,
+//! which finds their files in C:\WINDOWS\FONTS as on Windows 98
+//! (`font_files`), or the first time GDI draws or measures text in one
+//! of the faces, or lists the faces: a DOS program, or a Windows
 //! installed on the emulated machine, never reads a font file. The files
 //! read outlast the program; a font drawn from Liberation for want of
 //! one is looked for again by the next program
@@ -42,11 +44,14 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::bus::Bus;
 use crate::config::Win32Fonts;
 use crate::cpu::Cpu;
+use crate::memfs::Bytes;
 
 use super::truetype;
 use super::ttf::Ttf;
+use super::unhinted;
 
 /// The largest font file read, in bytes. Windows 98's are under 400 KB;
 /// modern Windows' Arial is about 1 MB.
@@ -96,6 +101,9 @@ pub struct Outline {
     pub id: u64,
     /// Where it was read: the file's path, or "Liberation".
     pub from: String,
+    /// It was read from the emulated C:, whose file a program finds
+    /// there as it is (`font_files`).
+    pub on_drive: bool,
 }
 
 impl std::fmt::Debug for Outline {
@@ -187,6 +195,7 @@ pub fn liberation(style: usize) -> Option<Rc<Outline>> {
                     ttf,
                     id: 0,
                     from: "Liberation".to_string(),
+                    on_drive: false,
                 }))
             })
             .clone()
@@ -197,26 +206,72 @@ pub fn liberation(style: usize) -> Option<Rc<Outline>> {
 /// for the first time it is asked for. The log gets a line naming the
 /// file.
 pub fn of(cpu: &mut Cpu, style: usize) -> Option<Rc<Outline>> {
-    if let Some(o) = cpu.bus.win32.outlines.fonts.get(style)?.clone() {
+    of_bus(&mut cpu.bus, style)
+}
+
+/// `of`, for the machine's bus.
+fn of_bus(bus: &mut Bus, style: usize) -> Option<Rc<Outline>> {
+    if let Some(o) = bus.win32.outlines.fonts.get(style)?.clone() {
         return Some(o);
     }
-    let found = find(cpu, style);
+    let found = find(bus, style);
     let o = found.or_else(|| liberation(style))?;
     let name = FAMILIES[style / 4];
     let kind = ["", " Bold", " Italic", " Bold Italic"][style % 4];
     let line = format!("[W32] GDI: {name}{kind} is drawn from {}", o.from);
-    cpu.bus.log_string(&line);
-    cpu.bus.win32.outlines.fonts[style] = Some(o.clone());
+    bus.log_string(&line);
+    bus.win32.outlines.fonts[style] = Some(o.clone());
     Some(o)
+}
+
+/// The font files C:\WINDOWS\FONTS shows, as every Windows 98 has them
+/// there, for the programs that read them as files, by their names in
+/// capitals. Programs that draw their text with their own TrueType
+/// rasterizer open them: Civilization: Call to Power opens ARIAL.TTF and
+/// ARIALBD.TTF with its FreeType 1, and goes on with a broken font if
+/// they aren't there (#3552). Each is the file GDI draws its font with
+/// (`of`): the host's file, read once and kept for the emulator's run,
+/// or for a font drawn from Liberation, Liberation's without its hinting
+/// (`unhinted`), which a 1990s rasterizer reads. A font drawn from the
+/// emulated C:'s own file isn't shown: the drive's file is there.
+pub fn font_files(bus: &mut Bus) -> Vec<(String, Bytes)> {
+    (0..WINDOWS_NAMES.len())
+        .filter_map(|style| {
+            let o = of_bus(bus, style)?;
+            let data = if o.id == 0 {
+                unhinted::liberation(style)
+            } else if o.on_drive {
+                return None;
+            } else {
+                kept(&o)
+            };
+            Some((WINDOWS_NAMES[style].to_ascii_uppercase(), Bytes::Borrowed(data)))
+        })
+        .collect()
+}
+
+/// The bytes of the host's font file `o`, kept for the rest of the run:
+/// each program's C:\WINDOWS\FONTS shows them without a copy.
+fn kept(o: &Outline) -> &'static [u8] {
+    thread_local! {
+        static KEPT: std::cell::RefCell<std::collections::HashMap<u64, &'static [u8]>> =
+            Default::default();
+    }
+    KEPT.with(|kept| {
+        *kept
+            .borrow_mut()
+            .entry(o.id)
+            .or_insert_with(|| Box::leak(o.ttf.data.clone().into_boxed_slice()))
+    })
 }
 
 /// The font `style` from the places the setting names, the first that
 /// has a file GDI can draw of its family and style.
-fn find(cpu: &mut Cpu, style: usize) -> Option<Rc<Outline>> {
-    match cpu.bus.win32.outlines.setting.clone() {
+fn find(bus: &mut Bus, style: usize) -> Option<Rc<Outline>> {
+    match bus.win32.outlines.setting.clone() {
         Win32Fonts::Liberation => None,
         Win32Fonts::Folder(dir) => from_host(&dir, style),
-        Win32Fonts::Auto => from_drive(cpu, style).or_else(|| {
+        Win32Fonts::Auto => from_drive(bus, style).or_else(|| {
             if crate::deterministic::active() {
                 return None;
             }
@@ -225,16 +280,17 @@ fn find(cpu: &mut Cpu, style: usize) -> Option<Rc<Outline>> {
     }
 }
 
-/// The font `style` from the emulated C:'s fonts folder.
-fn from_drive(cpu: &mut Cpu, style: usize) -> Option<Rc<Outline>> {
+/// The font `style` from the emulated C:'s fonts folder: a file the
+/// drive has there, not one the machine shows (`font_files`).
+fn from_drive(bus: &mut Bus, style: usize) -> Option<Rc<Outline>> {
     use crate::win32::kernel32::path::WINDOWS;
     let path = format!("{WINDOWS}\\FONTS\\{}", WINDOWS_NAMES[style].to_uppercase());
-    let data = cpu.bus.disk.file_data(&path)?;
+    let data = bus.disk.own_file_data(&path)?;
     if data.size().ok()? > MOST_BYTES {
         return None;
     }
     let bytes = data.read().ok()?.into_owned();
-    outline(style, bytes, path)
+    outline(style, bytes, path, true)
 }
 
 /// The host's fonts folders `auto` looks in after the emulated C:, in
@@ -286,14 +342,15 @@ fn from_host(dir: &Path, style: usize) -> Option<Rc<Outline>> {
             return None;
         }
         let bytes = std::fs::read(&path).ok()?;
-        outline(style, bytes, path.display().to_string())
+        outline(style, bytes, path.display().to_string(), false)
     })
 }
 
-/// The font file `bytes`, read at `from`, as the outlines of the font
-/// `style`: None unless it is a TrueType font GDI can draw, of the
-/// style's family, bold and italic as the style is.
-fn outline(style: usize, bytes: Vec<u8>, from: String) -> Option<Rc<Outline>> {
+/// The font file `bytes`, read at `from` (on the emulated C: if
+/// `on_drive`), as the outlines of the font `style`: None unless it is
+/// a TrueType font GDI can draw, of the style's family, bold and italic
+/// as the style is.
+fn outline(style: usize, bytes: Vec<u8>, from: String, on_drive: bool) -> Option<Rc<Outline>> {
     let id = hash_of(&bytes);
     let ttf = Ttf::parse(bytes, 0)?;
     let (bold, italic) = (style & 1 != 0, style & 2 != 0);
@@ -303,7 +360,12 @@ fn outline(style: usize, bytes: Vec<u8>, from: String) -> Option<Rc<Outline>> {
     {
         return None;
     }
-    Some(Rc::new(Outline { ttf, id, from }))
+    Some(Rc::new(Outline {
+        ttf,
+        id,
+        from,
+        on_drive,
+    }))
 }
 
 /// The East Asian code pages, in `Outlines::east_asian`'s order: each
@@ -382,6 +444,7 @@ fn added_outline(cpu: &mut Cpu, page: u32, t: &Rc<Ttf>) -> Option<Rc<Outline>> {
         id: hash_of_font(&t.data, t.index),
         ttf,
         from: format!("the program's font {}", t.full_name),
+        on_drive: false,
     });
     let line = format!("[W32] GDI: code page {page} is drawn from {}", o.from);
     cpu.bus.log_string(&line);
@@ -404,6 +467,7 @@ fn east_asian_file(cpu: &mut Cpu, name: &str, bit: u32) -> Option<Rc<Outline>> {
         id: hash_of_font(&bytes, ttf.index),
         ttf,
         from: path,
+        on_drive: true,
     }))
 }
 
@@ -503,6 +567,48 @@ mod tests {
         assert_eq!(of(&mut cpu, 0).unwrap().id, drawn.id);
         cpu.bus.win32.outlines.set(&Win32Fonts::Liberation);
         assert_eq!(of(&mut cpu, 0).unwrap().id, 0);
+        let _ = std::fs::remove_dir_all(&c);
+    }
+
+    /// With Liberation, C:\WINDOWS\FONTS shows the twelve files under
+    /// Windows' names in capitals, each Liberation's of its style without
+    /// its hinting.
+    #[test]
+    fn the_fonts_folder_shows_liberation_unhinted() {
+        let c = folder("shown", &[]);
+        let mut cpu = Cpu::new(c.clone());
+        let files = font_files(&mut cpu.bus);
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        let upper: Vec<String> = WINDOWS_NAMES.iter().map(|n| n.to_uppercase()).collect();
+        assert_eq!(names, upper);
+        for (style, (_, data)) in files.iter().enumerate() {
+            assert_eq!(&data[..], unhinted::liberation(style), "{style}");
+        }
+        let _ = std::fs::remove_dir_all(&c);
+    }
+
+    /// With `auto`, a font file the emulated C: has isn't shown, since a
+    /// program finds the drive's; the others are. GDI reads only the
+    /// drive's files: the files shown, which a program opens there, don't
+    /// count as Windows' own when the next program's fonts are looked for.
+    #[test]
+    fn the_drives_fonts_win_and_the_shown_ones_arent_read_back() {
+        let arial = sample("Arial", false);
+        let c = folder("own", &[("WINDOWS/FONTS/ARIAL.TTF", &arial)]);
+        let _mode = crate::deterministic::Deterministic::new(crate::deterministic::default_start());
+        let mut cpu = Cpu::new(c.clone());
+        cpu.bus.win32.outlines.set(&Win32Fonts::Auto);
+        let files = font_files(&mut cpu.bus);
+        assert_eq!(files.len(), 11);
+        assert!(files.iter().all(|(n, _)| n != "ARIAL.TTF"));
+        cpu.bus.disk.set_system_files("C:\\WINDOWS\\FONTS", files);
+        let shown = cpu.bus.disk.file_data("C:\\WINDOWS\\FONTS\\ARIALBD.TTF").unwrap();
+        assert_eq!(&shown.read().unwrap()[..], unhinted::liberation(1));
+        let own = cpu.bus.disk.file_data("C:\\WINDOWS\\FONTS\\ARIAL.TTF").unwrap();
+        assert_eq!(&own.read().unwrap()[..], &arial[..]);
+        cpu.bus.win32.reset();
+        assert_eq!(of(&mut cpu, 1).unwrap().id, 0);
+        assert!(of(&mut cpu, 0).unwrap().on_drive);
         let _ = std::fs::remove_dir_all(&c);
     }
 
