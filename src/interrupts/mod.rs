@@ -50,10 +50,13 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 ///
 /// INT 25h/26h return with a RETF instead, leaving the caller's flags on
 /// the stack for it to pop, with interrupts enabled as DOS leaves them.
-/// INT 1Ah returns with interrupts enabled too, as DOSBox's handler
-/// does (its CB_IRET_STI): a program delaying on the tick count with
-/// interrupts off (5th Fleet's sound detection) needs the pending
-/// timer interrupt taken on return for the tick to advance.
+/// INT 1Ah returns with interrupts enabled too: the BIOS handlers for
+/// it leave IF set on every function probed (AH=00h and 02h on five
+/// BIOSes in 86Box, `fixtures/probe-int1a-sti`), where INT 14h and
+/// 17h keep the caller's IF. A program delaying on the tick count
+/// with interrupts off (5th Fleet's and 3D Hamster's Adventure's
+/// sound detection) needs the pending timer interrupt taken on
+/// return for the tick to advance.
 ///
 /// In virtual-8086 mode the service returns through the BIOS's IRET, with
 /// its results in the flags on the stack: the monitor (Windows' WIN386)
