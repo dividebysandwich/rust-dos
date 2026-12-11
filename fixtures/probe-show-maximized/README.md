@@ -93,3 +93,14 @@ WM_GETMINMAXINFO in A to F, and showed each window where it was (10,10,
 200 by 200, after the move; B at 0,0, 640 by 480) with SWP_NOSIZE |
 SWP_NOMOVE. For the shown windows (C, E) it sent a WM_WINDOWPOSCHANGING
 and WM_WINDOWPOSCHANGED with SWP_FRAMECHANGED.
+
+The branch's log is `results-rust-dos.txt`. It matches Windows 98 SE
+in what this probe is about: HCBT_MINMAX in every case, nothing more
+for a shown window that is maximized already (C, E, H), the
+WM_GETMINMAXINFO and the place and size of a hidden one maximized again
+(A, B, D, F, I, K), and SW_SHOW at CreateWindow (M). What still differs
+is the same on main: the activation, the work area (the built-in
+Windows has no taskbar, so 648 by 488 where Windows 98 SE cuts to 648
+by 460), SWP_NOMOVE added when the place doesn't change, and the frame
+of a WS_POPUP | WS_THICKFRAME window (J) and of a captioned child (L),
+which are #3833.
