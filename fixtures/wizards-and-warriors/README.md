@@ -2,11 +2,11 @@
 
 ## Release and setup
 
-The European Xplosiv release by Activision, on two CDs: disc 1, the
-install disc (one Mode 2 track), and disc 2, the key disc, which the
-game asks for while it runs (a Mode 1 data track and an audio track).
-Each disc is a set of bin files with a cue sheet; the sheets used are
-these, with the bin files next to them:
+The European budget release on the Xplosiv label, on two CDs: disc 1,
+the install disc (one Mode 2 track), and disc 2, the key disc, which
+the game asks for while it runs (a Mode 1 data track and an audio
+track). Each disc is a set of bin files with a cue sheet; the sheets
+used are these, with the bin files next to them:
 
 ```
 FILE "Wizards & Warriors (Europe) (Disc 1) (Install Disc) (Xplosiv).bin" BINARY
@@ -28,6 +28,7 @@ It was installed on the built-in Windows 98 SE with disc 1's
 `SETUP.EXE`: Minimum Install, the default folder
 `C:\Program Files\Activision\WizardsWarriors`. Keep the C: folder as
 setup leaves it, before the game's first start. No patch is applied.
+The game's version is unknown: `deep6.exe` has no version resource.
 
 - `--arg installed=DIR` is that C: folder, with `Program Files`,
   `WINDOWS` and `REGISTRY.REG`. The runner writes through an overlay.
@@ -35,9 +36,11 @@ setup leaves it, before the game's first start. No patch is applied.
   D: is a CD drive with disc 2 in it from power-on, as the game needs,
   and disc 1 next in its list.
 
-`files.json` gives the XXH3-128 of `deep6.exe` and of both discs' cue
-sheets and bin files. `voodoo3.conf` runs the game on the built-in
-Windows 98 SE with `svga_voodoo3`, `pentium_ii` and 128 MB.
+`files.json` gives the XXH3-128 of `deep6.exe`, of the Bink and Miles
+libraries beside it that it loads (`binkw32.dll` and `Mss32.dll`), and
+of both discs' cue sheets and bin files. `voodoo3.conf` runs the game
+on the built-in Windows 98 SE with `svga_voodoo3`, `pentium_ii` and
+128 MB.
 
 ## Scene: skills
 
@@ -54,9 +57,14 @@ python fixtures/run.py fixtures/wizards-and-warriors/skills.plan.json \
   motion, as the game reads the mouse through DirectInput. The plan
   starts the game, goes into the Town Inn of Valeia and makes a human
   male warrior: his clan, gender, likeness and role, five points on
-  Strength, and on the Skills page it rests on Sword (133 s), clicks it
-  and moves to Shield (135 s and 137 s). Stops save the picture of each
-  screen.
+  Strength, and on the Skills page it moves onto Sword at 131 s, clicks
+  it at 133 s and clicks Shield at 135 s. The shots at 133, 135 and
+  137 s show each step. Summed from the corner at (0, 0), the moves aim
+  at (318, 302) at 61 s, (430, 155) at 80 s, (28, 228) at 90 s,
+  (160, 195) at 97 s, (280, 245) at 102 s, (160, 192) at 107 s,
+  (200, 245) at 112 s, (200, 292) from 117 to 123 s, (82, 265) at
+  125 s, (140, 189) at 131 and 133 s and (140, 308) at 135 s. Stops
+  save the picture of each screen.
 - **What it reaches:** the game's DirectDraw 16-bit screens, its
   software-drawn 3D figure of the character, Bink's intro film and
   DirectInput's buffered mouse. On the Skills page the hover text and

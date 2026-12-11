@@ -1,7 +1,9 @@
 {
  "args": {
   "installed": {
-   "Program Files/Activision/WizardsWarriors/deep6.exe": "8328cd9cbe91ae22e187e784411eb347"
+   "Program Files/Activision/WizardsWarriors/deep6.exe": "8328cd9cbe91ae22e187e784411eb347",
+   "Program Files/Activision/WizardsWarriors/binkw32.dll": "1c976a3c3109a8e719df10b0b7e437ca",
+   "Program Files/Activision/WizardsWarriors/Mss32.dll": "215985069ec5486d667d1b19e72b257f"
   },
   "disc1": {
    ".": "52325dfde5384882bb9c048a6ec7de65",
