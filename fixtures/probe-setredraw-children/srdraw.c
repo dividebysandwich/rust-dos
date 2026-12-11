@@ -21,7 +21,8 @@
  *     RedrawWindow(client, RDW_ERASENOW | RDW_NOCHILDREN) and
  *     WM_SETREDRAW TRUE, as Visual Basic 3 does as it shows the next
  *     form.
- * WM_NCPAINT and WM_ERASEBKGND are logged as they come.
+ * WM_NCPAINT, WM_ERASEBKGND and WM_WINDOWPOSCHANGED are logged as they
+ * come.
  */
 #include <windows.h>
 #include <stdio.h>

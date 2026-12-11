@@ -12,8 +12,9 @@ WM_SETREDRAW does to the update regions of a window and its children.
 
 `srdraw.c` is a Windows 3.1 program. Its window procedure logs
 WM_NCPAINT, WM_ERASEBKGND, WM_WINDOWPOSCHANGED and WM_PAINT (with
-BeginPaint's rcPaint) as they come. In each case a parent window, a child of a top-level frame,
-is made with two children and painted, and then:
+BeginPaint's rcPaint) as they come. In each case a parent window, a
+child of a top-level frame, is made with two children and painted, and
+then:
 
 - A: the first child is invalidated whole;
 - B: the parent, which has WS_CLIPCHILDREN, is invalidated whole;
@@ -42,9 +43,10 @@ Windows 98 SE ran in 86Box 6.0 on an ax6bc board with a Pentium II at
 from the `run=` line of `WIN.INI`: `results-win98se-86box.txt`.
 
 The built-in Windows 98 SE of rust-dos ran it from `C:\SR` on main at
-9c774c7fb (a build with logging lines added, which change nothing
-else), `results-rust-dos-main.txt`, and on this branch,
-`results-rust-dos-branch.txt`.
+9c774c7fb, before #3909 (a build with logging lines added, which change
+nothing else), `results-rust-dos-main.txt`, and on the branch of #3909,
+which made a shown child erase at once, `results-rust-dos-branch.txt`.
+Below, "main" is the first and "the branch" the second.
 
 ## Results
 
@@ -65,7 +67,8 @@ else), `results-rust-dos-main.txt`, and on this branch,
   Windows 98 SE too they are left with what was on the screen under
   them, apart from the frames WM_NCPAINT draws.
 
-The branch still differs from Windows in two ways, which #3905 follows:
+The branch still differs from Windows in three ways. #3905 follows the
+first two, #3914 the third:
 
 - On Windows, a child shown (C) or made visible gets its parent's
   WM_ERASEBKGND first, but not an MDI child shown with WM_MDIRESTORE
@@ -75,3 +78,6 @@ The branch still differs from Windows in two ways, which #3905 follows:
 - On Windows, a child with no border made visible gets WM_NCPAINT, and
   its parent's frame window gets WM_ERASEBKGND as it is made. rust-dos
   sends neither.
+- In E, the MDI child's child made visible gets rcPaint 0,0-50,58 in
+  its first WM_PAINT on Windows, and its whole client area,
+  0,0-118,58, in rust-dos.
