@@ -27,8 +27,10 @@ is made with two children and painted, and then:
 After WM_SETREDRAW FALSE and TRUE, and after the messages waiting are
 taken, it logs the parent's WS_VISIBLE and the update rectangles
 (GetUpdateRect) of the parent and the children. Children not yet given
-their names log as "other". The log is `SRDRAW.TXT` in the program's
-folder.
+their names log as "other", apart from E's MDI child, which is a
+child of the MDI client from WM_MDICREATE on: it logs as kid1, and its
+messages go to DefMDIChildProc. The log is `SRDRAW.TXT` in the
+program's folder.
 
 `build.sh` builds `SRDRAW.EXE` with Open Watcom 2.0 (`WATCOM` names its
 folder).
@@ -66,7 +68,9 @@ The branch still differs from Windows in two ways, which #3905 follows:
 
 - On Windows, a child shown (C) or made visible gets its parent's
   WM_ERASEBKGND first, but not an MDI child shown with WM_MDIRESTORE
-  (E). rust-dos sends the parent none.
+  (E). rust-dos sends the parent one first only when it has an erase
+  pending, which would otherwise paint over the child later if the
+  parent has no WS_CLIPCHILDREN.
 - On Windows, a child with no border made visible gets WM_NCPAINT, and
   its parent's frame window gets WM_ERASEBKGND as it is made. rust-dos
   sends neither.

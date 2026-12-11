@@ -52,11 +52,16 @@ static void flush(void)
     }
 }
 
+/* Set in case E: the window procedure's MDI child is the child of
+   parent, the MDI client, even within WM_MDICREATE, before kid1 holds
+   its handle. */
+static int mdi_child;
+
 static const char *name_of(HWND h)
 {
     if (h == frame) return "frame";
     if (h == parent) return "parent";
-    if (h == kid1) return "kid1";
+    if (h == kid1 || (mdi_child && GetParent(h) == parent)) return "kid1";
     if (h == kid2) return "kid2";
     return "other";
 }
@@ -72,8 +77,6 @@ static void note(HWND h, UINT msg)
     }
 }
 
-static int mdi_child;
-
 LRESULT CALLBACK __export kid_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 {
     note(h, msg);
@@ -87,7 +90,7 @@ LRESULT CALLBACK __export kid_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         EndPaint(h, &ps);
         return 0;
     }
-    if (mdi_child && h == kid1) {
+    if (mdi_child && GetParent(h) == parent) {
         return DefMDIChildProc(h, msg, wp, lp);
     }
     return DefWindowProc(h, msg, wp, lp);
@@ -244,6 +247,7 @@ int PASCAL WinMain(HINSTANCE hi, HINSTANCE prev, LPSTR cmd, int show)
         mcs.cy = 150;
         mcs.style = WS_CLIPCHILDREN;
         mdi_child = 1;
+        kid1 = 0;
         kid1 = (HWND)SendMessage(parent, WM_MDICREATE, 0, (LONG)(LPSTR)&mcs);
     }
     kid2 = CreateWindow("SrdKid", NULL, WS_CHILD | WS_BORDER | WS_VISIBLE, 10, 10, 120, 60,

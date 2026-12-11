@@ -3,7 +3,10 @@
 //! hidden one send it, and its visible children, WM_NCPAINT and
 //! WM_ERASEBKGND then (fixtures/probe-setredraw-children). Visual Basic 3
 //! validates a form it just showed with WM_SETREDRAW FALSE to its MDI
-//! client, so that erase is all the form gets (Mordor, #3901). The
+//! client, so that erase is all the form gets (Mordor, #3901). A parent
+//! with an erase pending erases first, as on Windows the parent's
+//! WM_ERASEBKGND comes before the child's: a parent without
+//! WS_CLIPCHILDREN that erased later would paint over the child. The
 //! program is a PE file made with rust-dos-pe's builder, its code
 //! assembled with iced. It sets a bit of its exit code for each check
 //! that passes.
@@ -25,6 +28,7 @@ const USER32: &[&str] = &[
     "CreateWindowExA",
     "DefWindowProcA",
     "ShowWindow",
+    "InvalidateRect",
 ];
 
 const WM_ERASEBKGND: i32 = 0x14;
@@ -33,24 +37,29 @@ const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
 const SW_SHOW: u32 = 5;
 
-/// The data: the class's name, its WNDCLASS, the erases counted and the
-/// parent window.
+/// The data: the class's name, its WNDCLASS, the erases counted, the
+/// parent window, the parent's erases counted, and that count as the last
+/// other window was erased.
 const NAME: u32 = 0x00;
 const CLASS: u32 = 0x20;
 const ERASES: u32 = 0x60;
 const PARENT: u32 = 0x64;
+const PARENT_ERASES: u32 = 0x68;
+const PARENT_SEEN: u32 = 0x6c;
 
 /// The bits of the exit code: a visible child was erased within its
 /// CreateWindowEx; a hidden child shown was erased within ShowWindow,
 /// with its visible child; that child wasn't erased as it was made, its
-/// parent hidden.
+/// parent hidden; a child shown in a parent with an erase pending was
+/// erased after the parent.
 const CREATED: u32 = 1;
 const SHOWN: u32 = 2;
 const NOT_WHILE_HIDDEN: u32 = 4;
+const PARENT_FIRST: u32 = 8;
 
-/// The program: the window procedure counts the WM_ERASEBKGND of every
-/// window but the parent, and the main code makes the windows and checks
-/// the counts.
+/// The program: the window procedure counts the WM_ERASEBKGND of the
+/// parent and of the other windows apart, and the main code makes the
+/// windows and checks the counts.
 fn program() -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[NAME as usize..][..10].copy_from_slice(b"ShowErase\0");
@@ -73,12 +82,18 @@ fn program() -> Vec<u8> {
     // The window procedure, first in the code.
     let mut a = CodeAssembler::new(32).unwrap();
     let mut other = a.create_label();
+    let mut kid = a.create_label();
     a.cmp(dword_ptr(esp + 8), WM_ERASEBKGND).unwrap();
     a.jne(other).unwrap();
     a.mov(eax, dword_ptr(esp + 4)).unwrap();
     a.cmp(eax, var(PARENT)).unwrap();
-    a.je(other).unwrap();
+    a.jne(kid).unwrap();
+    a.inc(var(PARENT_ERASES)).unwrap();
+    a.jmp(other).unwrap();
+    a.set_label(&mut kid).unwrap();
     a.inc(var(ERASES)).unwrap();
+    a.mov(ecx, var(PARENT_ERASES)).unwrap();
+    a.mov(var(PARENT_SEEN), ecx).unwrap();
     a.set_label(&mut other).unwrap();
     a.jmp(import("DefWindowProcA")).unwrap();
     let mut code = a.assemble(start as u64).unwrap();
@@ -142,6 +157,23 @@ fn program() -> Vec<u8> {
         a.push(edi)?;
         a.call(import("ShowWindow"))?;
         check(a, 2, SHOWN)?;
+        // The parent invalidated to be erased; it has no
+        // WS_CLIPCHILDREN. A hidden child shown then is erased after it.
+        a.push(1)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(import("InvalidateRect"))?;
+        a.mov(var(PARENT_ERASES), 0)?;
+        a.mov(var(PARENT_SEEN), 0)?;
+        window(a, WS_CHILD, 130, esi)?;
+        a.push(SW_SHOW as i32)?;
+        a.push(eax)?;
+        a.call(import("ShowWindow"))?;
+        let mut no = a.create_label();
+        a.cmp(var(PARENT_SEEN), 1)?;
+        a.jne(no)?;
+        a.or(ebx, PARENT_FIRST as i32)?;
+        a.set_label(&mut no)?;
         a.push(ebx)?;
         a.call(import("ExitProcess"))
     };
@@ -177,6 +209,6 @@ fn run(test: &str, program: Vec<u8>) -> u8 {
 
 #[test]
 fn a_child_window_shown_is_erased_before_the_call_returns() {
-    let all = CREATED | SHOWN | NOT_WHILE_HIDDEN;
+    let all = CREATED | SHOWN | NOT_WHILE_HIDDEN | PARENT_FIRST;
     assert_eq!(run("shown", program()) as u32, all);
 }

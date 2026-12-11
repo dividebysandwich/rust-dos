@@ -121,14 +121,14 @@ E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
   WM_PAINT parent 0,0-400,300
   WM_PAINT kid1 0,0-98,48
   WM_ERASEBKGND parent
-  WM_NCPAINT other
-  WM_ERASEBKGND other
+  WM_NCPAINT kid1
+  WM_ERASEBKGND kid1
   WM_ERASEBKGND kid1
   WM_NCPAINT other
   WM_ERASEBKGND other
   WM_PAINT parent 10,10-110,60
   WM_PAINT kid1 0,0-192,123
-  WM_PAINT kid2 0,0-118,58
+  WM_PAINT kid2 0,0-50,58
   WM_ERASEBKGND parent
   WM_PAINT parent 10,10-210,160
  WM_MDIRESTORE:
