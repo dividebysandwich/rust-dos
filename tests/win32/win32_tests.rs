@@ -27678,8 +27678,10 @@ fn icinfo_lists_the_installed_codecs() {
 /// [drivers32], as Close Combat's setup names `VIDC.YVU9=iyvu9_32.dll`,
 /// by its FourCC and by an index after the built-in codecs, even with no
 /// such file, as Windows 98 SE does (fixtures/probe-icinfo-drivers32);
-/// ICOpen gives no handle. A FourCC found nowhere fails with fccType, fccHandler and
-/// dwVersionICM written. Each check sets a bit of the exit code.
+/// ICOpen gives no handle. A `vidc.` line for a built-in codec and an
+/// `msacm.` line add nothing to the list. A FourCC found nowhere fails
+/// with fccType, fccHandler and dwVersionICM written. Each check sets a
+/// bit of the exit code.
 #[test]
 fn icinfo_lists_a_codec_of_system_ini() {
     const ICMODE_DECOMPRESS: i32 = 2;
@@ -27741,7 +27743,8 @@ fn icinfo_lists_a_codec_of_system_ini() {
     });
     let base = scratch("icinfo_system_ini", &[("T.EXE", exe)]);
     fs::create_dir_all(base.join("WINDOWS")).unwrap();
-    let ini = "[drivers32]\r\nVIDC.YVU9=iyvu9_32.dll\r\n";
+    let ini = "[drivers32]\r\nmsacm.imaadpcm=imaadp32.acm\r\nvidc.IV41=ir41_32.ax\r\n\
+               VIDC.YVU9=iyvu9_32.dll\r\n";
     fs::write(base.join("WINDOWS").join("SYSTEM.INI"), ini).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;

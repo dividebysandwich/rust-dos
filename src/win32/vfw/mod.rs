@@ -45,6 +45,11 @@ pub struct State {
     /// transparent pixels of its frames as the output has them, which
     /// Indeo 4's ICM_SETSTATE asks for (`msvfw32::set_state`).
     pub keeps_transparent: crate::savestate::Since<{ TRANSPARENT_SAVED }, Vec<bool>>,
+    /// The codecs of SYSTEM.INI's `[drivers32]` that ICInfo lists by
+    /// index after the built-in ones, as the process read them the first
+    /// time it asked (`msvfw32::listed_ini_codecs`). A save state doesn't
+    /// keep them: a restored process reads the file again.
+    pub ini_codecs: Option<Vec<([u8; 4], String)>>,
 }
 
 /// The W32 section's version that saves the palettes the codecs were
@@ -70,7 +75,8 @@ crate::state_fields!(State {
     palettes,
     keeps_transparent
 } skip {
-    decoders
+    decoders,
+    ini_codecs
 });
 
 /// The index of the first empty entry of `list`, which a new handle takes

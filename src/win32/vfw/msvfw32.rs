@@ -154,7 +154,8 @@ const ICVERSION: u32 = 0x0104;
 /// the built-in ones, by index and by FourCC. Windows 98 SE lists every
 /// such line by index, in the file's order with the FourCC in lower case,
 /// and finds it by its FourCC, whether its driver's file is there or not
-/// (the same probe; its own list is these lines alone). No decoder here
+/// (the same probe; its own list is these lines alone). A process keeps
+/// the list by index it read first (`listed_ini_codecs`). No decoder here
 /// takes one that isn't built in, so ICOpen still fails, as it does on
 /// Windows 98 SE without the file. Close Combat's setup installs
 /// `VIDC.YVU9=iyvu9_32.dll`, and the game counts the codecs by index and
@@ -174,13 +175,12 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     if handler < 256 {
-        let built_in = codec::INSTALLED.len();
         if let Some(&(fourcc, driver)) = codec::INSTALLED.get(handler as usize) {
             write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
             return Some(1);
         }
-        let Some((fourcc, driver)) = ini_codecs(cpu).into_iter().nth(handler as usize - built_in)
-        else {
+        let index = handler as usize - codec::INSTALLED.len();
+        let Some((fourcc, driver)) = listed_ini_codecs(cpu).get(index).cloned() else {
             return Some(0);
         };
         write_info(cpu, info, &fourcc, 0, 0, "", "", Some(&driver));
@@ -223,6 +223,20 @@ fn ini_codecs(cpu: &mut Cpu) -> Vec<([u8; 4], String)> {
         }
     }
     codecs
+}
+
+/// `ini_codecs` as the process read them the first time it listed the
+/// codecs by index past the built-in ones. Windows 98 SE's MSVFW32 keeps
+/// the list it read first, so a line written to SYSTEM.INI after that
+/// shows only in the list of a new process
+/// (`fixtures/probe-icinfo-drivers32`). ICInfo by FourCC reads the file
+/// at each call here; the probe didn't try that within one process.
+fn listed_ini_codecs(cpu: &mut Cpu) -> &[([u8; 4], String)] {
+    if crate::win32::process(cpu).vfw.ini_codecs.is_none() {
+        let codecs = ini_codecs(cpu);
+        crate::win32::process(cpu).vfw.ini_codecs = Some(codecs);
+    }
+    crate::win32::process(cpu).vfw.ini_codecs.as_deref().unwrap_or_default()
 }
 
 /// An ICINFO at `at`: the codec `fourcc`'s type and handler, its flags
