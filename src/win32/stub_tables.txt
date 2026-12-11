@@ -2340,6 +2340,7 @@ OleRun
 CoFileTimeNow
 OleCreateMenuDescriptor
 OleDestroyMenuDescriptor
+CoLockObjectExternal
 
 DLL DDRAW.DLL
 DllCanUnloadNow

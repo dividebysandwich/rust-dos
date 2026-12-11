@@ -397,6 +397,17 @@ pub fn hold(cpu: &mut Cpu, object: u32) -> (u32, bool) {
     export_object(cpu, object, &com::IID_IUNKNOWN, true)
 }
 
+/// The export `hold` made of the running process's `object` and the
+/// references it has, if there is one.
+pub fn held(cpu: &mut Cpu, object: u32) -> Option<(u32, u32)> {
+    let pid = current_pid(cpu);
+    rpc(cpu)
+        .exports
+        .iter()
+        .find(|e| e.pid == pid && e.object == object && e.iid == com::IID_IUNKNOWN.0)
+        .map(|e| (e.id, e.refs))
+}
+
 /// Let go of the reference `hold` took to the export `id`. When it was
 /// the last and the object is of the running thread, the export goes
 /// and the object comes back for the caller to Release now, as Windows
