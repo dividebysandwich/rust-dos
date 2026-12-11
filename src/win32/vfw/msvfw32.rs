@@ -147,6 +147,17 @@ const ICVERSION: u32 = 0x0104;
 /// handler, dwVersionICM and the driver's file, with no name or
 /// description (ICGetInfo's). Age of Empires asks for `iv41`, Indeo 4,
 /// before it plays its films.
+///
+/// A FourCC is also found among SYSTEM.INI's `[drivers32]` keys
+/// (`VIDC.<FourCC>=<driver>`), where a setup that installs a codec puts
+/// it: Windows 98 SE finds such a codec by its FourCC even when its
+/// driver's file isn't there, though not by an index
+/// (`fixtures/probe-icinfo-drivers32`). No decoder here takes it, so
+/// ICOpen still fails, as it does on Windows 98 SE without the file.
+/// Close Combat's setup installs `VIDC.YVU9=iyvu9_32.dll`, and the game
+/// stops with "requires Indeo 4.1" unless ICInfo finds `yvu9`. A FourCC
+/// that isn't installed fails with the type, the handler and
+/// dwVersionICM written, as Windows 98 SE writes them.
 pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[kind, handler, info] = args else {
         unreachable!()
@@ -157,16 +168,38 @@ pub(crate) fn ic_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if kind != 0 && !video(kind) {
         return Some(0);
     }
-    let found = if handler < 256 {
-        codec::INSTALLED.get(handler as usize)
-    } else {
-        installed(handler)
-    };
-    let Some(&(fourcc, driver)) = found else {
-        return Some(0);
-    };
-    write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
-    Some(1)
+    if handler < 256 {
+        let Some(&(fourcc, driver)) = codec::INSTALLED.get(handler as usize) else {
+            return Some(0);
+        };
+        write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
+        return Some(1);
+    }
+    if let Some(&(fourcc, driver)) = installed(handler) {
+        write_info(cpu, info, fourcc, 0, 0, "", "", Some(driver));
+        return Some(1);
+    }
+    let fourcc = handler.to_le_bytes();
+    if let Some(driver) = ini_driver(cpu, handler) {
+        write_info(cpu, info, &fourcc, 0, 0, "", "", Some(&driver));
+        return Some(1);
+    }
+    for (offset, value) in [(4, ICTYPE_VIDEO), (8, handler), (20, ICVERSION)] {
+        cpu.bus.guest_write_32(info + offset, value);
+    }
+    Some(0)
+}
+
+/// The driver's file of the codec `handler` that SYSTEM.INI's
+/// `[drivers32]` names as `VIDC.<FourCC>`, the key compared without
+/// regard to case.
+fn ini_driver(cpu: &mut Cpu, handler: u32) -> Option<String> {
+    let mut key = b"VIDC.".to_vec();
+    key.extend_from_slice(&handler.to_le_bytes());
+    crate::win32::kernel32::profile_entries(cpu, b"SYSTEM.INI", b"drivers32")
+        .into_iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(&key))
+        .map(|(_, value)| crate::dosstr::from_bytes(&value))
 }
 
 /// An ICINFO at `at`: the codec `fourcc`'s type and handler, its flags
