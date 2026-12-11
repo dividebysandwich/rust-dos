@@ -18,6 +18,18 @@
 //! result's VARIANT. A failed HRESULT comes back as DISP_E_EXCEPTION
 //! with the HRESULT as the EXCEPINFO's scode; the EXCEPINFO's strings
 //! stay empty, as the error object of the object isn't asked for.
+//!
+//! A property get with no parameters of its own, given positional
+//! arguments, is applied to what it returns, as Windows 98 SE's does
+//! (fixtures/probe-invoke-propget): the property is got with no
+//! arguments, and if it is an object (VT_DISPATCH, by a VARIANT or an
+//! IDispatch*), that object's IDispatch::Invoke gets DISPID_VALUE,
+//! IID_NULL, the user's locale (0409h on a US machine), the same flags
+//! and DISPPARAMS, the caller's EXCEPINFO and argerr, and the caller's
+//! VARIANT for its result, or one of its own when the caller gave none;
+//! its HRESULT is the call's. A value that isn't
+//! an object gives DISP_E_NOTACOLLECT. InstallShield 6's script engine
+//! reads its `Errors(i)` this way.
 
 use super::model::*;
 use super::typelib;
@@ -34,6 +46,8 @@ const DISP_E_BADVARTYPE: u32 = variant::DISP_E_BADVARTYPE;
 const DISP_E_EXCEPTION: u32 = 0x8002_0009;
 const DISP_E_BADPARAMCOUNT: u32 = 0x8002_000E;
 const DISP_E_BADCALLEE: u32 = 0x8002_0010;
+const DISP_E_NOTACOLLECT: u32 = 0x8002_0011;
+const DISPID_VALUE: u32 = 0;
 const DISPID_PROPERTYPUT: i32 = -3;
 const LOCALE_USER_DEFAULT: u32 = 0x400;
 const VT_BYREF: u16 = 0x4000;
@@ -62,6 +76,13 @@ const RET_HRESULT: u32 = 0;
 const RET_VOID: u32 = 1;
 /// Otherwise the VARTYPE of its value, plus this.
 const RET_VALUE: u32 = 0x1_0000;
+/// Added for a property get whose arguments go to what it returns: the
+/// task's last FORWARD_VARS variables are then the flags, the
+/// DISPPARAMS and the place for argerr.
+const RET_FORWARD: u32 = 0x2_0000;
+const FORWARD_VARS: usize = 3;
+/// IID_NULL, then the VARIANT for the result of the object's Invoke.
+const FORWARD_SCRATCH: u32 = 32;
 
 /// The task's variables.
 const V_TARGET: usize = 0;
@@ -387,13 +408,20 @@ fn prepare(
         Err(e)
     };
     let positional = count - named_count;
-    if positional as usize > inputs.len() {
+    // A property get with no parameters, given arguments: they go to the
+    // object it returns.
+    let forward = flags & INVOKE_PROPERTYGET != 0
+        && f.invkind == INVOKE_PROPERTYGET
+        && inputs.is_empty()
+        && positional > 0
+        && named_count == 0;
+    if positional as usize > inputs.len() && !forward {
         return Err(DISP_E_BADPARAMCOUNT);
     }
     // The argument of each input, by its place in `args`: the positional
     // ones last first, after the named ones.
     let mut sources: Vec<Option<u32>> = vec![None; inputs.len()];
-    for j in 0..positional {
+    for j in 0..positional.min(inputs.len() as u32) {
         sources[j as usize] = Some(count - 1 - j);
     }
     let put = flags & (INVOKE_PROPERTYPUT | INVOKE_PROPERTYPUTREF) != 0;
@@ -518,10 +546,13 @@ fn prepare(
     vars[V_BLOCK] = block;
     vars[V_RETVAL_VT] = retval.0 as u32;
     vars[V_RETVAL] = retval.1;
-    vars[V_RET] = ret;
+    vars[V_RET] = ret | if forward { RET_FORWARD } else { 0 };
     vars[V_COUNT] = call.stack.len() as u32;
     vars.extend(&call.stack);
     vars.extend(&call.bstrs);
+    if forward {
+        vars.extend([flags, params, argerr]);
+    }
     Ok(vars)
 }
 
@@ -532,14 +563,19 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         0 => Next::call(t.var(V_TARGET), &t.vars[V_ARGS..V_ARGS + count], 1),
         1 => {
-            for i in V_ARGS + count..t.vars.len() {
+            let ret = t.var(V_RET);
+            let forward = ret & RET_FORWARD != 0;
+            let bstrs_end = t.vars.len() - if forward { FORWARD_VARS } else { 0 };
+            for i in V_ARGS + count..bstrs_end {
                 let s = t.var(i);
                 super::free(cpu, s);
+            }
+            if forward {
+                return forward_get(cpu, t, value);
             }
             let result = t.var(V_RESULT);
             let block = t.var(V_BLOCK);
             let (retval_vt, retval) = (t.var(V_RETVAL_VT) as u16, t.var(V_RETVAL));
-            let ret = t.var(V_RET);
             let failed = ret == RET_HRESULT && value & 0x8000_0000 != 0;
             let mut release = 0;
             if failed {
@@ -587,8 +623,120 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             Next::Done(t.var(V_HRESULT))
         }
+        // The object's Invoke returned: its HRESULT is the call's. Then
+        // its result's VARIANT, if the caller gave none, and the object
+        // go.
+        3 => {
+            t.set(V_HRESULT, value);
+            let (scratch, result, object) = forward_vars(t);
+            let mut calls = Vec::new();
+            if result == 0 {
+                super::safearray::clear_variant(cpu, scratch + 16, &mut calls);
+            }
+            task_free(cpu, scratch);
+            if let Some(m) = crate::win32::ole32::method(cpu, object, 2) {
+                calls.push((m, object));
+            }
+            t.vars.truncate(V_ARGS + count);
+            for (m, p) in calls {
+                t.vars.extend([m, p]);
+            }
+            release_next(t, count)
+        }
+        4 => release_next(t, count),
         _ => Next::Done(t.var(V_HRESULT)),
     }
+}
+
+/// Step 1 of a property get whose arguments go to what it returned
+/// (`RET_FORWARD`): the getter returned `value`.
+fn forward_get(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let count = t.var(V_COUNT) as usize;
+    let block = t.var(V_BLOCK);
+    let (retval_vt, retval) = (t.var(V_RETVAL_VT) as u16, t.var(V_RETVAL));
+    let n = t.vars.len();
+    let (flags, params, argerr) = (t.var(n - 3), t.var(n - 2), t.var(n - 1));
+    if value & 0x8000_0000 != 0 {
+        let excepinfo = t.var(V_EXCEPINFO);
+        if excepinfo != 0 && cpu.bus.guest_probe(excepinfo, EXCEPINFO_SIZE, true) {
+            cpu.bus.guest_fill(excepinfo, EXCEPINFO_SIZE, 0);
+            cpu.bus.guest_write_32(excepinfo + EI_SCODE, value);
+        }
+        task_free(cpu, block);
+        return Next::Done(DISP_E_EXCEPTION);
+    }
+    // What the getter returned, as a VARIANT in the [retval] slot.
+    if retval != 0 && retval_vt != VT_VARIANT {
+        let bits = read32(cpu, retval);
+        cpu.bus.guest_write_16(retval, retval_vt);
+        cpu.bus.guest_write_32(retval + 8, bits);
+    }
+    let vt = if retval != 0 { read16(cpu, retval) } else { 0 };
+    let object = if retval != 0 { read32(cpu, retval + 8) } else { 0 };
+    let invoke = (vt == VT_DISPATCH && object != 0)
+        .then(|| crate::win32::ole32::method(cpu, object, 6))
+        .flatten();
+    let Some(invoke) = invoke else {
+        let mut calls = Vec::new();
+        if retval != 0 {
+            super::safearray::clear_variant(cpu, retval, &mut calls);
+        }
+        task_free(cpu, block);
+        t.set(V_HRESULT, DISP_E_NOTACOLLECT);
+        t.vars.truncate(V_ARGS + count);
+        for (m, p) in calls {
+            t.vars.extend([m, p]);
+        }
+        return release_next(t, count);
+    };
+    task_free(cpu, block);
+    let scratch = task_alloc(cpu, FORWARD_SCRATCH);
+    if scratch == 0 {
+        t.set(V_HRESULT, E_OUTOFMEMORY);
+        t.vars.truncate(V_ARGS + count);
+        if let Some(m) = crate::win32::ole32::method(cpu, object, 2) {
+            t.vars.extend([m, object]);
+        }
+        return release_next(t, count);
+    }
+    cpu.bus.guest_fill(scratch, FORWARD_SCRATCH as usize, 0);
+    let result = t.var(V_RESULT);
+    let target = if result != 0 { result } else { scratch + 16 };
+    t.vars.truncate(V_ARGS + count);
+    t.vars.extend([scratch, result, object]);
+    Next::call(
+        invoke,
+        &[
+            object,
+            DISPID_VALUE,
+            scratch,
+            crate::win32::nls::current(cpu).lcid,
+            flags,
+            params,
+            target,
+            t.var(V_EXCEPINFO),
+            argerr,
+        ],
+        3,
+    )
+}
+
+/// The scratch block, the caller's result and the object of a forwarded
+/// property get, which `forward_get` put after the call's arguments.
+fn forward_vars(t: &Task) -> (u32, u32, u32) {
+    let at = V_ARGS + t.var(V_COUNT) as usize;
+    (t.var(at), t.var(at + 1), t.var(at + 2))
+}
+
+/// The next of the Release calls (method, object) after the call's
+/// arguments, or the end with the HRESULT once there are none.
+fn release_next(t: &mut Task, count: usize) -> Next {
+    if t.vars.len() >= V_ARGS + count + 2 {
+        let p = t.vars.pop().unwrap_or(0);
+        let m = t.vars.pop().unwrap_or(0);
+        return Next::call(m, &[p], 4);
+    }
+    Next::Done(t.var(V_HRESULT))
 }
 
 /// DispGetParam(params, position, vt, result, argerr): the argument at
