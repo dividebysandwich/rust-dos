@@ -532,13 +532,21 @@ fn next_tab_item(state: &State, main: u32, dlg: u32, ctrl: u32, prev: bool, dept
     if ret != 0 { ret } else { ctrl }
 }
 
-/// GetNextDlgTabItem.
+/// GetNextDlgTabItem. With no control to start from, and none with
+/// WS_TABSTOP, Windows 98 SE gives the dialog's first control
+/// (`fixtures/probe-dialog-bar-focus`), so a dialog whose controls have
+/// no tab stops still gets the focus, which activates its top-level
+/// window.
 fn next_tab(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
     if ctrl == 0 && prev {
         return 0;
     }
-    next_tab_item(state, dlg, dlg, ctrl, prev, 0)
+    let found = next_tab_item(state, dlg, dlg, ctrl, prev, 0);
+    if found == 0 && ctrl == 0 {
+        return first_child(state, dlg);
+    }
+    found
 }
 
 /// DIALOG_FindMsgDestination: a DS_CONTROL dialog's messages go up to the
@@ -1497,13 +1505,19 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(111)
         }
-        // WM_INITDIALOG, with the control that would get the focus.
+        // WM_INITDIALOG, with the control that would get the focus. A
+        // DS_CONTROL dialog gets 0, as on Windows 98 SE
+        // (fixtures/probe-dialog-bar-focus).
         111 => {
             let hwnd = t.var(V_HWND);
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
             }
-            let focus = next_tab(user(cpu), hwnd, 0, false);
+            let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
+                0
+            } else {
+                next_tab(user(cpu), hwnd, 0, false)
+            };
             send(cpu, hwnd, WM_INITDIALOG, focus, t.var(C_PARAM), 112)
         }
         112 => {
@@ -2707,6 +2721,16 @@ pub fn check_radio_button(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetNextDlgTabItem(hwnd, control, previous).
 pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_tab(user(cpu), args[0], args[1], args[2] != 0))
+}
+
+/// The first control of `dlg` with WS_TABSTOP that can take the focus, or
+/// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
+/// the first control there, as Windows 98 SE does (#3862). The property
+/// sheet takes a wizard page's focus from this, so a page with no tab
+/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
+/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
+    next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
 }
 
 /// GetNextDlgGroupItem(hwnd, control, previous).

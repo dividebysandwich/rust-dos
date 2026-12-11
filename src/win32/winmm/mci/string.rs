@@ -859,6 +859,13 @@ fn send_string(
             }
             open(cpu, flags, &mut p, false)
         }
+        MCI_SYSINFO if flags & MCI_SYSINFO_INSTALLNAME != 0 => {
+            if name.eq_ignore_ascii_case("all") {
+                return Some(MCIERR_CANNOT_USE_ALL);
+            }
+            let index = find_name(cpu, name);
+            install_name(cpu, index, flags, &mut p)
+        }
         MCI_SYSINFO => {
             let kind = if name.eq_ignore_ascii_case("all") {
                 None

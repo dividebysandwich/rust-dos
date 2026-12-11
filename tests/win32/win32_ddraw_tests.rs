@@ -2901,8 +2901,13 @@ fn minimized_ddraw_mode_program() -> (Vec<u8>, u32) {
 #[test]
 fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() {
     // As `a_minimized_window_stays_on_the_screen_when_the_mode_shrinks`,
-    // with the mode DirectDraw sets, as Thrillride does: the desktop's
-    // size comes back as the game releases its DirectDraw object.
+    // with the mode DirectDraw sets, as Thrillride does. SW_MINIMIZE of
+    // the foreground window gives the activation away once the window
+    // is minimized (fixtures/probe-showwindow-minmax), and DirectDraw
+    // gives the desktop's mode back as its window is deactivated
+    // (fixtures/probe-ddraw-deactivate): the caption, put at the bottom
+    // of the 800x600 screen, moves up onto the 640x480 one before
+    // ShowWindow returns, and stays there as the object is released.
     let (program, data) = minimized_ddraw_mode_program();
     let mut cpu = machine("minimized_ddraw_mode", program);
     run_until_done(&mut cpu, data);
@@ -2916,8 +2921,8 @@ fn a_minimized_window_stays_on_the_screen_when_directdraw_gives_the_mode_back() 
             .map(|i| peek(&cpu, data + at + 4 * i) as i32)
             .collect()
     };
-    assert_eq!(rect(RECT), [0, 576, 160, 600], "at 800x600");
-    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "at 640x480");
+    assert_eq!(rect(RECT), [0, 456, 160, 480], "minimized, deactivated");
+    assert_eq!(rect(RECT + 0x10), [0, 456, 160, 480], "released");
 }
 
 /// A window on the desktop, the screen's size, the desktop's own mode
