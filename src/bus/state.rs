@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 171;
-/// The W32 versions this rust-dos loads: 136 to 170 and its own (138's
+const WIN32_VERSION: u16 = 172;
+/// The W32 versions this rust-dos loads: 136 to 171 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -69,15 +69,16 @@ const WIN32_VERSION: u16 = 171;
 /// `user32::marshal::MARSHAL_SAVED`, 166's no record of what a docfile's
 /// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
 /// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
-/// sessions, `wininet::HANDLES_SAVED`, and 169's no hot key controls,
-/// `comctl32::HOTKEY_SAVED`, and 170's no Direct3D 8 vertex buffer clip
-/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`).
+/// sessions, `wininet::HANDLES_SAVED`, 169's no hot key controls,
+/// `comctl32::HOTKEY_SAVED`, 170's no Direct3D 8 vertex buffer clip
+/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, and 171's no
+/// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 36] = [
+const WIN32_LOADS: [u16; 37] = [
     136,
     137,
     138,
@@ -113,6 +114,7 @@ const WIN32_LOADS: [u16; 36] = [
     168,
     169,
     170,
+    171,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1439,6 +1441,7 @@ mod tests {
         (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
         (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
         (171, 0x3823_D4F2_A044_F7DC), // Direct3D 8 vertex buffer clip coordinates
+        (172, 0xB4DC_7B66_2E8F_AEF6), // OLE32's CoLockObjectExternal locks
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
