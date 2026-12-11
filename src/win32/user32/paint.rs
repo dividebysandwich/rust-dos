@@ -690,9 +690,6 @@ fn redraw_in(
                     w.paint |= PAINT_FRAME;
                 }
             }
-            if flags & RDW_INTERNALPAINT != 0 {
-                w.paint |= PAINT_INTERNAL;
-            }
         } else if flags & RDW_VALIDATE != 0 {
             if flags & RDW_NOFRAME != 0 {
                 w.paint &= !PAINT_FRAME;
@@ -706,9 +703,16 @@ fn redraw_in(
             if flags & RDW_NOERASE != 0 || w.update.is_empty() {
                 w.paint &= !(PAINT_ERASE | PAINT_DELAYED_ERASE | PAINT_BEGIN_ERASE);
             }
-            if flags & RDW_NOINTERNALPAINT != 0 {
-                w.paint &= !PAINT_INTERNAL;
-            }
+        }
+        // RDW_INTERNALPAINT asks for a WM_PAINT even where nothing is
+        // invalid, and RDW_NOINTERNALPAINT takes back one asked for so,
+        // whether or not RDW_INVALIDATE or RDW_VALIDATE come with them.
+        // Given both, the WM_PAINT comes, as on Windows 98 SE
+        // (fixtures/probe-redraw-internal-paint).
+        if flags & RDW_INTERNALPAINT != 0 {
+            w.paint |= PAINT_INTERNAL;
+        } else if flags & RDW_NOINTERNALPAINT != 0 {
+            w.paint &= !PAINT_INTERNAL;
         }
     }
     let to_children = flags & RDW_NOCHILDREN == 0
