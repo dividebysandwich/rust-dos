@@ -1,0 +1,140 @@
+  WM_NCPAINT frame
+  WM_ERASEBKGND frame
+A: child invalidated whole
+  WM_ERASEBKGND other
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT frame 0,0-442,333
+  WM_PAINT parent 0,0-400,300
+  WM_PAINT kid1 0,0-98,48
+  WM_PAINT kid2 0,0-118,58
+ before: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
+  parent update none
+  kid1 update none
+  kid2 update none
+ after WM_SETREDRAW TRUE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ messages:
+ after the messages: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+  WM_ERASEBKGND frame
+B: parent invalidated whole
+  WM_ERASEBKGND other
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT frame 0,0-0,0
+  WM_PAINT parent 0,0-400,300
+  WM_PAINT kid1 0,0-98,48
+  WM_PAINT kid2 0,0-118,58
+ after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
+  parent update none
+  kid1 update none
+  kid2 update none
+ after WM_SETREDRAW TRUE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ messages:
+ after the messages: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+  WM_ERASEBKGND frame
+C: hidden child shown
+  WM_ERASEBKGND other
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT frame 0,0-0,0
+  WM_PAINT parent 0,0-400,300
+  WM_PAINT kid1 0,0-98,48
+  WM_NCPAINT kid2
+  WM_ERASEBKGND kid2
+ after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
+  parent update none
+  kid1 update none
+  kid2 update none
+ after WM_SETREDRAW TRUE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ messages:
+ after the messages: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+  WM_ERASEBKGND frame
+D: hidden child of an MDICLIENT shown
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT frame 0,0-0,0
+  WM_PAINT parent 0,0-400,300
+  WM_PAINT kid1 0,0-98,48
+  WM_NCPAINT kid2
+  WM_ERASEBKGND kid2
+ after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
+  parent update none
+  kid1 update none
+  kid2 update none
+ after WM_SETREDRAW TRUE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ messages:
+ after the messages: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+  WM_ERASEBKGND frame
+E: hidden MDI child shown with WM_MDIRESTORE, as Mordor's panel
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT frame 0,0-0,0
+  WM_PAINT parent 0,0-400,300
+  WM_PAINT kid1 0,0-98,48
+  WM_ERASEBKGND parent
+  WM_NCPAINT kid1
+  WM_ERASEBKGND kid1
+  WM_NCPAINT other
+  WM_ERASEBKGND other
+  WM_PAINT parent 10,10-110,60
+  WM_PAINT kid1 0,0-192,123
+  WM_PAINT kid2 0,0-118,58
+  WM_ERASEBKGND parent
+  WM_PAINT parent 10,10-210,160
+ WM_MDIRESTORE:
+  WM_NCPAINT kid1
+  WM_ERASEBKGND kid1
+  WM_NCPAINT kid2
+  WM_ERASEBKGND kid2
+ after WM_MDIRESTORE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update 0,0-192,123
+  kid2 update 0,0-118,58
+ after WM_SETREDRAW FALSE: parent WS_VISIBLE 0
+  parent update none
+  kid1 update none
+  kid2 update none
+ RedrawWindow(client, RDW_ERASENOW | RDW_NOCHILDREN):
+ after WM_SETREDRAW TRUE: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+ messages:
+ after the messages: parent WS_VISIBLE 1
+  parent update none
+  kid1 update none
+  kid2 update none
+  WM_ERASEBKGND frame
+done
