@@ -586,13 +586,14 @@ fn send(
     timeout: Option<(u32, u32)>,
 ) -> Option<u32> {
     if hwnd == HWND_BROADCAST || hwnd == 0xFFFF_FFFF {
-        let Some(windows) = broadcast_windows(cpu, msg) else {
-            return Some(TRUE);
-        };
-        // Program Manager answers DDE from its first broadcast on.
+        // Program Manager answers DDE from its first broadcast on: its
+        // window is made here, so it is among the windows that get it.
         if msg == super::progman::WM_DDE_INITIATE {
             super::progman::server(cpu);
         }
+        let Some(windows) = broadcast_windows(cpu, msg) else {
+            return Some(TRUE);
+        };
         return broadcast(cpu, msg, wp, lp, BROADCAST_SEND, windows);
     }
     let state = user(cpu);
