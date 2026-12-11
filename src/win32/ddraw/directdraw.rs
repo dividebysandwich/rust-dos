@@ -787,9 +787,50 @@ pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// How a mode change of DirectDraw's tells the windows of the new mode.
+#[derive(Clone, Copy)]
+enum ModeNotice {
+    /// WM_DISPLAYCHANGE goes to the windows before the call returns
+    /// (`cover_screen`), as Windows 98 SE's SetDisplayMode and
+    /// RestoreDisplayMode send it (fixtures/probe-display-change-sent).
+    /// The call can start a task.
+    Sent,
+    /// WM_DISPLAYCHANGE is posted (`sysparams::display_changed`), for a
+    /// caller that goes on after the call and can't wait for a task.
+    Posted,
+}
+
+/// Run `f`, which changes the display's mode, telling the windows as
+/// `how` says: `f`'s result, and the WM_DISPLAYCHANGE held back for
+/// `cover_screen` (`sysparams::holding_notice`).
+fn changing_mode<R>(
+    cpu: &mut Cpu,
+    how: ModeNotice,
+    f: impl FnOnce(&mut Cpu) -> R,
+) -> (R, Option<(u32, u32)>) {
+    match how {
+        ModeNotice::Sent => user32::sysparams::holding_notice(cpu, f),
+        ModeNotice::Posted => (f(cpu), None),
+    }
+}
+
 /// SetDisplayMode(this, width, height, bpp), and IDirectDraw2's with
 /// the refresh rate and flags after them.
 pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_mode_telling(cpu, args, ModeNotice::Sent)
+}
+
+/// `set_display_mode` for Direct3D 8's device, which sets its mode of
+/// full screen in the middle of CreateDevice and Reset
+/// (`d3d8::device::build_into`), where no task can start: the
+/// WM_DISPLAYCHANGE is posted. When Windows 98 SE gives it in those
+/// calls hasn't been probed (#3831).
+pub fn set_display_mode_posted(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_mode_telling(cpu, args, ModeNotice::Posted)
+}
+
+/// `set_display_mode`'s work, the windows told as `how` says.
+fn set_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<u32> {
     let (_, id) = hr!(ddraw_of(cpu, args[0]));
     let (w, h, bpp) = (args[1], args[2], args[3]);
     if is_card(cpu, id) {
@@ -801,7 +842,7 @@ pub fn set_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_NOEXCLUSIVEMODE);
     }
     let set = |cpu: &mut Cpu| display::set_mode(cpu, id, w, h, bpp);
-    let (hr, notice) = user32::sysparams::holding_notice(cpu, set);
+    let (hr, notice) = changing_mode(cpu, how, set);
     if hr != DD_OK {
         return Some(hr);
     }
@@ -911,6 +952,18 @@ fn device_vars(cpu: &mut Cpu, window: u32, focus: u32) -> Option<Vec<u32>> {
 
 /// RestoreDisplayMode(this).
 pub fn restore_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    restore_mode_telling(cpu, args, ModeNotice::Sent)
+}
+
+/// `restore_display_mode` for Direct3D 8's device, which gives the mode
+/// back in the middle of Reset and Release, where no task can start:
+/// the WM_DISPLAYCHANGE is posted (`set_display_mode_posted`).
+pub fn restore_display_mode_posted(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    restore_mode_telling(cpu, args, ModeNotice::Posted)
+}
+
+/// `restore_display_mode`'s work, the windows told as `how` says.
+fn restore_mode_telling(cpu: &mut Cpu, args: &[u32], how: ModeNotice) -> Option<u32> {
     let (_, id) = hr!(ddraw_of(cpu, args[0]));
     let card = is_card(cpu, id);
     let exclusive = exclusive_of(cpu, card);
@@ -926,7 +979,7 @@ pub fn restore_display_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // With no mode of DirectDraw's to give back, the window stays as it
     // is.
     let changed = display::owns_display(cpu);
-    let (_, notice) = user32::sysparams::holding_notice(cpu, display::restore);
+    let (_, notice) = changing_mode(cpu, how, display::restore);
     if !changed {
         return Some(DD_OK);
     }
