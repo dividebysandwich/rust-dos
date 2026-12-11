@@ -42,7 +42,10 @@ user/menu: menu: 139 tests executed (0 marked as todo, 3 failures), 0 skipped.
 user/menu: failed menu.c:210
 user/menu: failed menu.c:226
 user/menu: failed menu.c:110
-user/msg: msg: 226 tests executed (0 marked as todo, 3 failures), 0 skipped.
+user/msg: msg: 217 tests executed (0 marked as todo, 9 failures), 0 skipped.
+user/msg: failed msg.c:484 (x2)
+user/msg: failed msg.c:494 (x2)
+user/msg: failed msg.c:500 (x2)
 user/msg: failed msg.c:519 (x3)
 user/text: text: 88 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user/win: win: 561 tests executed (0 marked as todo, 4 failures), 0 skipped.

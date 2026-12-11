@@ -66,13 +66,17 @@ static const char *name_of(HWND h)
     return "other";
 }
 
-/* Logs the painting messages a window gets. */
+/* Logs the painting messages a window gets, and WM_WINDOWPOSCHANGED,
+   to place them within SetWindowPos. */
 static void note(HWND h, UINT msg)
 {
     char line[80];
-    if (msg == WM_NCPAINT || msg == WM_ERASEBKGND) {
-        sprintf(line, "  %s %s\n", msg == WM_NCPAINT ? "WM_NCPAINT" : "WM_ERASEBKGND",
-                name_of(h));
+    const char *what = NULL;
+    if (msg == WM_NCPAINT) what = "WM_NCPAINT";
+    if (msg == WM_ERASEBKGND) what = "WM_ERASEBKGND";
+    if (msg == WM_WINDOWPOSCHANGED) what = "WM_WINDOWPOSCHANGED";
+    if (what) {
+        sprintf(line, "  %s %s\n", what, name_of(h));
         add(line);
     }
 }

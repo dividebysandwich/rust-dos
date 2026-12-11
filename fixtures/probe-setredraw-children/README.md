@@ -11,8 +11,8 @@ what Windows 98 SE sends a child window as it shows, and what
 WM_SETREDRAW does to the update regions of a window and its children.
 
 `srdraw.c` is a Windows 3.1 program. Its window procedure logs
-WM_NCPAINT, WM_ERASEBKGND and WM_PAINT (with BeginPaint's rcPaint) as
-they come. In each case a parent window, a child of a top-level frame,
+WM_NCPAINT, WM_ERASEBKGND, WM_WINDOWPOSCHANGED and WM_PAINT (with
+BeginPaint's rcPaint) as they come. In each case a parent window, a child of a top-level frame,
 is made with two children and painted, and then:
 
 - A: the first child is invalidated whole;
@@ -51,9 +51,10 @@ else), `results-rust-dos-main.txt`, and on this branch,
 - **A child window shown is erased at once.** CreateWindow of a
   visible child (every case, as the windows are made), ShowWindow of a
   hidden child (C, D) and WM_MDIRESTORE of a hidden MDI child (E) send
-  the child WM_NCPAINT and WM_ERASEBKGND before they return, and the
-  same to its visible children (E). Main sent them only when the
-  program took the WM_PAINT. The branch sends them at once.
+  the child WM_NCPAINT and WM_ERASEBKGND before they return, before
+  its WM_WINDOWPOSCHANGED, and the same to its visible children (E).
+  Main sent them only when the program took the WM_PAINT. The branch
+  sends them at once, in the same place.
 - **WM_SETREDRAW FALSE validates the window and all its children**, and
   clears WS_VISIBLE; TRUE sets WS_VISIBLE and invalidates nothing. So a
   child shown just before gets no WM_PAINT (C, D, E): its erase is all
