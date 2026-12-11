@@ -331,7 +331,6 @@ impl CdImage {
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
-            chd: self.is_chd(),
         };
         // The root and two levels below it hold the marks' files; a disc
         // of many folders is read no further than 64 of them.
@@ -396,16 +395,6 @@ impl CdImage {
         let read = self.read_extent(&extent, at, &mut out).ok()?;
         out.truncate(read);
         Some(out)
-    }
-
-    /// Whether the image is a CHD file, which keeps no subchannel that
-    /// rust-dos reads.
-    fn is_chd(&self) -> bool {
-        #[cfg(feature = "chd")]
-        if self.files.iter().any(|f| matches!(f.source, Source::Chd(_))) {
-            return true;
-        }
-        false
     }
 
     fn open_cue(path: &Path, sheet: CueSheet) -> Result<Self, String> {
@@ -2948,17 +2937,11 @@ mod tests {
     }
 
     #[test]
-    fn a_securom_disc_without_its_subchannel_is_noted() {
+    fn an_early_securom_disc_without_its_subchannel_has_no_note() {
         let dir = scratch("securom_no_sub");
         let pvd = crate::cdrom::protection::test_early_securom_pvd();
         let iso = iso_with_root_file(pvd, b"SETUP.EXE");
-        let notes = protection_notes(&write_bin(&dir, &iso));
-        assert!(
-            notes.contains("SecuROM 3.x-4.6x") && notes.contains("lacks the subchannel"),
-            "{}",
-            notes
-        );
-        assert!(!notes.contains("DPM"), "{}", notes);
+        assert_eq!(protection_notes(&write_bin(&dir, &iso)), "");
     }
 
     #[test]
@@ -2979,7 +2962,7 @@ mod tests {
         fs::write(dir.join("disc.iso"), &iso).unwrap();
         let notes = protection_notes(&dir.join("disc.iso"));
         assert!(notes.contains("SecuROM 4.85.07") && notes.contains("GAME.EXE"), "{}", notes);
-        assert!(notes.contains("the subchannel") && notes.contains("DPM data"), "{}", notes);
+        assert!(notes.contains("DPM data") && !notes.contains("subchannel"), "{}", notes);
     }
 
     #[test]

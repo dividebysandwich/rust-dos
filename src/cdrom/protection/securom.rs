@@ -4,6 +4,14 @@
 //! where sectors lie on the disc, which only data position measurement
 //! (DPM) keeps (`crate::cdrom::dpm`).
 //!
+//! No version has been shown to need the subchannel file in rust-dos.
+//! SecuROM 1 in The War of the Worlds passes from a BIN and CUE without
+//! one, where rust-dos reports each sector's position as the disc's
+//! layout has it. Grom's SecuROM 4.84 passes from disc-archiver's .mds,
+//! which keeps the DPM data, and an image without the DPM data fails
+//! SecuROM 4.8's check. So the note names only the DPM data, for a
+//! version from 4.8 on or one the marks leave open.
+//!
 //! The marks that tell a SecuROM disc and its version are those
 //! BinaryObjectScanner (MIT) looks for, in its `Protection/SecuROM.cs` and
 //! the reader of the "AddD" header in SabreTools.Serialization's
@@ -15,9 +23,9 @@ use super::{Found, Kind, Pvd, has_file, is_pure_data};
 /// Which checks a SecuROM version makes that an image has to keep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Era {
-    /// Before 4.8: the subchannel.
-    Subchannel,
-    /// 4.8 and later: the subchannel and the DPM data.
+    /// Before 4.8: none that an image without the subchannel fails.
+    Early,
+    /// 4.8 and later: the DPM data.
     Dpm,
     /// The marks don't tell which.
     Unknown,
@@ -31,7 +39,7 @@ pub fn era(version: &str) -> Era {
         return Era::Unknown;
     }
     if version.starts_with("(very old") {
-        return Era::Subchannel;
+        return Era::Early;
     }
     let last = version.rsplit('-').next().unwrap_or(version);
     let mut parts = last.split('.');
@@ -41,9 +49,9 @@ pub fn era(version: &str) -> Era {
     // The minor version's first digit: "85" and "8x" are 4.8.
     let tenth = parts.next().and_then(|m| m.chars().next()?.to_digit(10));
     match (major, tenth) {
-        (0..=3, _) => Era::Subchannel,
+        (0..=3, _) => Era::Early,
         (4, Some(8..)) => Era::Dpm,
-        (4, Some(_)) => Era::Subchannel,
+        (4, Some(_)) => Era::Early,
         (4, None) => Era::Unknown,
         _ => Era::Dpm,
     }
@@ -313,17 +321,17 @@ mod tests {
 
     #[test]
     fn eras() {
-        assert_eq!(era("3.x-4.6x"), Era::Subchannel);
-        assert_eq!(era("2.x-3.x"), Era::Subchannel);
-        assert_eq!(era("1-3"), Era::Subchannel);
-        assert_eq!(era("4.70.11"), Era::Subchannel);
+        assert_eq!(era("3.x-4.6x"), Era::Early);
+        assert_eq!(era("2.x-3.x"), Era::Early);
+        assert_eq!(era("1-3"), Era::Early);
+        assert_eq!(era("4.70.11"), Era::Early);
         assert_eq!(era("4.85.07"), Era::Dpm);
         assert_eq!(era("4.8x+"), Era::Dpm);
         assert_eq!(era("5.03.04.0005"), Era::Dpm);
         assert_eq!(era("7"), Era::Dpm);
         assert_eq!(era("4.7x-4.8x"), Era::Unknown);
         assert_eq!(era(""), Era::Unknown);
-        assert_eq!(era("(very old, v3 or less)"), Era::Subchannel);
+        assert_eq!(era("(very old, v3 or less)"), Era::Early);
     }
 
     #[test]

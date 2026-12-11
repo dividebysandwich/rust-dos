@@ -193,8 +193,6 @@ pub struct Image {
     pub subchannel: bool,
     /// It keeps DPM data.
     pub dpm: bool,
-    /// It is a CHD file.
-    pub chd: bool,
 }
 
 /// What the disc carries.
@@ -293,18 +291,6 @@ pub fn found(disc: &Disc) -> Vec<Found> {
         .collect()
 }
 
-/// How to keep the subchannel, for an image that lacks it.
-fn keep_subchannel(image: &Image) -> &'static str {
-    if image.chd {
-        "rust-dos reads no subchannel from a CHD file: mount the BIN and CUE it was made \
-         from, with the .sub or .subcode file that disc-archiver or redumper wrote beside \
-         the CUE sheet"
-    } else {
-        "keep the .sub or .subcode file that disc-archiver or redumper wrote beside the CUE \
-         sheet or the .mds, under the name the dump gave it"
-    }
-}
-
 /// The note for protection `found` on an image that lacks something its
 /// check reads.
 fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
@@ -317,36 +303,25 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Option<String> {
     match found.kind {
         Kind::SafeDisc => safedisc::note(shown, image.raw, safedisc::has_record(&disc.pvd.0)),
         Kind::CopyLok => copylok::variant(&disc.pvd.0).map(|v| copylok::note(shown, image.raw, v)),
+        // Only the DPM data is known to be needed (see `securom`'s
+        // comment): SecuROM 1 passes without the subchannel file.
         Kind::SecuRom => {
-            let era = securom::era(&found.version);
-            let mut lacks = Vec::new();
-            let mut how = Vec::new();
-            if !image.subchannel {
-                lacks.push("the subchannel, which SecuROM marks the disc in");
-                how.push(keep_subchannel(image));
-            }
-            if era != securom::Era::Subchannel && !image.dpm {
-                lacks.push(if era == securom::Era::Dpm {
+            let lacks = match securom::era(&found.version) {
+                _ if image.dpm => return None,
+                securom::Era::Early => return None,
+                securom::Era::Dpm => {
                     "the DPM data, which SecuROM 4.8 and later time reads against"
-                } else {
-                    "the DPM data, which SecuROM checks if it is 4.8 or later, as the marks \
-                     don't tell"
-                });
-                how.push(
-                    "disc-archiver on Windows measures the DPM data by itself on a SecuROM \
-                     4.8 disc and writes it into its .mds: mount the .mds",
-                );
-            }
-            if lacks.is_empty() {
-                return None;
-            }
+                }
+                securom::Era::Unknown => {
+                    "the DPM data, which SecuROM checks if it is 4.8 or later; the marks \
+                     don't tell which version this is"
+                }
+            };
             Some(format!(
-                "{} is a {} disc ({}), and the image lacks {}. To keep it, {}",
-                shown,
-                named,
-                found.how,
-                lacks.join(", and "),
-                how.join("; ")
+                "{} is a {} disc ({}), and the image lacks {}. To keep it, dump the disc \
+                 with disc-archiver on Windows, which measures the DPM data by itself on a \
+                 SecuROM 4.8 disc and writes it into its .mds, and mount the .mds",
+                shown, named, found.how, lacks
             ))
         }
         Kind::ProtectCd => {
@@ -431,7 +406,6 @@ mod tests {
             tracks,
             subchannel,
             dpm,
-            chd: false,
         }
     }
 
@@ -476,75 +450,56 @@ mod tests {
     }
 
     #[test]
-    fn securom_early_without_subchannel() {
+    fn securom_early_needs_no_subchannel() {
+        // The War of the Worlds' SecuROM 1 passes from a BIN and CUE
+        // without the subchannel file, so an image of an early version
+        // gets no note, whatever it lacks.
         let d = disc(securom::early_pvd(0), &["SETUP.EXE"]);
-        let note = joined(&image(true, 1, false, false), &d);
-        assert!(
-            note.contains("SecuROM 3.x-4.6x") && note.contains("lacks the subchannel"),
-            "{}",
-            note
-        );
-        assert!(
-            note.contains(".sub or .subcode") && !note.contains("DPM"),
-            "{}",
-            note
-        );
-        // The same disc with its subchannel lacks nothing SecuROM 1 to
-        // 4.7 checks.
-        assert_eq!(joined(&image(true, 1, true, false), &d), "");
-    }
-
-    #[test]
-    fn securom_early_in_a_chd() {
-        let d = disc(test_pvd(), &["CMS32_95.DLL", "CMS16.DLL"]);
+        for (raw, sub) in [(true, false), (false, false), (true, true)] {
+            assert_eq!(joined(&image(raw, 1, sub, false), &d), "");
+        }
         let exe = test_program(&[(".text", b"x"), (".cms_t", b"x")], b"");
         let d = Disc {
-            programs: vec![in_memory("GAME.EXE", exe)],
-            ..d
+            programs: vec![in_memory("WOW.EXE", exe)],
+            ..disc(test_pvd(), &["CMS32_95.DLL", "CMS16.DLL"])
         };
-        let mut chd = image(true, 1, false, false);
-        chd.chd = true;
-        let note = joined(&chd, &d);
-        assert!(
-            note.contains("SecuROM 1-3") && note.contains("from a CHD file"),
-            "{}",
-            note
-        );
-        assert!(!note.contains("DPM"), "{}", note);
+        assert_eq!(found(&d)[0].version, "1-3");
+        assert_eq!(joined(&image(true, 5, false, false), &d), "");
     }
 
     #[test]
-    fn securom_late_without_subchannel_or_dpm() {
+    fn securom_late_without_dpm() {
         let d = disc(securom::late_pvd(), &["SETUP.EXE"]);
-        let note = joined(&image(true, 1, false, false), &d);
-        assert!(
-            note.contains("SecuROM 4.8x+") && note.contains("the subchannel"),
-            "{}",
-            note
-        );
-        assert!(
-            note.contains("DPM data") && note.contains("measures the DPM data by itself"),
-            "{}",
-            note
-        );
-        let note = joined(&image(true, 1, true, false), &d);
-        assert!(
-            !note.contains("the subchannel") && note.contains("DPM data"),
-            "{}",
-            note
-        );
+        for sub in [false, true] {
+            let note = joined(&image(true, 1, sub, false), &d);
+            assert!(
+                note.contains("SecuROM 4.8x+") && note.contains("lacks the DPM data,"),
+                "{}",
+                note
+            );
+            assert!(
+                note.contains("measures the DPM data by itself") && !note.contains("subchannel"),
+                "{}",
+                note
+            );
+        }
+        // An .mds with the DPM data, the subchannel or not, lacks nothing
+        // known.
+        assert_eq!(joined(&image(true, 1, false, true), &d), "");
         assert_eq!(joined(&image(true, 1, true, true), &d), "");
     }
 
     #[test]
     fn securom_of_either_era() {
         let d = disc(securom::early_pvd(3), &[]);
-        let note = joined(&image(true, 1, true, false), &d);
+        let note = joined(&image(true, 1, false, false), &d);
         assert!(
             note.contains("4.7x-4.8x") && note.contains("if it is 4.8 or later"),
             "{}",
             note
         );
+        assert!(!note.contains("subchannel"), "{}", note);
+        assert_eq!(joined(&image(true, 1, false, true), &d), "");
     }
 
     #[test]
