@@ -52,6 +52,24 @@ window rectangle, client size, style and extended style, then the
 messages after the creation and after an invalidation of the whole
 parent.
 
+A fourth part makes windows whose client area is empty, of a class of
+the probe's with a background brush, with and without CS_PARENTDC:
+children with WS_BORDER 2 by 2 and 100 by 2, a CS_PARENTDC child with
+WS_BORDER or WS_DLGFRAME 100 by 2, a WS_BORDER popup 100 by 2, a child
+0 by 0, and a minimized overlapped window. For each it logs what the
+window gets as it is made, after InvalidateRect of the parent and of
+the window with bErase TRUE, and after RedrawWindow of the window with
+RDW_INVALIDATE | RDW_ERASE | RDW_FRAME and with RDW_INVALIDATE |
+RDW_ERASE | RDW_ERASENOW.
+
+A fifth part invalidates a 100 by 100 WS_BORDER child, with and without
+CS_PARENTDC, only over its top border: RedrawWindow of the child with
+RDW_INVALIDATE | RDW_ERASE | RDW_FRAME, and InvalidateRect of the
+parent over that row with bErase TRUE. It then makes an SS_ETCHEDHORZ
+line 10 pixels high with SetWindowPos after it is made, and logs what
+it and its parent get when the parent is invalidated, and when the line
+is invalidated with bErase TRUE.
+
 It writes `C:\CFPRB\CFPRB.TXT`. `build.cmd` builds `CFPRB.EXE` with
 Visual Studio 2019's compiler in an x86 developer command prompt,
 without the C runtime.
@@ -100,6 +118,19 @@ built-in Windows of main (1d3064c66) ran the same program; its log is
   and 100 by 1 both become 98 by 2, with a 96 by 0 client area, and the
   vertical line 2 by 98. The static edge is all that shows. SS_LEFT and
   SS_ETCHEDFRAME keep their size and get no extended style.
+- **A window gets WM_ERASEBKGND only where its update region reaches
+  its own client area.** None of the windows of the fourth part, whose
+  client area is empty, gets one from an invalidation, whatever RDW_ERASE
+  or RDW_ERASENOW asked for, CS_PARENTDC or not; they get WM_NCPAINT and
+  an empty WM_PAINT. The minimized window gets nothing (its class has no
+  icon). In the fifth part, the children invalidated only over their
+  border get WM_NCPAINT with a region and an empty WM_PAINT, and no
+  WM_ERASEBKGND, with CS_PARENTDC too. The one erase of an empty client
+  area is the popup's, sent as it is shown when it is made.
+- **An etched line made taller** (fifth part) keeps WS_EX_STATICEDGE, so
+  it is 100 by 10 with a 98 by 8 client area. It gets WM_ERASEBKGND, and
+  its parent one WM_CTLCOLORSTATIC per update, as for the line with an
+  empty client area, where it comes as the line paints.
 
 ## Main
 
@@ -118,7 +149,7 @@ part, main gives an etched line no static edge and keeps it 100 by 100.
 
 ## The branch
 
-The built-in Windows of the branch at the commit that adds this third
+The built-in Windows of the branch at the commit that adds the fourth
 part ran the same program; its log is `results-rust-dos.txt`. It gives
 the children WM_NCPAINT and WM_ERASEBKGND where Windows 98 SE does, a
 WM_NCPAINT for RDW_FRAME inside the client area, and validates a
@@ -128,11 +159,14 @@ and WM_NCPAINT's wParam (#3824).
 
 An etched line gets WS_EX_STATICEDGE in WM_NCCREATE and is sized in
 WM_CREATE as on Windows 98 SE, so it is 98 by 2 (or 2 by 98) with an
-empty client area. BeginPaint sends no WM_ERASEBKGND to a window whose
-client area is empty, and the line's WM_PAINT sends its parent the one
-WM_CTLCOLORSTATIC. In the second part the etched lines then match
-Windows 98 SE, as the other statics do, and Wine's static.c counts one
-WM_CTLCOLORSTATIC for them, as on Windows.
+empty client area, and its WM_PAINT sends its parent the one
+WM_CTLCOLORSTATIC, also when a program made it taller. A window gets
+WM_ERASEBKGND only where the DC's region reaches its own client area,
+so the windows of the fourth part get none, and neither do the
+CS_PARENTDC child invalidated over its border or the etched lines. In
+the second, fourth and fifth parts the branch then matches Windows 98
+SE in which windows erase, and Wine's static.c counts one
+WM_CTLCOLORSTATIC for the etched lines, as on Windows.
 
 What still differs lies with the static control and SetWindowPos, and
 is older than this change (#3866): creating a visible static doesn't
@@ -140,4 +174,6 @@ repaint the parent under it, an etched frame's own invalidation sends
 no WM_CTLCOLORSTATIC, the WM_WINDOWPOSCHANGING of the creation's show
 carries the window's position and size where Windows 98 SE passes
 zeros, and SetWindowPos on a window not yet visible adds SWP_NOREDRAW
-to the flags its WM_WINDOWPOSCHANGING carries.
+to the flags its WM_WINDOWPOSCHANGING carries. Making any visible child
+doesn't repaint the parent under it either (fourth part), and the popup
+of the fourth part gets no WM_ERASEBKGND as it is shown.

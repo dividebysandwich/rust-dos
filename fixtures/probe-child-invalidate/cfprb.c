@@ -31,9 +31,11 @@ static void put(const char *fmt, ...)
     FlushFileBuffers(log);
 }
 
+static HWND e;
+
 static const char *who(HWND h)
 {
-    return h == parent ? "parent" : h == a ? "A" : h == b ? "B" : "other";
+    return h == parent ? "parent" : h == a ? "A" : h == b ? "B" : h == e ? "E" : "other";
 }
 
 static HWND stat;
@@ -63,6 +65,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     if (logging && m == WM_ERASEBKGND)
         put("  %s WM_ERASEBKGND\r\n", who(h));
+    if (logging && m == WM_ICONERASEBKGND)
+        put("  %s WM_ICONERASEBKGND\r\n", who(h));
     if (logging && m == WM_NCPAINT)
         put("  %s WM_NCPAINT %s\r\n", who(h), wp == 1 ? "1" : "region");
     return DefWindowProcA(h, m, wp, lp);
@@ -335,6 +339,169 @@ static void etched_windows(void)
     UnhookWindowsHookEx(hook);
 }
 
+static void e_rects(void)
+{
+    RECT w, c;
+    BOOL u;
+    GetWindowRect(e, &w);
+    GetClientRect(e, &c);
+    put("  E window %dx%d, client %dx%d, iconic %d\r\n", w.right - w.left, w.bottom - w.top,
+        c.right, c.bottom, IsIconic(e) != 0);
+    u = GetUpdateRect(e, &c, FALSE);
+    put("  E update %d %d,%d-%d,%d\r\n", u, c.left, c.top, c.right, c.bottom);
+}
+
+/* A window whose client area is empty: its border takes all of it. The
+   probe logs what it gets as it is made and when it is invalidated
+   with an erase. */
+static void empty_case(const char *what, const char *cls, DWORD style, int x, int y, int cx,
+                       int cy, HWND owner)
+{
+    clean();
+    put("== part 4: %s\r\n", what);
+    logging = 1;
+    e = CreateWindowExA(0, cls, "E", style, x, y, cx, cy, owner, 0, inst, 0);
+    logging = 0;
+    e_rects();
+    put("created:\r\n");
+    after();
+    put("InvalidateRect(parent, NULL, TRUE):\r\n");
+    logging = 1;
+    InvalidateRect(parent, 0, TRUE);
+    logging = 0;
+    after();
+    put("InvalidateRect(E, NULL, TRUE):\r\n");
+    logging = 1;
+    InvalidateRect(e, 0, TRUE);
+    logging = 0;
+    e_rects();
+    after();
+    put("RedrawWindow(E, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME):\r\n");
+    logging = 1;
+    RedrawWindow(e, 0, 0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+    logging = 0;
+    e_rects();
+    after();
+    put("RedrawWindow(E, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW):\r\n");
+    logging = 1;
+    RedrawWindow(e, 0, 0, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW);
+    logging = 0;
+    after();
+    DestroyWindow(e);
+    e = 0;
+    pump(0);
+}
+
+static void empty_windows(void)
+{
+    WNDCLASSA wc = {0};
+    wc.lpfnWndProc = proc;
+    wc.hInstance = inst;
+    wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    wc.lpszClassName = "CfEmpty";
+    RegisterClassA(&wc);
+    wc.style = CS_PARENTDC;
+    wc.lpszClassName = "CfEmptyParentDC";
+    RegisterClassA(&wc);
+
+    empty_case("child, WS_BORDER, 2 by 2", "CfEmpty", WS_CHILD | WS_VISIBLE | WS_BORDER, 5, 5,
+               2, 2, parent);
+    empty_case("child, WS_BORDER, 100 by 2", "CfEmpty", WS_CHILD | WS_VISIBLE | WS_BORDER, 5, 5,
+               100, 2, parent);
+    empty_case("child, CS_PARENTDC, WS_BORDER, 100 by 2", "CfEmptyParentDC",
+               WS_CHILD | WS_VISIBLE | WS_BORDER, 5, 5, 100, 2, parent);
+    empty_case("child, CS_PARENTDC, WS_DLGFRAME, 100 by 2", "CfEmptyParentDC",
+               WS_CHILD | WS_VISIBLE | WS_DLGFRAME, 5, 5, 100, 2, parent);
+    empty_case("popup, WS_BORDER, 100 by 2", "CfEmpty", WS_POPUP | WS_VISIBLE | WS_BORDER, 300,
+               300, 100, 2, 0);
+    empty_case("child, no border, 0 by 0", "CfEmpty", WS_CHILD | WS_VISIBLE, 5, 5, 0, 0, parent);
+
+    /* A minimized top-level window, whose class has no icon. */
+    clean();
+    put("== part 4: minimized overlapped window\r\n");
+    e = CreateWindowExA(0, "CfEmpty", "E", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 300, 300, 100, 100,
+                        0, 0, inst, 0);
+    pump(0);
+    logging = 1;
+    ShowWindow(e, SW_MINIMIZE);
+    logging = 0;
+    e_rects();
+    put("minimized:\r\n");
+    after();
+    put("InvalidateRect(E, NULL, TRUE):\r\n");
+    logging = 1;
+    InvalidateRect(e, 0, TRUE);
+    logging = 0;
+    e_rects();
+    after();
+    DestroyWindow(e);
+    e = 0;
+    pump(0);
+    SetForegroundWindow(parent);
+    pump(0);
+}
+
+/* A window with a client area, invalidated only over its top border. */
+static void border_case(const char *what, const char *cls)
+{
+    RECT r;
+    clean();
+    put("== part 5: %s\r\n", what);
+    e = CreateWindowExA(0, cls, "E", WS_CHILD | WS_VISIBLE | WS_BORDER, 5, 5, 100, 100, parent,
+                        0, inst, 0);
+    pump(0);
+    clean();
+    put("RedrawWindow(E, -1,-1-99,0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME):\r\n");
+    SetRect(&r, -1, -1, 99, 0);
+    logging = 1;
+    RedrawWindow(e, &r, 0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+    logging = 0;
+    e_rects();
+    after();
+    put("InvalidateRect(parent, 5,5-105,6, TRUE):\r\n");
+    SetRect(&r, 5, 5, 105, 6);
+    logging = 1;
+    InvalidateRect(parent, &r, TRUE);
+    logging = 0;
+    e_rects();
+    after();
+    DestroyWindow(e);
+    e = 0;
+    pump(0);
+}
+
+/* An etched line that the program makes 10 pixels high after it is
+   made: what it erases, and how many WM_CTLCOLORSTATIC its parent gets. */
+static void resized_line(void)
+{
+    HHOOK hook = SetWindowsHookExA(WH_CALLWNDPROC, sent_hook, 0, GetCurrentThreadId());
+    clean();
+    put("== part 5: SS_ETCHEDHORZ made 100x100, then SetWindowPos to 100x10\r\n");
+    stat = CreateWindowA("static", "Test", WS_VISIBLE | WS_CHILD | SS_ETCHEDHORZ, 5, 5, 100,
+                         100, parent, (HMENU)1995, inst, 0);
+    pump(0);
+    SetWindowPos(stat, 0, 0, 0, 100, 10, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    pump(0);
+    rects(stat);
+    clean();
+    put("parent, all:\r\n");
+    hooklog = 1;
+    logging = 1;
+    InvalidateRect(parent, 0, FALSE);
+    UpdateWindow(parent);
+    logging = 0;
+    put("the static, all, erase:\r\n");
+    logging = 1;
+    InvalidateRect(stat, 0, TRUE);
+    UpdateWindow(stat);
+    logging = 0;
+    hooklog = 0;
+    put("  end\r\n");
+    DestroyWindow(stat);
+    UnhookWindowsHookEx(hook);
+    pump(0);
+}
+
 void start(void)
 {
     WNDCLASSA wc = {0};
@@ -368,6 +535,10 @@ void start(void)
     cases("with WS_CLIPCHILDREN");
     statics();
     etched_windows();
+    empty_windows();
+    border_case("child, WS_BORDER, 100 by 100", "CfEmpty");
+    border_case("child, CS_PARENTDC, WS_BORDER, 100 by 100", "CfEmptyParentDC");
+    resized_line();
 
     put("done\r\n");
     CloseHandle(log);
