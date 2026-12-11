@@ -3,8 +3,9 @@
 ## Release and setup
 
 Formula 1 (Psygnosis, developed by Bizarre Creations), the USA CD with
-the Windows 95 version (Glide and software rendering). Installed on the
-built-in Windows 98 SE with the disc's SETUP (defaults, English) to
+the Windows 95 version (Glide and software rendering). Its version is
+unknown: `f1win.exe` has no version resource. Installed on the built-in
+Windows 98 SE with the disc's SETUP (defaults, English) to
 `C:\Program Files\Formula1`. SETUP offered ActiveMovie, whose own setup
 said the system's was newer. No later official patch is known for this
 release.
@@ -16,7 +17,8 @@ release.
   beside it, which is D:.
 
 `files.json` has the XXH3-128 of `f1win.exe`, the CUE sheet and the
-disc's tracks.
+disc's tracks. Nothing else in the install is hashed, the registry that
+SETUP wrote included, so another install can give other results.
 
 ## Scene: title-menu
 
@@ -32,13 +34,19 @@ disc's tracks.
 - **Setup:** `voodoo3.conf`, the `svga_voodoo3` machine with a Pentium
   II, 64 MB and the built-in Windows 98 SE, the installed folder as C:
   with an overlay and the disc as a CD-ROM on D:. 150000 cycles, from
-  1997-12-01 12:00:00. The plan checks at each stop that the Voodoo3
-  draws, and saves the loudest sample since the stop before.
+  1997-12-01 12:00:00. At each stop the plan checks that the machine's
+  card is the Voodoo3 (`video.adapter`), which doesn't show that the
+  card draws: its flips (`activity.flips`) stay at 0 through the film
+  and start with the title screen. It saves the loudest sample since the
+  stop before, and the named answers: `program`, `video.name` and
+  `activity.flips` from `/api/status`.
 - **What it reaches:** DirectShow's filter graph (RenderFile, the video
   window given to the game's window and back with put_Owner, the
   graph's last Release), ShowWindow(SW_SHOWMAXIMIZED) of the game's
-  window after the film, and DirectInput's keyboard after the film
-  (#3813). Before #3814 the screen was black from 60 s on.
+  window after the film (#3827), and DirectInput's keyboard after the
+  film (#3813). Before #3814 the screen was black from 60 s on. The
+  build of the results below has #3814 but not #3827, which changes
+  that ShowWindow call and the graph's last Release.
 - **Limits:** it doesn't start a race.
 
 ## Results
