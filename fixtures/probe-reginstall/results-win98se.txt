@@ -14,12 +14,18 @@ OpenEventA("NoSuchEvent") = 0, GetLastError 123
 CreateEventA("RegProbeEvent") = a handle, GetLastError 0
 #51 of the same name again = another handle, GetLastError 183, wait 258
 #51(auto, signalled, NULL) = a handle, GetLastError 0, wait 258, wait again 0
+ordinal 66 there
+#66(SHLWAPI.DLL, 1, RT_VERSION) = FindResourceA's handle, GetLastError 1234; FindResourceA = a handle, GetLastError 1234
+#66(SHLWAPI.DLL, 2, RT_VERSION) = 0, GetLastError 1234; FindResourceA = 0, GetLastError 1234
+#66(REGDLL.DLL, L"REGINST", L"REGINST") = FindResourceA's handle, GetLastError 1234; FindResourceA = a handle, GetLastError 1234
+#66(REGDLL.DLL, L"reginst", L"REGINST") = FindResourceA's handle, GetLastError 1234; FindResourceA = a handle, GetLastError 1234
+#66(REGDLL.DLL, L"R", L"R") = 0, GetLastError 1234; FindResourceA = 0, GetLastError 1234
 ADVPACK.DLL loaded, RegInstall there
 copy to the system folder: 1
 RegInstall(REGDLL.DLL, "Reg", TABLEONLY) = 00000000
   ModPath: type 1, 12 bytes, '%_MOD_PATH%'
-  SysModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
-  SysModPathExpand: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPath: type 1, 16 bytes, '%_SYS_MOD_PATH%'
+  SysModPathExpand: type 1, 16 bytes, '%_SYS_MOD_PATH%'
   ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
   DwordByString: type 1, 2 bytes, '1'
   DwordLiteral: type 4, 4 bytes, 1

@@ -1,8 +1,9 @@
 /* REGPROBE.EXE: what MSXML 3's registration needs of Windows 98 SE.
    msxml3.dll's DllMain calls SHLWAPI's ordinals 83 and 51, and its
-   DllRegisterServer calls ADVPACK's RegInstall. This calls the ordinals
-   as Wine names them, GetModuleHandleWrapW and CreateEventWrapW, and
-   compares what they give with KERNEL32's ANSI functions. Then it has
+   DllRegisterServer calls ordinal 66 and ADVPACK's RegInstall. This
+   calls the ordinals, which Wine names GetModuleHandleWrapW,
+   CreateEventWrapW and FindResourceWrapW, and compares what they give
+   with KERNEL32's ANSI functions. Then it has
    RegInstall install sections of the INF in REGDLL.DLL's REGINST
    resource, with and without a table of strings, from this folder and
    from the system folder, and logs the registry values that it writes.
@@ -11,6 +12,7 @@
 
 typedef HMODULE(WINAPI *GetModuleHandleWrapW)(const WCHAR *);
 typedef HANDLE(WINAPI *CreateEventWrapW)(SECURITY_ATTRIBUTES *, BOOL, BOOL, const WCHAR *);
+typedef HRSRC(WINAPI *FindResourceWrapW)(HMODULE, const WCHAR *, const WCHAR *);
 
 typedef struct {
     char *name;
@@ -145,6 +147,48 @@ static void wrap_w(void)
         if (c)
             CloseHandle(c);
     }
+}
+
+/* One call of ordinal 66 beside FindResourceA's with the same names. */
+static void find_one(FindResourceWrapW fr, const char *what, HMODULE m,
+                     const WCHAR *name, const WCHAR *type, const char *aname,
+                     const char *atype)
+{
+    HRSRC w, a;
+    DWORD ew, ea;
+    SetLastError(1234);
+    w = fr(m, name, type);
+    ew = GetLastError();
+    SetLastError(1234);
+    a = FindResourceA(m, aname, atype);
+    ea = GetLastError();
+    put("#66(%s) = %s, GetLastError %d; FindResourceA = %s, GetLastError %d\r\n", what,
+        w == 0 ? "0" : w == a ? "FindResourceA's handle" : "another handle", ew,
+        a == 0 ? "0" : "a handle", ea);
+}
+
+/* Ordinal 66 (FindResourceWrapW), which msxml3.dll's DllRegisterServer
+   calls with numbers for the version resource, with numbers and with
+   names, beside FindResourceA. */
+static void find_w(const char *folder)
+{
+    char path[MAX_PATH];
+    HMODULE shlwapi = LoadLibraryA("SHLWAPI.DLL"), dll;
+    FindResourceWrapW fr = (FindResourceWrapW)GetProcAddress(shlwapi, (LPCSTR)66);
+    put("ordinal 66 %s\r\n", fr ? "there" : "missing");
+    if (!fr)
+        return;
+    wsprintfA(path, "%s\\REGDLL.DLL", folder);
+    dll = LoadLibraryA(path);
+    find_one(fr, "SHLWAPI.DLL, 1, RT_VERSION", shlwapi, (const WCHAR *)1,
+             (const WCHAR *)RT_VERSION, (const char *)1, (const char *)RT_VERSION);
+    find_one(fr, "SHLWAPI.DLL, 2, RT_VERSION", shlwapi, (const WCHAR *)2,
+             (const WCHAR *)RT_VERSION, (const char *)2, (const char *)RT_VERSION);
+    find_one(fr, "REGDLL.DLL, L\"REGINST\", L\"REGINST\"", dll, L"REGINST", L"REGINST",
+             "REGINST", "REGINST");
+    find_one(fr, "REGDLL.DLL, L\"reginst\", L\"REGINST\"", dll, L"reginst", L"REGINST",
+             "reginst", "REGINST");
+    find_one(fr, "REGDLL.DLL, L\"R\", L\"R\"", dll, L"R", L"R", "R", "R");
 }
 
 /* The values under HKCU\Software\RegInstProbe, with their types. */
@@ -337,6 +381,7 @@ void start(void)
     }
     put("REGPROBE in %s\r\n", folder);
     wrap_w();
+    find_w(folder);
     reg_install(folder, self);
     put("done\r\n");
     CloseHandle(log);

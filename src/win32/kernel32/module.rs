@@ -802,7 +802,8 @@ fn find(cpu: &Cpu, base: u32, kind: &Res, name: &Res, language: u16) -> Result<u
 
 /// Find the resource for FindResourceExA and FindResourceExW, which
 /// FindResourceA and FindResourceW call with the language 0: its HRSRC,
-/// or 0 with the error set.
+/// or 0, with the error set for a bad module or name and the last error
+/// left as it was when the module hasn't got the resource.
 fn find_for(
     cpu: &mut Cpu,
     module: u32,
@@ -818,10 +819,21 @@ fn find_for(
         },
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
+    // Windows 98 SE's FindResourceA leaves the last error as it was when
+    // the module has no such type, name or resource data
+    // (fixtures/probe-reginstall), where Windows NT sets these errors.
+    let not_found = [
+        ERROR_RESOURCE_DATA_NOT_FOUND,
+        ERROR_RESOURCE_TYPE_NOT_FOUND,
+        ERROR_RESOURCE_NAME_NOT_FOUND,
+        ERROR_RESOURCE_LANG_NOT_FOUND,
+    ];
     match found {
         Ok(found) => Some(found),
         Err(error) => {
-            set_error(cpu, error);
+            if !not_found.contains(&error) {
+                set_error(cpu, error);
+            }
             Some(0)
         }
     }

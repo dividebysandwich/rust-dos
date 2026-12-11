@@ -363,7 +363,10 @@ fn launch_inf_section_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// without a table; `_MOD_PATH` alone with a table that names
 /// `_SYS_MOD_PATH`, whose own `_MOD_PATH` then goes unused; and
 /// `_SYS_MOD_PATH` alone with a table that doesn't, which leaves
-/// `%_MOD_PATH%` as it is. MSXML 3 passes a table of the second kind.
+/// `%_MOD_PATH%` as it is. MSXML 3 passes a table of the last kind, and
+/// its INF needs `_SYS_MOD_PATH`. One of three runs of the probe left
+/// `%_SYS_MOD_PATH%` as it was in one case of that kind; the others,
+/// and every run for a DLL in the system folder, put the path in.
 fn reg_install(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, section, table] = args else {
         unreachable!()

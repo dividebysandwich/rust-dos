@@ -11,12 +11,14 @@
 //! built-in Windows has are, and SHDeleteKeyA, which on Windows 95 and 98
 //! is RegDeleteKeyA: that deletes the keys under the key too.
 //!
-//! MSXML 3's DllMain, which Etherlords II's setup runs when it registers
-//! the DLL, calls two of the functions that SHLWAPI exports by ordinal
-//! alone, which let a program call a Unicode function of Windows NT on
-//! Windows 9x too: 83, GetModuleHandleWrapW, and 51, CreateEventWrapW
-//! (Wine's names). Windows 98 SE's (`fixtures/probe-reginstall`) gives
-//! for 83 what GetModuleHandleA gives for the name in ANSI. 51 makes
+//! MSXML 3, which Etherlords II's setup registers, calls three of the
+//! functions that SHLWAPI exports by ordinal alone, which let a program
+//! call a Unicode function of Windows NT on Windows 9x too: 83,
+//! GetModuleHandleWrapW, and 51, CreateEventWrapW, in its DllMain, and
+//! 66, FindResourceWrapW, in its DllRegisterServer (Wine's names).
+//! Windows 98 SE's (`fixtures/probe-reginstall`) gives for 83 what
+//! GetModuleHandleA gives for the name in ANSI, and for 66 what
+//! FindResourceA gives for the names in ANSI or the numbers. 51 makes
 //! the event that CreateEventA makes, but it doesn't convert the name:
 //! it takes the name's bytes as an ANSI string, so L"Event" names an
 //! event "E".
@@ -64,6 +66,7 @@ static APIS: &[Api] = &[
     stdcall("SHDeleteKeyA", 569, 2, sh_delete_key_a),
     stdcall("GetModuleHandleWrapW", 83, 1, get_module_handle_wrap_w),
     stdcall("CreateEventWrapW", 51, 4, create_event_wrap_w),
+    stdcall("FindResourceWrapW", 66, 3, find_resource_wrap_w),
 ];
 
 const TRUE: u32 = 1;
@@ -264,6 +267,12 @@ fn get_module_handle_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     Some(kernel32::module_handle(cpu, name.as_deref()))
+}
+
+/// FindResourceWrapW(module, name, type), ordinal 66: FindResourceW,
+/// which finds what FindResourceA finds for the names in ANSI.
+fn find_resource_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    kernel32::find_resource_w(cpu, args)
 }
 
 /// CreateEventWrapW(attributes, manual, initial, name), ordinal 51:

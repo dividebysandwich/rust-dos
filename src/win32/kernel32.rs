@@ -1495,6 +1495,11 @@ pub fn named_resource_data(
     module::named_resource_data(cpu, module, kind, name)
 }
 
+/// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
+pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    module::find_resource_w(cpu, args)
+}
+
 /// The data of the resource whose type and name are the names `kind`
 /// and `name` in the module `module`: its address and size, or the error
 /// FindResourceA would set.

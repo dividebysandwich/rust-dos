@@ -237,6 +237,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("KERNEL32.DLL", "GetProcAddress16", 37),
     ("KERNEL32.DLL", "ThunkInitLS", 43),
     ("SHLWAPI.DLL", "CreateEventWrapW", 51),
+    ("SHLWAPI.DLL", "FindResourceWrapW", 66),
     ("SHLWAPI.DLL", "GetModuleHandleWrapW", 83),
     ("SHELL32.DLL", "ILFindLastID", 16),
     ("SHELL32.DLL", "ILRemoveLastID", 17),
