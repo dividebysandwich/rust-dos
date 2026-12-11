@@ -6,11 +6,13 @@ ir32_32.dll wrote, from the probe's output.
 OUT.BIN is the probe's. FILM-PLANES is planes.rs's output for the probe's
 IN.BIN (`planes IN.BIN FILM-PLANES`), SYNTHETIC-PLANES its output for the
 compressed frames in OUT.BIN (`planes OUT.BIN SYNTHETIC-PLANES x`).
-`model` mirrors `indeo3::indexes`; `nearest` is the nearest of the
-codec's colours to the DLL's own 24-bit picture, with no dither, as
-rust-dos wrote before. For each film and size it prints how many
-pixels get the DLL's luma level and index, and how far the colours,
-averaged over 4 by 4 pixels, are from the DLL's."""
+`model` mirrors `indeo3::indexes`; `nearest` mirrors what rust-dos wrote
+before: the planes turned into RGB as `codec::bgr` does, each channel
+cut to 4 bits, and the nearest of the codec's colours to that, with no
+dither (`msvfw32::from_rgb24`). For each film and size it prints how
+many pixels get the DLL's luma level and index, and how far the
+colours, averaged over 4 by 4 pixels, are from the DLL's. A frame that
+planes.rs couldn't decode is left out."""
 import struct
 import sys
 
@@ -52,6 +54,20 @@ def model(Y, U, V, zoom):
     return INDEX[d.argmin(-1), level // 16]
 
 
+def main_rgb(Y, U, V):
+    """The picture as rust-dos's `codec::bgr` turns the planes into
+    RGB, by rows from the top."""
+    h, w = Y.shape
+    oy, ox = np.mgrid[0:h, 0:w]
+    u = U[oy // 4, ox // 4] - 128
+    v = V[oy // 4, ox // 4] - 128
+    l = 76309 * (Y - 16) + (1 << 15)
+    r = (l + 104597 * v) >> 16
+    g = (l - 25675 * u - 53279 * v) >> 16
+    b = (l + 132201 * u) >> 16
+    return np.clip(np.stack([r, g, b], -1), 0, 255)
+
+
 def records(path):
     d = open(path, 'rb').read()
     off = 0
@@ -77,15 +93,26 @@ def main():
             cur[2] = np.frombuffer(b, np.uint8).reshape(2 * h, 2 * w)[::-1].astype(int)
             films[-1].append(cur)
     frames = [f for film in films for f in film]
-    planes = [p for path in sys.argv[2:] for p in records(path)]
-    for i in range(0, len(planes), 3):
-        f = frames[i // 3]
+    # Three records a frame, Y, U and V, or one "ERR " for a frame that
+    # planes.rs couldn't decode.
+    planes = iter([p for path in sys.argv[2:] for p in records(path)])
+    for f in frames:
+        t, y = next(planes, (None, None))
+        if t is None:
+            break
+        if t == b'ERR ':
+            continue
         hh, ww = f[1].shape
         cw = (ww + 3) // 4
-        f['Y'] = np.frombuffer(planes[i][1], np.uint8).reshape(hh, ww).astype(int)
-        f['U'] = np.frombuffer(planes[i + 1][1], np.uint8).reshape(-1, cw).astype(int)
-        f['V'] = np.frombuffer(planes[i + 2][1], np.uint8).reshape(-1, cw).astype(int)
+        f['Y'] = np.frombuffer(y, np.uint8).reshape(hh, ww).astype(int)
+        f['U'] = np.frombuffer(next(planes)[1], np.uint8).reshape(-1, cw).astype(int)
+        f['V'] = np.frombuffer(next(planes)[1], np.uint8).reshape(-1, cw).astype(int)
     cols = gpal[10:246]
+    # msvfw32::nearest_table: the nearest colour of each colour at 4 bits
+    # a channel, the first of those as near.
+    keys = np.arange(4096)
+    quantised = np.stack([(keys >> 8) & 15, (keys >> 4) & 15, keys & 15], 1) * 17
+    table = ((quantised[:, None] - cols[None]) ** 2).sum(2).argmin(1) + 10
 
     def averaged(i):
         c = gpal[i].astype(float)
@@ -95,22 +122,20 @@ def main():
     for n, film in enumerate(films):
         for zoom in (1, 2):
             s = {'level': 0, 'index': 0, 'diff': 0, 'nearest index': 0, 'nearest diff': 0}
-            for f in film:
-                if 'Y' not in f:
-                    continue
+            used = [f for f in film if 'Y' in f]
+            for f in used:
                 dll = f[zoom]
                 m = model(f['Y'], f['U'], f['V'], zoom)
-                rgb = f['r24']
+                rgb = main_rgb(f['Y'], f['U'], f['V'])
                 if zoom == 2:
                     rgb = rgb.repeat(2, 0).repeat(2, 1)
-                near = ((rgb.reshape(-1, 1, 3) - cols[None]) ** 2).sum(2).argmin(1) + 10
-                near = near.reshape(dll.shape)
-                s['level'] += (LEVEL[m] == LEVEL[dll]).mean() / len(film)
-                s['index'] += (m == dll).mean() / len(film)
-                s['diff'] += np.abs(averaged(m) - averaged(dll)).mean() / len(film)
-                s['nearest index'] += (near == dll).mean() / len(film)
-                s['nearest diff'] += np.abs(averaged(near) - averaged(dll)).mean() / len(film)
-            print(f'film {n} ({len(film)} frames) at {zoom}x: ' +
+                near = table[(rgb[..., 0] >> 4) << 8 | (rgb[..., 1] >> 4) << 4 | rgb[..., 2] >> 4]
+                s['level'] += (LEVEL[m] == LEVEL[dll]).mean() / len(used)
+                s['index'] += (m == dll).mean() / len(used)
+                s['diff'] += np.abs(averaged(m) - averaged(dll)).mean() / len(used)
+                s['nearest index'] += (near == dll).mean() / len(used)
+                s['nearest diff'] += np.abs(averaged(near) - averaged(dll)).mean() / len(used)
+            print(f'film {n} ({len(used)} of {len(film)} frames) at {zoom}x: ' +
                   ', '.join(f'{key} {value:.3f}' for key, value in s.items()))
 
 

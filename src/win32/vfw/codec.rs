@@ -278,13 +278,15 @@ impl Codec {
 
     /// The last picture of an Indeo 3 decoder as ir32_32.dll gives it in
     /// 8 bits, `zoom` times its size (1 or 2): rows of indexes of its own
-    /// palette from the top (`indeo3::indexes`). None for another codec
-    /// or a picture of another size.
+    /// palette from the top (`indeo3::indexes`). None for another codec,
+    /// a picture of another size, or a luma plane smaller than it needs
+    /// (as `yvu9_dib` refuses one).
     pub fn indeo_3_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
         match self.0.as_ref()? {
             Decoder::Indeo3(d) => {
                 let p = d.previous()?;
-                if (p.width, p.height) != (width, height) {
+                let pixels = width as usize * height as usize;
+                if (p.width, p.height) != (width, height) || p.luma.len() < pixels {
                     return None;
                 }
                 let planes = (&p.luma[..], &p.chroma_u[..], &p.chroma_v[..]);

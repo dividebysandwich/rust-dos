@@ -27,21 +27,25 @@
 //!   the threshold `t` is one of a 4 by 4 matrix by the output pixel's
 //!   place, one matrix at the frame's size (`LUMA`) and another at twice
 //!   it (`LUMA_DOUBLED`), where Y is the source pixel's. That gives
-//!   99.7% of the pixels' levels at the frame's size and 99.9% at twice
-//!   it.
+//!   99.8% of the films' pixels' levels at both sizes, and all of the
+//!   synthetic frames'.
 //! - The chroma point depends only on the block's U and V and the output
 //!   pixel's place in a 4 by 4 matrix; the probe's synthetic frames show
 //!   no effect of Y or of the blocks around. It is modelled here as the
 //!   point nearest to U and V moved by an offset of the place
 //!   (`CHROMA`, `CHROMA_DOUBLED`). For half the places that gives 98% of
-//!   the films' pixels, for the others 64% to 93%: the DLL's choice
+//!   the films' pixels, for the others 65% to 93%: the DLL's choice
 //!   there follows a rule not worked out. With the luma, 77% to 98% of
 //!   the pixels of three films get the DLL's index, and their pictures,
 //!   averaged over 4 by 4 pixels, are 0.3 to 3.2 apart per channel from
 //!   the DLL's, where the nearest of the palette's colours without a
-//!   dither is 2.6 to 8.1 apart (the probe's README).
+//!   dither, as rust-dos took before, is 3.4 to 10.1 apart (the probe's
+//!   README).
 //!
-//! The matrices start at the output's top left pixel.
+//! The matrices start at the frame's top left pixel. The probe's frames
+//! are all a multiple of 4 high and fill bottom-up DIBs, so it can't
+//! tell that from a start at the bottom row, or at the corner of a
+//! larger DIB that ICM_DECOMPRESSEX puts the frame in.
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -112,7 +116,12 @@ const POINTS: [(i32, i32); 16] = [
 const LUMA: [[i32; 4]; 4] = [[10, 2, 8, 0], [6, 14, 4, 12], [8, 0, 10, 2], [4, 12, 6, 14]];
 
 /// The luma thresholds at twice the frame's size.
-const LUMA_DOUBLED: [[i32; 4]; 4] = [[3, 15, 7, 11], [7, 11, 3, 15], [15, 7, 11, 3], [11, 3, 15, 7]];
+const LUMA_DOUBLED: [[i32; 4]; 4] = [
+    [3, 15, 7, 11],
+    [7, 11, 3, 15],
+    [15, 7, 11, 3],
+    [11, 3, 15, 7],
+];
 
 /// The offsets added to U and V before the nearest chroma point is
 /// taken, at the frame's size, by row and column.
@@ -135,7 +144,9 @@ const CHROMA_DOUBLED: [[(i32, i32); 4]; 4] = [
 /// those as near.
 fn point(u: i32, v: i32) -> usize {
     let distance = |&(pu, pv): &(i32, i32)| (u - pu).pow(2) + (v - pv).pow(2);
-    (0..POINTS.len()).min_by_key(|&p| distance(&POINTS[p])).unwrap_or(0)
+    (0..POINTS.len())
+        .min_by_key(|&p| distance(&POINTS[p]))
+        .unwrap_or(0)
 }
 
 /// The palette index of chroma point `point` at luma `level` (16 to

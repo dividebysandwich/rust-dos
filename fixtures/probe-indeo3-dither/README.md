@@ -51,8 +51,9 @@ with a third argument for the frames that the DLL compressed. Its
 DLL's for the films.
 
 `check.py` compares the DLL's indexes with the model in `indeo3.rs`,
-which it mirrors, and with the nearest of the codec's colours without a
-dither, which rust-dos wrote before:
+which it mirrors, and with what rust-dos wrote before, which it mirrors
+too: the planes turned into RGB, each channel cut to 4 bits, and the
+nearest of the codec's colours to that, without a dither:
 
     python check.py OUT.BIN FILM-PLANES SYNTHETIC-PLANES
 
@@ -68,20 +69,25 @@ What the DLL does, from these pictures:
   and the output pixel's place: the synthetic frames show no effect of
   the luma or of the blocks around. `indeo3.rs` takes the point nearest
   to U and V moved by an offset of the place. That gives 98% of the
-  films' pixels at half the places, and 64% to 93% at the others, where
+  films' pixels at half the places, and 65% to 93% at the others, where
   the DLL's choice follows a rule not worked out.
+- The matrices are read from the top left pixel of the frame. Every
+  frame here is a multiple of 4 high and goes to a bottom-up DIB at its
+  top left corner, so the probe can't tell whether the DLL starts them
+  at the top row or at the bottom one, or at the frame's corner or the
+  DIB's.
 
 Results of `check.py` (level and index: the share of pixels with the
 DLL's; diff: the mean difference per channel of the colours averaged
 over 4 by 4 pixels):
 
-| Film | Size | Level | Index | Diff | Nearest: index | Nearest: diff |
+| Film | Size | Level | Index | Diff | Before: index | Before: diff |
 |---|---|---|---|---|---|---|
-| A Fork in the Tale, KD (50 frames) | 1x | 0.998 | 0.773 | 3.117 | 0.305 | 6.857 |
-| A Fork in the Tale, KD (50 frames) | 2x | 0.998 | 0.773 | 3.164 | 0.311 | 8.135 |
-| A Fork in the Tale, CA1 (50 frames) | 1x | 0.998 | 0.965 | 0.489 | 0.223 | 5.065 |
-| A Fork in the Tale, CA1 (50 frames) | 2x | 0.998 | 0.965 | 0.493 | 0.221 | 5.277 |
-| A Fork in the Tale, ME (50 frames) | 1x | 0.998 | 0.976 | 0.267 | 0.625 | 2.555 |
-| A Fork in the Tale, ME (50 frames) | 2x | 0.998 | 0.976 | 0.281 | 0.623 | 2.953 |
-| synthetic (12 frames) | 1x | 1.000 | 0.758 | 3.375 | 0.283 | 13.339 |
-| synthetic (12 frames) | 2x | 1.000 | 0.758 | 3.411 | 0.281 | 15.262 |
+| A Fork in the Tale, KD (50 frames) | 1x | 0.998 | 0.773 | 3.117 | 0.187 | 8.689 |
+| A Fork in the Tale, KD (50 frames) | 2x | 0.998 | 0.773 | 3.164 | 0.195 | 10.129 |
+| A Fork in the Tale, CA1 (50 frames) | 1x | 0.998 | 0.965 | 0.489 | 0.423 | 7.076 |
+| A Fork in the Tale, CA1 (50 frames) | 2x | 0.998 | 0.965 | 0.493 | 0.472 | 7.014 |
+| A Fork in the Tale, ME (50 frames) | 1x | 0.998 | 0.976 | 0.267 | 0.728 | 3.393 |
+| A Fork in the Tale, ME (50 frames) | 2x | 0.998 | 0.976 | 0.281 | 0.739 | 3.498 |
+| synthetic (12 frames) | 1x | 1.000 | 0.758 | 3.375 | 0.303 | 14.580 |
+| synthetic (12 frames) | 2x | 1.000 | 0.758 | 3.411 | 0.304 | 14.706 |
