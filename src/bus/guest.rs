@@ -403,6 +403,12 @@ mod tests {
     /// privilege level 3, with the services reaching memory through them.
     fn bus() -> Bus {
         let mut bus = Bus::new(std::path::PathBuf::from("."));
+        set_up(&mut bus);
+        bus
+    }
+
+    /// Give `bus` the page tables and the services' paging of `bus()`.
+    fn set_up(bus: &mut Bus) {
         bus.set_a20(true);
         bus.write_32(DIRECTORY + 4, TABLE as u32 | 0x7);
         bus.write_32(TABLE, FIRST | 0x7);
@@ -414,7 +420,6 @@ mod tests {
             write_protect: false,
             pse: false,
         }));
-        bus
     }
 
     /// Point `LIN` at `SECOND`, as code that changes page tables does
@@ -445,6 +450,30 @@ mod tests {
             assert_eq!(bus.guest_read_32(LIN), 0x1111_1111, "{n}");
             forget(&mut bus);
             assert_eq!(bus.guest_read_32(LIN), 0x2222_2222, "{n}");
+        }
+    }
+
+    /// The processor's flushes of its TLB, whole or of one page, and the
+    /// load of a state empty the services' translations too.
+    #[test]
+    fn the_cpus_flushes_and_a_load_forget_the_translations() {
+        use crate::cpu::Cpu;
+        let forgets: [fn(&mut Cpu); 3] = [
+            Cpu::flush_tlb,
+            |cpu| cpu.flush_tlb_page(LIN),
+            |cpu| {
+                let state = crate::savestate::machine::save(cpu);
+                crate::savestate::machine::load(cpu, &state).expect("loads");
+            },
+        ];
+        for (n, forget) in forgets.into_iter().enumerate() {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            set_up(&mut cpu.bus);
+            assert_eq!(cpu.bus.guest_read_32(LIN), 0x1111_1111, "{n}");
+            remap(&mut cpu.bus);
+            assert_eq!(cpu.bus.guest_read_32(LIN), 0x1111_1111, "{n}");
+            forget(&mut cpu);
+            assert_eq!(cpu.bus.guest_read_32(LIN), 0x2222_2222, "{n}");
         }
     }
 
