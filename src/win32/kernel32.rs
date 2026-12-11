@@ -1495,6 +1495,13 @@ pub fn named_resource_data(
     module::named_resource_data(cpu, module, kind, name)
 }
 
+/// CreateFileA(name, access, share, security, disposition, flags,
+/// template) of the file `name`, with the other arguments of `args`, for
+/// SHLWAPI's wrapper of CreateFileW.
+pub fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+    file::create_file_named(cpu, name, args)
+}
+
 /// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
 pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     module::find_resource_w(cpu, args)
@@ -1590,6 +1597,19 @@ pub fn create_event_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// isn't there.
 pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
     text::read_wide_string(cpu, at)
+}
+
+/// CompareStringA(locale, flags, a, a_len, b, b_len) on Unicode strings,
+/// their lengths in characters, for SHLWAPI's wrapper of CompareStringW.
+pub fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sort::compare_string_wide(cpu, args)
+}
+
+/// lstrcmpA's comparison of two Unicode strings, without their zeros,
+/// or lstrcmpiA's with `ignore_case`.
+pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    let flags = if ignore_case { sort::NORM_IGNORECASE } else { 0 };
+    sort::compare(flags, a, b)
 }
 
 /// lstrcmpiA's comparison of two strings of the code page `page`,
