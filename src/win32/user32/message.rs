@@ -599,10 +599,6 @@ fn send(
         let Some(windows) = broadcast_windows(cpu, msg) else {
             return Some(TRUE);
         };
-        // Program Manager answers DDE from its first broadcast on.
-        if msg == super::progman::WM_DDE_INITIATE {
-            super::progman::server(cpu);
-        }
         // SendMessageTimeoutA's broadcast gives each window the whole
         // timeout (Microsoft's documentation of SendMessageTimeout,
         // uTimeout).
@@ -2126,7 +2122,16 @@ const BROADCAST_TIMEOUT: u32 = 3;
 /// (fixtures/probe-win16-private-broadcast). The launcher that
 /// Civilization II Multiplayer Gold's IVI_95NT.EXE starts broadcasts
 /// WM_USER with SendMessage.
-fn broadcast_windows(cpu: &Cpu, msg: u32) -> Option<Vec<u32>> {
+///
+/// Program Manager's window, which Explorer has on Windows 98 from the
+/// start, is made here by the first broadcast of WM_DDE_INITIATE, before
+/// the windows are listed, so that it gets the message: SendMessageA's
+/// and SendNotifyMessageA's broadcasts reach it, and PostMessageA's skip
+/// it, as it has no queue.
+fn broadcast_windows(cpu: &mut Cpu, msg: u32) -> Option<Vec<u32>> {
+    if msg == super::progman::WM_DDE_INITIATE {
+        super::progman::server(cpu);
+    }
     let win32 = &cpu.bus.win32;
     let windows = win32.user.top_levels();
     if !(WM_USER..0xC000).contains(&msg) {
