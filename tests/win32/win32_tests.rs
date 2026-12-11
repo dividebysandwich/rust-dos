@@ -21938,10 +21938,13 @@ fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
 }
 
 #[test]
-fn a_window_that_refuses_keeps_the_session_going() {
-    // The second window asked refuses: ExitWindowsEx returns FALSE, the
-    // first window learns that the session goes on, and the second isn't
-    // told.
+fn the_callers_own_windows_are_neither_asked_nor_told() {
+    // Windows 98 SE leaves the calling thread's windows out of
+    // ExitWindowsEx (fixtures/probe-exitwindowsex-caller): a window that
+    // would refuse gets no WM_QUERYENDSESSION, and the session ends. Close
+    // Combat's Acme setup refuses in its own window and restarts Windows
+    // this way. The windows end T.EXE with 0x51 if asked and 0x52 if told;
+    // 9 is a call that came back.
     let kernel32 = ["ExitProcess"];
     let user32 = [
         "RegisterClassA",
@@ -21949,49 +21952,32 @@ fn a_window_that_refuses_keeps_the_session_going() {
         "DefWindowProcA",
         "ExitWindowsEx",
     ];
-    // WM_QUERYENDSESSION's count at 0xA0, WM_ENDSESSION's at 0xA4 and its
-    // wParam at 0xA8, which starts at 1.
-    let mut data = session_data(&[(0x10, "Frame")]);
-    data[0xA8] = 1;
+    let data = session_data(&[(0x10, "Frame")]);
     let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
             let mut ended = a.create_label();
             let mut other = a.create_label();
             a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
             a.jne(ended)?;
-            a.inc(dword_ptr(l.at(0xA0)))?;
-            a.xor(eax, eax)?;
-            a.cmp(dword_ptr(l.at(0xA0)), 2)?;
-            a.setne(al)?;
-            a.ret_1(16)?;
+            a.push(0x51)?;
+            a.call(f("ExitProcess"))?;
             a.set_label(&mut ended)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.inc(dword_ptr(l.at(0xA4)))?;
-            a.mov(eax, dword_ptr(esp + 12))?;
-            a.mov(dword_ptr(l.at(0xA8)), eax)?;
+            a.push(0x52)?;
+            a.call(f("ExitProcess"))?;
             a.set_label(&mut other)?;
             a.nop()
         })?;
         session_window(a, l, f)?;
         session_window(a, l, f)?;
-        a.xor(ebx, ebx)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
-        a.test(eax, eax)?;
-        bit_if(a, eq, 0)?;
-        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
-        bit_if(a, eq, 1)?;
-        a.cmp(dword_ptr(l.at(0xA4)), 1)?;
-        bit_if(a, eq, 2)?;
-        a.cmp(dword_ptr(l.at(0xA8)), 0)?;
-        bit_if(a, eq, 3)?;
-        a.push(ebx)?;
+        a.push(9)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family("session_refused", &[("T.EXE", program)]);
-    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+    assert_eq!(run_family("session_caller_left_out", &[("T.EXE", program)]), 0);
 }
 
 #[test]
@@ -22025,11 +22011,11 @@ fn ewx_force_asks_no_window() {
 }
 
 #[test]
-fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
-    // T.EXE's window ends T.EXE on WM_ENDSESSION, with what it saw: C.EXE
-    // has ended (1), wParam is TRUE (2) and lParam isn't ENDSESSION_LOGOFF
-    // (4).
-    let kernel32 = ["CreateProcessA", "WaitForSingleObject", "ExitProcess"];
+fn another_programs_window_is_asked_and_told_when_the_caller_isnt() {
+    // T.EXE starts C.EXE, which shows a window, and ends the session. Its
+    // own window would end T.EXE with 0x51 on WM_ENDSESSION; the session
+    // ends with C.EXE gone and T.EXE not told.
+    let kernel32 = ["CreateProcessA", "ExitProcess"];
     let user32 = [
         "WaitForInputIdle",
         "RegisterClassA",
@@ -22043,19 +22029,7 @@ fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
             let mut other = a.create_label();
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.mov(esi, dword_ptr(esp + 12))?;
-            a.mov(edi, dword_ptr(esp + 16))?;
-            a.xor(ebx, ebx)?;
-            a.push(0)?;
-            a.push(dword_ptr(l.at(0x90)))?;
-            a.call(f("WaitForSingleObject"))?;
-            a.test(eax, eax)?;
-            bit_if(a, eq, 0)?;
-            a.cmp(esi, 1)?;
-            bit_if(a, eq, 1)?;
-            a.test(edi, edi)?;
-            bit_if(a, eq, 2)?;
-            a.push(ebx)?;
+            a.push(0x51)?;
             a.call(f("ExitProcess"))?;
             a.set_label(&mut other)?;
             a.nop()
@@ -22073,7 +22047,7 @@ fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
         "session_order",
         &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
     );
-    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+    assert_eq!(code, 0);
 }
 
 #[test]
