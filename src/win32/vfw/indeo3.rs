@@ -46,6 +46,10 @@
 //! are all a multiple of 4 high and fill bottom-up DIBs, so it can't
 //! tell that from a start at the bottom row, or at the corner of a
 //! larger DIB that ICM_DECOMPRESSEX puts the frame in.
+//!
+//! With `win32_indeo3_dither = smooth`, a setting of rust-dos's own, the
+//! picture goes to the same colours by error diffusion in place of the
+//! DLL's dither (`smooth_indexes`).
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -215,28 +219,34 @@ const CELL_BITS: u32 = 6;
 
 /// The nearest of the codec's colours to `bgr` (blue, green and red),
 /// as an index of its palette. It is looked up in a table of the colour
-/// cube's cells, `CELL_BITS` bits a channel, built at first use, with
-/// the colour nearest to each cell's centre (the first of those as
-/// near).
+/// cube's cells, `CELL_BITS` bits a channel, with the colour nearest to
+/// each cell's centre (the first of those as near). Each cell is filled
+/// the first time a pixel falls in it: filling all 262144 at once would
+/// measure 62 million distances inside the first frame's ICDecompress.
+/// 0, which is no colour of the codec's, marks a cell not filled yet. A
+/// cell's colour depends only on the cell, so the result doesn't depend
+/// on which cells were filled before.
 fn nearest(bgr: [i32; 3]) -> u8 {
-    static CELLS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    let cells = CELLS.get_or_init(|| {
-        let side = 1usize << CELL_BITS;
-        let half = 1 << (7 - CELL_BITS);
-        let colours: Vec<[i32; 3]> = (FIRST..FIRST + COLOURS.len()).map(bgr_of).collect();
-        (0..side * side * side)
-            .map(|cell| {
-                let centre = [cell >> (2 * CELL_BITS), cell >> CELL_BITS, cell]
-                    .map(|c| (((c & (side - 1)) as i32) << (8 - CELL_BITS)) + half);
-                let distance =
-                    |c: &[i32; 3]| (0..3).map(|k| (c[k] - centre[k]).pow(2)).sum::<i32>();
-                let best = (0..colours.len()).min_by_key(|&i| distance(&colours[i]));
-                (FIRST + best.unwrap_or(0)) as u8
-            })
-            .collect()
-    });
+    use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+    const CELLS: usize = 1 << (3 * CELL_BITS);
+    static TABLE: [AtomicU8; CELLS] = [const { AtomicU8::new(0) }; CELLS];
     let [b, g, r] = bgr.map(|c| (c.clamp(0, 255) >> (8 - CELL_BITS)) as usize);
-    cells[(b << (2 * CELL_BITS)) | (g << CELL_BITS) | r]
+    let cell = (b << (2 * CELL_BITS)) | (g << CELL_BITS) | r;
+    match TABLE[cell].load(Relaxed) {
+        0 => {
+            let half = 1 << (7 - CELL_BITS);
+            let centre = [b, g, r].map(|c| ((c as i32) << (8 - CELL_BITS)) + half);
+            let distance = |i: usize| {
+                let c = bgr_of(i);
+                (0..3).map(|k| (c[k] - centre[k]).pow(2)).sum::<i32>()
+            };
+            let best = (FIRST..FIRST + COLOURS.len()).min_by_key(|&i| distance(i));
+            let index = best.unwrap_or(FIRST) as u8;
+            TABLE[cell].store(index, Relaxed);
+            index
+        }
+        index => index,
+    }
 }
 
 /// What the smooth dither keeps of the last picture it put in 8 bits,
