@@ -154,4 +154,4 @@ Build: main at dbd336288. One run, from power-on.
   with WS_TABSTOP, which is what #3874 is about.
 - **Limits:** the input is at fixed times, with no waits. run.py refuses
   a CUE sheet with a subchannel file beside it, so `--arg disc` names a
-  folder with a copy of the .cue and the .img alone.
+  copy of the .cue in a folder that holds only it and the .img.
