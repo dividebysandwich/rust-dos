@@ -33,8 +33,8 @@ rust-dos's built-in Windows 98 SE:
 
 `results-win98se-86box.txt` is Windows'. `results-rust-dos-main.txt`
 is rust-dos at main 454e07f63 with #3884, which doesn't touch Win16
-resources. The pull request's build has no run here yet:
-`results-rust-dos-branch.txt` goes beside them once it has.
+resources. `results-rust-dos-branch.txt` is the pull request's build
+(3757c2527), the same as Windows'.
 
 ## Results
 
