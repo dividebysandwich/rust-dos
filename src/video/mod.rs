@@ -1422,12 +1422,12 @@ fn render_graphics_mode(
             continue;
         }
         drawn.copy_from_slice(line);
+        // Source rows advance in order, even across a split screen.
+        // Only the first changed row sets the top of the band.
         if changed_rows.is_empty() {
-            changed_rows = first..end;
-        } else {
-            changed_rows.start = changed_rows.start.min(first);
-            changed_rows.end = changed_rows.end.max(end);
+            changed_rows.start = first;
         }
+        changed_rows.end = end;
         let dst = &mut canvas[first * row_bytes..(first + 1) * row_bytes];
         if canvas_w == 2 * width {
             // Each pixel twice: its color looked up once.
