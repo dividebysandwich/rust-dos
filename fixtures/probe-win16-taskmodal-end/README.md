@@ -82,4 +82,4 @@ WM_NCACTIVATE and WM_ACTIVATE name the window deactivated, the box
 WM_ACTIVATEAPP TRUE first, without a FALSE before it; Windows for Workgroups
 3.11 doesn't, and neither does rust-dos. rust-dos's ActivateOtherWindow does
 this whenever hiding the active window activates another, so it is left to
-its own issue.
+its own issue, #3870.

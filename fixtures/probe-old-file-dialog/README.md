@@ -91,8 +91,8 @@ CBN_SELCHANGE returns: the probe's read right after it still shows d:\
 and the whole name, the read a step later c:\prb\sub and the name
 alone. C:'s current folder was `C:\PRB\SUB` on all three; Windows 98's
 Win32 dialog shows the drive's root even so. rust-dos leaves only the
-name for every program, so The Vampire's Coffin saves on the drive
-picked, and shows the folders as these do. The `Win31FileDialog` shim
-(`win32_shims=win31`) gives a Win16 task Windows 3.1's lower case, in
-the File name box and in its lpstrFile.
+name for every program at once (#3871), so The Vampire's Coffin saves
+on the drive picked, and shows the folders as these do. The
+`Win31FileDialog` shim (`win32_shims=win31`) gives a Win16 task Windows
+3.1's lower case, in the File name box and in its lpstrFile.
 
