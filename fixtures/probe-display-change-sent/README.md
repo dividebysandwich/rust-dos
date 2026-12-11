@@ -17,11 +17,16 @@ WM_DISPLAYCHANGE (#3823), which made this a question.
 `build.sh` builds `DCHANGE.EXE` with Open Watcom (`WATCOM` set to its
 folder). `tools/guest_probe.py` ran it on Windows 98 SE in 86Box and on
 rust-dos, as `C:\DCHANGE.EXE` with its log `C:\DCHANGE.TXT`:
-`results-win98se-86box.txt` is Windows 98 SE's log. On rust-dos's main
-(a2843f360) both windows got every WM_DISPLAYCHANGE and every
-SendNotifyMessageA's message after the call returned, as posted
+`results-win98se-86box.txt` is Windows 98 SE's log and
+`results-rust-dos-branch.txt` the log of #3830 at 3e9f0810d. On
+rust-dos's main (a2843f360) both windows got every WM_DISPLAYCHANGE and
+every SendNotifyMessageA's message after the call returned, as posted
 messages, and the broadcasts from WM_USER to 0xBFFF reached both
-windows.
+windows. With #3830 the calling thread's window gets them within the
+call, the other thread's after it, and the private-range broadcasts
+reach no window. Where Windows 98 SE gave RestoreDisplayMode's
+message to the other thread's window while the main thread was still
+inside the call, the branch gives it after the call returned.
 
 What Windows 98 SE does:
 
