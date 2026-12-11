@@ -4722,6 +4722,19 @@ AVIFileCreateStream
 AVIFileCreateStreamW
 AVIStreamSetFormat
 AVIStreamWrite
+AVIFileReadData
+AVIFileWriteData
+AVIFileEndRecord
+AVIStreamReadData
+AVIStreamWriteData
+AVIStreamCreate
+AVIMakeFileFromStreams
+AVIMakeCompressedStream
+AVISaveOptions
+AVISaveOptionsFree
+AVISaveVA
+AVISave
+AVISaveA
 
 DLL DINPUT8.DLL
 DirectInput8Create

@@ -15,8 +15,9 @@
 //! and their chunks from AVIStreamWrite, which writer.rs lays out as
 //! Windows 98 SE's AVIFIL32 does. A file that is there already can't be
 //! opened to write (AVIERR_UNSUPPORTED), and the WriteData, Delete,
-//! SetInfo and EndRecord methods, editing and the clipboard functions
-//! aren't there.
+//! SetInfo and EndRecord methods, editing, compressing, AVISave and the
+//! clipboard functions aren't there. A program that calls one of the
+//! latter that is in the table ends with a message naming it.
 //!
 //! AVIStreamGetFrameOpen gives an IGetFrame, which decompresses a video
 //! stream's frames to a DIB of its own, as Wine's getframe.c does. It
@@ -119,6 +120,31 @@ static APIS: &[Api] = &[
     stdcall("AVIFileCreateStreamW", 8, 3, file_create_stream_w),
     stdcall("AVIStreamSetFormat", 55, 4, stream_set_format),
     stdcall("AVIStreamWrite", 58, 8, stream_write),
+    stdcall("AVIFileReadData", 19, 4, no_data),
+    stdcall("AVIFileWriteData", 21, 4, read_only),
+    stdcall("AVIFileEndRecord", 9, 1, read_only),
+    stdcall("AVIStreamReadData", 51, 4, no_data),
+    stdcall("AVIStreamWriteData", 59, 4, read_only),
+    stdcall("AVIStreamCreate", 37, 4, avi_stream_create),
+    stdcall("AVIMakeFileFromStreams", 24, 3, make_file_from_streams),
+    stdcall("AVIMakeCompressedStream", 23, 4, make_compressed_stream),
+    stdcall("AVISaveOptions", 29, 5, save_options),
+    stdcall("AVISaveOptionsFree", 30, 2, save_options_free),
+    stdcall("AVISaveVA", 32, 6, save_va),
+    Api {
+        name: "AVISave",
+        ordinal: 27,
+        args: 0,
+        conv: Conv::Cdecl,
+        handler: save,
+    },
+    Api {
+        name: "AVISaveA",
+        ordinal: 28,
+        args: 0,
+        conv: Conv::Cdecl,
+        handler: save,
+    },
 ];
 
 static VTABLES: &[Vtable] = &[
@@ -315,6 +341,33 @@ fn read_only(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn no_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     write_32(cpu, args[3], 0);
     Some(AVIERR_NODATA)
+}
+
+/// AVIStreamCreate(ppavi, lParam1, lParam2, pclsidHandler): a new stream
+/// made by the handler `pclsidHandler` names. With no handler there is
+/// nothing to make it, and the call fails with AVIERR_UNSUPPORTED, as in
+/// Wine's api.c; the stream handlers of other classes aren't written.
+fn avi_stream_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    write_32(cpu, args[0], 0);
+    if args[3] == 0 {
+        return Some(AVIERR_UNSUPPORTED);
+    }
+    crate::win32::not_written(cpu, DLL.name, "AVIStreamCreate", com::E_NOTIMPL)
+}
+
+// Editing, compressing and saving: programs that play files bind them
+// with the rest (Age of Wonders' video package does, and stops when one
+// is missing), so they are in the table. Those returning an HRESULT fail
+// from guest code with E_NOTIMPL, and AVISaveOptions, a BOOL, with FALSE,
+// as when the user cancels its dialog.
+crate::win32::not_written_handlers! {
+    DLL.name;
+    make_file_from_streams: "AVIMakeFileFromStreams" => com::E_NOTIMPL,
+    make_compressed_stream: "AVIMakeCompressedStream" => com::E_NOTIMPL,
+    save_options: "AVISaveOptions" => 0,
+    save_options_free: "AVISaveOptionsFree" => com::E_NOTIMPL,
+    save_va: "AVISaveVA" => com::E_NOTIMPL,
+    save: "AVISave" => com::E_NOTIMPL,
 }
 
 /// An IGetFrame: a video stream's frames as DIBs.
