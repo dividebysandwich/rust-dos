@@ -525,6 +525,13 @@ impl SoundBlaster {
             && self.out.iter().all(|&f| f == (0, 0))
     }
 
+    /// Whether a transfer or a silence period is running (not paused):
+    /// the DAC's level is then the stream's own, however steady, not
+    /// a level left held after playback.
+    pub fn is_playing(&self) -> bool {
+        self.transfer.is_some_and(|t| !t.paused) || self.silence.is_some()
+    }
+
     /// Whether the DAC's output reaches the mix: the speaker switch (DSP
     /// commands D1h and D3h) is on, or the card is an SB16, whose output
     /// that switch doesn't cut.

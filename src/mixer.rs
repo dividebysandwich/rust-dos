@@ -584,6 +584,21 @@ impl Mixer {
         }
     }
 
+    /// The Sound Blaster's frame while a transfer plays: the
+    /// capacitor tracks it (so a level left held when playback
+    /// stops is already faded) but the frame passes as it is, as
+    /// DOSBox passes the DAC's level during playback. A stream
+    /// whose level sits steady for a stretch (1942: The Pacific
+    /// Air War's zero-filled buffer between its FM Morse beeps)
+    /// would otherwise thump at every step to and from it.
+    #[inline]
+    pub(crate) fn sb_coupling_pass(&mut self, frame: (f32, f32)) -> (f32, f32) {
+        if self.settings.sb_coupling {
+            self.dsp.sb_coupling.process(frame);
+        }
+        frame
+    }
+
     /// Whether the Sound Blaster's frame `frame`, held, gives silence
     /// through `sb_coupling` and changes nothing in it: the capacitor has
     /// let all of the level through that it will, or there is none to let
