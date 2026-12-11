@@ -779,6 +779,7 @@ Doesn't reach:
 | | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2555) | the 2Ch structure with flags 0, and the 70h one; no transparency plane | `[W32]` `ICSendMessage` with 5001h | yes |
 | | Civilization II's intro (#2555) | 16-bit `ICM_SETSTATE` with structures of 28h and 54h bytes | `[W16]` `MSVIDEO.ICSendMessage` with 5001 | yes |
 | Video for Windows: Indeo 4 dithered to a palette the program gives | Civilization II: Multiplayer Gold Edition's High Council and heralds (#2606) | the only program known to give Indeo 4 another palette with `ICM_DECOMPRESS_SET_PALETTE`; its intro gives back the codec's own | `[W32]` `ICSendMessage` with 401Dh; the advisors' and heralds' frames | no |
+| Video for Windows: ICInfo | Star Wars: Galactic Battlegrounds, `fixtures/star-wars-galactic-battlegrounds/start-films.plan.json`, 150000 (#3878) | asks `ICInfo(vidc, iv50)` by FourCC before its intro films; its install has no SYSTEM.INI, so it takes the built-in codecs' path only. Close Combat (#3876) lists the codecs by index with a `[drivers32]` codec, but fails on main | `[W32]` `MSVFW32.ICInfo` | yes |
 | Video for Windows: sound through `AVIStreamRead` | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2454) | the intro's PCM sound, with `dwSampleSize` 0; the game counts samples in blocks | `[W32]` `AVIStreamRead` of the sound stream; `audio_peak` | yes |
 | | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2454) | the intro's PCM sound, with `dwSampleSize` 4 (the block align): 209 reads, the last 13 of 0 samples at the end | as above | yes |
 | DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
@@ -797,6 +798,9 @@ Doesn't reach:
 - Indeo 4: no other installed game has Indeo 4 films (#2357).
 - `ICLocate`/`ICOpen`: no other program asks for Cinepak or Indeo
   (#2200).
+- ICInfo: Outlaw Racers' films go through `ICLocate` and call no
+  ICInfo; Age of Empires II's and Civilization II: Multiplayer Gold
+  Edition's programs don't import it (#3878).
 - MCI_PUT and MCI_WHERE of a digitalvideo device's window: only Close
   Combat (`fixtures/close-combat/start-films.plan.json`) sends them.
   Men in Black and Star Wars: Galactic Battlegrounds play through
@@ -866,6 +870,7 @@ Doesn't reach:
 | | Carmageddon II `fixtures/carmageddon-2/nice-beaver.plan.json`, 150000 (#3722) | its launcher makes one object with `CoCreateInstance` and context 7 (S_OK) as it starts | as above | yes |
 | | doesn't fit: Outlaw Racers' Visual Basic 5 front end (`D:\SETUP95.EXE`) to its Acrobat Reader question, 45 s (#3722) | no `CoCreateInstance` and no `OleLoadFromStream`: its pictures come through `OleLoadPicture` | as above | yes |
 | The Running Object Table (`moniker.rs`) and OLEAUT32's active objects | Rage Rally's CD setup (InstallShield 7), `machine=svga_voodoo3`, `pentium_ii`, 128 MB, an empty C: under an overlay, `SETUP.EXE` twice from `[autoexec]`, Enter at 30, 40, 50 and 60 s, 150000 (#2176, #3617) | the first `SETUP.EXE` installs Windows Installer and ends asking for a restart; the second starts IDriver, which registers in the table (CreateFileMoniker, `IRunningObjectTable_Register`), and reaches the wizard's destination page by 120 s | `[W32]` `IRunningObjectTable_Register` | yes |
+| ExitWindowsEx: which windows are asked and told, and the restart | Amok's DirectX 3 setup, `fixtures/amok/dxsetup.plan.json` with OK clicked at (320, 268) at 40 s and a shot at 60 s, setup `voodoo3` (#3873) | DXSETUP.EXE calls ExitWindowsEx(EWX_REBOOT) from the restart prompt; its windows accept, and the restart replaces its system files through WININIT.INI | `[W32]` `USER32.ExitWindowsEx(00000002, 00000000)`, then "Boot: Windows restarts" and the "replaced" lines | yes |
 | | Command & Conquer: Tiberian Sun `fixtures/tiberian-sun/skirmish.plan.json`, 200000 (#3617) | RegisterActiveObject twice as it starts | `[W32]` `OLEAUT32.RegisterActiveObject` | yes |
 | | Black & White `prologue` (#2176) | 25 in-process | as above | yes |
 | | Outlaw Racers' Visual Basic 5 front end (#2208) | OLEAUT32 | as above | yes |

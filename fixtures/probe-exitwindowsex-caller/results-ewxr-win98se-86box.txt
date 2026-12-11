@@ -1,0 +1,7 @@
+start
+other process: WaitForInputIdle 0
+ExitWindowsEx(EWX_REBOOT) called
+other: WM_QUERYENDSESSION lParam 00000000, answers TRUE
+other: WM_ENDSESSION wParam 1 lParam 00000000
+started again after the restart
+done

@@ -1023,8 +1023,9 @@ mod tests {
         assert!(Codec::new(&format(0, 320, 240)).is_empty());
     }
 
-    /// What ICInfo says is installed is what the decoders take, and the
-    /// other way round.
+    /// The built-in codecs that ICInfo lists are what the decoders take,
+    /// and the other way round. Those that SYSTEM.INI names come after
+    /// them, with no decoder.
     #[test]
     fn installed_codecs_are_the_decoded_ones() {
         for (fourcc, _) in INSTALLED {
