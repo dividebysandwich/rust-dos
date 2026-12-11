@@ -296,13 +296,13 @@ the built-in DLLs.
 | VGA modes and text | Knights of Xentar `title-newgame.plan.json`, 20000 | mode 12h with the CRTC at 400 lines, the only one | `/api/status` `video` mode; `mapped_memory.video` | yes |
 | | Ultima VII Part Two `si.plan.json`, 14000 (#2189) | mode 13h with the DOS mouse | as above | yes |
 | | Prehistorik 2 `level1-start-det10000.plan.json` | flips by the CRTC's start address every frame | as above | yes |
-| | Dark Sun II `dark-sun-2/intro.plan.json`, 30000 | mode 13h opening logos | `/api/status` video mode 19 and DSUN.EXE | yes |
-| | Desert Strike `desert-strike/intro.plan.json`, 30000 | mode 13h CD intro | `/api/status` video mode 19 and DESERT.EXE | yes |
 | | A-Train's map (#1476) | EGA planar through the EGA Register Interface | as above | yes |
 | | Ultimate Domain `fixtures/ultimate-domain/new-game.plan.json`, 50000 | mode 0Eh (EGA 640x200, 16 colours) drawn through the ports: 404,953 writes to 3C4h-3CFh in the 299,993,167 instructions from instruction 9,061,500,056 (between `map`+34 s and `map`+50 s; the port log turned on with `{"enabled":true,"clear":true,"capacity":3000000,"ports":"03C4-03CF"}` while the plan ran, and read before it dropped an entry), 62,495 of them to the map mask and 61,479 to the data rotate (77c2c456) | as above; a port log of 3C4h-3CFh | yes |
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| | Dark Sun II `dark-sun-2/intro.plan.json`, 30000 | mode 13h opening logos | `/api/status` video mode 19 and DSUN.EXE | yes |
+| | Desert Strike `desert-strike/intro.plan.json`, 30000 | mode 13h CD intro | `/api/status` video mode 19 and DESERT.EXE | yes |
 | The VGA's pixel panning, latched at the end of the vertical retrace (Attribute register 13h) | Prehistorik 2, power-on to level 1 and the walk of `level1-start-det10000.plan.json`, 10000, frames every 20 ms from 38 to 52 s (#3132) | pans mode 0Dh every frame: 720 writes of the register in that stretch, each 4 to 5 µs into the retrace, before the Start Address for the next frame | a probe build's log of the register's writes | yes |
 | | Jungle Jack, `fixtures/jungle-jack/scroll_check.py` (#3132) | writes the panning and the Start Address together during the display, for the next frame | as above | no |
 | Video memory's bus time (`bus::video_bus`) | Bugfixed, the demo with `fixtures/bugfixed/probe-fadeprb/`, 52800 (#2894) | a REP MOVSD of 64,000 bytes into mode 13h each frame, which the fade after the morph times with the RTC's counter: on main 19 passes and 12.2 s, on the branch 14 passes and 0.37 s (b939a63e) | the probe's samples in the copy and its passes (`parse.py`) | yes |
