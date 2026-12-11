@@ -210,20 +210,19 @@ fn end(cpu: &mut Cpu, hwnd: u32) {
     }
 }
 
-/// The process `pid` ends: a window of its that has the VGA gives it
-/// back, before USER32 forgets its windows.
-pub fn process_ending(cpu: &mut Cpu, pid: u32) {
+/// The windows `gone` go without the messages DestroyWindow sends, as
+/// their thread or process ended: a DisplayDibWindow among them that has
+/// the VGA gives it back, as at its WM_DESTROY, before USER32 forgets
+/// them, so that the screen doesn't stay in its mode with no window left
+/// to end it.
+pub fn windows_going(cpu: &mut Cpu, gone: &[u32]) {
     let Some(class) = super::class::find_system(user(cpu), CLASS) else {
         return;
     };
-    let windows: Vec<u32> = user(cpu)
-        .windows
+    let windows: Vec<u32> = gone
         .iter()
-        .enumerate()
-        .filter_map(|(i, w)| {
-            let w = w.as_ref()?;
-            (w.pid == pid && w.class == class).then_some(super::handle(i))
-        })
+        .copied()
+        .filter(|&hwnd| user(cpu).window(hwnd).is_some_and(|w| w.class == class))
         .collect();
     for hwnd in windows {
         end(cpu, hwnd);
