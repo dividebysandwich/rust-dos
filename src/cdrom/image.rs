@@ -173,8 +173,7 @@ pub struct CdImage {
     /// files keep none.
     sub_file: Option<SubFile>,
     /// What opening the image found that the user should hear of: the
-    /// subchannel file it reads, or why it reads none it found, and a
-    /// CopyLok disc and whether the image can pass its check.
+    /// subchannel file it reads, or why it reads none it found.
     notes: Vec<String>,
     /// The sectors of the first track's pregap below sector 0 that the
     /// image keeps, if it keeps any.
@@ -298,7 +297,7 @@ impl CdImage {
     /// .bin, .img), whose sector format is found from where the ISO 9660 or
     /// High Sierra volume descriptor is.
     pub fn open(path: &Path) -> Result<Self, String> {
-        let mut image = if is_b6t(path) {
+        if is_b6t(path) {
             Self::open_b6t(path)
         } else if is_mds(path) {
             Self::open_mds(path)
@@ -308,83 +307,105 @@ impl CdImage {
             Self::open_chd(path)
         } else {
             Self::open_bare(path)
-        }?;
-        image.note_protections();
-        Ok(image)
-    }
-
-    /// Note the disc's copy protection, and whether the image can pass its
-    /// check, for the log. Every way of opening an image of a pressed disc
-    /// calls this, so that a new note reaches all of them.
-    fn note_protections(&mut self) {
-        self.note_copylok();
-        self.note_safedisc();
-    }
-
-    /// Note a disc that CopyLok protects (`super::copylok`), and whether
-    /// the image can pass its check: the band of sectors the check expects
-    /// to fail is there only in an image of whole 2352-byte sectors, where
-    /// each sector's EDC and sync, or its being all zeros, say whether a
-    /// drive reads it (`check_readable`).
-    fn note_copylok(&mut self) {
-        let Some(track) = self.data_track() else {
-            return;
-        };
-        let mut pvd = [0u8; DATA_SECTOR];
-        if self.read_data(track.start + 16, &mut pvd).is_err() {
-            return;
         }
-        let Some(variant) = super::copylok::variant(&pvd) else {
-            return;
-        };
-        let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
-        let shown = crate::mount::display_host_path(&self.path);
-        self.notes.push(if raw {
-            format!(
-                "{} is a CopyLok disc ({}): its sectors whose EDC doesn't match their data, \
-                 and those a dumper filled with zeros, read as errors, so the protection's \
-                 check passes if the image keeps the band of unreadable sectors, as Redump's \
-                 dumps do. A BIN made from an ISO doesn't keep it",
-                shown,
-                variant.describe()
-            )
-        } else {
-            format!(
-                "{} is a CopyLok disc ({}), but the image doesn't keep whole 2352-byte \
-                 sectors, so it can't hold the sectors a drive fails to read and the \
-                 protection's check fails. An image of whole sectors, as Redump's BIN and CUE, \
-                 passes it",
-                shown,
-                variant.describe()
-            )
-        });
     }
 
-    /// Note a disc that SafeDisc protects (`super::safedisc`) when the
-    /// image can't pass its check: an image of 2048-byte sectors can't
-    /// keep the sectors the drive fails to read, and one built from the
-    /// disc's files lacks the record mastering writes into the primary
-    /// volume descriptor.
-    fn note_safedisc(&mut self) {
+    /// The disc's copy protection, and what the image lacks for its check
+    /// to pass (`super::protection`), for the log. Mounting the image asks
+    /// for these: they read the disc's directories and programs, which
+    /// opening an image to probe it or list its tracks doesn't need.
+    pub fn protection_notes(&self) -> Vec<String> {
+        use super::protection::{self, pe::Program};
         let Some(track) = self.data_track() else {
-            return;
+            return Vec::new();
         };
-        let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
         let mut pvd = [0u8; DATA_SECTOR];
         if self.read_data(track.start + 16, &mut pvd).is_err() || &pvd[..6] != b"\x01CD001" {
-            return;
+            return Vec::new();
         }
-        let protected = super::safedisc::MARKER_FILES
-            .iter()
-            .any(|name| super::iso9660::find_record(self, name).is_some());
-        if !protected {
-            return;
+        let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
+        let (own, _) = self.stored_subchannel();
+        let image = protection::Image {
+            shown: crate::mount::display_host_path(&self.path),
+            raw,
+            tracks: self.tracks.len(),
+            subchannel: own > 0 || self.sub_file.is_some(),
+            dpm: self.dpm.is_some(),
+            chd: self.is_chd(),
+        };
+        // The root and two levels below it hold the marks' files; a disc
+        // of many folders is read no further than 64 of them.
+        let tree = super::iso9660::list_tree(self, 2, 64);
+        let files: Vec<String> = tree.iter().map(|(name, _)| name.clone()).collect();
+        // The program AUTORUN.INF starts, then those in the root, then
+        // those one folder down, as SecuROM's GROM.EXE is in Grom's
+        // SECUROM folder; no more than 8 of them.
+        let mut programs: Vec<&(String, Extent)> = Vec::new();
+        if let Some(target) = self.autorun_target(&tree) {
+            programs.extend(tree.iter().find(|(name, _)| name.eq_ignore_ascii_case(&target)));
         }
-        let shown = crate::mount::display_host_path(&self.path);
-        let record = super::safedisc::has_record(&pvd);
-        if let Some(note) = super::safedisc::note(&shown, raw, record) {
-            self.notes.push(note);
+        for depth in 0..2 {
+            for entry in &tree {
+                let (name, _) = entry;
+                let exe = name.matches('\\').count() == depth
+                    && name.to_ascii_uppercase().ends_with(".EXE");
+                if exe && !programs.contains(&entry) {
+                    programs.push(entry);
+                }
+            }
         }
+        let programs = programs
+            .into_iter()
+            .take(8)
+            .filter_map(|(name, extent)| {
+                let extent = *extent;
+                Program::parse(name, Box::new(move |at, len| self.read_file(extent, at, len)))
+            })
+            .collect();
+        let disc = protection::Disc {
+            pvd: protection::Pvd(pvd),
+            files,
+            programs,
+        };
+        protection::notes(&image, &disc)
+    }
+
+    /// The program AUTORUN.INF in the root starts, as its path on the
+    /// disc, if `tree` (`iso9660::list_tree`) has the file.
+    fn autorun_target(&self, tree: &[(String, Extent)]) -> Option<String> {
+        let (_, extent) = tree.iter().find(|(n, _)| n.eq_ignore_ascii_case("AUTORUN.INF"))?;
+        let text = self.read_file(*extent, 0, 4096)?;
+        let text = String::from_utf8_lossy(&text);
+        // The key is compared as bytes: a line can start with text that
+        // isn't ASCII (a UTF-16 file, a comment in another code page),
+        // where byte 5 can fall inside a character.
+        let line = text
+            .lines()
+            .map(str::trim)
+            .find(|l| l.len() > 5 && l.as_bytes()[..5].eq_ignore_ascii_case(b"open="))?;
+        let value = line[5..].trim().trim_start_matches('"');
+        let program = value.split(['"', ' ']).next()?;
+        Some(program.trim_start_matches(".\\").trim_start_matches('\\').to_string())
+    }
+
+    /// `len` bytes of the file at `extent` on the disc from byte `at`, or
+    /// fewer at its end; `None` if a sector of them doesn't read.
+    fn read_file(&self, extent: Extent, at: u64, len: usize) -> Option<Vec<u8>> {
+        let len = len.min((extent.size as u64).saturating_sub(at) as usize);
+        let mut out = vec![0u8; len];
+        let read = self.read_extent(&extent, at, &mut out).ok()?;
+        out.truncate(read);
+        Some(out)
+    }
+
+    /// Whether the image is a CHD file, which keeps no subchannel that
+    /// rust-dos reads.
+    fn is_chd(&self) -> bool {
+        #[cfg(feature = "chd")]
+        if self.files.iter().any(|f| matches!(f.source, Source::Chd(_))) {
+            return true;
+        }
+        false
     }
 
     fn open_cue(path: &Path, sheet: CueSheet) -> Result<Self, String> {
@@ -784,7 +805,7 @@ impl CdImage {
 
     /// What opening the image found that the user should hear of: the
     /// subchannel file beside it that it reads, or why it reads none of
-    /// those it found, and a CopyLok disc (`note_copylok`).
+    /// those it found. `protection_notes` has the disc's copy protection.
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
@@ -848,9 +869,7 @@ impl CdImage {
     pub fn from_memory(name: &str, data: MemoryImage) -> Result<Self, String> {
         #[cfg(feature = "chd")]
         if is_chd_memory(&data) {
-            let mut image = Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }))?;
-            image.note_protections();
-            return Ok(image);
+            return Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }));
         }
         let len = data.len();
         let backing = Backing {
@@ -859,9 +878,7 @@ impl CdImage {
             len,
             swap: false,
         };
-        let mut image = Self::bare(Path::new(name), backing)?;
-        image.note_protections();
-        Ok(image)
+        Self::bare(Path::new(name), backing)
     }
 
     /// The disc made from the host folder `root` (`folder::build`).
@@ -2697,7 +2714,8 @@ mod tests {
     /// header and 55h for the rest. Returns the raw sectors and the
     /// descriptor.
     fn copylok_disc() -> (Vec<u8>, [u8; DATA_SECTOR]) {
-        let pvd = crate::cdrom::copylok::marked_pvd(&crate::cdrom::copylok::early_mark());
+        use crate::cdrom::protection::copylok;
+        let pvd = copylok::marked_pvd(&copylok::early_mark());
         let mut data = Vec::new();
         for lba in 0..40u32 {
             let mut raw = crate::cdrom::mode1_sector(lba, lba as u8);
@@ -2725,7 +2743,7 @@ mod tests {
         )
         .unwrap();
         let image = CdImage::open(&dir.join("disc.cue")).unwrap();
-        let notes = image.notes().join("\n");
+        let notes = image.protection_notes().join("\n");
         assert!(
             notes.contains("CopyLok")
                 && notes.contains("early variant")
@@ -2771,7 +2789,7 @@ mod tests {
         let in_memory = CdImage::from_memory("disc.iso", iso.into()).unwrap();
         let image = CdImage::open(&dir.join("disc.iso")).unwrap();
         for image in [&image, &in_memory] {
-            let notes = image.notes().join("\n");
+            let notes = image.protection_notes().join("\n");
             assert!(
                 notes.contains("CopyLok") && notes.contains("check fails"),
                 "{}",
@@ -2804,15 +2822,22 @@ mod tests {
         .unwrap();
         let image = CdImage::open(&dir.join("disc.cue")).unwrap();
         assert!(
-            image.notes().iter().all(|n| !n.contains("CopyLok")),
+            image.protection_notes().iter().all(|n| !n.contains("CopyLok")),
             "{:?}",
-            image.notes()
+            image.protection_notes()
         );
     }
 
     /// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
     /// primary volume descriptor and one file, `name`, in its root.
     fn iso_with_root_file(pvd: [u8; DATA_SECTOR], name: &[u8]) -> Vec<u8> {
+        iso_with_root_files(pvd, &[(name, &[0; 20])])
+    }
+
+    /// A small ISO 9660 disc in 2048-byte sectors, with `pvd` for its
+    /// primary volume descriptor and `files` in its root, each a name and
+    /// its data, from sector 19 on.
+    fn iso_with_root_files(pvd: [u8; DATA_SECTOR], files: &[(&[u8], &[u8])]) -> Vec<u8> {
         fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
             let mut r = vec![0u8; 33];
             r[2..6].copy_from_slice(&lba.to_le_bytes());
@@ -2830,21 +2855,32 @@ mod tests {
             r[0] = r.len() as u8;
             r
         }
-        let mut disc = vec![0u8; 20 * DATA_SECTOR];
+        let data_sectors: u32 = files
+            .iter()
+            .map(|(_, data)| (data.len().max(1)).div_ceil(DATA_SECTOR) as u32)
+            .sum();
+        let sectors = 19 + data_sectors.max(1);
+        let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
         let mut pvd = pvd;
         let root = record(&[0], 18, DATA_SECTOR as u32, true);
         pvd[156..156 + root.len()].copy_from_slice(&root);
-        pvd[80..84].copy_from_slice(&20u32.to_le_bytes());
-        pvd[84..88].copy_from_slice(&20u32.to_be_bytes());
+        pvd[80..84].copy_from_slice(&sectors.to_le_bytes());
+        pvd[84..88].copy_from_slice(&sectors.to_be_bytes());
         pvd[128..130].copy_from_slice(&2048u16.to_le_bytes());
         pvd[130..132].copy_from_slice(&2048u16.to_be_bytes());
         disc[16 * DATA_SECTOR..17 * DATA_SECTOR].copy_from_slice(&pvd);
         disc[17 * DATA_SECTOR..17 * DATA_SECTOR + 6].copy_from_slice(b"\xFFCD001");
         let mut dir = record(&[0], 18, DATA_SECTOR as u32, true);
         dir.extend(record(&[1], 18, DATA_SECTOR as u32, true));
-        let mut id = name.to_vec();
-        id.extend_from_slice(b";1");
-        dir.extend(record(&id, 19, 20, false));
+        let mut lba = 19u32;
+        for (name, data) in files {
+            let mut id = name.to_vec();
+            id.extend_from_slice(b";1");
+            dir.extend(record(&id, lba, data.len() as u32, false));
+            let at = lba as usize * DATA_SECTOR;
+            disc[at..at + data.len()].copy_from_slice(data);
+            lba += (data.len().max(1)).div_ceil(DATA_SECTOR) as u32;
+        }
         disc[18 * DATA_SECTOR..18 * DATA_SECTOR + dir.len()].copy_from_slice(&dir);
         disc
     }
@@ -2870,13 +2906,13 @@ mod tests {
 
     fn safedisc_notes(path: &Path) -> String {
         let image = CdImage::open(path).unwrap();
-        image.notes().iter().filter(|n| n.contains("SafeDisc")).cloned().collect()
+        image.protection_notes().into_iter().filter(|n| n.contains("SafeDisc")).collect()
     }
 
     #[test]
     fn a_safedisc_disc_in_an_iso_is_noted_as_failing_the_check() {
         let dir = scratch("safedisc_iso");
-        let mastered = crate::cdrom::safedisc::mastered_pvd();
+        let mastered = crate::cdrom::protection::safedisc::mastered_pvd();
         fs::write(dir.join("disc.iso"), iso_with_root_file(mastered, b"00000001.TMP")).unwrap();
         let notes = safedisc_notes(&dir.join("disc.iso"));
         assert!(notes.contains("2352-byte") && !notes.contains("built from"), "{}", notes);
@@ -2885,7 +2921,7 @@ mod tests {
     #[test]
     fn a_safedisc_image_built_from_files_is_noted_as_such() {
         let dir = scratch("safedisc_rebuilt");
-        let rebuilt = crate::cdrom::safedisc::pvd_with(b"ImgBurn v2.5.8.0");
+        let rebuilt = crate::cdrom::protection::safedisc::pvd_with(b"ImgBurn v2.5.8.0");
         let iso = iso_with_root_file(rebuilt, b"CLCD32.DLL");
         fs::write(dir.join("disc.iso"), &iso).unwrap();
         let notes = safedisc_notes(&dir.join("disc.iso"));
@@ -2898,13 +2934,96 @@ mod tests {
     #[test]
     fn a_safedisc_rip_and_other_discs_have_no_note() {
         let dir = scratch("safedisc_rip");
-        let mastered = crate::cdrom::safedisc::mastered_pvd();
+        let mastered = crate::cdrom::protection::safedisc::mastered_pvd();
         let rip = iso_with_root_file(mastered, b"00000001.TMP");
         assert_eq!(safedisc_notes(&write_bin(&dir, &rip)), "");
         // A disc without SafeDisc's files, even with an empty field.
-        let plain = crate::cdrom::safedisc::pvd_with(&[]);
+        let plain = crate::cdrom::protection::safedisc::pvd_with(&[]);
         fs::write(dir.join("plain.iso"), iso_with_root_file(plain, b"SETUP.EXE")).unwrap();
         assert_eq!(safedisc_notes(&dir.join("plain.iso")), "");
+    }
+
+    fn protection_notes(path: &Path) -> String {
+        CdImage::open(path).unwrap().protection_notes().join("\n")
+    }
+
+    #[test]
+    fn a_securom_disc_without_its_subchannel_is_noted() {
+        let dir = scratch("securom_no_sub");
+        let pvd = crate::cdrom::protection::test_early_securom_pvd();
+        let iso = iso_with_root_file(pvd, b"SETUP.EXE");
+        let notes = protection_notes(&write_bin(&dir, &iso));
+        assert!(
+            notes.contains("SecuROM 3.x-4.6x") && notes.contains("lacks the subchannel"),
+            "{}",
+            notes
+        );
+        assert!(!notes.contains("DPM"), "{}", notes);
+    }
+
+    #[test]
+    fn a_securom_program_in_the_root_is_read() {
+        // SecuROM 4.85's AddD header after the last section of the program
+        // that AUTORUN.INF starts.
+        let dir = scratch("securom_program");
+        let mut addd = b"AddD".to_vec();
+        addd.extend(3u32.to_le_bytes());
+        addd.extend(b"4.85\0");
+        addd.extend(b"07\0\0");
+        addd.resize(64, 0);
+        let exe = crate::cdrom::protection::pe::test_program(&[(".text", b"code")], &addd);
+        let iso = iso_with_root_files(
+            crate::cdrom::protection::test_pvd(),
+            &[(b"AUTORUN.INF", b"[autorun]\r\nopen=GAME.EXE /x\r\n"), (b"GAME.EXE", &exe)],
+        );
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        let notes = protection_notes(&dir.join("disc.iso"));
+        assert!(notes.contains("SecuROM 4.85.07") && notes.contains("GAME.EXE"), "{}", notes);
+        assert!(notes.contains("the subchannel") && notes.contains("DPM data"), "{}", notes);
+    }
+
+    #[test]
+    fn an_autorun_inf_that_isnt_ascii_is_read() {
+        // A UTF-16 file starts with FFh FEh, which read as two characters
+        // of three bytes each, so its first line's byte 5 falls inside the
+        // second.
+        let dir = scratch("autorun_utf16");
+        let iso = iso_with_root_files(
+            crate::cdrom::protection::test_pvd(),
+            &[(b"AUTORUN.INF", b"\xFF\xFE[\0a\0u\0t\0o\0r\0u\0n\0]\0")],
+        );
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        assert_eq!(protection_notes(&dir.join("disc.iso")), "");
+    }
+
+    #[test]
+    fn a_protectcd_disc_in_an_iso_is_noted() {
+        let dir = scratch("protectcd_iso");
+        let iso = iso_with_root_file(crate::cdrom::protection::test_pvd(), b"VOB-PCD.KEY");
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        let notes = protection_notes(&dir.join("disc.iso"));
+        assert!(
+            notes.contains("ProtectCD") && notes.contains("tracks after the first"),
+            "{}",
+            notes
+        );
+    }
+
+    #[test]
+    fn a_disc_rust_dos_has_not_run_is_named() {
+        let dir = scratch("laserlok_iso");
+        let iso = iso_with_root_file(crate::cdrom::protection::test_pvd(), b"NOMOUSE.COM");
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        let notes = protection_notes(&dir.join("disc.iso"));
+        assert!(notes.contains("LaserLok") && notes.contains("--dpm always"), "{}", notes);
+    }
+
+    #[test]
+    fn a_plain_disc_has_no_protection_note() {
+        let dir = scratch("plain_iso");
+        let iso = iso_with_root_file(crate::cdrom::protection::test_pvd(), b"SETUP.EXE");
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        assert_eq!(protection_notes(&dir.join("disc.iso")), "");
     }
 
     /// Raw sector `lba` of a BlindWrite data file: a Mode 1 sector whose

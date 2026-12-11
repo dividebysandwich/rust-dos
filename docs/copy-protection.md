@@ -23,6 +23,19 @@ keep a disc as it is.
 4. Start the game. If the check fails, see [When the check
    fails](#when-the-check-fails).
 
+When an image is mounted, the [log file](../REFERENCE.md#log-file) names
+the disc's protection, with its version where the disc shows it, and
+says what the image lacks for that protection's check and how to make
+an image that keeps it. It finds the protection from the files on the
+disc, its primary volume descriptor, and the programs in its root and
+one folder down. A protection rust-dos hasn't been shown to pass
+(LaserLok, StarForce, TAGES, CD-Cops and others) is always named, with
+that said. For the others, a disc whose image lacks nothing the table
+asks for gets no note, though its check can still fail: a dump that
+rebuilt the sectors the drive couldn't read looks complete when it is
+mounted. A protection that marks only the program a game installs, as
+the ProtectCD of Battle Isle: The Andosia War does, isn't found.
+
 [compatibility.md](compatibility.md) has what particular games need
 beyond this, such as which of their discs to mount.
 
@@ -74,9 +87,9 @@ What each image keeps:
   runs only when reading them fails. redumper writes each sector it
   couldn't read with an error-detection code that doesn't match, so
   rust-dos reads the band as errors, as the drive did. When a CopyLok
-  disc is mounted, the log file says whether its image can pass the
-  check: an ISO can't, and an image of whole sectors passes only if it
-  kept the band.
+  disc is mounted, the log file says what its image lacks: an ISO lacks
+  the band, and an image of whole sectors has it only if its dumper kept
+  the sectors it couldn't read.
 - ProtectCD reads sectors of the disc's last data track, which comes
   after its audio tracks. The image needs every track, so an ISO or an
   image of the first track only fails. On the built-in Windows, rust-dos
