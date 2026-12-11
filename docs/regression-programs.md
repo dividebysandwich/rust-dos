@@ -779,6 +779,7 @@ Doesn't reach:
 | | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2555) | the 2Ch structure with flags 0, and the 70h one; no transparency plane | `[W32]` `ICSendMessage` with 5001h | yes |
 | | Civilization II's intro (#2555) | 16-bit `ICM_SETSTATE` with structures of 28h and 54h bytes | `[W16]` `MSVIDEO.ICSendMessage` with 5001 | yes |
 | Video for Windows: Indeo 4 dithered to a palette the program gives | Civilization II: Multiplayer Gold Edition's High Council and heralds (#2606) | the only program known to give Indeo 4 another palette with `ICM_DECOMPRESS_SET_PALETTE`; its intro gives back the codec's own | `[W32]` `ICSendMessage` with 401Dh; the advisors' and heralds' frames | no |
+| Video for Windows: ICInfo | Star Wars: Galactic Battlegrounds, `fixtures/star-wars-galactic-battlegrounds/start-films.plan.json`, 150000 (#3878) | asks `ICInfo(vidc, iv50)` by FourCC before its intro films; its install has no SYSTEM.INI, so it takes the built-in codecs' path only. Close Combat (#3876) lists the codecs by index with a `[drivers32]` codec, but fails on main | `[W32]` `MSVFW32.ICInfo` | yes |
 | Video for Windows: sound through `AVIStreamRead` | Civilization II: Multiplayer Gold Edition, `fixtures/civilization-2-multiplayer-gold/intro.plan.json`, 112500 (#2454) | the intro's PCM sound, with `dwSampleSize` 0; the game counts samples in blocks | `[W32]` `AVIStreamRead` of the sound stream; `audio_peak` | yes |
 | | ACM 1918, `fixtures/acm-1918/intro.plan.json`, 200000 (#2454) | the intro's PCM sound, with `dwSampleSize` 4 (the block align): 209 reads, the last 13 of 0 samples at the end | as above | yes |
 | DirectShow | Magic & Mayhem's movies (QUARTZ, AMSTREAM, Indeo 4, #531); Submarine Titans' movies (#755, #761); Beetle Crazy Cup's AMSTREAM movies; the Indeo 5 codec's `DllRegisterServer` (`IFilterMapper2`, #2188) | | `[W32]` QUARTZ and AMSTREAM calls | yes |
@@ -797,6 +798,9 @@ Doesn't reach:
 - Indeo 4: no other installed game has Indeo 4 films (#2357).
 - `ICLocate`/`ICOpen`: no other program asks for Cinepak or Indeo
   (#2200).
+- ICInfo: Outlaw Racers' films go through `ICLocate` and call no
+  ICInfo; Age of Empires II's and Civilization II: Multiplayer Gold
+  Edition's programs don't import it (#3878).
 - MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
   (RGB555) and Leadfoot (RGB565) take other paths (#2328).
 - Sound through `AVIStreamRead`: Outlaw Racers reads its films that way,
