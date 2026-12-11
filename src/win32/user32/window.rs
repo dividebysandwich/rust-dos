@@ -1827,17 +1827,20 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             let mm = read_words(cpu, t.scratch, 6);
                             let (cx, cy) = (mm[2] as i32, mm[3] as i32);
                             new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
-                            // A captioned window maximized again at the
-                            // full size goes where a new maximize puts it,
-                            // whatever ptMaxPosition says: Windows 98 SE
-                            // takes it to the work area's corner, while a
-                            // popup stays where it is
-                            // (fixtures/probe-show-maximized, D and A).
+                            // A top-level window with a sizing border
+                            // maximized again, whose WM_GETMINMAXINFO left
+                            // ptMaxPosition at its place, goes where a
+                            // first maximize offers instead, as Windows 98
+                            // SE does (fixtures/probe-show-maximized, D and
+                            // J). A popup without one (A, I), a position
+                            // the window procedure gave (K) and a child (L)
+                            // stay where ptMaxPosition says.
                             if again
-                                && style & WS_CAPTION == WS_CAPTION
-                                && (cx, cy) == (default.width(), default.height())
+                                && !child
+                                && style & WS_THICKFRAME != 0
+                                && (mm[4] as i32, mm[5] as i32) == (rect.left, rect.top)
                             {
-                                new = default;
+                                new = Rect::sized(default.left, default.top, cx, cy);
                             }
                         }
                         if !again {
