@@ -1,7 +1,7 @@
 //! Drives: which there are and their kinds, from DOS's, and their free
 //! space as the built-in Windows sees it.
 
-use super::path::{ERROR_INVALID_NAME, put_string};
+use super::path::{ERROR_FILE_NOT_FOUND, ERROR_INVALID_NAME, put_string};
 use super::{
     ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DRIVE, ERROR_PATH_NOT_FOUND,
     FALSE, TRUE, set_error, string_at,
@@ -15,11 +15,17 @@ const DRIVE_NO_ROOT_DIR: u32 = 1;
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
 const DRIVE_CDROM: u32 = 5;
-const DRIVE_RAMDISK: u32 = 6;
 
-/// The drives there are (0 for A:), in order.
+const ERROR_BAD_PATHNAME: u32 = 161;
+
+/// The drives a Windows program sees (0 for A:), in order: those there
+/// are, but not rust-dos's own drives held in memory (Z: and the built-in
+/// Ultrasound software), which a real PC doesn't have. Their files stay
+/// reachable by path.
 fn drives(cpu: &Cpu) -> impl Iterator<Item = u8> + '_ {
-    (0..LASTDRIVE).filter(|&d| cpu.bus.disk.is_mounted(d))
+    (0..LASTDRIVE).filter(|&d| {
+        cpu.bus.disk.is_mounted(d) && cpu.bus.disk.drive_kind(d) != Some(DriveKind::Virtual)
+    })
 }
 
 /// A bit for each drive there is, A: the lowest.
@@ -59,17 +65,44 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
     })
 }
 
+/// GetDriveTypeA: the kind of the drive whose root directory `args[0]`
+/// names, as Windows 98 SE answers it
+/// (`fixtures/probe-get-drive-type-paths`). Only "C:\" or "C:/" name a
+/// drive, and NULL, "\" and "/" the current one. "C:" alone, a folder or
+/// a file, even one that is there, are DRIVE_NO_ROOT_DIR, as are drives
+/// that aren't there and rust-dos's own drives held in memory
+/// (`drives`). An empty string, or one that starts with a character
+/// other than a letter, "\" or ".", sets ERROR_BAD_PATHNAME. The root of
+/// a hard disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Ok(drive) = root(cpu, args[0])? else {
-        return Some(DRIVE_NO_ROOT_DIR);
+    let drive = if args[0] == 0 {
+        cpu.bus.disk.get_current_drive()
+    } else {
+        let path = string_at(cpu, args[0])?;
+        match path.as_bytes() {
+            [b'\\' | b'/'] => cpu.bus.disk.get_current_drive(),
+            [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic() => {
+                letter.to_ascii_uppercase() - b'A'
+            }
+            [letter, ..] if letter.is_ascii_alphabetic() || *letter == b'\\' || *letter == b'.' => {
+                return Some(DRIVE_NO_ROOT_DIR);
+            }
+            _ => {
+                set_error(cpu, ERROR_BAD_PATHNAME);
+                return Some(DRIVE_NO_ROOT_DIR);
+            }
+        }
     };
     Some(match cpu.bus.disk.drive_kind(drive) {
-        None => DRIVE_NO_ROOT_DIR,
+        // A drive that isn't there, and rust-dos's own drives held in
+        // memory, which a real PC doesn't have (`drives`).
+        None | Some(DriveKind::Virtual) => DRIVE_NO_ROOT_DIR,
         Some(DriveKind::Floppy) => DRIVE_REMOVABLE,
-        Some(DriveKind::HardDisk) => DRIVE_FIXED,
+        Some(DriveKind::HardDisk) => {
+            set_error(cpu, ERROR_FILE_NOT_FOUND);
+            DRIVE_FIXED
+        }
         Some(DriveKind::CdRom) => DRIVE_CDROM,
-        // Z: and the other drives held in memory.
-        Some(DriveKind::Virtual) => DRIVE_RAMDISK,
     })
 }
 

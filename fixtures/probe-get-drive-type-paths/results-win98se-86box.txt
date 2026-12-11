@@ -1,0 +1,37 @@
+GetVersion C0000A04
+current directory "C:\PRB"
+"C:\" 3 err 2
+"C:" 1 err 1234
+"C:/" 3 err 2
+"c:\" 3 err 2
+"C:\WINDOWS" 1 err 1234
+"C:\WINDOWS\" 1 err 1234
+"C:\WINDOWS\NOTEPAD.EXE" 1 err 1234
+"C:\PRB\GDTPATH.EXE" 1 err 1234
+"C:\NOSUCH\FILE.EXE" 1 err 1234
+"C:\NOSUCH\" 1 err 1234
+"C:/WINDOWS/NOTEPAD.EXE" 1 err 1234
+"C:WINDOWS" 1 err 1234
+"C:\\" 1 err 1234
+"D:\" 5 err 1234
+"D:\SETUP.EXE" 1 err 1234
+"D:\NOSUCH\FILE.EXE" 1 err 1234
+"A:\" 2 err 1234
+"B:\" 1 err 1234
+"E:\" 1 err 1234
+"F:\" 1 err 1234
+"X:\" 1 err 1234
+"Z:\" 1 err 1234
+"Z:\FILE.EXE" 1 err 1234
+"\" 3 err 2
+"/" 3 err 2
+"\WINDOWS" 1 err 1234
+"WINDOWS" 1 err 1234
+"NOTEPAD.EXE" 1 err 1234
+"." 1 err 1234
+"" 1 err 161
+"1:\" 1 err 161
+"\\.\C:" 1 err 1234
+NULL 3 err 2
+in C:\WINDOWS: "SYSTEM" 1 err 1234
+done

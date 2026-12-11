@@ -24645,11 +24645,60 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
         .expect("the list ends in two NULs");
     let roots: Vec<&str> = list.split('\0').collect();
     assert!(roots.contains(&"C:\\"), "{:?}", roots);
+    assert!(!roots.contains(&"Z:\\"), "{:?}", roots);
     assert!(
         roots.iter().all(|r| r.len() == 3 && r.ends_with(":\\")),
         "{:?}",
         roots
     );
+}
+
+/// GetDriveTypeA answers as Windows 98 SE does
+/// (`fixtures/probe-get-drive-type-paths`). Each case sets the last error
+/// to 1234 first and sets a bit of the exit code when both the answer and
+/// the last error are right. Bit 0: "C:\" is DRIVE_FIXED with
+/// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
+/// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
+/// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
+/// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched.
+#[test]
+fn get_drive_type_answers_for_roots_alone() {
+    let names: &[&str] = &["GetDriveTypeA", "SetLastError", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    let cases: [(&[u8], u32, u32); 5] = [
+        (b"C:\\", 3, 2),
+        (b"C:", 1, 1234),
+        (b"Z:\\", 1, 1234),
+        (b"", 1, 161),
+        (b"C:\\WINDOWS", 1, 1234),
+    ];
+    for (i, (text, _, _)) in cases.iter().enumerate() {
+        data[0x20 * i..0x20 * i + text.len()].copy_from_slice(text);
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.xor(edi, edi)?;
+        for (i, &(_, answer, error)) in cases.iter().enumerate() {
+            a.push(1234)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x20 * i as u32) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.call(l.import(2))?;
+            a.cmp(esi, answer as i32)?;
+            a.sete(bl)?;
+            a.cmp(eax, error as i32)?;
+            a.sete(al)?;
+            a.and(bl, al)?;
+            a.movzx(eax, bl)?;
+            a.shl(eax, i as u32)?;
+            a.or(edi, eax)?;
+        }
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, text) = run("drive_type", exe);
+    assert_eq!(code, 0x1F, "{:?}", text);
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
