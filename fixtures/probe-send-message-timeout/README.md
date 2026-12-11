@@ -55,7 +55,7 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 - Timeouts of 7FFFFFFFh and 80000000h, and the flags SMTO_BLOCK and
   SMTO_ABORTIFHUNG, make no difference to a send that gets its reply.
 - **To a destroyed window** it returns 0 and leaves the last error as it
-  was. It writes a value to the result (1E188DA0h in this run), which
+  was. It writes a value to the result (1E188D9Ch in this run), which
   the built-in Windows doesn't copy, as no program could use it.
 - SendMessageA to another thread's window returns the window
   procedure's result, 42.
