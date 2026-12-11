@@ -1,0 +1,19 @@
+LoadLibrary ok
+compressor open
+COMPRESS_GET_FORMAT 0
+compressed format IV32, 40 bytes of header
+COMPRESS_BEGIN 0
+GET_PALETTE 0
+frame 0: COMPRESS 0, 1387 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours: 0
+  DECOMPRESS to 8 bits, a 6x6x6 cube: 0
+  DECOMPRESS to 8 bits, SET_PALETTE: 0
+  8-bit pixels that differ from GET_PALETTE's output: cube 0, SET_PALETTE 0; outside 10..245: 0
+frame 1: COMPRESS 0, 1351 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours: 0
+  DECOMPRESS to 8 bits, a 6x6x6 cube: 0
+  DECOMPRESS to 8 bits, SET_PALETTE: 0
+  8-bit pixels that differ from GET_PALETTE's output: cube 0, SET_PALETTE 0; outside 10..245: 0
+done

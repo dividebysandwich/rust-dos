@@ -1219,12 +1219,20 @@ fn decompress_picture(
             2 => zoom_by_two(&picture, width, height),
             _ => picture,
         };
-        let colours = match layout {
-            msvideo1::Output::Indexes => output_colours(cpu, output).unwrap_or_default(),
-            _ => Vec::new(),
+        // Indeo 3's ir32_32.dll writes indexes of its own palette in 8
+        // bits, whatever the output's colours or ICM_DECOMPRESS_SET_
+        // PALETTE give (fixtures/probe-indeo3-8-bit). The other codecs
+        // take the nearest of the output's colours.
+        let indeo_3 = matches!(fourcc, IV31 | IV32);
+        let (colours, first) = match layout {
+            msvideo1::Output::Indexes if indeo_3 => {
+                (super::indeo3::colours(), super::indeo3::FIRST as u8)
+            }
+            msvideo1::Output::Indexes => (output_colours(cpu, output).unwrap_or_default(), 0),
+            _ => (Vec::new(), 0),
         };
         let (w, h) = (zoom * width, zoom * height);
-        from_rgb24(&picture, w, h, layout, top_down, &colours)
+        from_rgb24(&picture, w, h, layout, top_down, (&colours, first))
     };
     // The pixels the codec leaves as the output has them, when the
     // program asked for that (`set_state`).
@@ -1304,16 +1312,16 @@ fn zoom_by_two(picture: &[u8], width: u32, height: u32) -> Vec<u8> {
 }
 
 /// A bottom-up 24-bit DIB of `width` by `height` in `layout`, its rows
-/// from the top when `top_down`. In 8 bits each pixel is the index of
-/// the nearest of `colours` (red, green and blue), found for its colour
-/// at 4 bits a channel.
+/// from the top when `top_down`. In 8 bits each pixel is `first` plus
+/// the index of the nearest of `colours` (red, green and blue), found
+/// for its colour at 4 bits a channel.
 fn from_rgb24(
     picture: &[u8],
     width: u32,
     height: u32,
     layout: msvideo1::Output,
     top_down: bool,
-    colours: &[[u8; 3]],
+    (colours, first): (&[[u8; 3]], u8),
 ) -> Vec<u8> {
     use msvideo1::Output;
     let nearest = match layout {
@@ -1343,7 +1351,7 @@ fn from_rgb24(
                 Output::Rgb24 | Output::Rgb32 => o[..3].copy_from_slice(&[b, g, r]),
                 Output::Indexes => {
                     let [r, g, b] = [r, g, b].map(|c| usize::from(c >> 4));
-                    o[0] = nearest[r << 8 | g << 4 | b];
+                    o[0] = first + nearest[r << 8 | g << 4 | b];
                 }
             }
         }

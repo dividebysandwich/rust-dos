@@ -5,9 +5,11 @@
 //! PC_NOCOLLAPSE, read here from its data. A Fork in the Tale builds
 //! the palette of its films from that answer (#1153).
 //!
-//! The codec's frames go to an 8-bit output as the nearest of the
-//! output's colours (`msvfw32::from_rgb24`), not by ir32_32.dll's own
-//! dither.
+//! The DLL writes indexes of its own colours to an 8-bit output,
+//! whatever colours the output has or ICM_DECOMPRESS_SET_PALETTE gave
+//! (fixtures/probe-indeo3-8-bit), and never the static colours. Here
+//! each pixel is the nearest of its own colours (`colours`,
+//! `msvfw32::from_rgb24`), not by ir32_32.dll's own dither (#3314).
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -42,6 +44,11 @@ pub static COLOURS: [u32; 236] = [
     0x000545, 0x010000, 0x400000, 0x200600, 0x001300, 0x000C00, 0x000019, 0x000033, 0x000032,
     0x838181, 0x848181,
 ];
+
+/// The codec's colours, red, green and blue, from `FIRST` on.
+pub fn colours() -> Vec<[u8; 3]> {
+    COLOURS.iter().map(|&c| [c as u8, (c >> 8) as u8, (c >> 16) as u8]).collect()
+}
 
 /// The palette the codec gives, as COLORREFs, with the static colours
 /// `statics` (the first ten, then the last ten).

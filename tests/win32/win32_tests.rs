@@ -28431,6 +28431,117 @@ fn indeo_3_gives_its_palette_for_8_bits() {
     assert_eq!(code, 0x1F, "the checks that passed: {code:05b}");
 }
 
+/// An Indeo 3 key frame of 16 by 16 pixels: its luma plane one 4 by 8
+/// cell (mode 30h) of literal codes, its chroma planes copying the row
+/// above, as the crate's own tests make them.
+fn indeo_3_key_frame() -> Vec<u8> {
+    use oxideav_indeo::indeo3::{
+        BITSTREAM_HEADER_LEN, FRAME_HEADER_LEN, MAGIC_FRMH, REQUIRED_DEC_VERSION,
+    };
+    // Periodic intra and intra.
+    const FLAGS: u16 = 0x0005;
+    let cell = [
+        0x30, 0xc4, 0xd8, 0xec, 0xd0, 0xe4, 0xc8, 0xdc, 0xf0, 0xff, 0xe8, 0xcc, 0xd4, 0xfe, 0xe0,
+        0xfb, 0x01, 0xd8, 0xec, 0xd0, 0xe4, 0xc8, 0xdc, 0xf0, 0xd4, 0xe8, 0xcc, 0xe0,
+    ];
+    let mut body = Vec::new();
+    let mut offsets = [0u32; 3];
+    for (plane, offset) in offsets.iter_mut().enumerate() {
+        *offset = (BITSTREAM_HEADER_LEN + body.len()) as u32;
+        // No motion vectors, then the tree: a leaf with data for the
+        // luma, a null leaf for the chroma.
+        body.extend_from_slice(&[0; 4]);
+        if plane == 0 {
+            body.push(0b1011_0000);
+            body.extend_from_slice(&cell);
+        } else {
+            body.push(0b1010_0000);
+        }
+    }
+    let size = (FRAME_HEADER_LEN + BITSTREAM_HEADER_LEN + body.len()) as u32;
+    let mut frame = Vec::new();
+    frame.extend_from_slice(&0u32.to_le_bytes());
+    frame.extend_from_slice(&0u32.to_le_bytes());
+    frame.extend_from_slice(&(size ^ MAGIC_FRMH).to_le_bytes());
+    frame.extend_from_slice(&size.to_le_bytes());
+    frame.extend_from_slice(&REQUIRED_DEC_VERSION.to_le_bytes());
+    frame.extend_from_slice(&FLAGS.to_le_bytes());
+    frame.extend_from_slice(&(size * 8).to_le_bytes());
+    frame.extend_from_slice(&[0; 4]);
+    frame.extend_from_slice(&16u16.to_le_bytes());
+    frame.extend_from_slice(&16u16.to_le_bytes());
+    for offset in offsets {
+        frame.extend_from_slice(&offset.to_le_bytes());
+    }
+    frame.extend_from_slice(&[0; 20]);
+    frame.extend_from_slice(&body);
+    frame
+}
+
+/// ICDecompress of Indeo 3 into an 8-bit DIB writes indexes of the
+/// codec's own colours, 10 to 245, whatever colours the DIB has, as
+/// Windows 98 SE's ir32_32.dll does (fixtures/probe-indeo3-8-bit). The
+/// DIB here has 256 black colours, which the nearest-colour mapping of
+/// other codecs would make all index 0. A Fork in the Tale decodes its
+/// films so into an 8-bit DirectDraw surface whose palette is the
+/// codec's (#1153). The program ends with a bit for each check that
+/// passed.
+#[test]
+fn indeo_3_writes_its_own_colours_into_8_bits() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICDecompress", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT8: usize = 0x40;
+    const FRAME: usize = 0x480;
+    const BITS: usize = 0x580;
+    let mut data = bitmap_info(16, 16, 24, b"IV32");
+    data.resize(OUT8, 0);
+    let mut out8 = bitmap_info(16, 16, 8, &[0; 4]);
+    out8[32..36].copy_from_slice(&256u32.to_le_bytes()); // biClrUsed
+    data.extend(out8);
+    data.resize(FRAME, 0);
+    let frame = indeo_3_key_frame();
+    assert!(frame.len() <= BITS - FRAME);
+    data.extend(frame);
+    data.resize(BITS, 0);
+    data.extend_from_slice(&[0xCC; 16 * 16 + 4]);
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        push_args(a, &[i32::from_le_bytes(*b"vidc"), i32::from_le_bytes(*b"IV32"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, 0, at(0), at(FRAME), at(OUT8), at(BITS)])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICDecompress"))?;
+        a.add(esp, 24)?;
+        a.cmp(eax, 0)?;
+        bit_if_equal(a, 0)?;
+        // Nothing written past the picture.
+        a.cmp(dword_ptr(l.at((BITS + 16 * 16) as u32)), 0xCCCC_CCCCu32 as i32)?;
+        bit_if_equal(a, 1)?;
+        // The first and the last pixel are from 10 to 245.
+        for (bit, pixel) in [(2, 0), (4, 16 * 16 - 1)] {
+            let pixel = byte_ptr(l.at((BITS + pixel) as u32));
+            a.cmp(pixel, 10)?;
+            bit_if(a, |a, r| a.setae(r), bit)?;
+            a.cmp(pixel, 246)?;
+            bit_if(a, |a, r| a.setb(r), bit + 1)?;
+        }
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_indeo_3_own_colours", &[("T.EXE", program)]);
+    assert_eq!(code, 0x3F, "the checks that passed: {code:06b}");
+}
+
 /// ICSendMessage's ICM_SETSTATE (5001h) to Indeo 4, with the two
 /// structures Civilization II: Multiplayer Gold Edition sends before its
 /// heralds' movies, answered as Intel's ir41_32.dll (4.11.15.86)
