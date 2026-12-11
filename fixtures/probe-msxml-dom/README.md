@@ -101,6 +101,11 @@ what the probe reaches, apart from these:
 - An object asked for twice is the same object, where Windows 98 SE
   gives a new one each time; ownerDocument of a node is the document's
   own object.
+- The cases that load `GOOD.XML` and `5` by a relative name have
+  `C:\` in their URLs, and the first fails: rust-dos starts the probe
+  with the root folder current, where Windows 98 SE had `C:\MSX`, the
+  probe's folder. The branch takes the name relative to the current
+  folder.
 - The registry has no keys for MSXML's other classes (the XML parser,
   the data source object, XMLHTTP and the others), which no game has
   needed.

@@ -1909,6 +1909,10 @@ fn file_url(cpu: &mut Cpu, path: &str) -> String {
 fn document_load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d = doc!(cpu, args[0]);
     let out = args[5];
+    // Windows 98 SE loads nothing without a place for the result.
+    if !writable(cpu, out, 2) {
+        return Some(E_INVALIDARG);
+    }
     let source = match variant_arg(cpu, &args[1..5]) {
         Ok(Val::Iface(..)) => return missing(cpu, "IXMLDOMDocument::load from an object"),
         Ok(v) => match variant::text(&v) {
@@ -1957,9 +1961,7 @@ fn document_load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let loaded = finish_load(cpu, d, parsed);
-    if out != 0 {
-        give_bool(cpu, out, loaded);
-    }
+    give_bool(cpu, out, loaded);
     Some(if loaded { S_OK } else { S_FALSE })
 }
 
@@ -1980,7 +1982,8 @@ fn document_get_parse_error(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn document_get_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d = doc!(cpu, args[0]);
-    let url = document(cpu, d).url.clone().filter(|u| !u.is_empty());
+    // NULL until a load names a file, "" after load of an empty name.
+    let url = document(cpu, d).url.clone();
     Some(give_bstr(cpu, args[1], url.as_deref()))
 }
 
@@ -2473,7 +2476,9 @@ fn error_long(cpu: &mut Cpu, args: &[u32], field: fn(&Failure) -> u32) -> Option
     let failure = failure!(cpu, args[0]);
     let value = failure.as_ref().map_or(0, field);
     let hr = give_long(cpu, args[1], value);
-    Some(if hr == S_OK && value == 0 {
+    // S_FALSE when the load had no error. After one, a field that is 0,
+    // as the place of an error with none, gives S_OK.
+    Some(if hr == S_OK && failure.is_none() {
         S_FALSE
     } else {
         hr
