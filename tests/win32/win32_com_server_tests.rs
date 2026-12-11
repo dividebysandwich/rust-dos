@@ -1262,8 +1262,10 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
     // 0x44: IOuter's ITypeInfo, 0x50: the outer object, 0x60: its
     // vtable, 0x80: the inner object, 0x84: its vtable, 0xC0: the
     // DISPPARAMS with one argument, 0xD0: the argument (VT_I4 5), 0xE0:
-    // the result, 0xF0: the EXCEPINFO, 0x110: argerr, 0x120: the DISPID
-    // and 0x124: the flags the inner Invoke got.
+    // the result, 0xF0: the EXCEPINFO, 0x110: argerr; what the inner
+    // Invoke got: 0x120: the DISPID, 0x124: the flags, 0x128: the IID's
+    // dwords ORed, 0x12C: the locale, 0x130: whether the result was the
+    // caller's (0) or not (1).
     let mut data = vec![0u8; 0x140];
     let mut iid = 0x6c1d_6d10_u32.to_le_bytes().to_vec();
     iid.extend([
@@ -1272,18 +1274,19 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
     put(&mut data, 0x00, &iid);
     put(&mut data, 0x10, &wide("C:\\PROPGET.TLB"));
     put(&mut data, 0xD0, &[3, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0]);
-    put(&mut data, 0x120, &[0xFF; 8]);
+    put(&mut data, 0x120, &[0xFF; 20]);
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("OLEAUT32.dll", &["LoadTypeLib"]),
     ];
     let code = program(imports, &data.clone(), |a, l| {
-        let code = |a: &mut CodeAssembler, at: [u32; 6]| -> Result<[CodeLabel; 6], IcedError> {
+        let code = |a: &mut CodeAssembler, at: [u32; 7]| -> Result<[CodeLabel; 7], IcedError> {
             let mut query = a.create_label();
             let mut add_ref = a.create_label();
             let mut not_impl = a.create_label();
             let mut get_errors = a.create_label();
             let mut get_num = a.create_label();
+            let mut get_obj = a.create_label();
             let mut invoke = a.create_label();
 
             a.xor(ebx, ebx)?;
@@ -1293,7 +1296,7 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
             a.or(eax, esi)?;
             check_eax(a, 0, 0)?;
             // IOuter: IUnknown's, get_Errors, get_Obj, get_Num, Item.
-            for (i, m) in [0, 1, 1, 3, 2, 4, 2].into_iter().enumerate() {
+            for (i, m) in [0, 1, 1, 3, 6, 4, 2].into_iter().enumerate() {
                 a.mov(l.var(0x60 + 4 * i as u32), at[m] as i32)?;
             }
             a.mov(l.var(0x50), l.at(0x60))?;
@@ -1340,6 +1343,29 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
                 ],
             )?;
             check_eax(a, DISP_E_NOTACOLLECT, 6)?;
+            // The exit code has 8 bits: bit 0 now says all those held.
+            let mut partial = a.create_label();
+            a.cmp(ebx, 0x7F)?;
+            a.mov(ebx, 0)?;
+            a.jne(partial)?;
+            a.or(ebx, 1)?;
+            a.set_label(&mut partial)?;
+            // What the inner Invoke got for Errors(5).
+            check_var(a, l.var(0x128), 0, 1)?;
+            check_var(a, l.var(0x12C), 0x409, 2)?;
+            check_var(a, l.var(0x130), 0, 3)?;
+            // Obj(5), an IDispatch*, with no result VARIANT: the inner
+            // Invoke gets one of Invoke's own.
+            a.mov(l.var(0x120), -1)?;
+            call_method(
+                a,
+                l.at(0x44),
+                11,
+                &[l.at(0x50), 2, 2, l.at(0xC0), 0, l.at(0xF0), l.at(0x110)],
+            )?;
+            check_eax(a, 0, 4)?;
+            check_var(a, l.var(0x120), 0, 5)?;
+            check_var(a, l.var(0x130), 1, 6)?;
             exit(a, l.import(0))?;
 
             // QueryInterface(this, iid, out).
@@ -1365,6 +1391,11 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
             a.mov(ecx, dword_ptr(esp + 8))?;
             a.mov(dword_ptr(ecx), 42)?;
             method_returning(a, 0, 8)?;
+            // get_Obj(this, out): the inner object.
+            a.set_label(&mut get_obj)?;
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.mov(dword_ptr(ecx), l.at(0x80))?;
+            method_returning(a, 0, 8)?;
             // Invoke(this, dispid, riid, lcid, flags, params, result,
             // excepinfo, argerr): the result is 100 plus the argument.
             a.set_label(&mut invoke)?;
@@ -1372,6 +1403,18 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
             a.mov(l.var(0x120), eax)?;
             a.mov(eax, dword_ptr(esp + 20))?;
             a.mov(l.var(0x124), eax)?;
+            a.mov(ecx, dword_ptr(esp + 12))?;
+            a.mov(eax, dword_ptr(ecx))?;
+            for k in 1..4 {
+                a.or(eax, dword_ptr(ecx + 4 * k))?;
+            }
+            a.mov(l.var(0x128), eax)?;
+            a.mov(eax, dword_ptr(esp + 16))?;
+            a.mov(l.var(0x12C), eax)?;
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 28), l.at(0xE0))?;
+            a.setne(al)?;
+            a.mov(l.var(0x130), eax)?;
             a.mov(eax, dword_ptr(esp + 24))?;
             a.mov(eax, dword_ptr(eax))?;
             a.mov(eax, dword_ptr(eax + 8))?;
@@ -1380,13 +1423,15 @@ fn type_info_invoke_applies_a_property_gets_arguments_to_its_object() {
             a.mov(dword_ptr(ecx), VT_I4)?;
             a.mov(dword_ptr(ecx + 8), eax)?;
             method_returning(a, 0, 36)?;
-            Ok([query, add_ref, not_impl, get_errors, get_num, invoke])
+            Ok([
+                query, add_ref, not_impl, get_errors, get_num, invoke, get_obj,
+            ])
         };
-        let labels = code(a, [0; 6])?;
+        let labels = code(a, [0; 7])?;
         let ip = (l.data + data.len() as u32).next_multiple_of(0x1000) as u64;
         let options = iced_x86::BlockEncoderOptions::RETURN_NEW_INSTRUCTION_OFFSETS;
         let result = a.assemble_options(ip, options)?;
-        let mut at = [0; 6];
+        let mut at = [0; 7];
         for (i, label) in labels.iter().enumerate() {
             at[i] = result.label_ip(label)? as u32;
         }
