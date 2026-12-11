@@ -156,8 +156,7 @@ impl Bus {
         }
         match walk {
             Ok(walked) => {
-                self.guest_tlb
-                    .fill(page, walked.page, walked.writable(paging));
+                self.guest_tlb.fill(page, walked.page, walked.writable(paging));
                 Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize)
             }
             Err(error) => {
