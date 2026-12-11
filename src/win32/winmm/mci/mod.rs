@@ -871,7 +871,9 @@ pub fn element_bytes(
 /// Windows 98 SE answers it for an open device whatever dwNumber holds,
 /// and with MCIERR_INVALID_DEVICE_NAME for a device that isn't open
 /// (fixtures/probe-mci-sysinfo). The callers answer MCI_ALL_DEVICE_ID
-/// and "all" with MCIERR_CANNOT_USE_ALL.
+/// and "all" with MCIERR_CANNOT_USE_ALL. A 16-bit driver's device
+/// (`Mci::drivers16`) isn't among those `index` comes from, so it gets
+/// MCIERR_INVALID_DEVICE_NAME too (#3863).
 pub fn install_name(cpu: &mut Cpu, index: Option<usize>, flags: u32, p: &mut Parms) -> u32 {
     let kind = index.map(|i| device(cpu, i).kind);
     let name = installed()
