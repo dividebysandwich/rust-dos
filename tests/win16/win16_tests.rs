@@ -15,6 +15,7 @@ use win16::{CODE, Code, module, program, run};
 /// KERNEL's ordinals.
 const GLOBAL_ALLOC: u16 = 15;
 const GLOBAL_REALLOC: u16 = 16;
+const GLOBAL_COMPACT: u16 = 25;
 const MAKE_PROC_INSTANCE: u16 = 51;
 const ALLOC_DS_TO_CS_ALIAS: u16 = 171;
 const ZERO_SELECTOR: u16 = 183;
@@ -808,15 +809,47 @@ fn dpmi_real_mode_code_calls_back_into_a_task_that_calls_real_mode_again() {
 }
 
 /// SELF.DLL, a library that loads its own segments, as a compressed one
-/// does: its first segment is the loader, with the loader's table at its
-/// start. BootApp allocates segment 2 with the MyAlloc KERNEL put in the
-/// table and writes its handle into the module database; LoadAppSeg reads
-/// the segment from the file into it through a data alias. Segment 2 has
-/// VALUE, which returns 42. With `dgroup`, segment 2 is instead the
-/// library's automatic data segment.
+/// does: its first segment is the loader (`loader_segment`), which loads
+/// segment 2. Segment 2 has VALUE, which returns 42. With `dgroup`,
+/// segment 2 is instead the library's automatic data segment.
 fn self_loading_dll(dgroup: bool) -> Vec<u8> {
     let mut b = ne::Builder::new("SELF", ne::LIBMODULE | ne::SELFLOAD | ne::PROTMODE);
     let kernel = b.import_module("KERNEL");
+    b.segment(loader_segment(kernel, 1));
+    b.segment(ne::SegmentSpec {
+        // VALUE: mov ax, 42; retf.
+        data: vec![0xB8, 0x2A, 0x00, 0xCB],
+        flags: if dgroup {
+            ne::SEG_MOVEABLE | ne::SEG_DATA
+        } else {
+            CODE
+        },
+        alloc: 0x10,
+        relocations: Vec::new(),
+    });
+    if dgroup {
+        b.auto_data(2, 0, 0);
+    }
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: 2,
+            offset: 0,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("VALUE", 1, true);
+    b.build()
+}
+
+/// The loader segment of a self-loading module whose KERNEL module
+/// reference is `kernel`, with the loader's table at its start. BootApp
+/// allocates the `segments` segments after it with the MyAlloc KERNEL
+/// put in the table, each as big as its minimum allocation, and writes
+/// their handles into the module database; LoadAppSeg reads a segment
+/// from the file into its block through a data alias.
+fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
     let mut relocations = Vec::new();
     let mut code = vec![0u8; 0x28];
     code[..2].copy_from_slice(b"A0");
@@ -839,13 +872,19 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
         0x1E, 0x56, // push ds; push si
         0x8E, 0x5E, 0x08, // mov ds, [bp+8] (the module database)
         0x8B, 0x36, 0x22, 0x00, // mov si, [22h] (the segment table)
-        0x83, 0xC6, 0x0A, // add si, 10 (segment 2's entry)
-        0xFF, 0x74, 0x04, // push word [si+4] (its flags)
-        0xFF, 0x74, 0x06, // push word [si+6] (its size)
-        0x6A, 0x00, // push 0
-        0x2E, 0xFF, 0x1E, 0x10, 0x00, // call far [cs:10h] (MyAlloc)
-        0x89, 0x54, 0x08, // mov [si+8], dx
-        0x83, 0x4C, 0x04, 0x02, // or word [si+4], 2 (allocated)
+    ]);
+    for _ in 0..segments {
+        code.extend_from_slice(&[
+            0x83, 0xC6, 0x0A, // add si, 10 (the next segment's entry)
+            0xFF, 0x74, 0x04, // push word [si+4] (its flags)
+            0xFF, 0x74, 0x06, // push word [si+6] (its size)
+            0x6A, 0x00, // push 0
+            0x2E, 0xFF, 0x1E, 0x10, 0x00, // call far [cs:10h] (MyAlloc)
+            0x89, 0x54, 0x08, // mov [si+8], dx
+            0x83, 0x4C, 0x04, 0x02, // or word [si+4], 2 (allocated)
+        ]);
+    }
+    code.extend_from_slice(&[
         0x5E, 0x1F, 0x5D, // pop si; pop ds; pop bp
         0xCA, 0x04, 0x00, // retf 4
     ]);
@@ -905,37 +944,12 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
             target: internal(offset),
         });
     }
-    b.segment(ne::SegmentSpec {
+    ne::SegmentSpec {
         data: code,
         flags: CODE,
         alloc: 0,
         relocations,
-    });
-    b.segment(ne::SegmentSpec {
-        // VALUE: mov ax, 42; retf.
-        data: vec![0xB8, 0x2A, 0x00, 0xCB],
-        flags: if dgroup {
-            ne::SEG_MOVEABLE | ne::SEG_DATA
-        } else {
-            CODE
-        },
-        alloc: 0x10,
-        relocations: Vec::new(),
-    });
-    if dgroup {
-        b.auto_data(2, 0, 0);
     }
-    b.entry(
-        1,
-        ne::Entry::Code {
-            segment: 2,
-            offset: 0,
-            flags: ne::ENTRY_EXPORTED,
-            moveable: true,
-        },
-    );
-    b.export("VALUE", 1, true);
-    b.build()
 }
 
 #[test]
@@ -1000,6 +1014,118 @@ fn load_library_gives_the_data_segment_a_self_loading_dlls_loader_made() {
     assert_eq!(exit, 0, "{log}");
     assert!(
         log.contains("The loader of SELF loaded its segments"),
+        "{log}"
+    );
+}
+
+/// SELFPROG.EXE, a program that loads its own segments: segment 1 is the
+/// loader (`loader_segment`), segment 2 its code and segment 3 its
+/// automatic data segment, which has its stack at its end and 42 in its
+/// first byte. The code checks that DS and SS are that segment, as
+/// Windows starts a program, and ends with the byte as its exit code; 1
+/// if DS isn't SS.
+fn self_loading_program() -> Vec<u8> {
+    let mut b = ne::Builder::new("SELFPROG", ne::SELFLOAD | ne::PROTMODE | ne::MULTIPLEDATA);
+    let kernel = b.import_module("KERNEL");
+    b.segment(loader_segment(kernel, 2));
+    let code = b.segment(ne::SegmentSpec {
+        data: vec![
+            0x8C, 0xD8, // mov ax, ds
+            0x8C, 0xD3, // mov bx, ss
+            0x3B, 0xC3, // cmp ax, bx
+            0x75, 0x07, // jne fail
+            0xA0, 0x00, 0x00, // mov al, [0]
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah, 4Ch; int 21h
+            0xB0, 0x01, // fail: mov al, 1
+            0xB4, 0x4C, 0xCD, 0x21, // mov ah, 4Ch; int 21h
+        ],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    let data = b.segment(ne::SegmentSpec {
+        data: vec![0x2A],
+        flags: ne::SEG_DATA | 0x0C00,
+        alloc: 0x1000,
+        relocations: Vec::new(),
+    });
+    b.auto_data(data, 0, 0x400);
+    b.entry_point(code, 0);
+    b.initial_stack(data, 0x1000);
+    b.build()
+}
+
+#[test]
+fn a_self_loading_program_starts_with_the_segments_its_loader_loaded() {
+    // The program's loader loads its code and its automatic data
+    // segment, and the program starts at its entry point with DS and SS
+    // that segment: its first byte, 42, is the exit code.
+    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(), |_, _| {});
+    assert_eq!(exit, 42, "{log}");
+    assert!(
+        log.contains("The loader of SELFPROG loaded its segments"),
+        "{log}"
+    );
+}
+
+#[test]
+fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance() {
+    // WinExec("C:\SELFPROG.EXE") from a task: the program's loader runs
+    // in the calling task, as Windows 98 runs BootApp inside LoadModule,
+    // and its BootApp's answer, the handle of the automatic data segment
+    // it allocated last, is 32 or more. The task is made after it, and
+    // WinExec gives its instance: the program ends with 10h for one,
+    // else with WinExec's error. SELFPROG ends with 42.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", 166) // WinExec
+        .emit(&[
+            0x3D, 0x20, 0x00, // cmp ax,20h
+            0x72, 0x02, // jb over the next
+            0xB0, 0x10, // mov al,10h
+        ])
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\SELFPROG.EXE\0");
+    code.patch(path_at, path);
+    let (exit, log) = win16::run_with("self_loading_exec", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program()).unwrap();
+    });
+    assert_eq!(exit, 0x10, "{log}");
+    let booted = log.find("The loader of SELFPROG loaded its segments");
+    let made = log.find(" of SELFPROG starts at ");
+    assert!(booted.is_some() && booted < made, "{log}");
+    assert!(log.contains(" ended with exit code 2A"), "{log}");
+}
+
+#[test]
+fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks() {
+    // EntryAddrProc(USER, 275), an ordinal Windows 98's USER has
+    // (GetProcAddress gives an address for it in
+    // fixtures/probe-win16-self-loading) and the built-in one lacks,
+    // gives the stub a relocation to it gets, not 0: GeoSafari History's
+    // loader fails to load a segment that imports a function
+    // EntryAddrProc gives 0 for. 0 for a stub, 1 for 0. The test rests
+    // on the built-in USER lacking #275: one that adds it moves the test
+    // to another ordinal Windows' USER has and the built-in one lacks.
+    let mut code = Code::new();
+    let user = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[0x50]).push(275); // push ax; push 275
+    code.call("KERNEL", 667); // EntryAddrProc
+    // or dx, dx; mov al, 1; je; mov al, 0
+    code.emit(&[0x0B, 0xD2, 0xB0, 0x01, 0x74, 0x02, 0xB0, 0x00]);
+    code.exit_al();
+    let at = code.here();
+    code.patch(user, at);
+    code.emit(b"USER\0");
+    let (exit, log) = win16::run("entry_addr_proc_missing", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+    assert!(
+        log.contains("An import of USER.#275 the module doesn't have"),
         "{log}"
     );
 }
@@ -1266,5 +1392,24 @@ fn int_10h_gives_a_fonts_offset_and_keeps_es() {
     ])
     .exit_al();
     let (exit, log) = run("int10_font", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn global_alloc_gives_the_block_global_compact_reports() {
+    // GlobalAlloc(GMEM_MOVEABLE, GlobalCompact(0)): Windows 98 SE gives
+    // it, 16 MB less 64 KB (fixtures/probe-win16-memmaninfo). Ends with
+    // 1 if it did.
+    let mut code = Code::new();
+    code.push(0).push(0).call("KERNEL", GLOBAL_COMPACT);
+    code.push(2).emit(&[0x52, 0x50]); // GMEM_MOVEABLE, then the size
+    code.call("KERNEL", GLOBAL_ALLOC).emit(&[
+        0x85, 0xC0, // test ax,ax
+        0xB0, 0x00, // mov al,0
+        0x74, 0x02, // jz over the next
+        0xB0, 0x01, // mov al,1
+    ]);
+    code.exit_al();
+    let (exit, log) = win16::run_in_memory("global_compact_alloc", program(&code, CODE), 64);
     assert_eq!(exit, 1, "{log}");
 }

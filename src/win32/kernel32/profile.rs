@@ -398,19 +398,26 @@ pub(super) fn get_profile_string_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_string(cpu, [args[0], args[1], args[2], args[3], args[4]], None)
 }
 
-/// The number at the start of `text` as Windows 95 reads it: an
-/// optional '-' and decimal digits, in 32 bits; 0 if there are none.
-pub(in crate::win32) fn parse_int(text: &[u8]) -> u32 {
-    let (negative, digits) = match text.split_first() {
-        Some((b'-', rest)) => (true, rest),
-        _ => (false, text),
-    };
-    let n = digits
-        .iter()
-        .take_while(|b| b.is_ascii_digit())
-        .fold(0u32, |n, &d| {
-            n.wrapping_mul(10).wrapping_add((d - b'0') as u32)
-        });
+/// The number at the start of `text` as GetPrivateProfileIntA reads it on
+/// Windows 98 SE (fixtures/probe-profile-int): digits in base 10, until an
+/// `x` or `X` switches to base 16 and keeps what was read (`12x1` is
+/// 0xC1, `0x07` is 7); each `-`, wherever it is, turns the sign over
+/// (`5-` is -5, `--5` is 5). Any other character ends the number, `+`
+/// and spaces included. The number wraps at 32 bits.
+fn parse_int(text: &[u8]) -> u32 {
+    let mut n = 0u32;
+    let mut base = 10;
+    let mut negative = false;
+    for &c in text {
+        match c {
+            b'-' => negative = !negative,
+            b'x' | b'X' => base = 16,
+            _ => match (c as char).to_digit(base) {
+                Some(d) => n = n.wrapping_mul(base).wrapping_add(d),
+                None => break,
+            },
+        }
+    }
     if negative { n.wrapping_neg() } else { n }
 }
 
@@ -902,6 +909,83 @@ mod tests {
         for key in [&b""[..], b" ", b" \t "] {
             assert_eq!(get(b"init", key), None);
             assert_eq!(int_in(&sections, b"init", key, 77), 77);
+        }
+    }
+
+    /// What Windows 98 SE's GetPrivateProfileIntA gave for each value in
+    /// fixtures/probe-profile-int, the same with the defaults 77 and -1.
+    #[test]
+    fn numbers_are_read_as_windows_98_reads_them() {
+        let cases: &[(&str, u32)] = &[
+            ("0x07", 7),
+            ("0X1F", 31),
+            ("0x1a2B", 6699),
+            ("0x", 0),
+            ("0xg", 0),
+            ("0x7fffffff", 2147483647),
+            ("0x80000000", 2147483648),
+            ("0xffffffff", 4294967295),
+            ("0x100000000", 0),
+            ("0x123456789", 591751049),
+            ("-0x10", 4294967280),
+            ("+0x10", 0),
+            (" 0x10", 16),
+            ("0x10 ", 16),
+            ("\"0x10\"", 16),
+            ("'0x10'", 16),
+            ("00x10", 16),
+            ("x10", 16),
+            ("0x 10", 0),
+            ("0x10abc", 68284),
+            ("0xABCDEFGH", 11259375),
+            ("010", 10),
+            ("0", 0),
+            ("07", 7),
+            ("12abc", 12),
+            ("-5", 4294967291),
+            ("+5", 0),
+            ("- 5", 0),
+            ("4294967297", 1),
+            ("\t0x10", 16),
+            ("0x-1", 4294967295),
+            ("0x+1", 0),
+            ("1e3", 1),
+            ("0b101", 0),
+            ("0o17", 0),
+            ("&H10", 0),
+            ("$10", 0),
+            ("10h", 10),
+            ("1x10", 272),
+            ("12x1", 193),
+            ("-x10", 4294967280),
+            ("--5", 5),
+            ("-0x-1", 1),
+            ("0x1-2", 4294967278),
+            ("5-", 4294967291),
+            ("x", 0),
+            ("-", 0),
+            ("0x0x10", 16),
+            ("0xx10", 16),
+            ("1X", 1),
+            (" -5", 4294967291),
+            ("- 0x5", 0),
+            ("-'5'", 0),
+            ("'5", 0),
+            ("5'", 5),
+            ("\"5", 0),
+            ("x-5", 4294967291),
+            ("0x5x2", 82),
+            ("9x", 9),
+            ("-12x3", 4294967101),
+            ("0xFFFFFFFF0", 4294967280),
+            ("x1-", 4294967295),
+            ("0X-a", 4294967286),
+        ];
+        for &(value, want) in cases {
+            let text = format!("[s]\r\nk={value}\r\n");
+            let sections = parse(text.as_bytes());
+            assert_eq!(int_in(&sections, b"s", b"k", 77), want, "{value:?}");
+            assert_eq!(int_in(&sections, b"s", b"k", u32::MAX), want, "{value:?}");
         }
     }
 

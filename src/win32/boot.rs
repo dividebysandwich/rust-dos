@@ -381,7 +381,9 @@ fn make_folder(cpu: &mut Cpu, wanted: &str) -> Option<String> {
 fn program_of(cpu: &mut Cpu, line: &str) -> Result<Program, String> {
     let found = kernel32::program_in_line(cpu, line).ok_or("no such program")?;
     let (path, args, command_line) = (found.path.clone(), found.args, found.command_line(line));
-    let file = cpu.read_program_file(&path).ok_or("it can't be read")?;
+    // Its headers show what it is: what starts it reads the rest.
+    let file = cpu.peek_program_file(&path).ok_or("it can't be read")?;
+    cpu.charge_program_read(&path, crate::diskio::headers_len(&file) as u32);
     if rust_dos_pe::is_pe(&file) {
         return Ok(Program {
             path,

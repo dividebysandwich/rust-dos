@@ -148,11 +148,28 @@ impl MainHost<'_, '_> {
         }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        for spec in &prepared.drives {
-            match self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
-                Ok(_) => {}
-                Err(e) => config_warning(self.cpu, &format!("games/{}.conf: drive {}: {}", id, disk::drive_key(spec.drive), e)),
-            }
+        let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
+        if !failed.is_empty() {
+            // A drive that can't be set up ends the start, as a missing
+            // path does above: the game would run without it. The rest
+            // goes back as it was.
+            let text = format!("games/{}.conf: {}", id, failed.join("; "));
+            eprintln!("[CONFIG] {}", text);
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
+            self.end_game(games::ActiveGame {
+                id: id.to_string(),
+                name: prepared.name,
+                saved: prepared.settings,
+                base,
+                replaced,
+                programs_before,
+                input: None,
+                pad: None,
+                choose_after: false,
+                saves_lock: prepared.saves_lock,
+                lan,
+            });
+            return Err(text);
         }
         self.cpu.bus.config_dir = std::path::absolute(dir).ok();
         for warning in games::start(self.cpu, &prepared.install, prepared.registry.as_deref()) {

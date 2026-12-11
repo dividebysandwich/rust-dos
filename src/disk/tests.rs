@@ -2283,9 +2283,9 @@ fn free_space_of_an_overlay_drive_takes_sizes_from_the_listings() {
     disk.close_file(h);
     disk.host_dirs.forget();
 
-    let (folders, stats) = disk.free_space_work();
+    let (folders, stats, ..) = disk.free_space_work();
     let overlay = disk.windows_free_space(4).unwrap();
-    let (after_folders, after_stats) = disk.free_space_work();
+    let (after_folders, after_stats, ..) = disk.free_space_work();
     assert_eq!(after_folders - folders, 2, "the root and SAVES");
     if cfg!(windows) {
         assert_eq!(after_stats, stats, "no file statted");

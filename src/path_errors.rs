@@ -3,15 +3,46 @@
 //! given as drive C:. Each says what failed, where the path came from (the
 //! option, or the line of which file), the path in full, how much of it is
 //! there, and what to change. TUTORIALS.md's "Where the files go" is the
-//! layout they point to.
+//! layout they point to (`layout_hint`).
 
 use std::path::{Path, PathBuf};
 
 use crate::disk::{self, DriveKind};
 use crate::mount::MountSpec;
 
-/// Where the layout of a game's files is described, for the hints.
-const LAYOUT_DOC: &str = "TUTORIALS.md, \"Where the files go\"";
+/// The online copy of TUTORIALS.md's "Where the files go".
+const LAYOUT_URL: &str =
+    "https://github.com/dividebysandwich/rust-dos/blob/main/TUTORIALS.md#where-the-files-go";
+
+/// The hint that ends each error: where the layout of a game's files is
+/// described, with `what` after "each file" ("of a game", or nothing).
+/// The release archives and the Windows installer put TUTORIALS.md in
+/// the folder rust-dos is in; where it isn't there (the AppImage, the
+/// .deb, a macOS app moved out of its folder, a build of one's own), the
+/// hint gives the online copy.
+fn layout_hint(what: &str) -> String {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("TUTORIALS.md")))
+        .is_some_and(|doc| doc.is_file());
+    layout_hint_text(what, beside)
+}
+
+/// `layout_hint`, with TUTORIALS.md `beside` the program or not.
+fn layout_hint_text(what: &str, beside: bool) -> String {
+    let each = if what.is_empty() { "each file".to_string() } else { format!("each file {what}") };
+    if beside {
+        format!(
+            "TUTORIALS.md, in the folder rust-dos is in, shows where {each} goes \
+             (its section \"Where the files go\")."
+        )
+    } else {
+        format!(
+            "\"Where the files go\" in rust-dos's TUTORIALS.md shows where {each} goes: \
+             {LAYOUT_URL}"
+        )
+    }
+}
 
 /// A path that is neither a folder nor a file: `what` failed, `from` gave
 /// the path. The path as rust-dos got it, between quotes with what can't be
@@ -116,10 +147,7 @@ pub(crate) fn check_profile_drives(file: &Path, drives: &[MountSpec]) -> Result<
     if problems.is_empty() {
         return Ok(());
     }
-    problems.push(format!(
-        "{} shows where each file of a game goes.",
-        LAYOUT_DOC
-    ));
+    problems.push(layout_hint("of a game"));
     Err(MissingDrives {
         drives: missing,
         text: problems.join("\n\n"),
@@ -192,10 +220,10 @@ pub(crate) fn cd_image_as_c(path: &Path, from: &str) -> String {
         "Drive C: can't be set up: {} gives the CD image {}, and C: can't be a CD-ROM \
          drive.\nA game on CD wants its CD in a CD-ROM drive and a folder as C: to \
          install to. Put both in a game profile's [drives], C=FOLDER and D=IMAGE cdrom, \
-         and start it with --game NAME. {} shows where each file goes.",
+         and start it with --game NAME. {}",
         from,
         path.display(),
-        LAYOUT_DOC
+        layout_hint("")
     )
 }
 
@@ -239,10 +267,10 @@ pub(crate) fn game_not_found(
     text.push_str(&format!(
         "\nSave the profile as {} (make the folder if it isn't there), then start it \
          with --game {}. --game takes the file's name without .conf, or the name= in \
-         its [game]. {} shows where each file goes.",
+         its [game]. {}",
         profile_path(dir, query).display(),
         query,
-        LAYOUT_DOC
+        layout_hint("")
     ));
     text
 }
@@ -309,6 +337,25 @@ mod tests {
         std::fs::write(&iso, b"").unwrap();
         check_profile_drives(&file, &drives).unwrap();
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// The hint names the folder TUTORIALS.md ships in, or the online
+    /// copy where the program has none beside it.
+    #[test]
+    fn the_layout_hint_says_where_tutorials_md_is() {
+        assert_eq!(
+            layout_hint_text("of a game", true),
+            "TUTORIALS.md, in the folder rust-dos is in, shows where each file of a game goes \
+             (its section \"Where the files go\")."
+        );
+        assert_eq!(
+            layout_hint_text("", false),
+            "\"Where the files go\" in rust-dos's TUTORIALS.md shows where each file goes: \
+             https://github.com/dividebysandwich/rust-dos/blob/main/TUTORIALS.md#where-the-files-go"
+        );
+        // The anchor is the heading's.
+        let tutorials = include_str!("../TUTORIALS.md");
+        assert!(tutorials.lines().any(|l| l == "## Where the files go"));
     }
 
     #[test]

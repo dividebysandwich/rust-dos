@@ -1,0 +1,13 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/Rowan Software/Battle Of Britain/BOB.EXE": "ed536ab1d4507aad1207d0f058e3a49b",
+      "Program Files/Rowan Software/Battle Of Britain/English/TEXT/boblang.dll": "6aa5564cc2c16721c7ef96984211fa78"
+    },
+    "disc": {
+      ".": "d9dc069c58e520b4267725c7a45034c5",
+      "BATTLEOFBRITAIN.bin": "4ff9ed9e4ec3841cc1670bae2dcbc449"
+    }
+  },
+  "glide": {}
+}

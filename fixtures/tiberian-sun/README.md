@@ -131,3 +131,44 @@ The Load dialog at menu+7000 (97000000000 ns):
 The saves were made on rust-dos: the empty one as a failed save left
 it before #3622, the whole one by Save Game in a mission on #3712's
 build, which writes version 3.
+
+## Scene: keyboard-options
+
+    python fixtures/run.py \
+        fixtures/tiberian-sun/keyboard-options.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** `SUN.EXE` from power-on, as the skirmish scene
+  does. A second after the main menu shows (the wait `menu`), the plan
+  clicks Options, and at +3.5 s Keyboard. The dialog opens on the
+  Control category, and at +6 s the plan clicks its command Guard. At
+  +7 s it clicks the "Press new shortcut key" box, at +7.5 s presses K,
+  and at +8.5 s clicks Assign. At +10.5 s it clicks the box again, at
+  +11 s presses Num Lock, and at +12 s presses it again, so the run
+  ends with the lock as it began. The stops with pictures are the menu,
+  the Keyboard dialog (+6 s), Guard picked (+7 s), K pressed (+8.5 s),
+  K assigned (+9.5 s), and Num Lock pressed (+12 s and +13 s).
+- **Setup:** as the skirmish scene's.
+- **What it reaches:** the dialog's two `msctls_hotkey32` controls from
+  the built-in COMCTL32 (#3768): the game sets the "Current shortcut"
+  box with HKM_SETHOTKEY and reads the new key from the other with
+  HKM_GETHOTKEY, and the controls draw the keys' names with
+  GetKeyNameTextA.
+
+### Results
+
+Builds of main at 1e1125830 (XXH3-128 of the program
+`754c184c55d4ade4f42e09637936f889`) and of #3773 at 80b74c73f
+(`877b50f39490dae68519eb1940b3ae8e`), with the runner at 80b74c73f.
+The stops to +7.5 s have the same pictures in both runs; the wait for
+the menu is met at 90 s in both. From the keys on:
+
+| Stop (ms) | Main's picture | #3773's picture | What #3773 shows |
+|---|---|---|---|
+| menu+8500 | `51a3a182c65d352eeb7db3df9b124eee` | `fd5f378409bbafd8c8d7d4ffd7d6fe87` | "K" in the new key's box, "G" as Guard's current shortcut |
+| menu+9500 | `033230f9d8b8802233bf1560ae2ba31f` | `82513411450a1d45dab61da9ba11c9cf` | "K" as the current shortcut |
+| menu+12000 | `48239410c177848e39cb70b6dce6c867` | `37e5a9556fa7e64b10c8f92e9e652e26` | "Num Lock" in the new key's box |
+| menu+13000 | `48239410c177848e39cb70b6dce6c867` | `37e5a9556fa7e64b10c8f92e9e652e26` | the same |
+
+On main both boxes stay empty at every stop, and Assign changes nothing.

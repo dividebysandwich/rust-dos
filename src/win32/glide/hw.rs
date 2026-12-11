@@ -20,7 +20,9 @@
 //! one, which a swap moves to the next one (leftOverlayBuf). Textures
 //! take the memory below the buffers, above where the desktop's picture
 //! ends. Closing gives the display back (`display::give_back`): the
-//! desktop's mode, repainted, or text mode.
+//! mode of the DirectDraw program that has exclusive mode again, where
+//! it is its own and fits, or else the desktop's mode, repainted, or
+//! text mode.
 //! The linear frame buffer is the tiled aperture of BAR1 from the
 //! buffers' start (lfbMemoryConfig), rows of 4096 bytes, as 3dfx's
 //! library had it; writes through the pixel pipeline and in other
@@ -906,8 +908,10 @@ pub fn close_display(cpu: &mut Cpu) {
     s.open = false;
 }
 
-/// Give the display back (`display::give_back`): the desktop's mode,
-/// repainted, or text mode, and the card's memory DirectDraw's again.
+/// Give the display back (`display::give_back`): the mode of the
+/// DirectDraw program that has exclusive mode again, or the desktop's
+/// mode, repainted, or text mode, and the card's memory DirectDraw's
+/// again.
 fn close_banshee(cpu: &mut Cpu) {
     display::give_back(cpu);
 }

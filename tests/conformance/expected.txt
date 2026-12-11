@@ -376,12 +376,12 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12276 tests executed (0 marked as todo, 424 failures), 6 skipped.
+user32/msg: msg: 12416 tests executed (0 marked as todo, 420 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x47)
-user32/msg: failed msg.c:10731 (x3)
+user32/msg: failed msg.c:10734 (x48)
+user32/msg: failed msg.c:10731 (x2)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
 user32/msg: skipped msg.c:9545
@@ -398,7 +398,6 @@ user32/msg: failed msg.c:4558
 user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
-user32/msg: failed msg.c:4578 (x3)
 user32/msg: failed msg.c:4588
 user32/msg: failed msg.c:3971 (x4)
 user32/msg: failed msg.c:4013 (x4)
@@ -412,7 +411,6 @@ user32/msg: failed msg.c:4745
 user32/msg: failed msg.c:4750
 user32/msg: failed msg.c:4766
 user32/msg: failed msg.c:4768
-user32/msg: failed msg.c:4801
 user32/msg: failed msg.c:4925 (x2)
 user32/msg: failed msg.c:4157
 user32/msg: failed msg.c:4165
@@ -558,7 +556,7 @@ user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
 user32/uitools: uitools: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/win: win: 10474 tests executed (0 marked as todo, 29 failures), 8 skipped.
+user32/win: win: 10501 tests executed (0 marked as todo, 27 failures), 8 skipped.
 user32/win: skipped win.c:5400
 user32/win: skipped win.c:2891
 user32/win: failed win.c:4436
@@ -568,8 +566,6 @@ user32/win: failed win.c:496
 user32/win: failed win.c:573
 user32/win: skipped win.c:3390
 user32/win: failed win.c:2366
-user32/win: failed win.c:2386
-user32/win: failed win.c:2397
 user32/win: failed win.c:2407
 user32/win: failed win.c:5261
 user32/win: failed win.c:3088

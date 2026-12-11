@@ -243,10 +243,13 @@ pub(crate) fn read_file_at(
         .disk
         .seek_file(sft, offset as i64, 0)
         .and_then(|_| bus.disk.read_file(sft, count));
+    // Charged while the position is still just past the bytes read, which
+    // tells a CD drive where they are (`DiskController::cd_sectors`).
+    if let Ok(bytes) = &read {
+        bus_file_io(bus, sft, bytes.len() as u32, Some(false));
+    }
     let _ = bus.disk.seek_file(sft, position as i64, 0);
-    let bytes = read.ok()?;
-    bus_file_io(bus, sft, bytes.len() as u32, Some(false));
-    Some(bytes)
+    read.ok()
 }
 
 /// Write `data` to the open file `sft`, handle `handle` of the running
@@ -451,7 +454,7 @@ fn file_io(cpu: &mut Cpu, handle: u16, bytes: u32, data: Option<bool>) {
 }
 
 /// `file_io`, for work that has only the bus.
-fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<bool>) {
+pub(crate) fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<bool>) {
     let disk = &bus.disk;
     let (Some(drive), None, Some(key)) = (
         disk.handle_drive(handle),
@@ -465,6 +468,9 @@ fn bus_file_io(bus: &mut crate::bus::Bus, handle: u16, bytes: u32, data: Option<
         None => Access::Other,
     };
     bus.drive_activity(drive, bytes, access);
+    if data == Some(false) {
+        bus.cd_file_read(drive, handle, bytes);
+    }
 }
 
 /// A character from the keyboard the way DOS's console driver reads it: an
@@ -1962,7 +1968,12 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     let Some(sft) = sft else {
                         return set_result(cpu, Err(0x06));
                     };
-                    cpu.set_dx(handle_info(cpu, sft, device));
+                    // AX gets the word too, as on Windows 98 SE's MS-DOS
+                    // 7.10 (fixtures/probe-vwin32-int21dispatch); Ralf
+                    // Brown's list has AX destroyed.
+                    let info = handle_info(cpu, sft, device);
+                    cpu.set_dx(info);
+                    cpu.set_ax(info);
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                     // cpu.bus.log_string(&format!("[DOS] IOCTL Get Device Info -> {:04X}", cpu.dx()));
                 }

@@ -205,6 +205,13 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   command register (in `video.et4000`), and `mask` is only the pixel
   mask. A Vérité's RAMDAC writes these entries, but keeps its own
   index, component and mask, which the fields here don't show.
+- **Check whether the program steers with the mouse with `/api/status`
+  → `mouse.steering`.** True when the program steers with the mouse's
+  motion (it reads the driver's motion, has DirectInput's mouse, or, in
+  the built-in Windows, hid the cursor and holds the capture or keeps
+  putting the cursor back with SetCursorPos). A click on the window then
+  captures the mouse, and with `mouse_autocapture` so does the pointer
+  coming over it.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
   the log's `[DISPLAY]` line: with OpenGL, the API and version the window
   got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
@@ -664,6 +671,13 @@ its entry point.
   `false` turns either off.
 - **How the last program ended:** `/api/status` has `program`, the program
   running (empty at the prompt), and `last_exit`.
+- **Whether the setup went wrong:** `/api/status` has `warnings`, the
+  log's warning lines since the machine was made (`[CONFIG] Warning:
+  ...`, `[DISK] Warning: ...`), the first 100. Check it is empty before
+  trusting a run: a configuration line that couldn't be used is told
+  there. A drive that can't be set up stops the start instead, with the
+  error on stderr. `fixtures/run.py` ends a run on a warning unless
+  `--allow-warning` names it.
 
 Otherwise, find out where the program was loaded. The log says so:
 

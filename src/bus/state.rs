@@ -23,6 +23,7 @@ const SOUND_VERSION: u16 = 5;
 const SOUND_LOADS: [u16; 2] = [4, SOUND_VERSION];
 const DOS_VERSION: u16 = 6;
 const CD_HEAD_VERSION: u16 = 1;
+const CD_TIMING_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
@@ -34,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 167;
-/// The W32 versions this rust-dos loads: 136 to 166 and its own (138's
+const WIN32_VERSION: u16 = 170;
+/// The W32 versions this rust-dos loads: 136 to 169 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -65,14 +66,17 @@ const WIN32_VERSION: u16 = 167;
 /// datagram sockets, `wsock32::SOCKETS_SAVED`, 164's no threads
 /// AttachThreadInput joined, `user32::input::ATTACHED_SAVED`, 165's no
 /// data of messages sent to another process,
-/// `user32::marshal::MARSHAL_SAVED`, and 166's no record of what a
-/// docfile's stream lacks, `ole32::storage::CUT_SAVED`).
+/// `user32::marshal::MARSHAL_SAVED`, 166's no record of what a docfile's
+/// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
+/// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
+/// sessions, `wininet::HANDLES_SAVED`, and 169's no hot key controls,
+/// `comctl32::HOTKEY_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 32] = [
+const WIN32_LOADS: [u16; 35] = [
     136,
     137,
     138,
@@ -104,6 +108,9 @@ const WIN32_LOADS: [u16; 32] = [
     164,
     165,
     166,
+    167,
+    168,
+    169,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -325,6 +332,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             memory_derived: _,
             cpu_derived: _,
@@ -463,6 +471,11 @@ impl Bus {
         // Where MSCDEX's drives' heads are, in a section of their own so
         // states saved before it load (with every head at sector 0).
         w.section(b"CDHD", CD_HEAD_VERSION, |w| mscdex.save_heads(w));
+        // What the CD drives last read with `cd_speed`, only once one has,
+        // so other states are as they were.
+        if mscdex.has_timing() {
+            w.section(b"CDTM", CD_TIMING_VERSION, |w| mscdex.save_timing(w));
+        }
         // VCPI's, in a section of its own so states saved before it load
         // (with none of its pages handed out).
         w.section(b"VCPI", VCPI_VERSION, |w| vcpi.save(w));
@@ -750,6 +763,7 @@ impl Bus {
             key_waits: _,
             unhandled_writes: _,
             limited_logs: _,
+            warnings: _,
             attribute_reset: _,
             // The front end's, which sets them from the settings a load
             // leaves (`slots::loaded_settings`).
@@ -952,6 +966,11 @@ impl Bus {
             mscdex.load_heads(Some(&mut r.section(b"CDHD", CD_HEAD_VERSION)?))?;
         } else {
             mscdex.load_heads(None)?;
+        }
+        if r.next_is(b"CDTM") {
+            mscdex.load_timing(Some(&mut r.section(b"CDTM", CD_TIMING_VERSION)?))?;
+        } else {
+            mscdex.load_timing(None)?;
         }
         if r.next_is(b"VCPI") {
             vcpi.load(&mut r.section(b"VCPI", VCPI_VERSION)?)?;
@@ -1404,6 +1423,9 @@ mod tests {
         (165, 0x25F1_B2ED_DBC6_CC5A), // the threads AttachThreadInput joined
         (166, 0x2EB2_697D_CF9E_D9B8), // data of messages to other processes
         (167, 0x92A0_0C8D_04C3_94EB), // what a docfile's stream lacks
+        (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
+        (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
+        (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

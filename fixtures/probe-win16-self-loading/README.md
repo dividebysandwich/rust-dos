@@ -1,0 +1,129 @@
+# How Windows starts a program that loads its own segments
+
+This probe was for #602. GeoSafari History is a Win16 program with the
+NE header's SELFLOAD flag (0800h): segment 1 is a loader, whose BootApp
+and LoadAppSeg Windows calls to load the other segments. The probe
+shows what Windows 98 SE does around that loader when another program
+starts such a program: on which task and stack the loader runs, what
+WinExec and LoadModule give, who owns the blocks the loader allocates,
+the registers the program starts with, and whether USER and GDI have
+the ordinals GeoSafari History's loader asks EntryAddrProc for.
+
+`mkself.py` writes the self-loading programs from `loader.asm` (the
+loader, segment 1) and `code.asm` (the code, segment 2). Segment 3 is
+the automatic data segment: a minimum allocation of 100h bytes, a local
+heap of 400h, a stack of 1000h, and SS:SP 3:0000 in the header. The
+loader's options, the number after `SELFP` in hex, say what BootApp
+does:
+
+| Program | BootApp loads itself | DGROUP's block | BootApp returns |
+|---|---|---|---|
+| SELFP2 | segments 3 and 2 | 100h | 1 |
+| SELFPE | segments 3 and 2 | 1500h | 0 |
+| SELFP16 | segments 3 and 2 | 1500h | the DGROUP's handle |
+| SELFP12 | segments 3 and 2 | 100h | the DGROUP's handle |
+
+BootApp gives each segment a block with MyAlloc and a size of 0, then
+calls its own LoadAppSeg for them, which gives the block its size with
+GlobalReAlloc (with the heap and the stack for the DGROUP, 1500h, where
+the table says so) and reads the segment from the file. Each logs its
+task, SS and BP. At the program's entry point, segment 2 calls the
+loader's `entry_log`, which logs the registers Windows started it with,
+its task and PDB, SP and the limit of SS, then gives up its turn 100
+times and exits.
+
+`selfpar.c` (SELFPAR.EXE, and SELFSML.EXE, a copy that runs only the
+SELFP12 case) starts them and logs what it sees; its comment says in
+what order. All write `C:\PRB\SELF.TXT`, each line with
+the file closed after it, so the lines are in the order they ran.
+
+`build.sh` builds everything with fasm and Open Watcom 2.0 (set
+`WATCOM` to its folder).
+
+## The runs
+
+Windows 98 SE ran in 86Box 6.0 on the standard machine of
+[guest-probes.md](../../docs/guest-probes.md), from a copy of an
+installed disk image, with SELFPAR on the `run=` line of `WIN.INI`.
+
+```
+rust-dos-lock shared --name guest-probe-self-loading -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put SELFP2.EXE='C:\PRB\SELFP2.EXE' \
+    --put SELFPE.EXE='C:\PRB\SELFPE.EXE' \
+    --put SELFP12.EXE='C:\PRB\SELFP12.EXE' \
+    --put SELFP16.EXE='C:\PRB\SELFP16.EXE' \
+    --put SELFPAR.EXE='C:\PRB\SELFPAR.EXE' \
+    --put SELFSML.EXE='C:\PRB\SELFSML.EXE' \
+    --run 'C:\PRB\SELFPAR.EXE' --log 'C:\PRB\SELF.TXT' --done done \
+    --settle 60 --out results-win98se-86box.txt
+```
+
+`results-win98se-86box.txt` is that run's log. The same command with
+`--run 'C:\PRB\SELFSML.EXE'` and `--timeout 300` starts only
+SELFP12. That run never ends (below), and
+`results-win98se-86box-small.txt` has the lines the script printed when
+it gave up. `results-rust-dos.txt` and `results-rust-dos-small.txt` are
+the two commands' logs on rust-dos's built-in Windows (`--rust-dos`),
+on the build of the pull request that added the probe.
+
+Handles, selectors and BP differ from run to run.
+
+## What it shows
+
+- BootApp and LoadAppSeg run inside WinExec, before it returns, in the
+  task that calls it and on its stack: `BootApp task=279E ss=26D7`, the
+  parent's task and its DGROUP's selector (`Parent task=279E
+  instance=26D6`). No LoadAppSeg runs after WinExec returns: the loader
+  of each program loaded both segments itself, and Windows called
+  LoadAppSeg for none.
+- WinExec gives what BootApp returns. For SELFP16 that is the DGROUP's
+  handle, `Parent WinExec SELFP16 = 24CE`, which is also the task's
+  instance (`instance=24CE`, DI at the entry point). SELFP2's BootApp
+  returns 1, and WinExec gives 1 with no task made, and leaves the
+  module loaded (`Parent after 2000 yields: module=26A7`). SELFPE's
+  returns 0, and WinExec gives 8 and unloads the module
+  (`module=0000`).
+- MyAlloc's blocks belong to the new task. For SELFP16, segment 2's and
+  segment 3's owner is 2666, the task that runs (`Entry task=2666`,
+  TOOLHELP type 4, a task database). When SELFP16 is started twice,
+  the second time with LoadModule while the first runs, and the first
+  ends, segment 2 is gone (`Segment 2 ... found=0`) while the second
+  task still runs: Windows frees the blocks with the task that owns
+  them. That second task then faults in its code segment, and Windows
+  shows its "illegal operation" box (seen on the machine's screen,
+  not logged).
+- The second task's DGROUP is a new block that Windows puts in the
+  segment table and has LoadAppSeg fill, with the file handle FFFFh
+  (`LoadAppSeg seg=0003 file=FFFF`), owned by the module and typed as
+  a DGROUP (`owner=24AF type=1`). Its SI is the first task's instance
+  (`si=26DE`).
+- The registers at the entry point, with SP 0 in the header: AX, DX and
+  BP 0, BX 1400h, CX 0400h (the heap), SI the previous instance or 0,
+  DI the instance, DS and SS the DGROUP, ES the PDB, and SP 1500h:
+  `Entry ... ax=0000 bx=1400 cx=0400 dx=0000 si=0000 di=24CE bp=0000`,
+  `Entry2 sp0=1500 ... ss=24CF ds=24CF ... es=2657`. BX is the header's
+  stack and heap added, and SP the minimum allocation and both.
+- With a DGROUP block too small for that stack (SELFP12, 100h bytes),
+  WinExec never returns: the log stops after the last LoadAppSeg, and
+  SELFP12's entry point never logs.
+- GetProcAddress finds USER's ordinal 275 and GDI's 105, 129, 130 and
+  131 (`GetProcAddress USER #275 = 17DF:0498` and the lines after it).
+
+## rust-dos
+
+On the pull request's build, rust-dos matches these lines, with these
+differences:
+
+- USER's 275 and GDI's 105, 129, 130 and 131 aren't in the built-in
+  modules: GetProcAddress gives 0, and EntryAddrProc gives the loader a
+  stub that logs a call to a missing function.
+- After SELFP2's BootApp returns 1, WinExec gives 1 too, but the module
+  goes (`module=0000`). Windows 98 keeps a module it made no task for.
+- The second task's DGROUP is a copy of the segment from the file
+  (`data=4744`), with no LoadAppSeg call (#3780).
+- SELFP12 starts, with SP past the end of its stack segment
+  (`sslim=00FF`, `sp0=1500`), where Windows 98's WinExec never returns.
+- The segment table's flags keep the file's bits (`flags=1C16` where
+  Windows has 5456), block sizes are rounded less (1500h where Windows
+  has 1900h), and TOOLHELP's task database is 200h bytes, not 220h.

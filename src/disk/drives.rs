@@ -541,6 +541,41 @@ impl DiskController {
         self.open_files.get(&sft).map(|f| f.path.clone())
     }
 
+    /// The sectors of its disc that the last `bytes` read from the open
+    /// file `sft` came from, as the first and how many, for the time a CD
+    /// drive takes (`Bus::cd_read`). A file on a CD image is where its
+    /// extent says. A file in a host folder mounted as a CD is on no disc,
+    /// and is put where its key says (`cd_place`), the same place each
+    /// time. Other files are on no disc.
+    pub fn cd_sectors(&self, sft: u16, bytes: u32) -> Option<(i64, u32)> {
+        let end = self.position(sft)?;
+        let start = end.saturating_sub(bytes as u64);
+        self.cd_open_sectors(sft, start, (end - start) as u32)
+    }
+
+    /// `cd_sectors` for `bytes` of the open file `sft` from its byte
+    /// `offset`.
+    pub fn cd_open_sectors(&self, sft: u16, offset: u64, bytes: u32) -> Option<(i64, u32)> {
+        let file = self.open_files.get(&sft)?;
+        let first = match &file.data {
+            OpenData::Image(_, extent, _) => extent.lba as i64,
+            OpenData::Host(..) => cd_place(file.key()),
+            _ => return None,
+        };
+        sectors_of(first, offset, offset + bytes as u64)
+    }
+
+    /// `cd_sectors` for `bytes` of the file at `dos_path` from its byte
+    /// `offset`, read at once (a program's load, a media file's headers).
+    pub fn cd_file_sectors(&self, dos_path: &str, offset: u64, bytes: u32) -> Option<(i64, u32)> {
+        let first = match self.file_data(dos_path)? {
+            FileData::Image(_, extent) => extent.lba as i64,
+            FileData::Host(_) => cd_place(self.file_key(dos_path)),
+            _ => return None,
+        };
+        sectors_of(first, offset, offset + bytes as u64)
+    }
+
     /// Where in the open file `sft` the next read or write goes.
     pub fn position(&self, sft: u16) -> Option<u64> {
         match &self.open_files.get(&sft)?.data {
@@ -617,9 +652,36 @@ fn pick_cd(cds: &[u8], current: Option<u8>, has_disc: impl Fn(u8) -> bool) -> Op
         .or(cds.first().copied())
 }
 
+/// Where a file in a host folder mounted as a CD is put on the disc it
+/// would be on, by its key (`DiskController::cd_sectors`): somewhere in
+/// the program area of a full disc of 74 minutes.
+fn cd_place(key: u64) -> i64 {
+    (key % 330_000) as i64
+}
+
+/// The sectors that bytes `start` to `end` of a file whose data starts at
+/// sector `first` are in, as the first and how many: none for no bytes.
+fn sectors_of(first: i64, start: u64, end: u64) -> Option<(i64, u32)> {
+    let size = crate::cdrom::DATA_SECTOR as u64;
+    let last = end.checked_sub(1).filter(|&last| last >= start)? / size;
+    let from = start / size;
+    Some((first + from as i64, (last - from + 1) as u32))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::pick_cd;
+    use super::{pick_cd, sectors_of};
+
+    #[test]
+    fn a_read_is_on_the_sectors_its_bytes_are_in() {
+        // The first 2048 bytes are one sector, 2049 two.
+        assert_eq!(sectors_of(100, 0, 2048), Some((100, 1)));
+        assert_eq!(sectors_of(100, 0, 2049), Some((100, 2)));
+        // A read from the middle of a sector to the middle of the next.
+        assert_eq!(sectors_of(100, 3000, 5000), Some((101, 2)));
+        // No bytes, no sectors.
+        assert_eq!(sectors_of(100, 4096, 4096), None);
+    }
 
     #[test]
     fn the_shown_cd_stays_while_it_has_a_disc() {

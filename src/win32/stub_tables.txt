@@ -1340,6 +1340,7 @@ iostream: overflow
 iostream: underflow
 iostream: pbackfail
 iostream: doallocate
+_getdiskfree
 
 DLL USER32.DLL
 RegisterClassA
@@ -1908,6 +1909,7 @@ WinHelpMain
 Rundll32Main
 DisplayDibWndProc
 WriteMain
+AttachThreadInput
 
 DLL GDI32.DLL
 GetStockObject
@@ -2156,6 +2158,7 @@ GetAspectRatioFilterEx
 GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
+GetCharABCWidthsW
 
 DLL OLE32.DLL
 CoInitialize
@@ -3364,6 +3367,7 @@ PropSheetDlgProc
 ListViewEditProc
 _TrackMouseEvent
 AnimateWndProc
+HotkeyWndProc
 
 DLL COMDLG32.DLL
 ChooseColorA
@@ -3517,6 +3521,9 @@ Collection_GetInstrument
 Collection_EnumInstrument
 Instrument_GetPatch
 Instrument_SetPatch
+Ks_Property
+Ks_Method
+Ks_Event
 
 DLL DMIME.DLL
 DllCanUnloadNow
@@ -3968,6 +3975,7 @@ VarR4FromDec
 RegisterActiveObject
 RevokeActiveObject
 GetActiveObject
+DllGetClassObject
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -6009,6 +6017,19 @@ DLL WININET.DLL
 InternetGetConnectedState
 InternetGetConnectedStateEx
 InternetGetConnectedStateExA
+InternetOpenA
+InternetCloseHandle
+InternetSetStatusCallback
+InternetSetStatusCallbackA
+InternetQueryOptionA
+InternetOpenUrlA
+InternetReadFile
+InternetWriteFile
+InternetQueryDataAvailable
+InternetSetFilePointer
+InternetGetLastResponseInfoA
+InternetCanonicalizeUrlA
+InternetCrackUrlA
 
 DLL SHFOLDER.DLL
 SHGetFolderPathA
@@ -6257,6 +6278,8 @@ SwitchStackTo
 SwitchStackBack
 VddPmApi
 MsDosExtensions
+BootTask
+THHOOK
 
 MODULE USER
 MessageBox

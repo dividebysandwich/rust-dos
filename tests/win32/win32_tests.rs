@@ -20841,6 +20841,171 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
 }
 
 #[test]
+fn a_message_box_shows_after_the_windows_under_it_paint() {
+    // MessageBox shows its box the first time the modal loop finds the
+    // queue empty, so a window under it that waits for WM_PAINT paints
+    // before the box is on the screen, and the screen the box keeps
+    // under it (CS_SAVEBITS) holds what that window drew. Windows 98 SE
+    // paints the button that lost the focus to the box before the box
+    // shows (fixtures/probe-savebits-static), and No One Lives Forever's
+    // launcher drew its title art in false colours over its picture
+    // control when the box showed first (#3715). The owner that the box
+    // disables keeps the focus on its child until the box takes it, so
+    // the dialog can save it and give it back as the box closes. It gets
+    // WM_CANCELMODE before WM_ENABLE, and DefWindowProc's answer releases
+    // its capture (#2142).
+    const WM_PAINT: i32 = 0x000F;
+    const WM_ENABLE: i32 = 0x000A;
+    const WM_CANCELMODE: i32 = 0x001F;
+    const WS_CHILD_VISIBLE: i32 = 0x5000_0000;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "ValidateRect",
+        "FindWindowA",
+        "IsWindowVisible",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "SetFocus",
+        "GetFocus",
+        "SetCapture",
+        "GetCapture",
+    ];
+    let kernel: &[&str] = &["ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names), ("KERNEL32.dll", kernel)];
+    let mut d = Data::default();
+    let name = d.text("UnderTheBox");
+    let button = d.text("Button");
+    let disabled_focus = d.add(&[0; 4]);
+    let cancelled = d.add(&[0; 4]);
+    let cancelled_first = d.add(&[0; 4]);
+    let box_class = d.text("#32770");
+    let paints = d.add(&[0; 4]);
+    let seen = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let all: Vec<&str> = names.iter().chain(kernel).copied().collect();
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(all.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: a paint counts, and notes whether the
+        // box was on the screen then; WM_ENABLE that disables it notes
+        // the focus.
+        let mut other = a.create_label();
+        let mut not_enable = a.create_label();
+        let mut not_cancel = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_CANCELMODE)?;
+        a.jne(not_cancel)?;
+        a.mov(dword_ptr(l.at(cancelled)), 1)?;
+        a.jmp(other)?;
+        a.set_label(&mut not_cancel)?;
+        a.cmp(dword_ptr(esp + 8), WM_ENABLE)?;
+        a.jne(not_enable)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(other)?;
+        a.mov(eax, dword_ptr(l.at(cancelled)))?;
+        a.mov(dword_ptr(l.at(cancelled_first)), eax)?;
+        a.call(f("GetFocus"))?;
+        a.mov(dword_ptr(l.at(disabled_focus)), eax)?;
+        a.jmp(other)?;
+        a.set_label(&mut not_enable)?;
+        a.cmp(dword_ptr(esp + 8), WM_PAINT)?;
+        a.jne(other)?;
+        a.inc(dword_ptr(l.at(paints)))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        a.push(eax)?;
+        a.call(f("IsWindowVisible"))?;
+        a.or(dword_ptr(l.at(seen)), eax)?;
+        a.push(0)?;
+        a.push(dword_ptr(esp + 8))?;
+        a.call(f("ValidateRect"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        // A visible window, which waits for its first WM_PAINT.
+        for value in [0, BASE as i32, 0, 0, 200, 300, 0, 0, WS_POPUP | WS_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        // A button in it, with the focus.
+        for value in [0, BASE as i32, 0, 0, 20, 60, 10, 10, WS_CHILD_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(button) as i32)?;
+        a.push(l.at(button) as i32)?;
+        a.push(0)?;
+        a.mov(dword_ptr(esp + 32), esi)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(edi, eax)?;
+        a.push(edi)?;
+        a.call(f("SetFocus"))?;
+        a.push(esi)?;
+        a.call(f("SetCapture"))?;
+        a.xor(ebx, ebx)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the box.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+        a.mov(dword_ptr(esp), eax)?;
+        a.call(f("PostMessageA"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        let text = l.at(name) as i32;
+        push_args(a, &[0, text, text, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("MessageBoxA"))?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 0)?;
+        a.cmp(dword_ptr(l.at(paints)), 0)?;
+        bit_if(a, ne, 1)?;
+        a.cmp(dword_ptr(l.at(seen)), 0)?;
+        bit_if(a, eq, 2)?;
+        a.cmp(dword_ptr(l.at(disabled_focus)), edi)?;
+        bit_if(a, eq, 3)?;
+        a.cmp(dword_ptr(l.at(cancelled_first)), 1)?;
+        bit_if(a, eq, 4)?;
+        a.call(f("GetCapture"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let code = run("msgbox_after_paints", exe).0;
+    assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
+}
+
+#[test]
 fn a_message_box_is_as_tall_as_its_text_with_its_ampersands() {
     // The text control of a message box has SS_NOPREFIX and draws an
     // ampersand as it is, and Windows 98 SE sizes it for that: the
@@ -30499,11 +30664,10 @@ fn a_win16_state_from_before_a_kernel_append_still_calls_its_missing_import() {
     assert!(printed(&cpu).contains(MISSING_CALL16), "{}", printed(&cpu));
 }
 
-/// In a state from before #1599 whose KERNEL table grew since, the
-/// function appended has no stub in the state's KERNEL: GetProcAddress
-/// finds none, where it would give the first missing stub's address.
-#[test]
-fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
+/// A Win16 program that waits 300 ms, then asks GetProcAddress for
+/// KERNEL's entry `entry` by its name, and exits with 0 if it gets none,
+/// or 1 if it gets an address.
+fn asks_for_a_kernel_entry16(entry: &str) -> Vec<u8> {
     let mut code = win16::Code::new();
     code.call("USER", 13); // GetTickCount
     code.emit(&[0x89, 0xC6]); // mov si, ax
@@ -30517,9 +30681,7 @@ fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
     code.push_far(0); // "KERNEL"
     code.call("KERNEL", 47); // GetModuleHandle
     code.emit(&[0x50]); // push ax
-    // KERNEL's last function, by its name, which stays right when
-    // another function is appended to the table.
-    let last = code.here() + 1;
+    let wanted = code.here() + 1;
     code.push_far(0);
     code.call("KERNEL", 50); // GetProcAddress
     code.emit(&[0x09, 0xD0]); // or ax, dx
@@ -30529,14 +30691,42 @@ fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
     let text = code.here();
     code.emit(b"KERNEL\0");
     code.patch(name + 1, text);
-    let function = rust_dos::win16::function_name(kernel16_functions() as u16 - 1).unwrap();
-    let function = function.strip_prefix("KERNEL.").unwrap();
     let text = code.here();
-    code.emit(function.as_bytes()).emit(&[0]);
-    code.patch(last + 1, text);
-    let mut cpu = machine("missing16_address", win16::program(&code, win16::CODE));
+    code.emit(entry.as_bytes()).emit(&[0]);
+    code.patch(wanted + 1, text);
+    win16::program(&code, win16::CODE)
+}
+
+/// In a state from before #1599 whose KERNEL table grew since, the
+/// entry appended has no stub in the state's KERNEL: GetProcAddress
+/// finds none, whatever kind of entry it is, where it would give the
+/// first missing stub's address for a function, or the place in the
+/// data segment for a variable. KERNEL's last entry is asked for by its
+/// name, which stays right when another entry is appended to the table.
+#[test]
+fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
+    let last = rust_dos::win16::function_name(kernel16_functions() as u16 - 1).unwrap();
+    let last = last.strip_prefix("KERNEL.").unwrap();
+    let mut cpu = machine("missing16_address", asks_for_a_kernel_entry16(last));
     run_into_the_wait(&mut cpu);
     kernel16_from_before_1599(&mut cpu, kernel16_functions() - 1);
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// In a state saved since #1599, KERNEL's code segment has room for the
+/// stubs of the entries appended after it, but a variable appended since
+/// has no room in the data segment the older build made: GetProcAddress
+/// finds none, where it would give an address past the segment's end.
+/// The state here has KERNEL's data segment with no room for THHOOK.
+#[test]
+fn a_win16_state_whose_kernel_data_lacks_a_variable_has_no_address_for_it() {
+    let mut cpu = machine("missing16_variable", asks_for_a_kernel_entry16("THHOOK"));
+    run_into_the_wait(&mut cpu);
+    let (i, _, _) = kernel16(&cpu);
+    cpu.bus.win32.win16.modules[i].segments[1].size = 0;
     let state = rust_dos::savestate::machine::save(&cpu);
     rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
     assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
@@ -30774,6 +30964,240 @@ fn vwin32_int31_dispatch_calls_mscdex_in_real_mode() {
     assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
     // The sector after the band went to 9000:0000.
     assert_eq!(cpu.bus.read_8(0x9_0000), 0x77);
+}
+
+/// VWIN32's Int21Dispatch (VxDCall0 of 002A0010h with EAX and ECX
+/// pushed), which Battle Isle: The Andosia War's protection calls for
+/// the List of Lists (5200h): DOS's INT 21h with those registers and the
+/// caller's others. As on Windows 98 SE, the caller gets the registers
+/// DOS leaves with their high words as they were, the carry clear, and
+/// the two arguments popped. The List of Lists comes as a flat address.
+/// A function that needs an address mapped for DOS (47h) fails with the
+/// carry and Invalid Function, and one DOS doesn't have (FFh) runs in
+/// DOS, which clears AL. 4400h gives the device information in DX and
+/// AX. The exit code is the step that failed.
+#[test]
+fn vwin32_int21_dispatch_runs_dos_calls() {
+    let lol = u32::from(rust_dos::dos_data::SEGMENT) << 4 | u32::from(rust_dos::dos_data::SYSVARS);
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["#1", "ExitProcess"])];
+    let exe = program(BASE, false, imports, &[0; 0x10], |a, l| {
+        let mut fail = a.create_label();
+        // Int21Dispatch(EAX, ECX). EBP keeps the step, ESI the stack.
+        let dispatch = |a: &mut CodeAssembler, first: u32, second: u32| {
+            a.mov(esi, esp)?;
+            a.mov(ebx, 0x1111_2222)?;
+            a.mov(edx, 0x5555_6666)?;
+            a.mov(edi, 0x9999_AAAAu32 as i32)?;
+            a.push(second as i32)?;
+            a.push(first as i32)?;
+            a.push(0x002A_0010)?;
+            a.call(l.import(0))
+        };
+        // The DOS version in AL and AH; BX and CX set, their high words
+        // and those of EAX kept.
+        dispatch(a, 0xABCD_3000, 0xABCD_4444)?;
+        a.mov(ebp, 1)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.mov(ebp, 2)?;
+        a.cmp(ax, 0x3000)?;
+        a.je(fail)?;
+        a.cmp(al, 0)?;
+        a.je(fail)?;
+        a.shr(eax, 16)?;
+        a.cmp(eax, 0xABCD)?;
+        a.jne(fail)?;
+        a.mov(ebp, 3)?;
+        a.shr(ebx, 16)?;
+        a.cmp(ebx, 0x1111)?;
+        a.jne(fail)?;
+        a.shr(ecx, 16)?;
+        a.cmp(ecx, 0xABCD)?;
+        a.jne(fail)?;
+        a.cmp(edx, 0x5555_6666)?;
+        a.jne(fail)?;
+        a.cmp(edi, 0x9999_AAAAu32 as i32)?;
+        a.jne(fail)?;
+        // The List of Lists: EBX its flat address, ES * 16 + BX; AX as
+        // it was. The program can't read it there: it is in the first
+        // ten pages, which are the system's.
+        dispatch(a, 0x5200, 0)?;
+        a.mov(ebp, 4)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(eax, 0x5200)?;
+        a.jne(fail)?;
+        a.cmp(ebx, lol as i32)?;
+        a.jne(fail)?;
+        // A function DOS doesn't have: AL cleared, the rest as it was.
+        dispatch(a, 0xFF55, 0)?;
+        a.mov(ebp, 5)?;
+        a.cmp(eax, 0xFF00)?;
+        a.jne(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(ebx, 0x1111_2222)?;
+        a.jne(fail)?;
+        // The current directory into a flat buffer: not given.
+        dispatch(a, 0x4700, 0)?;
+        a.mov(ebp, 6)?;
+        a.jnc(fail)?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(edi, 0x9999_AAAAu32 as i32)?;
+        a.jne(fail)?;
+        // Standard output's device information (4400h, BX 1): in DX, and
+        // in AX too, DX's high word kept.
+        a.mov(esi, esp)?;
+        a.mov(ebx, 1)?;
+        a.mov(edx, 0x5555_6666)?;
+        a.push(0)?;
+        a.push(0x4400)?;
+        a.push(0x002A_0010)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 7)?;
+        a.jc(fail)?;
+        a.cmp(esp, esi)?;
+        a.jne(fail)?;
+        a.cmp(ax, dx)?;
+        a.jne(fail)?;
+        a.test(dl, 0x80)?;
+        a.je(fail)?;
+        a.shr(edx, 16)?;
+        a.cmp(edx, 0x5555)?;
+        a.jne(fail)?;
+        a.xor(ebp, ebp)?;
+        a.set_label(&mut fail)?;
+        a.push(ebp)?;
+        a.call(l.import(1))?;
+        a.int3()
+    });
+    let (code, text) = run("vwin32_int21", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+/// The process's database that fs:[30h] points to, and the command line
+/// GetCommandLineA gives, are in the shared arena above 2 GB, as on
+/// Windows 98 SE (fixtures/probe-vwin32-int21dispatch), and the database
+/// has the process heap at 18h. Battle Isle: The Andosia War's
+/// protection takes a database below 2 GB for Windows NT's PEB and walks
+/// it. The exit code is the step that failed.
+#[test]
+fn process_database_and_command_line_are_in_the_shared_arena() {
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["GetCommandLineA", "GetProcessHeap", "ExitProcess"],
+    )];
+    let exe = program(BASE, false, imports, &[0; 0x10], |a, l| {
+        let mut fail = a.create_label();
+        a.mov(ebx, dword_ptr(0x30u64).fs())?;
+        a.mov(ebp, 1)?;
+        a.cmp(ebx, 0x8000_0000u32 as i32)?;
+        a.jb(fail)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 2)?;
+        a.cmp(eax, 0x8000_0000u32 as i32)?;
+        a.jb(fail)?;
+        a.call(l.import(1))?;
+        a.mov(ebp, 3)?;
+        a.cmp(eax, dword_ptr(ebx + 0x18))?;
+        a.jne(fail)?;
+        a.xor(ebp, ebp)?;
+        a.set_label(&mut fail)?;
+        a.push(ebp)?;
+        a.call(l.import(2))?;
+        a.int3()
+    });
+    let (code, text) = run("process_database_shared", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+/// GetModuleHandleA(NULL) leaves EDX pointing at the program's module
+/// record, as Windows 98 SE's does (fixtures/probe-getmodulehandle-edx):
+/// in the shared arena, 0 at +0, FFFFFFFFh at +8, a copy of the NT
+/// headers at +4 apart from the image's, the path at +0Ch with its length
+/// at +14h, the file name at +10h with its length at +16h, and the base
+/// at +24h, the same on a second call. Battle Isle: The Andosia War's
+/// protection reads it. The exit code is the step that failed.
+#[test]
+fn get_module_handle_null_leaves_edx_at_the_module_record() {
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["GetModuleHandleA", "GetModuleFileNameA", "ExitProcess"],
+    )];
+    let exe = program(BASE, false, imports, &[0; 0x200], |a, l| {
+        let mut fail = a.create_label();
+        a.mov(edx, 0x1234_5678)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, edx)?;
+        a.mov(esi, eax)?;
+        a.mov(ebp, 1)?;
+        a.cmp(ebx, 0x8000_0000u32 as i32)?;
+        a.jb(fail)?;
+        a.mov(ebp, 2)?;
+        a.cmp(dword_ptr(ebx + 8), -1)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(ebx), 0)?;
+        a.jne(fail)?;
+        a.mov(ebp, 3)?;
+        a.cmp(dword_ptr(ebx + 0x24), esi)?;
+        a.jne(fail)?;
+        // The headers' copy: the signature and SizeOfImage as the image's.
+        a.mov(edi, dword_ptr(ebx + 4))?;
+        a.mov(ebp, 4)?;
+        a.cmp(dword_ptr(edi), 0x4550)?;
+        a.jne(fail)?;
+        a.mov(ecx, dword_ptr(esi + 0x3C))?;
+        a.mov(ecx, dword_ptr(esi + ecx + 0x50))?;
+        a.mov(ebp, 5)?;
+        a.cmp(dword_ptr(edi + 0x50), ecx)?;
+        a.jne(fail)?;
+        // A copy kept apart from the image's own headers.
+        a.mov(ecx, dword_ptr(esi + 0x3C))?;
+        a.add(ecx, esi)?;
+        a.cmp(edi, ecx)?;
+        a.je(fail)?;
+        // The path's length as GetModuleFileNameA's, and the name after
+        // the last backslash.
+        a.push(0x100)?;
+        a.push(l.at(0) as i32)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.movzx(ecx, word_ptr(ebx + 0x14))?;
+        a.mov(ebp, 6)?;
+        a.cmp(ecx, eax)?;
+        a.jne(fail)?;
+        a.mov(edx, dword_ptr(ebx + 0x10))?;
+        a.sub(edx, dword_ptr(ebx + 0xC))?;
+        a.movzx(ecx, word_ptr(ebx + 0x16))?;
+        a.add(edx, ecx)?;
+        a.mov(ebp, 7)?;
+        a.cmp(edx, eax)?;
+        a.jne(fail)?;
+        a.mov(edx, dword_ptr(ebx + 0x10))?;
+        a.mov(ebp, 8)?;
+        a.cmp(byte_ptr(edx - 1), b'\\' as i32)?;
+        a.jne(fail)?;
+        // A second call gives the same record.
+        a.mov(edx, 0x1234_5678)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.mov(ebp, 9)?;
+        a.cmp(edx, ebx)?;
+        a.jne(fail)?;
+        a.xor(ebp, ebp)?;
+        a.set_label(&mut fail)?;
+        a.push(ebp)?;
+        a.call(l.import(2))?;
+        a.int3()
+    });
+    let (code, text) = run("get_module_handle_record", exe);
+    assert_eq!(code, 0, "{}", text);
 }
 
 /// KERNEL32 exports DebugBreak, as Windows 98's does: games import it,

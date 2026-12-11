@@ -848,14 +848,20 @@ fn read_element(cpu: &mut Cpu, element: &str) -> Result<Option<Arc<Vec<u8>>>, u3
 }
 
 /// The bytes of the device `i`'s element: those the program's procedure
-/// read when it opened (`read_element`), or the file's.
-pub fn element_bytes(cpu: &mut Cpu, i: usize) -> Result<Arc<Vec<u8>>, u32> {
+/// read when it opened (`read_element`), or the file's, read with `read`
+/// (`media::read_file`, `open_file` or `read_again`), which says what of
+/// it takes a CD drive's time.
+pub fn element_bytes(
+    cpu: &mut Cpu,
+    i: usize,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Arc<Vec<u8>>, u32> {
     let d = device(cpu, i);
     if let Some(data) = d.procedure_data.as_ref() {
         return Ok(data.clone());
     }
     let element = d.element.clone();
-    media::read_file(cpu, &element)
+    read(cpu, &element)
         .map(Arc::new)
         .ok_or(MCIERR_FILE_NOT_FOUND)
 }

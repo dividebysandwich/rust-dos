@@ -319,6 +319,20 @@ class Run(Tools):
     def test_a_warning_after_the_server_started_makes_the_run_incomplete(self):
         self.incomplete("the emulator warned", late_warning=True)
 
+    def test_a_warning_in_the_status_makes_the_run_incomplete(self):
+        # /api/status's warnings (src/debug/status.rs), which a warning
+        # that only reached the log has too.
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        self.incomplete("the emulator warns: [DISK]", status_warnings=[warning])
+
+    def test_an_allowed_warning_lets_the_run_through(self):
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        extra = ["--allow-warning", "it isn't there", "--allow-warning", "can't be listed"]
+        code, text = self.play(extra=extra, warning=True, status_warnings=[warning])
+        self.assertEqual(code, 0, text)
+        allowed = self.result()["allowed_warnings"]
+        self.assertEqual(allowed, ["it isn't there", "can't be listed"])
+
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
         self.incomplete("there is no video.nothing")

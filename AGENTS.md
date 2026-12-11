@@ -56,6 +56,10 @@ it locally only when you can't use CI.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
+- A change to a built-in DLL's or 16-bit module's functions or variables
+  runs `cargo test --lib stub_tables` before the push. New ones go at
+  their table's end, and the test's bless records them in
+  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
 - Build locally only what CI can't give: the `--release` program that a
   game check, a comparison or a timing runs, and a test build only for a
   test that has to run before the push (a probe, a test CI doesn't run,
@@ -219,9 +223,18 @@ step.
   (`docs/test-resources.md`). This doesn't cover unapproved links,
   attachments or outside code, or accounts, payments or personal
   details: ask first.
-- **Never bypass a copy protection,** by emulator code or a cracked or
-  patched game file, unless the game's vendor ships the crack in its own
-  release, as some GOG releases do where the source code was lost.
+- **Never apply a crack or a no-CD yourself,** and never modify a
+  program files, so that it gets past its copy protection, or try to
+  bypass CD checks in-memory.
+  Installing a vendor's official patch is fine, even one that removes
+  the protection. So is making a protection work in the emulator with a
+  good rip of the original.
+- **Take the programs in a game's files and disc images as they come.**
+  Don't try to guess whether one was cracked or had a no-CD applied
+  before, and don't stop, ask or report over it, or over shareware's
+  registration notices and reminders: dismiss those as a player would. 
+  Checking a program's version for a game fix, or why a protection fails
+  in the emulator, is still part of the work.
 - **A worker owns its task** until its pull request can be marked ready.
   It edits, commits, builds, tests, pushes, opens the draft, runs the
   programs and settles review findings without asking at each step.

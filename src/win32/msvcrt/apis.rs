@@ -462,7 +462,6 @@ pub static APIS: &[Api] = &[
     cdecl("_chdir", 173, 1, io::chdir),
     cdecl("_getcwd", 250, 2, io::getcwd),
     cdecl("_getdcwd", 251, 3, io::getdcwd),
-    cdecl("_getdiskfree", 252, 2, io::getdiskfree),
     cdecl("_getdrive", 254, 0, io::getdrive),
     cdecl("_chdrive", 174, 1, io::chdrive),
     cdecl("_fullpath", 243, 3, io::fullpath),
@@ -749,4 +748,6 @@ pub static APIS: &[Api] = &[
     thiscall("iostream: underflow", 0, 0, iostream::buf_underflow),
     thiscall("iostream: pbackfail", 0, 1, iostream::buf_pbackfail),
     thiscall("iostream: doallocate", 0, 0, iostream::buf_doallocate),
+    // Drives: _getdiskfree (io.rs).
+    cdecl("_getdiskfree", 252, 2, io::getdiskfree),
 ];
