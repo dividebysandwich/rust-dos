@@ -44,6 +44,14 @@ of 20,20-30,30 and the whole of the static. It logs the static's
 WM_NCPAINT, WM_ERASEBKGND and WM_PAINT and the parent's
 WM_CTLCOLORSTATIC.
 
+A third part makes a static control of five kinds at 5,5 in the parent:
+SS_LEFT and SS_ETCHEDFRAME 100 by 100, SS_ETCHEDHORZ 100 by 100 and 100
+by 1, and SS_ETCHEDVERT 100 by 100. A WH_CALLWNDPROC hook logs the
+messages sent to the static as it is made, and the probe logs its
+window rectangle, client size, style and extended style, then the
+messages after the creation and after an invalidation of the whole
+parent.
+
 It writes `C:\CFPRB\CFPRB.TXT`. `build.cmd` builds `CFPRB.EXE` with
 Visual Studio 2019's compiler in an x86 developer command prompt,
 without the C runtime.
@@ -85,6 +93,13 @@ built-in Windows of main (1d3064c66) ran the same program; its log is
   An invalidation of the static alone gives a WM_PAINT and one
   WM_CTLCOLORSTATIC, and none for an etched line. Creating a visible
   static erases and repaints the parent under it.
+- **Etched lines** (third part) get WS_EX_STATICEDGE before their first
+  WM_NCCALCSIZE, and their WM_CREATE calls SetWindowPos with
+  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE to the client area's width
+  by 2 (SS_ETCHEDHORZ) or 2 by its height (SS_ETCHEDVERT): 100 by 100
+  and 100 by 1 both become 98 by 2, with a 96 by 0 client area, and the
+  vertical line 2 by 98. The static edge is all that shows. SS_LEFT and
+  SS_ETCHEDFRAME keep their size and get no extended style.
 
 ## Main
 
@@ -98,18 +113,31 @@ passes a region. In the second part, main differs as in the first for
 the statics, and also in what lies with the static control itself: an
 etched line takes all of its 100 by 100 and gets WM_ERASEBKGND, an
 etched frame's own invalidation sends no WM_CTLCOLORSTATIC, and
-creating a static doesn't repaint the parent under it.
+creating a static doesn't repaint the parent under it. In the third
+part, main gives an etched line no static edge and keeps it 100 by 100.
 
 ## The branch
 
-The built-in Windows of the branch at a955cd18c ran the same program;
-its log is `results-rust-dos.txt`. It gives the children WM_NCPAINT and
-WM_ERASEBKGND where Windows 98 SE does, a WM_NCPAINT for RDW_FRAME
-inside the client area, and validates a child's frame with its parent's
-RDW_VALIDATE | RDW_ALLCHILDREN. The lines that still differ in the
-first part are the filtered PeekMessage and WM_NCPAINT's wParam
-(#3824). In the second part the statics other than etched lines match,
-and the static control's own differences listed for main stay (#3866).
-Because an etched line keeps its 100 by 100, the parent's 20,20-30,30
-now reaches it with WM_ERASEBKGND, and its WM_CTLCOLORSTATIC count in
-Wine's static.c goes from 1 to 2.
+The built-in Windows of the branch at the commit that adds this third
+part ran the same program; its log is `results-rust-dos.txt`. It gives
+the children WM_NCPAINT and WM_ERASEBKGND where Windows 98 SE does, a
+WM_NCPAINT for RDW_FRAME inside the client area, and validates a
+child's frame with its parent's RDW_VALIDATE | RDW_ALLCHILDREN. The
+lines that still differ in the first part are the filtered PeekMessage
+and WM_NCPAINT's wParam (#3824).
+
+An etched line gets WS_EX_STATICEDGE in WM_NCCREATE and is sized in
+WM_CREATE as on Windows 98 SE, so it is 98 by 2 (or 2 by 98) with an
+empty client area. BeginPaint sends no WM_ERASEBKGND to a window whose
+client area is empty, and the line's WM_PAINT sends its parent the one
+WM_CTLCOLORSTATIC. In the second part the etched lines then match
+Windows 98 SE, as the other statics do, and Wine's static.c counts one
+WM_CTLCOLORSTATIC for them, as on Windows.
+
+What still differs lies with the static control and SetWindowPos, and
+is older than this change (#3866): creating a visible static doesn't
+repaint the parent under it, an etched frame's own invalidation sends
+no WM_CTLCOLORSTATIC, the WM_WINDOWPOSCHANGING of the creation's show
+carries the window's position and size where Windows 98 SE passes
+zeros, and SetWindowPos on a window not yet visible adds SWP_NOREDRAW
+to the flags its WM_WINDOWPOSCHANGING carries.

@@ -376,4 +376,115 @@ static, 20,20-30,30:
 static, all:
   static WM_PAINT
   parent WM_CTLCOLORSTATIC
+== part 3: SS_LEFT 100x100
+  sent WM_NCCREATE
+  sent WM_NCCALCSIZE 0 in 109,128-209,228
+  sent WM_CREATE
+  sent WM_SIZE 0 100x100
+  sent WM_SHOWWINDOW 1
+  sent WM_WINDOWPOSCHANGING 0,0 0x0 flags 0057
+  sent WM_WINDOWPOSCHANGED 5,5 100x100 flags 1857
+  window 5,5-105,105 in the parent, client 100x100, style 50000000, ex style 00000000
+created:
+  parent WM_PAINT rect 5,5-105,105 erase 0
+  sent WM_NCPAINT
+  sent WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  sent WM_NCPAINT
+  sent WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  window 5,5-105,105 in the parent, client 100x100, style 50000000, ex style 00000000
+== part 3: SS_ETCHEDHORZ 100x100
+  sent WM_NCCREATE
+  sent WM_NCCALCSIZE 0 in 109,128-209,228
+  sent WM_CREATE
+  sent WM_WINDOWPOSCHANGING 0,0 98x2 flags 0016
+  sent WM_NCCALCSIZE 1 in 5,5-103,7
+  sent WM_WINDOWPOSCHANGED 5,5 98x2 flags 101E
+  sent WM_SIZE 0 96x0
+  sent WM_SIZE 0 96x0
+  sent WM_SHOWWINDOW 1
+  sent WM_WINDOWPOSCHANGING 0,0 0x0 flags 0057
+  sent WM_WINDOWPOSCHANGED 5,5 98x2 flags 1857
+  window 5,5-103,7 in the parent, client 96x0, style 50000010, ex style 00020000
+created:
+  parent WM_PAINT rect 5,5-103,7 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  window 5,5-103,7 in the parent, client 96x0, style 50000010, ex style 00020000
+== part 3: SS_ETCHEDHORZ 100x1
+  sent WM_NCCREATE
+  sent WM_NCCALCSIZE 0 in 109,128-209,129
+  sent WM_CREATE
+  sent WM_WINDOWPOSCHANGING 0,0 98x2 flags 0016
+  sent WM_NCCALCSIZE 1 in 5,5-103,7
+  sent WM_WINDOWPOSCHANGED 5,5 98x2 flags 101E
+  sent WM_SIZE 0 96x0
+  sent WM_SIZE 0 96x0
+  sent WM_SHOWWINDOW 1
+  sent WM_WINDOWPOSCHANGING 0,0 0x0 flags 0057
+  sent WM_WINDOWPOSCHANGED 5,5 98x2 flags 1857
+  window 5,5-103,7 in the parent, client 96x0, style 50000010, ex style 00020000
+created:
+  parent WM_PAINT rect 5,5-103,7 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  window 5,5-103,7 in the parent, client 96x0, style 50000010, ex style 00020000
+== part 3: SS_ETCHEDVERT 100x100
+  sent WM_NCCREATE
+  sent WM_NCCALCSIZE 0 in 109,128-209,228
+  sent WM_CREATE
+  sent WM_WINDOWPOSCHANGING 0,0 2x98 flags 0016
+  sent WM_NCCALCSIZE 1 in 5,5-7,103
+  sent WM_WINDOWPOSCHANGED 5,5 2x98 flags 101E
+  sent WM_SIZE 0 0x96
+  sent WM_SIZE 0 0x96
+  sent WM_SHOWWINDOW 1
+  sent WM_WINDOWPOSCHANGING 0,0 0x0 flags 0057
+  sent WM_WINDOWPOSCHANGED 5,5 2x98 flags 1857
+  window 5,5-7,103 in the parent, client 0x96, style 50000011, ex style 00020000
+created:
+  parent WM_PAINT rect 5,5-7,103 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  sent WM_NCPAINT
+  parent WM_CTLCOLORSTATIC
+  window 5,5-7,103 in the parent, client 0x96, style 50000011, ex style 00020000
+== part 3: SS_ETCHEDFRAME 100x100
+  sent WM_NCCREATE
+  sent WM_NCCALCSIZE 0 in 109,128-209,228
+  sent WM_CREATE
+  sent WM_SIZE 0 100x100
+  sent WM_SHOWWINDOW 1
+  sent WM_WINDOWPOSCHANGING 0,0 0x0 flags 0057
+  sent WM_WINDOWPOSCHANGED 5,5 100x100 flags 1857
+  window 5,5-105,105 in the parent, client 100x100, style 50000012, ex style 00000000
+created:
+  parent WM_PAINT rect 5,5-105,105 erase 0
+  sent WM_NCPAINT
+  sent WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  end
+parent, all:
+  parent WM_PAINT rect 0,0-192,173 erase 0
+  sent WM_NCPAINT
+  sent WM_ERASEBKGND
+  parent WM_CTLCOLORSTATIC
+  window 5,5-105,105 in the parent, client 100x100, style 50000012, ex style 00000000
 done

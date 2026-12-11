@@ -233,6 +233,108 @@ static void statics(void)
     }
 }
 
+/* Part 3: what Windows does with an etched static's window. A
+   WH_CALLWNDPROC hook logs the messages sent to the static while it is
+   made and while its parent is invalidated and painted, and the
+   window's and client area's rectangles are logged after it is made. */
+static int hooklog;
+
+static LRESULT CALLBACK sent_hook(int code, WPARAM wp, LPARAM lp)
+{
+    CWPSTRUCT *c = (CWPSTRUCT *)lp;
+    char cls[32];
+    if (code == HC_ACTION && hooklog && GetClassNameA(c->hwnd, cls, sizeof(cls)) &&
+        lstrcmpiA(cls, "static") == 0) {
+        WINDOWPOS *p = (WINDOWPOS *)c->lParam;
+        RECT *r = (RECT *)c->lParam;
+        switch (c->message) {
+        case WM_NCCREATE:
+            put("  sent WM_NCCREATE\r\n");
+            break;
+        case WM_CREATE:
+            put("  sent WM_CREATE\r\n");
+            break;
+        case WM_NCCALCSIZE:
+            put("  sent WM_NCCALCSIZE %d in %d,%d-%d,%d\r\n", c->wParam, r->left, r->top,
+                r->right, r->bottom);
+            break;
+        case WM_WINDOWPOSCHANGING:
+            put("  sent WM_WINDOWPOSCHANGING %d,%d %dx%d flags %04X\r\n", p->x, p->y, p->cx,
+                p->cy, p->flags);
+            break;
+        case WM_WINDOWPOSCHANGED:
+            put("  sent WM_WINDOWPOSCHANGED %d,%d %dx%d flags %04X\r\n", p->x, p->y, p->cx,
+                p->cy, p->flags);
+            break;
+        case WM_SIZE:
+            put("  sent WM_SIZE %d %dx%d\r\n", c->wParam, LOWORD(c->lParam),
+                HIWORD(c->lParam));
+            break;
+        case WM_SHOWWINDOW:
+            put("  sent WM_SHOWWINDOW %d\r\n", c->wParam);
+            break;
+        case WM_NCPAINT:
+            put("  sent WM_NCPAINT\r\n");
+            break;
+        case WM_ERASEBKGND:
+            put("  sent WM_ERASEBKGND\r\n");
+            break;
+        }
+    }
+    return CallNextHookEx(0, code, wp, lp);
+}
+
+static void rects(HWND h)
+{
+    RECT w, c;
+    POINT o = {0, 0};
+    GetWindowRect(h, &w);
+    ClientToScreen(parent, &o);
+    GetClientRect(h, &c);
+    put("  window %d,%d-%d,%d in the parent, client %dx%d, style %08X, ex style %08X\r\n",
+        w.left - o.x, w.top - o.y, w.right - o.x, w.bottom - o.y, c.right, c.bottom,
+        GetWindowLongA(h, GWL_STYLE), GetWindowLongA(h, GWL_EXSTYLE));
+}
+
+static void etched_windows(void)
+{
+    static const struct {
+        DWORD style;
+        int cy;
+        const char *name;
+    } types[] = {
+        {SS_LEFT, 100, "SS_LEFT 100x100"},
+        {SS_ETCHEDHORZ, 100, "SS_ETCHEDHORZ 100x100"},
+        {SS_ETCHEDHORZ, 1, "SS_ETCHEDHORZ 100x1"},
+        {SS_ETCHEDVERT, 100, "SS_ETCHEDVERT 100x100"},
+        {SS_ETCHEDFRAME, 100, "SS_ETCHEDFRAME 100x100"},
+    };
+    HHOOK hook = SetWindowsHookExA(WH_CALLWNDPROC, sent_hook, 0, GetCurrentThreadId());
+    int i;
+
+    for (i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+        clean();
+        put("== part 3: %s\r\n", types[i].name);
+        hooklog = 1;
+        stat = CreateWindowA("static", "Test", WS_VISIBLE | WS_CHILD | types[i].style, 5, 5, 100,
+                             types[i].cy, parent, (HMENU)1995, inst, 0);
+        hooklog = 0;
+        rects(stat);
+        put("created:\r\n");
+        hooklog = 1;
+        after();
+        put("parent, all:\r\n");
+        logging = 1;
+        InvalidateRect(parent, 0, FALSE);
+        UpdateWindow(parent);
+        logging = 0;
+        hooklog = 0;
+        rects(stat);
+        DestroyWindow(stat);
+    }
+    UnhookWindowsHookEx(hook);
+}
+
 void start(void)
 {
     WNDCLASSA wc = {0};
@@ -265,6 +367,7 @@ void start(void)
     SetWindowLongA(parent, GWL_STYLE, GetWindowLongA(parent, GWL_STYLE) | WS_CLIPCHILDREN);
     cases("with WS_CLIPCHILDREN");
     statics();
+    etched_windows();
 
     put("done\r\n");
     CloseHandle(log);
