@@ -34,6 +34,9 @@ struct Page {
     hits: Box<[u64; PAGE]>,
     /// The length of each one, in bytes (0: not known yet).
     lens: Box<[u8; PAGE]>,
+    /// The bytes that an instruction which ran starts at (`hits` not 0),
+    /// so that a reply counts a page without reading it.
+    starts: u16,
 }
 
 impl Page {
@@ -41,6 +44,7 @@ impl Page {
         Page {
             hits: Box::new([0; PAGE]),
             lens: Box::new([0; PAGE]),
+            starts: 0,
         }
     }
 }
@@ -170,6 +174,7 @@ impl Coverage {
         let offset = lin as usize & (PAGE - 1);
         if page.hits[offset] == 0 {
             self.instructions += 1;
+            page.starts += 1;
         }
         if page.lens[offset] == 0 {
             page.lens[offset] = len().map_or(0, |len| len.clamp(1, 15) as u8);
@@ -182,6 +187,13 @@ impl Coverage {
     /// (linear address, length, hits). One whose length isn't known yet
     /// is given as 1 byte.
     fn starts_in(&self, from: u32, to: u64) -> impl Iterator<Item = (u32, u8, u64)> + '_ {
+        self.pages_in(from, to)
+            .flat_map(move |(number, page)| starts_on(number, page, from, to))
+    }
+
+    /// The pages of the table with addresses in `from..to`, in address
+    /// order, each with its page number.
+    fn pages_in(&self, from: u32, to: u64) -> impl Iterator<Item = (u32, &Page)> + '_ {
         let mut numbers: Vec<u32> = self
             .index
             .keys()
@@ -192,15 +204,9 @@ impl Coverage {
             })
             .collect();
         numbers.sort_unstable();
-        numbers.into_iter().flat_map(move |number| {
-            let page = &self.pages[self.index[&number]];
-            let offsets = page.hits.iter().zip(page.lens.iter()).enumerate();
-            offsets.filter_map(move |(offset, (&hits, &len))| {
-                let lin = (number << 12) | offset as u32;
-                let inside = hits != 0 && lin >= from && u64::from(lin) < to;
-                inside.then_some((lin, len.max(1), hits))
-            })
-        })
+        numbers
+            .into_iter()
+            .map(move |number| (number, &self.pages[self.index[&number]]))
     }
 
     /// Whether it records, and how much it has: instructions run, the
@@ -231,15 +237,30 @@ impl Coverage {
     ) -> CoveragePage {
         let mut matched = 0;
         let mut next = None;
+        // Once the reply is full and has found where the next one starts,
+        // a page that lies wholly in the window adds its count of starts
+        // to `matched`, without its bytes being read: an unfiltered reply
+        // from a full table would otherwise read all of its 128 MB of hits
+        // while the machine waits.
+        let counted = |next: &Option<u32>, number: u32| {
+            let start = u64::from(number) << 12;
+            next.is_some() && start >= u64::from(filter.from) && start + PAGE as u64 <= filter.to
+        };
         let list = match format {
             CoverageFormat::Entries => {
                 let mut entries = Vec::with_capacity(limit.min(PAGE));
-                for start in self.starts_in(filter.from, filter.to) {
-                    matched += 1;
-                    if entries.len() < limit {
-                        entries.push(start);
-                    } else if next.is_none() {
-                        next = Some(start.0);
+                for (number, page) in self.pages_in(filter.from, filter.to) {
+                    if counted(&next, number) {
+                        matched += u64::from(page.starts);
+                        continue;
+                    }
+                    for start in starts_on(number, page, filter.from, filter.to) {
+                        matched += 1;
+                        if entries.len() < limit {
+                            entries.push(start);
+                        } else if next.is_none() {
+                            next = Some(start.0);
+                        }
                     }
                 }
                 CoverageList::Entries(entries)
@@ -250,37 +271,39 @@ impl Coverage {
                 // before it and run into it. Merged over the whole window,
                 // so that a page ends only where a range does.
                 let from = u64::from(filter.from);
+                let before = filter.from.saturating_sub(14);
                 let mut ranges = Vec::with_capacity(limit.min(PAGE));
-                let mut keep = |(start, end): (u64, u64)| {
-                    let (start, end) = (start.max(from), end.min(filter.to));
-                    // Nothing of it is left in a window whose `from` is
-                    // past its end.
-                    if end <= start {
-                        return;
-                    }
-                    if ranges.len() < limit {
-                        ranges.push((start as u32, end - start));
-                    } else if next.is_none() {
-                        next = Some(start as u32);
-                    }
-                };
                 let mut run: Option<(u64, u64)> = None;
-                for (lin, len, _) in self.starts_in(filter.from.saturating_sub(14), filter.to) {
-                    let (start, end) = (u64::from(lin), u64::from(lin) + u64::from(len));
-                    if end <= from {
+                for (number, page) in self.pages_in(before, filter.to) {
+                    if counted(&next, number) {
+                        matched += u64::from(page.starts);
                         continue;
                     }
-                    if start >= from {
-                        matched += 1;
-                    }
-                    match &mut run {
-                        // One that follows the run or overlaps it (code
-                        // that jumps into the middle of another).
-                        Some((_, run_end)) if *run_end >= start => *run_end = (*run_end).max(end),
-                        _ => run.replace((start, end)).into_iter().for_each(&mut keep),
+                    for (lin, len, _) in starts_on(number, page, before, filter.to) {
+                        let (start, end) = (u64::from(lin), u64::from(lin) + u64::from(len));
+                        if end <= from {
+                            continue;
+                        }
+                        if start >= from {
+                            matched += 1;
+                        }
+                        match &mut run {
+                            // One that follows the run or overlaps it (code
+                            // that jumps into the middle of another).
+                            Some((_, run_end)) if *run_end >= start => {
+                                *run_end = (*run_end).max(end);
+                            }
+                            _ => {
+                                if let Some(done) = run.replace((start, end)) {
+                                    keep_range(&mut ranges, &mut next, limit, filter, done);
+                                }
+                            }
+                        }
                     }
                 }
-                run.into_iter().for_each(&mut keep);
+                if let Some(done) = run {
+                    keep_range(&mut ranges, &mut next, limit, filter, done);
+                }
                 CoverageList::Ranges(ranges)
             }
         };
@@ -291,6 +314,45 @@ impl Coverage {
             list,
             next,
         }
+    }
+}
+
+/// Each instruction that starts on `page`, page number `number`, in
+/// `from..to`: (linear address, length, hits). One whose length isn't
+/// known yet is given as 1 byte.
+fn starts_on(
+    number: u32,
+    page: &Page,
+    from: u32,
+    to: u64,
+) -> impl Iterator<Item = (u32, u8, u64)> + '_ {
+    let offsets = page.hits.iter().zip(page.lens.iter()).enumerate();
+    offsets.filter_map(move |(offset, (&hits, &len))| {
+        let lin = (number << 12) | offset as u32;
+        let inside = hits != 0 && lin >= from && u64::from(lin) < to;
+        inside.then_some((lin, len.max(1), hits))
+    })
+}
+
+/// Adds the part of `run`, a run of bytes that ran, that is in `filter`'s
+/// window to `ranges`, or, with `limit` of them there, notes where the
+/// next reply starts.
+fn keep_range(
+    ranges: &mut Vec<(u32, u64)>,
+    next: &mut Option<u32>,
+    limit: usize,
+    filter: CoverageFilter,
+    (start, end): (u64, u64),
+) {
+    let (start, end) = (start.max(u64::from(filter.from)), end.min(filter.to));
+    // Nothing of it is left in a window whose `from` is past its end.
+    if end <= start {
+        return;
+    }
+    if ranges.len() < limit {
+        ranges.push((start as u32, end - start));
+    } else if next.is_none() {
+        *next = Some(start as u32);
     }
 }
 
@@ -559,5 +621,47 @@ mod tests {
         let ranges = coverage.json(CoverageFilter::ALL, CoverageFormat::Ranges, 1);
         assert_eq!(ranges["ranges"], json!([{"lin": "00000100", "len": 3}]));
         assert_eq!(ranges["next"], "00000200");
+    }
+
+    #[test]
+    fn a_full_reply_counts_the_pages_after_it_without_reading_them() {
+        let mut coverage = Coverage::default();
+        // Ten pages, each with instructions at its start, in its middle
+        // and at its end, one of them running into the next page.
+        for number in 0x10..0x1A_u32 {
+            for (offset, len) in [(0, 2), (0x7F0, 3), (0xFFE, 4)] {
+                coverage.record((number << 12) | offset, || Some(len));
+            }
+        }
+        let windows = [
+            CoverageFilter::ALL,
+            // Cut in the middle of its first and last pages.
+            CoverageFilter {
+                from: 0x107F0,
+                to: 0x187F1,
+                seg: None,
+            },
+            CoverageFilter::segment(0x1100),
+        ];
+        for window in windows {
+            let all = coverage.starts(window).len() as u64;
+            for format in [CoverageFormat::Entries, CoverageFormat::Ranges] {
+                for limit in [1, 2, 5, 1000] {
+                    let reply = coverage.json(window, format, limit);
+                    assert_eq!(reply["matched"], all, "{window:?} {format:?} {limit}");
+                }
+            }
+        }
+        // The pages after a full reply are counted, not read: a count
+        // made wrong on purpose shows in `matched`.
+        let last = coverage.index[&0x19];
+        coverage.pages[last].starts += 100;
+        let full = coverage.json(CoverageFilter::ALL, CoverageFormat::Entries, 1);
+        assert_eq!(full["matched"], 130);
+        let ranges = coverage.json(CoverageFilter::ALL, CoverageFormat::Ranges, 1);
+        assert_eq!(ranges["matched"], 130);
+        // A reply that isn't full reads them.
+        let read = coverage.json(CoverageFilter::ALL, CoverageFormat::Entries, 1000);
+        assert_eq!(read["matched"], 30);
     }
 }

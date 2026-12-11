@@ -2995,8 +2995,9 @@ EXECUTION CONTROL
   GET/POST/DELETE /api/coverage  code coverage: POST {"enabled":true,"clear":true}
                              records each instruction that runs (on the
                              interpreter), by linear address, ["cr3":"1234000"]
-                             only while CR3 holds it; {"enabled":false}
-                             stops, keeping what it has; DELETE stops and clears.
+                             only while CR3 holds it (turned on without it,
+                             every process); {"enabled":false} stops, keeping
+                             what it has; DELETE stops and clears.
                              Paused only in deterministic mode (409).
                              GET[?seg=SEG|lin=START-END][&format=entries|ranges]
                              [&limit=100000, at most 1000000][&from=LIN]: enabled,

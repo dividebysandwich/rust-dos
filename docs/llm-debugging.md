@@ -638,7 +638,9 @@ curl -s "$H/api/log?limit=50&format=text"
     at the same addresses are merged: a launcher and the game it starts
     are often both at 00400000h. `{"enabled":true,"cr3":"1234000"}`
     records only while CR3 holds that page directory, as `/api/capture`'s
-    `cr3` does (`system.cr3` in `GET /api/registers` while the process runs).
+    `cr3` does (`system.cr3` in `GET /api/registers` while the process
+    runs). Each `"enabled":true` sets the filter again, so one without
+    `cr3` records every process from then on.
   - `hits` counts each start of an instruction, so a restart counts too:
     after a fault (a page fault the system handles), a service that
     waits (a key through INT 16h or 21h runs its trap again, so one call
