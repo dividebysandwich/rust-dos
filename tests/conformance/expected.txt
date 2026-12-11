@@ -376,10 +376,10 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12591 tests executed (0 marked as todo, 392 failures), 6 skipped.
+user32/msg: msg: 12754 tests executed (0 marked as todo, 373 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x44)
+user32/msg: failed msg.c:10734 (x31)
 user32/msg: failed msg.c:10731 (x2)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
@@ -393,6 +393,7 @@ user32/msg: failed msg.c:4496 (x6)
 user32/msg: failed msg.c:4507
 user32/msg: failed msg.c:4515
 user32/msg: failed msg.c:4528
+user32/msg: failed msg.c:4546
 user32/msg: failed msg.c:4558
 user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
@@ -423,14 +424,11 @@ user32/msg: failed msg.c:4256 (x7)
 user32/msg: failed msg.c:4269 (x6)
 user32/msg: failed msg.c:4274 (x2)
 user32/msg: failed msg.c:4951 (x2)
-user32/msg: failed msg.c:4959 (x2)
 user32/msg: failed msg.c:4967 (x2)
 user32/msg: failed msg.c:4983
 user32/msg: failed msg.c:4993 (x5)
-user32/msg: failed msg.c:5001 (x2)
 user32/msg: failed msg.c:5010 (x2)
 user32/msg: failed msg.c:5020 (x2)
-user32/msg: failed msg.c:5028 (x2)
 user32/msg: failed msg.c:5037
 user32/msg: failed msg.c:5039
 user32/msg: failed msg.c:5049
@@ -449,7 +447,7 @@ user32/msg: failed msg.c:3529 (x7)
 user32/msg: failed msg.c:3553
 user32/msg: failed msg.c:3559 (x7)
 user32/msg: failed msg.c:3565 (x2)
-user32/msg: failed msg.c:3576 (x6)
+user32/msg: failed msg.c:3576 (x5)
 user32/msg: failed msg.c:3579
 user32/msg: failed msg.c:3596 (x3)
 user32/msg: failed msg.c:3608
@@ -546,7 +544,7 @@ user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
 user32/uitools: uitools: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/win: win: 10501 tests executed (0 marked as todo, 27 failures), 8 skipped.
+user32/win: win: 10582 tests executed (0 marked as todo, 27 failures), 8 skipped.
 user32/win: skipped win.c:5400
 user32/win: skipped win.c:2891
 user32/win: failed win.c:4436
