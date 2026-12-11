@@ -694,6 +694,9 @@ Doesn't reach:
 | COMMDLG: file dialogs, CommDlgExtendedError, PrintDlg | Civilization II, from power-on, its `installed` copy with an overlay, `pentium`, 32 MB, 150000: main menu, Load a Game, Escape, then Load a Game, `tutorial.sav`, OK (#2613) | cancels GetOpenFileName and calls CommDlgExtendedError, then loads a game through the same dialog | `[W16]` `COMMDLG.GetOpenFileName` and `COMMDLG.CommDlgExtendedError` | yes |
 | | GeoSafari Animals, Glossary, Print (#2613) | Print-O-Matic calls PrintDlg with PD_RETURNDEFAULT and prints the card | `[W16]` `COMMDLG.PrintDlg` | no |
 | COMPOBJ, OLE 2, STORAGE | The Magic School Bus (#2308) | STORAGE compound files | `[W16]` `StgOpenStorage` | yes |
+| DOS's EXEC of a Windows program under the `win32` setting (`win32::prepare`), and the built-in Windows' files shown with it (`dll_files::sync`) | Johnny Castaway's install disk, `fixtures/johnny-castaway/setup.plan.json`, 60000 (#3781) | an InstallShield Windows 3.1 setup typed at D:'s prompt; its stub only says it needs Windows | `[W32]` "The built-in Windows starts for SETUP.EXE (win32=auto in [emulator])", or nothing with `win32=false` | yes |
+| | Lands of Lore 2, `fixtures/lands-of-lore-2/dos-setup.plan.json`, 60000 (#3781) | an NE `SETUP.EXE` whose 36 KB DOS stub is the game's DOS setup | `[W32]` "... with a DOS program of its own in front ..." under `win32=auto` | yes |
+| | Alien Legacy, `fixtures/alien-legacy/install-solar.plan.json`, and Jorune: Alien Logic, `fixtures/alien-logic/intro.plan.json` (#3781) | DOS installers and games that EXEC programs and end processes, with no `win32` line, so the default applies | none: the 32 and 11 stops draw the same with `win32=auto` and `win32=false` | yes |
 
 Doesn't reach:
 

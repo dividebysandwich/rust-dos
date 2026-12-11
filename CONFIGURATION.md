@@ -2058,41 +2058,53 @@ order.
 
 #### The built-in Windows
 
-* `win32` turns on the built-in Windows: `true` or `false` (the default). A
-  Win32 program, a Windows 95 .EXE, then runs from the DOS prompt in
-  protected mode with paging, as Windows 95 runs it, and ends back at the
-  prompt. Its system DLLs are written into the emulator: KERNEL32, ADVAPI32
-  and MSVCRT for heaps and virtual memory, files, modules, threads,
-  structured exceptions, child processes, the registry and the C runtime;
-  USER32 and GDI32 for windows, dialogs and drawing on a 640x480 desktop in
-  a VESA mode; DDRAW, DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6
-  games: DirectDraw in full screen on the card's VESA modes or in a window,
-  DirectSound and wave audio in the `windows` mixer channel, MIDI to the
-  MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
-  keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
-  DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
-  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
-  DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
-  DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
-  Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,
-  with GDI32's pixel formats, SwapBuffers and gamma ramp, and on a Voodoo2
-  full screen as 3dfx's Voodoo2 OpenGL driver had it. A program that calls a
-  function they don't have ends with a message naming it, and one that needs
-  a DLL that is neither among them nor beside it is refused. The registry is
-  kept in `C:\REGISTRY.REG`, which is made the first time a program uses it,
-  so a host folder mounted as C: gets that file. The built-in DLLs show as
-  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too, and
-  `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx card. A
-  Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it: its
-  KERNEL, USER, GDI and other 16-bit modules are written into the emulator
-  as well and go on to the 32-bit ones, and its own DLLs, such as Visual
-  Basic's runtimes, load from beside it. Off, such a program runs its DOS
-  stub, which says it needs Windows. How to use it and what differs from
-  Windows 98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and
-  how it is built in
+* `win32` is when the built-in Windows runs Windows programs: `auto` (the
+  default), `true` or `false`. A Win32 program, a Windows 95 .EXE, runs from
+  the DOS prompt in protected mode with paging, as Windows 95 runs it, and
+  ends back at the prompt. With `auto` the built-in Windows starts when DOS
+  loads a Win32 or Windows 3.1 program (from the prompt, a batch file or
+  another program), with a notice on the screen and in the log, and the
+  machine is plain DOS again once that program and those it started have
+  ended. Until then, and after, `C:\WINDOWS` has none of its files, so a DOS
+  program sees the machine as with `false`. A Windows program whose DOS stub
+  is a program of its own (2 KB or more that never names Windows, such as
+  the DOS installer in Lands of Lore 2's SETUP.EXE or a DOS extender's
+  loader) runs that stub with `auto`, as on plain DOS; `true` starts it in
+  the built-in Windows. With `true` the built-in Windows is there from the
+  start. Rust-dos 1.10.1 and earlier had `false` as the default. Its system
+  DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
+  heaps and virtual memory, files, modules, threads, structured exceptions,
+  child processes, the registry and the C runtime; USER32 and GDI32 for
+  windows, dialogs and drawing on a 640x480 desktop in a VESA mode; DDRAW,
+  DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
+  full screen on the card's VESA modes or in a window, DirectSound and wave
+  audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
+  CD audio and MIDI files through MCI, and the keyboard, mouse and joystick
+  through DirectInput, which DINPUT8 is for DirectX 8 games; AVIFIL32 and
+  MSVFW32 read AVI files and decompress and draw their frames, with Indeo
+  Video 3, 4 and 5 and Cinepak as codecs; DMUSIC, DMIME, DMLOADER, DMSTYLE,
+  DMBAND and DMCOMPOS play DirectX 6.1's DirectMusic on the same
+  synthesizer; D3D8 is DirectX 8.1's Direct3D on a Banshee or Voodoo3, and
+  OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it, with GDI32's pixel
+  formats, SwapBuffers and gamma ramp, and on a Voodoo2 full screen as
+  3dfx's Voodoo2 OpenGL driver had it. A program that calls a function they
+  don't have ends with a message naming it, and one that needs a DLL that is
+  neither among them nor beside it is refused. The registry is kept in
+  `C:\REGISTRY.REG`, which is made the first time a program uses it, so a
+  host folder mounted as C: gets that file. The built-in DLLs show as
+  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too while it is
+  there, and `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx
+  card. A Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it:
+  its KERNEL, USER, GDI and other 16-bit modules are written into the
+  emulator as well and go on to the 32-bit ones, and its own DLLs, such as
+  Visual Basic's runtimes, load from beside it. With `false`, such a program
+  runs its DOS stub, which says it needs Windows, and a notice says how to
+  turn the built-in Windows on. How to use it and what differs from Windows
+  98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and how it is
+  built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
-  The settings window switches it too, as "Built-in Windows" on its
-  Emulator page; a change there takes effect at the DOS prompt.
+  The settings window sets it too, as "Built-in Windows" (auto, on or off)
+  on its Emulator page; a change there takes effect at the DOS prompt.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -5629,7 +5641,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
 | `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
-| `--win32` | Run Win32 console programs with the built-in Windows, as `win32=true` does |
+| `--win32` | Have the built-in Windows on from the start, as `win32=true` does; without it, it starts for the first Windows program (`win32=auto`) |
 
 ### Unpacking installer archives
 

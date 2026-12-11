@@ -20,13 +20,16 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
-  or turn on "Built-in Windows" on the settings window's Emulator page,
-  and type the program's name, as for a DOS program. It runs in
-  protected mode and comes back to the prompt when it ends. With `win32`
-  off, the program's DOS stub runs instead and says it needs Windows.
+- **At the prompt:** type the program's name, as for a DOS program.
+  With [`win32=auto`](../CONFIGURATION.md#emulator), the default, the
+  built-in Windows starts for it, with a notice, and the machine is
+  plain DOS again when it ends. `win32=true` ("on" for "Built-in
+  Windows" on the settings window's Emulator page) has it there from the
+  start. The program runs in protected mode and comes back to the
+  prompt when it ends. With `win32=false`, the program's DOS stub runs
+  instead and says it needs Windows.
 - **From a game profile:** `windows=builtin` in the profile's `[game]`
-  turns `win32` on while the game plays, unless the profile has its own
+  sets `win32=true` while the game plays, unless the profile has its own
   `win32=false` (the settings window writes one when the switch is
   turned off and saved while the game plays); the profile then gets a
   warning.
@@ -239,6 +242,14 @@ Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)
 aren't used yet.
+
+### Its programs with `win32=auto`
+
+With `win32=auto`, the built-in programs below, Notepad, WinHelp,
+RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
+directory listing until the built-in Windows starts, but the DOS prompt,
+a batch file and DOS's EXEC find them by their paths, and starting one
+starts the built-in Windows.
 
 ### Notepad
 

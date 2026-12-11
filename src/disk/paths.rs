@@ -548,6 +548,19 @@ impl DiskController {
         self.real_is_file(dos_path) || self.is_directory(dos_path)
     }
 
+    /// `file_data` of a program DOS's EXEC or the shell runs: also one
+    /// of those only EXEC finds (`set_exec_programs`), when the drive
+    /// has no file of that name.
+    pub fn program_data(&self, dos_path: &str) -> Option<FileData> {
+        self.file_data(dos_path).or_else(|| self.exec_program(dos_path).map(FileData::Memory))
+    }
+
+    /// Whether `dos_path` names a program DOS's EXEC runs: a file, or a
+    /// program only EXEC finds (`program_data`).
+    pub fn is_program_file(&self, dos_path: &str) -> bool {
+        self.is_file(dos_path) || self.exec_program(dos_path).is_some()
+    }
+
     /// Where the contents of the file a DOS path names are, on any drive.
     pub fn file_data(&self, dos_path: &str) -> Option<FileData> {
         if let Some(data) = self.system_file(dos_path) {

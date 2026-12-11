@@ -663,7 +663,7 @@ impl Item {
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
             // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32,
+            Item::Win32Depth => s.win32.runs_programs(),
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -696,7 +696,7 @@ impl Item {
             // At 1x the lines are the card's own, whatever the look.
             Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
             Item::Relay => s.network.online,
-            Item::Win32SetupList => s.win32,
+            Item::Win32SetupList => s.win32.runs_programs(),
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
             Item::MouseType => s.serial.ports.contains(&crate::serial::PortType::Mouse),
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => s.serial.ports.contains(&crate::serial::PortType::Modem),
@@ -949,7 +949,12 @@ impl Item {
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
-            Win32 => on_off(s.win32),
+            Win32 => match s.win32 {
+                crate::config::Win32Mode::Auto => "auto (for Windows programs)",
+                crate::config::Win32Mode::On => "on",
+                crate::config::Win32Mode::Off => "off",
+            }
+            .to_string(),
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {

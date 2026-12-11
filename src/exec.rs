@@ -954,7 +954,7 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     let is_mz = |p: &str| {
         cpu.bus
             .disk
-            .file_data(p)
+            .program_data(p)
             .and_then(|file| file.read().ok())
             .is_some_and(|b| b.starts_with(b"MZ"))
     };
@@ -963,7 +963,7 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     // 95 and 98 runs `"Run Me.exe"`.
     let find = |dir: &str| {
         names.iter().map(|n| format!("{}{}", dir, n)).find_map(|p| {
-            let path = match cpu.bus.disk.is_file(&p) {
+            let path = match cpu.bus.disk.is_program_file(&p) {
                 true => p,
                 false => cpu.bus.disk.fat_file_by_long_name(&p)?,
             };
