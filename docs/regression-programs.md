@@ -797,6 +797,11 @@ Doesn't reach:
 - Indeo 4: no other installed game has Indeo 4 films (#2357).
 - `ICLocate`/`ICOpen`: no other program asks for Cinepak or Indeo
   (#2200).
+- MCI_PUT and MCI_WHERE of a digitalvideo device's window: only Close
+  Combat (`fixtures/close-combat/start-films.plan.json`) sends them.
+  Men in Black and Star Wars: Galactic Battlegrounds play through
+  MCIWnd, which sends neither, and no other run on the machine had them
+  (#3886).
 - MSVFW32's 8-bit output: no program asks for it; Biosys, Outlaw Racers
   (RGB555) and Leadfoot (RGB565) take other paths (#2328).
 - Sound through `AVIStreamRead`: Outlaw Racers reads its films that way,
