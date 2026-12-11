@@ -1599,10 +1599,17 @@ pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
     text::read_wide_string(cpu, at)
 }
 
-/// lstrcmpA's comparison of two Unicode strings, without their zeros:
-/// CompareString's word sort, with case.
-pub fn compare_wide(a: &[u16], b: &[u16]) -> std::cmp::Ordering {
-    sort::compare(0, a, b)
+/// CompareStringA(locale, flags, a, a_len, b, b_len) on Unicode strings,
+/// their lengths in characters, for SHLWAPI's wrapper of CompareStringW.
+pub fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sort::compare_string_wide(cpu, args)
+}
+
+/// lstrcmpA's comparison of two Unicode strings, without their zeros,
+/// or lstrcmpiA's with `ignore_case`.
+pub fn compare_units(ignore_case: bool, a: &[u16], b: &[u16]) -> std::cmp::Ordering {
+    let flags = if ignore_case { sort::NORM_IGNORECASE } else { 0 };
+    sort::compare(flags, a, b)
 }
 
 /// lstrcmpiA's comparison of two strings of the code page `page`,

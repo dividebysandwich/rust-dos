@@ -87,6 +87,12 @@ static APIS: &[Api] = &[
     stdcall("UrlIsW", 704, 2, url_is_w),
     stdcall("CreateFileWrapW", 52, 7, create_file_wrap_w),
     stdcall("StrCmpNW", 640, 3, str_cmp_n_w),
+    stdcall("CompareStringWrapW", 45, 6, compare_string_wrap_w),
+    stdcall("StrCmpW", 641, 2, str_cmp_w),
+    stdcall("StrCmpIW", 636, 2, str_cmp_i_w),
+    stdcall("StrCmpNIW", 639, 3, str_cmp_n_i_w),
+    stdcall("StrCmpNA", 637, 3, str_cmp_n_a),
+    stdcall("StrCmpNIA", 638, 3, str_cmp_n_i_a),
 ];
 
 const TRUE: u32 = 1;
@@ -673,32 +679,131 @@ fn create_file_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     kernel32::create_file_named(cpu, &crate::dosstr::from_bytes(&name), args)
 }
 
-/// StrCmpNW(a, b, count): -1, 0 or 1 as the first `count` characters of
-/// `a` sort before, with or after those of `b`, by lstrcmpA's word sort:
-/// "abc" before "ABC", "ab" before "a-b", 'é' before 'f'. A count of 0
-/// or less gives 0. NULL is taken as an empty string; the probe passed
-/// none.
-fn str_cmp_n_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[a, b, count] = args else { unreachable!() };
-    let Ok(count) = usize::try_from(count as i32) else {
-        return Some(0);
-    };
-    if count == 0 {
-        return Some(0);
+/// The Unicode string at `at`, without its zero, or an empty one for
+/// NULL. None if a page isn't there.
+fn wide_or_empty(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
+    if at == 0 {
+        Some(Vec::new())
+    } else {
+        kernel32::read_wide_string(cpu, at)
     }
-    let mut first = if a == 0 {
-        Vec::new()
-    } else {
-        kernel32::read_wide_string(cpu, a)?
+}
+
+/// The count argument of an N form: None for 0 or less, whose answer
+/// is 0.
+fn positive_count(count: u32) -> Option<usize> {
+    usize::try_from(count as i32).ok().filter(|&n| n > 0)
+}
+
+/// The Unicode forms: -1, 0 or 1 as the string at `a` sorts before, with
+/// or after the one at `b`, cut to `count` characters if there is one,
+/// by lstrcmpA's word sort, which lstrcmpiA's is without case: "abc"
+/// before "ABC", "ab" before "a-b", 'é' before 'f'. NULL is taken as an
+/// empty string; the probe passed none.
+fn str_cmp_wide(
+    cpu: &mut Cpu,
+    a: u32,
+    b: u32,
+    count: Option<usize>,
+    ignore_case: bool,
+) -> Option<u32> {
+    let mut first = wide_or_empty(cpu, a)?;
+    let mut second = wide_or_empty(cpu, b)?;
+    if let Some(count) = count {
+        first.truncate(count);
+        second.truncate(count);
+    }
+    Some(kernel32::compare_units(ignore_case, &first, &second) as i32 as u32)
+}
+
+/// StrCmpW(a, b): `str_cmp_wide` of the whole strings, with case.
+fn str_cmp_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    str_cmp_wide(cpu, args[0], args[1], None, false)
+}
+
+/// StrCmpIW(a, b): `str_cmp_wide` of the whole strings, without case.
+fn str_cmp_i_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    str_cmp_wide(cpu, args[0], args[1], None, true)
+}
+
+/// StrCmpNW(a, b, count): `str_cmp_wide` of the first `count`
+/// characters, with case. A count of 0 or less gives 0.
+fn str_cmp_n_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(count) = positive_count(args[2]) else {
+        return Some(0);
     };
-    let mut second = if b == 0 {
-        Vec::new()
-    } else {
-        kernel32::read_wide_string(cpu, b)?
+    str_cmp_wide(cpu, args[0], args[1], Some(count), false)
+}
+
+/// StrCmpNIW(a, b, count): as StrCmpNW, without case.
+fn str_cmp_n_i_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(count) = positive_count(args[2]) else {
+        return Some(0);
     };
-    first.truncate(count);
-    second.truncate(count);
-    Some(kernel32::compare_wide(&first, &second) as i32 as u32)
+    str_cmp_wide(cpu, args[0], args[1], Some(count), true)
+}
+
+/// At most `count` bytes of the ANSI string at `at`, without its zero,
+/// as Unicode; empty for NULL. None if a page isn't there.
+fn ansi_prefix(cpu: &mut Cpu, at: u32, count: usize) -> Option<Vec<u16>> {
+    let mut bytes = Vec::new();
+    while at != 0 && bytes.len() < count {
+        let byte = cpu.bus.guest_read_8(at.wrapping_add(bytes.len() as u32));
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+        if byte == 0 {
+            break;
+        }
+        bytes.push(byte);
+    }
+    Some(kernel32::ansi_to_wide(cpu, &bytes))
+}
+
+/// StrCmpNA(a, b, count) and StrCmpNIA: unlike the Unicode forms, they
+/// go character by character and sort only the first pair that differs
+/// (without case for StrCmpNIA), each character alone, a string's end
+/// before any character. So "a-b" sorts before "ab", as '-' does before
+/// 'b', and StrCmpNA puts "ABC" after "abd", as 'A' comes after 'a'. A
+/// count of 0 or less gives 0.
+fn str_cmp_n_ansi(cpu: &mut Cpu, args: &[u32], ignore_case: bool) -> Option<u32> {
+    let Some(count) = positive_count(args[2]) else {
+        return Some(0);
+    };
+    let first = ansi_prefix(cpu, args[0], count)?;
+    let second = ansi_prefix(cpu, args[1], count)?;
+    Some(by_character(&first, &second, ignore_case) as i32 as u32)
+}
+
+/// The order of the first pair of characters that differ, each sorted
+/// alone, as `str_cmp_n_ansi` says; Equal when there is none.
+fn by_character(first: &[u16], second: &[u16], ignore_case: bool) -> std::cmp::Ordering {
+    for i in 0..first.len().max(second.len()) {
+        let x = first.get(i..=i).unwrap_or(&[]);
+        let y = second.get(i..=i).unwrap_or(&[]);
+        let order = kernel32::compare_units(ignore_case, x, y);
+        if x != y && (order.is_ne() || x.is_empty() || y.is_empty()) {
+            return order;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// StrCmpNA(a, b, count): `str_cmp_n_ansi` with case.
+fn str_cmp_n_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    str_cmp_n_ansi(cpu, args, false)
+}
+
+/// StrCmpNIA(a, b, count): `str_cmp_n_ansi` without case.
+fn str_cmp_n_i_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    str_cmp_n_ansi(cpu, args, true)
+}
+
+/// CompareStringWrapW(locale, flags, a, a_len, b, b_len), ordinal 45:
+/// CompareStringA's answer for the Unicode strings, 1, 2 or 3, or 0 with
+/// the error.
+fn compare_string_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    kernel32::compare_string_wide(cpu, args)
 }
 
 #[cfg(test)]
@@ -869,6 +974,49 @@ mod tests {
         assert!(is_unc(b"\\\\"));
         assert!(!is_unc(b"\\\\?\\C:\\"));
         assert!(!is_unc(b"C:\\"));
+    }
+
+    /// The probe's StrCmp cases on Windows 98 SE: the Unicode forms sort
+    /// the whole strings, the ANSI N forms the first characters that
+    /// differ.
+    #[test]
+    fn str_cmp_sorts_as_windows_98_does() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let whole = |a: &str, b: &str, nocase| kernel32::compare_units(nocase, &w(a), &w(b));
+        let chars = |a: &str, b: &str, nocase| by_character(&w(a), &w(b), nocase);
+        for (a, b, with_case, without_case) in [
+            ("abc", "abc", Equal, Equal),
+            ("abc", "abd", Less, Less),
+            ("abc", "ABC", Less, Equal),
+            ("ABC", "abd", Less, Less),
+            ("a-b", "ab", Greater, Greater),
+            ("abcd", "abc", Greater, Greater),
+            ("abcd", "ABC", Greater, Greater),
+            ("a", "b", Less, Less),
+            ("\u{e9}", "f", Less, Less),
+            ("\u{e9}", "\u{c9}", Less, Equal),
+            ("_", "a", Less, Less),
+        ] {
+            assert_eq!(whole(a, b, false), with_case, "StrCmpW({a:?}, {b:?})");
+            assert_eq!(whole(a, b, true), without_case, "StrCmpIW({a:?}, {b:?})");
+        }
+        for (a, b, with_case, without_case) in [
+            ("abc", "abc", Equal, Equal),
+            ("abc", "abd", Less, Less),
+            ("abc", "ABC", Less, Equal),
+            ("ABC", "abd", Greater, Less),
+            ("a-b", "ab", Less, Less),
+            ("abcd", "ABC", Less, Greater),
+            ("\u{e9}", "f", Less, Less),
+            ("\u{e9}", "\u{c9}", Less, Equal),
+            ("_", "a", Less, Less),
+        ] {
+            assert_eq!(chars(a, b, false), with_case, "StrCmpNA({a:?}, {b:?})");
+            assert_eq!(chars(a, b, true), without_case, "StrCmpNIA({a:?}, {b:?})");
+        }
+        assert_eq!(positive_count(0), None);
+        assert_eq!(positive_count(u32::MAX), None);
+        assert_eq!(positive_count(3), Some(3));
     }
 
     #[test]

@@ -46,6 +46,7 @@ const ERROR_NEGATIVE_SEEK: u32 = 131;
 const ERROR_BAD_NETPATH: u32 = 53;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_BAD_PATHNAME: u32 = 161;
 const ERROR_GEN_FAILURE: u32 = 31;
 const STATUS_PENDING: u32 = 0x103;
 
@@ -295,7 +296,9 @@ pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
 /// CreateFileA(name, access, share, security, disposition, flags,
 /// template): a handle of the file or device, or INVALID_HANDLE_VALUE.
 /// The last error is ERROR_ALREADY_EXISTS when CREATE_ALWAYS or
-/// OPEN_ALWAYS found the file there. Windows 95 does no overlapped I/O
+/// OPEN_ALWAYS found the file there. OPEN_EXISTING leaves it as it was,
+/// and an empty name gives ERROR_BAD_PATHNAME, as on Windows 98 SE
+/// (`fixtures/probe-shlwapi-url`). Windows 95 does no overlapped I/O
 /// on files; FILE_FLAG_OVERLAPPED is taken and does nothing.
 pub(super) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
@@ -311,6 +314,10 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
     let &[_, access, share, _, disposition, flags, _] = args else {
         unreachable!()
     };
+    if name.is_empty() {
+        set_error(cpu, ERROR_BAD_PATHNAME);
+        return Some(INVALID_HANDLE_VALUE);
+    }
     let name = name.to_string();
     // A VxD's name opens it whatever the other arguments say.
     match super::device::open(cpu, &name, disposition, flags) {
@@ -339,14 +346,16 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
             }
             let handle = new_file(cpu, sft, access, share);
             let reported = matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS);
-            set_error(
-                cpu,
-                if existed && reported {
-                    ERROR_ALREADY_EXISTS
-                } else {
-                    0
-                },
-            );
+            if disposition != OPEN_EXISTING {
+                set_error(
+                    cpu,
+                    if existed && reported {
+                        ERROR_ALREADY_EXISTS
+                    } else {
+                        0
+                    },
+                );
+            }
             Some(handle)
         }
         Err(code) => {

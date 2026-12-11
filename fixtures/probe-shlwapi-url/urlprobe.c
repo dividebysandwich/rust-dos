@@ -5,7 +5,9 @@
    PathCreateFromUrlW, UrlIsW, UrlGetLocationW, UrlCanonicalizeW,
    PathFindExtensionW and PathFindFileNameW, and ordinal 52, which Wine
    names CreateFileWrapW, which it opens the file with, and StrCmpNW,
-   which it compares the file's text with. Logs what each
+   which it compares the file's text with, with its siblings StrCmpW,
+   StrCmpIW, StrCmpNIW, StrCmpNA and StrCmpNIA, and ordinal 45, which Wine
+   names CompareStringWrapW, beside CompareStringA. Logs what each
    returns and writes for a list of inputs, with the last error, which
    is set to 1234 before each call. Writes URLPROBE.TXT next to the
    program, whose folder is also the current folder. Built without the
@@ -19,7 +21,10 @@ typedef BOOL(WINAPI *PathSearchAndQualifyWFn)(const WCHAR *, WCHAR *, UINT);
 typedef HRESULT(WINAPI *ConvertFn)(const WCHAR *, WCHAR *, DWORD *, DWORD);
 typedef BOOL(WINAPI *UrlIsWFn)(const WCHAR *, int);
 typedef const WCHAR *(WINAPI *FindFn)(const WCHAR *);
+typedef int(WINAPI *CompareWFn)(LCID, DWORD, const WCHAR *, int, const WCHAR *, int);
 typedef int(WINAPI *StrCmpNWFn)(const WCHAR *, const WCHAR *, int);
+typedef int(WINAPI *StrCmpWFn)(const WCHAR *, const WCHAR *);
+typedef int(WINAPI *StrCmpNAFn)(const char *, const char *, int);
 typedef HANDLE(WINAPI *CreateFileWFn)(const WCHAR *, DWORD, DWORD, SECURITY_ATTRIBUTES *, DWORD,
                                       DWORD, HANDLE);
 
@@ -165,6 +170,21 @@ static void find(const char *name, FindFn f, const WCHAR *text)
         put("%s(\"%s\") = NULL, GetLastError %d\r\n", name, a, GetLastError());
 }
 
+/* CreateFileA on `name` with `access` and `disposition`, to set beside
+   ordinal 52's lines. */
+static void create_file_a(const char *name, DWORD access, DWORD disposition)
+{
+    HANDLE h;
+    DWORD e;
+    SetLastError(1234);
+    h = CreateFileA(name, access, FILE_SHARE_READ, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0);
+    e = GetLastError();
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
+    put("CreateFileA(\"%s\", access %x, disposition %d) = %s, GetLastError %d\r\n", name,
+        access, disposition, h == INVALID_HANDLE_VALUE ? "INVALID_HANDLE_VALUE" : "a handle", e);
+}
+
 /* Ordinal 52 on `name` with `access` and `disposition`, then whether
    the files `check` and `check2` are there. */
 static void create_file(CreateFileWFn f, const WCHAR *name, DWORD access, DWORD disposition,
@@ -185,6 +205,80 @@ static void create_file(CreateFileWFn f, const WCHAR *name, DWORD access, DWORD 
         a, access, disposition, h == INVALID_HANDLE_VALUE ? "INVALID_HANDLE_VALUE" : "a handle", e,
         size, check, GetFileAttributesA(check) == 0xFFFFFFFF ? "missing" : "there", check2,
         GetFileAttributesA(check2) == 0xFFFFFFFF ? "missing" : "there");
+}
+
+static void compare45(CompareWFn f, DWORD flags, const WCHAR *a, int an, const WCHAR *b, int bn,
+                      const char *aa, const char *ba)
+{
+    char x[256], y[256];
+    int r, ra;
+    DWORD e, ea;
+    ansi(a, x);
+    ansi(b, y);
+    SetLastError(1234);
+    r = f(0x409, flags, a, an, b, bn);
+    e = GetLastError();
+    SetLastError(1234);
+    ra = CompareStringA(0x409, flags, aa, an, ba, bn);
+    ea = GetLastError();
+    put("#45(flags %x, \"%s\", %d, \"%s\", %d) = %d, GetLastError %d; CompareStringA %d, "
+        "GetLastError %d\r\n",
+        flags, x, an, y, bn, r, e, ra, ea);
+}
+
+/* The pairs the StrCmp siblings compare, as Unicode and ANSI text, and
+   the count the N forms take. */
+static const struct {
+    const WCHAR *wa, *wb;
+    const char *a, *b;
+    int n;
+} pairs[] = {
+    {L"abc", L"abc", "abc", "abc", 3},
+    {L"abc", L"abd", "abc", "abd", 3},
+    {L"abc", L"ABC", "abc", "ABC", 3},
+    {L"ABC", L"abd", "ABC", "abd", 3},
+    {L"a-b", L"ab", "a-b", "ab", 3},
+    {L"abcd", L"abc", "abcd", "abc", 3},
+    {L"abcd", L"ABC", "abcd", "ABC", 4},
+    {L"a", L"b", "a", "b", 0},
+    {L"a", L"b", "a", "b", -1},
+    {L"\xe9", L"f", "\xe9", "f", 1},
+    {L"\xe9", L"\xc9", "\xe9", "\xc9", 1},
+    {L"_", L"a", "_", "a", 1},
+};
+
+static void siblings(HMODULE shlwapi)
+{
+    static const char *wide2[] = {"StrCmpW", "StrCmpIW"};
+    static const char *narrow3[] = {"StrCmpNA", "StrCmpNIA"};
+    int i, k;
+    for (k = 0; k < 2; k++) {
+        StrCmpWFn f = (StrCmpWFn)GetProcAddress(shlwapi, wide2[k]);
+        put("%s %s\r\n", wide2[k], f ? "there" : "missing");
+        for (i = 0; f && i < sizeof pairs / sizeof pairs[0]; i++) {
+            SetLastError(1234);
+            put("%s(\"%s\", \"%s\") = %d, GetLastError %d\r\n", wide2[k], pairs[i].a,
+                pairs[i].b, f(pairs[i].wa, pairs[i].wb), GetLastError());
+        }
+    }
+    {
+        StrCmpNWFn f = (StrCmpNWFn)GetProcAddress(shlwapi, "StrCmpNIW");
+        put("StrCmpNIW %s\r\n", f ? "there" : "missing");
+        for (i = 0; f && i < sizeof pairs / sizeof pairs[0]; i++) {
+            SetLastError(1234);
+            put("StrCmpNIW(\"%s\", \"%s\", %d) = %d, GetLastError %d\r\n", pairs[i].a,
+                pairs[i].b, pairs[i].n, f(pairs[i].wa, pairs[i].wb, pairs[i].n), GetLastError());
+        }
+    }
+    for (k = 0; k < 2; k++) {
+        StrCmpNAFn f = (StrCmpNAFn)GetProcAddress(shlwapi, narrow3[k]);
+        put("%s %s\r\n", narrow3[k], f ? "there" : "missing");
+        for (i = 0; f && i < sizeof pairs / sizeof pairs[0]; i++) {
+            SetLastError(1234);
+            put("%s(\"%s\", \"%s\", %d) = %d, GetLastError %d\r\n", narrow3[k], pairs[i].a,
+                pairs[i].b, pairs[i].n, f(pairs[i].a, pairs[i].b, pairs[i].n), GetLastError());
+        }
+    }
 }
 
 static void cmp(StrCmpNWFn f, const WCHAR *a, const WCHAR *b, int n)
@@ -209,6 +303,7 @@ void start(void)
     FindFn location, ext, fname;
     CreateFileWFn wrap52;
     StrCmpNWFn strcmpn;
+    CompareWFn compare;
     HANDLE f;
     GetModuleFileNameA(0, path, MAX_PATH);
     for (p = path + lstrlenA(path); p > path && p[-1] != '\\'; p--)
@@ -370,6 +465,11 @@ void start(void)
         create_file(wrap52, L"NEW52.TXT", GENERIC_WRITE, CREATE_ALWAYS, "NEW52.TXT", "N");
         create_file(wrap52, L"", GENERIC_READ, OPEN_EXISTING, "", "");
     }
+    create_file_a("SUB\\THERE.XML", GENERIC_READ, OPEN_EXISTING);
+    create_file_a("NOSUCH.XML", GENERIC_READ, OPEN_EXISTING);
+    create_file_a("NEWA.TXT", GENERIC_WRITE, CREATE_ALWAYS);
+    create_file_a("NEWA.TXT", GENERIC_WRITE, CREATE_ALWAYS);
+    create_file_a("", GENERIC_READ, OPEN_EXISTING);
     strcmpn = (StrCmpNWFn)GetProcAddress(shlwapi, "StrCmpNW");
     put("StrCmpNW %s\r\n", strcmpn ? "there" : "missing");
     if (strcmpn) {
@@ -388,6 +488,20 @@ void start(void)
         cmp(strcmpn, L"a", L"b", -1);
         cmp(strcmpn, L"\xe9", L"f", 1);
         cmp(strcmpn, L"\x100", L"f", 1);
+    }
+    siblings(shlwapi);
+    compare = (CompareWFn)GetProcAddress(shlwapi, (const char *)45);
+    put("#45 %s\r\n", compare ? "there" : "missing");
+    if (compare) {
+        compare45(compare, 0, L"abc", -1, L"abc", -1, "abc", "abc");
+        compare45(compare, 0, L"abc", -1, L"abd", -1, "abc", "abd");
+        compare45(compare, 0, L"abc", -1, L"ABC", -1, "abc", "ABC");
+        compare45(compare, 1, L"abc", -1, L"ABC", -1, "abc", "ABC");
+        compare45(compare, 0, L"a-b", -1, L"ab", -1, "a-b", "ab");
+        compare45(compare, 0, L"abcd", 3, L"abc", -1, "abcd", "abc");
+        compare45(compare, 0, L"\xe9", -1, L"f", -1, "\xe9", "f");
+        compare45(compare, 0x1000, L"a-b", -1, L"ab", -1, "a-b", "ab");
+        compare45(compare, 0x80000000, L"a", -1, L"a", -1, "a", "a");
     }
     put("done\r\n");
     CloseHandle(log);
