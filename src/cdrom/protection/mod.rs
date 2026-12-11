@@ -14,10 +14,13 @@
 //! They are the public marks that identify a protection, and nothing of
 //! what its checks test.
 //!
-//! A note says only what an image lacks. An image with everything a
-//! protection's row in `docs/copy-protection.md` asks for gets no note,
-//! though it can still fail: whether a dump kept the sectors a drive
-//! couldn't read, for one, takes a read of every sector to tell.
+//! A protection rust-dos hasn't been shown to pass (`others`, and
+//! ProtectDiSC) is always noted, with what the image lacks if it lacks
+//! anything. For the rest, a note says only what an image lacks, and an
+//! image with everything a protection's row in `docs/copy-protection.md`
+//! asks for gets no note, though it can still fail: whether a dump kept
+//! the sectors a drive couldn't read, for one, takes a read of every
+//! sector to tell.
 
 pub mod copylok;
 mod others;

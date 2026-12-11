@@ -162,7 +162,7 @@ pub fn from_pvd(pvd: &Pvd) -> Vec<Found> {
         // zeros.
         let value = u32::from_le_bytes(reserved[..4].try_into().unwrap());
         let size = pvd.volume_space_size();
-        if value <= size && value + 500 >= size && reserved[4..].iter().all(|&b| b == 0) {
+        if value <= size && size - value <= 500 && reserved[4..].iter().all(|&b| b == 0) {
             found.push(Found::new(Kind::StarForce, "", how()));
         }
     }

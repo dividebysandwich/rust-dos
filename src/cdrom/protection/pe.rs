@@ -39,8 +39,9 @@ impl<'a> Program<'a> {
             return None;
         }
         let pe = u32::from_le_bytes(dos.get(0x3C..0x40)?.try_into().ok()?) as usize;
+        // A file that ends inside the header reads short.
         let file = read(pe as u64, 24)?;
-        if file.get(..4)? != b"PE\0\0" {
+        if file.len() < 24 || &file[..4] != b"PE\0\0" {
             return None;
         }
         let count = u16::from_le_bytes([file[6], file[7]]) as usize;
@@ -170,6 +171,13 @@ mod tests {
         dos[..2].copy_from_slice(b"MZ");
         let dos: &'static [u8] = Box::leak(dos.into_boxed_slice());
         assert!(Program::parse("GAME.EXE", read(dos)).is_none());
+        // A file that ends inside the PE header.
+        let mut cut = vec![0u8; 68];
+        cut[..2].copy_from_slice(b"MZ");
+        cut[0x3C..0x40].copy_from_slice(&64u32.to_le_bytes());
+        cut[64..68].copy_from_slice(b"PE\0\0");
+        let cut: &'static [u8] = Box::leak(cut.into_boxed_slice());
+        assert!(Program::parse("GAME.EXE", read(cut)).is_none());
     }
 
     #[test]

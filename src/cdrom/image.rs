@@ -173,8 +173,7 @@ pub struct CdImage {
     /// files keep none.
     sub_file: Option<SubFile>,
     /// What opening the image found that the user should hear of: the
-    /// subchannel file it reads, or why it reads none it found, and the
-    /// disc's copy protection and what the image lacks for its check.
+    /// subchannel file it reads, or why it reads none it found.
     notes: Vec<String>,
     /// The sectors of the first track's pregap below sector 0 that the
     /// image keeps, if it keeps any.
@@ -298,7 +297,7 @@ impl CdImage {
     /// .bin, .img), whose sector format is found from where the ISO 9660 or
     /// High Sierra volume descriptor is.
     pub fn open(path: &Path) -> Result<Self, String> {
-        let mut image = if is_b6t(path) {
+        if is_b6t(path) {
             Self::open_b6t(path)
         } else if is_mds(path) {
             Self::open_mds(path)
@@ -308,22 +307,14 @@ impl CdImage {
             Self::open_chd(path)
         } else {
             Self::open_bare(path)
-        }?;
-        image.note_protections();
-        Ok(image)
+        }
     }
 
-    /// Note the disc's copy protection, and what the image lacks for its
-    /// check to pass (`super::protection`), for the log. Every way of
-    /// opening an image of a pressed disc calls this, so that a new note
-    /// reaches all of them.
-    fn note_protections(&mut self) {
-        let notes = self.protection_notes();
-        self.notes.extend(notes);
-    }
-
-    /// The notes of `note_protections`.
-    fn protection_notes(&self) -> Vec<String> {
+    /// The disc's copy protection, and what the image lacks for its check
+    /// to pass (`super::protection`), for the log. Mounting the image asks
+    /// for these: they read the disc's directories and programs, which
+    /// opening an image to probe it or list its tracks doesn't need.
+    pub fn protection_notes(&self) -> Vec<String> {
         use super::protection::{self, pe::Program};
         let Some(track) = self.data_track() else {
             return Vec::new();
@@ -385,10 +376,13 @@ impl CdImage {
         let (_, extent) = tree.iter().find(|(n, _)| n.eq_ignore_ascii_case("AUTORUN.INF"))?;
         let text = self.read_file(*extent, 0, 4096)?;
         let text = String::from_utf8_lossy(&text);
+        // The key is compared as bytes: a line can start with text that
+        // isn't ASCII (a UTF-16 file, a comment in another code page),
+        // where byte 5 can fall inside a character.
         let line = text
             .lines()
             .map(str::trim)
-            .find(|l| l.len() > 5 && l[..5].eq_ignore_ascii_case("open="))?;
+            .find(|l| l.len() > 5 && l.as_bytes()[..5].eq_ignore_ascii_case(b"open="))?;
         let value = line[5..].trim().trim_start_matches('"');
         let program = value.split(['"', ' ']).next()?;
         Some(program.trim_start_matches(".\\").trim_start_matches('\\').to_string())
@@ -397,19 +391,10 @@ impl CdImage {
     /// `len` bytes of the file at `extent` on the disc from byte `at`, or
     /// fewer at its end; `None` if a sector of them doesn't read.
     fn read_file(&self, extent: Extent, at: u64, len: usize) -> Option<Vec<u8>> {
-        let size = extent.size as u64;
-        let len = len.min(size.saturating_sub(at) as usize);
-        let mut out = Vec::with_capacity(len);
-        let mut sector = [0u8; DATA_SECTOR];
-        let mut pos = at;
-        while out.len() < len {
-            let lba = extent.lba + (pos / DATA_SECTOR as u64) as u32;
-            self.read_data(lba, &mut sector).ok()?;
-            let from = (pos % DATA_SECTOR as u64) as usize;
-            let take = (DATA_SECTOR - from).min(len - out.len());
-            out.extend_from_slice(&sector[from..from + take]);
-            pos += take as u64;
-        }
+        let len = len.min((extent.size as u64).saturating_sub(at) as usize);
+        let mut out = vec![0u8; len];
+        let read = self.read_extent(&extent, at, &mut out).ok()?;
+        out.truncate(read);
         Some(out)
     }
 
@@ -820,8 +805,7 @@ impl CdImage {
 
     /// What opening the image found that the user should hear of: the
     /// subchannel file beside it that it reads, or why it reads none of
-    /// those it found, and the disc's copy protection and what the image
-    /// lacks for its check (`note_protections`).
+    /// those it found. `protection_notes` has the disc's copy protection.
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
@@ -885,9 +869,7 @@ impl CdImage {
     pub fn from_memory(name: &str, data: MemoryImage) -> Result<Self, String> {
         #[cfg(feature = "chd")]
         if is_chd_memory(&data) {
-            let mut image = Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }))?;
-            image.note_protections();
-            return Ok(image);
+            return Self::chd(Path::new(name), Box::new(MemoryReader { data, pos: 0 }));
         }
         let len = data.len();
         let backing = Backing {
@@ -896,9 +878,7 @@ impl CdImage {
             len,
             swap: false,
         };
-        let mut image = Self::bare(Path::new(name), backing)?;
-        image.note_protections();
-        Ok(image)
+        Self::bare(Path::new(name), backing)
     }
 
     /// The disc made from the host folder `root` (`folder::build`).
@@ -2763,7 +2743,7 @@ mod tests {
         )
         .unwrap();
         let image = CdImage::open(&dir.join("disc.cue")).unwrap();
-        let notes = image.notes().join("\n");
+        let notes = image.protection_notes().join("\n");
         assert!(
             notes.contains("CopyLok")
                 && notes.contains("early variant")
@@ -2809,7 +2789,7 @@ mod tests {
         let in_memory = CdImage::from_memory("disc.iso", iso.into()).unwrap();
         let image = CdImage::open(&dir.join("disc.iso")).unwrap();
         for image in [&image, &in_memory] {
-            let notes = image.notes().join("\n");
+            let notes = image.protection_notes().join("\n");
             assert!(
                 notes.contains("CopyLok") && notes.contains("check fails"),
                 "{}",
@@ -2842,9 +2822,9 @@ mod tests {
         .unwrap();
         let image = CdImage::open(&dir.join("disc.cue")).unwrap();
         assert!(
-            image.notes().iter().all(|n| !n.contains("CopyLok")),
+            image.protection_notes().iter().all(|n| !n.contains("CopyLok")),
             "{:?}",
-            image.notes()
+            image.protection_notes()
         );
     }
 
@@ -2926,7 +2906,7 @@ mod tests {
 
     fn safedisc_notes(path: &Path) -> String {
         let image = CdImage::open(path).unwrap();
-        image.notes().iter().filter(|n| n.contains("SafeDisc")).cloned().collect()
+        image.protection_notes().into_iter().filter(|n| n.contains("SafeDisc")).collect()
     }
 
     #[test]
@@ -2964,7 +2944,7 @@ mod tests {
     }
 
     fn protection_notes(path: &Path) -> String {
-        CdImage::open(path).unwrap().notes().join("\n")
+        CdImage::open(path).unwrap().protection_notes().join("\n")
     }
 
     #[test]
@@ -3000,6 +2980,20 @@ mod tests {
         let notes = protection_notes(&dir.join("disc.iso"));
         assert!(notes.contains("SecuROM 4.85.07") && notes.contains("GAME.EXE"), "{}", notes);
         assert!(notes.contains("the subchannel") && notes.contains("DPM data"), "{}", notes);
+    }
+
+    #[test]
+    fn an_autorun_inf_that_isnt_ascii_is_read() {
+        // A UTF-16 file starts with FFh FEh, which read as two characters
+        // of three bytes each, so its first line's byte 5 falls inside the
+        // second.
+        let dir = scratch("autorun_utf16");
+        let iso = iso_with_root_files(
+            crate::cdrom::protection::test_pvd(),
+            &[(b"AUTORUN.INF", b"\xFF\xFE[\0a\0u\0t\0o\0r\0u\0n\0]\0")],
+        );
+        fs::write(dir.join("disc.iso"), &iso).unwrap();
+        assert_eq!(protection_notes(&dir.join("disc.iso")), "");
     }
 
     #[test]

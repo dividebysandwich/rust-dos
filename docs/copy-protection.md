@@ -29,11 +29,12 @@ says what the image lacks for that protection's check and how to make
 an image that keeps it. It finds the protection from the files on the
 disc, its primary volume descriptor, and the programs in its root and
 one folder down. A protection rust-dos hasn't been shown to pass
-(LaserLok, StarForce, TAGES, CD-Cops and others) is named with that
-said. A disc whose image lacks nothing the table asks for gets no note,
-though its check can still fail: a dump that rebuilt the sectors the
-drive couldn't read looks complete when it is mounted. A protection that
-marks only the program a game installs, as ProtectCD's do, isn't found.
+(LaserLok, StarForce, TAGES, CD-Cops and others) is always named, with
+that said. For the others, a disc whose image lacks nothing the table
+asks for gets no note, though its check can still fail: a dump that
+rebuilt the sectors the drive couldn't read looks complete when it is
+mounted. A protection that marks only the program a game installs, as
+the ProtectCD of Battle Isle: The Andosia War does, isn't found.
 
 [compatibility.md](compatibility.md) has what particular games need
 beyond this, such as which of their discs to mount.

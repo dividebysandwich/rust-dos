@@ -201,7 +201,8 @@ fn addd_version(program: &Program) -> Option<String> {
         return None;
     }
     let at = (0..0x20).find(|&i| overlay.get(i..i + 4) == Some(&ADDD[..]))?;
-    if u32_at(&overlay, at + 4) != 3 {
+    // A file that ends just after the magic reads short.
+    if overlay.len() < at + 8 || u32_at(&overlay, at + 4) != 3 {
         return None;
     }
     let text = &overlay[at + 8..];
@@ -342,6 +343,11 @@ mod tests {
         assert_eq!(from_program(&program).unwrap().version, "7");
         let plain = in_memory("GAME.EXE", test_program(&[(".text", b"x")], b""));
         assert!(from_program(&plain).is_none());
+        // An overlay that ends 2 bytes after the magic.
+        let mut cut = vec![0u8; 16];
+        cut.extend(b"AddD\x03\0");
+        let program = in_memory("GAME.EXE", test_program(&[(".text", b"x")], &cut));
+        assert!(from_program(&program).is_none());
     }
 
     #[test]

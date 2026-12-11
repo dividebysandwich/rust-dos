@@ -7,8 +7,8 @@
 //! whole 2352-byte sectors keeps those sectors as Redump's dumps have them
 //! (redumper writes sync and header and fills the rest with 55h, so the
 //! EDC doesn't match), and such a sector reads as an error
-//! (`crate::cdrom::edc_fails`). This module only recognizes the disc, so that
-//! opening an image can say whether it can pass the check: an image of
+//! (`crate::cdrom::edc_fails`). This module only recognizes the disc, so
+//! that opening an image can say what it lacks for the check: an image of
 //! 2048-byte sectors can't keep the band, and the game then refuses the
 //! disc.
 //!
