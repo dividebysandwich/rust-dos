@@ -40,8 +40,11 @@ caller's windows, on its calling thread and on its second thread, get
 neither message, and Windows restarts. The whole calling process is left
 out. On main (`results-ewxr-rust-dos-main.txt`) the caller's own window
 was asked, refused, the other window learned that the session goes on,
-and the call returned FALSE. With the branch, rust-dos's log is
-`results-ewxr-rust-dos-branch.txt`.
+and the call returned FALSE. With the branch
+(`results-ewxr-rust-dos-branch.txt`), rust-dos logs the same as Windows
+98 SE up to the restart. Its log stops there: the built-in Windows
+restarts, but `tools/guest_probe.py` doesn't start the probe again after
+it, so the last two lines aren't written.
 
 ## EWXQ: a logoff, and what comes after the call
 
