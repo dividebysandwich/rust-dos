@@ -23,6 +23,7 @@
 //!
 //! Vertex and index buffers are blocks of the process's memory.
 
+use super::super::ddraw::d3d::vertexbuffer::Clipped;
 use super::super::ddraw::surface::{
     self as dd_surface, DDPF_ALPHAPIXELS, DDPF_FOURCC, DDPF_RGB, DDPF_ZBUFFER, DDSCAPS_3DDEVICE,
     DDSCAPS_COMPLEX, DDSCAPS_FLIP, DDSCAPS_MIPMAP, DDSCAPS_OFFSCREENPLAIN, DDSCAPS_PRIMARYSURFACE,
@@ -36,7 +37,10 @@ use super::{
     V_INDEXBUFFER8, V_SURFACE8, V_TEXTURE8, V_VERTEXBUFFER8, add, object, of, state,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com::{self, Guid};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 // DDPF_ bits of the formats a ToadForce adds.
 const DDPF_ALPHA: u32 = 0x2;
@@ -176,7 +180,12 @@ pub struct Buffer {
     /// buffer's indices.
     pub format: u32,
     pub locks: u32,
+    /// Positions ProcessVertices wrote in homogeneous coordinates, by
+    /// byte offset. Other attributes still come from the buffer's bytes.
+    pub clipped: Since<CLIPPED_VERTICES_SAVED, Arc<BTreeMap<u32, Clipped>>>,
 }
+
+pub const CLIPPED_VERTICES_SAVED: u16 = 171;
 
 /// An additional swap chain: its back buffers and presentation
 /// parameters.
@@ -218,7 +227,8 @@ crate::state_fields!(Buffer {
     usage,
     pool,
     format,
-    locks
+    locks,
+    clipped
 });
 crate::state_fields!(SwapChain {
     backbuffers,
@@ -767,6 +777,7 @@ fn create_buffer(
         pool,
         format,
         locks: 0,
+        ..Buffer::default()
     };
     let o = Object {
         device,
@@ -1380,6 +1391,8 @@ pub fn add_dirty_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // Vertex and index buffers.
 
+const D3DLOCK_DISCARD: u32 = 0x2000;
+
 /// The buffer `this` is: its id and what it has.
 pub fn buffer_of(cpu: &mut Cpu, this: u32) -> Result<(u32, Buffer), u32> {
     let id = this_of(cpu, this)?;
@@ -1391,9 +1404,10 @@ pub fn buffer_of(cpu: &mut Cpu, this: u32) -> Result<(u32, Buffer), u32> {
 }
 
 /// Lock(this, offset, size, out, flags): any number of times, with any
-/// flags.
+/// flags. D3DLOCK_DISCARD drops the positions ProcessVertices kept
+/// (`Buffer::clipped`), as the program fills the buffer anew.
 pub fn buffer_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, offset, _, out, _] = args[..] else {
+    let [this, offset, _, out, flags] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     let (id, b) = hr!(buffer_of(cpu, this));
@@ -1402,6 +1416,9 @@ pub fn buffer_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(b) = object(cpu, id).and_then(|o| o.buffer.as_mut()) {
         b.locks += 1;
+        if flags & D3DLOCK_DISCARD != 0 && !b.clipped.0.is_empty() {
+            b.clipped.0 = Default::default();
+        }
     }
     Some(D3D_OK)
 }
