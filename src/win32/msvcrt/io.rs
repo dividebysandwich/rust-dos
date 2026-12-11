@@ -1158,6 +1158,34 @@ pub fn getdcwd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     give_string(cpu, dir.as_bytes(), args[1], args[2])
 }
 
+/// _getdiskfree(drive, diskfree): the free space of `drive` (0 the
+/// current one, 1 for A:) in the `_diskfree_t` at `diskfree`: total and
+/// free clusters, sectors per cluster and bytes per sector, as
+/// GetDiskFreeSpaceA gives them, and 0. Windows 98 SE's MSVCRT
+/// (fixtures/probe-msvcrt-getdiskfree) answers 15 (ERROR_INVALID_DRIVE)
+/// for a drive that isn't there and 87 (ERROR_INVALID_PARAMETER) for a
+/// number past 26, leaves `diskfree` as it was then, and sets neither
+/// errno nor _doserrno.
+pub fn getdiskfree(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const ERROR_INVALID_DRIVE: u32 = 15;
+    const ERROR_INVALID_PARAMETER: u32 = 87;
+    let &[drive, at] = args else { unreachable!() };
+    if drive > 26 {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    let drive = match drive {
+        0 => cpu.bus.disk.get_current_drive(),
+        n => n as u8 - 1,
+    };
+    let Some((sectors, free, bytes, total)) = kernel32::free_space(cpu, drive) else {
+        return Some(ERROR_INVALID_DRIVE);
+    };
+    for (i, value) in [total, free, sectors, bytes].into_iter().enumerate() {
+        cpu.bus.guest_write_32(at + 4 * i as u32, value);
+    }
+    Some(0)
+}
+
 /// _getdrive(): the current drive, 1 for A:.
 pub fn getdrive(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(cpu.bus.disk.get_current_drive() as u32 + 1)

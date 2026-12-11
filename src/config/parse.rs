@@ -615,6 +615,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(pregap) => config.disk.cd_pregap = pregap,
                             None => warn(format!("invalid cd_pregap '{value}' (zeros or unreadable)")),
                         },
+                        "cd_speed" => match crate::diskio::CdSpeed::parse(value) {
+                            Some(speed) => config.disk.cd_speed = speed,
+                            None => warn(format!("invalid cd_speed '{value}' (max, or 1x to 72x)")),
+                        },
                         _ => warn(format!("unknown setting '{}'", key)),
                     }
                     continue;

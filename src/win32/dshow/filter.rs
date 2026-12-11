@@ -1161,13 +1161,19 @@ fn media_of(cpu: &mut Cpu, id: u32, connecting: bool) -> Option<Arc<Media>> {
         return Some(m.clone());
     }
     let file = l.file.clone();
-    let m = Arc::new(read_media(cpu, &file)?);
+    let m = Arc::new(read_media(cpu, &file, media::read_again)?);
     slot(cpu, id, connecting)?.media = Some(m.clone());
     Some(m)
 }
 
-fn read_media(cpu: &mut Cpu, path: &str) -> Option<Media> {
-    let bytes = media::read_file(cpu, path)?;
+/// The media file at `path`, read with `read` (`media::open_file` or
+/// `read_again`).
+fn read_media(
+    cpu: &mut Cpu,
+    path: &str,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Option<Media> {
+    let bytes = read(cpu, path)?;
     Media::parse(&bytes, true)
 }
 
@@ -2016,7 +2022,7 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 0 => graph(cpu, id).map_or_else(String::new, |g| g.file.clone()),
                 file => crate::win32::dmusic::read_wide(cpu, file, 260),
             };
-            let Some(m) = read_media(cpu, &path).filter(|m| m.frames > 0) else {
+            let Some(m) = read_media(cpu, &path, media::open_file).filter(|m| m.frames > 0) else {
                 return goto(S_FINISH);
             };
             // Connect's output pin is the one the program holds, of the

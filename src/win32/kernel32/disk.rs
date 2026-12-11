@@ -6,6 +6,7 @@ use super::{
     ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DRIVE, ERROR_PATH_NOT_FOUND,
     FALSE, TRUE, set_error, string_at,
 };
+use crate::cdrom::iso9660::LongNames;
 use crate::cpu::Cpu;
 use crate::disk::{DriveKind, LASTDRIVE, drive_letter, old_space};
 
@@ -85,21 +86,25 @@ pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(FALSE);
         }
     };
-    let Ok((sectors, free, bytes, total)) = cpu
-        .bus
-        .disk
-        .windows_free_space(drive + 1)
-        .map(|(spc, free, bps, total)| old_space(spc, free, bps, total))
-    else {
+    let Some((sectors, free, bytes, total)) = free_space(cpu, drive) else {
         set_error(cpu, ERROR_INVALID_DRIVE);
         return Some(FALSE);
     };
     for (at, value) in args[1..].iter().zip([sectors, bytes, free, total]) {
         if *at != 0 {
-            cpu.bus.guest_write_32(*at, value as u32);
+            cpu.bus.guest_write_32(*at, value);
         }
     }
     Some(TRUE)
+}
+
+/// What GetDiskFreeSpaceA gives for `drive` (0 for A:): sectors per
+/// cluster, free clusters, bytes per sector and total clusters, or None
+/// for a drive that isn't there. MSVCRT's _getdiskfree gives the same.
+pub(crate) fn free_space(cpu: &Cpu, drive: u8) -> Option<(u32, u32, u32, u32)> {
+    let (spc, free, bps, total) = cpu.bus.disk.windows_free_space(drive + 1).ok()?;
+    let (spc, free, bps, total) = old_space(spc, free, bps, total);
+    Some((spc.into(), free.into(), bps.into(), total.into()))
 }
 
 /// GetVolumeInformation's file system flags: FS_CASE_IS_PRESERVED and
@@ -140,9 +145,13 @@ pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         .volume_serial(drive)
         .unwrap_or(crate::interrupts::int21::VOLUME_SERIAL + drive as u32);
     let fat32 = cpu.bus.disk.layout(drive).is_some_and(|l| l.fat32.is_some());
+    // A UDF bridge disc without Joliet keeps what it had before rust-dos
+    // read its UDF tree, until a probe shows what Windows 98 gives (#3685).
     let (fs, flags) = match kind {
-        DriveKind::CdRom if cpu.bus.disk.cd_without_joliet(drive) => ("CDFS", 0),
-        DriveKind::CdRom => ("CDFS", CDFS_FLAGS),
+        DriveKind::CdRom => match cpu.bus.disk.cd_long_names(drive) {
+            Some(LongNames::Primary | LongNames::Udf) => ("CDFS", 0),
+            Some(LongNames::Joliet) | None => ("CDFS", CDFS_FLAGS),
+        },
         _ if fat32 => ("FAT32", FAT_FLAGS),
         _ => ("FAT", FAT_FLAGS),
     };

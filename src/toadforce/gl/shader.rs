@@ -849,11 +849,12 @@ uniform ivec4 u_tb{stage};"
             Step::Bump { stage, luminance } => {
                 let _ = writeln!(head, "uniform vec4 u_bump{stage};");
                 let _ = writeln!(head, "uniform vec2 u_lum{stage};");
-                // The offsets are signed bytes where red and green are.
+                // The offsets are where red and green are, each kept 128
+                // above its signed value.
                 let _ = write!(
                     body,
                     "    {{
-        vec2 d = vec2(tex.rg - 256 * (tex.rg / 128)) / 128.0;
+        vec2 d = vec2(tex.rg - 128) / 128.0;
         bump = vec2(u_bump{stage}.x * d.x + u_bump{stage}.z * d.y,
                     u_bump{stage}.y * d.x + u_bump{stage}.w * d.y);
 "

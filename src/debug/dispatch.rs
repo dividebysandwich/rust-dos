@@ -682,6 +682,7 @@ impl DebugHub {
                 Some(awe) => awe.snapshot(),
                 None => serde_json::json!({ "installed": false }),
             }),
+            Cmd::VgaDac => Reply::Json(super::status::vga_dac_json(&cpu.bus.vga)),
             Cmd::Exceptions => Reply::Json(pm::exceptions_json(cpu)),
             Cmd::Win32 => Reply::Json(super::win32::win32_json(cpu)),
             Cmd::Win9x => {

@@ -1,0 +1,166 @@
+CoInitialize = 00000000
+StgCreateDocfile(EMPTY) = 00000000
+  file: not there
+  Release = 0
+StgCreateDocfile(FULL) = 00000000
+  CreateStream = 00000000
+  Write = 00000000, 65536
+  Release = 0
+  file: 67584 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+EMPTY, mode 10:
+  file: 1536 bytes, major 3, minor 3E, sector shift 9, FAT sectors 1, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and FFFFFFFF
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 00000000, out set
+  EnumElements = 00000000
+    Next ended 00000001 after 0
+  OpenStream(Data) = 80030002, out NULL
+  OpenStream(Missing) = 80030002, out NULL
+  Release = 0
+FULL, mode 10:
+  file: 67584 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 00000000, out set
+  EnumElements = 00000000
+    element Data type 2 size 65536
+    Next ended 00000001 after 1
+  OpenStream(Data) = 00000000, out set
+  Read(65536) = 00000000, read 65536
+  OpenStream(Missing) = 80030002, out NULL
+  Release = 0
+CUT12K, mode 10:
+  file: 12288 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 00000000, out set
+  EnumElements = 00000000
+    element Data type 2 size 65536
+    Next ended 00000001 after 1
+  OpenStream(Data) = 00000000, out set
+  Read(65536) = 00000000, read 10240
+  OpenStream(Missing) = 80030002, out NULL
+  Release = 0
+CUT1536, mode 10:
+  file: 1536 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 00000000, out set
+  EnumElements = 00000000
+    element Data type 2 size 65536
+    Next ended 00000001 after 1
+  OpenStream(Data) = 00000000, out set
+  Read(65536) = 8003001E, read 0
+  OpenStream(Missing) = 80030002, out NULL
+  Release = 0
+CUT512, mode 10:
+  file: 512 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 8003001E, out NULL
+V4EMPTY, mode 10:
+  file: 12288 bytes, major 4, minor 3E, sector shift 12, FAT sectors 1, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and FFFFFFFF
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 80030105, out NULL
+V4EMPTY, mode 20:
+  file: 12288 bytes, major 4, minor 3E, sector shift 12, FAT sectors 1, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and FFFFFFFF
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 80030105, out NULL
+CUT12K, mode 20:
+  file: 12288 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgIsStorageFile = 00000000
+  StgOpenStorage = 00000000, out set
+  EnumElements = 00000000
+    element Data type 2 size 65536
+    Next ended 00000001 after 1
+  OpenStream(Data) = 00000000, out set
+  Read(65536) = 00000000, read 10240
+  OpenStream(Missing) = 80030002, out NULL
+  Release = 0
+CUT12K reads:
+  Read(16 at 0) = 00000000, read 16
+  Read(4096 at 0) = 00000000, read 4096
+  Read(65536 at 0) = 00000000, read 10240
+  Read(16 at 10230) = 00000000, read 10
+  Read(16 at 10240) = 00000000, read 0
+  Read(16 at 20000) = 00000000, read 0
+  Read(16 at 64000) = 00000000, read 0
+  Read(16 at 65000) = 00000000, read 0
+  Read(16 at 65520) = 00000000, read 0
+  Read(16 at 65536) = 00000000, read 0
+  Read(16 at 70000) = 00000000, read 0
+  CopyTo(65536 at 0) = 8003001E, read 8192, written 8192
+  CopyTo(65536 at 4096) = 8003001E, read 0, written 0
+  CopyTo(65536 at 6000) = 8003001E, read 0, written 0
+CUT1536 reads:
+  Read(16 at 0) = 8003001E, read 0
+  Read(4096 at 0) = 8003001E, read 0
+  Read(65536 at 0) = 8003001E, read 0
+  Read(16 at 10230) = 8003001E, read 0
+  Read(16 at 10240) = 8003001E, read 0
+  Read(16 at 20000) = 8003001E, read 0
+  Read(16 at 64000) = 8003001E, read 0
+  Read(16 at 65000) = 8003001E, read 0
+  Read(16 at 65520) = 8003001E, read 0
+  Read(16 at 65536) = 00000000, read 0
+  Read(16 at 70000) = 00000000, read 0
+  CopyTo(65536 at 0) = 8003001E, read 0, written 0
+  CopyTo(65536 at 4096) = 8003001E, read 0, written 0
+  CopyTo(65536 at 6000) = 8003001E, read 0, written 0
+FULL reads:
+  Read(16 at 0) = 00000000, read 16
+  Read(4096 at 0) = 00000000, read 4096
+  Read(65536 at 0) = 00000000, read 65536
+  Read(16 at 10230) = 00000000, read 16
+  Read(16 at 10240) = 00000000, read 16
+  Read(16 at 20000) = 00000000, read 16
+  Read(16 at 64000) = 00000000, read 16
+  Read(16 at 65000) = 00000000, read 16
+  Read(16 at 65520) = 00000000, read 16
+  Read(16 at 65536) = 00000000, read 0
+  Read(16 at 70000) = 00000000, read 0
+  CopyTo(65536 at 0) = 00000000, read 65536, written 65536
+  CopyTo(65536 at 4096) = 00000000, read 61440, written 61440
+  CopyTo(65536 at 6000) = 00000000, read 59536, written 59536
+WRITE:
+  StgOpenStorage(read-write) = 00000000
+  OpenStream = 00000000
+  Write(4 at 20000) = 00000000, wrote 4
+  Stat = 00000000, size 65536
+  Read(16 at 10240) = 00000000, read 16, first 07
+  Read(4 at 20000) = 00000000, read 4
+  Release = 0
+  file: 22052 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgOpenStorage again = 00000000
+  Read(65536) = 00000000, read 20004
+SETSIZE:
+  StgOpenStorage(read-write) = 00000000
+  OpenStream = 00000000
+  SetSize(30000) = 00000000
+  Stat = 00000000, size 30000
+  Read(16 at 10240) = 00000000, read 16, first FD
+  Read(4 at 20000) = 00000000, read 4
+  Release = 0
+  file: 32256 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgOpenStorage again = 00000000
+  Read(65536) = 00000000, read 30000
+COPYTO:
+  StgOpenStorage(read-write) = 00000000
+  OpenStream = 00000000
+  target = 00000000
+  CopyTo(65536) = 8003001E, read 8192, written 8192
+  Stat = 00000000, size 65536
+  Read(16 at 10240) = 00000000, read 0, first 00
+  Read(4 at 20000) = 00000000, read 0
+  Release = 0
+  file: 12288 bytes, major 3, minor 3E, sector shift 9, FAT sectors 2, dir start 1
+  mini FAT start FFFFFFFE, FAT sectors at 0 and 2
+  StgOpenStorage again = 00000000
+  Read(65536) = 00000000, read 10240
+done

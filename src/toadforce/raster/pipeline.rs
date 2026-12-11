@@ -370,7 +370,7 @@ fn tex(l: &Level1, stage: usize) -> Option<Tex> {
             Address::from_state(l.stage(stage, TSS_ADDRESSU)),
             Address::from_state(l.stage(stage, TSS_ADDRESSV)),
         ],
-        border: texel::from_word(l.stage(stage, TSS_BORDERCOLOR)),
+        border: texel::border(texture.format, l.stage(stage, TSS_BORDERCOLOR)),
         mag: filter(l.stage(stage, TSS_MAGFILTER)),
         min: filter(min),
         mip: match l.stage(stage, TSS_MIPFILTER) {

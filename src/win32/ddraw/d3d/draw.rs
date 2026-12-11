@@ -506,11 +506,12 @@ pub fn draw(
     order: Option<&[u32]>,
     flags: u32,
 ) -> Result<(), u32> {
-    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None)
+    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None, &[])
 }
 
-/// Draw as `draw` does, the vertices blended as `blend` says (Direct3D
-/// 8's geometry blending).
+/// Draw as `draw` does, the vertices blended as `blend` says. `clipped`
+/// holds the positions Direct3D 8's ProcessVertices kept, indexed by
+/// their place in `vertices`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_blended(
     cpu: &mut Cpu,
@@ -522,6 +523,7 @@ pub fn draw_blended(
     order: Option<&[u32]>,
     flags: u32,
     blend: Option<Blend>,
+    clipped: &[(usize, Clipped)],
 ) -> Result<(), u32> {
     check_kind(kind)?;
     // One setup for the card and the pipeline both: making it records
@@ -538,8 +540,9 @@ pub fn draw_blended(
         return Ok(());
     }
     let prims = primitives(kind, order, vertices.len())?;
+    let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
     let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
+    draw_set_up(cpu, id, &setup, layout, range, clip, &prims, flags);
     Ok(())
 }
 
@@ -757,8 +760,14 @@ fn draw_clipped(
         setup.blend = blend;
     }
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, vertices, clip, prims, flags);
+    draw_set_up(cpu, id, &setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Clip<'a> {
+    D3d7(&'a [Option<Clipped>]),
+    D3d8(&'a [(usize, Clipped)]),
 }
 
 /// `draw_clipped` with the pipeline's setup made already, of the
@@ -770,17 +779,26 @@ fn draw_set_up(
     setup: &Setup,
     layout: &Layout,
     range: Range,
-    clip: Option<&[Option<Clipped>]>,
+    clip: Option<Clip<'_>>,
     prims: &[Prim],
     flags: u32,
 ) {
-    if clip.is_none()
+    if !matches!(clip, Some(Clip::D3d7(_)))
         && let Some(sparse) = Sparse::of(prims, range.len())
     {
         let kept: Vec<Vertex> = sparse.kept.iter().map(|&i| range.get(i)).collect();
         let processed = {
             let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-            pipeline::process(setup, &kept, layout)
+            let mut processed = pipeline::process(setup, &kept, layout);
+            if let Some(Clip::D3d8(clipped)) = clip {
+                for (p, &index) in processed.iter_mut().zip(&sparse.kept) {
+                    if let Ok(i) = clipped.binary_search_by_key(&index, |&(i, _)| i) {
+                        let c = clipped[i].1;
+                        *p = pipeline::at_clip_coordinates(setup, p, c.clip, c.planes);
+                    }
+                }
+            }
+            processed
         };
         let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
         let unused = Unused {
@@ -796,9 +814,16 @@ fn draw_set_up(
     let vertices = &vertices[..];
     let mut processed = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-        pipeline::process(setup, vertices, layout)
+        let mut processed = pipeline::process(setup, vertices, layout);
+        if let Some(Clip::D3d8(clipped)) = clip {
+            for &(i, c) in clipped {
+                processed[i] =
+                    pipeline::at_clip_coordinates(setup, &processed[i], c.clip, c.planes);
+            }
+        }
+        processed
     };
-    if let Some(clip) = clip {
+    if let Some(Clip::D3d7(clip)) = clip {
         for ((p, v), c) in processed.iter_mut().zip(vertices).zip(clip) {
             if let Some(c) = c
                 && setup.view_map.screen(c.clip).map(f32::to_bits) == v.position.map(f32::to_bits)
@@ -808,7 +833,7 @@ fn draw_set_up(
         }
     }
     let drawn = rasterize(cpu, id, setup, &processed, prims);
-    if clip.is_some() {
+    if matches!(clip, Some(Clip::D3d7(_))) {
         // ProcessVertices put their clip codes in the clip status
         // already. Drawn, they are screen vertices, which add none:
         // counted again, a draw of some of them would add the codes

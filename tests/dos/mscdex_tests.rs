@@ -657,7 +657,7 @@ fn catalog_number_and_track_flags_from_the_sheet() {
         .mount_drive(3, &cue, MountOptions::default(), false)
         .unwrap();
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 2]), 0x0100);
-    assert_eq!(cpu.bus.read_8(BUFFER + 6), 0x30, "copy permitted, pre-emphasis");
+    assert_eq!(cpu.bus.read_8(BUFFER + 6), 0x31, "copy permitted, pre-emphasis, ADR 1");
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0E]), 0x0100);
     let upc: Vec<u8> = (2..9).map(|i| cpu.bus.read_8(BUFFER + i)).collect();
     assert_eq!(upc, [0x01, 0x23, 0x45, 0x67, 0x89, 0x01, 0x20]);
@@ -670,9 +670,9 @@ fn table_of_contents() {
     assert_eq!((cpu.bus.read_8(BUFFER + 1), cpu.bus.read_8(BUFFER + 2)), (1, 2));
     assert_eq!(cpu.bus.read_32(BUFFER + 3), redbook(audio_start + 10));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 1]), 0x0100);
-    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(0), 0x40));
+    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(0), 0x41));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 2]), 0x0100);
-    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(audio_start), 0x00));
+    assert_eq!((cpu.bus.read_32(BUFFER + 2), cpu.bus.read_8(BUFFER + 6)), (redbook(audio_start), 0x01));
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x0B, 3]), 0x8108);
     assert_eq!(ioctl(&mut cpu, 0x03, &[0x08]), 0x0100);
     assert_eq!(cpu.bus.read_32(BUFFER + 1), audio_start + 10);

@@ -15,7 +15,7 @@
 //! it is (`mouse_taken`), as on Windows; the keyboard's messages go on
 //! whatever DirectInput has.
 
-use super::device::{DISCL_EXCLUSIVE, DISCL_FOREGROUND};
+use super::device::DISCL_FOREGROUND;
 use super::objects::{self, JOYSTICK, KEYBOARD, MOUSE};
 use super::state;
 use crate::cpu::Cpu;
@@ -145,7 +145,11 @@ pub fn is_foreground(cpu: &Cpu, hwnd: u32) -> bool {
 }
 
 /// Devices acquired in the foreground whose window isn't the foreground
-/// window lose acquisition, and their events are set.
+/// window lose acquisition, and their events are set. Exclusive or not,
+/// reading one gives DIERR_INPUTLOST then until the program calls
+/// Acquire or Unacquire, as on Windows 98 SE: Formula 1 reacquires its
+/// keyboard only on DIERR_INPUTLOST, after its intro film took the
+/// foreground (fixtures/probe-dinput-focus-lost).
 pub fn check_foreground(cpu: &mut Cpu) {
     let foreground: Vec<(u32, u32)> = state(cpu)
         .devices_mut()
@@ -159,7 +163,7 @@ pub fn check_foreground(cpu: &mut Cpu) {
         }
         let d = super::device::dev(cpu, id);
         d.acquired = false;
-        d.lost = d.coop & DISCL_EXCLUSIVE != 0;
+        d.lost = true;
         events.push(d.event);
     }
     signal(cpu, &events);

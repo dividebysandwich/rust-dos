@@ -191,6 +191,27 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   driver's video mode (0 mono, 1 pages, 2 lines), the page select register,
   how often it was written and how often the game read the head tracker
   (`polls`), and whether the shutter glasses' 3D BIOS has its glasses on.
+- **Read the VGA DAC with `/api/vga/dac`** (`features` has `vga_dac`).
+  The status's `video.vga.dac` has only the first 64 entries; this has
+  all 256, as `RRGGBB` of 6 or 8 bits a component (`bits`), which a
+  256-colour mode's palette effects need. It also gives the pixel mask,
+  `read_index` (what a read of 3C9h takes), `write_index` (what a write
+  takes), the `component` the two share, so a half-written entry shows,
+  and `state`, what 3C7h reads. Reading it moves no index, unlike reading
+  3C9h in the guest. An adapter without a DAC (EGA, CGA, Tandy, PCjr,
+  Hercules) answers `"present": false`. A 3dfx Banshee's or Voodoo3's
+  desktop and the ToadForce's 8-bit modes use the card's own palette,
+  which this doesn't show. On an ET4000, 3C6h also reads the Sierra
+  command register (in `video.et4000`), and `mask` is only the pixel
+  mask. A Vérité's RAMDAC writes these entries, but keeps its own
+  index, component and mask, which the fields here don't show.
+- **Check whether the program steers with the mouse with `/api/status`
+  → `mouse.steering`.** True when the program steers with the mouse's
+  motion (it reads the driver's motion, has DirectInput's mouse, or, in
+  the built-in Windows, hid the cursor and holds the capture or keeps
+  putting the cursor back with SetCursorPos). A click on the window then
+  captures the mouse, and with `mouse_autocapture` so does the pointer
+  coming over it.
 - **Check which host GPU draws with `/api/status` → `display`.** It is
   the log's `[DISPLAY]` line: with OpenGL, the API and version the window
   got ("OpenGL 4.6 core", "OpenGL ES 3.0"), the driver's version string,
@@ -650,6 +671,13 @@ its entry point.
   `false` turns either off.
 - **How the last program ended:** `/api/status` has `program`, the program
   running (empty at the prompt), and `last_exit`.
+- **Whether the setup went wrong:** `/api/status` has `warnings`, the
+  log's warning lines since the machine was made (`[CONFIG] Warning:
+  ...`, `[DISK] Warning: ...`), the first 100. Check it is empty before
+  trusting a run: a configuration line that couldn't be used is told
+  there. A drive that can't be set up stops the start instead, with the
+  error on stderr. `fixtures/run.py` ends a run on a warning unless
+  `--allow-warning` names it.
 
 Otherwise, find out where the program was loaded. The log says so:
 
@@ -2020,10 +2048,12 @@ the software rasterizer's. A game that detects no card usually left
 - **Register writes:** `bus_writes` counts the writes that reached the
   card through the bus one at a time, `write_runs` the runs of writes
   that came in one call, and `run_writes` the writes in those runs. Each
-  triangle the built-in Glide draws is a run, split after each write
-  that the machine has to act on first, such as one that waits for a
-  full FIFO. The bus reads the held swap and the emulated time once for
-  a run.
+  triangle the built-in Glide draws is a run, and so is each row of its
+  grLfbWriteRegion, except a 16-bit pixel alone in its dword at either
+  end of the row, which is a bus write of its own. A run is split after
+  each write that the machine has to act on first, such as one that
+  waits for a full FIFO. The bus reads the held swap and the emulated
+  time once for a run.
 - **Triangle state:** `raster_states` counts the triangles that made
   what they draw with (the modes, colours, clip rectangle, fog table
   and texture units) anew, from the card's creation. The others drew
@@ -2182,6 +2212,23 @@ Windows starting, or the program ending). Those set no limit on the
 speed, as what a start does once (opening files, compiling code) says
 nothing of what the host has. A real-mode program started from the DOS
 prompt doesn't start the count over.
+
+A measurement that fell behind sets a limit on the speed, and the limit
+is tried once the host has kept up for a while: after 2 s of emulated
+time at it at first, and after 4, 8 and then 15 s for each trial that
+failed by falling behind again within 15 s. A trial that holds for 15 s
+halves the wait. When the game drew frames at a speed it kept up at, a
+trial after the shortest wait ends the limit and goes back to that
+speed. Otherwise the limit rises halfway to the speed that fell, and
+ends once it reaches the top of the search.
+
+`/api/stats` → `auto.limits` counts the limits set where none was,
+`auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`
+the trials that failed. In the trace, each measurement's line ends with
+`limit=` (the limit: its `most`, the windows of 0.5 s `left` before its
+trial, and the speed it goes `back` to), `wait=` (the windows the next
+limit waits) and `spans=` (the windows the measurement took), and lines
+starting `[auto] limit at` and `[auto] a trial failed` mark the trials.
 
 A frame in which the host spent 4 ms or more blocked in its own file
 reads and opens (calls of 1 ms or more each: a file it doesn't have in

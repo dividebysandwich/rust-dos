@@ -107,6 +107,8 @@ const LOG_BACKLOG_LINES: usize = 1000;
 /// The backlog's last line when it fills up.
 const LOG_BACKLOG_FULL: &str =
     "[DEBUG] Later lines from before the debug server started are only in the log file";
+/// The most lines `Bus::warnings` keeps.
+const WARNINGS_KEPT: usize = 100;
 /// An observer of the log's lines (`Bus::log_hook`).
 pub type LogHook = Box<dyn FnMut(&str)>;
 /// An observer of the mixed audio (`Bus::audio_hook`).
@@ -229,6 +231,12 @@ pub struct Bus {
     pub boot_cdrom: bool,
     /// Windows' idle call-outs wait for the next event (`idle_hint`).
     pub idle_hint: bool,
+    /// Of `Clock::stalled`, the counts a program let pass by saying it is
+    /// idle (`idle_until_event`, `release_time_slice`). It had nothing to
+    /// do then, so the host's speed doesn't count them as a stall that
+    /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
+    /// between two points count, so a save state leaves it out.
+    pub yielded: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -515,6 +523,11 @@ pub struct Bus {
     /// program started, by the hash of the kind's key. The log's, and
     /// left out of save states.
     limited_logs: std::collections::HashMap<u64, u8>,
+    /// The warnings logged since the machine was made, as their log lines
+    /// (`[CONFIG] Warning: ...`), the first `WARNINGS_KEPT` of them: what
+    /// /api/status shows, so that a script can tell a run whose setup
+    /// went wrong. The host's, and left out of save states.
+    pub warnings: Vec<String>,
 
     /// Generation counter for every block of RAM (`GEN_SHIFT`). Bumped on
     /// every write inside the Bus write helpers. The decoded-instruction
@@ -2862,13 +2875,21 @@ impl Bus {
     pub fn idle_until_event(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().unwrap_or(now + IDLE_SLICE_TICKS).max(now);
-        self.clock.stall_to(until);
+        self.yield_to(until);
     }
 
     pub fn release_time_slice(&mut self) {
         let now = self.clock.now_ticks();
         let until = self.next_event().map_or(now + IDLE_SLICE_TICKS, |t| t.min(now + IDLE_SLICE_TICKS));
-        self.clock.stall_to(until);
+        self.yield_to(until);
+    }
+
+    /// Stall to PIT tick `ticks` for a program that said it is idle
+    /// (`yielded`).
+    fn yield_to(&mut self, ticks: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall_to(ticks);
+        self.yielded += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its
@@ -4180,6 +4201,9 @@ impl Bus {
 
     /// Write a line to the log file and the debug server's log.
     pub fn log_string(&mut self, s: &str) {
+        if is_warning(s) && self.warnings.len() < WARNINGS_KEPT {
+            self.warnings.push(s.to_string());
+        }
         if let Some(log) = &mut self.log_file {
             log.write_line(s);
         }
@@ -4266,6 +4290,15 @@ pub struct Scanout {
     pub device: &'static str,
     pub name: String,
     pub bpp: Option<u32>,
+}
+
+/// Whether the log line `line` is a warning: a tag such as `[CONFIG]`,
+/// then `Warning: `.
+fn is_warning(line: &str) -> bool {
+    line.starts_with('[')
+        && line
+            .split_once("] ")
+            .is_some_and(|(tag, rest)| !tag.contains(' ') && rest.starts_with("Warning: "))
 }
 
 /// The tick of the look for the clock's alarm after tick `now`: the next

@@ -367,14 +367,18 @@ pub fn media(cpu: &mut Cpu, i: usize) -> Option<Arc<Media>> {
     if element.is_empty() {
         return None;
     }
-    let m = Arc::new(read(cpu, i).ok()?);
+    let m = Arc::new(read(cpu, i, media::read_again).ok()?);
     video(cpu, i).media = Some(m.clone());
     Some(m)
 }
 
-/// Reads the device `i`'s element (`element_bytes`).
-fn read(cpu: &mut Cpu, i: usize) -> Result<Media, u32> {
-    let bytes = element_bytes(cpu, i)?;
+/// Reads the device `i`'s element (`element_bytes`) with `with`.
+fn read(
+    cpu: &mut Cpu,
+    i: usize,
+    with: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Media, u32> {
+    let bytes = element_bytes(cpu, i, with)?;
     Media::parse(&bytes, is_mpeg(cpu, i)).ok_or(MCIERR_INVALID_FILE)
 }
 
@@ -503,7 +507,7 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
             .map(|(_, m)| m.clone());
         let m = match cached {
             Some(m) => m,
-            None => match read(cpu, i) {
+            None => match read(cpu, i, media::open_file) {
                 Ok(m) => Arc::new(m),
                 Err(e) => return e,
             },

@@ -425,6 +425,8 @@ fn read_records(cpu: &mut Cpu, fcb: u32, record: u32, count: u32) -> (u32, u8) {
     if data.is_empty() {
         return (0, 0x01);
     }
+    // The drive's time and noise, as a handle's read takes them.
+    super::int21::bus_file_io(&mut cpu.bus, handle, data.len() as u32, Some(false));
     let whole = data.len() as u32 / size;
     let partial = !(data.len() as u32).is_multiple_of(size);
     let mut padded = data;
@@ -462,6 +464,8 @@ fn write_records(cpu: &mut Cpu, fcb: u32, record: u32, count: u32) -> (u32, u8) 
         return (0, 0x01);
     }
     let written = cpu.bus.disk.write_file(handle, &data).unwrap_or(0) as u32;
+    // The drive's time and noise, as a handle's write takes them.
+    super::int21::bus_file_io(&mut cpu.bus, handle, written, Some(true));
     let end = at + written as u64;
     if end > cpu.bus.guest_read_32(fcb + 0x10) as u64 {
         cpu.bus.guest_write_32(fcb + 0x10, end as u32);

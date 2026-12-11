@@ -376,12 +376,11 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 12276 tests executed (0 marked as todo, 424 failures), 6 skipped.
+user32/msg: msg: 13217 tests executed (0 marked as todo, 338 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
-user32/msg: failed msg.c:8462
 user32/msg: skipped msg.c:12177
-user32/msg: failed msg.c:10734 (x47)
-user32/msg: failed msg.c:10731 (x3)
+user32/msg: failed msg.c:10734 (x41)
+user32/msg: failed msg.c:10731 (x2)
 user32/msg: failed msg.c:10729 (x2)
 user32/msg: failed msg.c:9529
 user32/msg: skipped msg.c:9545
@@ -390,46 +389,38 @@ user32/msg: failed msg.c:8760
 user32/msg: failed msg.c:8781
 user32/msg: failed msg.c:8785
 user32/msg: failed msg.c:8795
-user32/msg: failed msg.c:4496 (x6)
 user32/msg: failed msg.c:4507
-user32/msg: failed msg.c:4515
 user32/msg: failed msg.c:4528
 user32/msg: failed msg.c:4558
 user32/msg: failed msg.c:4562 (x2)
 user32/msg: failed msg.c:4566
 user32/msg: failed msg.c:4575
-user32/msg: failed msg.c:4578 (x3)
 user32/msg: failed msg.c:4588
 user32/msg: failed msg.c:3971 (x4)
 user32/msg: failed msg.c:4013 (x4)
 user32/msg: failed msg.c:4603
 user32/msg: failed msg.c:4690
-user32/msg: failed msg.c:4693 (x7)
+user32/msg: failed msg.c:4693
 user32/msg: failed msg.c:4711
 user32/msg: failed msg.c:4718
-user32/msg: failed msg.c:4733 (x6)
 user32/msg: failed msg.c:4745
 user32/msg: failed msg.c:4750
 user32/msg: failed msg.c:4766
 user32/msg: failed msg.c:4768
-user32/msg: failed msg.c:4801
 user32/msg: failed msg.c:4925 (x2)
 user32/msg: failed msg.c:4157
 user32/msg: failed msg.c:4165
 user32/msg: failed msg.c:4171
 user32/msg: failed msg.c:4177
 user32/msg: failed msg.c:4205
-user32/msg: failed msg.c:4220 (x10)
-user32/msg: failed msg.c:4223
+user32/msg: failed msg.c:4220
 user32/msg: failed msg.c:4239
-user32/msg: failed msg.c:4244 (x10)
-user32/msg: failed msg.c:4256 (x10)
-user32/msg: failed msg.c:4269 (x6)
+user32/msg: failed msg.c:4244
+user32/msg: failed msg.c:4256
 user32/msg: failed msg.c:4274 (x2)
 user32/msg: failed msg.c:4951 (x2)
 user32/msg: failed msg.c:4959 (x2)
 user32/msg: failed msg.c:4967 (x2)
-user32/msg: failed msg.c:4975 (x2)
 user32/msg: failed msg.c:4983
 user32/msg: failed msg.c:4993 (x5)
 user32/msg: failed msg.c:5001 (x2)
@@ -445,7 +436,6 @@ user32/msg: failed msg.c:5076
 user32/msg: failed msg.c:5081
 user32/msg: failed msg.c:5086
 user32/msg: failed msg.c:5093 (x3)
-user32/msg: failed msg.c:3378
 user32/msg: failed msg.c:3452 (x15)
 user32/msg: failed msg.c:3466
 user32/msg: failed msg.c:3488
@@ -464,7 +454,7 @@ user32/msg: failed msg.c:3670
 user32/msg: failed msg.c:3683
 user32/msg: failed msg.c:3696
 user32/msg: failed msg.c:3716 (x3)
-user32/msg: failed msg.c:3732 (x6)
+user32/msg: failed msg.c:3732 (x2)
 user32/msg: failed msg.c:3754
 user32/msg: failed msg.c:3773
 user32/msg: failed msg.c:3788
@@ -498,10 +488,6 @@ user32/msg: failed msg.c:6415
 user32/msg: failed msg.c:6418
 user32/msg: failed msg.c:6427
 user32/msg: failed msg.c:6445
-user32/msg: failed msg.c:6454
-user32/msg: failed msg.c:6458
-user32/msg: failed msg.c:6462
-user32/msg: failed msg.c:6489
 user32/msg: skipped msg.c:6692
 user32/msg: failed msg.c:7171 (x6)
 user32/msg: failed msg.c:7180 (x7)
@@ -513,14 +499,10 @@ user32/msg: failed msg.c:7310
 user32/msg: skipped msg.c:8103
 user32/msg: failed msg.c:8928 (x10)
 user32/msg: failed msg.c:9028 (x3)
-user32/msg: failed msg.c:9066
-user32/msg: failed msg.c:9096
-user32/msg: failed msg.c:9107
 user32/msg: failed msg.c:9304 (x2)
 user32/msg: failed msg.c:9321 (x2)
 user32/msg: failed msg.c:11071
-user32/msg: failed msg.c:11082 (x8)
-user32/msg: failed msg.c:11092
+user32/msg: failed msg.c:11092 (x2)
 user32/msg: failed msg.c:11098
 user32/msg: failed msg.c:10365
 user32/msg: failed msg.c:10369
@@ -558,7 +540,7 @@ user32/text: text: 197 tests executed (0 marked as todo, 0 failures), 2 skipped.
 user32/text: skipped text.c:119
 user32/text: skipped text.c:554
 user32/uitools: uitools: 6 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/win: win: 10474 tests executed (0 marked as todo, 29 failures), 8 skipped.
+user32/win: win: 11722 tests executed (0 marked as todo, 27 failures), 8 skipped.
 user32/win: skipped win.c:5400
 user32/win: skipped win.c:2891
 user32/win: failed win.c:4436
@@ -568,8 +550,6 @@ user32/win: failed win.c:496
 user32/win: failed win.c:573
 user32/win: skipped win.c:3390
 user32/win: failed win.c:2366
-user32/win: failed win.c:2386
-user32/win: failed win.c:2397
 user32/win: failed win.c:2407
 user32/win: failed win.c:5261
 user32/win: failed win.c:3088

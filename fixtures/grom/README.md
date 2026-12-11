@@ -2,38 +2,69 @@
 
 The CD release on two discs, installed on the built-in Windows 98 SE.
 Its version is unknown; the files the scene depends on are in
-`files.json`. `LAUNCH.EXE` is protected by SafeDisc, whose DLL joins the
-16-bit `SIntf16.dll` (written to `C:\WINDOWS\SYSTEM` as it starts) with
-flat thunks.
+`files.json`. `LAUNCH.EXE` is protected by SecuROM 4.84, whose DLL joins
+the 16-bit `SIntf16.dll` (written to `C:\WINDOWS\SYSTEM` as it starts)
+with flat thunks. The protection's check reads the disc's subchannel and
+its DPM data (where the sectors lie on the disc), so the disc has to be
+an image that keeps both.
 
 ## Setup
 
 - `game`: the installed C: drive's folder, with `Program Files\Grom`
   and `WINDOWS` at its top. Mounted as C: with an overlay.
-- `disc`: the second disc's CUE sheet (`grom2.cue`), which names its
-  image (`grom2.bin`). Mounted as D:. With the first disc, the game asks
-  for the second.
+- `disc`: the second disc as an Alcohol 120% descriptor (`.mds`) that
+  holds its DPM data, with the `.bin` it names and the `.sub` of its
+  subchannel beside it, named as in `files.json`. Mounted as D:. With
+  the first disc, the game asks for the second.
 
-## launch: from power-on
+A plain BIN and CUE sheet of the same disc, with the same sectors but no
+subchannel or DPM data, fails the protection's check: `GROM.EXE` then
+ends with exit code 6 at about 30 s, with no window or message. The
+plan that this folder had before used such an image.
 
-`launch.plan.json` with `voodoo3.conf` (Voodoo3, Pentium II, 128 MB, the
-built-in Windows 98 SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`. No
-input; a shot every 15 s to 120 s.
+## tutorial: from power-on to the first level's tutorial
 
-The SafeDisc DLL's `ThunkConnect32` loads `SIntf16.dll`, whose entry
-calls `KERNEL.AllocSelector` and `KERNEL.FreeSelector`, and the two
-blocks join. `GROM.EXE` then ends with exit code 6 at about 30 s, with
-no window or message, and the shots from 30 s on are the DOS prompt.
-That happens on main 66b77eb1a too; why isn't known.
+`tutorial.plan.json` with `toadforce.conf` (ToadForce, drawn in software
+in the deterministic run, Pentium II, 128 MB, the built-in Windows 98
+SE). The autoexec starts `RUN\BIN\LAUNCH.EXE`, which starts `GROM.EXE`.
 
-    python fixtures/run.py fixtures/grom/launch.plan.json --setup voodoo3
-      --exe EXE --work DIR --name NAME --arg game=C_FOLDER --arg disc=CUE
+    python fixtures/run.py fixtures/grom/tutorial.plan.json --setup toadforce
+      --exe EXE --work DIR --name NAME --arg game=C_FOLDER --arg disc=MDS
 
-Results of main 66b77eb1a and #3432 1d2dc1334, the same at every stop
-(`compare.py --table`):
+- **menu**: a wait for the return from the call of `mmioOpenA` at
+  `0053E004`, the first sound file the game opens, which is the main
+  menu's sound as the menu comes up under the pointer (at 50.3 s). 3 s
+  later the shot `menu`, and a click on New game. The game then plays
+  its film (`INTRO.AVI`, 102 s), with the shots `film` (+5 s) and
+  `film-later` (+7 s) on its opening text.
+- **level**: a wait for the return from the first indexed draw of
+  `D3D_RD.DLL` (`1000736D`), the first frame of the first level (at
+  163.0 s). The stops after it: `level` (+2 s, Grom and Petr talk,
+  "Auto-saving"), `petr` (+15 s), `airship` (+60 s), `tutorial`
+  (+100 s: the tutorial asks for a click on Grom's face, and the party
+  can be moved). There the plan clicks Grom's face, at `grom-selected`
+  (+103 s) a spot on the path, and at `walked` (+108 s) Grom has
+  walked there.
 
-| Stop (ms) | Instructions | Picture |
+Before #3851, the film ended at once, as its first frame couldn't be
+read (#3844), and the level came at 60.8 s: `film` and `film-later`
+were black.
+
+On a Voodoo3, `GROM.EXE` stops before the menu, with the game's
+assertion `screen.Init(64, 64)` failing: the game needs A8R8G8B8
+textures, which the Voodoo3 doesn't have (#645). The plan has no
+Voodoo3 setup for that reason.
+
+Results of 0954f501b, #3851's branch (`compare.py --table`):
+
+| Stop | Instructions | Picture |
 |---|---|---|
-| 15000 | 92,903,842 | `39350e04813015423835ddb06c95fd1e` |
-| 30000 | 101,142,247 | `59257fde0a67f396723a99aa14f8bcf8` |
-| 120000 | 101,253,553 | `59257fde0a67f396723a99aa14f8bcf8` |
+| menu+3000 | 3,369,447,268 | `027669269ceec9c6f20ce15387287853` |
+| menu+5000 | 3,447,310,571 | `c198b88cc94185beadf13030e7a1dd4d` |
+| menu+7000 | 3,503,542,730 | `7121364d809081db971752cfe9d396db` |
+| level+2000 | 7,145,255,096 | `bdf7a9e7e2bbf4f03e7ac197c103c144` |
+| level+15000 | 8,431,473,975 | `5170e0eefa28c08b5a1f2711a4d292d4` |
+| level+60000 | 12,802,866,493 | `51c536c7761bafe7b6b1e971ecd155d6` |
+| level+100000 | 16,765,946,735 | `685b970661b0d79976ef53fd394c728c` |
+| level+103000 | 17,063,624,789 | `b9bf87ddb3ad0f5f451b8678f639ad07` |
+| level+108000 | 17,559,731,681 | `00464956dd45ce22579120d8ed857821` |

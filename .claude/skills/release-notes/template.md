@@ -25,7 +25,8 @@ the pull request. Leave the section out when nothing breaks. -->
 
 ### Highlights
 
-<!-- 4 to 6 of the largest changes a user sees, a paragraph each. -->
+<!-- At most 6 mechanisms users meet across programs, a paragraph each;
+games appear only as examples (SKILL.md, step 5). -->
 
 #### The Voodoo3 on the GPU in RetroArch
 

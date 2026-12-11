@@ -137,6 +137,7 @@ fn router(state: AppState) -> Router {
         .route("/api/gus", get(gus))
         .route("/api/sound", get(sound))
         .route("/api/awe32", get(awe32))
+        .route("/api/vga/dac", get(vga_dac))
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
@@ -2069,6 +2070,10 @@ async fn awe32(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Awe32, DEFAULT_TIMEOUT).await
 }
 
+async fn vga_dac(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::VgaDac, DEFAULT_TIMEOUT).await
+}
+
 async fn exceptions(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Exceptions, DEFAULT_TIMEOUT).await
 }
@@ -2730,6 +2735,12 @@ STATUS / SCREEN
   GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
                                            SHA-256 of the unscaled picture without cursors,
                                            blinking text shown; with width, height, mode
+  GET  /api/vga/dac                        the VGA DAC's 256 entries ("RRGGBB", bits 6 or 8),
+                                           mask, read_index (3C9h reads) and write_index
+                                           (writes), the component they share, state (what
+                                           3C7h reads), adapter; reads move no index;
+                                           "present":false without a DAC (EGA, CGA, ...)
+                                           (features has "vga_dac")
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the

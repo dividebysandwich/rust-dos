@@ -1,0 +1,11 @@
+mode before E9
+4001h gives 4001
+mode in the test 13
+screen in the test 640 by 480
+RealizePalette in the test changes 0 DAC bytes
+4002h gives 4002
+4006h gives 4006
+mode after E9
+WM_DISPLAYCHANGE 0 times
+RealizePalette after changes 0 DAC bytes
+done

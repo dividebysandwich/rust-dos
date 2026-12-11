@@ -337,6 +337,8 @@ fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
         "DSOUND.DLL" => Some((77, 7)),
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => Some((177, 9)),
+        // Through Instrument_SetPatch, before IKsControl's methods.
+        "DMUSIC.DLL" => Some((63, 9)),
         _ => None,
     }
 }

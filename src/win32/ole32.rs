@@ -491,10 +491,6 @@ const MALLOC: usize = 1;
 
 const IID_IMALLOC: Guid = Guid::new(2, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
-/// CLSCTX_INPROC_SERVER and CLSCTX_INPROC_HANDLER: the contexts a built-in
-/// class has.
-const CLSCTX_INPROC: u32 = 0x3;
-
 /// OLE32's state: the system's, kept per thread and process.
 #[derive(Clone, Debug, Default)]
 pub struct State {

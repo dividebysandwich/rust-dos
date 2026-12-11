@@ -7,7 +7,6 @@ pub mod b6t;
 pub mod ccd;
 #[cfg(feature = "chd")]
 pub mod chd;
-pub mod copylok;
 pub mod cue;
 #[cfg(feature = "cdaudio")]
 pub mod decoded;
@@ -16,8 +15,9 @@ pub mod folder;
 pub mod image;
 pub mod iso9660;
 pub mod mds;
-pub mod safedisc;
+pub mod protection;
 pub mod timing;
+pub mod udf;
 
 /// Bytes of user data in a data sector.
 pub const DATA_SECTOR: usize = 2048;
