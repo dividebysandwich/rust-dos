@@ -2005,6 +2005,9 @@ const SCREEN_USER32: (&str, &[&str]) = (
         "IsWindowVisible",
         "GetWindowLongA",
         "SetWindowLongA",
+        "SendNotifyMessageA",
+        "PostMessageA",
+        "SendMessageA",
     ],
 );
 const S_CREATE_WINDOW: usize = 0;
@@ -2019,12 +2022,18 @@ const S_GET_WINDOW_RECT: usize = 8;
 const S_IS_WINDOW_VISIBLE: usize = 9;
 const S_GET_WINDOW_LONG: usize = 10;
 const S_SET_WINDOW_LONG: usize = 11;
+const S_SEND_NOTIFY_MESSAGE: usize = 12;
+const S_POST_MESSAGE: usize = 13;
+const S_SEND_MESSAGE: usize = 14;
 /// DirectDrawCreate, after SCREEN_USER32's.
-const S_DIRECT_DRAW_CREATE: usize = 12;
+const S_DIRECT_DRAW_CREATE: usize = 15;
 
 const DD_RESTORE_DISPLAY_MODE: u32 = 19;
 const WM_DISPLAYCHANGE: u32 = 0x7E;
 const PM_REMOVE: u32 = 1;
+const GWL_WNDPROC: i32 = -4;
+const WM_USER: u32 = 0x400;
+const HWND_BROADCAST: u32 = 0xFFFF;
 const ENUM_CURRENT_SETTINGS: u32 = 0xFFFF_FFFF;
 const DISP_CHANGE_BADMODE: u32 = -2i32 as u32;
 
@@ -2034,7 +2043,15 @@ const POINT2: u32 = 0x908;
 const MSG: u32 = 0x910;
 const MODE: u32 = 0x940;
 const MODE2: u32 = 0x9C0;
-const SCREEN_DATA_SIZE: usize = 0xA40;
+/// What `log_display_changes`'s window procedure keeps: the number of
+/// WM_DISPLAYCHANGE messages, then for each of the first four its
+/// wParam, its lParam and PHASE then.
+const SEEN: u32 = 0xA40;
+/// Where the program counts the calls it made, for SEEN: odd within a
+/// call, even after it.
+const PHASE: u32 = 0xA80;
+const OLD_PROC: u32 = 0xA84;
+const SCREEN_DATA_SIZE: usize = 0xA90;
 
 /// The data of the screen programs: `data`'s, and room for their own.
 fn screen_data() -> Vec<u8> {
@@ -2096,10 +2113,69 @@ fn display_change(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<()
     c.api(a, l, S_PEEK_MESSAGE, &args)
 }
 
+/// Put a procedure in front of HWND's that keeps the WM_DISPLAYCHANGE
+/// messages it gets in SEEN, with PHASE, and passes every message on.
+/// Messages from WM_USER on it keeps there as well, with the message in
+/// place of the wParam. Its SetWindowLongA keeps no result.
+fn log_display_changes(a: &mut CodeAssembler, l: &Layout) -> Result<(), IcedError> {
+    let (mut start, mut pass) = (a.create_label(), a.create_label());
+    let (mut display, mut kept) = (a.create_label(), a.create_label());
+    a.call(start)?;
+    a.cmp(dword_ptr(esp + 8), WM_DISPLAYCHANGE)?;
+    a.je(display)?;
+    a.cmp(dword_ptr(esp + 8), WM_USER)?;
+    a.jb(pass)?;
+    a.set_label(&mut display)?;
+    a.mov(eax, dword_ptr(l.at(SEEN)))?;
+    a.cmp(eax, 4)?;
+    a.jae(pass)?;
+    a.inc(dword_ptr(l.at(SEEN)))?;
+    a.imul_3(eax, eax, 12)?;
+    a.mov(ecx, dword_ptr(esp + 12))?;
+    a.cmp(dword_ptr(esp + 8), WM_DISPLAYCHANGE)?;
+    a.je(kept)?;
+    a.mov(ecx, dword_ptr(esp + 8))?;
+    a.set_label(&mut kept)?;
+    a.mov(dword_ptr(eax + l.at(SEEN + 4) as i32), ecx)?;
+    a.mov(ecx, dword_ptr(esp + 16))?;
+    a.mov(dword_ptr(eax + l.at(SEEN + 8) as i32), ecx)?;
+    a.mov(ecx, dword_ptr(l.at(PHASE)))?;
+    a.mov(dword_ptr(eax + l.at(SEEN + 12) as i32), ecx)?;
+    a.set_label(&mut pass)?;
+    a.jmp(dword_ptr(l.at(OLD_PROC)))?;
+    a.set_label(&mut start)?;
+    a.pop(eax)?;
+    a.push(eax)?;
+    a.push(GWL_WNDPROC)?;
+    a.push(dword_ptr(l.at(HWND)))?;
+    a.call(l.import(S_SET_WINDOW_LONG))?;
+    a.mov(dword_ptr(l.at(OLD_PROC)), eax)
+}
+
+/// Make the call that `f` makes within the next two values of PHASE.
+fn in_phase(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: impl FnOnce(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> Result<(), IcedError> {
+    a.inc(dword_ptr(l.at(PHASE)))?;
+    f(a)?;
+    a.inc(dword_ptr(l.at(PHASE)))
+}
+
+/// The WM_DISPLAYCHANGE `n` that `log_display_changes` kept: its wParam,
+/// lParam and PHASE.
+fn seen(cpu: &Cpu, data: u32, n: u32) -> [u32; 3] {
+    let at = data + SEEN + 4 + 12 * n;
+    [peek(cpu, at), peek(cpu, at + 4), peek(cpu, at + 8)]
+}
+
 /// Full screen at 800x600 from a 640x480 window, as Enemy Infestation
 /// sets it: the screen's size, the cursor put at the bottom right, the
-/// window's rectangle, the WM_DISPLAYCHANGE the window got, and the
-/// size and the cursor after RestoreDisplayMode.
+/// window's rectangle, a WM_DISPLAYCHANGE left in the queue, and the
+/// size and the cursor after RestoreDisplayMode. The window's procedure
+/// keeps the WM_DISPLAYCHANGE messages it gets (`log_display_changes`),
+/// SetDisplayMode being PHASE 1 and RestoreDisplayMode 3.
 fn mode_screen_program() -> (Vec<u8>, u32) {
     program(
         &[SCREEN_USER32, ("DDRAW.DLL", &["DirectDrawCreate"])],
@@ -2107,19 +2183,20 @@ fn mode_screen_program() -> (Vec<u8>, u32) {
         |a, l| {
             let mut c = Calls { next: 0 };
             screen_window(a, l, &mut c, (640, 480))?;
+            log_display_changes(a, l)?;
             let create = [Arg::I(0), Arg::At(DD), Arg::I(0)];
             c.api(a, l, S_DIRECT_DRAW_CREATE, &create)?;
             let level = Arg::I(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN);
             c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &[Arg::Val(HWND), level])?;
             let mode = [Arg::I(800), Arg::I(600), Arg::I(8)];
-            c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+            in_phase(a, l, |a| c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode))?;
             screen_metrics(a, l, &mut c)?;
             c.api(a, l, S_SET_CURSOR_POS, &[Arg::I(760), Arg::I(580)])?;
             c.api(a, l, S_GET_CURSOR_POS, &[Arg::At(POINT)])?;
             let rect = [Arg::Val(HWND), Arg::At(RECT)];
             c.api(a, l, S_GET_WINDOW_RECT, &rect)?;
             display_change(a, l, &mut c)?;
-            c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[])?;
+            in_phase(a, l, |a| c.com(a, l, DD, DD_RESTORE_DISPLAY_MODE, &[]))?;
             screen_metrics(a, l, &mut c)?;
             c.api(a, l, S_GET_CURSOR_POS, &[Arg::At(POINT2)])?;
             finish(a, l)
@@ -2145,11 +2222,11 @@ fn the_screen_takes_the_size_of_the_mode_directdraw_sets() {
     assert_eq!(r[8], 1);
     let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, data + RECT + 4 * i)).collect();
     assert_eq!(rect, [0, 0, 800, 600]);
-    // The window is told: 8 bits a pixel, 800x600.
-    assert_eq!(r[9], 1);
-    assert_eq!(peek(&cpu, data + MSG + 4), WM_DISPLAYCHANGE);
-    assert_eq!(peek(&cpu, data + MSG + 8), 8);
-    assert_eq!(peek(&cpu, data + MSG + 12), 600 << 16 | 800);
+    // The window is told within SetDisplayMode, as on Windows 98 SE
+    // (fixtures/probe-display-change-sent): 8 bits a pixel, 800x600.
+    // Nothing waits in the queue.
+    assert_eq!(seen(&cpu, data, 0), [8, 600 << 16 | 800, 1]);
+    assert_eq!(r[9], 0);
     // RestoreDisplayMode gives the desktop's size back, and the cursor
     // and the mouse stay on it.
     assert_eq!(r[10], 0);
@@ -2158,6 +2235,9 @@ fn the_screen_takes_the_size_of_the_mode_directdraw_sets() {
     assert_eq!(point, (639, 479));
     let mouse = &cpu.bus.mouse;
     assert_eq!((mouse.max_x, mouse.max_y), (639, 479));
+    // RestoreDisplayMode tells the window too before it returns.
+    assert_eq!(peek(&cpu, data + SEEN), 2);
+    assert_eq!(seen(&cpu, data, 1)[1..], [480 << 16 | 640, 3]);
 }
 
 /// Full screen at 640x480 from a hidden popup window of that size that
@@ -2378,10 +2458,12 @@ fn devmode(data: &mut [u8], offset: u32, fields: u32, (w, h, bpp): (u32, u32, u3
 }
 
 /// ChangeDisplaySettingsA: a size EnumDisplaySettingsA doesn't list,
-/// then 800x600 with the depth left out, the screen's size, the
-/// WM_DISPLAYCHANGE the window got, the desktop window's rectangle and
-/// EnumDisplaySettingsA's mode now; with `restore`, then the desktop's
-/// own mode again.
+/// then 800x600 with the depth left out, the screen's size, a
+/// WM_DISPLAYCHANGE left in the queue, the desktop window's rectangle
+/// and EnumDisplaySettingsA's mode now; with `restore`, then the
+/// desktop's own mode again. The window's procedure keeps the
+/// WM_DISPLAYCHANGE messages it gets (`log_display_changes`), the change
+/// to 800x600 being PHASE 1 and the one back 3.
 fn change_settings_program(restore: bool) -> (Vec<u8>, u32) {
     // DM_PELSWIDTH and DM_PELSHEIGHT.
     const SIZE: u32 = 0x18_0000;
@@ -2391,13 +2473,10 @@ fn change_settings_program(restore: bool) -> (Vec<u8>, u32) {
     program(&[SCREEN_USER32], &d, |a, l| {
         let mut c = Calls { next: 0 };
         screen_window(a, l, &mut c, (200, 100))?;
+        log_display_changes(a, l)?;
         c.api(a, l, S_CHANGE_DISPLAY_SETTINGS, &[Arg::At(MODE), Arg::I(0)])?;
-        c.api(
-            a,
-            l,
-            S_CHANGE_DISPLAY_SETTINGS,
-            &[Arg::At(MODE2), Arg::I(0)],
-        )?;
+        let change = [Arg::At(MODE2), Arg::I(0)];
+        in_phase(a, l, |a| c.api(a, l, S_CHANGE_DISPLAY_SETTINGS, &change))?;
         screen_metrics(a, l, &mut c)?;
         display_change(a, l, &mut c)?;
         c.api(a, l, S_GET_DESKTOP_WINDOW, &[])?;
@@ -2408,7 +2487,8 @@ fn change_settings_program(restore: bool) -> (Vec<u8>, u32) {
         let current = [Arg::I(0), Arg::I(ENUM_CURRENT_SETTINGS), Arg::At(MODE)];
         c.api(a, l, S_ENUM_DISPLAY_SETTINGS, &current)?;
         if restore {
-            c.api(a, l, S_CHANGE_DISPLAY_SETTINGS, &[Arg::I(0), Arg::I(0)])?;
+            let back = [Arg::I(0), Arg::I(0)];
+            in_phase(a, l, |a| c.api(a, l, S_CHANGE_DISPLAY_SETTINGS, &back))?;
             screen_metrics(a, l, &mut c)?;
         }
         finish(a, l)
@@ -2423,9 +2503,12 @@ fn change_display_settings_sets_the_desktops_size() {
     let r = results(&mut cpu, data, 9);
     assert_eq!(r[1..3], [DISP_CHANGE_BADMODE, 0]);
     assert_eq!(r[3..5], [800, 600]);
-    assert_eq!(r[5], 1);
-    assert_eq!(peek(&cpu, data + MSG + 4), WM_DISPLAYCHANGE);
-    assert_eq!(peek(&cpu, data + MSG + 12), 600 << 16 | 800);
+    // The window is told within the call that changed the mode, as on
+    // Windows 98 SE (fixtures/probe-display-change-sent), and the one
+    // that failed tells nothing. Nothing waits in the queue.
+    assert_eq!(peek(&cpu, data + SEEN), 1);
+    assert_eq!(seen(&cpu, data, 0)[1..], [600 << 16 | 800, 1]);
+    assert_eq!(r[5], 0);
     let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, data + RECT + 4 * i)).collect();
     assert_eq!(rect, [0, 0, 800, 600]);
     assert_eq!(r[7..9], [1, 1]);
@@ -2446,6 +2529,50 @@ fn change_display_settings_without_a_mode_gives_the_desktops_back() {
     assert_eq!(r[9..12], [0, 640, 480]);
     let mode = cpu.bus.vbe.mode.expect("a VBE mode");
     assert_eq!((mode.width, mode.height), (640, 480));
+    assert_eq!(peek(&cpu, data + SEEN), 2);
+    assert_eq!(seen(&cpu, data, 1)[1..], [480 << 16 | 640, 3]);
+}
+
+/// SendNotifyMessageA to the broadcast address with WM_USER + 1, then
+/// with WM_DISPLAYCHANGE, PostMessageA with WM_USER + 2, SendMessageA
+/// with WM_USER + 3, each in its PHASE, and a message from WM_USER on
+/// left in the queue. The window's procedure keeps the messages it gets
+/// (`log_display_changes`).
+fn broadcast_program() -> (Vec<u8>, u32) {
+    program(&[SCREEN_USER32], &screen_data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        screen_window(a, l, &mut c, (200, 100))?;
+        log_display_changes(a, l)?;
+        let to = Arg::I(HWND_BROADCAST);
+        let user = [to, Arg::I(WM_USER + 1), Arg::I(1), Arg::I(2)];
+        in_phase(a, l, |a| c.api(a, l, S_SEND_NOTIFY_MESSAGE, &user))?;
+        let display = [to, Arg::I(WM_DISPLAYCHANGE), Arg::I(16), Arg::I(3)];
+        in_phase(a, l, |a| c.api(a, l, S_SEND_NOTIFY_MESSAGE, &display))?;
+        let post = [to, Arg::I(WM_USER + 2), Arg::I(4), Arg::I(5)];
+        in_phase(a, l, |a| c.api(a, l, S_POST_MESSAGE, &post))?;
+        let send = [to, Arg::I(WM_USER + 3), Arg::I(6), Arg::I(7)];
+        in_phase(a, l, |a| c.api(a, l, S_SEND_MESSAGE, &send))?;
+        let (from, to) = (Arg::I(WM_USER), Arg::I(0xBFFF));
+        let peek = [Arg::At(MSG), Arg::I(0), from, to, Arg::I(PM_REMOVE)];
+        c.api(a, l, S_PEEK_MESSAGE, &peek)?;
+        finish(a, l)
+    })
+}
+
+/// On Windows 98 SE SendNotifyMessageA to the broadcast address sends
+/// the message to the calling thread's windows before it returns, and a
+/// broadcast of a message from WM_USER to 0xBFFF reaches no window,
+/// though it returns TRUE (fixtures/probe-display-change-sent).
+#[test]
+fn broadcasts_send_to_the_threads_windows_and_skip_private_messages() {
+    let (program, data) = broadcast_program();
+    let mut cpu = machine("broadcasts", program);
+    run_until_done(&mut cpu, data);
+    let r = results(&mut cpu, data, 6);
+    assert_eq!(r[1..5], [1; 4], "the broadcasts return TRUE");
+    assert_eq!(peek(&cpu, data + SEEN), 1, "only WM_DISPLAYCHANGE came");
+    assert_eq!(seen(&cpu, data, 0), [16, 3, 3], "within its call");
+    assert_eq!(r[5], 0, "nothing in the queue");
 }
 
 /// A window minimized at 640x480, then moved 38 pixels down with

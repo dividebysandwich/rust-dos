@@ -17,7 +17,7 @@ use crate::cpu::Cpu;
 use crate::win32::gdi32::{self, Brush, Kind};
 use crate::win32::screen;
 
-const WM_DISPLAYCHANGE: u32 = 0x007E;
+pub const WM_DISPLAYCHANGE: u32 = 0x007E;
 
 /// ChangeDisplaySettings' results.
 pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
@@ -130,8 +130,13 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
 /// minimized windows stay on it (`window::keep_minimized_on_screen`), and
 /// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
-/// the size. Windows sends it with SendNotifyMessage, which to the
-/// broadcast address posts it.
+/// the size.
+///
+/// Within a program's call that changes the mode (`holding_notice`) the
+/// message waits until the call sends it (`send_notice`), as Windows 98
+/// SE's ChangeDisplaySettings, SetDisplayMode and RestoreDisplayMode do
+/// before they return (fixtures/probe-display-change-sent). Else, as
+/// when a process ends, it is posted.
 pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
     if mode == old {
@@ -145,9 +150,41 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     super::input::screen_changed(cpu);
     let before = (old.0 as i32, old.1 as i32);
     super::window::keep_minimized_on_screen(cpu, before, (w, h));
-    let lparam = super::make_long(w, h);
+    let (wparam, lparam) = (mode.2, super::make_long(w, h));
+    if let Some(held) = &mut user(cpu).display_notice {
+        *held = Some((wparam, lparam));
+        return;
+    }
     let broadcast = super::message::HWND_BROADCAST;
-    super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, mode.2, lparam]);
+    super::message::post_message(cpu, &[broadcast, WM_DISPLAYCHANGE, wparam, lparam]);
+}
+
+/// Run `f`, the part of a program's call that changes the display's
+/// mode, holding back the WM_DISPLAYCHANGE of `display_changed`: `f`'s
+/// result, and the message's wParam and lParam if the mode changed, for
+/// `send_notice` at the call's end.
+pub fn holding_notice<R>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> R) -> (R, Option<(u32, u32)>) {
+    let outer = user(cpu).display_notice.replace(None);
+    let result = f(cpu);
+    let notice = std::mem::replace(&mut user(cpu).display_notice, outer).flatten();
+    (result, notice)
+}
+
+/// The end of a program's call that changed the display's mode, which
+/// returns 0 (DISP_CHANGE_SUCCESSFUL or DD_OK): WM_DISPLAYCHANGE goes to
+/// the top-level windows with `notice`'s wParam and lParam, if
+/// `holding_notice` gave one, as SendNotifyMessage sends it to the
+/// broadcast address (`message::notify_all`). On Windows 98 SE the
+/// windows of the calling thread get it before the call returns, and
+/// other threads' windows when they next get messages
+/// (fixtures/probe-display-change-sent). A Fork in the Tale stops its
+/// intro film when it gets the message, so one that came after the
+/// first frames, as a posted one did, ended the film at once.
+pub fn send_notice(cpu: &mut Cpu, notice: Option<(u32, u32)>) -> Option<u32> {
+    match notice {
+        Some((wparam, lparam)) => super::message::notify_all(cpu, WM_DISPLAYCHANGE, wparam, lparam),
+        None => Some(0),
+    }
 }
 
 /// The process `pid` ended: a desktop mode it set is given back.
@@ -761,7 +798,7 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CDS_TEST: u32 = 2;
     let (at, flags) = (args[0], args[1]);
     if at == 0 {
-        return Some(set_display_mode(cpu, None));
+        return change_and_notify(cpu, None);
     }
     let fields = cpu.bus.guest_read_32(at + 40);
     let named = |cpu: &mut Cpu, bit: u32, offset: u32| {
@@ -787,10 +824,17 @@ pub fn change_display_settings(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             DISP_CHANGE_BADMODE
         });
     }
-    if mode == own {
-        return Some(set_display_mode(cpu, None));
+    change_and_notify(cpu, (mode != own).then_some(mode))
+}
+
+/// ChangeDisplaySettingsA's change to `mode` (`set_display_mode`), and
+/// its WM_DISPLAYCHANGE before it returns (`send_notice`).
+fn change_and_notify(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> Option<u32> {
+    let (result, notice) = holding_notice(cpu, |cpu| set_display_mode(cpu, mode));
+    if result != DISP_CHANGE_SUCCESSFUL {
+        return Some(result);
     }
-    Some(set_display_mode(cpu, Some(mode)))
+    send_notice(cpu, notice)
 }
 
 /// The desktop's own mode, as Display Properties set it: its size and
