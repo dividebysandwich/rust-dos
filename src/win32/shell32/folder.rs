@@ -369,10 +369,8 @@ fn children(cpu: &mut Cpu, items: &[Item], flags: u32) -> Vec<Item> {
         }
         [first] if is_my_computer(first) => {
             if flags & SHCONTF_FOLDERS != 0 {
-                for d in 0..crate::disk::LASTDRIVE {
-                    if cpu.bus.disk.is_mounted(d) {
-                        out.push(pidl::drive_item(crate::disk::drive_letter(d)));
-                    }
+                for d in crate::win32::kernel32::drives(cpu) {
+                    out.push(pidl::drive_item(crate::disk::drive_letter(d)));
                 }
             }
             return out;
