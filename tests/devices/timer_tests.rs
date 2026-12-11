@@ -37,6 +37,20 @@ fn run_timer(bus: &mut Bus, instructions: u64) -> Vec<u64> {
     edges
 }
 
+/// Run 1000 instructions (1 ms at `bus_at`'s usual speed), running due
+/// timer events: long enough for the DSP to assert the interrupt F2h
+/// asked for, which it does a little after the write, not with it.
+fn let_sb_irq_through(bus: &mut Bus) {
+    let target = bus.clock.icount + 1000;
+    while bus.clock.icount < target {
+        let step = (target - bus.clock.icount).min(10);
+        bus.clock.icount += step;
+        if bus.clock.icount >= bus.clock.deadline {
+            bus.service_timers();
+        }
+    }
+}
+
 #[test]
 fn clock_converts_instructions_to_pit_ticks() {
     let mut clock = Clock::new(1000); // one million instructions per second
@@ -862,6 +876,7 @@ fn sound_blaster_irq_stays_raised_until_the_driver_acks_it() {
     let mut bus = bus_at(1000);
     bus.io_write(0x21, 0x01); // mask the timer
     bus.io_write(0x22C, 0xF2); // DSP: force an 8-bit IRQ (IRQ 7)
+    let_sb_irq_through(&mut bus);
     assert_eq!(bus.pic_pending_irq(), Some(7));
     bus.pic_acknowledge(7);
     // In service: not delivered again, although the card still raises it.
@@ -881,6 +896,7 @@ fn sound_blaster_irq_ended_only_at_the_pic_comes_once() {
     let mut bus = bus_at(1000);
     bus.io_write(0x21, 0x01); // mask the timer
     bus.io_write(0x22C, 0xF2);
+    let_sb_irq_through(&mut bus);
     assert_eq!(bus.pic_pending_irq(), Some(7));
     bus.pic_acknowledge(7);
     bus.io_write(0x20, 0x20);
@@ -888,10 +904,12 @@ fn sound_blaster_irq_ended_only_at_the_pic_comes_once() {
     // Another interrupt of the same kind before the acknowledge: the line
     // is up already.
     bus.io_write(0x22C, 0xF2);
+    let_sb_irq_through(&mut bus);
     assert_eq!(bus.pic_pending_irq(), None);
     // Acknowledged, the next one comes.
     bus.io_read(0x22E);
     bus.io_write(0x22C, 0xF2);
+    let_sb_irq_through(&mut bus);
     assert_eq!(bus.pic_pending_irq(), Some(7));
 }
 
@@ -900,6 +918,7 @@ fn sound_blaster_irq_acknowledged_before_it_is_taken_is_withdrawn() {
     let mut bus = bus_at(1000);
     bus.io_write(0x21, 0x81); // mask the timer and IRQ 7
     bus.io_write(0x22C, 0xF2);
+    let_sb_irq_through(&mut bus);
     assert_eq!(bus.pic.master.irr & 0x80, 0x80);
     // The driver polls the card and acknowledges it.
     bus.io_read(0x22E);
