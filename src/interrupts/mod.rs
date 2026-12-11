@@ -50,13 +50,16 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 ///
 /// INT 25h/26h return with a RETF instead, leaving the caller's flags on
 /// the stack for it to pop, with interrupts enabled as DOS leaves them.
-/// INT 1Ah returns with interrupts enabled too: the BIOS handlers for
-/// it leave IF set on every function probed (AH=00h and 02h on five
-/// BIOSes in 86Box, `fixtures/probe-int1a-sti`), where INT 14h and
-/// 17h keep the caller's IF. A program delaying on the tick count
-/// with interrupts off (5th Fleet's and 3D Hamster's Adventure's
-/// sound detection) needs the pending timer interrupt taken on
-/// return for the tick to advance.
+/// INT 1Ah returns with interrupts enabled too: its handlers leave
+/// IF set on every function probed on the AMI 286 system BIOS in
+/// 86Box (AH=00h to 08h, 80h, 81h and B1h,
+/// `fixtures/probe-int1a-sti`), where the probed INT 14h AH=03h and
+/// INT 17h AH=02h keep the caller's IF. The PCjr/Tandy sound
+/// multiplexer (AH=80h) is the exception: its BIOS returns with the
+/// caller's flags. A program delaying on the tick count with
+/// interrupts off (5th Fleet's and 3D Hamster's Adventure's sound
+/// detection) needs the pending timer interrupt taken on return for
+/// the tick to advance.
 ///
 /// In virtual-8086 mode the service returns through the BIOS's IRET, with
 /// its results in the flags on the stack: the monitor (Windows' WIN386)
@@ -67,6 +70,15 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     let hle_cf = cpu.get_cpu_flag(CpuFlags::CF);
     let hle_zf = cpu.get_cpu_flag(CpuFlags::ZF);
+    // INT 1Ah returns with IF set, except the PCjr/Tandy sound
+    // multiplexer (AH=80h), whose BIOS returns with the caller's
+    // flags; AH survives that function, which only writes port 61h.
+    let int1a_if = vector == 0x1A
+        && !(cpu.get_ah() == 0x80
+            && matches!(
+                *cpu.bus.vga.adapter,
+                crate::video::adapter::Adapter::Pcjr | crate::video::adapter::Adapter::Tandy
+            ));
 
     if cpu.guest_v86() {
         if matches!(vector, 0x25 | 0x26) {
@@ -88,7 +100,7 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
                 if hle_zf {
                     flags |= CpuFlags::ZF.bits() as u16;
                 }
-                if vector == 0x1A {
+                if int1a_if {
                     flags |= CpuFlags::IF.bits() as u16;
                 }
                 let _ = cpu.write_u16(crate::cpu::Seg::SS, at, flags);
@@ -118,7 +130,7 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
         cpu.set_cpu_flag(CpuFlags::IF, true);
         cpu.set_cpu_flag(CpuFlags::TF, false);
     }
-    if vector == 0x1A {
+    if int1a_if {
         cpu.set_cpu_flag(CpuFlags::IF, true);
     }
 
