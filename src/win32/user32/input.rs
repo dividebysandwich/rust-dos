@@ -4447,4 +4447,29 @@ mod tests {
         assert_eq!(attach_thread_input(&mut cpu, &[10, 11, 1]), Some(0));
         assert!(user(&mut cpu).input.attached.is_empty());
     }
+
+    /// A thread that ends while its process goes on takes its windows
+    /// with it, and their children, another thread's child too
+    /// (fixtures/probe-thread-exit-windows). The other thread's own
+    /// windows stay.
+    #[test]
+    fn a_thread_s_windows_go_when_it_ends() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let (mine, theirs) = two_threads_with_windows(&mut cpu);
+        let state = user(&mut cpu);
+        let child = window::Window {
+            pid: 1,
+            tid: 10,
+            parent: theirs,
+            ..Default::default()
+        };
+        let child = state.new_window(child).expect("a window");
+        let parent = state.window_mut(theirs).expect("their window");
+        parent.children.push(child);
+        crate::win32::thread::end_alone(&mut cpu, 0, 1, 0);
+        let state = user(&mut cpu);
+        assert!(!state.is_window(theirs));
+        assert!(!state.is_window(child));
+        assert!(state.is_window(mine));
+    }
 }
