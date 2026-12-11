@@ -226,6 +226,9 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
         // 4-4-2 Soccer tests AL=FFh after this call and ends with
         // "MSCDEX not installed" without it.
         0x00 => {
+            cpu.bus.log_limited("mscdex-install-check", || {
+                "[MSCDEX] Install check (INT 2Fh AX=1500h)".to_string()
+            });
             cpu.set_bx(cd_drives.len() as u16);
             cpu.set_cx(cd_drives[0] as u16);
             cpu.set_reg8(Register::AL, 0xFF);

@@ -52,8 +52,8 @@ configuration: the driver finds no drive, MSCDEX.EXE loads
 nothing, and every call comes back untouched, which is what
 attributes the answers in the CD run to MSCDEX. The logs were
 read back from the disk copy after each run, with CRLF turned
-into LF. No value in them changes between runs but FLAGS bits
-other than CF (AF differs between two CD runs).
+into LF. No value in them changes between runs. Only CF
+among the FLAGS is claimed; the other bits differ between lines.
 
 ## Results
 

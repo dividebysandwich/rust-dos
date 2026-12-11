@@ -36,9 +36,16 @@ fn not_installed_without_cd_drives() {
     let base = scratch("absent", &["c"]);
     let mut cpu = Cpu::new(base.join("c"));
     // AX=1500h with BX and CX preset: nothing changes without a
-    // CD-ROM drive, AL included (it stays 00h, not FFh).
+    // CD-ROM drive, AL included (it stays 00h, not FFh), and DX
+    // and CF included.
+    cpu.set_cpu_flag(CpuFlags::CF, true);
+    cpu.set_dx(0x9ABC);
     int2f(&mut cpu, 0x1500, 0x1234, 0x5678);
-    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx()), (0x1500, 0x1234, 0x5678));
+    assert_eq!(
+        (cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()),
+        (0x1500, 0x1234, 0x5678, 0x9ABC)
+    );
+    assert!(cpu.get_cpu_flag(CpuFlags::CF));
     int2f(&mut cpu, 0x150B, 0, 3);
     assert_ne!(cpu.bx(), 0xADAD);
 
@@ -66,9 +73,14 @@ fn mscdex_reports_mounted_cd_drives() {
         .unwrap();
 
     // The install check (AX=1500h) answers AX=15FFh, BX = drive
-    // count, CX = first drive, whatever BX and CX held.
+    // count, CX = first drive, whatever BX and CX held, and DX
+    // is left alone.
+    cpu.set_dx(0x9ABC);
     int2f(&mut cpu, 0x1500, 0x1234, 0x5678);
-    assert_eq!((cpu.ax(), cpu.bx(), cpu.cx()), (0x15FF, 2, 4));
+    assert_eq!(
+        (cpu.ax(), cpu.bx(), cpu.cx(), cpu.dx()),
+        (0x15FF, 2, 4, 0x9ABC)
+    );
 
     int2f(&mut cpu, 0x150B, 0, 4);
     assert_eq!(cpu.bx(), 0xADAD);
@@ -101,9 +113,12 @@ fn the_redirector_check_finds_mscdex_with_a_cd_drive() {
     let base = scratch("redirector", &["c", "cd"]);
     let mut cpu = Cpu::new(base.join("c"));
 
-    // Without a CD-ROM drive MSCDEX isn't there to answer.
+    // Without a CD-ROM drive MSCDEX isn't there to answer, CF
+    // included.
+    cpu.set_cpu_flag(CpuFlags::CF, true);
     assert_eq!(redirector_check(&mut cpu, 0xDADA), 0xDADA);
     assert_eq!(cpu.ax(), 0x1100);
+    assert!(cpu.get_cpu_flag(CpuFlags::CF));
 
     cpu.bus
         .mount_drive(3, &base.join("cd"), cdrom(), false)

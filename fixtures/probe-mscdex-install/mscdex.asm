@@ -97,6 +97,7 @@ exit:
 ; Preset every register a call could change. BX is loaded by the
 ; caller after this, to keep or clear for the call.
 presets:
+    cld ; DF is 0 at .COM entry, but do not rely on it (lodsb/stosb below)
     mov cx, 5678h
     mov dx, 9ABCh
     mov si, 1111h
