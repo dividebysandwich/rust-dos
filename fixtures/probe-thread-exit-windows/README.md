@@ -39,3 +39,6 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
 The built-in Windows of main (a2843f360), `results-rust-dos-main.txt`,
 kept both windows, shown, after the thread ended, and DestroyWindow
 from the main thread failed on them.
+
+The branch's log, `results-rust-dos.txt`, matches Windows 98 SE's in
+all three ways, apart from the values IsWindow returns.
