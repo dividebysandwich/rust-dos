@@ -164,15 +164,14 @@ fn drive_image(cpu: &Cpu, drive: u8) -> Result<Rc<CdImage>, u16> {
 }
 
 /// INT 2Fh AX=1100h, the network redirector's installation check, which
-/// MSCDEX hooks for an installation check of its own: a caller that
-/// pushed the word DADAh before the INT gets AL=FFh, and the word on its
-/// stack changed to ADADh. MSCDEX tells itself from a network redirector
-/// by that word: a redirector answers AL=FFh and leaves it DADAh.
-///
-/// A call without DADAh comes back unchanged, as every call does with no
-/// CD-ROM drive (MSCDEX doesn't load then). MSCDEX is a redirector itself
-/// and may answer that call with AL=FFh too, as DOSBox does: #1303 is to
-/// settle it with a trace of the real one.
+/// MSCDEX hooks for an installation check of its own. With a CD-ROM
+/// drive mounted (MSCDEX loaded) it always answers AX=00FFh: AL=FFh
+/// with AH cleared. A caller that pushed the word DADAh before the INT
+/// also gets the word on its stack changed to ADADh, which is how
+/// MSCDEX tells itself from a network redirector (a redirector answers
+/// AL=FFh and leaves the word DADAh). Without a CD-ROM drive MSCDEX
+/// isn't loaded and the call comes back unchanged. Probed on real
+/// MSCDEX in 86Box (#1303): `fixtures/probe-mscdex-install/`.
 pub fn redirector_check(cpu: &mut Cpu) {
     if cpu.bus.disk.drives_of_kind(DriveKind::CdRom).is_empty() {
         return;
@@ -181,8 +180,9 @@ pub fn redirector_check(cpu: &mut Cpu) {
     let word = cpu.get_physical_addr(cpu.ss(), cpu.sp().wrapping_add(6)) as u32;
     if cpu.bus.guest_read_16(word) == 0xDADA {
         cpu.bus.guest_write_16(word, 0xADAD);
-        cpu.set_reg8(Register::AL, 0xFF);
     }
+    cpu.set_ax(0x00FF);
+    clear_error(cpu);
 }
 
 /// INT 2Fh AH=15h.
@@ -219,10 +219,19 @@ pub fn handle(cpu: &mut Cpu, function: u8) {
     let drive = cpu.get_reg8(Register::CL);
 
     match function {
-        // Installation check: BX = number of CD-ROM drives, CX = first one (0=A)
+        // Installation check: BX = number of CD-ROM drives, CX = first
+        // one (0=A), and AL=FFh, so AX=15FFh: real MSCDEX answers so
+        // (`fixtures/probe-mscdex-install/`), whatever Ralf Brown's
+        // list says (it gives AX=15FFh to Novell's NWCDEX only).
+        // 4-4-2 Soccer tests AL=FFh after this call and ends with
+        // "MSCDEX not installed" without it.
         0x00 => {
+            cpu.bus.log_limited("mscdex-install-check", || {
+                "[MSCDEX] Install check (INT 2Fh AX=1500h)".to_string()
+            });
             cpu.set_bx(cd_drives.len() as u16);
             cpu.set_cx(cd_drives[0] as u16);
+            cpu.set_reg8(Register::AL, 0xFF);
         }
         // Drive device list: a subunit number and the driver's header for
         // each drive.
