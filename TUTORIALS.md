@@ -1,16 +1,13 @@
 # Tutorials: setting up a game
 
-Each tutorial here sets up one common case, with a whole configuration
-ready to copy and change. The paths are examples: put your own in their
-place. [CONFIGURATION.md](CONFIGURATION.md) has every setting the
-tutorials use, and the links after each one go to the part that explains
-it.
+**Press Ctrl+F12, open Games and press C.** Rust-DOS shows which files
+supply your settings and exactly where F2 will save. You can set up a
+game, change its settings and launch it again entirely from the settings
+window. The examples with files and commands below are optional.
 
-Most tutorials make a game profile: a small configuration file with the
-game's settings, its drives and the commands that start it. A profile
-holds only what differs from your `rust-dos.conf`, and its settings and
-drives are put back as they were when the game ends.
-
+* [Your first game in the settings window](#your-first-game-in-the-settings-window)
+* [Which settings win and where F2 saves](#which-settings-win-and-where-f2-saves)
+* [Using a portable collection](#using-a-portable-collection)
 * [Where the files go](#where-the-files-go)
 * [Which tutorial](#which-tutorial)
 * DOS games: [from a folder](#a-dos-game-from-a-folder),
@@ -28,12 +25,104 @@ drives are put back as they were when the game ends.
   [on a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image)
   and [on a Voodoo2 in Windows 98](#a-windows-98-game-on-a-voodoo2)
 
+## Your first game in the settings window
+
+1. Start Rust-DOS by itself. On a new installation it creates a file
+   called `rust-dos.conf`. This is your **base configuration**, the
+   settings you start with. Press **Ctrl+F12** to open the settings
+   window. Click **Games** or use **Tab** to reach it.
+2. Click **[C] Single config** or press **C**. Check the file beside
+   **F2 saves to**. Press **Esc** to return. Now is a good time to set
+   preferences you want across games, such as the window scale. Press
+   **F2** to save those defaults before mounting a particular game.
+3. Pick one of the ways below to add a game. The entry under **Game
+   profiles** is its own set of settings, drives and start command.
+   Creating a profile saves it immediately. Highlighting it leaves
+   your current settings in effect.
+4. Select the profile and press **Enter** to start it. While it runs,
+   press **Ctrl+F12**, open **Games** and press **C** again. You should
+   see **Merged config** on the page and both files in the details.
+   Press **Esc** to dismiss the details. Make a change just for this
+   game, press **F2**, then close the settings window to resume play.
+5. Quit the game normally. Rust-DOS restores the previous settings and
+   drives. Start that profile again to use the changes you saved.
+
+### Add a game
+
+* **Game package, GOG installation or DOSBox setup.** On **Games**
+  choose **+ Import**, then select the package, installation folder or
+  DOSBox configuration. Rust-DOS makes a profile for you.
+* **Windows game you just installed.** Select the game's program when
+  Rust-DOS offers to make a profile and press **Enter**. If you skipped
+  the offer, expand its group under **Installed in Windows**, highlight
+  the game and press **A**. Then start the entry under **Game profiles**.
+  A Windows shortcut and a saved Rust-DOS profile are separate entries.
+* **DOS game in a folder.** On **Drives**, select **C:** and press
+  **Enter** to choose the game folder, or use **+ Mount a drive** for
+  a free letter. Make any game-specific changes now. Leave **F2** alone
+  until you have a profile running. On **Games** choose **+ New game
+  from the current settings**. For Doom with `DOOM.EXE` at the root of
+  C:, enter `Doom` for **Name**, `C:\` for **Directory** and `DOOM` for
+  **Command**. Choose **Create**. Use the drive letter you mounted.
+
+## Which settings win and where F2 saves
+
+The **base** is one file. A **game profile** can override individual
+settings from that file. For example, if the base sets window scale to
+2 and the profile sets it to 3, the game opens at 3. If the profile
+leaves scale alone, it inherits 2. A later change to the base affects
+games that inherit that setting. A game with its own value keeps it.
+
+| How you start | Do files merge? | Where F2 saves |
+|---|---|---|
+| Open Rust-DOS by itself | No. One base file, usually `rust-dos.conf`. | The base file |
+| Open a shortcut or batch file that passes `-c Game.conf` | No. `Game.conf` becomes the entire base. Rust-DOS skips `rust-dos.conf`. | `Game.conf` |
+| Type a program name at the DOS prompt or run a Windows shortcut directly | No profile is added to the current settings. | The current base if no profile is running |
+| Select a saved profile and press Enter, or use `--game` | Yes. The profile overrides its base. | Changed settings in the running profile |
+| Start with both `-c Game.conf` and `--game` | Yes. The profile normally overrides `Game.conf`. | The running profile |
+| Start with `--no-config` | No configuration file is loaded. | Saving is disabled |
+
+**The way you start matters.** A launcher can open a game straight away
+using just one file. Seeing the game on screen does not mean you have a
+profile running. Check **Games > C**. The settings pages show the values
+in effect. The details show the files behind them. Command-line options
+can also affect the result, for example a forced fullscreen window.
+
+**To change a default**, quit the profile, check the single file in
+**Games > C**, then change the setting and press **F2**. **To change
+one game**, start its profile first. F2 saves emulator settings.
+Use the game's own save menu to save your progress.
+
+## Using a portable collection
+
+Put an empty `portable.ini` beside the Rust-DOS executable once. You can
+then use the same Games page whether you open Rust-DOS directly or from
+a launcher with its own configuration. **Games > C** shows the shared
+library location. Portable mode changes where the library lives. It
+doesn't merge every configuration in the collection.
+
+For example, install a Windows game through a launcher that selects
+`Game.conf`. Later, open Rust-DOS by itself, press **Ctrl+F12**, open
+**Games**, and add the installed shortcut with **A**. Start its profile.
+If the profile links to `Game.conf`, you will see that file as **Base**
+and the original startup file separately. The profile takes its machine
+settings from the linked file and overrides them with its own settings.
+It uses its saved drives and shortcut. The link alone never runs the
+installer's commands. A file selected directly with `-c` still runs its
+own startup commands.
+
+Move the emulator, library, launchers and game files together. Keep the
+same folder layout. A game that depends on a disc on another volume
+still needs that disc. See [Portable mode](CONFIGURATION.md#portable-mode)
+for other layouts and how paths work.
+
 ## Where the files go
 
 A game with a profile has files in two places: the profile in
 Rust-DOS's configuration folder, and the game's own files (its CD image,
 the folder that becomes drive C:) in a folder you choose. The
-configuration folder is:
+default configuration folder for an ordinary installation depends on
+your system.
 
 | System | Configuration folder |
 |---|---|
@@ -46,8 +135,8 @@ on Linux are:
 
 ```
 ~/.config/rust-dos/            the configuration folder
-├── rust-dos.conf              settings for every game, created on first start
-├── games/                     the profiles: create this folder yourself
+├── rust-dos.conf              base settings, created on first start
+├── games/                     created when you add a profile in the UI
 │   └── descent2.conf          the game's profile, the file in the tutorial
 └── saves/
     └── descent2/              what the game writes (overlay=true), created by Rust-DOS
@@ -79,7 +168,9 @@ the game's files can be in `D:\Games\Descent 2`, say.
   are two files). A path with spaces goes in quotes, and on Windows
   either kind of slash works: `C=D:\Games\Doom` or
   `C="D:/My Games/Doom"`.
-- **The `installed` folder** is the game's hard disk: the game sees it
+- **The game's `installed` folder** in this example is its hard disk.
+  The separate `installed` folder in the library holds Windows shortcut
+  records and icons. Leave that one in place. The game sees its own folder
   as drive C:, and its installer copies the game into it. Create it
   yourself before the first start, as an empty folder, in your file
   manager or with `mkdir -p ~/game-files/descent-2/installed`
@@ -94,11 +185,12 @@ the game's files can be in `D:\Games\Descent 2`, say.
   profile's drives and commands. Leave `-d` out with `--game`, as the
   profile mounts the drives.
 
-Rust-DOS normally looks for a configuration in this order. It reads
-the file `--config` names, then tries `rust-dos.conf` in the folder you
-start it from, beside the program and in the user configuration folder.
-It stops at the first one it finds and keeps `games` and `saves` beside
-it. The first lines of the [log](REFERENCE.md#log-file) name that file.
+If you specify `--config`, Rust-DOS reads that file alone or reports an
+error if it is missing. Otherwise an ordinary installation looks for
+`rust-dos.conf` in the folder you start it from, beside the program and
+in the user configuration folder, in that order. It stops at the first
+one it finds and keeps `games` and `saves` beside it. The first lines of
+the [log](REFERENCE.md#log-file) name that file.
 
 On a removable drive put an empty `portable.ini` beside Rust-DOS.
 [Portable mode](CONFIGURATION.md#portable-mode) shares one library there
@@ -186,10 +278,10 @@ rust-dos --game doom
 them. When the game quits, Rust-DOS is back at its prompt with the
 drives as they were.
 
-The settings window makes the same file: start the game by hand, press
-Ctrl+F12, go to the Games page and press **Ins**. It writes the settings
-you changed since starting, the drives you mounted and the command that
-started the game.
+To do this in the settings window, follow
+[Add a game](#add-a-game). Enter the command that starts the game in
+the **Command** field. Rust-DOS keeps the settings you changed and
+the drives you mounted.
 
 See: [game profiles](CONFIGURATION.md#game-profiles),
 [`[drives]`](CONFIGURATION.md#drives).

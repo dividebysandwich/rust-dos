@@ -7,14 +7,33 @@ use std::path::{Path, PathBuf};
 
 fn plain(path: &Path) -> PathBuf {
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-    PathBuf::from(mount::display_host_path(&path))
+    let path = crate::hostfs::without_verbatim(&path);
+    if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return crate::hostfs::canonicalize_plain(&path).unwrap_or_else(|_| {
+            let mut clean = PathBuf::new();
+            for part in path.components() {
+                if part == std::path::Component::ParentDir {
+                    clean.pop();
+                } else {
+                    clean.push(part);
+                }
+            }
+            clean
+        });
+    }
+    path
 }
 
 fn relative(base: &Path, path: &Path) -> PathBuf {
     let path = plain(path);
     match crate::make_config::relative(&plain(base), &path) {
         Some(s) if s.is_empty() => PathBuf::from("."),
-        Some(s) if s == "~" || s.starts_with("~/") => PathBuf::from(".").join(s),
+        Some(s) if s == "~" || s.starts_with("~/") || s.starts_with('-') => {
+            PathBuf::from(".").join(s)
+        }
         Some(s) => PathBuf::from(s),
         None => {
             eprintln!(
@@ -78,21 +97,17 @@ fn rewrite_value(
     dir: &Path,
     home: Option<&Path>,
 ) -> Option<String> {
+    let rebase = |path: &str| {
+        if !Path::new(path).is_absolute() && !path.starts_with("~/") {
+            return None;
+        }
+        let resolved = mount::expand_host_path(path, dir, home);
+        Some(relative(dir, &resolved).display().to_string())
+    };
     match (section, key) {
         (Section::Drives, _) => {
-            let drive = mount::parse_drive_name(key)?;
-            let args = mount::tokenize(value).ok()?;
-            let mut spec = mount::parse_mount_spec(drive, &args, dir, home).ok()?;
-            spec.path = relative(dir, &spec.path);
-            for path in spec
-                .opts
-                .more_images
-                .iter_mut()
-                .chain(&mut spec.opts.overlay)
-            {
-                *path = relative(dir, path);
-            }
-            return Some(mount::mount_spec_value(&spec, None));
+            mount::parse_drive_name(key)?;
+            return mount::map_paths(value, rebase);
         }
         (Section::Game, "manual" | "launcher") => {}
         (Section::Printer, "docpath" | "fontpath") => {}
@@ -107,16 +122,28 @@ fn rewrite_value(
         (value, "")
     };
     let path = path.trim().trim_matches('"');
-    let resolved = mount::expand_host_path(path, dir, home);
-    if !Path::new(path).is_absolute() && !path.starts_with("~/") {
-        return None;
-    }
-    Some(format!("{}{title}", relative(dir, &resolved).display()))
+    Some(format!("{}{title}", rebase(path)?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keep_drive_options_and_patterns() {
+        let base = std::env::current_dir().unwrap().join("example");
+        let input = format!(
+            "[drives]\nC=\"{0}/-games\"\nD=\"{0}/discs/*.iso\" -fs none -label DATA\n",
+            base.display()
+        );
+        let saved = rewrite(&base.join("other/.."), &input, None);
+        assert!(
+            saved.contains("D=discs/*.iso -fs none -label DATA"),
+            "{saved}"
+        );
+        let config = crate::config::parse(&saved, &base, None);
+        assert_eq!(config.drive(2).unwrap().path, base.join("-games"));
+    }
 
     #[test]
     fn portable_library_moves_with_the_collection() {

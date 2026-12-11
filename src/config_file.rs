@@ -19,10 +19,53 @@ use rust_dos::games::GameEntry;
 /// failed to mount and the file's own spelling of paths stay as they are.
 pub(crate) struct Saved {
     pub(crate) file: Option<PathBuf>,
+    pub(crate) launcher: Option<PathBuf>,
     /// The `[autoexec]` lines, whose MOUNTs aren't copied to `[drives]`.
     pub(crate) autoexec: Vec<String>,
     pub(crate) settings: Settings,
     pub(crate) drives: BTreeMap<u8, MountSpec>,
+}
+
+impl Saved {
+    /// Use the sources actually loaded, even if a file has since changed.
+    pub(crate) fn sources(&self, game: Option<&str>) -> String {
+        let Some(file) = self.file.as_deref() else {
+            return "No configuration file loaded. Saving is disabled.".into();
+        };
+        let mut lines = Vec::new();
+        let base = self.launcher.as_deref().unwrap_or(file);
+        let library = games_dir(Some(file)).unwrap_or_default();
+        if let Some(id) = game {
+            lines.push("Merged settings. The game profile overrides the base.".into());
+            if self.launcher.is_some() && base != file {
+                lines.push(format!("Startup file only - {}", mount::display_host_path(file)));
+            }
+            lines.push(format!("Base - {}", mount::display_host_path(base)));
+            let profile = library.join(format!("{id}.conf"));
+            lines.push(format!(
+                "Profile (F2 saves here) - {}",
+                mount::display_host_path(&profile)
+            ));
+        } else {
+            lines.push("Single configuration. No files merged.".into());
+            lines.push(format!("F2 saves to {}", mount::display_host_path(file)));
+        }
+        let mode = if rust_dos::hostdirs::portable().is_some() {
+            "Portable library"
+        } else {
+            "Game library"
+        };
+        lines.push(format!("{mode} - {}", mount::display_host_path(&library)));
+        lines.join("\n\n")
+    }
+
+    pub(crate) fn report_sources(&self, cpu: &mut Cpu, game: Option<&str>) {
+        for line in self.sources(game).split("\n\n") {
+            let message = format!("[CONFIG] {line}");
+            eprintln!("{message}");
+            cpu.bus.log_string(&message);
+        }
+    }
 }
 
 /// The drives the configuration file can hold, by letter: mounts of host

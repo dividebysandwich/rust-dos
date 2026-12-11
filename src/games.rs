@@ -322,6 +322,8 @@ pub fn same_launch<'a>(
 /// the commands that start it.
 #[derive(Debug)]
 pub struct Prepared {
+    /// The machine configuration actually read for this launch.
+    pub launcher: Option<PathBuf>,
     pub name: String,
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
@@ -381,6 +383,21 @@ fn lock_saves(saves: &Path) -> Result<Option<SavesLock>, String> {
 /// The profile `text` (of the game `id`) over the settings `base`: what it
 /// sets, and the rest as `base` has it. Paths in it are relative to `dir`.
 pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&Path>) -> Result<Prepared, String> {
+    prepare_with_launcher(id, base, text, dir, home, None)
+}
+
+pub type LauncherOverrides<'a> = dyn Fn(&mut Settings) -> Result<(), String> + 'a;
+
+/// A front end that supports linked launchers supplies the same
+/// overrides it applies to the startup file. The profile goes last.
+pub fn prepare_with_launcher(
+    id: &str,
+    base: &Settings,
+    text: &str,
+    dir: &Path,
+    home: Option<&Path>,
+    configure: Option<&LauncherOverrides<'_>>,
+) -> Result<Prepared, String> {
     let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
@@ -393,13 +410,16 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     }
     // Load only settings. Running a launcher's commands again could
     // start the installer in place of the installed shortcut.
-    let machine = if let Some(file) = &own.game_launcher
-        && crate::hostdirs::portable().is_some()
-    {
+    let machine = if let (Some(file), Some(configure)) = (&own.game_launcher, configure) {
         let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let folder = file.parent().unwrap_or(dir);
         let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
-        Some(Settings::from_config(&config))
+        if !config.errors.is_empty() {
+            return Err(format!("{}: {}", file.display(), config.errors.join("; ")));
+        }
+        let mut settings = Settings::from_config(&config);
+        configure(&mut settings)?;
+        Some(settings)
     } else {
         None
     };
@@ -442,6 +462,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
     Ok(Prepared {
+        launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
         settings,
         drives: own.drives,
@@ -1657,6 +1678,35 @@ mod tests {
         assert!(valid_uuid(&uuid));
         let warned = config::parse("[game]\nuuid=nope\nyear=93\n", Path::new("/"), None);
         assert_eq!(warned.warnings.len(), 2, "{:?}", warned.warnings);
+    }
+
+    #[test]
+    fn a_linked_launcher_supplies_settings_but_never_commands_or_drives() {
+        let file = crate::test_dir::path("launcher.conf");
+        std::fs::write(
+            &file,
+            "[emulator]\nscale=2\ncycles=3000\n[drives]\nC=setup\n[autoexec]\nINSTALL\n",
+        )
+        .unwrap();
+        let profile = "[game]\nlauncher=launcher.conf\n[emulator]\ncycles=9000\n[autoexec]\nPLAY\n";
+        let prepared = prepare_with_launcher(
+            "game",
+            &Settings::default(),
+            profile,
+            file.parent().unwrap(),
+            None,
+            Some(&|s| {
+                s.fullscreen = true;
+                Ok(())
+            }),
+        )
+        .unwrap();
+        assert_eq!(prepared.launcher, Some(file));
+        assert_eq!(prepared.settings.scale, 2);
+        assert!(prepared.settings.fullscreen);
+        assert_eq!(prepared.settings.cycles, CpuSpeed::Fixed(9000));
+        assert!(prepared.drives.is_empty());
+        assert_eq!(prepared.autoexec, ["PLAY"]);
     }
 
     #[test]

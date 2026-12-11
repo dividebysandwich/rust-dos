@@ -1239,7 +1239,10 @@ fn same_folder(a: &Path, b: &Path) -> bool {
         let text = p.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
         if cfg!(windows) { text.to_ascii_lowercase() } else { text }
     };
+    // On Unix absolute() keeps ".." in a command-line path. A drive
+    // read back from a relative profile has already resolved it.
     text(a) == text(b)
+        || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Where the `rust-dos` profile writes the profile of the game named

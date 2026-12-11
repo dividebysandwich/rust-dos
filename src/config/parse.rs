@@ -798,7 +798,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         warn(e);
                     } else if crate::hostdirs::portable().is_some() && !value.is_empty() {
                         match key.to_ascii_lowercase().as_str() {
-                            "docpath" => config.printer.docpath = host_path(value.trim_matches('"')),
+                            "docpath" => {
+                                config.printer.docpath = host_path(value.trim_matches('"'))
+                            }
                             "fontpath" => {
                                 config.printer.fontpath = Some(host_path(value.trim_matches('"')))
                             }

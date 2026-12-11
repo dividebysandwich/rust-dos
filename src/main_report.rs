@@ -39,7 +39,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     let mut name = report.name.clone();
     let mut drives = config.drives.clone();
     if let Some((entry, text, dir)) = &profile {
-        let prepared = games::prepare(&entry.id, &settings, text, dir, home.as_deref())?;
+        let prepared = crate::startup::prepare_game(args, &entry.id, &settings, text, dir)?;
         settings = prepared.settings;
         drives = prepared.drives;
         about = About::of_profile(text);

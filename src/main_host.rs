@@ -49,9 +49,7 @@ pub(crate) struct MainHost<'m, 'd> {
     /// Deterministic mode: the date and time its clock started at. The
     /// speed stays fixed, and save states record the start.
     pub(crate) deterministic: Option<chrono::NaiveDateTime>,
-    /// The command line's `--fullscreen` or `--windowed`, which a game's
-    /// profile doesn't override (`Args::fullscreen_choice`).
-    pub(crate) fullscreen_arg: Option<bool>,
+    pub(crate) args: &'m crate::args::Args,
     pub(crate) clipboard: &'m sdl3::clipboard::ClipboardUtil,
     /// The settings the window, the sound and the headset were opened
     /// with, which a game's profile can't change until the next start
@@ -94,21 +92,19 @@ impl MainHost<'_, '_> {
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let base = self.saved.settings.clone();
-        // Display Properties' pick stays under the profile, which only a
-        // depth line of its own replaces (`hardware::keep_depth_pick`).
-        let mut over = base.clone();
-        let pick = rust_dos::hardware::keep_depth_pick(self.cpu, &mut over, self.settings);
-        let mut prepared = games::prepare(
-            id,
-            &over,
-            text,
-            dir,
-            rust_dos::hostdirs::home_dir().as_deref(),
-        )?;
+        let mut prepared = crate::startup::prepare_game(self.args, id, &base, text, dir)?;
+        // Keep the effective base's depth for F2. It may have come
+        // from the linked launcher. Only a profile's own depth setting
+        // replaces a choice made in Display Properties.
+        let mut save_base = base.clone();
+        save_base.win32_depth = prepared.settings.win32_depth;
+        let kept = !prepared.own_win32_depth
+            && rust_dos::hardware::keep_depth_pick(self.cpu, &mut prepared.settings, self.settings)
+                .is_some();
         // A launcher's --fullscreen or --windowed holds for the whole run,
         // over the profile's `fullscreen` line too. The profile keeps its
         // line, as saving writes only what changed from these settings.
-        if let Some(on) = self.fullscreen_arg {
+        if let Some(on) = self.args.fullscreen_choice() {
             prepared.settings.fullscreen = on;
         }
         // A missing folder or image is told before anything changes, with
@@ -198,10 +194,12 @@ impl MainHost<'_, '_> {
         let saved = rust_dos::hardware::profile_started(
             self.cpu,
             &prepared.settings,
-            &base,
-            pick.is_some(),
+            &save_base,
+            kept,
             prepared.own_win32_depth,
         );
+        self.saved.launcher = prepared.launcher;
+        self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
             id: id.to_string(),
             name: prepared.name,
@@ -661,6 +659,8 @@ impl MainHost<'_, '_> {
     }
 
     pub(crate) fn end_game(&mut self, game: ActiveGame) {
+        self.saved.launcher = None;
+        self.saved.report_sources(self.cpu, None);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
         self.cpu.bus.config_dir = config_dir(self.saved.file.as_deref());
@@ -888,6 +888,10 @@ impl Host for MainHost<'_, '_> {
         self.game.as_ref().map(|g| g.id.clone())
     }
 
+    fn config_sources(&self) -> Option<String> {
+        Some(self.saved.sources(self.game.as_ref().map(|g| g.id.as_str())))
+    }
+
     fn program_running(&self) -> bool {
         !self.cpu.shell_idle() || self.cpu.batch.is_active() || self.cpu.shell_wait.is_some()
     }
@@ -1101,7 +1105,7 @@ impl Host for MainHost<'_, '_> {
         // which mounts its drives and gives C: back after.
         if !item.drives.is_empty() {
             return Err(format!(
-                "{} is on another C: add it to the games",
+                "{} needs its own settings or drives. Add it to Games.",
                 item.title
             ));
         }
@@ -1140,13 +1144,24 @@ impl Host for MainHost<'_, '_> {
         // drive its program is on, go into the profile as they are now,
         // also where the configuration mounts them the same: it plays
         // with them whatever C: is later.
-        let mut drives = drive_changes(self.cpu, self.saved);
+        // The current launcher's CDs and drive changes belong to a
+        // different game when adding an earlier portable install.
+        let separate = rust_dos::hostdirs::portable().is_some() && !item.drives.is_empty();
+        let mut drives = if separate {
+            Vec::new()
+        } else {
+            drive_changes(self.cpu, self.saved)
+        };
         // An install from an earlier run brings its own drives.
         for spec in &item.drives {
             drives.retain(|(d, _)| *d != spec.drive);
             drives.push((spec.drive, Some(spec.clone())));
         }
-        let mounted = crate::config_file::mounted_drives(self.cpu);
+        let mounted = if separate {
+            Default::default()
+        } else {
+            crate::config_file::mounted_drives(self.cpu)
+        };
         // C:, its program's drive, and the CDs in the drives now (the
         // game may play from its CD, with nothing on it in its link).
         let cds = cd_drives(&mounted);
@@ -1436,6 +1451,21 @@ pub(crate) fn remembered_installs(
             continue;
         };
         if current.as_deref().is_some_and(|now| same(now, &c.path)) {
+            // Multiple launchers can share a C: while mounting different
+            // CDs. Keep the matching group's original setup in that case.
+            if rust_dos::hostdirs::portable().is_some()
+                && let Some(name) = name
+                && record.game_launcher.as_deref() != portable_launcher(config)
+            {
+                for group in &mut cpu.bus.installed.groups {
+                    if group.name.eq_ignore_ascii_case(name) {
+                        for item in &mut group.items {
+                            item.launcher.clone_from(&record.game_launcher);
+                            item.drives.clone_from(&drives);
+                        }
+                    }
+                }
+            }
             continue;
         }
         let place = match home.as_deref().and_then(|h| c.path.strip_prefix(h).ok()) {

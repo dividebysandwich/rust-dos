@@ -436,6 +436,7 @@ pub struct ConfigUi {
     /// made, and one asked to be deleted, or reset (`confirm_reset`).
     games: Vec<GameEntry>,
     active_game: Option<String>,
+    config_sources: Option<String>,
     game_dialog: Option<GameDialog>,
     confirm_delete: Option<usize>,
     confirm_reset: bool,
@@ -575,6 +576,7 @@ impl ConfigUi {
             muted: false,
             games: Vec::new(),
             active_game: None,
+            config_sources: None,
             game_dialog: None,
             confirm_delete: None,
             confirm_reset: false,

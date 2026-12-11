@@ -116,7 +116,9 @@ records and shortcut icons. States, logs, history, downloaded resources,
 the default run lock, captures and temporary overlays also use the data
 folder. Use a writable folder. A failed write never selects AppData as
 a fallback. Explicit destinations and writable guest drives still go
-where you point them. Keep those inside the collection too.
+where you point them. Keep those inside the collection too. Without a
+drive C: setting, the guest can write to the current working directory.
+The operating system and graphics drivers can keep their own caches.
 
 To choose a different layout, these optional paths in `portable.ini`
 are relative to the executable. Both default to `.`.
@@ -268,13 +270,19 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
-**F2** (or Ctrl+S) saves the settings of every page and the drives to the
-configuration file in use. Each setting gets a line: those you changed get
-their new values, and those the file has no line for yet are added with
-the value they had without one. Comments, `[autoexec]`, the lines of the
-settings you didn't touch (and their spelling of paths) and command-line
-options you didn't change stay as they are, and drives that the startup
-commands mount aren't copied into `[drives]`.
+**Games > C** shows the active files, which settings take precedence and
+where **F2** (or Ctrl+S) will save. See
+[Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
+for examples. Choosing a file with `-c` selects one base. Starting a
+profile merges its settings over its base until the game ends.
+
+While a profile runs, F2 saves settings you changed to that profile and
+leaves its drive list alone. Otherwise F2 saves the settings of every
+page and changed drives to the active configuration. Settings missing
+from the file get their previous defaults. Comments, `[autoexec]` and
+unchanged command-line options stay as they are. Drives mounted by
+startup commands aren't copied into `[drives]`. Portable mode can rewrite
+absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -3410,17 +3418,14 @@ EXIT
 
 ## Game profiles
 
-A game can have settings of its own, and the commands that start it, in a
-profile: a file in the `games` folder beside the configuration file in
-use (or, in the browser, in the page's storage), such as
-`~/.config/rust-dos/games/keen4.conf` on Linux. It is a configuration
-file with a `[game]` section for the game's name, the settings that
-differ from `rust-dos.conf`'s, the drives it needs, and `[autoexec]`
-with the commands that start it. The game's own files, its folder and
-its disc images, stay where you keep them, and the profile's
-`[drives]` names them by path. `rust-dos --game keen4` starts this one
-([where the files go](TUTORIALS.md#where-the-files-go) shows a whole
-layout):
+A profile lives in the `games` folder beside the active configuration,
+in the [portable data folder](#portable-mode) or in the browser's
+storage. It gives the game's name in `[game]`, overrides settings from
+the base, mounts the drives it needs and starts the game. The game's
+folder and disc images stay where you keep them. The profile's
+`[drives]` names them by path. For example, `rust-dos --game keen4`
+starts the following profile. See
+[where the files go](TUTORIALS.md#where-the-files-go) for a whole layout.
 
 ```ini
 [game]
@@ -3469,11 +3474,14 @@ imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to the
 task's working folder and run the program by its DOS names, with its
-arguments. A [game profile](#game-profiles) of rust-dos's own (a `.conf`
-with a `[game]` or `[drives]` section and none of DOSBox's) is copied into
-the games folder with every section it has, a `uuid` of its own and the
-`.reg` file beside it: the relative paths of its drives, settings,
-manuals and `achievements=` become absolute, so they name the same files.
+arguments.
+
+Importing a Rust-DOS profile (a `.conf` with a `[game]` or `[drives]`
+section and none of DOSBox's) copies every section and its companion
+`.reg` file into the games folder. The copy gets its own `uuid`. Paths
+to drives, manuals, linked launchers and achievement archives are
+adjusted to point to the same files. In portable mode, paths on the
+same volume are relative to the copy.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3483,11 +3491,13 @@ program they started has returned to the prompt, the settings and drives
 the prompt says the game has ended. A program that quits at once (a
 Windows that won't start, say) ends the game too, which is why its
 drives are gone at the prompt after it. A game whose commands start no
-program stays, with its drives, until another is launched. **Ins** makes
-a profile from the settings as they are now: only those that differ from
-the configuration file's, and the drives mounted since, go in it, with
-the game's name, its directory and the command that starts it. While a
-game plays, F2 saves the settings window's changes to its profile.
+program stays, with its drives, until another is launched.
+
+**Ins** makes a profile from the settings that differ from the base,
+the drives mounted since, the game's name, its directory and its start
+command. With a separate portable launcher the profile also records
+the launcher's mounted drives and a link to its settings. While a
+profile runs, F2 saves changes to that profile.
 `--game NAME` launches a game at startup, by its file name (`keen4`) or
 its name, and so does `?game=NAME` in the browser.
 
@@ -3722,14 +3732,14 @@ before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
   a second profile, as resetting the game would take it away.
 
 The desktop program remembers each install's group and drives in
-`installed`, beside the configuration file, and each shortcut's icon in
-`installed/icons`, so the list shows the install in later runs too, when
-C: is another folder and the CD isn't in. Such a group names its C:
-folder; add its program to the games (**A**) and launch it from there,
-as the profile mounts that C: and its CD and gives the drives back
-after. An install on a C: that is a disk image isn't remembered; it is
-listed while that image is C:. A deterministic run (`--deterministic`)
-neither opens the window after a setup nor remembers the install.
+`installed`, beside the active file or in the portable data folder.
+It keeps each shortcut's icon in `installed/icons`, so the list shows
+the install even when C: is another folder and the CD isn't in. To use
+a different launcher's settings or drives, add the program to the games
+(**A**) and launch its profile. The profile mounts its drives and gives
+them back afterwards. An install on a disk image appears only while
+that image is C:. A deterministic run (`--deterministic`) neither opens
+the window after a setup nor remembers the install.
 
 #### Unpacking the installer
 

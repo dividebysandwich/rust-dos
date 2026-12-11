@@ -132,6 +132,36 @@ fn is_option(token: &str) -> bool {
     VALUE_OPTIONS.iter().chain(FLAGS).any(|option| token.eq_ignore_ascii_case(option))
 }
 
+/// Rebase paths without opening images or expanding wildcards. Preserve
+/// the mount options, including -fs none, and leave labels alone.
+pub(crate) fn map_paths(value: &str, map: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut tokens = tokenize(value).ok()?;
+    let mut changed = false;
+    let mut iter = tokens.iter_mut().peekable();
+    while let Some(token) = iter.next() {
+        let option = token.to_ascii_lowercase();
+        let path = if VALUE_OPTIONS.contains(&option.as_str()) {
+            let arg = iter.next()?;
+            if option != "-overlay" {
+                continue;
+            }
+            arg
+        } else if option == "-ide" {
+            iter.next_if(|arg| !arg.starts_with('-'));
+            continue;
+        } else if option.starts_with('-') {
+            continue;
+        } else {
+            token
+        };
+        if let Some(new) = map(path) {
+            *path = new;
+            changed = true;
+        }
+    }
+    changed.then(|| tokens.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" "))
+}
+
 /// A mount command line taken apart: the words that aren't options (the
 /// drive, the paths and the types) and what the options say.
 #[derive(Default)]

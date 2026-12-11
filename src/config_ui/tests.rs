@@ -266,6 +266,10 @@ impl Host for FakeHost {
         self.launched.last().cloned()
     }
 
+    fn config_sources(&self) -> Option<String> {
+        Some("Active configuration details".into())
+    }
+
     fn program_running(&self) -> bool {
         self.running
     }
@@ -2353,6 +2357,11 @@ fn the_games_page_launches_makes_and_deletes_games() {
     assert_eq!(ui.active_game.as_deref(), Some("stunts"));
     ui.show_page(Page::Games);
     ui.draw(&mut Frame::new(640, 400));
+    keys(&mut ui, &mut host, &[Char('c')]);
+    assert_eq!(ui.help.as_ref().unwrap().body(), "Active configuration details");
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(ui.help.is_none());
+    assert!(ui.is_open());
 }
 
 /// A PNG `width` x `height` big, all `color`.
@@ -3900,7 +3909,7 @@ fn an_install_on_another_c_is_launched_from_its_profile() {
     assert_eq!(
         status(&ui),
         (
-            "The Game: on another C:, A adds it to the games to launch",
+            "The Game needs its own settings or drives. Press A to add it to Games.",
             true
         )
     );
