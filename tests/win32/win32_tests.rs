@@ -19829,10 +19829,20 @@ fn avi_file_writes_a_stream_as_windows_98_lays_it_out() {
 /// "vids" and "auds", as AVIStreamOpenFromFile takes a stream's type.
 const VIDS: u32 = 0x7364_6976;
 const AUDS: u32 = 0x7364_7561;
-/// AVIERR_NODATA, AVIERR_BUFFERTOOSMALL and AVISTREAMREAD_CONVENIENT.
-const AVIERR_NODATA: i32 = 0x8004_4073_u32 as i32;
+/// AVIERR_BADPARAM, AVIERR_FILEREAD, AVIERR_BUFFERTOOSMALL, AVIERR_ERROR
+/// and AVISTREAMREAD_CONVENIENT.
+const AVIERR_BADPARAM: i32 = 0x8004_406A_u32 as i32;
+const AVIERR_FILEREAD: i32 = 0x8004_406D_u32 as i32;
 const AVIERR_BUFFERTOOSMALL: i32 = 0x8004_4074_u32 as i32;
+const AVIERR_ERROR: i32 = 0x8004_40C7_u32 as i32;
 const CONVENIENT: i32 = -1;
+/// What `check_avi_reads` puts in a read's plBytes and plSamples first,
+/// to see that a read left them as they were.
+const UNSET: i32 = 0x5A5A_5A5A;
+/// `check_avi_reads_with`'s buffer sizes for a buffer of 0 bytes, and
+/// for no buffer with a size.
+const EMPTY_BUFFER: i32 = -1;
+const NO_BUFFER: i32 = 0x4000_0000;
 
 /// An AVI file of one stream of type `kind`. `header` has its dwStart,
 /// dwSampleSize and dwLength. Its format is 16-bit PCM at 22050 Hz with
@@ -19879,6 +19889,16 @@ fn one_stream_avi(kind: u32, header: [u32; 3], align: u32, sizes: &[usize]) -> V
 /// two have to stay as they were. Panics with the reads that gave
 /// anything else.
 fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
+    check_avi_reads_with(test, kind, avi, reads, true);
+}
+
+/// `check_avi_reads` with a buffer of `size` bytes, or none for a
+/// size of 0, unless the read's buffer size is a buffer's (below). A
+/// read with a size of `NO_BUFFER | n` passes a size of n and no buffer,
+/// and one with `EMPTY_BUFFER` a buffer and a size of 0. With `outs`
+/// false, plBytes and plSamples are null, and the bytes in `reads` only
+/// say how many bytes the buffer has to get.
+fn check_avi_reads_with(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]], outs: bool) {
     assert!(reads.len() <= 7);
     let kernel32: &[&str] = &["ExitProcess"];
     let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamRead"];
@@ -19899,28 +19919,44 @@ fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
         a.test(eax, eax)?;
         bit_if_equal(a, 0)?;
         for (i, &[start, samples, size, result, bytes, read, offset]) in reads.iter().enumerate() {
-            let to = if size == 0 { 0 } else { buffer as i32 };
-            let word = if size == 0 || bytes == 0 {
-                0xFFFF
-            } else {
-                ((offset + 1) << 8) | offset
+            let (to, size) = match size {
+                EMPTY_BUFFER => (buffer as i32, 0),
+                _ if size & NO_BUFFER != 0 => (0, size & !NO_BUFFER),
+                0 => (0, 0),
+                _ => (buffer as i32, size),
             };
-            let last = (size != 0 && bytes != 0).then(|| buffer + (bytes - 1) as u64);
+            // A read that gives no sample, such as a frame too large for
+            // the buffer, writes nothing there.
+            let wrote = to != 0 && bytes != 0 && read != 0;
+            let word = if wrote {
+                ((offset + 1) << 8) | offset
+            } else {
+                0xFFFF
+            };
+            let last = wrote.then(|| buffer + (bytes - 1) as u64);
             a.mov(dword_ptr(buffer), -1)?;
             if let Some(last) = last {
                 // Not what an earlier read left there.
                 a.mov(byte_ptr(last), -1)?;
             }
-            let outs = [bytes_at as i32, samples_at as i32];
-            push_args(a, &[start, samples, to, size, outs[0], outs[1]])?;
+            let pointers = if outs {
+                a.mov(dword_ptr(bytes_at), UNSET)?;
+                a.mov(dword_ptr(samples_at), UNSET)?;
+                [bytes_at as i32, samples_at as i32]
+            } else {
+                [0, 0]
+            };
+            push_args(a, &[start, samples, to, size, pointers[0], pointers[1]])?;
             a.push(dword_ptr(stream))?;
             a.call(f("AVIStreamRead"))?;
             // EAX becomes 0 if each value is the one it has to be.
             a.xor(eax, result)?;
-            for (at, value) in [(bytes_at, bytes), (samples_at, read)] {
-                a.mov(ecx, dword_ptr(at))?;
-                a.xor(ecx, value)?;
-                a.or(eax, ecx)?;
+            if outs {
+                for (at, value) in [(bytes_at, bytes), (samples_at, read)] {
+                    a.mov(ecx, dword_ptr(at))?;
+                    a.xor(ecx, value)?;
+                    a.or(eax, ecx)?;
+                }
             }
             a.movzx(ecx, word_ptr(buffer))?;
             a.xor(ecx, word)?;
@@ -19967,11 +20003,12 @@ fn avi_stream_read_goes_past_a_length_in_chunks() {
 /// starts at a block of its chunk and runs on through the bytes left
 /// over, and part of a block at the end isn't counted. CONVENIENT is the
 /// rest of the chunk's blocks. Windows 11's AVIFIL32 has these starts,
-/// ends and counts for each dwSampleSize and dwLength tried there. Its
-/// error past the end is another one. The Windows 98 probe's one stream
-/// with bytes left over (a block align of 1152, a dwSampleSize of 0 and a
-/// dwLength of 4) starts and runs on in the same way. It has no reads at
-/// the end and none with CONVENIENT.
+/// ends and counts for each dwSampleSize and dwLength tried there.
+/// Windows 98's has them in `fixtures/probe-avi-read-convenient`, for the
+/// same chunks with a dwSampleSize of 4 and a dwLength of 28, and its
+/// error past the end of the data is AVIERR_FILEREAD, also before the
+/// header's length. `fixtures/probe-avi-read-win98` starts and runs on in
+/// the same way with a block align of 1152.
 #[test]
 fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
     for (size, samples) in [(0, 28), (4, 28), (1, 112)] {
@@ -19984,7 +20021,7 @@ fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
                 [1, CONVENIENT, 128, 0, 8, 2, 4],
                 [3, CONVENIENT, 9, 0, 8, 2, 14],
                 [23, 1, 16, 0, 4, 1, 106],
-                [24, 1, 16, AVIERR_NODATA, 0, 0, 0],
+                [24, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
             ];
             let test = format!("stream_read_blocks_{size}_{length}");
             check_avi_reads(&test, AUDS, avi, &reads);
@@ -19995,9 +20032,9 @@ fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
 /// A buffer takes whole blocks: one of 2 blocks and a byte takes 2, and
 /// one smaller than a block none. With no buffer, the answer is what was
 /// asked for, also near the end, and CONVENIENT's is the rest of the
-/// chunk's blocks. As on Windows 11, except for the error past the end.
-/// The Windows 98 probe has none of these reads: its buffer has room for
-/// each whole read.
+/// chunk's blocks. Past the end, a size of 0 gives AVIERR_ERROR. As on
+/// Windows 98 in `fixtures/probe-avi-read-convenient`, and on Windows 11
+/// except for the error past the end.
 #[test]
 fn avi_stream_read_gives_the_blocks_that_fit() {
     let avi = one_stream_avi(AUDS, [0, 0, 8], 4, &[14; 8]);
@@ -20007,7 +20044,7 @@ fn avi_stream_read_gives_the_blocks_that_fit() {
         [4, CONVENIENT, 3, 0, 0, 0, 0],
         [23, 3, 0, 0, 12, 3, 0],
         [4, CONVENIENT, 0, 0, 8, 2, 0],
-        [24, 3, 0, AVIERR_NODATA, 0, 0, 0],
+        [24, 3, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_buffers", AUDS, avi, &reads);
 }
@@ -20027,39 +20064,45 @@ fn avi_stream_read_gives_a_short_last_chunk() {
         [9, CONVENIENT, 3, 0, 3, 1, 36],
         [9, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
         [9, 5, 0, 0, 3, 1, 0],
-        [10, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [10, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
     ];
     check_avi_reads("stream_read_short_last", AUDS, avi, &reads);
 }
 
 /// A stream is read by its header if a chunk before the last one is
 /// smaller than a block, if a chunk is empty, or if its only chunk is
-/// smaller than a block: a chunk is a sample if dwSampleSize is 0, and
-/// reads end at dwLength. Windows 11's AVIFIL32 gave no data where every
-/// chunk was smaller than a block. In the two mixes of sizes tried there,
-/// one for each block align, it gave none at the first sample after a
-/// small chunk. Empty chunks weren't tried. The Windows 98 probe has no
-/// empty chunks and none smaller than a block.
+/// smaller than a block: a chunk is a sample if dwSampleSize is 0, read
+/// as a video stream's (`avi_stream_read_gives_a_frame_whatever_the_count`),
+/// and reads of fixed-size samples end at dwLength, with the counts, the
+/// whole samples in a buffer and the error past the end that Windows
+/// 98's AVIFIL32 gives in streams read by blocks. Windows 11's AVIFIL32
+/// gave no data where every chunk was smaller than a block. In the two
+/// mixes of sizes tried there, one for each block align, it gave none at
+/// the first sample after a small chunk. Empty chunks weren't tried. The
+/// Windows 98 probes have no empty chunks and none smaller than a block.
 #[test]
 fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
     let reads = [
         [0, 1, 16, 0, 3, 1, 0],
         [5, CONVENIENT, 16, 0, 3, 1, 15],
-        [5, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [5, 1, 2, AVIERR_BUFFERTOOSMALL, 3, 0, 0],
         [5, 1, 0, 0, 3, 1, 0],
-        [6, 1, 16, 0, 0, 0, 0],
-        [7, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [6, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [7, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small", AUDS, small, &reads);
-    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength.
+    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength,
+    // counted and taken by a buffer as a stream read by blocks is.
     let sized = one_stream_avi(AUDS, [0, 4, 3], 4, &[3; 6]);
     let reads = [
         [1, 1, 16, 0, 4, 1, 4],
         [2, 4, 16, 0, 4, 1, 8],
-        [0, 2, 7, AVIERR_BUFFERTOOSMALL, 7, 1, 0],
-        [3, 1, 16, 0, 0, 0, 0],
-        [4, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [0, 2, 7, 0, 4, 1, 0],
+        [0, 0, 9, 0, 8, 2, 0],
+        [0, -2, 0, 0, 12, 3, 0],
+        [3, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [4, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small_sized", AUDS, sized, &reads);
     let mixed = one_stream_avi(AUDS, [0, 0, 6], 4, &[3, 4, 14, 6, 2, 12]);
@@ -20077,26 +20120,108 @@ fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     check_avi_reads("stream_read_empty", AUDS, empty, &reads);
 }
 
-/// A video stream with samples of fixed size ends at its dwLength.
+/// A video stream has a sample in each chunk, whatever its header's
+/// dwSampleSize and dwLength say, and its data ends at its last chunk, as
+/// Windows 98's AVIFIL32 reads one with a dwSampleSize of 4 and a
+/// dwLength of 16 in 4 chunks (`fixtures/probe-avi-read-convenient`).
 #[test]
-fn avi_stream_read_of_video_ends_at_the_length() {
-    let avi = one_stream_avi(VIDS, [0, 2, 2], 2, &[16; 2]);
+fn avi_stream_read_of_video_has_a_chunk_for_each_sample() {
+    let avi = one_stream_avi(VIDS, [0, 2, 4], 2, &[16; 2]);
     let reads = [
-        [1, 4, 16, 0, 2, 1, 2],
-        [3, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [1, 4, 16, 0, 16, 1, 16],
+        [1, CONVENIENT, 16, 0, 16, 1, 16],
+        [2, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [3, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_video", VIDS, avi, &reads);
 }
 
-/// Reads count from dwStart, and those far outside the stream give no
-/// data. A position is a LONG, and AVIStreamStart gives dwStart as one,
-/// so a bad file's can be negative: the reads count from there too. No
-/// result shows what Windows does there.
+/// A read of a video stream gives the frame at its start, whatever the
+/// count asks for (CONVENIENT, 0, more than 1 or another below 0), with
+/// plBytes and plSamples or without them. With no buffer, it gives the
+/// frame's size. A buffer of 0 bytes gives AVIERR_ERROR, and one too
+/// small for the frame AVIERR_BUFFERTOOSMALL, with the frame's size in
+/// plBytes and 0 in plSamples. Past the last frame, the error is
+/// AVIERR_FILEREAD, or AVIERR_ERROR with a size of 0. As Windows 98's
+/// AVIFIL32 reads frames of 100, 300, 200 and 400 bytes in
+/// `fixtures/probe-avi-read-convenient`. Grom (#3844) reads its film with
+/// CONVENIENT and neither pointer.
+#[test]
+fn avi_stream_read_gives_a_frame_whatever_the_count() {
+    let avi = || one_stream_avi(VIDS, [0, 0, 4], 2, &[100, 30, 20, 40]);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 100, 1, 0],
+        [1, CONVENIENT, 0x1000, 0, 30, 1, 100],
+        [3, 0, 0x1000, 0, 40, 1, 150],
+        [2, 5, 0x1000, 0, 20, 1, 130],
+        [1, -2, 0x1000, 0, 30, 1, 100],
+        [0, CONVENIENT, 0, 0, 100, 1, 0],
+        [0, CONVENIENT, NO_BUFFER | 0x1000, 0, 100, 1, 0],
+    ];
+    check_avi_reads("stream_read_frames", VIDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, EMPTY_BUFFER, AVIERR_ERROR, 0, 0, 0],
+        [0, CONVENIENT, 50, AVIERR_BUFFERTOOSMALL, 100, 0, 0],
+        [0, 1, 99, AVIERR_BUFFERTOOSMALL, 100, 0, 0],
+        [4, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+        [4, CONVENIENT, 0, AVIERR_ERROR, 0, 0, 0],
+        [4, 1, NO_BUFFER | 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+        [8, CONVENIENT, EMPTY_BUFFER, AVIERR_ERROR, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_frame_errors", VIDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 100, 1, 0],
+        [1, CONVENIENT, 0x1000, 0, 30, 1, 100],
+        [3, 0, 0x1000, 0, 40, 1, 150],
+        [0, CONVENIENT, 0, 0, 0, 1, 0],
+        [0, CONVENIENT, 50, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [4, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads_with("stream_read_frames_no_out", VIDS, avi(), &reads, false);
+}
+
+/// In a stream read by blocks, 0 samples is as many as the buffer's size
+/// holds, so none with no buffer and a size of 0, and another count
+/// below 0 as many as 7FFFFFFFh bytes hold, cut by a buffer. CONVENIENT
+/// with no plBytes and no plSamples reads as with them. As Windows 98's
+/// AVIFIL32 reads in `fixtures/probe-avi-read-convenient`, in chunks of
+/// 14 bytes with blocks of 4.
+#[test]
+fn avi_stream_read_counts_0_and_below_0_in_blocks() {
+    let avi = || one_stream_avi(AUDS, [0, 4, 28], 4, &[14; 8]);
+    let reads = [
+        [0, 0, 9, 0, 8, 2, 0],
+        [1, 0, 0x1000, 0, 108, 27, 4],
+        [0, 0, 0, 0, 0, 0, 0],
+        [0, -2, 0, 0, 0x7FFF_FFFC, 0x1FFF_FFFF, 0],
+        [0, -2, 0x1000, 0, 112, 28, 0],
+        [23, 5, 0x1000, 0, 6, 1, 106],
+        [24, CONVENIENT, NO_BUFFER | 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_block_counts", AUDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 12, 3, 0],
+        [1, CONVENIENT, 0x1000, 0, 8, 2, 4],
+        [0, CONVENIENT, 0, 0, 0, 3, 0],
+        [0, CONVENIENT, 3, 0, 0, 0, 0],
+        [24, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads_with("stream_read_blocks_no_out", AUDS, avi(), &reads, false);
+}
+
+/// Reads count from dwStart. One before it gives AVIERR_BADPARAM and
+/// leaves plBytes and plSamples as they were, as Windows 98's AVIFIL32
+/// does in `fixtures/probe-avi-read-convenient` with a dwStart of 3, and
+/// one far past the end gives no data. A position is a LONG, and
+/// AVIStreamStart gives dwStart as one, so a bad file's can be negative:
+/// the reads count from there too. No result shows what Windows does with
+/// a negative one.
 #[test]
 fn avi_stream_read_counts_from_the_streams_start() {
     let avi = one_stream_avi(AUDS, [3, 0, 8], 2, &[16; 8]);
     let reads = [
-        [2, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [2, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
+        [2, CONVENIENT, 0, AVIERR_BADPARAM, UNSET, UNSET, 0],
         [3, 1, 16, 0, 2, 1, 0],
         [23, 1, 16, 0, 2, 1, 40],
     ];
@@ -20106,14 +20231,14 @@ fn avi_stream_read_counts_from_the_streams_start() {
     let reads = [
         [-16, 1, 16, 0, 2, 1, 0],
         [0, 1, 16, 0, 2, 1, 32],
-        [-17, 1, 16, AVIERR_NODATA, 0, 0, 0],
-        [i32::MAX, 1, 16, AVIERR_NODATA, 0, 0, 0],
-        [i32::MIN, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [-17, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
+        [i32::MAX, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [i32::MIN, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
     ];
     check_avi_reads("stream_read_bad_start", AUDS, avi, &reads);
-    // Read by its header: 0 is sample 16, past the length of 6.
+    // A chunk a sample: 0 is sample 16, past the last of 6 chunks.
     let avi = one_stream_avi(AUDS, [first, 0, 6], 4, &[3; 6]);
-    let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, 0, 0, 0, 0]];
+    let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, AVIERR_FILEREAD, 0, 0, 0]];
     check_avi_reads("stream_read_bad_start_small", AUDS, avi, &reads);
 }
 
@@ -20123,7 +20248,8 @@ fn avi_stream_read_counts_from_the_streams_start() {
 /// five streams, and none of them has a block align of 4. A stream with
 /// small chunks keeps its header's dwSampleSize, as it's read by that.
 /// Windows 11 gives the block align there too. The Windows 98 probe has
-/// no such stream.
+/// no such stream. A video stream's is 0, whatever its header has, as
+/// Windows 98 gives in `fixtures/probe-avi-read-convenient`.
 #[test]
 fn avi_stream_info_gives_the_sample_size_of_the_reads() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -20131,7 +20257,15 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
     let mut data = vec![0; 0x100];
     data[..6].copy_from_slice(b"T.AVI\0");
-    for (size, chunk, sample) in [(0, 14, 4), (4, 14, 4), (1, 14, 4), (0, 3, 0), (1, 3, 1)] {
+    let streams = [
+        (AUDS, 0, 14, 4),
+        (AUDS, 4, 14, 4),
+        (AUDS, 1, 14, 4),
+        (AUDS, 0, 3, 0),
+        (AUDS, 1, 3, 1),
+        (VIDS, 4, 16, 0),
+    ];
+    for (kind, size, chunk, sample) in streams {
         let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
             let f = |name: &str| {
                 let index = avifil32.iter().position(|n| *n == name).unwrap();
@@ -20140,7 +20274,7 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
             let (stream, info) = (l.at(0x20), l.at(0x40));
             a.xor(ebx, ebx)?;
             a.call(f("AVIFileInit"))?;
-            push_args(a, &[stream as i32, l.at(0) as i32, AUDS as i32, 0, 0x20, 0])?;
+            push_args(a, &[stream as i32, l.at(0) as i32, kind as i32, 0, 0x20, 0])?;
             a.call(f("AVIStreamOpenFromFileA"))?;
             // An AVISTREAMINFOA has 140 bytes.
             push_args(a, &[info as i32, 140])?;
@@ -20157,8 +20291,8 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
             a.call(l.import(0))?;
             a.int3()
         });
-        let avi = one_stream_avi(AUDS, [0, size, 8], 4, &[chunk; 8]);
-        let test = format!("stream_info_{size}_{chunk}");
+        let avi = one_stream_avi(kind, [0, size, 8], 4, &[chunk; 8]);
+        let test = format!("stream_info_{kind:x}_{size}_{chunk}");
         let code = run_family(&test, &[("T.EXE", program), ("T.AVI", avi)]);
         assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
     }

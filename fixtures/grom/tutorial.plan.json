@@ -69,6 +69,22 @@
   },
   {
    "after": {
+    "wait": "menu",
+    "ms": 5000,
+    "limit_ms": 125000
+   },
+   "shot": "film"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 7000,
+    "limit_ms": 130000
+   },
+   "shot": "film-later"
+  },
+  {
+   "after": {
     "wait": "level",
     "ms": 2000,
     "limit_ms": 202000
