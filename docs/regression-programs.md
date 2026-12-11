@@ -301,6 +301,8 @@ the built-in DLLs.
 | | HWiNFO for DOS (#2062) | text with a loaded font | as above | yes |
 | | Hercules and Tandy: Xenon 2, the menu on each; 4x4 Off-Road Racing, a race on each; Demon Stalkers, level 1 on the Tandy | the only scenes on those machines | as above | yes |
 | | The game suite's CGA, EGA and VGA scenarios | blessed hashes | as above | yes |
+| | Dark Sun II `dark-sun-2/intro.plan.json`, 30000 | mode 13h opening logos | `/api/status` video mode 19 and DSUN.EXE | yes |
+| | Desert Strike `desert-strike/intro.plan.json`, 30000 | mode 13h CD intro | `/api/status` video mode 19 and DESERT.EXE | yes |
 | The VGA's pixel panning, latched at the end of the vertical retrace (Attribute register 13h) | Prehistorik 2, power-on to level 1 and the walk of `level1-start-det10000.plan.json`, 10000, frames every 20 ms from 38 to 52 s (#3132) | pans mode 0Dh every frame: 720 writes of the register in that stretch, each 4 to 5 µs into the retrace, before the Start Address for the next frame | a probe build's log of the register's writes | yes |
 | | Jungle Jack, `fixtures/jungle-jack/scroll_check.py` (#3132) | writes the panning and the Start Address together during the display, for the next frame | as above | no |
 | Video memory's bus time (`bus::video_bus`) | Bugfixed, the demo with `fixtures/bugfixed/probe-fadeprb/`, 52800 (#2894) | a REP MOVSD of 64,000 bytes into mode 13h each frame, which the fade after the morph times with the RTC's counter: on main 19 passes and 12.2 s, on the branch 14 passes and 0.37 s (b939a63e) | the probe's samples in the copy and its passes (`parse.py`) | yes |
