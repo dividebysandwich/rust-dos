@@ -391,6 +391,19 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         let missing = "has no commands to start the game ([autoexec] or [launch])";
         return Err(format!("The profile {} {}", id, missing));
     }
+    // Load only settings. Running a launcher's commands again could
+    // start the installer in place of the installed shortcut.
+    let machine = if let Some(file) = &own.game_launcher
+        && crate::hostdirs::portable().is_some()
+    {
+        let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let folder = file.parent().unwrap_or(dir);
+        let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
+        Some(Settings::from_config(&config))
+    } else {
+        None
+    };
+    let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
     let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
@@ -590,7 +603,8 @@ pub fn add_manual_file(dir: &Path, id: &str, path: &Path, home: Option<&Path>) -
         Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
         Err(_) => crate::mount::contract_home(path, home),
     };
-    hostfs::write(&file, add_manual(&text, &value)).map_err(|e| format!("{}: {}", file.display(), e))
+    let text = config::output_text(dir, add_manual(&text, &value));
+    hostfs::write(&file, text).map_err(|e| format!("{}: {}", file.display(), e))
 }
 
 /// The folder of the game `id`'s extras, beside its profile in the games
@@ -731,7 +745,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
                 let reg = dir.join(format!("{}.reg", id));
                 hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
             }
-            hostfs::write(&path, with_uuid(&text))
+            hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
             return Ok((id, name, Vec::new()));
         }
@@ -744,8 +758,9 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
     let id = slug(&imported.name, &taken);
     let path = dir.join(format!("{}.conf", id));
+    let text = config::output_text(dir, with_uuid(&imported.profile_text(home)));
     hostfs::create_dir_all(dir)
-        .and_then(|()| hostfs::write(&path, with_uuid(&imported.profile_text(home))))
+        .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
     Ok((id, imported.name, imported.warnings))
 }
@@ -795,6 +810,9 @@ fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> Str
             }
             (Some("achievements"), Some((_, value))) if !crate::achievements::hash::is_hash(value.trim()) => {
                 moved(value).map(|path| format!("achievements={}", path))
+            }
+            (Some("launcher"), Some((_, value))) => {
+                moved(value).map(|path| format!("launcher={path}"))
             }
             _ => None,
         };
@@ -1001,7 +1019,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
             }
         }
     }
-    let text = with_uuid(&text);
+    let text = config::output_text(dir, with_uuid(&text));
     let remade = remade.map(|(id, _)| id);
     // Its profile made before, or neither a profile nor a folder there
     // already.

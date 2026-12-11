@@ -68,10 +68,9 @@ finds, and never merges files:
    rust-dos exits with an error.
 2. `rust-dos.conf` in the current working directory.
 3. `rust-dos.conf` in the directory holding the rust-dos executable. Put one
-   there to make a portable install that leaves the user profile alone: its
-   configuration directory is then the executable's, which gets the log,
-   the shell history, the downloaded ROMs and the other files below that
-   go to the configuration directory.
+   there to keep the log, shell history and downloaded ROMs beside the
+   executable. For a shared library across configurations, see
+   [Portable mode](#portable-mode).
 4. `rust-dos.conf` in the per-user configuration directory:
 
    | Platform | Directory |
@@ -101,6 +100,50 @@ D:
 ```
 
 Mistakes in the file are printed as warnings; the emulator still starts.
+
+## Portable mode
+
+Put an empty `portable.ini` beside the executable, or pass `--portable`
+for one run. Start the program from anywhere. It reads or creates
+`rust-dos.conf` in its data folder, by default beside the executable.
+It skips the working directory and the per-user configuration. A
+launcher can still pass `-c FILE` to select a machine configuration.
+F2 saves changes to that file. The library stays in the data folder.
+
+The Games page, `--game` and `--import` share `games`, `saves` and
+`installed` across those launches. The latter holds Windows install
+records and shortcut icons. States, logs, history, downloaded resources,
+the default run lock, captures and temporary overlays also use the data
+folder. Use a writable folder. A failed write never selects AppData as
+a fallback. Explicit destinations and writable guest drives still go
+where you point them. Keep those inside the collection too.
+
+To choose a different layout, these optional paths in `portable.ini`
+are relative to the executable. Both default to `.`.
+
+```ini
+[portable]
+data_dir=../data
+collection_root=../..
+```
+
+`collection_root` gives installed programs and icons stable names based
+on the path of their C: folder from that root. Keep the same layout when
+you move it. Generated profiles and install records name drives, other
+discs, overlays and manuals relative to the file containing them. On a
+different volume a relative path is impossible. Rust-DOS warns and keeps
+the absolute path. In portable mode relative `capture_dir`, `win32_dlls`
+and `verite_rom` paths also start at the configuration file's folder.
+
+When a separate launcher configuration is active during a Windows
+install, its record and shortcut profile can refer back to that file
+with `launcher=` in `[game]`. The profile reads the launcher's machine
+settings before applying its own. It uses its own drives and commands
+so starting the shortcut does not repeat the installation.
+
+Move the whole tree together. Existing files are not moved automatically.
+Check older absolute paths and host paths in scripts yourself. DOS paths
+in commands such as `C:\GAME.EXE` stay as written.
 
 ## Settings window
 
@@ -5521,6 +5564,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `PATH...` | Files or folders to open as if dropped onto the window, as dropping them onto the program's icon gives them: the first plain folder is drive C: (unless `-d` gives C:, or the configuration's C: is a disk image or a drive boots, when it is mounted on a free drive); images and other folders go in once the startup commands have run their own lines; a game, package, program or batch file starts at the prompt, one at a time. A path that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
+| `--portable` | Use [portable mode](#portable-mode) for this run |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
 | `--no-boot` | Start at the DOS prompt, without booting the disk image marked `-boot` in `[drives]` |
 | `-s, --scale N` | The window scale factor, 1 to 16 |
@@ -5540,7 +5584,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vr-probe` | Write what the OpenXR runtime and OpenGL offer a headset to `vr-probe.log` and quit (with `--vr`, start after) |
 | `--cycles N\|max\|auto` | The CPU speed (`cycles`) |
 | `--core auto\|dynamic\|normal` | What runs the instructions (`core`) |
-| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name without `.conf` or its name; profiles are in the `games` folder beside the configuration file in use ([where the files go](TUTORIALS.md#where-the-files-go)) |
+| `--game NAME` | Launch a [game profile](#game-profiles) by file name without `.conf` or by name. The `games` folder is beside the active configuration or in the [portable data folder](#portable-mode). |
 | `--import PATH` | Import a game set up for DOSBox as a game profile, and launch it |
 | `--debug-server [ADDR]` | Start the [debug server](REFERENCE.md#debug--remote-control-server) (default `127.0.0.1:8086`; port 0 takes a free port, printed on stdout) |
 | `--exit-with-parent [PID]` | Quit when the process that started rust-dos ends, or the process `PID`, as `POST /api/control/quit` does, with exit code 4. A process that has ended already ends rust-dos at once (see [docs/llm-debugging.md](docs/llm-debugging.md#the-journal-what-happened-in-order)) |
@@ -5931,9 +5975,9 @@ the version it tested, sets it up like this:
   beside that file, and give each its own shortcut:
   `rust-dos --config rust-dos.conf --game "Setup"`. This is what GOG's
   pairs of DOSBox files (`dosboxGame.conf` and `dosboxGame_single.conf`)
-  become; `--import` turns them into profiles. An imported profile's
-  `[drives]` paths are absolute, to the folders the game was imported
-  from: make them relative, to the `games` folder, before shipping it.
+  become. Use `--portable --import` to write the profile's drive paths
+  relative to the `games` folder on the same volume. Otherwise check
+  for absolute paths and make them relative before shipping it.
 
 Rust-DOS needs no internet connection. Nothing it does online is needed
 to run a game, and each request runs on a thread of its own with a time

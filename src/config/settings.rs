@@ -226,7 +226,8 @@ impl Default for Settings {
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
             toadforce_gamma: None,
             toadforce_identity: Default::default(),
-            capture_dir: PathBuf::from("capture"),
+            capture_dir: crate::hostdirs::portable()
+                .map_or_else(|| PathBuf::from("capture"), |p| p.data.join("capture")),
             record_ui: false,
             record_shader: false,
             cycles: CpuSpeed::default(),

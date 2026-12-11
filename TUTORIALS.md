@@ -94,13 +94,15 @@ the game's files can be in `D:\Games\Descent 2`, say.
   profile's drives and commands. Leave `-d` out with `--game`, as the
   profile mounts the drives.
 
-Rust-DOS reads the first `rust-dos.conf` it finds: the one `--config`
-names, one in the folder you start it from, one beside the program (a
-portable install), then the one in the configuration folder ([where
-Rust-DOS looks](CONFIGURATION.md#configuration-file)). The `games` and
-`saves` folders are always beside the `rust-dos.conf` it reads, so in a
-portable install they are beside the program. The first lines of the
-[log](REFERENCE.md#log-file) name the file it read.
+Rust-DOS normally looks for a configuration in this order. It reads
+the file `--config` names, then tries `rust-dos.conf` in the folder you
+start it from, beside the program and in the user configuration folder.
+It stops at the first one it finds and keeps `games` and `saves` beside
+it. The first lines of the [log](REFERENCE.md#log-file) name that file.
+
+On a removable drive put an empty `portable.ini` beside Rust-DOS.
+[Portable mode](CONFIGURATION.md#portable-mode) shares one library there
+even when you start each game with its own `--config` file.
 
 ## Which tutorial
 

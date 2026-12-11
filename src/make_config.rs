@@ -1282,6 +1282,7 @@ pub fn rust_dos_file(game: &Game, game_dir: &Path, path: PathBuf) -> File {
     let mut own = about(game);
     own.push("overlay=true".to_string());
     let text = crate::games::with_uuid(&text(game, &game_section(game, own), &drives));
+    let text = crate::config::output_text(path.parent().unwrap_or(Path::new(".")), text);
     File { path, text }
 }
 

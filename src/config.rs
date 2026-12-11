@@ -33,6 +33,8 @@ use rust_dos_hostdirs::user_dir_for;
 
 mod edit;
 mod parse;
+mod portable;
+pub use portable::{install_key, output_text};
 mod settings;
 mod types;
 
@@ -88,6 +90,14 @@ pub fn locate(
             return Ok(Located::Found(path, ConfigSource::CommandLine));
         }
         return Err(format!("Config file {} not found", path.display()));
+    }
+    if let Some(layout) = crate::hostdirs::portable() {
+        let path = layout.data.join(FILE_NAME);
+        return Ok(if path.is_file() {
+            Located::Found(path, ConfigSource::ExeDir)
+        } else {
+            Located::NotFound { default: Some(path) }
+        });
     }
     let local = cwd.join(FILE_NAME);
     if local.is_file() {
@@ -358,6 +368,8 @@ pub struct Config {
     pub autoexec: Vec<String>,
     /// A game profile's name (`[game]`, see games.rs).
     pub game_name: Option<String>,
+    /// Portable machine settings shared with an external launcher.
+    pub game_launcher: Option<PathBuf>,
     /// The year a game profile's game came out (`[game]`'s `year`), told
     /// to the almanac with its reports.
     pub game_year: Option<i32>,

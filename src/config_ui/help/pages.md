@@ -94,7 +94,8 @@ While a game plays, **F2** saves changed settings to its profile only.
 *Installed in Windows* lists the shortcuts Windows setups made, by
 group: **Enter** starts one, **A** adds it to the games as a profile
 that starts it. A group on another C: is launched from its profile.
-`WIN` at the prompt opens this list.
+`WIN` at the prompt opens this list. Put an empty `portable.ini` beside
+the program to share one library across launcher configurations.
 
 A game's own drives keep its files as installed: what it writes, such
 as saved games, goes to `saves` beside the games folder. **R** deletes

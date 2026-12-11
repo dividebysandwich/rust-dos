@@ -110,10 +110,9 @@ pub(crate) fn save_config(cpu: &mut Cpu, saved: &mut Saved, settings: &Settings)
     Ok(())
 }
 
-/// The folder of the game profiles: `games` beside the configuration
-/// file `config`.
+/// Game profiles share the portable library when one is selected.
 pub(crate) fn games_dir(config: Option<&std::path::Path>) -> Option<PathBuf> {
-    config?.parent().map(|dir| dir.join("games"))
+    rust_dos::hostdirs::library_dir(config).map(|dir| dir.join("games"))
 }
 
 /// The folder of a configuration file, which MOUNT -pr takes relative paths

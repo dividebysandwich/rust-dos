@@ -108,6 +108,7 @@ impl Drop for FreshOverlays {
 
 fn main() -> Result<ExitCode, String> {
     let mut args = startup::parse_args(command_line::args());
+    rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
         Some(Command::Run(run)) => {
             // An emulator run like any other, under the run lock; it reads
@@ -472,7 +473,8 @@ fn main() -> Result<ExitCode, String> {
     // The save states, in `states` beside the configuration file: the slot
     // Ctrl+F1 saves to and Ctrl+F2 loads (Ctrl+F3 picks another), and the
     // results of the threads writing them.
-    let states_root = saved.file.as_deref().and_then(std::path::Path::parent).map(|dir| dir.join("states"))
+    let states_root = rust_dos::hostdirs::library_dir(saved.file.as_deref())
+        .map(|dir| dir.join("states"))
         .or_else(|| config::user_dir().map(|dir| dir.join("states")));
     let mut slot: u8 = 1;
     // The emulator's keys, as `[hotkeys]` binds them, and the settings
