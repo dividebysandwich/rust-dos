@@ -1487,6 +1487,7 @@ fn start(cpu: &mut Cpu) {
         screen::log_depth_fallback(cpu);
     }
     dll_files::sync(&mut cpu.bus);
+    dll_files::show_fonts(&mut cpu.bus);
     directories::session_starts(&mut cpu.bus.win32);
     boot::session_starts(cpu);
     // Windows sets the keyboard's typematic rate from its own settings,

@@ -29205,17 +29205,18 @@ fn installed_fonts_are_loaded_as_windows_starts() {
 /// A Windows 3.1 WIN.INI lists in `[Fonts]` files of faces GDI has
 /// built in: `SSERIFE.FON` for MS Sans Serif, and Arial's TrueType file
 /// through its `ARIAL.FOT`, which the registry lists again as
-/// `ARIAL.TTF`, as a setup such as Encarta 97's writes it. Windows has
-/// each face once, from the file, so EnumFontFamiliesA lists MS Sans
-/// Serif's one size once and Arial once: the built-in face is left out
-/// where a file has it, and the .FOT and the TrueType file it names are
-/// one font. A line that starts with ';' is a comment, whose file isn't
-/// loaded. EnumFontFamiliesExA lists Arial in the one character set the
-/// file has, Latin 1, and not the built-in face in the others, as a font
-/// asking for Arial in any of them is realized from the file. The exit
-/// code is the count of fonts listed for each face, two bits each: MS
-/// Sans Serif's, Arial's above, the comment's face's above, and
-/// EnumFontFamiliesExA's of Arial at the top.
+/// `ARIAL.TTF`, as a setup such as Encarta 97's writes it, with its own
+/// file in C:\WINDOWS\FONTS. Windows has each face once, from the file,
+/// so EnumFontFamiliesA lists MS Sans Serif's one size once and Arial
+/// once: the built-in face is left out where a file has it, and the
+/// .FOT and the TrueType file it names are one font. A line that starts
+/// with ';' is a comment, whose file isn't loaded. EnumFontFamiliesExA
+/// lists Arial in the one character set the file has, Latin 1, and not
+/// the built-in face in the others, as a font asking for Arial in any of
+/// them is realized from the file. The exit code is the count of fonts
+/// listed for each face, two bits each: MS Sans Serif's, Arial's above,
+/// the comment's face's above, and EnumFontFamiliesExA's of Arial at the
+/// top.
 #[test]
 fn installed_fonts_list_each_face_once() {
     let names: &[&str] = &[
@@ -29271,10 +29272,15 @@ fn installed_fonts_list_each_face_once() {
     let mut cpu = machine_with(test, &[("T.EXE", exe)]);
     let base = PathBuf::from("target/test_win32").join(test);
     let system = base.join("WINDOWS").join("SYSTEM");
+    let fonts = base.join("WINDOWS").join("FONTS");
     fs::create_dir_all(&system).unwrap();
+    fs::create_dir_all(&fonts).unwrap();
     let ttf = rust_dos::win32::gdi32::sample_truetype("Arial");
     let fot = rust_dos::win32::gdi32::sample_fot("ARIAL.TTF", &ttf);
-    fs::write(system.join("ARIAL.TTF"), ttf).unwrap();
+    // In the fonts folder, where the setup's file takes the place of
+    // Windows' own, which the folder shows: a bare name is looked for
+    // there first.
+    fs::write(fonts.join("ARIAL.TTF"), ttf).unwrap();
     fs::write(system.join("ARIAL.FOT"), fot).unwrap();
     fs::write(system.join("SSERIFE.FON"), fon(&[fnt("MS Sans Serif", 13)])).unwrap();
     fs::write(system.join("COMMENT.FON"), fon(&[fnt("Comment Face", 12)])).unwrap();
