@@ -20,6 +20,7 @@ impl Bus {
             disk: DiskController::new(root_path),
             boot: None,
             guest_paging: None,
+            guest_tlb: Default::default(),
             guest_fault: None,
             guest_fault_waits: false,
             keyboard_buffer: VecDeque::new(),

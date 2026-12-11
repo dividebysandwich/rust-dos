@@ -568,7 +568,7 @@ pub fn start_pending(cpu: &mut Cpu) {
     // for it, so the translations the TLB has of them are stale.
     *session.lent = super::memory::Pool::lend(&mut cpu.bus);
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     session.desktop = super::user32::user(cpu).desktop;
     if session.desktop {
@@ -680,9 +680,9 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     if session.desktop {
         // The desktop's painting reaches the programs' memory through
         // their page tables.
-        cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+        cpu.bus.set_guest_paging(Some(cpu.guest_paging(true)));
         super::user32::paint::ensure_desktop(cpu);
-        cpu.bus.guest_paging = None;
+        cpu.bus.set_guest_paging(None);
     }
 }
 

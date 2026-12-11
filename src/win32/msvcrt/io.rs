@@ -53,9 +53,9 @@ pub fn is_device(bus: &mut Bus, process: &super::super::Process, handle: u32) ->
         Some(Kind::File { sft, .. }) => Some(sft),
         Some(Kind::Dos { handle: dos }) => {
             let psp = bus.win32.psp;
-            let paging = bus.guest_paging.take();
+            let paging = bus.set_guest_paging(None);
             let sft = crate::dos_files::sft_of(bus, psp, dos);
-            bus.guest_paging = paging;
+            bus.set_guest_paging(paging);
             sft
         }
         _ => None,

@@ -238,7 +238,7 @@ pub fn ioctl_read(bus: &mut Bus, buffer: usize, size: u16) -> Result<u16, u8> {
     // record is only handed over without paging.
     let buffer = buffer as u32;
     let result = match (bus.guest_read_8(buffer), size) {
-        (0x01, 6) if bus.guest_paging.is_none() => {
+        (0x01, 6) if bus.guest_paging().is_none() => {
             ems.hand_over(bus);
             bus.guest_write_32(buffer, IMPORT_RECORD as u32);
             bus.guest_write_bytes(buffer + 4, &[1, 0]); // version 1.00: expanded memory only

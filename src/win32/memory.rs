@@ -1194,7 +1194,7 @@ fn compact(bus: &mut Bus) {
         let file = &mut bus.win32.pool.as_mut().expect("checked").page_file;
         file.pageable.remove(&page);
         file.pageable.insert(low, at);
-        bus.win32.tlb_stale = true;
+        bus.mark_tlb_stale();
     }
     let pool = bus.win32.pool.as_mut().expect("checked");
     pool.free = free.into_iter().collect();
@@ -1350,7 +1350,7 @@ pub fn page_out(bus: &mut Bus) -> bool {
         if entry & ACCESSED != 0 {
             // The TLB is stale: see `page_out_unused`.
             bus.write_32(at as usize, entry & !ACCESSED);
-            bus.win32.tlb_stale = true;
+            bus.mark_tlb_stale();
             continue;
         }
         break (phys, at, entry);
@@ -1395,7 +1395,7 @@ pub fn page_out_unused(bus: &mut Bus, most: usize) -> usize {
         }
         if entry & ACCESSED != 0 {
             bus.write_32(at as usize, entry & !ACCESSED);
-            bus.win32.tlb_stale = true;
+            bus.mark_tlb_stale();
         } else if sent < most && room > 0 {
             send_out(bus, phys, at, entry);
             bus.win32.pool.as_mut().expect("checked").page_file.hand = phys;
@@ -1422,7 +1422,7 @@ fn send_out(bus: &mut Bus, phys: u32, at: u32, entry: u32) {
     pool.page_file.used += 1;
     pool.give(phys);
     bus.write_32(at as usize, paged_entry(slot, protect));
-    bus.win32.tlb_stale = true;
+    bus.mark_tlb_stale();
     bus.win32.paging.outs += 1;
 }
 
@@ -2037,15 +2037,15 @@ mod tests {
         let data: Vec<u8> = (0..6 * PAGE - 10).map(|i| (i / PAGE + 1) as u8).collect();
         // The built-in Windows runs with the A20 gate open.
         cpu.bus.set_a20(true);
-        cpu.bus.guest_paging = Some(GuestPaging {
+        cpu.bus.set_guest_paging(Some(GuestPaging {
             cr3: memory.cr3,
             user: true,
             write_protect: false,
             pse: false,
-        });
+        }));
         cpu.bus.guest_write_bytes(page(0) + 5, &data);
         assert!(!cpu.bus.guest_faulted());
-        cpu.bus.guest_paging = None;
+        cpu.bus.set_guest_paging(None);
         assert_eq!(bytes(&cpu, &memory, page(0) + 5, data.len()), data);
     }
 

@@ -749,7 +749,7 @@ impl Cpu {
         self.seg = [super::SegCache::real(0); 6];
         self.flags.remove(CpuFlags::VM | CpuFlags::NT | CpuFlags::RF);
         self.cpl = 0;
-        self.tlb.flush();
+        self.flush_tlb();
         self.irq_shadow = false;
     }
 }

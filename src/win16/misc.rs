@@ -1837,13 +1837,13 @@ pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
     // The call's frame goes through the task's page tables, as the
     // task's own pushes would, also on the way back from real-mode code,
     // where no service has them set.
-    let saved = cpu.bus.guest_paging;
-    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    let saved = cpu.bus.guest_paging();
+    cpu.bus.set_guest_paging(Some(cpu.guest_paging(true)));
     let ctx = Context::of(cpu);
     let made = stack_ready(cpu, &ctx) && make_call16(cpu, ctx);
-    cpu.bus.guest_paging = saved;
+    cpu.bus.set_guest_paging(saved);
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     made
 }

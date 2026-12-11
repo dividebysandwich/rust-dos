@@ -299,7 +299,7 @@ fn alias(
         unpin_pages(cpu, source, first, pages);
         return None;
     };
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     cpu.bus.win32.win16.aliases.push(Alias {
         owner,
         source,
@@ -351,7 +351,7 @@ fn unalias(cpu: &mut Cpu, i: usize) {
             }
         }
     });
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     if selector != 0 {
         free_selector(cpu, selector);
     }
@@ -673,7 +673,7 @@ pub(super) fn refresh(cpu: &mut Cpu, source: u32, sels: &[u16]) {
             };
         }
     });
-    cpu.tlb.flush();
+    cpu.flush_tlb();
 }
 
 /// MapLS: a 16:16 pointer to `ptr` of the running process, its selector

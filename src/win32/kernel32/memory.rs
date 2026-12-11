@@ -294,7 +294,7 @@ pub(super) fn heap_destroy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     Some(TRUE)
 }
 

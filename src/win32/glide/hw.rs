@@ -992,7 +992,7 @@ fn map_view(cpu: &mut Cpu, phys: u32, len: u32) -> Option<View> {
         }
         Some(at)
     })?;
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     Some(View { at, len })
 }
 
@@ -1006,7 +1006,7 @@ fn unmap_view(cpu: &mut Cpu, view: View) {
         }
         p.memory.unreserve(view.at);
     });
-    cpu.tlb.flush();
+    cpu.flush_tlb();
 }
 
 /// Take the views away from the running process, which has the card

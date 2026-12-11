@@ -293,6 +293,7 @@ impl Bus {
             // speed; what is left of them goes in the VBUS section.
             video_cost,
             guest_paging: _,
+            guest_tlb: _,
             guest_fault: _,
             guest_fault_waits: _,
             // Requests to the front end, which it carries out before a
@@ -730,6 +731,7 @@ impl Bus {
             profile: _,
             video_cost,
             guest_paging: _,
+            guest_tlb,
             guest_fault: _,
             guest_fault_waits: _,
             config_ui_requested: _,
@@ -775,6 +777,8 @@ impl Bus {
             log_backlog: _,
             audio_hook: _,
         } = self;
+        // Translations of the memory before the load.
+        guest_tlb.forget();
         let mut section = r.section(b"RAM ", RAM_VERSION)?;
         let len = section.count()?;
         if len != ram.len() {

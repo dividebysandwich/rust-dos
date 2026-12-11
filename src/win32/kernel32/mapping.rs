@@ -479,7 +479,7 @@ fn map_view(
     if let Some(section) = cpu.bus.win32.sections[index].as_mut() {
         section.views.push((id, address, protect));
     }
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     Some(address)
 }
 
@@ -533,7 +533,7 @@ pub(super) fn unmap_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             p.memory.unreserve(base);
         });
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     sweep(cpu);
     Some(TRUE)
@@ -625,6 +625,6 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
         }
         cpu.bus.win32.processes[p] = process;
     }
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     Ok(first)
 }

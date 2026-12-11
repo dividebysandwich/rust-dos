@@ -214,7 +214,7 @@ impl Vm {
             let entry = cpu.bus.read_32(at);
             if entry & ACCESSED != 0 {
                 cpu.bus.write_32(at, entry & !ACCESSED);
-                cpu.tlb.flush_page(lin);
+                cpu.flush_tlb_page(lin);
                 continue;
             }
             break (lin, phys, at);
@@ -229,7 +229,7 @@ impl Vm {
             self.store(data)
         };
         cpu.bus.write_32(at, 0);
-        cpu.tlb.flush_page(lin);
+        cpu.flush_tlb_page(lin);
         self.present.remove(&lin);
         self.out.insert(lin, slot);
         self.outs += 1;
@@ -319,7 +319,7 @@ impl Vm {
                 if let Some(at) = self.entry(cpu, page) {
                     cpu.bus.write_32(at as usize, 0);
                 }
-                cpu.tlb.flush_page(page);
+                cpu.flush_tlb_page(page);
                 self.free.push(phys);
             }
             if let Some(slot) = self.out.remove(&page) {
@@ -349,7 +349,7 @@ impl Vm {
             if let Some(at) = self.entry(cpu, from) {
                 cpu.bus.write_32(at as usize, 0);
             }
-            cpu.tlb.flush_page(from);
+            cpu.flush_tlb_page(from);
             match self.entry(cpu, to) {
                 Some(at) => {
                     cpu.bus.write_32(at as usize, phys | USER_PAGE);
@@ -517,7 +517,7 @@ pub(super) fn enter(cpu: &mut Cpu) {
     if cpu.cr0 & CR0_PG == 0 || cpu.cr3 != dir {
         cpu.cr3 = dir;
         cpu.cr0 |= CR0_PG;
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
 }
 
@@ -525,7 +525,7 @@ pub(super) fn enter(cpu: &mut Cpu) {
 pub(super) fn leave(cpu: &mut Cpu) {
     if cpu.cr0 & CR0_PG != 0 {
         cpu.cr0 &= !CR0_PG;
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
 }
 
@@ -781,7 +781,7 @@ pub(super) fn map_physical(cpu: &mut Cpu, phys: u32, len: u32) -> Option<u32> {
             }
             let at = vm.table(cpu, page)?;
             cpu.bus.write_32(at as usize, page | USER_PAGE);
-            cpu.tlb.flush_page(page);
+            cpu.flush_tlb_page(page);
         }
         Some(phys)
     });

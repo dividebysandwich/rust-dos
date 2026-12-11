@@ -102,7 +102,7 @@ impl Cpu {
     /// registers before a load: translated and decoded code, and the
     /// paging's cached translations.
     pub(crate) fn forget_caches(&mut self) {
-        self.tlb.flush();
+        self.flush_tlb();
         self.decode_cache = crate::instr_cache::InstrCache::new(16);
         self.seg_loads = [super::seg::SegLoad::NONE; super::seg::SEG_LOADS];
         self.dynrec.flush();

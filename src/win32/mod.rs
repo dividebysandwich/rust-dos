@@ -2435,9 +2435,9 @@ fn say(cpu: &mut Cpu, message: &str) {
 /// `memory::FIRST_USER_PAGE`, where most of DOS is. So DOS reaches them
 /// by their physical addresses, as without paging.
 pub(crate) fn dos<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
-    let paging = cpu.bus.guest_paging.take();
+    let paging = cpu.bus.set_guest_paging(None);
     let result = f(cpu);
-    cpu.bus.guest_paging = paging;
+    cpu.bus.set_guest_paging(paging);
     result
 }
 

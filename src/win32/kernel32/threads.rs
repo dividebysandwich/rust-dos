@@ -137,7 +137,7 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some((stack, top, tib, esp))
     });
     if ended.is_some() {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     let Some((stack, top, tib, esp)) = made else {
         set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);

@@ -674,7 +674,7 @@ pub fn callback(cpu: &mut Cpu, slot: usize) {
     // Back in the task's protected mode, where call16 reaches its stack
     // through the page tables, as this trap from real mode doesn't.
     crate::win32::system::enter_user(cpu, &caller);
-    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+    let paging = cpu.bus.set_guest_paging(Some(cpu.guest_paging(true)));
     // The IRET frame's flags, under the return address call16 pushes.
     super::thunk::call16_regs(
         cpu,
@@ -686,7 +686,7 @@ pub fn callback(cpu: &mut Cpu, slot: usize) {
         Vec::new(),
         stack,
     );
-    cpu.bus.guest_paging = paging;
+    cpu.bus.set_guest_paging(paging);
 }
 
 /// A callback's procedure returned (`callback`), with the call structure

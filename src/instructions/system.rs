@@ -156,7 +156,7 @@ fn set_cr0(cpu: &mut Cpu, value: u32) -> CpuResult {
     // Translations are only used with paging on, and PE can't change
     // while it is.
     if changed & (CR0_PG | CR0_WP) != 0 {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     if changed & CR0_PE != 0 {
         // Real mode runs at level 0, and so does protected mode until the
@@ -178,7 +178,7 @@ fn set_cr4(cpu: &mut Cpu, value: u32) -> CpuResult {
     }
     // The translations change with the page size.
     if (cpu.cr4 ^ value) & CR4_PSE != 0 {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     cpu.cr4 = value;
     Ok(())
@@ -194,7 +194,7 @@ pub fn mov_to_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
         Register::CR2 => cpu.cr2 = value,
         Register::CR3 => {
             cpu.cr3 = value;
-            cpu.tlb.flush();
+            cpu.flush_tlb();
         }
         Register::CR4 if cpu.model >= CpuModel::Pentium => set_cr4(cpu, value)?,
         r if r.is_dr() => {
@@ -249,7 +249,7 @@ pub fn invlpg(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
     }
     let base = cpu.seg_cache(mem_seg(instr)).base;
     let lin = base.wrapping_add(effective_offset(cpu, instr));
-    cpu.tlb.flush_page(lin);
+    cpu.flush_tlb_page(lin);
     Ok(())
 }
 

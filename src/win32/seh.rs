@@ -311,7 +311,7 @@ fn write_resource(cpu: &mut Cpu, address: u32) -> bool {
             p.memory.set_protection(bus, page, PAGE_READWRITE)
         });
     if made {
-        cpu.tlb.flush_page(page);
+        cpu.flush_tlb_page(page);
     }
     made
 }
@@ -465,7 +465,7 @@ pub(crate) fn page_in(cpu: &mut Cpu, lin: u32, ctx: &Context) -> bool {
     // Pages not used lately make room first, a batch at a time.
     if super::memory::is_paged_at(&cpu.bus, cpu.cr3, lin) && super::mapping::make_room(&mut cpu.bus)
     {
-        cpu.bus.win32.tlb_stale = true;
+        cpu.bus.mark_tlb_stale();
     }
     let mut result = super::memory::page_in(&mut cpu.bus, cpu.cr3, lin);
     // With no page of a program's own memory to send to the page file,
@@ -474,7 +474,7 @@ pub(crate) fn page_in(cpu: &mut Cpu, lin: u32, ctx: &Context) -> bool {
     if result == PageIn::Full
         && (super::mapping::sweep(&mut cpu.bus) || super::mapping::evict(&mut cpu.bus, true))
     {
-        cpu.bus.win32.tlb_stale = true;
+        cpu.bus.mark_tlb_stale();
         result = super::memory::page_in(&mut cpu.bus, cpu.cr3, lin);
     }
     let done = result == PageIn::Done;
@@ -484,9 +484,9 @@ pub(crate) fn page_in(cpu: &mut Cpu, lin: u32, ctx: &Context) -> bool {
         super::memory::out_of_memory(&mut cpu.bus, lin);
     }
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     } else if done {
-        cpu.tlb.flush_page(lin);
+        cpu.flush_tlb_page(lin);
     }
     done
 }

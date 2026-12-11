@@ -552,7 +552,7 @@ pub fn store_process_state(cpu: &mut Cpu) {
 /// complement with AH=50h and looks for it), then writes its own PSP there
 /// to open its swap file as itself.
 pub fn load_process_state(cpu: &mut Cpu) {
-    let paged = cpu.bus.guest_paging.is_some();
+    let paged = cpu.bus.guest_paging().is_some();
     if !paged && cpu.bus.sda_written.is_none() {
         return;
     }

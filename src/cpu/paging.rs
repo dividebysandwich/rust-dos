@@ -111,7 +111,9 @@ impl Default for Tlb {
 }
 
 impl Tlb {
-    pub fn flush(&mut self) {
+    /// Empty the TLB. Outside the CPU's own code, `Cpu::flush_tlb` does
+    /// it, which empties the services' translations too.
+    pub(super) fn flush(&mut self) {
         if self.filled <= FILLED_KEPT {
             for &slot in &self.filled_slots[..self.filled] {
                 self.entries[slot as usize] = EMPTY;
@@ -135,8 +137,9 @@ impl Tlb {
 
     /// Drop the translations of the page holding `lin` (INVLPG). Where 4 MB
     /// pages may be cached, that page may be one, so the pieces of all of
-    /// the 4 MB around `lin` go.
-    pub fn flush_page(&mut self, lin: u32) {
+    /// the 4 MB around `lin` go. Outside the CPU's own code,
+    /// `Cpu::flush_tlb_page` does it.
+    pub(super) fn flush_page(&mut self, lin: u32) {
         self.epoch = self.epoch.wrapping_add(1);
         let page = lin >> 12;
         if self.large {
@@ -201,6 +204,15 @@ pub struct Walked {
     large: bool,
 }
 
+impl Walked {
+    /// Whether a write may use this translation without walking the page
+    /// tables again: they allow it, and the page's dirty bit is set, so
+    /// the first write to a page still walks and sets it.
+    pub(crate) fn writable(&self, paging: GuestPaging) -> bool {
+        self.dirty && allows(self.user_ok, self.write_ok, true, paging)
+    }
+}
+
 /// Whether the page tables allow an access. Supervisor code may write
 /// read-only pages, unless CR0.WP (486) says otherwise.
 #[inline(always)]
@@ -261,6 +273,21 @@ pub fn walk_tables(bus: &mut crate::bus::Bus, paging: GuestPaging, lin: u32, wri
 }
 
 impl Cpu {
+    /// Empty the TLB, as a CR3 load does, and the translations the
+    /// services keep (`Bus::guest_physical`), which the same changes to
+    /// the page tables make stale.
+    pub fn flush_tlb(&mut self) {
+        self.tlb.flush();
+        self.bus.forget_guest_translations();
+    }
+
+    /// Drop the translations of the page holding `lin`, as INVLPG does
+    /// (`Tlb::flush_page`), and all those the services keep.
+    pub fn flush_tlb_page(&mut self, lin: u32) {
+        self.tlb.flush_page(lin);
+        self.bus.forget_guest_translations();
+    }
+
     /// Physical address of a linear one with paging off: the A20 gate
     /// decides whether address line 20 follows or is held at 0.
     #[inline(always)]
@@ -338,7 +365,7 @@ impl Cpu {
         self.tlb.large |= walked.large;
         // Writes go through the TLB only once the page is dirty, so the
         // first write to it still sets the bit.
-        let writable = walked.dirty && allows(walked.user_ok, walked.write_ok, true, paging);
+        let writable = walked.writable(paging);
         let plain = self.bus.is_plain_ram(walked.page as usize, 0x1000);
         let at = lin & !0xFFF;
         self.tlb.fill(

@@ -50,7 +50,7 @@ fn machine(test: &str) -> Box<Cpu> {
         cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
         run_batch(&mut cpu, &mut NoHook, false);
         if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && cpu.eip() == BASE + code {
-            cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+            cpu.bus.set_guest_paging(Some(cpu.guest_paging(true)));
             return cpu;
         }
     }

@@ -279,7 +279,7 @@ fn switch_to_pm(cpu: &mut Cpu) {
     cpu.cpl = 0;
     cpu.cr3 = cr3;
     cpu.cr0 |= CR0_PG;
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     cpu.gdtr = gdtr;
     cpu.idtr = idtr;
     cpu.note_mode_switch(true);

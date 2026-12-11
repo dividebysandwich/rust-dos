@@ -199,7 +199,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
                 }
                 p.memory = memory;
             });
-            cpu.tlb.flush();
+            cpu.flush_tlb();
             freed(cpu, resume, data[THEN], arg);
         }
         THEN_EXIT_THREAD => thread::exit_current(cpu, arg),
@@ -446,7 +446,7 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
         p.memory = memory;
         result.map(|base| (base, mapped))
     });
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     let (base, mapped) = match result {
         Ok(loaded) => loaded,
         Err(e) => {

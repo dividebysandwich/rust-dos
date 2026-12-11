@@ -177,7 +177,7 @@ impl Cpu {
             && self.cr0 & super::CR0_PG != 0
         {
             self.cr3 = cr3;
-            self.tlb.flush();
+            self.flush_tlb();
         }
         self.eip = eip;
         self.flags = CpuFlags::from_bits_retain((new_flags & self.eflags_mask()) | 0x0002);

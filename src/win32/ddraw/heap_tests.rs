@@ -55,7 +55,7 @@ fn machine(test: &str) -> (Box<Cpu>, u32) {
 
 /// Reach memory through the program's page tables, as a call does.
 fn enter(cpu: &mut Cpu) {
-    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    cpu.bus.set_guest_paging(Some(cpu.guest_paging(true)));
 }
 
 /// A surface's description, of `bits` a pixel.

@@ -344,9 +344,9 @@ pub fn fault_in_process(cpu: &mut Cpu, index: usize, lin: u32) -> bool {
     // Reading it, or making room for it, may have sent pages out or
     // cleared accessed bits, whether or not it came in.
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     } else if done && index == cpu.bus.win32.running {
-        cpu.tlb.flush_page(lin);
+        cpu.flush_tlb_page(lin);
     }
     done
 }
@@ -393,13 +393,13 @@ fn read_making_room(bus: &mut Bus, index: usize, lin: u32) -> bool {
                 // isn't held for the instruction (`memory::hold`).
                 let left = bus.win32.pool.as_ref().map_or(0, |p| p.available() / PAGE);
                 if !std::mem::replace(&mut swept, true) && sweep(bus) {
-                    bus.win32.tlb_stale = true;
+                    bus.mark_tlb_stale();
                 } else if keep == 0 || left == 0 {
                     if !memory::page_out(bus) && !evict(bus, true) {
                         memory::out_of_memory(bus, lin);
                         return false;
                     }
-                    bus.win32.tlb_stale = true;
+                    bus.mark_tlb_stale();
                 }
                 // With what room evicting made, or with nothing left to
                 // evict, the page may take from the reserve.
@@ -487,7 +487,7 @@ pub fn evict(bus: &mut Bus, last_resort: bool) -> bool {
         }
     }
     if !used.is_empty() {
-        bus.win32.tlb_stale = true;
+        bus.mark_tlb_stale();
     }
     let count = ((unused.len() + used.len()) / EVICTED_SHARE).max(EVICTED);
     if !last_resort {

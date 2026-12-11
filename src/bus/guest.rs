@@ -7,9 +7,102 @@
 //! put it there (`exec::service_trap`).
 
 use super::Bus;
-use crate::cpu::paging::walk_tables;
+use crate::cpu::paging::{GuestPaging, walk_tables};
+
+/// How many translations `GuestTlb` keeps. A service reaches a few pages:
+/// its arguments on the stack and the structures they point to.
+const GUEST_TLB_ENTRIES: usize = 16;
+
+/// A translation of `GuestTlb`, as the CPU's TLB keeps one: valid for
+/// reads when `read_tag` is the linear page number + 1, for writes when
+/// `write_tag` is, and only while `generation` is the table's.
+#[derive(Clone, Copy, Default)]
+struct GuestTlbEntry {
+    read_tag: u32,
+    write_tag: u32,
+    phys: u32,
+    generation: u32,
+}
+
+/// The translations that the walks of a service's accesses found
+/// (`Bus::guest_physical`), direct-mapped by linear page, so that its
+/// further accesses to the same pages don't walk the page tables again:
+/// a Glide call reads its arguments and each vertex with a walk of its
+/// own. A translation is kept only from a walk that the tables allowed
+/// and that left the accessed bits set, and for writes the dirty bit,
+/// so that walking again would find the same page and write nothing.
+///
+/// The table is emptied whenever the tables may have changed since: when
+/// the services' page tables are set (`Bus::set_guest_paging`, at the
+/// start of each service, as the program has run since the last one),
+/// when the CPU's TLB is flushed (`Cpu::flush_tlb`), when the built-in
+/// Windows changes page tables from the bus (`Bus::mark_tlb_stale`), at
+/// a change of the A20 gate, and when a state is loaded.
+#[derive(Default)]
+pub(crate) struct GuestTlb {
+    entries: [GuestTlbEntry; GUEST_TLB_ENTRIES],
+    /// Bumped to empty the table at once.
+    generation: u32,
+}
+
+impl GuestTlb {
+    /// Empty the table.
+    pub(crate) fn forget(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            // Entries of the generation that came round again go.
+            self.entries = Default::default();
+        }
+    }
+
+    /// The physical page of linear page `page` for a read or a write.
+    #[inline(always)]
+    fn lookup(&self, page: u32, write: bool) -> Option<u32> {
+        let e = &self.entries[page as usize % GUEST_TLB_ENTRIES];
+        let tag = if write { e.write_tag } else { e.read_tag };
+        (tag == page + 1 && e.generation == self.generation).then_some(e.phys)
+    }
+
+    fn fill(&mut self, page: u32, phys: u32, writable: bool) {
+        self.entries[page as usize % GUEST_TLB_ENTRIES] = GuestTlbEntry {
+            read_tag: page + 1,
+            write_tag: if writable { page + 1 } else { 0 },
+            phys,
+            generation: self.generation,
+        };
+    }
+}
 
 impl Bus {
+    /// The page tables the services reach memory through, if they do.
+    pub fn guest_paging(&self) -> Option<GuestPaging> {
+        self.guest_paging
+    }
+
+    /// Set the page tables the services reach memory through (None for
+    /// physical addresses), and return those set before. This forgets the
+    /// translations of the earlier ones, as the program may have changed
+    /// the tables since they were walked.
+    pub fn set_guest_paging(&mut self, paging: Option<GuestPaging>) -> Option<GuestPaging> {
+        self.guest_tlb.forget();
+        std::mem::replace(&mut self.guest_paging, paging)
+    }
+
+    /// Forget the translations of the services' accesses
+    /// (`Cpu::flush_tlb` calls this).
+    pub fn forget_guest_translations(&mut self) {
+        self.guest_tlb.forget();
+    }
+
+    /// Note that the built-in Windows changed page tables, so the CPU's
+    /// TLB is flushed before the program runs on (`Win32::tlb_stale`),
+    /// and forget the services' translations now, as the service that
+    /// changed them may reach memory again.
+    pub fn mark_tlb_stale(&mut self) {
+        self.win32.tlb_stale = true;
+        self.guest_tlb.forget();
+    }
+
     /// The physical address of the linear address `lin` of a BIOS service,
     /// or None when the page tables have no page for the access there (the
     /// first such page is kept in `guest_fault`).
@@ -19,6 +112,10 @@ impl Bus {
         };
         if self.guest_fault.is_some() {
             return None;
+        }
+        let page = lin >> 12;
+        if let Some(phys) = self.guest_tlb.lookup(page, write) {
+            return Some(((phys | (lin & 0xFFF)) & self.a20_mask) as usize);
         }
         let mut walk = walk_tables(self, paging, lin, write);
         // A page of the program's memory in the page file gets its
@@ -55,7 +152,10 @@ impl Bus {
             }
         }
         match walk {
-            Ok(walked) => Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize),
+            Ok(walked) => {
+                self.guest_tlb.fill(page, walked.page, walked.writable(paging));
+                Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize)
+            }
             Err(error) => {
                 self.guest_fault = Some((lin, error));
                 self.guest_fault_waits = waits;

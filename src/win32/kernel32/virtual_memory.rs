@@ -58,10 +58,10 @@ fn page_range(at: u32, len: u32) -> Option<(u32, u32)> {
 /// `end`, whose entries changed.
 fn flush(cpu: &mut Cpu, first: u32, end: u32) {
     if end - first > 64 * PAGE {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     } else {
         for page in (first..end).step_by(PAGE as usize) {
-            cpu.tlb.flush_page(page);
+            cpu.flush_tlb_page(page);
         }
     }
 }

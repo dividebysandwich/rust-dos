@@ -856,7 +856,7 @@ pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
     if cpu.model.has_sse() {
         cpu.cr4 |= CR4_OSFXSR;
     }
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     cpu.bus.win32.tlb_stale = false;
     cpu.gdtr = DescTable {
         base: SYSTEM + GDT,
@@ -1013,7 +1013,7 @@ pub fn enter_real(cpu: &mut Cpu, (cs, ip): (u16, u16), (ss, sp): (u16, u16), fla
     }
     cpu.cr0 &= !(CR0_PE | CR0_PG);
     cpu.cr4 = cr4;
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     cpu.cpl = 0;
     cpu.idtr = DescTable {
         base: 0,

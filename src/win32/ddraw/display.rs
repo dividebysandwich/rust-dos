@@ -632,7 +632,7 @@ pub fn view(cpu: &mut Cpu) -> Option<u32> {
         }
         Some(at)
     })?;
-    cpu.tlb.flush();
+    cpu.flush_tlb();
     state(cpu).display.views.push((pid, at));
     Some(at)
 }

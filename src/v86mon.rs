@@ -125,7 +125,7 @@ pub fn enter(cpu: &mut Cpu) {
 /// `enter` with the segment registers `segs` (in `Seg::ALL`'s order).
 pub fn enter_with(cpu: &mut Cpu, segs: [u16; 6]) {
     if cpu.cr0 & CR0_PG != 0 {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
     cpu.cr0 = (cpu.cr0 | CR0_PE) & !CR0_PG;
     cpu.gdtr = DescTable {

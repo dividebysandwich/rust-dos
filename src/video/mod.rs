@@ -1823,7 +1823,7 @@ pub fn print_host_text(cpu: &mut Cpu, text: &str) {
 /// with paging on), whose screen is the machine's own, which the monitor
 /// may keep in memory of its own for a window.
 fn through_video_bios(cpu: &Cpu) -> bool {
-    cpu.v86() && cpu.bus.guest_paging.is_some()
+    cpu.v86() && cpu.bus.guest_paging().is_some()
 }
 
 /// Whether console output is drawn by the video BIOS's character services

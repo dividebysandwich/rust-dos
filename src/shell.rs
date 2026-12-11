@@ -189,7 +189,7 @@ pub fn show_prompt(cpu: &mut Cpu) {
     let text = render_prompt(cpu);
     // In a Windows virtual machine, on the machine's own screen, without
     // colours.
-    if cpu.v86() && cpu.bus.guest_paging.is_some() {
+    if cpu.v86() && cpu.bus.guest_paging().is_some() {
         let plain: Vec<u8> = crate::cmdline::colors::prompt_runs(&text, 0x07, false).into_iter().flat_map(|(t, _)| t).collect();
         teletype(cpu, &plain);
         return;
@@ -246,7 +246,7 @@ pub fn render_prompt(cpu: &Cpu) -> Vec<u8> {
 /// were.
 pub(crate) fn teletype(cpu: &mut Cpu, text: &[u8]) {
     // In a Windows virtual machine, on the machine's own screen.
-    if cpu.v86() && cpu.bus.guest_paging.is_some() {
+    if cpu.v86() && cpu.bus.guest_paging().is_some() {
         crate::interrupts::teletype(cpu, text);
         return;
     }

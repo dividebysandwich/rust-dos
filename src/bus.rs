@@ -148,10 +148,13 @@ pub struct Bus {
     /// machine to itself: None while the built-in DOS runs.
     pub boot: Option<crate::boot::BootState>,
     /// The page tables the BIOS's services reach memory through while a
-    /// service runs with paging on, and the first page they found missing
-    /// (its linear address and the page fault's error code): see
-    /// `guest.rs`.
-    pub guest_paging: Option<crate::cpu::paging::GuestPaging>,
+    /// service runs with paging on (`set_guest_paging`), and the first
+    /// page they found missing (its linear address and the page fault's
+    /// error code): see `guest.rs`.
+    guest_paging: Option<crate::cpu::paging::GuestPaging>,
+    /// The translations the service's accesses walked the page tables
+    /// for, while `guest_paging` stays the same (`guest.rs`).
+    guest_tlb: guest::GuestTlb,
     pub guest_fault: Option<(u32, u32)>,
     /// Whether the page of `guest_fault` is one the program may touch that
     /// the system's handler puts there: a page of its memory in the page
@@ -1172,6 +1175,7 @@ impl Bus {
     /// Open or close the A20 gate.
     pub fn set_a20(&mut self, open: bool) {
         self.a20_mask = if open { !0 } else { !0x0010_0000 };
+        self.guest_tlb.forget();
     }
 
     /// Apply the A20 gate to a physical address.

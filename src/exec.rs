@@ -1578,7 +1578,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     // runs again once the system has put a page it found missing there.
     let paged = cpu.cr0 & crate::cpu::CR0_PG != 0;
     let before = paged.then(|| {
-        cpu.bus.guest_paging = Some(cpu.guest_paging(cpu.cpl == 3));
+        cpu.bus.set_guest_paging(Some(cpu.guest_paging(cpu.cpl == 3)));
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
     match kind {
@@ -1677,7 +1677,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         }
     }
     flush_stale_tlb(cpu);
-    cpu.bus.guest_paging = None;
+    cpu.bus.set_guest_paging(None);
     if std::mem::take(&mut cpu.bus.observe.polled) {
         crate::idle::service_polled(cpu, trap.0, trap.1);
     }
@@ -1756,7 +1756,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     // reaches it itself.
     let paged = cpu.cr0 & crate::cpu::CR0_PG != 0;
     let before = paged.then(|| {
-        cpu.bus.guest_paging = Some(cpu.guest_paging(cpu.cpl == 3));
+        cpu.bus.set_guest_paging(Some(cpu.guest_paging(cpu.cpl == 3)));
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
     // The built-in Windows doesn't hold a thread back for the time its
@@ -1789,7 +1789,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         cpu.bus.drop_cd_time();
         return true;
     }
-    cpu.bus.guest_paging = None;
+    cpu.bus.set_guest_paging(None);
     // The thread waits while the CD drive reads what the call read.
     crate::win32::thread::hold_for_cd(cpu, caller);
     // A DOS program the service started runs now, and the caller goes on
@@ -1821,7 +1821,7 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
 /// page file needs a physical page.
 fn flush_stale_tlb(cpu: &mut Cpu) {
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
+        cpu.flush_tlb();
     }
 }
 
@@ -1830,7 +1830,7 @@ fn flush_stale_tlb(cpu: &mut Cpu) {
 /// raise the page fault on its trap, which runs again once the system's
 /// handler has put the page there. True if it did.
 fn guest_page_fault(cpu: &mut Cpu, before: &(crate::cpu::CpuSnapshot, usize)) -> bool {
-    cpu.bus.guest_paging = None;
+    cpu.bus.set_guest_paging(None);
     flush_stale_tlb(cpu);
     let Some((lin, error)) = cpu.bus.guest_fault.take() else {
         return false;

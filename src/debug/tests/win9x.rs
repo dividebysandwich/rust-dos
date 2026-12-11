@@ -71,7 +71,7 @@ impl Guest {
         }
         let pte_at = (pde & !0xFFF) as usize + ((lin as usize >> 12) & 0x3FF) * 4;
         self.cpu.bus.write_32(pte_at, phys as u32 | 7);
-        self.cpu.tlb.flush();
+        self.cpu.flush_tlb();
     }
 
     fn map_new(&mut self, lin: u32) -> usize {

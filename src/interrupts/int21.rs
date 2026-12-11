@@ -706,7 +706,7 @@ fn checks_break(cpu: &mut Cpu, ah: u8) -> bool {
 fn break_waits(cpu: &mut Cpu) -> bool {
     if cpu.current_psp == 0
         || cpu.pm()
-        || cpu.bus.guest_paging.is_some()
+        || cpu.bus.guest_paging().is_some()
         || cpu.con_pending_scan.is_some()
     {
         return false;
