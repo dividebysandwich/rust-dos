@@ -661,23 +661,34 @@ pub fn entry_point(cpu: &Cpu, module: u16, ordinal: u16) -> u32 {
         else {
             return 0;
         };
+        // An entry that the module's code segment, from an older table,
+        // has no stub for: the build that made it didn't have the entry,
+        // so the module doesn't export it, and its program finds it
+        // missing. That goes for a constant and a variable as for a
+        // function, since every entry of the table has a stub's place.
+        let Some(offset) = builtin::stub_offset(m, i) else {
+            return 0;
+        };
         return match apis[i].run {
             builtin::Run::Value(f) => (CONSTANT_SEL as u32) << 16 | f(cpu) as u32,
-            builtin::Run::Data(_) => {
-                let sel = m.segments.get(1).map_or(0, |s| s.selector);
+            // A variable the module's data segment holds. KERNEL's code
+            // segment has room for stubs past its own, so in a state
+            // saved since #1599 a variable appended later still has a
+            // stub's place, but the data segment the older build made
+            // has no room for it, or the module has none.
+            builtin::Run::Data(bytes) => {
                 let offset = builtin::data_offset(builtin::MODULES[b as usize], i);
+                match m.segments.get(1) {
+                    Some(s) if offset as u32 + bytes.len() as u32 <= s.size => {
+                        ((s.selector as u32) << 16) | offset as u32
+                    }
+                    _ => 0,
+                }
+            }
+            _ => {
+                let sel = m.segments.first().map_or(0, |s| s.selector);
                 ((sel as u32) << 16) | offset as u32
             }
-            _ => match builtin::stub_offset(m, i) {
-                Some(offset) => {
-                    let sel = m.segments.first().map_or(0, |s| s.selector);
-                    ((sel as u32) << 16) | offset as u32
-                }
-                // A function the module's code segment, from an older
-                // table, lacks: the module didn't export it, and its
-                // program finds the function missing.
-                None => 0,
-            },
         };
     }
     let parsed = match parsed_of(cpu, m) {
