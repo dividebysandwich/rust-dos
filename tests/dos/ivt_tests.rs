@@ -124,6 +124,63 @@ fn the_iret_is_there_before_the_shell_loads() {
     assert_eq!(cpu.bus.read_8(cpu.get_physical_addr(segment, offset)), 0xCF);
 }
 
+/// `INTS` in an .EXE, so it loads as `load_exe` loads from the shell,
+/// clearing the DOS band first.
+fn ints_exe() -> Vec<u8> {
+    let mut exe = vec![0u8; 0x20];
+    exe[0..2].copy_from_slice(b"MZ");
+    exe[2..4].copy_from_slice(&(0x20 + INTS.len() as u16).to_le_bytes());
+    exe[4..6].copy_from_slice(&1u16.to_le_bytes());
+    exe[8..10].copy_from_slice(&2u16.to_le_bytes()); // header paragraphs
+    exe[10..12].copy_from_slice(&0x10u16.to_le_bytes()); // minimum allocation
+    exe[12..14].copy_from_slice(&0xFFFFu16.to_le_bytes()); // maximum
+    exe[16..18].copy_from_slice(&0x100u16.to_le_bytes()); // SP
+    exe.extend_from_slice(INTS);
+    exe
+}
+
+#[test]
+fn an_exe_from_the_shell_starts_with_the_iret_stamped() {
+    // `load_exe` from the shell clears 0500h to the first MCB, which
+    // holds the IRET INT 1/3/4 point at, in the shell's code, and
+    // nothing wrote it again until the shell reloaded: every .EXE
+    // started from the prompt or a batch file ran with those vectors
+    // aimed at zeros, and James Bond: The Stealth Affair wedges on
+    // an INT 3 into the cleared byte. The load stamps it again,
+    // and the program's INT 3, INT 1 and INT 4 come straight back.
+    let exe = ints_exe();
+    let base = scratch("exe_iret", &[("INTS.EXE", &exe)]);
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    let offset = shell::labels().int_iret;
+    let at = cpu.get_physical_addr(SHELL_SEGMENT, offset);
+    assert_eq!(cpu.bus.read_8(at), 0xCF);
+
+    assert!(cpu.load_executable("INTS.EXE", None));
+    for vector in [0x01, 0x03, 0x04] {
+        assert_eq!(
+            ivt(&cpu, vector),
+            (SHELL_SEGMENT, offset),
+            "INT {vector:02X}h"
+        );
+    }
+    assert_eq!(cpu.bus.read_8(at), 0xCF, "stamped at the program load");
+
+    // Through INT 3, INT 1 and INT 4 to the HLT, wherever the .EXE
+    // entry segment sits.
+    let mut reached = false;
+    for _ in 0..1000 {
+        let here = cpu.get_physical_addr(cpu.cs(), cpu.ip());
+        if cpu.bus.read_8(here) == 0xF4 {
+            reached = true;
+            break;
+        }
+        cpu.step();
+    }
+    assert!(reached, "no HLT reached; at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    assert_eq!(cpu.ax(), 0x1234);
+}
+
 #[test]
 fn a_booted_system_gets_the_bioss_iret_for_int_1_3_and_4() {
     // A DOS booted from a disk sets these itself, as IO.SYS does; until

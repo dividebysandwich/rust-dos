@@ -1912,6 +1912,12 @@ impl Cpu {
         self.bus
             .fill_ram(0x0500..crate::mcb::first_mcb(&self.bus) as usize * 16, 0);
 
+        // The clearing above covers the shell's code, IRET and all;
+        // the copy that follows puts the byte back, as it did before.
+        // The vectors come back with the shell's traps below
+        // (`install_bios_traps`), which restores a finished program's
+        // INT 01h/03h/04h to this IRET but keeps a resident handler's.
+
         // No program is running: every paragraph above the resident TSRs is
         // available for allocation, and upper memory but for the TSRs loaded
         // high, unlinked again.
@@ -2265,6 +2271,18 @@ impl Cpu {
             self.load_com(bytes, placement)
         };
         if loaded {
+            // A program started from the shell as an .EXE first has
+            // the DOS band cleared (0500h to the first MCB), which
+            // holds the IRET that INT 01h, 03h and 04h point at
+            // (`shell::dos_iret`), and nothing wrote it again: every
+            // such program ran with those vectors aimed at zeros,
+            // and James Bond: The Stealth Affair wedges on an INT 3
+            // into the cleared byte. Stamp it, so a program starts
+            // with the byte in place. On a booted system the region
+            // is the guest's DOS's, not ours.
+            if self.bus.boot.is_none() {
+                crate::shell::stamp_dos_iret(&mut self.bus);
+            }
             // A program starts with its DTA at PSP:0080h, over its command
             // tail.
             self.bus.dta_segment = self.current_psp;
