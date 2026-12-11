@@ -1048,8 +1048,9 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// (`State::palettes`). Indeo 4's frames are dithered to it by a model
 /// of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo 3's are
 /// the nearest of its colours, where ir32_32.dll writes indexes of them
-/// by a choice of its own (fixtures/probe-indeo3-8-bit). Microsoft Video 1's 8-bit frames are
-/// indexes that go out as they are, whatever the palette.
+/// by a choice of its own (fixtures/probe-indeo3-8-bit). Microsoft
+/// Video 1's 8-bit frames are indexes that go out as they are, whatever
+/// the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
         IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
