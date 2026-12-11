@@ -28,7 +28,17 @@ before each call:
   http URL, a path, and a buffer one character too small;
 - UrlCanonicalizeW, UrlIsW (each kind from URLIS_URL to URLIS_HASQUERY),
   UrlGetLocationW, PathFindExtensionW and PathFindFileNameW, on a few
-  inputs each.
+  inputs each;
+- ordinal 52, which Wine names CreateFileWrapW, on a relative path, a
+  file that isn't there, a new file and an empty name, beside
+  CreateFileA on the same names;
+- StrCmpNW, StrCmpW, StrCmpIW, StrCmpNIW, StrCmpNA and StrCmpNIA, on
+  pairs that differ in case, in a hyphen, in length, in an accented
+  letter and in punctuation, with counts of 0 and -1 for the N forms;
+- ordinal 45, which Wine names CompareStringWrapW, beside CompareStringA
+  on the same strings, with and without NORM_IGNORECASE and
+  SORT_STRINGSORT, a length of 3 for a longer string, and a flag
+  CompareStringA refuses.
 
 It runs in its own folder, which is also the current folder, and makes
 `SUB\THERE.XML` there first. The log is `URLPROBE.TXT` next to the
@@ -46,7 +56,6 @@ SE image in 86Box (`results-win98se.txt`) and on the built-in Windows
 98 SE of this branch's build (`results-rust-dos.txt`), with
 `--put urlprobe.exe=C:\URLPROBE\URLPROBE.EXE`.
 
-The built-in Windows has UrlCanonicalizeW and UrlIsW as missing
-functions still: MSXML 3 didn't call them for Etherlords II, and the
-probe's lines for them are what a fix needs. The other lines match,
-apart from those below.
+The built-in Windows has UrlCanonicalizeW as a missing function still:
+MSXML 3 didn't call it for Etherlords II, and the probe's lines for it
+are what a fix needs (#3919). All the other lines match.
