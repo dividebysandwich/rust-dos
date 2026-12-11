@@ -2261,6 +2261,67 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+/// Formula 1's intro film: the video window is made a child of the
+/// program's window, then given back to the desktop with put_Owner(NULL),
+/// which makes it a top-level window and active. The graph's last Release
+/// destroys it, and the program's window is active again, as on Windows
+/// 98 SE (fixtures/probe-show-maximized, dsprb.c).
+#[test]
+fn the_graphs_last_release_destroys_its_video_window() {
+    let mut d = data();
+    d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let exe = program(WINDOW_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(G_IID_VIDEO_WINDOW), Ptr(VIDEO_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [
+            Imm(0),
+            Ptr(CLASS),
+            Imm(0),
+            Imm(WS_POPUP | WS_VISIBLE),
+            Imm(0),
+            Imm(0),
+            Imm(320),
+            Imm(240),
+            Imm(0),
+            Imm(0),
+            Imm(BASE),
+            Imm(0),
+        ];
+        push(a, l, &args)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        expect_owner_active(a, l, fail, 5)?;
+        let put_owner = (VIDEO_WINDOW, WINDOW_PUT_OWNER);
+        method(a, l, fail, 6, put_owner, &[Val(OWNER)], S_OK)?;
+        method(a, l, fail, 7, put_owner, &[Imm(0)], S_OK)?;
+        // The video window is the active one now.
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(ebx, 8)?;
+        a.cmp(eax, dword_ptr(l.at(OWNER)))?;
+        a.je(fail)?;
+        method(a, l, fail, 9, (VIDEO_WINDOW, RELEASE), &[], 1)?;
+        method(a, l, fail, 10, (GRAPH, RELEASE), &[], 0)?;
+        expect_owner_active(a, l, fail, 11)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("last-release", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 /// A file rendered again gets a new renderer, whose window starts
 /// outside full-screen mode: get_FullScreenMode says so, and turning the
 /// mode on works on the new window.
