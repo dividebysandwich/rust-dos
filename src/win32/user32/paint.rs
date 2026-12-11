@@ -659,7 +659,16 @@ fn redraw_in(
         area.and_rect(&wr)
     };
     let mut part = own.clone();
-    if flags & RDW_FRAME == 0 || hwnd == DESKTOP {
+    // A child that its parent validates loses the area over its frame
+    // too. A parent's invalidation gives its children their frames, and
+    // on Windows 98 SE RDW_VALIDATE | RDW_ALLCHILDREN of the parent over
+    // all of a child's invalid area leaves the child no WM_NCPAINT or
+    // WM_PAINT (fixtures/probe-child-invalidate, Wine's msg.c
+    // "WmChildPaintNc2"). Cropped to the client area, the frame's part
+    // would stay and bring both.
+    let validated_by_parent =
+        from_parent && flags & (RDW_INVALIDATE | RDW_VALIDATE) == RDW_VALIDATE;
+    if (flags & RDW_FRAME == 0 && !validated_by_parent) || hwnd == DESKTOP {
         part = part.and_rect(&client);
     }
     // RDW_FRAME asks for a WM_NCPAINT even when the area lies inside the

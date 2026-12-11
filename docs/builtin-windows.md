@@ -358,6 +358,11 @@ see these differences:
   WM_NCPAINT and WM_ERASEBKGND at another time than on Windows.
 - A child with a border gets its frame later, with one more WM_PAINT
   and WM_NCPAINT after UpdateWindow.
+- PeekMessage filtered on a child finds the child's WM_PAINT while its
+  parent's is still to come, where Windows gives none until the parent
+  has painted (`fixtures/probe-child-invalidate`).
+- WM_NCPAINT's wParam is 1, where Windows passes a region when only part
+  of the window is invalid.
 
 ### Direct3D's devices
 
