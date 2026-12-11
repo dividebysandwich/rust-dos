@@ -101,10 +101,14 @@ pub fn load_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
 }
 
 /// SGDT/SIDT: store a descriptor table register, its limit and all 32
-/// bits of its base, with either operand size (Intel SDM, SGDT and SIDT,
-/// "Operation"; fixtures/probe-sgdt-operand-size shows it on a Pentium
-/// II). Win32s's W32SYS reads the GDT through the base that a 16-bit
-/// SGDT stores.
+/// bits of its base, with either operand size (Intel SDM Vol. 2B, SGDT
+/// and SIDT, the description and "Operation"). The SGDT page's "IA-32
+/// Architecture Compatibility" paragraph says the 16-bit form stores 0
+/// as the top byte, which those two contradict. Win32s's W32SYS reads
+/// Windows 3.1's GDT, above 80000000h, through the base that a 16-bit
+/// SGDT stores, which works only with the whole base.
+/// fixtures/probe-sgdt-operand-size shows 86Box's Pentium II doing the
+/// same.
 pub fn store_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
     let limit_ref = mem_operand(cpu, instr, 2, Access::Write)?;
     let base_ref = mem_operand_at(cpu, instr, 2, 4, Access::Write)?;

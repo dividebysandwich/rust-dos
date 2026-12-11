@@ -29,9 +29,19 @@ What it shows:
 - LGDT and LIDT with a 16-bit operand size load 24 bits of the base:
   the base read back is 00ABCDEFh.
 
-That is what the Intel SDM's SGDT and SIDT pages give in "Operation"
-(the full 32-bit base is stored for operand size 16 or 32), and its
-LGDT and LIDT pages for the 24-bit load.
+The BIOS and DOS here are real, but the CPU is 86Box's emulation of a
+Pentium II, so for these instructions this run is 86Box's behaviour and
+only agrees with the evidence (`docs/real-behaviour.md`). The evidence
+is the Intel SDM, Vol. 2B. Its SGDT and SIDT pages say in the
+description and in "Operation" that with an operand size of 16 or 32
+the limit goes to the low 2 bytes and the full 32-bit base to the high
+4 bytes. Its LGDT and LIDT pages give the 24-bit load. The SGDT page's
+"IA-32 Architecture Compatibility" paragraph still says that processors
+after the 286 fill the upper 8 bits of the 16-bit form with 0s, which
+the description and "Operation" contradict. rust-dos follows those two:
+Win32s's W32SYS reads the GDT through the base a 16-bit SGDT stores,
+and Windows 3.1 keeps its GDT above 80000000h, so W32SYS works on a
+real CPU only if the store has the top byte (#3496).
 
 `results-rust-dos-main.txt` is the same program on rust-dos before the
 fix (its built-in DOS with `ems=false`, so in real mode): the 16-bit

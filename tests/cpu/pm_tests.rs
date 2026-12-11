@@ -1957,8 +1957,9 @@ fn a_profile_leaves_ring_changes_as_they_would_be() {
 fn sgdt_and_sidt_store_the_whole_base_with_either_operand_size() {
     // A 16-bit SGDT or SIDT stores all 32 bits of the base, as a 32-bit
     // one does; a 16-bit LGDT or LIDT loads only 24 of them. Win32s's
-    // W32SYS finds the LDT through the base a 16-bit SGDT stores. See
-    // fixtures/probe-sgdt-operand-size for the probe on a real PC's CPU.
+    // W32SYS finds the LDT through the base a 16-bit SGDT stores. The
+    // Intel SDM's SGDT and SIDT pages give it ("Operation"), and
+    // fixtures/probe-sgdt-operand-size shows 86Box's Pentium II doing it.
     let mut rig = Rig::new();
     let image = DATA;
     rig.write16(image, 0x1234);
