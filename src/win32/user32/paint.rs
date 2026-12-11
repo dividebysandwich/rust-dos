@@ -1381,13 +1381,19 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                 let w = state.window(hwnd)?;
                 // Only BeginPaint sends again an erase it kept.
                 let kept = keep && w.paint & PAINT_BEGIN_ERASE != 0;
-                // A window with an empty client area has nothing to erase,
-                // even one that paints with its parent's DC: Windows 98
-                // sends an etched static line, 98 by 2 with a 96 by 0
-                // client area, no WM_ERASEBKGND (fixtures/
-                // probe-child-invalidate, part 3).
+                // A window gets WM_ERASEBKGND, from BeginPaint,
+                // RedrawWindow or GetUpdateRect, only where its update
+                // region reaches its own client area, even when it paints
+                // with its parent's DC (CS_PARENTDC; the DC's visible
+                // region is checked below). On Windows 98 SE a window
+                // invalidated only over its border, or whose client area
+                // is empty (an etched static line, a child or popup as
+                // small as its border, a minimized window), gets none,
+                // whatever RDW_ERASE asked for
+                // (fixtures/probe-child-invalidate, parts 3 to 5). One
+                // with no client area has nothing to erase, ever.
                 let iconic = w.style & WS_MINIMIZE != 0;
-                let empty = w.client.is_empty();
+                let empty = state.screen_client(hwnd).is_empty();
                 let erase = (w.paint & PAINT_ERASE != 0 || kept) && !empty;
                 if empty && let Some(w) = state.window_mut(hwnd) {
                     w.paint &= !PAINT_ERASE;
@@ -1406,14 +1412,16 @@ fn erase_step(cpu: &mut Cpu, t: &mut Task, value: u32, keep: bool) -> Option<Nex
                     hdc = window_dc(cpu, hwnd, flags, Some(region.clone()));
                     t.set(V_HDC, hdc);
                 }
-                let (vis, _) = {
+                let (vis, origin) = {
                     let dc = gdi32::gdi(cpu).dc(hdc).cloned();
                     match dc {
                         Some(dc) => gdi32::dc::visible(cpu, &dc),
                         None => (Region::new(), (0, 0)),
                     }
                 };
-                if erase && !vis.is_empty() {
+                // The window's own client area, in the DC's coordinates.
+                let own = user(cpu).screen_client(hwnd).offset(-origin.0, -origin.1);
+                if erase && !vis.and_rect(&own).is_empty() {
                     t.step = STEP_ERASED;
                     return Some(send(cpu, hwnd, WM_ERASEBKGND, hdc, 0, STEP_ERASED));
                 }
