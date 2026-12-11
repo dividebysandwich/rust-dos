@@ -79,6 +79,11 @@ static APIS: &[Api] = &[
     stdcall("PathIsURLW", 518, 1, path_is_url_w),
     stdcall("UrlUnescapeW", 706, 4, url_unescape_w),
     stdcall("PathSearchAndQualifyW", 544, 3, path_search_and_qualify_w),
+    stdcall("UrlCreateFromPathW", 690, 4, url_create_from_path_w),
+    stdcall("PathCreateFromUrlW", 470, 4, path_create_from_url_w),
+    stdcall("UrlGetLocationW", 694, 1, url_get_location_w),
+    stdcall("PathFindExtensionW", 474, 1, path_find_extension_w),
+    stdcall("PathFindFileNameW", 476, 1, path_find_file_name_w),
 ];
 
 const TRUE: u32 = 1;
@@ -368,11 +373,9 @@ fn path_is_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// UrlUnescapeW(url, out, count, flags): `unescape` of the URL, into
-/// itself with URL_UNESCAPE_INPLACE, or else into `out`, which holds
-/// `*count` characters with the zero. That gives S_OK and the length
-/// without the zero in `*count`; a buffer too small is left as it is,
-/// with E_POINTER and the length with the zero in `*count`. The probe
-/// passed no NULL pointers; those give E_INVALIDARG.
+/// itself with URL_UNESCAPE_INPLACE, or else into `out` as
+/// `put_counted` says. The probe passed no NULL pointers; those give
+/// E_INVALIDARG.
 fn url_unescape_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[url, out, count, flags] = args else {
         unreachable!()
@@ -386,27 +389,14 @@ fn url_unescape_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         put_wide(cpu, url, &plain);
         return Some(S_OK);
     }
-    if out == 0 || count == 0 {
-        return Some(E_INVALIDARG);
-    }
-    let room = cpu.bus.guest_read_32(count);
-    if cpu.bus.guest_faulted() {
-        return None;
-    }
-    let len = plain.len() as u32;
-    if len + 1 > room {
-        cpu.bus.guest_write_32(count, len + 1);
-        return Some(E_POINTER);
-    }
-    put_wide(cpu, out, &plain);
-    cpu.bus.guest_write_32(count, len);
-    Some(S_OK)
+    put_counted(cpu, out, count, &plain)
 }
 
 /// PathSearchAndQualifyW(path, out, room): the full path. A bare file
 /// name is looked for where SearchPathA looks, and if it isn't found,
 /// taken as in the current directory with ERROR_FILE_NOT_FOUND; any
-/// other path is made full as GetFullPathNameA makes it. A path that
+/// other path is made full as GetFullPathNameA makes it, with the
+/// drive's letter in the case the path gives it. A path that
 /// doesn't fit in `room` characters with its zero gives an empty string,
 /// ERROR_BUFFER_OVERFLOW and still TRUE; an empty path gives an empty
 /// string, ERROR_BAD_PATHNAME and FALSE.
@@ -428,7 +418,15 @@ fn path_search_and_qualify_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let full = if name.contains(['\\', '/', ':']) {
-        kernel32::path::full_path(cpu, &name)
+        let mut full = kernel32::path::full_path(cpu, &name);
+        // The drive's letter stays as the path writes it.
+        if let [d, b':', ..] = name.as_bytes()
+            && d.is_ascii_alphabetic()
+            && full.as_bytes().first().is_some_and(|f| f.eq_ignore_ascii_case(d))
+        {
+            full.replace_range(..1, &name[..1]);
+        }
+        full
     } else {
         match kernel32::search_file(cpu, &name) {
             Some(found) => found,
@@ -449,6 +447,181 @@ fn path_search_and_qualify_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     Some(TRUE)
 }
+
+/// The URL UrlCreateFromPathW makes of the ANSI path `path`: the path
+/// itself if it is a URL already (`has_scheme`), else "file:" with
+/// "///" before a drive and nothing more before "\\server" or a relative
+/// path, each '\' made '/', and ' ', '#', '%', '&', '?', control
+/// characters and bytes from 80h made "%XX". The probe tried no other
+/// characters that a file name can hold; '{', '}', '^', '`', '[' and ']'
+/// stay as they are.
+fn file_url(path: &[u8]) -> Vec<u8> {
+    let units: Vec<u16> = path.iter().map(|&b| u16::from(b)).collect();
+    if has_scheme(&units) {
+        return path.to_vec();
+    }
+    let mut url = b"file:".to_vec();
+    if matches!(path, [d, b':', ..] if d.is_ascii_alphabetic()) {
+        url.extend_from_slice(b"///");
+    }
+    for &b in path {
+        match b {
+            b'\\' => url.push(b'/'),
+            b' ' | b'#' | b'%' | b'&' | b'?' | ..0x20 | 0x7F.. => {
+                url.extend_from_slice(format!("%{b:02X}").as_bytes());
+            }
+            _ => url.push(b),
+        }
+    }
+    url
+}
+
+/// The ANSI path PathCreateFromUrlW makes of the file URL `url`, or None
+/// if it isn't one ("file:" in any case). After "file:", "///" or "//"
+/// before a drive go, "//" before anything else is a server's
+/// "\\"; the path ends at '#', each '/' is made '\', a '|' after the
+/// drive ':', and each "%XX" the byte XX.
+fn url_file_path(url: &[u8]) -> Option<Vec<u8>> {
+    let rest = url
+        .get(..5)
+        .filter(|s| s.eq_ignore_ascii_case(b"file:"))
+        .map(|_| &url[5..])?;
+    let rest = rest.split(|&b| b == b'#').next().unwrap_or(&[]);
+    let drive = |p: &[u8]| matches!(p, [d, b':' | b'|', ..] if d.is_ascii_alphabetic());
+    let (mut path, rest) = if let Some(after) = rest.strip_prefix(b"///") {
+        (Vec::new(), after)
+    } else if let Some(after) = rest.strip_prefix(b"//") {
+        if drive(after) {
+            (Vec::new(), after)
+        } else {
+            (b"\\\\".to_vec(), after)
+        }
+    } else {
+        (Vec::new(), rest)
+    };
+    let units: Vec<u16> = rest.iter().map(|&b| u16::from(b)).collect();
+    for (i, unit) in unescape(&units, true).into_iter().enumerate() {
+        let b = unit as u8;
+        path.push(match b {
+            b'/' => b'\\',
+            b'|' if i == 1 && drive(rest) => b':',
+            _ => b,
+        });
+    }
+    Some(path)
+}
+
+/// Put `text` and a zero at `out`, which holds `*count` characters with
+/// the zero, as the URL functions do: S_OK and the length without the
+/// zero in `*count`, or, when it doesn't fit, E_POINTER and the length
+/// with the zero in `*count`, with `out` left as it is.
+fn put_counted(cpu: &mut Cpu, out: u32, count: u32, text: &[u16]) -> Option<u32> {
+    if out == 0 || count == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let room = cpu.bus.guest_read_32(count);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let len = text.len() as u32;
+    if len + 1 > room {
+        cpu.bus.guest_write_32(count, len + 1);
+        return Some(E_POINTER);
+    }
+    put_wide(cpu, out, text);
+    cpu.bus.guest_write_32(count, len);
+    Some(S_OK)
+}
+
+/// The ANSI bytes of the Unicode string at `at`. None if a page isn't
+/// there.
+fn ansi_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+    let units = kernel32::read_wide_string(cpu, at)?;
+    Some(kernel32::wide_to_ansi(cpu, &units))
+}
+
+/// UrlCreateFromPathW(path, url, count, flags): `file_url` of the path,
+/// put as `put_counted` says. A URL given as the path is copied with
+/// S_OK.
+fn url_create_from_path_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[path, out, count, _flags] = args else {
+        unreachable!()
+    };
+    if path == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let path = ansi_at(cpu, path)?;
+    let url = kernel32::ansi_to_wide(cpu, &file_url(&path));
+    put_counted(cpu, out, count, &url)
+}
+
+/// PathCreateFromUrlW(url, path, count, flags): `url_file_path` of the
+/// URL, put as `put_counted` says. A URL other than a file URL, or a
+/// path, gives E_INVALIDARG and changes nothing.
+fn path_create_from_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[url, out, count, _flags] = args else {
+        unreachable!()
+    };
+    if url == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let url = ansi_at(cpu, url)?;
+    let Some(path) = url_file_path(&url) else {
+        return Some(E_INVALIDARG);
+    };
+    let path = kernel32::ansi_to_wide(cpu, &path);
+    put_counted(cpu, out, count, &path)
+}
+
+/// UrlGetLocationW(url): the address of the first '#' of a URL, the
+/// location after the query, or NULL when there is none or the string
+/// isn't a URL (`has_scheme`).
+fn url_get_location_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = args[0];
+    if at == 0 {
+        return Some(0);
+    }
+    let url = kernel32::read_wide_string(cpu, at)?;
+    if !has_scheme(&url) {
+        return Some(0);
+    }
+    Some(
+        url.iter()
+            .position(|&c| c == u16::from(b'#'))
+            .map_or(0, |i| at + 2 * i as u32),
+    )
+}
+
+/// A Unicode string as bytes for the ANSI path functions: each
+/// character in its place, those past 7Fh as 'a', which none of them
+/// looks for.
+fn ascii_units(units: &[u16]) -> Vec<u8> {
+    units
+        .iter()
+        .map(|&c| u8::try_from(c).ok().filter(u8::is_ascii).unwrap_or(b'a'))
+        .collect()
+}
+
+/// PathFindExtensionW(path): PathFindExtensionA's on Unicode.
+fn path_find_extension_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = args[0];
+    if at == 0 {
+        return Some(0);
+    }
+    let path = ascii_units(&kernel32::read_wide_string(cpu, at)?);
+    Some(at + 2 * extension_at(&path) as u32)
+}
+
+/// PathFindFileNameW(path): PathFindFileNameA's on Unicode.
+fn path_find_file_name_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = args[0];
+    if at == 0 {
+        return Some(0);
+    }
+    let path = ascii_units(&kernel32::read_wide_string(cpu, at)?);
+    Some(at + 2 * file_name_at(&path) as u32)
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -502,6 +675,49 @@ mod tests {
         assert_eq!(u("a%20b?c%20d#e%20f", true), "a b?c d#e f");
         assert_eq!(u("a%20b?c%20d#e%20f", false), "a b?c%20d#e%20f");
         assert_eq!(u("a%20b#e%20f", false), "a b#e%20f");
+    }
+
+    /// The probe's UrlCreateFromPathW cases on Windows 98 SE.
+    #[test]
+    fn a_path_becomes_a_file_url() {
+        let url = |p: &[u8]| String::from_utf8(file_url(p)).unwrap();
+        assert_eq!(url(b"C:\\URLPROBE\\THERE.XML"), "file:///C:/URLPROBE/THERE.XML");
+        assert_eq!(
+            url(b"C:\\Program Files\\a b.xml"),
+            "file:///C:/Program%20Files/a%20b.xml"
+        );
+        assert_eq!(
+            url(b"C:\\a#b%c&d?e;f=g+h'i~j.xml"),
+            "file:///C:/a%23b%25c%26d%3Fe;f=g+h'i~j.xml"
+        );
+        assert_eq!(url(b"C:\\a\xe9b.xml"), "file:///C:/a%E9b.xml");
+        assert_eq!(url(b"c:/a/b.xml"), "file:///c:/a/b.xml");
+        assert_eq!(url(b"C:\\"), "file:///C:/");
+        assert_eq!(url(b"\\\\server\\share\\a.xml"), "file://server/share/a.xml");
+        assert_eq!(url(b"SUB\\THERE.XML"), "file:SUB/THERE.XML");
+        assert_eq!(url(b"http://host/a.xml"), "http://host/a.xml");
+        assert_eq!(url(b"file:///C:/a.xml"), "file:///C:/a.xml");
+        assert_eq!(url(b""), "file:");
+    }
+
+    /// The probe's PathCreateFromUrlW cases on Windows 98 SE.
+    #[test]
+    fn a_file_url_becomes_a_path() {
+        let path = |u: &[u8]| url_file_path(u).map(|p| String::from_utf8(p).unwrap());
+        let some = |p: &str| Some(p.to_string());
+        assert_eq!(path(b"file:///C:/URLPROBE/THERE.XML"), some("C:\\URLPROBE\\THERE.XML"));
+        assert_eq!(
+            path(b"file:///C:/Program%20Files/a%20b.xml"),
+            some("C:\\Program Files\\a b.xml")
+        );
+        assert_eq!(path(b"file://C:\\a\\b.xml"), some("C:\\a\\b.xml"));
+        assert_eq!(path(b"file:C:/a/b.xml"), some("C:\\a\\b.xml"));
+        assert_eq!(path(b"file:///C|/a/b.xml"), some("C:\\a\\b.xml"));
+        assert_eq!(path(b"file://server/share/a.xml"), some("\\\\server\\share\\a.xml"));
+        assert_eq!(path(b"file:///C:/a.xml#frag"), some("C:\\a.xml"));
+        assert_eq!(path(b"FILE:///C:/a.xml"), some("C:\\a.xml"));
+        assert_eq!(path(b"http://host/a.xml"), None);
+        assert_eq!(path(b"C:\\a.xml"), None);
     }
 
     #[test]

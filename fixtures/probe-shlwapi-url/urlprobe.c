@@ -1,6 +1,9 @@
-/* URLPROBE.EXE: three SHLWAPI functions that MSXML 3 calls when a
-   program loads an XML file by a relative path, as Etherlords II does:
-   PathIsURLW, UrlUnescapeW and PathSearchAndQualifyW. Logs what each
+/* URLPROBE.EXE: the SHLWAPI functions on URLs and paths that MSXML 3
+   calls, or may call, when a program loads an XML file by a relative
+   path, as Etherlords II does: PathIsURLW, UrlUnescapeW,
+   PathSearchAndQualifyW and UrlCreateFromPathW first, then
+   PathCreateFromUrlW, UrlIsW, UrlGetLocationW, UrlCanonicalizeW,
+   PathFindExtensionW and PathFindFileNameW. Logs what each
    returns and writes for a list of inputs, with the last error, which
    is set to 1234 before each call. Writes URLPROBE.TXT next to the
    program, whose folder is also the current folder. Built without the
@@ -10,6 +13,10 @@
 typedef BOOL(WINAPI *PathIsURLWFn)(const WCHAR *);
 typedef HRESULT(WINAPI *UrlUnescapeWFn)(WCHAR *, WCHAR *, DWORD *, DWORD);
 typedef BOOL(WINAPI *PathSearchAndQualifyWFn)(const WCHAR *, WCHAR *, UINT);
+/* UrlCreateFromPathW, PathCreateFromUrlW and UrlCanonicalizeW. */
+typedef HRESULT(WINAPI *ConvertFn)(const WCHAR *, WCHAR *, DWORD *, DWORD);
+typedef BOOL(WINAPI *UrlIsWFn)(const WCHAR *, int);
+typedef const WCHAR *(WINAPI *FindFn)(const WCHAR *);
 
 static HANDLE log;
 
@@ -59,7 +66,9 @@ static void unescape(UrlUnescapeWFn f, const WCHAR *url, DWORD room, DWORD flags
     DWORD cch = room, e;
     HRESULT r;
     int i;
-    lstrcpyW(in, url);
+    for (i = 0; url[i]; i++)
+        in[i] = url[i];
+    in[i] = 0;
     for (i = 0; i < 255; i++)
         out[i] = 'x';
     out[255] = 0;
@@ -102,6 +111,55 @@ static void qualify(PathSearchAndQualifyWFn f, const WCHAR *path, UINT room)
         e, b);
 }
 
+/* `name`(text, out, &count, flags) into a buffer of `room` characters
+   filled with 'x' first. */
+static void convert(const char *name, ConvertFn f, const WCHAR *text, DWORD room, DWORD flags)
+{
+    WCHAR out[MAX_PATH];
+    char a[512], b[1024];
+    DWORD cch = room, e;
+    HRESULT r;
+    int i;
+    for (i = 0; i < MAX_PATH - 1; i++)
+        out[i] = 'x';
+    out[MAX_PATH - 1] = 0;
+    ansi(text, a);
+    SetLastError(1234);
+    r = f(text, out, &cch, flags);
+    e = GetLastError();
+    out[room < MAX_PATH - 3 ? room + 2 : MAX_PATH - 1] = 0;
+    ansi(out, b);
+    put("%s(\"%s\", room %d, flags %x) = %x, GetLastError %d, count %d, \"%s\"\r\n", name, a,
+        room, flags, r, e, cch, b);
+}
+
+static void url_is(UrlIsWFn f, const WCHAR *url)
+{
+    char a[512];
+    int kind;
+    ansi(url, a);
+    put("UrlIsW(\"%s\")", a);
+    for (kind = 0; kind <= 6; kind++) {
+        SetLastError(1234);
+        put(" %d", f(url, kind));
+    }
+    put(", GetLastError %d\r\n", GetLastError());
+}
+
+/* `name`(text): where the pointer it returns is in `text`. */
+static void find(const char *name, FindFn f, const WCHAR *text)
+{
+    char a[512];
+    const WCHAR *r;
+    ansi(text, a);
+    SetLastError(1234);
+    r = f(text);
+    if (r)
+        put("%s(\"%s\") = +%d, GetLastError %d\r\n", name, a, (int)(r - text), GetLastError());
+    else
+        put("%s(\"%s\") = NULL, GetLastError %d\r\n", name, a, GetLastError());
+}
+
 void start(void)
 {
     char path[MAX_PATH], *p;
@@ -109,6 +167,9 @@ void start(void)
     PathIsURLWFn isurl;
     UrlUnescapeWFn unesc;
     PathSearchAndQualifyWFn qual;
+    ConvertFn create, frompath, canon;
+    UrlIsWFn urlis;
+    FindFn location, ext, fname;
     HANDLE f;
     GetModuleFileNameA(0, path, MAX_PATH);
     for (p = path + lstrlenA(path); p > path && p[-1] != '\\'; p--)
@@ -176,6 +237,85 @@ void start(void)
         qualify(qual, L"c:\\windows\\win.ini", MAX_PATH);
         qualify(qual, L"SUB\\THERE.XML", 8);
         qualify(qual, L"", MAX_PATH);
+    }
+    create = (ConvertFn)GetProcAddress(shlwapi, "UrlCreateFromPathW");
+    frompath = (ConvertFn)GetProcAddress(shlwapi, "PathCreateFromUrlW");
+    canon = (ConvertFn)GetProcAddress(shlwapi, "UrlCanonicalizeW");
+    urlis = (UrlIsWFn)GetProcAddress(shlwapi, "UrlIsW");
+    location = (FindFn)GetProcAddress(shlwapi, "UrlGetLocationW");
+    ext = (FindFn)GetProcAddress(shlwapi, "PathFindExtensionW");
+    fname = (FindFn)GetProcAddress(shlwapi, "PathFindFileNameW");
+    put("UrlCreateFromPathW %s, PathCreateFromUrlW %s, UrlCanonicalizeW %s, UrlIsW %s, "
+        "UrlGetLocationW %s, PathFindExtensionW %s, PathFindFileNameW %s\r\n",
+        create ? "there" : "missing", frompath ? "there" : "missing",
+        canon ? "there" : "missing", urlis ? "there" : "missing",
+        location ? "there" : "missing", ext ? "there" : "missing", fname ? "there" : "missing");
+    if (create) {
+        convert("UrlCreateFromPathW", create, L"C:\\URLPROBE\\SUB\\THERE.XML", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\Program Files\\Etherlords II\\a b.xml",
+                MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\a#b%c&d?e;f=g+h'i~j.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\a\xe9" L"b.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"c:/a/b.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"\\\\server\\share\\a.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"SUB\\THERE.XML", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"http://host/a.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"file:///C:/a.xml", MAX_PATH, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\a.xml", 16, 0);
+        convert("UrlCreateFromPathW", create, L"C:\\a.xml", 17, 0);
+        convert("UrlCreateFromPathW", create, L"", MAX_PATH, 0);
+    }
+    if (frompath) {
+        convert("PathCreateFromUrlW", frompath, L"file:///C:/URLPROBE/SUB/THERE.XML", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:///C:/Program%20Files/a%20b.xml",
+                MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file://C:\\a\\b.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:C:/a/b.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:///C|/a/b.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file://server/share/a.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:///C:/a.xml#frag", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"FILE:///C:/a.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"http://host/a.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"C:\\a.xml", MAX_PATH, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:///C:/a.xml", 8, 0);
+        convert("PathCreateFromUrlW", frompath, L"file:///C:/a.xml", 9, 0);
+    }
+    if (canon) {
+        convert("UrlCanonicalizeW", canon, L"file:///C:/URLPROBE/SUB/THERE.XML", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"file:///C:/a/./b/../c d.xml", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"file://C:\\a\\b.xml", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"http://Host/a/./b/../c d.xml", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"http://host/a%20b", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"C:\\a\\b.xml", MAX_PATH, 0);
+        convert("UrlCanonicalizeW", canon, L"http://host/a", 13, 0);
+        convert("UrlCanonicalizeW", canon, L"http://host/a", 14, 0);
+    }
+    if (urlis) {
+        url_is(urlis, L"file:///C:/a.xml");
+        url_is(urlis, L"file:///C:/dir/");
+        url_is(urlis, L"http://host/a.xml?q=1");
+        url_is(urlis, L"mailto:a@b");
+        url_is(urlis, L"C:\\a.xml");
+    }
+    if (location) {
+        find("UrlGetLocationW", location, L"http://host/a.xml#frag");
+        find("UrlGetLocationW", location, L"http://host/a.xml?q#frag");
+        find("UrlGetLocationW", location, L"http://host/a.xml");
+        find("UrlGetLocationW", location, L"file:///C:/a.xml#frag");
+        find("UrlGetLocationW", location, L"C:\\a.xml#b");
+    }
+    if (ext) {
+        find("PathFindExtensionW", ext, L"C:\\GAMES\\SETUP.EXE");
+        find("PathFindExtensionW", ext, L"C:\\DIR.X\\FILE");
+        find("PathFindExtensionW", ext, L"file. name");
+        find("PathFindExtensionW", ext, L"a.tar.gz");
+    }
+    if (fname) {
+        find("PathFindFileNameW", fname, L"C:\\GAMES\\SETUP.EXE");
+        find("PathFindFileNameW", fname, L"C:\\GAMES\\");
+        find("PathFindFileNameW", fname, L"D:/x/y.txt");
+        find("PathFindFileNameW", fname, L"file:///C:/a/b.xml");
     }
     put("done\r\n");
     CloseHandle(log);
