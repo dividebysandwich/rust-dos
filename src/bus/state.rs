@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 172;
-/// The W32 versions this rust-dos loads: 136 to 171 and its own (138's
+const WIN32_VERSION: u16 = 173;
+/// The W32 versions this rust-dos loads: 136 to 172 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -71,14 +71,15 @@ const WIN32_VERSION: u16 = 172;
 /// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
 /// sessions, `wininet::HANDLES_SAVED`, 169's no hot key controls,
 /// `comctl32::HOTKEY_SAVED`, 170's no Direct3D 8 vertex buffer clip
-/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, and 171's no
-/// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`).
+/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, 171's no
+/// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`, and 172's no
+/// journal playback hook's wait, `user32::message::JOURNAL_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 37] = [
+const WIN32_LOADS: [u16; 38] = [
     136,
     137,
     138,
@@ -115,6 +116,7 @@ const WIN32_LOADS: [u16; 37] = [
     169,
     170,
     171,
+    172,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1442,6 +1444,7 @@ mod tests {
         (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
         (171, 0x3823_D4F2_A044_F7DC), // Direct3D 8 vertex buffer clip coordinates
         (172, 0xB4DC_7B66_2E8F_AEF6), // OLE32's CoLockObjectExternal locks
+        (173, 0x1E57_4901_3A94_088C), // a journal playback hook's wait and target
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

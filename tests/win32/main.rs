@@ -38,6 +38,7 @@ mod win32_glide_tests;
 mod win32_hook_tests;
 mod win32_imagehlp_tests;
 mod win32_iostream_tests;
+mod win32_journal_tests;
 mod win32_keyboard_tests;
 mod win32_loaded_file_tests;
 mod win32_local_atom_tests;
