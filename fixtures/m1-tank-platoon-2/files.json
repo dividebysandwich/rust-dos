@@ -2,6 +2,9 @@
  "args": {
   "installed": {
    "Program Files/Microprose/M1 Tank Platoon II/M1TP2.exe": "7aceda8acf38f0f3434c4c7933487831",
+   "Program Files/Microprose/M1 Tank Platoon II/SMACKW32.DLL": "63d65453203501a9e1c6401284b3337e",
+   "Program Files/Microprose/M1 Tank Platoon II/game.cfg": null,
+   "Program Files/Microprose/M1 Tank Platoon II/pltrcd.dat": null,
    "REGISTRY.REG": "2946dcdb0f3289a2c604bf9e5a69c4b8"
   },
   "disc": {

@@ -8,16 +8,22 @@ file). It was installed on the built-in Windows 98 SE with the disc's
 `C:\Program Files\Microprose\M1 Tank Platoon II`, no DirectX 5 and no
 DirectPlay from the disc, and the registration left for later. Keep the
 C: folder as setup leaves it, before the game's first start, so the
-scene starts with the game's default settings (software rendering).
+scene starts with the game's default settings (software rendering). No
+patch is applied, and the game's exact version is unknown: `M1TP2.exe`
+has no version resource.
 
 - `--arg installed=DIR` is that C: folder, with `Program Files`,
   `WINDOWS` and `REGISTRY.REG`. The runner writes through an overlay.
 - `--arg disc=FILE` is the disc's cue sheet, with its bin file next to
   it. It is D:, a CD drive.
 
-`files.json` gives the XXH3-128 of `M1TP2.exe`, `REGISTRY.REG` and the
-disc's cue sheet and bin file. `voodoo3.conf` runs the game on the
-built-in Windows 98 SE with `svga_voodoo3`, `pentium_ii` and 64 MB.
+`files.json` gives the XXH3-128 of `M1TP2.exe`, the `SMACKW32.DLL` it
+imports, `REGISTRY.REG` and the disc's cue sheet and bin file. It also
+requires `game.cfg` and `pltrcd.dat` to be absent: the game writes its
+settings and its platoons there once it has run, and a folder with
+them starts the scene from other settings and another roster.
+`voodoo3.conf` runs the game on the built-in Windows 98 SE with
+`svga_voodoo3`, `pentium_ii` and 64 MB.
 
 ## Scene: glide-battle
 
@@ -35,7 +41,7 @@ python fixtures/run.py fixtures/m1-tank-platoon-2/glide-battle.plan.json \
   Armor), starts the single battle Entrenched from the planner at 178
   s, leaves the planner for the commander's station at 193 s, and
   switches to the chase view (F8) at 203 s. Stops save the picture of
-  each screen, and every 10 s to 228 s in the battle.
+  each screen, and of the chase view at 208, 218 and 228 s.
 - **What it reaches:** the built-in `GLIDE2X.DLL`. The game draws its
   3D world with `guDrawPolygonVertexListWithClip`, so through
   `glide::gu::clip`, and its sights and panels with `grDrawLine` and
@@ -48,7 +54,8 @@ python fixtures/run.py fixtures/m1-tank-platoon-2/glide-battle.plan.json \
 
 ### Results
 
-Release build of main `f4a98949102ffc10e1d92649cc2bf9827ef883d0`.
+Release build of main `f4a98949102ffc10e1d92649cc2bf9827ef883d0`. The
+program's XXH3-128 is `4a8d6ad14da5078e45415aafc8a1378e`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
