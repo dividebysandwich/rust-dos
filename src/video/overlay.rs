@@ -413,11 +413,14 @@ pub fn frame_to_mouse(bus: &Bus, frame: &Frame, (x, y): (i32, i32)) -> (i32, i32
 
 /// Convert a position in screenshot pixels (`frame_size`, as
 /// `/api/input/mouse` takes it) into the driver's virtual coordinates.
-/// A range of 2048 and up, which `virtual_screen` leaves out for programs
-/// that steer by motion, is spanned to its last pixel: a position has to
-/// reach the whole range, such as Allegro's eight virtual pixels to a
-/// screen pixel. The rows of the driver's whole-mode range that the CRTC
-/// doesn't show are left out, as `frame_to_mouse` leaves them
+/// A range of 2048 and up is spanned to its last pixel: the
+/// picture's edge is the range's end, as DOSBox's absolute
+/// mapping reaches max_screen_x there (SEAL's 5112x3832, 688
+/// Attack Sub's 2432). `virtual_screen` now counts such a range
+/// as the extent itself, so the endpoint mapping is selected by
+/// the range's size, not by max past the extent. The rows of
+/// the driver's whole-mode range that the CRTC doesn't show are
+/// left out, as `frame_to_mouse` leaves them
 /// (`MouseState::leaves_out_rows`).
 pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
     let (w, h) = super::frame_size(bus);
@@ -431,7 +434,7 @@ pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
         bus.mouse.max_y
     };
     let axis = |pixel: i32, size: i32, extent: i32, max: i32| {
-        if max >= extent {
+        if max >= extent || max >= 2048 {
             (pixel as i64 * max as i64 / (size - 1).max(1) as i64) as i32
         } else {
             (pixel as i64 * extent as i64 / size as i64) as i32
