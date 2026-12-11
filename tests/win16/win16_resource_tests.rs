@@ -1,8 +1,8 @@
 //! Win16 resources on the built-in Windows: what the 32-bit image of a
 //! module's resources (src/win16/resource.rs), which USER's thunked
-//! functions read, takes of the machine's memory, and what a commit of
-//! pages that fails leaves of it. The programs are made byte by byte
-//! (tests/common/win16).
+//! functions read, takes of the machine's memory, what a commit of
+//! pages that fails leaves of it, and what KERNEL's SizeofResource
+//! gives. The programs are made byte by byte (tests/common/win16).
 
 use crate::win16;
 
@@ -11,6 +11,8 @@ use win16::{CODE, Code, program, program_with_resources, run_in_memory};
 
 /// KERNEL's and USER's ordinals.
 const GLOBAL_ALLOC: u16 = 15;
+const FIND_RESOURCE: u16 = 60;
+const SIZEOF_RESOURCE: u16 = 65;
 const LOAD_STRING: u16 = 176;
 
 /// A program's exit code when it got what it asked for.
@@ -184,8 +186,6 @@ fn a_global_alloc_that_fails_takes_no_memory() {
 /// said "Out of memory" when the size was 0.
 #[test]
 fn sizeof_resource_gives_the_table_length_past_the_end_of_the_file() {
-    const FIND_RESOURCE: u16 = 60;
-    const SIZEOF_RESOURCE: u16 = 65;
     let mut code = Code::new();
     code.emit(&[0x57]) // push di: the instance
         .push(0)
