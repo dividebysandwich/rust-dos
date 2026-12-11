@@ -1879,6 +1879,11 @@ fn expanded_memory_changes_at_the_prompt() {
     pick(&mut ui, &mut host, "off");
     assert!(!host.applied.last().unwrap().ems);
     ui.key(UiKey::Down, &mut host);
+    assert_eq!(ui.item(), Some(Item::Xms));
+    assert_eq!(Item::Xms.applies(), Applies::Now);
+    pick(&mut ui, &mut host, "off");
+    assert!(!host.applied.last().unwrap().xms);
+    ui.key(UiKey::Down, &mut host);
     pick(&mut ui, &mut host, "off");
     assert_eq!(ui.item(), Some(Item::Umb));
     assert_eq!(Item::Umb.applies(), Applies::AtPrompt);
