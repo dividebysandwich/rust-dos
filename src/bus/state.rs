@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 170;
-/// The W32 versions this rust-dos loads: 136 to 169 and its own (138's
+const WIN32_VERSION: u16 = 171;
+/// The W32 versions this rust-dos loads: 136 to 170 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -70,13 +70,14 @@ const WIN32_VERSION: u16 = 170;
 /// stream lacks, `ole32::storage::CUT_SAVED`, 167's no effects of a
 /// DirectMusic port, `dmusic::core::EFFECTS_SAVED`, 168's no Internet
 /// sessions, `wininet::HANDLES_SAVED`, and 169's no hot key controls,
-/// `comctl32::HOTKEY_SAVED`).
+/// `comctl32::HOTKEY_SAVED`, and 170's no Direct3D 8 vertex buffer clip
+/// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 35] = [
+const WIN32_LOADS: [u16; 36] = [
     136,
     137,
     138,
@@ -111,6 +112,7 @@ const WIN32_LOADS: [u16; 35] = [
     167,
     168,
     169,
+    170,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1244,6 +1246,14 @@ impl Bus {
         // The built-in DLLs' files are of the version of Windows the
         // state's programs run under, which may not be the settings'.
         crate::win32::dll_files::sync(self);
+        // The fonts' files, which a program of the state may have open.
+        // A state with no program running has none, whatever programs ran
+        // before the load, so the folder holds what the state alone says.
+        if self.win32.processes.is_empty() {
+            crate::win32::dll_files::hide_fonts(self);
+        } else {
+            crate::win32::dll_files::show_fonts(self);
+        }
         // The system's time starts from the machine's clock again, which
         // isn't in the state (`kernel32::time::now`).
         self.win32.system_clock = None;
@@ -1428,6 +1438,7 @@ mod tests {
         (168, 0x6E63_CFE2_8FAE_A819), // a DirectMusic port's effects
         (169, 0x256A_3283_C8E1_18A8), // WININET's sessions
         (170, 0x8C11_824E_B369_8D15), // COMCTL32's hot key controls
+        (171, 0x3823_D4F2_A044_F7DC), // Direct3D 8 vertex buffer clip coordinates
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

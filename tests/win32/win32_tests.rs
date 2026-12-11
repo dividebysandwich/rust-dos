@@ -29205,17 +29205,18 @@ fn installed_fonts_are_loaded_as_windows_starts() {
 /// A Windows 3.1 WIN.INI lists in `[Fonts]` files of faces GDI has
 /// built in: `SSERIFE.FON` for MS Sans Serif, and Arial's TrueType file
 /// through its `ARIAL.FOT`, which the registry lists again as
-/// `ARIAL.TTF`, as a setup such as Encarta 97's writes it. Windows has
-/// each face once, from the file, so EnumFontFamiliesA lists MS Sans
-/// Serif's one size once and Arial once: the built-in face is left out
-/// where a file has it, and the .FOT and the TrueType file it names are
-/// one font. A line that starts with ';' is a comment, whose file isn't
-/// loaded. EnumFontFamiliesExA lists Arial in the one character set the
-/// file has, Latin 1, and not the built-in face in the others, as a font
-/// asking for Arial in any of them is realized from the file. The exit
-/// code is the count of fonts listed for each face, two bits each: MS
-/// Sans Serif's, Arial's above, the comment's face's above, and
-/// EnumFontFamiliesExA's of Arial at the top.
+/// `ARIAL.TTF`, as a setup such as Encarta 97's writes it, with its own
+/// file in C:\WINDOWS\FONTS. Windows has each face once, from the file,
+/// so EnumFontFamiliesA lists MS Sans Serif's one size once and Arial
+/// once: the built-in face is left out where a file has it, and the
+/// .FOT and the TrueType file it names are one font. A line that starts
+/// with ';' is a comment, whose file isn't loaded. EnumFontFamiliesExA
+/// lists Arial in the one character set the file has, Latin 1, and not
+/// the built-in face in the others, as a font asking for Arial in any of
+/// them is realized from the file. The exit code is the count of fonts
+/// listed for each face, two bits each: MS Sans Serif's, Arial's above,
+/// the comment's face's above, and EnumFontFamiliesExA's of Arial at the
+/// top.
 #[test]
 fn installed_fonts_list_each_face_once() {
     let names: &[&str] = &[
@@ -29271,10 +29272,15 @@ fn installed_fonts_list_each_face_once() {
     let mut cpu = machine_with(test, &[("T.EXE", exe)]);
     let base = PathBuf::from("target/test_win32").join(test);
     let system = base.join("WINDOWS").join("SYSTEM");
+    let fonts = base.join("WINDOWS").join("FONTS");
     fs::create_dir_all(&system).unwrap();
+    fs::create_dir_all(&fonts).unwrap();
     let ttf = rust_dos::win32::gdi32::sample_truetype("Arial");
     let fot = rust_dos::win32::gdi32::sample_fot("ARIAL.TTF", &ttf);
-    fs::write(system.join("ARIAL.TTF"), ttf).unwrap();
+    // In the fonts folder, where the setup's file takes the place of
+    // Windows' own, which the folder shows: a bare name is looked for
+    // there first.
+    fs::write(fonts.join("ARIAL.TTF"), ttf).unwrap();
     fs::write(system.join("ARIAL.FOT"), fot).unwrap();
     fs::write(system.join("SSERIFE.FON"), fon(&[fnt("MS Sans Serif", 13)])).unwrap();
     fs::write(system.join("COMMENT.FON"), fon(&[fnt("Comment Face", 12)])).unwrap();
@@ -30664,11 +30670,10 @@ fn a_win16_state_from_before_a_kernel_append_still_calls_its_missing_import() {
     assert!(printed(&cpu).contains(MISSING_CALL16), "{}", printed(&cpu));
 }
 
-/// In a state from before #1599 whose KERNEL table grew since, the
-/// function appended has no stub in the state's KERNEL: GetProcAddress
-/// finds none, where it would give the first missing stub's address.
-#[test]
-fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
+/// A Win16 program that waits 300 ms, then asks GetProcAddress for
+/// KERNEL's entry `entry` by its name, and exits with 0 if it gets none,
+/// or 1 if it gets an address.
+fn asks_for_a_kernel_entry16(entry: &str) -> Vec<u8> {
     let mut code = win16::Code::new();
     code.call("USER", 13); // GetTickCount
     code.emit(&[0x89, 0xC6]); // mov si, ax
@@ -30682,9 +30687,7 @@ fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
     code.push_far(0); // "KERNEL"
     code.call("KERNEL", 47); // GetModuleHandle
     code.emit(&[0x50]); // push ax
-    // KERNEL's last function, by its name, which stays right when
-    // another function is appended to the table.
-    let last = code.here() + 1;
+    let wanted = code.here() + 1;
     code.push_far(0);
     code.call("KERNEL", 50); // GetProcAddress
     code.emit(&[0x09, 0xD0]); // or ax, dx
@@ -30694,14 +30697,42 @@ fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
     let text = code.here();
     code.emit(b"KERNEL\0");
     code.patch(name + 1, text);
-    let function = rust_dos::win16::function_name(kernel16_functions() as u16 - 1).unwrap();
-    let function = function.strip_prefix("KERNEL.").unwrap();
     let text = code.here();
-    code.emit(function.as_bytes()).emit(&[0]);
-    code.patch(last + 1, text);
-    let mut cpu = machine("missing16_address", win16::program(&code, win16::CODE));
+    code.emit(entry.as_bytes()).emit(&[0]);
+    code.patch(wanted + 1, text);
+    win16::program(&code, win16::CODE)
+}
+
+/// In a state from before #1599 whose KERNEL table grew since, the
+/// entry appended has no stub in the state's KERNEL: GetProcAddress
+/// finds none, whatever kind of entry it is, where it would give the
+/// first missing stub's address for a function, or the place in the
+/// data segment for a variable. KERNEL's last entry is asked for by its
+/// name, which stays right when another entry is appended to the table.
+#[test]
+fn a_win16_state_from_before_a_kernel_append_has_no_address_for_it() {
+    let last = rust_dos::win16::function_name(kernel16_functions() as u16 - 1).unwrap();
+    let last = last.strip_prefix("KERNEL.").unwrap();
+    let mut cpu = machine("missing16_address", asks_for_a_kernel_entry16(last));
     run_into_the_wait(&mut cpu);
     kernel16_from_before_1599(&mut cpu, kernel16_functions() - 1);
+    let state = rust_dos::savestate::machine::save(&cpu);
+    rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+    assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// In a state saved since #1599, KERNEL's code segment has room for the
+/// stubs of the entries appended after it, but a variable appended since
+/// has no room in the data segment the older build made: GetProcAddress
+/// finds none, where it would give an address past the segment's end.
+/// The state here has KERNEL's data segment with no room for THHOOK.
+#[test]
+fn a_win16_state_whose_kernel_data_lacks_a_variable_has_no_address_for_it() {
+    let mut cpu = machine("missing16_variable", asks_for_a_kernel_entry16("THHOOK"));
+    run_into_the_wait(&mut cpu);
+    let (i, _, _) = kernel16(&cpu);
+    cpu.bus.win32.win16.modules[i].segments[1].size = 0;
     let state = rust_dos::savestate::machine::save(&cpu);
     rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
     assert!(run_to_exit(&mut cpu, 2000), "{}", printed(&cpu));

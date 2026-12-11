@@ -22,7 +22,7 @@
 //! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
 //! burned from it: no drive or emulator can make such an image pass.
 
-use super::DATA_SECTOR;
+use crate::cdrom::DATA_SECTOR;
 
 /// Where the record starts in the primary volume descriptor.
 const RECORD: usize = 1139;
@@ -58,20 +58,20 @@ pub fn note(shown: &str, raw: bool, record: bool) -> Option<String> {
         (true, true) => None,
         (true, false) => Some(format!(
             "{} is a SafeDisc disc, but {}. A rip of the original disc, as redumper's \
-             BIN and CUE, passes the check",
+             BIN and CUE, keeps the record",
             shown, rebuilt
         )),
         (false, true) => Some(format!(
             "{} is a SafeDisc disc, but the image doesn't keep whole 2352-byte sectors, so \
              it can't hold the sectors a drive fails to read, and the protection's check \
              fails as with a copy on a real PC. A rip of whole sectors, as redumper's BIN \
-             and CUE, passes it",
+             and CUE, keeps them",
             shown
         )),
         (false, false) => Some(format!(
             "{} is a SafeDisc disc, but {}. It also doesn't keep whole 2352-byte sectors, \
              so it can't hold the sectors a drive fails to read. A rip of the original \
-             disc, as redumper's BIN and CUE, passes the check",
+             disc, as redumper's BIN and CUE, keeps both",
             shown, rebuilt
         )),
     }

@@ -400,11 +400,11 @@ impl DiskController {
         // A label the mount names is the one Windows gives too.
         let win32_label = (!Self::names_label(opts)).then_some(win32_label);
         let volume_label = if volume_label.is_empty() { "CDROM".to_string() } else { volume_label };
-        // Which subchannel file beside the image it reads, and whether it
-        // is a CopyLok disc, or a SafeDisc disc that the image can't pass,
-        // for the log.
-        for note in image.notes() {
-            crate::diskdelta::note(note.clone());
+        // Which subchannel file beside the image it reads, and the disc's
+        // copy protection and what the image lacks for its check, for the
+        // log.
+        for note in image.notes().iter().cloned().chain(image.protection_notes()) {
+            crate::diskdelta::note(note);
         }
         let storage = Storage::Tree {
             files,
