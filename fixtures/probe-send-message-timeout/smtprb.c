@@ -62,6 +62,30 @@ static DWORD WINAPI other(void *arg)
     return 0;
 }
 
+/* A thread with a window that takes no message: it ends 500 ms after
+   it made the window, with whatever was sent to it still queued. */
+static HWND deaf_window;
+static HANDLE deaf_made;
+static DWORD WINAPI deaf(void *arg)
+{
+    (void)arg;
+    deaf_window = CreateWindowExA(0, "SmtPrb", "Deaf", WS_OVERLAPPED, 0, 0, 50, 50, 0, 0,
+                                  inst, 0);
+    SetEvent(deaf_made);
+    Sleep(500);
+    return 0;
+}
+
+static HANDLE start_deaf(void)
+{
+    DWORD id;
+    HANDLE t;
+    ResetEvent(deaf_made);
+    t = CreateThread(0, 0, deaf, 0, 0, &id);
+    WaitForSingleObject(deaf_made, INFINITE);
+    return t;
+}
+
 static void smt(const char *what, HWND h, UINT msg, UINT flags, UINT timeout, int with_out)
 {
     DWORD result = 0xDEADBEEF;
@@ -124,6 +148,25 @@ void start(void)
                                     inst, 0);
         DestroyWindow(gone);
         smt("destroyed window", gone, WM_RET42, SMTO_NORMAL, 1000, 1);
+    }
+
+    /* The receiver ends without taking the message. */
+    deaf_made = CreateEventA(0, TRUE, FALSE, 0);
+    {
+        HANDLE d = start_deaf();
+        smt("thread ends unanswered, with result", deaf_window, WM_RET42, SMTO_NORMAL, 3000,
+            1);
+        WaitForSingleObject(d, INFINITE);
+        d = start_deaf();
+        smt("thread ends unanswered, no result", deaf_window, WM_RET42, SMTO_NORMAL, 3000, 0);
+        WaitForSingleObject(d, INFINITE);
+        d = start_deaf();
+        handled = 0;
+        SetLastError(0xDEADBEEF);
+        r = SendMessageA(deaf_window, WM_RET42, 0, 0);
+        put("SendMessageA, thread ends unanswered: %d error %X handled %d\r\n", (int)r,
+            (unsigned)GetLastError(), (int)handled);
+        WaitForSingleObject(d, INFINITE);
     }
 
     SetEvent(quit);

@@ -22,6 +22,10 @@ DEADBEEFh and the result to DEADBEEFh. The cases:
 - SendMessageA to the other thread's window, which takes the same path
   for the reply.
 - To a window that was destroyed.
+- To the window of a thread that takes no message and ends 500 ms
+  later, with the message still queued: SendMessageTimeoutA with a
+  3000 ms timeout, with and without a place for the result, and
+  SendMessageA.
 
 It logs what each call returns, the last error, the result, and
 whether the window procedure ran. It writes `C:\SMTPRB\SMTPRB.TXT`.
@@ -55,10 +59,15 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
   the built-in Windows doesn't copy, as no program could use it.
 - SendMessageA to another thread's window returns the window
   procedure's result, 42.
+- **When the receiving thread ends** with the message unanswered,
+  SendMessageTimeoutA returns 1 before its timeout, with 0 in the result
+  when there is a place for it, and SendMessageA returns 0. The last
+  error stays as it was.
 
 The built-in Windows of main (a2843f360), `results-rust-dos-main.txt`,
 returned the window procedure's result, 0 or 42, for a send to another
 thread with no place for the result. For a send that timed out it set
 the last error to ERROR_TIMEOUT (5B4h) and left the result as it was,
 and for a destroyed window it set ERROR_INVALID_WINDOW_HANDLE (578h).
-The branch's log is `results-rust-dos.txt`.
+When the receiving thread ended it returned 0 with no place for the
+result. The branch's log is `results-rust-dos.txt`.

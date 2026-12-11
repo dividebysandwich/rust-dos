@@ -17,4 +17,7 @@ other thread, 500 ms handler, timeout 100: returns 0 error 5B4 result DEADBEEF h
   handled after the wait 1
 SendMessageA other thread, returns 42: 42 handled 1
 destroyed window: returns 0 error 578 result DEADBEEF handled 0
+thread ends unanswered, with result: returns 1 error DEADBEEF result 0 handled 0
+thread ends unanswered, no result: returns 0 error DEADBEEF result DEADBEEF handled 0
+SendMessageA, thread ends unanswered: 0 error DEADBEEF handled 0
 done
