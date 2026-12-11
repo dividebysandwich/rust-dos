@@ -39,13 +39,15 @@ A program's folder holds:
   draws or plays, and any other file that tells the release from
   others. Disc images, ROMs and sound fonts are given by the runner's
   argument for them. Where that is a folder, each file used in it is
-  given too. For a CUE sheet or a BlindWrite descriptor, list each file
-  it names, and for BlindWrite also list its `.bwa` if one is present.
-  A downloaded Glide overlay is given by its name in the emulator's
-  own folder ("The runner", below). A scene that takes other arguments
-  than the program's other scenes, such as an installed copy where they
-  start from an empty folder, has a list of its own,
-  `<scene>.files.json`, which the runner reads in place of `files.json`.
+  given too. For a CUE sheet, a BlindWrite descriptor or an Alcohol 120%
+  descriptor (`.mds`), list each file it names. For BlindWrite also list
+  its `.bwa` if one is present, and for Alcohol 120% each subchannel
+  file (`.sub` or `.subcode`) beside it that the emulator looks for. A
+  downloaded Glide overlay is given by its name in the emulator's own
+  folder ("The runner", below). A scene that takes other arguments than
+  the program's other scenes, such as an installed copy where they start
+  from an empty folder, has a list of its own, `<scene>.files.json`,
+  which the runner reads in place of `files.json`.
 - `<setup>.conf`: our rust-dos configuration, which names no host folder
   or file. It sets `keyboard_layout` (to `us`, for example), because
   `auto` takes the host keyboard's, and typed text depends on it. Its
