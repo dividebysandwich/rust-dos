@@ -825,14 +825,8 @@ fn play(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         }
     } else {
         leave_full_screen(cpu, i);
-        let (own, hwnd) = (video(cpu, i).own, video(cpu, i).hwnd);
-        let manual = video(cpu, i).manual_show;
-        let state = user32::user(cpu);
-        if own != 0 && hwnd == own && !manual && state.is_window(own) && !state.is_visible(own) {
-            let shown = window::SW_SHOWNA;
-            if made(cpu, "ShowWindow", &[own, shown], &[]).is_none() {
-                return NEEDS_CALL;
-            }
+        if show_own(cpu, i).is_none() {
+            return NEEDS_CALL;
         }
         0
     };
@@ -1302,6 +1296,19 @@ fn client(cpu: &mut Cpu, i: usize) -> [i32; 4] {
         .map_or([0; 4], |w| [0, 0, w.client.width(), w.client.height()])
 }
 
+/// Shows the device's own window, when it paints that one and the
+/// program hasn't shown or hidden it itself ("window ... state"): a play
+/// and a put of the window do. None while ShowWindow's call is made.
+fn show_own(cpu: &mut Cpu, i: usize) -> Option<()> {
+    let (own, hwnd) = (video(cpu, i).own, video(cpu, i).hwnd);
+    let manual = video(cpu, i).manual_show;
+    let state = user32::user(cpu);
+    if own != 0 && hwnd == own && !manual && state.is_window(own) && !state.is_visible(own) {
+        made(cpu, "ShowWindow", &[own, window::SW_SHOWNA], &[])?;
+    }
+    Some(())
+}
+
 /// MCI_PUT: the source or destination rectangle, or where the window is.
 fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
     if flags & (MCI_DGV_PUT_FRAME | MCI_DGV_PUT_VIDEO) != 0 {
@@ -1313,8 +1320,18 @@ fn put(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         let Some([x, y, w, h]) = rect else {
             return MCIERR_MISSING_PARAMETER;
         };
+        // A width or height of 0 keeps the window's own, and the put shows
+        // the device's own window, as Windows 98 SE's MCIAVI does
+        // (fixtures/probe-mciavi-put-window). Close Combat puts its films'
+        // window "at 237 158 0 0".
+        let now = user32::user(cpu).window(hwnd).map(|w| w.rect);
+        let w = if w == 0 { now.map_or(0, |r| r.width()) } else { w };
+        let h = if h == 0 { now.map_or(0, |r| r.height()) } else { h };
         let args = [hwnd, x as u32, y as u32, w as u32, h as u32, TRUE];
         if made(cpu, "MoveWindow", &args, &[]).is_none() {
+            return NEEDS_CALL;
+        }
+        if show_own(cpu, i).is_none() {
             return NEEDS_CALL;
         }
     }
@@ -1344,12 +1361,15 @@ fn place(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
             _ => client(cpu, i),
         }
     } else if flags & MCI_DGV_PUT_WINDOW != 0 {
+        // The window's rectangle on the screen, as GetWindowRect gives it,
+        // also for a child window, as Windows 98 SE's MCIAVI gives it
+        // (fixtures/probe-mciavi-put-window).
         let hwnd = video(cpu, i).hwnd;
         let state = user32::user(cpu);
-        let Some(w) = state.window(hwnd) else {
+        if state.window(hwnd).is_none() {
             return MCIERR_NO_WINDOW;
-        };
-        let r = w.rect;
+        }
+        let r = state.screen_rect(hwnd);
         [r.left, r.top, r.width(), r.height()]
     } else if flags & (MCI_DGV_PUT_FRAME | MCI_DGV_PUT_VIDEO) != 0 {
         return MCIERR_UNSUPPORTED_FUNCTION;
