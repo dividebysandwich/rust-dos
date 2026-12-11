@@ -249,8 +249,8 @@ Doesn't reach:
 - Watched bytes: Doom, Quake, Z, Bedlam poke no shift count and have
   no watched exits (#2248).
 - 3DNow!: no program at hand is known to use it (`cpu=k6_2`, #103).
-- Debug registers: Grom's `launch.plan.json` (SafeDisc 2) reads and
-  writes none in 120 s (#3635).
+- Debug registers: Grom (SecuROM 4.84), from power-on with a disc
+  image that has no DPM data, reads and writes none in 120 s (#3635).
 - Translated writes to a frame buffer: Max Payne, MDK2 and Black &
   White on the ToadForce, `dev` 0 in 20 s and `mapped_memory.device` 0.
   Myth II `willow-creek-play`: no `dev` calls (#2346).
@@ -672,8 +672,8 @@ Doesn't reach:
 | | Monster Truck Madness, `fixtures/monster-truck-madness/dispdib-intro.plan.json`, Voodoo3, 200000 (#3565) | the opening films use the existing Win32 DisplayDibWindow path and its shared VGA setup | `[W32]` `LoadModule`, `SendMessageA` with DDM_BEGIN (0403h), and the BIOS mode 13h switches | yes |
 | Flat thunks (16-bit to 32-bit, SL01) that fix pointers: MapSLFix, UnMapSLFixArray | Great Adventures: Pirate Ship (1997), `fixtures/great-adventures-pirate-ship/intro.plan.json`, to the crew book at 45 s (#3195) | the Director projector's `xobglu16.dll` calls `xobglu32.dll` through SL01 thunks whose 32-bit side fixes pointers with MapSLFix, and returns the target's result across UnMapSLFixArray | `[W32]` `KERNEL32.MapSLFix` and `KERNEL32.UnMapSLFixArray` | yes |
 | Win16 selectors that Win32 code loads (Windows 9x's one LDT) | WinQuake (Quake, 1996), `fixtures/winquake/start.plan.json`, 100000 (#3410) | PMPRO32.DLL loads the selector of its 16-bit half's GlobalDOSAlloc block into ES, and another selector of PMPRO16's; a selector based in private or shared memory isn't shown | `[CPU]` `#GP(0584) at 0137:02CB07BF`, then no unhandled exception there | yes |
-| Flat thunks, and Win16 LDT writes while a Win32 process runs | Grom (2002), `fixtures/grom/launch.plan.json` with its second disc, 100000 (#3410) | LAUNCH.EXE's SafeDisc DLL joins `SIntf16.dll` with ThunkConnect32, which calls AllocSelector and FreeSelector; GROM.EXE then ends with exit code 6 at about 30 s, on main too | `[W16]` "ThunkConnect32: ... joined with" and `KERNEL.FreeSelector` | yes |
-| Self-loading NE modules (SELFLOAD): the loader's BootApp and LoadAppSeg, MyAlloc, EntryAddrProc | Grom (2002), `fixtures/grom/launch.plan.json` with its second disc, 100000 (#3778) | `SIntf16.dll` (module DLL16) is a self-loading library, whose loader runs before its entry point | `[W16]` "The loader of DLL16 loaded its segments" | yes |
+| Flat thunks, and Win16 LDT writes while a Win32 process runs | Grom (2002), `fixtures/grom/tutorial.plan.json`, setup `toadforce`, with its second disc, 100000 (#3410) | LAUNCH.EXE's SecuROM DLL joins `SIntf16.dll` with ThunkConnect32, which calls AllocSelector and FreeSelector; GROM.EXE goes on to the first level. With a disc image that has no DPM data (as in #3410), GROM.EXE ends with exit code 6 at about 30 s | `[W16]` "ThunkConnect32: ... joined with" and `KERNEL.FreeSelector` | yes |
+| Self-loading NE modules (SELFLOAD): the loader's BootApp and LoadAppSeg, MyAlloc, EntryAddrProc | Grom (2002), `fixtures/grom/tutorial.plan.json`, setup `toadforce`, with its second disc, 100000 (#3778) | `SIntf16.dll` (module DLL16) is a self-loading library, whose loader runs before its entry point | `[W16]` "The loader of DLL16 loaded its segments" | yes |
 | | GeoSafari History (1997), `GEOHIST.EXE` from the installed C:, live (#3778) | a self-loading program (a Director projector) with 195 segments, whose loader imports functions by ordinal through EntryAddrProc | `[W16]` "The loader of PROJECTOR loaded its segments" | no |
 | TOOLHELP | Outpost 1.51's setup (#2233) | `NotifyRegister` | `[W16]` `NotifyRegister` | yes |
 | | Outpost 1.1 from floppies (#1418) | `GlobalEntryHandle` for SmartHeap's owner check | `[W16]` `GlobalEntryHandle` | yes |

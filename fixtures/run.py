@@ -28,9 +28,10 @@ NAME.conf. It has:
                 drive's --arg, with HOW one of
                   overlay    a folder, with -overlay to a folder of the run
                   copy       a folder, which the run copies and writes to
-                  read-only  a folder, or an .iso, CUE sheet (.cue) or
-                             BlindWrite descriptor (.b5t or .b6t) with
-                             "cdrom" in options
+                  read-only  a folder, or an .iso, CUE sheet (.cue),
+                             BlindWrite descriptor (.b5t or .b6t) or
+                             Alcohol 120% descriptor (.mds) with "cdrom"
+                             in options
                 Optional "options": cdrom, then -label NAME, then
                 -pregap unreadable (for a disc whose first pregap a drive
                 can't read). Disk images and archives that a run could
@@ -153,9 +154,13 @@ lines' first words, without their quotes, include FILE and TRACK. With an
 (.sub or .subcode) that the emulator would look for. For a BlindWrite
 descriptor (.b5t or .b6t), "." is the descriptor, and each data file it
 names and its .bwa file, if there is one, are listed too, by their
-names. Those files are next to the descriptor, and their names are
-ASCII, with no folders. In a drive's folder, the case of PATH doesn't
-matter, since the emulator's drives ignore it.
+names. For an Alcohol 120% descriptor (.mds), "." is the descriptor,
+and each data file it names is listed too, and so is each subchannel
+file (.sub or .subcode, by the name of the descriptor or of a data file)
+that is there, since the emulator reads one. Those files are next to the
+descriptor, and their names are ASCII, with no folders. In a drive's
+folder, the case of PATH doesn't matter, since the emulator's drives
+ignore it.
 If two names in a folder match one part of PATH, the run is refused. null
 means that there must be no such file. Other names that the emulator
 finds a file by, such as its 8.3 name, aren't checked. Each --arg that
@@ -575,7 +580,8 @@ def is_cue(path):
 
 
 BLINDWRITE = (".b5t", ".b6t")
-CD_IMAGES = (".iso", ".cue", *BLINDWRITE)
+ALCOHOL = (".mds",)
+CD_IMAGES = (".iso", ".cue", *BLINDWRITE, *ALCOHOL)
 
 
 def disc_files(image):
@@ -584,6 +590,8 @@ def disc_files(image):
         return "CUE sheet", cue_files(image)
     if image.is_file() and image.suffix.lower() in BLINDWRITE:
         return "BlindWrite descriptor", blindwrite_files(image)
+    if image.is_file() and image.suffix.lower() in ALCOHOL:
+        return "Alcohol 120% descriptor", alcohol_files(image)
     return None, {}
 
 
@@ -709,6 +717,83 @@ def blindwrite_files(image):
     return found
 
 
+def alcohol_files(image):
+    """The data files that the Alcohol 120% descriptor names, read as
+    parse in src/cdrom/mds.rs reads them, and the subchannel files beside
+    it that the emulator looks for (sub_file_paths in
+    src/cdrom/image.rs), as {name in lower case: path}. A track without
+    a footer, or one named "*.EXT", is in the descriptor's own name with
+    that extension (data_file in src/cdrom/mds.rs). Only plain names are
+    taken, so the runner and the emulator look for each file in the
+    descriptor's folder. The emulator checks the rest of the descriptor:
+    its version, medium, modes and DPM data."""
+    need(image.name.isascii(), f"{image.name!r} isn't an ASCII name")
+    limit = 16 * 1024 * 1024
+    with image.open("rb") as file:
+        data = file.read(limit + 1)
+    why = f"{image.name}: invalid or oversized Alcohol 120% descriptor"
+    need(len(data) <= limit and data.startswith(b"MEDIA DESCRIPTOR"), why)
+
+    def words(form, at):
+        need(0 <= at and at + struct.calcsize(form) <= len(data), why)
+        return struct.unpack_from(form, data, at)
+
+    sessions, = words("<H", 20)
+    sessions_at, = words("<I", 80)
+    names = []
+    for session in range(sessions):
+        blocks, = words("<B", sessions_at + session * 24 + 10)
+        blocks_at, = words("<I", sessions_at + session * 24 + 20)
+        for block in range(blocks):
+            at = blocks_at + block * 80
+            need(at + 80 <= len(data), why)
+            number, = words("<B", at + 4)
+            if not 1 <= number <= 99:
+                continue  # Another point of the TOC (A0h to A2h, B0h, C0h).
+            files, footer = words("<2I", at + 48)
+            if files == 0 or footer == 0:
+                name = "*.mdf"
+            else:
+                need(files == 1, f"{image.name}: track {number} is split into {files} files")
+                name_at, wide = words("<2I", footer)
+                if wide:
+                    units = range(name_at, len(data) - 1, 2)
+                    end = next((i for i in units if data[i:i + 2] == b"\0\0"), None)
+                    need(end is not None, why)
+                    name = data[name_at:end].decode("utf-16-le", errors="replace")
+                else:
+                    end = data.find(b"\0", name_at)
+                    need(name_at < len(data) and end >= 0, why)
+                    name = data[name_at:end].decode("latin-1")
+            if name.startswith("*."):
+                name = image.stem + name[1:]
+            if name not in names:
+                names.append(name)
+    need(names, f"{image.name} names no tracks")
+    found = {}
+    for name in names:
+        need(plain_name(name), f"{image.name}: {name!r} isn't a plain ASCII name")
+        path = in_any_case(image.parent, name, image.name)
+        need(path and path.is_file(), f"{image.name}: {name} is missing")
+        exact = image.parent / name
+        need(not exact.is_file() or exact.samefile(path), f"{image.name}: ambiguous name {name}")
+        found[name.lower()] = path
+    # The emulator looks for the subchannel file by the descriptor's name
+    # and by its data files' names, and reads the first that fits, so
+    # each one there is listed.
+    stems = [image.stem] + [name.rpartition(".")[0] or name for name in names]
+    for stem in stems:
+        for extension in ("sub", "subcode"):
+            sub = f"{stem}.{extension}"
+            path = in_any_case(image.parent, sub, image.name)
+            if path and path.is_file():
+                exact = image.parent / sub
+                same = not exact.is_file() or exact.samefile(path)
+                need(same, f"{image.name}: ambiguous name {sub}")
+                found[sub.lower()] = path
+    return found
+
+
 def check_iso(image):
     """Refuse an .iso that the emulator could open other files for. What
     it starts with can make it a BlindWrite, Alcohol 120% or CloneCD image
@@ -817,7 +902,7 @@ def drive_lines(drives, args, run):
             for disc in discs:
                 need(
                     disc.is_file() and disc.suffix.lower() in CD_IMAGES,
-                    f"drive {letter}: {disc.name} isn't an .iso, .cue, .b5t or .b6t",
+                    f"drive {letter}: {disc.name} isn't an .iso, .cue, .b5t, .b6t or .mds",
                 )
             line = " ".join(quoted(disc) for disc in discs)
         elif drive["how"] == "read-only" and source.is_file():
