@@ -103,8 +103,16 @@ Mistakes in the file are printed as warnings; the emulator still starts.
 
 ## Portable mode
 
-Put an empty `portable.ini` beside the executable, or pass `--portable`
-for one run. Start the program from anywhere. It reads or creates
+In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
+The choice saves immediately in `portable.ini` beside the executable.
+The UI sets `data_dir=portable-data` for a new setup. If a
+`rust-dos.conf` already sits beside the executable, the UI keeps that
+layout. **Off** renames the marker to `portable.ini.disabled` so turning
+it back on restores custom paths. No files are migrated. Normal startup
+still looks beside the executable for `rust-dos.conf`.
+
+You can also put an empty `portable.ini` beside the executable before
+first use, or pass `--portable` for one run. Rust-DOS reads or creates
 `rust-dos.conf` in its data folder, by default beside the executable.
 It skips the working directory and the per-user configuration. A
 launcher can still pass `-c FILE` to select a machine configuration.

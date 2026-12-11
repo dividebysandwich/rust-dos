@@ -8,6 +8,7 @@ window. The examples with files and commands below are optional.
 * [Your first game in the settings window](#your-first-game-in-the-settings-window)
 * [Which settings win and where F2 saves](#which-settings-win-and-where-f2-saves)
 * [Using a portable collection](#using-a-portable-collection)
+* [Turning off update checks](#turning-off-update-checks)
 * [Where the files go](#where-the-files-go)
 * [Which tutorial](#which-tutorial)
 * DOS games: [from a folder](#a-dos-game-from-a-folder),
@@ -95,11 +96,23 @@ Use the game's own save menu to save your progress.
 
 ## Using a portable collection
 
-Put an empty `portable.ini` beside the Rust-DOS executable once. You can
-then use the same Games page whether you open Rust-DOS directly or from
-a launcher with its own configuration. **Games > C** shows the shared
-library location. Portable mode changes where the library lives. It
-doesn't merge every configuration in the collection.
+1. Press **Ctrl+F12**, open **Emulator** and scroll down to **Portable
+   mode**. Click its value or press **Enter**, then choose **On**.
+   This choice saves immediately for this copy of Rust-DOS, even if a
+   game is running. You can skip **F2**.
+2. Quit Rust-DOS and start it again. Open **Games > C** to check the
+   library location. A new setup uses the `portable-data` folder beside
+   the program. Existing settings and games stay where they were. To
+   use your previous setup again, select **Off** and restart.
+3. Add games as above. The same library appears when you open Rust-DOS
+   directly or through a launcher with its own configuration. Portable
+   mode doesn't merge every configuration in the collection.
+
+If you want the very first launch to avoid the user configuration
+folder, put an empty `portable.ini` beside Rust-DOS before starting it.
+This keeps the library directly beside the program. A `rust-dos.conf`
+already there also takes precedence over your user configuration in
+normal mode. Switching modes leaves that file in place.
 
 For example, install a Windows game through a launcher that selects
 `Game.conf`. Later, open Rust-DOS by itself, press **Ctrl+F12**, open
@@ -115,6 +128,16 @@ Move the emulator, library, launchers and game files together. Keep the
 same folder layout. A game that depends on a disc on another volume
 still needs that disc. See [Portable mode](CONFIGURATION.md#portable-mode)
 for other layouts and how paths work.
+
+## Turning off update checks
+
+Start Rust-DOS without a game profile. Press **Ctrl+F12** and check
+**Games > C** to see which base file you are changing. Open **Emulator**,
+set **Check for updates** to **Off** and press **F2**. The next launch
+with that base skips the version check. A profile starts too late to
+control the check. If you switch to portable mode, restart first and
+change the setting in the portable base. A copy packaged with checks
+permanently disabled hides this option.
 
 ## Where the files go
 
@@ -192,9 +215,8 @@ in the user configuration folder, in that order. It stops at the first
 one it finds and keeps `games` and `saves` beside it. The first lines of
 the [log](REFERENCE.md#log-file) name that file.
 
-On a removable drive put an empty `portable.ini` beside Rust-DOS.
-[Portable mode](CONFIGURATION.md#portable-mode) shares one library there
-even when you start each game with its own `--config` file.
+On a removable drive, [portable mode](CONFIGURATION.md#portable-mode)
+shares one library even when each game has its own `--config` file.
 
 ## Which tutorial
 

@@ -210,6 +210,7 @@ pub(super) enum Item {
     SaveShellHistory,
     /// Ask rust-dos.com at startup whether there is a newer version.
     VersionCheck,
+    PortableMode,
     /// Ask almanac.rust-dos.com for a program's settings as it starts.
     AlmanacAuto,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
@@ -444,7 +445,8 @@ impl Item {
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
             SaveShellHistory => "Save shell history",
-            VersionCheck => "Check for new versions",
+            PortableMode => "Portable mode",
+            VersionCheck => "Check for updates",
             AlmanacAuto => "Auto-apply Almanac settings",
             GameFixes => "Game fixes",
             AlmanacFetch => "Fetch settings from Almanac...",
@@ -597,6 +599,7 @@ impl Item {
             // Only the program reads Select and Start held: the libretro
             // core and the browser would show a switch that does nothing.
             Item::PadMenuHold => frontend.window,
+            Item::PortableMode => frontend.window && frontend.host_files,
             Item::PadKeyboardHold => frontend.osk,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
@@ -730,7 +733,7 @@ impl Item {
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
-            Memsize | Autoexec | Lan | LanHost | VersionCheck => Applies::NextStart,
+            Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
             VrTime | VrTimeSpeed | VrLatitude | VrWeather | VrWeatherSound | VrLightning => Applies::Now,
@@ -759,7 +762,7 @@ impl Item {
             Item::ModemListen => Input::Text,
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
-            Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
+            Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
             Item::Autoexec | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
@@ -988,7 +991,7 @@ impl Item {
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
             GameFixes => on_off(s.game_fixes),
-            AlmanacFetch | AlmanacReport => String::new(),
+            PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),
             SbType if s.sound.game_blaster => "Game Blaster".to_string(),

@@ -69,12 +69,55 @@ impl Portable {
     }
 }
 
+pub fn portable_marker() -> std::io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name("portable.ini"))
+}
+
+/// Change the default for future launches. Keep custom layouts intact
+/// while disabled and refuse to replace a conflicting file.
+pub fn set_portable_default(marker: &Path, enabled: bool) -> std::io::Result<()> {
+    let disabled = marker.with_extension("ini.disabled");
+    let (from, to) = if enabled {
+        (disabled.as_path(), marker)
+    } else {
+        (marker, disabled.as_path())
+    };
+    match to.symlink_metadata() {
+        Ok(_) => return Err(std::io::ErrorKind::AlreadyExists.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    if enabled && !from.try_exists()? {
+        use std::io::Write;
+        // Normal startup picks up a configuration beside the program.
+        // Reuse one already there, but keep a new one out of that search
+        // so switching back restores the user's previous settings.
+        let adjacent = marker.with_file_name(FILE_NAME).try_exists()?;
+        let mut file = std::fs::File::create_new(from)?;
+        if !adjacent
+            && let Err(e) = file.write_all(b"[portable]\ndata_dir=portable-data\n")
+        {
+            drop(file);
+            let _ = std::fs::remove_file(from);
+            return Err(e);
+        }
+    }
+    if !from.symlink_metadata()?.is_file() {
+        return Err(std::io::Error::other("expected a regular file"));
+    }
+    if enabled {
+        let text = std::fs::read_to_string(from)?;
+        let base = marker.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        Portable::parse(base, &text).map_err(std::io::Error::other)?;
+    }
+    std::fs::rename(from, to)
+}
+
 /// Only the desktop program opts in. A missing marker is ordinary, but
 /// an unreadable one must never send writes to the user profile.
 pub fn init_portable(requested: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let base = exe.parent().ok_or("Cannot locate executable directory")?;
-    let marker = base.join("portable.ini");
+    let marker = portable_marker().map_err(|e| e.to_string())?;
+    let base = marker.parent().ok_or("Cannot locate executable directory")?;
     let text = match std::fs::read_to_string(&marker) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
