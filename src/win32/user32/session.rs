@@ -4,28 +4,29 @@
 //!
 //! The top-level windows are asked with WM_QUERYENDSESSION first, and any
 //! of them can refuse. Then each gets WM_ENDSESSION, with what was decided,
-//! which is where a program saves its work. The windows of the calling
-//! process's other threads come last, after the other processes have
-//! gone, so that a caller that ends itself on WM_ENDSESSION, as many do,
-//! doesn't leave them running.
+//! which is where a program saves its work.
 //!
-//! The calling thread's own windows are left out: Windows 98 neither asks
-//! nor tells them. A 16-bit task's ExitWindows and ExitWindowsExec leave
-//! the task out, so a task whose window refuses WM_QUERYENDSESSION, as
-//! Microsoft Test's frame does while its script runs, still ends the
-//! session (#1542 has the probe). A Win32 caller is left out too
-//! (`fixtures/probe-exitwindowsex-caller`): its window that refuses gets
-//! no WM_QUERYENDSESSION, and no WM_ENDSESSION in the 20 s after the call,
-//! which returns TRUE. Acme setups, Close Combat's among them, refuse in
-//! their own window when the user didn't end them, and restart Windows
-//! with ExitWindowsEx(EWX_REBOOT). The other processes' windows are asked
-//! whoever calls.
+//! The caller is left out: Windows 98 neither asks nor tells it. A Win32
+//! caller's whole process is left out, its other threads' windows too
+//! (`fixtures/probe-exitwindowsex-caller`): with the calling thread's
+//! window refusing, ExitWindowsEx(EWX_REBOOT) on Windows 98 SE asks and
+//! tells another process's window, gives neither message to a window of
+//! the caller's second thread, and restarts Windows. Acme setups, Close
+//! Combat's among them, refuse in their own window when the user didn't
+//! end them, and restart Windows this way.
+//!
+//! A 16-bit task's ExitWindows and ExitWindowsExec leave the calling task
+//! out, so a task whose window refuses WM_QUERYENDSESSION, as Microsoft
+//! Test's frame does while its script runs, still ends the session (#1542
+//! has the probe). The windows of the other tasks that share its process
+//! come last, after the other processes have gone, so that a task that
+//! ends itself on WM_ENDSESSION doesn't leave them running.
 //!
 //! Windows returns TRUE from ExitWindowsEx once the shutdown has started,
 //! and the caller ends with the session. That can come at any time after
-//! the call (the probe's caller still ran 20 s later), and the calling
-//! thread gets no WM_ENDSESSION to mark it, so a program can't count on
-//! the code after the call. Here it comes at once, and a call that isn't
+//! the call (after EWX_LOGOFF a probe's caller still ran 20 s later), and
+//! the caller gets no WM_ENDSESSION to mark it, so a program can't count
+//! on the code after the call. Here it comes at once, and a call that isn't
 //! refused doesn't come back.
 //!
 //! A restart boots the built-in Windows once the session has ended: the
@@ -70,21 +71,21 @@ const RESTART: usize = 5;
 const WINDOWS: usize = 6;
 
 /// ExitWindowsEx(flags, reserved). With EWX_FORCE no window is asked or
-/// told. The calling thread's windows never are. FALSE when a window
+/// told. The calling process's windows never are. FALSE when a window
 /// refused.
 pub fn exit_windows_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    end_session(cpu, args[0])
+    end_session(cpu, args[0], true)
 }
 
 /// ExitWindows16(flags): a 16-bit task's ExitWindows and ExitWindowsExec,
-/// with ExitWindowsEx's flags. The calling task's windows are left out, as
-/// a Win32 caller's are.
+/// with ExitWindowsEx's flags. The calling task's windows are left out.
 pub fn exit_windows16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    end_session(cpu, args[0])
+    end_session(cpu, args[0], false)
 }
 
-/// ExitWindowsEx's task, without the calling thread's windows.
-fn end_session(cpu: &mut Cpu, flags: u32) -> Option<u32> {
+/// ExitWindowsEx's task, without the calling process's windows when
+/// `whole_process`, else without the calling thread's.
+fn end_session(cpu: &mut Cpu, flags: u32, whole_process: bool) -> Option<u32> {
     let logoff = flags & (EWX_SHUTDOWN | EWX_REBOOT | EWX_POWEROFF) == 0;
     let lparam = if logoff { ENDSESSION_LOGOFF } else { 0 };
     let (pid, tid) = (current_pid(cpu), current_tid(cpu));
@@ -95,7 +96,11 @@ fn end_session(cpu: &mut Cpu, flags: u32) -> Option<u32> {
         state
             .top_levels()
             .into_iter()
-            .filter(|&h| state.window(h).is_none_or(|w| w.tid != tid))
+            .filter(|&h| {
+                state
+                    .window(h)
+                    .is_none_or(|w| if whole_process { w.pid != pid } else { w.tid != tid })
+            })
             .partition(|&h| state.window(h).is_some_and(|w| w.pid == pid))
     };
     let restart = u32::from(flags & EWX_REBOOT != 0);
