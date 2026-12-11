@@ -1857,11 +1857,9 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = object_of(cpu, args[0]) else {
         return Some(0);
     };
-    // A graph's last reference: the program's filters in it are told
-    // first, which calls into the program.
-    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && filter::has_filters(cpu, id) {
-        return filter::close(cpu, id);
-    }
+    // A graph's last reference: its video window is destroyed, and the
+    // program's filters in it are told before it goes. Both call into
+    // the program (`graph::release_last`).
     if state(cpu).get(id).is_some_and(|o| o.refs == 1) && graph::graph(cpu, id).is_some() {
         return graph::release_last(cpu, id);
     }

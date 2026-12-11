@@ -1687,6 +1687,9 @@ const S_HWND: usize = 0;
 const S_CMD: usize = 1;
 const S_WAS: usize = 2;
 const S_FLAGS: usize = 3;
+/// The place and size SetWindowPos gets. Until step 30 sets them, its
+/// first two hold the ptMaxPosition offered to a hidden window
+/// maximized again.
 const S_RECT: usize = 4;
 /// Whether WM_GETMINMAXINFO filled the MINMAXINFO in the scratch space.
 const S_MINMAX: usize = 8;
@@ -1770,7 +1773,10 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     }
                     write_min_max(cpu, hwnd, t.scratch);
                     let rect = user(cpu).window(hwnd).map_or_else(Rect::default, |w| w.rect);
-                    write_words(cpu, t.scratch + 16, &[rect.left as u32, rect.top as u32]);
+                    let offered = [rect.left as u32, rect.top as u32];
+                    write_words(cpu, t.scratch + 16, &offered);
+                    t.set(S_RECT, offered[0]);
+                    t.set(S_RECT + 1, offered[1]);
                 } else {
                     write_min_max(cpu, hwnd, t.scratch);
                 }
@@ -1830,16 +1836,18 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                             new = Rect::sized(mm[4] as i32, mm[5] as i32, cx, cy);
                             // A top-level window with a sizing border
                             // maximized again, whose WM_GETMINMAXINFO left
-                            // ptMaxPosition at its place, goes where a
-                            // first maximize offers instead, as Windows 98
-                            // SE does (fixtures/probe-show-maximized, D and
-                            // J). A popup without one (A, I), a position
-                            // the window procedure gave (K) and a child (L)
+                            // ptMaxPosition as step 20 offered it, goes
+                            // where a first maximize offers instead, as
+                            // Windows 98 SE does
+                            // (fixtures/probe-show-maximized, D and J). A
+                            // popup without one (A, I), a position the
+                            // window procedure gave (K) and a child (L)
                             // stay where ptMaxPosition says.
+                            let offered = (t.var(S_RECT) as i32, t.var(S_RECT + 1) as i32);
                             if again
                                 && !child
                                 && style & WS_THICKFRAME != 0
-                                && (mm[4] as i32, mm[5] as i32) == (rect.left, rect.top)
+                                && (mm[4] as i32, mm[5] as i32) == offered
                             {
                                 new = Rect::sized(default.left, default.top, cx, cy);
                             }

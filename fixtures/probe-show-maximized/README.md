@@ -68,10 +68,9 @@ an installed disk image. Its log is `results-win98se-86box.txt`.
   window procedure moves ptMaxPosition, the window goes there (K, 5,7).
   The overlapped window's size is cut to the work area, 648 by 460 (D,
   K), which the built-in Windows, with no taskbar, doesn't have. The
-  child goes to the ptMaxPosition offered, its place in the parent
-  (L). The
-  WM_WINDOWPOSCHANGING has SWP_SHOWWINDOW | SWP_FRAMECHANGED (60h) and
-  no SWP_NOSIZE or SWP_NOMOVE, and WM_SIZE comes with SIZE_MAXIMIZED
+  child goes to the ptMaxPosition offered, its place in the parent (L).
+  The WM_WINDOWPOSCHANGING has SWP_SHOWWINDOW | SWP_FRAMECHANGED (60h)
+  and no SWP_NOSIZE or SWP_NOMOVE, and WM_SIZE comes with SIZE_MAXIMIZED
   when the size changed (A, D, F), none when it didn't (B).
 - SW_SHOW of such a window (G) shows it where it is.
 - CreateWindow of a shown maximized window (M) maximizes it once, with
