@@ -2850,6 +2850,62 @@ fn an_etched_frame_leaves_its_inside_as_it_was() {
     assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
 }
 
+/// An etched line (SS_ETCHEDHORZ, SS_ETCHEDVERT) gets WS_EX_STATICEDGE
+/// as it is made, and its WM_CREATE sizes it to its client area's width
+/// by 2, or 2 by its height: made 100 by 100, it is 98 by 2 (or 2 by
+/// 98) with an empty client area, as on Windows 98 SE
+/// (fixtures/probe-child-invalidate, part 3). An etched frame keeps its
+/// size and gets no extended style.
+#[test]
+fn an_etched_line_is_its_static_edge() {
+    use Arg::*;
+    const SS_ETCHEDHORZ: u32 = 0x10;
+    const SS_ETCHEDVERT: u32 = 0x11;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const WS_EX_STATICEDGE: u32 = 0x0002_0000;
+    // A static made by the call at `n`, its window and client rectangles
+    // kept at `out`.
+    let made = |n: usize, style: u32, out: u32| {
+        [
+            child(S_STATIC, style, 100, 100, 0, 1),
+            call("GetWindowRect", &[Res(n), At(out)]),
+            call("GetClientRect", &[Res(n), At(out + 0x10)]),
+            call("GetWindowLongA", &[Res(n), I(GWL_EXSTYLE)]),
+            call("DestroyWindow", &[Res(n)]),
+        ]
+    };
+    let mut calls = vec![parent()];
+    calls.extend(made(1, SS_ETCHEDHORZ, FREE));
+    calls.extend(made(6, SS_ETCHEDVERT, FREE + 0x20));
+    calls.extend(made(11, SS_ETCHEDFRAME, FREE + 0x40));
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_line", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let rect = |out: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, at + out + 4 * i) as i32)
+            .collect()
+    };
+    let size = |out: u32| {
+        let r = rect(out);
+        [r[2] - r[0], r[3] - r[1]]
+    };
+    for (n, name) in [(1, "horizontal line"), (6, "vertical line"), (11, "frame")] {
+        assert_ne!(r[n], 0, "the {name} is made");
+    }
+    assert_eq!(size(FREE), [98, 2], "the horizontal line's window");
+    assert_eq!(rect(FREE + 0x10), [0, 0, 96, 0], "its client area");
+    assert_eq!(r[4] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x20), [2, 98], "the vertical line's window");
+    assert_eq!(rect(FREE + 0x30), [0, 0, 0, 96], "its client area");
+    assert_eq!(r[9] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x40), [100, 100], "the frame keeps its size");
+    assert_eq!(rect(FREE + 0x50), [0, 0, 100, 100], "and its client area");
+    assert_eq!(r[14], 0, "and has no extended style");
+}
+
 /// A program's first window that saves bits (a message box of a program
 /// with no window of its own) shows over the desktop's background,
 /// which Windows 98 painted as it started, and gives it back as it
