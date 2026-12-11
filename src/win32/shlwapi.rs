@@ -10,8 +10,21 @@
 //! functions on strings of single-byte characters, as the code pages the
 //! built-in Windows has are, and SHDeleteKeyA, which on Windows 95 and 98
 //! is RegDeleteKeyA: that deletes the keys under the key too.
+//!
+//! MSXML 3, which Etherlords II's setup registers, calls three of the
+//! functions that SHLWAPI exports by ordinal alone, which let a program
+//! call a Unicode function of Windows NT on Windows 9x too: 83,
+//! GetModuleHandleWrapW, and 51, CreateEventWrapW, in its DllMain, and
+//! 66, FindResourceWrapW, in its DllRegisterServer (Wine's names).
+//! Windows 98 SE's (`fixtures/probe-reginstall`) gives for 83 what
+//! GetModuleHandleA gives for the name in ANSI, and for 66 what
+//! FindResourceA gives for the names in ANSI or the numbers. 51 makes
+//! the event that CreateEventA makes, but it doesn't convert the name:
+//! it takes the name's bytes as an ANSI string, so L"Event" names an
+//! event "E".
 
 use super::advapi32;
+use super::kernel32;
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
 
@@ -51,6 +64,9 @@ static APIS: &[Api] = &[
     stdcall("PathRemoveFileSpecA", 539, 1, path_remove_file_spec_a),
     stdcall("PathStripToRootA", 551, 1, path_strip_to_root_a),
     stdcall("SHDeleteKeyA", 569, 2, sh_delete_key_a),
+    stdcall("GetModuleHandleWrapW", 83, 1, get_module_handle_wrap_w),
+    stdcall("CreateEventWrapW", 51, 4, create_event_wrap_w),
+    stdcall("FindResourceWrapW", 66, 3, find_resource_wrap_w),
 ];
 
 const TRUE: u32 = 1;
@@ -237,6 +253,35 @@ fn strip_to_root(path: &[u8]) -> (bool, usize) {
 /// Windows 95 and 98's RegDeleteKeyA does that already, and this is it.
 fn sh_delete_key_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     advapi32::reg_delete_key(cpu, args)
+}
+
+/// GetModuleHandleWrapW(name), ordinal 83: GetModuleHandleA of the name
+/// in ANSI. NULL gives the program's handle; a module that isn't loaded
+/// gives 0 with ERROR_MOD_NOT_FOUND, as GetModuleHandleA does.
+fn get_module_handle_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let name = match args[0] {
+        0 => None,
+        at => {
+            let units = kernel32::read_wide_string(cpu, at)?;
+            Some(crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &units)))
+        }
+    };
+    Some(kernel32::module_handle(cpu, name.as_deref()))
+}
+
+/// FindResourceWrapW(module, name, type), ordinal 66: FindResourceW,
+/// which finds what FindResourceA finds for the names in ANSI.
+fn find_resource_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    kernel32::find_resource_w(cpu, args)
+}
+
+/// CreateEventWrapW(attributes, manual, initial, name), ordinal 51:
+/// CreateEventA with the same arguments. Windows 98 SE's reads the name
+/// as CreateEventA does, an ANSI string at that address, so a Unicode
+/// name in ASCII gives its first character, the bytes before the first
+/// zero. Passing the call on keeps the name read in one place.
+fn create_event_wrap_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    kernel32::create_event_a(cpu, args)
 }
 
 #[cfg(test)]

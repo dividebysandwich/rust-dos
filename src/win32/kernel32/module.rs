@@ -802,7 +802,8 @@ fn find(cpu: &Cpu, base: u32, kind: &Res, name: &Res, language: u16) -> Result<u
 
 /// Find the resource for FindResourceExA and FindResourceExW, which
 /// FindResourceA and FindResourceW call with the language 0: its HRSRC,
-/// or 0 with the error set.
+/// or 0, with the error set for a bad module or name and the last error
+/// left as it was when the module hasn't got the resource.
 fn find_for(
     cpu: &mut Cpu,
     module: u32,
@@ -818,10 +819,23 @@ fn find_for(
         },
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
+    // Windows 98 SE's FindResourceA leaves the last error as it was when
+    // the module has no such type or name (fixtures/probe-reginstall),
+    // where Windows NT sets these errors. A module without resources and
+    // a language FindResourceExA asks for that the resource lacks end in
+    // the same lookup, so they leave it too; the probe didn't try them.
+    let not_found = [
+        ERROR_RESOURCE_DATA_NOT_FOUND,
+        ERROR_RESOURCE_TYPE_NOT_FOUND,
+        ERROR_RESOURCE_NAME_NOT_FOUND,
+        ERROR_RESOURCE_LANG_NOT_FOUND,
+    ];
     match found {
         Ok(found) => Some(found),
         Err(error) => {
-            set_error(cpu, error);
+            if !not_found.contains(&error) {
+                set_error(cpu, error);
+            }
             Some(0)
         }
     }
@@ -853,6 +867,19 @@ pub(super) fn named_resource_data(
     let name = res_arg(cpu, name, Chars::Ansi)?;
     let kind = Res::Name(kind.to_string());
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
+}
+
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let (kind, name) = (Res::Name(kind.to_string()), Res::Name(name.to_string()));
+    data_of(cpu, module, &kind, &name)
 }
 
 /// `named_resource_data` with `name` a Unicode string, or an id.

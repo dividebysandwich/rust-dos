@@ -14988,6 +14988,7 @@ fn a_program_reads_its_resources_and_file_name() {
         "GetLastError",
         "GetModuleFileNameA",
         "EnumResourceTypesA",
+        "SetLastError",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     const RT_RCDATA: u16 = 10;
@@ -15012,6 +15013,10 @@ fn a_program_reads_its_resources_and_file_name() {
         a.call(f("LockResource"))?;
         a.cmp(dword_ptr(eax), 0x6C6C6568)?;
         check(a, false, 1)?;
+        // A name the program hasn't got: 0, and Windows 98 SE leaves the
+        // last error as it was (fixtures/probe-reginstall).
+        a.push(1234)?;
+        a.call(f("SetLastError"))?;
         a.push(RT_RCDATA as i32)?;
         a.push(6)?;
         a.push(0)?;
@@ -15020,7 +15025,7 @@ fn a_program_reads_its_resources_and_file_name() {
         a.call(f("GetLastError"))?;
         // (The machine is a 486, without CMOV.)
         let mut wrong = a.create_label();
-        a.cmp(eax, 1814)?;
+        a.cmp(eax, 1234)?;
         a.jne(wrong)?;
         a.test(esi, esi)?;
         a.set_label(&mut wrong)?;

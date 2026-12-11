@@ -1444,6 +1444,12 @@ pub mod files {
     pub fn change_directory(cpu: &mut Cpu, name: &str) -> Result<(), u32> {
         path::change_directory(cpu, name)
     }
+
+    /// GetTempPathA's folder, with a backslash at its end, made if it
+    /// isn't there.
+    pub fn temp_dir(cpu: &mut Cpu) -> String {
+        path::temp_dir(cpu)
+    }
 }
 
 /// A writable view of the file mapping `handle` for a DIB section whose
@@ -1487,6 +1493,23 @@ pub fn named_resource_data(
     name: u32,
 ) -> Option<Result<(u32, u32), u32>> {
     module::named_resource_data(cpu, module, kind, name)
+}
+
+/// FindResourceW(module, name, type), for SHLWAPI's wrapper of it.
+pub fn find_resource_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    module::find_resource_w(cpu, args)
+}
+
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    module::resource_named(cpu, module, kind, name)
 }
 
 /// `named_resource_data` with `name` a Unicode string, or an id.
@@ -1555,6 +1578,18 @@ pub fn ansi_to_wide(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {
 /// Unicode text in the system's ANSI code page, '?' for what it lacks.
 pub fn wide_to_ansi(cpu: &Cpu, units: &[u16]) -> Vec<u8> {
     text::wide_to_ansi(cpu, units)
+}
+
+/// CreateEventA(attributes, manual, initial, name), for SHLWAPI's
+/// wrapper of CreateEventW.
+pub fn create_event_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    sync::create_event(cpu, args)
+}
+
+/// The UTF-16 string at `at` up to its zero, without it. None if a page
+/// isn't there.
+pub fn read_wide_string(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
+    text::read_wide_string(cpu, at)
 }
 
 /// lstrcmpiA's comparison of two strings of the code page `page`,
@@ -1760,20 +1795,29 @@ fn get_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// protections read.
 fn get_module_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
-        let process = super::process(cpu);
-        let (base, record) = (process.image_base, process.command_line);
-        cpu.set_edx(super::loader::module_record(record));
-        return Some(base);
+        return Some(module_handle(cpu, None));
     }
     let name = crate::dosstr::from_bytes(&cpu.bus.guest_read_asciiz(args[0], 260));
     if cpu.bus.guest_faulted() {
         return None;
     }
-    match super::running_module_named(cpu, &name) {
-        Some(base) => Some(base),
+    Some(module_handle(cpu, Some(&name)))
+}
+
+/// What GetModuleHandleA gives for the name `name`, or for None the
+/// program's handle.
+pub fn module_handle(cpu: &mut Cpu, name: Option<&str>) -> u32 {
+    let Some(name) = name else {
+        let process = super::process(cpu);
+        let (base, record) = (process.image_base, process.command_line);
+        cpu.set_edx(super::loader::module_record(record));
+        return base;
+    };
+    match super::running_module_named(cpu, name) {
+        Some(base) => base,
         None => {
             set_error(cpu, ERROR_MOD_NOT_FOUND);
-            Some(0)
+            0
         }
     }
 }
