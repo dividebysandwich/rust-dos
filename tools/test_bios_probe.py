@@ -18,24 +18,30 @@ SPEC.loader.exec_module(bios_probe)
 
 
 class Cmos(unittest.TestCase):
-    def test_the_checksum_covers_10h_to_2dh(self):
+    def test_the_checksum_includes_both_memory_bytes_and_carries(self):
         c = bios_probe.at_cmos()
         self.assertEqual(len(c), 128)
-        self.assertEqual((c[0x2E] << 8) | c[0x2F], sum(c[0x10:0x2E]))
+        self.assertEqual(int.from_bytes(c[0x2E:0x30], "big"), sum(c[0x10:0x2E]))
+        # Drive type 40h, equipment 01h and 640 KiB (80h, 02h).
+        self.assertEqual(c[0x2E:0x30], b"\x00\xc3")
+        # At 511 KiB the memory bytes FFh and 01h cause a carry.
+        self.assertEqual(bios_probe.at_cmos(base_kb=511)[0x2E:0x30], b"\x01\x41")
 
     def test_it_names_one_floppy_drive_and_the_base_memory(self):
-        c = bios_probe.at_cmos(base_kb=640)
+        c = bios_probe.at_cmos(base_kb=512)
         self.assertEqual(c[0x10], 0x40)
         self.assertEqual(c[0x14], 0x01)
-        self.assertEqual(c[0x15] | (c[0x16] << 8), 640)
+        self.assertEqual(c[0x15:0x17], b"\x00\x02")
+        self.assertEqual(bios_probe.at_cmos()[0x15:0x17], b"\x80\x02")
 
 
 class Results(unittest.TestCase):
     def image(self, block):
         f = tempfile.NamedTemporaryFile(delete=False)
-        data = bytearray(bios_probe.IMAGE_SIZE)
-        data[bios_probe.RESULT_OFFSET : bios_probe.RESULT_OFFSET + len(block)] = block
-        f.write(data)
+        # boot.inc writes the result header at LBA 18 of a 1.44 MB floppy.
+        f.truncate(1474560)
+        f.seek(18 * 512)
+        f.write(block)
         f.close()
         self.addCleanup(pathlib.Path(f.name).unlink)
         return f.name
@@ -44,12 +50,21 @@ class Results(unittest.TestCase):
         self.assertIsNone(bios_probe.results(self.image(b"")))
 
     def test_the_count_bounds_the_bytes(self):
-        block = bios_probe.MAGIC + (3).to_bytes(2, "little") + b"\x01\x02\x03\x04"
+        block = b"RDPROBE1\x03\x00\x01\x02\x03\x04"
         self.assertEqual(bios_probe.results(self.image(block)), b"\x01\x02\x03")
 
+    def test_an_empty_result_is_distinct_from_an_unwritten_header(self):
+        self.assertEqual(bios_probe.results(self.image(b"RDPROBE1\x00\x00")), b"")
+        self.assertIsNone(bios_probe.results(self.image(b"RDPROBE0\x00\x00")))
+
+    def test_the_last_byte_of_sector_25_fits(self):
+        # Eight sectors less the ten-byte header leave 4086 bytes (0FF6h).
+        payload = bytes(4085) + b"!"
+        block = b"RDPROBE1\xf6\x0f" + payload
+        self.assertEqual(bios_probe.results(self.image(block)), payload)
+
     def test_a_count_past_the_results_sectors_is_an_error(self):
-        count = bios_probe.RESULT_MAX + 1
-        block = bios_probe.MAGIC + count.to_bytes(2, "little")
+        block = b"RDPROBE1\xf7\x0f"
         with self.assertRaises(ValueError):
             bios_probe.results(self.image(block))
 
