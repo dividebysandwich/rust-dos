@@ -15,6 +15,15 @@ C:\ in turn. It sets the last error to 1234 before each call, and logs
 the string, the answer and the last error, and what GetFullPathNameA
 makes of "C:" and "D:" at each step. `build.cmd` builds it.
 
+`gdtdeep.c` asks about the rest: relative paths from a folder two
+levels deep (C:\WINDOWS\SYSTEM), doubled separators inside a path
+("C:\WINDOWS\\..", "C:\WINDOWS\..\\", "..\\"), ".." after a folder
+that isn't there ("C:\NOSUCH\.."), from C:\WINDOWS\SYSTEM, C:\PRB and
+C:\. For each string it logs GetFullPathNameA's answer and what
+GetDriveTypeA, GetDiskFreeSpaceA and GetVolumeInformationA give, with
+their last errors. Last, it logs where SetCurrentDirectoryA("D:") goes
+after D:\DXSETUP and then C:\WINDOWS. `build.cmd` builds it too.
+
 ## The run
 
 Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 on the standard
@@ -30,6 +39,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --set 'Floppy and CD-ROM drives.cdrom_01_image_path=DISC.cue' \
     --out results-win98se-86box.txt
 ```
+
+`gdtdeep.exe` ran the same way, with Final Fantasy VIII's first disc
+(which has a DXSETUP folder) as the CD: `results-gdtdeep-win98se-86box.txt`.
 
 The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
 (D:), and no other drive.
@@ -51,10 +63,28 @@ The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
   relative ones without a drive (".", ".\", "..") are DRIVE_CDROM, and
   from D:\DXSETUP "." is DRIVE_NO_ROOT_DIR and ".." DRIVE_CDROM. "D:.."
   is DRIVE_CDROM from everywhere.
-- **A drive other than the current one counts from its root.** A Win32
-  process on Windows 98 keeps one current directory: with D:\DXSETUP
-  current, GetFullPathNameA("C:") is "C:\" and "C:" is DRIVE_FIXED;
-  with C:\PRB or C:\WINDOWS current, GetFullPathNameA("D:") is "D:\",
-  also right after D:\DXSETUP, and "D:" is DRIVE_CDROM.
+- **A drive other than the current one counts from its root**, as if a
+  Win32 process on Windows 98 kept one current directory: with D:\DXSETUP
+  current, GetFullPathNameA("C:") is "C:\" and "C:" is DRIVE_FIXED; with
+  C:\PRB or C:\WINDOWS current, GetFullPathNameA("D:") is "D:\", also
+  right after D:\DXSETUP, and "D:" is DRIVE_CDROM.
 - **Case doesn't matter:** "c:" and "d:" answer as "C:" and "D:".
 - **Drives that aren't there** ("E:", "Z:") are DRIVE_NO_ROOT_DIR.
+- **".." takes off one level**, and stops at the root: from
+  C:\WINDOWS\SYSTEM, ".." and "C:.." are C:\WINDOWS (DRIVE_NO_ROOT_DIR),
+  and "..\.." and "..\..\.." the root (DRIVE_FIXED).
+- **An empty name inside a path is a level that names no folder.**
+  ".." takes it off: "C:\WINDOWS\\.." is C:\WINDOWS, and
+  "C:\WINDOWS\..\\" is the root, DRIVE_FIXED, as is "..\\" from C:\PRB.
+  Two separators at the start ("C:\\\") name no root.
+- **A folder that isn't there counts** as one that is: "C:\NOSUCH\.."
+  is the root.
+- **GetDiskFreeSpaceA and GetVolumeInformationA name a root as
+  GetDriveTypeA does.** Each succeeds for every string GetDriveTypeA
+  answers with the drive's kind, and fails for the others:
+  GetDiskFreeSpaceA with ERROR_INVALID_NAME (123), GetVolumeInformationA
+  with ERROR_BAD_PATHNAME (161). On success GetDiskFreeSpaceA leaves the
+  last error, and GetVolumeInformationA sets ERROR_FILE_NOT_FOUND for
+  the hard disk, as GetDriveTypeA does.
+- **SetCurrentDirectoryA("D:")** after D:\DXSETUP and then C:\WINDOWS
+  goes to D:\, the root (#4092).
