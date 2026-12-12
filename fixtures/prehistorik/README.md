@@ -26,8 +26,8 @@ XXH3-128 of `TITUS.BAT`, `CDRUN.COM` and `PREH\PREH.SQZ`.
   setup has it. 10000 cycles, from 1995-04-11 12:34:56.
 - **What it reaches:** the title screens, the loading screen, and the
   first screens of level 1, with the music and sound effects through
-  the Sound Blaster. The game waits in HLT for most of each frame, so
-  the scene covers the CPU's halt (#4018).
+  the Sound Blaster. The game reaches HLT, so the scene covers the CPU's
+  halt (#4018).
 - **Limits:** the input is at fixed times, with no waits.
 
 ### Results
