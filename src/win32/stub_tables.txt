@@ -4053,6 +4053,7 @@ IEnumConnections_Clone
 VarBstrFromBool
 VarR8FromCy
 VarR8FromDec
+VarI1FromI2
 
 DLL ADVPACK.DLL
 IsNTAdmin

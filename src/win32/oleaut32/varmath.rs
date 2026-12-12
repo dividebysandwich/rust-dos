@@ -229,12 +229,14 @@ fn cy_from_r8(f: f64) -> Result<i64, u32> {
 }
 
 /// The operands to fetch: `Some` for each that is an object whose value
-/// the operator takes. A NULL object is DISP_E_TYPEMISMATCH.
+/// the operator takes. A NULL object is DISP_E_TYPEMISMATCH, and so is
+/// one with VT_BYREF, VT_ARRAY or another flag, whose value is no
+/// IDispatch pointer with an Invoke to call.
 fn fetch(left: Option<&V>, right: Option<&V>) -> Option<Res> {
     let mut mask = 0;
     for (i, v) in [left, right].into_iter().enumerate() {
         if let Some(v) = v {
-            if v.u32v() == 0 {
+            if v.u32v() == 0 || extra(v) != 0 {
                 return Some(Res::Done(DISP_E_TYPEMISMATCH));
             }
             mask |= 1 << i;
@@ -1867,7 +1869,12 @@ fn abs(cpu: &mut Cpu, _: &mut Temps, v: V, out: &mut V) -> Res {
                 out.set_r8(f.abs());
                 S_OK
             }
-            Err(e) => e,
+            // The result doesn't keep the operand's BSTR, which isn't its
+            // to keep: a fetched one is freed when the operator ends.
+            Err(e) => {
+                *out = V::default();
+                e
+            }
         },
         VT_DATE | VT_R8 => {
             out.set_r8(v.r8().abs());
@@ -2484,6 +2491,17 @@ const BINARY: [Binary; 13] = [
 ];
 
 fn cat_op(cpu: &mut Cpu, t: &mut Temps, left: V, right: V, out: &mut V) -> Res {
+    // An object stands for its value here too, as VariantChangeType's
+    // change of it to text fetches that. It is fetched once both types
+    // pass VarCat's check; a null object fails in `cat`'s change.
+    let (l, r) = (left.vt(), right.vt());
+    let object = |v: &V| v.vt() == VT_DISPATCH && v.u32v() != 0;
+    if cat_type(l)
+        && cat_type(r)
+        && let Some(res) = fetch(object(&left).then_some(&left), object(&right).then_some(&right))
+    {
+        return res;
+    }
     Res::Done(cat(cpu, t, &left, &right, out))
 }
 

@@ -346,7 +346,7 @@ oleaut32/safearray: failed safearray.c:862 (x11)
 oleaut32/safearray: failed safearray.c:868 (x11)
 oleaut32/varformat: varformat: 529 tests executed (0 marked as todo, 0 failures), 1 skipped.
 oleaut32/varformat: skipped varformat.c:492
-oleaut32/vartest: vartest: 1015798 tests executed (0 marked as todo, 29 failures), 1 skipped.
+oleaut32/vartest: vartest: 1025074 tests executed (0 marked as todo, 29 failures), 1 skipped.
 oleaut32/vartest: skipped vartest.c:128
 oleaut32/vartest: failed vartest.c:1106
 oleaut32/vartest: failed vartest.c:1107

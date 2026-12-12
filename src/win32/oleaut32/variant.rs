@@ -40,7 +40,9 @@ pub const DISP_E_TYPEMISMATCH: u32 = 0x8002_0005;
 pub const DISP_E_BADVARTYPE: u32 = 0x8002_0008;
 pub const DISP_E_OVERFLOW: u32 = 0x8002_000A;
 
-/// VariantChangeType's flags: VT_BOOL as "True" and "False".
+/// VariantChangeType's flags: an object's Value property not read, and
+/// VT_BOOL as "True" and "False".
+const VARIANT_NOVALUEPROP: u32 = 0x01;
 const VARIANT_ALPHABOOL: u32 = 0x02;
 const VARIANT_LOCALBOOL: u32 = 0x10;
 
@@ -683,6 +685,12 @@ pub(super) fn change_type(
         return super::safearray::change_array(cpu, dest, src, vt);
     }
     if given & !VT_BYREF == VT_DISPATCH && FROM_DISPATCH.contains(&vt) {
+        // VARIANT_NOVALUEPROP keeps the object's Value property from
+        // being read, so the object changes to none of these types
+        // (Microsoft's VariantChangeType page).
+        if flags & VARIANT_NOVALUEPROP != 0 {
+            return Some(DISP_E_TYPEMISMATCH);
+        }
         let mut object = cpu.bus.guest_read_32(src + 8);
         if given & VT_BYREF != 0 {
             if object == 0 || !cpu.bus.guest_probe(object, 4, false) {
@@ -738,14 +746,14 @@ pub fn change_dispatch_step(cpu: &mut Cpu, t: &mut crate::win32::task::Task, val
     match t.step {
         0 => {
             let Some(invoke) = crate::win32::ole32::method(cpu, object, 6) else {
-                return Next::Done(DISP_E_TYPEMISMATCH);
+                return dispatch_done(cpu, t, DISP_E_TYPEMISMATCH);
             };
             let call = [object, 0, s + D_IID, lcid, 2, s + D_PARAMS, s + D_VALUE, 0, 0];
             Next::call(invoke, &call, 1)
         }
         1 => {
             if value >> 31 != 0 {
-                return Next::Done(DISP_E_TYPEMISMATCH);
+                return dispatch_done(cpu, t, DISP_E_TYPEMISMATCH);
             }
             let change = super::address_of("VariantChangeTypeEx");
             Next::call(change, &[dest, s + D_VALUE, lcid, flags, vt], 2)
@@ -756,13 +764,20 @@ pub fn change_dispatch_step(cpu: &mut Cpu, t: &mut crate::win32::task::Task, val
             Next::call(clear, &[s + D_VALUE], 3)
         }
         _ => {
-            let (hr, argerr) = (t.var(6), t.var(7));
-            if hr == DISP_E_TYPEMISMATCH && argerr != 0 {
-                crate::win32::com::write_out(cpu, argerr, t.var(8));
-            }
-            Next::Done(hr)
+            let hr = t.var(6);
+            dispatch_done(cpu, t, hr)
         }
     }
+}
+
+/// CHANGE_DISPATCH's end: a value that couldn't be changed, a failed
+/// Invoke included, puts the argument's place in DispGetParam's argerr.
+fn dispatch_done(cpu: &mut Cpu, t: &crate::win32::task::Task, hr: u32) -> Next {
+    let argerr = t.var(7);
+    if hr == DISP_E_TYPEMISMATCH && argerr != 0 {
+        crate::win32::com::write_out(cpu, argerr, t.var(8));
+    }
+    Next::Done(hr)
 }
 
 /// VariantCopy(dest, src): a BSTR copied, an interface with a reference
@@ -780,6 +795,11 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if dest == src {
         return Some(S_OK);
+    }
+    // The destination is cleared first, which a type VariantClear
+    // doesn't know fails (Wine's vartest.c, fixtures/probe-vartest-win98).
+    if !valid_type(cpu.bus.guest_read_16(dest)) {
+        return Some(DISP_E_BADVARTYPE);
     }
     let vt = cpu.bus.guest_read_16(src);
     if vt & !VT_BYREF == 36 {
@@ -813,10 +833,19 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         calls.extend(releases);
         let result = if copied { S_OK } else { crate::win32::com::E_OUTOFMEMORY };
         return crate::win32::ole32::call_list(cpu, result, &calls);
+    } else if vt == VT_BSTR {
+        // As many bytes as its length gives, NULs included, and an odd
+        // number of them for a string of bytes, as an array's elements
+        // are copied. A NULL BSTR's copy is an empty BSTR, as on Windows
+        // 98 SE (Wine's vartest.c, fixtures/probe-vartest-win98).
+        let s = cpu.bus.guest_read_32(src + 8);
+        let copy = if s == 0 { super::alloc(cpu, 0, 0) } else { super::copy_bstr(cpu, s) };
+        if copy == 0 {
+            return Some(crate::win32::com::E_OUTOFMEMORY);
+        }
+        Out::Bits(VT_BSTR, copy as u64)
     } else {
         match read(cpu, src, 0) {
-            // A NULL BSTR's copy is an empty BSTR, as on Windows 98 SE
-            // (Wine's vartest.c, fixtures/probe-vartest-win98).
             Ok(Val::Str(units)) => Out::Str(units),
             Ok(Val::Iface(vt, p)) => Out::Iface(vt, p),
             Ok(Val::Dec(d)) => Out::Dec(d),
@@ -948,6 +977,13 @@ pub fn var_r8_from_cy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[lo, hi, out] = args else { unreachable!() };
     let cy = (lo as u64 | (hi as u64) << 32) as i64;
     Some(convert_to(cpu, &Val::Cy(cy), VT_R8, 0, out, 8))
+}
+
+/// VarI1FromI2(value, out): the SHORT as a signed char,
+/// DISP_E_OVERFLOW outside -128 to 127.
+pub fn var_i1_from_i2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[value, out] = args else { unreachable!() };
+    Some(convert_to(cpu, &Val::Int(value as u16 as i16 as i64), VT_I1, 0, out, 1))
 }
 
 /// VarCyFromI4(value, out): the value times 10000, which always fits.

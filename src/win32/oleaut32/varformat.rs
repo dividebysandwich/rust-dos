@@ -31,6 +31,8 @@ const VAR_FORMAT_NOSUBSTITUTE: u32 = 0x20;
 const VAR_TIMEVALUEONLY: u32 = 0x1;
 const VAR_DATEVALUEONLY: u32 = 0x2;
 const LOCALE_USE_NLS: u32 = 0x1000_0000;
+/// VariantChangeType's flag for NLS's conversions.
+const VARIANT_USE_NLS: u32 = 0x80;
 const LOCALE_USER_DEFAULT: u32 = 0x400;
 /// English (United States), whose separators the numbers are read with.
 const LCID_US: u32 = 0x409;
@@ -875,7 +877,14 @@ pub(super) fn change_value(
     lcid: u32,
 ) -> Result<Out, u32> {
     if let (Val::Date(d), VT_BSTR) = (v, vt) {
-        return date_text(cpu, *d, lcid, flags).map(Out::Str);
+        // VariantChangeType's flags aren't VarBstrFromDate's: the bits
+        // of VAR_TIMEVALUEONLY and VAR_DATEVALUEONLY are its
+        // VARIANT_NOVALUEPROP and VARIANT_ALPHABOOL, which say nothing
+        // about dates (Microsoft's VariantChangeType page). Only
+        // VARIANT_USE_NLS goes on, as LOCALE_USE_NLS, the way Wine's
+        // VariantChangeType passes it; no probe has checked that yet.
+        let nls = if flags & VARIANT_USE_NLS != 0 { LOCALE_USE_NLS } else { 0 };
+        return date_text(cpu, *d, lcid, nls).map(Out::Str);
     }
     variant::change_typed(v, given, vt, flags)
 }

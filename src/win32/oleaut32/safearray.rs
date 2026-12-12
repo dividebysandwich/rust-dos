@@ -46,6 +46,11 @@ const VT_VARIANT: u16 = 12;
 const VT_UNKNOWN: u16 = 13;
 const VT_DECIMAL: u16 = 14;
 const VT_RECORD: u16 = 36;
+const VT_I8: u16 = 20;
+const VT_UI8: u16 = 21;
+const VT_VOID: u16 = 24;
+const VT_VECTOR: u16 = 0x1000;
+const VT_RESERVED: u16 = 0x8000;
 const VT_ARRAY: u16 = 0x2000;
 const VT_BYREF: u16 = 0x4000;
 
@@ -1582,6 +1587,22 @@ pub fn variant_copy_ind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vt = cpu.bus.guest_read_16(src);
     if vt & VT_BYREF == 0 {
         return super::variant::variant_copy(cpu, args);
+    }
+    // A reference to no type that it can copy is E_INVALIDARG, and only
+    // then is the destination's type looked at, as VariantClear would
+    // (Wine's vartest.c, fixtures/probe-vartest-win98). OLEAUT32 2.40
+    // has no VT_I8 or VT_UI8.
+    let (base, extra) = (vt & 0xFFF, vt & 0xF000);
+    let no_copy = base <= 1
+        || base == 15
+        || base >= VT_VOID && base != VT_RECORD
+        || matches!(base, VT_I8 | VT_UI8)
+        || extra & (VT_VECTOR | VT_RESERVED) != 0;
+    if extra & VT_ARRAY == 0 && no_copy {
+        return Some(E_INVALIDARG);
+    }
+    if dest != src && !super::variant::valid_type(cpu.bus.guest_read_16(dest)) {
+        return Some(super::variant::DISP_E_BADVARTYPE);
     }
     let p = cpu.bus.guest_read_32(src + 8);
     if vt == VT_BYREF | VT_RECORD {

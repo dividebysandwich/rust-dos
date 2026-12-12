@@ -525,6 +525,7 @@ static APIS: &[Api] = &[
     stdcall("VarBstrFromBool", 116, 4, variant::var_bstr_from_bool),
     stdcall("VarR8FromCy", 82, 3, variant::var_r8_from_cy),
     stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
+    stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
 ];
 
 /// The classes whose objects CoCreateInstance and OleLoadFromStream
