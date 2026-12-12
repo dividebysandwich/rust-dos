@@ -272,7 +272,7 @@ fn name(rate: u32, bits: u16, channels: u16) -> String {
 /// in whose formats are listed (0 for all), what is listed (`MODE_`),
 /// and the source's tag and whether a driver here takes it, for
 /// CONVERT and SUGGEST: the format at pwfx when the call began, which
-/// the enumeration then overwrites.
+/// the enumeration then overwrites. Last, the program's cbwfx.
 const V_NEXT: usize = 1;
 const V_DETAILS: usize = 2;
 const V_CALLBACK: usize = 3;
@@ -287,6 +287,7 @@ const V_DRIVER: usize = 11;
 const V_MODE: usize = 12;
 const V_SOURCE_TAG: usize = 13;
 const V_TAKEN: usize = 14;
+const V_ROOM: usize = 15;
 
 /// What acmFormatEnum lists: the drivers' standard formats (flags 0 or
 /// those that match fields), the formats the source converts to
@@ -315,11 +316,15 @@ struct Listed {
 /// suggestion for the source if it isn't one of them (a rate no
 /// standard format has), with index 0 and cbwfx the suggestion's size.
 /// For SUGGEST, each driver's suggestion, with index 0
-/// (`fixtures/probe-acm-enum-convert`). With WFORMATTAG only the driver
-/// that WFORMATTAG alone lists the formats of (`formats`) is asked, and
-/// only for formats of the tag: Windows 98 SE asks its IMA ADPCM codec
-/// for PCM and lists nothing for a PCM source with no driver, where the
-/// converter here comes first (issue 3992). The drivers here convert what
+/// (`fixtures/probe-acm-enum-convert`). With WFORMATTAG they list only
+/// formats of the tag, and with no driver Windows 98 SE lists nothing
+/// for a PCM source, where with the converter opened it lists its PCM
+/// formats. Here the driver asked is the one that WFORMATTAG alone
+/// lists the tag from on Windows 98 SE, which lists the converter last
+/// (`windows_choice`): for PCM, the IMA ADPCM codec, which lists none.
+/// Asking every driver but the converter would list the same with the
+/// drivers here, as no codec converts PCM or ADPCM to its own tag. The
+/// drivers here convert what
 /// acmStreamOpen takes of them: the PCM converter PCM to any PCM, a
 /// codec its ADPCM to PCM of the same rate and channels in 8 or 16
 /// bits. Windows' codecs also encode PCM into their ADPCM and list
@@ -367,11 +372,7 @@ fn listed(t: &Task) -> Vec<Listed> {
     let wanted = t.var(V_TAG) as u16;
     let drivers: Vec<&'static Builtin> = match wanted {
         0 => drivers_of(only).collect(),
-        _ => formats(wanted, only)
-            .first()
-            .map(|f| f.0)
-            .into_iter()
-            .collect(),
+        _ => windows_choice(wanted, only).into_iter().collect(),
     };
     // What the drivers here make is PCM.
     let makes = |tag: u16| tag == WAVE_FORMAT_PCM && (wanted == 0 || wanted == tag);
@@ -414,6 +415,26 @@ fn listed(t: &Task) -> Vec<Listed> {
         });
     }
     list
+}
+
+/// The driver whose formats of `tag` acmFormatEnum lists with
+/// WFORMATTAG on Windows 98 SE: of `only`, or of all drivers in Windows'
+/// order, which lists the PCM converter last (issue 3992), the first
+/// with the most standard formats of the tag. With no driver, Windows
+/// 98 SE lists PCM from its IMA ADPCM codec
+/// (`fixtures/probe-acm-enum-convert`, flags 10000).
+fn windows_choice(tag: u16, only: Option<&'static Builtin>) -> Option<&'static Builtin> {
+    let codecs = drivers_of(only).filter(|b| !b.converts_pcm());
+    let converter = drivers_of(only).filter(|b| b.converts_pcm());
+    let mut chosen: Option<(&'static Builtin, u32)> = None;
+    for codec in codecs.chain(converter) {
+        for t in codec.tags.iter().filter(|t| t.tag == tag) {
+            if chosen.is_none_or(|(_, most)| t.standard_formats > most) {
+                chosen = Some((codec, t.standard_formats));
+            }
+        }
+    }
+    chosen.map(|(codec, _)| codec)
 }
 
 /// PCM of `channels`, `rate` and `bits` as a 16-byte WAVEFORMAT, as
@@ -532,8 +553,14 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     } else {
         MODE_STANDARD
     };
+    // Windows 98 SE's converter also wants nAvgBytesPerSec to be the
+    // rate's bytes: with 0 there, CONVERT and SUGGEST list nothing
+    // (`fixtures/probe-acm-enum-convert`).
     let taken = match tag {
-        WAVE_FORMAT_PCM => super::pcm_format(cpu, format).is_some(),
+        WAVE_FORMAT_PCM => super::pcm_format(cpu, format).is_some_and(|p| {
+            let rate = cpu.bus.guest_read_32(format + 4);
+            cpu.bus.guest_read_32(format + 8) == rate.wrapping_mul(p.frame())
+        }),
         _ => super::adpcm_format(cpu, format).is_some(),
     };
     let vars = vec![
@@ -552,6 +579,7 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         mode,
         tag as u32,
         taken as u32,
+        room,
     ];
     task::start(cpu, task::MSACM32, vars, 0)
 }
@@ -561,7 +589,7 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
 /// FALSE ends it.
 pub(super) fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     if t.step == 1 && value == 0 {
-        return Next::Done(MMSYSERR_NOERROR);
+        return enum_done(cpu, t);
     }
     let details = t.var(V_DETAILS);
     let format = cpu.bus.guest_read_32(details + DETAILS_FORMAT);
@@ -594,14 +622,28 @@ pub(super) fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             ansi.push(0);
             cpu.bus.guest_write_bytes(details + DETAILS_NAME, &ansi);
         }
-        if let Some(size) = l.size {
-            cpu.bus.guest_write_32(details + DETAILS_FORMAT_SIZE, size);
-        }
+        // A suggestion that CONVERT adds comes with its own size, and
+        // the formats after it with the program's again.
+        let size = l.size.unwrap_or(t.var(V_ROOM));
+        cpu.bus.guest_write_32(details + DETAILS_FORMAT_SIZE, size);
         t.set(V_NEXT, n as u32 + 1);
         // The callback gets the codec's HACMDRIVERID, which the program
         // can open or ask about.
         let args = [codec.id, details, t.var(V_INSTANCE), codec.support];
         return Next::call(t.var(V_CALLBACK), &args, 1);
+    }
+    enum_done(cpu, t)
+}
+
+/// The end of acmFormatEnum. cbwfx stays as the last callback got it in
+/// the ANSI structure, a suggestion's size included, and goes back to
+/// the program's in the Unicode one, as on Windows 98 SE
+/// (`fixtures/probe-acm-enum-convert`, "reuse" and "W" lines).
+fn enum_done(cpu: &mut Cpu, t: &Task) -> Next {
+    if t.var(V_WIDE) != 0 {
+        let details = t.var(V_DETAILS);
+        cpu.bus
+            .guest_write_32(details + DETAILS_FORMAT_SIZE, t.var(V_ROOM));
     }
     Next::Done(MMSYSERR_NOERROR)
 }

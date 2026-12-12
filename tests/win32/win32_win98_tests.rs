@@ -1836,6 +1836,16 @@ fn msacm32_lists_what_a_format_converts_to() {
     // no codec converts MS ADPCM to: nothing, and no error.
     let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &ms);
     assert_eq!(run(Win98Se, "format_enum_convert_tag", tag).0, 0);
+    // The same for PCM with no driver: Windows 98 SE asks its IMA ADPCM
+    // codec, which lists the PCM it decodes to, none of it from PCM.
+    let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &pcm_8);
+    assert_eq!(run(Win98Se, "format_enum_convert_tag_pcm", tag).0, 0);
+    // PCM whose nAvgBytesPerSec isn't its rate's bytes: the converter
+    // doesn't take it.
+    let mut no_average = pcm_8.clone();
+    no_average[8..12].copy_from_slice(&0u32.to_le_bytes());
+    let average = enums_conversions(ENUM_CONVERT, &no_average);
+    assert_eq!(run(Win98Se, "format_enum_convert_average", average).0, 0);
 }
 
 /// A program that imports DCIMAN32.DLL as ActiveMovie's QUARTZ.DLL does,
