@@ -332,6 +332,24 @@ impl DiskController {
         self.host_entries(&dir).ok().map(|(entries, _)| entries)
     }
 
+    /// The entry of the host directory `dos_dir` that `name`, which no
+    /// entry of `long_names` has, names by the alias DOSBox's rule gave it
+    /// (`host_entry_named`), as (long name, DOS name): the Win32 and LFN
+    /// calls that match names against `long_names` themselves find the
+    /// entry by it as a path does. None for a name without a "~", and on
+    /// other drives.
+    pub fn old_alias_entry(&self, dos_dir: &str, name: &str) -> Option<(String, String)> {
+        if !name.contains('~') {
+            return None;
+        }
+        let normalized = dos_dir.replace('/', "\\");
+        let (drive_num, rest) = self.split_drive(&normalized)?;
+        self.drive(drive_num)?.host_root()?;
+        let rest = if rest.is_empty() { "." } else { rest };
+        let dir = self.resolve_on(drive_num, rest)?;
+        self.find_host_entry(&dir, name).ok()?.1
+    }
+
     /// Fully qualified DOS directory for the directory part of a search spec,
     /// e.g. "*.EXE" on C: in GAMES -> "C:\GAMES", "D:SUB\*.*" -> "D:\SUB".
     /// Purely logical; the directory need not exist.
@@ -669,14 +687,15 @@ impl DiskController {
     /// "read me .txt" is another file than "read me.txt", as on Windows.
     ///
     /// A name with a "~" that none of these find may be the alias DOSBox's
-    /// rule gives an entry (`dosbox_short_names`), which host folders had
-    /// before they took Windows' and which programs installed then, and
-    /// DOSBox's configurations, keep in their files: DEMISE~2.OCX for
-    /// "DemiseAnim.ocx", now DEMISE~1.OCX. It finds that entry, which
-    /// keeps its own alias. A name that is an entry's alias by Windows'
-    /// rule is that entry, whatever DOSBox's rule makes of it, and one
-    /// that an entry had in this run names nothing once that entry is
-    /// renamed or gone (`HostAliases::old_alias_free`).
+    /// rule gave an entry when this run first read the folder
+    /// (`HostAliases::dosbox_entry`). Host folders had those aliases before
+    /// they took Windows', and programs installed then, and DOSBox's
+    /// configurations, keep them in their files: DEMISE~2.OCX for
+    /// "DemiseAnim.ocx", now DEMISE~1.OCX. It finds that entry, which keeps
+    /// its own alias, while the entry is there by the name it had then. A
+    /// name that is an entry's alias by Windows' rule is that entry,
+    /// whatever DOSBox's rule makes of it, and one that an entry had in
+    /// this run names nothing once that entry is renamed or gone.
     pub(super) fn host_entry_named(
         &self,
         dir: &Path,
@@ -694,12 +713,11 @@ impl DiskController {
                     .find(|(long, _)| self.dos_component(long).eq_ignore_ascii_case(name))
             })
             .or_else(|| {
-                if !upper.contains('~') || !self.host_aliases.old_alias_free(dir, &upper) {
+                if !upper.contains('~') {
                     return None;
                 }
-                let longs: Vec<&str> = entries.iter().map(|(long, _)| long.as_str()).collect();
-                let at = super::dosbox_short_names(&longs).iter().position(|s| *s == upper)?;
-                Some(&entries[at])
+                let long = self.host_aliases.dosbox_entry(dir, &upper)?;
+                entries.iter().find(|(host, _)| *host == long)
             })
             .cloned()
     }

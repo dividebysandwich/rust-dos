@@ -4293,10 +4293,13 @@ parameter block and IOCTL 440Dh (device type 07h, FAT12), or a disk image's
 own layout. A disk on B: alone makes a two-drive machine with A: empty.
 
 Host files and directories whose names aren't valid 8.3 names get short
-names the way DOSBox and Windows make them: the start of the name and a
-number, counted in sorted order per directory. `Day Of The Tentacle.BIN`
-and `Day Of The Tentacle.cue` are `DAYOFT~1.BIN` and `DAYOFT~2.CUE`. Both the
-long and the short name open the file.
+names the way Windows 98 SE makes them: the start of the name and the first
+number that makes a short name no other entry has, given in sorted order per
+directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
+`DAYOFT~1.BIN` and `DAYOFT~1.CUE`. Both the long and the short name open the
+file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
+sheet, where no other entry has that name: DOSBox configurations, and
+programs installed with older versions of rust-dos, may name files that way.
 
 ### CD images
 

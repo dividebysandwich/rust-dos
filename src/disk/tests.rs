@@ -221,6 +221,31 @@ fn host_files_are_found_by_long_and_short_name() {
     assert_eq!(found, ["DAYOFT~1.CUE"]);
     let h = disk.open_file(r"C:\CD\DAYOFT~2.CUE", 0, PSP).unwrap();
     assert_eq!(disk.read_file(h, 3).unwrap(), b"cue");
+    // The Win32 and LFN calls that match names themselves find it too.
+    assert_eq!(
+        disk.old_alias_entry(r"C:\CD", "DAYOFT~2.CUE"),
+        Some(("Day Of The Tentacle.cue".to_string(), "DAYOFT~1.CUE".to_string()))
+    );
+}
+
+/// DOSBox's aliases are numbered once, when the run first reads the
+/// folder, as DOSBox's cache numbers them: ABCDEF~4.TXT is "Abcdef d.txt"
+/// after "Abcdef 0.zip" is made too, where DOSBox's rule over the names the
+/// folder has then would give it to "Abcdef c.txt".
+#[test]
+fn dosbox_aliases_keep_their_numbers_when_a_name_is_made() {
+    let base = scratch("dosbox_alias_numbers");
+    for name in ["Abcdef a.dat", "Abcdef b.txt", "Abcdef c.txt", "Abcdef d.txt"] {
+        fs::write(base.join(name), name.as_bytes()).unwrap();
+    }
+    let mut disk = DiskController::new(base.clone());
+    assert!(disk.resolve_path(r"C:\ABCDEF~4.TXT").unwrap().ends_with("Abcdef d.txt"));
+    disk.long_name_call(|disk| {
+        let made = disk.create_file(r"C:\Abcdef 0.zip", PSP).unwrap();
+        disk.close_file(made);
+    });
+    assert_eq!(alias_in(&disk, r"C:\", "Abcdef 0.zip"), "ABCDEF~1.ZIP");
+    assert!(disk.resolve_path(r"C:\ABCDEF~4.TXT").unwrap().ends_with("Abcdef d.txt"));
 }
 
 /// Where an alias is an entry's by Windows' rule and another's by

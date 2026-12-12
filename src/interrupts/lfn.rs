@@ -112,21 +112,20 @@ fn long_path(cpu: &Cpu, path: &str) -> String {
         if part.is_empty() {
             continue;
         }
-        let names = cpu
-            .bus
-            .disk
-            .long_names(&format!("{out}\\"))
-            .unwrap_or_default();
-        // By its 8.3 name or its long one in any case: the entry's own
-        // long name, as it is on the drive.
-        let long = names
+        let dir = format!("{out}\\");
+        let names = cpu.bus.disk.long_names(&dir).unwrap_or_default();
+        // By its 8.3 name or its long one in any case, or by the alias
+        // DOSBox's rule gave it (`DiskController::old_alias_entry`): the
+        // entry's own long name, as it is on the drive.
+        let found = names
             .iter()
             .find(|(long, short)| {
                 short.eq_ignore_ascii_case(part) || long.eq_ignore_ascii_case(part)
             })
-            .map_or(part, |(long, _)| long.as_str());
+            .cloned()
+            .or_else(|| cpu.bus.disk.old_alias_entry(&dir, part));
         out.push('\\');
-        out.push_str(long);
+        out.push_str(found.as_ref().map_or(part, |(long, _)| long.as_str()));
     }
     if out.len() == 2 {
         out.push('\\');
