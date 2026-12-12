@@ -10,6 +10,7 @@
 //! line that names it.
 
 use super::dom::{ATTRIBUTE, CDATA, ELEMENT, ROOT, TEXT, Tree};
+use crate::win32::nls::{CodePage, Encoded};
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,14 +39,16 @@ enum Filter {
 /// it as unknown (fixtures/probe-msxml-dom, "join").
 #[derive(Clone, Debug, PartialEq)]
 enum Condition {
-    /// A child element, an attribute (`@` first), a text child or the
-    /// node itself that is there.
-    Has(Test),
-    /// A comparison of the first node the path takes with a value.
-    Compare(Vec<Test>, Compare),
+    /// A relative path that takes a node (`[@v]`, `[s/t]`, `[.]`).
+    Has(Vec<Step>),
+    /// A comparison of the nodes a relative path takes with a value. The
+    /// path's last step ends with an index of 0 (`Reader::operand`).
+    Compare(Vec<Step>, Compare),
     Not(Box<Condition>),
-    And(Box<Condition>, Box<Condition>),
-    Or(Box<Condition>, Box<Condition>),
+    /// Conditions joined by `and`, two or more.
+    And(Vec<Condition>),
+    /// Conditions joined by `or`, two or more.
+    Or(Vec<Condition>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,9 +81,9 @@ enum Value {
     /// A number written without quotes (`pattern_number`), compared
     /// with the number the text reads as (`text_number`).
     Number(f64),
-    /// A node: the first one the path takes, whose text is compared as
-    /// a string.
-    Node(Vec<Test>),
+    /// The nodes a relative path takes, as on the left, whose texts are
+    /// compared as strings.
+    Node(Vec<Step>),
 }
 
 /// The operators, longest first where one starts another.
@@ -123,7 +126,15 @@ struct Path {
 struct Reader<'a> {
     text: &'a str,
     at: usize,
+    /// How many parentheses, `not(`s and filters are open, which
+    /// `MAX_DEPTH` limits.
+    depth: usize,
 }
+
+/// The most groups a filter may nest, so that a pattern of thousands of
+/// `(` can't exhaust the stack: past it the pattern fails, as one this
+/// can't read does. No game nests more than a few.
+const MAX_DEPTH: usize = 32;
 
 impl Reader<'_> {
     fn rest(&self) -> &str {
@@ -182,7 +193,8 @@ impl Reader<'_> {
         Some(None)
     }
 
-    /// What a comparison takes on its right: a constant or a node (`operand`).
+    /// What a comparison takes on its right: a constant or a node
+    /// (`operand`).
     fn value(&mut self) -> Option<Value> {
         match self.constant()? {
             Some(value) => Some(value),
@@ -190,23 +202,18 @@ impl Reader<'_> {
         }
     }
 
-    /// The path a comparison takes its node from, on either side: steps
-    /// of a child element, an attribute, a text child, `node()`, `.` or
-    /// `..`, joined by `/`, such as `v`, `@id` or `s/t`, the shapes
-    /// Windows 98 SE was probed with (fixtures/probe-msxml-dom, "paths",
-    /// "shapes"). A filter or a `//` in it wasn't probed.
-    fn operand(&mut self) -> Option<Vec<Test>> {
-        let mut steps = vec![self.test()?];
-        loop {
-            self.skip_spaces();
-            if self.rest().starts_with("//") {
-                return None;
-            }
-            if !self.eat("/") {
-                return Some(steps);
-            }
-            steps.push(self.test()?);
-        }
+    /// A relative path a comparison takes its nodes from, on either side:
+    /// steps with their filters, joined by `/` or `//`, such as `v`,
+    /// `@id`, `s/t`, `s[0]` or `.//t`. Its last step gets an index of 0,
+    /// as Windows 98 SE compares only the first node a step takes from
+    /// each node before it (fixtures/probe-msxml-dom, "sets", "paths2",
+    /// "shapes" and "shapes2"): `*[v=3]` doesn't select
+    /// `<b><v>2</v><v>3</v></b>`, and `*[s/t='z']` selects
+    /// `<c><s><t>y</t></s><s><t>z</t></s></c>`.
+    fn operand(&mut self) -> Option<Vec<Step>> {
+        let mut steps = self.steps(false)?;
+        steps.last_mut()?.filters.push(Filter::Index(0));
+        Some(steps)
     }
 
     fn operator(&mut self) -> Option<(Op, bool)> {
@@ -234,26 +241,38 @@ impl Reader<'_> {
     /// Conditions joined by `or` or `$or$`. `and` binds closer, and
     /// parentheses group (fixtures/probe-msxml-dom, "join").
     fn condition(&mut self) -> Option<Condition> {
-        let mut left = self.conjunction()?;
+        let mut terms = vec![self.conjunction()?];
         while self.keyword("or") || self.eat("$or$") {
-            left = Condition::Or(Box::new(left), Box::new(self.conjunction()?));
+            terms.push(self.conjunction()?);
         }
-        Some(left)
+        Some(match terms.len() {
+            1 => terms.pop()?,
+            _ => Condition::Or(terms),
+        })
     }
 
     fn conjunction(&mut self) -> Option<Condition> {
-        let mut left = self.negation()?;
+        let mut terms = vec![self.negation()?];
         while self.keyword("and") || self.eat("$and$") {
-            left = Condition::And(Box::new(left), Box::new(self.negation()?));
+            terms.push(self.negation()?);
         }
-        Some(left)
+        Some(match terms.len() {
+            1 => terms.pop()?,
+            _ => Condition::And(terms),
+        })
     }
 
     /// `$not$` before a comparison or a group. Windows 98 SE fails a
-    /// second `$not$` right after the first, and reads `AND` as no
-    /// keyword (fixtures/probe-msxml-dom, "join").
+    /// second `$not$` or a `not(` right after the first, and reads `AND`
+    /// as no keyword (fixtures/probe-msxml-dom, "join" and "shapes2").
     fn negation(&mut self) -> Option<Condition> {
         if self.eat("$not$") {
+            // `$not$ not(...)` fails too ("shapes2").
+            let at = self.at;
+            if self.keyword("not") && self.eat("(") {
+                return None;
+            }
+            self.at = at;
             return Some(Condition::Not(Box::new(self.primary()?)));
         }
         self.primary()
@@ -262,7 +281,12 @@ impl Reader<'_> {
     fn primary(&mut self) -> Option<Condition> {
         self.skip_spaces();
         let group = |reader: &mut Self| {
+            if reader.depth == MAX_DEPTH {
+                return None;
+            }
+            reader.depth += 1;
             let inner = reader.condition()?;
+            reader.depth -= 1;
             reader.eat(")").then_some(inner)
         };
         if self.eat("(") {
@@ -276,17 +300,21 @@ impl Reader<'_> {
         self.comparison()
     }
 
-    /// A comparison, or a node alone that has to be there.
+    /// A comparison, or a path alone that has to take a node. A constant
+    /// may stand on the left of any operator, which then reads as from
+    /// the right: `[2<@id]` selects id 3 ("shapes", "shapes2").
     fn comparison(&mut self) -> Option<Condition> {
         if let Some(value) = self.constant()? {
-            // A constant on the left was probed only with `=` ("shapes").
             let (op, ignore_case) = self.operator()?;
-            if (op, ignore_case) != (Op::Eq, false) {
-                return None;
-            }
-            let path = self.operand()?;
+            let op = match op {
+                Op::Lt => Op::Gt,
+                Op::Le => Op::Ge,
+                Op::Gt => Op::Lt,
+                Op::Ge => Op::Le,
+                op => op,
+            };
             return Some(Condition::Compare(
-                path,
+                self.operand()?,
                 Compare {
                     op,
                     ignore_case,
@@ -294,6 +322,7 @@ impl Reader<'_> {
                 },
             ));
         }
+        let start = self.at;
         let path = self.operand()?;
         match self.operator() {
             Some((op, ignore_case)) => Some(Condition::Compare(
@@ -304,14 +333,10 @@ impl Reader<'_> {
                     value: self.value()?,
                 },
             )),
-            // A path of more than one step, `node()` or `..` alone weren't
-            // probed.
-            None => match path.as_slice() {
-                [test @ (Test::Element(_) | Test::Attribute(_) | Test::Text | Test::Itself)] => {
-                    Some(Condition::Has(test.clone()))
-                }
-                _ => None,
-            },
+            None => {
+                self.at = start;
+                Some(Condition::Has(self.steps(false)?))
+            }
         }
     }
 
@@ -354,6 +379,16 @@ impl Reader<'_> {
     }
 
     fn filter(&mut self) -> Option<Filter> {
+        if self.depth == MAX_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        let filter = self.filter_body();
+        self.depth -= 1;
+        filter
+    }
+
+    fn filter_body(&mut self) -> Option<Filter> {
         self.skip_spaces();
         let rest = self.rest();
         let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
@@ -373,15 +408,10 @@ impl Reader<'_> {
         self.eat("]").then_some(Filter::Is(condition))
     }
 
-    fn path(&mut self) -> Option<Path> {
-        self.skip_spaces();
-        let mut descendants = false;
-        let absolute = if self.eat("//") {
-            descendants = true;
-            true
-        } else {
-            self.eat("/")
-        };
+    /// Steps from the first test on, each with its filters, joined by
+    /// `/` or `//`; `descendants` for a `//` before the first.
+    fn steps(&mut self, descendants: bool) -> Option<Vec<Step>> {
+        let mut descendants = descendants;
         let mut steps = Vec::new();
         loop {
             let test = self.test()?;
@@ -399,9 +429,19 @@ impl Reader<'_> {
             } else if self.eat("/") {
                 descendants = false;
             } else {
-                break;
+                return Some(steps);
             }
         }
+    }
+
+    fn path(&mut self) -> Option<Path> {
+        self.skip_spaces();
+        let (absolute, descendants) = if self.eat("//") {
+            (true, true)
+        } else {
+            (self.eat("/"), false)
+        };
+        let steps = self.steps(descendants)?;
         self.skip_spaces();
         self.rest().is_empty().then_some(Path { absolute, steps })
     }
@@ -472,8 +512,9 @@ fn text_number(text: &str) -> Option<f64> {
 /// equal when `t` is within a millionth of `t` of `p`, so 1.000001 equals
 /// 1 and 0.999999 doesn't, and an infinite `t` equals every number. A
 /// difference that isn't a number (infinity less infinity) counts as
-/// within. Windows 98 SE's results show all of this (fixtures/probe-msxml-dom, "margin",
-/// "precision", "texts" and "tokens").
+/// within. Windows 98 SE's results show all of this
+/// (fixtures/probe-msxml-dom, "margin", "precision", "texts" and
+/// "tokens").
 fn compare_numbers(t: f64, p: f64) -> Ordering {
     let (gap, margin) = ((t - p).abs(), 1e-6 * t.abs());
     if gap.is_nan() || margin.is_nan() || gap <= margin {
@@ -485,30 +526,30 @@ fn compare_numbers(t: f64, p: f64) -> Ordering {
     }
 }
 
-/// How the text `a` compares with `b` as CompareString orders them for
-/// English (United States), with case or without (fixtures/probe-msxml-dom,
-/// "allops", "order", "pathorder" and "equal"), except that a combining
-/// mark counts: Windows 98 SE finds "e" with a combining acute unequal to
-/// "e" ("equal"), where CompareString here passes over the mark. Only
-/// that inequality was probed; the string with the mark comes after, as
-/// an accented letter does.
-fn compare_strings(a: &str, b: &str, ignore_case: bool) -> Ordering {
-    let a: Vec<u16> = a.encode_utf16().collect();
-    let b: Vec<u16> = b.encode_utf16().collect();
-    let marks = |s: &[u16]| -> Vec<u16> {
-        s.iter()
-            .copied()
-            .filter(|&c| crate::win32::convert::is_combining(c))
-            .collect()
+/// How the text `a` compares with `b`, as Windows 98 SE's MSXML.DLL
+/// compares them: in the ANSI code page, a character it lacks taking its
+/// best fit or '?', in CompareStringA's order, with case or without
+/// (fixtures/probe-msxml-dom, "allops", "order", "pathorder", "equal" and
+/// "marks"). So "\u{e6}" equals "ae", and two Cyrillic words of three
+/// letters, which code page 1252 has none of, are equal.
+fn compare_strings(page: CodePage, a: &str, b: &str, ignore_case: bool) -> Ordering {
+    let ansi = |s: &str| {
+        let mut bytes = Vec::new();
+        for c in s.encode_utf16() {
+            page.best_fit_encoded(c)
+                .unwrap_or(Encoded::One(b'?'))
+                .push_to(&mut bytes);
+        }
+        page.decode(&bytes)
     };
-    crate::win32::kernel32::compare_units(ignore_case, &a, &b)
-        .then_with(|| marks(&a).cmp(&marks(&b)))
+    crate::win32::kernel32::compare_units(ignore_case, &ansi(a), &ansi(b))
 }
 
 fn parse(pattern: &str) -> Option<Path> {
     Reader {
         text: pattern,
         at: 0,
+        depth: 0,
     }
     .path()
 }
@@ -545,132 +586,157 @@ fn subtree(tree: &Tree, node: usize, out: &mut Vec<usize>) {
     }
 }
 
-/// The text a comparison takes from the first node `path` takes from
-/// `node`, or None if it takes none. On Windows 98 SE only the first
-/// node counts, on either side, and its text has its white space trimmed
-/// whether preserveWhiteSpace is on or off, an attribute's too
-/// (fixtures/probe-msxml-dom, "sets", "strings", "child" and "equal").
-fn compared_text(tree: &Tree, node: usize, path: &[Test], preserve: bool) -> Option<String> {
-    let mut found = vec![node];
-    for test in path {
-        let mut next = Vec::new();
-        for &n in &found {
-            take(tree, n, test, &mut next);
+/// What a pattern is evaluated in: the document, its
+/// preserveWhiteSpace and the ANSI code page strings are compared in.
+struct Eval<'a> {
+    tree: &'a Tree,
+    preserve: bool,
+    page: CodePage,
+}
+
+impl Eval<'_> {
+    /// The nodes `steps` take from the nodes `from`, each once. Each
+    /// step's filters apply in the order written to what one node gave,
+    /// as XSL Patterns' index counts among siblings: under `//`, each
+    /// node's children are counted by themselves, and `*[0][@id=2]`
+    /// selects nothing where the first child's id is 1 ("mixed").
+    fn walk(&self, from: Vec<usize>, steps: &[Step]) -> Vec<usize> {
+        let tree = self.tree;
+        let mut current = from;
+        for step in steps {
+            let mut next = Vec::new();
+            let mut seen = vec![false; tree.nodes.len()];
+            for &node in &current {
+                let mut from = Vec::new();
+                if step.descendants {
+                    subtree(tree, node, &mut from);
+                } else {
+                    from.push(node);
+                }
+                for f in from {
+                    let mut kept = Vec::new();
+                    take(tree, f, &step.test, &mut kept);
+                    for filter in &step.filters {
+                        kept = match filter {
+                            Filter::Index(i) => kept.get(*i).copied().into_iter().collect(),
+                            Filter::Is(condition) => kept
+                                .into_iter()
+                                .filter(|&t| self.meets(t, condition) == Some(true))
+                                .collect(),
+                        };
+                    }
+                    for k in kept {
+                        if !std::mem::replace(&mut seen[k], true) {
+                            next.push(k);
+                        }
+                    }
+                }
+            }
+            current = next;
         }
-        found = next;
+        current
     }
-    let text = tree.text(*found.first()?, preserve);
-    Some(text.trim_matches(&[' ', '\t', '\r', '\n'][..]).to_string())
-}
 
-/// Whether `node` meets `condition`: Some(true) or Some(false), or None
-/// for unknown (`Condition`).
-fn meets(tree: &Tree, node: usize, condition: &Condition, preserve: bool) -> Option<bool> {
-    let (path, compare) = match condition {
-        Condition::Has(test) => {
-            let mut found = Vec::new();
-            take(tree, node, test, &mut found);
-            return Some(!found.is_empty());
-        }
-        Condition::Not(c) => return meets(tree, node, c, preserve).map(|b| !b),
-        Condition::And(a, b) => {
-            return match (
-                meets(tree, node, a, preserve),
-                meets(tree, node, b, preserve),
-            ) {
-                (Some(false), _) | (_, Some(false)) => Some(false),
-                (Some(true), Some(true)) => Some(true),
-                _ => None,
-            };
-        }
-        Condition::Or(a, b) => {
-            return match (
-                meets(tree, node, a, preserve),
-                meets(tree, node, b, preserve),
-            ) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            };
-        }
-        Condition::Compare(path, compare) => (path, compare),
-    };
-    let text = compared_text(tree, node, path, preserve)?;
-    let order = match &compare.value {
-        Value::Text(value) => compare_strings(&text, value, compare.ignore_case),
-        Value::Number(value) => compare_numbers(text_number(&text)?, *value),
-        Value::Node(other) => compare_strings(
-            &text,
-            &compared_text(tree, node, other, preserve)?,
-            compare.ignore_case,
-        ),
-    };
-    Some(match compare.op {
-        Op::Eq => order.is_eq(),
-        Op::Ne => order.is_ne(),
-        Op::Lt => order.is_lt(),
-        Op::Le => order.is_le(),
-        Op::Gt => order.is_gt(),
-        Op::Ge => order.is_ge(),
-    })
-}
+    /// The texts a comparison takes from the nodes `path` takes from
+    /// `node`. On Windows 98 SE the text has its white space trimmed
+    /// whether preserveWhiteSpace is on or off, an attribute's too, on
+    /// either side (fixtures/probe-msxml-dom, "sets", "strings", "child",
+    /// "equal" and "marks").
+    fn texts(&self, node: usize, path: &[Step]) -> Vec<String> {
+        self.walk(vec![node], path)
+            .into_iter()
+            .map(|n| {
+                let text = self.tree.text(n, self.preserve);
+                text.trim_matches(&[' ', '\t', '\r', '\n'][..]).to_string()
+            })
+            .collect()
+    }
 
-fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
-    match filter {
-        Filter::Index(_) => true,
-        Filter::Is(condition) => meets(tree, node, condition, preserve) == Some(true),
+    /// Whether `node` meets `condition`: Some(true) or Some(false), or
+    /// None for unknown (`Condition`).
+    fn meets(&self, node: usize, condition: &Condition) -> Option<bool> {
+        let (path, compare) = match condition {
+            Condition::Has(path) => return Some(!self.walk(vec![node], path).is_empty()),
+            Condition::Not(c) => return self.meets(node, c).map(|b| !b),
+            // A false term makes `and` false and a true one makes `or`
+            // true; otherwise an unknown term leaves it unknown.
+            Condition::And(terms) | Condition::Or(terms) => {
+                let decides = matches!(condition, Condition::Or(_));
+                let mut result = Some(!decides);
+                for term in terms {
+                    match self.meets(node, term) {
+                        Some(b) if b == decides => return Some(decides),
+                        Some(_) => {}
+                        None => result = None,
+                    }
+                }
+                return result;
+            }
+            Condition::Compare(path, compare) => (path, compare),
+        };
+        let others = match &compare.value {
+            Value::Node(other) => self.texts(node, other),
+            _ => Vec::new(),
+        };
+        // True if any pair of nodes meets it, false if none does but one
+        // pair is in order; unknown with no node or no number.
+        let mut result = None;
+        for text in self.texts(node, path) {
+            let orders: Vec<Ordering> = match &compare.value {
+                Value::Text(value) => {
+                    vec![compare_strings(
+                        self.page,
+                        &text,
+                        value,
+                        compare.ignore_case,
+                    )]
+                }
+                Value::Number(value) => text_number(&text)
+                    .map(|t| compare_numbers(t, *value))
+                    .into_iter()
+                    .collect(),
+                Value::Node(_) => others
+                    .iter()
+                    .map(|other| compare_strings(self.page, &text, other, compare.ignore_case))
+                    .collect(),
+            };
+            for order in orders {
+                let met = match compare.op {
+                    Op::Eq => order.is_eq(),
+                    Op::Ne => order.is_ne(),
+                    Op::Lt => order.is_lt(),
+                    Op::Le => order.is_le(),
+                    Op::Gt => order.is_gt(),
+                    Op::Ge => order.is_ge(),
+                };
+                if met {
+                    return Some(true);
+                }
+                result = Some(false);
+            }
+        }
+        result
     }
 }
 
 /// The nodes `pattern` selects from `context`, in document order, or None
-/// for a pattern this can't read.
-pub fn select(tree: &Tree, context: usize, pattern: &str, preserve: bool) -> Option<Vec<usize>> {
+/// for a pattern this can't read. Strings compare in the ANSI code page
+/// `page`.
+pub fn select(
+    tree: &Tree,
+    context: usize,
+    pattern: &str,
+    preserve: bool,
+    page: CodePage,
+) -> Option<Vec<usize>> {
     let path = parse(pattern)?;
-    let mut current = if path.absolute {
-        vec![ROOT]
-    } else {
-        vec![context]
+    let from = if path.absolute { ROOT } else { context };
+    let eval = Eval {
+        tree,
+        preserve,
+        page,
     };
-    for step in &path.steps {
-        let mut next = Vec::new();
-        let mut seen = vec![false; tree.nodes.len()];
-        for &node in &current {
-            let mut from = Vec::new();
-            if step.descendants {
-                subtree(tree, node, &mut from);
-            } else {
-                from.push(node);
-            }
-            // Filters apply to what one node gave, as XSL Patterns'
-            // index counts among siblings: under `//`, each node's
-            // children are counted by themselves.
-            for f in from {
-                let mut taken = Vec::new();
-                take(tree, f, &step.test, &mut taken);
-                let mut kept: Vec<usize> = Vec::new();
-                for &t in &taken {
-                    if step
-                        .filters
-                        .iter()
-                        .all(|f| matches!(f, Filter::Index(_)) || passes(tree, t, f, preserve))
-                    {
-                        kept.push(t);
-                    }
-                }
-                for filter in &step.filters {
-                    if let Filter::Index(i) = filter {
-                        kept = kept.get(*i).copied().into_iter().collect();
-                    }
-                }
-                for k in kept {
-                    if !std::mem::replace(&mut seen[k], true) {
-                        next.push(k);
-                    }
-                }
-            }
-        }
-        current = next;
-    }
+    let current = eval.walk(vec![from], &path.steps);
     if current.len() < 2 {
         return Some(current);
     }
@@ -703,13 +769,17 @@ mod tests {
     use super::super::dom;
     use super::*;
 
+    fn page() -> CodePage {
+        CodePage::by_number(1252).unwrap()
+    }
+
     const GOOD: &str = "<?xml version=\"1.0\"?>\r\n<root a=\"1\" b='x &amp; y'>\r\n  \
         <point name=\"Target\" teg_name=\"\"> 0 </point>\r\n  <e/>\r\n  \
         <t>  hi  <b>there</b>  x </t>\r\n  \
         <nodes><node id=\"1\"/><node id=\"2\"><b/></node></nodes>\r\n  <x>y</x>\r\n</root>";
 
     fn names(tree: &Tree, context: usize, pattern: &str) -> Option<Vec<String>> {
-        select(tree, context, pattern, false).map(|nodes| {
+        select(tree, context, pattern, false, page()).map(|nodes| {
             nodes
                 .into_iter()
                 .map(|n| tree.node_name(n).to_string())
@@ -753,7 +823,7 @@ mod tests {
         assert_eq!(doc("//node").unwrap(), "node node");
         // The probe logs each node's id, which tells the two nodes apart.
         let ids = |p: &str| {
-            select(&tree, root, p, false)
+            select(&tree, root, p, false, page())
                 .unwrap()
                 .into_iter()
                 .map(|n| tree.nodes[tree.attribute(n, "id").unwrap()].value.clone())
@@ -1173,6 +1243,96 @@ mod tests {
         );
     }
 
+    /// Strings compared in the ANSI code page, `..`, paths of two steps,
+    /// filters in the order written and more shapes
+    /// (fixtures/probe-msxml-dom, "marks", "parent", "paths2", "mixed"
+    /// and "shapes2").
+    #[test]
+    fn more_shapes_as_windows_98_se() {
+        // The probe's elements d to h. Its a, b and c, an "e" with a
+        // combining mark against another and "\u{3b1}" against "\u{3b2}",
+        // take best fits the built-in code page 1252 doesn't have (#3982);
+        // `g`, a no-break space and "2", equals '2' there (#3987).
+        let marks = "<r><d id='&#x416;&#x443;&#x43A;' other='&#x417;&#x443;&#x431;'/>\
+            <e id='e' other='e&#x301;'/><f id='&#13;2'/><h id='2&#13;'/></r>";
+        check(
+            marks,
+            false,
+            &[
+                ("*[@id=@other]", Some("d")),
+                ("*[@id $lt$ @other]", Some("e")),
+                ("*[@id $gt$ @other]", Some("")),
+                ("*[@id $ieq$ @other]", Some("d")),
+                ("*[@id='2']", Some("f h")),
+            ],
+        );
+        check(
+            "<r><a id='x'/>x</r>",
+            false,
+            &[
+                ("*[@id=..]", Some("a")),
+                ("*[..='x']", Some("a")),
+                ("*[..]", Some("a")),
+            ],
+        );
+        let paths2 = "<r><a id='2'><s>x<t>2</t></s></a><b><s/><s><t>2</t></s></b>\
+            <c id='y'><s><t>y</t></s><s><t>z</t></s></c></r>";
+        check(
+            paths2,
+            false,
+            &[
+                ("*[s/t=2]", Some("a b")),
+                ("*[@id=s/t]", Some("a c")),
+                ("*[s/t='z']", Some("c")),
+                ("*[s/t!='y']", Some("a b c")),
+                ("*[s/t]", Some("a b c")),
+            ],
+        );
+        check(
+            "<r><a id='1'/><b id='2'/><c id='2'/></r>",
+            false,
+            &[
+                ("*[0][@id=2]", Some("")),
+                ("*[@id=2][0]", Some("b")),
+                ("*[@id=2][1]", Some("c")),
+                ("*[1][@id=2]", Some("b")),
+            ],
+        );
+        check(
+            "<r><a id='2' v='y'>2</a><b id='3'><s><t>3</t></s></b><c id='1'/></r>",
+            false,
+            &[
+                ("*[2<@id]", Some("b")),
+                ("*[2!=@id]", Some("b c")),
+                ("*[2 $eq$ @id]", Some("a")),
+                ("*['2' $ieq$ @id]", Some("a")),
+                ("*[node()]", Some("a b")),
+                ("*[@id=node()]", Some("a b")),
+                ("*[@id=2and @v]", Some("a")),
+                ("*[$not$ not(@id=2)]", None),
+                ("*[not (@id=2)]", Some("b c")),
+                ("*[@id=s[0]]", Some("b")),
+                ("*[@id=.//t]", Some("b")),
+                ("*[.//t]", Some("b")),
+                ("*[2=s/t]", Some("")),
+            ],
+        );
+    }
+
+    /// Deep nesting fails instead of exhausting the stack, and a long
+    /// chain of terms is read.
+    #[test]
+    fn deep_patterns_fail_and_long_ones_read() {
+        let tree = dom::parse("<r><a v='1'/></r>", false, true).unwrap();
+        let root = tree.document_element().unwrap();
+        let deep = format!("*[{}@v{}]", "(".repeat(3000), ")".repeat(3000));
+        assert_eq!(names(&tree, root, &deep), None);
+        let filters = format!("*{}", "[@v]".repeat(10)) + &"[.".repeat(3000);
+        assert_eq!(names(&tree, root, &filters), None);
+        let long = format!("*[@v{}]", " and @v".repeat(10_000));
+        assert_eq!(names(&tree, root, &long).unwrap(), ["a"]);
+    }
+
     /// Under `//`, an index counts each parent's children by themselves.
     #[test]
     fn descendant_indexes_count_among_siblings() {
@@ -1183,7 +1343,7 @@ mod tests {
         )
         .unwrap();
         let ids = |p: &str| {
-            select(&tree, ROOT, p, false)
+            select(&tree, ROOT, p, false, page())
                 .unwrap()
                 .into_iter()
                 .map(|n| tree.nodes[tree.attribute(n, "i").unwrap()].value.clone())
