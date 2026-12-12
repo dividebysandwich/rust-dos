@@ -505,14 +505,17 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // Mouse event handler installed with INT 33h AX=000C, called in real
     // mode (reflected there for a DPMI client in protected mode). The
     // built-in driver calls it in place of its IRQ 12 handler, so the
-    // call ends a HLT when the PICs would let IRQ 12 through; otherwise
-    // the handler runs once an interrupt ends the HLT (#4025).
+    // call ends a HLT only when the PICs would let IRQ 12 through.
+    // Otherwise the event waits until an interrupt ends the HLT: the call
+    // clears IF, so a halted CPU sent into it would never wake (#4025).
+    let halted = cpu.state == CpuState::Halted;
+    if halted && !cpu.bus.pic.would_take(crate::mouse::DRIVER_IRQ) {
+        return false;
+    }
     let called = crate::mouse::deliver_callback(cpu);
     if called {
         cpu.interrupts_taken += 1;
-        if cpu.bus.pic.would_take(crate::mouse::DRIVER_IRQ) {
-            cpu.state = CpuState::Running;
-        }
+        cpu.state = CpuState::Running;
     }
     cpu.bus.refresh_irq();
     called
