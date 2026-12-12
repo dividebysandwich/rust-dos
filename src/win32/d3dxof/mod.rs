@@ -525,7 +525,11 @@ fn create_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iface) = interface_for(cpu, this, FILE) else {
         return Some(BAD_VALUE);
     };
-    let bytes = match source_bytes(cpu, source, flags)? {
+    // Only the low 4 bits of the options say where the file is: DirectX
+    // 6.1's D3DXOF on Windows 98 SE loads from memory with the bits
+    // above them set (Wine's d3dxof.c, test_CreateEnumObject, on
+    // Windows 98 SE in 86Box).
+    let bytes = match source_bytes(cpu, source, flags & 0xF)? {
         Ok(bytes) => bytes,
         Err(error) => return Some(error),
     };
