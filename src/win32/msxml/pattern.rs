@@ -3,12 +3,14 @@
 //! XPath; this is the part of it that games use: paths of element names,
 //! `*`, `.`, `..`, `@name`, `text()`, `/` and `//` from the document or
 //! the node, and filters of an index (from 0) or of an attribute or a
-//! child, alone or compared with a string or a number. Names match with
-//! case, as on Windows 98 SE (fixtures/probe-msxml-dom). A pattern that
-//! uses anything else fails, as one Windows can't read does, with a log
-//! line that names it.
+//! child, alone or compared with a string, a number or another node.
+//! Names match with case, as on Windows 98 SE (fixtures/probe-msxml-dom).
+//! A pattern that uses anything else fails, as one Windows can't read
+//! does, with a log line that names it. Filters that join comparisons
+//! (`and`, `or`, `$not$`) are #3950.
 
 use super::dom::{ATTRIBUTE, CDATA, ELEMENT, ROOT, TEXT, Tree};
+use std::cmp::Ordering;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Test {
@@ -25,22 +27,69 @@ enum Test {
 #[derive(Clone, Debug, PartialEq)]
 enum Filter {
     Index(usize),
-    /// A child element or an attribute (`@` first) that is there, or
-    /// whose text equals the value (`=`) or doesn't (`!=`).
-    Has(Test, Option<(bool, Value)>),
+    /// A child element or an attribute (`@` first) that is there.
+    Has(Test),
+    /// A comparison of the first node the test takes (a child element,
+    /// an attribute, a text child or the node itself) with a value.
+    Compare(Test, Compare),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Compare {
+    op: Op,
+    /// `$ieq$` and the other `$i..$` operators: strings compare without
+    /// case.
+    ignore_case: bool,
+    value: Value,
+}
+
+/// The comparisons: `=` and `$eq$`, `!=` and `$ne$`, `<` and `$lt$`,
+/// `<=` and `$le$`, `>` and `$gt$`, `>=` and `$ge$`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Op {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
 }
 
 /// What a filter compares a node's text with.
 #[derive(Clone, Debug, PartialEq)]
 enum Value {
-    /// A quoted string, which the text matches as it is.
+    /// A quoted string, compared with the text as CompareString orders
+    /// them.
     Text(String),
-    /// A number written without quotes (`pattern_number`). A text that
-    /// reads as a number (`text_number`) is equal to it or not, and one
-    /// that doesn't is neither, so `!=` doesn't select it either, as on
-    /// Windows 98 SE (fixtures/probe-msxml-dom).
+    /// A number written without quotes (`pattern_number`), compared
+    /// with the number the text reads as (`text_number`).
     Number(f64),
+    /// A node: the first one the test takes, whose text is compared as
+    /// a string.
+    Node(Test),
 }
+
+/// The operators, longest first where one starts another.
+const OPERATORS: [(&str, Op, bool); 18] = [
+    ("!=", Op::Ne, false),
+    ("<=", Op::Le, false),
+    (">=", Op::Ge, false),
+    ("=", Op::Eq, false),
+    ("<", Op::Lt, false),
+    (">", Op::Gt, false),
+    ("$eq$", Op::Eq, false),
+    ("$ne$", Op::Ne, false),
+    ("$lt$", Op::Lt, false),
+    ("$le$", Op::Le, false),
+    ("$gt$", Op::Gt, false),
+    ("$ge$", Op::Ge, false),
+    ("$ieq$", Op::Eq, true),
+    ("$ine$", Op::Ne, true),
+    ("$ilt$", Op::Lt, true),
+    ("$ile$", Op::Le, true),
+    ("$igt$", Op::Gt, true),
+    ("$ige$", Op::Ge, true),
+];
 
 #[derive(Clone, Debug, PartialEq)]
 struct Step {
@@ -102,15 +151,40 @@ impl Reader<'_> {
         Some(rest[..len].to_string())
     }
 
-    /// A quoted string, or a number such as `2`, `-1` or `2.5`.
+    /// A quoted string, a number such as `2`, `-1` or `2.5e1`, or a node
+    /// (`compared`).
     fn value(&mut self) -> Option<Value> {
         self.skip_spaces();
         if let Some(text) = self.literal() {
             return Some(Value::Text(text));
         }
-        let (value, len) = pattern_number(self.rest())?;
-        self.at += len;
-        Some(Value::Number(value))
+        if self.rest().starts_with(|c: char| c == '-' || c.is_ascii_digit()) {
+            let (value, len) = pattern_number(self.rest())?;
+            self.at += len;
+            return Some(Value::Number(value));
+        }
+        Some(Value::Node(self.compared()?))
+    }
+
+    /// What a comparison can take on either side: a child element, an
+    /// attribute, a text child or the node itself (`.`), the cases
+    /// Windows 98 SE was probed with (fixtures/probe-msxml-dom).
+    fn compared(&mut self) -> Option<Test> {
+        let test = self.test()?;
+        matches!(
+            test,
+            Test::Element(_) | Test::Attribute(_) | Test::Text | Test::Itself
+        )
+        .then_some(test)
+    }
+
+    fn operator(&mut self) -> Option<(Op, bool)> {
+        self.skip_spaces();
+        let &(text, op, ignore_case) = OPERATORS
+            .iter()
+            .find(|(text, ..)| self.rest().starts_with(text))?;
+        self.at += text.len();
+        Some((op, ignore_case))
     }
 
     fn literal(&mut self) -> Option<String> {
@@ -160,18 +234,20 @@ impl Reader<'_> {
             self.at += digits;
             Filter::Index(index)
         } else {
-            let test = self.test()?;
-            if !matches!(test, Test::Element(_) | Test::Attribute(_) | Test::Text) {
-                return None;
+            let test = self.compared()?;
+            match self.operator() {
+                Some((op, ignore_case)) => Filter::Compare(
+                    test,
+                    Compare {
+                        op,
+                        ignore_case,
+                        value: self.value()?,
+                    },
+                ),
+                // `[.]` alone wasn't probed.
+                None if test == Test::Itself => return None,
+                None => Filter::Has(test),
             }
-            let compare = if self.eat("!=") {
-                Some((false, self.value()?))
-            } else if self.eat("=") {
-                Some((true, self.value()?))
-            } else {
-                None
-            };
-            Filter::Has(test, compare)
         };
         if !self.eat("]") {
             return None;
@@ -213,65 +289,88 @@ impl Reader<'_> {
     }
 }
 
-/// The number at the start of `s` and its length: an optional `-`, then
-/// digits, then a `.` and more digits if there are any, as in `2`, `-1`,
-/// `2.5` or `2.`. Windows 98 SE refuses a pattern whose number starts
-/// with `+` or `.`.
+/// The number at the start of `s` and its length, as Windows 98 SE
+/// reads one in a pattern (fixtures/probe-msxml-dom, "numbers", "patnum",
+/// "precision" and "tokens"): an optional `-` and spaces, digits, then a
+/// `.` and digits if any, then an exponent if any: `e`, `E`, `d` or `D`,
+/// a sign if any, and digits. `2`, `- 2`, `2.`, `2.5e-1` and `2D1` are
+/// numbers; `+2`, `.5`, `--2`, `0x2` and `2,0` aren't, and nor is the
+/// rest of `2x` or `2e`, so a filter with one fails.
 fn pattern_number(s: &str) -> Option<(f64, usize)> {
-    let sign = usize::from(s.starts_with('-'));
+    let bytes = s.as_bytes();
     let digits = |from: usize| {
-        s[from..]
-            .find(|c: char| !c.is_ascii_digit())
-            .map_or(s.len(), |i| from + i)
+        from + bytes[from..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count()
     };
-    let whole = digits(sign);
-    if whole == sign {
+    let mut at = 0;
+    let negative = bytes.first() == Some(&b'-');
+    if negative {
+        at = 1 + bytes[1..].iter().take_while(|&&b| b == b' ').count();
+    }
+    let whole = digits(at);
+    if whole == at {
         return None;
     }
-    let len = if s[whole..].starts_with('.') {
-        digits(whole + 1)
-    } else {
-        whole
-    };
-    Some((s[..len].parse().ok()?, len))
+    let mut number = format!("{}{}", if negative { "-" } else { "" }, &s[at..whole]);
+    at = whole;
+    if bytes.get(at) == Some(&b'.') {
+        let fraction = digits(at + 1);
+        number.push('.');
+        number.push_str(&s[at + 1..fraction]);
+        number.push('0');
+        at = fraction;
+    }
+    if matches!(bytes.get(at), Some(b'e' | b'E' | b'd' | b'D')) {
+        let sign = usize::from(matches!(bytes.get(at + 1), Some(b'+' | b'-')));
+        let end = digits(at + 1 + sign);
+        if end > at + 1 + sign {
+            number.push('e');
+            number.push_str(&s[at + 1..end]);
+            at = end;
+        }
+    }
+    Some((number.parse().ok()?, at))
 }
 
-/// The number a node's text reads as, between XML's white space, as
-/// Windows 98 SE reads it: a sign, digits with a `.` among them or
-/// around them, and an exponent, so "+2", "2e0", "02", "2." and ".5"
-/// are numbers, and "x" or "inf" isn't.
+/// The number a node's text reads as: VarR8FromStr's, in English
+/// (United States). Windows 98 SE's MSXML.DLL takes the same texts as it
+/// and gives them the same values: white space around, a sign before or
+/// after, parentheses, "$", thousands' commas, "&H" and "&O", and "e" or
+/// "d" exponents, with "1e400" infinity; "2x", "2 3", "0x2", "inf" and
+/// "" aren't numbers (fixtures/probe-msxml-dom, "texts" and
+/// "VarR8FromStr").
 fn text_number(text: &str) -> Option<f64> {
-    let text = text.trim_matches(&[' ', '\t', '\r', '\n'][..]);
-    let bytes = text.as_bytes();
-    let mut at = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
-    let digits = |at: &mut usize| {
-        let from = *at;
-        while bytes.get(*at).is_some_and(u8::is_ascii_digit) {
-            *at += 1;
-        }
-        *at - from
-    };
-    let mut mantissa = digits(&mut at);
-    if bytes.get(at) == Some(&b'.') {
-        at += 1;
-        mantissa += digits(&mut at);
+    let units: Vec<u16> = text.encode_utf16().collect();
+    crate::win32::oleaut32::variant::r8_from_str(&units).ok()
+}
+
+/// How the text's number `t` compares with the pattern's `p`. They are
+/// equal when `t` is within a millionth of `t` of `p`, so 1.000001 equals
+/// 1 and 0.999999 doesn't, and an infinite `t` equals every number. A
+/// difference that isn't a number (infinity less infinity) counts as
+/// within, as an x87 comparison counts an unordered result. Windows 98
+/// SE's results show all of this (fixtures/probe-msxml-dom, "margin",
+/// "precision", "texts" and "tokens").
+fn compare_numbers(t: f64, p: f64) -> Ordering {
+    let (gap, margin) = ((t - p).abs(), 1e-6 * t.abs());
+    if gap.is_nan() || margin.is_nan() || gap <= margin {
+        Ordering::Equal
+    } else if t < p {
+        Ordering::Less
+    } else {
+        Ordering::Greater
     }
-    if mantissa == 0 {
-        return None;
-    }
-    if matches!(bytes.get(at), Some(b'e' | b'E')) {
-        at += 1;
-        if matches!(bytes.get(at), Some(b'+' | b'-')) {
-            at += 1;
-        }
-        if digits(&mut at) == 0 {
-            return None;
-        }
-    }
-    if at != bytes.len() {
-        return None;
-    }
-    text.parse().ok()
+}
+
+/// How the text `a` compares with `b` as CompareString orders them for
+/// English (United States), with case or without (fixtures/probe-msxml-dom,
+/// "allops", "order" and "pathorder").
+fn compare_strings(a: &str, b: &str, ignore_case: bool) -> Ordering {
+    let a: Vec<u16> = a.encode_utf16().collect();
+    let b: Vec<u16> = b.encode_utf16().collect();
+    crate::win32::kernel32::compare_units(ignore_case, &a, &b)
 }
 
 fn parse(pattern: &str) -> Option<Path> {
@@ -314,23 +413,48 @@ fn subtree(tree: &Tree, node: usize, out: &mut Vec<usize>) {
     }
 }
 
-fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
-    let Filter::Has(test, compare) = filter else {
-        return true;
-    };
+/// The text a comparison takes from the first node `test` takes from
+/// `node`, or None if it takes none. On Windows 98 SE only the first
+/// node counts, on either side, and its text has its white space trimmed
+/// whether preserveWhiteSpace is on or off, an attribute's too
+/// (fixtures/probe-msxml-dom, "sets", "strings" and "child").
+fn compared_text(tree: &Tree, node: usize, test: &Test, preserve: bool) -> Option<String> {
     let mut found = Vec::new();
     take(tree, node, test, &mut found);
-    match compare {
-        None => !found.is_empty(),
-        Some((equal, value)) => found.iter().any(|&f| {
-            let text = tree.text(f, preserve);
-            let same = match value {
-                Value::Text(value) => Some(text == *value),
-                Value::Number(value) => text_number(&text).map(|n| n == *value),
-            };
-            same == Some(*equal)
-        }),
-    }
+    let text = tree.text(*found.first()?, preserve);
+    Some(text.trim_matches(&[' ', '\t', '\r', '\n'][..]).to_string())
+}
+
+fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
+    let (test, compare) = match filter {
+        Filter::Index(_) => return true,
+        Filter::Has(test) => {
+            let mut found = Vec::new();
+            take(tree, node, test, &mut found);
+            return !found.is_empty();
+        }
+        Filter::Compare(test, compare) => (test, compare),
+    };
+    let Some(text) = compared_text(tree, node, test, preserve) else {
+        return false;
+    };
+    // A text that isn't a number, or a node that isn't there, compares
+    // as neither equal nor unequal nor in order, so no operator selects
+    // it.
+    let order = match &compare.value {
+        Value::Text(value) => Some(compare_strings(&text, value, compare.ignore_case)),
+        Value::Number(value) => text_number(&text).map(|t| compare_numbers(t, *value)),
+        Value::Node(other) => compared_text(tree, node, other, preserve)
+            .map(|other| compare_strings(&text, &other, compare.ignore_case)),
+    };
+    order.is_some_and(|order| match compare.op {
+        Op::Eq => order.is_eq(),
+        Op::Ne => order.is_ne(),
+        Op::Lt => order.is_lt(),
+        Op::Le => order.is_le(),
+        Op::Gt => order.is_gt(),
+        Op::Ge => order.is_ge(),
+    })
 }
 
 /// The nodes `pattern` selects from `context`, in document order, or None
@@ -462,32 +586,305 @@ mod tests {
         assert_eq!(doc("root/nodes/node").unwrap(), "node node");
         assert_eq!(doc("nodes").unwrap(), "");
         assert_eq!(doc("//node").unwrap(), "node node");
-        let second = select(&tree, root, "nodes/node[1]", false).unwrap()[0];
-        assert_eq!(tree.nodes[tree.attribute(second, "id").unwrap()].value, "2");
+        // The probe logs each node's id, which tells the two nodes apart.
+        let ids = |p: &str| {
+            select(&tree, root, p, false)
+                .unwrap()
+                .into_iter()
+                .map(|n| tree.nodes[tree.attribute(n, "id").unwrap()].value.clone())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for (pattern, id) in [
+            ("nodes/node[1]", "2"),
+            ("nodes/node[0]", "1"),
+            ("nodes/node[@id='2']", "2"),
+            ("nodes/node[@id=2]", "2"),
+            ("nodes/node[@id = 2]", "2"),
+            ("nodes/node[@id=2.0]", "2"),
+            ("nodes/node[@id=02]", "2"),
+            ("nodes/node[@id!=2]", "1"),
+        ] {
+            assert_eq!(ids(pattern), id, "{pattern}");
+        }
     }
 
-    /// Texts compared with a number, and the numbers a pattern can
-    /// have, as on Windows 98 SE (fixtures/probe-msxml-dom, "numbers").
+    /// The names of what `pattern` selects from the document element of
+    /// `xml`, or None where it fails.
+    fn from_root(xml: &str, preserve: bool, pattern: &str) -> Option<String> {
+        let tree = dom::parse(xml, preserve, true).unwrap();
+        let root = tree.document_element().unwrap();
+        names(&tree, root, pattern).map(|v| v.join(" "))
+    }
+
+    /// Each case: a pattern and what Windows 98 SE selects with it, the
+    /// names of the elements, or None where selectNodes fails.
+    fn check(xml: &str, preserve: bool, cases: &[(&str, Option<&str>)]) {
+        for &(pattern, expected) in cases {
+            assert_eq!(
+                from_root(xml, preserve, pattern).as_deref(),
+                expected,
+                "{pattern} (preserveWhiteSpace {preserve})"
+            );
+        }
+    }
+
+    /// Texts compared with a number read as VarR8FromStr reads them, and
+    /// equal within a millionth of the text (fixtures/probe-msxml-dom,
+    /// "numbers", "texts", "space" and "margin").
     #[test]
-    fn numbers_compare_as_windows_98_se() {
-        let tree = dom::parse(
+    fn texts_read_as_numbers_as_windows_98_se() {
+        check(
             "<r><a id='02'/><b id=' 2 '/><c id='2.0'/><d id='+2'/><e id='2e0'/>\
              <f id='x'/><g id='2'/><h id='-.5'/><i id='.5'/><j id='2.'/>\
              <k id='\t2\n'/></r>",
             false,
-            true,
-        )
-        .unwrap();
-        let root = tree.document_element().unwrap();
-        let list = |p: &str| names(&tree, root, p).map(|v| v.join(" "));
-        assert_eq!(list("*[@id=2]").unwrap(), "a b c d e g j k");
-        assert_eq!(list("*[@id!=2]").unwrap(), "h i");
-        assert_eq!(list("*[@id=-0.5]").unwrap(), "h");
-        assert_eq!(list("*[@id=2.]").unwrap(), "a b c d e g j k");
-        assert_eq!(list("*[@id=.5]"), None);
-        assert_eq!(list("*[@id=+2]"), None);
-        assert_eq!(list("*[@id=1.2.3]"), None);
-        assert_eq!(list("*[@id=-]"), None);
+            &[
+                ("*[@id=2]", Some("a b c d e g j k")),
+                ("*[@id!=2]", Some("h i")),
+                ("*[@id=-0.5]", Some("h")),
+                ("*[@id=0.5]", Some("i")),
+            ],
+        );
+        let texts = "<r><a id='2e1'/><b id='2x'/><c id='2 3'/><d id='2d0'/><e id='1,000'/>\
+            <f id='(2)'/><g id='&amp;H2'/><h id=''/><i id='inf'/><j id='1.#INF'/>\
+            <k id='nan'/><l id='0.5'/><m id='.5'/><n id='-0'/><o id='0x2'/>\
+            <p id='2.5e-1'/><q id=' '/><s id='1e400'/><t id='2E0'/><u id='$2'/>\
+            <v id='2-'/><w id='- 2'/><x id='2.5.1'/><y id='1e'/></r>";
+        check(
+            texts,
+            false,
+            &[
+                ("*[@id=2]", Some("d g s t u")),
+                ("*[@id!=2]", Some("a e f l m n p v w")),
+                ("*[@id=20]", Some("a s")),
+                ("*[@id=1000]", Some("e s")),
+                ("*[@id=-2]", Some("f s v w")),
+                ("*[@id=0]", Some("n s")),
+                ("*[@id=0.25]", Some("p s")),
+                ("*[@id=2.5]", Some("s")),
+            ],
+        );
+        // An attribute keeps a tab, a line end and a carriage return as
+        // they are, and the number is read around them, but not around
+        // a no-break space.
+        let space = "<r><a id='&#9;2&#10;'/><b id='\t2\n'/><c id='&#13;2'/>\
+            <d id='&#160;2'/><e id='\r\n2'/><f id='2&#32;'/></r>";
+        check(space, false, &[("*[@id=2]", Some("a b c e f")), ("*[@id!=2]", Some(""))]);
+        let margin = "<r><a id='1.0000002'/><b id='1.0000005'/><c id='1.000001'/>\
+            <d id='1.000002'/><e id='1.00001'/><f id='1.0001'/><g id='1.001'/><h id='1.01'/>\
+            <i id='0.9999999'/><j id='0.999999'/><k id='1.00000001'/>\
+            <l id='0.99999999'/><m id='1e400'/><n id='-1e400'/><o id='1'/></r>";
+        check(
+            margin,
+            false,
+            &[
+                ("*[@id=1]", Some("a b c i k l m n o")),
+                ("*[@id!=1]", Some("d e f g h j")),
+                ("*[@id>1]", Some("d e f g h")),
+                ("*[@id<1]", Some("j")),
+                ("*[@id>=1]", Some("a b c d e f g h i k l m n o")),
+                ("*[@id<=1]", Some("a b c i j k l m n o")),
+            ],
+        );
+    }
+
+    /// The numbers a pattern takes (fixtures/probe-msxml-dom, "numbers",
+    /// "patnum", "precision" and "tokens").
+    #[test]
+    fn pattern_numbers_as_windows_98_se() {
+        let patnum = "<r><a id='2'/><b id='20'/><c id='-0.5'/><d id='0.5'/>\
+            <e id='2147483648'/><f id='2147483649'/><g id='4294967298'/>\
+            <h id='9007199254740992'/><i id='9007199254740993'/><j id='2.5'/><k id='0'/>\
+            <l id='1'/><m id='-2'/><n id='0.2'/><o id='1e400'/><p id='0x2'/></r>";
+        check(
+            patnum,
+            false,
+            &[
+                ("*[@id=2e0]", Some("a o")),
+                ("*[@id=2E1]", Some("b o")),
+                ("*[@id=2D1]", Some("b o")),
+                ("*[@id=2d0]", Some("a o")),
+                ("*[@id=2.e1]", Some("b o")),
+                ("*[@id=2e-1]", Some("n o")),
+                ("*[@id=2e+1]", Some("b o")),
+                ("*[@id=- 2]", Some("m o")),
+                ("*[@id=2.]", Some("a o")),
+                ("*[@id=2.50]", Some("j o")),
+                ("*[@id=-0]", Some("k o")),
+                ("*[@id=00]", Some("k o")),
+                ("*[@id=2 ]", Some("a o")),
+                ("*[@id=2147483648]", Some("e f o")),
+                ("*[@id=4294967298]", Some("g o")),
+                ("*[@id=9007199254740993]", Some("h i o")),
+                ("*[@id=1e400]", Some("o")),
+                ("*[@id=1e-400]", Some("k o")),
+                ("*[@id=.5]", None),
+                ("*[@id=-.5]", None),
+                ("*[@id=+2]", None),
+                ("*[@id=1.2.3]", None),
+                ("*[@id=-]", None),
+                ("*[@id=2x]", None),
+                ("*[@id=2e]", None),
+                ("*[@id=2-]", None),
+                ("*[@id=--2]", None),
+                ("*[@id=- -2]", None),
+                ("*[@id=2,0]", None),
+                ("*[@id=2h]", None),
+                ("*[@id=0x2]", None),
+                ("*[@id=.5e1]", None),
+            ],
+        );
+    }
+
+    /// Only the first node counts on either side, its text trimmed, and
+    /// a node on the right compares as a string (fixtures/probe-msxml-dom,
+    /// "child", "sets", "strings", "paths" and "pathorder").
+    #[test]
+    fn nodes_compare_as_windows_98_se() {
+        let child = "<r><a id='2'><v>\t2\n</v></a><b id='3'><v> 2 </v></b><c><v>x</v></c>\
+            <d><v>2</v><v>3</v></d><e/><f id=''/><g id='3'/><h>2</h><i> 2 </i>\
+            <j>2<k/></j></r>";
+        for preserve in [false, true] {
+            check(
+                child,
+                preserve,
+                &[
+                    ("*[v=2]", Some("a b d")),
+                    ("*[v!=2]", Some("")),
+                    ("*[v='2']", Some("a b d")),
+                    ("*[v=' 2 ']", Some("")),
+                    ("*[text()=2]", Some("h i j")),
+                    ("*[text()!=2]", Some("")),
+                    ("*[.=2]", Some("a b h i j")),
+                    ("*[.='2']", Some("a b h i j")),
+                    ("*[@id!=2]", Some("b g")),
+                    ("*[@id='']", Some("f")),
+                    ("*[@id!='x']", Some("a b f g")),
+                ],
+            );
+        }
+        let sets = "<r><a id='z'><v>3</v><v>2</v><sub>z</sub><sub>y</sub><inf>02</inf></a>\
+            <b id='y'><v>2</v><v>3</v><sub>z</sub><sub>y</sub></b>\
+            <c id='2'><inf>02</inf></c><d id='02'><inf>2</inf></d></r>";
+        check(
+            sets,
+            false,
+            &[
+                ("*[v=2]", Some("b")),
+                ("*[v!=2]", Some("a")),
+                ("*[v=3]", Some("a")),
+                ("*[@id=sub]", Some("a")),
+                ("*[@id!=sub]", Some("b")),
+                ("*[@id=inf]", Some("")),
+                ("*[@id!=inf]", Some("a c d")),
+            ],
+        );
+        let strings = "<r><a id=' 2 '><v> 2 </v></a><b id='a  b'><v>a  b</v></b>\
+            <c id='2'><v>2</v></c><d> 2 </d><e id='a b'/></r>";
+        for preserve in [false, true] {
+            check(
+                strings,
+                preserve,
+                &[
+                    ("*[@id='2']", Some("a c")),
+                    ("*[@id=' 2 ']", Some("")),
+                    ("*[@id!='2']", Some("b e")),
+                    ("*[@id='a b']", Some("e")),
+                    ("*[v='a b']", Some("")),
+                    ("*[.='2']", Some("a c d")),
+                ],
+            );
+        }
+        let paths = "<r><n id='v'><inf>v</inf></n><m id='q'>q</m><o id='w' other='w'/>\
+            <p id='1' other='2'/><s id='z'><sub>y</sub><sub>z</sub></s>\
+            <t id='2'><inf>2</inf></t><u id='nan'><nan>nan</nan></u></r>";
+        check(
+            paths,
+            false,
+            &[
+                ("*[@id=inf]", Some("n t")),
+                ("*[@id!=inf]", Some("")),
+                ("*[@id=.]", Some("n m t u")),
+                ("*[@id!=.]", Some("o p s")),
+                ("*[@id=@other]", Some("o")),
+                ("*[@id!=@other]", Some("p")),
+                ("*[@id=sub]", Some("")),
+                ("*[@id=nan]", Some("u")),
+                ("*[@id=text()]", Some("m")),
+                ("*[@id=*]", Some("n t u")),
+            ],
+        );
+        let order = "<r><a id='10'><inf>9</inf></a><b id='b'><inf>B</inf></b>\
+            <c id='9'><inf>10</inf></c><d id='a'>a</d><e id='6'>6</e></r>";
+        check(
+            order,
+            false,
+            &[
+                ("*[@id > inf]", Some("c")),
+                ("*[@id < inf]", Some("a b")),
+                ("*[@id $ge$ inf]", Some("c")),
+                ("*[@id $ieq$ inf]", Some("b")),
+                ("*[@id != inf]", Some("a b c")),
+                ("*[. > 5]", Some("a c e")),
+                ("*[. $lt$ 'b']", Some("a c d e")),
+                ("*[.]", None),
+            ],
+        );
+    }
+
+    /// The other operators, with numbers and with strings in
+    /// CompareString's order (fixtures/probe-msxml-dom, "operators",
+    /// "allops" and "order").
+    #[test]
+    fn operators_as_windows_98_se() {
+        let allops = "<r><a id='2'/><b id='20'/><c id='1'/><d id='3'/><e id='x'/><f id='b'/>\
+            <g id='B'/><h id='a'/><i id='c'/><j id='C'/></r>";
+        check(
+            allops,
+            false,
+            &[
+                ("*[@id $eq$ 2]", Some("a")),
+                ("*[@id $ne$ 2]", Some("b c d")),
+                ("*[@id $lt$ 3]", Some("a c")),
+                ("*[@id $le$ 2]", Some("a c")),
+                ("*[@id $gt$ 2]", Some("b d")),
+                ("*[@id $ge$ 3]", Some("b d")),
+                ("*[@id < 3]", Some("a c")),
+                ("*[@id <= 2]", Some("a c")),
+                ("*[@id > 2]", Some("b d")),
+                ("*[@id >= 3]", Some("b d")),
+                ("*[@id $ieq$ 'b']", Some("f g")),
+                ("*[@id $ine$ 'b']", Some("a b c d e h i j")),
+                ("*[@id $ilt$ 'b']", Some("a b c d h")),
+                ("*[@id $ile$ 'b']", Some("a b c d f g h")),
+                ("*[@id $igt$ 'b']", Some("e i j")),
+                ("*[@id $ige$ 'b']", Some("e f g i j")),
+                ("*[@id $eq$ 'b']", Some("f")),
+                ("*[@id $lt$ 'b']", Some("a b c d h")),
+                ("*[@id > 'b']", Some("e g i j")),
+                ("*[@id >= '20']", Some("b d e f g h i j")),
+                ("*[@id < '3']", Some("a b c")),
+                ("*[@id $ieq$ 2]", Some("a")),
+                ("*[@id $ilt$ 3]", Some("a c")),
+            ],
+        );
+        let order = "<r><a id='co-op'/><b id='coop'/><c id='cop'/><d id='co op'/>\
+            <e id='Coop'/><f id='_a'/><g id='a'/><h id='-'/><i id='1a'/><j id='a1'/>\
+            <k id='\u{e9}'/><l id='e'/><m id='f'/></r>";
+        check(
+            order,
+            false,
+            &[
+                ("*[@id $lt$ 'coop']", Some("d f g h i j")),
+                ("*[@id $gt$ 'coop']", Some("a c e k l m")),
+                ("*[@id $eq$ 'coop']", Some("b")),
+                ("*[@id $ieq$ 'COOP']", Some("b e")),
+                ("*[@id $lt$ 'a']", Some("f h i")),
+                ("*[@id $gt$ 'e']", Some("k m")),
+                ("*[@id $ilt$ 'f']", Some("a b c d e f g h i j k l")),
+            ],
+        );
     }
 
     /// Under `//`, an index counts each parent's children by themselves.
