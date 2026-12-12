@@ -1,0 +1,23 @@
+# Lemmings Revolution (2000)
+
+The CD (one data track, BIN/CUE) as D:, and the game installed from it
+by its own setup (the full install, `C:\Program Files\Take 2\Lemmings
+Revolution`) as C:, overlaid per run. Built-in Windows 98 SE, Voodoo3,
+Pentium II, 128 MB (`voodoo3.conf`). The autoexec starts the game.
+
+    python fixtures/run.py fixtures/lemmings-revolution/continue.plan.json \
+        --setup voodoo3 --exe <build>/rust-dos.exe --work <work dir> \
+        --name <name> --arg "game=<game>/installed" \
+        --arg "disc=<game>/remote/Lemmings - Revolution.cue"
+
+## Scenes
+
+- `continue.plan.json` (deterministic, 150000 cycles): the logos and
+  the opening film play to the main menu at 135 s, which takes no key
+  to skip in this run. At 140 s the pointer goes to Start New Game and
+  clicks it, and at 144 s and 148 s the "Continue?" question shows
+  with Yes and No.
+  - main d9a4b5337: "Continue?" is drawn in (16,0,0) on black and can
+    hardly be read (#4051).
+  - #4056 at 3bc64875b: "Continue?" is bright red. The frames before
+    the click are the same as main's.
