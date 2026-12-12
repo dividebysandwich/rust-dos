@@ -2437,11 +2437,20 @@ const WIN98SE_UPTIME_MS: i32 = 13_580;
 /// GetTickCount (exit 1), the same count from timeGetTime (2) and in the
 /// time of a message it posts itself (3 and 4), as GetMessageTime gives it
 /// (5), and the count still moves on with the machine: 50 to 59 ms after a
-/// Sleep(50) (6).
+/// Sleep(50) (6). QueryPerformanceFrequency gives the probe's 1193180 (7),
+/// and QueryPerformanceCounter, by that rate, is on the same count: from
+/// 1 ms under GetTickCount's reading to 2 ms over it, which the rounding
+/// and the time between the reads allow (8).
 #[test]
 fn windows_clocks_start_after_a_boot_s_time() {
     let user: &[&str] = &["PeekMessageA", "PostThreadMessageA", "GetMessageTime"];
-    let kernel: &[&str] = &["GetTickCount", "GetCurrentThreadId", "Sleep"];
+    let kernel: &[&str] = &[
+        "GetTickCount",
+        "GetCurrentThreadId",
+        "Sleep",
+        "QueryPerformanceCounter",
+        "QueryPerformanceFrequency",
+    ];
     let winmm: &[&str] = &["timeGetTime"];
     let imports: &[(&str, &[&str])] = &[
         ("USER32.DLL", user),
@@ -2449,8 +2458,10 @@ fn windows_clocks_start_after_a_boot_s_time() {
         ("WINMM.DLL", winmm),
     ];
     const WM_USER: i32 = 0x400;
-    // The MSG at 0: its time at 16.
-    let image = program(BASE, false, imports, &[0; 32], |a, l| {
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its time at 16. The performance counter at 32, its
+    // rate at 40.
+    let image = program(BASE, false, imports, &[0; 48], |a, l| {
         let f = |name: &str| {
             let names = user.iter().chain(kernel).chain(winmm);
             l.import(names.clone().position(|n| *n == name).unwrap())
@@ -2466,8 +2477,30 @@ fn windows_clocks_start_after_a_boot_s_time() {
         a.sub(eax, ebx)?;
         a.cmp(eax, 2)?;
         a.jae(fail)?;
-        // A PeekMessageA makes the thread's queue.
-        for (filter, remove) in [(0, 0), (WM_USER, 0)] {
+        a.push(l.data + 40)?;
+        a.call(f("QueryPerformanceFrequency"))?;
+        a.mov(esi, 7)?;
+        a.cmp(dword_ptr(l.data + 40), 1_193_180)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.data + 44), 0)?;
+        a.jne(fail)?;
+        // The counter's milliseconds, from its low half, which holds the
+        // count for nearly an hour: its ticks times 1000, by the rate.
+        a.push(l.data + 32)?;
+        a.call(f("QueryPerformanceCounter"))?;
+        a.mov(esi, 8)?;
+        a.mov(eax, dword_ptr(l.data + 32))?;
+        a.mov(ecx, 1000)?;
+        a.mul(ecx)?;
+        a.div(dword_ptr(l.data + 40))?;
+        // GetTickCount's less 1 to its plus 2: 0 to 3.
+        a.sub(eax, ebx)?;
+        a.inc(eax)?;
+        a.cmp(eax, 4)?;
+        a.jae(fail)?;
+        // A PeekMessageA (PM_NOREMOVE) makes the thread's queue, and the
+        // second takes the message the thread posted itself.
+        for (filter, remove) in [(0, 0), (WM_USER, PM_REMOVE)] {
             if filter != 0 {
                 a.call(f("GetCurrentThreadId"))?;
                 a.push(0)?;
@@ -2476,7 +2509,7 @@ fn windows_clocks_start_after_a_boot_s_time() {
                 a.push(eax)?;
                 a.call(f("PostThreadMessageA"))?;
             }
-            a.push(if filter != 0 { 1 } else { remove })?;
+            a.push(remove)?;
             a.push(filter)?;
             a.push(filter)?;
             a.push(0)?;
