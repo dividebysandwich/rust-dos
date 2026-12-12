@@ -2403,7 +2403,7 @@ mod planar_tests {
         assert_eq!(cga_start(&bus), Some(0));
         for (mode, bits) in [(4u8, 2usize), (6, 1)] {
             for rows in [400usize, 350] {
-                let mut new = [0, 0, 0, 255].repeat(640 * rows);
+                let mut new = vec![0u8; 640 * rows * 4];
                 let mut old = vec![0u8; 640 * rows * 3];
                 let vram = bus.vga.vram_text.clone();
                 let colors: Vec<(u8, u8, u8)> = if mode == 4 {
