@@ -10,13 +10,21 @@ add `lpstrDefExt` to a name typed without an extension, and what they
 give back then, in the cases the dialogs' code shares: Open and Save,
 the Explorer-style and the old-style dialog, one name and several,
 `lpstrDefExt` NULL, empty and "wld", and file types with and without an
-extension of their own.
+extension of their own. Cases N then ask about the other parts of the
+OK button's checks that the extension meets: names typed with an
+extension, in quotes, in a folder that isn't there or with a dot in its
+name, OFN_NOVALIDATE, OFN_CREATEPROMPT, file types with several
+patterns or in upper case, a custom filter, no filter, CDM_SETDEFEXT,
+and what lpstrFile and nFileExtension hold after a failure.
 
 ## The program
 
 `defext.c` makes `C:\DEFEXT\D` with the files `savegame.wld`,
-`other.wld`, `both`, `both.wld`, `bare` and `notes.txt`, then opens one
-dialog per case there, with the filters `*.wld`, `*.txt` and `*.*`. A
+`other.wld`, `both`, `both.wld`, `bare`, `notes.txt`, `save.game` and
+`sub.wld` and the folders `sub` and `save.wld`, and `C:\DEFEXT\MY.DIR`
+with `bare` and `savegame.wld`. It then opens one dialog per case, with
+the filters `*.wld`, `*.txt` and `*.*`, or for some N cases
+`*.sav;*.wld`, `*.w?d`, `*`, `save*.wld`, `*.TXT` and `*.Wld`. A
 thread timer (every 150 ms) sets the File name box's text and posts
 IDOK, as Enter does. A message box that the dialog shows is logged and
 closed, with Yes for a replace prompt and Cancel otherwise, and the
@@ -25,11 +33,14 @@ posted IDOK, and closes with IDCANCEL, as Esc sends it. For each case
 the log `C:\DEFEXT\DEFEXT.TXT` has the boxes' captions and texts, what
 the call returned, CommDlgExtendedError, `lpstrFile` up to its two 0
 bytes (a 0 between names shown as `|`), nFileOffset, nFileExtension and
-whether Flags has OFN_EXTENSIONDIFFERENT.
+whether Flags has OFN_EXTENSIONDIFFERENT. A dialog that OK leaves open
+with no message box is logged with its folder and File name text. In
+the "filled" cases lpstrFile starts with 40 `X` and nFileOffset and
+nFileExtension with 7777h, so the log shows what the dialog wrote.
 
 The cases are named by dialog: E for the Explorer-style Open dialog, S
 for its Save dialog, O for the old-style dialog (a hook without
-OFN_EXPLORER). E2 has Yoda Stories' flags and a hook that does nothing.
+OFN_EXPLORER), N for the rest. E2 has Yoda Stories' flags and a hook that does nothing.
 Every case has OFN_HIDEREADONLY, OFN_NOCHANGEDIR and OFN_PATHMUSTEXIST,
 `lStructSize` 76 (`OPENFILENAME_SIZE_VERSION_400A`, as Windows 98 refuses
 the larger size of newer headers with CDERR_STRUCTSIZE), and
@@ -95,11 +106,54 @@ Nothing in the log changes from run to run.
   an extension other than `lpstrDefExt` when that isn't NULL (E4, E12,
   E15, E23); the old-style one also for a file without one (O3).
 - **Save.** The Save dialogs check no OFN_FILEMUSTEXIST (S7), and the
-  replace prompt names the full path with the extension (S1, O11).
+  replace prompt names the full path with the extension (S1, O11, N44).
+- **A typed extension.** The Explorer-style dialogs keep an extension
+  that is `lpstrDefExt`, in any case, or has a type in the registry
+  (`txt`), and add one to any other: `new.game` becomes `new.game.wld`
+  in Open and Save, but `save.game`, which is there, stays (N1 to N7,
+  N61 to N64, N68 to N72). The old-style dialog keeps any typed
+  extension (N8 to N10, N65 to N67). The file type's extension keeps
+  the case it has in the filter, `notes.TXT` (N26 to N28).
+- **Which name the boxes give.** The Explorer-style dialog checks the
+  folder first, and "Path does not exist. Please verify the correct
+  path was given." names the full path as typed (N11, N73). The "File
+  not found" and "This file does not exist. Create the file?" boxes
+  name the file as typed with the extension added (E5, N13, N62),
+  except a name with a registered extension or in quotes, which they
+  name by its full path (N49, N60). The old-style dialog names it as
+  typed with the extension in all three (N12, N15, N66).
+- **OFN_NOVALIDATE.** The Explorer-style dialog adds no extension (N16,
+  N17). The old-style one gives back the text as typed, without the
+  folder, and sets no OFN_EXTENSIONDIFFERENT (N18, N19).
+- **Folders.** A typed name that is a folder opens it, and so does one
+  that is a folder once the extension is on: `save` opens the folder
+  `save.wld` (N20, N21, N54, N55). nFileExtension for a file without
+  an extension is the same in a folder with a dot in its name (N45 to
+  N48).
+- **Quotes.** The Explorer-style dialog takes a name in quotes as it
+  is, with no extension (N49, N50), and one that takes several names
+  takes it as a list of one, which gets the extension (N51). The
+  old-style dialog says "The above file name is invalid." (N52, N53).
+- **Patterns.** The file type's first pattern gives the extension
+  (`*.sav;*.wld`: `sav`, N22), also with a name before the wildcard
+  (`save*.wld`, N25); `*.w?d` and `*` give `lpstrDefExt` (N23, N24).
+  A custom filter is a file type as any other (N29); with no filter
+  `lpstrDefExt` is added (N30, N31).
+- **CDM_SETDEFEXT** with NULL stops the extension, "" and "txt" change
+  it (N37 to N41). OFN_EXTENSIONDIFFERENT is still worked out from the
+  program's `lpstrDefExt` (N40, N41).
+- **After a failure.** With one name, lpstrFile, nFileOffset and
+  nFileExtension stay as the program left them (N33, N35, N36). With
+  several, the folder, nFileOffset, an nFileExtension of 0 and each
+  name that passed its check are written before the one that fails
+  (N32). Cancel writes nothing (N34, N36).
+- **An lpstrDefExt with a period**, ".wld", is added as it is,
+  `missing..wld` (N56, N58), and not where the file type gives the
+  extension (N57).
 
 ## rust-dos
 
-On main, 29 of the 50 cases differ from Windows 98 SE:
+On main, 73 of the 123 cases differ from Windows 98 SE:
 
 - The Explorer-style Open dialog checked OFN_FILEMUSTEXIST before it
   added an extension, so `savegame` and `notes` got "File not found"
@@ -107,13 +161,17 @@ On main, 29 of the 50 cases differ from Windows 98 SE:
   the extension, or with the wrong one (E5, E14).
 - It added an extension only to a file that was there (E7, E13, E22),
   took the file type's extension for a NULL `lpstrDefExt` (E10, S3,
-  S6), and added none to several names (E18, E19, E25). Several names
-  of which one wasn't there left lpstrFile empty (E20, E21).
+  S6), and added none to several names (E18, E19, E25) or to one with
+  an unregistered extension (N5, N62, N64, N71). Several names of which
+  one wasn't there left lpstrFile empty (E20, E21, N32).
 - OFN_EXTENSIONDIFFERENT was set for a file without an extension (E4,
   E8, E22) and not with an empty `lpstrDefExt` (E13, S4).
 - The old-style dialog added `lpstrDefExt` to `bare` when only `bare`
   was there (O3, O12, O15), and gave nFileExtension 0 for a file
   without an extension (O6, O10, O13, O16).
+- The boxes' texts and the names in them, OFN_NOVALIDATE, quotes,
+  folders named with the extension, the filter's case and CDM_SETDEFEXT
+  differ as the N cases listed above show.
 
 With #3951's change, `results-rust-dos-branch.txt` is the same as
 `results-win98se-86box.txt`, line for line.

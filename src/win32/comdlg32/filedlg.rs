@@ -322,6 +322,16 @@ fn string(cpu: &mut Cpu, at: u32) -> Option<String> {
     user32::string_at(cpu, at)
 }
 
+/// The lpstrDefExt that the program's OPENFILENAME holds now, None
+/// where it is NULL. CDM_SETDEFEXT doesn't change it.
+pub fn read_def_ext(cpu: &mut Cpu, d: &FileDlg) -> Option<String> {
+    let at = cpu.bus.guest_read_32(d.ofn + 4 * O_DEF_EXT as u32);
+    if at == 0 {
+        return None;
+    }
+    user32::string_at(cpu, at)
+}
+
 /// The pairs of strings at `at` ("title\0patterns\0...\0\0"), at most
 /// `max` of them.
 fn pairs(cpu: &mut Cpu, mut at: u32, max: usize) -> Option<Vec<(String, String)>> {

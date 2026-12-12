@@ -47,11 +47,20 @@ static void make(const char *name)
 #define SAVE 2 /* GetSaveFileName */
 #define HOOK 4 /* a hook that does nothing (the old style needs one) */
 #define YES 8  /* answer Yes to a Yes/No box */
+#define PREFILL 16 /* lpstrFile, nFileOffset and nFileExtension not 0 first */
+#define CANCEL 32  /* Cancel at once, nothing typed */
+#define SETNULL 64 /* the hook sends CDM_SETDEFEXT NULL at CDN_INITDONE */
+#define SETEMPTY 128 /* ... "" */
+#define SETTXT 256 /* ... "txt" */
+#define NOFILTER 512 /* lpstrFilter NULL */
+#define CUSTOM 1024 /* lpstrCustomFilter "Custom\0*.sav\0", nFilterIndex 0 */
 
 /* lpstrDefExt: NULL, "" or "wld". */
 #define DE_NULL 0
 #define DE_EMPTY 1
 #define DE_WLD 2
+#define DE_WLD_UPPER 3 /* "WLD" */
+#define DE_DOT 4       /* ".wld" */
 
 struct test {
     const char *name;
@@ -60,7 +69,14 @@ struct test {
     int defext;
     int filter; /* nFilterIndex */
     const char *typed;
+    const char *dir;     /* lpstrInitialDir, C:\DEFEXT\D if 0 */
+    const char *filters; /* lpstrFilter, the three below if 0 */
 };
+
+/* The second set of file types. */
+static const char more[] = "Saves\0*.sav;*.wld\0Q\0*.w?d\0Star\0*\0Pre\0save*.wld\0"
+                           "Upper\0*.TXT\0Mixed\0*.Wld\0";
+#define DOTDIR "C:\\DEFEXT\\MY.DIR"
 
 #define FME OFN_FILEMUSTEXIST
 #define BASE (OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST)
@@ -129,6 +145,105 @@ static const struct test tests[] = {
     {"O14 old open wld missing", HOOK, BASE, DE_WLD, 1, "missing"},
     {"O15 old save wld bare", HOOK | SAVE, BASE, DE_WLD, 1, "bare"},
     {"O16 old save empty newsave", HOOK | SAVE, BASE, DE_EMPTY, 1, "newsave"},
+    /* Names typed with an extension. */
+    {"N1 open wld must-exist savegame.wld", EXP, BASE | FME, DE_WLD, 1, "savegame.wld"},
+    {"N2 open wld must-exist SAVEGAME.WLD", EXP, BASE | FME, DE_WLD, 1, "SAVEGAME.WLD"},
+    {"N3 open wld must-exist notes.txt", EXP, BASE | FME, DE_WLD, 1, "notes.txt"},
+    {"N4 open wld must-exist save.game", EXP, BASE | FME, DE_WLD, 1, "save.game"},
+    {"N5 open wld new.game", EXP, BASE, DE_WLD, 1, "new.game"},
+    {"N6 open NULL must-exist notes.txt", EXP, BASE | FME, DE_NULL, 1, "notes.txt"},
+    {"N7 open empty must-exist notes.txt", EXP, BASE | FME, DE_EMPTY, 1, "notes.txt"},
+    {"N8 old open wld must-exist notes.txt", HOOK, BASE | FME, DE_WLD, 1, "notes.txt"},
+    {"N9 old open wld must-exist save.game", HOOK, BASE | FME, DE_WLD, 1, "save.game"},
+    {"N10 old open wld must-exist SAVEGAME.WLD", HOOK, BASE | FME, DE_WLD, 1, "SAVEGAME.WLD"},
+    /* The path's and the other checks. */
+    {"N11 open wld nofolder\\missing", EXP, BASE | FME, DE_WLD, 1, "nofolder\\missing"},
+    {"N12 old open wld nofolder\\missing", HOOK, BASE | FME, DE_WLD, 1, "nofolder\\missing"},
+    {"N13 open wld create-prompt missing, No", EXP, BASE | OFN_CREATEPROMPT, DE_WLD, 1,
+     "missing"},
+    {"N14 open wld create-prompt missing, Yes", EXP | YES, BASE | OFN_CREATEPROMPT, DE_WLD, 1,
+     "missing"},
+    {"N15 old open wld create-prompt missing, No", HOOK, BASE | OFN_CREATEPROMPT, DE_WLD, 1,
+     "missing"},
+    {"N16 open wld no-validate bare", EXP, BASE | OFN_NOVALIDATE, DE_WLD, 1, "bare"},
+    {"N17 open wld no-validate missing", EXP, BASE | OFN_NOVALIDATE, DE_WLD, 1, "missing"},
+    {"N18 old open wld no-validate bare", HOOK, BASE | OFN_NOVALIDATE, DE_WLD, 1, "bare"},
+    {"N19 old open wld no-validate missing", HOOK, BASE | OFN_NOVALIDATE, DE_WLD, 1,
+     "missing"},
+    {"N20 open wld must-exist sub (a folder, beside sub.wld)", EXP, BASE | FME, DE_WLD, 1,
+     "sub"},
+    {"N21 old open wld must-exist sub", HOOK, BASE | FME, DE_WLD, 1, "sub"},
+    /* File types with more than one pattern, wildcards, upper case. */
+    {"N22 open wld, *.sav;*.wld, savegame", EXP, BASE, DE_WLD, 1, "savegame", 0, more},
+    {"N23 open empty, *.w?d, missing", EXP, BASE, DE_EMPTY, 2, "missing", 0, more},
+    {"N24 open empty, *, missing", EXP, BASE, DE_EMPTY, 3, "missing", 0, more},
+    {"N25 open empty, save*.wld, missing", EXP, BASE, DE_EMPTY, 4, "missing", 0, more},
+    {"N26 open wld, *.TXT, notes", EXP, BASE, DE_WLD, 5, "notes", 0, more},
+    {"N27 open wld, *.Wld, missing", EXP, BASE, DE_WLD, 6, "missing", 0, more},
+    {"N28 open WLD, *.*, missing", EXP, BASE, DE_WLD_UPPER, 3, "missing"},
+    {"N29 open wld, custom *.sav, missing", EXP | CUSTOM, BASE, DE_WLD, 0, "missing"},
+    {"N30 open wld, no filter, missing", EXP | NOFILTER, BASE, DE_WLD, 0, "missing"},
+    {"N31 open empty, no filter, missing", EXP | NOFILTER, BASE, DE_EMPTY, 0, "missing"},
+    /* Several names: what lpstrFile and the offsets hold after a failure. */
+    {"N32 multi wld must-exist other missing, filled", EXP | PREFILL, BASE | FME | MULTI,
+     DE_WLD, 1, "\"other\" \"missing\""},
+    {"N33 multi wld must-exist missing, filled", EXP | PREFILL, BASE | FME | MULTI, DE_WLD, 1,
+     "missing"},
+    {"N34 multi wld Cancel, filled", EXP | PREFILL | CANCEL, BASE | MULTI, DE_WLD, 1, ""},
+    {"N35 open wld must-exist missing, filled", EXP | PREFILL, BASE | FME, DE_WLD, 1,
+     "missing"},
+    {"N36 open wld Cancel, filled", EXP | PREFILL | CANCEL, BASE, DE_WLD, 1, ""},
+    /* CDM_SETDEFEXT from the hook. */
+    {"N37 open wld, set NULL, savegame", EXP | HOOK | SETNULL, BASE, DE_WLD, 1, "savegame"},
+    {"N38 open wld, set NULL, must-exist savegame", EXP | HOOK | SETNULL, BASE | FME, DE_WLD,
+     1, "savegame"},
+    {"N39 open wld, set empty, *.*, missing", EXP | HOOK | SETEMPTY, BASE, DE_WLD, 3,
+     "missing"},
+    {"N40 open wld, set txt, *.*, must-exist notes", EXP | HOOK | SETTXT, BASE | FME, DE_WLD, 3,
+     "notes"},
+    {"N41 open NULL, set txt, *.*, missing", EXP | HOOK | SETTXT, BASE, DE_NULL, 3, "missing"},
+    /* A name without an extension kept, with other extensions. */
+    {"N42 open wld, *.txt, must-exist bare", EXP, BASE | FME, DE_WLD, 2, "bare"},
+    {"N43 open empty must-exist bare", EXP, BASE | FME, DE_EMPTY, 1, "bare"},
+    {"N44 old save wld overwrite-prompt bare", HOOK | SAVE | YES, BASE | OVER, DE_WLD, 1,
+     "bare"},
+    /* A folder with a dot in its name. */
+    {"N45 old open wld must-exist bare in MY.DIR", HOOK, BASE | FME, DE_WLD, 1, "bare", DOTDIR},
+    {"N46 old open NULL savegame in MY.DIR", HOOK, BASE, DE_NULL, 1, "savegame", DOTDIR},
+    {"N47 open wld must-exist bare in MY.DIR", EXP, BASE | FME, DE_WLD, 1, "bare", DOTDIR},
+    {"N48 open NULL savegame in MY.DIR", EXP, BASE, DE_NULL, 1, "savegame", DOTDIR},
+    /* A name in quotes. */
+    {"N49 open wld must-exist \"savegame\"", EXP, BASE | FME, DE_WLD, 1, "\"savegame\""},
+    {"N50 save wld \"newsave\"", EXP | SAVE, BASE, DE_WLD, 1, "\"newsave\""},
+    {"N51 multi wld must-exist \"savegame\"", EXP, BASE | FME | MULTI, DE_WLD, 1,
+     "\"savegame\""},
+    {"N52 old open wld must-exist \"savegame\"", HOOK, BASE | FME, DE_WLD, 1,
+     "\"savegame\""},
+    {"N53 old save wld \"newsave\"", HOOK | SAVE, BASE, DE_WLD, 1, "\"newsave\""},
+    /* A folder named like the file. */
+    {"N54 open wld must-exist save (folder save.wld)", EXP, BASE | FME, DE_WLD, 1, "save"},
+    {"N55 old open wld must-exist save", HOOK, BASE | FME, DE_WLD, 1, "save"},
+    /* lpstrDefExt with a period. */
+    {"N56 open .wld, *.*, missing", EXP, BASE, DE_DOT, 3, "missing"},
+    {"N57 open .wld, *.wld, missing", EXP, BASE, DE_DOT, 1, "missing"},
+    {"N58 old open .wld missing", HOOK, BASE, DE_DOT, 1, "missing"},
+    {"N59 old open WLD missing", HOOK, BASE, DE_WLD_UPPER, 1, "missing"},
+    /* Names with an extension that isn't there. */
+    {"N60 open wld must-exist missing.txt", EXP, BASE | FME, DE_WLD, 1, "missing.txt"},
+    {"N61 open wld new.txt", EXP, BASE, DE_WLD, 1, "new.txt"},
+    {"N62 open wld must-exist new.game", EXP, BASE | FME, DE_WLD, 1, "new.game"},
+    {"N63 save wld newsave.txt", EXP | SAVE, BASE, DE_WLD, 1, "newsave.txt"},
+    {"N64 save wld newsave.game", EXP | SAVE, BASE, DE_WLD, 1, "newsave.game"},
+    {"N65 old open wld new.game", HOOK, BASE, DE_WLD, 1, "new.game"},
+    {"N66 old open wld must-exist missing.txt", HOOK, BASE | FME, DE_WLD, 1, "missing.txt"},
+    {"N67 old save wld newsave.game", HOOK | SAVE, BASE, DE_WLD, 1, "newsave.game"},
+    {"N68 open wld new.wld", EXP, BASE, DE_WLD, 1, "new.wld"},
+    {"N69 save wld newsave.wld", EXP | SAVE, BASE, DE_WLD, 1, "newsave.wld"},
+    {"N70 open wld, *.txt, new.wld", EXP, BASE, DE_WLD, 2, "new.wld"},
+    {"N71 open wld, *.txt, new.sav", EXP, BASE, DE_WLD, 2, "new.sav"},
+    {"N72 open NULL new.game", EXP, BASE, DE_NULL, 1, "new.game"},
+    {"N73 open wld must-exist nofolder\\new.txt", EXP, BASE | FME, DE_WLD, 1,
+     "nofolder\\new.txt"},
 };
 
 static const struct test *cur;
@@ -191,6 +306,11 @@ static void CALLBACK tick(HWND h, UINT m, UINT_PTR id, DWORD t)
     }
     if (!dlg)
         return;
+    if (step == 0 && (cur->kind & CANCEL)) {
+        post_command(dlg, IDCANCEL);
+        step = 9;
+        return;
+    }
     if (step == 0) {
         edit = GetDlgItem(dlg, edt1);
         if (!edit)
@@ -227,17 +347,35 @@ static void CALLBACK tick(HWND h, UINT m, UINT_PTR id, DWORD t)
     if (step == 2 && IsWindow(dlg) && !(cur->kind & YES)) {
         post_command(dlg, IDCANCEL);
         step = 3;
+        return;
+    }
+    /* OK left the dialog open without a box: say where it is. */
+    if (step == 1 && ticks > 12 && IsWindow(dlg)) {
+        char folder[MAX_PATH], text[MAX_PATH];
+        folder[0] = text[0] = 0;
+        if (cur->kind & EXP)
+            SendMessageA(dlg, CDM_GETFOLDERPATH, sizeof folder, (LPARAM)folder);
+        GetDlgItemTextA(dlg, edt1, text, sizeof text);
+        put("  still open: folder \"%s\" name \"%s\"\r\n", folder, text);
+        post_command(dlg, IDCANCEL);
+        step = 3;
     }
 }
 
 static UINT_PTR CALLBACK hook(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (m == WM_NOTIFY && ((NMHDR *)l)->code == CDN_INITDONE) {
+        const char *ext = (cur->kind & SETTXT) ? "txt" : (cur->kind & SETEMPTY) ? "" : 0;
+        if (cur->kind & (SETNULL | SETEMPTY | SETTXT))
+            SendMessageA(GetParent(h), CDM_SETDEFEXT, 0, (LPARAM)ext);
+    }
     return m == WM_INITDIALOG && !(cur->kind & EXP);
 }
 
 static void run(const struct test *t)
 {
     static const char filter[] = "Worlds (*.wld)\0*.wld\0Text (*.txt)\0*.txt\0All (*.*)\0*.*\0";
+    static char custom[64];
     char file[1024];
     OPENFILENAMEA o;
     UINT_PTR timer;
@@ -253,12 +391,30 @@ static void run(const struct test *t)
     for (i = 0; i < (int)sizeof o; i++)
         ((char *)&o)[i] = 0;
     o.lStructSize = OPENFILENAME_SIZE_VERSION_400A; /* Windows 98 refuses the larger size */
-    o.lpstrFilter = filter;
+    o.lpstrFilter = (t->kind & NOFILTER) ? 0 : t->filters ? t->filters : filter;
     o.nFilterIndex = t->filter;
+    if (t->kind & CUSTOM) {
+        for (i = 0; i < (int)sizeof custom; i++)
+            custom[i] = 0;
+        lstrcpyA(custom, "Custom");
+        lstrcpyA(custom + 7, "*.sav");
+        o.lpstrCustomFilter = custom;
+        o.nMaxCustFilter = sizeof custom;
+    }
     o.lpstrFile = file;
     o.nMaxFile = sizeof file;
-    o.lpstrInitialDir = "C:\\DEFEXT\\D";
-    o.lpstrDefExt = t->defext == DE_WLD ? "wld" : t->defext == DE_EMPTY ? "" : 0;
+    if (t->kind & PREFILL) {
+        for (i = 0; i < 40; i++)
+            file[i] = 'X';
+        o.nFileOffset = 0x7777;
+        o.nFileExtension = 0x7777;
+    }
+    o.lpstrInitialDir = t->dir ? t->dir : "C:\\DEFEXT\\D";
+    o.lpstrDefExt = t->defext == DE_WLD          ? "wld"
+                    : t->defext == DE_EMPTY      ? ""
+                    : t->defext == DE_WLD_UPPER ? "WLD"
+                    : t->defext == DE_DOT        ? ".wld"
+                                                 : 0;
     o.Flags = t->flags;
     if (t->kind & EXP)
         o.Flags |= OFN_EXPLORER;
@@ -297,6 +453,13 @@ void start(void)
     make("both.wld");
     make("bare");
     make("notes.txt");
+    make("save.game");
+    make("sub.wld");
+    CreateDirectoryA("C:\\DEFEXT\\D\\sub", 0);
+    CreateDirectoryA("C:\\DEFEXT\\D\\save.wld", 0);
+    CreateDirectoryA(DOTDIR, 0);
+    make("..\\MY.DIR\\bare");
+    make("..\\MY.DIR\\savegame.wld");
     for (i = 0; i < (int)(sizeof tests / sizeof tests[0]); i++) {
         DeleteFileA("C:\\DEFEXT\\D\\newsave");
         DeleteFileA("C:\\DEFEXT\\D\\newsave.wld");

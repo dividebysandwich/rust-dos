@@ -1953,6 +1953,89 @@ fn the_explorer_style_dialog_adds_the_extension_to_several_names() {
     ]);
 }
 
+/// A typed extension, quotes and OFN_NOVALIDATE, as Windows 98 SE
+/// treats them (fixtures/probe-file-dialog-defext, cases N).
+#[test]
+fn the_file_dialogs_follow_a_typed_extension_quotes_and_no_validation() {
+    const NOVALIDATE: u32 = 0x0100;
+    let multi = OFN_ALLOWMULTISELECT;
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        // An extension without a type in the registry takes lpstrDefExt.
+        (
+            "defext_unregistered",
+            explorer(false, 0, WLD, 1),
+            "new.game",
+            file("new.game.wld", 14, false),
+        ),
+        (
+            "defext_registered",
+            explorer(false, 0, WLD, 1),
+            "new.txt",
+            file("new.txt", 9, true),
+        ),
+        (
+            "defext_typed_default",
+            explorer(false, 0, WLD, 2),
+            "new.wld",
+            file("new.wld", 9, false),
+        ),
+        (
+            "defext_registered_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing.txt",
+            refused(r"C:\D\missing.txt", "", 0),
+        ),
+        (
+            "defext_old_unregistered",
+            old(false, 0, WLD, 1),
+            "new.game",
+            file("new.game", 9, true),
+        ),
+        // OFN_NOVALIDATE: no extension; the old-style dialog gives the
+        // text as typed.
+        (
+            "defext_novalidate",
+            explorer(false, NOVALIDATE, WLD, 1),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_old_novalidate",
+            old(false, NOVALIDATE, WLD, 1),
+            "bare",
+            typed(1, "bare", 0, 4, false),
+        ),
+        // Quotes: one name with no extension, a list in a dialog that
+        // takes several, an invalid name in the old-style dialog.
+        (
+            "defext_quoted",
+            explorer(true, 0, WLD, 1),
+            r#""newsave""#,
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_quoted_list",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame""#,
+            typed(1, r"C:\D|savegame.wld", 5, 0, false),
+        ),
+        (
+            "defext_old_quoted",
+            old(false, MUST, WLD, 1),
+            r#""savegame""#,
+            refused(r#""savegame""#, "", 0),
+        ),
+        // Several names: each one checked is written.
+        (
+            "defext_multi_second_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""other" "missing""#,
+            refused("missing", r"C:\D|other.wld", 5),
+        ),
+    ]);
+}
+
 /// The old-style dialog adds only lpstrDefExt, before its check, keeps a
 /// name without an extension when only that is there, in Save too, and
 /// gives such a name an nFileExtension at its end.
