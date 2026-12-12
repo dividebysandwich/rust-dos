@@ -7,10 +7,10 @@ SetWindowPos and SWP_FRAMECHANGED after it, and calls DirectDraw's
 SetCooperativeLevel(DDSCL_EXCLUSIVE | DDSCL_FULLSCREEN) and
 SetDisplayMode(640, 480, 16). On rust-dos's default 640x480 desktop the
 window kept the frame of its caption: its client area started at 5,24
-on the screen, so each click reached the game 24 pixels above the
-pointer, and Quick-Hunt and the hunter screen's buttons didn't respond.
-On an 800x600 desktop the clicks were right. The probe asks Windows 98
-SE what it does with the same calls.
+on the screen, so each click reached the game 24 pixels above and 5 to
+the left of the pointer, and Quick-Hunt and the hunter screen's buttons
+didn't respond. On an 800x600 desktop the clicks were right. The probe
+asks Windows 98 SE what it does with the same calls.
 
 `ddframe.c` does the game's sequence twice: first with the desktop set
 to 640x480 by ChangeDisplaySettings, then at 800x600. Each time it makes
@@ -69,14 +69,22 @@ offset at 640x480 is the game's own behaviour on that desktop. The
 logs also differ in details that don't change the window's rectangles,
 and that Buckmasters doesn't depend on:
 
-- the flags WM_WINDOWPOSCHANGING and WM_WINDOWPOSCHANGED carry
-  (rust-dos adds SWP_NOSIZE and SWP_NOMOVE to the first where the
-  window doesn't change, and WM_WINDOWPOSCHANGED's 101E for MoveWindow
-  against Windows' 001E);
-- the WM_MOVE that MoveWindow and ShowWindow send on Windows;
+- the flags WM_WINDOWPOSCHANGING carries: rust-dos adds SWP_NOMOVE
+  where the position doesn't change and SWP_NOSIZE where the size
+  doesn't (001E against Windows' 001C for MoveWindow, 0017 and 0016
+  against 0014 for SetCooperativeLevel and SetDisplayMode);
+- the flags WM_WINDOWPOSCHANGED carries: 101E against Windows' 001E for
+  MoveWindow, 1847 against 1843 for ShowWindow;
+- ShowWindow and SetForegroundWindow: Windows sends two
+  WM_WINDOWPOSCHANGING, the first with a size of 0x0 and flags 0043,
+  the second with flags 0003, and rust-dos one, with 640x480 and 0043;
+- the WM_MOVE that MoveWindow sends on Windows (both send one for
+  ShowWindow);
 - the frame WM_NCCALCSIZE gives a window made with no size (3,22 on
   Windows, 5,24 on rust-dos);
-- at 640x480, the second pair of SetWindowPos calls that SetDisplayMode
-  makes on Windows;
-- the desktop's depth (8 bits on this machine, 32 on rust-dos) and the
-  mode Release goes back to.
+- at 640x480, the pair of SetWindowPos calls that SetDisplayMode makes
+  on Windows, flags 0014 and 0013: rust-dos's SetDisplayMode makes none
+  there;
+- the desktop's depth (8 bits on this machine, 32 on rust-dos), and the
+  mode Release goes back to: 640x480 in 8 bits after both runs on
+  Windows, the desktop the probe set on rust-dos.

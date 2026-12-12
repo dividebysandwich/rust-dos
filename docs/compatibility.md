@@ -793,17 +793,17 @@ opcode, `win32_version=98se` when a message names the version, more
   WS_CAPTION off its 640x480 window and takes the screen with
   DirectDraw. On a 640x480 desktop DirectDraw's resize to the screen
   leaves the size as it is, so the window keeps its old frame, and
-  every click reaches the game 24 pixels above the pointer: Quick-Hunt
-  does nothing and the hunter screen's buttons don't respond. Windows
-  98 SE does the same
+  every click reaches the game 24 pixels above and 5 to the left of the
+  pointer: Quick-Hunt does nothing and the hunter screen's buttons
+  don't respond. Windows 98 SE does the same
   ([probe](../fixtures/probe-ddraw-fullscreen-frame/README.md)). On a
   larger desktop the resize recomputes the frame. Both CD images go on
-  D:, CD 1 first, and C: is an empty folder before the first start.
-  The first start runs CD 1's InstallShield setup: the Full install
-  into its default folder, which `game=` below names. Its DirectX 7.0a
-  ends at once, as the built-in Windows has a newer one. The game needs
-  CD 2, the Multimedia CD: after the install, put CD 2 first on the
-  `D=` line ([running the setup on first
+  D:, CD 1 first, and C: is an empty folder before the first start. The
+  first start runs CD 1's InstallShield setup: the Full install into
+  its default folder, which `game=` below names. Its DirectX 7.0a ends
+  at once, as the built-in Windows has a newer one. The game needs CD
+  2, the Multimedia CD: after the install, put CD 2 first on the `D=`
+  line ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
