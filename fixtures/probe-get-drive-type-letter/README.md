@@ -73,12 +73,11 @@ The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
 - **".." takes off one level**, and stops at the root: from
   C:\WINDOWS\SYSTEM, ".." and "C:.." are C:\WINDOWS (DRIVE_NO_ROOT_DIR),
   and "..\.." and "..\..\.." the root (DRIVE_FIXED).
-- **An empty name inside a path is a level that names no folder.**
-  ".." takes it off: "C:\WINDOWS\\.." is C:\WINDOWS, and
-  "C:\WINDOWS\..\\" is the root, DRIVE_FIXED, as is "..\\" from C:\PRB.
-  Two separators at the start ("C:\\\") name no root. rust-dos's
-  GetFullPathNameA drops empty names, and gives "C:\" for both
-  "C:\WINDOWS\\.." and "C:\\\" (#4092). The probe asked
+- **An empty name inside a path is a level that names no folder.** ".."
+  takes it off: "C:\WINDOWS\\.." is C:\WINDOWS, and "C:\WINDOWS\..\\" is the
+  root, DRIVE_FIXED, as is "..\\" from C:\PRB. Two separators at the start
+  ("C:\\\") name no root. rust-dos's GetFullPathNameA drops empty names, and
+  gives "C:\" for both "C:\WINDOWS\\.." and "C:\\\" (#4092). The probe asked
   only about an empty name just before ".." or at the end. That it is a
   level anywhere else, before a real name or several in a row, is what
   rust-dos assumes, not what the probe shows.

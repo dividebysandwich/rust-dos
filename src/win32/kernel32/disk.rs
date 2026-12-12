@@ -68,20 +68,19 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 /// (`fixtures/probe-get-drive-type-paths` and
 /// `fixtures/probe-get-drive-type-letter`). The path is resolved as
 /// GetFullPathNameA resolves it (`resolved_root`), and names a root when
-/// that leaves no folder: "C:\", "C:/", "\" and NULL, but also
-/// "C:\PRB\..", "..\.." from C:\WINDOWS\SYSTEM, or "C:", "C:." and "."
-/// while the current directory is a root. A drive other than the current
-/// one counts from its root, as if a Win32 process on Windows 98 kept one
-/// current directory. Final Fantasy VIII looks for its CD by asking about
-/// "c:", "d:" and on, from its own folder on C:. A folder or a file, even
-/// one that is there, are DRIVE_NO_ROOT_DIR, as are a doubled separator
-/// ("C:\\"), drives that aren't there and
-/// rust-dos's own drives held in memory (`windows_drive_kind`). An empty
-/// string, and a colon after a character that isn't a letter ("1:\",
-/// "?:\", "1:"), set ERROR_BAD_PATHNAME; other strings that name no
-/// root, such as "?", "1" or "/WINDOWS", leave the last error as it was.
-/// The root of a hard disk sets ERROR_FILE_NOT_FOUND, though it answers
-/// DRIVE_FIXED.
+/// that leaves no folder: "C:\", "C:/", "\" and NULL, but also "C:\PRB\..",
+/// "..\.." from C:\WINDOWS\SYSTEM, or "C:", "C:." and "." while the current
+/// directory is a root. A drive other than the current one counts from its
+/// root, as if a Win32 process on Windows 98 kept one current directory.
+/// Final Fantasy VIII looks for its CD by asking about "c:", "d:" and on,
+/// from its own folder on C:. A folder or a file, even one that is there,
+/// are DRIVE_NO_ROOT_DIR, as are a doubled separator ("C:\\"), drives that
+/// aren't there and rust-dos's own drives held in memory
+/// (`windows_drive_kind`). An empty string, and a colon after a character
+/// that isn't a letter ("1:\", "?:\", "1:"), set ERROR_BAD_PATHNAME; other
+/// strings that name no root, such as "?", "1" or "/WINDOWS", leave the
+/// last error as it was. The root of a hard disk sets ERROR_FILE_NOT_FOUND,
+/// though it answers DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = match resolved_root(cpu, args[0])? {
         Ok(drive) => drive,
@@ -136,15 +135,15 @@ fn resolved_root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, NoRoot>> {
     })
 }
 
-/// Whether `rest`, a path after its drive, resolves to the drive's root
-/// as Windows 98 SE's GetFullPathNameA resolves it, which rust-dos's
-/// `full_path` doesn't follow yet (#4092): from the root if it starts
-/// with one separator, else from the current directory if the drive is
-/// the `current` one, else from the root. Two separators at its start
-/// name no root. "." stays, and ".." takes off the last name and stops
-/// at the root. An empty name between two separators is a level that
-/// names no folder: ".." takes it off, so "C:\WINDOWS\\.." is C:\WINDOWS
-/// and "C:\WINDOWS\..\\" the root. The probe asked only about an empty name
+/// Whether `rest`, a path after its drive, resolves to the drive's root as
+/// Windows 98 SE's GetFullPathNameA resolves it, which rust-dos's
+/// `full_path` doesn't follow yet (#4092): from the root if it starts with
+/// one separator, else from the current directory if the drive is the
+/// `current` one, else from the root. Two separators at its start name no
+/// root. "." stays, and ".." takes off the last name and stops at the root.
+/// An empty name between two separators is a level that names no folder:
+/// ".." takes it off, so "C:\WINDOWS\\.." is C:\WINDOWS and
+/// "C:\WINDOWS\..\\" the root. The probe asked only about an empty name
 /// just before ".." or at the end; one before a folder's name, or several
 /// in a row, is taken as a level too, unprobed.
 fn names_root(cpu: &Cpu, current: bool, rest: &str) -> bool {
