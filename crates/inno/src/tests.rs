@@ -667,37 +667,42 @@ fn deduplicates_exact_rows_and_tracks_matching_alternate_locations() {
 
 #[test]
 fn verifies_duplicate_output_from_distinct_locations() {
+    let payload = b"same payload";
     let files =
         ["{app}/DATA.BIN", "{app}/data.bin", "{app}/Data.bin"].map(|destination| FixtureFile {
             destination: destination.into(),
             before: String::new(),
             after: String::new(),
-            data: b"same payload".to_vec(),
+            data: payload.to_vec(),
         });
     for count in [2, 3] {
-        let mut image = fixture(Version::V557, &files[..count]);
+        let image = fixture(Version::V557, &files[..count]);
         let path = on_disk(&image);
         let installer = Installer::open_path(&path).unwrap();
-        assert_eq!(installer.members().len(), 1);
+        assert_eq!(installer.members().len(), 1, "{count} copies");
         let mut output = Vec::new();
         installer.copy_entry(0, &mut output).unwrap();
         assert_eq!(output, b"same payload", "{count} copies");
 
-        // Keep the earlier copies and the table intact. Checking only
-        // the first alternate would accept the damaged third copy.
-        let payload = b"same payload";
-        let last = image
+        // Damage one copy at a time, keeping the table intact. Reading
+        // just the first or last alternate would miss one of these.
+        let offsets: Vec<_> = image
             .windows(payload.len())
-            .rposition(|w| w == payload)
-            .unwrap();
-        image[last] ^= 1;
-        fs::write(&path, image).unwrap();
-        let installer = Installer::open_path(&path).unwrap();
-        let error = installer.copy_entry(0, &mut Vec::new()).unwrap_err();
-        assert!(
-            matches!(&error, Error::Invalid(message) if message.contains("SHA1 mismatch")),
-            "{count} copies: {error}"
-        );
+            .enumerate()
+            .filter_map(|(at, w)| (w == payload).then_some(at))
+            .collect();
+        assert_eq!(offsets.len(), count);
+        for (index, at) in offsets.into_iter().enumerate() {
+            let mut damaged = image.clone();
+            damaged[at] ^= 1;
+            fs::write(&path, damaged).unwrap();
+            let result = installer.copy_entry(0, &mut Vec::new());
+            assert!(
+                matches!(&result, Err(Error::Invalid(s)) if s.contains("SHA1 mismatch")),
+                "damaged copy {} of {count}, got {result:?}",
+                index + 1
+            );
+        }
         fs::remove_file(path).unwrap();
     }
 }
