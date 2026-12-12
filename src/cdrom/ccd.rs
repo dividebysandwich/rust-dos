@@ -301,29 +301,30 @@ mod tests {
         );
     }
 
-    /// The descriptor of a SafeDisc game's disc as CloneCD dumped it
-    /// (Demise: Rise of the Ku'tan, trimmed to four tracks): its
-    /// `[TRACK]` sections took their index points from a misplaced Q, so
-    /// track 1's INDEX 1 lies in track 2's pregap and track 3's INDEX 1
-    /// after track 4's INDEX 0. The drive reads the starts from the table
-    /// of contents, which the image's own sectors bear out: the data
-    /// track's sectors stop before 72827, and the image's Q subchannel
-    /// gives track 2 index 1 from 72977 on.
+    /// A descriptor laid out as CloneCD wrote one for a dump of Demise:
+    /// Rise of the Ku'tan's disc, a SafeDisc game, from a misplaced Q:
+    /// the `[TRACK]` sections took their index points from Q frames of
+    /// other places, so track 1's INDEX 1 lies in track 2's pregap (from
+    /// 2850 on the disc), and track 3's INDEX 1 after track 4's INDEX 0.
+    /// Taken as the starts, those put track 4's pregap before track 3
+    /// starts. The table of contents gives the starts the drive reports.
+    /// The pregaps still come from the sections, track 2's from 2952
+    /// (#3962).
     #[test]
     fn track_starts_come_from_the_table_of_contents() {
-        let text = "[CloneCD]\nVersion=3\n[Disc]\nTocEntries=7\nSessions=1\n\
+        let text = "[CloneCD]\nVersion=3\n[Disc]\nTocEntries=6\nSessions=1\n\
             DataTracksScrambled=0\n\
             [Entry 0]\nSession=1\nPoint=0xa0\nControl=0x04\nPLBA=4350\n\
-            [Entry 1]\nSession=1\nPoint=0xa2\nControl=0x00\nPLBA=179718\n\
+            [Entry 1]\nSession=1\nPoint=0xa2\nControl=0x00\nPLBA=9000\n\
             [Entry 2]\nSession=1\nPoint=0x01\nControl=0x04\nPLBA=0\n\
-            [Entry 3]\nSession=1\nPoint=0x02\nControl=0x00\nPLBA=72977\n\
-            [Entry 4]\nSession=1\nPoint=0x03\nControl=0x00\nPLBA=104541\n\
-            [Entry 5]\nSession=1\nPoint=0x04\nControl=0x00\nPLBA=117857\n\
-            [TRACK 1]\nMODE=1\nINDEX 1=72898\n\
-            [TRACK 2]\nMODE=0\nINDEX 0=72900\nINDEX 1=88259\n\
-            [TRACK 3]\nMODE=0\nINDEX 0=104524\nINDEX 1=117854\n\
-            [TRACK 4]\nMODE=0\nINDEX 0=117708\nINDEX 1=117857\n";
-        let sheet = parse(text, "demise.img").unwrap();
+            [Entry 3]\nSession=1\nPoint=0x02\nControl=0x00\nPLBA=3000\n\
+            [Entry 4]\nSession=1\nPoint=0x03\nControl=0x00\nPLBA=5000\n\
+            [Entry 5]\nSession=1\nPoint=0x04\nControl=0x00\nPLBA=7000\n\
+            [TRACK 1]\nMODE=1\nINDEX 1=2950\n\
+            [TRACK 2]\nMODE=0\nINDEX 0=2952\nINDEX 1=4980\n\
+            [TRACK 3]\nMODE=0\nINDEX 0=4990\nINDEX 1=6997\n\
+            [TRACK 4]\nMODE=0\nINDEX 0=6850\nINDEX 1=7000\n";
+        let sheet = parse(text, "game.img").unwrap();
         let got: Vec<_> = sheet.files[0]
             .tracks
             .iter()
@@ -333,16 +334,16 @@ mod tests {
             got,
             [
                 (1, TrackMode::Mode1_2352, None, 0),
-                (2, TrackMode::Audio, Some(72900), 72977),
-                (3, TrackMode::Audio, Some(104524), 104541),
-                (4, TrackMode::Audio, Some(117708), 117857),
+                (2, TrackMode::Audio, Some(2952), 3000),
+                (3, TrackMode::Audio, Some(4990), 5000),
+                (4, TrackMode::Audio, Some(6850), 7000),
             ]
         );
         // A pregap that would start at or before the track before it
         // starts is still refused.
-        let overlap = text.replace("INDEX 0=104524", "INDEX 0=72000");
+        let overlap = text.replace("INDEX 0=4990", "INDEX 0=2900");
         assert!(
-            parse(&overlap, "demise.img")
+            parse(&overlap, "game.img")
                 .unwrap_err()
                 .contains("track 3 starts before")
         );
