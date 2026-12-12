@@ -3520,11 +3520,12 @@ mod tests {
         );
     }
 
-    /// A CloneCD dump whose `[TRACK]` sections took a misplaced Q's
-    /// index points, as one of Demise: Rise of the Ku'tan's disc did:
-    /// here track 1's INDEX 1 is in track 2's pregap. The table of
-    /// contents gives the drive the tracks the disc has, and main refused
-    /// the image ("track 2 starts before the one before it").
+    /// A CloneCD image whose `[TRACK]` sections took their index points
+    /// from a misplaced Q, as a dump of Demise: Rise of the Ku'tan's disc
+    /// did: here track 1's INDEX 1 is in track 2's pregap. Taken as the
+    /// start, it would put track 2's pregap before track 1 starts, and
+    /// the disc's sector 0 that far into the image. The tracks start
+    /// where the table of contents says.
     #[test]
     fn clonecd_tracks_start_where_the_table_of_contents_says() {
         let dir = scratch("clonecd-toc");
@@ -3558,7 +3559,10 @@ mod tests {
         assert_eq!(image.data_track().unwrap().number, 1);
         let mut buf = [0u8; DATA_SECTOR];
         image.read_data(16, &mut buf).unwrap();
-        assert!(buf.iter().all(|&b| b == 16), "the volume descriptor's sector");
+        assert!(
+            buf.iter().all(|&b| b == 16),
+            "the volume descriptor's sector"
+        );
         let mut raw = [0u8; RAW_SECTOR];
         image.read_raw(250, &mut raw).unwrap();
         assert!(raw.iter().all(|&b| b == 7), "audio of track 2");
