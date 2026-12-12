@@ -675,7 +675,7 @@ fn catch_up(cpu: &mut Cpu, perf: u32) {
 /// Send what the performances and ports of the process `pid` have due at
 /// `now` (microseconds).
 pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
-    let rt = (now as i64).saturating_mul(10);
+    let rt = core::rt_at(crate::idle::uptime_ms(cpu), now);
     let perfs: Vec<u32> = state(cpu)
         .objects
         .iter()
@@ -689,8 +689,9 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 }
 
 /// When the performances and ports of the process `pid` (any, for None)
-/// next have something due, in microseconds.
-pub fn next_due(s: &State, pid: Option<u32>) -> Option<u64> {
+/// next have something due, in microseconds, with Windows started
+/// `uptime` milliseconds before the machine's clock.
+pub fn next_due(s: &State, uptime: u64, pid: Option<u32>) -> Option<u64> {
     let perfs = s
         .objects
         .iter()
@@ -702,7 +703,7 @@ pub fn next_due(s: &State, pid: Option<u32>) -> Option<u64> {
     perfs
         .chain(core::ports_due(s, pid))
         .min()
-        .map(|rt| (rt.max(0) as u64).div_ceil(10))
+        .map(|rt| core::micros_at_rt(uptime, rt))
 }
 
 /// The scale the performances' master volume puts on the synthesizer:
