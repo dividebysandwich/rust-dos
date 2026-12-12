@@ -304,7 +304,8 @@ pub struct Queue {
     /// handled is here and no longer in `sent`, where a wait of the
     /// thread's own (for a reply, or a modal loop) would take it again.
     pub in_send: Vec<Option<Sent>>,
-    /// The queue status bits that came since GetQueueStatus last looked.
+    /// Queue changes still unread by GetQueueStatus, GetInputState or the
+    /// thread's message loop.
     pub changed: u32,
     /// The last message's time and place, for GetMessageTime and
     /// GetMessagePos.
@@ -1997,6 +1998,10 @@ const HC_NOREMOVE: u32 = 3;
 /// on at the step this sets.
 fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option<Next> {
     let input = matches!(taken, Taken::Input(_));
+    // Even a hook that swallows this message has seen its input class.
+    if input {
+        user(cpu).queue_mut(tid).changed &= !qs_of(m.message);
+    }
     if input && let Some((kind, wp, lp)) = input_hook(cpu, t, m) {
         for (k, w) in m.words().into_iter().enumerate() {
             t.set(GET_HOOKED + k, w);
@@ -2127,7 +2132,8 @@ fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
     }
-    q.changed = 0;
+    // A posted message leaves pending input fresh (probe-input-state).
+    q.changed &= QS_INPUT;
     let result = if flags & WAITS != 0 {
         (m.message != WM_QUIT) as u32
     } else {
@@ -3324,7 +3330,7 @@ pub(crate) mod tests {
 
     /// A process with the threads `tids`, the first of which is the
     /// running one.
-    fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
+    pub(crate) fn process_with_threads(cpu: &mut Cpu, tids: &[u32]) {
         let win32 = &mut cpu.bus.win32;
         let mut process = crate::win32::Process {
             id: 0x50,
@@ -3765,6 +3771,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn peeking_a_posted_message_leaves_button_input_fresh() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let tid = captured(&mut cpu);
+        cpu.bus.mouse.button_down(0);
+        super::super::input::poll(&mut cpu);
+        let msg = Msg {
+            message: WM_USER,
+            ..Msg::default()
+        };
+        post(&mut cpu, tid, msg);
+        let args = [0x10000, 0, WM_USER, WM_USER, PM_REMOVE];
+        assert_eq!(peek_message(&mut cpu, &args), Some(TRUE));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+    }
+
+    #[test]
     fn input_state_reports_new_buttons_once_and_leaves_messages_queued() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         captured(&mut cpu);
@@ -3775,6 +3797,7 @@ pub(crate) mod tests {
             get_queue_status(&mut cpu, &[QS_INPUT]),
             Some(QS_MOUSEMOVE << 16)
         );
+        cpu.bus.mouse.move_by(10.0, 0.0);
         cpu.bus.mouse.button_down(0);
         assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
         assert_eq!(get_input_state(&mut cpu, &[]), Some(0));

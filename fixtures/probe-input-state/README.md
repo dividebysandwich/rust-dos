@@ -17,3 +17,15 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
   --put 'fixtures/probe-input-state/input.exe=C:\INPUT.EXE' \
   --run 'C:\INPUT.EXE' --log 'C:\INPUT.TXT' --done done
 ```
+
+Build edge.c the same way, replacing input with edge in the build
+command and INPUT with EDGE in the guest paths. The expected output is
+in edge-win98se-86box.txt. Leave the mouse and keyboard alone during
+both runs.
+
+The second probe reads GetInputState once per sample. Taking a posted
+message or missing the filter leaves a key fresh. Peeking at the key
+counts as seeing it even if a hook rejects it or the key stays queued.
+Reading a key leaves a new mouse button press fresh. The queue column
+also records Windows' status bits after a filtered peek and destruction
+of the target window, independently of the GetInputState return value.
