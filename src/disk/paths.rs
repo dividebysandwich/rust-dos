@@ -184,9 +184,9 @@ impl DiskController {
             // in the same entries, so that a miss reads the folder again
             // once and notes one name missing (`find_host_where`).
             let find = |entries: &[(String, String)]| {
-                self.host_entry_named(entries, part).or_else(|| {
+                self.host_entry_named(&full_path, entries, part).or_else(|| {
                     let cut = self.cut_name(part)?;
-                    self.host_entry_named(entries, &cut)
+                    self.host_entry_named(&full_path, entries, &cut)
                 })
             };
             let (entries, found) = self
@@ -654,11 +654,11 @@ impl DiskController {
         dir: &Path,
         name: &str,
     ) -> std::io::Result<(HostEntries, Option<(String, String)>)> {
-        self.find_host_where(dir, name, |entries| self.host_entry_named(entries, name))
+        self.find_host_where(dir, name, |entries| self.host_entry_named(dir, entries, name))
     }
 
-    /// The entry of a host folder's `entries` named `name`: by its long
-    /// name in any case, or by its short name.
+    /// The entry of the host folder `dir`'s `entries` named `name`: by its
+    /// long name in any case, or by its short name.
     ///
     /// Last comes a host name that is `name` with the padding the call
     /// running now drops (`dos_component`): dots or spaces after it, or,
@@ -667,8 +667,19 @@ impl DiskController {
     /// "dune    .bat" for Dune's "dune    .bat", and the program opens it
     /// as that name still. A long-name call keeps those spaces, so to it
     /// "read me .txt" is another file than "read me.txt", as on Windows.
-    fn host_entry_named(
+    ///
+    /// A name with a "~" that none of these find may be the alias DOSBox's
+    /// rule gives an entry (`dosbox_short_names`), which host folders had
+    /// before they took Windows' and which programs installed then, and
+    /// DOSBox's configurations, keep in their files: DEMISE~2.OCX for
+    /// "DemiseAnim.ocx", now DEMISE~1.OCX. It finds that entry, which
+    /// keeps its own alias. A name that is an entry's alias by Windows'
+    /// rule is that entry, whatever DOSBox's rule makes of it, and one
+    /// that an entry had in this run names nothing once that entry is
+    /// renamed or gone (`HostAliases::old_alias_free`).
+    pub(super) fn host_entry_named(
         &self,
+        dir: &Path,
         entries: &[(String, String)],
         name: &str,
     ) -> Option<(String, String)> {
@@ -681,6 +692,14 @@ impl DiskController {
                 entries
                     .iter()
                     .find(|(long, _)| self.dos_component(long).eq_ignore_ascii_case(name))
+            })
+            .or_else(|| {
+                if !upper.contains('~') || !self.host_aliases.old_alias_free(dir, &upper) {
+                    return None;
+                }
+                let longs: Vec<&str> = entries.iter().map(|(long, _)| long.as_str()).collect();
+                let at = super::dosbox_short_names(&longs).iter().position(|s| *s == upper)?;
+                Some(&entries[at])
             })
             .cloned()
     }

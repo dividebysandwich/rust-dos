@@ -123,16 +123,20 @@ fn names_starting_with_a_dot_get_short_names_after_the_others() {
             "256~1",
             "FOO~1",
             "A~1.B",
+            "GITIGN~1",
             "GITIGN~2",
-            "GITIGN~3",
             "256",
             "GITIGN~1.TXT"
         ]
     );
 }
 
+/// Long names get the first ~N that makes a whole 8.3 name no other
+/// entry has, as Windows 98 SE's GetShortPathNameA gives them for files
+/// made in this order (fixtures/probe-host-aliases): the number counts
+/// per start and extension together.
 #[test]
-fn long_names_get_dosbox_short_names() {
+fn long_names_get_windows_short_names() {
     let names = [
         "Day Of The Tentacle.BIN",
         "Day Of The Tentacle.cue",
@@ -146,7 +150,7 @@ fn long_names_get_dosbox_short_names() {
         short_names(&names),
         [
             "DAYOFT~1.BIN",
-            "DAYOFT~2.CUE",
+            "DAYOFT~1.CUE",
             "README.TXT",
             "CARGO~1.TOM",
             "TWODOT~1.TXT",
@@ -154,17 +158,41 @@ fn long_names_get_dosbox_short_names() {
             "ABCDEF~2.TXT",
         ]
     );
+    let demise = [
+        "DEMISE Internet Server.exe",
+        "DemiseAnim.ocx",
+        "DemiseBmp.dll",
+        "DemisePatch.exe",
+        "DemiseSec.dll",
+    ];
+    assert_eq!(
+        short_names(&demise),
+        ["DEMISE~1.EXE", "DEMISE~1.OCX", "DEMISE~1.DLL", "DEMISE~2.EXE", "DEMISE~2.DLL"]
+    );
 }
 
+/// DOSBox's rule, which host folders followed before Windows', counts
+/// ~N per start of the name whatever the extension. DOSBox's
+/// configurations and programs installed before may name files by it.
+#[test]
+fn dosbox_short_names_count_per_start() {
+    let names = ["Day Of The Tentacle.BIN", "Day Of The Tentacle.cue", "abcdefghij.txt"];
+    assert_eq!(dosbox_short_names(&names), ["DAYOFT~1.BIN", "DAYOFT~2.CUE", "ABCDEF~1.TXT"]);
+}
+
+/// Programs see Windows' aliases, and a path or a search by the alias
+/// DOSBox's rule gave still finds the file, as one installed under
+/// rust-dos before Windows' rule may have kept it: Demise's registry
+/// names DemiseAnim.ocx by an alias made that way.
 #[test]
 fn host_files_are_found_by_long_and_short_name() {
     let base = scratch("short_names");
     fs::create_dir_all(base.join("CD")).unwrap();
     fs::write(base.join("CD/Day Of The Tentacle.BIN"), b"bin").unwrap();
     fs::write(base.join("CD/Day Of The Tentacle.cue"), b"cue").unwrap();
-    let disk = DiskController::new(base.clone());
+    let mut disk = DiskController::new(base.clone());
 
-    let cue = disk.resolve_path(r"C:\CD\DAYOFT~2.CUE").unwrap();
+    let cue = disk.resolve_path(r"C:\CD\DAYOFT~1.CUE").unwrap();
     assert!(cue.ends_with("CD/Day Of The Tentacle.cue"));
     let bin = disk.resolve_path(r"\cd\day of the tentacle.bin").unwrap();
     assert!(bin.ends_with("CD/Day Of The Tentacle.BIN"));
@@ -174,11 +202,47 @@ fn host_files_are_found_by_long_and_short_name() {
         .into_iter()
         .map(|e| e.filename)
         .collect();
-    assert_eq!(names, ["..", ".", "DAYOFT~1.BIN", "DAYOFT~2.CUE"]);
+    assert_eq!(names, ["..", ".", "DAYOFT~1.BIN", "DAYOFT~1.CUE"]);
     // Without the directory attribute, files alone.
     let files: Vec<String> =
         disk.list_directory(r"C:\CD\*.*", 0).unwrap().into_iter().map(|e| e.filename).collect();
-    assert_eq!(files, ["DAYOFT~1.BIN", "DAYOFT~2.CUE"]);
+    assert_eq!(files, ["DAYOFT~1.BIN", "DAYOFT~1.CUE"]);
+
+    // DOSBox's alias of the cue sheet finds it, by its path and by a
+    // search, which lists it by the alias it has.
+    let old = disk.resolve_path(r"C:\CD\DAYOFT~2.CUE").unwrap();
+    assert!(old.ends_with("CD/Day Of The Tentacle.cue"));
+    let found: Vec<String> = disk
+        .list_directory(r"C:\CD\DAYOFT~2.CUE", 0)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.filename)
+        .collect();
+    assert_eq!(found, ["DAYOFT~1.CUE"]);
+    let h = disk.open_file(r"C:\CD\DAYOFT~2.CUE", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 3).unwrap(), b"cue");
+}
+
+/// Where an alias is an entry's by Windows' rule and another's by
+/// DOSBox's, it is the entry Windows gives it: "Abcdef c.txt" is
+/// ABCDEF~2.TXT by Windows' rule, which DOSBox's gives "Abcdef b.txt".
+/// ABCDEF~3.TXT, DOSBox's name for "Abcdef c.txt", finds it.
+#[test]
+fn an_alias_both_rules_make_is_windows_entry() {
+    let base = scratch("alias_conflict");
+    for name in ["Abcdef a.dat", "Abcdef b.txt", "Abcdef c.txt"] {
+        fs::write(base.join(name), name.as_bytes()).unwrap();
+    }
+    let disk = DiskController::new(base.clone());
+    let at = |alias: &str| disk.resolve_path(&format!(r"C:\{alias}")).unwrap();
+    assert!(at("ABCDEF~1.DAT").ends_with("Abcdef a.dat"));
+    assert!(at("ABCDEF~1.TXT").ends_with("Abcdef b.txt"));
+    assert!(at("ABCDEF~2.TXT").ends_with("Abcdef c.txt"));
+    // DOSBox's names that Windows' rule gives no entry.
+    assert!(at("ABCDEF~3.TXT").ends_with("Abcdef c.txt"));
+    let files: Vec<String> =
+        disk.list_directory(r"C:\ABCDEF~2.TXT", 0).unwrap().into_iter().map(|e| e.filename).collect();
+    assert_eq!(files, ["ABCDEF~2.TXT"]);
 }
 
 /// A name that starts with a dot is a long name on Windows 95, with a

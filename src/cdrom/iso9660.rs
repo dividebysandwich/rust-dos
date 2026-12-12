@@ -495,7 +495,7 @@ fn data_extents(image: &CdImage, dir: &Extent, tree: Tree) -> HashSet<(u32, u32)
 fn dos_entries(image: &CdImage, tree: Tree, dir: &Extent) -> Vec<(String, Record)> {
     let records = read_directory(image, dir, tree);
     let names: Vec<&str> = records.iter().map(|r| r.name.as_str()).collect();
-    crate::disk::short_names(&names).into_iter().zip(records).collect()
+    crate::disk::dosbox_short_names(&names).into_iter().zip(records).collect()
 }
 
 /// For each record of a directory in the Joliet tree, the record of the
@@ -517,7 +517,7 @@ fn pair(
     joliet_tree: Tree,
 ) -> Vec<Option<usize>> {
     let joliet_names: Vec<&str> = joliet.iter().map(|r| r.name.as_str()).collect();
-    let joliet_short = crate::disk::short_names(&joliet_names);
+    let joliet_short = crate::disk::dosbox_short_names(&joliet_names);
     // The primary records by their data, and by their names and DOS
     // names, so that a directory of thousands of files isn't compared
     // record by record.
@@ -634,7 +634,7 @@ fn entries(
         .map(String::as_str)
         .chain(only_joliet.iter().map(|r| r.name.as_str()))
         .collect();
-    let dos_names = crate::disk::short_names(&names);
+    let dos_names = crate::disk::dosbox_short_names(&names);
     let in_primary = primary.into_iter().zip(joliet_of).map(|(record, joliet)| {
         let joliet_dir = joliet.as_ref().filter(|j| j.is_dir).map(|j| j.extent);
         (record, joliet.map(|j| j.name), true, joliet_dir)

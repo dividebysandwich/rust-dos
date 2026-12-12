@@ -58,6 +58,11 @@ struct Folder {
     /// last read (`touched`), so its next read may give the new names
     /// aliases other than those made afresh.
     touched: bool,
+    /// Every alias the folder's entries had in this run, those of names
+    /// gone included: a name the guest used for a renamed or deleted
+    /// entry names nothing now, even where DOSBox's rule would give it
+    /// another entry (`old_alias_free`).
+    given: HashSet<String>,
 }
 
 /// A host folder's aliases as a save state keeps them: the drive, the
@@ -83,6 +88,7 @@ impl HostAliases {
                     aliases: names.iter().cloned().zip(aliases.iter().cloned()).collect(),
                     moved: false,
                     touched: false,
+                    given: aliases.iter().cloned().collect(),
                 };
                 folders.insert(dir.to_path_buf(), folder);
             }
@@ -102,6 +108,7 @@ impl HostAliases {
             folders.remove(dir);
         } else {
             folder.moved = aliases != short_names(names);
+            folder.given.extend(aliases.iter().cloned());
             folder.aliases = names.iter().cloned().zip(aliases.iter().cloned()).collect();
         }
         aliases
@@ -159,11 +166,23 @@ impl HostAliases {
             .filter(|(_, alias)| alias.is_none())
             .map(|(name, _)| name)
             .collect();
-        let mut made = short_names_beside(&new, &live, &held).into_iter();
+        let mut made = short_names_beside(&new, &live, &held, AliasRule::Windows).into_iter();
         aliases
             .into_iter()
             .map(|alias| alias.or_else(|| made.next()).unwrap_or_default())
             .collect()
+    }
+
+    /// Whether `alias` may name an entry of the host folder `dir` by
+    /// DOSBox's rule (`DiskController::host_entry_named`): not where the
+    /// folder's entries had it in this run, or where the guest renamed
+    /// entries so that their aliases differ from those made afresh (or a
+    /// save state did), since a name gone there names nothing.
+    pub(super) fn old_alias_free(&self, dir: &Path, alias: &str) -> bool {
+        self.folders
+            .borrow()
+            .get(dir)
+            .is_none_or(|folder| !folder.moved && !folder.given.contains(alias))
     }
 
     /// The guest renamed the host file or folder `from` to `to`: the
@@ -271,6 +290,7 @@ impl HostAliases {
                 aliases: aliases.iter().cloned().collect(),
                 moved: true,
                 touched: false,
+                given: aliases.iter().map(|(_, alias)| alias.clone()).collect(),
             };
             folders.insert(dir, folder);
         }

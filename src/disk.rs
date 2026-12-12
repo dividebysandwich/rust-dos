@@ -279,14 +279,43 @@ pub(crate) fn host_private(name: &str) -> bool {
 }
 
 /// The DOS names of the entries of a directory, given in the order that
-/// numbers them, as DOSBox and Windows make them: names that are 8.3
+/// numbers them, as Windows 98 SE's VFAT makes them: names that are 8.3
 /// already are only uppercased; the others lose their spaces and other
-/// characters DOS doesn't allow, and become the start of the name with a
-/// number, `~N`, counted per prefix: "Day Of The Tentacle.BIN" and ".cue"
-/// are DAYOFT~1.BIN and DAYOFT~2.CUE.
+/// characters DOS doesn't allow, and become the start of the name with
+/// the first number, `~N`, that makes a whole 8.3 name no entry has. So
+/// the number counts per start and extension together: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~1.CUE, and
+/// "DemiseAnim.ocx" beside "DEMISE Internet Server.exe" is DEMISE~1.OCX,
+/// as GetShortPathNameA gives them on Windows 98 SE
+/// (fixtures/probe-host-aliases). `fat::alias` makes a FAT disk's the
+/// same way.
 pub fn short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let none = std::collections::HashSet::new();
-    short_names_beside(names, &none, &none)
+    short_names_beside(names, &none, &none, AliasRule::Windows)
+}
+
+/// The DOS names DOSBox gives the entries of a directory, which count
+/// `~N` per start of the name whatever the extension: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. rust-dos
+/// gave host folders these names before it took Windows' (`short_names`),
+/// so DOSBox's configurations, and programs installed on a host folder
+/// before then, may name files by them: a lookup that finds no entry by
+/// Windows' names tries these next (`Dos::host_entry_named`), and
+/// importing a DOSBox configuration maps them to the host's names
+/// (`import::host_path`). CD-ROM images and folders made into one keep
+/// them for the names of their records.
+pub fn dosbox_short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let none = std::collections::HashSet::new();
+    short_names_beside(names, &none, &none, AliasRule::DosBox)
+}
+
+/// How `short_names_beside` numbers the names it makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AliasRule {
+    /// The first number free for the whole 8.3 name (`short_names`).
+    Windows,
+    /// One count for each start of a name (`dosbox_short_names`).
+    DosBox,
 }
 
 /// `short_names` for names new to a folder whose other entries keep their
@@ -298,6 +327,7 @@ fn short_names_beside<S: AsRef<str>>(
     names: &[S],
     live: &std::collections::HashSet<String>,
     held: &std::collections::HashSet<String>,
+    rule: AliasRule,
 ) -> Vec<String> {
     let mut used = live.clone();
     let mut result = vec![String::new(); names.len()];
@@ -316,7 +346,10 @@ fn short_names_beside<S: AsRef<str>>(
     // Windows numbers by when each file was made, which a host folder
     // doesn't keep.
     long.sort_by_key(|&i| names[i].as_ref().starts_with('.'));
-    let mut counters: HashMap<String, u32> = HashMap::new();
+    // The last number each start (and, by Windows' rule, extension)
+    // took: the numbers below it are taken, so the search for a free one
+    // goes on from there.
+    let mut counters: HashMap<(String, String), u32> = HashMap::new();
     for i in long {
         // Windows drops the dots a name starts with: "..foo" is FOO~1,
         // ".a.b" A~1.B.
@@ -331,7 +364,8 @@ fn short_names_beside<S: AsRef<str>>(
             stem = "NONAME".to_string();
         }
         let ext: String = ext.chars().filter(|&c| dos_name_char(c)).take(3).collect();
-        let counter = counters.entry(stem.chars().take(6).collect()).or_insert(0);
+        let key_ext = if rule == AliasRule::Windows { ext.clone() } else { String::new() };
+        let counter = counters.entry((stem.chars().take(6).collect(), key_ext)).or_insert(0);
         loop {
             *counter += 1;
             let suffix = format!("~{}", counter);
