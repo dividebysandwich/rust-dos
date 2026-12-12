@@ -35,6 +35,18 @@ const LOAD_FROM_MEMORY: u32 = 2;
 const LOAD_FROM_STREAM: u32 = 4;
 const LOAD_FROM_URL: u32 = 8;
 
+/// The source that the load options `flags` name. Windows 98 SE's D3DXOF
+/// (DirectX 6.1) takes each bit in turn, the resource's, the memory's,
+/// the stream's and the URL's, and reads a file when none is set, whatever
+/// the bits above them hold (`fixtures/probe-d3dxof-load-options`): 3
+/// reads a resource, 6 memory, and 0x10 or 0xFFFFFFF0 a file.
+fn load_source(flags: u32) -> u32 {
+    [LOAD_FROM_RESOURCE, LOAD_FROM_MEMORY, LOAD_FROM_STREAM, LOAD_FROM_URL]
+        .into_iter()
+        .find(|&bit| flags & bit != 0)
+        .unwrap_or(LOAD_FROM_FILE)
+}
+
 const FILE: usize = 0;
 const ENUM: usize = 1;
 const OBJECT: usize = 2;
@@ -472,10 +484,10 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
 }
 
 /// The X file CreateEnumObject's `source` gives under the load option
-/// `flags`, or the error it returns. None when the program ends on an
-/// option that isn't written.
+/// `flags` (`load_source`), or the error it returns. None when the
+/// program ends on an option that isn't written.
 fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
-    Some(match flags {
+    Some(match load_source(flags) {
         LOAD_FROM_FILE => match super::user32::string_at(cpu, source) {
             Some(path) => read_file(cpu, &path),
             None => Err(BAD_VALUE),
@@ -512,7 +524,7 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let function = "IDirectXFile::CreateEnumObject from a URL";
             return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
         }
-        _ => Err(BAD_VALUE),
+        _ => unreachable!(),
     })
 }
 
@@ -525,11 +537,7 @@ fn create_enum(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iface) = interface_for(cpu, this, FILE) else {
         return Some(BAD_VALUE);
     };
-    // Only the low 4 bits of the options say where the file is: DirectX
-    // 6.1's D3DXOF on Windows 98 SE loads from memory with the bits
-    // above them set (Wine's d3dxof.c, test_CreateEnumObject, on
-    // Windows 98 SE in 86Box).
-    let bytes = match source_bytes(cpu, source, flags & 0xF)? {
+    let bytes = match source_bytes(cpu, source, flags)? {
         Ok(bytes) => bytes,
         Err(error) => return Some(error),
     };
@@ -930,4 +938,28 @@ super::not_written_handlers! {
     add_data_object: "IDirectXFileData::AddDataObject" => com::E_NOTIMPL,
     add_data_reference: "IDirectXFileData::AddDataReference" => com::E_NOTIMPL,
     add_binary_object: "IDirectXFileData::AddBinaryObject" => com::E_NOTIMPL,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_options_name_their_source_as_on_windows_98() {
+        // fixtures/probe-d3dxof-load-options.
+        for (flags, source) in [
+            (0, LOAD_FROM_FILE),
+            (0x10, LOAD_FROM_FILE),
+            (0xFFFF_FFF0, LOAD_FROM_FILE),
+            (1, LOAD_FROM_RESOURCE),
+            (0xFFFF_FFF1, LOAD_FROM_RESOURCE),
+            (3, LOAD_FROM_RESOURCE),
+            (7, LOAD_FROM_RESOURCE),
+            (2, LOAD_FROM_MEMORY),
+            (0xFFFF_FFF2, LOAD_FROM_MEMORY),
+            (6, LOAD_FROM_MEMORY),
+        ] {
+            assert_eq!(load_source(flags), source, "{flags:#x}");
+        }
+    }
 }

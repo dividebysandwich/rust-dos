@@ -102,7 +102,10 @@ changes listed below:
   compares hashes of what is drawn into formats Windows 98 doesn't
   have.
 - `d3dxof/`: `d3dxof.c` from `dlls/d3dxof/tests/`, which reads DirectX
-  files in text form from memory and walks their templates and data.
+  files from memory, text ones and ones compressed with MSZIP, and
+  checks which file types RegisterTemplates and CreateEnumObject take.
+  Its `test_dump` needs `templates.txt` and `objects.txt`, which aren't
+  there, so it does nothing.
 
 `dinput/mouse.c` accepts DIERR_INPUTLOST through `broken()` where
 GetDeviceState reads a non-exclusive mouse whose window is no longer

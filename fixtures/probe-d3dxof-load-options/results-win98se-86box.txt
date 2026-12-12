@@ -1,0 +1,18 @@
+RegisterTemplates: 00000000
+From a file (C:\XOPTS\PROBE.X):
+  file, options 00000000: 0, first object 00000000 "FromFile"
+  file, options FFFFFFF0: 0, first object 00000000 "FromFile"
+  file, options 00000010: 0, first object 00000000 "FromFile"
+From a resource of this program (RCDATA 300):
+  resource, options 00000001: 0, first object 00000000 "FromResource"
+  resource, options FFFFFFF1: 0, first object 00000000 "FromResource"
+  resource, options 00000011: 0, first object 00000000 "FromResource"
+  resource, options 00000003: 0, first object 00000000 "FromResource"
+From memory:
+  memory, options 00000002: 0, first object 00000000 "FromMemory"
+  memory, options FFFFFFF2: 0, first object 00000000 "FromMemory"
+  memory, options 00000012: 0, first object 00000000 "FromMemory"
+  memory, options 00000003: 8876035A, enumerator NULL
+  memory, options 00000006: 0, first object 00000000 "FromMemory"
+  memory, options 00000007: 8876035A, enumerator NULL
+done
