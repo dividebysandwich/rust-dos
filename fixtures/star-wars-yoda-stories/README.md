@@ -86,8 +86,8 @@ end elsewhere: look at the pictures.
 
 dagobah: main at 27ed7004c (XXH3-128 of the program
 `4b06cac7e911c9734bacf956c789c63f`), with the runner at bc83f6175.
-save-load: #4030's branch at 82b239bf2 (XXH3-128 of the program
-`ef9e17d140131fd873527b65579028c8`), with its runner. Each plan ran
+save-load: #4030's branch at e3958031a (XXH3-128 of the program
+`53cc2a3f995fe2c71d76db90b8c8a140`), with its runner. Each plan ran
 twice on its build, and `compare.py --repeat` found the runs identical:
 the same pictures, answers, audio peaks, instruction counts and the
 wait met at the same time. On main at aca3a546e, save-load gives the
