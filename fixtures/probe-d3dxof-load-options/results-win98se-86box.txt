@@ -1,5 +1,6 @@
 Windows 4.10 build 2222
 d3dxof.dll 4.6.2.436
+  translation 040904E4, FileVersion "4.06.02.0436"
 DirectX 4.06.03.0518
 RegisterTemplates: 00000000
 URLs before CoInitialize:
@@ -88,6 +89,28 @@ More URL forms, with C:\XOPTS the current folder:
   http://probe.invalid/PROBE.X, options 00000008: 8876035B, enumerator NULL
   res://XOPTS.EXE/300, options 00000008: 8876035B, enumerator NULL
   \\PROBE\SHARE\PROBE.X, options 00000008: 8876035B, enumerator NULL
+Names with # and %, plain paths and localhost:
+  C:\XOPTS\A#B.X written: yes
+  C:\XOPTS\A%2GB.X written: yes
+  file:///C:/XOPTS/A#B.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A#B.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/A%2GB.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\A%2GB.X, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\PROBE.X?x=1, options 00000008: 0, first object 00000000 "FromFile"
+  C|\XOPTS\PROBE.X, options 00000008: 8876035B, enumerator NULL
+  C:PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:C:PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:localhost/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  file://LOCALHOST/C:/XOPTS/PROBE.X, options 00000008: 0, first object 00000000 "FromFile"
+  localhost/C:/XOPTS/PROBE.X, options 00000008: 8876035B, enumerator NULL
+  res://XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
+  res://C:\XOPTS\XOPTS.EXE/#10/#300, options 00000008: 8876035B, enumerator NULL
+  about:blank, options 00000008: 8876035B, enumerator NULL
+A URL with the stream's bit:
+  file:///C:/XOPTS/PROBE.X, options 0000000C: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options 0000001C: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/PROBE.X, options FFFFFFFC: 0, first object 00000000 "FromFile"
 Sources that can't be read (a child process each; C0000005 is an access violation):
   NULL, options 00000000: 88760353
   NULL, options 00000001: 88760353
