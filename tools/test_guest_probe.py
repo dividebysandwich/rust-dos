@@ -107,8 +107,8 @@ class FatVolumes(Images):
     def round_trip(self, kind, partitioned):
         image = self.path()
         make_image(image, kind, partitioned)
-        # Five distinguishable clusters, the last one half full.
-        payload = b"".join(bytes([n]) * 512 for n in range(1, 5)) + bytes(range(256))
+        # Shift each 256-byte ramp by one so all five clusters differ.
+        payload = bytes((i + i // 256) % 256 for i in range(2304))
         with fat_image.Volume(image, write=True) as v:
             self.assertEqual(v.kind, kind)
             v.write_file("C:\\PROBE\\SUB\\LOG.TXT", payload, WHEN)
@@ -126,6 +126,8 @@ class FatVolumes(Images):
             self.assertEqual(entry[22:26], b"\x00\x60\xa5\x26")
             self.assertEqual(entry[28:32], b"\x01\x00\x00\x00")
             cluster = int.from_bytes(entry[26:28], "little")
+            if kind == 32:
+                cluster |= int.from_bytes(entry[20:22], "little") << 16
             f.seek((data + cluster - 2) * 512)
             self.assertEqual(f.read(1), b"x")
         with fat_image.Volume(image) as v:
