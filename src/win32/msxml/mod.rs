@@ -483,9 +483,12 @@ super::not_written_handlers!(DLL.name;
 
 // The class and the DLL's exports.
 
-/// A new document, the interface `iid` of it at `out`.
+/// A new document, the interface `iid` of it at `out`. Only Windows 98
+/// SE has the class: its Internet Explorer 5 brought the XML DOM, while
+/// the MSXML.DLL of Windows 98's Internet Explorer 4.01 has the older
+/// IXMLDocument model, whose classes aren't written here.
 fn create_document(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
-    if !super::version::is_98(cpu) {
+    if super::version::current(cpu) != super::version::WindowsVersion::Win98Se {
         return com::REGDB_E_CLASSNOTREG;
     }
     if !writable(cpu, out, 4) {

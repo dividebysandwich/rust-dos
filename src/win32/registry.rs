@@ -433,7 +433,7 @@ impl Registry {
     pub fn seeded(text: Option<&str>, version: super::version::WindowsVersion) -> Registry {
         let mut registry = Registry::empty();
         registry.import(SEED);
-        if version.is_98() {
+        if version == super::version::WindowsVersion::Win98Se {
             registry.import(MSXML_SEED);
         }
         if let Some(text) = text {
@@ -1608,6 +1608,18 @@ mod tests {
         let value = registry.value(key, "versionnumber").unwrap();
         assert_eq!(value.data, b"4.00.950\0");
         assert!(registry.find(USERS, ".Default\\Software").is_some());
+    }
+
+    /// Windows 98 SE's Internet Explorer 5 registers the XML DOM's
+    /// classes. Windows 98's Internet Explorer 4.01 and Windows 95 have
+    /// no XML DOM.
+    #[test]
+    fn only_windows_98_se_has_the_xml_dom() {
+        for (version, has) in [(Win95, false), (Win98, false), (Win98Se, true)] {
+            let registry = Registry::seeded(None, version);
+            let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
+            assert_eq!(key.is_some(), has, "{version:?}");
+        }
     }
 
     #[test]

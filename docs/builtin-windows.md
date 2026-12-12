@@ -129,9 +129,11 @@ brings what the built-in Windows lacks:
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
   brings aren't used (#2306).
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
-  `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
-  of Windows 98 SE's Internet Explorer 5, whose XML DOM document
-  `Microsoft.XMLDOM` makes, as Etherlords uses it. A setup that
+  `win32_version=98se` the built-in Windows has the MSXML.DLL of
+  Windows 98 SE's Internet Explorer 5, whose XML DOM document
+  `Microsoft.XMLDOM` makes, as Etherlords uses it. Windows 98's
+  Internet Explorer 4.01 has no XML DOM, so a game that needs one and
+  doesn't install it, as Etherlords, runs under `98se`. A setup that
   registers MSXML 3, as Etherlords II's does, makes its MSXML3.DLL the
   server of that class, and COM then makes the class from it, as
   Windows does, along with the classes only MSXML 3 has, such as
