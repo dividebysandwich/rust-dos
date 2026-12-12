@@ -352,12 +352,19 @@ def cd_check_lines(boot, letter):
 
 
 def cd_readable(data, letter):
-    """Whether the check's file shows the guest listing the CD's root:
-    DIR's "Directory of D:\\" line. None while the file isn't complete."""
+    """Whether the check's file shows the guest listing the CD's root
+    with something in it: DIR's "Directory of D:\\" line and a count of
+    files or folders above 0: Windows 98 SE lists an image of zeros as
+    an empty root. None while the file isn't complete."""
     if data is None or not has_line(data, "done"):
         return None
+    lines = [line.strip().lower() for line in data.splitlines()]
     want = f"directory of {letter}:\\".lower().encode()
-    return any(want in line.strip().lower() for line in data.splitlines())
+    if not any(want in line for line in lines):
+        return False
+    counts = [line.split()[0].replace(b",", b"") for line in lines
+              if b"file(s)" in line or b"dir(s)" in line]
+    return any(n.isdigit() and int(n) > 0 for n in counts)
 
 
 # The guest's files.
@@ -820,9 +827,10 @@ def main(argv=None):
             readable = cd_readable(check(), a.cd_letter) or readable
             if not readable:
                 runs[0].complete = False
-                print(f"== 86Box: the guest didn't list {a.cd_letter}:\\, so it can't read "
-                      f"the disc of --cd {a.cd}; the run counts as failed, and its log "
-                      f"isn't written to --out", file=sys.stderr)
+                print(f"== 86Box: the guest listed no file or folder on {a.cd_letter}:\\ "
+                      f"({CD_CHECK_LIST[1:]}), so it can't read the disc of --cd {a.cd}; "
+                      f"the run counts as failed, and its log isn't written to --out",
+                      file=sys.stderr)
         ok = report(runs, a)
     finally:
         # Leave no emulator running after an error or Ctrl+C.

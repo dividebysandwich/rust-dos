@@ -218,10 +218,11 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   nor rust-dos has to quote a name with an apostrophe or spaces. In
   86Box a batch file on `WIN.INI`'s `load=` line (before the probe's
   line in `AUTOEXEC.BAT` for DOS) lists the drive's root into
-  `GPCD\CD.TXT` on the boot drive. If the guest didn't list it, the run
-  counts as failed and leaves `--out` as it was, so a probe of a CD
-  call never reports what a machine without the disc answered. A DOS
-  system needs its own CD-ROM driver and MSCDEX for the list.
+  `GPCD\CD.TXT` on the boot drive. If that list has no file or folder
+  in it (Windows 98 SE lists an image it can't read as an empty root),
+  the run counts as failed and leaves `--out` as it was, so a probe of
+  a CD call never reports what a machine without the disc answered. A
+  DOS system needs its own CD-ROM driver and MSCDEX for the list.
 
 A run that ends with "no log" or "incomplete" exits with 1, and leaves
 `--out` and `--rust-dos-out` as they were: only a complete log is

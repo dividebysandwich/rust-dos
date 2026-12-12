@@ -551,12 +551,21 @@ class Cd(Images):
 
     def test_readable_needs_the_listing_and_the_end(self):
         listed = (b" Volume in drive D is CBGH4_1\r\n Directory of D:\\\r\n\r\n"
-                  b"SETUP    EXE   27,136\r\ndone\r\n")
+                  b"SETUP    EXE        27,136  05-03-00 11:38a Setup.exe\r\n"
+                  b"         1 file(s)         27,136 bytes\r\n"
+                  b"         0 dir(s)               0 bytes free\r\ndone\r\n")
         self.assertTrue(guest_probe.cd_readable(listed, "D"))
         self.assertIsNone(guest_probe.cd_readable(listed[:-6], "D"))
         self.assertIsNone(guest_probe.cd_readable(None, "D"))
         self.assertFalse(guest_probe.cd_readable(b"done\r\n", "D"))
         self.assertFalse(guest_probe.cd_readable(listed, "E"))
+        # What Windows 98 SE lists for an image of zeros: an empty root.
+        empty = (b" Volume in drive D is CD\r\n Directory of D:\\\r\n\r\n"
+                 b"                                0 bytes free\r\ndone\r\n")
+        self.assertFalse(guest_probe.cd_readable(empty, "D"))
+        # MS-DOS's DIR has a file(s) line and no dir(s) line.
+        dos = b" Directory of D:\\\r\n\r\nSETUP    <DIR>\r\n        1 file(s)  0 bytes\r\ndone\r\n"
+        self.assertTrue(guest_probe.cd_readable(dos, "D"))
 
     def test_install_on_windows_starts_the_check_from_load(self):
         image = self.path()
