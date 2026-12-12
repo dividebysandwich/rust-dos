@@ -235,12 +235,17 @@ fn word_and_dword_writes_across_the_window_s_halves_are_their_bytes() {
             }
         }
         let (p, q) = (&whole.bus.vbe.vram, &bytes.bus.vbe.vram);
+        assert_eq!(p.len(), q.len(), "pages {pages:08X}");
         let differs = p.iter().zip(q.iter()).position(|(x, y)| x != y);
         assert_eq!(differs, None, "pages {pages:08X}: first differing byte");
-        let lower = 6 * 0x8000 + 0x7FFE;
+        let lower = 6 * 0x8000 + 0x7FFD;
         let upper = (pages >> 16) as usize * 0x8000;
-        assert_eq!(whole.bus.vbe.vram[lower..lower + 2], [0x55, 0x66]);
-        assert_eq!(whole.bus.vbe.vram[upper..upper + 3], [0x77, 0x88, 0x99]);
+        assert_eq!(p[lower..lower + 3], [0x11, 0x55, 0x66], "pages {pages:08X}");
+        assert_eq!(
+            p[upper..upper + 6],
+            [0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC],
+            "pages {pages:08X}"
+        );
     }
 }
 
