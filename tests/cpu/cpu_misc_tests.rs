@@ -37,6 +37,20 @@ fn test_hlt_state() {
     assert!(matches!(cpu.state, CpuState::Halted));
 }
 
+/// A reset asked for while the CPU waits at CLI; HLT comes at once (Intel
+/// SDM Vol. 2A, HLT): the reset button restarts a machine that hung with
+/// interrupts off.
+#[test]
+fn a_reset_ends_a_hlt_with_interrupts_off() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    run_cpu_code(&mut cpu, &[0xFA, 0xF4]); // CLI; HLT
+    assert_eq!(cpu.state, CpuState::Halted);
+    cpu.bus.reset_requested = true;
+    cpu.step();
+    assert_eq!(cpu.state, CpuState::Running);
+    assert_eq!((cpu.cs(), cpu.ip()), (0xF000, 0xFFF0));
+}
+
 #[test]
 fn test_int_and_iret() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));

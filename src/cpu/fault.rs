@@ -252,8 +252,14 @@ impl Cpu {
     /// Enter the handler of interrupt `vector`. `EIP` is the return
     /// address: the faulting instruction for faults, the next instruction
     /// for traps and hardware interrupts. `error` is the error code
-    /// exceptions push in protected mode.
+    /// exceptions push in protected mode. The handler runs: an interrupt
+    /// or a debug exception ends a HLT (Intel SDM Vol. 2A, HLT). Whether
+    /// the single-step trap of a HLT run with TF set comes before the halt
+    /// or after an interrupt ends it, no source here says (#4023).
     pub fn deliver_interrupt(&mut self, vector: u8, source: IntSource, error: Option<u32>) -> CpuResult {
+        if self.state == super::CpuState::Halted {
+            self.state = super::CpuState::Running;
+        }
         if self.pe() {
             // From virtual-8086 mode to the built-in monitor, whose level
             // 0 is Rust code (`v86mon`).

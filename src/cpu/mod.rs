@@ -651,6 +651,9 @@ pub struct Cpu {
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run.
     pub irq_shadow: bool,
+    /// Hardware interrupts (and mouse handler calls) delivered so far:
+    /// the debugger tells by it whether one ended a HLT during a call.
+    pub interrupts_taken: u64,
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -926,6 +929,7 @@ impl Cpu {
             programs_loaded: 0,
             programs: ProgramEvents::default(),
             irq_shadow: false,
+            interrupts_taken: 0,
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),

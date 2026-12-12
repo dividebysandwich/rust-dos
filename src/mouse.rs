@@ -746,7 +746,7 @@ fn handler_due(bus: &crate::bus::Bus) -> u16 {
 
 /// The IRQ of the driver's handler calls in protected mode: the PS/2
 /// mouse's, whose vector (INT 74h) the driver takes over from the BIOS.
-const DRIVER_IRQ: u8 = 12;
+pub const DRIVER_IRQ: u8 = 12;
 const DRIVER_VECTOR: usize = 0x74;
 
 /// Whether INT 74h leads to the driver's IRQ handler. Where it has the

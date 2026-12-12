@@ -282,6 +282,21 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
+        // HLT: the processor stays halted until an interrupt, a debug
+        // exception or a reset (Intel SDM Vol. 2A, HLT). A timer event
+        // that raised none passes the time to the next one, and the
+        // program doesn't go on. A reset the machine's reset button or
+        // the debugger asked for comes now: no instruction ends for
+        // `finish_instruction` to find it after.
+        if cpu.state == CpuState::Halted {
+            if cpu.bus.reset_requested {
+                finish_instruction(cpu);
+            } else {
+                cpu.bus.clock.skip_to_deadline();
+            }
+            continue;
+        }
+
         // An instruction in an interrupt shadow runs on its own, as the
         // loop checks for interrupts again after it, and traced code (TF)
         // and code under instruction breakpoints (DR7) on the
@@ -352,8 +367,10 @@ fn held(cpu: &mut Cpu) -> bool {
 
 impl Cpu {
     /// Execute one step: service a due timer, deliver a pending hardware
-    /// interrupt, or run one instruction or emulator service trap. The
-    /// shell's command hand-off is left to `run_batch`.
+    /// interrupt, or run one instruction or emulator service trap. A
+    /// halted CPU that takes no interrupt passes the time to the next
+    /// timer event, as `run_batch` passes it. The shell's command hand-off
+    /// is left to `run_batch`.
     pub fn step(&mut self) {
         if self.bus.clock.icount >= self.bus.clock.deadline {
             self.bus.service_timers();
@@ -366,10 +383,17 @@ impl Cpu {
         self.bus.refresh_irq();
         match self.state {
             CpuState::Running => {}
-            // HLT: only an interrupt resumes execution.
+            // HLT: only an interrupt or a reset resumes execution. Without
+            // either, the time goes on to the next timer event, which the
+            // next step services. With no event scheduled (a CPU stepped
+            // by itself, outside a batch) the time stays where it is.
             CpuState::Halted => {
-                if deliver_interrupts(self) {
+                if self.bus.reset_requested {
+                    finish_instruction(self);
+                } else if deliver_interrupts(self) {
                     self.state = CpuState::Running;
+                } else if self.bus.clock.deadline != u64::MAX {
+                    self.bus.clock.skip_to_deadline();
                 }
                 return;
             }
@@ -450,6 +474,7 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // interrupt still in service.
     if let Some(irq) = cpu.bus.pic_pending_irq() {
         let _profile = profile::zone(profile::Zone::Irq);
+        cpu.interrupts_taken += 1;
         if let Some(p) = &mut cpu.bus.profile {
             p.irqs[irq as usize & 15] += 1;
         }
@@ -460,7 +485,9 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
             let entry = cpu.ivt_base().wrapping_add(real as u32 * 4);
             if cpu.read_linear_u16(entry) == 0 && cpu.read_linear_u16(entry.wrapping_add(2)) == 0 {
                 // No handler installed — drop the IRQ rather than spinning on it.
+                // The processor took it, which ends a HLT.
                 cpu.bus.pic_drop(irq);
+                cpu.state = CpuState::Running;
                 return true;
             }
         }
@@ -476,8 +503,20 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     }
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
-    // mode (reflected there for a DPMI client in protected mode).
+    // mode (reflected there for a DPMI client in protected mode). The
+    // built-in driver calls it in place of its IRQ 12 handler, so the
+    // call ends a HLT only when the PICs would let IRQ 12 through.
+    // Otherwise the event waits until an interrupt ends the HLT: the call
+    // clears IF, so a halted CPU sent into it would never wake (#4025).
+    let halted = cpu.state == CpuState::Halted;
+    if halted && !cpu.bus.pic.would_take(crate::mouse::DRIVER_IRQ) {
+        return false;
+    }
     let called = crate::mouse::deliver_callback(cpu);
+    if called {
+        cpu.interrupts_taken += 1;
+        cpu.state = CpuState::Running;
+    }
     cpu.bus.refresh_irq();
     called
 }
@@ -522,6 +561,11 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     if cpu.pending_command.is_some() {
         let cmd = cpu.pending_command.take().unwrap();
         cpu.bus.clear_disk_time();
+        // The shell may wait at its HLT (PAUSE, CHOICE): the command
+        // runs from here, not after an interrupt.
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
         // A batch file a batch line starts takes the place of the one
         // running.
         cpu.batch.dispatching = from_batch;
@@ -1390,14 +1434,30 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
     }
 }
 
+/// A HLT that a level 3 program ran and the built-in DPMI host or the
+/// V86 monitor took over. With interrupts on it waits for one, as the
+/// processor's own HLT does. With them off it goes on at the next timer
+/// event, as main did for every HLT: no probe has shown what these hosts
+/// do then, and halting would hang the machine (#4024).
+pub(crate) fn trapped_hlt(cpu: &mut Cpu) {
+    if cpu.get_cpu_flag(CpuFlags::IF) {
+        cpu.state = CpuState::Halted;
+    } else if cpu.bus.clock.deadline != u64::MAX {
+        cpu.bus.clock.skip_to_deadline();
+    }
+}
+
 /// After an instruction that left the CPU halted or wanting the shell back.
 /// HLT: nothing runs until the next interrupt, so skip ahead to the next
-/// timer event. With nothing scheduled (a CPU stepped outside a batch) it
-/// stays halted until an interrupt arrives.
+/// timer event. The CPU stays halted until an interrupt or an exception
+/// is delivered (`Cpu::deliver_interrupt`, and a mouse handler's call in
+/// `deliver_pending`), a reset comes, or the emulator sends it elsewhere
+/// (the shell's command hand-off, the debugger's register writes and
+/// calls). Until then `run` and `Cpu::step` pass the time from one timer
+/// event to the next.
 #[cold]
 fn halt(cpu: &mut Cpu) {
     if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {
-        cpu.state = CpuState::Running;
         cpu.bus.clock.skip_to_deadline();
     }
 }
