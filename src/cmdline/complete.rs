@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(candidates(&cpu, b"setup.").1, ["SETUP.EXE"]);
         assert_eq!(candidates(&cpu, b"type d:rea").1, ["README.TXT"]);
         assert_eq!(candidates(&cpu, b"data\\").1, ["GAME.EXE"]);
-        assert_eq!(candidates(&cpu, b"cd da").1, ["DATA"]);
+        assert_eq!(candidates(&cpu, b"cd da").1, ["DATA_1"]);
         // COPY, DEL, DIR, LS and REN search for the names they are given,
         // which finds only the DOS names: "SETUP.EXE" isn't found there.
         for command in ["copy", "del", "dir", "erase", "ls", "ren", "rename"] {

@@ -1602,10 +1602,12 @@ fn cd_directories_show_their_records() {
 /// Names for Tab: on a disc whose primary names lost their extensions,
 /// each file goes by its Joliet name where that is an 8.3 name an
 /// ordinary DOS open finds it by, and by its DOS name where only that
-/// fits what was typed. So does a file whose primary name has a '_'
-/// for a character ISO 9660 doesn't allow there, as a disc that is
-/// otherwise ordinary can have: Tab gives its Joliet name "WIN-95.EXE"
-/// for WIN_95.EXE. DIR keeps the primary names.
+/// fits what was typed. A file whose primary name has a '_' for a
+/// character ISO 9660 doesn't allow there, as a disc that is otherwise
+/// ordinary can have, keeps its DOS name WIN_95.EXE, which has its
+/// extension: a program run as "WIN-95.EXE" would keep that name, which
+/// FindFirst doesn't find. Its Joliet name still opens it. DIR keeps
+/// the primary names.
 #[test]
 fn completion_lists_the_joliet_names_dos_opens() {
     let mut disk = DiskController::new(scratch("mangled_joliet"));
@@ -1624,18 +1626,20 @@ fn completion_lists_the_joliet_names_dos_opens() {
         names
     };
     // INSTALL_'s Joliet name TAKEN.TXT opens TAKEN.TXT, another file,
-    // and "nsenglishres.dll" isn't 8.3: both keep their DOS names.
+    // and "nsenglishres.dll" isn't 8.3: both keep their DOS names. So do
+    // DATA_1 (Joliet "DATA") and WIN_95.EXE, whose extensions are their
+    // Joliet names'.
     assert_eq!(
         names("D:\\*.*", 0x16),
         [
-            "DATA",
+            "DATA_1",
             "INSTALL_",
             "NSENGLIS.DLL",
             "README.TXT",
             "ROLAND.INI",
             "SETUP.EXE",
             "TAKEN.TXT",
-            "WIN-95.EXE"
+            "WIN_95.EXE"
         ]
     );
     assert_eq!(
@@ -1647,7 +1651,7 @@ fn completion_lists_the_joliet_names_dos_opens() {
             "ROLAND.INI",
             "SETUP.EXE",
             "TAKEN.TXT",
-            "WIN-95.EXE"
+            "WIN_95.EXE"
         ]
     );
     assert_eq!(names("D:\\SE*.*", 0x16), ["SETUP.EXE"]);
@@ -1657,8 +1661,8 @@ fn completion_lists_the_joliet_names_dos_opens() {
     // The DOS name, where only it fits.
     assert_eq!(names("D:\\SETUP_*.*", 0x16), ["SETUP_44"]);
     assert_eq!(names("D:\\README3*.*", 0x16), ["README34"]);
-    assert_eq!(names("D:\\WIN*.*", 0x16), ["WIN-95.EXE"]);
-    assert_eq!(names("D:\\WIN_*.*", 0x16), ["WIN_95.EXE"]);
+    assert_eq!(names("D:\\WIN*.*", 0x16), ["WIN_95.EXE"]);
+    assert_eq!(names("D:\\WIN-*.*", 0x16), Vec::<String>::new());
     // Each name offered opens the file it stands for.
     let h = disk.open_file("D:\\SETUP.EXE", 0, PSP).unwrap();
     assert_eq!(disk.read_file(h, 8).unwrap(), [30; 4]);
@@ -1691,10 +1695,13 @@ fn completion_lists_the_joliet_names_dos_opens() {
     );
 }
 
-/// A UDF bridge disc's 8.3 names are offered as a Joliet disc's are:
-/// an ordinary open finds LONGNAME.DOC by its UDF name "B&W.DOC".
+/// On a UDF bridge disc, an ordinary open finds LONGNAME.DOC by its UDF
+/// name "B&W.DOC", but the DOS name has the same extension, so Tab
+/// offers the DOS name, as DIR lists it. (A long name with another
+/// extension is offered from the same long names, which
+/// `completion_lists_the_joliet_names_dos_opens` checks.)
 #[test]
-fn completion_lists_a_udf_discs_8_3_names() {
+fn completion_keeps_a_udf_discs_dos_names_with_their_extensions() {
     let mut disk = DiskController::new(scratch("completion_udf"));
     let disc = crate::cdrom::iso9660::udf_bridge_disc(1);
     disk.mount_memory_image(3, "UDF.ISO", disc.into(), cdrom())
@@ -1703,7 +1710,7 @@ fn completion_lists_a_udf_discs_8_3_names() {
         let entries = disk.list_directory_by_open_names(spec, 0x16).unwrap();
         entries.into_iter().map(|e| e.filename).collect()
     };
-    assert_eq!(names("D:\\B*.*"), ["B&W.DOC"]);
+    assert_eq!(names("D:\\B*.*"), Vec::<String>::new());
     assert_eq!(names("D:\\LONG*.*"), ["LONGNAME.DOC"]);
     let h = disk.open_file("D:\\B&W.DOC", 0, PSP).unwrap();
     assert_eq!(disk.read_file(h, 8).unwrap(), [35; 4]);

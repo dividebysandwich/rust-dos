@@ -779,11 +779,11 @@ impl DiskController {
 
     /// `list_directory`, with each entry of a disc held in memory by the
     /// name an ordinary DOS open finds it by that fits the search: its
-    /// long name where that is an 8.3 name, such as a remastered disc's
-    /// Joliet "SETUP.EXE" for the primary tree's SETUP_44, else its DOS
-    /// name. Tab completion offers these, so that it finds the programs
-    /// such a disc has. DIR and FindFirst keep the DOS names, as MSCDEX
-    /// gives them.
+    /// long name where that is an 8.3 name with another extension than
+    /// the DOS name's, such as a remastered disc's Joliet "SETUP.EXE" for
+    /// the primary tree's SETUP_44, else its DOS name. Tab completion
+    /// offers these, so that it finds the programs such a disc has. DIR
+    /// and FindFirst keep the DOS names, as MSCDEX gives them.
     pub fn list_directory_by_open_names(
         &self,
         search_spec: &str,
@@ -807,14 +807,25 @@ impl DiskController {
         let dir = self.memory_path(drive, dir_str);
         // (DOS name, the long name it is opened by), for the entries an
         // open finds by their long name where that is a whole 8.3 name
-        // that fits the search, not one cut to fit.
+        // that fits the search, not one cut to fit, and where the DOS name
+        // can't stand for the file: its extension isn't the long name's
+        // (SETUP_44 for SETUP.EXE). A DOS name with the long name's
+        // extension (WIN_95.EXE for "Win-95.exe") is the one to offer: a
+        // program run by its long name gets that name in its environment
+        // block (`exec::find_program`), and FindFirst and MSCDEX's
+        // directory entry call look up DOS names only.
+        let extension = |name: &str| {
+            name.rsplit_once('.')
+                .map(|(_, ext)| ext.to_ascii_uppercase())
+        };
         let opened: HashMap<String, String> = files
             .found_by_long_name(&dir)
             .into_iter()
             .filter_map(|(dos, long)| {
                 let name = fat::canonical_name(&long)?;
                 let whole = name.is_ascii() && name == long.to_ascii_uppercase();
-                (whole && Self::matches_pattern(&name, pattern)).then_some((dos, name))
+                let needed = extension(&dos) != extension(&name);
+                (whole && needed && Self::matches_pattern(&name, pattern)).then_some((dos, name))
             })
             .collect();
         if opened.is_empty() {
