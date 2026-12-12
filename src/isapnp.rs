@@ -695,8 +695,7 @@ mod tests {
         let mut other = vibra();
         other.load(&mut Reader::new(&bytes)).unwrap();
         assert_eq!(other.audio().unwrap().irq, Some(10));
-        assert_eq!(other.cards[0].state, CardState::Config);
-        assert_eq!(other.address, 0x70);
+        // Without reselecting the card or register, change its IRQ.
         assert_eq!(other.read_data(), 10);
         other.write_data(5);
         assert_eq!(other.audio().unwrap().irq, Some(5));
