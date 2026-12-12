@@ -166,7 +166,7 @@ fn names_with_underscored_characters_are_found_by_their_aliases() {
     fs::write(base.join("Square Soft, Inc/Game Dir/q.t,x"), b"q").unwrap();
     fs::create_dir_all(base.join("x, y")).unwrap();
     fs::write(base.join("x, y/Note, two.doc"), b"n").unwrap();
-    let mut disk = DiskController::new(base.clone());
+    let disk = DiskController::new(base.clone());
 
     let q = disk.resolve_path(r"C:\SQUARE~1\GAMEDI~1\Q~1.T_X").unwrap();
     assert!(q.ends_with("Square Soft, Inc/Game Dir/q.t,x"));
