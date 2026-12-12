@@ -325,7 +325,8 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         && matches!(d.state(RS_TEXTUREMAPBLEND), 2 | 6)
         && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
         && d.stage(0, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
-        && surface.as_ref().is_some_and(|s| s.format.a == 0);
+        && surface.is_some()
+        && !super::super::texture::has_alpha(cpu, texture);
     let fog = match (d.state(RS_FOGENABLE), d.state(RS_FOGTABLEMODE)) {
         (0, _) => Fog::Off,
         (_, pipeline::FOG_NONE) => Fog::Vertex,
@@ -822,7 +823,7 @@ fn palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
 
 /// A palette's entries (red, green, blue and flags each) as ARGB: the
 /// flags byte is the alpha if `caps` has DDPCAPS_ALPHA, else 255.
-fn argb_entries(caps: u32, entries: &[u8]) -> [u32; 256] {
+pub(super) fn argb_entries(caps: u32, entries: &[u8]) -> [u32; 256] {
     let mut out = [0xFF00_0000; 256];
     let alpha = caps & DDPCAPS_ALPHA != 0;
     for (o, [r, g, b, a]) in out.iter_mut().zip(entries.as_chunks::<4>().0) {

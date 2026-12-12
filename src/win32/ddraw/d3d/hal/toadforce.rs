@@ -1311,8 +1311,8 @@ fn bind_as(
         });
         if unit == 0 {
             first_alpha = surface
-                .and_then(|id| state(cpu).surface(id))
-                .map(|s| s.format.a != 0);
+                .filter(|&id| state(cpu).surface(id).is_some())
+                .map(|id| super::super::texture::has_alpha(cpu, id));
         }
         let (i, handle) = (unit as usize, unit + 1);
         match texture {

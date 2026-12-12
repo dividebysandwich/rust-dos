@@ -84,6 +84,27 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
     })
 }
 
+/// Whether the texture `id` has alpha of its own: alpha bits in its
+/// pixels, or a palette made with DDPCAPS_ALPHA, whose entries' fourth
+/// bytes are their alpha. Lemmings Revolution's sprites are 8-bit
+/// textures with such a palette, drawn with D3DTBLEND_MODULATE and an
+/// alpha test that leaves out their clear background.
+pub fn has_alpha(cpu: &mut Cpu, id: u32) -> bool {
+    let Some(s) = state(cpu).surface(id) else {
+        return false;
+    };
+    if s.format.a != 0 {
+        return true;
+    }
+    if s.format.flags & surface::DDPF_PALETTEINDEXED8 == 0 || s.palette == 0 {
+        return false;
+    }
+    let pal = s.palette;
+    super::super::this(cpu, pal)
+        .and_then(|(_, pid)| state(cpu).object(pid)?.palette.as_ref())
+        .is_some_and(|p| p.caps & super::super::palette::DDPCAPS_ALPHA != 0)
+}
+
 /// The top level of the face `face` (0 to 5: +x, -x, +y, -y, +z, -z)
 /// of the cube map whose root is `id`, if it was made with that face.
 pub fn cube_face(cpu: &mut Cpu, id: u32, face: u32) -> Option<u32> {
