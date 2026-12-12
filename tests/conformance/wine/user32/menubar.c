@@ -75,6 +75,26 @@ static void test_empty_menu_bar(void)
     client(w, &h, &top);
     ok(h == 200 && top == 10, "item deleted: client %d high at %d\n", h, top);
 
+    /* AppendMenu and DeleteMenu with no DrawMenuBar after them: the
+     * frame stays as it was until DrawMenuBar computes it again. */
+    ok(AppendMenuA(m, MF_STRING, 100, "File"), "AppendMenuA failed\n");
+    client(w, &h, &top);
+    ok(h == 200 && top == 10, "appended, no DrawMenuBar: client %d high at %d\n", h, top);
+    ok(SendMessageA(w, WM_NCHITTEST, 0, MAKELPARAM(20, 15)) == HTCLIENT,
+       "appended, no DrawMenuBar: the top is %ld\n",
+       (long)SendMessageA(w, WM_NCHITTEST, 0, MAKELPARAM(20, 15)));
+    DrawMenuBar(w);
+    ok(DeleteMenu(m, 0, MF_BYPOSITION), "DeleteMenu failed\n");
+    client(w, &h, &top);
+    ok(h == 200 - cy && top == 10 + cy, "deleted, no DrawMenuBar: client %d high at %d\n", h,
+       top);
+    ok(SendMessageA(w, WM_NCHITTEST, 0, MAKELPARAM(20, 15)) == HTMENU,
+       "deleted, no DrawMenuBar: the top is %ld\n",
+       (long)SendMessageA(w, WM_NCHITTEST, 0, MAKELPARAM(20, 15)));
+    DrawMenuBar(w);
+    client(w, &h, &top);
+    ok(h == 200 && top == 10, "deleted again: client %d high at %d\n", h, top);
+
     /* An overlapped window: the frame and the caption, no menu bar. */
     SetWindowLongA(w, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     SetWindowPos(w, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);

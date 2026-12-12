@@ -343,6 +343,17 @@ fn max_frame(style: u32, ex: u32) -> Rect {
     frame
 }
 
+/// Whether the client area of `hwnd` starts a menu bar's height or more
+/// below the top of its frame and caption: the room WM_NCCALCSIZE gave a
+/// menu bar when it last computed the frame (`menu::has_bar`).
+pub fn has_bar_room(state: &State, hwnd: u32) -> bool {
+    let Some(w) = state.window(hwnd) else {
+        return false;
+    };
+    let outer = adjust(Rect::default(), w.style, w.ex_style, false);
+    w.client.top >= w.rect.top - outer.top + super::sysparams::metric(15)
+}
+
 /// The client area for the window rectangle `r`: what DefWindowProcA's
 /// WM_NCCALCSIZE makes.
 pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
@@ -4419,9 +4430,11 @@ mod tests {
     #[test]
     fn a_maximized_overlapped_window_hides_its_thick_frame() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // A menu with an item: one with none takes no room.
+        let bar = super::super::menu::build_bar(&mut cpu, &[("File", &[])]);
         let w = Window {
             style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
-            id: 1,
+            id: bar,
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
