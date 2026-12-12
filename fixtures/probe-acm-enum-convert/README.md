@@ -71,11 +71,12 @@ ADPCM format at 32,000 Hz. Such a suggestion has dwFormatIndex 0 and
 cbwfx its own size (16 for PCM, 20 for IMA ADPCM, 50 for MS ADPCM),
 where the formats before it have the program's cbwfx.
 
-**SUGGEST lists each driver's suggestion once, with dwFormatIndex 0**
-(L&H Codecs gives four, one for each of its tags). MS-PCM suggests the
-PCM source itself, and the ADPCM codecs their ADPCM for PCM, and PCM of
-16 bits for their own ADPCM. With CONVERT as well, the list is
-SUGGEST's.
+**SUGGEST lists each driver's suggestions, with dwFormatIndex 0:** one
+from each driver that takes the source, but four from L&H Codecs and
+two from Microsoft CCITT G.711, one for each of their tags but PCM.
+MS-PCM suggests the PCM source itself, and the ADPCM codecs their ADPCM
+for PCM, and PCM of 16 bits for their own ADPCM. With CONVERT as well,
+the list is SUGGEST's.
 
 **NCHANNELS, NSAMPLESPERSEC and WBITSPERSAMPLE pick from those formats
 the ones with the source's channels, rate or bits.** With
@@ -101,12 +102,13 @@ tag.
 PCM converter opened, 15 bytes give MMSYSERR_INVALPARAM, 16 and 50
 list.
 
-pwfx holds the last format tried when the call returns, for CONVERT.
+When the call returns, pwfx holds for CONVERT the last standard format
+that Windows tried, which isn't a suggestion listed after it, or the
+source if it tried none, as with WBITSPERSAMPLE for an ADPCM source.
 For SUGGEST it holds the last suggestion, or a mix of the source and
 another driver's suggestion: with the IMA ADPCM codec opened and an MS
 ADPCM source, nothing is listed and pwfx comes back with IMA ADPCM's
-tag and the source's other fields. The built-in MSACM32 leaves there
-the last format it tried, or the source if it tried none. The program doesn't log whether
+tag and the source's other fields. The program doesn't log whether
 cbwfx stays at a suggestion's size after the call.
 
 The flags for wave devices list formats (INPUT 27, OUTPUT 119,
@@ -133,11 +135,15 @@ where Windows 98 SE asks the IMA ADPCM codec and lists none.
 With a driver opened, the callbacks on rust-dos get the same formats
 as on Windows 98 SE, with the same structure, for every source and flag
 tried, but PCM sources through a codec, which list nothing (#578). What
-differs is what pwfx holds after some calls: Windows writes into it
-standard formats that it tries and doesn't list (a codec's whole PCM
-list, the PCM converter's tag over an ADPCM source), and after a
-suggestion that CONVERT adds it holds the last standard format, where
-the built-in MSACM32 writes only the formats it lists and leaves the
-suggestion there. Windows also gives the callback such a suggestion
-with garbage in cbSize (29), past the 16 bytes that cbwfx says are
-there; rust-dos leaves the program's bytes there (#3999).
+differs is what pwfx holds after some calls. The built-in MSACM32
+writes into it each format of its list, those that NCHANNELS,
+NSAMPLESPERSEC or WBITSPERSAMPLE then drop included, and leaves there
+the last it wrote, or the source if its list is empty. Windows also
+writes into it formats that rust-dos doesn't (a codec's whole PCM list,
+the PCM converter's tag over an ADPCM source); after a suggestion that
+CONVERT adds it holds the last standard format, where rust-dos leaves
+the suggestion; and with WBITSPERSAMPLE it leaves an ADPCM source as it
+was, where rust-dos leaves the last PCM format it tried. Windows also
+gives the callback such a suggestion with garbage in cbSize (29), past
+the 16 bytes that cbwfx says are there; rust-dos leaves the program's
+bytes there (#4022).

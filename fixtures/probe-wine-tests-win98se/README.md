@@ -30,7 +30,12 @@ rust-dos three. `filtergraph.c:50` fails as RenderFile gives
 VFW_S_PARTIAL_RENDER (0x40258): part of the film wasn't rendered, for
 a reason the log doesn't show. `avisplitter.c:226` skips, as the test
 logs that `test.avi` "is not an avi riff file", though the file starts
-with "RIFF" and "AVI "; the log doesn't say why. `misc.c:114` skips a pair of classes it can't make.
+with "RIFF" and "AVI "; the log doesn't say why. `misc.c:114` skips
+the end of one aggregation test, as the filter graph has no
+IGraphConfig: both objects were made (lines 65 and 83 would skip
+otherwise), and its QueryInterface for IGraphConfig gave no interface,
+which the test accepts through `broken()` (its comment says that
+IGraphConfig came with DirectShow 9).
 
 The test sources of the D3DXOF and QUARTZ programs are added to
 `tests/conformance/` by #3994 and #3997.
