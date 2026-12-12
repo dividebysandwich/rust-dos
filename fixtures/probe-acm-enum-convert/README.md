@@ -183,9 +183,11 @@ rust-dos leaves the suggestion; and with WBITSPERSAMPLE it leaves an
 ADPCM source as it was, where rust-dos leaves the last PCM format it
 tried. The callback gets PCM formats with what pwfx held past their 16
 bytes, which on Windows can come from formats it wrote there first
-(cbSize 2 or 32), but for a suggestion that CONVERT adds: a codec's
-has cbSize 0 on both, and MS-PCM's cbSize 29 on Windows, which pwfx
-didn't hold before, where rust-dos leaves what it held. And after `acmFormatEnumW` from an ADPCM source, the structure's
+(cbSize 2 or 32), but for a suggestion that CONVERT adds: a codec's has
+cbSize 0 on Windows and MS-PCM's cbSize 29, neither of which pwfx held
+before or holds after the call, where rust-dos leaves what pwfx held.
+The log doesn't show whether Windows gives the callback a buffer of its
+own for these. And after `acmFormatEnumW` from an ADPCM source, the structure's
 dwFormatIndex, dwFormatTag and fdwSupport differ: CONVERT ends with
 index 15 on Windows, which tries all of the codec's 16 PCM formats, and
 10 on rust-dos; SUGGEST with tag 2 and support 0 on Windows, the
