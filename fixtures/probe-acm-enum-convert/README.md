@@ -31,8 +31,10 @@ byte less room than the opened driver's largest, 50 bytes with the
 OUTPUT, HARDWARE with OUTPUT). After "second part" it lists WFORMATTAG
 alone for PCM, with each format's driver; CONVERT and SUGGEST with no
 driver from sources that aren't quite right (PCM with nAvgBytesPerSec
-0, with a block align of 2 for 8-bit mono, of 12 bits, at 3, 500 and
-1,000,000 Hz, and MS ADPCM with a block align of 300); `acmFormatEnumW`
+0 or one more than its rate's bytes, with a block align of 2 for 8-bit
+mono, of 12 bits, at 3, 500 and 1,000,000 Hz, MS ADPCM and IMA ADPCM
+with nAvgBytesPerSec 0, and MS ADPCM with a block align of 300);
+`acmFormatEnumW`
 with CONVERT and SUGGEST, each callback logged, from 8-bit PCM, 32,000
 Hz PCM and MS ADPCM; a structure used again after CONVERT left a
 suggestion's cbwfx in it; and the WFORMATTAG calls with every driver but
@@ -111,8 +113,10 @@ WFORMATTAG, dwFormatTag 0 or another tag lists the same as the source's
 tag.
 
 **The source has to be one the driver takes.** PCM with
-nAvgBytesPerSec 0, with a block align that isn't its channels times its
-bytes, or of 12 bits lists nothing for CONVERT and SUGGEST. For PCM at
+nAvgBytesPerSec 0 or 11,026 for 11,025 bytes a second, with a block
+align that isn't its channels times its bytes, or of 12 bits lists
+nothing from any driver for CONVERT and SUGGEST. MS ADPCM and IMA ADPCM
+with nAvgBytesPerSec 0 list as with the right number. For PCM at
 3, 500 and 1,000,000 Hz, MS-PCM lists as for 32,000 Hz, its 16 and the
 source, named "0,003 Hz", "0,500 Hz" and "1000,000 Hz" ("8 Bit, Mono"
 and so on after them); fewer other drivers take 3 Hz. MS
@@ -177,6 +181,14 @@ whole PCM list, the PCM converter's tag over an ADPCM source); after a
 suggestion that CONVERT adds it holds the last standard format, where
 rust-dos leaves the suggestion; and with WBITSPERSAMPLE it leaves an
 ADPCM source as it was, where rust-dos leaves the last PCM format it
-tried. Windows also gives the callback a PCM format with what was in
-pwfx before past its 16 bytes (cbSize 2, 29 or 32), where rust-dos
-leaves the program's bytes there.
+tried. The callback gets PCM formats with what pwfx held past their 16
+bytes, which on Windows can come from formats it wrote there first
+(cbSize 2 or 32), but for a suggestion that CONVERT adds: a codec's
+has cbSize 0 on both, and MS-PCM's cbSize 29 on Windows, which pwfx
+didn't hold before, where rust-dos leaves what it held. And after `acmFormatEnumW` from an ADPCM source, the structure's
+dwFormatIndex, dwFormatTag and fdwSupport differ: CONVERT ends with
+index 15 on Windows, which tries all of the codec's 16 PCM formats, and
+10 on rust-dos; SUGGEST with tag 2 and support 0 on Windows, the
+callback's 1 and 1 on rust-dos, so a program that uses the structure
+again without clearing fdwSupport gets MMSYSERR_INVALPARAM on rust-dos
+alone.

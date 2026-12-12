@@ -440,19 +440,19 @@ no driver, largest format 50:
       MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 32 "22,050 Hz, 16 Bit, Stereo"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 32
     MS ADPCM mono 32000, flags 100000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 200000, room 50, dwFormatTag 2:
       MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
     MS ADPCM mono 32000, flags 120000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 140000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 180000, room 50, dwFormatTag 2:
-    = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+    = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 110000, room 50, dwFormatTag 2:
     = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 2 ch 1 rate 32000 avg 16189 align 512 bits 4 cb 32 [1012 7 256 0]
     MS ADPCM mono 32000, flags 220000, room 50, dwFormatTag 2:
@@ -507,19 +507,19 @@ no driver, largest format 50:
       Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 2 "22,050 Hz, 16 Bit, Stereo"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 2
     IMA ADPCM mono 32000, flags 100000, room 50, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 200000, room 50, dwFormatTag 17:
       Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
     IMA ADPCM mono 32000, flags 120000, room 50, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 140000, room 50, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 180000, room 50, dwFormatTag 17:
-    = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+    = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 110000, room 50, dwFormatTag 17:
     = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 50, pwfx tag 17 ch 1 rate 32000 avg 16110 align 512 bits 4 cb 2 [1017]
     IMA ADPCM mono 32000, flags 220000, room 50, dwFormatTag 17:
@@ -598,6 +598,10 @@ second part:
     = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 0 align 1 bits 8 cb 0
     PCM 8-bit mono 11025, avg 0, flags 200000, room 50, dwFormatTag 1:
     = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 0 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, avg 11026, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 11026 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, avg 11026, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 11026 align 1 bits 8 cb 0
     PCM 8-bit mono 11025, align 2, flags 100000, room 50, dwFormatTag 1:
     = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 8 cb 0
     PCM 8-bit mono 11025, align 2, flags 200000, room 50, dwFormatTag 1:
@@ -672,6 +676,20 @@ second part:
     = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 12 cb 0
     PCM 12-bit mono 11025, flags 200000, room 50, dwFormatTag 1:
     = 0, 0 formats; after: index 0 tag 1 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 12 cb 0
+    MS ADPCM mono 22050, avg 0, flags 100000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, avg 0, flags 200000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    IMA ADPCM mono 11025, avg 0, flags 100000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, avg 0, flags 200000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
     MS ADPCM mono 22050, align 300, flags 100000, room 50, dwFormatTag 2:
     = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 2 ch 1 rate 22050 avg 11155 align 300 bits 4 cb 32 [1012 7 256 0]
     MS ADPCM mono 22050, align 300, flags 200000, room 50, dwFormatTag 2:
@@ -1589,19 +1607,19 @@ each driver of rust-dos's three, opened:
       Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 20: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 2 "22,050 Hz, 16 Bit, Stereo"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 20, pwfx tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 2
     IMA ADPCM mono 32000, flags 100000, room 20, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 200000, room 20, dwFormatTag 17:
       Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 20, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
     IMA ADPCM mono 32000, flags 120000, room 20, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 140000, room 20, dwFormatTag 17:
-      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 180000, room 20, dwFormatTag 17:
-    = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 20, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 2
+    = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 20, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     IMA ADPCM mono 32000, flags 110000, room 20, dwFormatTag 17:
     = 0, 0 formats; after: index 0 tag 17 support 0 cbwfx 20, pwfx tag 17 ch 1 rate 32000 avg 16110 align 512 bits 4 cb 2 [1017]
     IMA ADPCM mono 32000, flags 220000, room 20, dwFormatTag 17:
@@ -1844,19 +1862,19 @@ each driver of rust-dos's three, opened:
       MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 32 "22,050 Hz, 16 Bit, Stereo"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 32
     MS ADPCM mono 32000, flags 100000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 200000, room 50, dwFormatTag 2:
       MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
     = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
     MS ADPCM mono 32000, flags 120000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 140000, room 50, dwFormatTag 2:
-      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32 "32,000 Hz, 16 Bit, Mono"
-    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1 cbwfx 16, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 180000, room 50, dwFormatTag 2:
-    = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 32
+    = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
     MS ADPCM mono 32000, flags 110000, room 50, dwFormatTag 2:
     = 0, 0 formats; after: index 0 tag 2 support 0 cbwfx 50, pwfx tag 2 ch 1 rate 32000 avg 16189 align 512 bits 4 cb 32 [1012 7 256 0]
     MS ADPCM mono 32000, flags 220000, room 50, dwFormatTag 2:

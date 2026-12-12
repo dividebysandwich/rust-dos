@@ -1710,14 +1710,15 @@ const ENUM_BITS: u32 = 0x0008_0000;
 
 /// A program that calls acmFormatEnumA with no driver, `flags` and an
 /// ACMFORMATDETAILSA whose pwfx, of 50 bytes, holds `source`. Its
-/// callback counts its calls and keeps the cbwfx and the rate of the
-/// last format it gets. It ends with the count, plus 64 if that cbwfx
-/// was 16 (the program's is 50), plus 128 if that rate was 32,000 Hz,
-/// or with 255 if the call failed.
+/// callback counts its calls and keeps the cbwfx, the rate and the
+/// cbSize of the last format it gets. It ends with the count, plus 32
+/// if that cbSize wasn't 0, plus 64 if that cbwfx was 16 (the
+/// program's is 50), plus 128 if that rate was 32,000 Hz, or with 255
+/// if the call failed.
 fn enums_conversions(flags: u32, source: &[u8]) -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[("MSACM32.DLL", &["acmFormatEnumA"])];
     // The ACMFORMATDETAILSA, pwfx at 0xB0, and after it the count, the
-    // last cbwfx and the last rate.
+    // last cbwfx, the last rate and the last cbSize.
     let mut data = vec![0u8; 0x120];
     data[0..4].copy_from_slice(&0x98u32.to_le_bytes());
     data[8..10].copy_from_slice(&source[0..2]);
@@ -1737,6 +1738,8 @@ fn enums_conversions(flags: u32, source: &[u8]) -> Vec<u8> {
         a.mov(eax, dword_ptr(eax + 0x10))?;
         a.mov(ecx, dword_ptr(eax + 4))?;
         a.mov(field(0x108), ecx)?;
+        a.movzx(ecx, word_ptr(eax + 16))?;
+        a.mov(field(0x10C), ecx)?;
         a.mov(eax, 1)?;
         a.ret_1(16)?;
         a.set_label(&mut over)?;
@@ -1750,9 +1753,14 @@ fn enums_conversions(flags: u32, source: &[u8]) -> Vec<u8> {
         let mut failed = a.create_label();
         let mut not_16 = a.create_label();
         let mut not_32000 = a.create_label();
+        let mut no_extra = a.create_label();
         a.test(eax, eax)?;
         a.jnz(failed)?;
         a.mov(eax, field(0x100))?;
+        a.cmp(field(0x10C), 0)?;
+        a.je(no_extra)?;
+        a.or(eax, 32)?;
+        a.set_label(&mut no_extra)?;
         a.cmp(field(0x104), 16)?;
         a.jne(not_16)?;
         a.or(eax, 64)?;
@@ -1828,10 +1836,21 @@ fn msacm32_lists_what_a_format_converts_to() {
     for (i, c) in coefficients.iter().enumerate() {
         ms[22 + 2 * i..24 + 2 * i].copy_from_slice(&c.to_le_bytes());
     }
+    // Both have the source's cbSize, 32, after their 16 bytes.
     let adpcm = enums_conversions(ENUM_CONVERT, &ms);
-    assert_eq!(run(Win98Se, "format_enum_convert_adpcm", adpcm).0, 2);
+    assert_eq!(run(Win98Se, "format_enum_convert_adpcm", adpcm).0, 2 + 32);
     let adpcm = enums_conversions(ENUM_SUGGEST, &ms);
-    assert_eq!(run(Win98Se, "format_enum_suggest_adpcm", adpcm).0, 1);
+    assert_eq!(run(Win98Se, "format_enum_suggest_adpcm", adpcm).0, 1 + 32);
+    // At 32,000 Hz, which no standard format has, only the suggestion:
+    // 16 bits, cbwfx 16, and a cbSize of 0.
+    let mut ms_32000 = ms.clone();
+    ms_32000[4..8].copy_from_slice(&32000u32.to_le_bytes());
+    ms_32000[8..12].copy_from_slice(&16189u32.to_le_bytes());
+    let adpcm = enums_conversions(ENUM_CONVERT, &ms_32000);
+    assert_eq!(
+        run(Win98Se, "format_enum_convert_adpcm_rate", adpcm).0,
+        1 + 64 + 128
+    );
     // With WFORMATTAG the formats have the source's tag, MS ADPCM, which
     // no codec converts MS ADPCM to: nothing, and no error.
     let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &ms);
@@ -1840,8 +1859,8 @@ fn msacm32_lists_what_a_format_converts_to() {
     // codec, which lists the PCM it decodes to, none of it from PCM.
     let tag = enums_conversions(ENUM_CONVERT | ENUM_TAG, &pcm_8);
     assert_eq!(run(Win98Se, "format_enum_convert_tag_pcm", tag).0, 0);
-    // PCM whose nAvgBytesPerSec isn't its rate's bytes: the converter
-    // doesn't take it.
+    // PCM whose nAvgBytesPerSec isn't its rate times its block align:
+    // no driver takes it.
     let mut no_average = pcm_8.clone();
     no_average[8..12].copy_from_slice(&0u32.to_le_bytes());
     let average = enums_conversions(ENUM_CONVERT, &no_average);

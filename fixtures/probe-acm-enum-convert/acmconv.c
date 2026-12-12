@@ -216,11 +216,20 @@ static void make_sources(void)
     full_sources = source_count;
     /* Odd ones, tried with no driver only. */
     add_source("PCM 8-bit mono 11025, avg 0", WAVE_FORMAT_PCM, 1, 11025, 0, 1, 8, 0);
+    add_source("PCM 8-bit mono 11025, avg 11026", WAVE_FORMAT_PCM, 1, 11025, 11026, 1, 8, 0);
     add_source("PCM 8-bit mono 11025, align 2", WAVE_FORMAT_PCM, 1, 11025, 22050, 2, 8, 0);
     pcm("PCM 8-bit mono 3", 1, 3, 8);
     pcm("PCM 16-bit mono 500", 1, 500, 16);
     pcm("PCM 16-bit mono 1000000", 1, 1000000, 16);
     pcm("PCM 12-bit mono 11025", 1, 11025, 12);
+    w = add_source("MS ADPCM mono 22050, avg 0", WAVE_FORMAT_ADPCM, 1, 22050, 0, 512, 4, 32);
+    extra = (WORD *)(w + 1);
+    extra[0] = 1012;
+    extra[1] = 7;
+    copy(extra + 2, coefficients, sizeof coefficients);
+    w = add_source("IMA ADPCM mono 11025, avg 0", WAVE_FORMAT_IMA_ADPCM, 1, 11025, 0, 256, 4, 2);
+    extra = (WORD *)(w + 1);
+    extra[0] = 505;
     w = add_source("MS ADPCM mono 22050, align 300", WAVE_FORMAT_ADPCM, 1, 22050, 11155, 300, 4,
                    32);
     extra = (WORD *)(w + 1);

@@ -360,13 +360,23 @@ fn listed(t: &Task) -> Vec<Listed> {
                 builtin::decoder_of(source_tag).is_some_and(|d| d.id == codec.id)
             }
     };
+    // A suggestion is the 16 bytes of WAVEFORMAT, and the callback gets
+    // what pwfx held past them, but for one that CONVERT adds from a
+    // codec, which is WAVEFORMATEX with cbSize 0
+    // (`fixtures/probe-acm-enum-convert`, the 32,000 Hz ADPCM rows).
     let suggestion = |codec: &Builtin| {
         let bits = if source_tag == WAVE_FORMAT_PCM {
             t.var(V_BITS) as u16
         } else {
             16
         };
-        converts(codec).then(|| pcm_format_bytes(channels, rate, bits))
+        converts(codec).then(|| {
+            let mut wfx = pcm_format_bytes(channels, rate, bits);
+            if mode == MODE_CONVERT && !codec.converts_pcm() {
+                wfx.extend(0u16.to_le_bytes());
+            }
+            wfx
+        })
     };
     // The tag the formats must have with WFORMATTAG, 0 without.
     let wanted = t.var(V_TAG) as u16;
@@ -402,10 +412,12 @@ fn listed(t: &Task) -> Vec<Listed> {
                 }
             }
         }
-        if !makes(WAVE_FORMAT_PCM) || list[first..].iter().any(|l| l.wfx == suggested) {
+        let is_it = |l: &Listed| l.wfx.get(..16) == suggested.get(..16);
+        if !makes(WAVE_FORMAT_PCM) || list[first..].iter().any(is_it) {
             continue;
         }
-        let size = (mode == MODE_CONVERT).then_some(suggested.len() as u32);
+        // Its cbwfx is 16 bytes, also with a codec's cbSize after them.
+        let size = (mode == MODE_CONVERT).then_some(16);
         list.push(Listed {
             codec,
             tag: WAVE_FORMAT_PCM,
@@ -437,8 +449,7 @@ fn windows_choice(tag: u16, only: Option<&'static Builtin>) -> Option<&'static B
     chosen.map(|(codec, _)| codec)
 }
 
-/// PCM of `channels`, `rate` and `bits` as a 16-byte WAVEFORMAT, as
-/// the drivers write the PCM they suggest.
+/// PCM of `channels`, `rate` and `bits` as a 16-byte WAVEFORMAT.
 fn pcm_format_bytes(channels: u16, rate: u32, bits: u16) -> Vec<u8> {
     let align = channels * bits / 8;
     let mut wfx = Vec::with_capacity(16);
@@ -553,9 +564,10 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     } else {
         MODE_STANDARD
     };
-    // Windows 98 SE's converter also wants nAvgBytesPerSec to be the
-    // rate's bytes: with 0 there, CONVERT and SUGGEST list nothing
-    // (`fixtures/probe-acm-enum-convert`).
+    // A PCM source also needs nAvgBytesPerSec to be its rate times its
+    // block align: with 0 or one more, no driver of Windows 98 SE lists
+    // anything for CONVERT or SUGGEST, where ADPCM with 0 lists as with
+    // the right number (`fixtures/probe-acm-enum-convert`).
     let taken = match tag {
         WAVE_FORMAT_PCM => super::pcm_format(cpu, format).is_some_and(|p| {
             let rate = cpu.bus.guest_read_32(format + 4);
