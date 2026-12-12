@@ -149,7 +149,7 @@ Steps, in this order:
 2. Review it, with the fixes applied, by running this against it:
 
    ```
-   /code-review high --fix Make judgement calls based on long-term quality and robust architecture rather than small scope or simplicity, do not postpone decisions to later unless there is no clearly better option (in which case create a GitHub issue to address this later), explain judgement calls made in comments to the reviewed PR. Commit and push review fixes to the PR branch. Treat claims in the PR description as unverified: check each one against the code, and report any the code doesn't support.
+   /code-review xhigh --fix Make judgement calls based on long-term quality and robust architecture rather than small scope or simplicity, do not postpone decisions to later unless there is no clearly better option (in which case create a GitHub issue to address this later), explain judgement calls made in comments to the reviewed PR. Commit and push review fixes to the PR branch. Treat claims in the PR description as unverified: check each one against the code, and report any the code doesn't support.
    ```
 
    The review runs in a fresh agent, not in the context that wrote the
@@ -166,6 +166,13 @@ Steps, in this order:
    real, or the specification or real Windows behaviour it contradicts.
    Disagreeing isn't evidence. List each rejected finding and its
    evidence in the comment that explains the review's judgement calls.
+
+   A change to what the emulated BIOS, DOS, Windows or hardware does for
+   a program also gets an evidence pass, in another fresh agent, after
+   the review's fixes and before step 3: it checks that the evidence
+   settles each claim about the real system and that the code does what
+   it shows. **Read "The evidence pass" in `docs/real-behaviour.md`** for
+   its prompt and what to do with what it finds.
 
    A change to what the emulated system does for a program fixes the
    confirmed findings about the calls it changes, and about those that
@@ -208,6 +215,10 @@ Steps, in this order:
    "Checks in proportion to the change" (below) says how much checking
    that takes, and when the description needs a "Regression check"
    section.
+
+   A change that step 2's evidence pass covers goes ready only once the
+   pass has run on its last code change and each of its findings is
+   settled, as `docs/real-behaviour.md` says.
 
    Before it is marked ready, check that it still merges with main. Fetch
    both and run `git merge-tree --write-tree origin/main origin/<branch>`:
