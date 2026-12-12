@@ -765,7 +765,7 @@ Doesn't reach:
 | | No One Lives Forever GOTY, `fixtures/no-one-lives-forever/game-start.plan.json`, 200000 (#3730) | DMUSIC's port and IKsControl: the Waves reverb and the effects (4 bytes) | `[W32]` `DMUSIC.Ks_Property` | yes |
 | ACM | Demolition Racer's WMA music through `msaud32.acm` on `installed-wma` (#2178) | Windows 98 SE's seven stock codecs listed before it | `[W32]` `acmFormatSuggest`, `OpenDriver`; `audio.peak` | yes |
 | | Warhammer 40,000: Chaos Gate `fixtures/chaos-gate/intro-menu.plan.json`, 200000 (#2954) | the built-in drivers: `acmDriverEnum` and `acmDriverDetailsA` of all three at start, then, once the film ends at 60 s, 69 streams on the MS ADPCM codec's handle and 207 `acmStreamConvert` calls by 90 s (2ec1064b) | `[W32]` `acmDriverOpen`, `acmStreamConvert`; the audio peaks from 70 s on | yes |
-| | Enemy Nations `fixtures/enemy-nations/start.plan.json`, 200000 (#3985) | the built-in drivers' standard formats: `acmFormatTagDetailsA` for the largest, `acmFormatEnumA` with WFORMATTAG, NCHANNELS, NSAMPLESPERSEC and WBITSPERSAMPLE for MS ADPCM (4 calls), and 2 `acmStreamOpen` from what it finds (f851e187d) | `[W32]` `acmFormatEnumA`, `acmStreamOpen`; the audio peaks | yes |
+| | Enemy Nations `fixtures/enemy-nations/start.plan.json`, 200000 (#3985) | the built-in drivers' standard formats: `acmFormatTagDetailsA` for the largest, `acmFormatEnumA` with WFORMATTAG, NCHANNELS, NSAMPLESPERSEC and WBITSPERSAMPLE for MS ADPCM (4 calls), and 2 `acmStreamOpen` from what it finds (f851e187d, 9a0139733) | `[W32]` `acmFormatEnumA`, `acmStreamOpen`; the audio peaks | yes |
 
 Doesn't reach:
 

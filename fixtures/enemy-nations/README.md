@@ -41,11 +41,11 @@ ToadForce drawn in software (checked at every stop), `pentium_ii`,
 
 ### Results
 
-Builds: main at 71cf60b05, and f851e187d of #3985 (acmFormatEnum's
-CONVERT and SUGGEST, which keep the listing this call takes on its own
-code path). One run of each. `compare.py` finds the two runs identical
-at all 12 stops: the machine's results, pictures, named answers and
-audio peaks.
+Builds: main at 71cf60b05, and f851e187d and 9a0139733 of #3985
+(acmFormatEnum's CONVERT and SUGGEST, which keep the listing this call
+takes on its own code path). One run of each. `compare.py` finds each
+branch run identical to main's at all 12 stops: the machine's results,
+pictures, named answers and audio peaks.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Audio peak |
 |---|---|---|---|
