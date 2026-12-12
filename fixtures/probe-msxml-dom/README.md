@@ -85,6 +85,11 @@ on main at 6e0e7a8fb, `results-rust-dos-main.txt`, and on this branch,
   that finds nothing gives S_OK and an empty list; selectSingleNode
   gives S_FALSE and leaves its out pointer as it was. A pattern MSXML
   can't read gives E_FAIL. Names match with case.
+- **Comparing with a number.** A filter's value may be a number
+  without quotes, as in Etherlords' mission files (`player[@id=1]`).
+  The text then matches as a number: `[@id=2]`, `[@id = 2]`,
+  `[@id=2.0]` and `[@id=02]` all select the node whose id is "2",
+  `[@id!=2]` the other one, and `[@id=-1]` none.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and

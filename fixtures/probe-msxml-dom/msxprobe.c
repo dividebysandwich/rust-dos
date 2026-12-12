@@ -744,6 +744,12 @@ static void walk(IXMLDOMDocument *doc, const char *label)
     select_log(buf, rn, ".//b");
     select_log(buf, rn, "@a");
     select_log(buf, rn, "nodes/node[@id='2']");
+    select_log(buf, rn, "nodes/node[@id=2]");
+    select_log(buf, rn, "nodes/node[@id = 2]");
+    select_log(buf, rn, "nodes/node[@id=2.0]");
+    select_log(buf, rn, "nodes/node[@id=02]");
+    select_log(buf, rn, "nodes/node[@id!=2]");
+    select_log(buf, rn, "nodes/node[@id=-1]");
     select_log(buf, rn, "nodes/node[1]");
     select_log(buf, rn, "nodes/node[0]");
     select_log(buf, rn, "nodes/node/@id");

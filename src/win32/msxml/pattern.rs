@@ -353,6 +353,12 @@ mod tests {
         assert_eq!(list(".//b").unwrap(), "b b");
         assert_eq!(list("@a").unwrap(), "a");
         assert_eq!(list("nodes/node[@id='2']").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id=2]").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id = 2]").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id=2.0]").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id=02]").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id!=2]").unwrap(), "node");
+        assert_eq!(list("nodes/node[@id=-1]").unwrap(), "");
         assert_eq!(list("nodes/node[1]").unwrap(), "node");
         assert_eq!(list("nodes/node[0]").unwrap(), "node");
         assert_eq!(list("nodes/node/@id").unwrap(), "id id");
