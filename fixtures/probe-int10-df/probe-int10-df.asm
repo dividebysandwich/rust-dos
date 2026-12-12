@@ -146,6 +146,65 @@ probe:
     pop ax
     record_flags
 
+    ; INT 10h AH=13h: write a string (AL=0: character only,
+    ; ES:BP = the string, CX = length).
+    mov ax, 1300h
+    mov bp, msg13
+    mov cx, 0001h
+    mov dx, 0000h
+    mov bx, 0007h
+    std
+    int 10h
+    pushf
+    pop ax
+    record_flags
+
+    ; INT 10h AH=02h: set the cursor position (page 0, row 5,
+    ; column 10).
+    mov ah, 02h
+    mov bh, 00h
+    mov dx, 050Ah
+    std
+    int 10h
+    pushf
+    pop ax
+    record_flags
+
+    ; INT 10h AH=03h: read the cursor position (page 0).
+    mov ah, 03h
+    mov bh, 00h
+    std
+    int 10h
+    pushf
+    pop ax
+    record_flags
+
+    ; INT 10h AH=08h: read the character and attribute at the
+    ; cursor (page 0).
+    mov ah, 08h
+    mov bh, 00h
+    std
+    int 10h
+    pushf
+    pop ax
+    record_flags
+
+    ; INT 15h AH=88h: extended memory size in KB.
+    mov ax, 8800h
+    std
+    int 15h
+    pushf
+    pop ax
+    record_flags
+
+    ; INT 1Ah AH=00h: timer ticks in CX:DX, midnight flag in AL.
+    mov ah, 00h
+    std
+    int 1Ah
+    pushf
+    pop ax
+    record_flags
+
     jmp finish
 
 flagsave: dw 0
@@ -155,3 +214,5 @@ palette17:
 
 dacblock:
     times 48 db 3Fh
+
+msg13: db 'A'

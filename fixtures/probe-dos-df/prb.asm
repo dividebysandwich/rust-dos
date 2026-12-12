@@ -125,6 +125,52 @@ start:
     mov di, 'K'
     call record
 
+    ; L: INT 25h, read sector 0 of drive C: (AL=2) into
+    ; sectorbuf. INT 25h returns by RETF with the caller's
+    ; flags still on the stack, so the value to record is
+    ; that stacked word, taken with pop ax.
+    mov al, 02h
+    mov cx, 0001h
+    mov dx, 0000h
+    mov bx, sectorbuf
+    std
+    int 25h
+    pop ax
+    mov di, 'L'
+    call record
+
+    ; M: INT 21h AH=47h, get the current directory of the
+    ; default drive into cwdbuf (DS:SI, DL=0).
+    mov ah, 47h
+    mov dl, 00h
+    mov si, cwdbuf
+    std
+    int 21h
+    pushf
+    pop ax
+    mov di, 'M'
+    call record
+
+    ; N: INT 21h AH=3Bh, change the current directory to DOS.
+    mov ah, 3Bh
+    mov dx, dosdir
+    std
+    int 21h
+    pushf
+    pop ax
+    mov di, 'N'
+    call record
+
+    ; O: INT 21h AH=3Bh, change back to the root directory.
+    mov ah, 3Bh
+    mov dx, rootdir
+    std
+    int 21h
+    pushf
+    pop ax
+    mov di, 'O'
+    call record
+
     ; Append "done" and write the buffer to PRB.TXT.
     mov si, donemsg
     call appends
@@ -214,5 +260,9 @@ msgx: db 'X'
 tmpname: db 'PRB2.TMP', 0
 logname: db 'PRB.TXT', 0
 donemsg: db 'done$'
+dosdir: db 'DOS', 0
+rootdir: db '\', 0
+cwdbuf: times 81 db 0
+sectorbuf: times 512 db 0
 
 outbuf: times 512 db 0

@@ -18,7 +18,11 @@ python3 tools/bios_probe.py fixtures/probe-int10-df/probe-int10-df.asm \
 
 `results.txt` is that run (86Box 6.0, the five vendor ROMs,
 no input), on the fixed rust-dos build: every machine,
-rust-dos included, left flags `0646h` for every test: DF
-(0400h) set, as the caller left it. Before the fix,
-rust-dos left `0246h` on all 13 tests and the runner
-marked each one as differing from every real BIOS.
+rust-dos included, left DF (0400h) set on every test, as
+the caller left it, and the same flags word (`0646h`) on
+all but the last test. Test 18 (INT 1Ah AH=00h) is the one
+the runner marks: the real BIOSes left `0696h` there (SF
+set by their tick comparison) where rust-dos left
+`0646h`; DF is set in both. Before the fix, rust-dos left
+`0246h` on every test: DF cleared, differing from every
+real BIOS on all of them.
