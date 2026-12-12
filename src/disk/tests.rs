@@ -2178,9 +2178,12 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     assert!(disk.is_file(r"C:\PATCH.DAT"));
     let handle = disk.open_file(r"C:\PATCH.DAT", 0, PSP).unwrap();
     disk.close_file(handle);
-    // A name not looked for before is looked for in a fresh read at once.
+    // A name not looked for before, which the read less than `TRUST` ago
+    // lacked, is missing too, and is looked for again after that.
     fs::write(root.join("Other.dat"), b"x").unwrap();
     age(&root);
+    assert!(!disk.is_file(r"C:\OTHER.DAT"));
+    disk.host_dirs.expire();
     assert!(disk.is_file(r"C:\OTHER.DAT"));
     // A search for one name looks it up the same way.
     let list = |disk: &DiskController, spec: &str| -> Vec<String> {
@@ -2197,6 +2200,28 @@ fn a_name_missing_from_a_kept_folder_is_looked_for_again() {
     fs::write(root.join("PATCH3.DAT"), b"x").unwrap();
     age(&root);
     assert_eq!(list(&disk, r"C:\PATCH*.DAT"), ["PATCH.DAT", "PATCH2.DAT", "PATCH3.DAT"]);
+}
+
+/// Polaris SnoCross looks for thousands of texture files a folder lacks in
+/// one load, each name once or twice: the folder is read once for them
+/// all within `TRUST`, and once more after it.
+#[test]
+fn many_names_a_folder_lacks_read_it_once() {
+    let root = scratch("host_dir_cache_many_missing");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let disk = DiskController::new(root.clone());
+    assert!(disk.is_file(r"C:\GAME.EXE"));
+    disk.host_dirs.expire();
+    let reads = disk.host_dirs.reads.get();
+    for i in 0..100 {
+        assert!(!disk.is_file(&format!(r"C:\TEX{i}.IMG")));
+        assert!(disk.list_directory(&format!(r"C:\TEX{i}_S.IMG"), 0).unwrap().is_empty());
+    }
+    assert_eq!(disk.host_dirs.reads.get(), reads + 1);
+    disk.host_dirs.expire();
+    assert!(!disk.is_file(r"C:\TEX0.IMG"));
+    assert_eq!(disk.host_dirs.reads.get(), reads + 2);
 }
 
 #[test]
