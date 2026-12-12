@@ -1,4 +1,6 @@
 version C0000A04
+class .txt "txtfile"
+class .hlp "hlpfile"
 E1 open wld must-exist savegame: flags 0008180C typed savegame
   box "Open": savegame/File not found./Please verify the correct file name was given.
   returned 0 error 0 file "" offset 0 extension 0 extdiff 0
@@ -284,4 +286,45 @@ N72 open NULL new.game: flags 0008080C typed new.game
 N73 open wld must-exist nofolder\new.txt: flags 0008180C typed nofolder\new.txt
   box "Open": C:\DEFEXT\D\nofolder\new.txt/Path does not exist./Check the path and try again.
   returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+N74 open txt, *.*, picture.bmp: flags 0008080C typed picture.bmp
+  returned 1 error 0 file "C:\DEFEXT\D\picture.bmp" offset 12 extension 20 extdiff 1
+N75 open txt, *.*, config.ini: flags 0008080C typed config.ini
+  returned 1 error 0 file "C:\DEFEXT\D\config.ini" offset 12 extension 19 extdiff 1
+N76 open txt, *.*, sound.wav: flags 0008080C typed sound.wav
+  returned 1 error 0 file "C:\DEFEXT\D\sound.wav" offset 12 extension 18 extdiff 1
+N77 save txt, *.*, sound.wav: flags 0008080C typed sound.wav
+  returned 1 error 0 file "C:\DEFEXT\D\sound.wav" offset 12 extension 18 extdiff 1
+N78 multi wld create-prompt "missing", Yes: flags 00082A0C typed "missing"
+  box "Open": C:\DEFEXT\D\missing/This file does not exist./Do you want to create it?
+  returned 1 error 0 file "C:\DEFEXT\D\missing" offset 12 extension 0 extdiff 1
+  title "missing"
+N79 multi wld "sub" (a folder): flags 00080A0C typed "sub"
+  still open: folder "C:\DEFEXT\D\sub" name ""sub""
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+  title ""
+N80 multi wld "*.txt": flags 00080A0C typed "*.txt"
+  still open: folder "C:\DEFEXT\D" name ""*.txt""
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+  title ""
+N81 multi wld "nofolder\missing": flags 00080A0C typed "nofolder\missing"
+  box "Open": C:\DEFEXT\D\nofolder\missing/Path does not exist./Check the path and try again.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+  title ""
+N82 multi wld must-exist "notes.txt": flags 00081A0C typed "notes.txt"
+  returned 1 error 0 file "C:\DEFEXT\D\notes.txt" offset 12 extension 18 extdiff 1
+  title "notes.txt"
+N83 multi save wld overwrite-prompt "savegame", Yes: flags 00080A0E typed "savegame"
+  box "Save As": C:\DEFEXT\D\savegame.wld already exists./Do you want to replace it?
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+  title "savegame.wld"
+N84 multi wld must-exist "savegame": flags 00081A0C typed "savegame"
+  box "Open": savegame/File not found./Please verify the correct file name was given.
+  returned 0 error 0 file "" offset 0 extension 0 extdiff 0
+  title ""
+N85 multi wld no-validate "missing" "other": flags 00080B0C typed "missing" "other"
+  returned 1 error 0 file "C:\DEFEXT\D|missing|other" offset 12 extension 0 extdiff 0
+  title ""
+N86 multi wld no-validate "savegame": flags 00080B0C typed "savegame"
+  returned 1 error 0 file "C:\DEFEXT\D\savegame.wld" offset 12 extension 21 extdiff 0
+  title "savegame.wld"
 done

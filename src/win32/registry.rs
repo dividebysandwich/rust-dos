@@ -252,6 +252,11 @@ const SEED: &str = r#"REGEDIT4
 @="C:\\WINDOWS\\SYSTEM"
 "#;
 
+/// The extensions a fresh Windows 98 SE has a key for under
+/// HKEY_CLASSES_ROOT (classes98.reg). They go in before the seed and
+/// the registry file, so that their keys win.
+const CLASSES_98_SEED: &str = include_str!("classes98.reg");
+
 /// The registrations of MSXML.DLL's DOM document classes (msxml/mod.rs),
 /// as Windows 98 SE has them from its Internet Explorer 5
 /// (fixtures/probe-msxml-dom), without the type library that the
@@ -432,6 +437,11 @@ impl Registry {
     /// .reg file) put over it, and the version's values over that.
     pub fn seeded(text: Option<&str>, version: super::version::WindowsVersion) -> Registry {
         let mut registry = Registry::empty();
+        // Windows 98's extension keys come first, so that RegEnumKeyEx
+        // gives them in its order, .txt and .hlp among them.
+        if version.is_98() {
+            registry.import(CLASSES_98_SEED);
+        }
         registry.import(SEED);
         if version.is_98() {
             registry.import(MSXML_SEED);

@@ -15,7 +15,9 @@ OK button's checks that the extension meets: names typed with an
 extension, in quotes, in a folder that isn't there or with a dot in its
 name, OFN_NOVALIDATE, OFN_CREATEPROMPT, file types with several
 patterns or in upper case, a custom filter, no filter, CDM_SETDEFEXT,
-and what lpstrFile and nFileExtension hold after a failure.
+what lpstrFile and nFileExtension hold after a failure, extensions
+that Windows registers (`bmp`, `ini`, `wav`), and one name in quotes
+where several may be chosen.
 
 ## The program
 
@@ -37,6 +39,14 @@ whether Flags has OFN_EXTENSIONDIFFERENT. A dialog that OK leaves open
 with no message box is logged with its folder and File name text. In
 the "filled" cases lpstrFile starts with 40 `X` and nFileOffset and
 nFileExtension with 7777h, so the log shows what the dialog wrote.
+Cases N78 to N86 also log lpstrFileTitle.
+
+Before the cases, the log lists each extension that HKEY_CLASSES_ROOT
+has a key for, with the key's default value (`class` lines): 189 on
+the Windows 98 SE image, a plain installation made as
+[guest-probes.md](../../docs/guest-probes.md) says, with no program
+installed after it. `src/win32/classes98.reg` gives the built-in
+Windows 98 these keys.
 
 The cases are named by dialog: E for the Explorer-style Open dialog, S
 for its Save dialog, O for the old-style dialog (a hook without
@@ -108,10 +118,11 @@ Nothing in the log changes from run to run.
 - **Save.** The Save dialogs check no OFN_FILEMUSTEXIST (S7), and the
   replace prompt names the full path with the extension (S1, O11, N44).
 - **A typed extension.** The Explorer-style dialogs keep an extension
-  that is `lpstrDefExt`, in any case, or has a type in the registry
-  (`txt`), and add one to any other: `new.game` becomes `new.game.wld`
-  in Open and Save, but `save.game`, which is there, stays (N1 to N7,
-  N61 to N64, N68 to N72). The old-style dialog keeps any typed
+  that is `lpstrDefExt`, in any case, or has a key under
+  HKEY_CLASSES_ROOT (`txt`, `bmp`, `ini`, `wav`), and add one to any
+  other: `new.game` becomes `new.game.wld` in Open and Save, but
+  `save.game`, which is there, stays (N1 to N7, N61 to N64, N68 to N72,
+  N74 to N77). The old-style dialog keeps any typed
   extension (N8 to N10, N65 to N67). The file type's extension keeps
   the case it has in the filter, `notes.TXT` (N26 to N28).
 - **Which name the boxes give.** The Explorer-style dialog checks the
@@ -131,9 +142,20 @@ Nothing in the log changes from run to run.
   an extension is the same in a folder with a dot in its name (N45 to
   N48).
 - **Quotes.** The Explorer-style dialog takes a name in quotes as it
-  is, with no extension (N49, N50), and one that takes several names
-  takes it as a list of one, which gets the extension (N51). The
-  old-style dialog says "The above file name is invalid." (N52, N53).
+  is, with no extension (N49, N50). The old-style dialog says "The
+  above file name is invalid." (N52, N53).
+- **Quotes where several names may be chosen.** With
+  OFN_ALLOWMULTISELECT the Explorer-style dialog takes one quoted name
+  as a list of one, as it takes several (N51, N78 to N86): lpstrFile
+  gets the folder and the name, which gets the extension, nFileExtension
+  is 0, lpstrFileTitle stays empty and no OFN_EXTENSIONDIFFERENT is set
+  (`notes.txt` with "wld", N82). A folder (`sub`, beside `sub.wld`) or a
+  pattern (`*.txt`) is taken as a file name (N79, N80). A missing folder
+  gets "Path does not exist", naming it as typed (N81). OFN_CREATEPROMPT
+  asks nothing: a missing file gets "File not found", as with
+  OFN_FILEMUSTEXIST (N78). In Save, OFN_OVERWRITEPROMPT asks about the
+  file by its full path (N83). Under OFN_NOVALIDATE each name still
+  gets the extension (N85, N86).
 - **Patterns.** The file type's first pattern gives the extension
   (`*.sav;*.wld`: `sav`, N22), also with a name before the wildcard
   (`save*.wld`, N25); `*.w?d` and `*` give `lpstrDefExt` (N23, N24).
@@ -153,7 +175,8 @@ Nothing in the log changes from run to run.
 
 ## rust-dos
 
-On main, 73 of the 123 cases differ from Windows 98 SE:
+On main, 82 of the 136 cases differ from Windows 98 SE, and the
+registry has keys for two extensions, `.txt` and `.hlp`:
 
 - The Explorer-style Open dialog checked OFN_FILEMUSTEXIST before it
   added an extension, so `savegame` and `notes` got "File not found"
@@ -170,8 +193,9 @@ On main, 73 of the 123 cases differ from Windows 98 SE:
   was there (O3, O12, O15), and gave nFileExtension 0 for a file
   without an extension (O6, O10, O13, O16).
 - The boxes' texts and the names in them, OFN_NOVALIDATE, quotes,
-  folders named with the extension, the filter's case and CDM_SETDEFEXT
-  differ as the N cases listed above show.
+  folders named with the extension, the filter's case, CDM_SETDEFEXT
+  and one quoted name where several may be chosen differ as the N cases
+  listed above show.
 
 With #3951's change, `results-rust-dos-branch.txt` is the same as
 `results-win98se-86box.txt`, line for line.

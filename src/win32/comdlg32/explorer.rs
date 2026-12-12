@@ -192,6 +192,7 @@ const T_SPEC: u16 = EXPLORER_FIRST + 15;
 const T_FILE_PATH: u16 = EXPLORER_FIRST + 16;
 const T_RESULT: u16 = EXPLORER_FIRST + 17;
 const T_NEW_FOLDER: u16 = EXPLORER_FIRST + 18;
+const T_CONFIRM_SEVERAL: u16 = EXPLORER_FIRST + 19;
 
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
     let dlg = c.hwnd;
@@ -300,6 +301,13 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         T_CONFIRM => {
             if c.last == IDYES {
                 finish(cpu, &mut d, c.word(0) != 0, &mut o);
+            }
+        }
+        T_CONFIRM_SEVERAL => {
+            if c.last == IDYES {
+                let names = quoted(d.text.trim_end());
+                let (read_only, confirmed) = (c.word(0) != 0, c.word(1) as usize);
+                open_several(cpu, &mut d, &names, read_only, confirmed, &mut o);
             }
         }
         T_FILEOK => {
@@ -948,7 +956,7 @@ fn open(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
     if d.flags & OFN_ALLOWMULTISELECT != 0 && text.contains('"') {
         let names = quoted(&text);
         if !names.is_empty() {
-            open_several(cpu, d, &names, read_only, o);
+            open_several(cpu, d, &names, read_only, 0, o);
             return;
         }
     } else if text.len() > 2 && text.starts_with('"') && text.ends_with('"') {
@@ -1099,14 +1107,28 @@ fn file_ok(cpu: &Cpu, d: &FileDlg, o: &mut Ops) {
     }
 }
 
-/// Several files chosen: lpstrFile gets the folder, then each name,
-/// each after a 0, and a 0 after the last. Each name takes an
-/// extension as one file does, and the check of OFN_FILEMUSTEXIST names
-/// the file as typed. Windows 98 SE writes the folder, nFileOffset and
+/// Names in quotes, one or several: lpstrFile gets the folder, then
+/// each name, each after a 0, and a 0 after the last. Windows 98 SE
+/// takes each as a file: a folder or a pattern isn't opened or made
+/// the filter, and no OFN_EXTENSIONDIFFERENT is set. Each name takes an
+/// extension as one file does, under OFN_NOVALIDATE too. Unless that is
+/// set, a name in a folder that isn't there gets "Path does not exist"
+/// and, in Open, a file that isn't there "File not found", OFN_CREATEPROMPT
+/// asking for it as OFN_FILEMUSTEXIST does, both naming the file as
+/// typed; in Save, OFN_OVERWRITEPROMPT asks about each file that is
+/// there, by its full path. Windows writes the folder, nFileOffset and
 /// an nFileExtension of 0 first, then each name once it is checked, so
 /// a program whose second file isn't there finds the folder and the
-/// first name after Cancel (fixtures/probe-file-dialog-defext).
-fn open_several(cpu: &mut Cpu, d: &mut FileDlg, names: &[String], read_only: bool, o: &mut Ops) {
+/// first name after Cancel (fixtures/probe-file-dialog-defext, N32 and
+/// N78 to N86). `confirmed` names are past their replace prompt.
+fn open_several(
+    cpu: &mut Cpu,
+    d: &mut FileDlg,
+    names: &[String],
+    read_only: bool,
+    confirmed: usize,
+    o: &mut Ops,
+) {
     let dir = folder(&d.dir);
     let mut out = crate::dosstr::to_bytes(&dir);
     out.push(0);
@@ -1126,20 +1148,47 @@ fn open_several(cpu: &mut Cpu, d: &mut FileDlg, names: &[String], read_only: boo
         cpu.bus.guest_write_16(d.ofn + 56, offset as u16);
         cpu.bus.guest_write_16(d.ofn + 58, 0);
     }
-    for name in names {
+    let validate = d.flags & OFN_NOVALIDATE == 0;
+    let caption = if d.title.is_empty() {
+        if d.save { "Save As" } else { "Open" }.to_string()
+    } else {
+        d.title.clone()
+    };
+    for (i, name) in names.iter().enumerate() {
         // The full path drops the dots and spaces at the name's end, so
         // its extension decides, as it does for one name in `open`.
         let typed = combine(cpu, &d.dir, name);
+        let at = name_offset(&typed);
+        if validate && d.flags & OFN_PATHMUSTEXIST != 0 && !is_dir(cpu, &folder(&typed[..at])) {
+            let msg = format!(
+                "{}\nPath does not exist.\nPlease verify the correct path was given.",
+                name
+            );
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+            return;
+        }
         let path = match ext_to_add(cpu, d, &typed) {
             Some(ext) => add_ext(cpu, &typed, &ext, !d.save),
             None => typed.clone(),
         };
-        if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
+        let must_exist = d.flags & (OFN_FILEMUSTEXIST | OFN_CREATEPROMPT) != 0;
+        if validate && must_exist && !d.save && !exists(cpu, &path) {
             let msg = format!(
                 "{}\nFile not found.\nPlease verify the correct file name was given.",
                 name
             );
-            o.message_box(cpu, d.hwnd, &msg, "Open", MB_OK | MB_ICONEXCLAMATION);
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+            return;
+        }
+        if validate
+            && d.save
+            && d.flags & OFN_OVERWRITEPROMPT != 0
+            && i >= confirmed
+            && exists(cpu, &path)
+        {
+            let msg = format!("{} already exists.\nDo you want to replace it?", path);
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_YESNO | MB_ICONEXCLAMATION);
+            o.then(T_CONFIRM_SEVERAL, &[read_only as u32, i as u32 + 1]);
             return;
         }
         // The name as typed, or with the extension added after it once

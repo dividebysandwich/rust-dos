@@ -54,6 +54,7 @@ static void make(const char *name)
 #define SETTXT 256 /* ... "txt" */
 #define NOFILTER 512 /* lpstrFilter NULL */
 #define CUSTOM 1024 /* lpstrCustomFilter "Custom\0*.sav\0", nFilterIndex 0 */
+#define TITLE 2048  /* log lpstrFileTitle too */
 
 /* lpstrDefExt: NULL, "" or "wld". */
 #define DE_NULL 0
@@ -61,6 +62,7 @@ static void make(const char *name)
 #define DE_WLD 2
 #define DE_WLD_UPPER 3 /* "WLD" */
 #define DE_DOT 4       /* ".wld" */
+#define DE_TXT 5       /* "txt" */
 
 struct test {
     const char *name;
@@ -244,6 +246,29 @@ static const struct test tests[] = {
     {"N72 open NULL new.game", EXP, BASE, DE_NULL, 1, "new.game"},
     {"N73 open wld must-exist nofolder\\new.txt", EXP, BASE | FME, DE_WLD, 1,
      "nofolder\\new.txt"},
+    /* Extensions that a stock Windows 98 SE registers. */
+    {"N74 open txt, *.*, picture.bmp", EXP, BASE, DE_TXT, 3, "picture.bmp"},
+    {"N75 open txt, *.*, config.ini", EXP, BASE, DE_TXT, 3, "config.ini"},
+    {"N76 open txt, *.*, sound.wav", EXP, BASE, DE_TXT, 3, "sound.wav"},
+    {"N77 save txt, *.*, sound.wav", EXP | SAVE, BASE, DE_TXT, 3, "sound.wav"},
+    /* One name in quotes where several may be chosen. */
+    {"N78 multi wld create-prompt \"missing\", Yes", EXP | YES | TITLE,
+     BASE | MULTI | OFN_CREATEPROMPT, DE_WLD, 1, "\"missing\""},
+    {"N79 multi wld \"sub\" (a folder)", EXP | TITLE, BASE | MULTI, DE_WLD, 1, "\"sub\""},
+    {"N80 multi wld \"*.txt\"", EXP | TITLE, BASE | MULTI, DE_WLD, 1, "\"*.txt\""},
+    {"N81 multi wld \"nofolder\\missing\"", EXP | TITLE, BASE | MULTI, DE_WLD, 1,
+     "\"nofolder\\missing\""},
+    {"N82 multi wld must-exist \"notes.txt\"", EXP | TITLE, BASE | FME | MULTI, DE_WLD, 1,
+     "\"notes.txt\""},
+    {"N83 multi save wld overwrite-prompt \"savegame\", Yes", EXP | SAVE | YES | TITLE,
+     BASE | MULTI | OVER, DE_WLD, 1, "\"savegame\""},
+    {"N84 multi wld must-exist \"savegame\"", EXP | TITLE, BASE | FME | MULTI, DE_WLD, 1,
+     "\"savegame\""},
+    /* Several names under OFN_NOVALIDATE. */
+    {"N85 multi wld no-validate \"missing\" \"other\"", EXP | TITLE,
+     BASE | MULTI | OFN_NOVALIDATE, DE_WLD, 1, "\"missing\" \"other\""},
+    {"N86 multi wld no-validate \"savegame\"", EXP | TITLE, BASE | MULTI | OFN_NOVALIDATE,
+     DE_WLD, 1, "\"savegame\""},
 };
 
 static const struct test *cur;
@@ -376,7 +401,7 @@ static void run(const struct test *t)
 {
     static const char filter[] = "Worlds (*.wld)\0*.wld\0Text (*.txt)\0*.txt\0All (*.*)\0*.*\0";
     static char custom[64];
-    char file[1024];
+    char file[1024], title[260];
     OPENFILENAMEA o;
     UINT_PTR timer;
     BOOL ok;
@@ -403,6 +428,11 @@ static void run(const struct test *t)
     }
     o.lpstrFile = file;
     o.nMaxFile = sizeof file;
+    title[0] = 0;
+    if (t->kind & TITLE) {
+        o.lpstrFileTitle = title;
+        o.nMaxFileTitle = sizeof title;
+    }
     if (t->kind & PREFILL) {
         for (i = 0; i < 40; i++)
             file[i] = 'X';
@@ -414,6 +444,7 @@ static void run(const struct test *t)
                     : t->defext == DE_EMPTY      ? ""
                     : t->defext == DE_WLD_UPPER ? "WLD"
                     : t->defext == DE_DOT        ? ".wld"
+                    : t->defext == DE_TXT        ? "txt"
                                                  : 0;
     o.Flags = t->flags;
     if (t->kind & EXP)
@@ -437,6 +468,28 @@ static void run(const struct test *t)
     file[end] = 0;
     put("  returned %d error %X file \"%s\" offset %d extension %d extdiff %d\r\n", ok, err,
         file, o.nFileOffset, o.nFileExtension, (o.Flags & OFN_EXTENSIONDIFFERENT) != 0);
+    if (t->kind & TITLE)
+        put("  title \"%s\"\r\n", title);
+}
+
+/* The extensions HKEY_CLASSES_ROOT has a key for, with its default
+   value. */
+static void classes(void)
+{
+    char name[256], value[256];
+    DWORD i, n;
+    LONG size;
+    for (i = 0;; i++) {
+        n = sizeof name;
+        if (RegEnumKeyExA(HKEY_CLASSES_ROOT, i, name, &n, 0, 0, 0, 0) != ERROR_SUCCESS)
+            break;
+        if (name[0] != '.')
+            continue;
+        size = sizeof value;
+        if (RegQueryValueA(HKEY_CLASSES_ROOT, name, value, &size) != ERROR_SUCCESS)
+            value[0] = 0;
+        put("class %s \"%s\"\r\n", name, value);
+    }
 }
 
 void start(void)
@@ -447,6 +500,7 @@ void start(void)
     log = CreateFileA("C:\\DEFEXT\\DEFEXT.TXT", GENERIC_WRITE, FILE_SHARE_READ, 0,
                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     put("version %08X\r\n", GetVersion());
+    classes();
     make("savegame.wld");
     make("other.wld");
     make("both");

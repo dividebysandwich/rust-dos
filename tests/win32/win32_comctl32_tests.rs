@@ -632,12 +632,18 @@ fn drive_c(test: &str) -> PathBuf {
 /// A machine with the built-in Windows on and `program` loaded from the
 /// shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_on(test, program, rust_dos::config::WindowsVersion::default())
+}
+
+/// `machine`, with the built-in Windows of `version`.
+fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -1704,7 +1710,8 @@ fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
         put32(&mut d, ofn + 60, at + def_ext);
     }
     let (exe, at) = program(&d, &calls);
-    let cpu = machine(test, exe);
+    // Windows 98 SE, whose registry has the extensions the probe found.
+    let cpu = machine_on(test, exe, rust_dos::config::WindowsVersion::Win98Se);
     let folder = drive_c(test).join("D");
     fs::create_dir_all(&folder).unwrap();
     for f in [
@@ -2032,6 +2039,34 @@ fn the_file_dialogs_follow_a_typed_extension_quotes_and_no_validation() {
             explorer(false, multi | MUST, WLD, 1),
             r#""other" "missing""#,
             refused("missing", r"C:\D|other.wld", 5),
+        ),
+        // An extension a fresh Windows 98 SE registers stays.
+        (
+            "defext_registered_bmp",
+            explorer(false, 0, Some("txt"), 3),
+            "picture.bmp",
+            file("picture.bmp", 13, true),
+        ),
+        // Quoted names where several may be chosen: the extension under
+        // OFN_NOVALIDATE too, the folder's check, OFN_CREATEPROMPT as
+        // OFN_FILEMUSTEXIST.
+        (
+            "defext_multi_novalidate",
+            explorer(false, multi | NOVALIDATE, WLD, 1),
+            r#""missing" "other""#,
+            typed(1, r"C:\D|missing.wld|other.wld", 5, 0, false),
+        ),
+        (
+            "defext_multi_no_folder",
+            explorer(false, multi | OFN_PATHMUSTEXIST, WLD, 1),
+            r#""nofolder\missing""#,
+            refused(r"nofolder\missing", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_create_prompt",
+            explorer(false, multi | 0x2000, WLD, 1),
+            r#""missing""#,
+            refused("missing", r"C:\D", 5),
         ),
     ]);
 }
