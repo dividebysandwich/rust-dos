@@ -1228,6 +1228,17 @@ fn item_at(state: &State, h: u32, x: i32, y: i32) -> Option<u32> {
 
 // Windows' menus.
 
+/// Whether `hwnd` shows a menu bar: a window that isn't a child, whose
+/// menu has an item. A menu with none takes no room, as on Windows 98
+/// SE, where SetMenu of an empty menu leaves the client area as it was,
+/// AppendMenu and DrawMenuBar then make it 19 pixels shorter, and
+/// DeleteMenu of the item and DrawMenuBar give the room back
+/// (fixtures/probe-empty-menu-bar). Demise's Visual Basic 6 main
+/// window has such a menu.
+pub fn shows_bar(state: &State, hwnd: u32) -> bool {
+    get(state, bar_menu(state, hwnd)).is_some_and(|m| !m.items.is_empty())
+}
+
 /// The menu bar of `hwnd`, if it has one.
 fn bar_menu(state: &State, hwnd: u32) -> u32 {
     state
@@ -1247,7 +1258,7 @@ fn frame(w: &Window) -> Rect {
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
-    if super::window::is_child_style(w.style) || w.style & WS_MINIMIZE != 0 || w.id == 0 {
+    if w.style & WS_MINIMIZE != 0 || !shows_bar(state, hwnd) {
         return None;
     }
     let o = frame(w);

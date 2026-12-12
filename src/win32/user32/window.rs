@@ -354,7 +354,7 @@ pub fn client_for(state: &State, hwnd: u32, r: Rect) -> Rect {
     if super::class::is_class(state, hwnd, "#32768") {
         return r;
     }
-    let menu = !is_child_style(style) && w.id != 0;
+    let menu = super::menu::shows_bar(state, hwnd);
     let outer = adjust(Rect::default(), style, ex, false);
     let mut c = Rect::new(
         r.left - outer.left,
