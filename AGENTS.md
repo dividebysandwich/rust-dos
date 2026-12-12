@@ -555,6 +555,10 @@ file of evidence. These rules always apply:
 
 - Play a scene with `fixtures/run.py` and compare two runs with
   `fixtures/compare.py`. Read each one's `--help` first.
+- A plan does what a user would. Never steer one, or a test or a
+  configuration, around an emulator bug that a user would see: fix the
+  bug at once ("A scene plays as a user would" in
+  `docs/test-resources.md`).
 - Committed test resources and evidence hold only what we wrote, hashes,
   counts, and our own probes' results. Never commit the files of
   programs that aren't ours, Windows or drivers, or what those programs

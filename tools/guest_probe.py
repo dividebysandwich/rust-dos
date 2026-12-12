@@ -352,9 +352,10 @@ def wait(runs, timeout, done, settle, poll=2.0):
 
 # rust-dos.
 
-def start_rust_dos(exe, work, kind, puts, run, log_path):
-    """Run the probe on rust-dos's built-in DOS or Windows, with a folder
-    as the guest's drive. Returns (process, the log's host path)."""
+def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se"):
+    """Run the probe on rust-dos's built-in DOS or Windows (`version`,
+    its win32_version), with a folder as the guest's drive. Returns
+    (process, the log's host path)."""
     folder = work / "rust-dos"
     drives = ({guest_drive(g) for _, g in puts} | {guest_drive(log_path)}) - {None}
     if len(drives) > 1:
@@ -368,6 +369,9 @@ def start_rust_dos(exe, work, kind, puts, run, log_path):
         shutil.copyfile(host, target)
     lines = ["[emulator]", "version_check=never"]
     lines += [f"{k}={v}" for k, v in RUST_DOS_EMULATOR[kind].items()]
+    if kind == "windows":
+        lines = [f"win32_version={version}" if l.startswith("win32_version=") else l
+                 for l in lines]
     args = [exe, "--hidden", "--audio-output", "null"]
     if letter == "C":
         args += ["-d", str(root)]
@@ -451,6 +455,9 @@ def parse(argv=None):
     run_86box.add_argument(p)
     p.add_argument("--no-86box", action="store_true", help="run rust-dos alone")
     p.add_argument("--rust-dos", help="also run the probe on this rust-dos program")
+    p.add_argument("--windows-version", choices=["95", "98", "98se"], default="98se",
+                   help="the version rust-dos's built-in Windows gives, its win32_version "
+                   "[98se]; match the image's")
     p.add_argument("--out", type=pathlib.Path, help="write 86Box's log here")
     p.add_argument("--rust-dos-out", type=pathlib.Path, help="write rust-dos's log here")
     p.add_argument("--raw", action="store_true", help="keep the logs' CRLF line ends")
@@ -601,7 +608,8 @@ def main(argv=None):
             print(f"{started} 86Box started, process {box.pid}", file=sys.stderr)
             runs.append(Run("86Box", box, lambda: read_log(disk, a.log)))
         if a.rust_dos:
-            proc, path = start_rust_dos(a.rust_dos, work, a.kind, a.put, a.run, a.log)
+            proc, path = start_rust_dos(a.rust_dos, work, a.kind, a.put, a.run, a.log,
+                                         a.windows_version)
             print(f"rust-dos started, process {proc.pid}", file=sys.stderr)
             runs.append(Run("rust-dos", proc, lambda: read_host(path)))
         wait(runs, a.timeout, a.done, a.settle)

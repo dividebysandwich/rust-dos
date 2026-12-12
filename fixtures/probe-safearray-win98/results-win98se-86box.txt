@@ -1,0 +1,3 @@
+safearray.c:219: VT_INT_PTR is not supported
+safearray: 10966 tests executed (0 marked as todo, 0 failures), 0 skipped.
+done

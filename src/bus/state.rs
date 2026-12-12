@@ -36,7 +36,7 @@ const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
 const WIN32_VERSION: u16 = 177;
-/// The W32 versions this rust-dos loads: 136 to 175 and its own (138's
+/// The W32 versions this rust-dos loads: 136 to 176 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -76,15 +76,17 @@ const WIN32_VERSION: u16 = 177;
 /// journal playback hook's wait, `user32::message::JOURNAL_SAVED`, and
 /// 173's no record of whose file dialog it is,
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
-/// `msxml::SAVED`, and 175's no time the built-in Windows had run when
-/// the machine's clock started, `idle::UPTIME_SAVED`, so their clocks
-/// count from the machine's power-on, as they did when they were saved).
+/// `msxml::SAVED`, 175's no record of a file dialog's NULL default
+/// extension, `comdlg32::filedlg::DEF_EXT_SAVED`, and 176's no time
+/// the built-in Windows had run when the machine's clock started,
+/// `idle::UPTIME_SAVED`, so their clocks count from the machine's
+/// power-on, as they did when they were saved).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 41] = [
+const WIN32_LOADS: [u16; 42] = [
     136,
     137,
     138,
@@ -125,6 +127,7 @@ const WIN32_LOADS: [u16; 41] = [
     173,
     174,
     175,
+    176,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1455,7 +1458,8 @@ mod tests {
         (173, 0x1E57_4901_3A94_088C), // a journal playback hook's wait and target
         (174, 0xD346_F309_DB1B_0C5F), // whose file dialog it is
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
-        (177, 0xF7CE_B855_837D_DC48), // the time Windows had run at the clock's start
+        (176, 0x422E_00AF_3AB9_4FD7), // whether a file dialog's default extension is NULL
+        (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
