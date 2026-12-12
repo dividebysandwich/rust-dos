@@ -2548,6 +2548,157 @@ fn windows_clocks_start_after_a_boot_s_time() {
     assert_eq!(code, 0x2A, "{out}");
 }
 
+/// GetMessageTime and GetMessagePos keep the last message's time and
+/// place through a WM_PAINT and a WM_QUIT, which Windows makes when they
+/// are taken, as on Windows 98 SE (fixtures/probe-boot-ticks/): a
+/// program takes a message it posts itself, then, 20 ms later and with
+/// the cursor moved, a WM_PAINT and a WM_QUIT. Each of those has the
+/// time it was taken (exits 2 and 6) and the cursor's new place (3 and
+/// 7), while GetMessageTime (4 and 8) and GetMessagePos (5 and 9) still
+/// give the posted message's.
+#[test]
+fn get_message_time_keeps_the_last_message_s_through_wm_paint_and_wm_quit() {
+    let user: &[&str] = &[
+        "CreateWindowExA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "PostThreadMessageA",
+        "GetMessageTime",
+        "GetMessagePos",
+        "SetCursorPos",
+        "InvalidateRect",
+        "PostQuitMessage",
+    ];
+    let kernel: &[&str] = &["GetCurrentThreadId", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user), ("KERNEL32.DLL", kernel)];
+    const WM_USER: i32 = 0x400;
+    const WM_PAINT: i32 = 0x0F;
+    const WM_QUIT: i32 = 0x12;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its message at 4, time at 16, place at 20. The
+    // class's name at 0x20, the posted message's time at 0x30 and its
+    // place, as GetMessagePos gives it, at 0x34.
+    const CLASS: u32 = 0x20;
+    const TIME: u32 = 0x30;
+    const POS: u32 = 0x34;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, 0, 0,
+        // 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(ebx, eax)?;
+        // Takes the messages showing the window brings, painting it.
+        let mut drain = a.create_label();
+        let mut drained = a.create_label();
+        a.set_label(&mut drain)?;
+        a.push(PM_REMOVE)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.jz(drained)?;
+        a.push(l.data)?;
+        a.call(f("DispatchMessageA"))?;
+        a.jmp(drain)?;
+        a.set_label(&mut drained)?;
+        // The posted message, taken with the cursor at 50,60.
+        a.push(60)?;
+        a.push(50)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        let take = |a: &mut CodeAssembler, filter: i32| -> Result<(), IcedError> {
+            a.push(PM_REMOVE)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))
+        };
+        take(a, WM_USER)?;
+        a.mov(esi, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.mov(dword_ptr(l.data + TIME), eax)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(dword_ptr(l.data + POS), eax)?;
+        // A WM_PAINT and a WM_QUIT, each taken 20 ms later with the
+        // cursor at 100,200.
+        for (kind, base) in [(WM_PAINT, 2), (WM_QUIT, 6)] {
+            a.push(20)?;
+            a.call(f("Sleep"))?;
+            a.push(200)?;
+            a.push(100)?;
+            a.call(f("SetCursorPos"))?;
+            if kind == WM_PAINT {
+                a.push(1)?;
+                a.push(0)?;
+                a.push(ebx)?;
+                a.call(f("InvalidateRect"))?;
+                take(a, WM_PAINT)?;
+            } else {
+                a.push(0)?;
+                a.call(f("PostQuitMessage"))?;
+                take(a, 0)?;
+            }
+            a.mov(esi, 1)?;
+            a.cmp(dword_ptr(l.data + 4), kind)?;
+            a.jne(fail)?;
+            a.mov(esi, base)?;
+            a.mov(eax, dword_ptr(l.data + 16))?;
+            a.sub(eax, dword_ptr(l.data + TIME))?;
+            a.cmp(eax, 20)?;
+            a.jb(fail)?;
+            a.mov(esi, base + 1)?;
+            a.cmp(dword_ptr(l.data + 20), 100)?;
+            a.jne(fail)?;
+            a.cmp(dword_ptr(l.data + 24), 200)?;
+            a.jne(fail)?;
+            a.call(f("GetMessageTime"))?;
+            a.mov(esi, base + 2)?;
+            a.cmp(eax, dword_ptr(l.data + TIME))?;
+            a.jne(fail)?;
+            a.call(f("GetMessagePos"))?;
+            a.mov(esi, base + 3)?;
+            a.cmp(eax, dword_ptr(l.data + POS))?;
+            a.jne(fail)?;
+            if kind == WM_PAINT {
+                a.push(l.data)?;
+                a.call(f("DispatchMessageA"))?;
+            }
+        }
+        // The posted message's place was 50,60.
+        a.mov(esi, 10)?;
+        a.cmp(dword_ptr(l.data + POS), 60 << 16 | 50)?;
+        a.jne(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("get_message_time_paint_quit", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
 /// An idle loop that waits for a deadline as Tribal Rage's MFC loop does
 /// (#1339): it counts its passes in RAM, reads GetTickCount and compares
 /// how long it has waited with its deadline. The compare's flags reach

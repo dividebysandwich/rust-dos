@@ -239,6 +239,30 @@ fn timer_count_moves_on_every_millisecond_with_the_win31_shims() {
     assert_eq!(step, 1, "{log}");
 }
 
+/// With the shims, timeGetTime counts from where GetTickCount does, the
+/// machine's power-on, as no probe shows where Windows 3.1's clocks stand
+/// when its first program runs (#4006): timeGetTime, read just after
+/// GetTickCount, is at most a tick ahead of it (exit 0x2A, else 1). A
+/// timeGetTime that counts from Windows 98 SE's boot, as without the
+/// shims, would read some 13.6 s more.
+#[test]
+fn time_get_time_counts_from_get_tick_count_s_start_with_the_win31_shims() {
+    let (user, tick) = GET_TICK_COUNT;
+    let (mm, time) = TIME_GET_TIME;
+    let mut code = Code::new();
+    code.call(user, tick);
+    code.emit(&[0x89, 0xC6]); // mov si,ax
+    code.call(mm, time);
+    code.emit(&[0x29, 0xF0]); // sub ax,si
+    code.emit(&[0x83, 0xF8, 60]); // cmp ax,60
+    code.emit(&[0xB0, 0x01]); // mov al,1
+    code.emit(&[0x73, 0x02]); // jae over
+    code.emit(&[0xB0, 0x2A]); // mov al,0x2A
+    code.exit_al();
+    let (code, log) = run_code("win31_time_get_time_start", &code, true);
+    assert_eq!(code, 0x2A, "{log}");
+}
+
 #[test]
 fn a_message_s_time_is_get_tick_count_s_with_the_win31_shims() {
     let (late, log) = run_code("ticks_msg_win31", &message_time_after_step(false, 5), true);

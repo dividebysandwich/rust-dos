@@ -185,6 +185,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         "OLE32.dll",
         &["CoInitialize", "CoInitializeEx", "CoCreateInstance"],
     ),
+    ("WINMM.dll", &["timeGetTime"]),
 ];
 const EXIT: usize = 0;
 const CREATE_EVENT: usize = 2;
@@ -192,6 +193,7 @@ const WAIT: usize = 3;
 const CO_INITIALIZE: usize = 4;
 const CO_INITIALIZE_EX: usize = 5;
 const CO_CREATE: usize = 6;
+const TIME_GET_TIME: usize = 7;
 
 const S_OK: u32 = 0;
 const S_FALSE: u32 = 1;
@@ -533,6 +535,40 @@ fn directmusic_lists_its_ports() {
         exit(a, l, &mut fail)
     });
     let mut cpu = machine("ports", exe, &[]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}
+
+/// DirectMusic's master clock is on timeGetTime's count, as Windows 98
+/// SE's read what timeGetTime read in fixtures/probe-boot-ticks/, where
+/// both count from Windows' start: GetTime, in milliseconds, is
+/// timeGetTime's reading just before or 1 ms more (step 5). A clock
+/// counting from the machine's power-on reads 13.58 s less.
+#[test]
+fn the_master_clock_reads_timegettime_s_count() {
+    const DM_GET_MASTER_CLOCK: i32 = 28;
+    const CLOCK_GET_TIME: i32 = 12;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_DM), Imm(0), Imm(1), Ptr(G_IID_DM), Ptr(MUSIC)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Ptr(VALUE)];
+        method(a, l, fail, 3, (MUSIC, DM_GET_MASTER_CLOCK), &args, S_OK)?;
+        a.call(l.import(TIME_GET_TIME))?;
+        a.mov(esi, eax)?;
+        method(a, l, fail, 4, (VALUE, CLOCK_GET_TIME), &[Ptr(PARAMS)], S_OK)?;
+        // The time in 100-nanosecond units, in milliseconds.
+        a.mov(eax, dword_ptr(l.at(PARAMS)))?;
+        a.mov(edx, dword_ptr(l.at(PARAMS + 4)))?;
+        a.mov(ecx, 10_000)?;
+        a.div(ecx)?;
+        a.sub(eax, esi)?;
+        a.mov(ebx, 5)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("master_clock", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }
 
