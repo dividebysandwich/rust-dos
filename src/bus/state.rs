@@ -79,9 +79,8 @@ const WIN32_VERSION: u16 = 182;
 /// `msxml::SAVED`, 175's no file dialog default extension,
 /// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
 /// started, `idle::UPTIME_SAVED`, and 178's pre-merge input layout.
-/// Version 182 adds retained input status, queue wake policy and timer
-/// freshness (`INPUT_STATUS_SAVED`, `WAIT_STATUS_SAVED` and
-/// `TIMER_STATUS_SAVED`).
+/// Versions 179 to 181 add retained input status, queue wake policy and
+/// timer freshness; 182 is the current layout.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
