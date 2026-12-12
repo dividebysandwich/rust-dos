@@ -474,6 +474,7 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // interrupt still in service.
     if let Some(irq) = cpu.bus.pic_pending_irq() {
         let _profile = profile::zone(profile::Zone::Irq);
+        cpu.interrupts_taken += 1;
         if let Some(p) = &mut cpu.bus.profile {
             p.irqs[irq as usize & 15] += 1;
         }
@@ -502,12 +503,16 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     }
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
-    // mode (reflected there for a DPMI client in protected mode). A
-    // driver calls it from the mouse's interrupt, which ends a HLT, so
-    // the handler runs at once.
+    // mode (reflected there for a DPMI client in protected mode). The
+    // built-in driver calls it in place of its IRQ 12 handler, so the
+    // call ends a HLT when the PICs would let IRQ 12 through; otherwise
+    // the handler runs once an interrupt ends the HLT (#4025).
     let called = crate::mouse::deliver_callback(cpu);
     if called {
-        cpu.state = CpuState::Running;
+        cpu.interrupts_taken += 1;
+        if cpu.bus.pic.would_take(crate::mouse::DRIVER_IRQ) {
+            cpu.state = CpuState::Running;
+        }
     }
     cpu.bus.refresh_irq();
     called
@@ -1423,6 +1428,19 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
 
     if cpu.state != CpuState::Running {
         halt(cpu);
+    }
+}
+
+/// A HLT that a level 3 program ran and the built-in DPMI host or the
+/// V86 monitor took over. With interrupts on it waits for one, as the
+/// processor's own HLT does. With them off it goes on at the next timer
+/// event, as main did for every HLT: no probe has shown what these hosts
+/// do then, and halting would hang the machine (#4024).
+pub(crate) fn trapped_hlt(cpu: &mut Cpu) {
+    if cpu.get_cpu_flag(CpuFlags::IF) {
+        cpu.state = CpuState::Halted;
+    } else if cpu.bus.clock.deadline != u64::MAX {
+        cpu.bus.clock.skip_to_deadline();
     }
 }
 

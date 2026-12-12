@@ -101,8 +101,10 @@ pub(super) struct CallFrame {
     /// ESP before the arguments were pushed, which the return gets back.
     esp: u32,
     /// The machine stopped in a HLT, which the call ended and its return
-    /// gives back: the program goes on waiting for its interrupt.
-    halted: bool,
+    /// gives back, unless an interrupt came during the call: the program
+    /// goes on waiting for its interrupt. The count of interrupts taken
+    /// when the call began tells.
+    halted: Option<u64>,
 }
 
 /// The state of overrides and calls back that the hub keeps.
@@ -563,7 +565,7 @@ impl DebugHub {
         }
         if let Some(f) = self.overrides.returned.take() {
             cpu.set_esp(f.esp);
-            if f.halted {
+            if f.halted == Some(cpu.interrupts_taken) {
                 cpu.state = CpuState::Halted;
             }
         }
@@ -936,7 +938,7 @@ impl DebugHub {
                 ss: cpu.ss(),
                 slot: sp(cpu),
                 esp,
-                halted: cpu.state == CpuState::Halted,
+                halted: (cpu.state == CpuState::Halted).then_some(cpu.interrupts_taken),
             })
         })();
         let mut frame = match made {
