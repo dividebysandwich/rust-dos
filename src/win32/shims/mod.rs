@@ -70,12 +70,13 @@ pub enum Shim {
     /// lower case ([`win31`]). Windows 98 shows the name as the program
     /// gave it, and leaves lpstrFile in upper case after Cancel.
     Win31FileDialog = 6,
-    /// SetWindowLong of a window's style recomputes its frame, as
-    /// SetWindowPos with SWP_FRAMECHANGED does after it. Windows 98
-    /// keeps the old frame until the program asks for that, or resizes
-    /// the window (`fixtures/probe-ddraw-fullscreen-frame`). Of no older
-    /// Windows: a game fix gives it to a game that takes its caption off
-    /// and never asks.
+    /// SetWindowLong of a window's style that changes its borders,
+    /// caption or scroll bars recomputes its frame, as SetWindowPos with
+    /// SWP_FRAMECHANGED does after it. Windows 98 keeps the old frame
+    /// until the program asks for that, or resizes the window
+    /// (`fixtures/probe-ddraw-fullscreen-frame`). Of no older Windows: a
+    /// game fix gives it to a game that takes its caption off and never
+    /// asks.
     FrameFollowsStyle = 7,
 }
 

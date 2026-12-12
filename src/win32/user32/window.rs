@@ -2999,6 +2999,12 @@ const MISC_CLOSE: u32 = 3;
 const MISC_SET_LONG: u32 = 4;
 const MISC_PLACEMENT: u32 = 5;
 
+/// The style bits that a window's frame, as WM_NCCALCSIZE computes it,
+/// depends on: its borders, caption and scroll bars, and whether it is a
+/// child or a pop-up (`Shim::FrameFollowsStyle`).
+const FRAME_STYLES: u32 =
+    WS_CAPTION | WS_THICKFRAME | WS_HSCROLL | WS_VSCROLL | WS_CHILD | WS_POPUP;
+
 /// The small tasks' steps.
 pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(0) {
@@ -3050,9 +3056,13 @@ pub fn misc_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             // Windows 98 keeps the old frame until a SetWindowPos with
             // SWP_FRAMECHANGED or a new size. A program given the shim
-            // gets that SetWindowPos here (`Shim::FrameFollowsStyle`).
+            // gets that SetWindowPos here (`Shim::FrameFollowsStyle`),
+            // when a bit the frame depends on changed: a change of
+            // WS_VISIBLE alone sends no frame messages, as on Windows.
             2 if t.var(2) as i32 == GWL_STYLE
-                && crate::win32::process(cpu).shims.has(Shim::FrameFollowsStyle) =>
+                && crate::win32::process(cpu).shims.has(Shim::FrameFollowsStyle)
+                && get(cpu, t.var(1))
+                    .is_some_and(|w| (w.style ^ t.var(3)) & FRAME_STYLES != 0) =>
             {
                 let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
                 let args = [t.var(1), 0, 0, 0, 0, 0, flags | SWP_FRAMECHANGED];
