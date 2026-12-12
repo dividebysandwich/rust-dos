@@ -1282,7 +1282,7 @@ pub(in crate::win32) fn queue_window_notification(state: &mut State, mut msg: Ms
 }
 
 /// The time and cursor position a message posted now has.
-pub(super) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
+pub(in crate::win32) fn stamp(cpu: &Cpu, mut msg: Msg) -> Msg {
     msg.time = now_ms(cpu);
     let (x, y) = cpu.bus.win32.user.input.cursor;
     msg.x = x;
