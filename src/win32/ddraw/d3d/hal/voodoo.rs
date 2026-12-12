@@ -1142,8 +1142,10 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         _ => return None,
     };
     // The card's 8-bit palette has no alpha: a texture whose palette
-    // has some is sampled from a converted copy (`cached`).
-    if paletted && translucent(&palette(cpu, id)) {
+    // has some is sampled from a converted copy (`cached`). Only a
+    // palette made with DDPCAPS_ALPHA can have some, so the entries of
+    // any other aren't read at each draw.
+    if paletted && super::super::texture::has_alpha(cpu, id) && translucent(&palette(cpu, id)) {
         return None;
     }
     let bpp = f.bits / 8;
