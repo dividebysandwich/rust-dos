@@ -35,9 +35,11 @@ enum Filter {
 enum Value {
     /// A quoted string, which the text matches as it is.
     Text(String),
-    /// A number written without quotes, which the text matches as a
-    /// number: `2` matches "2", "2.0" and "02", and nothing matches a
-    /// text that isn't a number.
+    /// A number written without quotes, which the text matches when it
+    /// reads as the same number (`number`). On Windows 98 SE, `2`, `2.0`
+    /// and `02` all select the node whose text is "2". The probe has no
+    /// text such as "02" or "2.0", so that these match `2` follows XPath
+    /// 1.0, which compares a text with a number as a number.
     Number(f64),
 }
 
@@ -107,15 +109,9 @@ impl Reader<'_> {
         if let Some(text) = self.literal() {
             return Some(Value::Text(text));
         }
-        let rest = self.rest();
-        let sign = usize::from(rest.starts_with('-'));
-        let len = sign
-            + rest[sign..]
-                .find(|c: char| !c.is_ascii_digit() && c != '.')
-                .unwrap_or(rest.len() - sign);
-        let number = rest[..len].parse().ok()?;
+        let (value, len) = number(self.rest())?;
         self.at += len;
-        Some(Value::Number(number))
+        Some(Value::Number(value))
     }
 
     fn literal(&mut self) -> Option<String> {
@@ -218,6 +214,30 @@ impl Reader<'_> {
     }
 }
 
+/// The number at the start of `s` and its length: an optional `-`, then
+/// digits with at most one `.` among them, as in `2`, `-1`, `2.5` or
+/// `.5`. This is XPath 1.0's grammar of a number; a pattern's numbers
+/// and the texts compared with them are both read with it, so a text
+/// such as "+2", "2e0" or "inf" isn't a number.
+fn number(s: &str) -> Option<(f64, usize)> {
+    let sign = usize::from(s.starts_with('-'));
+    let body = &s[sign..];
+    let len = body
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(body.len());
+    let digits = &body[..len];
+    if !digits.contains(|c: char| c.is_ascii_digit()) || digits.matches('.').count() > 1 {
+        return None;
+    }
+    Some((s[..sign + len].parse().ok()?, sign + len))
+}
+
+/// Whether `text`, between XML's white space, reads as `value`.
+fn is_number(text: &str, value: f64) -> bool {
+    let text = text.trim_matches(&[' ', '\t', '\r', '\n'][..]);
+    number(text).is_some_and(|(n, len)| len == text.len() && n == value)
+}
+
 fn parse(pattern: &str) -> Option<Path> {
     Reader {
         text: pattern,
@@ -270,7 +290,7 @@ fn passes(tree: &Tree, node: usize, filter: &Filter, preserve: bool) -> bool {
             let text = tree.text(f, preserve);
             let same = match value {
                 Value::Text(value) => text == *value,
-                Value::Number(value) => text.trim().parse::<f64>().is_ok_and(|n| n == *value),
+                Value::Number(value) => is_number(&text, *value),
             };
             same == *equal
         }),
@@ -408,6 +428,38 @@ mod tests {
         assert_eq!(doc("//node").unwrap(), "node node");
         let second = select(&tree, root, "nodes/node[1]", false).unwrap()[0];
         assert_eq!(tree.nodes[tree.attribute(second, "id").unwrap()].value, "2");
+    }
+
+    /// A number in a filter matches the texts that read as it, by
+    /// XPath 1.0's grammar of a number, and a pattern with a number
+    /// that grammar doesn't take can't be read.
+    #[test]
+    fn numbers_match_texts_that_read_as_them() {
+        let tree = dom::parse(
+            "<r><n i='a' v='2'/><n i='b' v='02'/><n i='c' v=' 2.0 '/>\
+             <n i='d' v='+2'/><n i='e' v='2e0'/><n i='f' v='inf'/>\
+             <n i='g' v='x'/><n i='h' v='-.5'/></r>",
+            false,
+            true,
+        )
+        .unwrap();
+        let ids = |p: &str| {
+            select(&tree, ROOT, p, false).map(|nodes| {
+                nodes
+                    .into_iter()
+                    .map(|n| tree.nodes[tree.attribute(n, "i").unwrap()].value.clone())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+        };
+        assert_eq!(ids("r/n[@v=2]").unwrap(), "a b c");
+        assert_eq!(ids("r/n[@v!=2]").unwrap(), "d e f g h");
+        assert_eq!(ids("r/n[@v=-0.5]").unwrap(), "h");
+        assert_eq!(ids("r/n[@v=.5]").unwrap(), "");
+        assert_eq!(ids("r/n[@v=1.2.3]"), None);
+        assert_eq!(ids("r/n[@v=-]"), None);
+        assert_eq!(ids("r/n[@v=.]"), None);
+        assert_eq!(ids("r/n[@v=inf]"), None);
     }
 
     /// Under `//`, an index counts each parent's children by themselves.

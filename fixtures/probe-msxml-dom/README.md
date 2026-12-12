@@ -87,9 +87,13 @@ on main at 6e0e7a8fb, `results-rust-dos-main.txt`, and on this branch,
   can't read gives E_FAIL. Names match with case.
 - **Comparing with a number.** A filter's value may be a number
   without quotes, as in Etherlords' mission files (`player[@id=1]`).
-  The text then matches as a number: `[@id=2]`, `[@id = 2]`,
-  `[@id=2.0]` and `[@id=02]` all select the node whose id is "2",
-  `[@id!=2]` the other one, and `[@id=-1]` none.
+  `[@id=2]`, `[@id = 2]`, `[@id=2.0]` and `[@id=02]` all select the
+  node whose id is "2", `[@id!=2]` the other one, and `[@id=-1]` none.
+  The ids are "1" and "2" only, so the probe doesn't show how a text
+  such as "02" or "2.0" compares with a number. The cases came after
+  the runs of rust-dos, so its results don't have them;
+  `selects_as_windows_98_se` in `src/win32/msxml/pattern.rs` checks
+  them.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and
