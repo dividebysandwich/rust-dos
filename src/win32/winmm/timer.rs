@@ -94,9 +94,9 @@ fn timers(cpu: &mut Cpu) -> &mut Timers {
     &mut cpu.bus.win32.winmm.timers
 }
 
-/// timeGetTime: the milliseconds since the machine started, by the
-/// emulated clock. It reads the clock as GetTickCount does, so an idle
-/// proof follows it (`idle::tick_count`).
+/// timeGetTime: the milliseconds since Windows started, by the emulated
+/// clock. It reads the clock as GetTickCount does, so an idle proof
+/// follows it (`idle::tick_count`).
 pub fn time_get_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(crate::idle::tick_count(cpu))
 }

@@ -1446,10 +1446,10 @@ pub fn turn_started(cpu: &mut Cpu) {
 /// starts after booting runs, in milliseconds: what GetTickCount gave
 /// that program on the probe machine (fixtures/probe-boot-ticks/). The
 /// built-in Windows has no boot to wait for, so its clocks would start
-/// at the machine's power-on. A program never sees a smaller count on a
-/// real PC, and some go wrong with one: Airline Tycoon draws its status
-/// bar before it has loaded it while the count is under 5 seconds
-/// (#3989).
+/// at the machine's power-on. On a real PC a program starts only after
+/// Windows has booted, seconds later, and some go wrong with the few
+/// milliseconds power-on gives: Airline Tycoon draws its status bar
+/// before it has loaded it while the count is under 5 seconds (#3989).
 pub const WINDOWS_UPTIME_MS: u64 = 13_580;
 
 /// The milliseconds since Windows started at `micros` microseconds of

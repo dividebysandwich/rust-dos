@@ -28,6 +28,7 @@ What Windows 98 SE does:
   before the first program runs, on the probe machine.
 - A message's time and GetMessageTime are on the same count as
   GetTickCount.
+- QueryPerformanceFrequency gives 1193180 (`idle::PERFORMANCE_FREQUENCY`).
 
 The same program on rust-dos's built-in Windows at bc83f6175 read 3 ms
 from each clock and 7 ms in the message's time. With #3989's change the

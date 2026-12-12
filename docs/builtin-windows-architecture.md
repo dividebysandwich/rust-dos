@@ -1010,7 +1010,11 @@ threads, and a session that holds the machine's own memory.
 `GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (counting the
 PIT's 1.193182 MHz, while `QueryPerformanceFrequency` gives 1193180, as
 on Windows 98 SE) and RDTSC all come from the emulated clock, so a
-game's frame pacing follows `cycles` and is deterministic.
+game's frame pacing follows `cycles` and is deterministic. The Windows
+clocks, message times among them, start at 13.58 seconds
+(`idle::WINDOWS_UPTIME_MS`): how long Windows 98 SE had run when it
+started its first program on the probe machine
+(fixtures/probe-boot-ticks/).
 
 ## Wine's DLLs as guest code
 

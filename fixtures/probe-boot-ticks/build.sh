@@ -8,6 +8,6 @@ INCLUDE="$(cygpath -w "$ow/h");$(cygpath -w "$ow/h/nt")"
 export WATCOM PATH INCLUDE
 rm -f ./uptime.obj ./UPTIME.EXE
 wcl386 -q -bt=nt -l=nt_win -fe=UPTIME.EXE uptime.c winmm.lib || exit 1
-# .gitignore doesn't cover the object file.
+# The object file holds the host's paths: none is left here.
 rm -f ./uptime.obj
 ls -l UPTIME.EXE
