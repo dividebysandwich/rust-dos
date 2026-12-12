@@ -1141,9 +1141,11 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
         _ => return None,
     };
-    // The card's 8-bit palette has no alpha: a texture whose palette
-    // has some is sampled from a converted copy (`cached`). Only a
-    // palette made with DDPCAPS_ALPHA can have some, so the entries of
+    // The P8 format the HAL samples in place takes no alpha from the
+    // palette: a texture whose palette has some is sampled from a converted
+    // copy (`cached`). The Voodoo2's, Banshee's and Voodoo3's format 6,
+    // whose palette has 6-bit alpha, could sample it in place (#4080). Only
+    // a palette made with DDPCAPS_ALPHA can have alpha, so the entries of
     // any other aren't read at each draw.
     if paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id)) {
         return None;
