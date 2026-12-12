@@ -128,9 +128,15 @@ fn a_shadow_darkens_by_its_alpha() {
 }
 
 #[test]
-fn state_round_trips() {
+fn restoring_a_partial_fan_draws_it_at_the_saved_destination() {
     let mut cpu = started();
-    fifo(&mut cpu, &[0x1004, 0x1234]);
+    let base = 0x1234;
+    fifo(&mut cpu, &[0x1004, base, 0x143B, 0x51, 0x1231, 0]);
+    // A red fan with three vertices. Leave the last vertex for the
+    // restored card so dropping pending FIFO words loses the triangle.
+    fifo(&mut cpu, &[0x001C_001B, 3]);
+    fifo(&mut cpu, &[0xFF0000, 0, 0, 0xFF0000, 32 << 16, 0]);
+    assert_eq!(pixel(&cpu, base, 4, 4), 0);
     let mut w = rust_dos::savestate::Writer::new();
     rust_dos::savestate::State::save(&cpu.bus.verite, &mut w);
     let mut other = machine();
@@ -138,6 +144,10 @@ fn state_round_trips() {
     rust_dos::savestate::State::load(&mut other.bus.verite, &mut r).unwrap();
     assert!(other.bus.verite.running);
     assert_eq!(other.bus.verite.draw.dst_base, 0x1234);
+    assert_eq!(pixel(&other, base, 4, 4), 0);
+    fifo(&mut other, &[0xFF0000, 0, 32 << 16]);
+    assert_eq!(pixel(&other, base, 4, 4), 0xF800);
+    assert_eq!(pixel(&other, base, 30, 30), 0);
 }
 
 #[test]

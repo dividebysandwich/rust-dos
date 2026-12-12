@@ -339,15 +339,21 @@ fn the_cursor_shows_over_the_picture() {
 }
 
 #[test]
-fn state_round_trips() {
+fn restoring_the_card_recovers_the_vesa_screen_and_scratch_register() {
     let mut cpu = machine();
-    int10(&mut cpu, 0x4F02, 0x4111, 0, 0);
+    assert_eq!(int10(&mut cpu, 0x4F02, 0x4111, 0, 0), 0x004F);
     set_reg(&mut cpu, regs::SCRATCH_REG0, 0x1234_5678);
     let mut w = rust_dos::savestate::Writer::new();
     rust_dos::savestate::State::save(&cpu.bus.mach64, &mut w);
     let mut other = machine();
     let mut r = rust_dos::savestate::Reader::new(&w.buf);
     rust_dos::savestate::State::load(&mut other.bus.mach64, &mut r).unwrap();
-    assert_eq!(other.bus.mach64.reg(regs::SCRATCH_REG0), 0x1234_5678);
+    assert_eq!(reg(&mut other, regs::SCRATCH_REG0), 0x1234_5678);
     assert_eq!(other.bus.mach64.screen(), cpu.bus.mach64.screen());
+    let screen = other.bus.mach64.screen().unwrap();
+    assert_eq!(
+        (screen.width, screen.height, screen.bpp, screen.pitch),
+        (640, 480, 16, 1280)
+    );
+    assert!(other.bus.mach64.native);
 }
