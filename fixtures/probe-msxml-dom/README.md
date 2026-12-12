@@ -43,7 +43,8 @@ program that uses the DOM through its vtables, as the game does.
   comparisons joined by `and`, `or`, `$and$`, `$or$`, `$not$` and
   `not()` with and without parentheses, other shapes (a constant on
   the left, paths with filters and `//`, `node()` and `..`), an index
-  and a condition in both orders, and strings with combining marks and
+  and a condition in both orders, constants on the left with the
+  margin, deep parentheses, and strings with combining marks and
   letters outside code page 1252;
 - what OLE Automation's VarR8FromStr, VarR4FromStr,
   VarParseNumFromStr, VarNumFromParseNum and VariantChangeType to VT_R8
@@ -108,14 +109,18 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
 - **Comparing in a filter.** A filter compares what a relative path
   takes with a quoted string, a number or what another path takes. The
   path's steps are those of a pattern, with filters and `//` (`s/t`,
-  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`), and its last
-  step takes only the first node from each node before it, so the
-  comparison holds if it holds for one of those (`sets`: `*[v=3]`
-  selects `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`;
-  `paths2`: `*[s/t='z']` selects `<c><s><t>y</t></s><s><t>z</t></s></c>`;
-  `paths`, `shapes`, `shapes2`, `parent`). A string or a number may
-  stand on the left of any operator, which then reads as from the
-  right (`shapes2`: `[2<@id]` selects id "3"). The node's text is
+  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`). On the left,
+  a path of one step takes only its first node (`sets`: `*[v=3]`
+  selects `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`),
+  and a longer one every node, the comparison holding if it holds for
+  one (`paths3`: `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`).
+  On the right, only the first node of any path counts (`paths3`:
+  `*[@id=s/t]` doesn't select id "z" there; `paths`, `paths2`,
+  `shapes`, `shapes2`, `parent`). A string or a number may stand on the
+  left of any operator, and is then compared with the node's text
+  (`shapes2`, `margin2`: `[2<@id]` selects id "3"); a number there
+  takes the margin below from itself, so `[1=@id]` doesn't select
+  "1e400" where `[@id=1]` does. The node's text is
   trimmed of spaces, tabs and line ends, whether preserveWhiteSpace is
   on or off, an attribute's too, on the right as on the left; the
   quoted string isn't (`strings`: `[@id='2']` selects id " 2 ",
@@ -164,6 +169,8 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
   characters, where section 2.11 makes them one line end. Written as
   character references (`a`, `c`), they are kept, as section 3.3.3
   says.
+- **Nesting.** 64 parentheses are read (`shapes3`). rust-dos fails a
+  filter nested past 128 groups and filters, its own limit.
 - **Joining comparisons.** `and`, `or`, `$and$`, `$or$`, `$not$` and
   `not()` join conditions, `and` binding closer than `or`, and
   parentheses group (`operators`, `allops`, `join`). The logic has
@@ -174,18 +181,25 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
   `$not$` of a node alone does (`[$not$ @v]` selects every element
   without `v`). `AND`, a `$not$` or a `not(` right after a `$not$`,
   and an `and` with nothing after it make selectNodes fail; `not (`
-  with a space is read (`join`, `shapes2`).
+  with a space is read, but not after a `$not$`, and `$not$ (not(...))`
+  is (`join`, `shapes2`, `shapes3`).
 - **OLE Automation.** VarParseNumFromStr reads "2d1" as 2 with the
   exponent 1; VarR8FromStr and VariantChangeType to VT_R8 make
   "1e400" infinity, where VarR4FromStr gives DISP_E_OVERFLOW.
   VarNumFromParseNum gives "1e400" as VT_R8 infinity when VTBIT_R8 is
   allowed, alone or with VTBIT_R4, VTBIT_I4 or VTBIT_DECIMAL, and
-  DISP_E_OVERFLOW for VTBIT_R4 alone. VariantChangeType to VT_BOOL
-  reads a number as a double: "0.4", "0.5", "-0.4", "1.5", "2d-1" and
-  "1e400" are true, "1e-400" false. An exponent past an i32
-  ("1e99999999999", "1e2147483648") isn't read: VarParseNumFromStr
-  stops after the "1" and gives DISP_E_TYPEMISMATCH, and so do
-  VarR8FromStr and VariantChangeType.
+  DISP_E_OVERFLOW for VTBIT_R4 alone. VarR8FromStr and
+  VariantChangeType to VT_R8 give -0 for "-0", "-0.0" and "-1e-400"
+  (the bytes lines). VariantChangeType to VT_BOOL takes "True",
+  "false" and "#TRUE#", but not " TRUE " or a no-break space before
+  "True", and reads anything else as a double: "0.4", "0.5", "-0.4",
+  "1.5", "2d-1", "1e-320" and "1e400" are true, "1e-400" false. An
+  exponent that takes the power of ten past an i32, counted after
+  trailing zeros move into it ("1e99999999999", "1e2147483648",
+  "1e-99999999999", "0.1e-2147483648", "10e2147483647"), isn't read:
+  VarParseNumFromStr stops before it and gives DISP_E_OVERFLOW, or
+  DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, and VarR8FromStr and
+  VariantChangeType give DISP_E_TYPEMISMATCH.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and

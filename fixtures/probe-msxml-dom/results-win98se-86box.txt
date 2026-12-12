@@ -1942,4 +1942,95 @@ VarParseNumFromStr "2d+1": hr 00000000 flags 00000800 used 4 pwr10 1
 VarR8FromStr "2d+1": hr 00000000 20
 VariantChangeType R8 "2d+1": hr 00000000 vt 5 20
 VariantChangeType VT_BOOL "2d+1": hr 00000000 vt 11 -1
+-- paths3, preserveWhiteSpace off
+paths3 loadXML: hr 00000000 -1
+paths3 element "c" id "z" text "yz"
+paths3 element "d" id "z" text "yz"
+paths3 element "e" id "y" text "yz"
+paths3 element "x" id "2" text "12"
+paths3 selectNodes(*[s/t='z']): hr 00000000 list length 3: "c" id "z" "d" id "z" "e" id "y"
+paths3 selectSingleNode(*[s/t='z']): hr 00000000 "c" id "z"
+paths3 selectNodes(*[s/t!='y']): hr 00000000 list length 3: "c" id "z" "d" id "z" "e" id "y"
+paths3 selectSingleNode(*[s/t!='y']): hr 00000000 "c" id "z"
+paths3 selectNodes(*[@id=.//t]): hr 00000000 list length 1: "e" id "y"
+paths3 selectSingleNode(*[@id=.//t]): hr 00000000 "e" id "y"
+paths3 selectNodes(*[@id=s/t]): hr 00000000 list length 1: "e" id "y"
+paths3 selectSingleNode(*[@id=s/t]): hr 00000000 "e" id "y"
+paths3 selectNodes(*[@id!=s/t]): hr 00000000 list length 2: "c" id "z" "d" id "z"
+paths3 selectSingleNode(*[@id!=s/t]): hr 00000000 "c" id "z"
+paths3 selectNodes(*[@id=s[@v='1']]): hr 00000000 list length 1: "x" id "2"
+paths3 selectSingleNode(*[@id=s[@v='1']]): hr 00000000 "x" id "2"
+-- margin2, preserveWhiteSpace off
+margin2 loadXML: hr 00000000 -1
+margin2 element "a" id "1e400" text ""
+margin2 element "b" id "-1e400" text ""
+margin2 element "c" id "1.0000005" text ""
+margin2 element "d" id "b" text ""
+margin2 element "e" id "a" text ""
+margin2 element "f" id "0.9999995" text ""
+margin2 element "g" id "2" text ""
+margin2 selectNodes(*[1<@id]): hr 00000000 list length 2: "a" id "1e400" "g" id "2"
+margin2 selectSingleNode(*[1<@id]): hr 00000000 "a" id "1e400"
+margin2 selectNodes(*[1<=@id]): hr 00000000 list length 4: "a" id "1e400" "c" id "1.0000005" "f" id "0.9999995" "g" id "2"
+margin2 selectSingleNode(*[1<=@id]): hr 00000000 "a" id "1e400"
+margin2 selectNodes(*[1>=@id]): hr 00000000 list length 3: "b" id "-1e400" "c" id "1.0000005" "f" id "0.9999995"
+margin2 selectSingleNode(*[1>=@id]): hr 00000000 "b" id "-1e400"
+margin2 selectNodes(*[1>@id]): hr 00000000 list length 1: "b" id "-1e400"
+margin2 selectSingleNode(*[1>@id]): hr 00000000 "b" id "-1e400"
+margin2 selectNodes(*[1=@id]): hr 00000000 list length 2: "c" id "1.0000005" "f" id "0.9999995"
+margin2 selectSingleNode(*[1=@id]): hr 00000000 "c" id "1.0000005"
+margin2 selectNodes(*[0=@id]): hr 00000000 list length 0:
+margin2 selectSingleNode(*[0=@id]): hr 00000001 (untouched)
+margin2 selectNodes(*['b'<@id]): hr 00000000 list length 0:
+margin2 selectSingleNode(*['b'<@id]): hr 00000001 (untouched)
+margin2 selectNodes(*['b'>@id]): hr 00000000 list length 6: "a" id "1e400" "b" id "-1e400" "c" id "1.0000005" "e" id "a" "f" id "0.9999995" "g" id "2"
+margin2 selectSingleNode(*['b'>@id]): hr 00000000 "a" id "1e400"
+margin2 selectNodes(*[1 $gt$ @id]): hr 00000000 list length 1: "b" id "-1e400"
+margin2 selectSingleNode(*[1 $gt$ @id]): hr 00000000 "b" id "-1e400"
+margin2 selectNodes(*[1 $ge$ @id]): hr 00000000 list length 3: "b" id "-1e400" "c" id "1.0000005" "f" id "0.9999995"
+margin2 selectSingleNode(*[1 $ge$ @id]): hr 00000000 "b" id "-1e400"
+margin2 selectNodes(*['b' $ilt$ @id]): hr 00000000 list length 0:
+margin2 selectSingleNode(*['b' $ilt$ @id]): hr 00000001 (untouched)
+-- shapes3, preserveWhiteSpace off
+shapes3 loadXML: hr 00000000 -1
+shapes3 element "x" id "5" text "2"
+shapes3 element "y" id "3" text ""
+shapes3 selectNodes(*[2=s/t]): hr 00000000 list length 1: "x" id "5"
+shapes3 selectSingleNode(*[2=s/t]): hr 00000000 "x" id "5"
+shapes3 selectNodes(*[$not$ not (@id=2)]): hr 80004005 (untouched)
+shapes3 selectSingleNode(*[$not$ not (@id=2)]): hr 80004005 (untouched)
+shapes3 selectNodes(*[$not$ (not(@id=5))]): hr 00000000 list length 1: "x" id "5"
+shapes3 selectSingleNode(*[$not$ (not(@id=5))]): hr 00000000 "x" id "5"
+shapes3 selectNodes(*[(((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))]): hr 00000000 list length 2: "x" id "5" "y" id "3"
+shapes3 selectSingleNode(*[(((((((((((((((((((((((((((((((((@id)))))))))))))))))))))))))))))))))]): hr 00000000 "x" id "5"
+shapes3 selectNodes(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 00000000 list length 2: "x" id "5" "y" id "3"
+shapes3 selectSingleNode(*[((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((@id))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))]): hr 00000000 "x" id "5"
+VarR8FromStr "-0": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VariantChangeType R8 "-0": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VarR8FromStr "-0.0": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VariantChangeType R8 "-0.0": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VarR8FromStr "-1e-400": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VariantChangeType R8 "-1e-400": hr 00000000 bytes 80 00 00 00 00 00 00 00
+VarParseNumFromStr "1e99999999999" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "1e2147483648" in 00000FFF: hr 8002000A cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "1e-99999999999" in 00001FFF: hr 80020005 cDig 1 flags 00000000 used 1 pwr10 0
+VarParseNumFromStr "0.1e-2147483648" in 00001FFF: hr 80020005 cDig 1 flags 00000100 used 3 pwr10 -1
+VarParseNumFromStr "10e2147483647" in 00001FFF: hr 80020005 cDig 1 flags 00000000 used 2 pwr10 1
+VariantChangeType VT_I4 "1e99999999999": hr 80020005 vt 0
+VarR8FromStr "True": hr 80020005 12345
+VariantChangeType VT_BOOL "True": hr 00000000 vt 11 -1
+VarR8FromStr "false": hr 80020005 12345
+VariantChangeType VT_BOOL "false": hr 00000000 vt 11 0
+VarR8FromStr " TRUE ": hr 80020005 12345
+VariantChangeType VT_BOOL " TRUE ": hr 80020005 vt 0 0
+VarR8FromStr "#TRUE#": hr 80020005 12345
+VariantChangeType VT_BOOL "#TRUE#": hr 00000000 vt 11 -1
+VarR8FromStr " True": hr 80020005 12345
+VariantChangeType VT_BOOL " True": hr 80020005 vt 0 0
+VarR8FromStr "1e-310": hr 00000000 B.1403648B1403648Be-305
+VariantChangeType VT_BOOL "1e-310": hr 00000000 vt 11 -1
+VarR8FromStr "1e-320": hr 00000000 B.1403648B1403648Be-305
+VariantChangeType VT_BOOL "1e-320": hr 00000000 vt 11 -1
+VarR8FromStr "4.9e-324": hr 00000000 B.1403648B1403648Be-305
+VariantChangeType VT_BOOL "4.9e-324": hr 00000000 vt 11 -1
 done

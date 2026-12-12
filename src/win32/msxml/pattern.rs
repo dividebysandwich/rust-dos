@@ -58,6 +58,9 @@ struct Compare {
     /// case.
     ignore_case: bool,
     value: Value,
+    /// The value stands on the left (`[2<@id]`): it is compared with
+    /// the node's text, and so takes the margin of `compare_numbers`.
+    value_first: bool,
 }
 
 /// The comparisons: `=` and `$eq$`, `!=` and `$ne$`, `<` and `$lt$`,
@@ -81,8 +84,8 @@ enum Value {
     /// A number written without quotes (`pattern_number`), compared
     /// with the number the text reads as (`text_number`).
     Number(f64),
-    /// The nodes a relative path takes, as on the left, whose texts are
-    /// compared as strings.
+    /// The first node a relative path takes, whose text is compared as a
+    /// string (`Eval::meets`).
     Node(Vec<Step>),
 }
 
@@ -131,10 +134,11 @@ struct Reader<'a> {
     depth: usize,
 }
 
-/// The most groups a filter may nest, so that a pattern of thousands of
-/// `(` can't exhaust the stack: past it the pattern fails, as one this
-/// can't read does. No game nests more than a few.
-const MAX_DEPTH: usize = 32;
+/// The most groups and filters a filter may nest, so that a pattern of
+/// thousands of `(` can't exhaust the stack: past it the pattern fails,
+/// as one this can't read does. This is rust-dos's own limit; Windows 98
+/// SE reads 64 parentheses (fixtures/probe-msxml-dom, "shapes3").
+const MAX_DEPTH: usize = 128;
 
 impl Reader<'_> {
     fn rest(&self) -> &str {
@@ -200,15 +204,8 @@ impl Reader<'_> {
     fn value(&mut self) -> Option<Value> {
         match self.constant()? {
             Some(value) => Some(value),
-            None => Some(Value::Node(self.operand()?)),
+            None => Some(Value::Node(self.steps(false)?)),
         }
-    }
-
-    /// A relative path a comparison takes its nodes from, on either side:
-    /// steps with their filters, joined by `/` or `//`, such as `v`,
-    /// `@id`, `s/t`, `s[0]` or `.//t` (`as_operand`).
-    fn operand(&mut self) -> Option<Vec<Step>> {
-        Some(as_operand(self.steps(false)?))
     }
 
     fn operator(&mut self) -> Option<(Op, bool)> {
@@ -296,29 +293,23 @@ impl Reader<'_> {
     }
 
     /// A comparison, or a path alone that has to take a node. A constant
-    /// may stand on the left of any operator, which then reads as from
-    /// the right: `[2<@id]` selects id 3 ("shapes", "shapes2").
+    /// may stand on the left of any operator, and is then compared with
+    /// the node's text: `[2<@id]` selects id 3, and `[1=@id]` doesn't
+    /// select id "1e400" where `[@id=1]` does ("shapes", "shapes2",
+    /// "margin2").
     fn comparison(&mut self) -> Option<Condition> {
         if let Some(value) = self.constant()? {
             let (op, ignore_case) = self.operator()?;
-            let op = match op {
-                Op::Lt => Op::Gt,
-                Op::Le => Op::Ge,
-                Op::Gt => Op::Lt,
-                Op::Ge => Op::Le,
-                op => op,
-            };
             return Some(Condition::Compare(
-                self.operand()?,
+                as_operand(self.steps(false)?),
                 Compare {
                     op,
                     ignore_case,
                     value,
+                    value_first: true,
                 },
             ));
         }
-        // The path is read once: reading it again for a path alone would
-        // read each filter in it twice, and nested filters 2^depth times.
         let path = self.steps(false)?;
         match self.operator() {
             Some((op, ignore_case)) => Some(Condition::Compare(
@@ -327,6 +318,7 @@ impl Reader<'_> {
                     op,
                     ignore_case,
                     value: self.value()?,
+                    value_first: false,
                 },
             )),
             None => Some(Condition::Has(path)),
@@ -440,15 +432,15 @@ impl Reader<'_> {
     }
 }
 
-/// `steps` as the operand of a comparison: its last step gets an index
-/// of 0, as Windows 98 SE compares only the first node a step takes from
-/// each node before it (fixtures/probe-msxml-dom, "sets", "paths2",
-/// "shapes" and "shapes2"): `*[v=3]` doesn't select
-/// `<b><v>2</v><v>3</v></b>`, and `*[s/t='z']` selects
-/// `<c><s><t>y</t></s><s><t>z</t></s></c>`.
+/// `steps` as the left side of a comparison. One step takes only its
+/// first node, so `*[v=3]` doesn't select `<b><v>2</v><v>3</v></b>`;
+/// a longer path takes every node, and the comparison holds if it holds
+/// for one, so `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`
+/// (fixtures/probe-msxml-dom, "sets", "paths2" and "paths3"). On the
+/// right, only the first node of any path counts (`Eval::meets`).
 fn as_operand(mut steps: Vec<Step>) -> Vec<Step> {
-    if let Some(last) = steps.last_mut() {
-        last.filters.push(Filter::Index(0));
+    if let [step] = steps.as_mut_slice() {
+        step.filters.push(Filter::Index(0));
     }
     steps
 }
@@ -514,13 +506,14 @@ fn text_number(text: &str) -> Option<f64> {
     crate::win32::oleaut32::variant::r8_from_str(&units).ok()
 }
 
-/// How the text's number `t` compares with the pattern's `p`. They are
-/// equal when `t` is within a millionth of `t` of `p`, so 1.000001 equals
-/// 1 and 0.999999 doesn't, and an infinite `t` equals every number. A
-/// difference that isn't a number (infinity less infinity) counts as
-/// within. Windows 98 SE's results show all of this
-/// (fixtures/probe-msxml-dom, "margin", "precision", "texts" and
-/// "tokens").
+/// How the left side's number `t` compares with the right side's `p`:
+/// the text's with the pattern's, or the pattern's with the text's where
+/// the pattern's stands on the left. They are equal when `t` is within a
+/// millionth of `t` of `p`, so 1.000001 equals 1 and 0.999999 doesn't,
+/// and an infinite `t` equals every number. A difference that isn't a
+/// number (infinity less infinity) counts as within. Windows 98 SE's
+/// results show all of this (fixtures/probe-msxml-dom, "margin",
+/// "margin2", "precision", "texts" and "tokens").
 fn compare_numbers(t: f64, p: f64) -> Ordering {
     let (gap, margin) = ((t - p).abs(), 1e-6 * t.abs());
     if gap.is_nan() || margin.is_nan() || gap <= margin {
@@ -653,19 +646,13 @@ impl Eval<'_> {
         current
     }
 
-    /// The texts a comparison takes from the nodes `path` takes from
-    /// `node`. On Windows 98 SE the text has its white space trimmed
-    /// whether preserveWhiteSpace is on or off, an attribute's too, on
-    /// either side (fixtures/probe-msxml-dom, "sets", "strings", "child",
-    /// "equal" and "marks").
-    fn texts(&self, node: usize, path: &[Step]) -> Vec<String> {
-        self.walk(vec![node], path)
-            .into_iter()
-            .map(|n| {
-                let text = self.tree.text(n, self.preserve);
-                text.trim_matches(&[' ', '\t', '\r', '\n'][..]).to_string()
-            })
-            .collect()
+    /// The text a comparison takes from the node `n`. On Windows 98 SE
+    /// it has its white space trimmed whether preserveWhiteSpace is on or
+    /// off, an attribute's too, on either side (fixtures/probe-msxml-dom,
+    /// "sets", "strings", "child", "equal" and "marks").
+    fn text_of(&self, n: usize) -> String {
+        let text = self.tree.text(n, self.preserve);
+        text.trim_matches(&[' ', '\t', '\r', '\n'][..]).to_string()
     }
 
     /// Whether `node` meets `condition`: Some(true) or Some(false), or
@@ -690,46 +677,45 @@ impl Eval<'_> {
             }
             Condition::Compare(path, compare) => (path, compare),
         };
-        let others = match &compare.value {
-            Value::Node(other) => self.texts(node, other),
-            _ => Vec::new(),
+        // On the right, only a path's first node counts, the first in
+        // the order `walk` takes them, which for child steps is document
+        // order ("paths3": `*[@id=s/t]` and `*[@id=.//t]` compare with the
+        // first t only). With none, the comparison is unknown.
+        let other = match &compare.value {
+            Value::Node(other) => Some(self.text_of(*self.walk(vec![node], other).first()?)),
+            _ => None,
         };
-        // True if any pair of nodes meets it, false if none does but one
-        // pair is in order; unknown with no node or no number.
+        // True if one of the left side's nodes meets it, false if none
+        // does but one is in order; unknown with no node or no number.
         let mut result = None;
-        for text in self.texts(node, path) {
-            let orders: Vec<Ordering> = match &compare.value {
-                Value::Text(value) => {
-                    vec![compare_strings(
-                        self.page,
-                        &text,
-                        value,
-                        compare.ignore_case,
-                    )]
-                }
-                Value::Number(value) => text_number(&text)
-                    .map(|t| compare_numbers(t, *value))
-                    .into_iter()
-                    .collect(),
-                Value::Node(_) => others
-                    .iter()
-                    .map(|other| compare_strings(self.page, &text, other, compare.ignore_case))
-                    .collect(),
+        for n in self.walk(vec![node], path) {
+            let text = self.text_of(n);
+            let ordered = |a: &str, b: &str| {
+                let (a, b) = if compare.value_first { (b, a) } else { (a, b) };
+                compare_strings(self.page, a, b, compare.ignore_case)
             };
-            for order in orders {
-                let met = match compare.op {
-                    Op::Eq => order.is_eq(),
-                    Op::Ne => order.is_ne(),
-                    Op::Lt => order.is_lt(),
-                    Op::Le => order.is_le(),
-                    Op::Gt => order.is_gt(),
-                    Op::Ge => order.is_ge(),
-                };
-                if met {
-                    return Some(true);
-                }
-                result = Some(false);
+            let order = match (&compare.value, &other) {
+                (Value::Text(value), _) => ordered(&text, value),
+                (Value::Number(value), _) => match text_number(&text) {
+                    Some(t) if compare.value_first => compare_numbers(*value, t),
+                    Some(t) => compare_numbers(t, *value),
+                    None => continue,
+                },
+                (_, Some(other)) => ordered(&text, other),
+                (Value::Node(_), None) => continue,
+            };
+            let met = match compare.op {
+                Op::Eq => order.is_eq(),
+                Op::Ne => order.is_ne(),
+                Op::Lt => order.is_lt(),
+                Op::Le => order.is_le(),
+                Op::Gt => order.is_gt(),
+                Op::Ge => order.is_ge(),
+            };
+            if met {
+                return Some(true);
             }
+            result = Some(false);
         }
         result
     }
@@ -1331,6 +1317,60 @@ mod tests {
                 ("*[@id=.//t]", Some("b")),
                 ("*[.//t]", Some("b")),
                 ("*[2=s/t]", Some("")),
+            ],
+        );
+    }
+
+    /// Paths of two steps with two nodes under one, constants on the left
+    /// with the margin taken from them, and deep parentheses
+    /// (fixtures/probe-msxml-dom, "paths3", "margin2" and "shapes3").
+    #[test]
+    fn left_and_right_sides_as_windows_98_se() {
+        let paths3 = "<r><c id='z'><s><t>y</t><t>z</t></s></c>\
+            <d id='z'><s><t>y</t></s><s><t>z</t></s></d>\
+            <e id='y'><s><t>y</t></s><s><t>z</t></s></e>\
+            <x id='2'><s v='0'>1</s><s v='1'>2</s></x></r>";
+        check(
+            paths3,
+            false,
+            &[
+                ("*[s/t='z']", Some("c d e")),
+                ("*[s/t!='y']", Some("c d e")),
+                ("*[@id=.//t]", Some("e")),
+                ("*[@id=s/t]", Some("e")),
+                ("*[@id!=s/t]", Some("c d")),
+                ("*[@id=s[@v='1']]", Some("x")),
+            ],
+        );
+        let margin2 = "<r><a id='1e400'/><b id='-1e400'/><c id='1.0000005'/><d id='b'/>\
+            <e id='a'/><f id='0.9999995'/><g id='2'/></r>";
+        check(
+            margin2,
+            false,
+            &[
+                ("*[1<@id]", Some("a g")),
+                ("*[1<=@id]", Some("a c f g")),
+                ("*[1>=@id]", Some("b c f")),
+                ("*[1>@id]", Some("b")),
+                ("*[1=@id]", Some("c f")),
+                ("*[0=@id]", Some("")),
+                ("*['b'<@id]", Some("")),
+                ("*['b'>@id]", Some("a b c e f g")),
+                ("*[1 $gt$ @id]", Some("b")),
+                ("*[1 $ge$ @id]", Some("b c f")),
+                ("*['b' $ilt$ @id]", Some("")),
+            ],
+        );
+        let deep = |n: usize| format!("*[{}@id{}]", "(".repeat(n), ")".repeat(n));
+        check(
+            "<r><x id='5'><s><t>2</t></s></x><y id='3'/></r>",
+            false,
+            &[
+                ("*[2=s/t]", Some("x")),
+                ("*[$not$ not (@id=2)]", None),
+                ("*[$not$ (not(@id=5))]", Some("x")),
+                (&deep(33), Some("x y")),
+                (&deep(64), Some("x y")),
             ],
         );
     }

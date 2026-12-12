@@ -357,14 +357,14 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         VT_UI8 => bits(int(0, u64::MAX as i128)?),
         VT_BOOL => {
             let b = match v {
-                // A number that isn't "True" or "False" is read as a
-                // double: on Windows 98 SE, "0.4" and "1e400" are true
-                // and "1e-400" false (fixtures/probe-msxml-dom,
-                // "VariantChangeType VT_BOOL").
+                // "True", "false" and "#TRUE#" in any case and without
+                // white space around; anything else is read as a double.
+                // On Windows 98 SE, "0.4", "1e-320" and "1e400" are true,
+                // "1e-400" false, and " TRUE " not a boolean
+                // (fixtures/probe-msxml-dom, "VariantChangeType VT_BOOL").
                 Val::Str(s) => {
                     let t = String::from_utf16_lossy(s);
-                    let t = t.trim();
-                    if t.eq_ignore_ascii_case("true") {
+                    if t.eq_ignore_ascii_case("true") || t.eq_ignore_ascii_case("#true#") {
                         true
                     } else if t.eq_ignore_ascii_case("false") {
                         false
@@ -1195,8 +1195,11 @@ mod tests {
         // Windows prints this one 1.0000000099999999: the nearest double.
         assert_eq!(r8("1.00000001"), Ok(1.00000001));
         assert_eq!(r8("9007199254740993"), Ok(9007199254740992.0));
-        // "-0" is +0, as main gave it and the probe prints it.
-        assert_eq!(r8("-0").map(f64::to_bits), Ok(0));
+        // A negative zero keeps its sign (fixtures/probe-msxml-dom, the
+        // bytes lines).
+        for t in ["-0", "-0.0", "-1e-400"] {
+            assert_eq!(r8(t).map(f64::to_bits), Ok((-0.0f64).to_bits()), "{t}");
+        }
         let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
         assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
         assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));
@@ -1216,6 +1219,15 @@ mod tests {
         }
         assert!(matches!(boolean("1e-400"), Ok(Out::Bits(VT_BOOL, 0))));
         assert_eq!(boolean("1e99999999999").err(), Some(DISP_E_TYPEMISMATCH));
+        for t in ["True", "#TRUE#", "1e-310", "1e-320", "4.9e-324"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        assert!(matches!(boolean("false"), Ok(Out::Bits(VT_BOOL, 0))));
+        assert_eq!(boolean(" TRUE ").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean("\u{a0}True").err(), Some(DISP_E_TYPEMISMATCH));
         let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
         assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
         assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));

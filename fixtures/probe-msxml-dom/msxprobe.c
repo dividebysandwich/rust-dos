@@ -1308,6 +1308,137 @@ static void filters6(void)
     more_automation();
 }
 
+/* Paths of two steps with two nodes under one, a path on the right
+ * that matches only on a later node, and a condition on an operand's
+ * last step. */
+static const char *const path3_patterns[] = {
+    "*[s/t='z']", "*[s/t!='y']", "*[@id=.//t]", "*[@id=s/t]", "*[@id!=s/t]",
+    "*[@id=s[@v='1']]", NULL};
+
+/* Constants on the left of each ordering operator, with the margin. */
+static const char *const margin2_patterns[] = {
+    "*[1<@id]", "*[1<=@id]", "*[1>=@id]", "*[1>@id]", "*[1=@id]", "*[0=@id]", "*['b'<@id]",
+    "*['b'>@id]", "*[1 $gt$ @id]", "*[1 $ge$ @id]", "*['b' $ilt$ @id]", NULL};
+
+static char deep33[100], deep64[160];
+static const char *shape3_patterns[] = {
+    "*[2=s/t]", "*[$not$ not (@id=2)]", "*[$not$ (not(@id=5))]", deep33, deep64, NULL};
+
+static void parse_flags(const char *t, ULONG flags)
+{
+    BSTR b = B(t);
+    NUMPARSE np;
+    BYTE dig[30];
+    HRESULT hr;
+    memset(&np, 0, sizeof(np));
+    np.cDig = sizeof(dig);
+    np.dwInFlags = flags;
+    hr = VarParseNumFromStr(b, 0x409, 0, &np, dig);
+    fprintf(out, "VarParseNumFromStr \"%s\" in %08lX: hr %08lX cDig %d flags %08lX used %d pwr10 %d\n",
+            t, flags, hr, np.cDig, np.dwOutFlags, np.cchUsed, np.nPwr10);
+    SysFreeString(b);
+}
+
+static void bytes8(const char *label, const char *t, HRESULT hr, double d)
+{
+    const unsigned char *p = (const unsigned char *)&d;
+    int i;
+    fprintf(out, "%s \"%s\": hr %08lX bytes", label, t, hr);
+    for (i = 7; i >= 0; i--)
+        fprintf(out, " %02X", p[i]);
+    fputc('\n', out);
+}
+
+static const char *const zero_texts[] = {"-0", "-0.0", "-1e-400", NULL};
+static const char *const bool2_texts[] = {"True", "false", " TRUE ", "#TRUE#", "\xA0True",
+                                          "1e-310", "1e-320", "4.9e-324", NULL};
+
+static void numbers8(void)
+{
+    const char *const *t;
+    BSTR b;
+    VARIANT src, dst;
+    HRESULT hr;
+    for (t = zero_texts; *t; t++) {
+        double d = 12345.0;
+        b = B(*t);
+        hr = VarR8FromStr(b, 0x409, 0, &d);
+        bytes8("VarR8FromStr", *t, hr, d);
+        VariantInit(&src);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_R8);
+        bytes8("VariantChangeType R8", *t, hr, V_VT(&dst) == VT_R8 ? V_R8(&dst) : 0.0);
+        SysFreeString(b);
+    }
+    parse_flags("1e99999999999", NUMPRS_STD & ~NUMPRS_USE_ALL);
+    parse_flags("1e2147483648", NUMPRS_STD & ~NUMPRS_USE_ALL);
+    parse_flags("1e-99999999999", NUMPRS_STD);
+    parse_flags("0.1e-2147483648", NUMPRS_STD);
+    parse_flags("10e2147483647", NUMPRS_STD);
+    b = B("1e99999999999");
+    VariantInit(&src);
+    V_VT(&src) = VT_BSTR;
+    V_BSTR(&src) = b;
+    VariantInit(&dst);
+    hr = VariantChangeType(&dst, &src, 0, VT_I4);
+    fprintf(out, "VariantChangeType VT_I4 \"1e99999999999\": hr %08lX vt %u\n", hr, V_VT(&dst));
+    SysFreeString(b);
+    for (t = bool2_texts; *t; t++) {
+        double d = 12345.0;
+        b = B(*t);
+        hr = VarR8FromStr(b, 0x409, 0, &d);
+        fprintf(out, "VarR8FromStr \"%s\": hr %08lX %.17g\n", *t, hr, d);
+        VariantInit(&src);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_BOOL);
+        fprintf(out, "VariantChangeType VT_BOOL \"%s\": hr %08lX vt %u %d\n", *t, hr, V_VT(&dst),
+                V_VT(&dst) == VT_BOOL ? V_BOOL(&dst) : 0);
+        SysFreeString(b);
+    }
+}
+
+static void filters7(void)
+{
+    int i;
+    char *p = deep33;
+    *p++ = '*';
+    *p++ = '[';
+    for (i = 0; i < 33; i++)
+        *p++ = '(';
+    strcpy(p, "@id");
+    p += 3;
+    for (i = 0; i < 33; i++)
+        *p++ = ')';
+    strcpy(p, "]");
+    p = deep64;
+    *p++ = '*';
+    *p++ = '[';
+    for (i = 0; i < 64; i++)
+        *p++ = '(';
+    strcpy(p, "@id");
+    p += 3;
+    for (i = 0; i < 64; i++)
+        *p++ = ')';
+    strcpy(p, "]");
+    filter_doc("paths3", 0,
+               "<r><c id='z'><s><t>y</t><t>z</t></s></c>"
+               "<d id='z'><s><t>y</t></s><s><t>z</t></s></d>"
+               "<e id='y'><s><t>y</t></s><s><t>z</t></s></e>"
+               "<x id='2'><s v='0'>1</s><s v='1'>2</s></x></r>",
+               path3_patterns);
+    filter_doc("margin2", 0,
+               "<r><a id='1e400'/><b id='-1e400'/><c id='1.0000005'/><d id='b'/><e id='a'/>"
+               "<f id='0.9999995'/><g id='2'/></r>",
+               margin2_patterns);
+    filter_doc("shapes3", 0, "<r><x id='5'><s><t>2</t></s></x><y id='3'/></r>",
+               (const char *const *)shape3_patterns);
+    numbers8();
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1623,6 +1754,7 @@ int main(void)
         filters4();
         filters5();
         filters6();
+        filters7();
     }
     fprintf(out, "done\n");
     fclose(out);

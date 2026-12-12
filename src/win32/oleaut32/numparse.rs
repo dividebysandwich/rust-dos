@@ -201,14 +201,21 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
                     j += 1;
                 }
                 let e = if negative { -e } else { e };
-                // An exponent past an i32 isn't read: "1e99999999999"
-                // stops after the "1", which NUMPRS_USE_ALL makes
+                // An exponent that takes the power of ten past an i32,
+                // counted after trailing zeros move into it, isn't read:
+                // "1e99999999999" and "10e2147483647" stop after their
+                // digits, an overflow, which NUMPRS_USE_ALL makes
                 // DISP_E_TYPEMISMATCH (fixtures/probe-msxml-dom,
                 // "VarParseNumFromStr").
-                if let Ok(v) = i32::try_from(p.pwr10 as i64 + e) {
-                    p.pwr10 = v;
-                    p.out_flags |= NUMPRS_EXPONENT;
-                    i = j;
+                let zeros = p.digits.iter().rev().take_while(|&&d| d == 0).count();
+                let zeros = zeros.min(p.digits.len().saturating_sub(1)) as i64;
+                match i32::try_from(p.pwr10 as i64 + zeros + e) {
+                    Ok(_) => {
+                        p.pwr10 = (p.pwr10 as i64 + e) as i32;
+                        p.out_flags |= NUMPRS_EXPONENT;
+                        i = j;
+                    }
+                    Err(_) => overflow = true,
                 }
             }
         }
@@ -216,8 +223,6 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
             p.digits.push(0);
             p.pwr10 = 0;
         } else {
-            // An exponent near an i32's end leaves no room to drop zeros
-            // into: "10e2147483647" keeps its two digits.
             while p.digits.len() > 1 && p.digits.last() == Some(&0) && p.pwr10 < i32::MAX {
                 p.digits.pop();
                 p.pwr10 += 1;
@@ -264,11 +269,14 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
     if open {
         return Err((DISP_E_TYPEMISMATCH, p));
     }
-    if overflow {
-        return Err((DISP_E_OVERFLOW, p));
-    }
+    // Characters left over come before an overflow: Windows 98 SE gives
+    // "1e99999999999" DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL and
+    // DISP_E_OVERFLOW without it (fixtures/probe-msxml-dom).
     if flags & NUMPRS_USE_ALL != 0 && i < units.len() {
         return Err((DISP_E_TYPEMISMATCH, p));
+    }
+    if overflow {
+        return Err((DISP_E_OVERFLOW, p));
     }
     Ok(p)
 }
@@ -548,16 +556,14 @@ pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     }
 }
 
-/// The number `p` describes as the nearest double, ±infinity past a
-/// double's range, as VarR8FromStr and VariantChangeType to VT_R8 give
-/// "1e400" on Windows 98 SE (fixtures/probe-msxml-dom). A zero is +0
-/// whatever its sign, as `number` gives "-0" (the probe prints
-/// VarR8FromStr "-0" as 0). DISP_E_OVERFLOW for a hexadecimal or octal
-/// number past 32 bits (`exact`).
+/// The double `p` describes, ±infinity past a double's range, and -0
+/// for a negative zero, as Windows 98 SE gives "1e400", "-0" and
+/// "-1e-400" (fixtures/probe-msxml-dom, "VarR8FromStr" and the bytes
+/// lines).
 pub fn real(p: &Parsed) -> Result<f64, u32> {
     let (negative, m, pwr10) = exact(p)?;
     let f = to_f64(m, pwr10);
-    Ok(if negative && m != 0 { -f } else { f })
+    Ok(if negative { -f } else { f })
 }
 
 /// `parse`'s error as the Var<type>FromStr functions and
@@ -693,18 +699,21 @@ mod tests {
         assert_eq!((open.1, open.3), (vec![4, 2], 3));
         let closed = parsed("(42)", NUMPRS_STD);
         assert_eq!(closed, (S_OK, vec![4, 2], NUMPRS_PARENS | NUMPRS_NEG, 4, 0));
-        // An exponent too big: the digits, but not the exponent, as on
+        // An exponent too big: the digits, but not the exponent, and an
+        // overflow, or DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, as on
         // Windows 98 SE (fixtures/probe-msxml-dom).
-        let p = parse(&units("1e99999999999"), NUMPRS_STD & !NUMPRS_USE_ALL, 30).unwrap();
-        assert_eq!((p.digits, p.used, p.out_flags), (vec![1], 1, 0));
-        let hr = parsed("1e2147483648", NUMPRS_STD).0;
-        assert_eq!(hr, DISP_E_TYPEMISMATCH);
-        // An exponent at an i32's end leaves the zeros in place instead
-        // of overflowing the power of ten.
-        assert_eq!(
-            parsed("10e2147483647", NUMPRS_STD),
-            (S_OK, vec![1, 0], NUMPRS_EXPONENT, 13, i32::MAX)
-        );
+        let (hr, p) = parse(&units("1e99999999999"), NUMPRS_STD & !NUMPRS_USE_ALL, 30)
+            .err()
+            .unwrap();
+        assert_eq!((hr, p.digits, p.used, p.out_flags), (DISP_E_OVERFLOW, vec![1], 1, 0));
+        assert_eq!(parsed("1e2147483648", NUMPRS_STD).0, DISP_E_TYPEMISMATCH);
+        assert_eq!(parsed("1e-99999999999", NUMPRS_STD).0, DISP_E_TYPEMISMATCH);
+        // Trailing zeros count: "10e2147483647" stops after "10", with
+        // the power of ten 1.
+        let ten = parsed("10e2147483647", NUMPRS_STD);
+        assert_eq!((ten.0, ten.1, ten.3, ten.4), (DISP_E_TYPEMISMATCH, vec![1], 2, 1));
+        let tenth = parsed("0.1e-2147483648", NUMPRS_STD);
+        assert_eq!((tenth.0, tenth.3, tenth.4), (DISP_E_TYPEMISMATCH, 3, -1));
     }
 
     #[test]
