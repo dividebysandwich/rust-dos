@@ -135,155 +135,139 @@ impl State for EnvInjector {
 mod tests {
     use super::*;
 
-    #[derive(Default)]
-    struct Env {
-        vars: Vec<(String, String)>,
-        full: bool,
-    }
+    use crate::voodoo::VoodooSettings;
 
-    impl GuestEnvironment for Env {
-        fn get(&self, name: &str) -> Option<&str> {
-            self.vars.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    fn gamma(value: Option<f32>) -> Vec<Rule> {
+        VoodooSettings {
+            enabled: true,
+            gamma: value,
+            ..Default::default()
         }
-
-        fn set(&mut self, name: &str, value: &str) -> bool {
-            if self.full && !value.is_empty() {
-                return false;
-            }
-            let name = name.to_ascii_uppercase();
-            self.vars.retain(|(n, _)| *n != name);
-            if !value.is_empty() {
-                self.vars.push((name, value.to_string()));
-            }
-            true
-        }
+        .environment()
     }
 
-    const GAMMAS: [&str; 3] = ["SST_RGAMMA", "SST_GGAMMA", "SST_BGAMMA"];
-
-    fn gamma(value: Option<&str>) -> Vec<Rule> {
-        GAMMAS.map(|name| (name, value.map(str::to_string))).to_vec()
-    }
-
-    fn injector(value: Option<&str>) -> EnvInjector {
-        let mut injector = EnvInjector::default();
-        injector.set_rules(gamma(value));
-        injector
+    fn cpu() -> Box<Cpu> {
+        Cpu::new(std::path::PathBuf::from("."))
     }
 
     #[test]
-    fn a_loaded_record_keeps_the_guest_s_variables() {
-        let mut env = Env::default();
-        let mut before = injector(Some("1.5"));
-        before.apply(&mut env);
-        env.set("SST_GGAMMA", "2");
-        before.apply(&mut env);
+    fn loading_keeps_guest_changes_and_removals_under_new_rules() {
+        let mut original = cpu();
+        original.set_env_rules(gamma(Some(1.5)));
+        assert!(original.set_env("SST_GGAMMA", "2"));
+        assert!(original.set_env("SST_BGAMMA", ""));
+        original.apply_env_rules();
         let mut w = Writer::new();
-        before.save(&mut w);
+        original.env_injector.save(&mut w);
 
-        let mut loaded = injector(None);
-        loaded.load(&mut Reader::new(&w.buf)).unwrap();
-        let mut restored = Env { vars: env.vars.clone(), ..Default::default() };
-        assert!(loaded.apply(&mut restored));
-        assert_eq!(restored.get("SST_GGAMMA"), Some("2"));
-        assert_eq!(restored.get("SST_RGAMMA"), None);
+        let mut restored = EnvInjector::default();
+        restored.set_rules(gamma(None));
+        restored.load(&mut Reader::new(&w.buf)).unwrap();
+        assert_eq!(original.get_env("SST_RGAMMA"), Some("1.5"));
+        assert!(restored.apply(&mut *original));
+        assert_eq!(original.get_env("SST_GGAMMA"), Some("2"));
+        assert_eq!(original.get_env("SST_RGAMMA"), None);
+
+        // Only the saved ownership record distinguishes a deletion
+        // from a variable that has never been injected.
+        restored.set_rules(gamma(Some(3.0)));
+        assert!(restored.apply(&mut *original));
+        assert_eq!(original.get_env("SST_BGAMMA"), None);
+        assert_eq!(original.get_env("SST_RGAMMA"), Some("3"));
     }
 
     #[test]
-    fn absent_variables_are_injected() {
-        let mut env = Env::default();
-        assert!(injector(Some("1.5")).apply(&mut env));
-        for name in GAMMAS {
-            assert_eq!(env.get(name), Some("1.5"));
+    fn reapplying_gamma_leaves_one_copy_of_each_variable_in_the_dos_block() {
+        let mut cpu = cpu();
+        let mut injector = EnvInjector::default();
+        injector.set_rules(gamma(Some(1.5)));
+        assert!(injector.apply(&mut *cpu));
+        let block = cpu.environment_block("");
+        let mut vars: Vec<_> = block
+            .split(|&b| b == 0)
+            .filter(|field| field.starts_with(b"SST_"))
+            .collect();
+        vars.sort_unstable();
+        assert_eq!(
+            vars,
+            [b"SST_BGAMMA=1.5", b"SST_GGAMMA=1.5", b"SST_RGAMMA=1.5"]
+        );
+        assert!(injector.apply(&mut *cpu));
+        assert_eq!(cpu.environment_block(""), block);
+    }
+
+    #[test]
+    fn disabling_gamma_preserves_a_preexisting_guest_value() {
+        let mut cpu = cpu();
+        assert!(cpu.set_env("sst_ggamma", "2"));
+        assert!(cpu.set_env("SST_BGAMMA", "9"));
+        cpu.set_env_rules(gamma(Some(1.5)));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("2"));
+        assert_eq!(cpu.get_env("SST_RGAMMA"), Some("1.5"));
+        cpu.set_env_rules(gamma(None));
+        assert_eq!(cpu.get_env("SST_RGAMMA"), None);
+        assert_eq!(cpu.get_env("SST_BGAMMA"), Some("9"));
+    }
+
+    #[test]
+    fn reapplying_respects_guest_edits_and_deletions() {
+        let mut cpu = cpu();
+        cpu.set_env_rules(gamma(Some(1.5)));
+        assert_eq!(cpu.get_env("SST_BGAMMA"), Some("1.5"));
+        assert!(cpu.set_env("sst_rgamma", "2"));
+        assert!(cpu.set_env("SST_BGAMMA", ""));
+        cpu.apply_env_rules();
+        assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
+        assert_eq!(cpu.get_env("SST_BGAMMA"), None);
+        cpu.set_env_rules(gamma(Some(3.0)));
+        assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("3"));
+        assert_eq!(cpu.get_env("SST_BGAMMA"), None);
+    }
+
+    #[test]
+    fn a_changed_setting_updates_only_variables_the_guest_left_alone() {
+        let mut cpu = cpu();
+        cpu.set_env_rules(gamma(Some(1.5)));
+        assert!(cpu.set_env("SST_RGAMMA", "2"));
+        cpu.set_env_rules(gamma(Some(3.0)));
+        assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("3"));
+        cpu.set_env_rules(gamma(Some(2.0)));
+        assert_eq!(cpu.get_env("SST_BGAMMA"), Some("2"));
+    }
+
+    #[test]
+    fn dropping_rules_removes_their_variables() {
+        let mut cpu = cpu();
+        cpu.set_env_rules(gamma(Some(1.5)));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("1.5"));
+        cpu.set_env_rules(Vec::new());
+        assert_eq!(cpu.get_env("SST_GGAMMA"), None);
+    }
+
+    #[test]
+    fn failed_injection_leaves_the_environment_intact_and_can_be_retried() {
+        let mut cpu = cpu();
+        // Fill DOS's environment until even a short variable won't fit.
+        let capacity = crate::dos_data::layout(&cpu.bus).environment_bytes();
+        let mut size = 0;
+        let mut step = capacity.next_power_of_two();
+        while step > 0 {
+            if cpu.set_env("FILL", &"x".repeat(size + step)) {
+                size += step;
+            }
+            step /= 2;
         }
-    }
-
-    #[test]
-    fn variables_the_guest_set_are_kept() {
-        let mut env = Env::default();
-        env.set("SST_GGAMMA", "2");
-        injector(Some("1.5")).apply(&mut env);
-        assert_eq!(env.get("SST_GGAMMA"), Some("2"));
-        assert_eq!(env.get("SST_RGAMMA"), Some("1.5"));
-    }
-
-    #[test]
-    fn a_value_the_guest_changes_is_theirs() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        env.set("SST_RGAMMA", "2");
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_RGAMMA"), Some("2"));
-    }
-
-    #[test]
-    fn a_variable_the_guest_removed_stays_removed() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        env.set("SST_RGAMMA", "");
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_RGAMMA"), None);
-    }
-
-    #[test]
-    fn a_guest_value_survives_a_changed_setting() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        env.set("SST_RGAMMA", "2");
-        injector.set_rules(gamma(Some("3")));
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_RGAMMA"), Some("2"));
-        assert_eq!(env.get("SST_GGAMMA"), Some("3"));
-    }
-
-    #[test]
-    fn a_changed_setting_updates_its_variables() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        injector.set_rules(gamma(Some("2")));
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_BGAMMA"), Some("2"));
-    }
-
-    #[test]
-    fn turning_off_removes_only_what_was_injected() {
-        let mut env = Env::default();
-        env.set("SST_BGAMMA", "9");
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        injector.set_rules(gamma(None));
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_RGAMMA"), None);
-        assert_eq!(env.get("SST_BGAMMA"), Some("9"));
-    }
-
-    #[test]
-    fn a_rule_that_is_dropped_removes_its_variable() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        injector.set_rules(Vec::new());
-        injector.apply(&mut env);
-        assert_eq!(env.get("SST_GGAMMA"), None);
-    }
-
-    #[test]
-    fn reapplying_changes_nothing() {
-        let mut env = Env::default();
-        let mut injector = injector(Some("1.5"));
-        injector.apply(&mut env);
-        injector.apply(&mut env);
-        assert_eq!(env.vars.len(), 3);
-    }
-
-    #[test]
-    fn a_full_environment_takes_none() {
-        let mut env = Env { full: true, ..Env::default() };
-        assert!(!injector(Some("1.5")).apply(&mut env));
-        assert!(env.vars.is_empty());
+        let block = cpu.environment_block("");
+        let mut injector = EnvInjector::default();
+        injector.set_rules(gamma(Some(1.5)));
+        assert!(!injector.apply(&mut *cpu));
+        assert_eq!(cpu.environment_block(""), block);
+        assert!(cpu.set_env("FILL", ""));
+        assert!(injector.apply(&mut *cpu));
+        assert_eq!(cpu.get_env("SST_RGAMMA"), Some("1.5"));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("1.5"));
+        assert_eq!(cpu.get_env("SST_BGAMMA"), Some("1.5"));
     }
 }
