@@ -111,4 +111,16 @@ Both cards gave the same answer for every surface both of them made.
   for it on every format.
 
 `results-rust-dos.txt` is the same probe on the built-in Windows 98 SE
-of #4056 (`svga_voodoo3`, `pentium_ii`, 128 MB).
+of #4056 at c77c42f47 (`svga_voodoo3`, `pentium_ii`, 128 MB, a 16-bit
+desktop). For every surface that both it and Windows on the Voodoo3
+make, the DIB sections, CreateCompatibleBitmap's sections and the
+16-bit pixels BitBlt writes match. What still differs waits as issues:
+
+- SetPixelV's rounding and GetPixel on 16-bit surfaces (#4052).
+- Which formats CreateSurface takes (#4053): the built-in DirectDraw
+  makes X4R4G4B4, B5G6R5 and A8R3G3B2 plain surfaces in system memory,
+  which neither driver makes, and no 16-bit palette-indexed surface in
+  video memory, which the Voodoo3 makes as a texture.
+- BitBlt from 24 bits into a 32-bit surface: Windows set the top byte
+  of the red pixel to FF (FFFF0000), the built-in Windows leaves it 0
+  (#4065).
