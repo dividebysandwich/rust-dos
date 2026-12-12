@@ -286,6 +286,35 @@ impl Win32Mode {
     }
 }
 
+/// How the built-in Windows' Indeo 3 codec puts its pictures in 8 bits
+/// (`win32_indeo3_dither`): by the ordered dither of Windows 98's
+/// ir32_32.dll, or by error diffusion to the same palette, which is
+/// smoother (`win32::vfw::indeo3`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Indeo3Dither {
+    #[default]
+    Codec,
+    Smooth,
+}
+
+impl Indeo3Dither {
+    /// "codec" or "smooth".
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "codec" => Some(Self::Codec),
+            "smooth" => Some(Self::Smooth),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Codec => "codec",
+            Self::Smooth => "smooth",
+        }
+    }
+}
+
 /// Where the built-in Windows reads the outlines of Arial, Times New
 /// Roman and Courier New from (`win32_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font

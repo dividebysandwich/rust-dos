@@ -19,6 +19,12 @@ films are Indeo 3 (`IV32`) with MS ADPCM sound.
 `cd1.spt` and `REGISTRY.REG`, and of the disc's cue sheet and bin file.
 `s3virge.conf` starts the game by its 8.3 name, `AFORKI~1.EXE`.
 
+The setups `s3virge-smooth` and `voodoo3-smooth` (`s3virge-smooth.conf`
+and `voodoo3-smooth.conf`) are `s3virge` and `voodoo3` with
+`win32_indeo3_dither=smooth`, which puts the films in 8 bits by error
+diffusion in place of the codec's own dither. Their results aren't
+given here: they show the setting's pictures beside the codec's.
+
 ## Scene: start
 
     python fixtures/run.py fixtures/a-fork-in-the-tale/start.plan.json --setup s3virge --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
