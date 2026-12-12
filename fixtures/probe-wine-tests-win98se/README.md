@@ -27,10 +27,14 @@ tests skipped, then the exit code `runfix` adds.
 
 `msacm` runs 43 checks for each ACM driver: Windows 98 SE has nine,
 rust-dos three. `filtergraph.c:50` fails as RenderFile gives
-VFW_S_PARTIAL_RENDER (0x40258): the machine has no sound device, so
-the film's sound isn't rendered. `avisplitter.c:226` skips as Windows
-98's CreateFileW doesn't open files, so the test can't read
-`test.avi`. `misc.c:114` skips a pair of classes it can't make.
+VFW_S_PARTIAL_RENDER (0x40258): part of the film wasn't rendered, for
+a reason the log doesn't show. `avisplitter.c:226` skips, as the test
+didn't read "RIFF" and "AVI " at the start of `test.avi`, though the
+file holds them; it opens the file with CreateFileW, and the log
+doesn't say why that read failed. `misc.c:114` skips a pair of classes it can't make.
+
+The test sources of the D3DXOF and QUARTZ programs are added to
+`tests/conformance/` by #3994 and #3997.
 
 ## The run
 

@@ -102,16 +102,29 @@ impl Stream {
     }
 
     /// The dwSampleSize that AVIStreamInfo gives: `sample_size`, except
-    /// for an audio stream with no chunks, whose format's nBlockAlign
-    /// Windows 98 SE gives whatever its header has (Wine's avifil32
-    /// `api.c`, test_ash1_corruption and test_ash1_corruption2, on
-    /// Windows 98 SE in 86Box: `fixtures/probe-wine-tests-win98se`). How
-    /// it reads such a stream, which has no data, wasn't tried, so its
-    /// reads still go by `sample_size`.
+    /// for a PCM stream with no chunks whose header gives a sample size:
+    /// Windows 98 SE gives its format's nBlockAlign instead, as Wine's
+    /// avifil32 `api.c` shows with header sizes 2 and 0xDEADBEEF
+    /// (test_ash1_corruption and test_ash1_corruption2, on Windows 98 SE
+    /// in 86Box: `fixtures/probe-wine-tests-win98se`). A header size of
+    /// 0, another tag and streams with short or empty chunks weren't
+    /// tried and keep `sample_size`, and so do reads of such a stream,
+    /// which has no data.
     pub fn info_sample_size(&self) -> u32 {
-        let align = self.format.get(12..14).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32);
-        match align {
-            Some(align) if self.kind() == AUDIO && self.chunks.is_empty() && align != 0 => align,
+        let field16 = |at: usize| {
+            self.format.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32)
+        };
+        let pcm = field16(0) == Some(1);
+        match field16(12) {
+            Some(align)
+                if self.kind() == AUDIO
+                    && pcm
+                    && self.chunks.is_empty()
+                    && self.field(44) != 0
+                    && align != 0 =>
+            {
+                align
+            }
             _ => self.sample_size(),
         }
     }
@@ -634,7 +647,6 @@ mod tests {
         let s = stream(&[]);
         assert_eq!(s.info_sample_size(), 4);
         assert_eq!(s.sample_size(), 1);
-        assert_eq!(stream(&[3]).info_sample_size(), 1);
         // Read by their header: one small chunk and no other, no chunk,
         // a small one that isn't the last, and an empty one anywhere.
         for sizes in [

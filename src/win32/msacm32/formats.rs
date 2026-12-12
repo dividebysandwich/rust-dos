@@ -323,9 +323,13 @@ fn details_whole(cpu: &mut Cpu, at: u32, size: u32) -> bool {
 /// one when the call returns, and the Unicode structure with each, the
 /// ANSI one with each it gives the callback. The format at `pwfx` has
 /// to have room for the largest format of the driver the program
-/// opened, or without one for the largest of all the drivers built in
-/// (`MAX_SIZE_FORMAT`), as acmMetrics gives them and as on Windows 98 SE
-/// (`fixtures/probe-acm-check-order`), and fdwSupport has to be 0. With
+/// opened, or without one for the largest of all drivers, as acmMetrics
+/// gives them, whatever the tag and the flags ask for: so on Windows 98
+/// SE, for the A and W functions (`fixtures/probe-acm-check-order`).
+/// Windows counts every installed driver; here the largest of those
+/// built in (`MAX_SIZE_FORMAT`, 50 bytes, as on Windows 98 SE) is used,
+/// as the drivers a program installs aren't asked (issue 2773). And
+/// fdwSupport has to be 0. With
 /// ACM_FORMATENUMF_WFORMATTAG, the tag at `pwfx` must be dwFormatTag. A
 /// driver built in that the program opened lists its own formats. A
 /// driver it installed isn't asked, opened or not (issue 2773), and the

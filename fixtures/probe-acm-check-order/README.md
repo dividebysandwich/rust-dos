@@ -15,11 +15,15 @@ This probe asks Windows 98 SE's MSACM32 (`acmGetVersion` 4.03) about
 both. `acmord.c` calls `acmDriverDetailsA` and `acmDriverDetailsW` with a
 bad handle (1 or NULL) and the first driver `acmDriverEnum` lists, with
 no structure, one whose `cbStruct` is 0, 3 or 4 and a whole one, and
-flags 0 or 1. It then calls
+flags 0 or 1, then with a structure at an unreadable address and one
+whose `cbStruct` runs past the end of a committed page. It then calls
 `acmFormatEnumA` for any format (WAVE_FORMAT_UNKNOWN, flags 0) with no
 driver and with each driver opened, with as much room for the format as
 `acmMetrics` gives as the largest, a byte less and a byte more, and logs
-the result and the number of formats listed.
+the result and the number of formats listed; also acmFormatEnumW, and,
+with no driver and with each 50-byte driver opened, the PCM formats
+with ACM_FORMATENUMF_WFORMATTAG, CONVERT and SUGGEST at rooms of 16,
+17, 49 and 50 bytes.
 
 `build.sh` builds `ACMORD.EXE` with MinGW's compiler, without a C
 runtime, as Windows 98's MSVCRT.DLL lacks what MinGW's startup code
@@ -48,18 +52,22 @@ drivers built in, where Windows 98 SE had nine.
 
 **acmDriverDetailsA checks the structure, then the handle, then the
 flags; acmDriverDetailsW checks the handle, then the structure, then
-the flags.** No structure, or a `cbStruct` under 4 (0 or 3 here),
-gives MMSYSERR_INVALPARAM (11) from the A function with a bad handle or
+the flags.** The structure fails with MMSYSERR_INVALPARAM (11) when it
+is missing, at an address that can't be read (1), has a `cbStruct`
+under 4 (0 or 3 here), or has a `cbStruct` that runs past the end of
+the memory it is in. The A function gives that with a bad handle or
 bad flags as well; the W function gives MMSYSERR_INVALHANDLE (5) for a
-bad handle first. A `cbStruct` of 4 is enough for both. A structure
-with a bad handle (1 or NULL) gives MMSYSERR_INVALHANDLE from both,
-with bad flags as well, and the good handle with a structure and bad
-flags gives MMSYSERR_INVALFLAG (10). The A function behaves as if it
-checked the program's ANSI structure and then called the W function.
+bad handle (1 or NULL) first. A `cbStruct` of 4 is enough for both.
+The good handle with a good structure and bad flags gives
+MMSYSERR_INVALFLAG (10) from both.
 
-**acmFormatEnumA wants room for the largest format of the driver it
-lists.** With a driver opened, room for that driver's largest format,
-or more, lists its formats; a byte less gives MMSYSERR_INVALPARAM and
-lists none. With no driver, the largest is that of all drivers, 50
-bytes, and less than that gives MMSYSERR_INVALPARAM, even room that
-holds PCM's 16 bytes.
+**acmFormatEnumA and W want room for the largest format of the driver
+they list, whatever they look for.** With a driver opened, room for
+that driver's largest format, or more, lists its formats; a byte less
+gives MMSYSERR_INVALPARAM and lists none. With no driver, the largest
+is that of all drivers, 50 bytes on this machine, and less than that
+gives MMSYSERR_INVALPARAM. That holds for any format (flags 0) and for
+the PCM formats asked for with ACM_FORMATENUMF_WFORMATTAG,
+ACM_FORMATENUMF_CONVERT or ACM_FORMATENUMF_SUGGEST: with MS-ADPCM
+opened, or no driver, 49 bytes give MMSYSERR_INVALPARAM even for PCM's
+16-byte formats, and 50 list them.

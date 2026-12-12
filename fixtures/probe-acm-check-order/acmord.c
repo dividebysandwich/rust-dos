@@ -70,24 +70,91 @@ static void details(const char *what, HACMDRIVERID id, BOOL pointer, DWORD cb, D
         say("  acmDriverDetails(%s, NULL, flags %lu): A %lu, W %lu", what, flags, a, w);
 }
 
-static void enum_with(const char *what, HACMDRIVER had, DWORD room)
+static BOOL CALLBACK count_format_w(HACMDRIVERID id, LPACMFORMATDETAILSW fd,
+                                    DWORD_PTR instance, DWORD support)
+{
+    formats++;
+    return TRUE;
+}
+
+/* acmFormatEnumA or W with `room` bytes for the format, for the formats
+ * of tag `tag` with `flags` (WAVE_FORMAT_UNKNOWN and 0 for any). */
+/* A structure at an address that can't be read (1), and one whose
+ * cbStruct runs past the end of a committed page, with a bad handle and
+ * with bad flags. */
+static void bad_pointers(void)
+{
+    BYTE *page = VirtualAlloc(NULL, 8192, MEM_RESERVE, PAGE_NOACCESS);
+    DWORD *edge;
+    HACMDRIVERID ids[2] = {(HACMDRIVERID)1, first_id};
+    const char *names[2] = {"bad", "good"};
+    int i;
+
+    VirtualAlloc(page, 4096, MEM_COMMIT, PAGE_READWRITE);
+    edge = (DWORD *)(page + 4096 - 8);
+    for (i = 0; i < 2; i++) {
+        say("  acmDriverDetails(%s, address 1, flags 0): A %lu, W %lu", names[i],
+            acmDriverDetailsA(ids[i], (void *)1, 0), acmDriverDetailsW(ids[i], (void *)1, 0));
+        say("  acmDriverDetails(%s, address 1, flags 1): A %lu, W %lu", names[i],
+            acmDriverDetailsA(ids[i], (void *)1, 1), acmDriverDetailsW(ids[i], (void *)1, 1));
+        *edge = sizeof(ACMDRIVERDETAILSW);
+        say("  acmDriverDetails(%s, cbStruct past the page, flags 0): A %lu",
+            names[i], acmDriverDetailsA(ids[i], (void *)edge, 0));
+        *edge = sizeof(ACMDRIVERDETAILSW);
+        say("  acmDriverDetails(%s, cbStruct past the page, flags 0): W %lu",
+            names[i], acmDriverDetailsW(ids[i], (void *)edge, 0));
+        *edge = sizeof(ACMDRIVERDETAILSW);
+        say("  acmDriverDetails(%s, cbStruct past the page, flags 1): A %lu",
+            names[i], acmDriverDetailsA(ids[i], (void *)edge, 1));
+        *edge = sizeof(ACMDRIVERDETAILSW);
+        say("  acmDriverDetails(%s, cbStruct past the page, flags 1): W %lu",
+            names[i], acmDriverDetailsW(ids[i], (void *)edge, 1));
+    }
+}
+
+static void enum_tag(const char *what, HACMDRIVER had, DWORD room, WORD tag, DWORD flags,
+                     BOOL wide)
 {
     BYTE format[1024];
     ACMFORMATDETAILSA fd;
+    ACMFORMATDETAILSW fw;
     WAVEFORMATEX *wfx = (WAVEFORMATEX *)format;
     MMRESULT r;
 
     memset(format, 0, sizeof format);
     memset(&fd, 0, sizeof fd);
-    wfx->wFormatTag = WAVE_FORMAT_UNKNOWN;
-    wfx->cbSize = room >= sizeof(WAVEFORMATEX) ? (WORD)(room - sizeof(WAVEFORMATEX)) : 0;
-    fd.cbStruct = sizeof fd;
-    fd.pwfx = wfx;
-    fd.cbwfx = room;
-    fd.dwFormatTag = WAVE_FORMAT_UNKNOWN;
+    memset(&fw, 0, sizeof fw);
+    wfx->wFormatTag = tag;
+    if (tag == WAVE_FORMAT_PCM) {
+        wfx->nChannels = 1;
+        wfx->nSamplesPerSec = 11025;
+        wfx->nAvgBytesPerSec = 11025;
+        wfx->nBlockAlign = 1;
+        wfx->wBitsPerSample = 8;
+    } else {
+        wfx->cbSize = room >= sizeof(WAVEFORMATEX) ? (WORD)(room - sizeof(WAVEFORMATEX)) : 0;
+    }
     formats = 0;
-    r = acmFormatEnumA(had, &fd, count_format, 0, 0);
-    say("    %s, room %lu: %lu, %d formats", what, room, r, formats);
+    if (wide) {
+        fw.cbStruct = sizeof fw;
+        fw.pwfx = wfx;
+        fw.cbwfx = room;
+        fw.dwFormatTag = tag;
+        r = acmFormatEnumW(had, &fw, count_format_w, 0, flags);
+    } else {
+        fd.cbStruct = sizeof fd;
+        fd.pwfx = wfx;
+        fd.cbwfx = room;
+        fd.dwFormatTag = tag;
+        r = acmFormatEnumA(had, &fd, count_format, 0, flags);
+    }
+    say("    %s, %s, tag %u, flags %lX, room %lu: %lu, %d formats", what, wide ? "W" : "A",
+        tag, flags, room, r, formats);
+}
+
+static void enum_with(const char *what, HACMDRIVER had, DWORD room)
+{
+    enum_tag(what, had, room, WAVE_FORMAT_UNKNOWN, 0, FALSE);
 }
 
 static BOOL CALLBACK each_driver(HACMDRIVERID id, DWORD_PTR instance, DWORD support)
@@ -111,6 +178,18 @@ static BOOL CALLBACK each_driver(HACMDRIVERID id, DWORD_PTR instance, DWORD supp
     if (max > 0)
         enum_with("opened", had, max - 1);
     enum_with("opened", had, max + 1);
+    enum_tag("opened", had, max, WAVE_FORMAT_UNKNOWN, 0, TRUE);
+    if (max > 0)
+        enum_tag("opened", had, max - 1, WAVE_FORMAT_UNKNOWN, 0, TRUE);
+    if (max == 50) {
+        static const DWORD rooms[] = {16, 17, 49, 50};
+        static const DWORD flags[] = {ACM_FORMATENUMF_WFORMATTAG, ACM_FORMATENUMF_CONVERT,
+                                      ACM_FORMATENUMF_SUGGEST};
+        int i, j;
+        for (i = 0; i < 3; i++)
+            for (j = 0; j < 4; j++)
+                enum_tag("opened", had, rooms[j], WAVE_FORMAT_PCM, flags[i], FALSE);
+    }
     acmDriverClose(had, 0);
     return TRUE;
 }
@@ -156,9 +235,22 @@ void start(void)
     enum_with("no driver", NULL, 20);
     enum_with("no driver", NULL, 18);
     enum_with("no driver", NULL, 16);
+    {
+        static const DWORD rooms[] = {16, 17, 49, 50};
+        static const DWORD flags[] = {ACM_FORMATENUMF_WFORMATTAG, ACM_FORMATENUMF_CONVERT,
+                                      ACM_FORMATENUMF_SUGGEST};
+        int i, j;
+        for (i = 0; i < 3; i++)
+            for (j = 0; j < 4; j++)
+                enum_tag("no driver", NULL, rooms[j], WAVE_FORMAT_PCM, flags[i], FALSE);
+        enum_tag("no driver", NULL, 50, WAVE_FORMAT_UNKNOWN, 0, TRUE);
+        enum_tag("no driver", NULL, 49, WAVE_FORMAT_UNKNOWN, 0, TRUE);
+    }
     say("  each driver:");
     acmDriverEnum(each_driver, 0, 0);
 
+    say("acmDriverDetailsA and W with bad addresses:");
+    bad_pointers();
     say("done");
     CloseHandle(out);
     ExitProcess(0);

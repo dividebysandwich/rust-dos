@@ -1026,7 +1026,8 @@ fn stream(cpu: &mut Cpu, this: u32) -> Option<(usize, usize)> {
 
 /// The stream's AVISTREAMINFO, as Wine's handler fills it from the
 /// stream's header, its name in `wide` or ANSI characters. Its
-/// dwSampleSize is the size its samples are read by (avi.rs).
+/// dwSampleSize is the size its samples are read by (avi.rs), except
+/// for a PCM stream with no chunks (`info_sample_size`).
 fn stream_info(cpu: &mut Cpu, slot: usize, n: usize, wide: bool) -> Vec<u8> {
     let f = file(cpu, slot);
     // Windows 98 SE gives a stream of a file opened to write no caps.
