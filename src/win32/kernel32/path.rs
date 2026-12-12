@@ -791,6 +791,7 @@ pub(super) fn copy_path(
         let full = full_path(cpu, from);
         return Err(not_found(cpu, &full));
     }
+    cpu.bus.disk.about_to_create();
     // A file copied to itself: there already.
     let same = full_path(cpu, from).eq_ignore_ascii_case(&full_path(cpu, to));
     if same || (fail_if_there && cpu.bus.disk.exists(to)) {

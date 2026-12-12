@@ -178,6 +178,9 @@ pub(crate) fn open_file(
     if path::has_wildcards(&name) {
         return Err(path::ERROR_INVALID_NAME);
     }
+    if matches!(disposition, CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS) {
+        disk.about_to_create();
+    }
     let exists = disk.is_file(&name);
     if exists && sharing_violation(cpu, &name, access, share) {
         return Err(ERROR_SHARING_VIOLATION);

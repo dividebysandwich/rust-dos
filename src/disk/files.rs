@@ -305,6 +305,15 @@ impl DiskController {
         volume.create_long(&refs(dir), leaf, 0)
     }
 
+    /// Before a call that makes a file or folder unless one is there looks
+    /// for it (CreateFile's dispositions that create, INT 21h AH=6Ch,
+    /// CopyFile): a name that a read of its folder less than `TRUST` ago
+    /// lacked is looked for on the host again, so a file another program
+    /// made since counts as there, and the call doesn't make it anew.
+    pub fn about_to_create(&self) {
+        self.host_dirs.creating();
+    }
+
     /// INT 21h, AH=3Ch: Create File. Opens read/write, creating the file
     /// if missing. A file that was there is emptied as DOS does, but only
     /// when the program first reads, writes, seeks, resizes, stamps or
@@ -663,6 +672,7 @@ impl DiskController {
         // finds the source there as it finds any other file, and fails,
         // as it does on a disk image. It cuts the name to 8.3, and a file
         // of that name is the destination too (`cut_name_taken`).
+        self.host_dirs.creating();
         let existing = self.find_existing_child(&parent, leaf);
         let recased = self.long_call && existing.as_ref().is_some_and(|e| parent.join(e) == source);
         let itself = recased || self.file_id(to) == source_id;

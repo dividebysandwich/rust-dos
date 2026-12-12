@@ -2225,6 +2225,29 @@ fn many_names_a_folder_lacks_read_it_once() {
     assert_eq!(disk.host_dirs.reads.get(), reads + 2);
 }
 
+/// A call that makes a file or folder unless one is there finds one that
+/// another program made within `TRUST` of a miss: OPEN_ALWAYS opens it,
+/// with its bytes, and MKDIR fails.
+#[test]
+fn a_create_looks_again_for_a_name_a_recent_read_lacked() {
+    let root = scratch("host_dir_cache_about_to_create");
+    fs::write(root.join("GAME.EXE"), b"x").unwrap();
+    age(&root);
+    let mut disk = DiskController::new(root.clone());
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    assert!(!disk.is_directory(r"C:\SAVES"));
+    fs::write(root.join("SAVE.DAT"), b"old").unwrap();
+    fs::create_dir(root.join("SAVES")).unwrap();
+    age(&root);
+    assert!(!disk.is_file(r"C:\SAVE.DAT"));
+    disk.about_to_create();
+    assert!(disk.is_file(r"C:\SAVE.DAT"));
+    let handle = disk.open_file(r"C:\SAVE.DAT", 2, PSP).unwrap();
+    assert_eq!(disk.read_file(handle, 16).unwrap(), b"old");
+    disk.close_file(handle);
+    assert_eq!(disk.create_directory(r"C:\SAVES"), Err(0x05));
+}
+
 #[test]
 fn a_file_another_program_made_after_a_miss_isn_t_made_again() {
     let root = scratch("host_dir_cache_create");
