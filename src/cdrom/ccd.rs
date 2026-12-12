@@ -26,6 +26,13 @@
 //! audio, 1 or 2) and its index points as sectors of the disc. The image
 //! keeps the sectors as the drive read them, so a sector the drive
 //! couldn't read keeps the data and EDC it came with.
+//!
+//! A track starts where its entry's `PLBA` says, as a drive reads the
+//! start from the disc's table of contents. CloneCD writes the `[TRACK]`
+//! index points from the Q subchannel it read, and an image dumped where
+//! the drive returned a misplaced Q can give a track an INDEX 1 that the
+//! table of contents contradicts, even one in another track. Those
+//! sections give a track's INDEX 1 only where its entry has no `PLBA`.
 
 use super::cue::{CueFile, CueSheet, CueTrack, FileFormat, TrackMode, is_catalog};
 
@@ -34,6 +41,8 @@ struct TocEntry {
     session: i64,
     point: i64,
     control: i64,
+    /// Where the track starts, as a sector of the disc.
+    plba: Option<i64>,
 }
 
 /// A track a descriptor lists.
@@ -109,6 +118,7 @@ pub fn parse(text: &str, image: &str) -> Result<CueSheet, String> {
                     session: 1,
                     point: -1,
                     control: 0,
+                    plba: None,
                 });
             }
             continue;
@@ -140,6 +150,7 @@ pub fn parse(text: &str, image: &str) -> Result<CueSheet, String> {
                     "SESSION" => entry.session = num()?,
                     "POINT" => entry.point = num()?,
                     "CONTROL" => entry.control = num()?,
+                    "PLBA" => entry.plba = Some(num()?),
                     _ => {}
                 }
             }
@@ -178,9 +189,14 @@ pub fn parse(text: &str, image: &str) -> Result<CueSheet, String> {
             Some(2) => TrackMode::Mode2_2352,
             _ => return Err(format!("track {} has no mode", t.number)),
         };
-        let index1 = t
-            .index1
-            .ok_or_else(|| format!("track {} has no INDEX 1", t.number))?;
+        let entry = entries.iter().find(|e| e.point == t.number as i64);
+        let index1 = match entry.and_then(|e| e.plba) {
+            Some(plba) => u32::try_from(plba)
+                .map_err(|_| format!("track {} starts at sector {}", t.number, plba))?,
+            None => t
+                .index1
+                .ok_or_else(|| format!("track {} has no INDEX 1", t.number))?,
+        };
         // An INDEX 0 at or after INDEX 1 marks no pregap.
         let index0 = t.index0.filter(|&i| i < index1);
         if cue_tracks
@@ -195,10 +211,7 @@ pub fn parse(text: &str, image: &str) -> Result<CueSheet, String> {
         // The control bits the table of contents gives the track, of
         // which the CUE sheet's FLAGS keep four channels, digital copy and
         // pre-emphasis; the data bit comes from the mode.
-        let control = entries
-            .iter()
-            .find(|e| e.point == t.number as i64)
-            .map_or(0, |e| e.control as u8);
+        let control = entry.map_or(0, |e| e.control as u8);
         cue_tracks.push(CueTrack {
             number: t.number,
             mode,
@@ -280,6 +293,53 @@ mod tests {
         );
     }
 
+    /// The descriptor of a SafeDisc game's disc as CloneCD dumped it
+    /// (Demise: Rise of the Ku'tan, trimmed to four tracks): its
+    /// `[TRACK]` sections took their index points from a misplaced Q, so
+    /// track 1's INDEX 1 lies in track 2's pregap and track 3's INDEX 1
+    /// after track 4's INDEX 0. The drive reads the starts from the table
+    /// of contents, which the image's own sectors bear out: the data
+    /// track's sectors stop before 72827, and the image's Q subchannel
+    /// gives track 2 index 1 from 72977 on.
+    #[test]
+    fn track_starts_come_from_the_table_of_contents() {
+        let text = "[CloneCD]\nVersion=3\n[Disc]\nTocEntries=7\nSessions=1\n\
+            DataTracksScrambled=0\n\
+            [Entry 0]\nSession=1\nPoint=0xa0\nControl=0x04\nPLBA=4350\n\
+            [Entry 1]\nSession=1\nPoint=0xa2\nControl=0x00\nPLBA=179718\n\
+            [Entry 2]\nSession=1\nPoint=0x01\nControl=0x04\nPLBA=0\n\
+            [Entry 3]\nSession=1\nPoint=0x02\nControl=0x00\nPLBA=72977\n\
+            [Entry 4]\nSession=1\nPoint=0x03\nControl=0x00\nPLBA=104541\n\
+            [Entry 5]\nSession=1\nPoint=0x04\nControl=0x00\nPLBA=117857\n\
+            [TRACK 1]\nMODE=1\nINDEX 1=72898\n\
+            [TRACK 2]\nMODE=0\nINDEX 0=72900\nINDEX 1=88259\n\
+            [TRACK 3]\nMODE=0\nINDEX 0=104524\nINDEX 1=117854\n\
+            [TRACK 4]\nMODE=0\nINDEX 0=117708\nINDEX 1=117857\n";
+        let sheet = parse(text, "demise.img").unwrap();
+        let got: Vec<_> = sheet.files[0]
+            .tracks
+            .iter()
+            .map(|t| (t.number, t.mode, t.index0, t.index1))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (1, TrackMode::Mode1_2352, None, 0),
+                (2, TrackMode::Audio, Some(72900), 72977),
+                (3, TrackMode::Audio, Some(104524), 104541),
+                (4, TrackMode::Audio, Some(117708), 117857),
+            ]
+        );
+        // A pregap that would start at or before the track before it
+        // starts is still refused.
+        let overlap = text.replace("INDEX 0=104524", "INDEX 0=72000");
+        assert!(
+            parse(&overlap, "demise.img")
+                .unwrap_err()
+                .contains("track 3 starts before")
+        );
+    }
+
     #[test]
     fn what_it_refuses() {
         let several = ONE_TRACK.replace("Sessions=1", "Sessions=2");
@@ -306,10 +366,20 @@ mod tests {
                 .unwrap_err()
                 .contains("mode 3")
         );
+        // With no start in the table of contents, the section's INDEX 1
+        // is the start, and a track needs one.
+        let no_start = ONE_TRACK.replace("PLBA=0\r\n[TRACK", "[TRACK");
+        assert!(parse(&no_start, "x.img").is_ok());
         assert!(
-            parse(&ONE_TRACK.replace("INDEX 1=0", ""), "x.img")
+            parse(&no_start.replace("INDEX 1=0", ""), "x.img")
                 .unwrap_err()
                 .contains("INDEX 1")
+        );
+        let before_the_disc = ONE_TRACK.replace("PLBA=0\r\n[TRACK", "PLBA=-5\r\n[TRACK");
+        assert!(
+            parse(&before_the_disc, "x.img")
+                .unwrap_err()
+                .contains("track 1 starts at sector -5")
         );
         let no_tracks = &ONE_TRACK[..ONE_TRACK.find("[TRACK 1]").unwrap()];
         assert!(parse(no_tracks, "x.img").unwrap_err().contains("no tracks"));
