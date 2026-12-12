@@ -2366,12 +2366,16 @@ pub fn get_queue_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((have & mask) << 16 | changed)
 }
 
-/// GetInputState: whether keyboard or mouse input waits.
+/// Windows 98 SE reports new keys and buttons once, leaving the messages
+/// queued (fixtures/probe-input-state). NFL Football checks this in a loop
+/// that never removes mouse moves.
 pub fn get_input_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     super::input::poll(cpu);
     let tid = current_tid(cpu);
-    let any = user(cpu).queue(tid).is_some_and(|q| !q.input.is_empty());
-    Some(any as u32)
+    let q = user(cpu).queue_mut(tid);
+    let changed = q.changed;
+    q.changed &= !QS_INPUT;
+    Some((changed & (QS_KEY | QS_MOUSEBUTTON) != 0) as u32)
 }
 
 pub fn get_message_pos(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
