@@ -135,6 +135,14 @@ localhost, | and escapes:
   file:///C:/XOPTS/T%, options 00000008: 0, first object 00000000 "FromFile"
   C:\XOPTS\T%4, options 00000008: 0, first object 00000000 "FromFile"
   file:///C:/XOPTS/T%4, options 00000008: 0, first object 00000000 "FromFile"
+  C:\XOPTS\BA.X written: yes
+  C:\XOPTS\B%41.X, options 00000008: 0, first object 00000000 "FromFile"
+  file:///C:/XOPTS/B%41.X, options 00000008: 0, first object 00000000 "FromFile"
+Bit 4 with a name only a URL reads, and a missing name:
+  file:///C:/XOPTS/PROBE.X, options 00000010: 88760359, enumerator NULL
+  C:\XOPTS\NOPE.X, options 00000010: 88760359, enumerator NULL
+  file:///C:/XOPTS/PROBE.X, options FFFFFFF0: 88760359, enumerator NULL
+  C:\XOPTS\NOPE.X, options FFFFFFF0: 88760359, enumerator NULL
 A URL with the stream's bit:
   file:///C:/XOPTS/PROBE.X, options 0000000C: 0, first object 00000000 "FromFile"
   file:///C:/XOPTS/PROBE.X, options 0000001C: 0, first object 00000000 "FromFile"

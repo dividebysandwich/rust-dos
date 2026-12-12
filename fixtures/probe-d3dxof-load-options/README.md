@@ -140,21 +140,25 @@ as a URL.
 
 More forms, from the last section of the logs:
 
-- `localhost` followed by `/` or `\` is a host after no slashes, two or
-  four (`file:localhost/C:/…`, `file://localhost\C:\…`,
-  `file:////localhost/C:/…` read the file), and not after one or three
-  (`file:/localhost/C:/…` and `file:///localhost/C:/…` give
-  DXFILEERR_URLNOTFOUND).
+- `localhost` is a host after no slashes, two or four
+  (`file:localhost/C:/…`, `file:////localhost/C:/…`, and
+  `file://localhost\C:\…` with a backslash, read the file), and not
+  after one or three (`file:/localhost/C:/…` and
+  `file:///localhost/C:/…` give DXFILEERR_URLNOTFOUND).
 - In a `file:` URL, `|` after the drive letter is taken as `:` after
-  any number of slashes, after `localhost/`, and escaped as `%7C`
+  zero to three slashes, after `localhost/`, and escaped as `%7C`
   (`file:C|\…`, `file:/C|/…`, `file://C|/…`, `file:///C%7C/…`). The
-  drive may be escaped there (`file:///C%3A/…`), but a plain path
+  colon may be escaped there (`file:///C%3A/…`), but a plain path
   `C%3A\XOPTS\PROBE.X` isn't found.
-- Escapes are decoded in both: `B%41.X` isn't found (`BA.X` isn't
-  there), `%5C` is a `\`, and the name ends at an escaped NUL or `?`
-  (`PROBE.X%00x`, `PROBE.X%3Fx` read `PROBE.X`). A `%` without two hex
-  digits after it stays (`A%G2B.X`, `T%` and `T%4`, which the probe
-  writes, are read).
+- Escapes are decoded: with a file named `B%41.X` and none named `BA.X`,
+  `C:\XOPTS\B%41.X` and `file:///C:/XOPTS/B%41.X` aren't found; once
+  the probe writes `BA.X`, both read it. In a `file:` URL `%5C` is a
+  `\` and the name ends at an escaped NUL (`PROBE.X%00x` reads
+  `PROBE.X`); in both the name ends at an escaped `?` (`PROBE.X%3Fx`).
+  A `%` without two hex digits after it stays (`A%G2B.X`, `T%` and
+  `T%4`, which the probe writes, are read).
+- Options 0x10 and 0xFFFFFFF0 read a file: `file:///C:/XOPTS/PROBE.X`
+  given with them gives DXFILEERR_FILENOTFOUND, as does a missing name.
 
 The enumerator is NULL after each failure. After each call with an
 IStream, the stream's position is still 0 and it has one reference, as

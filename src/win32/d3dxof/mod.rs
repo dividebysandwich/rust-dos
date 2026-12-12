@@ -44,7 +44,7 @@ const LOAD_FROM_URL: u32 = 8;
 /// bits above the low 4 hold (`fixtures/probe-d3dxof-load-options`): 3,
 /// 5, 7, 9, 0xB, 0xD and 0xF read a resource, 6, 0xA and 0xE memory, 0xC,
 /// 0x18, 0x1C, 0xFFFFFFF8 and 0xFFFFFFFC a URL, and 0x10 or 0xFFFFFFF0 a
-/// file.
+/// file (a `file:` URL given with them isn't found).
 fn load_source(flags: u32) -> u32 {
     [
         LOAD_FROM_RESOURCE,
@@ -495,27 +495,33 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
 
 /// The file a URL that CreateEnumObject is given names, as the real
 /// D3DXOF reads it through URLMON, or None where it gives
-/// DXFILEERR_URLNOTFOUND (`fixtures/probe-d3dxof-load-options`, run with
-/// COM started and without):
+/// DXFILEERR_URLNOTFOUND. The probe (`fixtures/probe-d3dxof-load-options`,
+/// run with COM started and without) tried these forms, which the unit
+/// test below lists one by one:
 ///
-/// - a path that starts with a drive (`C:\X.X`, or `C:X.X` in the
-///   drive's current folder) reads the file;
-/// - so does a `file:` URL, in any case, with any number of slashes
-///   before its drive (`file:///C:/X.X`, `file:C:\X.X`), or a
-///   `localhost` host, followed by `/` or `\`, after no slashes, two or
-///   four (`file:localhost/C:/X.X`, `file://localhost\C:\X.X`), where
-///   `|` after the drive letter is taken as `:` (`file:///C|/X.X`,
-///   `file://C|/X.X`) and the drive may be escaped (`file:///C%3A/X.X`);
-/// - in both, `%XX` escapes are decoded (`B%41.X` is `BA.X`), a `%`
-///   without two hex digits stays (`A%G2B.X`, `T%`), and the name ends at
-///   a `?` or a NUL, escaped or not (`X.X?x=1`, `X.X%3Fx`, `X.X%00x`); a
-///   `#` stays part of the name;
+/// - a path that starts with a drive (`C:\X.X`, `C:X.X`) reads the file;
+/// - so does a `file:` URL (`file:` and `FILE:` were tried) with zero to
+///   four slashes before its drive, or with a `localhost` host followed
+///   by `/` after no slashes, two or four, or by `\` after two; `|` after
+///   the drive letter is taken as `:` after zero to three slashes and
+///   after `localhost/`, also escaped as `%7C`, and the colon may be
+///   escaped as `%3A`;
+/// - `%XX` escapes are decoded (`B%41.X` reads `BA.X`, and a file
+///   named `B%41.X` isn't found by that name), a `%` without two hex
+///   digits stays (`A%G2B.X`, `T%`,
+///   `T%4`), and the name ends at a `?` (`X.X?x=1`, `X.X%3Fx`) or, in a
+///   `file:` URL, an escaped NUL (`X.X%00x`); `%5C` is a `\` there; a `#`
+///   stays part of the name;
 /// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`,
 ///   `C|\X.X`, `C%3A\X.X`, `localhost/C:/X.X`), `localhost` after one or
 ///   three slashes, and a URL of any other scheme (http, https, ftp,
 ///   gopher, res and about were tried) aren't found, on the probe's
 ///   machine, which has no network, as the emulated PC has none
 ///   (wininet.rs).
+///
+/// Forms the probe didn't try follow the same rules: any case of `file`,
+/// any number of slashes, `localhost` followed by either separator, and
+/// escapes and NULs decoded alike in plain paths.
 fn url_file(url: &[u8]) -> Option<String> {
     let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
     let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
@@ -1162,7 +1168,6 @@ mod tests {
             ("C:\\XOPTS\\PROBE.X%3Fx", file("C:\\XOPTS\\PROBE.X")),
             ("C:\\XOPTS\\A%G2B.X", file("C:\\XOPTS\\A%G2B.X")),
             ("file:///C:/XOPTS/A%G2B.X", file("C:/XOPTS/A%G2B.X")),
-            // BA.X isn't there, so neither is found.
             ("C:\\XOPTS\\B%41.X", file("C:\\XOPTS\\BA.X")),
             ("file:///C:/XOPTS/B%41.X", file("C:/XOPTS/BA.X")),
             ("C:\\XOPTS\\T%", file("C:\\XOPTS\\T%")),

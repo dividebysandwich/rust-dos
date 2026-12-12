@@ -449,6 +449,22 @@ void start(void)
             GetFileAttributesA("C:\\XOPTS\\BA.X") == 0xFFFFFFFF ? "no" : "yes");
         for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
             open_with(x, urls[i], (void *)urls[i], 8);
+        f = CreateFileA("C:\\XOPTS\\BA.X", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                        FILE_ATTRIBUTE_NORMAL, NULL);
+        say("  C:\\XOPTS\\BA.X written: %s", f == INVALID_HANDLE_VALUE ? "no" : "yes");
+        WriteFile(f, file_text, sizeof file_text - 1, &n, NULL);
+        CloseHandle(f);
+        open_with(x, "C:\\XOPTS\\B%41.X", "C:\\XOPTS\\B%41.X", 8);
+        open_with(x, "file:///C:/XOPTS/B%41.X", "file:///C:/XOPTS/B%41.X", 8);
+    }
+    say("Bit 4 with a name only a URL reads, and a missing name:");
+    {
+        static const unsigned opts[] = {0x10, 0xFFFFFFF0};
+        int i;
+        for (i = 0; i < 2; i++) {
+            open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", opts[i]);
+            open_with(x, "C:\\XOPTS\\NOPE.X", "C:\\XOPTS\\NOPE.X", opts[i]);
+        }
     }
     say("A URL with the stream's bit:");
     open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0xC);
