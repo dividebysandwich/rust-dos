@@ -133,17 +133,49 @@ fn shld_and_shrd() {
 }
 
 #[test]
-fn pushad_popad_round_trip() {
+fn pushad_stores_full_dwords_and_popad_skips_the_saved_sp() {
     let mut cpu = cpu();
-    let values = [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444];
-    cpu.set_eax(values[0]);
-    cpu.set_ecx(values[1]);
-    cpu.set_edx(values[2]);
-    cpu.set_ebx(values[3]);
-    // 66 60 -> PUSHAD ; 66 31 C0 -> XOR EAX, EAX ; 66 61 -> POPAD
-    run_cpu_code(&mut cpu, &[0x66, 0x60, 0x66, 0x31, 0xC0, 0x66, 0x61]);
-    assert_eq!([cpu.eax(), cpu.ecx(), cpu.edx(), cpu.ebx()], values);
+    cpu.set_eax(0x1234_5678);
+    cpu.set_ecx(0x2345_6789);
+    cpu.set_edx(0x3456_789A);
+    cpu.set_ebx(0x4567_89AB);
+    cpu.set_ebp(0x5678_9ABC);
+    cpu.set_esi(0x6789_ABCD);
+    cpu.set_edi(0x789A_BCDE);
+    run_cpu_code(&mut cpu, &[0x66, 0x60]);
+    assert_eq!(cpu.sp(), 0x7FE0);
+    let frame = [
+        0x789A_BCDE,
+        0x6789_ABCD,
+        0x5678_9ABC,
+        0x8000,
+        0x4567_89AB,
+        0x3456_789A,
+        0x2345_6789,
+        0x1234_5678,
+    ];
+    for (i, value) in frame.into_iter().enumerate() {
+        assert_eq!(cpu.bus.read_32(0x7FE0 + 4 * i), value, "PUSHAD slot {i}");
+    }
+
+    // Change the saved SP and clear every register POPAD must load.
+    cpu.bus.write_16(0x7FEC, 0xDEAD);
+    cpu.set_ecx(0);
+    cpu.set_edx(0);
+    cpu.set_ebx(0);
+    cpu.set_ebp(0);
+    cpu.set_esi(0);
+    cpu.set_edi(0);
+    // XOR EAX,EAX then POPAD.
+    run_cpu_code(&mut cpu, &[0x66, 0x31, 0xC0, 0x66, 0x61]);
+    assert_eq!(cpu.eax(), 0x1234_5678);
+    assert_eq!(cpu.ecx(), 0x2345_6789);
+    assert_eq!(cpu.edx(), 0x3456_789A);
+    assert_eq!(cpu.ebx(), 0x4567_89AB);
     assert_eq!(cpu.sp(), 0x8000);
+    assert_eq!(cpu.ebp(), 0x5678_9ABC);
+    assert_eq!(cpu.esi(), 0x6789_ABCD);
+    assert_eq!(cpu.edi(), 0x789A_BCDE);
 }
 
 #[test]
