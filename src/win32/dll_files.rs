@@ -176,10 +176,11 @@ pub fn show_fonts(bus: &mut Bus) {
     bus.disk.set_system_files(FONTS_DIR, files);
 }
 
-/// The built-in programs of the Windows directory: Notepad, Write,
-/// RegEdit, RunDLL32 and WinHelp.
+/// The built-in programs of the Windows directory: Explorer, Notepad,
+/// Write, RegEdit, RunDLL32 and WinHelp.
 fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
     let mut programs = vec![
+        ("EXPLORER.EXE".to_string(), super::explorer::file().into()),
         (
             "NOTEPAD.EXE".to_string(),
             super::user32::notepad::file(bus).into(),
