@@ -826,6 +826,57 @@ pub(crate) fn joliet_disc() -> Vec<u8> {
     test_iso_disc(0, true)
 }
 
+/// A Joliet disc whose primary tree has the names a remastered disc
+/// can have, without the extensions the files had, as on a "Madness of
+/// Roland" image (SETUP_44 for SETUP.EXE). The primary tree has
+/// SETUP_44, README34, ROLAND.INI, NSENGLIS.DLL, TAKEN.TXT, INSTALL_
+/// and DATA_1\GAME_01; Joliet has the same files as "SETUP.EXE",
+/// "ReadMe.txt", "ROLAND.INI", "nsenglishres.dll", "Taken Before.txt",
+/// "TAKEN.TXT" (INSTALL_'s data, so another file's DOS name) and
+/// "Data\GAME.EXE".
+#[cfg(test)]
+pub(crate) fn mangled_joliet_disc() -> Vec<u8> {
+    let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
+    let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
+    let primary = |name: &str| name.as_bytes().to_vec();
+    let dirs: Vec<TestDir> = vec![
+        (
+            20,
+            20,
+            vec![
+                dir(primary("DATA_1"), 21),
+                file(primary("INSTALL_;1"), 35, 4),
+                file(primary("NSENGLIS.DLL;1"), 33, 4),
+                file(primary("README34;1"), 31, 4),
+                file(primary("ROLAND.INI;1"), 32, 4),
+                file(primary("SETUP_44;1"), 30, 4),
+                file(primary("TAKEN.TXT;1"), 34, 4),
+            ],
+        ),
+        (21, 20, vec![file(primary("GAME_01;1"), 36, 4)]),
+        (
+            22,
+            22,
+            vec![
+                dir(ucs2("Data"), 23),
+                file(ucs2("nsenglishres.dll;1"), 33, 4),
+                file(ucs2("ReadMe.txt;1"), 31, 4),
+                file(ucs2("ROLAND.INI;1"), 32, 4),
+                file(ucs2("SETUP.EXE;1"), 30, 4),
+                file(ucs2("TAKEN.TXT;1"), 35, 4),
+                file(ucs2("Taken Before.txt;1"), 34, 4),
+            ],
+        ),
+        (23, 22, vec![file(ucs2("GAME.EXE;1"), 36, 4)]),
+    ];
+    let mut disc = test_iso_image(40, &dirs, true);
+    for lba in 30..37 {
+        let at = lba * DATA_SECTOR;
+        disc[at..at + 4].fill(lba as u8);
+    }
+    disc
+}
+
 /// A primary-only ISO 9660 disc with a long directory identifier and
 /// a separate directory whose name matches its 8.3 cutoff.
 #[cfg(test)]
@@ -944,38 +995,8 @@ pub(crate) fn udf_bridge_disc(map_type: u8) -> Vec<u8> {
 
 #[cfg(test)]
 fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
-    fn both(v: u32, bytes: usize) -> Vec<u8> {
-        let le = v.to_le_bytes();
-        let be = v.to_be_bytes();
-        le[..bytes]
-            .iter()
-            .chain(&be[4 - bytes..])
-            .copied()
-            .collect()
-    }
-    fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
-        let mut r = vec![0u8; 33];
-        r[2..10].copy_from_slice(&both(lba, 4));
-        r[10..18].copy_from_slice(&both(size, 4));
-        r[18..25].copy_from_slice(&[96, 5, 17, 10, 30, 0, 0]);
-        r[25] = if dir { 0x02 } else { 0 };
-        r[28..32].copy_from_slice(&both(1, 2));
-        r[32] = id.len() as u8;
-        r.extend_from_slice(id);
-        if r.len() % 2 == 1 {
-            r.push(0);
-        }
-        r[0] = r.len() as u8;
-        r
-    }
-    fn ucs2(name: &str) -> Vec<u8> {
-        name.encode_utf16().flat_map(u16::to_be_bytes).collect()
-    }
     let long_doc = "A document name longer than the sixty-four characters Joliet allows.doc";
     assert_eq!(long_doc.len(), 71);
-    // (sector, parent sector, entries as (identifier, sector, size, is a
-    // directory)).
-    type Dir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
     let file = |id: Vec<u8>, lba, size| (id, lba, size, false);
     let dir = |id: Vec<u8>, lba| (id, lba, 2048, true);
     let primary_dir = if with_joliet {
@@ -983,7 +1004,7 @@ fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
     } else {
         b"INSTALLDATA"
     };
-    let mut dirs: Vec<Dir> = vec![
+    let mut dirs: Vec<TestDir> = vec![
         (
             20,
             20,
@@ -1041,23 +1062,36 @@ fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
         dirs[0].2.push(dir(b"INSTALLD".to_vec(), 28));
         dirs.push((28, 20, vec![file(b"SETUP.INI;1".to_vec(), 37, 5)]));
     }
-    let sectors = 40 + 2 * extra;
-    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
-    for (lba, parent, records) in dirs {
-        let mut sector = record(&[0], lba, 2048, true);
-        sector.extend(record(&[1], parent, 2048, true));
-        for (id, at, size, dir) in records {
-            sector.extend(record(&id, at, size, dir));
-        }
-        let at = lba as usize * DATA_SECTOR;
-        disc[at..at + sector.len()].copy_from_slice(&sector);
-    }
+    let mut disc = test_iso_image(40 + 2 * extra, &dirs, with_joliet);
     for lba in 30..37 {
         let at = lba * DATA_SECTOR;
         disc[at..at + 8].fill(lba as u8);
     }
     if !with_joliet {
         disc[37 * DATA_SECTOR..37 * DATA_SECTOR + 5].fill(37);
+    }
+    disc
+}
+
+/// A directory of a test disc: its sector, its parent's sector, and its
+/// entries as (identifier, sector, size, is a directory).
+#[cfg(test)]
+type TestDir = (u32, u32, Vec<(Vec<u8>, u32, u32, bool)>);
+
+/// A test disc of `sectors` sectors with the directories `dirs`: the
+/// primary tree's root at sector 20 and, `with_joliet`, the Joliet
+/// tree's at 22. Its files' data is left zero.
+#[cfg(test)]
+fn test_iso_image(sectors: u32, dirs: &[TestDir], with_joliet: bool) -> Vec<u8> {
+    let mut disc = vec![0u8; sectors as usize * DATA_SECTOR];
+    for (lba, parent, records) in dirs {
+        let mut sector = record(&[0], *lba, 2048, true);
+        sector.extend(record(&[1], *parent, 2048, true));
+        for (id, at, size, dir) in records {
+            sector.extend(record(id, *at, *size, *dir));
+        }
+        let at = *lba as usize * DATA_SECTOR;
+        disc[at..at + sector.len()].copy_from_slice(&sector);
     }
     let descriptors: &[(usize, u8, u32)] = if with_joliet {
         &[(16, 1, 20), (17, 2, 22), (18, 0xFF, 0)]
@@ -1082,6 +1116,43 @@ fn test_iso_disc(extra: u32, with_joliet: bool) -> Vec<u8> {
         d[156..190].copy_from_slice(&record(&[0], root, 2048, true));
     }
     disc
+}
+
+/// A number in both byte orders, as ISO 9660 keeps it: `bytes` of it
+/// little-endian, then big-endian.
+#[cfg(test)]
+fn both(v: u32, bytes: usize) -> Vec<u8> {
+    let le = v.to_le_bytes();
+    let be = v.to_be_bytes();
+    le[..bytes]
+        .iter()
+        .chain(&be[4 - bytes..])
+        .copied()
+        .collect()
+}
+
+/// A directory record for a test disc.
+#[cfg(test)]
+fn record(id: &[u8], lba: u32, size: u32, dir: bool) -> Vec<u8> {
+    let mut r = vec![0u8; 33];
+    r[2..10].copy_from_slice(&both(lba, 4));
+    r[10..18].copy_from_slice(&both(size, 4));
+    r[18..25].copy_from_slice(&[96, 5, 17, 10, 30, 0, 0]);
+    r[25] = if dir { 0x02 } else { 0 };
+    r[28..32].copy_from_slice(&both(1, 2));
+    r[32] = id.len() as u8;
+    r.extend_from_slice(id);
+    if r.len() % 2 == 1 {
+        r.push(0);
+    }
+    r[0] = r.len() as u8;
+    r
+}
+
+/// A Joliet identifier: UCS-2, big-endian.
+#[cfg(test)]
+fn ucs2(name: &str) -> Vec<u8> {
+    name.encode_utf16().flat_map(u16::to_be_bytes).collect()
 }
 
 #[cfg(test)]

@@ -140,7 +140,7 @@ fn files(cpu: &Cpu, name: &str, dirs: bool) -> Vec<String> {
     } else {
         format!("{}*.*", name)
     };
-    let Ok(entries) = cpu.bus.disk.list_directory(&mask, 0x16) else {
+    let Ok(entries) = cpu.bus.disk.list_directory_by_open_names(&mask, 0x16) else {
         return Vec::new();
     };
     let mut names: Vec<(bool, String)> = entries
@@ -159,7 +159,10 @@ fn path_programs(cpu: &Cpu, name: &str) -> Vec<String> {
     let mut names = Vec::new();
     for dir in path.split(';').map(str::trim).filter(|d| !d.is_empty()) {
         let dir = dir.trim_end_matches('\\');
-        let Ok(entries) = cpu.bus.disk.list_directory(&format!("{}\\{}*.*", dir, name), 0x06) else { continue };
+        let spec = format!("{}\\{}*.*", dir, name);
+        let Ok(entries) = cpu.bus.disk.list_directory_by_open_names(&spec, 0x06) else {
+            continue;
+        };
         names.extend(
             entries
                 .into_iter()
@@ -169,4 +172,40 @@ fn path_programs(cpu: &Cpu, name: &str) -> Vec<String> {
     }
     names.sort_by_key(|n| n.to_ascii_uppercase());
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::disk::{DriveKind, MountOptions};
+
+    /// On a disc whose primary names lost their extensions, Tab offers
+    /// the Joliet names DOS opens, so it finds the disc's programs.
+    #[test]
+    fn tab_finds_a_mangled_discs_programs_by_their_joliet_names() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let disc = crate::cdrom::iso9660::mangled_joliet_disc();
+        let cdrom = MountOptions {
+            kind: DriveKind::CdRom,
+            ..Default::default()
+        };
+        cpu.bus
+            .disk
+            .mount_memory_image(3, "MANGLED.ISO", disc.into(), cdrom)
+            .unwrap();
+        cpu.bus.disk.set_current_drive(3);
+
+        // "setup" + Tab, as on the disc it came from; SET comes after it.
+        assert_eq!(candidates(&cpu, b"setu").1, ["SETUP.EXE"]);
+        assert_eq!(candidates(&cpu, b"se").1, ["SETUP.EXE", "SET"]);
+        assert_eq!(candidates(&cpu, b"setup.").1, ["SETUP.EXE"]);
+        assert_eq!(candidates(&cpu, b"type d:rea").1, ["README.TXT"]);
+        assert_eq!(candidates(&cpu, b"data\\").1, ["GAME.EXE"]);
+        assert_eq!(candidates(&cpu, b"cd da").1, ["DATA"]);
+        // Tab on an empty line starts at the program.
+        assert_eq!(
+            candidates(&cpu, b"").1.first().map(String::as_str),
+            Some("SETUP.EXE")
+        );
+    }
 }
