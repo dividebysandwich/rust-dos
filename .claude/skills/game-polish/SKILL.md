@@ -452,6 +452,12 @@ paragraphs after this list say. For each one:
    Validation in step 7 runs on this pushed head, never on the code from
    before the review: if validation leads to more changes, push them,
    and run the review again on what changed.
+
+   A fix that changes what the emulated DOS or Windows does for a
+   program also gets the evidence pass in `docs/real-behaviour.md`
+   after the review's fixes are pushed, from another fresh subagent
+   given the same things as the reviewer. Settle its findings as that
+   section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree's release binary
    from the pushed head, then run the game as in Phase 0 with that
    binary, and with the shared build of the commit the branch starts

@@ -144,10 +144,10 @@ Steps, in this order:
 
    A change to what the emulated DOS or Windows does for a program also
    gets an evidence pass, in another fresh agent, after the review's
-   fixes: does the evidence settle each claim about the real system,
-   and does the code do what it shows? **Read "The evidence pass" in
-   `docs/real-behaviour.md`** for its prompt and what to do with what
-   it finds.
+   fixes and before step 3: it checks that the evidence settles each
+   claim about the real system and that the code does what it shows.
+   **Read "The evidence pass" in `docs/real-behaviour.md`** for its
+   prompt and what to do with what it finds.
 
    A change to what the emulated system does for a program fixes the
    confirmed findings about the calls it changes, and about those that
