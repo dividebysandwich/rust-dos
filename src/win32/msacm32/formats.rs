@@ -268,8 +268,11 @@ fn name(rate: u32, bits: u16, channels: u16) -> String {
 /// The task's variables, after the function (`OP_FORMAT_ENUM`): the
 /// next format to try, the program's ACMFORMATDETAILS, the callback, its
 /// instance, the flags, Unicode or not, the channels, rate and bits the
-/// formats have to match, the format tag (0 for all) and the driver
-/// built in whose formats are listed (0 for all).
+/// formats have to match, the format tag (0 for all), the driver built
+/// in whose formats are listed (0 for all), what is listed (`MODE_`),
+/// and the source's tag and whether a driver here takes it, for
+/// CONVERT and SUGGEST: the format at pwfx when the call began, which
+/// the enumeration then overwrites.
 const V_NEXT: usize = 1;
 const V_DETAILS: usize = 2;
 const V_CALLBACK: usize = 3;
@@ -281,6 +284,151 @@ const V_RATE: usize = 8;
 const V_BITS: usize = 9;
 const V_TAG: usize = 10;
 const V_DRIVER: usize = 11;
+const V_MODE: usize = 12;
+const V_SOURCE_TAG: usize = 13;
+const V_TAKEN: usize = 14;
+
+/// What acmFormatEnum lists: the drivers' standard formats (flags 0 or
+/// those that match fields), the formats the source converts to
+/// (ACM_FORMATENUMF_CONVERT), or what each driver suggests for it
+/// (ACM_FORMATENUMF_SUGGEST, also with CONVERT).
+const MODE_STANDARD: u32 = 0;
+const MODE_CONVERT: u32 = 1;
+const MODE_SUGGEST: u32 = 2;
+
+/// A format acmFormatEnum tries: the driver it is of, its tag, its
+/// index (dwFormatIndex), its bytes, and the cbwfx the callback gets in
+/// place of the program's, for a driver's suggestion that CONVERT adds.
+struct Listed {
+    codec: &'static Builtin,
+    tag: u16,
+    index: u32,
+    wfx: Vec<u8>,
+    size: Option<u32>,
+}
+
+/// The formats the task tries, in order, before the flags that match
+/// fields pick from them.
+///
+/// For CONVERT, Windows 98 SE lists for each driver its standard
+/// formats that the driver converts the source to, then the driver's
+/// suggestion for the source if it isn't one of them (a rate no
+/// standard format has), with index 0 and cbwfx the suggestion's size.
+/// For SUGGEST, each driver's suggestion, with index 0
+/// (`fixtures/probe-acm-enum-convert`). With WFORMATTAG only the driver
+/// that WFORMATTAG alone lists the formats of (`formats`) is asked, and
+/// only for formats of the tag: Windows 98 SE asks its IMA ADPCM codec
+/// for PCM and lists nothing for a PCM source with no driver, where the
+/// converter here comes first (issue 3992). The drivers here convert what
+/// acmStreamOpen takes of them: the PCM converter PCM to any PCM, a
+/// codec its ADPCM to PCM of the same rate and channels in 8 or 16
+/// bits. Windows' codecs also encode PCM into their ADPCM and list
+/// those formats; these don't encode, so they list none (issue 578).
+fn listed(t: &Task) -> Vec<Listed> {
+    let only = builtin::get(t.var(V_DRIVER));
+    let mode = t.var(V_MODE);
+    if mode == MODE_STANDARD {
+        let list = formats(t.var(V_TAG) as u16, only).into_iter();
+        return list
+            .filter_map(|(codec, tag, index)| {
+                let wfx = standard_format(tag, index)?;
+                Some(Listed {
+                    codec,
+                    tag,
+                    index,
+                    wfx,
+                    size: None,
+                })
+            })
+            .collect();
+    }
+    let source_tag = t.var(V_SOURCE_TAG) as u16;
+    let channels = t.var(V_CHANNELS) as u16;
+    let rate = t.var(V_RATE);
+    let taken = t.var(V_TAKEN) != 0;
+    // Whether `codec` converts the source, and the PCM it suggests.
+    let converts = |codec: &Builtin| {
+        taken
+            && if source_tag == WAVE_FORMAT_PCM {
+                codec.converts_pcm()
+            } else {
+                builtin::decoder_of(source_tag).is_some_and(|d| d.id == codec.id)
+            }
+    };
+    let suggestion = |codec: &Builtin| {
+        let bits = if source_tag == WAVE_FORMAT_PCM {
+            t.var(V_BITS) as u16
+        } else {
+            16
+        };
+        converts(codec).then(|| pcm_format_bytes(channels, rate, bits))
+    };
+    // The tag the formats must have with WFORMATTAG, 0 without.
+    let wanted = t.var(V_TAG) as u16;
+    let drivers: Vec<&'static Builtin> = match wanted {
+        0 => drivers_of(only).collect(),
+        _ => formats(wanted, only)
+            .first()
+            .map(|f| f.0)
+            .into_iter()
+            .collect(),
+    };
+    // What the drivers here make is PCM.
+    let makes = |tag: u16| tag == WAVE_FORMAT_PCM && (wanted == 0 || wanted == tag);
+    let mut list = Vec::new();
+    for codec in drivers {
+        let Some(suggested) = suggestion(codec) else {
+            continue;
+        };
+        let first = list.len();
+        if mode == MODE_CONVERT {
+            for t in codec.tags.iter().filter(|t| makes(t.tag)) {
+                for index in 0..t.standard_formats {
+                    let Some(wfx) = standard_format(t.tag, index) else {
+                        continue;
+                    };
+                    // A codec decodes to its rate and channels only.
+                    let same = wfx[2..8] == suggested[2..8];
+                    if codec.converts_pcm() || same {
+                        list.push(Listed {
+                            codec,
+                            tag: t.tag,
+                            index,
+                            wfx,
+                            size: None,
+                        });
+                    }
+                }
+            }
+        }
+        if !makes(WAVE_FORMAT_PCM) || list[first..].iter().any(|l| l.wfx == suggested) {
+            continue;
+        }
+        let size = (mode == MODE_CONVERT).then_some(suggested.len() as u32);
+        list.push(Listed {
+            codec,
+            tag: WAVE_FORMAT_PCM,
+            index: 0,
+            wfx: suggested,
+            size,
+        });
+    }
+    list
+}
+
+/// PCM of `channels`, `rate` and `bits` as a 16-byte WAVEFORMAT, as
+/// the drivers write the PCM they suggest.
+fn pcm_format_bytes(channels: u16, rate: u32, bits: u16) -> Vec<u8> {
+    let align = channels * bits / 8;
+    let mut wfx = Vec::with_capacity(16);
+    wfx.extend(WAVE_FORMAT_PCM.to_le_bytes());
+    wfx.extend(channels.to_le_bytes());
+    wfx.extend(rate.to_le_bytes());
+    wfx.extend(rate.wrapping_mul(u32::from(align)).to_le_bytes());
+    wfx.extend(align.to_le_bytes());
+    wfx.extend(bits.to_le_bytes());
+    wfx
+}
 
 /// acmFormatEnumA(driver, details, callback, instance, flags): Windows'
 /// MSACM32 checks the callback and the ANSI structure, then makes the
@@ -327,14 +475,18 @@ fn details_whole(cpu: &mut Cpu, at: u32, size: u32) -> bool {
 /// (`MAX_SIZE_FORMAT`, 50 bytes, as on Windows 98 SE), for the A and W
 /// functions (`fixtures/probe-acm-check-order`). Windows 98 SE wants it
 /// for any format and for PCM ones asked for with WFORMATTAG, CONVERT or
-/// SUGGEST, tried with 50-byte drivers and with none; other flags, and
-/// those with smaller drivers, weren't tried and are checked the same
-/// way. And fdwSupport has to be 0. With
-/// ACM_FORMATENUMF_WFORMATTAG, the tag at `pwfx` must be dwFormatTag. A
+/// SUGGEST, tried with 50-byte drivers and with none, and for CONVERT
+/// and SUGGEST also through the 16-byte PCM converter and the 20-byte
+/// IMA ADPCM codec (`fixtures/probe-acm-enum-convert`); other flags,
+/// and WFORMATTAG with smaller drivers, weren't tried and are checked
+/// the same way. And fdwSupport has to be 0. With
+/// ACM_FORMATENUMF_WFORMATTAG, the tag at `pwfx` must be dwFormatTag.
+/// CONVERT and SUGGEST list what `listed` says, and the flags that
+/// match fields pick from those formats as from the standard ones. A
 /// driver built in that the program opened lists its own formats. A
 /// driver it installed isn't asked, opened or not (issue 2773), and the
-/// flags that convert, suggest or ask for wave devices aren't here:
-/// those enumerations are ACMERR_NOTPOSSIBLE.
+/// flags that ask for wave devices aren't here: those enumerations are
+/// ACMERR_NOTPOSSIBLE (issue 3999).
 fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[driver, details, callback, instance, flags] = args else {
         unreachable!()
@@ -370,10 +522,20 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     {
         return Some(MMSYSERR_INVALPARAM);
     }
-    let unsupported = ENUM_CONVERT | ENUM_SUGGEST | ENUM_HARDWARE | ENUM_INPUT | ENUM_OUTPUT;
-    if flags & unsupported != 0 {
+    if flags & (ENUM_HARDWARE | ENUM_INPUT | ENUM_OUTPUT) != 0 {
         return Some(ACMERR_NOTPOSSIBLE);
     }
+    let mode = if flags & ENUM_SUGGEST != 0 {
+        MODE_SUGGEST
+    } else if flags & ENUM_CONVERT != 0 {
+        MODE_CONVERT
+    } else {
+        MODE_STANDARD
+    };
+    let taken = match tag {
+        WAVE_FORMAT_PCM => super::pcm_format(cpu, format).is_some(),
+        _ => super::adpcm_format(cpu, format).is_some(),
+    };
     let vars = vec![
         OP_FORMAT_ENUM,
         0,
@@ -387,6 +549,9 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         cpu.bus.guest_read_16(format + 14) as u32,
         if flags & ENUM_TAG != 0 { tag as u32 } else { 0 },
         only.map_or(0, |b| b.id),
+        mode,
+        tag as u32,
+        taken as u32,
     ];
     task::start(cpu, task::MSACM32, vars, 0)
 }
@@ -402,12 +567,10 @@ pub(super) fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let format = cpu.bus.guest_read_32(details + DETAILS_FORMAT);
     let flags = t.var(V_FLAGS);
     let wide = t.var(V_WIDE) != 0;
-    let list = formats(t.var(V_TAG) as u16, builtin::get(t.var(V_DRIVER)));
-    for (n, &(codec, tag, index)) in list.iter().enumerate().skip(t.var(V_NEXT) as usize) {
-        let Some(wfx) = standard_format(tag, index) else {
-            continue;
-        };
-        cpu.bus.guest_write_bytes(format, &wfx);
+    let list = listed(t);
+    for (n, l) in list.iter().enumerate().skip(t.var(V_NEXT) as usize) {
+        let (codec, tag, index, wfx) = (l.codec, l.tag, l.index, &l.wfx);
+        cpu.bus.guest_write_bytes(format, wfx);
         let field_16 = |at: usize| u16::from_le_bytes([wfx[at], wfx[at + 1]]) as u32;
         let channels = field_16(2);
         let rate = u32::from_le_bytes([wfx[4], wfx[5], wfx[6], wfx[7]]);
@@ -430,6 +593,9 @@ pub(super) fn enum_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let mut ansi = text.into_bytes();
             ansi.push(0);
             cpu.bus.guest_write_bytes(details + DETAILS_NAME, &ansi);
+        }
+        if let Some(size) = l.size {
+            cpu.bus.guest_write_32(details + DETAILS_FORMAT_SIZE, size);
         }
         t.set(V_NEXT, n as u32 + 1);
         // The callback gets the codec's HACMDRIVERID, which the program

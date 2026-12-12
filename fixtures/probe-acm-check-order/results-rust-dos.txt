@@ -29,11 +29,11 @@ acmFormatEnumA, any format (WAVE_FORMAT_UNKNOWN, flags 0):
     no driver, A, tag 1, flags 100000, room 16: 11, 0 formats
     no driver, A, tag 1, flags 100000, room 17: 11, 0 formats
     no driver, A, tag 1, flags 100000, room 49: 11, 0 formats
-    no driver, A, tag 1, flags 100000, room 50: 512, 0 formats
+    no driver, A, tag 1, flags 100000, room 50: 0, 16 formats
     no driver, A, tag 1, flags 200000, room 16: 11, 0 formats
     no driver, A, tag 1, flags 200000, room 17: 11, 0 formats
     no driver, A, tag 1, flags 200000, room 49: 11, 0 formats
-    no driver, A, tag 1, flags 200000, room 50: 512, 0 formats
+    no driver, A, tag 1, flags 200000, room 50: 0, 1 formats
     no driver, W, tag 0, flags 0, room 50: 0, 64 formats
     no driver, W, tag 0, flags 0, room 49: 11, 0 formats
   each driver:
@@ -62,11 +62,11 @@ acmFormatEnumA, any format (WAVE_FORMAT_UNKNOWN, flags 0):
     opened, A, tag 1, flags 100000, room 16: 11, 0 formats
     opened, A, tag 1, flags 100000, room 17: 11, 0 formats
     opened, A, tag 1, flags 100000, room 49: 11, 0 formats
-    opened, A, tag 1, flags 100000, room 50: 512, 0 formats
+    opened, A, tag 1, flags 100000, room 50: 0, 0 formats
     opened, A, tag 1, flags 200000, room 16: 11, 0 formats
     opened, A, tag 1, flags 200000, room 17: 11, 0 formats
     opened, A, tag 1, flags 200000, room 49: 11, 0 formats
-    opened, A, tag 1, flags 200000, room 50: 512, 0 formats
+    opened, A, tag 1, flags 200000, room 50: 0, 0 formats
 acmDriverDetailsA and W with bad addresses:
   acmDriverDetails(bad, address 1, flags 0): A 11, W 5
   acmDriverDetails(bad, address 1, flags 1): A 11, W 5

@@ -1,0 +1,1149 @@
+Windows 4.10 build 2222, MSACM 04030000
+drivers, in acmDriverEnum's order:
+  MS-PCM, support 2, 1 format tags
+  Microsoft IMA ADPCM, support 1, 2 format tags
+  MS-ADPCM, support 1, 2 format tags
+no driver, largest format 50:
+    PCM 8-bit mono 11025, flags 100000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 120000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+    = 0, 8 formats; after: index 14 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 140000, room 50, dwFormatTag 1:
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 7 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 180000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+    = 0, 8 formats; after: index 13 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 110000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 220000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 210000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 300000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 16-bit mono 22050, flags 100000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 200000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 120000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+    = 0, 8 formats; after: index 14 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 140000, room 50, dwFormatTag 1:
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 11 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 180000, room 50, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 110000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 220000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 210000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 300000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 100000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 200000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 120000, room 50, dwFormatTag 1:
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 140000, room 50, dwFormatTag 1:
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 180000, room 50, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 110000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 220000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 210000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 300000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 100000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 200000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 120000, room 50, dwFormatTag 1:
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 140000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 3 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 180000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+    = 0, 8 formats; after: index 13 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 110000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 220000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 210000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 300000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 16-bit mono 32000, flags 100000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 17 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 200000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 120000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 9 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 140000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 180000, room 50, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 9 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 110000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 50: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 17 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 220000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 210000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 300000, room 50, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 50: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    MS ADPCM mono 22050, flags 100000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 200000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 120000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 140000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 180000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 110000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 220000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 210000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 300000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    IMA ADPCM mono 11025, flags 100000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 200000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 120000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 140000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 180000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 110000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 220000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 210000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 300000, room 50, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    PCM 8-bit mono 11025, flags 110000, room 50, dwFormatTag 2:
+    = 11, 0 formats; after: index 0 tag 2 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 210000, room 50, dwFormatTag 2:
+    = 11, 0 formats; after: index 0 tag 2 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 100000, room 50, dwFormatTag 0:
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 50, dwFormatTag 0:
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 800000, room 50, dwFormatTag 1:
+    = 512, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 1000000, room 50, dwFormatTag 1:
+    = 512, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 1400000, room 50, dwFormatTag 1:
+    = 512, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    W, PCM 8-bit mono 11025, CONVERT: 0, 16 formats
+    W, PCM 8-bit mono 11025, SUGGEST: 11, 0 formats
+each driver of rust-dos's three, opened:
+  MS-PCM opened, support 2, largest format 16:
+    PCM 8-bit mono 11025, flags 100000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 120000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+    = 0, 8 formats; after: index 14 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 140000, room 16, dwFormatTag 1:
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 7 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 180000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+    = 0, 8 formats; after: index 13 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 110000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 220000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 210000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 300000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 16-bit mono 22050, flags 100000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 200000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 120000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+    = 0, 8 formats; after: index 14 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 140000, room 16, dwFormatTag 1:
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 11 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 180000, room 16, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 110000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 220000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 210000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 300000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 100000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 200000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 120000, room 16, dwFormatTag 1:
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 140000, room 16, dwFormatTag 1:
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 180000, room 16, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 110000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 220000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 210000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 300000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 100000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 200000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 120000, room 16, dwFormatTag 1:
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 8 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 140000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+    = 0, 4 formats; after: index 3 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 180000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+    = 0, 8 formats; after: index 13 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 110000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 220000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 210000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 300000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 16-bit mono 32000, flags 100000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 17 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 200000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 120000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 9 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 140000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 180000, room 16, dwFormatTag 1:
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 9 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 110000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 8000 align 1 bits 8 cb 0 "8,000 Hz, 8 Bit, Mono"
+      MS-PCM: index 1 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0 "8,000 Hz, 8 Bit, Stereo"
+      MS-PCM: index 2 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 8000 avg 16000 align 2 bits 16 cb 0 "8,000 Hz, 16 Bit, Mono"
+      MS-PCM: index 3 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 8000 avg 32000 align 4 bits 16 cb 0 "8,000 Hz, 16 Bit, Stereo"
+      MS-PCM: index 4 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0 "11,025 Hz, 8 Bit, Mono"
+      MS-PCM: index 5 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 22050 align 2 bits 8 cb 0 "11,025 Hz, 8 Bit, Stereo"
+      MS-PCM: index 6 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 0 "11,025 Hz, 16 Bit, Mono"
+      MS-PCM: index 7 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 11025 avg 44100 align 4 bits 16 cb 0 "11,025 Hz, 16 Bit, Stereo"
+      MS-PCM: index 8 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 0 "22,050 Hz, 8 Bit, Mono"
+      MS-PCM: index 9 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 44100 align 2 bits 8 cb 0 "22,050 Hz, 8 Bit, Stereo"
+      MS-PCM: index 10 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0 "22,050 Hz, 16 Bit, Mono"
+      MS-PCM: index 11 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 22050 avg 88200 align 4 bits 16 cb 0 "22,050 Hz, 16 Bit, Stereo"
+      MS-PCM: index 12 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 44100 align 1 bits 8 cb 0 "44,100 Hz, 8 Bit, Mono"
+      MS-PCM: index 13 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 88200 align 2 bits 8 cb 0 "44,100 Hz, 8 Bit, Stereo"
+      MS-PCM: index 14 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 44100 avg 88200 align 2 bits 16 cb 0 "44,100 Hz, 16 Bit, Mono"
+      MS-PCM: index 15 tag 1 support 2/2 cbwfx 16: tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0 "44,100 Hz, 16 Bit, Stereo"
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 17 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 220000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 210000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 300000, room 16, dwFormatTag 1:
+      MS-PCM: index 0 tag 1 support 2/2 cbwfx 16: tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0 "32,000 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    MS ADPCM mono 22050, flags 100000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 200000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 120000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 140000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 180000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 110000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 220000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 210000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 300000, room 16, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    IMA ADPCM mono 11025, flags 100000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 200000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 120000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 140000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 180000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 110000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 220000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 210000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 300000, room 16, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    PCM 8-bit mono 11025, flags 100000, room 15, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 15, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 100000, room 50, dwFormatTag 1:
+    = 0, 16 formats; after: index 15 tag 1 support 2, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 50, dwFormatTag 1:
+    = 0, 1 formats; after: index 0 tag 1 support 2, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+  Microsoft IMA ADPCM opened, support 1, largest format 20:
+    PCM 8-bit mono 11025, flags 100000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 120000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 140000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 180000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 110000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 220000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 210000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 300000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 16-bit mono 22050, flags 100000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 200000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 120000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 140000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 180000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 110000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 220000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 210000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 300000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 100000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 200000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 120000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 140000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 180000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 110000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 220000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 210000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 300000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 100000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 200000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 120000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 140000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 180000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 110000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 220000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 210000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 300000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 16-bit mono 32000, flags 100000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 200000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 120000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 140000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 180000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 110000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 220000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 210000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 300000, room 20, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    MS ADPCM mono 22050, flags 100000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 200000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 120000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 140000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 180000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 110000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 220000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 210000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 300000, room 20, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    IMA ADPCM mono 11025, flags 100000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 200000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 120000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 140000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 4 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 2 "11,025 Hz, 8 Bit, Mono"
+      Microsoft IMA ADPCM: index 6 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 6 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 180000, room 20, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 110000, room 20, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 220000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    IMA ADPCM mono 11025, flags 210000, room 20, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 300000, room 20, dwFormatTag 17:
+      Microsoft IMA ADPCM: index 0 tag 1 support 1/1 cbwfx 20: tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2 "11,025 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 11025 avg 22050 align 2 bits 16 cb 2
+    PCM 8-bit mono 11025, flags 100000, room 19, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 19, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+  MS-ADPCM opened, support 1, largest format 50:
+    PCM 8-bit mono 11025, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 120000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 140000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 180000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 110000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 220000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 210000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 300000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 16-bit mono 22050, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 120000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 140000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 180000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 110000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 220000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 210000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit mono 22050, flags 300000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 120000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 140000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 180000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 110000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 220000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 210000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 16-bit stereo 44100, flags 300000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 44100 avg 176400 align 4 bits 16 cb 0
+    PCM 8-bit stereo 8000, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 120000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 140000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 180000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 110000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 220000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 210000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 8-bit stereo 8000, flags 300000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 2 rate 8000 avg 16000 align 2 bits 8 cb 0
+    PCM 16-bit mono 32000, flags 100000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 200000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 120000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 140000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 180000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 110000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 220000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 210000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    PCM 16-bit mono 32000, flags 300000, room 50, dwFormatTag 1:
+    = 0, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 32000 avg 64000 align 2 bits 16 cb 0
+    MS ADPCM mono 22050, flags 100000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 200000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 120000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 140000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 8 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 22050 align 1 bits 8 cb 32 "22,050 Hz, 8 Bit, Mono"
+      MS-ADPCM: index 10 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 2 formats; after: index 10 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 180000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 110000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 220000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    MS ADPCM mono 22050, flags 210000, room 50, dwFormatTag 2:
+    = 0, 0 formats; after: index 0 tag 2 support 0, pwfx tag 2 ch 1 rate 22050 avg 11155 align 512 bits 4 cb 32 [1012 7 256 0]
+    MS ADPCM mono 22050, flags 300000, room 50, dwFormatTag 2:
+      MS-ADPCM: index 0 tag 1 support 1/1 cbwfx 50: tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32 "22,050 Hz, 16 Bit, Mono"
+    = 0, 1 formats; after: index 0 tag 1 support 1, pwfx tag 1 ch 1 rate 22050 avg 44100 align 2 bits 16 cb 32
+    IMA ADPCM mono 11025, flags 100000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 200000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 120000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 140000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 180000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 110000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 220000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 210000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    IMA ADPCM mono 11025, flags 300000, room 50, dwFormatTag 17:
+    = 0, 0 formats; after: index 0 tag 17 support 0, pwfx tag 17 ch 1 rate 11025 avg 5588 align 256 bits 4 cb 2 [505]
+    PCM 8-bit mono 11025, flags 100000, room 49, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+    PCM 8-bit mono 11025, flags 200000, room 49, dwFormatTag 1:
+    = 11, 0 formats; after: index 0 tag 1 support 0, pwfx tag 1 ch 1 rate 11025 avg 11025 align 1 bits 8 cb 0
+done

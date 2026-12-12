@@ -71,12 +71,13 @@ the PCM formats asked for with ACM_FORMATENUMF_WFORMATTAG,
 ACM_FORMATENUMF_CONVERT or ACM_FORMATENUMF_SUGGEST: with MS-ADPCM opened,
 or no driver, 49 bytes give MMSYSERR_INVALPARAM even for PCM's 16-byte
 formats, and 50 list them. Those flags weren't tried with the smaller
-drivers. CONVERT and SUGGEST list formats on Windows 98 SE, where the
-built-in MSACM32 gives ACMERR_NOTPOSSIBLE (#3999).
+drivers here; [probe-acm-enum-convert](../probe-acm-enum-convert/README.md)
+tries CONVERT and SUGGEST with them, and logs which formats they list.
 
 `results-rust-dos.txt` is the same program on rust-dos's built-in Windows
 98 SE, from a build of the pull request's branch, through the same script
 with `--no-86box --rust-dos`. Its acmDriverDetails lines are the same as
 Windows 98 SE's. The built-in MSACM32 has three drivers, where this Windows
-98 SE has nine, so its lists differ; its room checks give the same results,
-and CONVERT and SUGGEST give 512 (ACMERR_NOTPOSSIBLE, #3999).
+98 SE has nine, so its lists differ, as they do with CONVERT and SUGGEST,
+where the built-in codecs don't encode (#578); its room checks give the
+same results.
