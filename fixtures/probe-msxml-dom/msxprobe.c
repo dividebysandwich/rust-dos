@@ -1148,6 +1148,82 @@ static void filters4(void)
     automation();
 }
 
+/* Equality of strings that CompareString can find equal though they
+ * differ, white space around a node on the right, "&O", and filters
+ * that test a node alone. */
+static const char *const equal_patterns[] = {
+    "*[@id='ae']", "*[@id $ieq$ 'AE']", "*[@id='ss']", "*[@id='e']", "*[@id $ieq$ 'E']",
+    "*[@id $lt$ 'af']", "*[@id=7]", "*[@id=inf]", "*[@id=@other]", "*[.]", "*[text()]",
+    "*[@id]", NULL};
+
+/* Joining comparisons. */
+static const char *const join_patterns[] = {
+    "*[@id=2 and @id=20]", "*[@id=2 or @id=3 and @id=20]", "*[@id=3 and @id=20 or @id=2]",
+    "*[(@id=2 or @id=3) and @v='y']", "*[$not$ @id=2]", "*[$not$ @id='2']",
+    "*[not(@id=2)]", "*[@id=2 or @id!=2]", "*[$not$ (@id=2 or @id=20)]",
+    "*[@id $and$ @v]", "*[$not$ @v]", "*[@id=2 $or$ $not$ @v]", "*[@id=2 AND @id=2]",
+    "*[@id=2 and]", "*[@id=20 $and$ $not$ @id=2]", "*[@id>1 and @id<5]",
+    "*[$not$ $not$ @id=2]", NULL};
+
+/* Shapes of filters no other case has. */
+static const char *const shape_patterns[] = {
+    "*[2=@id]", "*['2'=@id]", "*[@id $EQ$ 2]", "*[@id$gt$1]", "*[@id=-  2]", "*[@id=-\t2]",
+    "*[node()=2]", "*[s/t=2]", "*[@id=s/t]", "*[@id=..]", "*[..=2]", "*[@id = 2 ]",
+    "*[ @id=2]", NULL};
+
+/* VarNumFromParseNum and VariantChangeType to VT_BOOL of "1e400". */
+static void overflow(void)
+{
+    BSTR b = B("1e400");
+    NUMPARSE np;
+    BYTE dig[30];
+    VARIANT v, s;
+    HRESULT hr;
+    static const ULONG bits[] = {VTBIT_R8, VTBIT_R4 | VTBIT_R8, VTBIT_R4, VTBIT_I4 | VTBIT_R8,
+                                 VTBIT_DECIMAL | VTBIT_R8};
+    int i;
+    for (i = 0; i < 5; i++) {
+        memset(&np, 0, sizeof(np));
+        np.cDig = sizeof(dig);
+        np.dwInFlags = NUMPRS_STD;
+        VarParseNumFromStr(b, 0x409, 0, &np, dig);
+        VariantInit(&v);
+        V_VT(&v) = 0x55;
+        hr = VarNumFromParseNum(&np, dig, bits[i], &v);
+        fprintf(out, "VarNumFromParseNum \"1e400\" bits %08lX: hr %08lX vt %u %.17g\n", bits[i], hr,
+                V_VT(&v), V_VT(&v) == VT_R8 ? V_R8(&v) : 0.0);
+    }
+    VariantInit(&s);
+    V_VT(&s) = VT_BSTR;
+    V_BSTR(&s) = b;
+    VariantInit(&v);
+    hr = VariantChangeType(&v, &s, 0, VT_BOOL);
+    fprintf(out, "VariantChangeType VT_BOOL \"1e400\": hr %08lX vt %u %d\n", hr, V_VT(&v),
+            V_VT(&v) == VT_BOOL ? V_BOOL(&v) : 0);
+    SysFreeString(b);
+}
+
+static void filters5(void)
+{
+    filter_doc("equal", 0,
+               "<r><a id='\xE6'/><b id='\xC6'/><c id='\xDF'/><d id='e&#x301;'/><e id='\xE9'/>"
+               "<f id='&amp;O7'/><g id='2'><inf> 2 </inf></g><h id='w' other=' w '/>"
+               "<i id='ae'/><j/><k> </k><l>t</l></r>",
+               equal_patterns);
+    filter_doc("equal", 1,
+               "<r><a id='\xE6'/><b id='\xC6'/><c id='\xDF'/><d id='e&#x301;'/><e id='\xE9'/>"
+               "<f id='&amp;O7'/><g id='2'><inf> 2 </inf></g><h id='w' other=' w '/>"
+               "<i id='ae'/><j/><k> </k><l>t</l></r>",
+               equal_patterns);
+    filter_doc("join", 0,
+               "<r><a id='2' v='y'/><b id='20'/><c id='x'/><d id='3' v='y'/><e/><f id='2'/></r>",
+               join_patterns);
+    filter_doc("shapes", 0,
+               "<r><a id='2'><s><t>2</t></s></a><b id='-2'/><c id='3'/><d id='1'>2</d></r>",
+               shape_patterns);
+    overflow();
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1461,6 +1537,7 @@ int main(void)
         filters2();
         filters3();
         filters4();
+        filters5();
     }
     fprintf(out, "done\n");
     fclose(out);

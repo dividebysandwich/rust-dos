@@ -1657,4 +1657,160 @@ VariantChangeType R8 "-1e400": hr 00000000 vt 5 -inf
 VarParseNumFromStr "1e50": hr 00000000 cDig 1 flags 00000800 used 4 pwr10 50 digits 1
 VarR4FromStr "1e50": hr 8002000A 12345
 VariantChangeType R8 "1e50": hr 00000000 vt 5 1e+50
+-- equal, preserveWhiteSpace off
+equal loadXML: hr 00000000 -1
+equal element "a" id "\u00E6" text ""
+equal element "b" id "\u00C6" text ""
+equal element "c" id "\u00DF" text ""
+equal element "d" id "e\u0301" text ""
+equal element "e" id "\u00E9" text ""
+equal element "f" id "&O7" text ""
+equal element "g" id "2" text "2"
+equal element "h" id "w" text ""
+equal element "i" id "ae" text ""
+equal element "j" text ""
+equal element "k" text ""
+equal element "l" text "t"
+equal selectNodes(*[@id='ae']): hr 00000000 list length 2: "a" id "\u00E6" "i" id "ae"
+equal selectSingleNode(*[@id='ae']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id $ieq$ 'AE']): hr 00000000 list length 3: "a" id "\u00E6" "b" id "\u00C6" "i" id "ae"
+equal selectSingleNode(*[@id $ieq$ 'AE']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id='ss']): hr 00000000 list length 1: "c" id "\u00DF"
+equal selectSingleNode(*[@id='ss']): hr 00000000 "c" id "\u00DF"
+equal selectNodes(*[@id='e']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='e']): hr 00000001 (untouched)
+equal selectNodes(*[@id $ieq$ 'E']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id $ieq$ 'E']): hr 00000001 (untouched)
+equal selectNodes(*[@id $lt$ 'af']): hr 00000000 list length 5: "a" id "\u00E6" "b" id "\u00C6" "f" id "&O7" "g" id "2" "i" id "ae"
+equal selectSingleNode(*[@id $lt$ 'af']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id=7]): hr 00000000 list length 1: "f" id "&O7"
+equal selectSingleNode(*[@id=7]): hr 00000000 "f" id "&O7"
+equal selectNodes(*[@id=inf]): hr 00000000 list length 1: "g" id "2"
+equal selectSingleNode(*[@id=inf]): hr 00000000 "g" id "2"
+equal selectNodes(*[@id=@other]): hr 00000000 list length 1: "h" id "w"
+equal selectSingleNode(*[@id=@other]): hr 00000000 "h" id "w"
+equal selectNodes(*[.]): hr 00000000 list length 12: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae" "j" "k" "l"
+equal selectSingleNode(*[.]): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[text()]): hr 00000000 list length 1: "l"
+equal selectSingleNode(*[text()]): hr 00000000 "l"
+equal selectNodes(*[@id]): hr 00000000 list length 9: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae"
+equal selectSingleNode(*[@id]): hr 00000000 "a" id "\u00E6"
+-- equal, preserveWhiteSpace on
+equal loadXML: hr 00000000 -1
+equal element "a" id "\u00E6" text ""
+equal element "b" id "\u00C6" text ""
+equal element "c" id "\u00DF" text ""
+equal element "d" id "e\u0301" text ""
+equal element "e" id "\u00E9" text ""
+equal element "f" id "&O7" text ""
+equal element "g" id "2" text " 2 "
+equal element "h" id "w" text ""
+equal element "i" id "ae" text ""
+equal element "j" text ""
+equal element "k" text " "
+equal element "l" text "t"
+equal selectNodes(*[@id='ae']): hr 00000000 list length 2: "a" id "\u00E6" "i" id "ae"
+equal selectSingleNode(*[@id='ae']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id $ieq$ 'AE']): hr 00000000 list length 3: "a" id "\u00E6" "b" id "\u00C6" "i" id "ae"
+equal selectSingleNode(*[@id $ieq$ 'AE']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id='ss']): hr 00000000 list length 1: "c" id "\u00DF"
+equal selectSingleNode(*[@id='ss']): hr 00000000 "c" id "\u00DF"
+equal selectNodes(*[@id='e']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id='e']): hr 00000001 (untouched)
+equal selectNodes(*[@id $ieq$ 'E']): hr 00000000 list length 0:
+equal selectSingleNode(*[@id $ieq$ 'E']): hr 00000001 (untouched)
+equal selectNodes(*[@id $lt$ 'af']): hr 00000000 list length 5: "a" id "\u00E6" "b" id "\u00C6" "f" id "&O7" "g" id "2" "i" id "ae"
+equal selectSingleNode(*[@id $lt$ 'af']): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[@id=7]): hr 00000000 list length 1: "f" id "&O7"
+equal selectSingleNode(*[@id=7]): hr 00000000 "f" id "&O7"
+equal selectNodes(*[@id=inf]): hr 00000000 list length 1: "g" id "2"
+equal selectSingleNode(*[@id=inf]): hr 00000000 "g" id "2"
+equal selectNodes(*[@id=@other]): hr 00000000 list length 1: "h" id "w"
+equal selectSingleNode(*[@id=@other]): hr 00000000 "h" id "w"
+equal selectNodes(*[.]): hr 00000000 list length 12: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae" "j" "k" "l"
+equal selectSingleNode(*[.]): hr 00000000 "a" id "\u00E6"
+equal selectNodes(*[text()]): hr 00000000 list length 2: "k" "l"
+equal selectSingleNode(*[text()]): hr 00000000 "k"
+equal selectNodes(*[@id]): hr 00000000 list length 9: "a" id "\u00E6" "b" id "\u00C6" "c" id "\u00DF" "d" id "e\u0301" "e" id "\u00E9" "f" id "&O7" "g" id "2" "h" id "w" "i" id "ae"
+equal selectSingleNode(*[@id]): hr 00000000 "a" id "\u00E6"
+-- join, preserveWhiteSpace off
+join loadXML: hr 00000000 -1
+join element "a" id "2" text ""
+join element "b" id "20" text ""
+join element "c" id "x" text ""
+join element "d" id "3" text ""
+join element "e" text ""
+join element "f" id "2" text ""
+join selectNodes(*[@id=2 and @id=20]): hr 00000000 list length 0:
+join selectSingleNode(*[@id=2 and @id=20]): hr 00000001 (untouched)
+join selectNodes(*[@id=2 or @id=3 and @id=20]): hr 00000000 list length 2: "a" id "2" "f" id "2"
+join selectSingleNode(*[@id=2 or @id=3 and @id=20]): hr 00000000 "a" id "2"
+join selectNodes(*[@id=3 and @id=20 or @id=2]): hr 00000000 list length 2: "a" id "2" "f" id "2"
+join selectSingleNode(*[@id=3 and @id=20 or @id=2]): hr 00000000 "a" id "2"
+join selectNodes(*[(@id=2 or @id=3) and @v='y']): hr 00000000 list length 2: "a" id "2" "d" id "3"
+join selectSingleNode(*[(@id=2 or @id=3) and @v='y']): hr 00000000 "a" id "2"
+join selectNodes(*[$not$ @id=2]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+join selectSingleNode(*[$not$ @id=2]): hr 00000000 "b" id "20"
+join selectNodes(*[$not$ @id='2']): hr 00000000 list length 3: "b" id "20" "c" id "x" "d" id "3"
+join selectSingleNode(*[$not$ @id='2']): hr 00000000 "b" id "20"
+join selectNodes(*[not(@id=2)]): hr 00000000 list length 2: "b" id "20" "d" id "3"
+join selectSingleNode(*[not(@id=2)]): hr 00000000 "b" id "20"
+join selectNodes(*[@id=2 or @id!=2]): hr 00000000 list length 4: "a" id "2" "b" id "20" "d" id "3" "f" id "2"
+join selectSingleNode(*[@id=2 or @id!=2]): hr 00000000 "a" id "2"
+join selectNodes(*[$not$ (@id=2 or @id=20)]): hr 00000000 list length 1: "d" id "3"
+join selectSingleNode(*[$not$ (@id=2 or @id=20)]): hr 00000000 "d" id "3"
+join selectNodes(*[@id $and$ @v]): hr 00000000 list length 2: "a" id "2" "d" id "3"
+join selectSingleNode(*[@id $and$ @v]): hr 00000000 "a" id "2"
+join selectNodes(*[$not$ @v]): hr 00000000 list length 4: "b" id "20" "c" id "x" "e" "f" id "2"
+join selectSingleNode(*[$not$ @v]): hr 00000000 "b" id "20"
+join selectNodes(*[@id=2 $or$ $not$ @v]): hr 00000000 list length 5: "a" id "2" "b" id "20" "c" id "x" "e" "f" id "2"
+join selectSingleNode(*[@id=2 $or$ $not$ @v]): hr 00000000 "a" id "2"
+join selectNodes(*[@id=2 AND @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 AND @id=2]): hr 80004005 (untouched)
+join selectNodes(*[@id=2 and]): hr 80004005 (untouched)
+join selectSingleNode(*[@id=2 and]): hr 80004005 (untouched)
+join selectNodes(*[@id=20 $and$ $not$ @id=2]): hr 00000000 list length 1: "b" id "20"
+join selectSingleNode(*[@id=20 $and$ $not$ @id=2]): hr 00000000 "b" id "20"
+join selectNodes(*[@id>1 and @id<5]): hr 00000000 list length 3: "a" id "2" "d" id "3" "f" id "2"
+join selectSingleNode(*[@id>1 and @id<5]): hr 00000000 "a" id "2"
+join selectNodes(*[$not$ $not$ @id=2]): hr 80004005 (untouched)
+join selectSingleNode(*[$not$ $not$ @id=2]): hr 80004005 (untouched)
+-- shapes, preserveWhiteSpace off
+shapes loadXML: hr 00000000 -1
+shapes element "a" id "2" text "2"
+shapes element "b" id "-2" text ""
+shapes element "c" id "3" text ""
+shapes element "d" id "1" text "2"
+shapes selectNodes(*[2=@id]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*[2=@id]): hr 00000000 "a" id "2"
+shapes selectNodes(*['2'=@id]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*['2'=@id]): hr 00000000 "a" id "2"
+shapes selectNodes(*[@id $EQ$ 2]): hr 80004005 (untouched)
+shapes selectSingleNode(*[@id $EQ$ 2]): hr 80004005 (untouched)
+shapes selectNodes(*[@id$gt$1]): hr 00000000 list length 2: "a" id "2" "c" id "3"
+shapes selectSingleNode(*[@id$gt$1]): hr 00000000 "a" id "2"
+shapes selectNodes(*[@id=-  2]): hr 00000000 list length 1: "b" id "-2"
+shapes selectSingleNode(*[@id=-  2]): hr 00000000 "b" id "-2"
+shapes selectNodes(*[@id=-	2]): hr 00000000 list length 1: "b" id "-2"
+shapes selectSingleNode(*[@id=-	2]): hr 00000000 "b" id "-2"
+shapes selectNodes(*[node()=2]): hr 00000000 list length 2: "a" id "2" "d" id "1"
+shapes selectSingleNode(*[node()=2]): hr 00000000 "a" id "2"
+shapes selectNodes(*[s/t=2]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*[s/t=2]): hr 00000000 "a" id "2"
+shapes selectNodes(*[@id=s/t]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*[@id=s/t]): hr 00000000 "a" id "2"
+shapes selectNodes(*[@id=..]): hr 00000000 list length 0:
+shapes selectSingleNode(*[@id=..]): hr 00000001 (untouched)
+shapes selectNodes(*[..=2]): hr 00000000 list length 0:
+shapes selectSingleNode(*[..=2]): hr 00000001 (untouched)
+shapes selectNodes(*[@id = 2 ]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*[@id = 2 ]): hr 00000000 "a" id "2"
+shapes selectNodes(*[ @id=2]): hr 00000000 list length 1: "a" id "2"
+shapes selectSingleNode(*[ @id=2]): hr 00000000 "a" id "2"
+VarNumFromParseNum "1e400" bits 00000020: hr 00000000 vt 5 inf
+VarNumFromParseNum "1e400" bits 00000030: hr 00000000 vt 5 inf
+VarNumFromParseNum "1e400" bits 00000010: hr 8002000A vt 85 0
+VarNumFromParseNum "1e400" bits 00000028: hr 00000000 vt 5 inf
+VarNumFromParseNum "1e400" bits 00004020: hr 00000000 vt 5 inf
+VariantChangeType VT_BOOL "1e400": hr 00000000 vt 11 -1
 done
