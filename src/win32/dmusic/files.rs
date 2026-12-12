@@ -375,10 +375,13 @@ fn data_bytes(status: u8) -> usize {
 }
 
 /// A sequence track ("seqt"): its events ("evtl", DMUS_IO_SEQ_ITEM) and
-/// curves ("curl", DMUS_IO_CURVE_ITEM).
+/// curves ("curl", DMUS_IO_CURVE_ITEM). "seqt" is a plain chunk whose
+/// data is those two chunks, as the DirectX 8 SDK's "Sequence Track
+/// Form" has it, so they are read from its data.
 fn seq_track(seqt: &Chunk) -> Vec<Timed> {
     let mut out = Vec::new();
-    if let Some(evtl) = seqt.find(b"evtl") {
+    let sub = |id: &[u8; 4]| riff::Chunks::new(seqt.data).find(|c| &c.id == id);
+    if let Some(evtl) = sub(b"evtl") {
         for i in items(evtl.data) {
             let (Some(mt), Some(duration), Some(pchannel), Some(offset)) =
                 (i32_at(i, 0), i32_at(i, 4), u32_at(i, 8), u16_at(i, 12))
@@ -406,7 +409,7 @@ fn seq_track(seqt: &Chunk) -> Vec<Timed> {
             out.push(Timed { mt, ev });
         }
     }
-    if let Some(curl) = seqt.find(b"curl") {
+    if let Some(curl) = sub(b"curl") {
         for i in items(curl.data) {
             curve(i, &mut out);
         }
@@ -1044,6 +1047,49 @@ mod tests {
             s.tracks[4].events.iter().any(|t| t.mt == 768
                 && matches!(&t.ev, Ev::Midi { bytes, .. } if bytes[..2] == [0x90, 61]))
         );
+    }
+
+    #[test]
+    fn a_sequence_tracks_notes_are_read_from_its_seqt_chunk() {
+        fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+            let mut out = id.to_vec();
+            out.extend((data.len() as u32).to_le_bytes());
+            out.extend(data);
+            if data.len() & 1 != 0 {
+                out.push(0);
+            }
+            out
+        }
+        // One DMUS_IO_SEQ_ITEM: a note at 768, 384 long, on performance
+        // channel 5, 10 ticks late.
+        let mut evtl = 20u32.to_le_bytes().to_vec();
+        for v in [768i32, 384, 5] {
+            evtl.extend(v.to_le_bytes());
+        }
+        evtl.extend(10i16.to_le_bytes());
+        evtl.extend([0x90, 60, 100, 0, 0, 0]);
+        let seqt = chunk(b"seqt", &chunk(b"evtl", &evtl));
+        let mut trkh = CLSID_SEQ_TRACK.0.to_vec();
+        trkh.extend(0u32.to_le_bytes());
+        trkh.extend(1u32.to_le_bytes());
+        trkh.extend(b"seqt");
+        trkh.extend([0; 4]);
+        let mut dmtk = b"DMTK".to_vec();
+        dmtk.extend(chunk(b"trkh", &trkh));
+        dmtk.extend(seqt);
+        let riff = chunk(b"RIFF", &dmtk);
+        let t = track(&riff::parse(&riff).unwrap()).unwrap();
+        assert_eq!(t.events.len(), 1);
+        assert_eq!(t.events[0].mt, 778);
+        assert!(matches!(
+            t.events[0].ev,
+            Ev::Note {
+                pchannel: 5,
+                note: 60,
+                velocity: 100,
+                duration: 384
+            }
+        ));
     }
 
     #[test]
