@@ -487,34 +487,26 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
     Ok(bytes)
 }
 
-/// What a URL that CreateEnumObject is given names.
-#[derive(Debug, PartialEq)]
-enum UrlTarget {
-    /// A file on a drive, which is read.
-    Path(String),
-    /// Nothing that can be read: DXFILEERR_URLNOTFOUND.
-    NotFound,
-    /// A URL of another scheme, such as res, which isn't written.
-    Other,
-}
-
-/// The schemes whose URLs name a server on the network.
-const SERVER_SCHEMES: [&[u8]; 4] = [b"http", b"https", b"ftp", b"gopher"];
-
-/// What `url` names, as the real D3DXOF reads it through URLMON
-/// (`fixtures/probe-d3dxof-load-options`): a `file:` URL, in any case, with
-/// or without slashes before its drive (`file:///C:/X.X`, `file://C:\X.X`,
-/// `file:C:\X.X`) and with `%XX` escapes, and a path with a drive
-/// (`C:\X.X`) read the file. A path without a drive (`\X.X`) isn't found,
-/// and nor is `http://127.0.0.1/PROBE.X` on the probe's machine, which has
-/// no network. The emulated PC has none either (wininet.rs), so a URL of
-/// any of `SERVER_SCHEMES` isn't found; only http's was probed. A plain
-/// path keeps its `%XX` escapes, which the probe didn't try.
-fn url_target(url: &[u8]) -> UrlTarget {
+/// The file a URL that CreateEnumObject is given names, as the real
+/// D3DXOF reads it through URLMON, or None where it gives
+/// DXFILEERR_URLNOTFOUND (`fixtures/probe-d3dxof-load-options`, run with
+/// COM started and without):
+///
+/// - a path with a drive (`C:\X.X`) and a `file:` URL, in any case, with
+///   any number of slashes before its drive or a `localhost` host
+///   (`file:///C:/X.X`, `file:C:\X.X`, `file://localhost/C:/X.X`), read
+///   the file, with `%XX` escapes decoded, `|` after the drive letter
+///   taken as `:` and a `?query` left out;
+/// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`) isn't
+///   found, nor is a URL of any other scheme (http, https, ftp, gopher
+///   and res were tried) on the probe's machine, which has no network,
+///   as the emulated PC has none (wininet.rs).
+///
+/// A `#` stays part of the name, which isn't found then. The query, the
+/// `|` and `localhost` were tried in `file:` URLs only, and are taken the
+/// same way in a plain path.
+fn url_file(url: &[u8]) -> Option<String> {
     let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
-    if has_drive(url) {
-        return UrlTarget::Path(crate::dosstr::from_bytes(url));
-    }
     let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
         end >= 2
             && url[0].is_ascii_alphabetic()
@@ -522,24 +514,26 @@ fn url_target(url: &[u8]) -> UrlTarget {
                 .iter()
                 .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(c))
     });
-    let Some(end) = scheme_end else {
-        return UrlTarget::NotFound;
+    let mut rest = match scheme_end {
+        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => {
+            let rest = &url[end + 1..];
+            let rest = &rest[rest.iter().take_while(|&&c| c == b'/').count()..];
+            match rest.get(..10) {
+                Some(host) if host.eq_ignore_ascii_case(b"localhost/") => &rest[10..],
+                _ => rest,
+            }
+        }
+        Some(_) => return None,
+        None => url,
     };
-    let scheme = &url[..end];
-    if SERVER_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
-        return UrlTarget::NotFound;
+    if let Some(query) = rest.iter().position(|&c| c == b'?') {
+        rest = &rest[..query];
     }
-    if !scheme.eq_ignore_ascii_case(b"file") {
-        return UrlTarget::Other;
+    let mut path = percent_decoded(rest);
+    if path.len() >= 2 && path[1] == b'|' {
+        path[1] = b':';
     }
-    let rest = &url[end + 1..];
-    let slashes = rest.iter().take_while(|&&c| c == b'/').count();
-    let path = percent_decoded(&rest[slashes..]);
-    if has_drive(&path) {
-        UrlTarget::Path(crate::dosstr::from_bytes(&path))
-    } else {
-        UrlTarget::NotFound
-    }
+    has_drive(&path).then(|| crate::dosstr::from_bytes(&path))
 }
 
 /// `text` with each `%XX` replaced by the byte XX; a `%` without two hex
@@ -567,15 +561,28 @@ fn percent_decoded(text: &[u8]) -> Vec<u8> {
 /// `flags` (`load_source`), or the error it returns. None when the
 /// program ends on an option that isn't written.
 fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>, u32>> {
+    // A NULL source gives DXFILEERR_BADVALUE under every option, the
+    // stream's included.
+    if source == 0 {
+        return Some(Err(BAD_VALUE));
+    }
     Some(match load_source(flags) {
+        // A name that can't be read isn't found, with no exception in the
+        // program. A page the system puts there keeps its fault, and the
+        // call runs again after it.
         LOAD_FROM_FILE => match super::user32::string_at(cpu, source) {
             Some(path) => read_file(cpu, &path),
-            None => Err(BAD_VALUE),
+            None => {
+                cpu.bus.take_access_violation();
+                Err(FILE_NOT_FOUND)
+            }
         },
         // A DXFILELOADRESOURCE: the module, the resource's name and its
-        // type, as FindResourceA takes them.
+        // type, as FindResourceA takes them. One that can't be read, or a
+        // DXFILELOADMEMORY or its lpMemory, raises an access violation in
+        // the program, as the fault guest_probe leaves does here.
         LOAD_FROM_RESOURCE => {
-            if source == 0 || !cpu.bus.guest_probe(source, 12, false) {
+            if !cpu.bus.guest_probe(source, 12, false) {
                 return Some(Err(BAD_VALUE));
             }
             let module = cpu.bus.guest_read_32(source);
@@ -596,7 +603,7 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
         }
         // A DXFILELOADMEMORY: the file's address and its size.
         LOAD_FROM_MEMORY => {
-            if source == 0 || !cpu.bus.guest_probe(source, 8, false) {
+            if !cpu.bus.guest_probe(source, 8, false) {
                 return Some(Err(BAD_VALUE));
             }
             let at = cpu.bus.guest_read_32(source);
@@ -604,19 +611,18 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             guest_bytes(cpu, at, size)
         }
         // The real D3DXOF doesn't read streams: it returns
-        // DXFILEERR_NOTDONEYET and leaves the stream as it was.
+        // DXFILEERR_NOTDONEYET, whatever the pointer, and leaves the
+        // stream's position and references as they were.
         LOAD_FROM_STREAM => Err(NOT_DONE_YET),
+        // A URL that can't be read raises an access violation in the
+        // program, as the fault bytes_at leaves does here.
         LOAD_FROM_URL => match super::user32::bytes_at(cpu, source) {
-            Some(url) => match url_target(&url) {
-                UrlTarget::Path(path) => read_file(cpu, &path).map_err(|error| match error {
+            Some(url) => match url_file(&url) {
+                Some(path) => read_file(cpu, &path).map_err(|error| match error {
                     FILE_NOT_FOUND => URL_NOT_FOUND,
                     other => other,
                 }),
-                UrlTarget::NotFound => Err(URL_NOT_FOUND),
-                UrlTarget::Other => {
-                    let function = "IDirectXFile::CreateEnumObject from a URL that isn't a file";
-                    return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-                }
+                None => Err(URL_NOT_FOUND),
             },
             None => Err(BAD_VALUE),
         },
@@ -1074,27 +1080,38 @@ mod tests {
 
     #[test]
     fn urls_name_files_as_on_windows_98() {
-        // fixtures/probe-d3dxof-load-options: the first six read
-        // C:\XOPTS\PROBE.X there, and \XOPTS\PROBE.X and the http URL find
-        // nothing. A name with neither a drive nor a scheme, schemes other
-        // than file and http, and a bad escape weren't probed.
-        let path = |p: &str| UrlTarget::Path(p.to_string());
-        for (url, target) in [
-            ("file:///C:/XOPTS/PROBE.X", path("C:/XOPTS/PROBE.X")),
-            ("file://C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
-            ("FILE:///C:/XOPTS/PROBE.X", path("C:/XOPTS/PROBE.X")),
-            ("file:///C:/XOPTS/PROBE%2EX", path("C:/XOPTS/PROBE.X")),
-            ("file:C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
-            ("C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
-            ("\\XOPTS\\PROBE.X", UrlTarget::NotFound),
-            ("PROBE.X", UrlTarget::NotFound),
-            ("http://127.0.0.1/PROBE.X", UrlTarget::NotFound),
-            ("FTP://127.0.0.1/PROBE.X", UrlTarget::NotFound),
-            ("res://XOPTS.EXE/300", UrlTarget::Other),
-            // A % without two hex digits stays.
-            ("file:///C:/A%2G%", path("C:/A%2G%")),
+        // Each URL the probe gave (fixtures/probe-d3dxof-load-options),
+        // with what Windows 98 SE read: C:\XOPTS\PROBE.X, a file that
+        // isn't there (PROBE.X#X, PROBE%2GX, the folder itself, which
+        // read_file doesn't find), or nothing, DXFILEERR_URLNOTFOUND.
+        let file = |p: &str| Some(p.to_string());
+        for (url, found) in [
+            ("file:///C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file://C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("FILE:///C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE%2EX", file("C:/XOPTS/PROBE.X")),
+            ("file:C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("file:/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:////C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file://localhost/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C|/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X?x=1", file("C:/XOPTS/PROBE.X")),
+            ("file:///C:/XOPTS/PROBE.X#x", file("C:/XOPTS/PROBE.X#x")),
+            ("file:///C:/XOPTS/PROBE%2GX", file("C:/XOPTS/PROBE%2GX")),
+            ("file:///C:/XOPTS/", file("C:/XOPTS/")),
+            ("C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
+            ("C:\\XOPTS\\PROBE%2EX", file("C:\\XOPTS\\PROBE.X")),
+            ("\\XOPTS\\PROBE.X", None),
+            ("PROBE.X", None),
+            ("\\\\PROBE\\SHARE\\PROBE.X", None),
+            ("http://127.0.0.1/PROBE.X", None),
+            ("http://probe.invalid/PROBE.X", None),
+            ("https://127.0.0.1/PROBE.X", None),
+            ("ftp://127.0.0.1/PROBE.X", None),
+            ("gopher://127.0.0.1/PROBE.X", None),
+            ("res://XOPTS.EXE/300", None),
         ] {
-            assert_eq!(url_target(url.as_bytes()), target, "{url}");
+            assert_eq!(url_file(url.as_bytes()), found, "{url}");
         }
     }
 }

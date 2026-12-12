@@ -72,12 +72,17 @@ def file_version(data):
 def ignored(dll):
     """The ranges that binding and the debug directory change."""
     iat, imports, debug = dll["dirs"][12], dll["dirs"][1], dll["dirs"][6]
-    # The debug directory runs on to the first empty entry: in these
-    # builds it holds four entries where its size names one.
-    end = debug[0] + debug[1]
-    while any(dll["image"][end:end + 28]):
+    # The debug directory: in these builds it holds up to four entries
+    # where its size names one. An entry counts while its type is one of
+    # IMAGE_DEBUG_TYPE_* (1 to 16) and its data has a size; the empty
+    # entries of a stripped copy are compared.
+    end = debug[0]
+    while end < debug[0] + 4 * 28:
+        kind, size = struct.unpack_from("<II", dll["image"], end + 12)
+        if not (1 <= kind <= 16 and size):
+            break
         end += 28
-    out = [(iat[0], iat[0] + iat[1]), (debug[0], end)]
+    out = [(iat[0], iat[0] + iat[1]), (debug[0], max(end, debug[0] + debug[1]))]
     for at in range(imports[0], imports[0] + imports[1], 20):
         out.append((at + 4, at + 12))  # TimeDateStamp and ForwarderChain
     return out
@@ -105,14 +110,13 @@ def main():
         for name, va, size in first["sections"]:
             if name == ".reloc":
                 continue
-            differ = sum(
-                1
-                for i in range(va, va + size)
-                if image[i] != first["image"][i] and not any(a <= i < b for a, b in skip)
-            )
-            counts.append(f"{name} {differ}")
+            kept = [i for i in range(va, va + size) if not any(a <= i < b for a, b in skip)]
+            differ = sum(1 for i in kept if image[i] != first["image"][i])
+            counts.append(f"{name} {differ} of {len(kept)} compared ({size - len(kept)} left out)")
+        left = ", ".join(f"{a:X}-{b:X}" for a, b in sorted(set(skip)) if b > a)
         print(f"{label} against {first_label}: same sections {same_layout}, "
-              f"same relocations {same_relocs}, bytes that differ: {', '.join(counts)}")
+              f"same relocations {same_relocs}, left out (RVAs) {left}; "
+              f"bytes that differ: {', '.join(counts)}")
 
 
 if __name__ == "__main__":

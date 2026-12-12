@@ -115,6 +115,96 @@ static void open_with(IDirectXFile *x, const char *what, void *source, DWORD opt
     IDirectXFileEnumObject_Release(e);
 }
 
+/* A child's unhandled exception ends it with the exception's code, with
+ * no dialog, so the parent can log it. */
+static LONG WINAPI ended(EXCEPTION_POINTERS *e)
+{
+    ExitProcess(e->ExceptionRecord->ExceptionCode);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+/* A source that may make D3DXOF read memory that can't be read: NULL or
+ * reserved memory under each source's bit, and a DXFILELOADMEMORY whose
+ * lpMemory is reserved. Each runs in a child process (XOPTS.EXE N),
+ * whose exit code is the call's result or the exception's code. */
+static const DWORD risky_options[] = {0, 1, 2, 4, 8};
+
+static DWORD risky(IDirectXFile *x, int n)
+{
+    IDirectXFileEnumObject *e = NULL;
+    void *reserved = VirtualAlloc(NULL, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+    DXFILELOADMEMORY memory;
+    void *source;
+
+    if (n < 5)
+        source = NULL;
+    else if (n < 10)
+        source = reserved;
+    else {
+        memory.lpMemory = reserved;
+        memory.dSize = 44;
+        source = &memory;
+    }
+    return IDirectXFile_CreateEnumObject(x, source, n < 10 ? risky_options[n % 5] : 2, &e);
+}
+
+static void run_risky(void)
+{
+    static const char *what[] = {"NULL", "reserved memory", "a DXFILELOADMEMORY with reserved lpMemory"};
+    char cmd[MAX_PATH + 8];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD code;
+    int n;
+
+    say("Sources that can't be read (a child process each; C0000005 is an access violation):");
+    for (n = 0; n < 11; n++) {
+        GetModuleFileNameA(NULL, cmd, MAX_PATH);
+        wsprintfA(cmd + lstrlenA(cmd), " %d", n);
+        memset(&si, 0, sizeof si);
+        si.cb = sizeof si;
+        if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+            say("  case %d: CreateProcess failed %lu", n, GetLastError());
+            continue;
+        }
+        if (WaitForSingleObject(pi.hProcess, 30000) != WAIT_OBJECT_0) {
+            TerminateProcess(pi.hProcess, 0);
+            say("  %s, options %08lX: still running after 30 s", what[n / 5],
+                n < 10 ? risky_options[n % 5] : 2);
+        } else {
+            GetExitCodeProcess(pi.hProcess, &code);
+            say("  %s, options %08lX: %08lX", what[n / 5], n < 10 ? risky_options[n % 5] : 2,
+                code);
+        }
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+}
+
+/* The argument after the program's name, or -1. */
+static int child_case(void)
+{
+    char *p = GetCommandLineA();
+    int n = 0;
+
+    if (*p == '"') {
+        for (p++; *p && *p != '"'; p++)
+            ;
+        if (*p)
+            p++;
+    } else {
+        while (*p && *p != ' ')
+            p++;
+    }
+    while (*p == ' ')
+        p++;
+    if (*p < '0' || *p > '9')
+        return -1;
+    while (*p >= '0' && *p <= '9')
+        n = n * 10 + *p++ - '0';
+    return n;
+}
+
 void start(void)
 {
     HRESULT(WINAPI * create)(IDirectXFile **);
@@ -126,7 +216,16 @@ void start(void)
     DWORD n;
     static char file_text[] = "xof 0302txt 0064\nProbeLeaf FromFile { 3; }\n";
     static const DWORD high = 0xFFFFFFF0;
+    int child = child_case();
 
+    if (child >= 0) {
+        SetUnhandledExceptionFilter(ended);
+        dll = LoadLibraryA("d3dxof.dll");
+        create = dll ? (void *)GetProcAddress(dll, "DirectXFileCreate") : NULL;
+        if (!create || FAILED(create(&x)) || !x)
+            ExitProcess(1);
+        ExitProcess(risky(x, child));
+    }
     CreateDirectoryA("C:\\XOPTS", NULL);
     out = CreateFileA("C:\\XOPTS\\XOPTS.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL,
                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -138,7 +237,6 @@ void start(void)
     CloseHandle(f);
 
     versions();
-    CoInitialize(NULL);
     dll = LoadLibraryA("d3dxof.dll");
     create = dll ? (void *)GetProcAddress(dll, "DirectXFileCreate") : NULL;
     if (!create || FAILED(create(&x)) || !x) {
@@ -147,6 +245,11 @@ void start(void)
     }
     say("RegisterTemplates: %08lX",
         IDirectXFile_RegisterTemplates(x, templates, sizeof templates - 1));
+    say("URLs before CoInitialize:");
+    open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 8);
+    open_with(x, "C:\\XOPTS\\PROBE.X", "C:\\XOPTS\\PROBE.X", 8);
+    open_with(x, "http://127.0.0.1/PROBE.X", "http://127.0.0.1/PROBE.X", 8);
+    CoInitialize(NULL);
 
     memory.lpMemory = model;
     memory.dSize = sizeof model - 1;
@@ -186,8 +289,14 @@ void start(void)
         } else {
             for (i = 0; i < 6; i++) {
                 LARGE_INTEGER zero = {{0, 0}};
+                ULARGE_INTEGER at;
+                ULONG refs;
                 IStream_Seek(stream, zero, STREAM_SEEK_SET, NULL);
                 open_with(x, "stream", stream, stream_options[i]);
+                IStream_Seek(stream, zero, STREAM_SEEK_CUR, &at);
+                IStream_AddRef(stream);
+                refs = IStream_Release(stream);
+                say("    the stream after it: position %lu, references %lu", at.u.LowPart, refs);
             }
             IStream_Release(stream);
         }
@@ -234,6 +343,32 @@ void start(void)
         open_with(x, "\\XOPTS\\PROBE.X", "\\XOPTS\\PROBE.X", 8);
         open_with(x, "http://127.0.0.1/PROBE.X", "http://127.0.0.1/PROBE.X", 8);
     }
+    say("More URL forms, with C:\\XOPTS the current folder:");
+    say("  SetCurrentDirectory: %d", SetCurrentDirectoryA("C:\\XOPTS"));
+    {
+        static const char *urls[] = {
+            "PROBE.X",
+            "C:\\XOPTS\\PROBE%2EX",
+            "file:/C:/XOPTS/PROBE.X",
+            "file:////C:/XOPTS/PROBE.X",
+            "file://localhost/C:/XOPTS/PROBE.X",
+            "file:///C|/XOPTS/PROBE.X",
+            "file:///C:/XOPTS/PROBE.X?x=1",
+            "file:///C:/XOPTS/PROBE.X#x",
+            "file:///C:/XOPTS/PROBE%2GX",
+            "file:///C:/XOPTS/",
+            "https://127.0.0.1/PROBE.X",
+            "ftp://127.0.0.1/PROBE.X",
+            "gopher://127.0.0.1/PROBE.X",
+            "http://probe.invalid/PROBE.X",
+            "res://XOPTS.EXE/300",
+            "\\\\PROBE\\SHARE\\PROBE.X",
+        };
+        int i;
+        for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
+            open_with(x, urls[i], (void *)urls[i], 8);
+    }
+    run_risky();
     IDirectXFile_Release(x);
 end:
     say("done");

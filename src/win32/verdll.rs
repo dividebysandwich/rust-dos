@@ -550,9 +550,10 @@ fn builtin_node(
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
         // DirectX's file format library is DirectX 6.1's, 4.06.02.0436,
         // up to 9.0c: Windows 98 SE's copy and those in the cabinets of
-        // DirectX 8.0a and 9.0c (October 2006) are one build, and DirectX
-        // 9.0c's setup leaves Windows 98 SE's in place
-        // (fixtures/probe-d3dxof-load-options, dll-comparison.txt).
+        // DirectX 8.0a and 9.0c (October 2006) are one build, and the
+        // setups of 8.0a and 9.0c leave Windows 98 SE's, of their own
+        // version, in place (fixtures/probe-d3dxof-load-options,
+        // dll-comparison.txt).
         "D3DXOF" => [4, 6, 2, 436],
         // DirectX 7 leaves DirectX 6.1's D3DRM.DLL as it is: Windows 98
         // SE and a Windows 95 OSR2.5 machine with DirectX 7 both have

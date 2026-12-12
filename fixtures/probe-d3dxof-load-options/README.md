@@ -12,13 +12,15 @@ writes (`C:\XOPTS\PROBE.X`), from a resource of its own (`probe.x` as
 RCDATA 300, `xopts.rc`) and from memory, each with its own option,
 with the bits above the low 4 set, with 0x10 added, and with other
 sources' bits added, and an IStream from CreateStreamOnHGlobal holding
-the same text with the stream's option and others. It then gives a
+the same text with the stream's option and others, logging the
+stream's position and references after each call. It then gives a
 resource whose name, or type, points to reserved memory that can't be
-read, and one whose name isn't there, and opens the file through URLs
-of several forms. It first logs Windows' version, d3dxof.dll's and
-DirectX's (the registry's `Version`). For each call it logs the result
-and the name of the first object read, which says which source was
-read.
+read, and one whose name isn't there, opens the file through URLs of
+several forms, a few of them before it calls CoInitialize, and gives
+NULL and unreadable sources in child processes. It first logs Windows'
+version, d3dxof.dll's and DirectX's (the registry's `Version`). For
+each call it logs the result and the name of the first object read,
+which says which source was read.
 
 `build.sh` builds `XOPTS.EXE` with MinGW's compiler and resource
 compiler, without a C runtime, as Windows 98's MSVCRT.DLL lacks what
@@ -51,27 +53,31 @@ rust-dos-lock shared --name guest-probe-xopts -- \
 ## One d3dxof.dll from Windows 98 SE to DirectX 9.0c
 
 Both runs load d3dxof.dll 4.6.2.436, and their logs differ only in
-DirectX's version. `compare_dlls.py` compared four copies of the file,
+DirectX's version. `compare_dlls.py` compared five copies of the file,
 and `dll-comparison.txt` is its output: Windows 98 SE's, taken from the
-system folder of the image the first run used; the one in the system
-folder after DirectX 9.0c's setup, from the second run's image; and those
+system folder of the image the first run used; the ones in the system
+folder after DirectX 8.0a's setup and after 9.0c's, each installed with
+`DXSETUP.EXE /silent` and a restart on a copy of that image; and those
 in `directx.cab` of the DirectX 8.0a and 9.0c (October 2006)
 redistributables.
 
-- The system folder's copy has the same SHA-1 before and after DirectX
-  9.0c's setup, which leaves Windows 98 SE's file in place.
-- All four are version 4.6.2.436. The two in the cabinets were linked at
-  the same time (8 January 1999). Mapped as the loader maps them, at one
-  base address, all four have the same sections, the same relocations,
+- The system folder's copy has the same SHA-1 before and after each
+  setup: both leave Windows 98 SE's file, which has their own version,
+  in place, and DirectX 8.0a's WININIT.INI, kept as WININIT.SAV, names
+  no D3DXOF.DLL.
+- All five are version 4.6.2.436. The two in the cabinets were linked
+  at the same time (8 January 1999). Mapped as the loader maps them, at
+  one base address, all have the same sections, the same relocations,
   and the same code, data and resources, apart from the import address
-  table, the import descriptors' time stamps and the debug directory.
-  Windows 98 SE's copy has another base address, file alignment and link
-  time stamp, as a DLL that Windows' setup rebased and bound has.
+  table, the import descriptors' time stamps and the debug directory,
+  which the output lists by address. Windows 98 SE's copy has another
+  base address, file alignment and link time stamp, as a DLL that
+  Windows' setup rebased and bound has.
 
 So these logs show what a program gets on Windows 98 SE with DirectX
-6.1a or 9.0c. DirectX 8.0a's file is the same build, which is what the
-built-in D3DXOF assumes for Windows 95 with DirectX 8.0a; that system
-wasn't run.
+6.1a, 8.0a or 9.0c. DirectX 8.0a's file is the same build, which is
+what the built-in D3DXOF assumes for Windows 95 with DirectX 8.0a; that
+system wasn't run.
 
 ## Results
 
@@ -94,12 +100,36 @@ then the memory's (2), then the URL's (8), then the stream's (4):
 A resource whose name or type points to memory that can't be read
 fails as one that isn't there, with DXFILEERR_RESOURCENOTFOUND.
 
-With the URL's bit, `file:///C:/XOPTS/PROBE.X`,
+With the URL's bit, these read the file: `file:///C:/XOPTS/PROBE.X`,
 `FILE:///C:/XOPTS/PROBE.X`, `file://C:\XOPTS\PROBE.X`,
-`file:C:\XOPTS\PROBE.X`, `file:///C:/XOPTS/PROBE%2EX` and the plain path
-`C:\XOPTS\PROBE.X` read the file. A file that isn't there, through a
-`file:` URL or a path, and `\XOPTS\PROBE.X`, a path without a drive,
-give DXFILEERR_URLNOTFOUND, as does `http://127.0.0.1/PROBE.X` on this
-machine, which has no network.
+`file:C:\XOPTS\PROBE.X`, `file:/C:/XOPTS/PROBE.X`,
+`file:////C:/XOPTS/PROBE.X`, `file://localhost/C:/XOPTS/PROBE.X`,
+`file:///C|/XOPTS/PROBE.X`, `file:///C:/XOPTS/PROBE.X?x=1`,
+`file:///C:/XOPTS/PROBE%2EX`, and the paths `C:\XOPTS\PROBE.X` and
+`C:\XOPTS\PROBE%2EX`. These give DXFILEERR_URLNOTFOUND: a file that
+isn't there, through a `file:` URL or a path, `file:///C:/XOPTS/PROBE.X#x`,
+`file:///C:/XOPTS/PROBE%2GX`, the folder `file:///C:/XOPTS/`, the names
+without a drive `\XOPTS\PROBE.X`, `PROBE.X` (with `C:\XOPTS` the
+current folder) and `\\PROBE\SHARE\PROBE.X`, and the URLs
+`http://127.0.0.1/PROBE.X`, `http://probe.invalid/PROBE.X`,
+`https://127.0.0.1/PROBE.X`, `ftp://127.0.0.1/PROBE.X`,
+`gopher://127.0.0.1/PROBE.X` and `res://XOPTS.EXE/300`, on this
+machine, which has no network. A `file:` URL, a path and the http URL
+give the same before the program calls CoInitialize.
 
-The enumerator is NULL after each failure.
+The enumerator is NULL after each failure. After each call with an
+IStream, the stream's position is still 0 and it has one reference, as
+before the call.
+
+Each source that can't be read runs in a child process of the probe
+(`XOPTS.EXE N`), whose exit code is the call's result, or the
+exception's code if the call raised one:
+
+- a NULL source gives DXFILEERR_BADVALUE (0x88760353) under each of
+  the options 0, 1, 2, 4 and 8;
+- a pointer to reserved memory gives DXFILEERR_FILENOTFOUND
+  (0x88760359) as a file's name and DXFILEERR_NOTDONEYET as a stream,
+  and raises an access violation (C0000005) as a DXFILELOADRESOURCE, a
+  DXFILELOADMEMORY or a URL;
+- a DXFILELOADMEMORY whose lpMemory points to reserved memory raises an
+  access violation.
