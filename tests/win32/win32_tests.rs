@@ -15729,6 +15729,66 @@ fn bitmaps_load_rle8_codes_of_no_size() {
     assert_eq!(code, 0x1F, "the checks that failed: {:05b} {text}", !code & 0x1F);
 }
 
+/// CreateMappedBitmap, which also loads a toolbar's bitmap, draws an
+/// RLE8 bitmap resource whose biSizeImage is 0, reading its codes to
+/// the end of the resource as LoadBitmapA does, though StretchDIBits
+/// draws no codes of no size (fixtures/probe-rle-size-zero). The probe
+/// didn't call CreateMappedBitmap: this keeps the bitmap that the
+/// built-in COMCTL32 made before GDI refused such codes.
+#[test]
+fn create_mapped_bitmap_draws_rle8_codes_of_no_size() {
+    let names: &[&str] = &[
+        "CreateMappedBitmap",
+        "CreateCompatibleDC",
+        "SelectObject",
+        "GetPixel",
+    ];
+    let imports: &[(&str, &[&str])] = &[("COMCTL32.DLL", &names[..1]), ("GDI32.DLL", &names[1..])];
+    const RT_BITMAP: u16 = 2;
+    // 4 by 2 white pixels, of a black and white table.
+    let mut dib = Vec::new();
+    for w in [40u32, 4, 2, 1 | 8 << 16, 1, 0, 0, 0, 2, 0] {
+        dib.extend_from_slice(&w.to_le_bytes());
+    }
+    dib.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0]);
+    dib.extend_from_slice(&[4, 1, 0, 0, 4, 1, 0, 1]);
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        // An empty color map, so white stays white.
+        let args = [Arg::I(BASE), Arg::I(3), Arg::I(0), Arg::I(BASE), Arg::I(0)];
+        call_with(a, l.import(0), &args)?;
+        a.mov(esi, eax)?;
+        a.test(esi, esi)?;
+        check(a, true, 0)?;
+        call_with(a, l.import(1), &[Arg::I(0)])?;
+        a.mov(edi, eax)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.call(l.import(2))?;
+        // The top left and the bottom right pixels.
+        for (bit, (x, y)) in [(1, (0, 0)), (2, (3, 1))] {
+            a.push(y)?;
+            a.push(x)?;
+            a.push(edi)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, 0xFF_FFFF)?;
+            check(a, false, bit)?;
+        }
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(
+        BASE,
+        None,
+        imports,
+        &[0; 0x200],
+        &[("", &main)],
+        &[(RT_BITMAP, 3, 0x409, &dib)],
+    );
+    let (code, text) = run_files("mapped_rle8_no_size", &[("T.EXE", exe)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b} {text}", !code & 7);
+}
+
 /// LoadImageA's LR_LOADTRANSPARENT and LR_LOADMAP3DCOLORS change the
 /// color table of the bitmap it makes, as LoadImage's documentation has
 /// it: the first pixel's entry becomes COLOR_WINDOW, or COLOR_3DFACE
