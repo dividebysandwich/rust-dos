@@ -1,0 +1,6 @@
+move input=0,0 queue=00020000 records 0200/0000
+inject keys=1
+two keys input=1,0 queue=00010000 records 0100/0041 0100/0042
+inject mixed=1
+key and button input=1,0 queue=00050000 records 0100/0041 0201/0001
+done

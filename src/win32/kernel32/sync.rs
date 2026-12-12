@@ -176,7 +176,8 @@ fn change_waking(
         set_error(cpu, error);
         return (FALSE, false);
     }
-    let woke = thread::object_changed(&mut cpu.bus.win32, id);
+    let now = cpu.bus.clock.now_micros();
+    let woke = thread::object_changed(&mut cpu.bus.win32, id, now);
     (TRUE, woke)
 }
 

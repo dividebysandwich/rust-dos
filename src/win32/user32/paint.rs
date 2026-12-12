@@ -68,6 +68,8 @@ pub const PAINT_DELAYED_ERASE: u32 = 0x08;
 /// class brush away for BeginPaint, and the menus' animations invalidate
 /// without an erase.
 pub const PAINT_BEGIN_ERASE: u32 = 0x10;
+/// The queue's change status for this paint has already been read.
+pub const PAINT_SEEN: u32 = 0x20;
 
 /// ScrollWindowEx's flags.
 const SW_SCROLLCHILDREN: u32 = 0x0001;
@@ -700,6 +702,7 @@ fn redraw_in(
         if flags & RDW_INVALIDATE != 0 {
             if damages_screen {
                 w.update = w.update.or(&local);
+                w.paint &= !PAINT_SEEN;
                 if flags & RDW_ERASE != 0 {
                     w.paint |= PAINT_ERASE;
                 }
@@ -728,6 +731,7 @@ fn redraw_in(
         // (fixtures/probe-redraw-internal-paint).
         if flags & RDW_INTERNALPAINT != 0 {
             w.paint |= PAINT_INTERNAL;
+            w.paint &= !PAINT_SEEN;
         } else if flags & RDW_NOINTERNALPAINT != 0 {
             w.paint &= !PAINT_INTERNAL;
         }

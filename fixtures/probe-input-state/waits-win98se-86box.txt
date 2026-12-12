@@ -1,0 +1,40 @@
+start window
+start ready key
+ready key ok=1 worker=0 error=0 after-entry=0 before-fallback=1 status=00010001 keys=65,66 post=0
+start ready post
+ready post ok=1 worker=0 error=0 after-entry=0 before-fallback=1 status=00090008 keys=65,0 post=1
+start blocked key
+blocked key ok=1 worker=1 error=0 after-entry=1 before-fallback=1 status=00010001 keys=65,66 post=0
+start blocked post
+blocked post ok=1 worker=1 error=0 after-entry=1 before-fallback=1 status=00090008 keys=65,0 post=1
+start timer
+blocked timer ok=1 delayed=1 status=00110010 again=00110000 timer=1 old key=1
+start ready any
+ready any result=1 event=0 key=00010001 before-second=0
+start ready any only event
+ready any only event result=0 event=258 key=00000000 before-second=0
+start ready all only event
+ready all only event result=258 event=0 key=00000000 before-second=0
+start any event then key
+any event then key result=0 event=258 key=00000000 before-second=1
+start any key then event
+any key then event result=1 event=258 key=00010001 before-second=1
+start any key and event
+any key and event result=1 event=0 key=00010001 before-second=1
+start ready all
+ready all result=1 event=0 key=00010001 before-second=0
+start all event then key
+all event then key result=0 event=258 key=00010001 before-second=0
+start all key then event
+all key then event result=0 event=258 key=00010001 before-second=0
+start all+available event then key
+all+available event then key result=0 event=258 key=00010001 before-second=0
+start all+available key then event
+all+available key then event result=0 event=258 key=00010001 before-second=0
+start all+available key and event
+all+available key and event result=0 event=258 key=00010001 before-second=1
+start legacy all event then key
+legacy all event then key result=0 event=258 key=00010001 before-second=0
+start legacy all key then event
+legacy all key then event result=0 event=258 key=00010001 before-second=0
+done

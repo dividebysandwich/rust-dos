@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 179;
-/// The W32 versions this rust-dos loads: 136 to 178 and its own (138's
+const WIN32_VERSION: u16 = 180;
+/// The W32 versions this rust-dos loads: 136 to 179 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -79,14 +79,15 @@ const WIN32_VERSION: u16 = 179;
 /// `msxml::SAVED`, 175's no file dialog default extension,
 /// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
 /// started, `idle::UPTIME_SAVED`, 177's no retained queue status,
-/// `user32::message::INPUT_STATUS_SAVED`, and 178's no queue wake
-/// policy or return override, `user32::message::WAIT_STATUS_SAVED`).
+/// `user32::message::INPUT_STATUS_SAVED`, 178's no queue wake policy
+/// or return override, `user32::message::WAIT_STATUS_SAVED`, and 179's
+/// no timer freshness, `user32::message::TIMER_STATUS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 44] = [
+const WIN32_LOADS: [u16; 45] = [
     136,
     137,
     138,
@@ -130,6 +131,7 @@ const WIN32_LOADS: [u16; 44] = [
     176,
     177,
     178,
+    179,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1464,6 +1466,7 @@ mod tests {
         (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
         (178, 0x098D_12BE_9C2C_87C7), // retained input status
         (179, 0x24FD_C4ED_1B01_AD54), // queue wake policy and return override
+        (180, 0xD26C_1439_1FB3_0857), // acknowledgement of due USER timers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

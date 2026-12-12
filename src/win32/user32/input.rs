@@ -1278,6 +1278,16 @@ pub fn is_hit_tested(message: u32) -> bool {
         || (WM_NCMOUSEMOVE..=WM_NCMOUSEMOVE + 9).contains(&message)
 }
 
+/// The corresponding mouse message in the other window area.
+pub(super) fn other_mouse_area(message: u32) -> u32 {
+    let gap = WM_MOUSEMOVE - WM_NCMOUSEMOVE;
+    if message >= WM_MOUSEMOVE {
+        message - gap
+    } else {
+        message + gap
+    }
+}
+
 /// Whether the thread that takes the devices' mouse message `m` first asks
 /// its window which part of it the point is in, with WM_NCHITTEST, as
 /// Windows does for each mouse message it takes from the input, before

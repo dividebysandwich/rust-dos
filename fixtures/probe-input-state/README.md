@@ -65,3 +65,56 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
 ```
 
 Compare with wait-win98se-86box.txt.
+
+## Win16 USER and follow-up cases
+
+Build these probes with Open Watcom from this directory. The injector
+runs without a window and supplies real queued input for the Win16
+program. The Win16 program calls USER's GetInputState, GetQueueStatus
+and PeekMessage directly.
+
+```
+wcl -q -bt=windows -l=windows -fe=user16.exe user16.c
+wcl386 -q -bt=nt -l=nt_win -fe=inject.exe inject.c
+wcl386 -q -bt=nt -l=nt_win -fe=queues.exe queues.c
+wcl386 -q -bt=nt -l=nt_win -fe=waits.exe waits.c
+wcl386 -q -bt=nt -l=nt_win -fe=masks.exe masks.c
+wcl386 -q -bt=nt -l=nt_win -fe=getwait.exe getwait.c
+```
+
+From the repo root, use the standard Windows 98 SE machine.
+
+```
+python tools/guest_probe.py --kind windows --image W98SE.img \
+  --put 'fixtures/probe-input-state/user16.exe=C:\PROBE.EXE' \
+  --put 'fixtures/probe-input-state/inject.exe=C:\INJECT.EXE' \
+  --run 'C:\PROBE.EXE' --log 'C:\PROBE.TXT' --done done
+```
+
+For queues, waits, masks and getwait, replace `user16.exe` with that
+probe's executable and omit INJECT.EXE. Each output is in the
+corresponding `*-win98se-86box.txt`.
+
+- In both USER and USER32, two keys or a key and a button share one
+  TRUE from GetInputState. Each message can still be retrieved.
+- The queue probe reads both status words before consuming input. It
+  covers a fresh move, filtered PeekMessage and GetMessage, removing
+  and non-removing keyboard and mouse hook rejections, and window
+  destruction with another focused window. It records mouse routing
+  through a transparent popup to a window or child in the same thread.
+  The custom hit test can turn a client right-button message into a
+  non-client one. It also checks disabled and other-thread targets.
+  The getwait probe starts a filtered GetMessage before the click
+  arrives. A later posted message identifies a missed input wake.
+- The waits probe compares the return index and auto-reset event
+  state at entry and when a worker supplies key input and a signal
+  after the wait starts. The legacy and extended blocked WAITALL
+  cases require both. The entry check returns the input index when
+  the key is already ready.
+- For WaitMessage the worker's arrival precedes the fallback timer.
+  Fresh keyboard and posted changes are still visible after return.
+  The timer-only case checks that a timer due after entry wakes the
+  call while the already-read key stays queued.
+- The masks probe checks fresh and already-read posted, paint and
+  timer status, a cross-thread sent message, and repeated WaitMessage
+  calls with fresh input that has yet to be acknowledged.

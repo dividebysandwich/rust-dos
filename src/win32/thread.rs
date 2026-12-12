@@ -1212,7 +1212,7 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
 /// every thread's wait at each SetEvent and ReleaseMutex, which made
 /// ReleaseMutex cost the host as much as two other calls (#1222).
 /// Whether it ended a wait.
-pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
+pub fn object_changed(win32: &mut Win32, id: u32, now: u64) -> bool {
     let running = current(win32);
     let mut ended = false;
     for p in 0..win32.processes.len() {
@@ -1224,13 +1224,29 @@ pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
             let Some(wait) = thread.wait.as_ref().filter(|w| w.objects.contains(&id)) else {
                 continue;
             };
-            if let Some(result) = try_wait(&mut win32.objects, thread.id, wait) {
+            let queue = queue_result(win32, thread.id, wait, now);
+            if let Some(result) = try_wake(&mut win32.objects, thread.id, wait, queue) {
                 end_wait(win32, (p, t), result);
                 ended = true;
             }
         }
     }
     ended
+}
+
+fn queue_result(win32: &Win32, tid: u32, wait: &Wait, now: u64) -> Option<u32> {
+    let queue = wait.queue.as_ref()?;
+    super::user32::message::wait_ready(win32, tid, queue, now)
+        .then(|| queue.wake_result.unwrap_or(wait.objects.len() as u32))
+}
+
+fn try_wake(objects: &mut Objects, tid: u32, wait: &Wait, queue: Option<u32>) -> Option<u32> {
+    if wait.all && wait.queue.is_some() && !wait.objects.is_empty() {
+        queue?;
+        try_wait(objects, tid, wait)
+    } else {
+        queue.or_else(|| try_wait(objects, tid, wait))
+    }
 }
 
 /// End the waits that can end now. The threads whose waits timed out.
@@ -1259,12 +1275,8 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                 continue;
             }
             let tid = thread.id;
-            let result = try_wait(&mut win32.objects, tid, &wait)
-                .or_else(|| {
-                    let queue = wait.queue.as_ref()?;
-                    super::user32::message::wait_ready(win32, tid, queue, now)
-                        .then(|| queue.wake_result.unwrap_or(wait.objects.len() as u32))
-                })
+            let queue = queue_result(win32, tid, &wait, now);
+            let result = try_wake(&mut win32.objects, tid, &wait, queue)
                 .or_else(|| {
                     wait.deadline.filter(|&d| now >= d)?;
                     timed_out.push((p, t));
