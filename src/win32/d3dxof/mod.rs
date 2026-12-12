@@ -494,17 +494,22 @@ enum UrlTarget {
     Path(String),
     /// Nothing that can be read: DXFILEERR_URLNOTFOUND.
     NotFound,
-    /// A URL of another scheme, such as http, which isn't written.
+    /// A URL of another scheme, such as res, which isn't written.
     Other,
 }
 
+/// The schemes whose URLs name a server on the network.
+const SERVER_SCHEMES: [&[u8]; 4] = [b"http", b"https", b"ftp", b"gopher"];
+
 /// What `url` names, as the real D3DXOF reads it through URLMON
-/// (`fixtures/probe-d3dxof-load-options`): a `file:` URL, in any case,
-/// with or without slashes before its drive (`file:///C:/X.X`,
-/// `file://C:\X.X`, `file:C:\X.X`) and with `%XX` escapes, and a path
-/// with a drive (`C:\X.X`) read the file. A path without a drive
-/// (`\X.X`) isn't found. Whether a plain path's `%XX` escapes are
-/// decoded wasn't probed; they are kept here.
+/// (`fixtures/probe-d3dxof-load-options`): a `file:` URL, in any case, with
+/// or without slashes before its drive (`file:///C:/X.X`, `file://C:\X.X`,
+/// `file:C:\X.X`) and with `%XX` escapes, and a path with a drive
+/// (`C:\X.X`) read the file. A path without a drive (`\X.X`) isn't found,
+/// and nor is `http://127.0.0.1/PROBE.X` on the probe's machine, which has
+/// no network. The emulated PC has none either (wininet.rs), so a URL of
+/// any of `SERVER_SCHEMES` isn't found; only http's was probed. A plain
+/// path keeps its `%XX` escapes, which the probe didn't try.
 fn url_target(url: &[u8]) -> UrlTarget {
     let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
     if has_drive(url) {
@@ -520,7 +525,11 @@ fn url_target(url: &[u8]) -> UrlTarget {
     let Some(end) = scheme_end else {
         return UrlTarget::NotFound;
     };
-    if !url[..end].eq_ignore_ascii_case(b"file") {
+    let scheme = &url[..end];
+    if SERVER_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)) {
+        return UrlTarget::NotFound;
+    }
+    if !scheme.eq_ignore_ascii_case(b"file") {
         return UrlTarget::Other;
     }
     let rest = &url[end + 1..];
@@ -572,11 +581,17 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let module = cpu.bus.guest_read_32(source);
             let name = cpu.bus.guest_read_32(source + 4);
             let kind = cpu.bus.guest_read_32(source + 8);
-            // A name or type that points to memory that can't be read
-            // isn't found either.
             match kernel32::resource_data(cpu, module, kind, name) {
                 Some(Ok((at, size))) => guest_bytes(cpu, at, size),
-                Some(Err(_)) | None => Err(RESOURCE_NOT_FOUND),
+                Some(Err(_)) => Err(RESOURCE_NOT_FOUND),
+                // A name or type that points to memory the program can't
+                // read isn't found either, and raises no exception in the
+                // program. A page the system puts there keeps its fault,
+                // and the call runs again after it.
+                None => {
+                    cpu.bus.take_access_violation();
+                    Err(RESOURCE_NOT_FOUND)
+                }
             }
         }
         // A DXFILELOADMEMORY: the file's address and its size.
@@ -1060,9 +1075,9 @@ mod tests {
     #[test]
     fn urls_name_files_as_on_windows_98() {
         // fixtures/probe-d3dxof-load-options: the first six read
-        // C:\XOPTS\PROBE.X there and \XOPTS\PROBE.X finds nothing. A name
-        // with neither a drive nor a scheme, other schemes and a bad
-        // escape weren't probed.
+        // C:\XOPTS\PROBE.X there, and \XOPTS\PROBE.X and the http URL find
+        // nothing. A name with neither a drive nor a scheme, schemes other
+        // than file and http, and a bad escape weren't probed.
         let path = |p: &str| UrlTarget::Path(p.to_string());
         for (url, target) in [
             ("file:///C:/XOPTS/PROBE.X", path("C:/XOPTS/PROBE.X")),
@@ -1073,7 +1088,9 @@ mod tests {
             ("C:\\XOPTS\\PROBE.X", path("C:\\XOPTS\\PROBE.X")),
             ("\\XOPTS\\PROBE.X", UrlTarget::NotFound),
             ("PROBE.X", UrlTarget::NotFound),
-            ("http://127.0.0.1/PROBE.X", UrlTarget::Other),
+            ("http://127.0.0.1/PROBE.X", UrlTarget::NotFound),
+            ("FTP://127.0.0.1/PROBE.X", UrlTarget::NotFound),
+            ("res://XOPTS.EXE/300", UrlTarget::Other),
             // A % without two hex digits stays.
             ("file:///C:/A%2G%", path("C:/A%2G%")),
         ] {

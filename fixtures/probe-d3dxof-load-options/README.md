@@ -51,17 +51,27 @@ rust-dos-lock shared --name guest-probe-xopts -- \
 ## One d3dxof.dll from Windows 98 SE to DirectX 9.0c
 
 Both runs load d3dxof.dll 4.6.2.436, and their logs differ only in
-DirectX's version. DirectX 9.0c's setup leaves Windows 98 SE's
-d3dxof.dll in place: the file in the system folder has the same bytes
-before and after. The copies in the cabinets of DirectX 8.0a's and 9.0c's
-redistributables (`directx.cab`) are the same build: the same version,
-the same link time (8 January 1999), and the same code, data and
-resources once each is loaded at one base address. Windows 98 SE's copy
-differs from them only in its base address, its file alignment, its
-bound imports and its debug directory, and DirectX 9.0c's in a debug
-directory with no entries. So what these logs show is what a program
-gets on Windows 98 SE with any DirectX up to 9.0c, and on Windows 95
-with DirectX 8.0a.
+DirectX's version. `compare_dlls.py` compared four copies of the file,
+and `dll-comparison.txt` is its output: Windows 98 SE's, taken from the
+system folder of the image the first run used; the one in the system
+folder after DirectX 9.0c's setup, from the second run's image; and those
+in `directx.cab` of the DirectX 8.0a and 9.0c (October 2006)
+redistributables.
+
+- The system folder's copy has the same SHA-1 before and after DirectX
+  9.0c's setup, which leaves Windows 98 SE's file in place.
+- All four are version 4.6.2.436. The two in the cabinets were linked at
+  the same time (8 January 1999). Mapped as the loader maps them, at one
+  base address, all four have the same sections, the same relocations,
+  and the same code, data and resources, apart from the import address
+  table, the import descriptors' time stamps and the debug directory.
+  Windows 98 SE's copy has another base address, file alignment and link
+  time stamp, as a DLL that Windows' setup rebased and bound has.
+
+So these logs show what a program gets on Windows 98 SE with DirectX
+6.1a or 9.0c. DirectX 8.0a's file is the same build, which is what the
+built-in D3DXOF assumes for Windows 95 with DirectX 8.0a; that system
+wasn't run.
 
 ## Results
 
