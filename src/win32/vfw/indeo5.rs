@@ -1,10 +1,12 @@
 //! The 8-bit output of Intel's Indeo 5 codec: the palette it gives for
 //! ICM_DECOMPRESS_GET_PALETTE, and the ordered dither that puts a YVU9
 //! picture in it. Windows 98 SE's ir50_32.dll (R.5.04.15.2.41) answers with
-//! the system palette's static colours (the first ten and the last ten) and
-//! 236 colours of its own between them, biClrUsed 256 and biClrImportant 0,
-//! for an output of 8, 16, 24 or 32 bits. The first 224 have PC_NOCOLLAPSE,
-//! the 12 after them don't, and it never writes those 12. Civilization II:
+//! Windows' default static colours (the first ten and the last ten) and 236
+//! colours of its own between them, biClrUsed 256 and biClrImportant 0, for
+//! an output of 8, 16, 24 or 32 bits, after a header of 40 bytes or 108.
+//! The first 224 have PC_NOCOLLAPSE, the 12 after them don't, and it never
+//! writes those 12. Whether it takes the statics from the system palette
+//! as it stands wasn't probed; rust-dos's are the defaults. Civilization II:
 //! Test of Time asks for the palette before its films and gives it back
 //! with ICM_DECOMPRESS_SET_PALETTE (#3942).
 //!
@@ -19,7 +21,10 @@
 //! was read back from the probe's dump of 8 frames that the DLL
 //! compressed and decoded itself, whose YVU9 planes were decoded by
 //! FFmpeg, against the indexes the DLL wrote. At the frame's size this
-//! model gives each of the 32768 pixels the DLL's index:
+//! model gives each of the 32768 pixels the DLL's index, with the planes
+//! of FFmpeg and with those of the decoder rust-dos uses
+//! (`the_model_matches_the_probe_dump`), and no other value of any one
+//! threshold does (the probe's `check_model.py`):
 //!
 //! - The luma level is `(Y - t) / 16`, kept to 0..13, where `t` is one
 //!   of a 4 by 4 matrix by the pixel's place (`LUMA`).
@@ -27,22 +32,27 @@
 //!   by 4 matrix for U (`CHROMA_U`) and another for V (`CHROMA_V`), and `c`
 //!   is the block's U or V, averaged (rounding down) with the block to the
 //!   right for the right half of the block, and then with the block below
-//!   for its bottom half (`chroma`).
+//!   for its bottom half (`chroma`). Rounding up, or averaging with the
+//!   block below first, misses pixels.
 //!
 //! At twice the frame's size, a source pixel covers 2 by 2 output pixels,
 //! the matrices go by the output pixel's place, and the luma is averaged
 //! with the source pixel to the right for an odd column, and then with the
 //! row below for an odd row (`doubled_luma`). That gives 99.3% of the
-//! pixels the DLL's index. The others are all in the last row, which the
-//! DLL averages with something other than itself.
+//! pixels the DLL's index. The others are all in the last row, which here
+//! averages with itself. The DLL's last row fits neither that nor rows of
+//! zeros or the picture's first row, and the probe doesn't show what it
+//! averages with.
 //!
 //! The matrices start at the frame's top left pixel, whichever way the
 //! output DIB's rows run and wherever ICM_DECOMPRESSEX puts the frame in
 //! it: a top-down DIB, and a frame at (1, 1) of a larger DIB of either
-//! kind, take the same indexes as the frame's own bottom-up DIB
-//! (fixtures/probe-indeo5-8-bit). The probe's frames are 64 rows high, a
-//! multiple of 4, so it can't tell a start at the frame's top row from one
-//! at its bottom row with the matrices' rows the other way round.
+//! kind, at the frame's size or twice it, take the same indexes as the
+//! frame's own bottom-up DIB (fixtures/probe-indeo5-8-bit). The probe's
+//! frames are 64 by 64, a multiple of 4, so it can't tell a start at the
+//! top left from one at another corner with the matrices turned to match.
+//! For a frame whose size isn't a multiple of 4 that choice rests on no
+//! evidence yet (#3960).
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;
@@ -253,4 +263,72 @@ mod tests {
         assert_eq!(out[..8], [87, 88, 87, 88, 87, 88, 87, 88]);
         assert_eq!(out[16..24], [88, 87, 88, 87, 88, 87, 88, 87]);
     }
+
+    /// Checks the model against a dump of fixtures/probe-indeo5-8-bit
+    /// (its `C:\\IR50PAL.BIN`, named by `IR50PAL_BIN`): decodes each
+    /// compressed frame with the decoder rust-dos uses and counts the
+    /// pixels whose index differs from what ir50_32.dll wrote, at the
+    /// frame's size (case 1) and at twice it (case 5). The dump is the
+    /// DLL's output, so it isn't committed; run this by hand with
+    /// `IR50PAL_BIN=... cargo test --lib indeo5 -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn the_model_matches_the_probe_dump() {
+        let Ok(path) = std::env::var("IR50PAL_BIN") else {
+            return;
+        };
+        let dump = std::fs::read(path).unwrap();
+        let mut records = Vec::new();
+        let mut at = 0;
+        while at + 8 <= dump.len() {
+            let tag = String::from_utf8_lossy(&dump[at..at + 4]).into_owned();
+            let n = u32::from_le_bytes(dump[at + 4..at + 8].try_into().unwrap()) as usize;
+            records.push((tag, &dump[at + 8..at + 8 + n]));
+            at += 8 + n;
+        }
+        let picture = |tag: &str| records.iter().find(|(t, _)| t == tag).map(|r| r.1);
+        let mut frame = 0;
+        let (mut missed, mut missed_doubled, mut last_row) = (0, 0, 0);
+        for (_, packed) in records.iter().filter(|(t, _)| t == "pack") {
+            let mut d = oxideav_indeo::indeo5::Iv50Decoder::new();
+            d.decode(packed).unwrap();
+            let p = |p: oxideav_indeo::indeo5::Iv50Plane<'_>| -> Vec<u8> {
+                (0..p.height).flat_map(|r| p.row(r).to_vec()).collect()
+            };
+            let (y, u, v) = (d.y().unwrap(), d.u().unwrap(), d.v().unwrap());
+            let (yd, ud, vd) = (p(y), p(u), p(v));
+            let plane = |data: &[u8], q: &oxideav_indeo::indeo5::Iv50Plane<'_>| {
+                (data.to_vec(), q.width, q.height)
+            };
+            let (yp, up, vp) = (plane(&yd, &y), plane(&ud, &u), plane(&vd, &v));
+            for (zoom, case) in [(1, '1'), (2, '5')] {
+                let out = indexes(
+                    (&yp.0, yp.1, yp.2, yp.1),
+                    (&up.0, up.1, up.2, up.1),
+                    (&vp.0, vp.1, vp.2, vp.1),
+                    zoom,
+                );
+                let dll = picture(&format!("{case}{frame:03X}")).unwrap();
+                let (w, h) = (zoom * yp.1, zoom * yp.2);
+                for row in 0..h {
+                    for x in 0..w {
+                        if out[row * w + x] != dll[(h - 1 - row) * w + x] {
+                            if zoom == 1 {
+                                missed += 1;
+                            } else {
+                                missed_doubled += 1;
+                                last_row += usize::from(row == h - 1);
+                            }
+                        }
+                    }
+                }
+            }
+            frame += 1;
+        }
+        println!(
+            "{frame} frames: {missed} pixels missed at the frame's size, \
+             {missed_doubled} at twice it, {last_row} of them in the last row"
+        );
+    }
+
 }

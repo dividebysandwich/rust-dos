@@ -29244,8 +29244,10 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
 /// (fixtures/probe-indeo5-8-bit): biClrUsed 256, biClrImportant 0, the
 /// static colours at 0 to 9 and 246 to 255, the codec's 224 colours at 10
 /// to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0), and 12 more at 234
-/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. The program
-/// ends with the number of the first check that failed, or 0.
+/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. For an
+/// input that isn't Indeo 5, GET_PALETTE answers ICERR_OK and leaves the
+/// output's header as it was, as the DLL does. The program ends with the
+/// number of the first check that failed, or 0.
 #[test]
 fn icm_decompress_get_palette_gives_indeo_5s() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -29261,6 +29263,15 @@ fn icm_decompress_get_palette_gives_indeo_5s() {
     data.resize(OUT_24, 0);
     data.extend(bitmap_info(320, 240, 24, &[0; 4]));
     data[OUT_24 + 36..OUT_24 + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    // An uncompressed 24-bit input, and an 8-bit output for it.
+    const RGB_IN: usize = 0xB00;
+    const RGB_OUT: usize = 0xC00;
+    data.resize(RGB_IN, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data.resize(RGB_OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[RGB_OUT + 36..RGB_OUT + 40].copy_from_slice(&[0xCC; 4]);
     data.extend_from_slice(&[0xCC; 1024]);
     const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
     const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
@@ -29319,6 +29330,11 @@ fn icm_decompress_get_palette_gives_indeo_5s() {
         send(a, ICM_DECOMPRESS_SET_PALETTE, at(OUT), 0)?;
         a.cmp(eax, 0)?;
         check(a, 18)?;
+        send(a, ICM_DECOMPRESS_GET_PALETTE, at(RGB_IN), at(RGB_OUT))?;
+        a.cmp(eax, 0)?;
+        check(a, 19)?;
+        a.cmp(field(RGB_OUT, 36), 0xCCCC_CCCCu32 as i32)?;
+        check(a, 20)?;
         a.push(esi)?;
         a.call(f("ICClose"))?;
         a.push(ebx)?;

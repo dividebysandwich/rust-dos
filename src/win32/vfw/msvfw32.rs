@@ -589,8 +589,9 @@ fn decodes(fourcc: u32, compression: u32) -> bool {
 /// which is written in the output's format, in 8 bits as the nearest of the
 /// DIB's colours, but for Indeo 3, 4 and 5 (`decompress_picture`). These
 /// write indexes of their own colours, or of the palette
-/// ICM_DECOMPRESS_SET_PALETTE gave: Indeo 4 dithered to it, Indeo 3 and 5
-/// the nearest of its colours. iccvid.dll gives 8 bits dithered to a
+/// ICM_DECOMPRESS_SET_PALETTE gave: Indeo 4 dithered to it as ir41_32.dll
+/// does, Indeo 3 and 5 here the nearest of its colours, in place of their
+/// DLLs' rules, which aren't worked out. iccvid.dll gives 8 bits dithered to a
 /// palette of its own, or the one ICM_DECOMPRESS_SET_PALETTE gives (#2202).
 fn codec_formats(
     cpu: &mut Cpu,
@@ -969,11 +970,11 @@ fn ex_place(cpu: &mut Cpu, fourcc: u32, ex: &DecompressEx) -> Result<Place, u32>
 /// The row, counted from the output's top, where an ICDECOMPRESSEX whose
 /// destination rectangle has `y` for its top and is `height` rows high puts
 /// the frame's top row, in an output `out_height` rows high. ir50_32.dll
-/// counts `y` from the DIB's bottom, as the rows below the frame, in a
-/// bottom-up DIB and a top-down one, in 8 bits and 24
-/// (fixtures/probe-indeo5-8-bit). The other codecs here count it from the
-/// top, which no probe has checked (#2221). `ex_place` has checked that the
-/// rectangle fits.
+/// counts `y` from the DIB's bottom, as the rows below the frame, in
+/// bottom-up and top-down DIBs of 8 and 24 bits, in a bottom-up one of 16,
+/// and at twice the frame's size (fixtures/probe-indeo5-8-bit). The other
+/// codecs here count it from the top, which no probe has checked (#2221).
+/// `ex_place` has checked that the rectangle fits.
 fn frame_top(fourcc: u32, y: u32, height: u32, out_height: u32) -> u32 {
     if fourcc == IV50 {
         out_height - y - height
@@ -1092,7 +1093,14 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         return ICERR_UNSUPPORTED;
     }
     if let Err(e) = formats(cpu, fourcc, input, 0) {
-        return e;
+        // ir50_32.dll answers ICERR_OK to an input that isn't Indeo 5,
+        // and leaves the output's header as it was
+        // (fixtures/probe-indeo5-8-bit).
+        return if indeo_5 && e == ICERR_BADFORMAT {
+            ICERR_OK
+        } else {
+            e
+        };
     }
     let Some(info) = read_info(cpu, output) else {
         return ICERR_BADPARAM;
@@ -1147,20 +1155,25 @@ const PC_NOCOLLAPSE: u8 = 4;
 /// is to decode to in 8 bits, the colours of the BITMAPINFO at `palette`,
 /// or its own for 0. Indeo 4, Indeo 3 and Indeo 5 take one. Its own palette
 /// given back, as Civilization II does to Indeo 4 and Test of Time to Indeo
-/// 5, changes nothing: IR41.DLL and ir50_32.dll write the same indexes
-/// (fixtures/probe-indeo5-8-bit). Another is kept (`State::palettes`).
-/// Indeo 4's frames are dithered to it by a model of what ir41_32.dll does
-/// (`indeo4::palette::Dither`); Indeo 3's are the nearest of its colours,
-/// where ir32_32.dll writes indexes of them by a choice of its own
-/// (fixtures/probe-indeo3-8-bit), and so are Indeo 5's, where ir50_32.dll's
-/// choice isn't worked out either (fixtures/probe-indeo5-8-bit). Microsoft
-/// Video 1's 8-bit frames are indexes that go out as they are, whatever the
-/// palette.
+/// 5, changes nothing: IR41.DLL and ir50_32.dll write the same indexes.
+/// ir50_32.dll goes by the 224 colours it writes: a palette that differs
+/// from its own only at 234 to 245 changes nothing either, and one that
+/// differs at one of the 224 is another (fixtures/probe-indeo5-8-bit).
+/// Another is kept (`State::palettes`). Indeo 4's frames are dithered to it
+/// by a model of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo
+/// 3's and Indeo 5's go out here as the nearest of its colours, where
+/// ir32_32.dll and ir50_32.dll write indexes of them by rules not worked
+/// out (fixtures/probe-indeo3-8-bit, fixtures/probe-indeo5-8-bit).
+/// Microsoft Video 1's 8-bit frames are indexes that go out as they are,
+/// whatever the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
         IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
         IV31 | IV32 => (&super::indeo3::COLOURS, super::indeo3::FIRST),
-        IV50 => (&super::indeo5::COLOURS, super::indeo5::FIRST),
+        IV50 => (
+            &super::indeo5::COLOURS[..super::indeo5::WRITTEN],
+            super::indeo5::FIRST,
+        ),
         _ => return ICERR_UNSUPPORTED,
     };
     let given = if palette == 0 {
@@ -1315,8 +1328,8 @@ fn decompress_picture(
     // whatever the DIB's colours, or dithers to the one the program gave
     // it (`decompress_get_palette`, `decompress_set_palette`). Indeo 3's
     // writes its own palette's by its own dither (`indeo3::indexes`), and
-    // the nearest of one the program gave it (below), and so does Indeo
-    // 5's (`indeo5::indexes`).
+    // so does Indeo 5's (`indeo5::indexes`). For a palette the program gave
+    // them, they go out here as the nearest of its colours (below).
     let indexes = layout == msvideo1::Output::Indexes;
     let indeo_3 = matches!(fourcc, IV31 | IV32);
     let indeo_5 = fourcc == IV50;
@@ -1358,8 +1371,9 @@ fn decompress_picture(
         // Indeo 3's ir32_32.dll and Indeo 5's ir50_32.dll write indexes
         // of the palette ICM_DECOMPRESS_SET_PALETTE gave them, whatever
         // colours the output's table holds (fixtures/probe-indeo3-8-bit,
-        // fixtures/probe-indeo5-8-bit), here the nearest of them. The
-        // other codecs take the nearest of the output's colours.
+        // fixtures/probe-indeo5-8-bit), by rules not worked out: here the
+        // nearest of them stands in. The other codecs take the nearest of
+        // the output's colours.
         let colours = match (layout, &given) {
             (msvideo1::Output::Indexes, Some(given)) if indeo_3 || indeo_5 => {
                 given.iter().map(|&c| colorref_rgb(c)).collect()

@@ -6,7 +6,11 @@ compressed (`pack`) and of each picture it decoded (`<case><frame>`).
 This wraps the compressed frames in an AVI, has FFmpeg decode them to
 their YVU9 planes, and counts the pixels of cases 1 (8 bits at the
 frame's size) and 5 (ICM_DECOMPRESSEX at twice it) whose index the
-model gets wrong.
+model gets wrong, and the output rows its misses fall in. Then, for
+the frame's size, it gives each threshold of the model's matrices the
+range of values that would miss no pixel, with the other thresholds
+held, and the misses of the chroma averages rounded up instead of down,
+and averaged with the block below before the block to the right.
 
 Usage: python check_model.py IR50PAL.BIN WORKDIR (FFmpeg on PATH).
 """
@@ -58,6 +62,10 @@ def avi(frames):
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
+def avg(a, b, up):
+    return (a + b + up) >> 1
+
+
 def index(y, u, v, row, col):
     level = min(max((y - LUMA[row][col]) >> 4, 0), 13)
     su = min(max((u - CHROMA_U[row][col]) >> 5, 0), 3)
@@ -82,8 +90,13 @@ def main():
     yuv = open(yuv_path, "rb").read()
     cw, ch = W // 4, H // 4
     size = W * H + 2 * cw * ch
+    # Each pixel at the frame's size: luma, U, V (averaged down and up),
+    # its place in the matrices, and the DLL's index.
+    pixels = []
+    swapped = 0
     for case, zoom in (("1", 1), ("5", 2)):
         wrong = total = 0
+        rows = {}
         for f in range(len(packs)):
             planes = yuv[f * size : (f + 1) * size]
             lum = planes[: W * H]
@@ -93,16 +106,27 @@ def main():
             def ys(x, y):
                 return lum[min(y, H - 1) * W + min(x, W - 1)]
 
-            def c(p, x, y):
+            def c(p, x, y, up=0):
                 bx, by = x // 4, y // 4
 
                 def s(a, b):
                     return p[min(b, ch - 1) * cw + min(a, cw - 1)]
 
                 def across(row):
-                    return (s(bx, row) + s(bx + 1, row)) >> 1 if x % 4 >= 2 else s(bx, row)
+                    return avg(s(bx, row), s(bx + 1, row), up) if x % 4 >= 2 else s(bx, row)
 
-                return (across(by) + across(by + 1)) >> 1 if y % 4 >= 2 else across(by)
+                return avg(across(by), across(by + 1), up) if y % 4 >= 2 else across(by)
+
+            def c_down_first(p, x, y):
+                bx, by = x // 4, y // 4
+
+                def s(a, b):
+                    return p[min(b, ch - 1) * cw + min(a, cw - 1)]
+
+                def down(col):
+                    return avg(s(col, by), s(col, by + 1), 0) if y % 4 >= 2 else s(col, by)
+
+                return avg(down(bx), down(bx + 1), 0) if x % 4 >= 2 else down(bx)
 
             pic = pics["%s%03X" % (case, f)]
             ow, oh = zoom * W, zoom * H
@@ -119,9 +143,54 @@ def main():
                     want = index(lv, c(u, x, y), c(v, x, y), oy % 4, ox % 4)
                     # The DLL's pictures are bottom-up DIBs.
                     got = pic[(oh - 1 - oy) * ow + ox]
-                    wrong += want != got
+                    if want != got:
+                        wrong += 1
+                        rows[oy] = rows.get(oy, 0) + 1
                     total += 1
-        print(f"case {case} (zoom {zoom}): {wrong} of {total} pixels differ from the model")
+                    if zoom == 1:
+                        pixels.append((lv, c(u, x, y), c(v, x, y), c(u, x, y, 1), c(v, x, y, 1),
+                                       oy % 4, ox % 4, got))
+                        swapped += index(lv, c_down_first(u, x, y), c_down_first(v, x, y),
+                                         oy % 4, ox % 4) != got
+        where = ", ".join(f"row {r}: {n}" for r, n in sorted(rows.items()))
+        print(f"case {case} (zoom {zoom}): {wrong} of {total} pixels differ from the model"
+              + (f" ({where})" if rows else ""))
+
+    # The thresholds that miss no pixel, one entry at a time.
+    def level(y, t):
+        return min(max((y - t) >> 4, 0), 13)
+
+    def step(c, t):
+        return min(max((c - t) >> 5, 0), 3)
+
+    for name, table, part in (("luma", LUMA, 0), ("U", CHROMA_U, 1), ("V", CHROMA_V, 2)):
+        ranges = []
+        for row in range(4):
+            line = []
+            for col in range(4):
+                ok = []
+                for t in range(-64, 192):
+                    fits = True
+                    for lv, u, v, _, _, r, cl, got in pixels:
+                        if (r, cl) != (row, col):
+                            continue
+                        k = got - 10
+                        have = (k % 14, k // 14 % 4, k // 56)[part]
+                        if (level(lv, t), step(u, t), step(v, t))[part] != have:
+                            fits = False
+                            break
+                    if fits:
+                        ok.append(t)
+                line.append(f"{ok[0]}..{ok[-1]}" if ok else "none")
+            ranges.append(" ".join(f"{x:>7}" for x in line))
+        print(f"{name} thresholds that miss nothing, by row:")
+        for r in ranges:
+            print("  " + r)
+    up = sum(
+        index(lv, uu, vu, r, cl) != got for lv, _, _, uu, vu, r, cl, got in pixels
+    )
+    print(f"chroma averages rounded up: {up} of {len(pixels)} pixels differ")
+    print(f"chroma averaged down the block first: {swapped} of {len(pixels)} pixels differ")
 
 
 if __name__ == "__main__":
