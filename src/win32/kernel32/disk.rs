@@ -64,10 +64,15 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 
 /// GetDriveTypeA: the kind of the drive whose root directory `args[0]`
 /// names, as Windows 98 SE answers it
-/// (`fixtures/probe-get-drive-type-paths`). Only "C:\" or "C:/" name a
-/// drive, and NULL, "\" and "/" the current one. "C:" alone, a folder or
-/// a file, even one that is there, are DRIVE_NO_ROOT_DIR, as are drives
-/// that aren't there and rust-dos's own drives held in memory
+/// (`fixtures/probe-get-drive-type-paths` and
+/// `fixtures/probe-get-drive-type-letter`). "C:\" or "C:/" name a drive's
+/// root, and NULL, "\" and "/" the current drive's. "C:" and "C:." name
+/// the drive's current directory: the root, unless the drive is the
+/// current one and its current directory is a folder, which is
+/// DRIVE_NO_ROOT_DIR. Final Fantasy VIII looks for its CD by asking about
+/// "c:", "d:" and on, from its own folder on C:. A folder or a file, even
+/// one that is there, are DRIVE_NO_ROOT_DIR, as are drives that aren't
+/// there and rust-dos's own drives held in memory
 /// (`windows_drive_kind`). An empty string, and a colon after a
 /// character that isn't a letter ("1:\", "?:\", "1:"), set
 /// ERROR_BAD_PATHNAME; other strings that name no root, such as "?",
@@ -82,6 +87,14 @@ pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             [b'\\' | b'/'] => cpu.bus.disk.get_current_drive(),
             [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic() => {
                 letter.to_ascii_uppercase() - b'A'
+            }
+            [letter, b':'] | [letter, b':', b'.'] if letter.is_ascii_alphabetic() => {
+                let drive = letter.to_ascii_uppercase() - b'A';
+                let disk = &cpu.bus.disk;
+                if drive == disk.get_current_drive() && !disk.get_current_directory().is_empty() {
+                    return Some(DRIVE_NO_ROOT_DIR);
+                }
+                drive
             }
             [] => {
                 set_error(cpu, ERROR_BAD_PATHNAME);
