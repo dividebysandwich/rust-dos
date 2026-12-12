@@ -96,6 +96,7 @@ pub fn candidates(cpu: &Cpu, typed: &[u8]) -> (usize, Vec<String>) {
         None => files(cpu, &name, false),
         Some(_) if is(&["CD", "CHDIR", "MD", "MKDIR", "RD", "RMDIR"]) => files(cpu, &name, true),
         Some(_) if is(&["SET"]) && words.next().is_none() => variables(cpu, &name),
+        Some(_) if is(SEARCHING) => listed_files(cpu, &name),
         Some(_) => files(cpu, &name, false),
     };
     (start, names)
@@ -130,17 +131,48 @@ fn is_program(name: &str) -> bool {
     [".BAT", ".COM", ".EXE"].iter().any(|ext| upper.ends_with(ext))
 }
 
+/// The built-ins that find the files they are given by a directory
+/// search (`list_directory`, `matching_files`), which matches DOS names
+/// alone. Their words complete to those names (`listed_files`): a CD's
+/// Joliet name that an open finds, such as "SETUP.EXE" for SETUP_44,
+/// would get "File not found" from them.
+const SEARCHING: &[&str] = &["COPY", "DIR", "LS", "REN", "RENAME"];
+
 /// The files and directories beginning with `name` (which may have a
 /// path), the programs (.BAT, .COM, .EXE) first, then the others, each in
-/// order of name; only the directories with `dirs`.
+/// order of name; only the directories with `dirs`. Each is named as an
+/// open finds it (`DiskController::list_directory_by_open_names`).
 fn files(cpu: &Cpu, name: &str, dirs: bool) -> Vec<String> {
-    // "GA" looks for "GA*.*", "GAME.E" for "GAME.E*".
-    let mask = if name.rsplit(['\\', '/', ':']).next().is_some_and(|n| n.contains('.')) {
+    let mask = mask(name);
+    let entries = cpu.bus.disk.list_directory_by_open_names(&mask, 0x16);
+    sorted_names(entries, dirs)
+}
+
+/// `files`, each named as a directory search finds it, for the words of
+/// the `SEARCHING` built-ins.
+fn listed_files(cpu: &Cpu, name: &str) -> Vec<String> {
+    let entries = cpu.bus.disk.list_directory(&mask(name), 0x16);
+    sorted_names(entries, false)
+}
+
+/// The search for the names beginning with `name`: "GA" looks for
+/// "GA*.*", "GAME.E" for "GAME.E*".
+fn mask(name: &str) -> String {
+    if name
+        .rsplit(['\\', '/', ':'])
+        .next()
+        .is_some_and(|n| n.contains('.'))
+    {
         format!("{}*", name)
     } else {
         format!("{}*.*", name)
-    };
-    let Ok(entries) = cpu.bus.disk.list_directory_by_open_names(&mask, 0x16) else {
+    }
+}
+
+/// The names of the entries a search listed as `files` orders them;
+/// only the directories with `dirs`.
+fn sorted_names(entries: Result<Vec<crate::disk::DosDirEntry>, u8>, dirs: bool) -> Vec<String> {
+    let Ok(entries) = entries else {
         return Vec::new();
     };
     let mut names: Vec<(bool, String)> = entries
@@ -202,6 +234,19 @@ mod tests {
         assert_eq!(candidates(&cpu, b"type d:rea").1, ["README.TXT"]);
         assert_eq!(candidates(&cpu, b"data\\").1, ["GAME.EXE"]);
         assert_eq!(candidates(&cpu, b"cd da").1, ["DATA"]);
+        // COPY, DIR, LS and REN search for the names they are given,
+        // which finds only the DOS names: "SETUP.EXE" isn't found there.
+        for command in ["copy", "dir", "ls", "ren", "rename"] {
+            let typed = format!("{command} setu");
+            assert_eq!(
+                candidates(&cpu, typed.as_bytes()).1,
+                ["SETUP_44"],
+                "{command}"
+            );
+        }
+        assert_eq!(candidates(&cpu, b"copy data_1\\").1, ["GAME_01"]);
+        let found = cpu.bus.disk.matching_files("SETUP.EXE").unwrap();
+        assert!(found.is_empty());
         // Tab on an empty line starts at the program.
         assert_eq!(
             candidates(&cpu, b"").1.first().map(String::as_str),
