@@ -21,7 +21,11 @@ fn wait_ms(bus: &mut Bus, ms: f64) {
 
 fn peak(bus: &mut Bus) -> u16 {
     bus.audio_catch_up();
-    bus.audio_out.drain(..).map(|s| s.unsigned_abs()).max().unwrap_or(0)
+    bus.audio_out
+        .drain(..)
+        .map(|s| s.unsigned_abs())
+        .max()
+        .expect("the mixer must produce frames even for silence")
 }
 
 /// Put `byte` on the data lines and raise Select, which clocks it into
@@ -62,18 +66,32 @@ fn the_disney_fifo_fills_on_select_edges_and_drains_at_7khz() {
     let mut bus = bus_with(LptDacType::Disney);
     assert!(!fifo_full(&mut bus));
     // It holds 16 bytes; the one it plays is among them.
-    for _ in 0..15 {
+    for _ in 0..13 {
         disney_write(&mut bus, 0xF0);
     }
-    assert!(fifo_full(&mut bus));
-    // Without an edge nothing goes in.
+    // Two slots left. Holding Select high must not clock a second
+    // byte, even if the data lines change.
+    bus.io_write(0x378, 0xF0);
+    bus.io_write(0x37A, 0x0C);
     bus.io_write(0x378, 0x00);
     bus.io_write(0x37A, 0x0C);
-    // After a millisecond, seven have played and there is room.
+    assert!(!fifo_full(&mut bus), "Select stayed high");
+    bus.io_write(0x37A, 0x04);
+    assert!(!fifo_full(&mut bus), "falling edge");
+    disney_write(&mut bus, 0xF0);
+    assert!(fifo_full(&mut bus));
+    // A rising edge while full must not add another byte.
+    bus.io_write(0x378, 0x00);
+    bus.io_write(0x37A, 0x0C);
+    bus.io_write(0x37A, 0x04);
     wait_ms(&mut bus, 1.0);
     assert!(!fifo_full(&mut bus));
     assert!(peak(&mut bus) > 10000, "they are heard");
-    for _ in 0..7 {
+    // At 7 kHz, 1.1 ms falls between the seventh and eighth samples,
+    // clear of the rounding to whole mixer frames.
+    wait_ms(&mut bus, 0.1);
+    for slot in 1..=7 {
+        assert!(!fifo_full(&mut bus), "no room for byte {slot} of 7");
         disney_write(&mut bus, 0xF0);
     }
     assert!(fifo_full(&mut bus));

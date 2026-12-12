@@ -256,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn state_round_trip() {
+    fn restored_card_resumes_the_noise_and_tone_and_keeps_the_latch() {
         let mut gb = card(true);
         set(&mut gb, 1, 0x00, 0x77);
         set(&mut gb, 1, 0x14, 0x01);
@@ -272,8 +272,13 @@ mod tests {
         copy.load(&mut rust_dos_savestate::Reader::new(&w.buf))
             .unwrap();
         assert_eq!(copy.read(0x22A), 0x42);
-        let a: Vec<(f32, f32)> = (0..500).map(|_| gb.render()).collect();
-        let b: Vec<(f32, f32)> = (0..500).map(|_| copy.render()).collect();
-        assert_eq!(a, b);
+        let mut audible = false;
+        for frame in 0..500 {
+            let (left, right) = gb.render();
+            assert_eq!(left, right, "equal levels for amplitude 77h at frame {frame}");
+            audible |= left != 0.0;
+            assert_eq!(copy.render(), (left, right), "frame {frame}");
+        }
+        assert!(audible, "both cards stayed silent");
     }
 }
