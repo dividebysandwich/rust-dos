@@ -18,6 +18,7 @@ use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN,
     S_OK,
 };
+use crate::win32::task::{Next, Task};
 
 const IID_IOLEADVISEHOLDER: Guid =
     Guid::new(0x111, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
@@ -219,20 +220,44 @@ pub fn enum_advise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Call `index` of each sink with `extra` after the sink, then S_OK.
+///
+/// A sink's method may change the holder: unadvise a sink, its own or
+/// another, which the holder then lets go of, or release the holder's
+/// last reference. So each call reads the slots again (`send_step`): a
+/// sink no longer in its slot isn't called, and the calls end once the
+/// holder is gone, whose last Release let go of the sinks left. No probe
+/// has had a sink change the holder during a Send.
 fn send(cpu: &mut Cpu, this: u32, index: u32, extra: &[u32]) -> Option<u32> {
     if !is_holder(cpu, this) {
         return Some(E_INVALIDARG);
     }
-    let calls: Vec<Vec<u32>> = sinks(cpu, this)
-        .into_iter()
-        .filter_map(|(_, sink)| {
-            let m = method(cpu, sink, index).filter(|&m| m != 0)?;
-            let mut call = vec![m, sink];
-            call.extend_from_slice(extra);
-            Some(call)
-        })
-        .collect();
-    calls::call_list(cpu, S_OK, &calls)
+    let mut vars = vec![calls::ADVISE_SEND, this, index, 0];
+    vars.extend_from_slice(extra);
+    calls::start(cpu, vars, 0)
+}
+
+/// A step of `send`: the holder is variable 1, the method's place in
+/// IAdviseSink's vtable variable 2, the next slot to look at variable 3,
+/// and the method's arguments after the sink are from variable 4 on.
+/// Calls the sink of the first slot from there that has one, or ends.
+pub fn send_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let (this, index) = (t.var(1), t.var(2));
+    if !is_holder(cpu, this) {
+        return Next::Done(S_OK);
+    }
+    let slots = cpu.bus.guest_read_32(this + SLOTS);
+    let array = cpu.bus.guest_read_32(this + ARRAY);
+    for slot in t.var(3)..slots {
+        let sink = cpu.bus.guest_read_32(array.wrapping_add(slot.wrapping_mul(4)));
+        let Some(m) = method(cpu, sink, index).filter(|&m| m != 0) else {
+            continue;
+        };
+        t.set(3, slot + 1);
+        let mut args = vec![sink];
+        args.extend_from_slice(t.vars.get(4..).unwrap_or_default());
+        return Next::call(m, &args, t.step.wrapping_add(1).max(1));
+    }
+    Next::Done(S_OK)
 }
 
 /// SendOnRename(this, moniker): each sink's OnRename(moniker).
