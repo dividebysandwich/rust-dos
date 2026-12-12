@@ -1,0 +1,83 @@
+Windows 4.10 build 2222, MSACM 04030000
+acmDriverDetailsA and W, the first driver as the good handle and 1 as the bad one:
+  acmDriverDetails(bad, NULL, flags 0): A 11, W 5
+  acmDriverDetails(bad, NULL, flags 1): A 11, W 5
+  acmDriverDetails(good, NULL, flags 1): A 11, W 11
+  acmDriverDetails(bad, cbStruct 0, flags 0): A 11, W 5
+  acmDriverDetails(bad, cbStruct 0, flags 1): A 11, W 5
+  acmDriverDetails(good, cbStruct 0, flags 1): A 11, W 11
+  acmDriverDetails(bad, cbStruct 920, flags 1): A 5, W 5
+  acmDriverDetails(good, cbStruct 3, flags 0): A 11, W 11
+  acmDriverDetails(bad, cbStruct 3, flags 0): A 11, W 5
+  acmDriverDetails(good, cbStruct 3, flags 1): A 11, W 11
+  acmDriverDetails(good, cbStruct 4, flags 0): A 0, W 0
+  acmDriverDetails(bad, cbStruct 4, flags 0): A 5, W 5
+  acmDriverDetails(good, cbStruct 4, flags 1): A 10, W 10
+  acmDriverDetails(good, cbStruct 920, flags 1): A 10, W 10
+  acmDriverDetails(NULL, cbStruct 920, flags 0): A 5, W 5
+acmFormatEnumA, any format (WAVE_FORMAT_UNKNOWN, flags 0):
+  no driver: largest format 50
+    no driver, A, tag 0, flags 0, room 50: 0, 64 formats
+    no driver, A, tag 0, flags 0, room 49: 11, 0 formats
+    no driver, A, tag 0, flags 0, room 20: 11, 0 formats
+    no driver, A, tag 0, flags 0, room 18: 11, 0 formats
+    no driver, A, tag 0, flags 0, room 16: 11, 0 formats
+    no driver, A, tag 1, flags 10000, room 16: 11, 0 formats
+    no driver, A, tag 1, flags 10000, room 17: 11, 0 formats
+    no driver, A, tag 1, flags 10000, room 49: 11, 0 formats
+    no driver, A, tag 1, flags 10000, room 50: 0, 16 formats
+    no driver, A, tag 1, flags 100000, room 16: 11, 0 formats
+    no driver, A, tag 1, flags 100000, room 17: 11, 0 formats
+    no driver, A, tag 1, flags 100000, room 49: 11, 0 formats
+    no driver, A, tag 1, flags 100000, room 50: 512, 0 formats
+    no driver, A, tag 1, flags 200000, room 16: 11, 0 formats
+    no driver, A, tag 1, flags 200000, room 17: 11, 0 formats
+    no driver, A, tag 1, flags 200000, room 49: 11, 0 formats
+    no driver, A, tag 1, flags 200000, room 50: 512, 0 formats
+    no driver, W, tag 0, flags 0, room 50: 0, 64 formats
+    no driver, W, tag 0, flags 0, room 49: 11, 0 formats
+  each driver:
+  MS-PCM: largest format 16 (0)
+    opened, A, tag 0, flags 0, room 16: 0, 16 formats
+    opened, A, tag 0, flags 0, room 15: 11, 0 formats
+    opened, A, tag 0, flags 0, room 17: 0, 16 formats
+    opened, W, tag 0, flags 0, room 16: 0, 16 formats
+    opened, W, tag 0, flags 0, room 15: 11, 0 formats
+  Microsoft IMA ADPCM: largest format 20 (0)
+    opened, A, tag 0, flags 0, room 20: 0, 24 formats
+    opened, A, tag 0, flags 0, room 19: 11, 0 formats
+    opened, A, tag 0, flags 0, room 21: 0, 24 formats
+    opened, W, tag 0, flags 0, room 20: 0, 24 formats
+    opened, W, tag 0, flags 0, room 19: 11, 0 formats
+  MS-ADPCM: largest format 50 (0)
+    opened, A, tag 0, flags 0, room 50: 0, 24 formats
+    opened, A, tag 0, flags 0, room 49: 11, 0 formats
+    opened, A, tag 0, flags 0, room 51: 0, 24 formats
+    opened, W, tag 0, flags 0, room 50: 0, 24 formats
+    opened, W, tag 0, flags 0, room 49: 11, 0 formats
+    opened, A, tag 1, flags 10000, room 16: 11, 0 formats
+    opened, A, tag 1, flags 10000, room 17: 11, 0 formats
+    opened, A, tag 1, flags 10000, room 49: 11, 0 formats
+    opened, A, tag 1, flags 10000, room 50: 0, 16 formats
+    opened, A, tag 1, flags 100000, room 16: 11, 0 formats
+    opened, A, tag 1, flags 100000, room 17: 11, 0 formats
+    opened, A, tag 1, flags 100000, room 49: 11, 0 formats
+    opened, A, tag 1, flags 100000, room 50: 512, 0 formats
+    opened, A, tag 1, flags 200000, room 16: 11, 0 formats
+    opened, A, tag 1, flags 200000, room 17: 11, 0 formats
+    opened, A, tag 1, flags 200000, room 49: 11, 0 formats
+    opened, A, tag 1, flags 200000, room 50: 512, 0 formats
+acmDriverDetailsA and W with bad addresses:
+  acmDriverDetails(bad, address 1, flags 0): A 11, W 5
+  acmDriverDetails(bad, address 1, flags 1): A 11, W 5
+  acmDriverDetails(bad, cbStruct past the page, flags 0): A 11
+  acmDriverDetails(bad, cbStruct past the page, flags 0): W 5
+  acmDriverDetails(bad, cbStruct past the page, flags 1): A 11
+  acmDriverDetails(bad, cbStruct past the page, flags 1): W 5
+  acmDriverDetails(good, address 1, flags 0): A 11, W 11
+  acmDriverDetails(good, address 1, flags 1): A 11, W 11
+  acmDriverDetails(good, cbStruct past the page, flags 0): A 11
+  acmDriverDetails(good, cbStruct past the page, flags 0): W 11
+  acmDriverDetails(good, cbStruct past the page, flags 1): A 11
+  acmDriverDetails(good, cbStruct past the page, flags 1): W 11
+done

@@ -101,34 +101,6 @@ impl Stream {
         self.block_align().unwrap_or_else(|| self.field(44))
     }
 
-    /// The dwSampleSize that AVIStreamInfo gives: `sample_size`, except
-    /// for a PCM stream with no chunks whose header gives a sample size:
-    /// Windows 98 SE gives its format's nBlockAlign instead, as Wine's
-    /// avifil32 `api.c` shows with header sizes 2 and 0xDEADBEEF
-    /// (test_ash1_corruption and test_ash1_corruption2, on Windows 98 SE
-    /// in 86Box: `fixtures/probe-wine-tests-win98se`). A header size of
-    /// 0, another tag and streams with short or empty chunks weren't
-    /// tried and keep `sample_size`, and so do reads of such a stream,
-    /// which has no data.
-    pub fn info_sample_size(&self) -> u32 {
-        let field16 = |at: usize| {
-            self.format.get(at..at + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32)
-        };
-        let pcm = field16(0) == Some(1);
-        match field16(12) {
-            Some(align)
-                if self.kind() == AUDIO
-                    && pcm
-                    && self.chunks.is_empty()
-                    && self.field(44) != 0
-                    && align != 0 =>
-            {
-                align
-            }
-            _ => self.sample_size(),
-        }
-    }
-
     /// The format's block align (nBlockAlign), if this is an audio stream
     /// whose samples are such blocks, whatever its header's dwSampleSize
     /// and dwLength are. Windows 11's AVIFIL32 gives that sample size for
@@ -643,10 +615,6 @@ mod tests {
             assert_eq!(s.sample_size(), 4, "{sizes:?}");
             assert_eq!((s.field(44), s.length()), (1, 5), "{sizes:?}");
         }
-        // AVIStreamInfo gives a stream with no chunks its block align.
-        let s = stream(&[]);
-        assert_eq!(s.info_sample_size(), 4);
-        assert_eq!(s.sample_size(), 1);
         // Read by their header: one small chunk and no other, no chunk,
         // a small one that isn't the last, and an empty one anywhere.
         for sizes in [

@@ -414,6 +414,11 @@ The results that aren't clean, and why:
   `949` skips as there are no P8 textures, and `1262` skips the
   texture operations the card's combine units don't do.
 
+- avifil32 `api.c:407` and `441`: AVIStreamInfo of a PCM stream with
+  no chunks gives the header's dwSampleSize, where Windows 98 SE gives
+  the format's nBlockAlign (`fixtures/probe-wine-tests-win98se`,
+  #4000).
+
 - winmm `mci.c:438` skips its recording tests, as there is no wave
   input device, and `515`, `634` and `870` skip the plays of the file
   those tests would have saved.

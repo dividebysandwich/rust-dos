@@ -50,24 +50,33 @@ drivers built in, where Windows 98 SE had nine.
 
 ## Results
 
-**acmDriverDetailsA checks the structure, then the handle, then the
-flags; acmDriverDetailsW checks the handle, then the structure, then
-the flags.** The structure fails with MMSYSERR_INVALPARAM (11) when it
-is missing, at an address that can't be read (1), has a `cbStruct`
-under 4 (0 or 3 here), or has a `cbStruct` that runs past the end of
-the memory it is in. The A function gives that with a bad handle or
-bad flags as well; the W function gives MMSYSERR_INVALHANDLE (5) for a
-bad handle (1 or NULL) first. A `cbStruct` of 4 is enough for both.
-The good handle with a good structure and bad flags gives
+**acmDriverDetailsA checks the structure, then the handle, then the flags;
+acmDriverDetailsW checks the handle, then the structure, then the flags.**
+The structure fails with MMSYSERR_INVALPARAM (11) when it is missing, at an
+address that can't be read (1), has a `cbStruct` under 4 (0 or 3 here), or
+has a `cbStruct` that runs past the end of the memory it is in. The A
+function gives that with a bad handle or bad flags as well; the W function
+gives MMSYSERR_INVALHANDLE (5) for a bad handle first (1; NULL was tried
+only with a whole structure, where it gives 5 too). A `cbStruct` of 4 is
+enough for both. The good handle with a good structure and bad flags gives
 MMSYSERR_INVALFLAG (10) from both.
 
-**acmFormatEnumA and W want room for the largest format of the driver
-they list, whatever they look for.** With a driver opened, room for
-that driver's largest format, or more, lists its formats; a byte less
-gives MMSYSERR_INVALPARAM and lists none. With no driver, the largest
-is that of all drivers, 50 bytes on this machine, and less than that
-gives MMSYSERR_INVALPARAM. That holds for any format (flags 0) and for
+**acmFormatEnumA and W want room for the largest format of the driver they
+list, for what was tried.** With a driver opened, room for that driver's
+largest format, or more, lists its formats; a byte less gives
+MMSYSERR_INVALPARAM and lists none. With no driver, the largest is the one
+acmMetrics gives with no object, 50 bytes on this machine, and less than
+that gives MMSYSERR_INVALPARAM. That holds for any format (flags 0) and for
 the PCM formats asked for with ACM_FORMATENUMF_WFORMATTAG,
-ACM_FORMATENUMF_CONVERT or ACM_FORMATENUMF_SUGGEST: with MS-ADPCM
-opened, or no driver, 49 bytes give MMSYSERR_INVALPARAM even for PCM's
-16-byte formats, and 50 list them.
+ACM_FORMATENUMF_CONVERT or ACM_FORMATENUMF_SUGGEST: with MS-ADPCM opened,
+or no driver, 49 bytes give MMSYSERR_INVALPARAM even for PCM's 16-byte
+formats, and 50 list them. Those flags weren't tried with the smaller
+drivers. CONVERT and SUGGEST list formats on Windows 98 SE, where the
+built-in MSACM32 gives ACMERR_NOTPOSSIBLE (#3999).
+
+`results-rust-dos.txt` is the same program on rust-dos's built-in Windows
+98 SE, from a build of the pull request's branch, through the same script
+with `--no-86box --rust-dos`. Its acmDriverDetails lines are the same as
+Windows 98 SE's. The built-in MSACM32 has three drivers, where this Windows
+98 SE has nine, so its lists differ; its room checks give the same results,
+and CONVERT and SUGGEST give 512 (ACMERR_NOTPOSSIBLE, #3999).

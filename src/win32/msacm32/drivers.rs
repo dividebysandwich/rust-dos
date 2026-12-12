@@ -610,7 +610,7 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///
 /// Windows 98 SE's acmDriverDetailsW checks the handle, then the
 /// structure (its cbStruct, at least 4, and that all of it can be
-/// written), then the flags. Its acmDriverDetailsA checks the structure
+/// accessed), then the flags. Its acmDriverDetailsA checks the structure
 /// first, then the handle, then the flags
 /// (`fixtures/probe-acm-check-order`).
 pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {

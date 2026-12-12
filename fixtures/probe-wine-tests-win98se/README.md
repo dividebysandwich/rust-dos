@@ -29,9 +29,8 @@ tests skipped, then the exit code `runfix` adds.
 rust-dos three. `filtergraph.c:50` fails as RenderFile gives
 VFW_S_PARTIAL_RENDER (0x40258): part of the film wasn't rendered, for
 a reason the log doesn't show. `avisplitter.c:226` skips, as the test
-didn't read "RIFF" and "AVI " at the start of `test.avi`, though the
-file holds them; it opens the file with CreateFileW, and the log
-doesn't say why that read failed. `misc.c:114` skips a pair of classes it can't make.
+logs that `test.avi` "is not an avi riff file", though the file starts
+with "RIFF" and "AVI "; the log doesn't say why. `misc.c:114` skips a pair of classes it can't make.
 
 The test sources of the D3DXOF and QUARTZ programs are added to
 `tests/conformance/` by #3994 and #3997.
