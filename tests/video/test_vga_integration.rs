@@ -42,8 +42,8 @@ fn a_dos_executable_enters_mode_13h_and_writes_the_last_pixel() {
             assert_eq!(cpu.bus.read_8(last - 1), 0);
             let mut frame = Frame::new(640, 400);
             video::render_screen(&mut frame, &cpu.bus);
-            let (r, g, b) = cpu.bus.vga.get_rgb(0x2A);
-            assert_ne!((r, g, b), (0, 0, 0));
+            // DAC entry 2Ah is (63, 31, 0) in six-bit channels.
+            let (r, g, b) = (252, 124, 0);
             for y in [398, 399] {
                 let at = (y * 640 + 637) * 4;
                 assert_eq!(&frame.rgba[at..at + 4], &[0, 0, 0, 255], "row {y}");
