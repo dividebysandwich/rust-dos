@@ -413,8 +413,9 @@ fn picture_hash() -> u64 {
 }
 
 fn with_ram<T>(read: impl FnOnce(&[u8]) -> T) -> T {
-    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
     let size = retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    let data = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *const u8;
+    assert!(!data.is_null(), "the core must still expose system RAM");
     let ram = unsafe { std::slice::from_raw_parts(data, size) };
     read(ram)
 }
