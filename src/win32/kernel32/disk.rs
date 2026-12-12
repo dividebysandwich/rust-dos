@@ -74,13 +74,14 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 /// root, as if a Win32 process on Windows 98 kept one current directory.
 /// Final Fantasy VIII looks for its CD by asking about "c:", "d:" and on,
 /// from its own folder on C:. A folder or a file, even one that is there,
-/// are DRIVE_NO_ROOT_DIR, as are a doubled separator ("C:\\"), drives that
-/// aren't there and rust-dos's own drives held in memory
-/// (`windows_drive_kind`). An empty string, and a colon after a character
-/// that isn't a letter ("1:\", "?:\", "1:"), set ERROR_BAD_PATHNAME; other
-/// strings that name no root, such as "?", "1" or "/WINDOWS", leave the
-/// last error as it was. The root of a hard disk sets ERROR_FILE_NOT_FOUND,
-/// though it answers DRIVE_FIXED.
+/// are DRIVE_NO_ROOT_DIR, as are two separators at the start ("C:\\"),
+/// drives that aren't there and rust-dos's own drives held in memory
+/// (`windows_drive_kind`). An empty name later in the path is a level that
+/// ".." takes off (`names_root`), so "..\\" from C:\PRB is the root. An
+/// empty string, and a colon after a character that isn't a letter ("1:\",
+/// "?:\", "1:"), set ERROR_BAD_PATHNAME; other strings that name no root,
+/// such as "?", "1" or "/WINDOWS", leave the last error as it was. The root
+/// of a hard disk sets ERROR_FILE_NOT_FOUND, though it answers DRIVE_FIXED.
 pub(super) fn get_drive_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let drive = match resolved_root(cpu, args[0])? {
         Ok(drive) => drive,
