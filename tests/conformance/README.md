@@ -102,15 +102,16 @@ changes listed below:
   compares hashes of what is drawn into formats Windows 98 doesn't
   have.
 - `quartz/`: the eight files of `dlls/quartz/tests/`, on DirectShow's
-  graph, mappers, allocator, clock, renderers and AVI splitter. They
-  are built with `runtime/quartz.h` pre-included: it keeps MinGW's
-  `strsafe.h` from renaming lstrcpyA and its kin, and gives
-  CLSID_NullRenderer, DirectX 8's, which Wine's `uuids.h` has and
-  MinGW's libraries don't (`runtime/quartz.c` defines it).
-  `filtergraph.c` and `avisplitter.c` play `test.avi` from the current
-  folder, which Wine leaves to whoever runs them: the test makes its
-  own (`test_avi` in `conformance_tests.rs`), 10 frames of 32x24
-  uncompressed video and a second of 8-bit PCM.
+  graph, mappers, allocator, clock, renderers and AVI splitter. They are
+  built with `runtime/quartz.h` pre-included: it keeps MinGW's
+  `strsafe.h` from renaming lstrcpyA and its kin, and declares
+  CLSID_NullRenderer, DirectX 8's, which Wine's `uuids.h` declares and
+  MinGW's headers don't. The programs link MinGW's `libstrmiids` for
+  DirectShow's GUIDs, that one included. `filtergraph.c` and
+  `avisplitter.c` play `test.avi` from the current folder, which Wine
+  leaves to whoever runs them: the test makes its own (`test_avi` in
+  `conformance_tests.rs`), 10 frames of 32x24 uncompressed video and
+  just under a second of 8-bit PCM.
 
 `dinput/mouse.c` accepts DIERR_INPUTLOST through `broken()` where
 GetDeviceState reads a non-exclusive mouse whose window is no longer
@@ -414,17 +415,19 @@ The results that aren't clean, and why:
   `949` skips as there are no P8 textures, and `1262` skips the
   texture operations the card's combine units don't do.
 
-- quartz: the built-in DirectShow lacks parts that Windows 98 SE's
-  has. `filtergraph.c:65`: the graph gives no IMediaFilter (#3976),
-  and the test then faults on the NULL pointer, so its later tests
-  don't run. `filtermapper.c:140`, `152`, `166`, `179` and `268`:
-  IFilterMapper2::EnumMatchingFilters returns E_NOTIMPL (#3979);
-  `334`: the graph gives no IFilterGraph2 (#3976). `misc.c:72`, `78`
-  and `79`, and the skips at `83`, for each of the 19 pairs: quartz
-  objects can't be aggregated (#3978). `videorenderer.c` and
-  `dsoundrender.c` run no checks, and `avisplitter.c:466` skips, as
-  CoCreateInstance can't make the video renderer, the sound renderer
-  or the AVI splitter (#3977).
+- quartz: the built-in DirectShow lacks parts that Windows 98 SE's has,
+  where these checks pass (`fixtures/probe-wine-tests-win98se`).
+  `filtergraph.c:65`: the graph gives no IMediaFilter (#3976), and the
+  test then faults on the NULL pointer, so its later tests don't run.
+  `filtermapper.c:140`, `152`, `166`, `179` and `268`:
+  IFilterMapper2::EnumMatchingFilters returns E_NOTIMPL (#3979); `334`:
+  the graph gives no IFilterGraph2 (#3976). `misc.c:72`, `78` and `79`,
+  and the skips at `83`, for each of the 19 pairs: quartz objects can't
+  be aggregated (#3978), and in the 4 pairs whose inner object is the
+  video renderer, CoCreateInstance can't make it at all (#3977).
+  `videorenderer.c` and `dsoundrender.c` run no checks, and
+  `avisplitter.c:466` skips, as CoCreateInstance can't make the video
+  renderer, the sound renderer or the AVI splitter (#3977).
 
 - winmm `mci.c:438` skips its recording tests, as there is no wave
   input device, and `515`, `634` and `870` skip the plays of the file

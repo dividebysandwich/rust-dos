@@ -182,9 +182,11 @@ fn run(
 /// The film that quartz's filtergraph.c and avisplitter.c play from the
 /// current folder as `test.avi`, which Wine's tests leave for whoever
 /// runs them to supply: rust-dos's own, made here. It has 10 frames of
-/// 32x24 uncompressed 24-bit video at 10 frames a second, and a second of
-/// 8-bit mono PCM at 11025 Hz, a square wave, interleaved a frame at a
-/// time, with an index.
+/// 32x24 uncompressed 24-bit video at 10 frames a second, and 8-bit mono
+/// PCM at 11025 Hz, a square wave, 1102 samples with each frame (just
+/// under a second in all), interleaved a frame at a time, with an index.
+/// Windows 98 SE's results in `fixtures/probe-wine-tests-win98se` are
+/// for this film: a change to it needs them taken again.
 fn test_avi() -> Vec<u8> {
     const W: u32 = 32;
     const H: u32 = 24;
@@ -357,8 +359,9 @@ fn results(output: &str, exit: Option<u8>) -> Vec<String> {
 }
 
 /// The DLLs the tests may import from, as MinGW names their import
-/// libraries, and the GUIDs of DirectX's and COM's interfaces, which
-/// are data in MinGW's libdxguid and libuuid.
+/// libraries, and the GUIDs of DirectX's, COM's and DirectShow's
+/// interfaces and classes, which are data in MinGW's libdxguid, libuuid,
+/// libksuser and libstrmiids.
 const LIBS: &[&str] = &[
     "-lddraw",
     "-ldsound",
@@ -378,7 +381,6 @@ const LIBS: &[&str] = &[
     "-ldxguid",
     "-luuid",
     "-lksuser",
-    "-lquartz",
     "-lstrmiids",
 ];
 
@@ -497,10 +499,6 @@ fn build(
     let winmm = format!("{ROOT}/runtime/winmm.c");
     if dll == "winmm" && !units.iter().any(|u| u == "wave" || u == "capture") {
         args.push(winmm.as_str());
-    }
-    let quartz_guid = format!("{ROOT}/runtime/quartz.c");
-    if dll == "quartz" {
-        args.push(quartz_guid.as_str());
     }
     if dll == "msvcrt" {
         args.extend(["-fno-printf-return-value", "-D__NO_ISOCEXT"]);
