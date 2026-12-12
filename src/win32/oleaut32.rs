@@ -24,6 +24,7 @@ pub(crate) mod model;
 mod msft;
 mod numparse;
 pub(crate) mod picture;
+mod record;
 pub(crate) mod safearray;
 pub(crate) mod signature;
 mod sltg;
@@ -421,6 +422,61 @@ static APIS: &[Api] = &[
     stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
     stdcall("GetActiveObject", 35, 3, active::get_active_object),
     stdcall("DllGetClassObject", 1, 3, dll_get_class_object),
+    // The Visual Basic 6 runtime looks up these, after the Visual Basic 5
+    // runtime's above, in one chain that stops at the first missing.
+    stdcall(
+        "SafeArrayAllocDescriptorEx",
+        41,
+        3,
+        safearray::safe_array_alloc_descriptor_ex,
+    ),
+    stdcall("SafeArrayCreateEx", 42, 4, safearray::safe_array_create_ex),
+    stdcall("SafeArrayCopyData", 412, 2, safearray::safe_array_copy_data),
+    stdcall("SafeArrayGetIID", 67, 2, safearray::safe_array_get_iid),
+    stdcall("SafeArraySetIID", 57, 2, safearray::safe_array_set_iid),
+    stdcall(
+        "SafeArrayGetRecordInfo",
+        45,
+        2,
+        safearray::safe_array_get_record_info,
+    ),
+    stdcall(
+        "SafeArraySetRecordInfo",
+        44,
+        2,
+        safearray::safe_array_set_record_info,
+    ),
+    stdcall(
+        "GetRecordInfoFromTypeInfo",
+        323,
+        2,
+        record::get_record_info_from_type_info,
+    ),
+    stdcall(
+        "GetRecordInfoFromGuids",
+        322,
+        6,
+        record::get_record_info_from_guids,
+    ),
+    stdcall("IRecordInfo_QueryInterface", 0, 3, record::query_interface),
+    stdcall("IRecordInfo_AddRef", 0, 1, record::add_ref),
+    stdcall("IRecordInfo_Release", 0, 1, record::release),
+    stdcall("IRecordInfo_RecordInit", 0, 2, record::record_init),
+    stdcall("IRecordInfo_RecordClear", 0, 2, record::record_clear),
+    stdcall("IRecordInfo_RecordCopy", 0, 3, record::record_copy),
+    stdcall("IRecordInfo_GetGuid", 0, 2, record::get_guid),
+    stdcall("IRecordInfo_GetName", 0, 2, record::get_name),
+    stdcall("IRecordInfo_GetSize", 0, 2, record::get_size),
+    stdcall("IRecordInfo_GetTypeInfo", 0, 2, record::get_type_info),
+    stdcall("IRecordInfo_GetField", 0, 4, record::get_field),
+    stdcall("IRecordInfo_GetFieldNoCopy", 0, 5, record::get_field_no_copy),
+    stdcall("IRecordInfo_PutField", 0, 5, record::put_field),
+    stdcall("IRecordInfo_PutFieldNoCopy", 0, 5, record::put_field_no_copy),
+    stdcall("IRecordInfo_GetFieldNames", 0, 3, record::get_field_names),
+    stdcall("IRecordInfo_IsMatchingType", 0, 2, record::is_matching_type),
+    stdcall("IRecordInfo_RecordCreate", 0, 1, record::record_create),
+    stdcall("IRecordInfo_RecordCreateCopy", 0, 3, record::record_create_copy),
+    stdcall("IRecordInfo_RecordDestroy", 0, 2, record::record_destroy),
 ];
 
 /// The classes whose objects CoCreateInstance and OleLoadFromStream
@@ -708,6 +764,30 @@ static VTABLES: &[Vtable] = &[
             "IPicture_FindConnectionPoint",
         ],
     },
+    Vtable {
+        name: "IRecordInfo",
+        methods: &[
+            "IRecordInfo_QueryInterface",
+            "IRecordInfo_AddRef",
+            "IRecordInfo_Release",
+            "IRecordInfo_RecordInit",
+            "IRecordInfo_RecordClear",
+            "IRecordInfo_RecordCopy",
+            "IRecordInfo_GetGuid",
+            "IRecordInfo_GetName",
+            "IRecordInfo_GetSize",
+            "IRecordInfo_GetTypeInfo",
+            "IRecordInfo_GetField",
+            "IRecordInfo_GetFieldNoCopy",
+            "IRecordInfo_PutField",
+            "IRecordInfo_PutFieldNoCopy",
+            "IRecordInfo_GetFieldNames",
+            "IRecordInfo_IsMatchingType",
+            "IRecordInfo_RecordCreate",
+            "IRecordInfo_RecordCreateCopy",
+            "IRecordInfo_RecordDestroy",
+        ],
+    },
 ];
 
 /// OLEAUT32's state: its objects, each kept with the process it belongs
@@ -784,6 +864,8 @@ pub(super) const PICTURE_LOAD: u32 = 4;
 pub(super) const PICTURE_SAVE: u32 = 5;
 /// DispCallFunc's call (dispcall.rs).
 pub(super) const DISP_CALL: u32 = 6;
+/// SafeArrayCreateEx's array of records (safearray.rs).
+pub(super) const CREATE_RECORDS: u32 = 7;
 
 /// A step of a task of the font and picture objects or of DispCallFunc.
 pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -794,6 +876,7 @@ pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         ADVISE => connpt::advise_step(cpu, t, value),
         PICTURE_SAVE => picture::save_step(cpu, t, value),
         DISP_CALL => dispcall::step(cpu, t, value),
+        CREATE_RECORDS => safearray::create_records_step(cpu, t),
         _ => picture::load_step(cpu, t, value),
     }
 }
@@ -1067,7 +1150,10 @@ fn variant_clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(at, 16, true) {
         return Some(S_OK);
     }
+    if !variant::valid_type(cpu.bus.guest_read_16(at)) {
+        return Some(variant::DISP_E_BADVARTYPE);
+    }
     let mut calls = Vec::new();
     safearray::clear_variant(cpu, at, &mut calls);
-    super::ole32::call_all(cpu, S_OK, &calls)
+    super::ole32::call_list(cpu, S_OK, &calls)
 }

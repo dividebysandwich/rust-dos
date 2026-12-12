@@ -34,6 +34,7 @@ pub mod stream;
 
 pub use calls::step;
 pub(super) use moniker::{get_active, register_active, revoke_active};
+pub(super) use calls::call_list;
 pub(super) use propvariant::call_all;
 pub(super) use rpc::ndr;
 pub(super) use stream::method;
@@ -789,6 +790,15 @@ fn factory_lock_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// A block of the process heap for the task allocator, or 0.
 pub(crate) fn task_alloc(cpu: &mut Cpu, size: u32) -> u32 {
     super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, size.max(1))).unwrap_or(0)
+}
+
+/// A call that frees the task allocator's block `at`, for a task to make
+/// after calls into the program that read it: HeapFree on the process
+/// heap, which KERNEL32 has in every process, where OLE32's
+/// CoTaskMemFree is there only once a program loads OLE32.
+pub(crate) fn task_free_call(cpu: &mut Cpu, at: u32) -> Vec<u32> {
+    let heap = super::with_process(cpu, |p, _| p.heap.base);
+    vec![super::kernel32::address_of(cpu, "HeapFree"), heap, 0, at]
 }
 
 pub(crate) fn task_free(cpu: &mut Cpu, at: u32) {

@@ -66,6 +66,11 @@ changes listed below:
   framework: it checks what Windows 98 SE's RegisterDragDrop and
   RevokeDragDrop returned where `dragdrop.c` doesn't look, in the
   order of the checks, in threads and with another process's windows.
+- `oleaut32/`: `safearray.c` from `dlls/oleaut32/tests/`. It finds
+  the functions OLEAUT32 2.40 adds (SafeArrayAllocDescriptorEx,
+  SafeArrayCreateEx, SafeArrayCopyData, SafeArrayGetIID and SetIID,
+  SafeArrayGetVartype) with GetProcAddress and tests them when they are
+  there, as on Windows 98 SE, whose OLEAUT32 is 2.40.
 - `shell32/`: `progman_dde.c`, `shelllink.c`, `shellpath.c`,
   `shlexec.c`, `shlfileop.c`, `string.c` and the header they share,
   `shell32_test.h`, from `dlls/shell32/tests/`.
@@ -427,6 +432,12 @@ The results that aren't clean, and why:
   `1117`, `1270` and `1328` skip CoGetObjectContext,
   CoSwitchCallContext and CoGetContextToken, which came with Windows
   2000.
+- oleaut32 `safearray.c:757`, `765`, `862` and `868`: the test wants
+  arrays of VT_R8 and VT_DECIMAL refused when OLEAUT32 has no
+  VarR8FromI1 or VarDecAdd, which it reads as an older OLEAUT32.
+  Windows 98 SE's has both functions and makes such arrays. The
+  built-in one makes them too, but doesn't have the two functions yet
+  (#3964).
 - shell32 `shlfileop.c:336`: SHGetFileInfoA with SHGFI_SYSICONINDEX
   should give the system image list, and there is none (COMCTL32's
   image lists aren't SHELL32's), so it gives 0. `220`, `348` and

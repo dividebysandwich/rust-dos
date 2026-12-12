@@ -3,11 +3,14 @@
 //! element, a lock count, the data's address and the bounds of each
 //! dimension, the last dimension's first), with 16 bytes before it for
 //! the IID of an array of interfaces or, in the last 4 of them, the
-//! VARTYPE of the elements; the elements in a block of their own. The
+//! VARTYPE of the elements or, for an array of records, the record's
+//! IRecordInfo; the elements in a block of their own. The
 //! first index of SafeArrayGetElement's list varies fastest. Arrays of
 //! BSTRs, VARIANTs and interfaces own what their elements hold: the
 //! functions copy BSTRs, add references to interfaces and let go of them
-//! as the array does.
+//! as the array does. An array of records (VT_RECORD) holds the
+//! records themselves, each the size its IRecordInfo gives, and copies
+//! and clears them with the IRecordInfo's RecordCopy and RecordClear.
 //!
 //! The layout follows Wine's safearray.c (LGPL 2.1 or later):
 //!
@@ -26,6 +29,8 @@ const E_UNEXPECTED: u32 = 0x8000_FFFF;
 const FADF_AUTO: u16 = 0x1;
 const FADF_STATIC: u16 = 0x2;
 const FADF_EMBEDDED: u16 = 0x4;
+const FADF_FIXEDSIZE: u16 = 0x10;
+const FADF_RECORD: u16 = 0x20;
 const FADF_HAVEIID: u16 = 0x40;
 const FADF_HAVEVARTYPE: u16 = 0x80;
 const FADF_BSTR: u16 = 0x100;
@@ -34,10 +39,13 @@ const FADF_DISPATCH: u16 = 0x400;
 const FADF_VARIANT: u16 = 0x800;
 const FADF_CREATEVECTOR: u16 = 0x2000;
 
+const VT_UI1: u16 = 17;
 const VT_BSTR: u16 = 8;
 const VT_DISPATCH: u16 = 9;
 const VT_VARIANT: u16 = 12;
 const VT_UNKNOWN: u16 = 13;
+const VT_DECIMAL: u16 = 14;
+const VT_RECORD: u16 = 36;
 const VT_ARRAY: u16 = 0x2000;
 const VT_BYREF: u16 = 0x4000;
 
@@ -51,9 +59,19 @@ const BOUNDS: u32 = 16;
 /// The bytes before the descriptor.
 const PREFIX: u32 = 16;
 
-/// The most dimensions and elements an array is given.
-const MAX_DIMS: u32 = 64;
+/// The most dimensions and elements an array is given: a descriptor's
+/// count of dimensions is a USHORT.
+const MAX_DIMS: u32 = 0xFFFF;
 const MAX_BYTES: u64 = 0x1000_0000;
+
+/// IRecordInfo's methods, by their places in its vtable.
+const RECORD_CLEAR: u32 = 4;
+const RECORD_COPY: u32 = 5;
+const GET_SIZE: u32 = 8;
+
+/// Calls into the program to make after a function's work: each the
+/// function, then its arguments, `this` first for a method.
+pub type Calls = Vec<Vec<u32>>;
 
 const IID_IDISPATCH: Guid = Guid::new(0x0002_0400, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
@@ -63,18 +81,54 @@ pub struct Array {
     pub vt: u16,
     pub element: u32,
     pub data: u32,
+    /// The IRecordInfo of an array of records, else 0.
+    pub record: u32,
     /// Each dimension's count of elements and lower bound, as the
     /// descriptor has them: the last dimension first.
     pub bounds: Vec<(u32, i32)>,
 }
 
+/// What an element is: its type, the IRecordInfo of a record and its
+/// size in bytes.
+#[derive(Clone, Copy)]
+struct Ty {
+    vt: u16,
+    record: u32,
+    size: u32,
+}
+
+impl Ty {
+    /// An element of the type `vt`, which isn't a record.
+    fn of(vt: u16) -> Ty {
+        Ty {
+            vt,
+            record: 0,
+            size: element_size(vt).unwrap_or(4),
+        }
+    }
+}
+
 impl Array {
+    fn ty(&self) -> Ty {
+        Ty {
+            vt: self.vt,
+            record: self.record,
+            size: self.element,
+        }
+    }
+
     /// The count of elements.
     pub fn count(&self) -> u32 {
         self.bounds
             .iter()
             .fold(1u64, |n, &(c, _)| n.saturating_mul(c as u64))
             .min(u32::MAX as u64) as u32
+    }
+
+    /// The count of elements the data holds: none when there is no data,
+    /// as after SafeArrayDestroyData or before SafeArrayAllocData.
+    pub fn elements(&self) -> u32 {
+        if self.data == 0 { 0 } else { self.count() }
     }
 }
 
@@ -94,7 +148,17 @@ fn element_size(vt: u16) -> Option<u32> {
 /// Whether `create` makes arrays of elements of the type `vt`, each
 /// `element` bytes.
 pub fn creatable(vt: u16, element: u32) -> bool {
-    element_size(vt) == Some(element)
+    array_element_size(vt) == Some(element)
+}
+
+/// The size of an element of an array of the type `vt` that
+/// SafeArrayCreate makes: OLEAUT32 2.40 has no 64-bit integers (VT_I8,
+/// VT_UI8), and makes no arrays of them.
+fn array_element_size(vt: u16) -> Option<u32> {
+    if matches!(vt, 20 | 21) {
+        return None;
+    }
+    element_size(vt)
 }
 
 fn features_of(vt: u16) -> u16 {
@@ -129,13 +193,21 @@ pub fn describe(cpu: &mut Cpu, at: u32) -> Option<Array> {
             )
         })
         .collect();
-    let vt = if features & FADF_BSTR != 0 {
+    let record = if features & FADF_RECORD != 0 && cpu.bus.guest_probe(at - 4, 4, false) {
+        cpu.bus.guest_read_32(at - 4)
+    } else {
+        0
+    };
+    let vt = if features & FADF_RECORD != 0 {
+        VT_RECORD
+    } else if features & FADF_BSTR != 0 {
         VT_BSTR
     } else if features & FADF_VARIANT != 0 {
         VT_VARIANT
     } else if features & FADF_DISPATCH != 0 {
         VT_DISPATCH
-    } else if features & FADF_UNKNOWN != 0 {
+    } else if features & (FADF_UNKNOWN | FADF_HAVEIID) != 0 {
+        // A descriptor of SafeArrayAllocDescriptorEx has the IID alone.
         VT_UNKNOWN
     } else if features & FADF_HAVEVARTYPE != 0 && cpu.bus.guest_probe(at - 4, 4, false) {
         cpu.bus.guest_read_32(at - 4) as u16
@@ -153,6 +225,7 @@ pub fn describe(cpu: &mut Cpu, at: u32) -> Option<Array> {
         vt,
         element,
         data,
+        record,
         bounds,
     };
     let bytes = a.count() as u64 * element as u64;
@@ -176,7 +249,7 @@ fn new_descriptor(cpu: &mut Cpu, vt: u16, dims: u32) -> u32 {
     cpu.bus.guest_write_16(at + DIMS, dims as u16);
     cpu.bus.guest_write_16(at + FEATURES, features);
     cpu.bus
-        .guest_write_32(at + ELEMENT, element_size(vt).unwrap_or(0));
+        .guest_write_32(at + ELEMENT, array_element_size(vt).unwrap_or(0));
     if features & FADF_HAVEIID != 0 {
         let iid = if vt == VT_DISPATCH {
             IID_IDISPATCH
@@ -195,7 +268,7 @@ fn new_descriptor(cpu: &mut Cpu, vt: u16, dims: u32) -> u32 {
 /// elements zeroed. None when `vt` can't be in an array or memory is
 /// out.
 pub fn create(cpu: &mut Cpu, vt: u16, element: u32, bounds: &[(u32, i32)]) -> Option<Array> {
-    let size = element_size(vt)?;
+    let size = array_element_size(vt)?;
     if element != 0 && element != size {
         return None;
     }
@@ -206,16 +279,90 @@ pub fn create(cpu: &mut Cpu, vt: u16, element: u32, bounds: &[(u32, i32)]) -> Op
     if at == 0 {
         return None;
     }
-    for (i, &(n, low)) in bounds.iter().enumerate() {
-        let b = at + BOUNDS + 8 * i as u32;
-        cpu.bus.guest_write_32(b, n);
-        cpu.bus.guest_write_32(b + 4, low as u32);
-    }
+    write_bounds(cpu, at, bounds);
     if !alloc_data(cpu, at) {
         free_descriptor(cpu, at);
         return None;
     }
     describe(cpu, at)
+}
+
+/// The features of SafeArrayAllocDescriptorEx's descriptor for elements
+/// of the type `vt`, which SafeArrayCreate adds the type's own to.
+fn ex_features(vt: u16) -> u16 {
+    match vt {
+        VT_RECORD => FADF_RECORD,
+        VT_UNKNOWN | VT_DISPATCH => FADF_HAVEIID,
+        _ => FADF_HAVEVARTYPE,
+    }
+}
+
+/// SafeArrayAllocDescriptorEx's descriptor for `dims` dimensions of
+/// elements of the type `vt`: its address, or 0.
+fn new_descriptor_ex(cpu: &mut Cpu, vt: u16, dims: u32) -> u32 {
+    let at = new_descriptor(cpu, vt, dims);
+    if at == 0 {
+        return 0;
+    }
+    let features = ex_features(vt);
+    cpu.bus.guest_write_16(at + FEATURES, features);
+    // The IID new_descriptor wrote stays; a record's IRecordInfo comes
+    // later.
+    if features & FADF_RECORD != 0 {
+        cpu.bus.guest_write_32(at - 4, 0);
+    } else if features & FADF_HAVEVARTYPE != 0 {
+        cpu.bus.guest_write_32(at - 4, vt as u32);
+    }
+    at
+}
+
+/// A new array of records of `size` bytes each, whose IRecordInfo is
+/// `record`, with `bounds` as the descriptor has them, its records
+/// zeroed. The AddRef of `record` goes into `calls`.
+fn create_records(
+    cpu: &mut Cpu,
+    record: u32,
+    size: u32,
+    bounds: &[(u32, i32)],
+    calls: &mut Calls,
+) -> Option<Array> {
+    let at = new_descriptor_ex(cpu, VT_RECORD, bounds.len() as u32);
+    if at == 0 {
+        return None;
+    }
+    cpu.bus.guest_write_32(at + ELEMENT, size);
+    write_bounds(cpu, at, bounds);
+    if !alloc_data(cpu, at) {
+        free_descriptor(cpu, at);
+        return None;
+    }
+    cpu.bus.guest_write_32(at - 4, record);
+    if let Some(m) = crate::win32::ole32::method(cpu, record, 1) {
+        calls.push(vec![m, record]);
+    }
+    describe(cpu, at)
+}
+
+fn write_bounds(cpu: &mut Cpu, at: u32, bounds: &[(u32, i32)]) {
+    for (i, &(n, low)) in bounds.iter().enumerate() {
+        let b = at + BOUNDS + 8 * i as u32;
+        cpu.bus.guest_write_32(b, n);
+        cpu.bus.guest_write_32(b + 4, low as u32);
+    }
+}
+
+/// Give the copy `b` of the array `a` the features of `a`, but for
+/// those of where its data lives, and the IID or VARTYPE before its
+/// descriptor, as SafeArrayCopy does.
+fn copy_features(cpu: &mut Cpu, a: &Array, b: &Array) {
+    let features = cpu.bus.guest_read_16(a.at + FEATURES)
+        & !(FADF_AUTO | FADF_STATIC | FADF_EMBEDDED | FADF_FIXEDSIZE);
+    cpu.bus.guest_write_16(b.at + FEATURES, features);
+    if features & FADF_RECORD == 0 && cpu.bus.guest_probe(a.at - PREFIX, PREFIX as usize, false) {
+        let mut prefix = [0u8; PREFIX as usize];
+        cpu.bus.guest_read_bytes(a.at - PREFIX, &mut prefix);
+        cpu.bus.guest_write_bytes(b.at - PREFIX, &prefix);
+    }
 }
 
 /// Give the array at `at` a zeroed block for its elements.
@@ -246,16 +393,29 @@ pub fn free(cpu: &mut Cpu, at: u32) {
     let Some(a) = describe(cpu, at) else {
         return;
     };
-    free_data(cpu, &a);
+    let mut calls = Vec::new();
+    free_data(cpu, &a, &mut calls);
     free_descriptor(cpu, at);
 }
 
 /// Free the elements' block of the array `a`, when it is the array's
 /// own: the program's block of a FADF_STATIC array is zeroed instead,
 /// and that of a FADF_AUTO or FADF_EMBEDDED one is left as it is, as
-/// OLEAUT32 does. Whether the block was freed.
-fn free_data(cpu: &mut Cpu, a: &Array) -> bool {
+/// OLEAUT32 does. Whether the block was freed. The block of an array of
+/// records is freed with a call after those in `calls`, its records'
+/// RecordClear calls, which read it.
+fn free_data(cpu: &mut Cpu, a: &Array, calls: &mut Calls) -> bool {
     let features = cpu.bus.guest_read_16(a.at + FEATURES);
+    if features & FADF_STATIC != 0 && a.record != 0 {
+        // Zeroed once the records are cleared.
+        let bytes = a.count() as u64 * a.element as u64;
+        calls.push(vec![
+            crate::win32::kernel32::address_of(cpu, "RtlZeroMemory"),
+            a.data,
+            bytes as u32,
+        ]);
+        return false;
+    }
     if features & FADF_STATIC != 0 {
         let bytes = a.count() as u64 * a.element as u64;
         if cpu.bus.guest_probe(a.data, bytes as usize, true) {
@@ -266,14 +426,29 @@ fn free_data(cpu: &mut Cpu, a: &Array) -> bool {
     if features & (FADF_AUTO | FADF_EMBEDDED) != 0 {
         return false;
     }
-    crate::win32::ole32::task_free(cpu, a.data);
+    if a.record != 0 {
+        calls.push(crate::win32::ole32::task_free_call(cpu, a.data));
+    } else {
+        crate::win32::ole32::task_free(cpu, a.data);
+    }
     true
 }
 
-/// Let go of what the element at `at` of the type `vt` holds: the
-/// Release calls it needs go into `calls`.
-fn clear_element(cpu: &mut Cpu, vt: u16, at: u32, calls: &mut Vec<(u32, u32)>) {
-    match vt {
+/// Free the descriptor of the array `a`: an array of records lets go of
+/// its IRecordInfo, with a call after those in `calls`.
+fn free_descriptor_of(cpu: &mut Cpu, a: &Array, calls: &mut Calls) {
+    if a.record != 0
+        && let Some(m) = crate::win32::ole32::method(cpu, a.record, 2)
+    {
+        calls.push(vec![m, a.record]);
+    }
+    free_descriptor(cpu, a.at);
+}
+
+/// Let go of what the element at `at` of the type `ty` holds: the
+/// Release and RecordClear calls it needs go into `calls`.
+fn clear_element(cpu: &mut Cpu, ty: Ty, at: u32, calls: &mut Calls) {
+    match ty.vt {
         VT_BSTR => {
             let s = cpu.bus.guest_read_32(at);
             super::free_bstr(cpu, s);
@@ -282,35 +457,40 @@ fn clear_element(cpu: &mut Cpu, vt: u16, at: u32, calls: &mut Vec<(u32, u32)>) {
         VT_DISPATCH | VT_UNKNOWN => {
             let p = cpu.bus.guest_read_32(at);
             if let Some(m) = crate::win32::ole32::method(cpu, p, 2) {
-                calls.push((m, p));
+                calls.push(vec![m, p]);
             }
             cpu.bus.guest_write_32(at, 0);
         }
         VT_VARIANT => clear_variant(cpu, at, calls),
+        VT_RECORD => {
+            if let Some(m) = crate::win32::ole32::method(cpu, ty.record, RECORD_CLEAR) {
+                calls.push(vec![m, ty.record, at]);
+            }
+        }
         _ => {}
     }
 }
 
 /// VariantClear's work on the VARIANT at `at`: the Release calls it
 /// needs go into `calls`.
-pub fn clear_variant(cpu: &mut Cpu, at: u32, calls: &mut Vec<(u32, u32)>) {
+pub fn clear_variant(cpu: &mut Cpu, at: u32, calls: &mut Calls) {
     let vt = cpu.bus.guest_read_16(at);
     if vt & VT_BYREF == 0 {
         if vt & VT_ARRAY != 0 {
             let p = cpu.bus.guest_read_32(at + 8);
             destroy(cpu, p, calls);
         } else if matches!(vt, VT_BSTR | VT_DISPATCH | VT_UNKNOWN) {
-            clear_element(cpu, vt, at + 8, calls);
+            clear_element(cpu, Ty::of(vt), at + 8, calls);
         }
     }
     cpu.bus.guest_write_16(at, 0);
 }
 
-/// Copy the element of the type `vt` at `from` to `to`, which holds
-/// nothing: the AddRef calls it needs go into `calls`. False when memory
-/// is out.
-fn copy_element(cpu: &mut Cpu, vt: u16, to: u32, from: u32, calls: &mut Vec<(u32, u32)>) -> bool {
-    match vt {
+/// Copy the element of the type `ty` at `from` to `to`, which holds
+/// nothing: the AddRef and RecordCopy calls it needs go into `calls`.
+/// False when memory is out.
+fn copy_element(cpu: &mut Cpu, ty: Ty, to: u32, from: u32, calls: &mut Calls) -> bool {
+    match ty.vt {
         VT_BSTR => {
             let s = cpu.bus.guest_read_32(from);
             let copy = super::copy_bstr(cpu, s);
@@ -320,14 +500,20 @@ fn copy_element(cpu: &mut Cpu, vt: u16, to: u32, from: u32, calls: &mut Vec<(u32
         VT_DISPATCH | VT_UNKNOWN => {
             let p = cpu.bus.guest_read_32(from);
             if let Some(m) = crate::win32::ole32::method(cpu, p, 1) {
-                calls.push((m, p));
+                calls.push(vec![m, p]);
             }
             cpu.bus.guest_write_32(to, p);
             true
         }
         VT_VARIANT => copy_variant(cpu, to, from, calls),
+        VT_RECORD => {
+            if let Some(m) = crate::win32::ole32::method(cpu, ty.record, RECORD_COPY) {
+                calls.push(vec![m, ty.record, from, to]);
+            }
+            true
+        }
         _ => {
-            let n = element_size(vt).unwrap_or(4) as usize;
+            let n = ty.size as usize;
             let mut b = vec![0; n];
             cpu.bus.guest_read_bytes(from, &mut b);
             cpu.bus.guest_write_bytes(to, &b);
@@ -339,7 +525,7 @@ fn copy_element(cpu: &mut Cpu, vt: u16, to: u32, from: u32, calls: &mut Vec<(u32
 /// VariantCopy's work, from `from` to the VARIANT `to`, which holds
 /// nothing: a BSTR copied, an interface with a reference added, an array
 /// copied, a VT_BYREF pointer as it is.
-pub fn copy_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Vec<(u32, u32)>) -> bool {
+pub fn copy_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Calls) -> bool {
     let vt = cpu.bus.guest_read_16(from);
     let mut b = [0; 16];
     cpu.bus.guest_read_bytes(from, &mut b);
@@ -354,35 +540,84 @@ pub fn copy_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Vec<(u32, u32
         return p == 0 || copy != 0;
     }
     if matches!(vt, VT_BSTR | VT_DISPATCH | VT_UNKNOWN) {
-        return copy_element(cpu, vt, to + 8, from + 8, calls);
+        return copy_element(cpu, Ty::of(vt), to + 8, from + 8, calls);
     }
     true
 }
 
+/// What a value of the type `vt` (VT_ARRAY for an array) at `at` holds,
+/// let go of, as a field of a record: the calls it needs go into
+/// `calls`.
+pub fn clear_value(cpu: &mut Cpu, vt: u16, at: u32, calls: &mut Calls) {
+    if vt & VT_ARRAY != 0 {
+        let p = cpu.bus.guest_read_32(at);
+        destroy(cpu, p, calls);
+        cpu.bus.guest_write_32(at, 0);
+    } else {
+        clear_element(cpu, Ty::of(vt), at, calls);
+    }
+}
+
+/// Copy the value of the type `vt` at `from` to `to`, which holds
+/// nothing, as a field of a record: the calls it needs go into `calls`.
+/// False when memory is out.
+pub fn copy_value(cpu: &mut Cpu, vt: u16, to: u32, from: u32, calls: &mut Calls) -> bool {
+    if vt & VT_ARRAY != 0 {
+        let p = cpu.bus.guest_read_32(from);
+        let c = copy(cpu, p, calls);
+        cpu.bus.guest_write_32(to, c);
+        p == 0 || c != 0
+    } else {
+        copy_element(cpu, Ty::of(vt), to, from, calls)
+    }
+}
+
 /// A copy of the array at `at` and its elements, or 0.
-fn copy(cpu: &mut Cpu, at: u32, calls: &mut Vec<(u32, u32)>) -> u32 {
+fn copy(cpu: &mut Cpu, at: u32, calls: &mut Calls) -> u32 {
     let Some(a) = describe(cpu, at) else {
         return 0;
     };
-    let Some(b) = create(cpu, a.vt, a.element, &a.bounds) else {
+    let b = if a.vt == VT_RECORD {
+        create_records(cpu, a.record, a.element, &a.bounds, calls)
+    } else {
+        // The descriptor as it is, whatever the type, and a block for the
+        // elements if it has one.
+        let c = new_descriptor(cpu, a.vt, a.bounds.len() as u32);
+        if c == 0 {
+            return 0;
+        }
+        cpu.bus.guest_write_32(c + ELEMENT, a.element);
+        write_bounds(cpu, c, &a.bounds);
+        if a.data != 0 && !alloc_data(cpu, c) {
+            free_descriptor(cpu, c);
+            return 0;
+        }
+        describe(cpu, c)
+    };
+    let Some(b) = b else {
         return 0;
     };
-    for i in 0..a.count() {
+    // The features the program set that SafeArrayCopy keeps, and the IID.
+    copy_features(cpu, &a, &b);
+    for i in 0..a.elements() {
         let (to, from) = (b.data + i * a.element, a.data + i * a.element);
-        copy_element(cpu, a.vt, to, from, calls);
+        copy_element(cpu, a.ty(), to, from, calls);
     }
     b.at
 }
 
 /// SafeArrayDestroy's work: the elements let go of, the array freed.
-fn destroy(cpu: &mut Cpu, at: u32, calls: &mut Vec<(u32, u32)>) {
+fn destroy(cpu: &mut Cpu, at: u32, calls: &mut Calls) {
     let Some(a) = describe(cpu, at) else {
         return;
     };
-    for i in 0..a.count() {
-        clear_element(cpu, a.vt, a.data + i * a.element, calls);
+    for i in 0..a.elements() {
+        clear_element(cpu, a.ty(), a.data + i * a.element, calls);
     }
-    free(cpu, at);
+    if a.data != 0 {
+        free_data(cpu, &a, calls);
+    }
+    free_descriptor_of(cpu, &a, calls);
 }
 
 /// The place of the element at the indices at `indices` (the first
@@ -407,8 +642,8 @@ fn element_at(cpu: &mut Cpu, a: &Array, indices: u32) -> Option<u32> {
     Some(a.data + (offset * a.element as u64) as u32)
 }
 
-fn run(cpu: &mut Cpu, result: u32, calls: Vec<(u32, u32)>) -> Option<u32> {
-    crate::win32::ole32::call_all(cpu, result, &calls)
+fn run(cpu: &mut Cpu, result: u32, calls: Calls) -> Option<u32> {
+    crate::win32::ole32::call_list(cpu, result, &calls)
 }
 
 /// SafeArrayCreate(vt, dims, bounds): the bounds the first dimension's
@@ -563,7 +798,7 @@ pub fn safe_array_ptr_of_index(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(a) = describe(cpu, at) else {
         return Some(E_INVALIDARG);
     };
-    if out == 0 {
+    if out == 0 || indices == 0 {
         return Some(E_INVALIDARG);
     }
     match element_at(cpu, &a, indices) {
@@ -586,11 +821,14 @@ pub fn safe_array_get_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 || !cpu.bus.guest_probe(out, a.element as usize, true) {
         return Some(E_INVALIDARG);
     }
+    if indices == 0 {
+        return Some(E_INVALIDARG);
+    }
     let Some(p) = element_at(cpu, &a, indices) else {
         return Some(DISP_E_BADINDEX);
     };
     let mut calls = Vec::new();
-    if !copy_element(cpu, a.vt, out, p, &mut calls) {
+    if !copy_element(cpu, a.ty(), out, p, &mut calls) {
         return run(cpu, E_OUTOFMEMORY, calls);
     }
     run(cpu, S_OK, calls)
@@ -606,6 +844,9 @@ pub fn safe_array_put_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(a) = describe(cpu, at) else {
         return Some(E_INVALIDARG);
     };
+    if indices == 0 {
+        return Some(E_INVALIDARG);
+    }
     let Some(p) = element_at(cpu, &a, indices) else {
         return Some(DISP_E_BADINDEX);
     };
@@ -620,8 +861,8 @@ pub fn safe_array_put_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 return Some(E_OUTOFMEMORY);
             }
             cpu.bus.guest_write_32(scratch, value);
-            clear_element(cpu, a.vt, p, &mut releases);
-            let ok = copy_element(cpu, a.vt, p, scratch, &mut calls);
+            clear_element(cpu, a.ty(), p, &mut releases);
+            let ok = copy_element(cpu, a.ty(), p, scratch, &mut calls);
             crate::win32::ole32::task_free(cpu, scratch);
             ok
         }
@@ -629,8 +870,8 @@ pub fn safe_array_put_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if value == 0 || !cpu.bus.guest_probe(value, a.element as usize, false) {
                 return Some(E_INVALIDARG);
             }
-            clear_element(cpu, a.vt, p, &mut releases);
-            copy_element(cpu, a.vt, p, value, &mut calls)
+            clear_element(cpu, a.ty(), p, &mut releases);
+            copy_element(cpu, a.ty(), p, value, &mut calls)
         }
     };
     calls.extend(releases);
@@ -646,6 +887,10 @@ pub fn safe_array_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     com::write_out(cpu, out, 0);
     if at == 0 {
         return Some(S_OK);
+    }
+    // A descriptor whose element size the program hasn't set yet.
+    if cpu.bus.guest_probe(at + ELEMENT, 4, false) && cpu.bus.guest_read_32(at + ELEMENT) == 0 {
+        return Some(E_INVALIDARG);
     }
     let mut calls = Vec::new();
     let copy = copy(cpu, at, &mut calls);
@@ -707,26 +952,28 @@ pub fn safe_array_destroy_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DISP_E_ARRAYISLOCKED);
     }
     let mut calls = Vec::new();
-    for i in 0..a.count() {
-        clear_element(cpu, a.vt, a.data + i * a.element, &mut calls);
+    for i in 0..a.elements() {
+        clear_element(cpu, a.ty(), a.data + i * a.element, &mut calls);
     }
-    if free_data(cpu, &a) {
+    if a.data != 0 && free_data(cpu, &a, &mut calls) {
         cpu.bus.guest_write_32(at + DATA, 0);
     }
     run(cpu, S_OK, calls)
 }
 
-/// SafeArrayDestroyDescriptor(array).
+/// SafeArrayDestroyDescriptor(array): an array of records lets go of
+/// its IRecordInfo.
 pub fn safe_array_destroy_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
-    if describe(cpu, at).is_none() {
+    let Some(a) = describe(cpu, at) else {
         return Some(E_INVALIDARG);
-    }
+    };
     if cpu.bus.guest_read_32(at + LOCKS) != 0 {
         return Some(DISP_E_ARRAYISLOCKED);
     }
-    free_descriptor(cpu, at);
-    Some(S_OK)
+    let mut calls = Vec::new();
+    free_descriptor_of(cpu, &a, &mut calls);
+    run(cpu, S_OK, calls)
 }
 
 /// SafeArrayRedim(array, bound): the last dimension of the program's
@@ -745,7 +992,7 @@ pub fn safe_array_redim(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let n = cpu.bus.guest_read_32(bound);
     let low = cpu.bus.guest_read_32(bound + 4);
-    let old = a.count();
+    let old = a.elements();
     // The elements of each step of the dimension that changes: the
     // other dimensions' counts, which an empty array has too.
     let inner = a.bounds[1..]
@@ -758,7 +1005,7 @@ pub fn safe_array_redim(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut calls = Vec::new();
     for i in new.min(old)..old {
-        clear_element(cpu, a.vt, a.data + i * a.element, &mut calls);
+        clear_element(cpu, a.ty(), a.data + i * a.element, &mut calls);
     }
     let data = crate::win32::ole32::task_alloc(cpu, (new * a.element).max(1));
     if data == 0 {
@@ -769,15 +1016,324 @@ pub fn safe_array_redim(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut b = vec![0; keep];
     cpu.bus.guest_read_bytes(a.data, &mut b);
     cpu.bus.guest_write_bytes(data, &b);
-    crate::win32::ole32::task_free(cpu, a.data);
+    if a.record != 0 {
+        // The records let go of are cleared where they are, first.
+        calls.push(crate::win32::ole32::task_free_call(cpu, a.data));
+    } else {
+        crate::win32::ole32::task_free(cpu, a.data);
+    }
     cpu.bus.guest_write_32(at + DATA, data);
     cpu.bus.guest_write_32(at + BOUNDS, n);
     cpu.bus.guest_write_32(at + BOUNDS + 4, low);
     run(cpu, S_OK, calls)
 }
 
+const E_POINTER: u32 = 0x8000_4003;
+
+/// The descriptor's count of dimensions as SafeArrayAllocDescriptor
+/// takes one: 1 to 65535.
+fn dims_ok(dims: u32) -> bool {
+    (1..=MAX_DIMS).contains(&dims)
+}
+
+/// SafeArrayAllocDescriptorEx(vt, dims, out): a descriptor with no data
+/// whose features say what its elements are: an IID for interfaces
+/// (IID_IUnknown, or IID_IDispatch for VT_DISPATCH), room for an
+/// IRecordInfo for records, the VARTYPE for any other type, which isn't
+/// checked. Its element size is the type's, 0 for a type an array can't
+/// hold.
+pub fn safe_array_alloc_descriptor_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[vt, dims, out] = args else {
+        unreachable!()
+    };
+    if !dims_ok(dims) {
+        return Some(E_INVALIDARG);
+    }
+    if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
+        return Some(E_POINTER);
+    }
+    let at = new_descriptor_ex(cpu, vt as u16, dims);
+    if at == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    com::write_out(cpu, out, at);
+    Some(S_OK)
+}
+
+/// SafeArrayCreateEx(vt, dims, bounds, extra): SafeArrayCreate's array,
+/// whose interfaces' IID is the one at `extra` when it isn't NULL; for
+/// VT_RECORD, `extra` is the records' IRecordInfo, which the array keeps
+/// a reference to and asks for their size (what GetSize leaves in the
+/// size, even if it fails). NULL without bounds, or without an
+/// IRecordInfo for records.
+pub fn safe_array_create_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[vt, dims, bounds, extra] = args else {
+        unreachable!()
+    };
+    let vt = vt as u16;
+    if bounds == 0 || !dims_ok(dims) || !cpu.bus.guest_probe(bounds, 8 * dims as usize, false) {
+        return Some(0);
+    }
+    let list: Vec<(u32, i32)> = (0..dims)
+        .rev()
+        .map(|i| {
+            let b = bounds + 8 * i;
+            (
+                cpu.bus.guest_read_32(b),
+                cpu.bus.guest_read_32(b + 4) as i32,
+            )
+        })
+        .collect();
+    if vt == VT_RECORD {
+        if extra == 0 {
+            return Some(0);
+        }
+        let at = new_descriptor_ex(cpu, VT_RECORD, dims);
+        if at == 0 {
+            return Some(0);
+        }
+        write_bounds(cpu, at, &list);
+        cpu.bus.guest_write_32(at - 4, extra);
+        let vars = vec![super::CREATE_RECORDS, at, extra];
+        return crate::win32::task::start(cpu, crate::win32::task::OLEAUT32_OBJECTS, vars, 0);
+    }
+    let Some(a) = create(cpu, vt, 0, &list) else {
+        return Some(0);
+    };
+    let features = cpu.bus.guest_read_16(a.at + FEATURES);
+    if features & FADF_HAVEIID != 0 && extra != 0 && cpu.bus.guest_probe(extra, 16, false) {
+        let mut iid = [0u8; 16];
+        cpu.bus.guest_read_bytes(extra, &mut iid);
+        cpu.bus.guest_write_bytes(a.at - PREFIX, &iid);
+    }
+    Some(a.at)
+}
+
+/// SafeArrayCreateEx's task for an array of records (variables: the
+/// kind, the descriptor, the IRecordInfo): AddRef, GetSize into the
+/// descriptor's element size, then the data. Returns the array, or NULL
+/// when memory is out.
+pub fn create_records_step(cpu: &mut Cpu, t: &mut crate::win32::task::Task) -> crate::win32::task::Next {
+    use crate::win32::task::Next;
+    let (at, record) = (t.var(1), t.var(2));
+    let method = |cpu: &mut Cpu, i| crate::win32::ole32::method(cpu, record, i);
+    match t.step {
+        0 => match method(cpu, 1) {
+            Some(m) => Next::call(m, &[record], 1),
+            None => Next::Done(0),
+        },
+        1 => match method(cpu, GET_SIZE) {
+            Some(m) => Next::call(m, &[record, at + ELEMENT], 2),
+            None => Next::Done(0),
+        },
+        3 => Next::Done(0),
+        _ => {
+            // What GetSize returned doesn't matter: the size is what it
+            // left there.
+            if alloc_data(cpu, at) {
+                return Next::Done(at);
+            }
+            free_descriptor(cpu, at);
+            match method(cpu, 2) {
+                Some(m) => Next::Call {
+                    target: m,
+                    args: vec![record],
+                    step: 3,
+                },
+                None => Next::Done(0),
+            }
+        }
+    }
+}
+
+/// SafeArrayCopyData(source, target): the elements of `source` copied
+/// over those of `target`, which are let go of first. The two must have
+/// the same dimensions, counts and element size, else E_INVALIDARG.
+pub fn safe_array_copy_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[from, to] = args else { unreachable!() };
+    let (Some(a), Some(b)) = (describe(cpu, from), describe(cpu, to)) else {
+        return Some(E_INVALIDARG);
+    };
+    let counts = |x: &Array| x.bounds.iter().map(|&(n, _)| n).collect::<Vec<_>>();
+    if a.element != b.element || counts(&a) != counts(&b) || a.vt != b.vt {
+        return Some(E_INVALIDARG);
+    }
+    if a.data == 0 || b.data == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let mut releases = Vec::new();
+    for i in 0..b.count() {
+        clear_element(cpu, b.ty(), b.data + i * b.element, &mut releases);
+    }
+    let mut calls = Vec::new();
+    for i in 0..a.count() {
+        let (t, f) = (b.data + i * a.element, a.data + i * a.element);
+        copy_element(cpu, a.ty(), t, f, &mut calls);
+    }
+    // The old elements go before the new copies are made of records,
+    // whose RecordCopy writes over them.
+    releases.extend(calls);
+    run(cpu, S_OK, releases)
+}
+
+/// The features of the array at `at`, if it has a descriptor there.
+fn features(cpu: &mut Cpu, at: u32) -> Option<u16> {
+    describe(cpu, at).map(|_| cpu.bus.guest_read_16(at + FEATURES))
+}
+
+/// SafeArrayGetIID(array, out): the IID of an array that has one
+/// (FADF_HAVEIID), else E_INVALIDARG.
+pub fn safe_array_get_iid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, out] = args else { unreachable!() };
+    if features(cpu, at).is_none_or(|f| f & FADF_HAVEIID == 0)
+        || !cpu.bus.guest_probe(out, 16, true)
+    {
+        return Some(E_INVALIDARG);
+    }
+    let mut iid = [0u8; 16];
+    cpu.bus.guest_read_bytes(at - PREFIX, &mut iid);
+    cpu.bus.guest_write_bytes(out, &iid);
+    Some(S_OK)
+}
+
+/// SafeArraySetIID(array, iid): the IID of an array that has one
+/// (FADF_HAVEIID), else E_INVALIDARG.
+pub fn safe_array_set_iid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, iid] = args else { unreachable!() };
+    if features(cpu, at).is_none_or(|f| f & FADF_HAVEIID == 0)
+        || !cpu.bus.guest_probe(iid, 16, false)
+    {
+        return Some(E_INVALIDARG);
+    }
+    let mut b = [0u8; 16];
+    cpu.bus.guest_read_bytes(iid, &mut b);
+    cpu.bus.guest_write_bytes(at - PREFIX, &b);
+    Some(S_OK)
+}
+
+/// SafeArrayGetRecordInfo(array, out): the IRecordInfo of an array of
+/// records, with a reference added, else E_INVALIDARG.
+pub fn safe_array_get_record_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, out] = args else { unreachable!() };
+    if features(cpu, at).is_none_or(|f| f & FADF_RECORD == 0)
+        || !cpu.bus.guest_probe(out, 4, true)
+    {
+        return Some(E_INVALIDARG);
+    }
+    let record = cpu.bus.guest_read_32(at - 4);
+    com::write_out(cpu, out, record);
+    let mut calls = Vec::new();
+    if let Some(m) = crate::win32::ole32::method(cpu, record, 1) {
+        calls.push(vec![m, record]);
+    }
+    run(cpu, S_OK, calls)
+}
+
+/// SafeArraySetRecordInfo(array, record): the IRecordInfo of an array of
+/// records, with a reference added to the new one and the old one's let
+/// go of, else E_INVALIDARG.
+pub fn safe_array_set_record_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, record] = args else { unreachable!() };
+    if features(cpu, at).is_none_or(|f| f & FADF_RECORD == 0) {
+        return Some(E_INVALIDARG);
+    }
+    let old = cpu.bus.guest_read_32(at - 4);
+    cpu.bus.guest_write_32(at - 4, record);
+    let mut calls = Vec::new();
+    if let Some(m) = crate::win32::ole32::method(cpu, record, 1) {
+        calls.push(vec![m, record]);
+    }
+    if let Some(m) = crate::win32::ole32::method(cpu, old, 2) {
+        calls.push(vec![m, old]);
+    }
+    run(cpu, S_OK, calls)
+}
+
 /// VariantCopyInd(dest, src): a copy of the value a VT_BYREF VARIANT
 /// points to, or VariantCopy's of any other.
+/// VariantChangeType where an array is the value or the type: an array
+/// of VT_UI1 to a BSTR of its bytes and a BSTR to such an array, as
+/// BstrFromVector and VectorFromBstr make them, and an array to a copy
+/// of its own type. Other changes of arrays are DISP_E_TYPEMISMATCH.
+pub fn change_array(cpu: &mut Cpu, dest: u32, src: u32, vt: u16) -> Option<u32> {
+    let given = cpu.bus.guest_read_16(src);
+    if given & VT_ARRAY != 0 && vt == given & !VT_BYREF {
+        if dest == src {
+            return Some(S_OK);
+        }
+        return variant_copy_ind(cpu, &[dest, src]);
+    }
+    let mut p = cpu.bus.guest_read_32(src + 8);
+    if given & VT_BYREF != 0 {
+        if !cpu.bus.guest_probe(p, 4, false) {
+            return Some(E_INVALIDARG);
+        }
+        p = cpu.bus.guest_read_32(p);
+    }
+    let (out_vt, value) = if given & !VT_BYREF == VT_ARRAY | VT_UI1 && vt == VT_BSTR {
+        let Some(a) = describe(cpu, p) else {
+            return Some(E_INVALIDARG);
+        };
+        if a.vt != VT_UI1 || a.data == 0 {
+            return Some(super::variant::DISP_E_TYPEMISMATCH);
+        }
+        let mut bytes = vec![0u8; a.count() as usize];
+        cpu.bus.guest_read_bytes(a.data, &mut bytes);
+        let s = super::bstr_of_bytes(cpu, &bytes);
+        if s == 0 {
+            return Some(E_OUTOFMEMORY);
+        }
+        (VT_BSTR, s)
+    } else if given & !VT_BYREF == VT_BSTR && vt == VT_ARRAY | VT_UI1 {
+        let n = if p == 0 { 0 } else { cpu.bus.guest_read_32(p - 4) };
+        let Some(b) = create(cpu, VT_UI1, 1, &[(n, 0)]) else {
+            return Some(E_OUTOFMEMORY);
+        };
+        let mut bytes = vec![0u8; n as usize];
+        cpu.bus.guest_read_bytes(p, &mut bytes);
+        cpu.bus.guest_write_bytes(b.data, &bytes);
+        (vt, b.at)
+    } else {
+        return Some(super::variant::DISP_E_TYPEMISMATCH);
+    };
+    // What `dest` held goes, the source too when it is `dest`.
+    let mut calls = Vec::new();
+    clear_variant(cpu, dest, &mut calls);
+    cpu.bus.guest_fill(dest, 16, 0);
+    cpu.bus.guest_write_16(dest, out_vt);
+    cpu.bus.guest_write_32(dest + 8, value);
+    run(cpu, S_OK, calls)
+}
+
+/// The value of the type `base` that `p` points to, as a VARIANT of its
+/// own.
+pub fn deref(cpu: &mut Cpu, base: u16, p: u32) -> Result<[u8; 16], u32> {
+    let mut value = [0u8; 16];
+    if base == VT_VARIANT || base == VT_DECIMAL {
+        if !cpu.bus.guest_probe(p, 16, false) {
+            return Err(E_INVALIDARG);
+        }
+        cpu.bus.guest_read_bytes(p, &mut value);
+        // A DECIMAL fills the VARIANT but for the type, over its
+        // reserved word.
+        if base == VT_DECIMAL {
+            value[..2].copy_from_slice(&base.to_le_bytes());
+        }
+    } else {
+        let size = if base & VT_ARRAY != 0 {
+            4
+        } else {
+            element_size(base).ok_or(super::variant::DISP_E_BADVARTYPE)? as usize
+        };
+        if !cpu.bus.guest_probe(p, size, false) {
+            return Err(E_INVALIDARG);
+        }
+        cpu.bus.guest_read_bytes(p, &mut value[8..8 + size]);
+        value[..2].copy_from_slice(&base.to_le_bytes());
+    }
+    Ok(value)
+}
+
 pub fn variant_copy_ind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[dest, src] = args else { unreachable!() };
     if !cpu.bus.guest_probe(dest, 16, true) || !cpu.bus.guest_probe(src, 16, false) {
@@ -787,30 +1343,11 @@ pub fn variant_copy_ind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if vt & VT_BYREF == 0 {
         return super::variant::variant_copy(cpu, args);
     }
-    let base = vt & !VT_BYREF;
     let p = cpu.bus.guest_read_32(src + 8);
-    // The value it points to, as a VARIANT of its own.
-    let mut value = [0u8; 16];
-    if base == VT_VARIANT {
-        if !cpu.bus.guest_probe(p, 16, false) {
-            return Some(E_INVALIDARG);
-        }
-        cpu.bus.guest_read_bytes(p, &mut value);
-    } else {
-        let size = if base & VT_ARRAY != 0 {
-            4
-        } else {
-            match element_size(base) {
-                Some(n) => n as usize,
-                None => return Some(super::variant::DISP_E_BADVARTYPE),
-            }
-        };
-        if !cpu.bus.guest_probe(p, size, false) {
-            return Some(E_INVALIDARG);
-        }
-        cpu.bus.guest_read_bytes(p, &mut value[8..8 + size]);
-        value[..2].copy_from_slice(&base.to_le_bytes());
-    }
+    let value = match deref(cpu, vt & !VT_BYREF, p) {
+        Ok(v) => v,
+        Err(e) => return Some(e),
+    };
     let scratch = crate::win32::ole32::task_alloc(cpu, 16);
     if scratch == 0 {
         return Some(E_OUTOFMEMORY);

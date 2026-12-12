@@ -631,12 +631,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             task_free(cpu, scratch);
             if let Some(m) = crate::win32::ole32::method(cpu, object, 2) {
-                calls.push((m, object));
+                calls.push(vec![m, object]);
             }
             t.vars.truncate(V_ARGS + count);
-            for (m, p) in calls {
-                t.vars.extend([m, p]);
-            }
+            push_calls(t, calls);
             release_next(t, count)
         }
         4 => release_next(t, count),
@@ -703,9 +701,7 @@ fn forward_get(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         task_free(cpu, block);
         t.set(V_HRESULT, DISP_E_NOTACOLLECT);
         t.vars.truncate(V_ARGS + count);
-        for (m, p) in calls {
-            t.vars.extend([m, p]);
-        }
+        push_calls(t, calls);
         return release_next(t, count);
     };
     task_free(cpu, block);
@@ -749,11 +745,26 @@ fn forward_vars(t: &Task) -> (u32, u32, u32) {
 
 /// The next of the Release calls (method, object) after the call's
 /// arguments, or the end with the HRESULT once there are none.
+/// Keep `calls` in the task's variables after its arguments, the last
+/// to make first: each call's arguments in reverse, its function and
+/// its count of arguments, which release_next takes from the end.
+fn push_calls(t: &mut Task, calls: super::safearray::Calls) {
+    for call in calls.into_iter().rev() {
+        t.vars.extend(call[1..].iter().rev());
+        t.vars.extend([call[0], call.len() as u32 - 1]);
+    }
+}
+
+/// Make the next of the calls push_calls kept, or return the HRESULT.
 fn release_next(t: &mut Task, count: usize) -> Next {
     if t.vars.len() >= V_ARGS + count + 2 {
-        let p = t.vars.pop().unwrap_or(0);
-        let m = t.vars.pop().unwrap_or(0);
-        return Next::call(m, &[p], 4);
+        let n = t.vars.pop().unwrap_or(0) as usize;
+        let target = t.vars.pop().unwrap_or(0);
+        let mut args = Vec::with_capacity(n);
+        for _ in 0..n {
+            args.push(t.vars.pop().unwrap_or(0));
+        }
+        return Next::call(target, &args, 4);
     }
     Next::Done(t.var(V_HRESULT))
 }
