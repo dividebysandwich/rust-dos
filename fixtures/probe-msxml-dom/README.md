@@ -71,9 +71,9 @@ Windows machine), the program from the `run=` line of `WIN.INI`:
 `results-win98se-msxml3-86box.txt`. The MSXML 3 was the one Etherlords
 II's setup installs.
 
-The built-in Windows 98 SE of rust-dos ran it through the same script
-on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
-`results-rust-dos-branch.txt`.
+The built-in Windows 98 SE of rust-dos ran the same program through
+the same script on main at bc83f6175, `results-rust-dos-main.txt`, and
+on this branch at 18df226ae, `results-rust-dos-branch.txt`.
 
 ## Results
 
@@ -109,59 +109,60 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
 - **Comparing in a filter.** A filter compares what a relative path
   takes with a quoted string, a number or what another path takes. The
   path's steps are those of a pattern, with filters and `//` (`s/t`,
-  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`). On the left,
-  a path of one step takes only its first node (`sets`: `*[v=3]`
-  selects `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`),
-  and a longer one every node, the comparison holding if it holds for
-  one (`paths3`: `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`).
-  On the right, only the first node of any path counts (`paths3`:
-  `*[@id=s/t]` doesn't select id "z" there; `paths`, `paths2`,
-  `shapes`, `shapes2`, `parent`). A string or a number may stand on the
-  left of any operator, and is then compared with the node's text
-  (`shapes2`, `margin2`: `[2<@id]` selects id "3"); a number there
-  takes the margin below from itself, so `[1=@id]` doesn't select
-  "1e400" where `[@id=1]` does. The node's text is
-  trimmed of spaces, tabs and line ends, whether preserveWhiteSpace is
-  on or off, an attribute's too, on the right as on the left; the
-  quoted string isn't (`strings`: `[@id='2']` selects id " 2 ",
-  `[@id=' 2 ']` selects nothing; `equal`: `[@id=inf]` selects id "2"
-  with `<inf> 2 </inf>`; `marks`). With a string or a node, the texts
-  compare in the ANSI code page as CompareStringA orders them, lower
-  case before upper case and "co-op" after "coop" (`order`, `allops`,
-  `pathorder`; the CompareStringA lines give the same order), and are
-  equal where it finds them equal: "æ" equals "ae" and "ß" equals "ss"
-  (`equal`), and two Cyrillic words of three letters, which code page
-  1252 lacks, are equal, where "α" and "β" aren't and "e" with a
-  combining acute and "é" aren't (`marks`). `$i..$` operators compare
-  without case; `$EQ$` makes selectNodes fail. A node with nothing
-  there compares as nothing: `[@id!=2]` doesn't select an element
-  without an id. A filter of a path alone selects where the path takes
-  a node: `[.]` selects every element, `[text()]` those with a text
-  child, which with preserveWhiteSpace off a text of spaces alone
-  isn't (`equal`, `paths2`, `shapes2`, `parent`).
+  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`). On the left, a
+  path of one step takes only its first node (`sets`: `*[v=3]` selects
+  `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`), and a
+  longer one every node, the comparison holding if it holds for one
+  (`paths3`: `*[s/t='z']` selects `<c><s><t>y</t><t>z</t></s></c>`). On
+  the right, only the first node of any path counts (`paths3`:
+  `*[@id=s/t]` doesn't select id "z" there; `paths`, `paths2`, `shapes`,
+  `shapes2`, `parent`). A string or a number may stand on the left of
+  any operator, and is then compared with the node's text (`shapes2`,
+  `margin2`: `[2<@id]` selects id "3"); a number there takes the margin
+  below from itself, so `[1=@id]` doesn't select "1e400" where `[@id=1]`
+  does. The node's text is trimmed of spaces, tabs and line ends,
+  whether preserveWhiteSpace is on or off, an attribute's too, on the
+  right as on the left; the quoted string isn't (`strings`: `[@id='2']`
+  selects id " 2 ", `[@id=' 2 ']` selects nothing; `equal`: `[@id=inf]`
+  selects id "2" with `<inf> 2 </inf>`; `marks`). With a string or a
+  node, the texts compare in the ANSI code page as CompareStringA orders
+  them (the probe ran only under code page 1252), lower case before
+  upper case and "co-op" after "coop" (`order`, `allops`, `pathorder`;
+  the CompareStringA lines give the same order), and are equal where it
+  finds them equal: "æ" equals "ae" and "ß" equals "ss" (`equal`), and
+  two Cyrillic words of three letters, which code page 1252 lacks, are
+  equal, where "α" and "β" aren't and "e" with a combining acute and "é"
+  aren't (`marks`). `$i..$` operators compare without case; `$EQ$` makes
+  selectNodes fail. A node with nothing there compares as nothing:
+  `[@id!=2]` doesn't select an element without an id. A filter of a path
+  alone selects where the path takes a node: `[.]` selects every
+  element, `[text()]` those with a text child, which with
+  preserveWhiteSpace off a text of spaces alone isn't (`equal`,
+  `paths2`, `shapes2`, `parent`).
 - **Filters in the order written.** Each filter of a step applies to
   what the ones before it kept: `*[0][@id=2]` selects nothing where the
   first element's id is "1", and `*[@id=2][1]` selects the second
   element with id "2" (`mixed`).
 - **Comparing with a number.** A filter's value may be a number without
-  quotes, as in Etherlords' mission files (`player[@id=1]`): an optional `-`
-  followed by spaces or tabs if any, digits, then `.` and digits if any,
-  then an exponent if any (`e`, `E`, `d` or `D`, a sign if any, digits).
-  `2`, `- 2`, `2.`, `2e-1`, `2D1`, `1e400` (infinity) and `1e-400` (0) are
-  numbers; `+2`, `.5`, `-.5`, `-`, `1.2.3`, `--2`, `2x`, `2e`, `2,0` and
-  `0x2` make selectNodes fail with E_FAIL (`numbers`, `patnum`, `precision`,
-  `tokens`, `shapes`). The text it is compared with reads as VarR8FromStr
-  reads it, which the `VarR8FromStr` lines show for the same texts:
-  "02", " 2 ", "+2", "2e0", "2d0", "&H2", "$2", "(2)" (-2), "2-" (-2), "1,000"
-  (1000), "&O7" (7, `equal`) and "\t2\n" are numbers, and "x", "2x", "2 3",
-  "0x2", "inf", "nan", "1.#INF", "" and a no-break space before "2" aren't.
-  A text that isn't a number compares as nothing, so no operator selects it.
-  The two are equal when the text's number `t` is within a millionth of |t|
-  of the pattern's, and otherwise ordered as numbers (`margin`: 1.000001
-  equals 1, 1.000002 and 0.999999 don't, which puts the factor between
-  0.999999 and 1.000001 millionths; `precision`: 2147483649 equals
-  2147483648). "1e400" reads as infinity, which equals every number
-  (`texts`, `margin`).
+  quotes, as in Etherlords' mission files (`player[@id=1]`): an optional
+  `-` followed by spaces or tabs if any, digits, then `.` and digits if
+  any, then an exponent if any (`e`, `E`, `d` or `D`, a sign if any,
+  digits). `2`, `- 2`, `2.`, `2e-1`, `2D1`, `1e400` (infinity) and
+  `1e-400` (0) are numbers; `+2`, `.5`, `-.5`, `-`, `1.2.3`, `--2`,
+  `2x`, `2e`, `2,0` and `0x2` make selectNodes fail with E_FAIL
+  (`numbers`, `patnum`, `precision`, `tokens`, `shapes`). The text it is
+  compared with reads as VarR8FromStr reads it, which the `VarR8FromStr`
+  lines show for the same texts: "02", " 2 ", "+2", "2e0", "2d0", "&H2",
+  "$2", "(2)" (-2), "2-" (-2), "1,000" (1000), "&O7" (7, `equal`) and
+  "\t2\n" are numbers, and "x", "2x", "2 3", "0x2", "inf", "nan",
+  "1.#INF", "" and a no-break space before "2" aren't. A text that isn't
+  a number compares as nothing, so no operator selects it. The two are
+  equal when the text's number `t` is within a millionth of |t| of the
+  pattern's, and otherwise ordered as numbers (`margin`: 1.000001 equals
+  1, 1.000002 and 0.999999 don't, which puts the factor between 0.999999
+  and 1.000001 millionths; `precision`: 2147483649 equals 2147483648).
+  "1e400" reads as infinity, which equals every number (`texts`,
+  `margin`).
 - **Attributes keep their white space.** getAttribute keeps a tab and
   a line end written literally in an attribute (`b` and `e` in
   `space`), where XML 1.0's section 3.3.3 turns them into spaces, and
@@ -184,22 +185,22 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
   with a space is read, but not after a `$not$`, and `$not$ (not(...))`
   is (`join`, `shapes2`, `shapes3`).
 - **OLE Automation.** VarParseNumFromStr reads "2d1" as 2 with the
-  exponent 1; VarR8FromStr and VariantChangeType to VT_R8 make
-  "1e400" infinity, where VarR4FromStr gives DISP_E_OVERFLOW.
-  VarNumFromParseNum gives "1e400" as VT_R8 infinity when VTBIT_R8 is
-  allowed, alone or with VTBIT_R4, VTBIT_I4 or VTBIT_DECIMAL, and
-  DISP_E_OVERFLOW for VTBIT_R4 alone. VarR8FromStr and
-  VariantChangeType to VT_R8 give -0 for "-0", "-0.0" and "-1e-400"
-  (the bytes lines). VariantChangeType to VT_BOOL takes "True",
-  "false" and "#TRUE#", but not " TRUE " or a no-break space before
-  "True", and reads anything else as a double: "0.4", "0.5", "-0.4",
-  "1.5", "2d-1", "1e-320" and "1e400" are true, "1e-400" false. An
-  exponent that takes the power of ten past an i32, counted after
-  trailing zeros move into it ("1e99999999999", "1e2147483648",
-  "1e-99999999999", "0.1e-2147483648", "10e2147483647"), isn't read:
-  VarParseNumFromStr stops before it and gives DISP_E_OVERFLOW, or
-  DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, and VarR8FromStr and
-  VariantChangeType give DISP_E_TYPEMISMATCH.
+  exponent 1; VarR8FromStr and VariantChangeType to VT_R8 make "1e400"
+  infinity, where VarR4FromStr gives DISP_E_OVERFLOW. VarNumFromParseNum
+  gives "1e400" as VT_R8 infinity when VTBIT_R8 is allowed, alone or
+  with VTBIT_R4, VTBIT_I4 or VTBIT_DECIMAL, and DISP_E_OVERFLOW for
+  VTBIT_R4 alone. VarR8FromStr and VariantChangeType to VT_R8 give -0
+  for "-0", "-0.0" and "-1e-400" (the bytes lines), and "1e-310",
+  "1e-320" and "4.9e-324" read as the nearest subnormal double.
+  VariantChangeType to VT_BOOL takes "True", "false" and "#TRUE#", but
+  not " TRUE " or a no-break space before "True", and reads anything
+  else as a double: "0.4", "0.5", "-0.4", "1.5", "2d-1", "1e-320" and
+  "1e400" are true, "1e-400" false. An exponent that takes the power of
+  ten past an i32, counted after trailing zeros move into it
+  ("1e99999999999", "1e2147483648", "1e-99999999999", "0.1e-2147483648",
+  "10e2147483647"), isn't read: VarParseNumFromStr stops before it and
+  gives DISP_E_OVERFLOW, or DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, and
+  VarR8FromStr and VariantChangeType give DISP_E_TYPEMISMATCH.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and

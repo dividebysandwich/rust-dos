@@ -2017,20 +2017,20 @@ VarParseNumFromStr "1e-99999999999" in 00001FFF: hr 80020005 cDig 1 flags 000000
 VarParseNumFromStr "0.1e-2147483648" in 00001FFF: hr 80020005 cDig 1 flags 00000100 used 3 pwr10 -1
 VarParseNumFromStr "10e2147483647" in 00001FFF: hr 80020005 cDig 1 flags 00000000 used 2 pwr10 1
 VariantChangeType VT_I4 "1e99999999999": hr 80020005 vt 0
-VarR8FromStr "True": hr 80020005 12345
+VarR8FromStr "True": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
 VariantChangeType VT_BOOL "True": hr 00000000 vt 11 -1
-VarR8FromStr "false": hr 80020005 12345
+VarR8FromStr "false": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
 VariantChangeType VT_BOOL "false": hr 00000000 vt 11 0
-VarR8FromStr " TRUE ": hr 80020005 12345
+VarR8FromStr " TRUE ": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
 VariantChangeType VT_BOOL " TRUE ": hr 80020005 vt 0 0
-VarR8FromStr "#TRUE#": hr 80020005 12345
+VarR8FromStr "#TRUE#": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
 VariantChangeType VT_BOOL "#TRUE#": hr 00000000 vt 11 -1
-VarR8FromStr " True": hr 80020005 12345
+VarR8FromStr " True": hr 80020005 bytes 40 C8 1C 80 00 00 00 00
 VariantChangeType VT_BOOL " True": hr 80020005 vt 0 0
-VarR8FromStr "1e-310": hr 00000000 B.1403648B1403648Be-305
+VarR8FromStr "1e-310": hr 00000000 bytes 00 00 12 68 8B 70 E6 2B
 VariantChangeType VT_BOOL "1e-310": hr 00000000 vt 11 -1
-VarR8FromStr "1e-320": hr 00000000 B.1403648B1403648Be-305
+VarR8FromStr "1e-320": hr 00000000 bytes 00 00 00 00 00 00 07 E8
 VariantChangeType VT_BOOL "1e-320": hr 00000000 vt 11 -1
-VarR8FromStr "4.9e-324": hr 00000000 B.1403648B1403648Be-305
+VarR8FromStr "4.9e-324": hr 00000000 bytes 00 00 00 00 00 00 00 01
 VariantChangeType VT_BOOL "4.9e-324": hr 00000000 vt 11 -1
 done

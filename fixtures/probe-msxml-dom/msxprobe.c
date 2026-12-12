@@ -1389,7 +1389,8 @@ static void numbers8(void)
         double d = 12345.0;
         b = B(*t);
         hr = VarR8FromStr(b, 0x409, 0, &d);
-        fprintf(out, "VarR8FromStr \"%s\": hr %08lX %.17g\n", *t, hr, d);
+        /* Bytes: Open Watcom's printf doesn't print subnormals. */
+        bytes8("VarR8FromStr", *t, hr, d);
         VariantInit(&src);
         V_VT(&src) = VT_BSTR;
         V_BSTR(&src) = b;
