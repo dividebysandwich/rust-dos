@@ -310,7 +310,7 @@ fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
     // A file the disc hasn't, and a drive the configuration doesn't mount.
     for (program, error) in [
         ("D:\\NOPE.EXE", "no such file on drive D:"),
-        ("E:\\GAME.EXE", "E:\\GAME.EXE"),
+        ("E:\\GAME.EXE", "E:\\GAME.EXE: drive E: isn't mounted"),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
             .arg("-c")
@@ -323,4 +323,77 @@ fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
         assert!(!out.status.success());
         assert!(stderr.contains(error), "{}: {}", program, stderr);
     }
+}
+
+/// The file entry that `rust-dos` with `args` sends for the game it adds.
+fn reported_file(args: &[&str]) -> serde_json::Value {
+    let (api, requests) = almanac();
+    let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+        .args(args)
+        .args(["--name", "Test Game"])
+        .env("RUST_DOS_ALMANAC_API", &api)
+        .env_remove("RUST_DOS_ALMANAC_TOKEN")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{:?}: {}{}",
+        args,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let requests: Vec<Request> = requests.try_iter().collect();
+    let game = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.path == "/api/v1/games")
+        .unwrap();
+    let game: serde_json::Value = serde_json::from_str(&game.body).unwrap();
+    game["version"]["files"][0].clone()
+}
+
+#[test]
+fn a_dos_path_is_read_from_the_drives_the_game_starts_with() {
+    let dir = scratch("machine_drives");
+    let conf = dir.join("game.conf");
+    let conf = conf.to_str().unwrap();
+    let expected = |bytes: &[u8]| {
+        serde_json::to_value(rust_dos::almanac::file_info("RDREPORT.EXE", bytes)).unwrap()
+    };
+
+    // C: is -d's folder, as when the machine starts, over the
+    // configuration's.
+    std::fs::create_dir_all(dir.join("config_c")).unwrap();
+    std::fs::create_dir_all(dir.join("given_c")).unwrap();
+    std::fs::write(dir.join("config_c/RDREPORT.EXE"), b"MZ the configuration's").unwrap();
+    std::fs::write(dir.join("given_c/RDREPORT.EXE"), b"MZ -d's").unwrap();
+    std::fs::write(conf, "[drives]\nC=config_c\n").unwrap();
+    let program = "C:\\RDREPORT.EXE";
+    let file = reported_file(&["-c", conf, "report", program]);
+    assert_eq!(file, expected(b"MZ the configuration's"));
+    let given = dir.join("given_c");
+    let file = reported_file(&["-c", conf, "-d", given.to_str().unwrap(), "report", program]);
+    assert_eq!(file, expected(b"MZ -d's"));
+
+    // A profile's drive shows the changes the game made in its saves
+    // folder, as when it is launched, and reading it holds or makes
+    // nothing there.
+    std::fs::create_dir_all(dir.join("games/disc")).unwrap();
+    std::fs::write(dir.join("games/disc/RDREPORT.EXE"), b"MZ as installed").unwrap();
+    std::fs::write(
+        dir.join("games/test.conf"),
+        "[game]\nname=Test Game\noverlay=true\n\n[drives]\nC=disc\n\n\
+         [launch]\ngame=C:\\RDREPORT.EXE\n",
+    )
+    .unwrap();
+    let profile = ["-c", conf, "--game", "test", "report"];
+    assert_eq!(reported_file(&profile), expected(b"MZ as installed"));
+    assert!(!dir.join("saves").exists());
+    std::fs::create_dir_all(dir.join("saves/test/C")).unwrap();
+    std::fs::write(dir.join("saves/test/C/RDREPORT.EXE"), b"MZ as patched").unwrap();
+    assert_eq!(reported_file(&profile), expected(b"MZ as patched"));
+    let saves: Vec<_> = std::fs::read_dir(dir.join("saves/test"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(saves, ["C"]);
 }

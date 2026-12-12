@@ -521,6 +521,16 @@ pub fn saves_dir(games: &Path) -> PathBuf {
 /// read-only. The saves are held while the game plays (`SavesLock`): an
 /// error if another rust-dos plays it.
 pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result<(), String> {
+    if set_saves_overlays(prepared, id, saves) {
+        prepared.saves_lock = lock_saves(&saves.join(id))?;
+    }
+    Ok(())
+}
+
+/// What `overlay_drives` does to the drives, without holding the saves
+/// folder or making anything: each drive whose changes go to the game's
+/// saves gets its folder there as its overlay. Whether any did.
+pub fn set_saves_overlays(prepared: &mut Prepared, id: &str, saves: &Path) -> bool {
     let saves = saves.join(id);
     let mut overlaid = false;
     for spec in &mut prepared.drives {
@@ -537,10 +547,7 @@ pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result
         opts.overlay = Some(saves.join(crate::disk::drive_key(spec.drive)));
         overlaid = true;
     }
-    if overlaid {
-        prepared.saves_lock = lock_saves(&saves)?;
-    }
-    Ok(())
+    overlaid
 }
 
 /// Take the game `id` back to how it was installed: its folder in the

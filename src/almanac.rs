@@ -246,10 +246,11 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
 /// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
 /// on the drive that `drives` mounts there, without starting a machine:
 /// a host folder, or a CD or disk image read through the emulator's own
-/// image readers, as a program running from it reads it. The drive is
-/// mounted read-only and without its overlay folder, so nothing is
-/// written; a disk image's delta file beside it, if there is one, still
-/// shows, as it does in the machine.
+/// image readers, as a program running from it reads it. Nothing is
+/// written to the drive. The changes a machine made to it show, as they
+/// do in the machine: a disk image's delta file, and the files in the
+/// drive's overlay folder (`-overlay`, or a game's saves folder that
+/// `games::set_saves_overlays` gave it) if that folder is there.
 pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Result<Vec<u8>, String> {
     let path = crate::launch::dos_path(path)?;
     let letter = &path[..1];
@@ -257,10 +258,15 @@ pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Resul
     let spec = drives
         .iter()
         .find(|d| d.drive == drive)
-        .ok_or_else(|| format!("{}: the configuration mounts no drive {}:", path, letter))?;
+        .ok_or_else(|| format!("{}: drive {}: isn't mounted", path, letter))?;
     let mut opts = spec.opts.clone();
-    opts.read_only = true;
-    opts.overlay = None;
+    // A missing overlay folder holds no changes, and isn't made here.
+    opts.overlay = opts.overlay.filter(|dir| crate::hostfs::is_dir(dir));
+    // A disk image shows its delta read-only. A folder or an archive shows
+    // its overlay folder only on a writable mount, as in the machine, and
+    // nothing here writes to it.
+    let image = crate::hostfs::is_file(&spec.path) && !crate::archive::is_archive_name(&spec.path);
+    opts.read_only |= opts.overlay.is_none() || image;
     opts.in_place = false;
     opts.boot = false;
     let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
