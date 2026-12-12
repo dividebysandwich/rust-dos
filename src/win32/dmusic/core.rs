@@ -267,8 +267,11 @@ const KSDATAFORMAT_SUBTYPE_DIRECTMUSIC: Guid = Guid::new(
     [0xB7, 0x74, 0x00, 0x60, 0x08, 0x33, 0x16, 0xC1],
 );
 
-/// Make a port of the kind `synth`: its id.
-pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32) -> u32 {
+/// Make a port of the kind `synth`: its id. A port that
+/// IDirectMusic::CreatePort makes starts inactive, and the program
+/// activates it (DirectX SDK, IDirectMusicPort::Activate); the default
+/// port that IDirectMusicPerformance::AddPort(NULL) makes is active.
+pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32, active: bool) -> u32 {
     // Its events are sent by the process's multimedia thread.
     crate::win32::winmm::callback::ensure_thread(cpu);
     add(
@@ -277,7 +280,7 @@ pub fn new_port(cpu: &mut Cpu, synth: bool, groups: u32) -> u32 {
             p: Port {
                 synth,
                 groups,
-                active: true,
+                active,
                 queue: Vec::new(),
                 effects: Since(None),
             },
@@ -336,7 +339,7 @@ pub fn create_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if valid & 1 != 0 && !synth {
         changed = true;
     }
-    let port = new_port(cpu, synth, groups);
+    let port = new_port(cpu, synth, groups, false);
     let hr = give_new(cpu, port, &IID_IDIRECTMUSIC_PORT, out);
     if hr == S_OK && changed {
         return Some(DMUS_S_PARAMS_CHANGED);
@@ -588,7 +591,8 @@ pub fn get_channel_groups(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// IDirectMusicPort::Activate(this, active): S_FALSE when it already is
-/// or isn't.
+/// or isn't. A new port is inactive, so a program's first Activate(TRUE)
+/// gets S_OK, which Final Fantasy VIII needs to play its music.
 pub fn port_activate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = port_id(cpu, args[0]) else {
         return Some(E_INVALIDARG);

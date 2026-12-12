@@ -1426,7 +1426,7 @@ pub fn add_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if perf_mut(cpu, perf)?.default_port != 0 {
             return Some(S_OK);
         }
-        let port = core::new_port(cpu, true, 1);
+        let port = core::new_port(cpu, true, 1, true);
         let p = perf_mut(cpu, perf)?;
         p.ports.push(port);
         p.default_port = port;

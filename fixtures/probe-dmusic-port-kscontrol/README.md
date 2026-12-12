@@ -53,7 +53,8 @@ What Windows 98 SE with DirectX 7 does:
   with E_INVALIDARG.
 
 Activate(TRUE) gave DSERR_ALLOCATED (0x8878000A) in 86Box: the port
-there was inactive and couldn't open the sound card. rust-dos's port is
-active when made, and Activate(TRUE) gives S_FALSE, which the game
-takes as success; the change leaves that alone. The write latency
-fails as it did here, since no probe has read it from an active port.
+there was inactive and couldn't open the sound card. So a port that
+CreatePort makes starts inactive, and rust-dos's does too: Activate(TRUE)
+gives S_OK. Final Fantasy VIII takes S_FALSE from it as a failure and
+plays no music. The write latency fails as it did here, since no probe
+has read it from an active port.
