@@ -1559,17 +1559,20 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
-/// The rate of the built-in Windows' performance counter
-/// (QueryPerformanceFrequency): the PIT's, as on Windows 95.
-pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;
+/// The rate QueryPerformanceFrequency gives for the built-in Windows'
+/// performance counter: 1193180, as Windows 98 SE gave the probe of
+/// fixtures/probe-boot-ticks/. The counter counts the PIT's ticks, at
+/// `PIT_RATE` (`performance_ticks`), as Windows 98's VTD reads them, so
+/// it runs 2 ticks a second faster than the rate says, as on Windows.
+pub const PERFORMANCE_FREQUENCY: u64 = 1_193_180;
 
 /// The performance counter at `micros` microseconds of the machine's
-/// clock. It counts from when Windows started, as GetTickCount does
-/// (`windows_millis`): Windows 98 SE gave the probe of
+/// clock: the PIT's ticks since Windows started, as GetTickCount counts
+/// from then (`windows_millis`). Windows 98 SE gave the probe of
 /// fixtures/probe-boot-ticks/ 13618 ms of it.
 fn performance_ticks(micros: u64) -> u64 {
     let since_start = micros + WINDOWS_UPTIME_MS * 1000;
-    (since_start as u128 * PERFORMANCE_FREQUENCY as u128 / 1_000_000) as u64
+    (since_start as u128 * PIT_RATE as u128 / 1_000_000) as u64
 }
 
 /// The machine's clock in the performance counter's ticks, as

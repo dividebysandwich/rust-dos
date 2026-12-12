@@ -1007,10 +1007,10 @@ threads, and a session that holds the machine's own memory.
 
 ## Timing
 
-`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (at the PIT's
-1.193182 MHz, as Windows 95 reported) and RDTSC all come from the
-emulated clock, so a game's frame pacing follows `cycles` and is
-deterministic.
+`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (counting the
+PIT's 1.193182 MHz, while `QueryPerformanceFrequency` gives 1193180, as
+on Windows 98 SE) and RDTSC all come from the emulated clock, so a
+game's frame pacing follows `cycles` and is deterministic.
 
 ## Wine's DLLs as guest code
 
