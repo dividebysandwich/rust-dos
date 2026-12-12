@@ -210,6 +210,18 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   for rust-dos, which runs the `--run` line from its configuration's
   `[autoexec]`: on its built-in Windows 98 SE for `--kind windows`, on
   its built-in DOS for `--kind dos`. `--no-86box` runs rust-dos alone.
+- `--cd IMAGE` puts a disc (an ISO, a CUE sheet or an Alcohol 120%
+  `.mds`) in an IDE CD-ROM drive of both machines, D: unless
+  `--cd-letter` says otherwise. The run links or copies the image into
+  the work folder under plain names first (`disc.cue`, `track01.bin`
+  and on), with a CUE sheet's FILE lines rewritten, so neither 86Box
+  nor rust-dos has to quote a name with an apostrophe or spaces. In
+  86Box a batch file on `WIN.INI`'s `load=` line (before the probe's
+  line in `AUTOEXEC.BAT` for DOS) lists the drive's root into
+  `GPCD\CD.TXT` on the boot drive. If the guest didn't list it, the run
+  counts as failed and leaves `--out` as it was, so a probe of a CD
+  call never reports what a machine without the disc answered. A DOS
+  system needs its own CD-ROM driver and MSCDEX for the list.
 
 A run that ends with "no log" or "incomplete" exits with 1, and leaves
 `--out` and `--rust-dos-out` as they were: only a complete log is

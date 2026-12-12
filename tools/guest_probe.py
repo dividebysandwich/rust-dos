@@ -35,6 +35,13 @@ drive, and rust-dos runs the same line on its built-in DOS, or on its
 built-in Windows for --kind windows, at the same time. The script then
 prints how its log differs from 86Box's.
 
+--cd puts a disc in an IDE CD-ROM drive of both machines. The image is
+linked or copied into the work folder under plain names first, with a
+CUE sheet's FILE lines rewritten to match. In 86Box, a batch file that
+the system starts before the probe lists the drive's root (--cd-letter)
+into a file on the boot drive, and a run in which it didn't counts as
+failed: the guest couldn't read the disc.
+
 86Box opens a window for its machine. Nothing is typed into it.
 86Box doesn't take the run lock, so run the script under
 `rust-dos-lock shared`.
@@ -43,6 +50,8 @@ prints how its log differs from 86Box's.
 import argparse
 import datetime
 import difflib
+import functools
+import os
 import pathlib
 import shutil
 import subprocess
@@ -208,11 +217,14 @@ def copy_image(image, work, kind):
     return out, what, cyls, note
 
 
-def machine(kind, disk, what, cyls, overrides=()):
+def machine(kind, disk, what, cyls, overrides=(), cd=None):
     """The sections of the 86box.cfg that boots `disk` on the standard
-    machine of `kind`, with --set's overrides (section, key, value)."""
+    machine of `kind`, with `cd` in an IDE CD-ROM drive if given, and
+    --set's overrides (section, key, value)."""
     sections = {name: dict(keys) for name, keys in MACHINES[kind].items()}
     drives = {"fdd_01_type": "35_2hd", "fdd_02_type": "none"}
+    if cd is not None:
+        drives.update(cd_drive(cd))
     if what == "floppy":
         drives["fdd_01_fn"] = run_86box.path_value(disk)
     else:
@@ -226,6 +238,126 @@ def machine(kind, disk, what, cyls, overrides=()):
     for section, key, value in overrides:
         sections.setdefault(section, {})[key] = value
     return sections
+
+
+def cd_drive(image):
+    """The keys of an IDE CD-ROM drive, the secondary channel's master,
+    with `image` in it."""
+    return {
+        "cdrom_01_ide_channel": "1:0",
+        "cdrom_01_parameters": "8, atapi",
+        "cdrom_01_image_path": run_86box.path_value(image),
+    }
+
+
+# The CD.
+
+class CdError(Exception):
+    pass
+
+
+def cue_file_name(line):
+    """The file name of a CUE sheet's FILE line, quoted or not, or None
+    for another line. Returns (name, what follows it)."""
+    s = line.strip()
+    if s[:5].upper() != "FILE " and s.upper() != "FILE":
+        return None
+    rest = s[4:].lstrip()
+    if rest.startswith('"'):
+        end = rest.find('"', 1)
+        if end < 0:
+            raise CdError(f"a FILE line without its closing quote: {s}")
+        return rest[1:end], rest[end + 1:].strip()
+    name, _, kind = rest.partition(" ")
+    return name, kind.strip()
+
+
+def rewrite_cue(text):
+    """A CUE sheet's text with each FILE line's file renamed to a plain
+    name, track01.bin, track02.bin and so on, keeping each file's
+    extension and its type. Returns the new text and a list of (old
+    name, new name) in the order of the FILE lines."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    out, names = [], []
+    for line in text.splitlines():
+        found = cue_file_name(line)
+        if found is None:
+            out.append(line)
+            continue
+        old, kind = found
+        suffix = pathlib.PurePath(old.replace("\\", "/")).suffix.lower() or ".bin"
+        new = f"track{len(names) + 1:02d}{suffix}"
+        names.append((old, new))
+        indent = line[: len(line) - len(line.lstrip())]
+        out.append(f'{indent}FILE "{new}" {kind}'.rstrip())
+    if not names:
+        raise CdError("the CUE sheet has no FILE line")
+    return newline.join(out) + newline, names
+
+
+def link_or_copy(src, dst):
+    """A hard link to `src` at `dst` where the file system allows it,
+    else a copy: a disc image is large, and the run only reads it."""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def stage_cd(image, folder):
+    """Put the disc `image` into `folder` under plain names that no
+    configuration has to quote: disc.cue and its tracks as
+    track01.bin and on for a CUE sheet, with its FILE lines rewritten;
+    disc.mds and disc.mdf for an Alcohol 120% image; disc and the
+    image's extension for any other. Returns the path to give 86Box."""
+    image = pathlib.Path(image)
+    if not image.is_file():
+        raise CdError(f"no CD image {image}")
+    folder.mkdir(parents=True, exist_ok=True)
+    suffix = image.suffix.lower()
+    if suffix == ".cue":
+        text, names = rewrite_cue(image.read_text(encoding="latin-1"))
+        for old, new in names:
+            src = image.parent / old.replace("\\", "/")
+            if not src.is_file():
+                raise CdError(f"{image.name} names {old}, which isn't beside it")
+            link_or_copy(src, folder / new)
+        out = folder / "disc.cue"
+        out.write_text(text, encoding="latin-1", newline="")
+        return out
+    if suffix == ".mds":
+        data = [p for p in image.parent.iterdir()
+                if p.stem.lower() == image.stem.lower() and p.suffix.lower() == ".mdf"]
+        if not data:
+            raise CdError(f"no .mdf beside {image.name}")
+        link_or_copy(data[0], folder / "disc.mdf")
+    out = folder / f"disc{suffix}"
+    link_or_copy(image, out)
+    return out
+
+
+# Whether the guest reads the disc: a batch file lists the CD drive's
+# root into a file on the boot drive, and the run counts only if that
+# list is there.
+CD_CHECK_BATCH = "\\GPCD\\CHECK.BAT"
+CD_CHECK_LIST = "\\GPCD\\CD.TXT"
+
+
+def cd_check_lines(boot, letter):
+    """The lines that list the CD's root into the check's file."""
+    return [
+        f"DIR {letter}:\\ > {boot}:{CD_CHECK_LIST}",
+        f"ECHO done >> {boot}:{CD_CHECK_LIST}",
+    ]
+
+
+def cd_readable(data, letter):
+    """Whether the check's file shows the guest listing the CD's root:
+    DIR's "Directory of D:\\" line. None while the file isn't complete."""
+    if data is None or not has_line(data, "done"):
+        return None
+    want = f"directory of {letter}:\\".lower().encode()
+    return any(want in line.strip().lower() for line in data.splitlines())
 
 
 # The guest's files.
@@ -277,25 +409,40 @@ def to_lf(data):
     return data.replace(b"\r\n", b"\n")
 
 
-def install(volume, kind, puts, deletes, run, log, windows_dir):
+def install(volume, kind, puts, deletes, run, log, windows_dir, cd_letter=None, boot="C"):
     """Write the probe's files, delete the old log, and make the system
-    start `run`. Returns a line that says what start line it replaced."""
+    start `run`. With `cd_letter`, also make it list that drive's root
+    into CD_CHECK_LIST on the `boot` drive: on Windows from a batch file
+    on WIN.INI's load= line, which starts before run=, on DOS from
+    AUTOEXEC.BAT before `run`. Returns a line that says what start line
+    it replaced."""
     for path in deletes:
         volume.delete(path)
     for host, guest in puts:
         volume.write_file(guest, host.read_bytes())
     volume.delete(log)
+    volume.delete(CD_CHECK_LIST)
+    check = cd_check_lines(boot, cd_letter) if cd_letter else []
     if kind == "windows":
         ini = windows_dir.rstrip("\\/") + "\\WIN.INI"
         text = volume.read_file(ini).decode("latin-1")
         text, old = set_ini_value(text, "windows", "run", run)
+        if check:
+            batch = "".join(line + "\r\n" for line in check)
+            volume.write_file(CD_CHECK_BATCH, batch.encode("latin-1"))
+            load = f"{boot}:{CD_CHECK_BATCH}"
+            text, old_load = set_ini_value(text, "windows", "load", load)
+            if old_load:
+                text, _ = set_ini_value(text, "windows", "load", f"{load} {old_load}")
         volume.write_file(ini, text.encode("latin-1"))
         return f"WIN.INI's run= was {old!r}" if old else None
     try:
         text = volume.read_file("\\AUTOEXEC.BAT").decode("latin-1")
     except fat_image.FatError:
         text = ""
-    volume.write_file("\\AUTOEXEC.BAT", append_line(text, run).encode("latin-1"))
+    for line in check + [run]:
+        text = append_line(text, line)
+    volume.write_file("\\AUTOEXEC.BAT", text.encode("latin-1"))
     return None
 
 
@@ -337,6 +484,20 @@ def has_line(data, text):
     return any(line.strip() == want for line in data.splitlines())
 
 
+def wait_cd_check(read, proc, letter, settle, poll=2.0):
+    """Wait, while 86Box runs, until the CD check's file is complete, for
+    `settle` seconds at most. Returns cd_readable's answer: None if the
+    file never came."""
+    start = time.monotonic()
+    while True:
+        state = cd_readable(read(), letter)
+        if state is not None or proc.poll() is not None:
+            return state
+        if time.monotonic() - start >= settle:
+            return None
+        time.sleep(poll)
+
+
 def wait(runs, timeout, done, settle, poll=2.0):
     """Wait until each run's log is complete, or its process ends, or
     `timeout` seconds pass."""
@@ -352,15 +513,19 @@ def wait(runs, timeout, done, settle, poll=2.0):
 
 # rust-dos.
 
-def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se"):
+def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None,
+                   cd_letter="D"):
     """Run the probe on rust-dos's built-in DOS or Windows (`version`,
-    its win32_version), with a folder as the guest's drive. Returns
-    (process, the log's host path)."""
+    its win32_version), with a folder as the guest's drive and `cd`, if
+    given, in a CD-ROM drive at `cd_letter`. Returns (process, the log's
+    host path)."""
     folder = work / "rust-dos"
     drives = ({guest_drive(g) for _, g in puts} | {guest_drive(log_path)}) - {None}
     if len(drives) > 1:
         raise SystemExit(f"--rust-dos needs the files on one drive, not {sorted(drives)}")
     letter = drives.pop() if drives else "C"
+    if cd is not None and letter == cd_letter:
+        raise SystemExit(f"the probe's files and the CD are both on {letter}:")
     root = folder / "drive"
     root.mkdir(parents=True)
     for host, guest in puts:
@@ -373,12 +538,17 @@ def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se"):
         lines = [f"win32_version={version}" if l.startswith("win32_version=") else l
                  for l in lines]
     args = [exe, "--hidden", "--audio-output", "null"]
+    mounts = []
     if letter == "C":
         args += ["-d", str(root)]
     else:
         (folder / "c").mkdir()
         args += ["-d", str(folder / "c")]
-        lines += ["", "[drives]", f'{letter}="{root.as_posix()}"']
+        mounts.append(f'{letter}="{root.as_posix()}"')
+    if cd is not None:
+        mounts.append(f'{cd_letter}="{pathlib.Path(cd).resolve().as_posix()}" cdrom')
+    if mounts:
+        lines += ["", "[drives]"] + mounts
     lines += ["", "[autoexec]", f"{letter}:", run]
     conf = folder / "rust-dos.conf"
     conf.write_text("\n".join(lines) + "\n", newline="\n")
@@ -476,9 +646,16 @@ def parse(argv=None):
                        help="the machine's folder, made new")
     setup.add_argument("--size-mb", type=int, default=2016,
                        help="the size of a hard disk image that isn't there yet [%(default)s]")
-    setup.add_argument("--cd", type=pathlib.Path, help="a CD image for an IDE CD-ROM drive")
     setup.add_argument("--floppy", type=pathlib.Path, help="a floppy image for drive A:")
+    p.add_argument("--cd", type=pathlib.Path,
+                   help="a CD image (ISO, CUE sheet or Alcohol 120%% .mds) for an IDE CD-ROM "
+                        "drive; a probe run copies it under plain names and checks that the "
+                        "guest reads it")
+    p.add_argument("--cd-letter", default="D", type=str.upper,
+                   help="the CD drive's letter in the guest, for the check [%(default)s]")
     a = p.parse_args(argv)
+    if not (len(a.cd_letter) == 1 and "A" <= a.cd_letter <= "Z"):
+        p.error(f"--cd-letter {a.cd_letter!r} isn't a drive letter")
     if a.setup:
         if not a.image:
             p.error("--setup needs --image")
@@ -512,7 +689,7 @@ def write_setup(a):
     drives["cdrom_01_ide_channel"] = "1:0"
     drives["cdrom_01_parameters"] = "8, atapi"
     if a.cd:
-        drives["cdrom_01_image_path"] = run_86box.path_value(a.cd)
+        drives.update(cd_drive(a.cd))
     a.setup.mkdir(parents=True)
     (a.setup / "nvr").mkdir()
     (a.setup / "nvr" / "ax6bc.nvr").write_bytes(award_cmos())
@@ -586,7 +763,14 @@ def main(argv=None):
         work = pathlib.Path(tempfile.mkdtemp(prefix="guest-probe-"))
     runs = []
     box = None
+    check = None
     try:
+        cd = None
+        if a.cd:
+            try:
+                cd = stage_cd(a.cd, work / "cd")
+            except CdError as e:
+                sys.exit(f"--cd: {e}")
         if not a.no_86box:
             try:
                 disk, what, cyls, note = copy_image(a.image, work, a.kind)
@@ -596,23 +780,30 @@ def main(argv=None):
                 for path in [g for _, g in a.put] + a.delete + [a.log]:
                     if guest_drive(path) not in (None, boot):
                         raise fat_image.FatError(f"{path} isn't on the boot drive, {boot}:")
+                letter = a.cd_letter if cd else None
                 with fat_image.Volume(disk, write=True) as v:
-                    said = install(v, a.kind, a.put, a.delete, a.run, a.log, a.windows_dir)
+                    said = install(v, a.kind, a.put, a.delete, a.run, a.log, a.windows_dir,
+                                   letter, boot)
                 if said:
                     print(said, file=sys.stderr)
             except fat_image.FatError as e:
                 sys.exit(str(e))
-            cfg = run_86box.config(machine(a.kind, disk, what, cyls, a.set))
+            cfg = run_86box.config(machine(a.kind, disk, what, cyls, a.set, cd))
             started = datetime.datetime.now().strftime("%H:%M:%S")
             box = run_86box.start(a.box, work / "86box", cfg, NVR)
             print(f"{started} 86Box started, process {box.pid}", file=sys.stderr)
             runs.append(Run("86Box", box, lambda: read_log(disk, a.log)))
+            if cd:
+                check = functools.partial(read_log, disk, CD_CHECK_LIST)
         if a.rust_dos:
             proc, path = start_rust_dos(a.rust_dos, work, a.kind, a.put, a.run, a.log,
-                                         a.windows_version)
+                                         a.windows_version, cd, a.cd_letter)
             print(f"rust-dos started, process {proc.pid}", file=sys.stderr)
             runs.append(Run("rust-dos", proc, lambda: read_host(path)))
         wait(runs, a.timeout, a.done, a.settle)
+        readable = None
+        if check is not None:
+            readable = wait_cd_check(check, box, a.cd_letter, a.settle)
         if box is not None and a.shot:
             shot(box, a.shot)
         for r in runs:
@@ -625,6 +816,13 @@ def main(argv=None):
                     r.log = data
                 elif not r.complete:
                     r.last = data
+        if check is not None:
+            readable = cd_readable(check(), a.cd_letter) or readable
+            if not readable:
+                runs[0].complete = False
+                print(f"== 86Box: the guest didn't list {a.cd_letter}:\\, so it can't read "
+                      f"the disc of --cd {a.cd}; the run counts as failed, and its log "
+                      f"isn't written to --out", file=sys.stderr)
         ok = report(runs, a)
     finally:
         # Leave no emulator running after an error or Ctrl+C.

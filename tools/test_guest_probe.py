@@ -481,6 +481,126 @@ class Report(Images):
         self.assertIn(b"caf\x82\ndone\n", printed)
 
 
+class Cd(Images):
+    def disc(self, name, files):
+        """A folder with a disc's files, `files` a dict of names to bytes,
+        and the path of `name` in it."""
+        folder = self.path("it's a disc")
+        folder.mkdir()
+        for n, data in files.items():
+            (folder / n).write_bytes(data)
+        return folder / name
+
+    def test_rewrite_cue_renames_every_file_line(self):
+        text = ('FILE "Game\'s Disc (Track 1).bin" BINARY\r\n'
+                "  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+                "FILE Track2.BIN BINARY\r\n  TRACK 02 AUDIO\r\n"
+                '  FILE "audio.wav" WAVE\r\n')
+        new, names = guest_probe.rewrite_cue(text)
+        self.assertEqual(names, [("Game's Disc (Track 1).bin", "track01.bin"),
+                                 ("Track2.BIN", "track02.bin"),
+                                 ("audio.wav", "track03.wav")])
+        self.assertEqual(new, 'FILE "track01.bin" BINARY\r\n'
+                              "  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+                              'FILE "track02.bin" BINARY\r\n  TRACK 02 AUDIO\r\n'
+                              '  FILE "track03.wav" WAVE\r\n')
+
+    def test_a_cue_without_file_lines_or_a_closing_quote_is_refused(self):
+        for text in ("TRACK 01 MODE1/2352\n", 'FILE "a.bin BINARY\n'):
+            with self.assertRaises(guest_probe.CdError, msg=text):
+                guest_probe.rewrite_cue(text)
+
+    def test_a_cue_and_its_tracks_get_plain_names(self):
+        cue = self.disc("Game's Disc.cue", {
+            "Game's Disc.cue": b'FILE "Game\'s Disc (Track 1).bin" BINARY\n'
+                               b"  TRACK 01 MODE1/2352\n"
+                               b'FILE "Game\'s Disc (Track 2).bin" BINARY\n'
+                               b"  TRACK 02 AUDIO\n",
+            "Game's Disc (Track 1).bin": b"data",
+            "Game's Disc (Track 2).bin": b"audio",
+        })
+        out = guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+        self.assertEqual(out.name, "disc.cue")
+        self.assertEqual(out.read_bytes(), b'FILE "track01.bin" BINARY\n  TRACK 01 MODE1/2352\n'
+                                           b'FILE "track02.bin" BINARY\n  TRACK 02 AUDIO\n')
+        self.assertEqual((out.parent / "track01.bin").read_bytes(), b"data")
+        self.assertEqual((out.parent / "track02.bin").read_bytes(), b"audio")
+
+    def test_a_missing_track_is_named(self):
+        cue = self.disc("d.cue", {"d.cue": b'FILE "gone.bin" BINARY\n'})
+        with self.assertRaisesRegex(guest_probe.CdError, "gone.bin"):
+            guest_probe.stage_cd(cue, cue.parent.parent / "cd")
+
+    def test_an_iso_and_an_mds_keep_their_extensions(self):
+        iso = self.disc("Some Game.ISO", {"Some Game.ISO": b"iso",
+                                          "Some Game.mds": b"mds", "Some Game.MDF": b"mdf"})
+        out = guest_probe.stage_cd(iso, iso.parent.parent / "cd1")
+        self.assertEqual((out.name, out.read_bytes()), ("disc.iso", b"iso"))
+        out = guest_probe.stage_cd(iso.parent / "Some Game.mds", iso.parent.parent / "cd2")
+        self.assertEqual((out.name, out.read_bytes()), ("disc.mds", b"mds"))
+        self.assertEqual((out.parent / "disc.mdf").read_bytes(), b"mdf")
+
+    def test_the_machine_gets_the_cd_drive(self):
+        s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064, cd="D:/x/cd/disc.cue")
+        drives = s["Floppy and CD-ROM drives"]
+        self.assertEqual(drives["cdrom_01_ide_channel"], "1:0")
+        self.assertEqual(drives["cdrom_01_parameters"], "8, atapi")
+        self.assertTrue(drives["cdrom_01_image_path"].endswith("/x/cd/disc.cue"))
+        s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064)
+        self.assertNotIn("cdrom_01_image_path", s["Floppy and CD-ROM drives"])
+
+    def test_readable_needs_the_listing_and_the_end(self):
+        listed = (b" Volume in drive D is CBGH4_1\r\n Directory of D:\\\r\n\r\n"
+                  b"SETUP    EXE   27,136\r\ndone\r\n")
+        self.assertTrue(guest_probe.cd_readable(listed, "D"))
+        self.assertIsNone(guest_probe.cd_readable(listed[:-6], "D"))
+        self.assertIsNone(guest_probe.cd_readable(None, "D"))
+        self.assertFalse(guest_probe.cd_readable(b"done\r\n", "D"))
+        self.assertFalse(guest_probe.cd_readable(listed, "E"))
+
+    def test_install_on_windows_starts_the_check_from_load(self):
+        image = self.path()
+        make_image(image, 32, True)
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("WINDOWS\\WIN.INI", b"[windows]\r\nload=OLD.EXE\r\nrun=\r\n", WHEN)
+            v.write_file("GPCD\\CD.TXT", b"stale", WHEN)
+            guest_probe.install(v, "windows", [], [], "C:\\PRB\\PRB.EXE", "C:\\PRB\\PRB.TXT",
+                                "C:\\WINDOWS", "D", "C")
+            self.assertEqual(v.read_file("WINDOWS\\WIN.INI"),
+                             b"[windows]\r\nload=C:\\GPCD\\CHECK.BAT OLD.EXE\r\n"
+                             b"run=C:\\PRB\\PRB.EXE\r\n")
+            self.assertEqual(v.read_file("GPCD\\CHECK.BAT"),
+                             b"DIR D:\\ > C:\\GPCD\\CD.TXT\r\nECHO done >> C:\\GPCD\\CD.TXT\r\n")
+            self.assertIsNone(v.lookup("GPCD\\CD.TXT"))
+
+    def test_install_on_dos_lists_the_cd_before_the_probe(self):
+        image = self.path()
+        make_image(image, 12)
+        with fat_image.Volume(image, write=True) as v:
+            guest_probe.install(v, "dos", [], [], "A:\\P.COM > A:\\R.TXT", "A:\\R.TXT",
+                                "C:\\WINDOWS", "D", "A")
+            self.assertEqual(v.read_file("AUTOEXEC.BAT"),
+                             b"DIR D:\\ > A:\\GPCD\\CD.TXT\r\nECHO done >> A:\\GPCD\\CD.TXT\r\n"
+                             b"A:\\P.COM > A:\\R.TXT\r\n")
+
+    def test_without_a_cd_install_adds_no_check(self):
+        image = self.path()
+        make_image(image, 32, True)
+        with fat_image.Volume(image, write=True) as v:
+            v.write_file("WINDOWS\\WIN.INI", b"[windows]\r\nload=\r\nrun=\r\n", WHEN)
+            guest_probe.install(v, "windows", [], [], "C:\\P.EXE", "C:\\P.TXT", "C:\\WINDOWS")
+            self.assertEqual(v.read_file("WINDOWS\\WIN.INI"),
+                             b"[windows]\r\nload=\r\nrun=C:\\P.EXE\r\n")
+            self.assertIsNone(v.lookup("GPCD\\CHECK.BAT"))
+
+    def test_cd_letter_has_to_be_a_letter(self):
+        base = ["--kind", "windows", "--86box", "86Box.exe", "--image", "w.img",
+                "--run", "P", "--log", "L"]
+        self.assertEqual(guest_probe.parse(base + ["--cd-letter", "e"]).cd_letter, "E")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            guest_probe.parse(base + ["--cd-letter", "DE"])
+
+
 class Png(unittest.TestCase):
     def test_png_turns_bgra_into_rgb_rows(self):
         data = window_shot.png(2, 1, bytes([1, 2, 3, 255, 4, 5, 6, 255]))
