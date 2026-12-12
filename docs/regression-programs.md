@@ -780,7 +780,8 @@ Doesn't reach:
 |---|---|---|---|---|
 | Video for Windows: Microsoft Video 1 | Biosys's intro film from power-on, 200000 (#2200) | 24 `ICDecompress` calls (`vidc`/`MSVC`) | `[W32]` `ICLocate`, `ICDecompress` | yes |
 | Video for Windows: Cinepak and Indeo | Outlaw Racers `intro-film.plan.json` (#2200) | Cinepak through `AVIStreamRead` and `ICDecompress` | `[W32]` `ICDecompress`, `ICDecompressEx`; the films' frames | yes |
-| | Leadfoot's intro films (#2220) | Indeo 5 through `ICDecompressEx` | as above | yes |
+| | Leadfoot's intro films (#2220), `fixtures/leadfoot/glide-race.plan.json` | Indeo 5 through `ICDecompressEx` into 16 bits, doubled to fill the DIB; sends `ICM_DECOMPRESS_SET_PALETTE` with 0 first (#3948) | as above, and `[W32]` `ICSendMessage` with 401Dh | yes |
+| | Civilization II: Test of Time, `fixtures/civilization-2-test-of-time/intro.plan.json` (#3942) | the only Indeo 5 at 8 bits: `ICM_DECOMPRESS_GET_PALETTE` and `_SET_PALETTE`, then `ICDecompressEx` into an 8-bit DIB | `[W32]` `ICSendMessage` with 401Eh and 401Dh; the films' colours | yes |
 | | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
 | | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
 | | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
