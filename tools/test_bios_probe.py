@@ -28,11 +28,11 @@ class Cmos(unittest.TestCase):
         self.assertEqual(bios_probe.at_cmos(base_kb=511)[0x2E:0x30], b"\x01\x41")
 
     def test_it_names_one_floppy_drive_and_the_base_memory(self):
-        c = bios_probe.at_cmos(base_kb=512)
+        c = bios_probe.at_cmos()
         self.assertEqual(c[0x10], 0x40)
         self.assertEqual(c[0x14], 0x01)
-        self.assertEqual(c[0x15:0x17], b"\x00\x02")
-        self.assertEqual(bios_probe.at_cmos()[0x15:0x17], b"\x80\x02")
+        self.assertEqual(c[0x15:0x17], b"\x80\x02")
+        self.assertEqual(bios_probe.at_cmos(base_kb=512)[0x15:0x17], b"\x00\x02")
 
 
 class Results(unittest.TestCase):
