@@ -367,15 +367,34 @@ mod tests {
                 let result =
                     bounded.prepare_rows(&screen, Some(&base), mono, rows, candidates.clone());
                 let expected = full.prepare(&screen, Some(&base), mono, candidates);
-                assert_eq!(result, expected, "step {step}, doubled={doubled}");
-                for (actual, expected) in [
-                    (&bounded.source.rgba, &full.source.rgba),
-                    (&bounded.overlay.rgba, &full.overlay.rgba),
+                let case = format!("{width}x{height}, step {step}, doubled={doubled}");
+                assert_eq!(result, expected, "{case}");
+                let native = if doubled { (24, 16) } else { (width, height) };
+                for (name, actual, reference, size) in [
+                    ("source", &bounded.source, &full.source, native),
+                    ("overlay", &bounded.overlay, &full.overlay, (width, height)),
                 ] {
-                    assert_eq!(actual.iter().zip(expected).position(|(a, b)| a != b), None);
+                    for frame in [actual, reference] {
+                        assert_eq!((frame.width, frame.height), size, "{name}, {case}");
+                        assert_eq!(
+                            frame.rgba.len(),
+                            (size.0 * size.1 * 4) as usize,
+                            "{name}, {case}"
+                        );
+                    }
+                    let first = actual
+                        .rgba
+                        .iter()
+                        .zip(&reference.rgba)
+                        .position(|(a, b)| a != b);
+                    assert_eq!(first, None, "first differing byte in {name}, {case}");
                 }
-                assert_eq!(bounded.source_revision(), full.source_revision());
-                assert_eq!(bounded.overlay_revision(), full.overlay_revision());
+                assert_eq!(bounded.source_revision(), full.source_revision(), "{case}");
+                assert_eq!(
+                    bounded.overlay_revision(),
+                    full.overlay_revision(),
+                    "{case}"
+                );
                 previous_overlay = overlay;
             }
         }
