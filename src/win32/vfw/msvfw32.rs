@@ -906,7 +906,8 @@ fn read_ex(cpu: &mut Cpu, at: u32, size: u32) -> Option<DecompressEx> {
 }
 
 /// Where an ICDECOMPRESSEX puts the frame in the output: the
-/// destination rectangle's left and top, and 2 for a frame zoomed by
+/// destination rectangle's left, the row of the frame's top counted
+/// from the output's top (`frame_top`), and 2 for a frame zoomed by
 /// two, else 1.
 #[derive(Clone, Copy)]
 struct Place {
@@ -961,9 +962,25 @@ fn ex_place(cpu: &mut Cpu, fourcc: u32, ex: &DecompressEx) -> Result<Place, u32>
     }
     Ok(Place {
         left: left as u32,
-        top: top as u32,
+        top: frame_top(fourcc, top as u32, h as u32, out_height),
         zoom,
     })
+}
+
+/// The row, counted from the output's top, where an ICDECOMPRESSEX whose
+/// destination rectangle has `y` for its top and is `height` rows high puts
+/// the frame's top row, in an output `out_height` rows high. ir50_32.dll
+/// counts `y` from the DIB's bottom, as the rows below the frame, in a
+/// bottom-up DIB and a top-down one, in 8 bits and 24
+/// (fixtures/probe-indeo5-8-bit). The other codecs here count it from the
+/// top, which no probe has checked (#2221). `ex_place` has checked that the
+/// rectangle fits.
+fn frame_top(fourcc: u32, y: u32, height: u32, out_height: u32) -> u32 {
+    if fourcc == IV50 {
+        out_height - y - height
+    } else {
+        y
+    }
 }
 
 /// ICM_DECOMPRESSEX_QUERY and _BEGIN: whether the codec `fourcc`
@@ -2054,4 +2071,23 @@ fn write_picture(cpu: &mut Cpu, slot: usize) {
         return;
     };
     cpu.bus.guest_write_bytes(buffer + HEADER, &out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ir50_32.dll puts a frame 64 rows high whose destination rectangle
+    /// has 1 for its top in a DIB of 68 rows with its bottom row 1 above
+    /// the DIB's, its top row 3 below the DIB's, whichever way the DIB's
+    /// rows run (fixtures/probe-indeo5-8-bit). The other codecs here put
+    /// it 1 below the DIB's top.
+    #[test]
+    fn indeo_5_counts_the_destination_from_the_bottom() {
+        assert_eq!(frame_top(IV50, 1, 64, 68), 3);
+        assert_eq!(frame_top(IV41, 1, 64, 68), 1);
+        // A frame that fills the DIB is in the same place either way, as
+        // Leadfoot's films are.
+        assert_eq!(frame_top(IV50, 0, 480, 480), 0);
+    }
 }
