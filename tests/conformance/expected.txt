@@ -326,6 +326,27 @@ ole32/hglobalstream: hglobalstream: 93 tests executed (0 marked as todo, 0 failu
 ole32/propvariant: propvariant: 245 tests executed (0 marked as todo, 0 failures), 53 skipped.
 ole32/propvariant: skipped propvariant.c:167 (x52)
 ole32/propvariant: skipped propvariant.c:174
+quartz/avisplitter: avisplitter: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
+quartz/avisplitter: skipped avisplitter.c:466
+quartz/dsoundrender: dsoundrender: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/filtergraph: ended: FILTERGR.EXE ended: page fault (exception 0Eh, error 5, address 00000000)
+quartz/filtergraph: failed filtergraph.c:65
+quartz/filtergraph: exit code 255
+quartz/filtermapper: filtermapper: 34 tests executed (0 marked as todo, 6 failures), 0 skipped.
+quartz/filtermapper: failed filtermapper.c:140
+quartz/filtermapper: failed filtermapper.c:152
+quartz/filtermapper: failed filtermapper.c:166
+quartz/filtermapper: failed filtermapper.c:179
+quartz/filtermapper: failed filtermapper.c:268
+quartz/filtermapper: failed filtermapper.c:334
+quartz/memallocator: memallocator: 10 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/misc: misc: 114 tests executed (0 marked as todo, 57 failures), 19 skipped.
+quartz/misc: failed misc.c:72 (x19)
+quartz/misc: failed misc.c:78 (x19)
+quartz/misc: failed misc.c:79 (x19)
+quartz/misc: skipped misc.c:83 (x19)
+quartz/referenceclock: referenceclock: 15 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/videorenderer: videorenderer: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119
 shell32/shelllink: shelllink: 276 tests executed (0 marked as todo, 0 failures), 3 skipped.
