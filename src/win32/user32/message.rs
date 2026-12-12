@@ -3729,16 +3729,33 @@ pub(crate) mod tests {
         assert_eq!(in_send_message(&mut cpu, &[]), Some(FALSE));
     }
 
-    /// GetQueueStatus and GetInputState see a move the mouse made since
-    /// the devices were last read, as a program asks before it peeks.
     #[test]
     fn queue_status_sees_a_fresh_move() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         captured(&mut cpu);
-        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
         cpu.bus.mouse.move_by(10.0, 0.0);
         let status = get_queue_status(&mut cpu, &[QS_MOUSEMOVE]);
         assert_eq!(status, Some(QS_MOUSEMOVE << 16 | QS_MOUSEMOVE));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+    }
+
+    #[test]
+    fn input_state_reports_new_buttons_once_and_leaves_messages_queued() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        captured(&mut cpu);
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        cpu.bus.mouse.move_by(10.0, 0.0);
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            get_queue_status(&mut cpu, &[QS_INPUT]),
+            Some(QS_MOUSEMOVE << 16)
+        );
+        cpu.bus.mouse.button_down(0);
         assert_eq!(get_input_state(&mut cpu, &[]), Some(1));
+        assert_eq!(get_input_state(&mut cpu, &[]), Some(0));
+        assert_eq!(
+            get_queue_status(&mut cpu, &[QS_INPUT]),
+            Some(QS_MOUSE << 16)
+        );
     }
 }
