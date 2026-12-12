@@ -1007,10 +1007,26 @@ threads, and a session that holds the machine's own memory.
 
 ## Timing
 
-`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (at the PIT's
-1.193182 MHz, as Windows 95 reported) and RDTSC all come from the
-emulated clock, so a game's frame pacing follows `cycles` and is
-deterministic.
+`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` and RDTSC all
+come from the emulated clock, so a game's frame pacing follows `cycles`
+and is deterministic. The Windows clocks count from the system's start,
+as Microsoft's references for GetTickCount and timeGetTime say, which on
+a real PC is a boot's time before any program runs. Windows 98 SE gave
+its first program 13.2 to 13.6 seconds on the probe machine
+(fixtures/probe-boot-ticks/), and the built-in Windows' clocks start at
+13.58 seconds (`idle::WINDOWS_UPTIME_MS`): GetTickCount, timeGetTime,
+the times of messages, DirectShow's system clock and DirectMusic's
+master clock on one count, and the performance counter 2 ms behind it.
+A save state keeps that start (`idle::Uptime`). One saved by an older
+rust-dos, whose clocks counted from the machine's power-on, loads with
+0 and no lag of the counter, so its clocks go on from what its programs
+last read. `QueryPerformanceFrequency` gives 1193180, as on Windows 98
+SE, while the counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
+`Win31Ticks` get GetTickCount in steps of a timer tick, and timeGetTime
+and TOOLHELP's TimerCount 4.39 seconds ahead of it, as on the probe's
+Windows for Workgroups 3.11 machine (fixtures/probe-win16-ticks/).
+GetTickCount counts from the machine's power-on there, until a probe
+shows where Windows 3.1's clocks start (#4006).
 
 ## Wine's DLLs as guest code
 

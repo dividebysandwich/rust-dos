@@ -2425,6 +2425,301 @@ fn a_wait_on_the_clock_is_skipped_exactly() {
     }
 }
 
+/// What GetTickCount gave the first program that Windows 98 SE started
+/// after booting, on the probe machine (fixtures/probe-boot-ticks/).
+const WIN98SE_UPTIME_MS: i32 = 13_580;
+
+/// Windows' clocks count from when Windows started, which on a real PC is
+/// a boot's time before any program can run (#3989). Airline Tycoon
+/// crashed with them counting from the machine's power-on: it skips
+/// drawing its status bar only while the count is over 5 seconds.
+/// A program started at once reads at least the probe's count from
+/// GetTickCount (exit 1), the same count from timeGetTime (2) and in the
+/// time of a message it posts itself (3 and 4), as GetMessageTime gives it
+/// (5), and the count still moves on with the machine: 50 to 59 ms after a
+/// Sleep(50) (6). QueryPerformanceFrequency gives the probe's 1193180 (7),
+/// and QueryPerformanceCounter, by that rate, reads 1 to 3 ms less than
+/// GetTickCount, as Windows 98 SE's read 1.0 to 2.0 ms less, with the
+/// rounding of both readings (8).
+#[test]
+fn windows_clocks_start_after_a_boot_s_time() {
+    let user: &[&str] = &["PeekMessageA", "PostThreadMessageA", "GetMessageTime"];
+    let kernel: &[&str] = &[
+        "GetTickCount",
+        "GetCurrentThreadId",
+        "Sleep",
+        "QueryPerformanceCounter",
+        "QueryPerformanceFrequency",
+    ];
+    let winmm: &[&str] = &["timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[
+        ("USER32.DLL", user),
+        ("KERNEL32.DLL", kernel),
+        ("WINMM.DLL", winmm),
+    ];
+    const WM_USER: i32 = 0x400;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its time at 16. The performance counter at 32, its
+    // rate at 40.
+    let image = program(BASE, false, imports, &[0; 48], |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel).chain(winmm);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        a.call(f("GetTickCount"))?;
+        a.mov(ebx, eax)?;
+        a.mov(esi, 1)?;
+        a.cmp(ebx, WIN98SE_UPTIME_MS)?;
+        a.jb(fail)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, 2)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.push(l.data + 40)?;
+        a.call(f("QueryPerformanceFrequency"))?;
+        a.mov(esi, 7)?;
+        a.cmp(dword_ptr(l.data + 40), 1_193_180)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(l.data + 44), 0)?;
+        a.jne(fail)?;
+        // The counter's milliseconds, from its low half, which holds the
+        // count for nearly an hour: its ticks times 1000, by the rate.
+        a.push(l.data + 32)?;
+        a.call(f("QueryPerformanceCounter"))?;
+        a.mov(esi, 8)?;
+        a.mov(eax, dword_ptr(l.data + 32))?;
+        a.mov(ecx, 1000)?;
+        a.mul(ecx)?;
+        a.div(dword_ptr(l.data + 40))?;
+        // GetTickCount's less 3 to its less 1, plus 3: 0 to 2. Windows
+        // 98 SE's counter read 1.0 to 2.0 ms less than GetTickCount
+        // (fixtures/probe-boot-ticks/).
+        a.sub(eax, ebx)?;
+        a.add(eax, 3)?;
+        a.cmp(eax, 3)?;
+        a.jae(fail)?;
+        // A PeekMessageA (PM_NOREMOVE) makes the thread's queue, and the
+        // second takes the message the thread posted itself.
+        for (filter, remove) in [(0, 0), (WM_USER, PM_REMOVE)] {
+            if filter != 0 {
+                a.call(f("GetCurrentThreadId"))?;
+                a.push(0)?;
+                a.push(0)?;
+                a.push(WM_USER)?;
+                a.push(eax)?;
+                a.call(f("PostThreadMessageA"))?;
+            }
+            a.push(remove)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))?;
+        }
+        a.mov(esi, 3)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(esi, 4)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        a.call(f("GetMessageTime"))?;
+        a.mov(esi, 5)?;
+        a.cmp(eax, dword_ptr(l.data + 16))?;
+        a.jne(fail)?;
+        a.push(50)?;
+        a.call(f("Sleep"))?;
+        a.call(f("GetTickCount"))?;
+        a.mov(esi, 6)?;
+        a.sub(eax, ebx)?;
+        a.cmp(eax, 50)?;
+        a.jb(fail)?;
+        a.cmp(eax, 60)?;
+        a.jae(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("windows_clocks_start", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
+/// GetMessageTime and GetMessagePos keep the last message's time and
+/// place through a WM_PAINT and PostQuitMessage's WM_QUIT, which Windows
+/// makes as they are taken, as on Windows 98 SE
+/// (fixtures/probe-boot-ticks/): a program takes a message it posts
+/// itself, then, 20 ms later and with the cursor moved, a WM_PAINT and a
+/// WM_QUIT. Each of those has the time it was taken (exits 2 and 6) and
+/// the cursor's new place (3 and 7), while GetMessageTime (4 and 8) and
+/// GetMessagePos (5 and 9) still give the posted message's. A WM_QUIT
+/// the program posts with PostThreadMessageA is a posted message, and
+/// GetMessagePos follows it (exit 12).
+#[test]
+fn get_message_time_keeps_the_last_message_s_through_wm_paint_and_wm_quit() {
+    let user: &[&str] = &[
+        "CreateWindowExA",
+        "PeekMessageA",
+        "DispatchMessageA",
+        "PostThreadMessageA",
+        "GetMessageTime",
+        "GetMessagePos",
+        "SetCursorPos",
+        "InvalidateRect",
+        "PostQuitMessage",
+    ];
+    let kernel: &[&str] = &["GetCurrentThreadId", "Sleep"];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", user), ("KERNEL32.DLL", kernel)];
+    const WM_USER: i32 = 0x400;
+    const WM_PAINT: i32 = 0x0F;
+    const WM_QUIT: i32 = 0x12;
+    const PM_REMOVE: i32 = 1;
+    // The MSG at 0: its message at 4, time at 16, place at 20. The
+    // class's name at 0x20, the posted message's time at 0x30 and its
+    // place, as GetMessagePos gives it, at 0x34.
+    const CLASS: u32 = 0x20;
+    const TIME: u32 = 0x30;
+    const POS: u32 = 0x34;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let names = user.iter().chain(kernel);
+            l.import(names.clone().position(|n| *n == name).unwrap())
+        };
+        let mut fail = a.create_label();
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, 0, 0,
+        // 10, 10, ...).
+        for value in [0, 0, 0, 0, 10, 10, 0, 0, 0x9000_0000u32] {
+            a.push(value as i32)?;
+        }
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(ebx, eax)?;
+        // Takes the messages showing the window brings, painting it.
+        let mut drain = a.create_label();
+        let mut drained = a.create_label();
+        a.set_label(&mut drain)?;
+        a.push(PM_REMOVE)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.data)?;
+        a.call(f("PeekMessageA"))?;
+        a.test(eax, eax)?;
+        a.jz(drained)?;
+        a.push(l.data)?;
+        a.call(f("DispatchMessageA"))?;
+        a.jmp(drain)?;
+        a.set_label(&mut drained)?;
+        // The posted message, taken with the cursor at 50,60.
+        a.push(60)?;
+        a.push(50)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        let take = |a: &mut CodeAssembler, filter: i32| -> Result<(), IcedError> {
+            a.push(PM_REMOVE)?;
+            a.push(filter)?;
+            a.push(filter)?;
+            a.push(0)?;
+            a.push(l.data)?;
+            a.call(f("PeekMessageA"))
+        };
+        take(a, WM_USER)?;
+        a.mov(esi, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(eax, dword_ptr(l.data + 16))?;
+        a.mov(dword_ptr(l.data + TIME), eax)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(dword_ptr(l.data + POS), eax)?;
+        // A WM_PAINT and a WM_QUIT, each taken 20 ms later with the
+        // cursor at 100,200.
+        for (kind, base) in [(WM_PAINT, 2), (WM_QUIT, 6)] {
+            a.push(20)?;
+            a.call(f("Sleep"))?;
+            a.push(200)?;
+            a.push(100)?;
+            a.call(f("SetCursorPos"))?;
+            if kind == WM_PAINT {
+                a.push(1)?;
+                a.push(0)?;
+                a.push(ebx)?;
+                a.call(f("InvalidateRect"))?;
+                take(a, WM_PAINT)?;
+            } else {
+                a.push(0)?;
+                a.call(f("PostQuitMessage"))?;
+                take(a, 0)?;
+            }
+            a.mov(esi, 1)?;
+            a.cmp(dword_ptr(l.data + 4), kind)?;
+            a.jne(fail)?;
+            a.mov(esi, base)?;
+            a.mov(eax, dword_ptr(l.data + 16))?;
+            a.sub(eax, dword_ptr(l.data + TIME))?;
+            a.cmp(eax, 20)?;
+            a.jb(fail)?;
+            a.mov(esi, base + 1)?;
+            a.cmp(dword_ptr(l.data + 20), 100)?;
+            a.jne(fail)?;
+            a.cmp(dword_ptr(l.data + 24), 200)?;
+            a.jne(fail)?;
+            a.call(f("GetMessageTime"))?;
+            a.mov(esi, base + 2)?;
+            a.cmp(eax, dword_ptr(l.data + TIME))?;
+            a.jne(fail)?;
+            a.call(f("GetMessagePos"))?;
+            a.mov(esi, base + 3)?;
+            a.cmp(eax, dword_ptr(l.data + POS))?;
+            a.jne(fail)?;
+            if kind == WM_PAINT {
+                a.push(l.data)?;
+                a.call(f("DispatchMessageA"))?;
+            }
+        }
+        // The posted message's place was 50,60.
+        a.mov(esi, 10)?;
+        a.cmp(dword_ptr(l.data + POS), 60 << 16 | 50)?;
+        a.jne(fail)?;
+        // A WM_QUIT the program posts itself, with the cursor at 150,250,
+        // is a posted message: GetMessagePos follows it.
+        a.push(250)?;
+        a.push(150)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_QUIT)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        take(a, 0)?;
+        a.mov(esi, 11)?;
+        a.cmp(dword_ptr(l.data + 4), WM_QUIT)?;
+        a.jne(fail)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(esi, 12)?;
+        a.cmp(eax, 250 << 16 | 150)?;
+        a.jne(fail)?;
+        a.mov(esi, 0x2A)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, esi)?;
+        a.ret()
+    });
+    let (code, out) = run("get_message_time_paint_quit", image);
+    assert_eq!(code, 0x2A, "{out}");
+}
+
 /// An idle loop that waits for a deadline as Tribal Rage's MFC loop does
 /// (#1339): it counts its passes in RAM, reads GetTickCount and compares
 /// how long it has waited with its deadline. The compare's flags reach
@@ -16113,10 +16408,10 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.and(al, cl)?;
             a.shl(al, 3)?;
             a.or(bl, al)?;
-            // The PIT's rate.
+            // Windows 98 SE's rate, 1193180 (fixtures/probe-boot-ticks/).
             a.push(l.at(0x50) as i32)?;
             a.call(f("QueryPerformanceFrequency"))?;
-            a.cmp(dword_ptr(l.at(0x50)), 1_193_182)?;
+            a.cmp(dword_ptr(l.at(0x50)), 1_193_180)?;
             a.sete(al)?;
             a.shl(al, 4)?;
             a.or(bl, al)?;
@@ -24913,8 +25208,8 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
 /// (`fixtures/probe-get-drive-type-paths`). Each case sets the last error
 /// to 1234 first and sets a bit of the exit code when both the answer and
 /// the last error are right. Bit 0: "C:\" is DRIVE_FIXED with
-/// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
-/// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
+/// ERROR_FILE_NOT_FOUND; bit 1: "C:", with C:\ the current directory, is
+/// too; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
 /// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
 /// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched; bit 5: so is
 /// "?"; bit 6: "1:", a colon after a character that isn't a letter, sets
@@ -24926,7 +25221,7 @@ fn get_drive_type_answers_for_roots_alone() {
     let mut data = vec![0u8; 0x100];
     let cases: [(&[u8], u32, u32); 8] = [
         (b"C:\\", 3, 2),
-        (b"C:", 1, 1234),
+        (b"C:", 3, 2),
         (b"Z:\\", 1, 1234),
         (b"", 1, 161),
         (b"C:\\WINDOWS", 1, 1234),
@@ -24960,6 +25255,146 @@ fn get_drive_type_answers_for_roots_alone() {
     });
     let (code, text) = run("drive_type", exe);
     assert_eq!(code, 0xFF, "{:?}", text);
+}
+
+/// GetDriveTypeA on paths that resolve against the current directory, as
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`). With C:\SUB
+/// the current directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave
+/// the last error as it was, "c:\" is still DRIVE_FIXED, "C:.." and
+/// "C:\SUB\.." are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, "." and
+/// "C:\\" are DRIVE_NO_ROOT_DIR, and "..\\" is DRIVE_FIXED, as ".."
+/// takes off the empty name. Back in C:\ from there, "c:", "C:.\" and
+/// "C:\SUB\..\\" are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, and
+/// "C:\SUB\\.." is C:\SUB, DRIVE_NO_ROOT_DIR.
+#[test]
+fn get_drive_type_of_a_letter_follows_the_current_directory() {
+    let in_sub: &[(&[u8], i32, i32)] = &[
+        (b"C:", 1, 1234),
+        (b"C:.", 1, 1234),
+        (b"c:\\", 3, 2),
+        (b"C:..", 3, 2),
+        (b".", 1, 1234),
+        (b"C:\\SUB\\..", 3, 2),
+        (b"C:\\\\", 1, 1234),
+        (b"..\\\\", 3, 2),
+    ];
+    let (code, text) = after_cd("drive_type_letter_sub", false, "GetDriveTypeA", in_sub);
+    assert_eq!(code, 0xFF, "{:?}", text);
+    let back_in_root: &[(&[u8], i32, i32)] = &[
+        (b"c:", 3, 2),
+        (b"C:.\\", 3, 2),
+        (b"C:\\SUB\\\\..", 1, 1234),
+        (b"C:\\SUB\\..\\\\", 3, 2),
+    ];
+    let (code, text) = after_cd("drive_type_letter_root", true, "GetDriveTypeA", back_in_root);
+    assert_eq!(code, 0x0F, "{:?}", text);
+}
+
+/// GetDiskFreeSpaceA and GetVolumeInformationA name a root as
+/// GetDriveTypeA does (`fixtures/probe-get-drive-type-letter`): with
+/// C:\SUB current, "C:", "." and "C:\\" fail, GetDiskFreeSpaceA with
+/// ERROR_INVALID_NAME and GetVolumeInformationA with ERROR_BAD_PATHNAME,
+/// and ".." and "C:\" succeed, GetDiskFreeSpaceA leaving the last error
+/// and GetVolumeInformationA setting ERROR_FILE_NOT_FOUND for the hard
+/// disk.
+#[test]
+fn disk_free_space_and_volume_information_follow_the_current_directory() {
+    let free: &[(&[u8], i32, i32)] = &[
+        (b"C:", 0, 123),
+        (b".", 0, 123),
+        (b"C:\\\\", 0, 123),
+        (b"..", 1, 1234),
+        (b"C:\\", 1, 1234),
+    ];
+    let (code, text) = after_cd("free_space_sub", false, "GetDiskFreeSpaceA", free);
+    assert_eq!(code, 0x1F, "{:?}", text);
+    let volume: &[(&[u8], i32, i32)] = &[
+        (b"C:", 0, 161),
+        (b".", 0, 161),
+        (b"C:\\\\", 0, 161),
+        (b"..", 1, 2),
+        (b"C:\\", 1, 2),
+    ];
+    let (code, text) = after_cd("volume_sub", false, "GetVolumeInformationA", volume);
+    assert_eq!(code, 0x1F, "{:?}", text);
+}
+
+/// Runs a program that makes C:\SUB and goes into it, and with `back` goes
+/// back to C:\, then asks `api` about each path of `cases` with the last
+/// error set to 1234 first. `api` is GetDriveTypeA, GetDiskFreeSpaceA,
+/// given four pointers to DWORDs, or GetVolumeInformationA, given what
+/// the probe gave it: a 64-byte label buffer, the serial, length and
+/// flags pointers, and no file system buffer. Bit `i` of the exit code is
+/// set when case `i` gives its answer and last error. An exit code holds
+/// 8 bits, so a program takes 8 cases at most. Gives the exit code and
+/// what the program printed.
+fn after_cd(test: &str, back: bool, api: &str, cases: &[(&[u8], i32, i32)]) -> (u8, String) {
+    assert!(cases.len() <= 8, "an exit code holds 8 bits");
+    // The arguments after the path, last first: a number, or with
+    // `true` an offset into the data, past the paths.
+    let after: &[(bool, u32)] = match api {
+        "GetDriveTypeA" => &[],
+        "GetDiskFreeSpaceA" => &[(true, 0x18C), (true, 0x188), (true, 0x184), (true, 0x180)],
+        "GetVolumeInformationA" => &[
+            (false, 0),
+            (false, 0),
+            (true, 0x188),
+            (true, 0x184),
+            (true, 0x180),
+            (false, 64),
+            (true, 0x140),
+        ],
+        _ => panic!("no such call: {api}"),
+    };
+    let names: &[&str] = &[
+        api,
+        "SetLastError",
+        "GetLastError",
+        "CreateDirectoryA",
+        "SetCurrentDirectoryA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x200];
+    data[..6].copy_from_slice(b"C:\\SUB");
+    data[0x20..0x23].copy_from_slice(b"C:\\");
+    for (i, (text, _, _)) in cases.iter().enumerate() {
+        let at = 0x40 + 0x20 * i;
+        data[at..at + text.len()].copy_from_slice(text);
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.xor(edi, edi)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(3))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(4))?;
+        if back {
+            a.push(l.at(0x20) as i32)?;
+            a.call(l.import(4))?;
+        }
+        for (i, &(_, answer, error)) in cases.iter().enumerate() {
+            a.push(1234)?;
+            a.call(l.import(1))?;
+            for &(data, arg) in after {
+                a.push(if data { l.at(arg) as i32 } else { arg as i32 })?;
+            }
+            a.push(l.at(0x40 + 0x20 * i as u32) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.call(l.import(2))?;
+            a.cmp(esi, answer)?;
+            a.sete(bl)?;
+            a.cmp(eax, error)?;
+            a.sete(al)?;
+            a.and(bl, al)?;
+            a.movzx(eax, bl)?;
+            a.shl(eax, i as u32)?;
+            a.or(edi, eax)?;
+        }
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    run(test, exe)
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
@@ -29490,6 +29925,114 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
         a.int3()
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 5, which Civilization II: Test of
+/// Time sends before its films (#3942), gives the codec's palette as
+/// Windows 98 SE's ir50_32.dll does for an output of 8 bits and one of 24,
+/// over a biClrImportant and a colour table of CCh bytes
+/// (fixtures/probe-indeo5-8-bit): biClrUsed 256, biClrImportant 0, the
+/// static colours at 0 to 9 and 246 to 255, the codec's 224 colours at 10
+/// to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0), and 12 more at 234
+/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. For an
+/// input that isn't Indeo 5, GET_PALETTE answers ICERR_OK and leaves the
+/// output's header as it was, as the DLL does. The program ends with the
+/// number of the first check that failed, or 0.
+#[test]
+fn icm_decompress_get_palette_gives_indeo_5s() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const OUT_24: usize = 0x600;
+    let mut data = bitmap_info(320, 240, 24, b"IV50");
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[OUT + 36..OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    data.resize(OUT_24, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data[OUT_24 + 36..OUT_24 + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    // An uncompressed 24-bit input, and an 8-bit output for it.
+    const RGB_IN: usize = 0xB00;
+    const RGB_OUT: usize = 0xC00;
+    data.resize(RGB_IN, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data.resize(RGB_OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[RGB_OUT + 36..RGB_OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        let send = |a: &mut CodeAssembler, msg: i32, dw1: i32, dw2: i32| {
+            push_args(a, &[0, msg, dw1, dw2])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))
+        };
+        // The number of the first check that failed, in ebx.
+        let check = |a: &mut CodeAssembler, n: i32| {
+            let mut held = a.create_label();
+            a.je(held)?;
+            a.test(ebx, ebx)?;
+            a.jnz(held)?;
+            a.mov(ebx, n)?;
+            a.set_label(&mut held)?;
+            a.nop()
+        };
+        let field = |out: usize, at: usize| dword_ptr(l.at((out + at) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"iv50"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setz(al)?;
+        a.cmp(al, 0)?;
+        check(a, 1)?;
+        for (n, out) in [(2, OUT), (10, OUT_24)] {
+            send(a, ICM_DECOMPRESS_GET_PALETTE, at(0), at(out))?;
+            a.cmp(eax, 0)?;
+            check(a, n)?;
+            a.cmp(field(out, 32), 256)?;
+            check(a, n + 1)?;
+            a.cmp(field(out, 36), 0)?;
+            check(a, n + 2)?;
+            a.cmp(field(out, 40), 0)?;
+            check(a, n + 3)?;
+            a.cmp(field(out, 40 + 4 * 10), 0x0400_2F00)?;
+            check(a, n + 4)?;
+            // The last colour it writes, (255, 174, 255), and the first
+            // of the 12 after it, (95, 191, 191).
+            a.cmp(field(out, 40 + 4 * 233), 0x04FF_AEFF)?;
+            check(a, n + 5)?;
+            a.cmp(field(out, 40 + 4 * 234), 0x005F_BFBF)?;
+            check(a, n + 6)?;
+            a.cmp(field(out, 40 + 4 * 255), 0x00FF_FFFF)?;
+            check(a, n + 7)?;
+        }
+        send(a, ICM_DECOMPRESS_SET_PALETTE, at(OUT), 0)?;
+        a.cmp(eax, 0)?;
+        check(a, 18)?;
+        send(a, ICM_DECOMPRESS_GET_PALETTE, at(RGB_IN), at(RGB_OUT))?;
+        a.cmp(eax, 0)?;
+        check(a, 19)?;
+        a.cmp(field(RGB_OUT, 36), 0xCCCC_CCCCu32 as i32)?;
+        check(a, 20)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_palette_iv50", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
 }
 

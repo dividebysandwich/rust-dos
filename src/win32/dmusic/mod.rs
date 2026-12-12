@@ -1551,7 +1551,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 
 /// When the process `pid`'s performances next have something due.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
-    performance::next_due(&cpu.bus.win32.dmusic, pid)
+    performance::next_due(&cpu.bus.win32.dmusic, crate::idle::uptime_ms(cpu), pid)
 }
 
 /// The scale the performances' master volume puts on the synthesizer.

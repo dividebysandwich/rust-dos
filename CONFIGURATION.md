@@ -2388,6 +2388,23 @@ order.
   License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
   feature has no Unifont, and shows those characters as the font's
   default character.
+* `win32_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
+  film in 8 bits, for a program that decompresses it through the codec
+  (ICDecompress or ICDecompressEx) to 256 colours, such as A Fork in the
+  Tale. It doesn't change films that DrawDib, MCI, AVIFile or DirectShow
+  play. `codec` (the default) dithers as Windows 98's codec does, with a
+  pattern that repeats every 4 pixels. `smooth` passes each pixel's error
+  on to the pixels next to it (error diffusion), over the same 236
+  colours: the picture comes closer to the film's colours, with no
+  repeating pattern, and the parts of the picture that stay still keep
+  their pixels from frame to frame. A film that the program asked for in
+  its own palette (ICM_DECOMPRESS_SET_PALETTE) takes the nearest of that
+  palette's colours either way. A change takes effect from the next frame.
+
+  ![A Fork in the Tale's film, the same frame with each dither](docs/evidence/indeo3-dither/a-fork-in-the-tale.jpg)
+
+  A Fork in the Tale's film, the same frame: left `codec` (Windows 98's
+  own dither), right `smooth`.
 
 #### DOS
 
@@ -4276,10 +4293,13 @@ parameter block and IOCTL 440Dh (device type 07h, FAT12), or a disk image's
 own layout. A disk on B: alone makes a two-drive machine with A: empty.
 
 Host files and directories whose names aren't valid 8.3 names get short
-names the way DOSBox and Windows make them: the start of the name and a
-number, counted in sorted order per directory. `Day Of The Tentacle.BIN`
-and `Day Of The Tentacle.cue` are `DAYOFT~1.BIN` and `DAYOFT~2.CUE`. Both the
-long and the short name open the file.
+names the way Windows 98 SE makes them: the start of the name and the first
+number that makes a short name no other entry has, given in sorted order per
+directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
+`DAYOFT~1.BIN` and `DAYOFT~1.CUE`. Both the long and the short name open the
+file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
+sheet, where no other entry has that name: DOSBox configurations, and
+programs installed with older versions of rust-dos, may name files that way.
 
 ### CD images
 

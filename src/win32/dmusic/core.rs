@@ -117,9 +117,25 @@ const OUTPUTCLASS: u32 = 1;
 /// The latency of the ports, in 100-nanosecond units: 100 ms.
 pub const LATENCY: i64 = 1_000_000;
 
-/// The master clock's time: the emulated clock in 100-nanosecond units.
+/// The master clock's time at `micros` microseconds of the machine's
+/// clock, with Windows started `uptime` milliseconds before it
+/// (`idle::uptime_ms`): the time since Windows started, in 100-nanosecond
+/// units, on timeGetTime's count (`idle::windows_millis`), as Windows 98
+/// SE's master clock read in fixtures/probe-boot-ticks/.
+pub fn rt_at(uptime: u64, micros: u64) -> i64 {
+    ((micros + uptime * 1000) as i64).saturating_mul(10)
+}
+
+/// When the master clock reaches `rt`, in microseconds of the machine's
+/// clock, with Windows started `uptime` milliseconds before it: at once
+/// for a time before the machine's clock started.
+pub fn micros_at_rt(uptime: u64, rt: i64) -> u64 {
+    (rt.max(0) as u64).div_ceil(10).saturating_sub(uptime * 1000)
+}
+
+/// The master clock's time now (`rt_at`).
 pub fn now_rt(cpu: &Cpu) -> i64 {
-    (cpu.bus.clock.now_micros() as i64).saturating_mul(10)
+    rt_at(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
 /// CoCreateInstance of DirectMusic.

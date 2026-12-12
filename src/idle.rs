@@ -1523,19 +1523,111 @@ pub fn turn_started(cpu: &mut Cpu) {
     }
 }
 
-/// The milliseconds since the machine started, by its clock, as
-/// GetTickCount reads them. The service changes nothing, and what it read
-/// stays the same until the next millisecond. A pass `Phase::Count`
-/// records follows the value where the service returns it (as
-/// GetTickCount and timeGetTime do, but not a function that calls them
-/// from Rust), and the passes after it read it anew; elsewhere they hold
-/// up to the next millisecond.
+/// How long Windows 98 SE has been running when the first program it starts
+/// after booting runs, in milliseconds: what GetTickCount gave that program
+/// in the first run of fixtures/probe-boot-ticks/, where three boots of the
+/// probe machine gave 13.2 to 13.6 seconds. The built-in Windows has no
+/// boot to wait for, so its clocks would start at the machine's power-on.
+/// On a real PC a program starts only after Windows has booted, seconds
+/// later, and some go wrong with the few milliseconds power-on gives:
+/// Airline Tycoon draws its status bar before it has loaded it while the
+/// count is under 5 seconds (#3989).
+pub const WINDOWS_UPTIME_MS: u64 = 13_580;
+
+/// The W32 save-state version from which a state keeps the built-in
+/// Windows' `Uptime`.
+pub const UPTIME_SAVED: u16 = 177;
+
+/// How long Windows had run when the machine's clock started, in
+/// milliseconds, which the built-in Windows' clocks add to the machine's:
+/// `WINDOWS_UPTIME_MS` for a new machine. A state saved before
+/// `UPTIME_SAVED` loads with 0, the count its programs read before it
+/// was saved: they keep GetTickCount's values and the times they wait
+/// for in their own memory, which a jump of the clocks would put 13.58
+/// seconds behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Uptime(pub u64);
+
+impl Default for Uptime {
+    fn default() -> Self {
+        Uptime(WINDOWS_UPTIME_MS)
+    }
+}
+
+impl crate::savestate::State for Uptime {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        if r.version().is_some_and(|v| v < UPTIME_SAVED) {
+            self.0 = 0;
+            return Ok(());
+        }
+        self.0.load(r)
+    }
+}
+
+/// The built-in Windows' `Uptime`, in milliseconds.
+pub fn uptime_ms(cpu: &Cpu) -> u64 {
+    cpu.bus.win32.uptime.0
+}
+
+/// The milliseconds since Windows started at `micros` microseconds of
+/// the machine's clock, as GetTickCount, timeGetTime and the times of
+/// messages count them: the machine's milliseconds after the `uptime`
+/// milliseconds (`uptime_ms`) a boot took. They move on at the same
+/// whole milliseconds as the machine's clock.
+pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
+    (micros / 1000 + uptime) as u32
+}
+
+/// The milliseconds since Windows started (`windows_millis`), by the
+/// machine's clock, as GetTickCount reads them. The service changes
+/// nothing, and what it read stays the same until the next millisecond. A
+/// pass `Phase::Count` records follows the value where the service
+/// returns it (as GetTickCount and timeGetTime do, but not a function
+/// that calls them from Rust), and the passes after it read it anew;
+/// elsewhere they hold up to the next millisecond.
 pub fn tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
-    let ms = (micros / 1000) as u32;
+    let ms = windows_millis(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
+    }
+    ms
+}
+
+/// How far Windows 3.1's timeGetTime and TOOLHELP's TimerCount are ahead
+/// of its GetTickCount, in milliseconds: on the probe's Windows for
+/// Workgroups 3.11 machine (86Box, a 486DX2-66, enhanced mode),
+/// timeGetTime read 4390 to 4398 ms more than GetTickCount just after
+/// GetTickCount moved on, in two runs, and TimerCount read what
+/// timeGetTime did (fixtures/probe-win16-ticks/). The gap may be the time
+/// between the two clocks' starts as Windows starts, which would differ
+/// with the machine and the mode; until probes on others show that
+/// (#4006), the shim gives the probe machine's.
+const WIN31_MM_AHEAD_MS: u64 = 4390;
+
+/// The milliseconds of Windows 3.1's timeGetTime at `micros` microseconds
+/// of the machine's clock: `WIN31_MM_AHEAD_MS` ahead of the count its
+/// GetTickCount (`win31_millis`) keeps from the machine's power-on, and
+/// moving on every millisecond.
+pub fn win31_mm_millis(micros: u64) -> u32 {
+    (micros / 1000 + WIN31_MM_AHEAD_MS) as u32
+}
+
+/// `tick_count` as Windows 3.1's timeGetTime gives it
+/// (`win31_mm_millis`), for a Win16 task with the shim `Win31Ticks`: its
+/// timeGetTime and TOOLHELP's TimerCount. Where its clocks stand when
+/// its first program starts waits for a probe (#4006): its GetTickCount
+/// counts from the machine's power-on.
+pub fn win31_mm_tick_count(cpu: &mut Cpu) -> u32 {
+    let micros = cpu.bus.clock.now_micros();
+    let ms = win31_mm_millis(micros);
+    if *cpu.bus.observe.on {
+        let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
+        clock_service(cpu, count::Source::Win31MmMillis, ms as u64, next, None);
     }
     ms
 }
@@ -1621,14 +1713,31 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
     ms
 }
 
-/// The rate of the built-in Windows' performance counter
-/// (QueryPerformanceFrequency): the PIT's, as on Windows 95.
-pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;
+/// The rate QueryPerformanceFrequency gives for the built-in Windows'
+/// performance counter: 1193180, as Windows 98 SE gave the probe of
+/// fixtures/probe-boot-ticks/. The counter counts the PIT's ticks, at
+/// `PIT_RATE` (`performance_ticks`), the rate it had before it gave
+/// 1193180. No probe has measured the counter's rate closely enough to
+/// tell the two apart (2 ticks a second).
+pub const PERFORMANCE_FREQUENCY: u64 = 1_193_180;
+
+/// How far the performance counter is behind GetTickCount's count, in
+/// microseconds. In fixtures/probe-boot-ticks/, Windows 98 SE's counter
+/// read 1.0 to 2.0 ms less than GetTickCount and timeGetTime, read just
+/// before it, in each of 20 rounds on two boots.
+const PERFORMANCE_BEHIND_MICROS: u64 = 2000;
 
 /// The performance counter at `micros` microseconds of the machine's
-/// clock.
-fn performance_ticks(micros: u64) -> u64 {
-    (micros as u128 * PERFORMANCE_FREQUENCY as u128 / 1_000_000) as u64
+/// clock: the PIT's ticks since Windows started `uptime` milliseconds
+/// before the machine's clock, as GetTickCount counts from then
+/// (`windows_millis`), less `PERFORMANCE_BEHIND_MICROS`. A state saved
+/// before `UPTIME_SAVED` (`uptime` 0) keeps the count from power-on it
+/// read when it was saved, with nothing taken off, which would take its
+/// counter back.
+fn performance_ticks(uptime: u64, micros: u64) -> u64 {
+    let behind = if uptime == 0 { 0 } else { PERFORMANCE_BEHIND_MICROS };
+    let since_start = micros + uptime * 1000 - behind;
+    (since_start as u128 * PIT_RATE as u128 / 1_000_000) as u64
 }
 
 /// The machine's clock in the performance counter's ticks, as
@@ -1645,7 +1754,7 @@ fn performance_ticks(micros: u64) -> u64 {
 /// without skipping a pass or backing off.
 pub fn performance_count(cpu: &mut Cpu, into: u32) -> u64 {
     let micros = cpu.bus.clock.now_micros();
-    let ticks = performance_ticks(micros);
+    let ticks = performance_ticks(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros(micros + 1);
         clock_service(cpu, count::Source::Performance, ticks, next, Some(into));
@@ -2670,6 +2779,32 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    /// A new machine's Windows clocks start at the boot's 13.58 s, a
+    /// state saved with this version keeps its uptime, and one saved
+    /// before `UPTIME_SAVED`, when the clocks counted from power-on,
+    /// loads with 0, so its clocks read on from where they were.
+    #[test]
+    fn a_state_from_before_the_uptime_keeps_counting_from_power_on() {
+        use crate::savestate::{Reader, State, Writer};
+        assert_eq!(Uptime::default(), Uptime(WINDOWS_UPTIME_MS));
+        let versions = [UPTIME_SAVED - 2, UPTIME_SAVED];
+        let mut w = Writer::new();
+        w.section(b"OLD ", UPTIME_SAVED - 2, |_| {});
+        w.section(b"NEW ", UPTIME_SAVED, |w| Uptime(12_345).save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut old = Uptime::default();
+        old.load(&mut r.section_of(b"OLD ", &versions).unwrap()).unwrap();
+        assert_eq!(old, Uptime(0));
+        let mut new = Uptime::default();
+        new.load(&mut r.section_of(b"NEW ", &versions).unwrap()).unwrap();
+        assert_eq!(new, Uptime(12_345));
+        // At 5 s of the machine's clock, the old state's GetTickCount and
+        // performance counter read what they read before it was saved.
+        assert_eq!(windows_millis(old.0, 5_000_000), 5_000);
+        assert_eq!(windows_millis(WINDOWS_UPTIME_MS, 5_000_000), 18_580);
+        assert_eq!(performance_ticks(old.0, 5_000_000), 5_965_910);
+    }
 
     #[test]
     fn windows_3_1_s_milliseconds_go_back_to_the_clock_and_again() {

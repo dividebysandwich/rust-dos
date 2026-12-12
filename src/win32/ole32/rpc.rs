@@ -329,6 +329,9 @@ fn release_export(cpu: &mut Cpu, id: u32, n: u32) {
             wparam: object,
             ..user32::Msg::default()
         };
+        // Posted, it has the time and the cursor position of now, as
+        // every message posted does.
+        let msg = user32::message::stamp(cpu, msg);
         user32::message::post(cpu, tid, msg);
     }
 }
@@ -1247,7 +1250,8 @@ fn get_array(cpu: &mut Cpu, r: &mut Reader, side: &mut Side) -> u32 {
     }
     let vt = r.u16();
     let element = r.u32();
-    let dims = r.u32().min(64);
+    // As many as put_array writes: a descriptor has up to 65535.
+    let dims = r.u32().min(0xFFFF);
     let bounds: Vec<(u32, i32)> = (0..dims).map(|_| (r.u32(), r.u32() as i32)).collect();
     let Some(a) = safearray::create(cpu, vt, element, &bounds) else {
         // Memory is out: the elements are read all the same, so that

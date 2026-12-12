@@ -866,7 +866,7 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
         }
     }
     // The menu bar.
-    if !window::is_child_style(style) && w.id != 0 && style & WS_MINIMIZE == 0 {
+    if style & WS_MINIMIZE == 0 && super::menu::has_bar(user(cpu), hwnd) {
         let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
         r.top += m(15);
         super::menu::draw_bar(cpu, hwnd, hdc, bar);

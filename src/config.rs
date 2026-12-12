@@ -47,8 +47,9 @@ pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
 pub(crate) use types::parse_bool;
 pub use types::{
-    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
-    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
+    Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
+    WindowsVersion,
 };
 
 /// Written to the default location on first start.
@@ -272,6 +273,8 @@ pub struct Config {
     pub win32_locale: Option<Win32Locale>,
     /// Where it reads the outlines of its TrueType faces (`win32_fonts`).
     pub win32_fonts: Option<Win32Fonts>,
+    /// How its Indeo 3 codec dithers to 8 bits (`win32_indeo3_dither`).
+    pub win32_indeo3_dither: Option<Indeo3Dither>,
     /// Which of its functions' calls the log gets (`win32_trace`).
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`win32_shims`).

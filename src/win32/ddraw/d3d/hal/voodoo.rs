@@ -46,6 +46,7 @@ use super::super::device::{
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
+use super::super::texture::{has_alpha, palette_argb};
 use crate::cpu::Cpu;
 use crate::win32::glide::api::{self, TexInfo, TmuVertex, Vertex};
 use crate::win32::glide::hw;
@@ -510,10 +511,7 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         && matches!(d.state(RS_TEXTUREMAPBLEND), 2 | 6)
         && d.stage(0, TSS_ALPHAOP) == TOP_SELECTARG1
         && d.stage(0, TSS_ALPHAARG1) & 0xF == TA_TEXTURE;
-    let diffuse_alpha = legacy
-        && first
-            .and_then(|id| state(cpu).surface(id))
-            .is_some_and(|s| s.format.a == 0);
+    let diffuse_alpha = legacy && first.is_some_and(|id| !has_alpha(cpu, id));
     // The alpha test, and the keyed texels it leaves out: the program's
     // test, unless it passes every alpha (ALWAYS, GREATEREQUAL 0,
     // LESSEQUAL 255). A test that passes alpha 0 and not every alpha
@@ -1023,7 +1021,7 @@ fn load(
     let (start, info, keyed) = match in_place(cpu, id, key) {
         Some(p) => {
             if p.info.format == api::TEXFMT_P_8 {
-                let pal = palette(cpu, id);
+                let pal = palette_argb(cpu, id);
                 let hash = hash_words(&pal);
                 if hal(cpu).palettes[tmu as usize] != hash {
                     api::tex_download_palette(cpu, tmu, &pal, 0, 255);
@@ -1086,7 +1084,7 @@ fn load(
         clamp(d.stage(stage, TSS_ADDRESSV)),
     );
     if info.format == api::TEXFMT_P_8 {
-        let pal = palette(cpu, id);
+        let pal = palette_argb(cpu, id);
         let hash = hash_words(&pal);
         if hal(cpu).palettes[tmu as usize] != hash {
             api::tex_download_palette(cpu, tmu, &pal, 0, 255);
@@ -1143,6 +1141,15 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
         (false, 16, 0x7C00, _) => api::TEXFMT_ARGB_1555,
         _ => return None,
     };
+    // The P8 format the HAL samples in place takes no alpha from the
+    // palette: a texture whose palette has some is sampled from a converted
+    // copy (`cached`). The Voodoo2's, Banshee's and Voodoo3's format 6,
+    // whose palette has 6-bit alpha, could sample it in place (#4080). Only
+    // a palette made with DDPCAPS_ALPHA can have alpha, so the entries of
+    // any other aren't read at each draw.
+    if paletted && has_alpha(cpu, id) && translucent(&palette_argb(cpu, id)) {
+        return None;
+    }
     let bpp = f.bits / 8;
     if pitch != w * bpp {
         return None;
@@ -1181,7 +1188,7 @@ fn in_place(cpu: &mut Cpu, id: u32, key: bool) -> Option<InPlace> {
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let key = keyed.then(|| {
         if paletted {
-            palette(cpu, id)[(key_low & 0xFF) as usize]
+            palette_argb(cpu, id)[(key_low & 0xFF) as usize] & 0xFF_FFFF
         } else {
             expanded(key_low, &f)
         }
@@ -1229,23 +1236,9 @@ fn hash_words(words: &[u32]) -> u32 {
     h | 1
 }
 
-/// The surface `id`'s palette, 0RGB each, or black.
-pub(super) fn palette(cpu: &mut Cpu, id: u32) -> [u32; 256] {
-    let mut out = [0; 256];
-    let pal = state(cpu).surface(id).map_or(0, |s| s.palette);
-    let Some((_, pid)) = (pal != 0)
-        .then(|| super::super::super::this(cpu, pal))
-        .flatten()
-    else {
-        return out;
-    };
-    let Some(p) = state(cpu).object(pid).and_then(|o| o.palette.as_ref()) else {
-        return out;
-    };
-    for (o, [r, g, b, _]) in out.iter_mut().zip(p.entries.as_chunks::<4>().0) {
-        *o = (*r as u32) << 16 | (*g as u32) << 8 | *b as u32;
-    }
-    out
+/// Whether a palette has an entry that isn't opaque.
+fn translucent(pal: &[u32; 256]) -> bool {
+    pal.iter().any(|&c| c >> 24 != 0xFF)
 }
 
 /// The heap's copy of the surface `id`, made if it has none that is
@@ -1258,7 +1251,7 @@ fn cached(cpu: &mut Cpu, id: u32, key: bool, tmu: u32) -> Option<Cached> {
     let keyed = key && key_set & 1 << KEY_SRC_BLT != 0;
     let paletted = flags & DDPF_PALETTEINDEXED8 != 0;
     let variant = if paletted {
-        hash_words(&palette(cpu, id)) ^ keyed as u32
+        hash_words(&palette_argb(cpu, id)) ^ keyed as u32
     } else {
         keyed as u32
     };
@@ -1638,8 +1631,8 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     };
     let small_lod = (large_lod + levels.len() as u32 - 1).min(api::LOD_1);
     let levels = &levels[..(small_lod - large_lod + 1) as usize];
-    let format = texture_format(&s, keyed);
-    let pal = palette(cpu, id);
+    let pal = palette_argb(cpu, id);
+    let format = texture_format(&s, keyed, &pal);
     let mut data = Vec::new();
     for (n, &level) in levels.iter().enumerate() {
         let l = state(cpu).surface(level)?.clone();
@@ -1669,14 +1662,20 @@ fn image(cpu: &mut Cpu, id: u32, keyed: bool) -> Option<Image> {
     })
 }
 
-/// The format the card takes a surface's texels in.
-fn texture_format(s: &Surface, keyed: bool) -> u32 {
+/// The format the card takes a surface's texels in. A palettized one
+/// is 5-6-5 when its palette `pal` is opaque, 1-5-5-5 when each entry
+/// is opaque or clear, and 4-4-4-4 when some are in between.
+fn texture_format(s: &Surface, keyed: bool, pal: &[u32; 256]) -> u32 {
     let f = &s.format;
     if keyed {
         return api::TEXFMT_ARGB_1555;
     }
     if f.flags & DDPF_PALETTEINDEXED8 != 0 {
-        return api::TEXFMT_RGB_565;
+        return match pal.iter().map(|c| c >> 24).all(|a| a == 0xFF) {
+            true => api::TEXFMT_RGB_565,
+            false if pal.iter().all(|c| matches!(c >> 24, 0 | 0xFF)) => api::TEXFMT_ARGB_1555,
+            false => api::TEXFMT_ARGB_4444,
+        };
     }
     match (f.bits, f.r, f.a) {
         (16, 0xF800, _) => api::TEXFMT_RGB_565,
@@ -1708,7 +1707,7 @@ pub(super) fn level_texels(cpu: &mut Cpu, s: &Surface) -> Vec<u32> {
 pub(super) fn argb(raw: u32, s: &Surface, pal: &[u32; 256]) -> u32 {
     let f = &s.format;
     if f.flags & DDPF_PALETTEINDEXED8 != 0 {
-        return 0xFF00_0000 | pal[(raw & 0xFF) as usize];
+        return pal[(raw & 0xFF) as usize];
     }
     let channel = |mask: u32, default: u32| {
         if mask == 0 {
@@ -2229,5 +2228,40 @@ mod tests {
         let blocks = &state(&mut cpu).display.blocks;
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0], (at, free - 0x1_0000), "the surface's block");
+    }
+
+    /// A palettized texture keeps its palette's alpha (DDPCAPS_ALPHA):
+    /// clear entries leave the texels out, as Lemmings Revolution's
+    /// sprites need, and a palette without alpha stays 5-6-5.
+    #[test]
+    fn a_palettes_alpha_reaches_the_cards_texels() {
+        let s = Surface {
+            format: Format {
+                flags: surface::DDPF_RGB | DDPF_PALETTEINDEXED8,
+                bits: 8,
+                ..Format::default()
+            },
+            ..Surface::default()
+        };
+        // DDPCAPS_8BIT | DDPCAPS_ALPHA: entry 0 clear, entry 1 opaque
+        // red, entry 2 half-clear green.
+        let mut entries = vec![0u8; 1024];
+        entries[4..8].copy_from_slice(&[0xFF, 0, 0, 0xFF]);
+        entries[8..12].copy_from_slice(&[0, 0xFF, 0, 0x80]);
+        let pal = super::super::super::texture::argb_entries(0x404, &entries);
+        assert_eq!(argb(0, &s, &pal) >> 24, 0);
+        assert_eq!(argb(1, &s, &pal), 0xFFFF_0000);
+        assert_eq!(texture_format(&s, false, &pal), api::TEXFMT_ARGB_4444);
+        let mut binary = pal;
+        binary[2] = 0xFF00_FF00;
+        assert_eq!(texture_format(&s, false, &binary), api::TEXFMT_ARGB_1555);
+        let mut data = Vec::new();
+        encode(&mut data, api::TEXFMT_ARGB_1555, 0, &s, &binary, false);
+        encode(&mut data, api::TEXFMT_ARGB_1555, 1, &s, &binary, false);
+        assert_eq!(data, [0x00, 0x00, 0x00, 0xFC]);
+        // Without DDPCAPS_ALPHA the fourth bytes are flags, not alpha.
+        let opaque = super::super::super::texture::argb_entries(0x4, &entries);
+        assert_eq!(texture_format(&s, false, &opaque), api::TEXFMT_RGB_565);
+        assert_eq!(argb(0, &s, &opaque), 0xFF00_0000);
     }
 }

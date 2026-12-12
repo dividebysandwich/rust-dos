@@ -7,6 +7,7 @@
 import argparse
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -51,7 +52,19 @@ class Sync(unittest.TestCase):
             (src / "y.rs").write_text("y")
             files = {"a/x.rs": src / "a" / "x.rs", "y.rs": src / "y.rs"}
             self.assertEqual(icount.sync(files, dst), 2)
+            nested = dst / "a" / "x.rs"
+            self.assertEqual(nested.read_bytes(), b"x")
+            self.assertEqual((dst / "y.rs").read_bytes(), b"y")
+            # Cargo sees a rewritten source even if the bytes match.
+            # Give it an old time so this also works on coarse clocks.
+            os.utime(nested, (946684800, 946684800))
+            before = nested.stat().st_mtime_ns
             self.assertEqual(icount.sync(files, dst), 0)
+            self.assertEqual(nested.stat().st_mtime_ns, before)
+            (src / "y.rs").write_text("Y")
+            self.assertEqual(icount.sync(files, dst), 1)
+            self.assertEqual((dst / "y.rs").read_bytes(), b"Y")
+            self.assertEqual(nested.stat().st_mtime_ns, before)
             (src / "y.rs").write_text("y2")
             self.assertEqual(icount.sync(files, dst), 1)
             self.assertEqual((dst / "y.rs").read_text(), "y2")
@@ -59,6 +72,7 @@ class Sync(unittest.TestCase):
             (dst / "old" / "z.rs").write_text("z")
             icount.sync({"y.rs": src / "y.rs"}, dst)
             self.assertEqual(sorted(p.name for p in dst.rglob("*")), ["y.rs"])
+            self.assertEqual((dst / "y.rs").read_bytes(), b"y2")
 
 
 class Summaries(unittest.TestCase):
@@ -118,33 +132,39 @@ class Trees(unittest.TestCase):
 
 
 class Fresh(unittest.TestCase):
-    def setUp(self):
-        if sys.platform == "win32":
-            self.skipTest("Linux paths")
-
     def refused(self, folder, work="/nowhere/at/all/work"):
         args = argparse.Namespace(fresh=[folder], repo=None)
         with self.assertRaises(SystemExit):
             icount.fresh_folders(args, pathlib.Path(work))
 
+    @unittest.skipIf(sys.platform == "win32", "Linux paths")
     def test_refuses_folders_near_the_root_or_a_home(self):
         for folder in ("/", "/home", "/home/me", "/mnt/c", "/mnt/c/Users", "/mnt/c/Users/me"):
-            self.refused(folder)
+            with self.subTest(folder=folder):
+                self.refused(folder)
 
+    @unittest.skipIf(sys.platform == "win32", "Linux paths")
     def test_refuses_a_folder_that_holds_the_work_folder(self):
         self.refused("/nowhere/at/all", work="/nowhere/at/all/work")
 
     def test_empties_each_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = pathlib.Path(tmp) / "a" / "overlay"
-            (folder / "sub").mkdir(parents=True)
-            (folder / "sub" / "f").write_text("x")
-            args = argparse.Namespace(fresh=[str(folder)], repo=None)
-            found = icount.fresh_folders(args, pathlib.Path("/nowhere/at/all/work"))
-            self.assertEqual(found, [folder.resolve()])
+            root = pathlib.Path(tmp).resolve()
+            folders = [root / name / "overlay" for name in ("a", "b", "new")]
+            for folder in folders[:2]:
+                (folder / "sub").mkdir(parents=True)
+                (folder / "sub" / "f").write_text("x")
+            sibling = root / "a" / "keep"
+            sibling.write_bytes(b"original")
+            args = argparse.Namespace(fresh=list(map(str, folders)), repo=None)
+            found = icount.fresh_folders(args, root / "work")
+            self.assertEqual(found, folders)
             icount.empty_folders(found)
-            self.assertTrue(folder.is_dir())
-            self.assertEqual(list(folder.iterdir()), [])
+            for folder in folders:
+                with self.subTest(folder=folder):
+                    self.assertTrue(folder.is_dir())
+                    self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual(sibling.read_bytes(), b"original")
 
 
 CALLGRIND = """# callgrind format

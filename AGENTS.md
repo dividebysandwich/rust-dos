@@ -437,13 +437,13 @@ build of main's commit ("Builds of main" in `docs/comparing-builds.md`).
   timed. Then time the program it is for, alone, on a quiet machine,
   main against the branch on the same machine and scene: a first pair of
   `tools/timing.py` (`run --first-pair`) that has to show the branch
-  ahead, then a `series` of the same scene. Report its verdicts before
-  timing anything else. Only a clear win for it, as that section defines
-  it, goes on to timing the programs in its "Regression check", each
-  with a `check` unless "Timing runs" asks for a series; otherwise the
-  change is reworked for that program first. A regression program that
-  stays slower is explained or fixed before the pull request leaves
-  draft.
+  ahead, then a `series` of the same scene, which a gain of 20 % or more
+  may stop early. Report its verdicts before timing anything else. Only
+  a clear win for it, as that section defines it, goes on to timing the
+  programs in its "Regression check", each with a full `check` unless
+  "Timing runs" asks for a series; otherwise the change is reworked for
+  that program first. A regression program that stays slower is
+  explained or fixed before the pull request leaves draft.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -555,6 +555,10 @@ file of evidence. These rules always apply:
 
 - Play a scene with `fixtures/run.py` and compare two runs with
   `fixtures/compare.py`. Read each one's `--help` first.
+- A plan does what a user would. Never steer one, or a test or a
+  configuration, around an emulator bug that a user would see: fix the
+  bug at once ("A scene plays as a user would" in
+  `docs/test-resources.md`).
 - Committed test resources and evidence hold only what we wrote, hashes,
   counts, and our own probes' results. Never commit the files of
   programs that aren't ours, Windows or drivers, or what those programs
@@ -745,10 +749,13 @@ list the kinds (code found in memory at a Sound Blaster reset, a DOS
 program at load or skipped at EXEC, a Win32 program at load, Win32
 shims) and what each fix needs.
 
-- A fix is written for the game's last patched version, with its last
-  official patch installed (as it shipped, if it had none), or for GOG's
-  release. Any other version, such as a release without the last patch
-  or another rerelease, needs a maintainer's approval first.
+- Before any other step, find the game's last patched version: look in
+  the R2 patches bucket, on the game's discs and in its readme, and for
+  the publisher's patches and later releases. Install it, and show the
+  bug on it: a patch may already fix it. The fix is written for that
+  version (as it shipped, if no patch was found), or for GOG's release.
+  Any other version needs a maintainer's approval first. The pull
+  request names the version and says where you looked.
 - Never hand out a patched game file, bytes for a player to change, a
   patch tool, or an upload of any of them. The R2 patches bucket holds
   the publishers' own patches, not ours.

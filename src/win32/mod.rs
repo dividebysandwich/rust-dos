@@ -674,6 +674,9 @@ pub struct Win32 {
     /// `win32_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
     pub outlines: gdi32::outlines::Outlines,
+    /// How the Indeo 3 codec dithers to 8 bits (the `win32_indeo3_dither`
+    /// setting).
+    pub indeo3_dither: crate::config::Indeo3Dither,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
     /// process that set it: None while its size and depth are its own
@@ -843,6 +846,9 @@ pub struct Win32 {
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
     /// WININET's sessions (wininet.rs).
     pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
+    /// How long Windows had run when the machine's clock started, which
+    /// its clocks add (`idle::Uptime`).
+    pub(crate) uptime: crate::idle::Uptime,
 }
 
 impl Win32 {
@@ -862,10 +868,13 @@ impl Win32 {
             locale: self.locale,
             shims: self.shims,
             outlines: self.outlines.for_next_program(),
+            indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
             call_counts: self.call_counts,
+            // The machine's clocks go on after a program ends.
+            uptime: self.uptime,
             ..Win32::default()
         };
     }
@@ -2771,6 +2780,7 @@ crate::state_fields!(Win32 {
     winsock_next,
     winsock_sockets,
     wininet,
+    uptime,
 } skip {
     enabled,
     on_demand,
@@ -2783,6 +2793,7 @@ crate::state_fields!(Win32 {
     locale,
     shims,
     outlines,
+    indeo3_dither,
     dll_files,
     trace,
     trace3d,
