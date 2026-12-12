@@ -32,7 +32,9 @@ pub struct MouseSeen {
 }
 
 /// The milliseconds since Windows started, as GetTickCount counts them
-/// (`idle::windows_millis`), which the devices' data carry.
+/// (`idle::windows_millis`), which the devices' data carry: the DirectX
+/// SDK's DirectInput guide ("Time Stamps and Sequence Numbers") says
+/// dwTimeStamp is what GetTickCount would have returned.
 fn now_ms(cpu: &Cpu) -> u32 {
     crate::idle::windows_millis(cpu.bus.clock.now_micros())
 }

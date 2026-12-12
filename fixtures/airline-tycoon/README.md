@@ -25,13 +25,14 @@ The scene uses `s3.conf`: the built-in Windows 98 SE, the S3 card,
 - **What it runs:** `AT.EXE`, from `[autoexec]`, with no input.
 - **What it shows:** the opening film from 5 s to 60 s, a flight over
   hills and a lake that ends with a plane on a runway.
-- **What it reaches:** the game's paint handler. It draws the loading
-  bar only while `timeGetTime` reads more than 600 ms, and the game
-  sends its first `WM_PAINT` before it has loaded the bitmaps the bar
-  uses. On Windows the clock counts from Windows' start, so it reads
-  well over 600 ms at that point and the handler skips the bar. A clock
-  that starts near 0 at the game's start makes the handler draw the
-  bar, which reads a null pointer and stops the game (#3989).
+- **What it reaches:** the game's paint handler. It draws its status
+  bar while `timeGetTime` minus a time that starts at 0 is between
+  600 ms and 5 s, and the game sends its first `WM_PAINT` before it has
+  loaded the bitmaps the bar uses. On Windows the clock counts from the
+  system's start, so it reads over 5 s at that point and the handler
+  skips the bar. A clock that starts near 0 at the game's start makes
+  the handler draw the bar, which reads a null pointer and stops the
+  game (#3989).
 
 ## Results
 

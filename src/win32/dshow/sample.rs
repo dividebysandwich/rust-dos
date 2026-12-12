@@ -17,10 +17,11 @@
 //! GetBuffer. A sample that is out holds a reference on its allocator.
 //!
 //! The clock's time is timeGetTime's milliseconds since Windows started
-//! (`idle::windows_millis`), in 100-nanosecond units, as on Windows. Its
-//! advises are kept with the clock and fired on the process's multimedia
-//! thread (winmm/callback.rs), which `poll` is called on: an event is
-//! set, a semaphore released once for each period that passed.
+//! (`idle::windows_millis`), in 100-nanosecond units, as Windows 98 SE's
+//! system clock read in fixtures/probe-boot-ticks/. Its advises are kept
+//! with the clock and fired on the process's multimedia thread
+//! (winmm/callback.rs), which `poll` is called on: an event is set, a
+//! semaphore released once for each period that passed.
 
 use super::{
     E_INVALIDARG, E_OUTOFMEMORY, E_POINTER, Kind, S_FALSE, S_OK, VFW_E_BADALIGN,
