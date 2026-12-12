@@ -1,6 +1,22 @@
-first WM_PAINT time 12632, GetMessageTime 0, GetTickCount 12632, pt 110,210, GetMessagePos 0,0
-posted message time 12632, GetMessageTime 12632, GetTickCount 12632, pt 120,220, GetMessagePos 120,220
-WM_PAINT time 12693, GetMessageTime 12632, GetTickCount 12693, pt 130,230, GetMessagePos 120,220
-posted message time 12693, GetMessageTime 12693, GetTickCount 12693, pt 140,240, GetMessagePos 140,240
-WM_QUIT time 12753, GetMessageTime 12693, GetTickCount 12753, pt 150,250, GetMessagePos 140,240
+start: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12709
+first WM_PAINT, PM_NOREMOVE: message 000F time 12820 pt 110,210: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12820
+first WM_PAINT, PM_REMOVE: message 000F time 12820 pt 110,210: GetMessageTime 0, GetMessagePos 0,0, GetTickCount 12820
+known message: message 0400 time 12822 pt 120,220: GetMessageTime 12822, GetMessagePos 120,220, GetTickCount 12822
+posted at GetTickCount 12822
+posted message, PM_NOREMOVE: message 0401 time 12935 pt 140,240: GetMessageTime 12935, GetMessagePos 140,240, GetTickCount 12935
+posted message, PM_REMOVE: message 0401 time 12935 pt 140,240: GetMessageTime 12935, GetMessagePos 140,240, GetTickCount 12935
+known message: message 0400 time 12935 pt 150,250: GetMessageTime 12935, GetMessagePos 150,250, GetTickCount 12935
+WM_PAINT, PM_NOREMOVE: message 000F time 13045 pt 160,260: GetMessageTime 12935, GetMessagePos 150,250, GetTickCount 13045
+WM_PAINT, PM_REMOVE: message 000F time 13045 pt 160,260: GetMessageTime 12935, GetMessagePos 150,250, GetTickCount 13045
+known message: message 0400 time 13045 pt 170,270: GetMessageTime 13045, GetMessagePos 170,270, GetTickCount 13045
+WM_PAINT by GetMessage: message 000F time 13160 pt 180,280: GetMessageTime 13045, GetMessagePos 170,270, GetTickCount 13160
+known message: message 0400 time 13160 pt 190,290: GetMessageTime 13160, GetMessagePos 190,290, GetTickCount 13160
+SetTimer at GetTickCount 13160
+WM_TIMER, PM_NOREMOVE: message 0113 time 13381 pt 200,300: GetMessageTime 13381, GetMessagePos 200,300, GetTickCount 13381
+WM_TIMER, PM_REMOVE: message 0113 time 13381 pt 200,300: GetMessageTime 13381, GetMessagePos 200,300, GetTickCount 13381
+known message: message 0400 time 13381 pt 210,310: GetMessageTime 13381, GetMessagePos 210,310, GetTickCount 13381
+WM_QUIT, PM_NOREMOVE: message 0012 time 13495 pt 230,330: GetMessageTime 13381, GetMessagePos 210,310, GetTickCount 13495
+WM_QUIT, PM_REMOVE: message 0012 time 13495 pt 230,330: GetMessageTime 13381, GetMessagePos 210,310, GetTickCount 13495
+known message: message 0400 time 13495 pt 240,340: GetMessageTime 13495, GetMessagePos 240,340, GetTickCount 13495
+WM_QUIT by GetMessage: message 0012 time 13605 pt 260,360: GetMessageTime 13495, GetMessagePos 240,340, GetTickCount 13605
 done

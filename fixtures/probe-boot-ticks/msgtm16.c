@@ -1,46 +1,39 @@
-/* GetMessageTime and GetMessagePos in a Win16 program on Windows 98 SE:
-   whether a WM_PAINT or a WM_QUIT that GetMessage takes changes them,
-   as uptime.c asks for a Win32 program. It posts itself a message,
-   takes it, then takes a WM_PAINT and a WM_QUIT, moving the cursor
-   before each, and logs each message's time and place beside
-   GetTickCount, GetMessageTime and GetMessagePos to C:\MSGTM16.TXT. */
+/* GetMessageTime and GetMessagePos in a Win16 program on Windows 98 SE,
+   as msgpeek.c asks them for a Win32 program. It logs them before any
+   message, then for its window's first WM_PAINT, a posted message, a
+   WM_PAINT after InvalidateRect, a WM_TIMER that came due before the
+   take and a WM_QUIT after PostQuitMessage: each after a message it
+   posts itself and takes, then a move of the cursor and 110 ms, peeked
+   at without removing it, then taken by PeekMessage, and the WM_PAINT
+   and the WM_QUIT once more, taken by GetMessage. The log goes to
+   C:\MSGTM16.TXT. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
 
 static FILE *out;
+static HWND hwnd;
 static int moves;
 
-long FAR PASCAL __export wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+long FAR PASCAL __export wnd_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     PAINTSTRUCT ps;
 
     if (msg == WM_PAINT) {
-        BeginPaint(hwnd, &ps);
-        EndPaint(hwnd, &ps);
+        BeginPaint(w, &ps);
+        EndPaint(w, &ps);
         return 0;
     }
-    return DefWindowProc(hwnd, msg, wp, lp);
+    return DefWindowProc(w, msg, wp, lp);
 }
 
-/* Moves the cursor, takes the next message from first to last with
-   GetMessage, logs it and dispatches it. */
-static void take(const char *what, UINT first, UINT last)
+static void move(void)
 {
-    MSG msg;
-    DWORD pos;
-
     moves++;
     SetCursorPos(100 + moves * 10, 200 + moves * 10);
-    GetMessage(&msg, NULL, first, last);
-    pos = GetMessagePos();
-    fprintf(out, "%s time %lu, GetMessageTime %lu, GetTickCount %lu, pt %d,%d, GetMessagePos %d,%d\n",
-            what, msg.time, (DWORD)GetMessageTime(), GetTickCount(),
-            msg.pt.x, msg.pt.y, (short)LOWORD(pos), (short)HIWORD(pos));
-    if (msg.message != WM_QUIT)
-        DispatchMessage(&msg);
 }
 
+/* Waits ms milliseconds of GetTickCount, without yielding. */
 static void pause(DWORD ms)
 {
     DWORD start = GetTickCount();
@@ -49,10 +42,78 @@ static void pause(DWORD ms)
         ;
 }
 
+static void state(const char *what)
+{
+    DWORD pos = GetMessagePos();
+
+    fprintf(out, "%s: GetMessageTime %lu, GetMessagePos %d,%d, GetTickCount %lu\n",
+            what, (DWORD)GetMessageTime(), (short)LOWORD(pos), (short)HIWORD(pos),
+            GetTickCount());
+}
+
+/* Logs msg and the state after what, and dispatches it. */
+static void logged(const char *what, MSG *msg)
+{
+    char line[128];
+
+    sprintf(line, "%s: message %04X time %lu pt %d,%d", what, msg->message,
+            msg->time, msg->pt.x, msg->pt.y);
+    state(line);
+    if (msg->message != WM_QUIT)
+        DispatchMessage(msg);
+}
+
+/* Peeks at the next message from first to last with flags and logs
+   it; a message it removes is dispatched. */
+static void peek(const char *what, UINT first, UINT last, UINT flags)
+{
+    MSG msg;
+    char line[128];
+
+    if (!PeekMessage(&msg, NULL, first, last, flags)) {
+        fprintf(out, "%s: none\n", what);
+        return;
+    }
+    if (flags & PM_REMOVE) {
+        logged(what, &msg);
+        return;
+    }
+    sprintf(line, "%s: message %04X time %lu pt %d,%d", what, msg.message,
+            msg.time, msg.pt.x, msg.pt.y);
+    state(line);
+}
+
+/* Peeks at the message without removing it, then takes it. */
+static void both(const char *what, UINT first, UINT last)
+{
+    char name[64];
+
+    sprintf(name, "%s, PM_NOREMOVE", what);
+    peek(name, first, last, PM_NOREMOVE);
+    sprintf(name, "%s, PM_REMOVE", what);
+    peek(name, first, last, PM_REMOVE);
+}
+
+static void get(const char *what, UINT first, UINT last)
+{
+    MSG msg;
+
+    GetMessage(&msg, NULL, first, last);
+    logged(what, &msg);
+}
+
+/* A posted message, taken at once: the known value. */
+static void known(void)
+{
+    move();
+    PostMessage(hwnd, WM_USER, 0, 0);
+    peek("known message", WM_USER, WM_USER, PM_REMOVE);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     WNDCLASS wc;
-    HWND hwnd;
+    MSG msg;
 
     out = fopen("C:\\MSGTM16.TXT", "w");
     if (!out)
@@ -64,17 +125,57 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     RegisterClass(&wc);
     hwnd = CreateWindow("MsgTm16", "msgtm16", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                         10, 10, 200, 100, NULL, NULL, inst, NULL);
-    take("first WM_PAINT", WM_PAINT, WM_PAINT);
-    PostMessage(hwnd, WM_USER, 0, 0);
-    take("posted message", WM_USER, WM_USER);
-    pause(60);
+    state("start");
+    move();
+    pause(110);
+    both("first WM_PAINT", WM_PAINT, WM_PAINT);
+    while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+        DispatchMessage(&msg);
+
+    known();
+    move();
+    fprintf(out, "posted at GetTickCount %lu\n", GetTickCount());
+    PostMessage(hwnd, WM_USER + 1, 0, 0);
+    move();
+    pause(110);
+    both("posted message", WM_USER + 1, WM_USER + 1);
+
+    known();
+    move();
     InvalidateRect(hwnd, NULL, TRUE);
-    take("WM_PAINT", WM_PAINT, WM_PAINT);
-    PostMessage(hwnd, WM_USER, 0, 0);
-    take("posted message", WM_USER, WM_USER);
-    pause(60);
-    PostQuitMessage(0);
-    take("WM_QUIT", 0, 0);
+    pause(110);
+    both("WM_PAINT", WM_PAINT, WM_PAINT);
+
+    known();
+    move();
+    InvalidateRect(hwnd, NULL, TRUE);
+    pause(110);
+    get("WM_PAINT by GetMessage", WM_PAINT, WM_PAINT);
+
+    known();
+    SetTimer(hwnd, 1, 55, NULL);
+    fprintf(out, "SetTimer at GetTickCount %lu\n", GetTickCount());
+    pause(220);
+    move();
+    both("WM_TIMER", WM_TIMER, WM_TIMER);
+    KillTimer(hwnd, 1);
+    while (PeekMessage(&msg, NULL, WM_TIMER, WM_TIMER, PM_REMOVE))
+        ;
+
+    known();
+    move();
+    PostQuitMessage(9);
+    pause(110);
+    move();
+    both("WM_QUIT", WM_QUIT, WM_QUIT);
+
+    known();
+    move();
+    PostQuitMessage(9);
+    pause(110);
+    move();
+    get("WM_QUIT by GetMessage", 0, 0);
+
     DestroyWindow(hwnd);
     fprintf(out, "done\n");
     fclose(out);

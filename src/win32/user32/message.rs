@@ -1576,15 +1576,21 @@ pub fn wait_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+/// Where take_message found a message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Taken {
+    /// A message the thread's queue held, or a WM_TIMER.
+    Queued,
+    /// The devices' input, at this place in the input queue.
+    Input(usize),
+    /// A WM_PAINT for a window that needs painting, or PostQuitMessage's
+    /// WM_QUIT, which Windows makes as the thread takes it.
+    Made,
+}
+
 /// Take the message the filter `f` wants from the thread `tid`'s queue,
-/// if one is there, and, for the devices' input, its place in the input
-/// queue; `remove` takes it out.
-fn take_message(
-    cpu: &mut Cpu,
-    tid: u32,
-    f: Filter,
-    remove: bool,
-) -> Option<(Msg, Option<usize>)> {
+/// if one is there, and where it was; `remove` takes it out.
+fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg, Taken)> {
     // What the devices did since they were last read comes first: a move
     // replaces the one SetCursorPos queued, which the program's next
     // SetCursorPos would otherwise undo before any poll saw it.
@@ -1604,7 +1610,7 @@ fn take_message(
         } else {
             q.posted[i].clone()
         };
-        return Some((m, None));
+        return Some((m, Taken::Queued));
     }
     // WM_QUIT.
     if let Some(code) = q.quit
@@ -1624,7 +1630,7 @@ fn take_message(
             y,
             ..Msg::default()
         };
-        return Some((m, None));
+        return Some((m, Taken::Made));
     }
     // Input.
     let q = state.queue(tid)?;
@@ -1641,7 +1647,7 @@ fn take_message(
         if remove && !super::input::is_hit_tested(m.message) {
             input_taken(state, pid, &m);
         }
-        return Some((m, Some(i)));
+        return Some((m, Taken::Input(i)));
     }
     // WM_PAINT.
     if f.wants_message(WM_PAINT)
@@ -1667,7 +1673,7 @@ fn take_message(
             y,
             ..Msg::default()
         };
-        return Some((m, None));
+        return Some((m, Taken::Made));
     }
     // WM_TIMER.
     let i = state
@@ -1692,7 +1698,7 @@ fn take_message(
         y,
         ..Msg::default()
     };
-    Some((m, None))
+    Some((m, Taken::Queued))
 }
 
 /// Whether `message` is a key or a mouse button going down: the input
@@ -1729,7 +1735,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let flags = t.var(GET_FLAGS);
                 let remove = flags & PM_REMOVE != 0;
-                if let Some((m, at)) = take_message(cpu, tid, f, remove) {
+                if let Some((m, taken)) = take_message(cpu, tid, f, remove) {
                     if matches!(m.message, WM_TIMER | WM_SYSTIMER) && flags & PM_NOYIELD == 0 {
                         input_idle(cpu);
                     }
@@ -1738,7 +1744,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     // a mouse message is in, before anything else sees
                     // the message. One whose window isn't asked keeps
                     // the part it was queued with.
-                    if let Some(at) = at
+                    if let Taken::Input(at) = taken
                         && super::input::is_hit_tested(m.message)
                     {
                         for (k, w) in m.words().into_iter().enumerate() {
@@ -1754,7 +1760,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         continue;
                     }
-                    if let Some(next) = deliver(cpu, t, tid, &m, at.is_some()) {
+                    if let Some(next) = deliver(cpu, t, tid, &m, taken) {
                         return next;
                     }
                     continue;
@@ -1868,7 +1874,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.step = 0;
                     continue;
                 }
-                if let Some(next) = found(cpu, t, tid, &m) {
+                if let Some(next) = found(cpu, t, tid, &m, Taken::Input(0)) {
                     return next;
                 }
             }
@@ -1983,12 +1989,13 @@ const SCRATCH_SIZE: u32 = 20;
 const HC_ACTION: u32 = 0;
 const HC_NOREMOVE: u32 = 3;
 
-/// Return the message `m` that the thread took, a message of the devices
-/// if `input`: the keyboard's and the mouse's hooks see what the devices
-/// did before the program does, and a hook that returns nonzero throws it
-/// away. What comes next, if it calls into the program; otherwise the
-/// task goes on at the step this sets.
-fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, input: bool) -> Option<Next> {
+/// Return the message `m` that the thread took from where `taken` says:
+/// the keyboard's and the mouse's hooks see what the devices did before
+/// the program does, and a hook that returns nonzero throws it away.
+/// What comes next, if it calls into the program; otherwise the task goes
+/// on at the step this sets.
+fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option<Next> {
+    let input = matches!(taken, Taken::Input(_));
     if input && let Some((kind, wp, lp)) = input_hook(cpu, t, m) {
         for (k, w) in m.words().into_iter().enumerate() {
             t.set(GET_HOOKED + k, w);
@@ -2000,7 +2007,7 @@ fn deliver(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, input: bool) -> Optio
         };
         return Some(super::hook::call(cpu, kind, code, wp, lp, 7));
     }
-    found(cpu, t, tid, m)
+    found(cpu, t, tid, m, taken)
 }
 
 /// The window's answer `hit` to WM_NCHITTEST for the devices' mouse
@@ -2040,7 +2047,8 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, hit: u32) -> Option<Next>
         t.step = 0;
         return None;
     }
-    deliver(cpu, t, tid, &tested, true)
+    let at = t.var(GET_TESTED_AT) as usize;
+    deliver(cpu, t, tid, &tested, Taken::Input(at))
 }
 
 /// The thread took the devices' message `m` out of its queue: the key
@@ -2098,21 +2106,23 @@ fn drop_input(cpu: &mut Cpu, tid: u32, m: &Msg) {
     }
 }
 
-/// A message GetMessageA or PeekMessageA found and returns: it goes to
-/// the program's MSG, the queue keeps its time and place, and a mouse
-/// message sets the cursor and may activate the window clicked. What
-/// comes next, if it calls into the program; otherwise the task goes on
-/// at the step this sets.
-fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg) -> Option<Next> {
+/// A message GetMessageA or PeekMessageA found where `taken` says and
+/// returns: it goes to the program's MSG, the queue keeps its time and
+/// place, and a mouse message sets the cursor and may activate the window
+/// clicked. What comes next, if it calls into the program; otherwise the
+/// task goes on at the step this sets.
+fn found(cpu: &mut Cpu, t: &mut Task, tid: u32, m: &Msg, taken: Taken) -> Option<Next> {
     write_words(cpu, t.var(GET_MSG), &m.words());
     let flags = t.var(GET_FLAGS);
     let remove = t.var(GET_REMOVE) != 0;
     let state = user(cpu);
     let q = state.queue_mut(tid);
     // GetMessageTime and GetMessagePos keep the last message's time and
-    // place through a WM_PAINT or a WM_QUIT, which Windows makes when it
-    // is taken, as Windows 98 SE does (fixtures/probe-boot-ticks/).
-    if !matches!(m.message, WM_PAINT | WM_QUIT) {
+    // place through a WM_PAINT or a WM_QUIT that Windows makes as it is
+    // taken, also when a peek leaves it there, and follow every other
+    // message, a WM_PAINT or a WM_QUIT the program posted and a WM_TIMER
+    // included, as on Windows 98 SE (fixtures/probe-boot-ticks/).
+    if taken != Taken::Made {
         q.last_time = m.time;
         q.last_pos = (m.x, m.y);
     }

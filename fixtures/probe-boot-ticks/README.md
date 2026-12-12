@@ -28,13 +28,24 @@ are taken.
   DirectShow's system clock (CLSID_SystemClock) and DirectMusic's master
   clock (IDirectMusic::GetMasterClock) 5 times each, each read just
   after a timeGetTime. It writes `C:\UPTIME.TXT`.
-- `msgtm16.c`, a Win16 program, takes its window's first WM_PAINT, a
-  message it posts itself, a WM_PAINT after InvalidateRect, another
-  posted message and a WM_QUIT, all by GetMessage and each after moving
-  the cursor, and logs the same. It writes `C:\MSGTM16.TXT`.
+- `msgpeek.c`, a Win32 program, logs GetMessageTime and GetMessagePos
+  at start, then looks at one message in each case below with
+  PeekMessage, first with PM_NOREMOVE and then with PM_REMOVE. Before
+  each case but the first it takes a message it posts itself, so
+  GetMessageTime and GetMessagePos have a known value, and it moves the
+  cursor and waits about 100 ms after the message is made, so a time
+  and a place of the event differ from those of the take. The cases:
+  its window's first WM_PAINT, a message it posts, a WM_PAINT after
+  InvalidateRect, a WM_TIMER, a WM_PAINT it posts with PostMessage, a
+  WM_QUIT it posts with PostThreadMessage and the WM_QUIT of
+  PostQuitMessage. It writes `C:\MSGPEEK.TXT`.
+- `msgtm16.c`, a Win16 program, does the same for its first WM_PAINT,
+  a posted message, a WM_PAINT after InvalidateRect, a WM_TIMER and the
+  WM_QUIT of PostQuitMessage, and also takes a WM_PAINT and a WM_QUIT
+  with GetMessage. It writes `C:\MSGTM16.TXT`.
 
-`build.sh` builds `UPTIME.EXE` and `MSGTM16.EXE` with Open Watcom
-(`WATCOM` set to its folder).
+`build.sh` builds `UPTIME.EXE`, `MSGPEEK.EXE` and `MSGTM16.EXE` with
+Open Watcom (`WATCOM` set to its folder).
 
 ## Where they ran
 
@@ -47,13 +58,14 @@ Windows 98 SE in 86Box 6.0, on the standard machine of
         --run 'C:\UPTIME.EXE' --log 'C:\UPTIME.TXT' --done done \
         --out fixtures/probe-boot-ticks/results-win98se-86box-2.txt
 
-and the same with `MSGTM16.EXE` and `C:\MSGTM16.TXT`.
+and the same with `MSGPEEK.EXE` and `MSGTM16.EXE` and their logs.
 
 - `results-win98se-86box-1.txt`: the first version of `uptime.c`, in
   commit 0f36fa2ab, which logged the first four clocks and the posted
   message only.
 - `results-win98se-86box-2.txt` and `results-win98se-86box-3.txt`:
   `uptime.c` as it is here, on two more boots.
+- `results-msgpeek-win98se-86box.txt`: `msgpeek.c`.
 - `results-msgtm16-win98se-86box.txt`: `msgtm16.c`.
 - `results-rust-dos.txt`: `uptime.c` on rust-dos's built-in Windows 98
   SE with #3989's change, by the same command with `--rust-dos` and
@@ -65,8 +77,8 @@ the programs set, and 320,240, where Windows puts the cursor at start.
 ## What Windows 98 SE does
 
 - GetTickCount gave the first program 13580, 13431 and 13226 ms in the
-  three boots. Microsoft's references for GetTickCount and timeGetTime
-  say both count from the system's start.
+  three boots of `uptime.c`. Microsoft's references for GetTickCount
+  and timeGetTime say both count from the system's start.
 - GetTickCount and timeGetTime are on one count: they read the same in
   39 of the 40 rounds, and in the other timeGetTime read 1 ms more. The
   program's first timeGetTime reads 18 to 40 ms later than its first
@@ -74,16 +86,21 @@ the programs set, and 320,240, where Windows puts the cursor at start.
 - QueryPerformanceCounter read 1.0 to 2.0 ms less than GetTickCount and
   timeGetTime, read just before it, in every round.
   QueryPerformanceFrequency gives 1193180.
-- A message posted with PostThreadMessage has the time and the cursor's
-  place of the post. A WM_PAINT, a WM_TIMER and a WM_QUIT have the time
-  and the place when they are taken. A TimerProc is given GetTickCount
-  at the DispatchMessage that calls it, which can be later than its
-  WM_TIMER's time.
-- GetMessageTime and GetMessagePos give a WM_TIMER's time and place,
-  but keep the last message's through a WM_PAINT and a WM_QUIT, taken by
-  PeekMessage or GetMessage, in the Win32 and the Win16 program. Before
-  the first message they give 0 and 0,0 in the Win16 one.
-- In the Win16 program, a posted message's place is the cursor's when
-  GetMessage takes it (#4037).
+- In a Win32 program, a posted message has the time and the cursor's
+  place of the post, a WM_PAINT and a WM_QUIT posted with PostMessage
+  or PostThreadMessage included. A WM_PAINT that Windows makes for a
+  window that needs painting, a WM_TIMER and the WM_QUIT of
+  PostQuitMessage have the time and the place when they are taken. A
+  TimerProc is given GetTickCount at the DispatchMessage that calls it,
+  which can be later than its WM_TIMER's time.
+- In a Win16 program, a posted message has the time and the cursor's
+  place when it is taken, not those of the post (#4037).
+- GetMessageTime and GetMessagePos follow each message PeekMessage or
+  GetMessage returns, also when PM_NOREMOVE leaves it in the queue,
+  except a WM_PAINT that Windows makes and PostQuitMessage's WM_QUIT,
+  through which they keep the last message's. That holds in the Win32
+  and the Win16 program. A WM_PAINT or a WM_QUIT that a Win32 program
+  posts is followed like any posted message. Before the first message
+  both programs get 0 and 0,0.
 - DirectShow's system clock and DirectMusic's master clock read what
   timeGetTime read just before, in each of the 5 reads of both boots.

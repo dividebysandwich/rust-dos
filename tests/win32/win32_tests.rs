@@ -2549,13 +2549,15 @@ fn windows_clocks_start_after_a_boot_s_time() {
 }
 
 /// GetMessageTime and GetMessagePos keep the last message's time and
-/// place through a WM_PAINT and a WM_QUIT, which Windows makes when they
-/// are taken, as on Windows 98 SE (fixtures/probe-boot-ticks/): a
-/// program takes a message it posts itself, then, 20 ms later and with
-/// the cursor moved, a WM_PAINT and a WM_QUIT. Each of those has the
-/// time it was taken (exits 2 and 6) and the cursor's new place (3 and
-/// 7), while GetMessageTime (4 and 8) and GetMessagePos (5 and 9) still
-/// give the posted message's.
+/// place through a WM_PAINT and PostQuitMessage's WM_QUIT, which Windows
+/// makes as they are taken, as on Windows 98 SE
+/// (fixtures/probe-boot-ticks/): a program takes a message it posts
+/// itself, then, 20 ms later and with the cursor moved, a WM_PAINT and a
+/// WM_QUIT. Each of those has the time it was taken (exits 2 and 6) and
+/// the cursor's new place (3 and 7), while GetMessageTime (4 and 8) and
+/// GetMessagePos (5 and 9) still give the posted message's. A WM_QUIT
+/// the program posts with PostThreadMessageA is a posted message, and
+/// GetMessagePos follows it (exit 12).
 #[test]
 fn get_message_time_keeps_the_last_message_s_through_wm_paint_and_wm_quit() {
     let user: &[&str] = &[
@@ -2689,6 +2691,25 @@ fn get_message_time_keeps_the_last_message_s_through_wm_paint_and_wm_quit() {
         // The posted message's place was 50,60.
         a.mov(esi, 10)?;
         a.cmp(dword_ptr(l.data + POS), 60 << 16 | 50)?;
+        a.jne(fail)?;
+        // A WM_QUIT the program posts itself, with the cursor at 150,250,
+        // is a posted message: GetMessagePos follows it.
+        a.push(250)?;
+        a.push(150)?;
+        a.call(f("SetCursorPos"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_QUIT)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        take(a, 0)?;
+        a.mov(esi, 11)?;
+        a.cmp(dword_ptr(l.data + 4), WM_QUIT)?;
+        a.jne(fail)?;
+        a.call(f("GetMessagePos"))?;
+        a.mov(esi, 12)?;
+        a.cmp(eax, 250 << 16 | 150)?;
         a.jne(fail)?;
         a.mov(esi, 0x2A)?;
         a.set_label(&mut fail)?;
