@@ -246,6 +246,63 @@ void start(void)
     dump("C:\\PRB\\HAND.URL");
     ((rel_fn)VT(pf, 2))(pf);
     put("new: Release %u\r\n", ((rel_fn)VT(url, 2))(url));
+    /* A third object: URLs with a query, a later "://" and a UNC path;
+       SetPath(NULL); GetPath's find data; IShellLinkA's other setters
+       and what Save writes of them; Save(NULL, FALSE). */
+    url = 0;
+    pf = 0;
+    sl = 0;
+    CoCreateInstance(&CLSID_InternetShortcut_, 0, CLSCTX_INPROC_SERVER,
+                     &IID_IUniformResourceLocatorA_, &url);
+    if (!url)
+        goto end;
+    seturl("http://example.com?id=1", 0);
+    seturl("http://example.com#top", 0);
+    seturl("mailto:a@example.com?body=see http://x.example", 0);
+    seturl("\\\\server\\share\\f.htm", 0);
+    ((qi_fn)VT(url, 0))(url, &IID_IShellLinkA_, &sl);
+    if (sl) {
+        typedef HRESULT(STDMETHODCALLTYPE * setpath_fn)(void *, const char *);
+        typedef HRESULT(STDMETHODCALLTYPE * setstr_fn)(void *, const char *);
+        typedef HRESULT(STDMETHODCALLTYPE * setword_fn)(void *, WORD);
+        typedef HRESULT(STDMETHODCALLTYPE * setint_fn)(void *, int);
+        typedef HRESULT(STDMETHODCALLTYPE * seticon_fn)(void *, const char *, int);
+        WIN32_FIND_DATAA fd;
+        unsigned char *b = (unsigned char *)&fd;
+        DWORD i;
+        hr = ((setpath_fn)VT(sl, 20))(sl, 0);
+        put("third: SetPath(NULL) %08X\r\n", (UINT)hr);
+        geturl("SetPath(NULL)");
+        ((setpath_fn)VT(sl, 20))(sl, "http://d.example/");
+        for (i = 0; i < sizeof fd; i++)
+            b[i] = 0xCC;
+        path[0] = 'x';
+        path[1] = 0;
+        hr = ((getpath_fn)VT(sl, 3))(sl, path, sizeof path, &fd, 0);
+        put("third: GetPath with find data %08X \"%s\" attributes %08X size %u name \"%.20s\" byte0 %02X\r\n",
+            (UINT)hr, path, (UINT)fd.dwFileAttributes, (UINT)fd.nFileSizeLow,
+            fd.cFileName, b[0]);
+        put("third: SetWorkingDirectory %08X\r\n", (UINT)((setstr_fn)VT(sl, 9))(sl, "C:\\WINDOWS"));
+        put("third: SetHotkey %08X\r\n", (UINT)((setword_fn)VT(sl, 13))(sl, 0x0641));
+        put("third: SetShowCmd %08X\r\n", (UINT)((setint_fn)VT(sl, 15))(sl, 3));
+        put("third: SetIconLocation %08X\r\n",
+            (UINT)((seticon_fn)VT(sl, 17))(sl, "C:\\WINDOWS\\NOTEPAD.EXE", 2));
+        ((rel_fn)VT(sl, 2))(sl);
+    }
+    ((qi_fn)VT(url, 0))(url, &IID_IPersistFile_, &pf);
+    if (pf) {
+        hr = ((save_fn)VT(pf, 6))(pf, L"C:\\PRB\\THIRD.URL", TRUE);
+        put("third: Save(C:\\PRB\\THIRD.URL, TRUE) %08X\r\n", (UINT)hr);
+        dump("C:\\PRB\\THIRD.URL");
+        seturl("http://e.example/", 0);
+        put("third: IsDirty %08X\r\n", (UINT)((dirty_fn)VT(pf, 4))(pf));
+        hr = ((save_fn)VT(pf, 6))(pf, 0, FALSE);
+        put("third: Save(NULL, FALSE) %08X\r\n", (UINT)hr);
+        put("third: IsDirty after %08X\r\n", (UINT)((dirty_fn)VT(pf, 4))(pf));
+        dump("C:\\PRB\\THIRD.URL");
+        ((rel_fn)VT(pf, 2))(pf);
+    }
+    put("third: Release %u\r\n", ((rel_fn)VT(url, 2))(url));
 end:
     CoUninitialize();
     put("done\r\n");

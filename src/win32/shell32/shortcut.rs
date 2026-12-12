@@ -137,17 +137,31 @@ fn canonical(given: &str, flags: u32, here: &str) -> Option<String> {
 }
 
 /// A URL of a scheme with a host ("http://host") with the "/" that
-/// names the host's root added, if it has no path.
+/// names the host's root added where the host ends, if no path follows
+/// it: before a query or a fragment ("http://host?q" is "http://host/?q").
 fn with_root(url: String) -> String {
-    match url.split_once("://") {
-        Some((_, rest)) if !rest.is_empty() && !rest.contains('/') => url + "/",
-        _ => url,
+    // Only a "://" right after the scheme starts a host: one later, as in
+    // "mailto:a@b.c?body=http://d", is part of the rest.
+    let Some((scheme, rest)) = url
+        .split_once("://")
+        .filter(|(s, _)| !s.contains(':'))
+    else {
+        return url;
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    if end == 0 || rest[end..].starts_with('/') {
+        return url;
     }
+    format!("{scheme}://{}/{}", &rest[..end], &rest[end..])
 }
 
-/// The file: URL of the DOS path `path`.
+/// The file: URL of the DOS path `path`: "file:///C:/WINDOWS", and
+/// "file://server/share" for a UNC path.
 fn file_url(path: &str) -> String {
-    format!("file:///{}", path.replace('\\', "/"))
+    match path.strip_prefix("\\\\") {
+        Some(unc) => format!("file://{}", unc.replace('\\', "/")),
+        None => format!("file:///{}", path.replace('\\', "/")),
+    }
 }
 
 /// IUniformResourceLocatorA::SetURL(this, url, flags).
@@ -257,10 +271,14 @@ pub fn invoke_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
-/// IShellLinkA::SetPath of a shortcut: its URL, as SetURL sets it.
+/// IShellLinkA::SetPath of a shortcut: its URL, as SetURL sets it with
+/// no flags, so NULL takes it away as SetURL's NULL does.
 pub(super) fn set_path(cpu: &mut Cpu, id: usize, args: &[u32]) -> Option<u32> {
-    let given = link::text(cpu, args[1])?;
-    Some(store(cpu, id, Some(&given), 0))
+    let given = match args[1] {
+        0 => None,
+        at => Some(link::text(cpu, at)?),
+    };
+    Some(store(cpu, id, given.as_deref(), 0))
 }
 
 /// IShellLinkA::GetPath of a shortcut: its URL.
@@ -280,6 +298,7 @@ pub(super) fn load(cpu: &mut Cpu, id: usize, file: String) -> Option<u32> {
 /// file if `remember`.
 pub(super) fn save(cpu: &mut Cpu, id: usize, file: String, remember: bool) -> Option<u32> {
     let Shortcut { url, dirty } = shortcut(cpu, id)?.clone();
+    let d = link::links(cpu)[id].as_ref()?.data.clone();
     let modified = modified(kernel32::time::file_time_now(cpu));
     let path = files::full_path(cpu, &file);
     kernel32::update_profile(
@@ -289,6 +308,21 @@ pub(super) fn save(cpu: &mut Cpu, id: usize, file: String, remember: bool) -> Op
         |lines| {
             if dirty && let Some(url) = url {
                 set(lines, "URL", url);
+            }
+            // What IShellLinkA's setters gave it, in this order, each only
+            // when it isn't the default (fixtures/probe-internet-shortcut).
+            if !d.directory.is_empty() {
+                set(lines, "WorkingDirectory", d.directory);
+            }
+            if d.hotkey != 0 {
+                set(lines, "Hotkey", d.hotkey.to_string());
+            }
+            if d.show != link::SW_SHOWNORMAL {
+                set(lines, "ShowCommand", d.show.to_string());
+            }
+            if !d.icon.is_empty() {
+                set(lines, "IconIndex", d.icon_index.to_string());
+                set(lines, "IconFile", d.icon);
             }
             set(lines, "Modified", modified);
         },
@@ -348,6 +382,18 @@ mod tests {
             ("www.example.com/x", 1, Some("http://www.example.com/x")),
             ("http://www.example.com", 0, Some("http://www.example.com/")),
             ("http://c.example/", 0, Some("http://c.example/")),
+            ("http://example.com?id=1", 0, Some("http://example.com/?id=1")),
+            ("http://example.com#top", 0, Some("http://example.com/#top")),
+            (
+                "mailto:a@example.com?body=see http://x.example",
+                0,
+                Some("mailto:a@example.com?body=see http://x.example"),
+            ),
+            (
+                "\\\\server\\share\\f.htm",
+                0,
+                Some("file://server/share/f.htm"),
+            ),
         ];
         for &(given, flags, want) in cases {
             assert_eq!(
@@ -358,10 +404,11 @@ mod tests {
         }
     }
 
-    /// The probe's `Modified=40DE518FAF8ADD0115`: the FILETIME's bytes and
-    /// their checksum.
+    /// The `Modified` values of SAVED.URL and HAND.URL in the probe's
+    /// output: the FILETIME's bytes and their checksum.
     #[test]
     fn modified_is_the_filetime_bytes_and_their_sum() {
-        assert_eq!(modified(0x01DD_8AAF_8F51_DE40), "40DE518FAF8ADD0115");
+        assert_eq!(modified(0x01DD_8AB8_608C_35C0), "C0358C60B88ADD0101");
+        assert_eq!(modified(0x01DD_8AB8_632B_98C0), "C0982B63B88ADD0106");
     }
 }

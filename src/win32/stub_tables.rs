@@ -399,10 +399,10 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND, OLE32 and DMUSIC
-/// keep their legacy vtables before the appended code. An image whose
-/// stubs are where no table had them fails the load, where it would call
-/// other functions than its program was bound to.
+/// for the functions it lacks after its code. DSOUND, OLE32, DMUSIC and
+/// SHELL32 keep their legacy vtables before the appended code. An image
+/// whose stubs are where no table had them fails the load, where it would
+/// call other functions than its program was bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
@@ -430,6 +430,10 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         }
         if dll.name == "DMUSIC.DLL" {
             let since = super::dmusic::EFFECTS_SAVED;
+            mend_appended_code(bus, process, d, w32_version, since)?;
+        }
+        if dll.name == "SHELL32.DLL" {
+            let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
         if dll.name == "OLE32.DLL" {
@@ -789,6 +793,71 @@ mod tests {
             appended,
         );
         assert_eq!(&current.data[0x1348..0x1348 + appended.len()], appended);
+    }
+
+    /// A state saved before Internet shortcuts has SHELL32.DLL's image
+    /// with 106 stubs and four vtables, whose addresses its shell links
+    /// and folders hold. They stay where they were, and the
+    /// IUniformResourceLocator stubs and vtables are written after them.
+    #[test]
+    fn old_shell32_vtables_stay_in_place_and_url_locators_go_after_them() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("SHELL32.DLL").unwrap();
+        let since = super::super::shell32::SHORTCUT_SAVED;
+        let dll = stubs::DLLS[d];
+        let base = dll.base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        // The image W32 175 saved: 106 stubs, then the four vtables.
+        let mut offset = 0x1000 + 106 * stubs::STUB;
+        for (i, vtable) in dll.vtables[..4].iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+            offset += 4 * vtable.methods.len() as u32;
+        }
+        assert_eq!(at, base + offset.next_multiple_of(stubs::STUB));
+        let original_code = &current.data[0x1000..offset as usize];
+        let mut old = Builder::dll(base, "SHELL32.DLL");
+        old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process
+            .memory
+            .commit(&mut cpu.bus, base, size, USER)
+            .unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_appended_code(&mut cpu.bus, &mut process, d, Some(since - 1), since).unwrap();
+        assert_eq!(
+            loader::peek(
+                &cpu.bus,
+                &process.memory,
+                base + 0x1000,
+                original_code.len()
+            )
+            .unwrap(),
+            original_code,
+        );
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            appended,
+        );
+        let start = (at - base) as usize;
+        assert_eq!(&current.data[start..start + appended.len()], appended);
     }
 
     #[test]

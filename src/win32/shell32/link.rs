@@ -29,7 +29,7 @@ const IID_IPERSISTFILE: Guid = Guid::new(0x0000_010B, 0, 0, [0xC0, 0, 0, 0, 0, 0
 const IID_IPERSIST: Guid = Guid::new(0x0000_010C, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
 const E_FAIL: u32 = 0x8000_4005;
-const SW_SHOWNORMAL: u32 = 1;
+pub(super) const SW_SHOWNORMAL: u32 = 1;
 const SLGP_UNCPRIORITY: u32 = 2;
 const MAX_PATH: u32 = 260;
 
@@ -505,19 +505,24 @@ pub fn get_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let _ = flags & SLGP_UNCPRIORITY;
+    let find = (find != 0 && cpu.bus.guest_probe(find, 320, true)).then_some(find);
+    if let Some(find) = find {
+        cpu.bus.guest_fill(find, 320, 0);
+    }
+    // An Internet shortcut's find data stays all zeros, as on Windows 98
+    // SE (fixtures/probe-internet-shortcut).
     if is_shortcut(cpu, id) {
         return super::shortcut::get_path(cpu, id, buffer, size);
     }
     let path = data(cpu, id).path.clone();
     put(cpu, buffer, size, &path);
-    if find != 0 && cpu.bus.guest_probe(find, 320, true) {
-        cpu.bus.guest_fill(find, 320, 0);
-        if !path.is_empty() {
-            let attributes = files::attributes(cpu, &path).unwrap_or(0);
-            cpu.bus.guest_write_32(find, attributes);
-            let name = path.rsplit('\\').next().unwrap_or("");
-            put(cpu, find + 44, MAX_PATH, name);
-        }
+    if let Some(find) = find
+        && !path.is_empty()
+    {
+        let attributes = files::attributes(cpu, &path).unwrap_or(0);
+        cpu.bus.guest_write_32(find, attributes);
+        let name = path.rsplit('\\').next().unwrap_or("");
+        put(cpu, find + 44, MAX_PATH, name);
     }
     Some(if path.is_empty() { S_FALSE } else { S_OK })
 }
@@ -629,7 +634,11 @@ pub fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         },
     };
     if is_shortcut(cpu, id) {
-        return super::shortcut::save(cpu, id, file, args[2] != 0);
+        // A save to the current file (NULL) ignores `remember` and
+        // leaves the object clean, as IPersistFile::Save's documentation
+        // says.
+        let remember = args[2] != 0 || args[1] == 0;
+        return super::shortcut::save(cpu, id, file, remember);
     }
     let mut d = data(cpu, id).clone();
     if !d.path.is_empty()

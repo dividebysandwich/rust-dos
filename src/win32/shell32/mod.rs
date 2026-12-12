@@ -15,6 +15,7 @@ mod folders;
 mod il;
 mod info;
 mod link;
+pub(crate) use link::SHORTCUT_SAVED;
 mod pidl;
 mod progman;
 mod shortcut;
@@ -330,20 +331,22 @@ static VTABLES: &[Vtable] = &[
 ];
 
 /// The classes CoCreateInstance makes of SHELL32's (com.rs).
-pub static CLASSES: &[com::Class] = &[
-    com::Class {
-        clsid: link::CLSID_SHELL_LINK,
-        dll: "SHELL32.DLL",
-        name: "ShellLink",
-        create: link::create,
-    },
-    com::Class {
-        clsid: shortcut::CLSID_INTERNET_SHORTCUT,
-        dll: "SHELL32.DLL",
-        name: "InternetShortcut",
-        create: shortcut::create,
-    },
-];
+pub static CLASSES: &[com::Class] = &[com::Class {
+    clsid: link::CLSID_SHELL_LINK,
+    dll: "SHELL32.DLL",
+    name: "ShellLink",
+    create: link::create,
+}];
+
+/// The InternetShortcut class (shortcut.rs). A list of its own at the end
+/// of `com::CLASSES`, so the places of the classes before it, which class
+/// factories in saved states hold, stay as they were.
+pub static URL_CLASSES: &[com::Class] = &[com::Class {
+    clsid: shortcut::CLSID_INTERNET_SHORTCUT,
+    dll: "SHELL32.DLL",
+    name: "InternetShortcut",
+    create: shortcut::create,
+}];
 
 /// SHELL32's state: the system's.
 #[derive(Clone, Debug, Default)]

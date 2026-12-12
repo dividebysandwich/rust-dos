@@ -5,8 +5,8 @@ CLSID_InternetShortcut with IUniformResourceLocatorA from its
 _WUTL951.DLL, as it makes the shortcuts, and releases the object at
 once: it only looks for the class. rust-dos had no such class, the call
 failed with REGDB_E_CLASSNOTREG, and the setup's script then skipped
-the rest of its work: the game's settings in the registry and the EAX
-installer, so FF8.EXE stopped for want of EAX.DLL.
+the rest of that part: the .url shortcuts and the EAX installer, so
+FF8.EXE stopped for want of EAX.DLL.
 
 `urlprb.c` is a Windows program. It makes an Internet shortcut, asks it
 for each interface, calls SetURL with URLs with and without a scheme
@@ -14,8 +14,12 @@ and with each flag, reads each result back with GetURL, calls
 IShellLinkA's GetPath and SetPath, and IPersistFile's GetClassID,
 IsDirty, GetCurFile, Save (with and without remembering the file, and
 into a folder that isn't there) and Load (of a file written by hand and
-of one that isn't there). It logs each HRESULT and the bytes of each
-file Save wrote. `build.cmd` builds it.
+of one that isn't there). A third object takes URLs with a query, a
+fragment, a later "://" and a UNC path, SetPath(NULL), GetPath with a
+WIN32_FIND_DATA, IShellLinkA's SetWorkingDirectory, SetHotkey,
+SetShowCmd and SetIconLocation before a Save, and Save(NULL, FALSE). It
+logs each HRESULT and the bytes of each file Save wrote. `build.cmd`
+builds it.
 
 ## The run
 
@@ -43,8 +47,16 @@ python tools/guest_probe.py --kind windows --image w98se.img \
   or flag 2 alone and gets "http://" with both. A path becomes a file
   URL ("C:\WINDOWS" is "file:///C:/WINDOWS"), the empty string the
   current directory's ("file:///C:/PRB"), and NULL takes the URL away:
-  GetURL then gives S_FALSE and NULL, as it does on a new object.
-- **IShellLinkA's GetPath** gives the URL, and **SetPath** sets it.
+  GetURL then gives S_FALSE and NULL, as it does on a new object. The
+  "/" goes where the host ends, before a query or a fragment
+  ("http://example.com?id=1" is "http://example.com/?id=1"), and a
+  "://" after another colon, as in "mailto:...?body=see http://x", adds
+  nothing. A UNC path "\\server\share\f.htm" is
+  "file://server/share/f.htm".
+- **IShellLinkA's GetPath** gives the URL and fills a WIN32_FIND_DATA
+  with zeros. **SetPath** sets the URL, and SetPath(NULL) takes it away.
+  SetWorkingDirectory, SetHotkey, SetShowCmd and SetIconLocation answer
+  S_OK.
 - **GetClassID** gives CLSID_InternetShortcut. **IsDirty** is S_FALSE
   on a new object and after a Load, S_OK after SetURL, and S_FALSE
   after Save with remembering.
@@ -53,8 +65,12 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 - **Save** writes the section `[InternetShortcut]` with `URL=` when the
   URL changed since the last save, and `Modified=` always: the
   FILETIME's eight bytes in hex and their sum's low byte, as
-  WritePrivateProfileStruct writes a structure. It keeps the file's
-  other sections. Save(NULL) saves to the current file. It answers S_OK
-  also when the folder isn't there.
+  WritePrivateProfileStruct writes a structure. Between them come what
+  IShellLinkA's setters gave it, in this order: `WorkingDirectory=`,
+  `Hotkey=` and `ShowCommand=` in decimal, `IconIndex=` and
+  `IconFile=`; an object whose setters weren't called writes none of
+  them. It keeps the file's other sections. Save(NULL) saves to the
+  current file and leaves the object clean, whatever its second
+  argument. It answers S_OK also when the folder isn't there.
 - **Load** answers S_OK, also for a file that isn't there, and doesn't
   change the URL: it only names the current file.

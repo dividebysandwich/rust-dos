@@ -77,7 +77,7 @@ const WIN32_VERSION: u16 = 178;
 /// 173's no record of whose file dialog it is,
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
 /// `msxml::SAVED`, and 175's no Internet shortcuts,
-/// `shell32::link::SHORTCUT_SAVED`).
+/// `shell32::SHORTCUT_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions

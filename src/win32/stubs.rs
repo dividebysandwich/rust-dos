@@ -340,6 +340,9 @@ fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
         "OLE32.DLL" => Some((177, 9)),
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => Some((63, 9)),
+        // Through DisplayDialogProc, before the Internet shortcut's
+        // IUniformResourceLocator methods.
+        "SHELL32.DLL" => Some((106, 4)),
         _ => None,
     }
 }
