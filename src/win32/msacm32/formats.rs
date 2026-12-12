@@ -322,8 +322,9 @@ fn details_whole(cpu: &mut Cpu, at: u32, size: u32) -> bool {
 /// Windows fills `pwfx` with each format it tries, so it holds the last
 /// one when the call returns, and the Unicode structure with each, the
 /// ANSI one with each it gives the callback. The format at `pwfx` has
-/// to have room for the largest format (`MAX_SIZE_FORMAT`), and
-/// fdwSupport has to be 0. With ACM_FORMATENUMF_WFORMATTAG, the tag at
+/// to have room for the largest format of the driver the program opened,
+/// or of all drivers (`MAX_SIZE_FORMAT`) without one, as on Windows 98 SE
+/// (`fixtures/probe-acm-check-order`), and fdwSupport has to be 0. With ACM_FORMATENUMF_WFORMATTAG, the tag at
 /// `pwfx` must be dwFormatTag. A driver built in that the program opened
 /// lists its own formats. A driver it installed isn't asked, opened or
 /// not (issue 2773), and the flags that convert, suggest or ask for wave
@@ -350,7 +351,8 @@ fn format_enum(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     };
     let format = cpu.bus.guest_read_32(details + DETAILS_FORMAT);
     let room = cpu.bus.guest_read_32(details + DETAILS_FORMAT_SIZE);
-    if room < MAX_SIZE_FORMAT || !allows(cpu, format, room, true) {
+    let largest = only.map_or(MAX_SIZE_FORMAT, |b| b.max_format_size());
+    if room < largest || !allows(cpu, format, room, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
     if cpu.bus.guest_read_32(details + DETAILS_SUPPORT) != 0 {

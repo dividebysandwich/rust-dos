@@ -1,0 +1,58 @@
+Windows 4.10 build 2222, MSACM 04030000
+acmDriverDetailsA, the first driver as the good handle and 1 as the bad one:
+  acmDriverDetailsA(bad, NULL, 0): 11
+  acmDriverDetailsA(bad, NULL, 1): 11
+  acmDriverDetailsA(good, NULL, 1): 11
+  acmDriverDetailsA(bad, cbStruct 0, 0): 11
+  acmDriverDetailsA(bad, cbStruct 0, 1): 11
+  acmDriverDetailsA(good, cbStruct 0, 1): 11
+  acmDriverDetailsA(bad, a whole structure, 1): 5
+  acmDriverDetailsA(good, a whole structure, 0): 11
+  acmDriverDetailsA(good, a whole structure, 0): 0
+  acmDriverDetailsA(bad, a whole structure, 0): 5
+  acmDriverDetailsA(NULL, a whole structure, 0): 5
+acmFormatEnumA, any format (WAVE_FORMAT_UNKNOWN, flags 0):
+  no driver: largest format 50
+    no driver, room 50: 0, 119 formats
+    no driver, room 49: 11, 0 formats
+    no driver, room 20: 11, 0 formats
+    no driver, room 18: 11, 0 formats
+    no driver, room 16: 11, 0 formats
+  each driver:
+  L&H Codecs: largest format 18 (0)
+    opened, room 18: 0, 5 formats
+    opened, room 17: 11, 0 formats
+    opened, room 19: 0, 5 formats
+  Microsoft IMA ADPCM: largest format 20 (0)
+    opened, room 20: 0, 24 formats
+    opened, room 19: 11, 0 formats
+    opened, room 21: 0, 24 formats
+  MS-ADPCM: largest format 50 (0)
+    opened, room 50: 0, 24 formats
+    opened, room 49: 11, 0 formats
+    opened, room 51: 0, 24 formats
+  Microsoft GSM 6.10: largest format 20 (0)
+    opened, room 20: 0, 12 formats
+    opened, room 19: 11, 0 formats
+    opened, room 21: 0, 12 formats
+  Microsoft CCITT G.711: largest format 18 (0)
+    opened, room 18: 0, 24 formats
+    opened, room 17: 11, 0 formats
+    opened, room 19: 0, 24 formats
+  TrueSpeech(TM): largest format 50 (0)
+    opened, room 50: 0, 2 formats
+    opened, room 49: 11, 0 formats
+    opened, room 51: 0, 2 formats
+  Microsoft G.723.1: largest format 28 (0)
+    opened, room 28: 0, 4 formats
+    opened, room 27: 11, 0 formats
+    opened, room 29: 0, 4 formats
+  Indeo® audio software: largest format 20 (0)
+    opened, room 20: 0, 8 formats
+    opened, room 19: 11, 0 formats
+    opened, room 21: 0, 8 formats
+  MS-PCM: largest format 16 (0)
+    opened, room 16: 0, 16 formats
+    opened, room 15: 11, 0 formats
+    opened, room 17: 0, 16 formats
+done

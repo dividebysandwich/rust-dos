@@ -607,22 +607,25 @@ pub(super) fn driver_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// acmDriverDetailsA and W(driver, details, flags): what the driver
 /// says of itself, as much as the program's structure holds. A driver
 /// built in says it without being opened.
+///
+/// Windows 98 SE checks the structure first, then the handle, then the
+/// flags (`fixtures/probe-acm-check-order`).
 pub(super) fn driver_details(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[handle, details, flags] = args else {
         unreachable!()
     };
-    if flags != 0 {
-        return Some(MMSYSERR_INVALFLAG);
-    }
-    if !is_id(cpu, handle) {
-        return Some(MMSYSERR_INVALHANDLE);
-    }
     if !allows(cpu, details, 4, true) {
         return Some(MMSYSERR_INVALPARAM);
     }
     let size = cpu.bus.guest_read_32(details);
     if size < 4 || !allows(cpu, details, size, true) {
         return Some(MMSYSERR_INVALPARAM);
+    }
+    if !is_id(cpu, handle) {
+        return Some(MMSYSERR_INVALHANDLE);
+    }
+    if flags != 0 {
+        return Some(MMSYSERR_INVALFLAG);
     }
     if let Some(b) = builtin::get(handle) {
         put_details(cpu, b.details_w(), details, wide);
