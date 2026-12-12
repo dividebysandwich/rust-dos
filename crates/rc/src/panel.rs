@@ -843,10 +843,7 @@ mod tests {
         assert_eq!(time_text(13 << 11), b" 1:00p");
         assert_eq!(thousands(7765), "7,765");
         assert_eq!(thousands(81920000), "81,920,000");
-        assert_eq!(
-            size_text(&item("X", true, 0, 0), 9),
-            b"\x10SUB-DIR\x11"
-        );
+        assert_eq!(size_text(&item("X", true, 0, 0), 9), b"\x10SUB-DIR\x11");
     }
 
     #[test]
