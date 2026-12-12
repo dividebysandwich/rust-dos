@@ -371,8 +371,11 @@ paragraphs after this list say. For each one:
    the rules in "Links and attachments need approval" and "Outside code
    needs approval for each commit" in `AGENTS.md`. Start builds, and
    give each fix its target directory, as "Several agents on one
-   machine" in `AGENTS.md` says: one of its own outside the repository,
-   with several GB free for the release build and clippy's. The default
+   machine" in `AGENTS.md` says: one outside the repository, with
+   several GB free for the release build and clippy's. An agent reuses
+   one target slot for all its fixes, and releases it when it hands back
+   or won't build for an hour ("Target slots" in
+   `docs/cargo-targets.md`). The default
    branch's side of every comparison is the shared build from Phase 0,
    not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the

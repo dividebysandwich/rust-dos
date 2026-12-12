@@ -55,6 +55,20 @@ program it built earlier and runs straight from the slot, since the
 new holder's builds overwrite it, so a task that runs a program for
 hours without building copies it out of the slot first.
 
+An agent holds one slot at a time, whatever number of worktrees and
+pull requests it works on. It claims the slot once, reuses it for each
+worktree (with the touch and the checks below each time the builds
+switch worktrees), copies a program it runs for long out of it, and
+releases it when it hands its work back, and also when it won't build
+for an hour or more, for example during a long game session or while
+a review runs. Claiming a new slot for each pull request and keeping
+them all once held four of six fast slots idle while other builds
+waited on the slow drive. An agent that hands work to others, such as
+subagents that fix or review, passes its own slot on or has each one
+release the slot it claims before it hands back. A coordinator checks
+`list` against the agents still working and releases a slot whose task
+has ended and from which no process runs.
+
 The defaults are this machine's: `C:/cargo-targets/rust-dos-slot1` to
 `slot6` fast, `D:/cargo-targets/rust-dos-slot4` to `slot6` slow, and the
 log in `D:/cargo-targets/cargo-slot.log`. Another machine sets them in
