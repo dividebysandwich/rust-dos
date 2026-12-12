@@ -107,8 +107,8 @@ impl Stream {
     /// the audio streams tried there, and Windows 98's for the five in
     /// `fixtures/probe-avi-read-win98`, where every chunk holds a block.
     ///
-    /// Here, each chunk must hold a block. Only the last of several may
-    /// be shorter, if it isn't empty. Other streams but video ones
+    /// Here, each chunk must hold a block, which a stream with no chunks
+    /// does. Only the last of several may be shorter, if it isn't empty. Other streams but video ones
     /// (`sample_size`) are read by their header's dwSampleSize and
     /// dwLength, deliberately unlike Windows 11. It gave no data where
     /// every chunk was smaller than a block, and none at the first sample
@@ -125,7 +125,13 @@ impl Stream {
         if align == 0 {
             return None;
         }
-        let (last, others) = self.chunks.split_last()?;
+        // A stream with no chunks reads by blocks too: Windows 98 SE gives
+        // nBlockAlign as such a stream's dwSampleSize, whatever its header
+        // has (Wine's avifil32 api.c, test_ash1_corruption and
+        // test_ash1_corruption2, on Windows 98 SE in 86Box).
+        let Some((last, others)) = self.chunks.split_last() else {
+            return Some(align);
+        };
         let last_fits = last.size >= align || (last.size > 0 && !others.is_empty());
         let fits = last_fits && others.iter().all(|c| c.size >= align);
         fits.then_some(align)
@@ -615,11 +621,16 @@ mod tests {
             assert_eq!(s.sample_size(), 4, "{sizes:?}");
             assert_eq!((s.field(44), s.length()), (1, 5), "{sizes:?}");
         }
-        // Read by their header: one small chunk and no other, no chunk,
-        // a small one that isn't the last, and an empty one anywhere.
+        // No chunk: by blocks, as Windows 98 SE gives nBlockAlign as the
+        // sample size of a stream with none, whatever its header has.
+        let s = stream(&[]);
+        assert_eq!(s.block_align(), Some(4));
+        assert_eq!(s.sample_size(), 4);
+        assert_eq!(s.locate(0), None);
+        // Read by their header: one small chunk and no other, a small one
+        // that isn't the last, and an empty one anywhere.
         for sizes in [
             &[3][..],
-            &[],
             &[3, 3],
             &[3, 12],
             &[12, 3, 12],
