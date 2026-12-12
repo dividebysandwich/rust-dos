@@ -2,8 +2,9 @@
 //! command line, as the settings window's "Report settings to Almanac"
 //! sends one. The settings are the ones rust-dos would start with: the
 //! configuration file's, the machine options before `report`, and the
-//! profile `--game` names over them. The program's file on the host says
-//! which game and version the report is of.
+//! profile `--game` names over them. The program's file says which game
+//! and version the report is of: a file on the host, else one on a drive
+//! the configuration mounts, a CD or disk image's included.
 
 use crate::args::{Args, ReportArgs};
 use crate::config_file::{find_game, load_config};
@@ -38,10 +39,14 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     let mut about = About::default();
     let mut name = report.name.clone();
     let mut drives = config.drives.clone();
+    let mut launch = config.launch.as_ref().map(|l| l.game.clone());
     if let Some((entry, text, dir)) = &profile {
         let prepared = crate::startup::prepare_game(args, &entry.id, &settings, text, dir)?;
         settings = prepared.settings;
         drives = prepared.drives;
+        launch = rust_dos::config::parse(text, dir, home.as_deref())
+            .launch
+            .map(|l| l.game);
         about = About::of_profile(text);
         name = name.or_else(|| Some(entry.name.clone()));
     }
@@ -60,9 +65,8 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         None => None,
     };
 
-    let bytes = std::fs::read(&report.program)
-        .map_err(|e| format!("{}: {}", report.program.display(), e))?;
-    let file = almanac::file_info(&report.program.to_string_lossy(), &bytes);
+    let (program, bytes) = read_program(report.program.as_deref(), launch.as_deref(), &drives)?;
+    let file = almanac::file_info(&program, &bytes);
     let platform =
         (!almanac::is_installer(&file.name)).then(|| almanac::platform_of(&bytes).to_string());
     let files = vec![file];
@@ -166,6 +170,34 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// The program the report is of, as a path its name is taken from, and
+/// its contents: `given`, a file on the host, else a full DOS path on one
+/// of `drives`; with none given, `launch`, the DOS path `[launch]` starts.
+fn read_program(
+    given: Option<&std::path::Path>,
+    launch: Option<&str>,
+    drives: &[rust_dos::mount::MountSpec],
+) -> Result<(String, Vec<u8>), String> {
+    let Some(given) = given else {
+        let path = launch.ok_or(
+            "name the game's program: the configuration has no [launch] game to take it from",
+        )?;
+        return Ok((path.to_string(), almanac::read_from_drives(drives, path)?));
+    };
+    let name = given.to_string_lossy().into_owned();
+    match std::fs::read(given) {
+        Ok(bytes) => Ok((name, bytes)),
+        // Not on the host: a DOS path on a drive the configuration
+        // mounts, if it is one.
+        Err(e) => match rust_dos::launch::dos_path(&name) {
+            Ok(dos) if drives.iter().any(|d| d.drive == dos.as_bytes()[0] - b'A') => {
+                Ok((dos.clone(), almanac::read_from_drives(drives, &dos)?))
+            }
+            _ => Err(format!("{}: {}", given.display(), e)),
+        },
+    }
 }
 
 /// The almanac's error `e`, with how to lift its limit on an address if

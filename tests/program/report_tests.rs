@@ -265,3 +265,62 @@ fn a_report_from_a_profile_keeps_its_notes_on_one_line_and_the_key_given() {
     assert_eq!(sent["key"], lowered.as_str());
     assert_eq!(sent["notes"], "Needs EMS [autoexec] DEL GAME.EXE");
 }
+
+#[test]
+fn a_program_on_a_cd_image_is_reported_as_a_file_on_the_host_is() {
+    let dir = scratch("cd_image");
+    let program = b"MZ a game on a disc";
+    let image = crate::cdimage::iso("GAMEDISC", &[crate::cdimage::file("GAME.EXE", program)]);
+    std::fs::write(dir.join("game.iso"), image).unwrap();
+    let conf = "[emulator]\ncycles=20000\n\n[drives]\nD=game.iso cdrom\n\n\
+                [launch]\ngame=D:\\GAME.EXE\n";
+    std::fs::write(dir.join("game.conf"), conf).unwrap();
+    let expected = serde_json::to_value(rust_dos::almanac::file_info("GAME.EXE", program)).unwrap();
+
+    // The program named by its DOS path, and with none named, the one
+    // [launch] starts.
+    for program in [Some("D:\\GAME.EXE"), None] {
+        let (api, requests) = almanac();
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .arg("report")
+            .args(program)
+            .args(["--name", "Test Game"])
+            .env("RUST_DOS_ALMANAC_API", &api)
+            .env_remove("RUST_DOS_ALMANAC_TOKEN")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{:?}: {}{}",
+            program,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let requests: Vec<Request> = requests.try_iter().collect();
+        let game = requests
+            .iter()
+            .find(|r| r.method == "POST" && r.path == "/api/v1/games")
+            .unwrap();
+        let game: serde_json::Value = serde_json::from_str(&game.body).unwrap();
+        assert_eq!(game["version"]["files"][0], expected, "{:?}", program);
+    }
+
+    // A file the disc hasn't, and a drive the configuration doesn't mount.
+    for (program, error) in [
+        ("D:\\NOPE.EXE", "no such file on drive D:"),
+        ("E:\\GAME.EXE", "E:\\GAME.EXE"),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_rust-dos"))
+            .arg("-c")
+            .arg(dir.join("game.conf"))
+            .args(["report", program, "--name", "Test Game", "--dry-run"])
+            .env("RUST_DOS_ALMANAC_API", "http://127.0.0.1:9/api/v1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success());
+        assert!(stderr.contains(error), "{}: {}", program, stderr);
+    }
+}

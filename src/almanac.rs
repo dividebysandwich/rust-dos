@@ -243,6 +243,38 @@ pub fn program(cpu: &mut Cpu, path: &str) -> Option<Program> {
     })
 }
 
+/// The contents of the file at the full DOS path `path` (`D:\GAME.EXE`)
+/// on the drive that `drives` mounts there, without starting a machine:
+/// a host folder, or a CD or disk image read through the emulator's own
+/// image readers, as a program running from it reads it. The drive is
+/// mounted read-only and without its overlay folder, so nothing is
+/// written; a disk image's delta file beside it, if there is one, still
+/// shows, as it does in the machine.
+pub fn read_from_drives(drives: &[crate::mount::MountSpec], path: &str) -> Result<Vec<u8>, String> {
+    let path = crate::launch::dos_path(path)?;
+    let letter = &path[..1];
+    let drive = path.as_bytes()[0] - b'A';
+    let spec = drives
+        .iter()
+        .find(|d| d.drive == drive)
+        .ok_or_else(|| format!("{}: the configuration mounts no drive {}:", path, letter))?;
+    let mut opts = spec.opts.clone();
+    opts.read_only = true;
+    opts.overlay = None;
+    opts.in_place = false;
+    opts.boot = false;
+    let mut disk = crate::disk::DiskController::new(std::path::PathBuf::new());
+    let mounted = disk.mount(drive, &spec.path, opts, true);
+    // What mounting had to tell is for a machine's log, which there isn't.
+    let _ = crate::diskdelta::take_notes();
+    mounted.map_err(|e| format!("{}: drive {}: {}", path, letter, e))?;
+    let data = disk
+        .own_file_data(&path)
+        .ok_or_else(|| format!("{}: no such file on drive {}:", path, letter))?;
+    let bytes = data.read().map_err(|e| format!("{}: {}", path, e))?;
+    Ok(bytes.into_owned())
+}
+
 /// A report's colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

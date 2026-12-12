@@ -426,9 +426,11 @@ fn parse_profile(value: &str) -> Result<rust_dos::make_config::Profile, String> 
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ReportArgs {
-    /// The game's program on the host: the file its players start, whose
-    /// name, size and checksums the almanac knows it by
-    pub(crate) program: std::path::PathBuf,
+    /// The game's program: the file its players start, whose name, size
+    /// and checksums the almanac knows it by. A file on the host, else a
+    /// full DOS path on a drive the configuration mounts (D:\GAME.EXE on
+    /// a CD image) [default: the program [launch] starts]
+    pub(crate) program: Option<std::path::PathBuf>,
 
     /// How it plays: green (runs great), yellow (playable, some problems)
     /// or red (not playable)
