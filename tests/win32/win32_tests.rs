@@ -28933,6 +28933,136 @@ fn icdecompress_decodes_cinepak_frames_to_16_bits() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// ICDecompress reads a Cinepak frame to the length in its own header,
+/// whatever the input format's biSizeImage says, as Windows 98 SE's
+/// iccvid.dll does (fixtures/probe-cinepak-size-image). Star Trek:
+/// Generations passes one biSizeImage for all of a film's frames,
+/// smaller than its key frames (#3771). Here biSizeImage is 8, which
+/// would cut the frame's header short.
+#[test]
+fn icdecompress_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICLocate", "ICDecompress", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const BITS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 16, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(BITS, 0);
+    data.extend_from_slice(&[0xCC; 64]);
+    // RGB555 of grey 200.
+    const GREY_200: u32 = 0x6739_6739;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, 0, at(0), at(OUT), 2])?;
+        a.call(f("ICLocate"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setnz(bl)?;
+        push_args(a, &[0, 0, at(0), at(FRAME), at(OUT), at(BITS)])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICDecompress"))?;
+        a.add(esp, 24)?;
+        a.cmp(eax, 0)?;
+        bit_if_equal(a, 1)?;
+        // Both blocks are grey 200: two of the left block's pixels in
+        // the DIB's first row in memory, and two of the right block's
+        // in its last.
+        let pixels = |y: u32, x: u32| dword_ptr(l.at(BITS as u32 + 16 * y + 2 * x));
+        a.cmp(pixels(0, 0), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(pixels(3, 4), GREY_200 as i32)?;
+        bit_if_equal(a, 3)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icdecompress_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
+}
+
+/// DrawDibDraw reads a Cinepak frame to the length in its own header too,
+/// past a biSizeImage of 8, as DrawDib on Windows 98 SE hands the frame
+/// to iccvid.dll (fixtures/probe-cinepak-size-image). The frame is drawn
+/// at its own size into a 24-bit DIB section: grey 200 in the first
+/// pixels of its first row in memory and the last of its last.
+#[test]
+fn draw_dib_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["DrawDibOpen", "DrawDibDraw", "DrawDibClose"];
+    let gdi32: &[&str] = &["CreateCompatibleDC", "CreateDIBSection", "SelectObject"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", kernel32),
+        ("MSVFW32.DLL", msvfw32),
+        ("GDI32.DLL", gdi32),
+    ];
+    let names: Vec<&str> = imports.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const PIXELS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 24, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(PIXELS + 4, 0);
+    // Four bytes of grey 200 in BGR.
+    const GREY_200: u32 = 0xC8C8_C8C8;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, at(OUT), 0, at(PIXELS), 0, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("CreateDIBSection"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.call(f("DrawDibOpen"))?;
+        a.mov(edi, eax)?;
+        // hdd, hdc, the destination at the source's size, the format and
+        // the frame, the whole source, no flags.
+        push_args(a, &[0, 0, 0, 0, -1, -1, at(0), at(FRAME), 0, 0, -1, -1, 0])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.mov(dword_ptr(esp + 4), esi)?;
+        a.call(f("DrawDibDraw"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 0)?;
+        // Rows of 8 pixels of 3 bytes.
+        a.mov(eax, dword_ptr(l.at(PIXELS as u32)))?;
+        a.cmp(dword_ptr(eax), GREY_200 as i32)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(eax + 3 * 24 + 20), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.push(edi)?;
+        a.call(f("DrawDibClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("draw_dib_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
 /// ICDecompress decodes Cinepak to an 8-bit DIB in the colours of its
 /// table: each pixel is the index of the nearest colour. The table here
 /// has black, grey 90 and grey 200, so the key frame's grey 200 is index

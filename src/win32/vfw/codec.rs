@@ -215,6 +215,20 @@ impl Codec {
         self.0.is_none()
     }
 
+    /// The length of the frame that starts with `head`, from its own
+    /// header, for a codec whose driver reads the frame to there: Windows
+    /// 98 SE's Cinepak reads a frame to the 24-bit length in its first
+    /// four bytes, whatever the input format's biSizeImage says
+    /// (fixtures/probe-cinepak-size-image). None for the others.
+    pub fn own_length(&self, head: &[u8]) -> Option<usize> {
+        match (&self.0, head) {
+            (Some(Decoder::Cinepak(_)), [_, a, b, c, ..]) => {
+                Some(usize::from(*a) << 16 | usize::from(*b) << 8 | usize::from(*c))
+            }
+            _ => None,
+        }
+    }
+
     /// Takes the colours and depth of `format`, a stream of the same
     /// codec and size as the decoder's, for the frames that follow. Only
     /// Microsoft Video 1 reads them: an 8-bit stream's frames are

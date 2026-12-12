@@ -1241,7 +1241,8 @@ fn decompress_picture(
     }
     // As for DrawDibDraw's frames: a frame's own header has its size,
     // and biSizeImage (or a 24-bit picture's size when that is 0) is
-    // only the most it can be. A null frame has none.
+    // only the most it can be, but for a codec that reads to its own
+    // header's length (below). A null frame has none.
     let most = match read_info(cpu, input).map_or(0, |i| i.size_image) {
         _ if frame.null() => 0,
         0 => codec::dib_size(24, width, height).unwrap_or(0),
@@ -1259,6 +1260,13 @@ fn decompress_picture(
     if decoder.is_empty() {
         *decoder = Codec::new(&source);
     }
+    // A codec that reads its frame to the length in the frame's own
+    // header reads past a biSizeImage that is smaller. Star Trek:
+    // Generations passes one biSizeImage for all of a film's frames,
+    // smaller than its key frames (#3771).
+    let own = decoder.own_length(&frame);
+    read_to_own_length(cpu, own, data, &mut frame);
+    let decoder = &mut crate::win32::process(cpu).vfw.decoders[slot];
     let decoded = if frame.is_empty() {
         Ok(())
     } else {
@@ -1958,6 +1966,23 @@ fn readable(cpu: &Cpu, at: u32, len: u32) -> u32 {
     n
 }
 
+/// Read the rest of the frame at `data`, of which `frame` has the start,
+/// to `own`, the length its own header gives (`Codec::own_length`), when
+/// that is longer, as far as the memory there can be read. Only the
+/// bytes after those `frame` already holds are read.
+fn read_to_own_length(cpu: &mut Cpu, own: Option<usize>, data: u32, frame: &mut Vec<u8>) {
+    let Some(own) = own.filter(|&n| n > frame.len()) else {
+        return;
+    };
+    let read = frame.len();
+    let rest = data.wrapping_add(read as u32);
+    let more = readable(cpu, rest, (own - read) as u32) as usize;
+    if more > 0 {
+        frame.resize(read + more, 0);
+        cpu.bus.guest_read_bytes(rest, &mut frame[read..]);
+    }
+}
+
 /// Decompresses the frame `bits` that the BITMAPINFO at `at` describes.
 fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     let Some(info) = read_info(cpu, at) else {
@@ -1966,9 +1991,10 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     let d = dd(cpu, slot);
     // A frame's own header has its size, and a codec reads no further.
     // biSizeImage (or an uncompressed picture's size when that is 0) is
-    // only the most it can be: a format's biSizeImage may say more than
-    // the buffer of a frame holds, so what follows the buffer in memory
-    // may not be there.
+    // the most it can be, but for a codec that reads to its own header's
+    // length (below): a format's biSizeImage may say more than the
+    // buffer of a frame holds, so what follows the buffer in memory may
+    // not be there.
     let most = if info.size_image != 0 {
         info.size_image
     } else {
@@ -1986,6 +2012,8 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
         d.codec = Codec::new(&format);
         d.deep = format.bits > 8;
     }
+    let own = dd(cpu, slot).codec.own_length(&frame);
+    read_to_own_length(cpu, own, bits, &mut frame);
     let d = dd(cpu, slot);
     if frame.is_empty() {
         return;
