@@ -459,7 +459,8 @@ fn to_f64(m: u128, pwr10: i32) -> f64 {
 
 /// The number `p` describes, of the first type `vt_bits` (VTBIT_*)
 /// allows, in this order: the smallest integer type that holds it
-/// exactly; VT_R4, then VT_R8, where it is within their range; VT_CY
+/// exactly; VT_R4 where it is within its range, then VT_R8, infinity
+/// past its range; VT_CY
 /// and VT_DECIMAL where it fits, rounded to their decimals; then the
 /// smallest integer type that holds it rounded half to even.
 /// DISP_E_OVERFLOW when none of them holds it. Precision lost to a
@@ -489,7 +490,10 @@ pub fn value(p: &Parsed, vt_bits: u32) -> Result<Number, u32> {
     if allows(VT_R4) && f.abs() <= f32::MAX as f64 {
         return Ok(Number::Bits(VT_R4, (f as f32).to_bits() as u64));
     }
-    if allows(VT_R8) && f.is_finite() {
+    // A double past its range is infinity, as Windows 98 SE gives
+    // "1e400" for VTBIT_R8 alone and with VTBIT_R4, VTBIT_I4 or
+    // VTBIT_DECIMAL (fixtures/probe-msxml-dom, "OLE Automation").
+    if allows(VT_R8) {
         return Ok(Number::Bits(VT_R8, f.to_bits()));
     }
     if allows(VT_CY)
@@ -524,8 +528,7 @@ fn integer_mask(vt: u16) -> u64 {
 /// The number `p` describes as `variant::parse_number` gives it: a
 /// whole number when it is one and fits, else the nearest double.
 /// DISP_E_OVERFLOW for a hexadecimal or octal number past 32 bits
-/// (`exact`), and for one past a double's range, which no type
-/// VarNumFromParseNum makes holds (`value`).
+/// (`exact`), and for one past a double's range.
 pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     use super::variant::Num;
     let (negative, m, pwr10) = exact(p)?;
@@ -776,7 +779,14 @@ mod tests {
             number_of("1e39", bit(VT_R4) | bit(VT_R8)),
             Ok(Number::Bits(VT_R8, 1e39f64.to_bits()))
         );
-        assert_eq!(number_of("1e309", bit(VT_R8)), Err(DISP_E_OVERFLOW));
+        // Past a double's range, VT_R8 is infinity on Windows 98 SE
+        // (fixtures/probe-msxml-dom, "OLE Automation").
+        let inf = Ok(Number::Bits(VT_R8, f64::INFINITY.to_bits()));
+        assert_eq!(number_of("1e400", bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_R4) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_I4) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_DECIMAL) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_R4)), Err(DISP_E_OVERFLOW));
         // Currency keeps four decimals, rounded half to even.
         assert_eq!(
             number_of("1.23455", bit(VT_CY)),

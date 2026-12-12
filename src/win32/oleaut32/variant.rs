@@ -368,7 +368,13 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         VT_UI8 => bits(int(0, u64::MAX as i128)?),
         VT_BOOL => {
             let b = match v {
-                Val::Str(_) => int(i128::MIN, i128::MAX)? != 0,
+                // Windows 98 SE gives "1e400", past every integer, as
+                // true (fixtures/probe-msxml-dom, "VariantChangeType
+                // VT_BOOL").
+                Val::Str(s) => match int(i128::MIN, i128::MAX) {
+                    Err(DISP_E_OVERFLOW) => r8_from_str(s)? != 0.0,
+                    i => i? != 0,
+                },
                 _ => match number(v)? {
                     Num::Int(i) => i != 0,
                     Num::Real(f) => f != 0.0,
@@ -1193,6 +1199,14 @@ mod tests {
         let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
         assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
         assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));
+        // "1e400" changed to VT_BOOL is true (fixtures/probe-msxml-dom,
+        // "VariantChangeType VT_BOOL").
+        let boolean = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_BOOL, 0);
+        assert!(matches!(
+            boolean("1e400"),
+            Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))
+        ));
+        assert!(matches!(boolean("0"), Ok(Out::Bits(VT_BOOL, 0))));
         let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
         assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
         assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));
