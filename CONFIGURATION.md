@@ -2342,6 +2342,9 @@ order.
   those. A program can still change the size with ChangeDisplaySettings
   while it runs; its end gives this size back. Like `win32_depth`, a
   change takes effect for the next program that starts when none runs.
+  The settings window of an earlier rust-dos saved `win32_desktop=640x480`
+  into the configuration file with the other settings, which keeps Windows
+  98 and 98 SE at 640x480: remove the line to start them at 800x600.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where

@@ -1988,13 +1988,15 @@ fn saving_all_fills_in_every_setting() {
         // Sound Canvas, LAN password, RetroAchievements account,
         // printer paths and programs, Win32 DLL folder or game fixes left
         // out of its own, and no memsize or cpu, which stay the defaults
-        // for the display adapter and the CPU.)
+        // for the display adapter and the CPU, or win32_desktop, which
+        // stays the Windows version's.)
         // (Nor the hotkeys' actions, which follow the profile.)
         let action = section == Section::Hotkeys && key != "profile";
         let wanted = !action && !matches!(
             key,
             "memsize" | "cpu" | "ultradir" | "awe32rom" | "mt32roms" | "mt32lib" | "sc55roms" | "midiport" | "password" | "username" | "token"
                 | "verite_rom"
+                | "win32_desktop"
                 | "win32_dlls"
                 | "win32_dlls_replace"
                 | "game_fixes_off"
