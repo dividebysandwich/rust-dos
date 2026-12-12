@@ -101,8 +101,10 @@ pub fn time_get_time(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(crate::idle::tick_count(cpu))
 }
 
+/// The milliseconds since Windows started, as GetTickCount counts them
+/// (`idle::windows_millis`).
 pub fn now_ms(cpu: &Cpu) -> u32 {
-    (cpu.bus.clock.now_micros() / 1000) as u32
+    crate::idle::windows_millis(cpu.bus.clock.now_micros())
 }
 
 /// timeGetSystemTime(mmtime, size): the same in an MMTIME, as

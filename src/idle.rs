@@ -1442,16 +1442,35 @@ pub fn turn_started(cpu: &mut Cpu) {
     }
 }
 
-/// The milliseconds since the machine started, by its clock, as
-/// GetTickCount reads them. The service changes nothing, and what it read
-/// stays the same until the next millisecond. A pass `Phase::Count`
-/// records follows the value where the service returns it (as
-/// GetTickCount and timeGetTime do, but not a function that calls them
-/// from Rust), and the passes after it read it anew; elsewhere they hold
-/// up to the next millisecond.
+/// How long Windows 98 SE has been running when the first program it
+/// starts after booting runs, in milliseconds: what GetTickCount gave
+/// that program on the probe machine (fixtures/probe-boot-ticks/). The
+/// built-in Windows has no boot to wait for, so its clocks would start
+/// at the machine's power-on. A program never sees a smaller count on a
+/// real PC, and some go wrong with one: Airline Tycoon draws its status
+/// bar before it has loaded it while the count is under 5 seconds
+/// (#3989).
+pub const WINDOWS_UPTIME_MS: u64 = 13_580;
+
+/// The milliseconds since Windows started at `micros` microseconds of
+/// the machine's clock, as GetTickCount, timeGetTime and the times of
+/// messages count them: the machine's milliseconds after the
+/// `WINDOWS_UPTIME_MS` a boot takes. They move on at the same whole
+/// milliseconds as the machine's clock.
+pub fn windows_millis(micros: u64) -> u32 {
+    (micros / 1000 + WINDOWS_UPTIME_MS) as u32
+}
+
+/// The milliseconds since Windows started (`windows_millis`), by the
+/// machine's clock, as GetTickCount reads them. The service changes
+/// nothing, and what it read stays the same until the next millisecond. A
+/// pass `Phase::Count` records follows the value where the service
+/// returns it (as GetTickCount and timeGetTime do, but not a function
+/// that calls them from Rust), and the passes after it read it anew;
+/// elsewhere they hold up to the next millisecond.
 pub fn tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
-    let ms = (micros / 1000) as u32;
+    let ms = windows_millis(micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
@@ -1545,9 +1564,12 @@ pub fn win31_tick_count(cpu: &mut Cpu) -> u32 {
 pub const PERFORMANCE_FREQUENCY: u64 = 1_193_182;
 
 /// The performance counter at `micros` microseconds of the machine's
-/// clock.
+/// clock. It counts from when Windows started, as GetTickCount does
+/// (`windows_millis`): Windows 98 SE gave the probe of
+/// fixtures/probe-boot-ticks/ 13618 ms of it.
 fn performance_ticks(micros: u64) -> u64 {
-    (micros as u128 * PERFORMANCE_FREQUENCY as u128 / 1_000_000) as u64
+    let since_start = micros + WINDOWS_UPTIME_MS * 1000;
+    (since_start as u128 * PERFORMANCE_FREQUENCY as u128 / 1_000_000) as u64
 }
 
 /// The machine's clock in the performance counter's ticks, as

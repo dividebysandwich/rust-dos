@@ -413,7 +413,7 @@ impl Source {
     fn at(self, cpu: &Cpu, icount: u64) -> u64 {
         let micros = cpu.bus.clock.micros_at(icount);
         match self {
-            Source::Millis => (micros / 1000) as u32 as u64,
+            Source::Millis => super::windows_millis(micros) as u64,
             Source::Win31Millis => super::win31_millis(micros) as u32 as u64,
             Source::Performance => super::performance_ticks(micros),
         }
