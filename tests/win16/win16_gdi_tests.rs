@@ -649,6 +649,7 @@ fn printed_squares(test: &str, program: Vec<u8>) -> Vec<Option<usize>> {
         let mut reader = decoder.read_info().unwrap();
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
         let info = reader.next_frame(&mut pixels).unwrap();
+        reader.finish().unwrap();
         assert_eq!((info.width, info.height), (1700, 2200), "{path:?}");
         assert_eq!(info.color_type, png::ColorType::Grayscale, "{path:?}");
         assert_eq!(info.bit_depth, png::BitDepth::Eight, "{path:?}");

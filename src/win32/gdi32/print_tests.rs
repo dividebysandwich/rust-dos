@@ -186,6 +186,7 @@ fn decode(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let mut reader = decoder.read_info().ok()?;
     let mut buf = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buf).ok()?;
+    reader.finish().ok()?;
     let rgb = match info.color_type {
         png::ColorType::Grayscale => buf[..info.buffer_size()]
             .iter()
