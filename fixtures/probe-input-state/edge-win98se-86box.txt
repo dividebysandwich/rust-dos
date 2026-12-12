@@ -10,11 +10,32 @@ removed input=0 queue=00000000
 again=0
 again input=0 queue=00000000
 hooked=1 seen=0 blocked=1
+in hook=0
 hook input=0 queue=00000000
 key=1
 button input=1 queue=00050000
 second key=0
 remaining input=0 queue=00010000
+key only=0
+no key input=1 queue=00040000
+transparent=0
+transparent input=0 queue=00000000
+button=1
+key left input=1 queue=00050000
+empty input=0 queue=00000000
+key=1
+move left input=0 queue=00030000
+empty input=0 queue=00000000
+key=1
+captured input=1 queue=00050000
+key2=0
+still captured input=0 queue=00050000
+mouse=1
+last removed input=0 queue=00000000
+post before button=1
+button after post input=1 queue=00040000
+peek key=1
+peek mixed input=1 queue=00050000
 destroy input=1 queue=00010000
 after destroy=0
 after input=0 queue=00000000

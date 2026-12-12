@@ -35,8 +35,8 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 179;
-/// The W32 versions this rust-dos loads: 136 to 178 and its own (138's
+const WIN32_VERSION: u16 = 178;
+/// The W32 versions this rust-dos loads: 136 to 177 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -73,22 +73,19 @@ const WIN32_VERSION: u16 = 179;
 /// `comctl32::HOTKEY_SAVED`, 170's no Direct3D 8 vertex buffer clip
 /// coordinates, `d3d8::resource::CLIPPED_VERTICES_SAVED`, 171's no
 /// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`, 172's no
-/// journal playback hook's wait, `user32::message::JOURNAL_SAVED`, and
+/// journal playback hook's wait, `user32::message::JOURNAL_SAVED`,
 /// 173's no record of whose file dialog it is,
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
-/// `msxml::SAVED`, 175's no record of a file dialog's NULL default
-/// extension, `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time the
-/// built-in Windows had run when the machine's clock started,
-/// `idle::UPTIME_SAVED`, so their clocks count from the machine's
-/// power-on, as they did when they were saved, 177's no Internet
-/// shortcuts, `shell32::SHORTCUT_SAVED`, and 178's no date and time
-/// pickers or month calendars, `comctl32::DATETIME_SAVED`).
+/// `msxml::SAVED`, 175's no file dialog default extension,
+/// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
+/// started, `idle::UPTIME_SAVED`, and 177's no retained queue status,
+/// `user32::message::INPUT_STATUS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 44] = [
+const WIN32_LOADS: [u16; 43] = [
     136,
     137,
     138,
@@ -131,7 +128,6 @@ const WIN32_LOADS: [u16; 44] = [
     175,
     176,
     177,
-    178,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -942,7 +938,7 @@ impl Bus {
         }
         match (r.next_is(b"TOAD"), toadforce) {
             (true, Some(toadforce)) => {
-                toadforce.load(&mut r.section_of(b"TOAD", &crate::toadforce::STATE_LOADS)?)?;
+                toadforce.load(&mut r.section(b"TOAD", TOADFORCE_VERSION)?)?;
                 // The card is the state's, with the memory it had there.
                 if toadforce.memory() as usize != vbe.vram.len() {
                     let what = "a ToadForce whose memory isn't its size";
@@ -1464,8 +1460,7 @@ mod tests {
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
         (176, 0x422E_00AF_3AB9_4FD7), // whether a file dialog's default extension is NULL
         (177, 0x130F_58FA_8FE1_B123), // the time Windows had run at the clock's start
-        (178, 0xCF87_2191_AC1E_8E61), // Internet shortcuts (SHELL32)
-        (179, 0xFA4F_45D1_80F0_BFB4), // date and time pickers and month calendars
+        (178, 0x098D_12BE_9C2C_87C7), // retained input status
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
