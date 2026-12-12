@@ -482,7 +482,7 @@ def main(argv=None):
     (a.folder / "nvr").mkdir()
     if PRESETS[a.preset]["sections"]["Machine"]["machine"] == "ax6bc":
         (a.folder / "nvr" / "ax6bc.nvr").write_bytes(guest_probe.award_cmos())
-    (a.folder / "86box.cfg").write_text(cfg, newline="\n")
+    run_86box.write_config(a.folder / "86box.cfg", cfg)
     note = PRESETS[a.preset].get("note")
     if note:
         print(note.replace("FOLDER", str(a.folder)))

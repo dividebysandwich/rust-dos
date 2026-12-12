@@ -665,7 +665,9 @@ def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None
         lines += ["", "[drives]"] + mounts
     lines += ["", "[autoexec]", f"{letter}:", run]
     conf = folder / "rust-dos.conf"
-    conf.write_text("\n".join(lines) + "\n", newline="\n")
+    # rust-dos reads a configuration as UTF-8 if it is valid UTF-8, else
+    # as code page 437, so the CD's path is written in UTF-8.
+    conf.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     args += ["--config", str(conf), "--log", str(folder / "rust-dos.log")]
     proc = subprocess.Popen(
         args,
@@ -807,7 +809,7 @@ def write_setup(a):
     a.setup.mkdir(parents=True)
     (a.setup / "nvr").mkdir()
     (a.setup / "nvr" / "ax6bc.nvr").write_bytes(award_cmos())
-    (a.setup / "86box.cfg").write_text(run_86box.config(sections), newline="\n")
+    run_86box.write_config(a.setup / "86box.cfg", run_86box.config(sections))
     print(f"start it with: 86Box -P {a.setup}")
 
 

@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 import zlib
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -574,6 +575,23 @@ class Cd(Images):
             self.assertEqual(guest_probe.stage_cd(image, iso.parent.parent / "cd"),
                              image.resolve())
         self.assertFalse((iso.parent.parent / "cd").exists())
+
+    def test_the_configurations_name_the_cd_in_utf_8(self):
+        # Such an image's own path goes into both configurations. Python's
+        # default on Windows, the ANSI code page, writes the e acute as a
+        # byte that neither emulator reads as one, and can't write U+2615.
+        cd = self.path("Caf\u00e9 \u2615.iso")
+        work = self.path("work")
+        with mock.patch("subprocess.Popen"):
+            guest_probe.start_rust_dos("rust-dos.exe", work, "windows", [], "C:\\P.EXE",
+                                       "C:\\P.TXT", cd=cd)
+            cfg = run_86box.config(guest_probe.machine("windows", "D:/x/disk.img", "disk",
+                                                       4064, cd=cd))
+            run_86box.start("86Box.exe", work / "86box", cfg)
+        conf = (work / "rust-dos" / "rust-dos.conf").read_bytes()
+        self.assertIn(f'D="{cd.resolve().as_posix()}" cdrom'.encode("utf-8"), conf)
+        self.assertIn("\u2615".encode("utf-8"), (work / "86box" / "86box.cfg").read_bytes())
+        self.assertEqual((work / "86box" / "86box.cfg").read_bytes(), cfg.encode("utf-8"))
 
     def test_the_machine_gets_the_cd_drive(self):
         s = guest_probe.machine("windows", "D:/x/disk.img", "disk", 4064, cd="D:/x/cd/disc.cue")
