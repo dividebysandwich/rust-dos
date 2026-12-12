@@ -131,6 +131,56 @@ fn names_starting_with_a_dot_get_short_names_after_the_others() {
     );
 }
 
+/// Windows 98 SE turns each of + , ; = [ ] into "_", in the start of
+/// the name, its extension and its first character, and drops spaces
+/// (fixtures/probe-host-aliases, results-commas-win98se-86box.txt). Each
+/// name is alone in its folder there.
+#[test]
+fn characters_an_8_3_name_may_not_have_become_underscores() {
+    let probed = [
+        ("Square Soft, Inc", "SQUARE~1"),
+        ("x, y", "X_Y~1"),
+        ("a,b", "A_B~1"),
+        ("c+d", "C_D~1"),
+        ("e;f", "E_F~1"),
+        ("g=h", "G_H~1"),
+        ("i[j]", "I_J_~1"),
+        (",lead", "_LEAD~1"),
+        ("a,b.txt", "A_B~1.TXT"),
+        ("Note, two.doc", "NOTE_T~1.DOC"),
+        ("q.t,x", "Q~1.T_X"),
+    ];
+    for (long, alias) in probed {
+        assert_eq!(short_names(&[long]), [alias], "{long}");
+    }
+    // main's rule, which DOSBox launchers' names follow, drops them.
+    assert_eq!(dosbox_short_names(&["x, y"]), ["XY~1"]);
+}
+
+/// A host folder's entries with those characters are found by the
+/// aliases Windows gives them, and by those main gave them.
+#[test]
+fn names_with_underscored_characters_are_found_by_their_aliases() {
+    let base = scratch("underscored_names");
+    fs::create_dir_all(base.join("Square Soft, Inc/Game Dir")).unwrap();
+    fs::write(base.join("Square Soft, Inc/Game Dir/q.t,x"), b"q").unwrap();
+    fs::create_dir_all(base.join("x, y")).unwrap();
+    fs::write(base.join("x, y/Note, two.doc"), b"n").unwrap();
+    let mut disk = DiskController::new(base.clone());
+
+    let q = disk.resolve_path(r"C:\SQUARE~1\GAMEDI~1\Q~1.T_X").unwrap();
+    assert!(q.ends_with("Square Soft, Inc/Game Dir/q.t,x"));
+    let note = disk.resolve_path(r"C:\X_Y~1\NOTE_T~1.DOC").unwrap();
+    assert!(note.ends_with("x, y/Note, two.doc"));
+    let names: Vec<String> =
+        disk.list_directory(r"C:\*.*", 0x10).unwrap().into_iter().map(|e| e.filename).collect();
+    assert!(names.contains(&"X_Y~1".to_string()), "{names:?}");
+    // main's aliases of the same entries.
+    let old = disk.resolve_path(r"C:\XY~1\NOTETW~1.DOC").unwrap();
+    assert!(old.ends_with("x, y/Note, two.doc"));
+    let _ = fs::remove_dir_all(base);
+}
+
 /// Long names get the first ~N that makes a whole 8.3 name no other
 /// entry has, as Windows 98 SE's GetShortPathNameA gives them for files
 /// made in this order (fixtures/probe-host-aliases): the number counts

@@ -362,11 +362,24 @@ fn short_names_beside<S: AsRef<str>>(
             Some((stem, ext)) if !stem.is_empty() => (stem, ext),
             _ => (upper, ""),
         };
-        let mut stem: String = stem.chars().filter(|&c| dos_name_char(c)).collect();
+        // Windows turns the characters that a long name may have and an
+        // 8.3 name may not, + , ; = [ ], into "_" (Microsoft's "How
+        // Windows generates 8.3 file names from long file names", KB
+        // 142982); main's rule dropped them.
+        let clean = |part: &str| -> String {
+            part.chars()
+                .filter_map(|c| match c {
+                    '+' | ',' | ';' | '=' | '[' | ']' if rule == AliasRule::Windows => Some('_'),
+                    c if dos_name_char(c) => Some(c),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut stem = clean(stem);
         if stem.is_empty() {
             stem = "NONAME".to_string();
         }
-        let ext: String = ext.chars().filter(|&c| dos_name_char(c)).take(3).collect();
+        let ext: String = clean(ext).chars().take(3).collect();
         let key_ext = if rule == AliasRule::Windows { ext.clone() } else { String::new() };
         let counter = counters.entry((stem.chars().take(6).collect(), key_ext)).or_insert(0);
         loop {
