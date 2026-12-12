@@ -428,7 +428,7 @@ pub fn thread_has_task_shim(
 /// back past 0 would make it some four billion milliseconds.
 pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
     if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
-        let machine = ms.saturating_sub(crate::idle::WINDOWS_UPTIME_MS as u32);
+        let machine = ms.saturating_sub(crate::idle::uptime_ms(cpu) as u32);
         crate::idle::win31_millis(machine as u64 * 1000) as u32
     } else {
         ms
@@ -444,7 +444,7 @@ pub fn task_time(cpu: &Cpu, ms: u32) -> u32 {
 pub fn task_time32(cpu: &Cpu, ms: u32) -> u32 {
     if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
         let machine = crate::idle::win31_millis_start(ms as u64);
-        (machine + crate::idle::WINDOWS_UPTIME_MS) as u32
+        (machine + crate::idle::uptime_ms(cpu)) as u32
     } else {
         ms
     }
@@ -461,7 +461,7 @@ pub fn task_now(cpu: &Cpu) -> u32 {
     if has_task_shim(cpu, crate::win32::shims::Shim::Win31Ticks) {
         crate::idle::win31_millis(micros) as u32
     } else {
-        crate::idle::windows_millis(micros)
+        crate::idle::windows_millis(crate::idle::uptime_ms(cpu), micros)
     }
 }
 

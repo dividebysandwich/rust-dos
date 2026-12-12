@@ -777,24 +777,26 @@ pub fn new_clock(cpu: &mut Cpu) -> u32 {
     )
 }
 
-/// The clock's time at `micros` microseconds of the machine's clock: the
-/// milliseconds since Windows started, as timeGetTime counts them
+/// The clock's time at `micros` microseconds of the machine's clock, with
+/// Windows started `uptime` milliseconds before it (`idle::uptime_ms`):
+/// the milliseconds since Windows started, as timeGetTime counts them
 /// (`idle::windows_millis`), in 100-nanosecond units. It doesn't wrap
 /// where timeGetTime's 32 bits do.
-fn time_at(micros: u64) -> i64 {
-    (micros / 1000 + crate::idle::WINDOWS_UPTIME_MS) as i64 * 10_000
+fn time_at(uptime: u64, micros: u64) -> i64 {
+    (micros / 1000 + uptime) as i64 * 10_000
 }
 
 /// The clock's time now (`time_at`).
 pub fn now(cpu: &Cpu) -> i64 {
-    time_at(cpu.bus.clock.now_micros())
+    time_at(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
-/// When the clock's time reaches `t`, in the machine's microseconds: at
-/// once for a time before Windows started.
-fn micros_at(t: i64) -> u64 {
+/// When the clock's time reaches `t`, in the machine's microseconds, with
+/// Windows started `uptime` milliseconds before them: at once for a time
+/// before the machine's clock started.
+fn micros_at(uptime: u64, t: i64) -> u64 {
     let ms = (t.max(0) as u64).div_ceil(10_000);
-    ms.saturating_sub(crate::idle::WINDOWS_UPTIME_MS) * 1000
+    ms.saturating_sub(uptime) * 1000
 }
 
 /// IReferenceClock::GetTime(this, out): S_FALSE when the time is the
@@ -900,7 +902,7 @@ pub fn clock_unadvise(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The clock `id`'s advises that are due at `at` (the machine's
 /// microseconds) fire.
 fn fire(cpu: &mut Cpu, id: u32, at: u64) {
-    let t = time_at(at);
+    let t = time_at(crate::idle::uptime_ms(cpu), at);
     let Some(c) = clock(cpu, id) else {
         return;
     };
@@ -946,13 +948,14 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
     }
 }
 
-/// When the process `pid`'s clocks next have an advise due.
-pub fn next_due(s: &super::State, pid: Option<u32>) -> Option<u64> {
+/// When the process `pid`'s clocks next have an advise due, with Windows
+/// started `uptime` milliseconds before the machine's clock.
+pub fn next_due(s: &super::State, uptime: u64, pid: Option<u32>) -> Option<u64> {
     s.objects
         .iter()
         .filter(|o| pid.is_none_or(|p| o.pid == p))
         .filter_map(|o| match &o.kind {
-            Kind::Clock { c } => c.advises.iter().map(|a| micros_at(a.due)).min(),
+            Kind::Clock { c } => c.advises.iter().map(|a| micros_at(uptime, a.due)).min(),
             _ => None,
         })
         .min()

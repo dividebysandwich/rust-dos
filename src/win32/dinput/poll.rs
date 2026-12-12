@@ -36,7 +36,7 @@ pub struct MouseSeen {
 /// SDK's DirectInput guide ("Time Stamps and Sequence Numbers") says
 /// dwTimeStamp is what GetTickCount would have returned.
 fn now_ms(cpu: &Cpu) -> u32 {
-    crate::idle::windows_millis(cpu.bus.clock.now_micros())
+    crate::idle::windows_millis(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
 /// Set the events of the devices whose state changed, by their objects,

@@ -1453,13 +1453,51 @@ pub fn turn_started(cpu: &mut Cpu) {
 /// count is under 5 seconds (#3989).
 pub const WINDOWS_UPTIME_MS: u64 = 13_580;
 
+/// The W32 save-state version from which a state keeps the built-in
+/// Windows' `Uptime`.
+pub const UPTIME_SAVED: u16 = 177;
+
+/// How long Windows had run when the machine's clock started, in
+/// milliseconds, which the built-in Windows' clocks add to the machine's:
+/// `WINDOWS_UPTIME_MS` for a new machine. A state saved before
+/// `UPTIME_SAVED` loads with 0, the count its programs read before it
+/// was saved: they keep GetTickCount's values and the times they wait
+/// for in their own memory, which a jump of the clocks would put 13.58
+/// seconds behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Uptime(pub u64);
+
+impl Default for Uptime {
+    fn default() -> Self {
+        Uptime(WINDOWS_UPTIME_MS)
+    }
+}
+
+impl crate::savestate::State for Uptime {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        if r.version().is_some_and(|v| v < UPTIME_SAVED) {
+            self.0 = 0;
+            return Ok(());
+        }
+        self.0.load(r)
+    }
+}
+
+/// The built-in Windows' `Uptime`, in milliseconds.
+pub fn uptime_ms(cpu: &Cpu) -> u64 {
+    cpu.bus.win32.uptime.0
+}
+
 /// The milliseconds since Windows started at `micros` microseconds of
 /// the machine's clock, as GetTickCount, timeGetTime and the times of
-/// messages count them: the machine's milliseconds after the
-/// `WINDOWS_UPTIME_MS` a boot takes. They move on at the same whole
-/// milliseconds as the machine's clock.
-pub fn windows_millis(micros: u64) -> u32 {
-    (micros / 1000 + WINDOWS_UPTIME_MS) as u32
+/// messages count them: the machine's milliseconds after the `uptime`
+/// milliseconds (`uptime_ms`) a boot took. They move on at the same
+/// whole milliseconds as the machine's clock.
+pub fn windows_millis(uptime: u64, micros: u64) -> u32 {
+    (micros / 1000 + uptime) as u32
 }
 
 /// The milliseconds since Windows started (`windows_millis`), by the
@@ -1471,7 +1509,7 @@ pub fn windows_millis(micros: u64) -> u32 {
 /// elsewhere they hold up to the next millisecond.
 pub fn tick_count(cpu: &mut Cpu) -> u32 {
     let micros = cpu.bus.clock.now_micros();
-    let ms = windows_millis(micros);
+    let ms = windows_millis(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros((micros / 1000 + 1) * 1000);
         clock_service(cpu, count::Source::Millis, ms as u64, next, None);
@@ -1609,10 +1647,15 @@ pub const PERFORMANCE_FREQUENCY: u64 = 1_193_180;
 const PERFORMANCE_BEHIND_MICROS: u64 = 2000;
 
 /// The performance counter at `micros` microseconds of the machine's
-/// clock: the PIT's ticks since Windows started, as GetTickCount counts
-/// from then (`windows_millis`), less `PERFORMANCE_BEHIND_MICROS`.
-fn performance_ticks(micros: u64) -> u64 {
-    let since_start = micros + WINDOWS_UPTIME_MS * 1000 - PERFORMANCE_BEHIND_MICROS;
+/// clock: the PIT's ticks since Windows started `uptime` milliseconds
+/// before the machine's clock, as GetTickCount counts from then
+/// (`windows_millis`), less `PERFORMANCE_BEHIND_MICROS`. A state saved
+/// before `UPTIME_SAVED` (`uptime` 0) keeps the count from power-on it
+/// read when it was saved, with nothing taken off, which would take its
+/// counter back.
+fn performance_ticks(uptime: u64, micros: u64) -> u64 {
+    let behind = if uptime == 0 { 0 } else { PERFORMANCE_BEHIND_MICROS };
+    let since_start = micros + uptime * 1000 - behind;
     (since_start as u128 * PIT_RATE as u128 / 1_000_000) as u64
 }
 
@@ -1630,7 +1673,7 @@ fn performance_ticks(micros: u64) -> u64 {
 /// without skipping a pass or backing off.
 pub fn performance_count(cpu: &mut Cpu, into: u32) -> u64 {
     let micros = cpu.bus.clock.now_micros();
-    let ticks = performance_ticks(micros);
+    let ticks = performance_ticks(uptime_ms(cpu), micros);
     if *cpu.bus.observe.on {
         let next = cpu.bus.clock.icount_at_micros(micros + 1);
         clock_service(cpu, count::Source::Performance, ticks, next, Some(into));
@@ -2604,6 +2647,32 @@ fn skip(cpu: &mut Cpu, period: u64, executed: u64, limit: u64, most: u64) -> u64
 mod tests {
     use super::*;
     use crate::savestate::machine;
+
+    /// A new machine's Windows clocks start at the boot's 13.58 s, a
+    /// state saved with this version keeps its uptime, and one saved
+    /// before `UPTIME_SAVED`, when the clocks counted from power-on,
+    /// loads with 0, so its clocks read on from where they were.
+    #[test]
+    fn a_state_from_before_the_uptime_keeps_counting_from_power_on() {
+        use crate::savestate::{Reader, State, Writer};
+        assert_eq!(Uptime::default(), Uptime(WINDOWS_UPTIME_MS));
+        let versions = [UPTIME_SAVED - 2, UPTIME_SAVED];
+        let mut w = Writer::new();
+        w.section(b"OLD ", UPTIME_SAVED - 2, |_| {});
+        w.section(b"NEW ", UPTIME_SAVED, |w| Uptime(12_345).save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut old = Uptime::default();
+        old.load(&mut r.section_of(b"OLD ", &versions).unwrap()).unwrap();
+        assert_eq!(old, Uptime(0));
+        let mut new = Uptime::default();
+        new.load(&mut r.section_of(b"NEW ", &versions).unwrap()).unwrap();
+        assert_eq!(new, Uptime(12_345));
+        // At 5 s of the machine's clock, the old state's GetTickCount and
+        // performance counter read what they read before it was saved.
+        assert_eq!(windows_millis(old.0, 5_000_000), 5_000);
+        assert_eq!(windows_millis(WINDOWS_UPTIME_MS, 5_000_000), 18_580);
+        assert_eq!(performance_ticks(old.0, 5_000_000), 5_965_910);
+    }
 
     #[test]
     fn windows_3_1_s_milliseconds_go_back_to_the_clock_and_again() {

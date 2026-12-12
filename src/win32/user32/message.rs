@@ -380,7 +380,7 @@ pub struct QueueWait {
 /// The milliseconds since Windows started, as GetTickCount and message
 /// times count them (`idle::windows_millis`).
 pub fn now_ms(cpu: &Cpu) -> u32 {
-    crate::idle::windows_millis(cpu.bus.clock.now_micros())
+    crate::idle::windows_millis(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
 /// Whether the queue of `tid` has what `wait` waits for, at the time
@@ -1596,6 +1596,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
     // SetCursorPos would otherwise undo before any poll saw it.
     super::input::poll(cpu);
     let now = cpu.bus.clock.now_micros();
+    let uptime = crate::idle::uptime_ms(cpu);
     let pid = super::current_pid(cpu);
     let state = user(cpu);
     // Posted messages.
@@ -1625,7 +1626,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         let m = Msg {
             message: WM_QUIT,
             wparam: code,
-            time: crate::idle::windows_millis(now),
+            time: crate::idle::windows_millis(uptime, now),
             x,
             y,
             ..Msg::default()
@@ -1668,7 +1669,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         let m = Msg {
             hwnd,
             message: WM_PAINT,
-            time: crate::idle::windows_millis(now),
+            time: crate::idle::windows_millis(uptime, now),
             x,
             y,
             ..Msg::default()
@@ -1693,7 +1694,7 @@ fn take_message(cpu: &mut Cpu, tid: u32, f: Filter, remove: bool) -> Option<(Msg
         message: if t.system { WM_SYSTIMER } else { WM_TIMER },
         wparam: t.id,
         lparam: t.proc,
-        time: crate::idle::windows_millis(now),
+        time: crate::idle::windows_millis(uptime, now),
         x,
         y,
         ..Msg::default()

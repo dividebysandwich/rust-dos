@@ -846,6 +846,9 @@ pub struct Win32 {
         crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
     /// WININET's sessions (wininet.rs).
     pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
+    /// How long Windows had run when the machine's clock started, which
+    /// its clocks add (`idle::Uptime`).
+    pub(crate) uptime: crate::idle::Uptime,
 }
 
 impl Win32 {
@@ -870,6 +873,8 @@ impl Win32 {
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
             call_counts: self.call_counts,
+            // The machine's clocks go on after a program ends.
+            uptime: self.uptime,
             ..Win32::default()
         };
     }
@@ -2775,6 +2780,7 @@ crate::state_fields!(Win32 {
     winsock_next,
     winsock_sockets,
     wininet,
+    uptime,
 } skip {
     enabled,
     on_demand,

@@ -1017,8 +1017,11 @@ its first program 13.2 to 13.6 seconds on the probe machine
 13.58 seconds (`idle::WINDOWS_UPTIME_MS`): GetTickCount, timeGetTime,
 the times of messages, DirectShow's system clock and DirectMusic's
 master clock on one count, and the performance counter 2 ms behind it.
-`QueryPerformanceFrequency` gives 1193180, as on Windows 98 SE, while the
-counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
+A save state keeps that start (`idle::Uptime`). One saved by an older
+rust-dos, whose clocks counted from the machine's power-on, loads with
+0 and no lag of the counter, so its clocks go on from what its programs
+last read. `QueryPerformanceFrequency` gives 1193180, as on Windows 98
+SE, while the counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
 `Win31Ticks` get GetTickCount in steps of a timer tick, and timeGetTime
 and TOOLHELP's TimerCount 4.39 seconds ahead of it, as on the probe's
 Windows for Workgroups 3.11 machine (fixtures/probe-win16-ticks/).

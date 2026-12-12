@@ -113,7 +113,7 @@ fn win31_ticks(cpu: &Cpu) -> bool {
 /// The milliseconds since Windows started, as GetTickCount counts them
 /// (`idle::windows_millis`).
 pub fn now_ms(cpu: &Cpu) -> u32 {
-    crate::idle::windows_millis(cpu.bus.clock.now_micros())
+    crate::idle::windows_millis(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
 /// timeGetSystemTime(mmtime, size): the same as timeGetTime in an

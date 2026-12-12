@@ -416,10 +416,10 @@ impl Source {
     fn at(self, cpu: &Cpu, icount: u64) -> u64 {
         let micros = cpu.bus.clock.micros_at(icount);
         match self {
-            Source::Millis => super::windows_millis(micros) as u64,
+            Source::Millis => super::windows_millis(super::uptime_ms(cpu), micros) as u64,
             Source::Win31MmMillis => super::win31_mm_millis(micros) as u64,
             Source::Win31Millis => super::win31_millis(micros) as u32 as u64,
-            Source::Performance => super::performance_ticks(micros),
+            Source::Performance => super::performance_ticks(super::uptime_ms(cpu), micros),
         }
     }
 }
