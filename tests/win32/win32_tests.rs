@@ -15978,10 +15978,10 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.and(al, cl)?;
             a.shl(al, 3)?;
             a.or(bl, al)?;
-            // The PIT's rate.
+            // Windows 98 SE's rate, 1193180 (fixtures/probe-boot-ticks/).
             a.push(l.at(0x50) as i32)?;
             a.call(f("QueryPerformanceFrequency"))?;
-            a.cmp(dword_ptr(l.at(0x50)), 1_193_182)?;
+            a.cmp(dword_ptr(l.at(0x50)), 1_193_180)?;
             a.sete(al)?;
             a.shl(al, 4)?;
             a.or(bl, al)?;
