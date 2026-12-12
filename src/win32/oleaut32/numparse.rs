@@ -344,7 +344,9 @@ pub fn var_num_from_parse_num(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         base_shift: cpu.bus.guest_read_32(np + NP_BASE_SHIFT),
         pwr10: cpu.bus.guest_read_32(np + NP_PWR10) as i32,
     };
-    match value(&p, vt_bits) {
+    // OLEAUT32 2.40 has no 64-bit integer VARIANTs (VariantClear and
+    // VariantCopy refuse them), so it makes none here either.
+    match value(&p, vt_bits & !(1 << VT_I8 | 1 << VT_UI8)) {
         Ok(n) => {
             cpu.bus.guest_fill(out, 16, 0);
             match n {

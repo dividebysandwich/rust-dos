@@ -496,6 +496,10 @@ pub(super) fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<super::safearr
                     calls.push(vec![m, old]);
                 }
             }
+            // The record is let go of as VariantClear lets go of it, as
+            // Microsoft's VariantCopy page (Remarks) says the destination
+            // is freed first.
+            36 => super::safearray::clear_variant(cpu, dest, &mut calls),
             _ => {}
         }
     }

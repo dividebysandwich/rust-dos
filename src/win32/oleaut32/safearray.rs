@@ -461,12 +461,16 @@ fn free_data(cpu: &mut Cpu, a: &Array, calls: &mut Calls) -> bool {
 /// Free the descriptor of the array `a`: an array of records lets go of
 /// its IRecordInfo, with a call after those in `calls`.
 fn free_descriptor_of(cpu: &mut Cpu, a: &Array, calls: &mut Calls) {
-    if a.record != 0
-        && let Some(m) = crate::win32::ole32::method(cpu, a.record, 2)
-    {
+    if a.record == 0 {
+        free_descriptor(cpu, a.at);
+        return;
+    }
+    if let Some(m) = crate::win32::ole32::method(cpu, a.record, 2) {
         calls.push(vec![m, a.record]);
     }
-    free_descriptor(cpu, a.at);
+    // Freed after the RecordClear calls, which may read the array, as
+    // its data is.
+    calls.push(crate::win32::ole32::task_free_call(cpu, a.at - PREFIX));
 }
 
 /// Let go of what the element at `at` of the type `ty` holds: the
@@ -504,7 +508,12 @@ pub fn clear_variant(cpu: &mut Cpu, at: u32, calls: &mut Calls) {
             let p = cpu.bus.guest_read_32(at + 8);
             destroy(cpu, p, calls);
         } else if matches!(vt, VT_BSTR | VT_DISPATCH | VT_UNKNOWN) {
-            // Windows 98 SE leaves the pointer where it was.
+            // Windows 98 SE leaves the pointer where it was: the record
+            // probe's VARIANT that VariantClear emptied of a BSTR still
+            // holds a pointer after three changes that fail ("chg: I4
+            // array to its own type, another VARIANT ... array other").
+            // An interface's is left too, as nothing shows otherwise
+            // (#4032).
             let p = cpu.bus.guest_read_32(at + 8);
             clear_element(cpu, Ty::of(vt), at + 8, calls);
             cpu.bus.guest_write_32(at + 8, p);
@@ -555,10 +564,17 @@ fn copy_record_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Calls) -> 
         cpu.bus.guest_read_32(from + 8),
         cpu.bus.guest_read_32(from + 12),
     );
-    if record == 0 || info == 0 {
+    if info == 0 {
         return true;
     }
     let method = |cpu: &mut Cpu, i| crate::win32::ole32::method(cpu, info, i);
+    let add_ref = method(cpu, 1).map(|m| vec![m, info]);
+    // With no record, the copy keeps the IRecordInfo alone, with the
+    // reference that clear_record lets go of.
+    if record == 0 {
+        calls.extend(add_ref);
+        return true;
+    }
     match super::record::size_of(cpu, info) {
         Some(size) => {
             let block = crate::win32::ole32::task_alloc(cpu, size);
@@ -579,9 +595,7 @@ fn copy_record_variant(cpu: &mut Cpu, to: u32, from: u32, calls: &mut Calls) -> 
             }
         }
     }
-    if let Some(m) = method(cpu, 1) {
-        calls.push(vec![m, info]);
-    }
+    calls.extend(add_ref);
     true
 }
 
@@ -1413,8 +1427,7 @@ pub fn safe_array_set_iid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// records, with a reference added, else E_INVALIDARG.
 pub fn safe_array_get_record_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[at, out] = args else { unreachable!() };
-    if features(cpu, at).is_none_or(|f| f & FADF_RECORD == 0)
-        || !cpu.bus.guest_probe(out, 4, true)
+    if features(cpu, at).is_none_or(|f| f & FADF_RECORD == 0) || !cpu.bus.guest_probe(out, 4, true)
     {
         return Some(E_INVALIDARG);
     }
@@ -1437,14 +1450,16 @@ pub fn safe_array_set_record_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let old = cpu.bus.guest_read_32(at - 4);
     cpu.bus.guest_write_32(at - 4, record);
-    // Windows 98 SE releases the old one first.
-    let mut calls = Vec::new();
-    if let Some(m) = crate::win32::ole32::method(cpu, old, 2) {
-        calls.push(vec![m, old]);
-    }
-    if let Some(m) = crate::win32::ole32::method(cpu, record, 1) {
-        calls.push(vec![m, record]);
-    }
+    // Windows 98 SE releases the old one first. The array's own one
+    // given again gets its AddRef first, so that a Release of the last
+    // reference doesn't free it while the array keeps it.
+    let release = crate::win32::ole32::method(cpu, old, 2).map(|m| vec![m, old]);
+    let add_ref = crate::win32::ole32::method(cpu, record, 1).map(|m| vec![m, record]);
+    let calls = if old == record {
+        add_ref.into_iter().chain(release).collect()
+    } else {
+        release.into_iter().chain(add_ref).collect()
+    };
     run(cpu, S_OK, calls)
 }
 
@@ -1497,7 +1512,11 @@ pub fn change_array(cpu: &mut Cpu, dest: u32, src: u32, vt: u16) -> Option<u32> 
         }
         (VT_BSTR, s)
     } else if given & !VT_BYREF == VT_BSTR && vt == VT_ARRAY | VT_UI1 {
-        let n = if p == 0 { 0 } else { cpu.bus.guest_read_32(p - 4) };
+        let n = if p == 0 {
+            0
+        } else {
+            cpu.bus.guest_read_32(p - 4)
+        };
         let Some(b) = create(cpu, VT_UI1, 1, &[(n, 0)]) else {
             return Some(E_OUTOFMEMORY);
         };
@@ -1571,6 +1590,16 @@ pub fn variant_copy_ind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(v) => v,
         Err(e) => return Some(e),
     };
+    if u16::from_le_bytes([value[0], value[1]]) == VT_RECORD {
+        // A VARIANT of a record that a VT_BYREF|VT_VARIANT points to is
+        // copied as VariantCopy copies it.
+        let word = |i: usize| u32::from_le_bytes(value[i..i + 4].try_into().unwrap());
+        let (record, info) = (word(8), word(12));
+        if record != 0 && info == 0 {
+            return Some(E_INVALIDARG);
+        }
+        return copy_record(cpu, dest, record, info);
+    }
     let scratch = crate::win32::ole32::task_alloc(cpu, 16);
     if scratch == 0 {
         return Some(E_OUTOFMEMORY);
