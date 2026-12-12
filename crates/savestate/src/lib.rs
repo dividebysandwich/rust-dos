@@ -476,6 +476,73 @@ impl<const V: u16, T: State + Default> State for Since<V, T> {
     }
 }
 
+/// A field added in version `V`, except in an incompatible layout at
+/// version `E`, which has a different field in its place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SinceExcept<const V: u16, const E: u16, T>(pub T);
+
+impl<const V: u16, const E: u16, T> std::ops::Deref for SinceExcept<V, E, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<const V: u16, const E: u16, T> std::ops::DerefMut for SinceExcept<V, E, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<const V: u16, const E: u16, T: State + Default> State for SinceExcept<V, E, T> {
+    fn save(&self, w: &mut Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        if r.version().is_some_and(|v| v < V || v == E) {
+            self.0 = T::default();
+            return Ok(());
+        }
+        self.0.load(r)
+    }
+}
+
+/// A field added in version `V`, except in two incompatible layouts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SinceExcept2<const V: u16, const E1: u16, const E2: u16, T>(pub T);
+
+impl<const V: u16, const E1: u16, const E2: u16, T> std::ops::Deref
+    for SinceExcept2<V, E1, E2, T>
+{
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<const V: u16, const E1: u16, const E2: u16, T> std::ops::DerefMut
+    for SinceExcept2<V, E1, E2, T>
+{
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<const V: u16, const E1: u16, const E2: u16, T: State + Default> State
+    for SinceExcept2<V, E1, E2, T>
+{
+    fn save(&self, w: &mut Writer) {
+        self.0.save(w);
+    }
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        if r.version().is_some_and(|v| v < V || v == E1 || v == E2) {
+            self.0 = T::default();
+            return Ok(());
+        }
+        self.0.load(r)
+    }
+}
+
 /// A field a section's layout lost in its version `V`: a section saved in
 /// an older version has a `T` there, which loads and is thrown away, and
 /// a newer one has nothing. It holds nothing either.

@@ -1288,7 +1288,7 @@ fn custom_message(cpu: &mut Cpu, dlg: u32, msg: u32, wp: u32, lp: u32) -> Option
             } else {
                 user32::string_at(cpu, lp)?
             };
-            d.def_ext_null = crate::savestate::Since(Some(lp == 0));
+            d.def_ext_null = crate::savestate::SinceExcept(Some(lp == 0));
             if let Some(slot) = dialog(cpu, dlg) {
                 *slot = d;
             }

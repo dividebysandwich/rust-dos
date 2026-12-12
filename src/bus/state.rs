@@ -36,7 +36,7 @@ const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
 const WIN32_VERSION: u16 = 182;
-/// The W32 versions this rust-dos loads: 136 to 181 and its own (138's
+/// The W32 versions this rust-dos loads: 136 to 178 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
 /// files, `vxdldr::VXD_SAVED`, 141's no graph's video renderer,
@@ -78,15 +78,15 @@ const WIN32_VERSION: u16 = 182;
 /// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
 /// `msxml::SAVED`, 175's no file dialog default extension,
 /// `comdlg32::filedlg::DEF_EXT_SAVED`, 176's no time since Windows
-/// started, `idle::UPTIME_SAVED`, and 178's pre-merge input layout.
-/// Versions 179 to 181 add retained input status, queue wake policy and
-/// timer freshness; 182 is the current layout.
+/// started, `idle::UPTIME_SAVED`, and 178's pre-merge input and wait
+/// layout. Version 182 is the current layout; the input and wait fields
+/// keep version 178 so states saved at that layout still load.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 47] = [
+const WIN32_LOADS: [u16; 44] = [
     136,
     137,
     138,
@@ -130,9 +130,6 @@ const WIN32_LOADS: [u16; 47] = [
     176,
     177,
     178,
-    179,
-    180,
-    181,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
