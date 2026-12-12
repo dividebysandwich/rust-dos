@@ -5,7 +5,7 @@
 
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
-use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::exec::{ExecHook, NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
@@ -549,6 +549,57 @@ fn without_the_built_in_windows_the_dos_stub_runs() {
         printed(&cpu)
     );
     assert_eq!(cpu.errorlevel, 1);
+    // A notice says why, and how to turn it on.
+    let (title, detail) = cpu.bus.notices.last().expect("a notice");
+    assert_eq!(title, "T.EXE is a Windows program");
+    assert_eq!(detail, "The built-in Windows is off: set win32=auto");
+}
+
+/// The built-in Windows' system files are in `C:\WINDOWS\SYSTEM`.
+fn windows_files_shown(cpu: &Cpu) -> bool {
+    cpu.bus.disk.is_system_entry("C:\\WINDOWS\\SYSTEM\\KERNEL32.DLL")
+}
+
+/// On demand (`win32=auto`), the machine is plain DOS, with nothing of the
+/// built-in Windows in `C:\WINDOWS`, until DOS loads a Windows program;
+/// the built-in Windows then starts for it with a notice, and goes again
+/// once it has ended.
+#[test]
+fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it() {
+    let mut cpu = Cpu::new(scratch("auto", &[("T.EXE", hello(BASE, false))]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.on_demand = true;
+    rust_dos::win32::dll_files::sync(&mut cpu.bus);
+    assert!(!cpu.bus.win32.shown());
+    assert!(!windows_files_shown(&cpu));
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    let starts = "The built-in Windows starts for T.EXE";
+    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
+    // Its files are there while the program runs. The program is short,
+    // so the check is made before each of its instructions.
+    struct Seen(bool);
+    impl ExecHook for Seen {
+        fn before_exec(&mut self, cpu: &Cpu, _phys_ip: usize, _ram: &[u8]) -> bool {
+            self.0 |= cpu.bus.win32.active() && windows_files_shown(cpu);
+            false
+        }
+    }
+    let mut seen = Seen(false);
+    for _ in 0..200 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut seen, true) == StopReason::ShellReloaded {
+            break;
+        }
+    }
+    assert!(seen.0, "the system directory had no files while the program ran");
+    assert!(printed(&cpu).contains("Hello from Win32"), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, HELLO.len() as u8);
+    // Plain DOS again.
+    assert!(!cpu.bus.win32.active());
+    assert!(!cpu.bus.win32.shown());
+    assert!(!windows_files_shown(&cpu));
 }
 
 /// 1000 calls of QueryPerformanceCounter in a row take the time Windows
@@ -14937,6 +14988,7 @@ fn a_program_reads_its_resources_and_file_name() {
         "GetLastError",
         "GetModuleFileNameA",
         "EnumResourceTypesA",
+        "SetLastError",
     ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     const RT_RCDATA: u16 = 10;
@@ -14961,6 +15013,10 @@ fn a_program_reads_its_resources_and_file_name() {
         a.call(f("LockResource"))?;
         a.cmp(dword_ptr(eax), 0x6C6C6568)?;
         check(a, false, 1)?;
+        // A name the program hasn't got: 0, and Windows 98 SE leaves the
+        // last error as it was (fixtures/probe-reginstall).
+        a.push(1234)?;
+        a.call(f("SetLastError"))?;
         a.push(RT_RCDATA as i32)?;
         a.push(6)?;
         a.push(0)?;
@@ -14969,7 +15025,7 @@ fn a_program_reads_its_resources_and_file_name() {
         a.call(f("GetLastError"))?;
         // (The machine is a 486, without CMOV.)
         let mut wrong = a.create_label();
-        a.cmp(eax, 1814)?;
+        a.cmp(eax, 1234)?;
         a.jne(wrong)?;
         a.test(esi, esi)?;
         a.set_label(&mut wrong)?;
@@ -19829,10 +19885,20 @@ fn avi_file_writes_a_stream_as_windows_98_lays_it_out() {
 /// "vids" and "auds", as AVIStreamOpenFromFile takes a stream's type.
 const VIDS: u32 = 0x7364_6976;
 const AUDS: u32 = 0x7364_7561;
-/// AVIERR_NODATA, AVIERR_BUFFERTOOSMALL and AVISTREAMREAD_CONVENIENT.
-const AVIERR_NODATA: i32 = 0x8004_4073_u32 as i32;
+/// AVIERR_BADPARAM, AVIERR_FILEREAD, AVIERR_BUFFERTOOSMALL, AVIERR_ERROR
+/// and AVISTREAMREAD_CONVENIENT.
+const AVIERR_BADPARAM: i32 = 0x8004_406A_u32 as i32;
+const AVIERR_FILEREAD: i32 = 0x8004_406D_u32 as i32;
 const AVIERR_BUFFERTOOSMALL: i32 = 0x8004_4074_u32 as i32;
+const AVIERR_ERROR: i32 = 0x8004_40C7_u32 as i32;
 const CONVENIENT: i32 = -1;
+/// What `check_avi_reads` puts in a read's plBytes and plSamples first,
+/// to see that a read left them as they were.
+const UNSET: i32 = 0x5A5A_5A5A;
+/// `check_avi_reads_with`'s buffer sizes for a buffer of 0 bytes, and
+/// for no buffer with a size.
+const EMPTY_BUFFER: i32 = -1;
+const NO_BUFFER: i32 = 0x4000_0000;
 
 /// An AVI file of one stream of type `kind`. `header` has its dwStart,
 /// dwSampleSize and dwLength. Its format is 16-bit PCM at 22050 Hz with
@@ -19879,6 +19945,16 @@ fn one_stream_avi(kind: u32, header: [u32; 3], align: u32, sizes: &[usize]) -> V
 /// two have to stay as they were. Panics with the reads that gave
 /// anything else.
 fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
+    check_avi_reads_with(test, kind, avi, reads, true);
+}
+
+/// `check_avi_reads` with a buffer of `size` bytes, or none for a
+/// size of 0, unless the read's buffer size is a buffer's (below). A
+/// read with a size of `NO_BUFFER | n` passes a size of n and no buffer,
+/// and one with `EMPTY_BUFFER` a buffer and a size of 0. With `outs`
+/// false, plBytes and plSamples are null, and the bytes in `reads` only
+/// say how many bytes the buffer has to get.
+fn check_avi_reads_with(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]], outs: bool) {
     assert!(reads.len() <= 7);
     let kernel32: &[&str] = &["ExitProcess"];
     let avifil32: &[&str] = &["AVIFileInit", "AVIStreamOpenFromFileA", "AVIStreamRead"];
@@ -19899,28 +19975,44 @@ fn check_avi_reads(test: &str, kind: u32, avi: Vec<u8>, reads: &[[i32; 7]]) {
         a.test(eax, eax)?;
         bit_if_equal(a, 0)?;
         for (i, &[start, samples, size, result, bytes, read, offset]) in reads.iter().enumerate() {
-            let to = if size == 0 { 0 } else { buffer as i32 };
-            let word = if size == 0 || bytes == 0 {
-                0xFFFF
-            } else {
-                ((offset + 1) << 8) | offset
+            let (to, size) = match size {
+                EMPTY_BUFFER => (buffer as i32, 0),
+                _ if size & NO_BUFFER != 0 => (0, size & !NO_BUFFER),
+                0 => (0, 0),
+                _ => (buffer as i32, size),
             };
-            let last = (size != 0 && bytes != 0).then(|| buffer + (bytes - 1) as u64);
+            // A read that gives no sample, such as a frame too large for
+            // the buffer, writes nothing there.
+            let wrote = to != 0 && bytes != 0 && read != 0;
+            let word = if wrote {
+                ((offset + 1) << 8) | offset
+            } else {
+                0xFFFF
+            };
+            let last = wrote.then(|| buffer + (bytes - 1) as u64);
             a.mov(dword_ptr(buffer), -1)?;
             if let Some(last) = last {
                 // Not what an earlier read left there.
                 a.mov(byte_ptr(last), -1)?;
             }
-            let outs = [bytes_at as i32, samples_at as i32];
-            push_args(a, &[start, samples, to, size, outs[0], outs[1]])?;
+            let pointers = if outs {
+                a.mov(dword_ptr(bytes_at), UNSET)?;
+                a.mov(dword_ptr(samples_at), UNSET)?;
+                [bytes_at as i32, samples_at as i32]
+            } else {
+                [0, 0]
+            };
+            push_args(a, &[start, samples, to, size, pointers[0], pointers[1]])?;
             a.push(dword_ptr(stream))?;
             a.call(f("AVIStreamRead"))?;
             // EAX becomes 0 if each value is the one it has to be.
             a.xor(eax, result)?;
-            for (at, value) in [(bytes_at, bytes), (samples_at, read)] {
-                a.mov(ecx, dword_ptr(at))?;
-                a.xor(ecx, value)?;
-                a.or(eax, ecx)?;
+            if outs {
+                for (at, value) in [(bytes_at, bytes), (samples_at, read)] {
+                    a.mov(ecx, dword_ptr(at))?;
+                    a.xor(ecx, value)?;
+                    a.or(eax, ecx)?;
+                }
             }
             a.movzx(ecx, word_ptr(buffer))?;
             a.xor(ecx, word)?;
@@ -19967,11 +20059,12 @@ fn avi_stream_read_goes_past_a_length_in_chunks() {
 /// starts at a block of its chunk and runs on through the bytes left
 /// over, and part of a block at the end isn't counted. CONVENIENT is the
 /// rest of the chunk's blocks. Windows 11's AVIFIL32 has these starts,
-/// ends and counts for each dwSampleSize and dwLength tried there. Its
-/// error past the end is another one. The Windows 98 probe's one stream
-/// with bytes left over (a block align of 1152, a dwSampleSize of 0 and a
-/// dwLength of 4) starts and runs on in the same way. It has no reads at
-/// the end and none with CONVENIENT.
+/// ends and counts for each dwSampleSize and dwLength tried there.
+/// Windows 98's has them in `fixtures/probe-avi-read-convenient`, for the
+/// same chunks with a dwSampleSize of 4 and a dwLength of 28, and its
+/// error past the end of the data is AVIERR_FILEREAD, also before the
+/// header's length. `fixtures/probe-avi-read-win98` starts and runs on in
+/// the same way with a block align of 1152.
 #[test]
 fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
     for (size, samples) in [(0, 28), (4, 28), (1, 112)] {
@@ -19984,7 +20077,7 @@ fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
                 [1, CONVENIENT, 128, 0, 8, 2, 4],
                 [3, CONVENIENT, 9, 0, 8, 2, 14],
                 [23, 1, 16, 0, 4, 1, 106],
-                [24, 1, 16, AVIERR_NODATA, 0, 0, 0],
+                [24, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
             ];
             let test = format!("stream_read_blocks_{size}_{length}");
             check_avi_reads(&test, AUDS, avi, &reads);
@@ -19995,9 +20088,9 @@ fn avi_stream_read_starts_at_the_blocks_of_each_chunk() {
 /// A buffer takes whole blocks: one of 2 blocks and a byte takes 2, and
 /// one smaller than a block none. With no buffer, the answer is what was
 /// asked for, also near the end, and CONVENIENT's is the rest of the
-/// chunk's blocks. As on Windows 11, except for the error past the end.
-/// The Windows 98 probe has none of these reads: its buffer has room for
-/// each whole read.
+/// chunk's blocks. Past the end, a size of 0 gives AVIERR_ERROR. As on
+/// Windows 98 in `fixtures/probe-avi-read-convenient`, and on Windows 11
+/// except for the error past the end.
 #[test]
 fn avi_stream_read_gives_the_blocks_that_fit() {
     let avi = one_stream_avi(AUDS, [0, 0, 8], 4, &[14; 8]);
@@ -20007,7 +20100,7 @@ fn avi_stream_read_gives_the_blocks_that_fit() {
         [4, CONVENIENT, 3, 0, 0, 0, 0],
         [23, 3, 0, 0, 12, 3, 0],
         [4, CONVENIENT, 0, 0, 8, 2, 0],
-        [24, 3, 0, AVIERR_NODATA, 0, 0, 0],
+        [24, 3, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_buffers", AUDS, avi, &reads);
 }
@@ -20027,39 +20120,45 @@ fn avi_stream_read_gives_a_short_last_chunk() {
         [9, CONVENIENT, 3, 0, 3, 1, 36],
         [9, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
         [9, 5, 0, 0, 3, 1, 0],
-        [10, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [10, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
     ];
     check_avi_reads("stream_read_short_last", AUDS, avi, &reads);
 }
 
 /// A stream is read by its header if a chunk before the last one is
 /// smaller than a block, if a chunk is empty, or if its only chunk is
-/// smaller than a block: a chunk is a sample if dwSampleSize is 0, and
-/// reads end at dwLength. Windows 11's AVIFIL32 gave no data where every
-/// chunk was smaller than a block. In the two mixes of sizes tried there,
-/// one for each block align, it gave none at the first sample after a
-/// small chunk. Empty chunks weren't tried. The Windows 98 probe has no
-/// empty chunks and none smaller than a block.
+/// smaller than a block: a chunk is a sample if dwSampleSize is 0, read
+/// as a video stream's (`avi_stream_read_gives_a_frame_whatever_the_count`),
+/// and reads of fixed-size samples end at dwLength, with the counts, the
+/// whole samples in a buffer and the error past the end that Windows
+/// 98's AVIFIL32 gives in streams read by blocks. Windows 11's AVIFIL32
+/// gave no data where every chunk was smaller than a block. In the two
+/// mixes of sizes tried there, one for each block align, it gave none at
+/// the first sample after a small chunk. Empty chunks weren't tried. The
+/// Windows 98 probes have no empty chunks and none smaller than a block.
 #[test]
 fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     let small = one_stream_avi(AUDS, [0, 0, 6], 4, &[3; 6]);
     let reads = [
         [0, 1, 16, 0, 3, 1, 0],
         [5, CONVENIENT, 16, 0, 3, 1, 15],
-        [5, 1, 2, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [5, 1, 2, AVIERR_BUFFERTOOSMALL, 3, 0, 0],
         [5, 1, 0, 0, 3, 1, 0],
-        [6, 1, 16, 0, 0, 0, 0],
-        [7, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [6, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [7, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small", AUDS, small, &reads);
-    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength.
+    // Samples of 4 bytes, straight on across the chunks, 3 in dwLength,
+    // counted and taken by a buffer as a stream read by blocks is.
     let sized = one_stream_avi(AUDS, [0, 4, 3], 4, &[3; 6]);
     let reads = [
         [1, 1, 16, 0, 4, 1, 4],
         [2, 4, 16, 0, 4, 1, 8],
-        [0, 2, 7, AVIERR_BUFFERTOOSMALL, 7, 1, 0],
-        [3, 1, 16, 0, 0, 0, 0],
-        [4, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [0, 2, 7, 0, 4, 1, 0],
+        [0, 0, 9, 0, 8, 2, 0],
+        [0, -2, 0, 0, 12, 3, 0],
+        [3, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [4, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_small_sized", AUDS, sized, &reads);
     let mixed = one_stream_avi(AUDS, [0, 0, 6], 4, &[3, 4, 14, 6, 2, 12]);
@@ -20077,26 +20176,108 @@ fn avi_stream_read_keeps_to_the_header_with_small_chunks() {
     check_avi_reads("stream_read_empty", AUDS, empty, &reads);
 }
 
-/// A video stream with samples of fixed size ends at its dwLength.
+/// A video stream has a sample in each chunk, whatever its header's
+/// dwSampleSize and dwLength say, and its data ends at its last chunk, as
+/// Windows 98's AVIFIL32 reads one with a dwSampleSize of 4 and a
+/// dwLength of 16 in 4 chunks (`fixtures/probe-avi-read-convenient`).
 #[test]
-fn avi_stream_read_of_video_ends_at_the_length() {
-    let avi = one_stream_avi(VIDS, [0, 2, 2], 2, &[16; 2]);
+fn avi_stream_read_of_video_has_a_chunk_for_each_sample() {
+    let avi = one_stream_avi(VIDS, [0, 2, 4], 2, &[16; 2]);
     let reads = [
-        [1, 4, 16, 0, 2, 1, 2],
-        [3, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [1, 4, 16, 0, 16, 1, 16],
+        [1, CONVENIENT, 16, 0, 16, 1, 16],
+        [2, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [3, 1, 0, AVIERR_ERROR, 0, 0, 0],
     ];
     check_avi_reads("stream_read_video", VIDS, avi, &reads);
 }
 
-/// Reads count from dwStart, and those far outside the stream give no
-/// data. A position is a LONG, and AVIStreamStart gives dwStart as one,
-/// so a bad file's can be negative: the reads count from there too. No
-/// result shows what Windows does there.
+/// A read of a video stream gives the frame at its start, whatever the
+/// count asks for (CONVENIENT, 0, more than 1 or another below 0), with
+/// plBytes and plSamples or without them. With no buffer, it gives the
+/// frame's size. A buffer of 0 bytes gives AVIERR_ERROR, and one too
+/// small for the frame AVIERR_BUFFERTOOSMALL, with the frame's size in
+/// plBytes and 0 in plSamples. Past the last frame, the error is
+/// AVIERR_FILEREAD, or AVIERR_ERROR with a size of 0. As Windows 98's
+/// AVIFIL32 reads frames of 100, 300, 200 and 400 bytes in
+/// `fixtures/probe-avi-read-convenient`. Grom (#3844) reads its film with
+/// CONVENIENT and neither pointer.
+#[test]
+fn avi_stream_read_gives_a_frame_whatever_the_count() {
+    let avi = || one_stream_avi(VIDS, [0, 0, 4], 2, &[100, 30, 20, 40]);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 100, 1, 0],
+        [1, CONVENIENT, 0x1000, 0, 30, 1, 100],
+        [3, 0, 0x1000, 0, 40, 1, 150],
+        [2, 5, 0x1000, 0, 20, 1, 130],
+        [1, -2, 0x1000, 0, 30, 1, 100],
+        [0, CONVENIENT, 0, 0, 100, 1, 0],
+        [0, CONVENIENT, NO_BUFFER | 0x1000, 0, 100, 1, 0],
+    ];
+    check_avi_reads("stream_read_frames", VIDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, EMPTY_BUFFER, AVIERR_ERROR, 0, 0, 0],
+        [0, CONVENIENT, 50, AVIERR_BUFFERTOOSMALL, 100, 0, 0],
+        [0, 1, 99, AVIERR_BUFFERTOOSMALL, 100, 0, 0],
+        [4, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+        [4, CONVENIENT, 0, AVIERR_ERROR, 0, 0, 0],
+        [4, 1, NO_BUFFER | 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+        [8, CONVENIENT, EMPTY_BUFFER, AVIERR_ERROR, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_frame_errors", VIDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 100, 1, 0],
+        [1, CONVENIENT, 0x1000, 0, 30, 1, 100],
+        [3, 0, 0x1000, 0, 40, 1, 150],
+        [0, CONVENIENT, 0, 0, 0, 1, 0],
+        [0, CONVENIENT, 50, AVIERR_BUFFERTOOSMALL, 0, 0, 0],
+        [4, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads_with("stream_read_frames_no_out", VIDS, avi(), &reads, false);
+}
+
+/// In a stream read by blocks, 0 samples is as many as the buffer's size
+/// holds, so none with no buffer and a size of 0, and another count
+/// below 0 as many as 7FFFFFFFh bytes hold, cut by a buffer. CONVENIENT
+/// with no plBytes and no plSamples reads as with them. As Windows 98's
+/// AVIFIL32 reads in `fixtures/probe-avi-read-convenient`, in chunks of
+/// 14 bytes with blocks of 4.
+#[test]
+fn avi_stream_read_counts_0_and_below_0_in_blocks() {
+    let avi = || one_stream_avi(AUDS, [0, 4, 28], 4, &[14; 8]);
+    let reads = [
+        [0, 0, 9, 0, 8, 2, 0],
+        [1, 0, 0x1000, 0, 108, 27, 4],
+        [0, 0, 0, 0, 0, 0, 0],
+        [0, -2, 0, 0, 0x7FFF_FFFC, 0x1FFF_FFFF, 0],
+        [0, -2, 0x1000, 0, 112, 28, 0],
+        [23, 5, 0x1000, 0, 6, 1, 106],
+        [24, CONVENIENT, NO_BUFFER | 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads("stream_read_block_counts", AUDS, avi(), &reads);
+    let reads = [
+        [0, CONVENIENT, 0x1000, 0, 12, 3, 0],
+        [1, CONVENIENT, 0x1000, 0, 8, 2, 4],
+        [0, CONVENIENT, 0, 0, 0, 3, 0],
+        [0, CONVENIENT, 3, 0, 0, 0, 0],
+        [24, CONVENIENT, 0x1000, AVIERR_FILEREAD, 0, 0, 0],
+    ];
+    check_avi_reads_with("stream_read_blocks_no_out", AUDS, avi(), &reads, false);
+}
+
+/// Reads count from dwStart. One before it gives AVIERR_BADPARAM and
+/// leaves plBytes and plSamples as they were, as Windows 98's AVIFIL32
+/// does in `fixtures/probe-avi-read-convenient` with a dwStart of 3, and
+/// one far past the end gives no data. A position is a LONG, and
+/// AVIStreamStart gives dwStart as one, so a bad file's can be negative:
+/// the reads count from there too. No result shows what Windows does with
+/// a negative one.
 #[test]
 fn avi_stream_read_counts_from_the_streams_start() {
     let avi = one_stream_avi(AUDS, [3, 0, 8], 2, &[16; 8]);
     let reads = [
-        [2, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [2, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
+        [2, CONVENIENT, 0, AVIERR_BADPARAM, UNSET, UNSET, 0],
         [3, 1, 16, 0, 2, 1, 0],
         [23, 1, 16, 0, 2, 1, 40],
     ];
@@ -20106,14 +20287,14 @@ fn avi_stream_read_counts_from_the_streams_start() {
     let reads = [
         [-16, 1, 16, 0, 2, 1, 0],
         [0, 1, 16, 0, 2, 1, 32],
-        [-17, 1, 16, AVIERR_NODATA, 0, 0, 0],
-        [i32::MAX, 1, 16, AVIERR_NODATA, 0, 0, 0],
-        [i32::MIN, 1, 16, AVIERR_NODATA, 0, 0, 0],
+        [-17, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
+        [i32::MAX, 1, 16, AVIERR_FILEREAD, 0, 0, 0],
+        [i32::MIN, 1, 16, AVIERR_BADPARAM, UNSET, UNSET, 0],
     ];
     check_avi_reads("stream_read_bad_start", AUDS, avi, &reads);
-    // Read by its header: 0 is sample 16, past the length of 6.
+    // A chunk a sample: 0 is sample 16, past the last of 6 chunks.
     let avi = one_stream_avi(AUDS, [first, 0, 6], 4, &[3; 6]);
-    let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, 0, 0, 0, 0]];
+    let reads = [[-16, 1, 16, 0, 3, 1, 0], [0, 1, 16, AVIERR_FILEREAD, 0, 0, 0]];
     check_avi_reads("stream_read_bad_start_small", AUDS, avi, &reads);
 }
 
@@ -20123,7 +20304,8 @@ fn avi_stream_read_counts_from_the_streams_start() {
 /// five streams, and none of them has a block align of 4. A stream with
 /// small chunks keeps its header's dwSampleSize, as it's read by that.
 /// Windows 11 gives the block align there too. The Windows 98 probe has
-/// no such stream.
+/// no such stream. A video stream's is 0, whatever its header has, as
+/// Windows 98 gives in `fixtures/probe-avi-read-convenient`.
 #[test]
 fn avi_stream_info_gives_the_sample_size_of_the_reads() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -20131,7 +20313,15 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("AVIFIL32.DLL", avifil32)];
     let mut data = vec![0; 0x100];
     data[..6].copy_from_slice(b"T.AVI\0");
-    for (size, chunk, sample) in [(0, 14, 4), (4, 14, 4), (1, 14, 4), (0, 3, 0), (1, 3, 1)] {
+    let streams = [
+        (AUDS, 0, 14, 4),
+        (AUDS, 4, 14, 4),
+        (AUDS, 1, 14, 4),
+        (AUDS, 0, 3, 0),
+        (AUDS, 1, 3, 1),
+        (VIDS, 4, 16, 0),
+    ];
+    for (kind, size, chunk, sample) in streams {
         let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
             let f = |name: &str| {
                 let index = avifil32.iter().position(|n| *n == name).unwrap();
@@ -20140,7 +20330,7 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
             let (stream, info) = (l.at(0x20), l.at(0x40));
             a.xor(ebx, ebx)?;
             a.call(f("AVIFileInit"))?;
-            push_args(a, &[stream as i32, l.at(0) as i32, AUDS as i32, 0, 0x20, 0])?;
+            push_args(a, &[stream as i32, l.at(0) as i32, kind as i32, 0, 0x20, 0])?;
             a.call(f("AVIStreamOpenFromFileA"))?;
             // An AVISTREAMINFOA has 140 bytes.
             push_args(a, &[info as i32, 140])?;
@@ -20157,8 +20347,8 @@ fn avi_stream_info_gives_the_sample_size_of_the_reads() {
             a.call(l.import(0))?;
             a.int3()
         });
-        let avi = one_stream_avi(AUDS, [0, size, 8], 4, &[chunk; 8]);
-        let test = format!("stream_info_{size}_{chunk}");
+        let avi = one_stream_avi(kind, [0, size, 8], 4, &[chunk; 8]);
+        let test = format!("stream_info_{kind:x}_{size}_{chunk}");
         let code = run_family(&test, &[("T.EXE", program), ("T.AVI", avi)]);
         assert_eq!(code, 7, "{test}: the checks that failed: {:03b}", !code & 7);
     }
@@ -20841,6 +21031,147 @@ fn a_task_modal_message_box_activates_the_window_it_disabled_again() {
 }
 
 #[test]
+fn a_task_modal_message_box_hands_activation_back_without_deactivating_the_app() {
+    // As MessageBox(NULL, ..., MB_TASKMODAL) ends by its OK button, the
+    // window that was active before it is enabled again by the time the
+    // box hides, so activation goes from the box to that window and the
+    // thread never loses it: no WM_ACTIVATEAPP(FALSE). The Vampire's
+    // Coffin, a Director projector, makes a cover window each time it
+    // loses activation and destroys it once it gets activation back;
+    // told it lost activation as its "Failed to save game" box ended, it
+    // did so inside each destroy until its stack ran out (#3782).
+    let code = task_modal_box_end("task_modal_box_keeps_the_app_active", false);
+    assert_eq!(code, 0x1F, "the checks that failed: {:05b}", !code & 0x1F);
+}
+
+#[test]
+fn a_task_modal_message_box_the_program_ends_leaves_its_windows_disabled() {
+    // The program's own EndDialog of the box enables nothing: the box
+    // hides with the window still disabled, the thread loses activation,
+    // and the window stays disabled after MessageBox returns, on Windows
+    // for Workgroups 3.11 and Windows 98, for a Win16 and a Win32 program
+    // (fixtures/probe-win16-taskmodal-end). Checks 2, 3 and 4 fail so.
+    let code = task_modal_box_end("task_modal_box_ended_by_the_program", true);
+    assert_eq!(code, 0x03, "the checks: {:05b}", code);
+}
+
+/// A window W, active, then MessageBox(NULL, ..., MB_TASKMODAL), which a
+/// timer ends: by posting the box OK's command, or, `direct`, by
+/// EndDialog(box, IDOK). The exit code's bits, each set if it held: 0 W
+/// was active, 1 MessageBox returned IDOK, 2 no WM_ACTIVATEAPP(FALSE)
+/// while the box was up or ending, 3 W is enabled after, 4 W is active
+/// after.
+fn task_modal_box_end(test: &str, direct: bool) -> u8 {
+    const WM_ACTIVATEAPP: i32 = 0x001C;
+    const WM_COMMAND: i32 = 0x111;
+    const IDOK: i32 = 1;
+    const MB_TASKMODAL: i32 = 0x2000;
+    let names: &[&str] = &[
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "FindWindowA",
+        "SetTimer",
+        "KillTimer",
+        "PostMessageA",
+        "MessageBoxA",
+        "GetActiveWindow",
+        "IsWindowEnabled",
+        "EndDialog",
+    ];
+    let kernel: &[&str] = &["ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("USER32.dll", names), ("KERNEL32.dll", kernel)];
+    let mut d = Data::default();
+    let name = d.text("TaskModalOwner");
+    let box_class = d.text("#32770");
+    let boxing = d.add(&[0; 4]);
+    let lost = d.add(&[0; 4]);
+    let mut wndclass = [0; 40];
+    wndclass[16..20].copy_from_slice(&BASE.to_le_bytes());
+    let class = d.add(&wndclass);
+    let all: Vec<&str> = names.iter().chain(kernel).copied().collect();
+    let exe = program(BASE, false, imports, &d.0, |a, l| {
+        let f = |name: &str| l.import(all.iter().position(|n| *n == name).unwrap());
+        let mut start = a.create_label();
+        a.call(start)?;
+        // The window procedure: WM_ACTIVATEAPP(FALSE) while the box is
+        // up or ending counts.
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
+        a.jne(other)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.jne(other)?;
+        a.mov(eax, dword_ptr(l.at(boxing)))?;
+        a.add(dword_ptr(l.at(lost)), eax)?;
+        a.set_label(&mut other)?;
+        a.jmp(f("DefWindowProcA"))?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(class + 4)), eax)?;
+        a.mov(dword_ptr(l.at(class + 36)), l.at(name) as i32)?;
+        a.push(l.at(class) as i32)?;
+        a.call(f("RegisterClassA"))?;
+        for value in [0, BASE as i32, 0, 0, 200, 300, 0, 0, WS_POPUP | WS_VISIBLE] {
+            a.push(value)?;
+        }
+        a.push(l.at(name) as i32)?;
+        a.push(l.at(name) as i32)?;
+        a.push(0)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.xor(ebx, ebx)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 0)?;
+        // The timer procedure, whose address the call pushes: it kills
+        // its timer and presses OK on the box, or ends it.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        push_args(a, &[l.at(box_class) as i32, 0])?;
+        a.call(f("FindWindowA"))?;
+        if direct {
+            push_args(a, &[0, IDOK])?;
+            a.mov(dword_ptr(esp), eax)?;
+            a.call(f("EndDialog"))?;
+        } else {
+            push_args(a, &[0, WM_COMMAND, IDOK, 0])?;
+            a.mov(dword_ptr(esp), eax)?;
+            a.call(f("PostMessageA"))?;
+        }
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(edx)?;
+        // SetTimer(NULL, 0, 10, procedure).
+        a.push(edx)?;
+        push_args(a, &[0, 0, 10])?;
+        a.call(f("SetTimer"))?;
+        a.mov(dword_ptr(l.at(boxing)), 1)?;
+        let text = l.at(name) as i32;
+        push_args(a, &[0, text, text, MB_TASKMODAL])?;
+        a.call(f("MessageBoxA"))?;
+        a.mov(dword_ptr(l.at(boxing)), 0)?;
+        a.cmp(eax, IDOK)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(lost)), 0)?;
+        bit_if(a, eq, 2)?;
+        a.push(esi)?;
+        a.call(f("IsWindowEnabled"))?;
+        a.test(eax, eax)?;
+        bit_if(a, ne, 3)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 4)?;
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    run(test, exe).0
+}
+
+#[test]
 fn a_message_box_shows_after_the_windows_under_it_paint() {
     // MessageBox shows its box the first time the modal loop finds the
     // queue empty, so a window under it that waits for WM_PAINT paints
@@ -21425,6 +21756,47 @@ fn session_window(
     a.call(f("CreateWindowExA"))
 }
 
+/// Start a second thread that makes `windows` windows with
+/// `session_window`, sets the dword at 0xB4 of the data once they are
+/// made, and then takes its messages, with a MSG at 0xC0, until the
+/// program ends. Its id goes to 0xB0. The calling thread waits for the
+/// dword.
+fn session_thread(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    f: &dyn Fn(&str) -> AsmMemoryOperand,
+    windows: usize,
+) -> Result<(), IcedError> {
+    // CreateThread(NULL, 0, thread, NULL, 0, &tid): the call pushes the
+    // code after it, the thread's, as the start address.
+    a.push(l.at(0xB0) as i32)?;
+    a.push(0)?;
+    a.push(0)?;
+    let mut create = a.create_label();
+    a.call(create)?;
+    for _ in 0..windows {
+        session_window(a, l, f)?;
+    }
+    a.mov(dword_ptr(l.at(0xB4)), 1)?;
+    let mut next = a.create_label();
+    a.set_label(&mut next)?;
+    push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+    a.call(f("GetMessageA"))?;
+    a.push(l.at(0xC0) as i32)?;
+    a.call(f("DispatchMessageA"))?;
+    a.jmp(next)?;
+    a.set_label(&mut create)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.call(f("CreateThread"))?;
+    let mut wait = a.create_label();
+    a.set_label(&mut wait)?;
+    a.push(10)?;
+    a.call(f("Sleep"))?;
+    a.cmp(dword_ptr(l.at(0xB4)), 0)?;
+    a.je(wait)
+}
+
 /// A program that calls ExitWindowsEx(EWX_REBOOT, 0) and ends with 9 if
 /// the call comes back.
 fn restarts_windows() -> Vec<u8> {
@@ -21804,24 +22176,72 @@ fn owner_drawn_menu_bar_items_are_measured_and_drawn_side_by_side() {
 }
 
 #[test]
-fn a_window_that_refuses_keeps_the_session_going() {
-    // The second window asked refuses: ExitWindowsEx returns FALSE, the
-    // first window learns that the session goes on, and the second isn't
-    // told.
-    let kernel32 = ["ExitProcess"];
+fn the_callers_own_windows_are_neither_asked_nor_told() {
+    // Windows 98 SE leaves the calling process out of ExitWindowsEx, the
+    // windows of its other threads too (fixtures/probe-exitwindowsex-caller):
+    // a window that would refuse gets no WM_QUERYENDSESSION, and the
+    // session ends. Close Combat's Acme setup refuses in its own window and
+    // restarts Windows this way. T.EXE has two windows on its calling
+    // thread and one on a second thread, which end T.EXE with 0x51 if asked
+    // and 0x52 if told; 9 is a call that came back.
+    let kernel32 = ["CreateThread", "Sleep", "ExitProcess"];
     let user32 = [
         "RegisterClassA",
         "CreateWindowExA",
         "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
         "ExitWindowsEx",
     ];
-    // WM_QUERYENDSESSION's count at 0xA0, WM_ENDSESSION's at 0xA4 and its
-    // wParam at 0xA8, which starts at 1.
-    let mut data = session_data(&[(0x10, "Frame")]);
-    data[0xA8] = 1;
+    let data = session_data(&[(0x10, "Frame")]);
     let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
             let mut ended = a.create_label();
+            let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.jne(ended)?;
+            a.push(0x51)?;
+            a.call(f("ExitProcess"))?;
+            a.set_label(&mut ended)?;
+            a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+            a.jne(other)?;
+            a.push(0x52)?;
+            a.call(f("ExitProcess"))?;
+            a.set_label(&mut other)?;
+            a.nop()
+        })?;
+        session_window(a, l, f)?;
+        session_window(a, l, f)?;
+        session_thread(a, l, f, 1)?;
+        push_args(a, &[EWX_REBOOT, 0])?;
+        a.call(f("ExitWindowsEx"))?;
+        a.push(9)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    assert_eq!(run_family("session_caller_left_out", &[("T.EXE", program)]), 0);
+}
+
+/// A program with two windows that takes its messages until it is ended.
+/// The second window asked refuses WM_QUERYENDSESSION. On WM_ENDSESSION a
+/// window makes the folder C:\GOESON if wParam is FALSE, and C:\ENDS if
+/// it is TRUE.
+fn refuses_second() -> Vec<u8> {
+    let kernel32 = ["CreateDirectoryA"];
+    let user32 = [
+        "RegisterClassA",
+        "CreateWindowExA",
+        "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
+    ];
+    // The folders' names at 0x20 and 0x30, WM_QUERYENDSESSION's count at
+    // 0xA0 and a MSG at 0xC0.
+    let data = session_data(&[(0x10, "Child"), (0x20, "C:\\GOESON"), (0x30, "C:\\ENDS")]);
+    win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        session_class(a, l, f, |a| {
+            let mut ended = a.create_label();
+            let mut ending = a.create_label();
             let mut other = a.create_label();
             a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
             a.jne(ended)?;
@@ -21833,31 +22253,78 @@ fn a_window_that_refuses_keeps_the_session_going() {
             a.set_label(&mut ended)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.inc(dword_ptr(l.at(0xA4)))?;
-            a.mov(eax, dword_ptr(esp + 12))?;
-            a.mov(dword_ptr(l.at(0xA8)), eax)?;
+            a.cmp(dword_ptr(esp + 12), 0)?;
+            a.jne(ending)?;
+            a.push(0)?;
+            a.push(l.at(0x20) as i32)?;
+            a.call(f("CreateDirectoryA"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(16)?;
+            a.set_label(&mut ending)?;
+            a.push(0)?;
+            a.push(l.at(0x30) as i32)?;
+            a.call(f("CreateDirectoryA"))?;
+            a.xor(eax, eax)?;
+            a.ret_1(16)?;
             a.set_label(&mut other)?;
             a.nop()
         })?;
         session_window(a, l, f)?;
         session_window(a, l, f)?;
+        let mut next = a.create_label();
+        a.set_label(&mut next)?;
+        push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+        a.call(f("GetMessageA"))?;
+        a.push(l.at(0xC0) as i32)?;
+        a.call(f("DispatchMessageA"))?;
+        a.jmp(next)
+    })
+}
+
+#[test]
+fn a_window_that_refuses_keeps_the_session_going() {
+    // C.EXE's second window asked refuses: ExitWindowsEx returns FALSE (1)
+    // and C.EXE goes on (2). Its first window learns that the session goes
+    // on (C:\GOESON), and neither is told that it ends (C:\ENDS).
+    let kernel32 = [
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "TerminateProcess",
+        "ExitProcess",
+    ];
+    let user32 = ["WaitForInputIdle", "ExitWindowsEx"];
+    let data = child_data(&[(0, "C.EXE")]);
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        create_child(a, l, f, 0)?;
+        idle(a, l, f, 5000)?;
         a.xor(ebx, ebx)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
         a.test(eax, eax)?;
         bit_if(a, eq, 0)?;
-        a.cmp(dword_ptr(l.at(0xA0)), 2)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.cmp(eax, 0x102)?;
         bit_if(a, eq, 1)?;
-        a.cmp(dword_ptr(l.at(0xA4)), 1)?;
-        bit_if(a, eq, 2)?;
-        a.cmp(dword_ptr(l.at(0xA8)), 0)?;
-        bit_if(a, eq, 3)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0x90)))?;
+        a.call(f("TerminateProcess"))?;
         a.push(ebx)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family("session_refused", &[("T.EXE", program)]);
-    assert_eq!(code, 0xF, "the checks that failed: {:04b}", !code & 0xF);
+    let files = [("T.EXE", program), ("C.EXE", refuses_second())];
+    let base = scratch("session_refused", &files);
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 3, "the checks that failed: {:02b}", !cpu.errorlevel & 3);
+    assert!(base.join("GOESON").is_dir(), "the first window wasn't told");
+    assert!(!base.join("ENDS").exists());
 }
 
 #[test]
@@ -21891,37 +22358,68 @@ fn ewx_force_asks_no_window() {
 }
 
 #[test]
-fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
-    // T.EXE's window ends T.EXE on WM_ENDSESSION, with what it saw: C.EXE
-    // has ended (1), wParam is TRUE (2) and lParam isn't ENDSESSION_LOGOFF
-    // (4).
-    let kernel32 = ["CreateProcessA", "WaitForSingleObject", "ExitProcess"];
+fn another_programs_window_is_asked_and_told_when_the_caller_isnt() {
+    // T.EXE starts C.EXE, which shows a window, and ends the session from
+    // its main thread. C.EXE's window is told that the session ends, with
+    // wParam TRUE (C:\ENDS); T.EXE's windows, on its calling thread and
+    // on a second one, would end T.EXE with 0x51 if asked or told.
+    let child = {
+        let kernel32 = ["CreateDirectoryA"];
+        let user32 = [
+            "RegisterClassA",
+            "CreateWindowExA",
+            "DefWindowProcA",
+            "GetMessageA",
+            "DispatchMessageA",
+        ];
+        // The folder's name at 0x30 and a MSG at 0xC0.
+        let data = session_data(&[(0x10, "Child"), (0x30, "C:\\ENDS")]);
+        win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+            session_class(a, l, f, |a| {
+                let mut other = a.create_label();
+                a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
+                a.jne(other)?;
+                a.cmp(dword_ptr(esp + 12), 1)?;
+                a.jne(other)?;
+                a.cmp(dword_ptr(esp + 16), 0)?;
+                a.jne(other)?;
+                a.push(0)?;
+                a.push(l.at(0x30) as i32)?;
+                a.call(f("CreateDirectoryA"))?;
+                a.set_label(&mut other)?;
+                a.nop()
+            })?;
+            session_window(a, l, f)?;
+            let mut next = a.create_label();
+            a.set_label(&mut next)?;
+            push_args(a, &[l.at(0xC0) as i32, 0, 0, 0])?;
+            a.call(f("GetMessageA"))?;
+            a.push(l.at(0xC0) as i32)?;
+            a.call(f("DispatchMessageA"))?;
+            a.jmp(next)
+        })
+    };
+    let kernel32 = ["CreateProcessA", "CreateThread", "Sleep", "ExitProcess"];
     let user32 = [
         "WaitForInputIdle",
         "RegisterClassA",
         "CreateWindowExA",
         "DefWindowProcA",
+        "GetMessageA",
+        "DispatchMessageA",
         "ExitWindowsEx",
     ];
     let data = session_data(&[(0, "C.EXE"), (0x10, "Frame")]);
     let parent = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
         session_class(a, l, f, |a| {
+            let mut query = a.create_label();
             let mut other = a.create_label();
+            a.cmp(dword_ptr(esp + 8), WM_QUERYENDSESSION)?;
+            a.je(query)?;
             a.cmp(dword_ptr(esp + 8), WM_ENDSESSION)?;
             a.jne(other)?;
-            a.mov(esi, dword_ptr(esp + 12))?;
-            a.mov(edi, dword_ptr(esp + 16))?;
-            a.xor(ebx, ebx)?;
-            a.push(0)?;
-            a.push(dword_ptr(l.at(0x90)))?;
-            a.call(f("WaitForSingleObject"))?;
-            a.test(eax, eax)?;
-            bit_if(a, eq, 0)?;
-            a.cmp(esi, 1)?;
-            bit_if(a, eq, 1)?;
-            a.test(edi, edi)?;
-            bit_if(a, eq, 2)?;
-            a.push(ebx)?;
+            a.set_label(&mut query)?;
+            a.push(0x51)?;
             a.call(f("ExitProcess"))?;
             a.set_label(&mut other)?;
             a.nop()
@@ -21929,17 +22427,23 @@ fn the_callers_window_learns_the_session_ends_after_the_others_have_gone() {
         session_window(a, l, f)?;
         create_child(a, l, f, 0)?;
         idle(a, l, f, 5000)?;
+        session_thread(a, l, f, 1)?;
         push_args(a, &[EWX_REBOOT, 0])?;
         a.call(f("ExitWindowsEx"))?;
         a.push(9)?;
         a.call(f("ExitProcess"))?;
         a.int3()
     });
-    let code = run_family(
-        "session_order",
-        &[("T.EXE", parent), ("C.EXE", shows_a_window("Child", 0))],
-    );
-    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+    let files = [("T.EXE", parent), ("C.EXE", child)];
+    let base = scratch("session_order", &files);
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0);
+    assert!(base.join("ENDS").is_dir(), "C.EXE's window wasn't told");
 }
 
 #[test]
@@ -23477,6 +23981,152 @@ fn a_dialog_selects_the_edit_text_it_gives_the_focus_as_windows_98_does() {
     assert_eq!(code, 0x3F, "the checks that failed: {:06b}", !code & 0x3F);
 }
 
+/// A dialog template with `style`: a button (id 100) with `button_style`
+/// added and a static control (id 101) with WS_GROUP, no menu, class or
+/// title.
+fn tab_dialog_template(style: u32, button_style: u32) -> Vec<u8> {
+    const WS_CHILD: u32 = 0x4000_0000;
+    const WS_GROUP: u32 = 0x0002_0000;
+    let mut t = Vec::new();
+    t.extend(style.to_le_bytes());
+    t.extend(0u32.to_le_bytes());
+    for word in [2u16, 0, 0, 200, 40, 0, 0, 0] {
+        t.extend(word.to_le_bytes());
+    }
+    let items = [(button_style, 4, 100, 0x80), (WS_GROUP, 16, 101, 0x82)];
+    for (style, y, id, atom) in items {
+        t.resize(t.len().next_multiple_of(4), 0);
+        t.extend((style | WS_CHILD | WS_VISIBLE as u32).to_le_bytes());
+        t.extend(0u32.to_le_bytes());
+        for word in [4, y, 60, 10, id, 0xFFFF, atom, 0, 0] {
+            t.extend((word as u16).to_le_bytes());
+        }
+    }
+    t
+}
+
+#[test]
+fn a_dialog_with_no_tab_stops_focuses_its_first_control_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-dialog-bar-focus, in 86Box):
+    // GetNextDlgTabItem(dialog, NULL, FALSE) gives the first control when
+    // none has WS_TABSTOP, and a WS_CHILD dialog whose WM_INITDIALOG
+    // returns TRUE gives it the focus, which activates the hidden
+    // top-level window the dialog is in. WM_INITDIALOG's wParam isn't 0
+    // there; the probe can't name it, and the built-in one is the control
+    // GetNextDlgTabItem gives. A DS_CONTROL dialog gets 0 as the wParam
+    // and activates nothing.
+    // Spearhead's mission editor, an MFC program, makes such dialog bars
+    // in its hidden frame and then reads GetActiveWindow.
+    const WM_INITDIALOG: i32 = 0x0110;
+    const WS_CHILD: u32 = 0x4000_0000;
+    const WS_TABSTOP: u32 = 0x0001_0000;
+    const DS_CONTROL: u32 = 0x0400;
+    const WS_OVERLAPPEDWINDOW: i32 = 0x00CF_0000;
+    let kernel32 = ["ExitProcess"];
+    let user32 = [
+        "CreateDialogIndirectParamA",
+        "CreateWindowExA",
+        "DestroyWindow",
+        "GetDlgItem",
+        "GetActiveWindow",
+        "GetFocus",
+        "GetNextDlgTabItem",
+    ];
+    // The class "Static" at 0x10, WM_INITDIALOG's wParam at 0x20, the
+    // button at 0x24; the templates at 0x100 and 0x200.
+    let mut data = vec![0; 0x100];
+    data[0x10..0x16].copy_from_slice(b"Static");
+    data.extend(tab_dialog_template(WS_CHILD, 0));
+    data.resize(0x200, 0);
+    data.extend(tab_dialog_template(WS_CHILD | DS_CONTROL, WS_TABSTOP));
+    let program = win_program(pe::SUBSYSTEM_GUI, &kernel32, &user32, &data, |a, l, f| {
+        let mut dialog_proc = a.create_label();
+        let mut main = a.create_label();
+        a.jmp(main)?;
+
+        // The dialog procedure: keeps WM_INITDIALOG's wParam and returns
+        // TRUE.
+        a.set_label(&mut dialog_proc)?;
+        let mut not_init = a.create_label();
+        a.cmp(dword_ptr(esp + 8), WM_INITDIALOG)?;
+        a.jne(not_init)?;
+        a.mov(eax, dword_ptr(esp + 12))?;
+        a.mov(dword_ptr(l.at(0x20)), eax)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut not_init)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+
+        a.set_label(&mut main)?;
+        a.xor(ebx, ebx)?;
+        let class = l.at(0x10) as i32;
+        let hidden = [0, class, 0, WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, 0, 0, 0, 0];
+        push_args(a, &hidden)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetActiveWindow"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 0)?;
+        // CreateDialogIndirectParamA(instance, template, esi, procedure,
+        // 0), the procedure pushed first.
+        a.push(0)?;
+        push_label(a, dialog_proc)?;
+        a.push(esi)?;
+        push_args(a, &[BASE as i32, l.at(0x100) as i32])?;
+        a.call(f("CreateDialogIndirectParamA"))?;
+        a.mov(edi, eax)?;
+        a.push(100)?;
+        a.push(edi)?;
+        a.call(f("GetDlgItem"))?;
+        a.mov(dword_ptr(l.at(0x24)), eax)?;
+        a.cmp(eax, dword_ptr(l.at(0x20)))?;
+        bit_if(a, eq, 1)?;
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        bit_if(a, eq, 2)?;
+        a.call(f("GetFocus"))?;
+        a.cmp(eax, dword_ptr(l.at(0x24)))?;
+        bit_if(a, eq, 3)?;
+        push_args(a, &[0, 0, 0])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.call(f("GetNextDlgTabItem"))?;
+        a.cmp(eax, dword_ptr(l.at(0x24)))?;
+        bit_if(a, eq, 4)?;
+        push_args(a, &[0, 0, 1])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.call(f("GetNextDlgTabItem"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+
+        // The DS_CONTROL dialog, in another hidden window.
+        a.mov(dword_ptr(l.at(0x20)), -1)?;
+        push_args(a, &hidden)?;
+        a.call(f("CreateWindowExA"))?;
+        a.mov(esi, eax)?;
+        a.push(0)?;
+        push_label(a, dialog_proc)?;
+        a.push(esi)?;
+        push_args(a, &[BASE as i32, l.at(0x200) as i32])?;
+        a.call(f("CreateDialogIndirectParamA"))?;
+        a.cmp(dword_ptr(l.at(0x20)), 0)?;
+        bit_if(a, eq, 6)?;
+        a.call(f("GetActiveWindow"))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 7)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+
+        a.push(ebx)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let (code, _) = run("dialog_no_tab_stops", program);
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
 const WS_HSCROLL: i32 = 0x0010_0000;
 const WS_VSCROLL: i32 = 0x0020_0000;
 /// SM_CXVSCROLL and SM_CYHSCROLL.
@@ -23995,11 +24645,65 @@ fn get_logical_drive_strings_lists_the_drives_roots() {
         .expect("the list ends in two NULs");
     let roots: Vec<&str> = list.split('\0').collect();
     assert!(roots.contains(&"C:\\"), "{:?}", roots);
+    assert!(!roots.contains(&"Z:\\"), "{:?}", roots);
     assert!(
         roots.iter().all(|r| r.len() == 3 && r.ends_with(":\\")),
         "{:?}",
         roots
     );
+}
+
+/// GetDriveTypeA answers as Windows 98 SE does
+/// (`fixtures/probe-get-drive-type-paths`). Each case sets the last error
+/// to 1234 first and sets a bit of the exit code when both the answer and
+/// the last error are right. Bit 0: "C:\" is DRIVE_FIXED with
+/// ERROR_FILE_NOT_FOUND; bit 1: "C:" is DRIVE_NO_ROOT_DIR, error
+/// untouched; bit 2: "Z:\", rust-dos's own drive, is DRIVE_NO_ROOT_DIR;
+/// bit 3: "" is DRIVE_NO_ROOT_DIR with ERROR_BAD_PATHNAME; bit 4:
+/// "C:\WINDOWS" is DRIVE_NO_ROOT_DIR, error untouched; bit 5: so is
+/// "?"; bit 6: "1:", a colon after a character that isn't a letter, sets
+/// ERROR_BAD_PATHNAME; bit 7: "/WINDOWS" leaves the error untouched.
+#[test]
+fn get_drive_type_answers_for_roots_alone() {
+    let names: &[&str] = &["GetDriveTypeA", "SetLastError", "GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = vec![0u8; 0x100];
+    let cases: [(&[u8], u32, u32); 8] = [
+        (b"C:\\", 3, 2),
+        (b"C:", 1, 1234),
+        (b"Z:\\", 1, 1234),
+        (b"", 1, 161),
+        (b"C:\\WINDOWS", 1, 1234),
+        (b"?", 1, 1234),
+        (b"1:", 1, 161),
+        (b"/WINDOWS", 1, 1234),
+    ];
+    for (i, (text, _, _)) in cases.iter().enumerate() {
+        data[0x20 * i..0x20 * i + text.len()].copy_from_slice(text);
+    }
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        a.xor(edi, edi)?;
+        for (i, &(_, answer, error)) in cases.iter().enumerate() {
+            a.push(1234)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x20 * i as u32) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.call(l.import(2))?;
+            a.cmp(esi, answer as i32)?;
+            a.sete(bl)?;
+            a.cmp(eax, error as i32)?;
+            a.sete(al)?;
+            a.and(bl, al)?;
+            a.movzx(eax, bl)?;
+            a.shl(eax, i as u32)?;
+            a.or(edi, eax)?;
+        }
+        a.mov(eax, edi)?;
+        a.ret()
+    });
+    let (code, text) = run("drive_type", exe);
+    assert_eq!(code, 0xFF, "{:?}", text);
 }
 
 /// GetVolumeInformationA on C:\, a host folder: it gives "FAT" as the
@@ -25306,6 +26010,55 @@ fn kernel32_has_windows_98s_ordinals_and_loads_16_bit_dlls() {
         a.int3()
     });
     let (code, text) = run("kernel32_ordinals", exe);
+    assert_eq!(code, 0, "{}", text);
+}
+
+#[test]
+fn thunk_init_ls_fails_as_windows_98s_without_the_thunk_data() {
+    // ThunkInitLS, KERNEL32's #43, returns 0 and leaves the thunk as it
+    // was, as Windows 98 SE's does (fixtures/probe-thunkinitls): with the
+    // last error 2 when the 16-bit DLL isn't there, and with the last
+    // error as it was when the DLL has no thunk data of that name, as the
+    // built-in COMMDLG.DLL has none for Windows 95's COMDLG32.DLL.
+    let imports: &[(&str, &[&str])] = &[(
+        "KERNEL32.DLL",
+        &["#43", "SetLastError", "GetLastError", "ExitProcess"],
+    )];
+    let mut data = vec![0u8; 0x100];
+    data[..13].copy_from_slice(b"NOSUCH16.DLL\0");
+    data[0x10..0x1C].copy_from_slice(b"COMMDLG.DLL\0");
+    data[0x20..0x37].copy_from_slice(b"DlgThkConnectionDataLS\0");
+    data[0x40..0x4D].copy_from_slice(b"COMDLG32.DLL\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let mut fail = a.create_label();
+        for (step, dll16, error) in [(1, 0x00, 2), (4, 0x10, 0xABCD)] {
+            a.mov(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.push(0xABCD)?;
+            a.call(l.import(1))?;
+            a.push(l.at(0x40) as i32)?;
+            a.push(l.at(dll16) as i32)?;
+            a.push(0x40)?;
+            a.push(l.at(0x20) as i32)?;
+            a.push(l.at(0x80) as i32)?;
+            a.call(l.import(0))?;
+            a.mov(ebx, step)?;
+            a.test(eax, eax)?;
+            a.jne(fail)?;
+            a.mov(ebx, step + 1)?;
+            a.cmp(dword_ptr(l.at(0x80)), 0x1234_5678)?;
+            a.jne(fail)?;
+            a.call(l.import(2))?;
+            a.mov(ebx, step + 2)?;
+            a.cmp(eax, error)?;
+            a.jne(fail)?;
+        }
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.int3()
+    });
+    let (code, text) = run("thunk_init_ls", exe);
     assert_eq!(code, 0, "{}", text);
 }
 
@@ -27369,7 +28122,8 @@ fn imm32_has_no_input_method() {
 
 /// ICInfo finds the codecs Windows 98 SE installs, by FourCC in either
 /// case or by index, and fills ICINFO with the type, the handler and the
-/// driver's file; it finds no other codec and no other type.
+/// driver's file. With SYSTEM.INI's [drivers32] empty, as the built-in
+/// Windows has it, it finds no other codec, and it finds no other type.
 #[test]
 fn icinfo_lists_the_installed_codecs() {
     let vidc = u32::from_le_bytes(*b"vidc");
@@ -27391,6 +28145,88 @@ fn icinfo_lists_the_installed_codecs() {
     assert_eq!(info("icinfo_msvc", vidc, u32::from_le_bytes(*b"MSVC"), None), 1);
     assert_eq!(info("icinfo_mrle", vidc, u32::from_le_bytes(*b"mrle"), None), 0);
     assert_eq!(info("icinfo_vids", u32::from_le_bytes(*b"vids"), iv41, None), 0);
+}
+
+/// ICInfo finds a codec that a setup has named in SYSTEM.INI's
+/// [drivers32], as Close Combat's setup names `VIDC.YVU9=iyvu9_32.dll`,
+/// by its FourCC and by an index after the built-in codecs, even with no
+/// such file, as Windows 98 SE does (fixtures/probe-icinfo-drivers32);
+/// ICOpen gives no handle. A `vidc.` line for a built-in codec and an
+/// `msacm.` line add nothing to the list. A FourCC found nowhere fails
+/// with fccType, fccHandler and dwVersionICM written. Each check sets a
+/// bit of the exit code.
+#[test]
+fn icinfo_lists_a_codec_of_system_ini() {
+    const ICMODE_DECOMPRESS: i32 = 2;
+    let vidc = i32::from_le_bytes(*b"vidc");
+    let yvu9 = i32::from_le_bytes(*b"yvu9");
+    let imports: &[(&str, &[&str])] = &[("MSVFW32.DLL", &["ICInfo", "ICOpen"])];
+    // An ICINFO at 0, another at 0x300.
+    let exe = program(BASE, false, imports, &[0; 0x600], |a, l| {
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, yvu9, l.at(0) as i32])?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 1)?;
+        bit_if(a, eq, 0)?;
+        // szDriver, at 312, starts with 'i' of "iyvu9_32.dll".
+        a.cmp(byte_ptr(l.at(312)), b'i' as i32)?;
+        bit_if(a, eq, 1)?;
+        a.cmp(dword_ptr(l.at(8)), yvu9)?;
+        bit_if(a, eq, 2)?;
+        // Index 6, after the six built-in codecs, is `yvu9`; index 7 is
+        // past the list.
+        push_args(a, &[vidc, 6, l.at(0x300) as i32])?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[vidc, 7, l.at(0) as i32])?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        a.sete(al)?;
+        a.cmp(esi, 1)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.cmp(dword_ptr(l.at(0x308)), yvu9)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 3)?;
+        a.or(ebx, eax)?;
+        push_args(a, &[vidc, yvu9, ICMODE_DECOMPRESS])?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 4)?;
+        // 'mrle' is in neither: the call fails with three fields written.
+        let mrle = i32::from_le_bytes(*b"mrle");
+        push_args(a, &[vidc, mrle, l.at(0x300) as i32])?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        bit_if(a, eq, 5)?;
+        a.cmp(dword_ptr(l.at(0x304)), vidc)?;
+        bit_if(a, eq, 6)?;
+        a.cmp(dword_ptr(l.at(0x308)), mrle)?;
+        a.sete(al)?;
+        a.cmp(dword_ptr(l.at(0x314)), 0x104)?;
+        a.sete(cl)?;
+        a.and(al, cl)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(ebx, eax)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let base = scratch("icinfo_system_ini", &[("T.EXE", exe)]);
+    fs::create_dir_all(base.join("WINDOWS")).unwrap();
+    let ini = "[drivers32]\r\nmsacm.imaadpcm=imaadp32.acm\r\nvidc.IV41=ir41_32.ax\r\n\
+               VIDC.YVU9=iyvu9_32.dll\r\n";
+    fs::write(base.join("WINDOWS").join("SYSTEM.INI"), ini).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    let code = cpu.errorlevel;
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
 /// What `ICOpen(kind, handler, mode)` and two ICCloses of its handle give
@@ -28097,6 +28933,136 @@ fn icdecompress_decodes_cinepak_frames_to_16_bits() {
     assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
 }
 
+/// ICDecompress reads a Cinepak frame to the length in its own header,
+/// whatever the input format's biSizeImage says, as Windows 98 SE's
+/// iccvid.dll does (fixtures/probe-cinepak-size-image). Star Trek:
+/// Generations passes one biSizeImage for all of a film's frames,
+/// smaller than its key frames (#3771). Here biSizeImage is 8, which
+/// would cut the frame's header short.
+#[test]
+fn icdecompress_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICLocate", "ICDecompress", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const BITS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 16, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(BITS, 0);
+    data.extend_from_slice(&[0xCC; 64]);
+    // RGB555 of grey 200.
+    const GREY_200: u32 = 0x6739_6739;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, 0, at(0), at(OUT), 2])?;
+        a.call(f("ICLocate"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setnz(bl)?;
+        push_args(a, &[0, 0, at(0), at(FRAME), at(OUT), at(BITS)])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("ICDecompress"))?;
+        a.add(esp, 24)?;
+        a.cmp(eax, 0)?;
+        bit_if_equal(a, 1)?;
+        // Both blocks are grey 200: two of the left block's pixels in
+        // the DIB's first row in memory, and two of the right block's
+        // in its last.
+        let pixels = |y: u32, x: u32| dword_ptr(l.at(BITS as u32 + 16 * y + 2 * x));
+        a.cmp(pixels(0, 0), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.cmp(pixels(3, 4), GREY_200 as i32)?;
+        bit_if_equal(a, 3)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icdecompress_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
+}
+
+/// DrawDibDraw reads a Cinepak frame to the length in its own header too,
+/// past a biSizeImage of 8, as DrawDib on Windows 98 SE hands the frame
+/// to iccvid.dll (fixtures/probe-cinepak-size-image). The frame is drawn
+/// at its own size into a 24-bit DIB section: grey 200 in the first
+/// pixels of its first row in memory and the last of its last.
+#[test]
+fn draw_dib_reads_a_cinepak_frame_past_a_smaller_size_image() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["DrawDibOpen", "DrawDibDraw", "DrawDibClose"];
+    let gdi32: &[&str] = &["CreateCompatibleDC", "CreateDIBSection", "SelectObject"];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", kernel32),
+        ("MSVFW32.DLL", msvfw32),
+        ("GDI32.DLL", gdi32),
+    ];
+    let names: Vec<&str> = imports.iter().flat_map(|(_, n)| n.iter().copied()).collect();
+    const OUT: usize = 0x100;
+    const FRAME: usize = 0x200;
+    const PIXELS: usize = 0x300;
+    let mut data = bitmap_info(8, 4, 24, b"cvid");
+    data[20..24].copy_from_slice(&8u32.to_le_bytes());
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(8, 4, 24, &[0; 4]));
+    data.resize(FRAME, 0);
+    let books = cinepak_part(0x26, &[], &[200; 4]);
+    data.extend(cinepak_frame(0, &[books, cinepak_part(0x32, &[], &[0, 0])]));
+    data.resize(PIXELS + 4, 0);
+    // Four bytes of grey 200 in BGR.
+    const GREY_200: u32 = 0xC8C8_C8C8;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        a.xor(ebx, ebx)?;
+        a.push(0)?;
+        a.call(f("CreateCompatibleDC"))?;
+        a.mov(esi, eax)?;
+        push_args(a, &[0, at(OUT), 0, at(PIXELS), 0, 0])?;
+        a.mov(dword_ptr(esp), esi)?;
+        a.call(f("CreateDIBSection"))?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("SelectObject"))?;
+        a.call(f("DrawDibOpen"))?;
+        a.mov(edi, eax)?;
+        // hdd, hdc, the destination at the source's size, the format and
+        // the frame, the whole source, no flags.
+        push_args(a, &[0, 0, 0, 0, -1, -1, at(0), at(FRAME), 0, 0, -1, -1, 0])?;
+        a.mov(dword_ptr(esp), edi)?;
+        a.mov(dword_ptr(esp + 4), esi)?;
+        a.call(f("DrawDibDraw"))?;
+        a.cmp(eax, 1)?;
+        bit_if_equal(a, 0)?;
+        // Rows of 8 pixels of 3 bytes.
+        a.mov(eax, dword_ptr(l.at(PIXELS as u32)))?;
+        a.cmp(dword_ptr(eax), GREY_200 as i32)?;
+        bit_if_equal(a, 1)?;
+        a.cmp(dword_ptr(eax + 3 * 24 + 20), GREY_200 as i32)?;
+        bit_if_equal(a, 2)?;
+        a.push(edi)?;
+        a.call(f("DrawDibClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("draw_dib_cvid_size_image", &[("T.EXE", program)]);
+    assert_eq!(code, 7, "the checks that failed: {:03b}", !code & 7);
+}
+
 /// ICDecompress decodes Cinepak to an 8-bit DIB in the colours of its
 /// table: each pixel is the index of the nearest colour. The table here
 /// has black, grey 90 and grey 200, so the key frame's grey 200 is index
@@ -28268,6 +29234,114 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
         a.int3()
     });
     let code = run_family("icm_get_palette", &[("T.EXE", program)]);
+    assert_eq!(code, 0, "the first check that failed");
+}
+
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 5, which Civilization II: Test of
+/// Time sends before its films (#3942), gives the codec's palette as
+/// Windows 98 SE's ir50_32.dll does for an output of 8 bits and one of 24,
+/// over a biClrImportant and a colour table of CCh bytes
+/// (fixtures/probe-indeo5-8-bit): biClrUsed 256, biClrImportant 0, the
+/// static colours at 0 to 9 and 246 to 255, the codec's 224 colours at 10
+/// to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0), and 12 more at 234
+/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. For an
+/// input that isn't Indeo 5, GET_PALETTE answers ICERR_OK and leaves the
+/// output's header as it was, as the DLL does. The program ends with the
+/// number of the first check that failed, or 0.
+#[test]
+fn icm_decompress_get_palette_gives_indeo_5s() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICOpen", "ICSendMessage", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const OUT_24: usize = 0x600;
+    let mut data = bitmap_info(320, 240, 24, b"IV50");
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[OUT + 36..OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    data.resize(OUT_24, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data[OUT_24 + 36..OUT_24 + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    // An uncompressed 24-bit input, and an 8-bit output for it.
+    const RGB_IN: usize = 0xB00;
+    const RGB_OUT: usize = 0xC00;
+    data.resize(RGB_IN, 0);
+    data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data.resize(RGB_OUT, 0);
+    data.extend(bitmap_info(320, 240, 8, &[0; 4]));
+    data[RGB_OUT + 36..RGB_OUT + 40].copy_from_slice(&[0xCC; 4]);
+    data.extend_from_slice(&[0xCC; 1024]);
+    const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
+    const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let vidc = i32::from_le_bytes(*b"vidc");
+        let send = |a: &mut CodeAssembler, msg: i32, dw1: i32, dw2: i32| {
+            push_args(a, &[0, msg, dw1, dw2])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICSendMessage"))
+        };
+        // The number of the first check that failed, in ebx.
+        let check = |a: &mut CodeAssembler, n: i32| {
+            let mut held = a.create_label();
+            a.je(held)?;
+            a.test(ebx, ebx)?;
+            a.jnz(held)?;
+            a.mov(ebx, n)?;
+            a.set_label(&mut held)?;
+            a.nop()
+        };
+        let field = |out: usize, at: usize| dword_ptr(l.at((out + at) as u32));
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, i32::from_le_bytes(*b"iv50"), 2])?;
+        a.call(f("ICOpen"))?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.setz(al)?;
+        a.cmp(al, 0)?;
+        check(a, 1)?;
+        for (n, out) in [(2, OUT), (10, OUT_24)] {
+            send(a, ICM_DECOMPRESS_GET_PALETTE, at(0), at(out))?;
+            a.cmp(eax, 0)?;
+            check(a, n)?;
+            a.cmp(field(out, 32), 256)?;
+            check(a, n + 1)?;
+            a.cmp(field(out, 36), 0)?;
+            check(a, n + 2)?;
+            a.cmp(field(out, 40), 0)?;
+            check(a, n + 3)?;
+            a.cmp(field(out, 40 + 4 * 10), 0x0400_2F00)?;
+            check(a, n + 4)?;
+            // The last colour it writes, (255, 174, 255), and the first
+            // of the 12 after it, (95, 191, 191).
+            a.cmp(field(out, 40 + 4 * 233), 0x04FF_AEFF)?;
+            check(a, n + 5)?;
+            a.cmp(field(out, 40 + 4 * 234), 0x005F_BFBF)?;
+            check(a, n + 6)?;
+            a.cmp(field(out, 40 + 4 * 255), 0x00FF_FFFF)?;
+            check(a, n + 7)?;
+        }
+        send(a, ICM_DECOMPRESS_SET_PALETTE, at(OUT), 0)?;
+        a.cmp(eax, 0)?;
+        check(a, 18)?;
+        send(a, ICM_DECOMPRESS_GET_PALETTE, at(RGB_IN), at(RGB_OUT))?;
+        a.cmp(eax, 0)?;
+        check(a, 19)?;
+        a.cmp(field(RGB_OUT, 36), 0xCCCC_CCCCu32 as i32)?;
+        check(a, 20)?;
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icm_get_palette_iv50", &[("T.EXE", program)]);
     assert_eq!(code, 0, "the first check that failed");
 }
 

@@ -68,10 +68,9 @@ finds, and never merges files:
    rust-dos exits with an error.
 2. `rust-dos.conf` in the current working directory.
 3. `rust-dos.conf` in the directory holding the rust-dos executable. Put one
-   there to make a portable install that leaves the user profile alone: its
-   configuration directory is then the executable's, which gets the log,
-   the shell history, the downloaded ROMs and the other files below that
-   go to the configuration directory.
+   there to keep the log, shell history and downloaded ROMs beside the
+   executable. For a shared library across configurations, see
+   [Portable mode](#portable-mode).
 4. `rust-dos.conf` in the per-user configuration directory:
 
    | Platform | Directory |
@@ -101,6 +100,60 @@ D:
 ```
 
 Mistakes in the file are printed as warnings; the emulator still starts.
+
+## Portable mode
+
+In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
+The choice saves immediately in `portable.ini` beside the executable.
+The UI sets `data_dir=portable-data` for a new setup. If a
+`rust-dos.conf` already sits beside the executable, the UI keeps that
+layout. **Off** renames the marker to `portable.ini.disabled` so turning
+it back on restores custom paths. No files are migrated. Normal startup
+still looks beside the executable for `rust-dos.conf`.
+
+You can also put an empty `portable.ini` beside the executable before
+first use, or pass `--portable` for one run. Rust-DOS reads or creates
+`rust-dos.conf` in its data folder, by default beside the executable.
+It skips the working directory and the per-user configuration. A
+launcher can still pass `-c FILE` to select a machine configuration.
+F2 saves changes to that file. The library stays in the data folder.
+
+The Games page, `--game` and `--import` share `games`, `saves` and
+`installed` across those launches. The latter holds Windows install
+records and shortcut icons. States, logs, history, downloaded resources,
+the default run lock, captures and temporary overlays also use the data
+folder. Use a writable folder. A failed write never selects AppData as
+a fallback. Explicit destinations and writable guest drives still go
+where you point them. Keep those inside the collection too. Without a
+drive C: setting, the guest can write to the current working directory.
+The operating system and graphics drivers can keep their own caches.
+
+To choose a different layout, these optional paths in `portable.ini`
+are relative to the executable. Both default to `.`.
+
+```ini
+[portable]
+data_dir=../data
+collection_root=../..
+```
+
+`collection_root` gives installed programs and icons stable names based
+on the path of their C: folder from that root. Keep the same layout when
+you move it. Generated profiles and install records name drives, other
+discs, overlays and manuals relative to the file containing them. On a
+different volume a relative path is impossible. Rust-DOS warns and keeps
+the absolute path. In portable mode relative `capture_dir`, `win32_dlls`
+and `verite_rom` paths also start at the configuration file's folder.
+
+When a separate launcher configuration is active during a Windows
+install, its record and shortcut profile can refer back to that file
+with `launcher=` in `[game]`. The profile reads the launcher's machine
+settings before applying its own. It uses its own drives and commands
+so starting the shortcut does not repeat the installation.
+
+Move the whole tree together. Existing files are not moved automatically.
+Check older absolute paths and host paths in scripts yourself. DOS paths
+in commands such as `C:\GAME.EXE` stay as written.
 
 ## Settings window
 
@@ -225,13 +278,19 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
-**F2** (or Ctrl+S) saves the settings of every page and the drives to the
-configuration file in use. Each setting gets a line: those you changed get
-their new values, and those the file has no line for yet are added with
-the value they had without one. Comments, `[autoexec]`, the lines of the
-settings you didn't touch (and their spelling of paths) and command-line
-options you didn't change stay as they are, and drives that the startup
-commands mount aren't copied into `[drives]`.
+**Games > C** shows the active files, which settings take precedence and
+where **F2** (or Ctrl+S) will save. See
+[Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
+for examples. Choosing a file with `-c` selects one base. Starting a
+profile merges its settings over its base until the game ends.
+
+While a profile runs, F2 saves settings you changed to that profile and
+leaves its drive list alone. Otherwise F2 saves the settings of every
+page and changed drives to the active configuration. Settings missing
+from the file get their previous defaults. Comments, `[autoexec]` and
+unchanged command-line options stay as they are. Drives mounted by
+startup commands aren't copied into `[drives]`. Portable mode can rewrite
+absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -2028,12 +2087,14 @@ order.
   DOS prompt.
 
   A DOSBox configuration's `svga_s3`, DOSBox's default, imports as `svga`,
-  which is what DOS games get from it there; one that boots a hard disk, or
-  runs in a Windows of files (a package's `os=win311`), keeps `svga_s3`, as
-  that Windows was installed with the S3's driver (unless the package's `os`
-  boots another system in its place). `machine=` in its `[rust-dos]` or
-  `[emulator]` section goes over the import's, as rust-dos's other settings
-  there do (see
+  which is what DOS games get from it there; one that boots a hard disk,
+  runs in a Windows of files (a package's `os=win311`), or mounts a folder
+  or a package's archive with a Windows whose display driver is the S3's
+  (`display.drv=S3*.DRV` in `WINDOWS\SYSTEM.INI`, as in each game of
+  eXoWin3x), keeps `svga_s3`, as that Windows was installed with the S3's
+  driver (unless the package's `os` boots another system in its place).
+  `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
+  import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
 * `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
   `monochrome`, `composite`, `composite_era`, `monitor_effects` and
@@ -2058,41 +2119,53 @@ order.
 
 #### The built-in Windows
 
-* `win32` turns on the built-in Windows: `true` or `false` (the default). A
-  Win32 program, a Windows 95 .EXE, then runs from the DOS prompt in
-  protected mode with paging, as Windows 95 runs it, and ends back at the
-  prompt. Its system DLLs are written into the emulator: KERNEL32, ADVAPI32
-  and MSVCRT for heaps and virtual memory, files, modules, threads,
-  structured exceptions, child processes, the registry and the C runtime;
-  USER32 and GDI32 for windows, dialogs and drawing on a 640x480 desktop in
-  a VESA mode; DDRAW, DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6
-  games: DirectDraw in full screen on the card's VESA modes or in a window,
-  DirectSound and wave audio in the `windows` mixer channel, MIDI to the
-  MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
-  keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
-  DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
-  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
-  DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
-  DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
-  Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,
-  with GDI32's pixel formats, SwapBuffers and gamma ramp, and on a Voodoo2
-  full screen as 3dfx's Voodoo2 OpenGL driver had it. A program that calls a
-  function they don't have ends with a message naming it, and one that needs
-  a DLL that is neither among them nor beside it is refused. The registry is
-  kept in `C:\REGISTRY.REG`, which is made the first time a program uses it,
-  so a host folder mounted as C: gets that file. The built-in DLLs show as
-  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too, and
-  `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx card. A
-  Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it: its
-  KERNEL, USER, GDI and other 16-bit modules are written into the emulator
-  as well and go on to the 32-bit ones, and its own DLLs, such as Visual
-  Basic's runtimes, load from beside it. Off, such a program runs its DOS
-  stub, which says it needs Windows. How to use it and what differs from
-  Windows 98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and
-  how it is built in
+* `win32` is when the built-in Windows runs Windows programs: `auto` (the
+  default), `true` or `false`. A Win32 program, a Windows 95 .EXE, runs from
+  the DOS prompt in protected mode with paging, as Windows 95 runs it, and
+  ends back at the prompt. With `auto` the built-in Windows starts when DOS
+  loads a Win32 or Windows 3.1 program (from the prompt, a batch file or
+  another program), with a notice on the screen and in the log, and the
+  machine is plain DOS again once that program and those it started have
+  ended. Until then, and after, `C:\WINDOWS` has none of its files, so a DOS
+  program sees the machine as with `false`. A Windows program whose DOS stub
+  is a program of its own (2 KB or more that never names Windows, such as
+  the DOS installer in Lands of Lore 2's SETUP.EXE or a DOS extender's
+  loader) runs that stub with `auto`, as on plain DOS; `true` starts it in
+  the built-in Windows. With `true` the built-in Windows is there from the
+  start. Rust-dos 1.10.1 and earlier had `false` as the default. Its system
+  DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
+  heaps and virtual memory, files, modules, threads, structured exceptions,
+  child processes, the registry and the C runtime; USER32 and GDI32 for
+  windows, dialogs and drawing on a 640x480 desktop in a VESA mode; DDRAW,
+  DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
+  full screen on the card's VESA modes or in a window, DirectSound and wave
+  audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
+  CD audio and MIDI files through MCI, and the keyboard, mouse and joystick
+  through DirectInput, which DINPUT8 is for DirectX 8 games; AVIFIL32 and
+  MSVFW32 read AVI files and decompress and draw their frames, with Indeo
+  Video 3, 4 and 5 and Cinepak as codecs; DMUSIC, DMIME, DMLOADER, DMSTYLE,
+  DMBAND and DMCOMPOS play DirectX 6.1's DirectMusic on the same
+  synthesizer; D3D8 is DirectX 8.1's Direct3D on a Banshee or Voodoo3, and
+  OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it, with GDI32's pixel
+  formats, SwapBuffers and gamma ramp, and on a Voodoo2 full screen as
+  3dfx's Voodoo2 OpenGL driver had it. A program that calls a function they
+  don't have ends with a message naming it, and one that needs a DLL that is
+  neither among them nor beside it is refused. The registry is kept in
+  `C:\REGISTRY.REG`, which is made the first time a program uses it, so a
+  host folder mounted as C: gets that file. The built-in DLLs show as
+  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too while it is
+  there, and `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx
+  card. A Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it:
+  its KERNEL, USER, GDI and other 16-bit modules are written into the
+  emulator as well and go on to the 32-bit ones, and its own DLLs, such as
+  Visual Basic's runtimes, load from beside it. With `false`, such a program
+  runs its DOS stub, which says it needs Windows, and a notice says how to
+  turn the built-in Windows on. How to use it and what differs from Windows
+  98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and how it is
+  built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
-  The settings window switches it too, as "Built-in Windows" on its
-  Emulator page; a change there takes effect at the DOS prompt.
+  The settings window sets it too, as "Built-in Windows" (auto, on or off)
+  on its Emulator page; a change there takes effect at the DOS prompt.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -2213,15 +2286,17 @@ order.
   GetSystemMSecCount, whose milliseconds a 16-bit program finds moving on
   once a tick of the PC's timer, every 54.925 ms, instead of every
   millisecond, as do the times of its messages and of its timers' callbacks,
-  and its timers come at those ticks. A 16-bit program that gets VMM from
-  this setting alone starts without it where it can't be given. `win32s` has
-  those, Win32s's GlobalFlags, which leaves out the lock count, and Win32s's
-  UTLinearToSelectorOffset. The [game fixes](#game-fixes) give them to the
-  programs known to need them; the setting is for others. A 16-bit program
-  that asks for GDI's heap without the shim gets a line in the [log
-  file](REFERENCE.md#log-file) that names it. A change takes effect for the
-  next Win32 program that starts, and for 16-bit programs, which share one
-  process, once none of them runs.
+  and its timers come at those ticks, and Windows 3.1's file dialog,
+  which shows a 16-bit program's file name in lower case and lowers it in
+  the program's buffer too. A 16-bit program that gets VMM from this
+  setting alone starts without it where it can't be given. `win32s` has
+  those, Win32s's GlobalFlags, which leaves out the lock count, and
+  Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
+  them to the programs known to need them; the setting is for others. A
+  16-bit program that asks for GDI's heap without the shim gets a line in
+  the [log file](REFERENCE.md#log-file) that names it. A change takes
+  effect for the next Win32 program that starts, and for 16-bit programs,
+  which share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -3367,17 +3442,14 @@ EXIT
 
 ## Game profiles
 
-A game can have settings of its own, and the commands that start it, in a
-profile: a file in the `games` folder beside the configuration file in
-use (or, in the browser, in the page's storage), such as
-`~/.config/rust-dos/games/keen4.conf` on Linux. It is a configuration
-file with a `[game]` section for the game's name, the settings that
-differ from `rust-dos.conf`'s, the drives it needs, and `[autoexec]`
-with the commands that start it. The game's own files, its folder and
-its disc images, stay where you keep them, and the profile's
-`[drives]` names them by path. `rust-dos --game keen4` starts this one
-([where the files go](TUTORIALS.md#where-the-files-go) shows a whole
-layout):
+A profile lives in the `games` folder beside the active configuration,
+in the [portable data folder](#portable-mode) or in the browser's
+storage. It gives the game's name in `[game]`, overrides settings from
+the base, mounts the drives it needs and starts the game. The game's
+folder and disc images stay where you keep them. The profile's
+`[drives]` names them by path. For example, `rust-dos --game keen4`
+starts the following profile. See
+[where the files go](TUTORIALS.md#where-the-files-go) for a whole layout.
 
 ```ini
 [game]
@@ -3426,11 +3498,14 @@ imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to the
 task's working folder and run the program by its DOS names, with its
-arguments. A [game profile](#game-profiles) of rust-dos's own (a `.conf`
-with a `[game]` or `[drives]` section and none of DOSBox's) is copied into
-the games folder with every section it has, a `uuid` of its own and the
-`.reg` file beside it: the relative paths of its drives, settings,
-manuals and `achievements=` become absolute, so they name the same files.
+arguments.
+
+Importing a Rust-DOS profile (a `.conf` with a `[game]` or `[drives]`
+section and none of DOSBox's) copies every section and its companion
+`.reg` file into the games folder. The copy gets its own `uuid`. Paths
+to drives, manuals, linked launchers and achievement archives are
+adjusted to point to the same files. In portable mode, paths on the
+same volume are relative to the copy.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3440,11 +3515,13 @@ program they started has returned to the prompt, the settings and drives
 the prompt says the game has ended. A program that quits at once (a
 Windows that won't start, say) ends the game too, which is why its
 drives are gone at the prompt after it. A game whose commands start no
-program stays, with its drives, until another is launched. **Ins** makes
-a profile from the settings as they are now: only those that differ from
-the configuration file's, and the drives mounted since, go in it, with
-the game's name, its directory and the command that starts it. While a
-game plays, F2 saves the settings window's changes to its profile.
+program stays, with its drives, until another is launched.
+
+**Ins** makes a profile from the settings that differ from the base,
+the drives mounted since, the game's name, its directory and its start
+command. With a separate portable launcher the profile also records
+the launcher's mounted drives and a link to its settings. While a
+profile runs, F2 saves changes to that profile.
 `--game NAME` launches a game at startup, by its file name (`keen4`) or
 its name, and so does `?game=NAME` in the browser.
 
@@ -3679,14 +3756,14 @@ before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
   a second profile, as resetting the game would take it away.
 
 The desktop program remembers each install's group and drives in
-`installed`, beside the configuration file, and each shortcut's icon in
-`installed/icons`, so the list shows the install in later runs too, when
-C: is another folder and the CD isn't in. Such a group names its C:
-folder; add its program to the games (**A**) and launch it from there,
-as the profile mounts that C: and its CD and gives the drives back
-after. An install on a C: that is a disk image isn't remembered; it is
-listed while that image is C:. A deterministic run (`--deterministic`)
-neither opens the window after a setup nor remembers the install.
+`installed`, beside the active file or in the portable data folder.
+It keeps each shortcut's icon in `installed/icons`, so the list shows
+the install even when C: is another folder and the CD isn't in. To use
+a different launcher's settings or drives, add the program to the games
+(**A**) and launch its profile. The profile mounts its drives and gives
+them back afterwards. An install on a disk image appears only while
+that image is C:. A deterministic run (`--deterministic`) neither opens
+the window after a setup nor remembers the install.
 
 #### Unpacking the installer
 
@@ -5521,6 +5598,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `PATH...` | Files or folders to open as if dropped onto the window, as dropping them onto the program's icon gives them: the first plain folder is drive C: (unless `-d` gives C:, or the configuration's C: is a disk image or a drive boots, when it is mounted on a free drive); images and other folders go in once the startup commands have run their own lines; a game, package, program or batch file starts at the prompt, one at a time. A path that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
+| `--portable` | Use [portable mode](#portable-mode) for this run |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
 | `--no-boot` | Start at the DOS prompt, without booting the disk image marked `-boot` in `[drives]` |
 | `-s, --scale N` | The window scale factor, 1 to 16 |
@@ -5540,7 +5618,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vr-probe` | Write what the OpenXR runtime and OpenGL offer a headset to `vr-probe.log` and quit (with `--vr`, start after) |
 | `--cycles N\|max\|auto` | The CPU speed (`cycles`) |
 | `--core auto\|dynamic\|normal` | What runs the instructions (`core`) |
-| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name without `.conf` or its name; profiles are in the `games` folder beside the configuration file in use ([where the files go](TUTORIALS.md#where-the-files-go)) |
+| `--game NAME` | Launch a [game profile](#game-profiles) by file name without `.conf` or by name. The `games` folder is beside the active configuration or in the [portable data folder](#portable-mode). |
 | `--import PATH` | Import a game set up for DOSBox as a game profile, and launch it |
 | `--debug-server [ADDR]` | Start the [debug server](REFERENCE.md#debug--remote-control-server) (default `127.0.0.1:8086`; port 0 takes a free port, printed on stdout) |
 | `--exit-with-parent [PID]` | Quit when the process that started rust-dos ends, or the process `PID`, as `POST /api/control/quit` does, with exit code 4. A process that has ended already ends rust-dos at once (see [docs/llm-debugging.md](docs/llm-debugging.md#the-journal-what-happened-in-order)) |
@@ -5641,7 +5719,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
 | `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
-| `--win32` | Run Win32 console programs with the built-in Windows, as `win32=true` does |
+| `--win32` | Have the built-in Windows on from the start, as `win32=true` does; without it, it starts for the first Windows program (`win32=auto`) |
 
 ### Unpacking installer archives
 
@@ -5720,17 +5798,27 @@ there is no Inno overwrite option.
 `rust-dos report PROGRAM` tells
 [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
 game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file on the host that
-players start: the almanac knows the game and its version by its name,
-size and checksums. The settings sent are the ones Rust-DOS would start
-the game with: the configuration file's (or `--config`'s), the options
-given before `report` (`--cycles`, `--core`, `--fps-cap`), and with
+without starting the emulator. `PROGRAM` is the file that players start:
+the almanac knows the game and its version by its name, size and
+checksums. It is a file on the host, or, where the host has no file of
+that path, a full DOS path on a drive the game starts with, such as
+`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
+the machine has them, C: from `-d`, else the configuration, else the
+current folder. Rust-DOS reads that one from the drive as the game
+would, from an ISO, CUE, CHD or disk image too, with the changes the
+game made in its saves folder, and writes nothing to the drive. Without
+`PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game
+with: the configuration file's (or `--config`'s), the options given
+before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
 only the machine's settings go: no drives, paths or commands. A CD
 drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+rust-dos -c rebel2.conf report 'D:\REBEL2.EXE'
+rust-dos --game "Rebel Assault II" report
 rust-dos -c u7.conf report --name "Ultima VII: The Black Gate" --year 1992 \
     --rating yellow --notes "Needs the mouse driver" /games/u7/ULTIMA7.COM
 ```
@@ -5931,9 +6019,9 @@ the version it tested, sets it up like this:
   beside that file, and give each its own shortcut:
   `rust-dos --config rust-dos.conf --game "Setup"`. This is what GOG's
   pairs of DOSBox files (`dosboxGame.conf` and `dosboxGame_single.conf`)
-  become; `--import` turns them into profiles. An imported profile's
-  `[drives]` paths are absolute, to the folders the game was imported
-  from: make them relative, to the `games` folder, before shipping it.
+  become. Use `--portable --import` to write the profile's drive paths
+  relative to the `games` folder on the same volume. Otherwise check
+  for absolute paths and make them relative before shipping it.
 
 Rust-DOS needs no internet connection. Nothing it does online is needed
 to run a game, and each request runs on a thread of its own with a time

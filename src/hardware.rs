@@ -37,12 +37,17 @@ pub struct Hardware {
     pub printer: (crate::printer::PrinterSettings, std::path::PathBuf),
     /// The VFX1's card: its port, or None for none.
     pub vfx1: Option<u16>,
-    /// The built-in Windows. Turned off under a program, it would take
-    /// away the system directory's files the program uses and run the DOS
-    /// stubs of the Windows programs it starts. Save states don't record
-    /// it (`slots::machine_text`): a load gives the machine the settings',
-    /// even under a program the state has running.
-    pub win32: bool,
+    /// The built-in Windows: on, off or on demand. Turned off under a
+    /// program, it would take away the system directory's files the
+    /// program uses and run the DOS stubs of the Windows programs it
+    /// starts.
+    pub win32: crate::config::Win32Mode,
+}
+
+/// The built-in Windows' `mode` (the `win32` setting).
+fn set_win32(cpu: &mut Cpu, mode: crate::config::Win32Mode) {
+    cpu.bus.win32.enabled = mode.runs_programs();
+    cpu.bus.win32.on_demand = mode == crate::config::Win32Mode::Auto;
 }
 
 /// The built-in Windows' depth for the programs that start later, from
@@ -280,7 +285,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     warnings.extend(cpu.set_dos_high(settings.dos_high).err());
     warnings.extend(cpu.set_upper_memory(settings.ems, settings.umb).err());
     cpu.bus.dpmi.enabled = settings.dpmi;
-    cpu.bus.win32.enabled = settings.win32;
+    set_win32(cpu, settings.win32);
     cpu.bus.win32.guest_dlls = settings.win32_dlls.clone();
     cpu.bus.win32.guest_replace = settings.win32_dlls_replace.clone();
     cpu.bus.win32.version = settings.win32_version;
@@ -484,9 +489,14 @@ impl Hardware {
             cpu.bus.configure_vfx1(&settings.vfx1);
         }
         if settings.win32 != self.win32 {
-            let state = if settings.win32 { "on" } else { "off" };
+            use crate::config::Win32Mode;
+            let state = match settings.win32 {
+                Win32Mode::Auto => "on demand",
+                Win32Mode::On => "on",
+                Win32Mode::Off => "off",
+            };
             cpu.bus.log_string(&format!("[CONFIG] The built-in Windows is {state}"));
-            cpu.bus.win32.enabled = settings.win32;
+            set_win32(cpu, settings.win32);
             crate::win32::dll_files::sync(&mut cpu.bus);
         }
         // The card's bus time, for another card or processor.
@@ -522,14 +532,16 @@ mod tests {
 
     #[test]
     fn the_built_in_windows_goes_in_and_out_with_the_machines_hardware() {
-        let off = Settings::default();
-        let on = Settings { win32: true, ..Settings::default() };
+        use crate::config::Win32Mode;
+        let off = Settings { win32: Win32Mode::Off, ..Settings::default() };
+        let on = Settings { win32: Win32Mode::On, ..Settings::default() };
+        let auto = Settings::default();
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let mut hardware = Hardware::of(&off);
         assert!(hardware.differs(&on));
         // Until it goes in, the machine's settings keep it off: those are
         // what a failed load puts back (`savestate::machine::roll_back`).
-        assert!(!hardware.settings(&on).win32);
+        assert_eq!(hardware.settings(&on).win32, Win32Mode::Off);
         hardware.apply(&mut cpu, &on);
         assert!(cpu.bus.win32.enabled);
         assert!(!hardware.differs(&on));
@@ -539,6 +551,24 @@ mod tests {
         hardware.apply(&mut cpu, &off);
         assert!(!cpu.bus.win32.enabled);
         assert!(!shown(&cpu));
+        // Off, its programs aren't there for EXEC either.
+        let notepad = "C:\\WINDOWS\\NOTEPAD.EXE";
+        assert!(!cpu.bus.disk.is_program_file(notepad));
+        // On demand, Windows programs start, and the files wait for one:
+        // C:\WINDOWS isn't there, but EXEC finds its programs, which start
+        // the built-in Windows.
+        hardware.apply(&mut cpu, &auto);
+        assert!(cpu.bus.win32.enabled && cpu.bus.win32.on_demand);
+        assert!(!shown(&cpu));
+        assert!(!cpu.bus.disk.is_system_entry("C:\\WINDOWS"));
+        assert!(!cpu.bus.disk.is_file(notepad));
+        assert!(cpu.bus.disk.is_program_file(notepad));
+        assert!(cpu.bus.disk.is_program_file("C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE"));
+        assert!(cpu.bus.disk.program_data("C:\\WINDOWS\\WIN.INI").is_none());
+        hardware.apply(&mut cpu, &on);
+        assert!(!cpu.bus.win32.on_demand);
+        assert!(shown(&cpu));
+        assert!(cpu.bus.disk.is_file(notepad));
     }
 
     #[test]

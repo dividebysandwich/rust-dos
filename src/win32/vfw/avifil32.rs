@@ -15,8 +15,10 @@
 //! and their chunks from AVIStreamWrite, which writer.rs lays out as
 //! Windows 98 SE's AVIFIL32 does. A file that is there already can't be
 //! opened to write (AVIERR_UNSUPPORTED), and the WriteData, Delete,
-//! SetInfo and EndRecord methods, editing and the clipboard functions
-//! aren't there.
+//! SetInfo and EndRecord methods, AVIStreamCreate, editing, compressing,
+//! AVISave and the clipboard functions aren't there. A program that
+//! calls one of these functions that is in the table ends with a message
+//! naming it.
 //!
 //! AVIStreamGetFrameOpen gives an IGetFrame, which decompresses a video
 //! stream's frames to a DIB of its own, as Wine's getframe.c does. It
@@ -119,6 +121,32 @@ static APIS: &[Api] = &[
     stdcall("AVIFileCreateStreamW", 8, 3, file_create_stream_w),
     stdcall("AVIStreamSetFormat", 55, 4, stream_set_format),
     stdcall("AVIStreamWrite", 58, 8, stream_write),
+    stdcall("AVIFileReadData", 19, 4, file_read_data),
+    stdcall("AVIFileWriteData", 21, 4, file_write_data),
+    stdcall("AVIFileEndRecord", 9, 1, file_end_record),
+    stdcall("AVIStreamReadData", 51, 4, stream_read_data),
+    stdcall("AVIStreamWriteData", 59, 4, stream_write_data),
+    stdcall("AVIStreamCreate", 37, 4, stream_create),
+    stdcall("AVIMakeFileFromStreams", 24, 3, make_file_from_streams),
+    stdcall("AVIMakeCompressedStream", 23, 4, make_compressed_stream),
+    stdcall("AVISaveOptions", 29, 5, save_options),
+    stdcall("AVISaveOptionsFree", 30, 2, save_options_free),
+    stdcall("AVISaveVA", 32, 6, save_va),
+    Api {
+        name: "AVISave",
+        ordinal: 27,
+        args: 0,
+        conv: Conv::Cdecl,
+        handler: save,
+    },
+    Api {
+        name: "AVISaveA",
+        ordinal: 28,
+        args: 0,
+        conv: Conv::Cdecl,
+        handler: save_a,
+    },
+    stdcall("CreateEditableStream", 61, 2, create_editable_stream),
 ];
 
 static VTABLES: &[Vtable] = &[
@@ -197,6 +225,7 @@ const AVIERR_FILEOPEN: u32 = avierr(111);
 const AVIERR_READONLY: u32 = avierr(114);
 const AVIERR_NODATA: u32 = avierr(115);
 const AVIERR_BUFFERTOOSMALL: u32 = avierr(116);
+const AVIERR_ERROR: u32 = avierr(199);
 
 /// OpenFile's modes that write.
 const OF_WRITE: u32 = 0x0001;
@@ -314,6 +343,62 @@ fn read_only(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn no_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     write_32(cpu, args[3], 0);
     Some(AVIERR_NODATA)
+}
+
+/// The AVIFile and AVIStream forms of the ReadData, WriteData and
+/// EndRecord methods: the method's answer for one of this DLL's files or
+/// streams, and AVIERR_BADHANDLE for anything else, as the other
+/// AVIFile and AVIStream functions here give.
+fn file_read_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_file(cpu, args, no_data)
+}
+
+fn file_write_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_file(cpu, args, read_only)
+}
+
+fn file_end_record(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_file(cpu, args, read_only)
+}
+
+fn stream_read_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_stream(cpu, args, no_data)
+}
+
+fn stream_write_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    of_stream(cpu, args, read_only)
+}
+
+fn of_file(cpu: &mut Cpu, args: &[u32], method: stubs::Handler) -> Option<u32> {
+    match object(cpu, args[0]) {
+        Some((_, None)) => method(cpu, args),
+        _ => Some(AVIERR_BADHANDLE),
+    }
+}
+
+fn of_stream(cpu: &mut Cpu, args: &[u32], method: stubs::Handler) -> Option<u32> {
+    match stream(cpu, args[0]) {
+        Some(_) => method(cpu, args),
+        None => Some(AVIERR_BADHANDLE),
+    }
+}
+
+// Making streams, editing, compressing and saving: programs that play
+// files bind them with the rest (Age of Wonders' video package does, and
+// stops when one is missing), so they are in the table. Those returning
+// an HRESULT fail from guest code with E_NOTIMPL, and AVISaveOptions, a
+// BOOL, with FALSE, as when the user cancels its dialog.
+crate::win32::not_written_handlers! {
+    DLL.name;
+    stream_create: "AVIStreamCreate" => com::E_NOTIMPL,
+    make_file_from_streams: "AVIMakeFileFromStreams" => com::E_NOTIMPL,
+    make_compressed_stream: "AVIMakeCompressedStream" => com::E_NOTIMPL,
+    save_options: "AVISaveOptions" => 0,
+    save_options_free: "AVISaveOptionsFree" => com::E_NOTIMPL,
+    save_va: "AVISaveVA" => com::E_NOTIMPL,
+    save: "AVISave" => com::E_NOTIMPL,
+    save_a: "AVISaveA" => com::E_NOTIMPL,
+    create_editable_stream: "CreateEditableStream" => com::E_NOTIMPL,
 }
 
 /// An IGetFrame: a video stream's frames as DIBs.
@@ -1197,27 +1282,26 @@ fn read_chunks(
 /// What a read of `samples` from the sample `from` gives in a stream
 /// read by blocks (`avi::Stream::block_align`), with a buffer of `room`
 /// bytes or none: the chunk and the byte in it where it starts, and how
-/// many bytes and samples it gives. Or the error.
+/// many bytes and samples it gives. Or the error. `samples` is
+/// AVISTREAMREAD_CONVENIENT or a count of 0 or more (`block_count`).
 ///
-/// The rule was made from reads measured on Windows 11 and describes
-/// them. A buffer takes whole blocks. A read runs on across the chunks,
-/// with the bytes left over after a chunk's blocks, and part of a block
-/// at the end isn't counted. AVISTREAMREAD_CONVENIENT is the rest of the
-/// chunk's blocks. With no buffer, what is left doesn't limit the answer.
+/// A buffer takes whole blocks. A read runs on across the chunks, with
+/// the bytes left over after a chunk's blocks, and part of a block at the
+/// end isn't counted. AVISTREAMREAD_CONVENIENT is the rest of the chunk's
+/// blocks. With no buffer, what is left doesn't limit the answer. A
+/// buffer smaller than a block gets nothing, and no error.
 ///
-/// On Windows 98, `fixtures/probe-avi-read-win98` shows the same starts
-/// where its bytes show them, and the same run-on reads. Its buffer has
-/// room for every read, and none reaches the end of the data. So it
-/// shows nothing about small buffers, no buffer, 0 samples,
-/// AVISTREAMREAD_CONVENIENT, or the end of the data, where part of a
-/// block can be left.
+/// Windows 98's AVIFIL32 reads so in `fixtures/probe-avi-read-win98`
+/// and `fixtures/probe-avi-read-convenient`, and Windows 11's in the
+/// reads the rule was first made from. The second probe has
+/// AVISTREAMREAD_CONVENIENT, small buffers, no buffer, and reads at the
+/// end of the data and past it, in two PCM streams, one with 2 bytes left
+/// over after each chunk's blocks.
 ///
-/// These aren't Windows 11's: 0 samples gives nothing, where Windows 11
-/// gave all that was left, in a buffer with room for it. The error past
-/// the end is always AVIERR_NODATA. A last chunk shorter than a block,
-/// which Windows 11 never gives, is one sample, given whole or not at
-/// all to a read that starts there. A read from before it that takes its
-/// last byte counts a last part of a block as a sample.
+/// A last chunk shorter than a block, which neither system was seen to
+/// give, is our own rule: it is one sample, given whole or not at all to
+/// a read that starts there. A read from before it that takes its last
+/// byte counts a last part of a block as a sample.
 fn block_read(
     s: &avi::Stream,
     align: u32,
@@ -1225,7 +1309,7 @@ fn block_read(
     samples: i32,
     room: Option<u32>,
 ) -> Result<(usize, u32, u32, u32), u32> {
-    let (chunk, offset) = s.locate_block(align, from).ok_or(AVIERR_NODATA)?;
+    let (chunk, offset) = s.locate_block(align, from).ok_or(AVIERR_FILEREAD)?;
     let size = s.chunks[chunk].size;
     let mut blocks = if samples == AVISTREAMREAD_CONVENIENT {
         (size / align).max(1) - offset / align
@@ -1261,40 +1345,83 @@ fn block_read(
     Ok((chunk, offset, bytes, count))
 }
 
+/// The count of samples of `align` bytes (blocks, or another stream's
+/// fixed-size samples) that AVIStreamRead's `samples` asks for, given a
+/// buffer of `size` bytes (or a size with no buffer), as Windows 98's
+/// AVIFIL32 counts them in `fixtures/probe-avi-read-convenient`.
+/// AVISTREAMREAD_CONVENIENT stays as it is. 0 is as many as `size` holds:
+/// with a buffer, as many as fit, and with no buffer and a size of 0,
+/// none. Another count below 0 is as many as 7FFFFFFFh bytes hold, which
+/// a buffer then limits.
+fn block_count(samples: i32, size: u32, align: u32) -> i32 {
+    match samples {
+        AVISTREAMREAD_CONVENIENT => samples,
+        0 => (size / align).min(i32::MAX as u32) as i32,
+        _ if samples < 0 => (i32::MAX as u32 / align) as i32,
+        _ => samples,
+    }
+}
+
+/// AVIStreamRead's error where `start` has no data: AVIERR_ERROR with a
+/// `size` of 0, AVIERR_FILEREAD with any other, whether there is a buffer
+/// or not, as Windows 98's AVIFIL32 does in
+/// `fixtures/probe-avi-read-convenient`, past the end of each of its
+/// streams.
+fn past_end(size: u32) -> u32 {
+    if size == 0 {
+        AVIERR_ERROR
+    } else {
+        AVIERR_FILEREAD
+    }
+}
+
 /// AVIStreamRead and IAVIStream::Read(stream, start, samples, buffer,
-/// size, bytes, read): samples from `start`, as Wine reads them, except
-/// in a stream read by blocks (`block_read`), where the header's length
-/// doesn't count. Another stream of fixed-size samples reads across its
-/// chunks, one of variable-size samples one sample, its chunk whole.
-/// With no buffer, how much would be read.
+/// size, bytes, read): samples from `start`, as Windows 98's AVIFIL32
+/// reads them in `fixtures/probe-avi-read-convenient`. With no buffer,
+/// how much would be read. `bytes` and `read` may be null.
+///
+/// - A start before the stream's (dwStart) gives AVIERR_BADPARAM, and
+///   leaves `bytes` and `read` as they were. A start with no data after
+///   it gives `past_end`'s error. Every other error sets both to 0.
+/// - A stream read by blocks (`block_read`) ends where its data ends,
+///   whatever the header's length says.
+/// - A video stream, and another of samples of variable size, has one
+///   sample in each chunk, and a read gives the chunk at `start` whole,
+///   whatever `samples` asks for: AVISTREAMREAD_CONVENIENT, 0, or more
+///   than 1. Its data ends at its last chunk. A buffer of 0 bytes gives
+///   AVIERR_ERROR, and one smaller than the chunk AVIERR_BUFFERTOOSMALL
+///   with the chunk's size in `bytes` and 0 in `read`.
+/// - Another stream of fixed-size samples reads across its chunks and
+///   ends at the header's length, as Wine reads it. The probe has no
+///   such stream, so it counts and fills a buffer by the probe's rules
+///   for fixed-size samples (`block_count`, `block_read`): 0 and other
+///   counts below 0 as there, and a buffer takes whole samples, so one
+///   smaller than a sample gets nothing, and no error.
 fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, start, samples, buffer, size, bytes_out, samples_out] = args else {
         unreachable!()
     };
-    write_32(cpu, bytes_out, 0);
-    write_32(cpu, samples_out, 0);
     let Some((slot, n)) = stream(cpu, this) else {
+        write_32(cpu, bytes_out, 0);
+        write_32(cpu, samples_out, 0);
         return Some(AVIERR_BADHANDLE);
     };
     let s = &file(cpu, slot).avi.streams[n];
     let (first, length) = (s.start(), s.length());
-    let align = s.block_align();
     // Both are LONGs, so a bad file's dwStart can be negative.
     let Ok(from) = u32::try_from(start as i32 as i64 - first as i32 as i64) else {
-        return Some(AVIERR_NODATA);
-    };
-    if align.is_none() && start > first.saturating_add(length) {
-        return Some(AVIERR_NODATA);
-    }
-    let mut samples = samples as i32;
-    let convenient = samples == AVISTREAMREAD_CONVENIENT;
-    if convenient && bytes_out == 0 && samples_out == 0 {
         return Some(AVIERR_BADPARAM);
-    }
-    if let Some(align) = align {
+    };
+    write_32(cpu, bytes_out, 0);
+    write_32(cpu, samples_out, 0);
+    let s = &file(cpu, slot).avi.streams[n];
+    let samples = samples as i32;
+    if let Some(align) = s.block_align() {
         let room = (buffer != 0).then_some(size);
-        let (chunk, offset, bytes, count) = match block_read(s, align, from, samples, room) {
+        let count = block_count(samples, size, align);
+        let (chunk, offset, bytes, count) = match block_read(s, align, from, count, room) {
             Ok(read) => read,
+            Err(AVIERR_FILEREAD) => return Some(past_end(size)),
             Err(error) => return Some(error),
         };
         if buffer != 0 {
@@ -1309,47 +1436,57 @@ fn stream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(AVIERR_OK);
     }
     let sample_size = s.sample_size();
-    if convenient {
-        samples = size.checked_div(sample_size).map_or(1, |n| n as i32);
-    }
-    let from = from as i64;
-    let samples = (samples.max(0) as i64).min(length as i64 - from).max(0) as u32;
-    if samples == 0 {
-        return Some(AVIERR_OK);
-    }
     let handle = file(cpu, slot).handle;
     if sample_size != 0 {
+        // `from` and not `start`: with a negative dwStart, `start` can be
+        // past the end as a number below `first`.
+        if from >= length {
+            return Some(past_end(size));
+        }
+        let mut samples = match block_count(samples, size, sample_size) {
+            AVISTREAMREAD_CONVENIENT => size / sample_size,
+            count => count as u32,
+        };
+        samples = samples.min(length - from);
+        if buffer != 0 {
+            samples = samples.min(size / sample_size);
+        }
+        if samples == 0 {
+            return Some(AVIERR_OK);
+        }
         if buffer == 0 {
             write_32(cpu, bytes_out, samples.saturating_mul(sample_size));
             write_32(cpu, samples_out, samples);
             return Some(AVIERR_OK);
         }
-        let Some(at) = file(cpu, slot).avi.streams[n].locate(from as u32) else {
-            return Some(AVIERR_NODATA);
+        let Some(at) = file(cpu, slot).avi.streams[n].locate(from) else {
+            return Some(past_end(size));
         };
+        // At most `size`, as the buffer takes whole samples. Fewer where
+        // the data ends before dwLength.
         let want = samples as u64 * sample_size as u64;
-        let (done, error) = read_chunks(cpu, slot, n, at, buffer, want.min(size as u64));
+        let (done, error) = read_chunks(cpu, slot, n, at, buffer, want);
         if error != AVIERR_OK {
             return Some(error);
         }
         write_32(cpu, bytes_out, done);
         write_32(cpu, samples_out, done / sample_size);
-        return Some(if done as u64 == want {
-            AVIERR_OK
-        } else {
-            AVIERR_BUFFERTOOSMALL
-        });
+        return Some(AVIERR_OK);
     }
-    // One sample of its own size.
+    // One sample of its own size, whatever the count.
     let Some(c) = file(cpu, slot).avi.streams[n]
         .chunks
         .get(from as usize)
         .copied()
     else {
-        return Some(AVIERR_NODATA);
+        return Some(past_end(size));
     };
     if buffer != 0 {
+        if size == 0 {
+            return Some(AVIERR_ERROR);
+        }
         if size < c.size {
+            write_32(cpu, bytes_out, c.size);
             return Some(AVIERR_BUFFERTOOSMALL);
         }
         let Some(data) = read_at(cpu, handle, c.offset, c.size) else {
@@ -1905,7 +2042,7 @@ mod tests {
     fn block_reads_run_into_a_short_last_chunk() {
         // Blocks of 4: samples 0 to 2 and 3 to 5, with 2 bytes left over
         // after each, and the short last chunk, 6. Our own rule: Windows
-        // 11 never gives that chunk, and the Windows 98 probe has none.
+        // 11 never gives that chunk, and the Windows 98 probes have none.
         let s = stream(0, &[(14, KEY), (14, KEY), (3, KEY)]);
         let read = |from, samples, room| block_read(&s, 4, from, samples, Some(room));
         assert_eq!(read(0, 100, 1000), Ok((0, 0, 31, 8)));
@@ -1921,6 +2058,6 @@ mod tests {
         assert_eq!(read(6, 1, 3), Ok((2, 0, 3, 1)));
         assert_eq!(read(6, 1, 2), Err(AVIERR_BUFFERTOOSMALL));
         assert_eq!(read(6, 0, 3), Ok((2, 0, 0, 0)));
-        assert_eq!(read(7, 1, 1000), Err(AVIERR_NODATA));
+        assert_eq!(read(7, 1, 1000), Err(AVIERR_FILEREAD));
     }
 }

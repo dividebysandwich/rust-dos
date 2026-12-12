@@ -1,0 +1,19 @@
+main, 1.10.1 (dc7da15), release build:
+rust-dos 1.10.1 | features has coverage: False
+trace:    2999528 entries, 8 distinct CS:IP, 1373484410 bytes of JSON, 0 dropped
+coverage: not offered by this build
+
+e3621b8b3, release build:
+rust-dos 1.10.1 | features has coverage: True
+trace:    2999528 entries, 8 distinct CS:IP, 1373574398 bytes of JSON, 0 dropped
+coverage: 2999528 hits, 8 distinct CS:IP, 657 bytes of JSON; executed 2999528 in all segments, at 8 addresses
+ranges:   00005BC5+21
+  05AA:0125  len 2  hits  2997876  trace  2997876
+  05AA:0127  len 6  hits      236  trace      236
+  05AA:012D  len 6  hits      236  trace      236
+  05AA:0133  len 1  hits      236  trace      236
+  05AA:0134  len 2  hits      236  trace      236
+  05AA:0136  len 2  hits      236  trace      236
+  05AA:0138  len 1  hits      236  trace      236
+  05AA:0139  len 1  hits      236  trace      236
+same addresses and counts as the trace: True

@@ -576,7 +576,13 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
         mono::apply(&mut composed, mono);
         let mut tinted = native.clone();
         mono::apply(&mut tinted, mono);
-        let mut expected = screen.capture(&composed, &base, mono, (16, 12), false).unwrap().rgba;
+        let expected = screen
+            .capture(&composed, &base, mono, (16, 12), false)
+            .unwrap();
+        let case = format!("overlay {overlay}, manual {manual}, mono {mono:?}");
+        assert_eq!((expected.width, expected.height), (16, 12), "{case}");
+        assert_eq!(expected.rgba.len(), 16 * 12 * 4, "{case}");
+        let mut expected = expected.rgba;
         assert_ne!(expected, composed.rgba, "xBRZ must smooth the diagonal edges");
         if overlay {
             composed.doubled = false;
@@ -605,7 +611,7 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
             .unwrap();
         assert_eq!(screen.texture_size, (8, 6));
         assert_eq!(texture(&screen), tinted.rgba);
-        let mut pixels = vec![0; expected.len()];
+        let mut pixels = vec![0; 16 * 12 * 4];
         // SAFETY: the test owns the current context and reads its window.
         unsafe {
             screen.gl.read_buffer(glow::BACK);
@@ -907,6 +913,12 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             screen.xbrz_uploaded_revision = Some(u32::MAX);
         }
         let actual = screen.capture(&frame, &base, mono, size, false).unwrap();
+        assert_eq!(screen.texture_size, (24, 16), "source at step {step}");
+        assert_eq!(
+            screen.xbrz_frame.source.rgba.len(),
+            24 * 16 * 4,
+            "step {step}"
+        );
         assert_eq!(
             texture(&screen)
                 .iter()
@@ -916,6 +928,12 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             "source at step {step}"
         );
         let expected = reference_capture(&mut screen, &frame, &base, mono, size);
+        let (_, _, w, h) = crate::display::letterbox(screen.window().size_in_pixels(), size);
+        assert!(w > 0 && h > 0, "step {step}, size {size:?}");
+        for capture in [&actual, &expected] {
+            assert_eq!((capture.width, capture.height), (w, h), "step {step}");
+            assert_eq!(capture.rgba.len(), (w * h * 4) as usize, "step {step}");
+        }
         assert_eq!(
             actual
                 .rgba

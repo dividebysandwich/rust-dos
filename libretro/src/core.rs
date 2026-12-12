@@ -420,6 +420,10 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // The machine's notices, such as the built-in Windows starting on
+        // demand, as the program's OSD shows them.
+        let machine = std::mem::take(&mut m.cpu.bus.notices);
+        m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);

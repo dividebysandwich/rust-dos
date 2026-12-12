@@ -1433,9 +1433,12 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Windows 95 machine has only once Internet Explorer is installed (4 or
 /// later for SHLWAPI, 3 or later for WININET); SHFOLDER.DLL, which it
 /// has only with Internet Explorer 5 or a program's setup that brings
-/// it; and RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship
-/// beside its Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has
-/// it only from another product's setup.
+/// it; MSXML.DLL, Internet Explorer's XML parser, which Windows 98 has
+/// from its Internet Explorer 4.01 and Windows 98 SE from its Internet
+/// Explorer 5, and a Windows 95 machine only with one of them; and
+/// RICHED20.DLL, Rich Edit 2.0, which Windows 95 doesn't ship beside its
+/// Rich Edit 1.0 (RICHED32.DLL), so a Windows 95 machine has it only
+/// from another product's setup.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1443,6 +1446,7 @@ fn from_windows_98(file: &str) -> bool {
         super::riched32::DLL20.name,
         super::wininet::DLL.name,
         super::shfolder::DLL.name,
+        super::msxml::DLL.name,
     ]
     .contains(&file)
 }

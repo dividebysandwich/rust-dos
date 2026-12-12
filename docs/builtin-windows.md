@@ -20,13 +20,16 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** set [`win32=true`](../CONFIGURATION.md#emulator),
-  or turn on "Built-in Windows" on the settings window's Emulator page,
-  and type the program's name, as for a DOS program. It runs in
-  protected mode and comes back to the prompt when it ends. With `win32`
-  off, the program's DOS stub runs instead and says it needs Windows.
+- **At the prompt:** type the program's name, as for a DOS program.
+  With [`win32=auto`](../CONFIGURATION.md#emulator), the default, the
+  built-in Windows starts for it, with a notice, and the machine is
+  plain DOS again when it ends. `win32=true` ("on" for "Built-in
+  Windows" on the settings window's Emulator page) has it there from the
+  start. The program runs in protected mode and comes back to the
+  prompt when it ends. With `win32=false`, the program's DOS stub runs
+  instead and says it needs Windows.
 - **From a game profile:** `windows=builtin` in the profile's `[game]`
-  turns `win32` on while the game plays, unless the profile has its own
+  sets `win32=true` while the game plays, unless the profile has its own
   `win32=false` (the settings window writes one when the switch is
   turned off and saved while the game plays); the profile then gets a
   warning.
@@ -83,12 +86,12 @@ Many setups offer to install runtimes from the CD after the game:
 DirectX, QuickTime, a media player, codecs, a browser. Whatever they
 copy, the built-in Windows keeps its own DLLs. A DLL it has, loaded by
 its name or from the system folder, is the built-in one, and COM makes
-its built-in classes before any server the registry names for them.
-The installer's copies stay on drive C:, where a program that opens the
-file or asks for its version sees them, but they don't run. A DLL the
-built-in Windows doesn't have runs from the copy its installer leaves,
-so a runtime is worth installing when it brings what the built-in
-Windows lacks:
+its built-in classes before any server the registry names for them,
+apart from MSXML's (below). The installer's copies stay on drive C:,
+where a program that opens the file or asks for its version sees them,
+but they don't run. A DLL the built-in Windows doesn't have runs from
+the copy its installer leaves, so a runtime is worth installing when it
+brings what the built-in Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
   DirectX 8.0a, or 9.0c with `win32_version=98` or `98se`, and DirectX
@@ -125,6 +128,14 @@ Windows lacks:
   versions finds the built-in files newer and keeps them, and a copy
   that replaces them isn't loaded either, so the 16-bit Indeo codecs it
   brings aren't used (#2306).
+- **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
+  `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
+  of Windows 98 SE's Internet Explorer 5, whose XML DOM document
+  `Microsoft.XMLDOM` makes, as Etherlords uses it. A setup that
+  registers MSXML 3, as Etherlords II's does, makes its MSXML3.DLL the
+  server of that class, and COM then makes the class from it, as
+  Windows does, along with the classes only MSXML 3 has, such as
+  `Msxml2.DOMDocument`.
 - **Visual Basic runtimes:** install one when a program says it needs
   `MSVBVM50.DLL` or `MSVBVM60.DLL`, which the built-in Windows doesn't
   have. If the package's setup doesn't run, open it with 7-Zip and copy
@@ -239,6 +250,14 @@ Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)
 aren't used yet.
+
+### Its programs with `win32=auto`
+
+With `win32=auto`, the built-in programs below, Notepad, WinHelp,
+RegEdit, RunDLL32 and `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a
+directory listing until the built-in Windows starts, but the DOS prompt,
+a batch file and DOS's EXEC find them by their paths, and starting one
+starts the built-in Windows.
 
 ### Notepad
 
@@ -358,6 +377,11 @@ see these differences:
   WM_NCPAINT and WM_ERASEBKGND at another time than on Windows.
 - A child with a border gets its frame later, with one more WM_PAINT
   and WM_NCPAINT after UpdateWindow.
+- PeekMessage filtered on a child finds the child's WM_PAINT while its
+  parent's is still to come, where Windows gives none until the parent
+  has painted (`fixtures/probe-child-invalidate`).
+- WM_NCPAINT's wParam is 1, where Windows passes a region when only part
+  of the window is invalid.
 
 ### Direct3D's devices
 

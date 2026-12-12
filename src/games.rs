@@ -322,6 +322,8 @@ pub fn same_launch<'a>(
 /// the commands that start it.
 #[derive(Debug)]
 pub struct Prepared {
+    /// The machine configuration actually read for this launch.
+    pub launcher: Option<PathBuf>,
     pub name: String,
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
@@ -381,6 +383,21 @@ fn lock_saves(saves: &Path) -> Result<Option<SavesLock>, String> {
 /// The profile `text` (of the game `id`) over the settings `base`: what it
 /// sets, and the rest as `base` has it. Paths in it are relative to `dir`.
 pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&Path>) -> Result<Prepared, String> {
+    prepare_with_launcher(id, base, text, dir, home, None)
+}
+
+pub type LauncherOverrides<'a> = dyn Fn(&mut Settings) -> Result<(), String> + 'a;
+
+/// A front end that supports linked launchers supplies the same
+/// overrides it applies to the startup file. The profile goes last.
+pub fn prepare_with_launcher(
+    id: &str,
+    base: &Settings,
+    text: &str,
+    dir: &Path,
+    home: Option<&Path>,
+    configure: Option<&LauncherOverrides<'_>>,
+) -> Result<Prepared, String> {
     let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
@@ -391,6 +408,22 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         let missing = "has no commands to start the game ([autoexec] or [launch])";
         return Err(format!("The profile {} {}", id, missing));
     }
+    // Load only settings. Running a launcher's commands again could
+    // start the installer in place of the installed shortcut.
+    let machine = if let (Some(file), Some(configure)) = (&own.game_launcher, configure) {
+        let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let folder = file.parent().unwrap_or(dir);
+        let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
+        if !config.errors.is_empty() {
+            return Err(format!("{}: {}", file.display(), config.errors.join("; ")));
+        }
+        let mut settings = Settings::from_config(&config);
+        configure(&mut settings)?;
+        Some(settings)
+    } else {
+        None
+    };
+    let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
     let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
@@ -407,12 +440,12 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         // `win32` line turns that off (the settings window writes one
         // there when it is turned off and saved while the game plays).
         Some("builtin") => {
-            if own.win32 == Some(false) {
+            if own.win32 == Some(config::Win32Mode::Off) {
                 let warning = "windows=builtin, but win32=false: \
                                the game's programs run their DOS stubs";
                 warnings.push(warning.to_string());
             } else {
-                settings.win32 = true;
+                settings.win32 = config::Win32Mode::On;
             }
             if boots {
                 warnings.push("windows=builtin, but [autoexec] boots a system".to_string());
@@ -429,6 +462,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
     Ok(Prepared {
+        launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
         settings,
         drives: own.drives,
@@ -487,6 +521,16 @@ pub fn saves_dir(games: &Path) -> PathBuf {
 /// read-only. The saves are held while the game plays (`SavesLock`): an
 /// error if another rust-dos plays it.
 pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result<(), String> {
+    if set_saves_overlays(prepared, id, saves) {
+        prepared.saves_lock = lock_saves(&saves.join(id))?;
+    }
+    Ok(())
+}
+
+/// What `overlay_drives` does to the drives, without holding the saves
+/// folder or making anything: each drive whose changes go to the game's
+/// saves gets its folder there as its overlay. Whether any did.
+pub fn set_saves_overlays(prepared: &mut Prepared, id: &str, saves: &Path) -> bool {
     let saves = saves.join(id);
     let mut overlaid = false;
     for spec in &mut prepared.drives {
@@ -503,10 +547,7 @@ pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result
         opts.overlay = Some(saves.join(crate::disk::drive_key(spec.drive)));
         overlaid = true;
     }
-    if overlaid {
-        prepared.saves_lock = lock_saves(&saves)?;
-    }
-    Ok(())
+    overlaid
 }
 
 /// Take the game `id` back to how it was installed: its folder in the
@@ -590,7 +631,8 @@ pub fn add_manual_file(dir: &Path, id: &str, path: &Path, home: Option<&Path>) -
         Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
         Err(_) => crate::mount::contract_home(path, home),
     };
-    hostfs::write(&file, add_manual(&text, &value)).map_err(|e| format!("{}: {}", file.display(), e))
+    let text = config::output_text(dir, add_manual(&text, &value));
+    hostfs::write(&file, text).map_err(|e| format!("{}: {}", file.display(), e))
 }
 
 /// The folder of the game `id`'s extras, beside its profile in the games
@@ -731,7 +773,7 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
                 let reg = dir.join(format!("{}.reg", id));
                 hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
             }
-            hostfs::write(&path, with_uuid(&text))
+            hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
             return Ok((id, name, Vec::new()));
         }
@@ -744,8 +786,9 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
     let id = slug(&imported.name, &taken);
     let path = dir.join(format!("{}.conf", id));
+    let text = config::output_text(dir, with_uuid(&imported.profile_text(home)));
     hostfs::create_dir_all(dir)
-        .and_then(|()| hostfs::write(&path, with_uuid(&imported.profile_text(home))))
+        .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
     Ok((id, imported.name, imported.warnings))
 }
@@ -795,6 +838,9 @@ fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> Str
             }
             (Some("achievements"), Some((_, value))) if !crate::achievements::hash::is_hash(value.trim()) => {
                 moved(value).map(|path| format!("achievements={}", path))
+            }
+            (Some("launcher"), Some((_, value))) => {
+                moved(value).map(|path| format!("launcher={path}"))
             }
             _ => None,
         };
@@ -1001,7 +1047,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
             }
         }
     }
-    let text = with_uuid(&text);
+    let text = config::output_text(dir, with_uuid(&text));
     let remade = remade.map(|(id, _)| id);
     // Its profile made before, or neither a profile nor a folder there
     // already.
@@ -1517,7 +1563,7 @@ mod tests {
     fn a_launch_profile_has_its_drives_and_launch() {
         let base = Settings::default();
         let current = Settings {
-            win32: true,
+            win32: config::Win32Mode::On,
             ..Settings::default()
         };
         let spec = |drive, path: &str| MountSpec {
@@ -1547,7 +1593,7 @@ mod tests {
             text
         );
         let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
-        assert!(prepared.settings.win32, "windows=builtin turns it on");
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On, "windows=builtin turns it on");
         let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
         assert_eq!(letters, [2, 3]);
         assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
@@ -1639,6 +1685,35 @@ mod tests {
         assert!(valid_uuid(&uuid));
         let warned = config::parse("[game]\nuuid=nope\nyear=93\n", Path::new("/"), None);
         assert_eq!(warned.warnings.len(), 2, "{:?}", warned.warnings);
+    }
+
+    #[test]
+    fn a_linked_launcher_supplies_settings_but_never_commands_or_drives() {
+        let file = crate::test_dir::path("launcher.conf");
+        std::fs::write(
+            &file,
+            "[emulator]\nscale=2\ncycles=3000\n[drives]\nC=setup\n[autoexec]\nINSTALL\n",
+        )
+        .unwrap();
+        let profile = "[game]\nlauncher=launcher.conf\n[emulator]\ncycles=9000\n[autoexec]\nPLAY\n";
+        let prepared = prepare_with_launcher(
+            "game",
+            &Settings::default(),
+            profile,
+            file.parent().unwrap(),
+            None,
+            Some(&|s| {
+                s.fullscreen = true;
+                Ok(())
+            }),
+        )
+        .unwrap();
+        assert_eq!(prepared.launcher, Some(file));
+        assert_eq!(prepared.settings.scale, 2);
+        assert!(prepared.settings.fullscreen);
+        assert_eq!(prepared.settings.cycles, CpuSpeed::Fixed(9000));
+        assert!(prepared.drives.is_empty());
+        assert_eq!(prepared.autoexec, ["PLAY"]);
     }
 
     #[test]
@@ -2057,7 +2132,7 @@ mod tests {
         let text = "[game]\nname=Oni\nwindows=builtin\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         let booted = "[game]\nwindows=builtin\n[autoexec]\nboot -l c\n";
         let prepared = prepare("x", &Settings::default(), booted, Path::new("/"), None).unwrap();
         assert_eq!(prepared.warnings, ["windows=builtin, but [autoexec] boots a system"]);
@@ -2066,12 +2141,12 @@ mod tests {
         // .exe runs its DOS stub.
         let off = "[game]\nwindows=builtin\n\n[emulator]\nwin32=false\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off);
         let warning = "windows=builtin, but win32=false: the game's programs run their DOS stubs";
         assert_eq!(prepared.warnings, [warning]);
-        let on = Settings { win32: true, ..Settings::default() };
+        let on = Settings { win32: config::Win32Mode::On, ..Settings::default() };
         let prepared = prepare("oni", &on, off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32, "the profile's line wins over the configuration's");
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off, "the profile's line wins");
     }
 
     #[test]
@@ -2080,7 +2155,7 @@ mod tests {
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         let warning = "windows=image needs [autoexec] to BOOT a Windows disk image";
         assert_eq!(prepared.warnings, [warning]);
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Auto, "the configuration's");
         let text = "[game]\nwindows=image\n[autoexec]\nBOOT -l C\n";
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
@@ -2140,7 +2215,7 @@ mod tests {
         // Prepared as a launch does, it has the built-in Windows and the
         // profile's Windows settings.
         let prepared = prepare(&id, &Settings::default(), &made, &games, None).unwrap();
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
         assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
         // Its registry file came with it.

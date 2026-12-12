@@ -3,7 +3,7 @@
 use super::types::parse_bool;
 use super::{
     AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
-    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
     parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
@@ -64,6 +64,15 @@ pub fn parse_memsize(value: &str) -> Result<usize, String> {
 
 /// Parse config text. Relative drive paths resolve against `base_dir`.
 pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
+    let host_path = |value: &str| {
+        if crate::hostdirs::portable().is_some() {
+            return crate::mount::expand_host_path(value, base_dir, home);
+        }
+        match (value.strip_prefix("~/"), home) {
+            (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
+            _ => PathBuf::from(value),
+        }
+    };
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut config = Config::default();
     let mut warnings = Vec::new();
@@ -172,10 +181,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "capture_dir" => {
                             let value = value.trim_matches('"');
-                            config.capture_dir = Some(match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            });
+                            config.capture_dir = Some(host_path(value));
                         }
                         "machine" => match Adapter::parse(value) {
                             Some(adapter) => config.machine = Some(adapter),
@@ -267,10 +273,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         }
                         "verite_rom" => {
                             let value = value.trim_matches('"');
-                            let path = match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            };
+                            let path = host_path(value);
                             config.verite_rom = (!value.is_empty()).then_some(path);
                         }
                         "verite_irq" => match value.parse::<u8>() {
@@ -401,9 +404,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.dpmi = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32" => match parse_bool(value) {
-                            Some(on) => config.win32 = Some(on),
-                            None => warn(format!("invalid win32 '{}' (true or false)", value)),
+                        "win32" => match Win32Mode::parse(value) {
+                            Some(mode) => config.win32 = Some(mode),
+                            None => warn(format!("invalid win32 '{value}' (auto, true or false)")),
                         },
                         "win32_setup_list" => match parse_bool(value) {
                             Some(on) => config.win32_setup_list = Some(on),
@@ -411,10 +414,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         },
                         "win32_dlls" => {
                             let value = value.trim_matches('"');
-                            let path = match (value.strip_prefix("~/"), home) {
-                                (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
-                                _ => PathBuf::from(value),
-                            };
+                            let path = host_path(value);
                             config.win32_dlls = (!value.is_empty()).then_some(path);
                         }
                         "win32_dlls_replace" => {
@@ -703,6 +703,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 if section == Section::Game {
                     match key.to_ascii_lowercase().as_str() {
                         "name" if !value.is_empty() => config.game_name = Some(value.to_string()),
+                        "launcher" if !value.is_empty() => {
+                            config.game_launcher =
+                                Some(crate::mount::expand_host_path(value, base_dir, home));
+                        }
                         "name" => warn("the game's name is empty".to_string()),
                         "year" if value.is_empty() => {}
                         "year" => match crate::games::parse_year(value) {
@@ -799,6 +803,16 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 if section == Section::Printer {
                     if let Err(e) = config.printer.set(key, value, home) {
                         warn(e);
+                    } else if crate::hostdirs::portable().is_some() && !value.is_empty() {
+                        match key.to_ascii_lowercase().as_str() {
+                            "docpath" => {
+                                config.printer.docpath = host_path(value.trim_matches('"'))
+                            }
+                            "fontpath" => {
+                                config.printer.fontpath = Some(host_path(value.trim_matches('"')))
+                            }
+                            _ => {}
+                        }
                     }
                     continue;
                 }

@@ -376,13 +376,20 @@ try: those games then run as on plain DOS.
 
 # Built-in Windows {#win32}
 
-Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
-it **on**, type a Windows program's name at the DOS prompt, as for a DOS
-program, and it runs on rust-dos's own Windows. With it **off**, the
-program's DOS stub runs instead and says it needs Windows. It is the
-recommended way to run Windows games; one that needs a real Windows
-driver runs on a Windows booted from a disk image instead. A change
-takes effect at the DOS prompt.
+Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
+a Windows program's name at the DOS prompt, as for a DOS program, and it
+runs on rust-dos's own Windows. It is the recommended way to run Windows
+games; one that needs a real Windows driver runs on a Windows booted
+from a disk image instead.
+
+- **auto** (the default) starts it when a Windows program runs, with a
+  notice on the screen, and the machine is plain DOS again once that
+  program ends: before and after, `C:\WINDOWS` has none of its files.
+- **on** has it there from the start, with its files in `C:\WINDOWS`.
+- **off** never starts it: a Windows program's DOS stub runs instead and
+  says it needs Windows.
+
+A change takes effect at the DOS prompt.
 
 # Windows color depth {#win32-depth}
 
@@ -670,13 +677,23 @@ and **F7** find them again after a restart. When **off**, the history lasts
 only until Rust-DOS quits. A line that begins with a space is never kept.
 The `HISTORY` command lists the lines, and `HISTORY CLEAR` forgets them.
 
-# Check for new versions {#version-check}
+# Portable mode {#portable-mode}
+
+Choose **On** and restart Rust-DOS. A new setup keeps its settings and
+library in `portable-data` beside the program. This saves immediately.
+Existing files stay in place. **Off** restores normal startup, which
+still uses a `rust-dos.conf` beside the program if one exists. Passing
+`--portable` forces portable mode for that run. Use **Games > C** to see
+the current locations.
+
+# Check for updates {#version-check}
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
 under the box above the first DOS prompt names it. Only the version number
 is fetched; nothing about you or your games is sent. **Off** skips the
-check. The change takes effect at the next start.
+check. Press **F2** to save in the base configuration before starting a
+game profile. The change takes effect at the next start.
 
 # Auto-apply Almanac settings {#almanac-auto}
 

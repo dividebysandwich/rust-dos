@@ -217,6 +217,20 @@ impl Codec {
         self.0.is_none()
     }
 
+    /// The length of the frame that starts with `head`, from its own
+    /// header, for a codec whose driver reads the frame to there: Windows
+    /// 98 SE's Cinepak reads a frame to the 24-bit length in its first
+    /// four bytes, whatever the input format's biSizeImage says
+    /// (fixtures/probe-cinepak-size-image). None for the others.
+    pub fn own_length(&self, head: &[u8]) -> Option<usize> {
+        match (&self.0, head) {
+            (Some(Decoder::Cinepak(_)), [_, a, b, c, ..]) => {
+                Some(usize::from(*a) << 16 | usize::from(*b) << 8 | usize::from(*c))
+            }
+            _ => None,
+        }
+    }
+
     /// Takes the colours and depth of `format`, a stream of the same
     /// codec and size as the decoder's, for the frames that follow. Only
     /// Microsoft Video 1 reads them: an 8-bit stream's frames are
@@ -306,6 +320,28 @@ impl Codec {
                 } else {
                     super::indeo3::indexes(planes, size, chroma_width, zoom)
                 })
+            }
+            _ => None,
+        }
+    }
+
+    /// The last picture of an Indeo 5 decoder as ir50_32.dll gives it
+    /// in 8 bits, `zoom` times its size: rows of indexes of its own
+    /// palette from the top (`indeo5`). None for another codec or a
+    /// picture of another size.
+    pub fn indeo_5_indexes(&self, width: u32, height: u32, zoom: u32) -> Option<Vec<u8>> {
+        match self.0.as_ref()? {
+            Decoder::Indeo5(d) => {
+                let (y, u, v) = (d.y()?, d.u()?, d.v()?);
+                if (y.width, y.height) != (width as usize, height as usize) {
+                    return None;
+                }
+                fn plane<'a>(p: &oxideav_indeo::indeo5::Iv50Plane<'a>) -> super::indeo5::Plane<'a> {
+                    (p.data, p.width, p.height, p.stride)
+                }
+                let indexes =
+                    super::indeo5::indexes(plane(&y), plane(&u), plane(&v), zoom as usize);
+                Some(indexes)
             }
             _ => None,
         }
@@ -1035,8 +1071,9 @@ mod tests {
         assert!(Codec::new(&format(0, 320, 240)).is_empty());
     }
 
-    /// What ICInfo says is installed is what the decoders take, and the
-    /// other way round.
+    /// The built-in codecs that ICInfo lists are what the decoders take,
+    /// and the other way round. Those that SYSTEM.INI names come after
+    /// them, with no decoder.
     #[test]
     fn installed_codecs_are_the_decoded_ones() {
         for (fourcc, _) in INSTALLED {

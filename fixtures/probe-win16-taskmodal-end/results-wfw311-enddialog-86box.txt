@@ -1,0 +1,11 @@
+before wp=0000 lp=00000000 W.enabled=1 box.window=0 box.visible=0 active=W
+WM_ENABLE wp=0000 lp=00000000 W.enabled=0 box.window=0 box.visible=0 active=W
+WM_NCACTIVATE wp=0000 lp=00001994 W.enabled=0 box.window=0 box.visible=0 active=W
+WM_ACTIVATE wp=0000 lp=00001994 W.enabled=0 box.window=0 box.visible=0 active=W
+W is 190C, the box 1994
+timer: EndDialog of the box wp=0000 lp=00000000 W.enabled=0 box.window=1 box.visible=1 active=box
+WM_ACTIVATEAPP wp=0000 lp=000006FF W.enabled=0 box.window=1 box.visible=0 active=other
+MessageBox returned 1
+after wp=0000 lp=00000000 W.enabled=0 box.window=0 box.visible=0 active=other
+after messages wp=0000 lp=00000000 W.enabled=0 box.window=0 box.visible=0 active=other
+done

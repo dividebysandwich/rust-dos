@@ -16,6 +16,7 @@ use crate::win32::user32::message::{WM_COMMAND, WM_DRAWITEM, WM_INITDIALOG, WM_M
 const CBN_SELCHANGE: u32 = 1;
 const LBN_SELCHANGE: u32 = 1;
 const LBN_DBLCLK: u32 = 2;
+const BN_CLICKED: u32 = 0;
 /// The code of the hook's LBSELCHSTRING message for a new selection.
 const CD_LBSELCHANGE: u32 = 0;
 /// Long names in the lists (OFN_LONGNAMES).
@@ -108,6 +109,13 @@ const T_TEXT: u16 = OLD_FIRST + 5;
 const T_OK: u16 = OLD_FIRST + 6;
 const T_CONFIRM: u16 = OLD_FIRST + 7;
 const T_FILEOK: u16 = OLD_FIRST + 8;
+const T_NAME_ONLY: u16 = OLD_FIRST + 9;
+const T_ENTER: u16 = OLD_FIRST + 10;
+const T_PICKED: u16 = OLD_FIRST + 11;
+/// T_DRIVE's word: the File name box's text was read just before
+/// (T_TEXT). Its calls in a state saved by an older rust-dos have none,
+/// and keep the File name box as it is.
+const READ: u32 = 1;
 
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
     let dlg = c.hwnd;
@@ -153,13 +161,41 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         }
         T_DRIVE => {
             if let Some(&drive) = d.drives.get(index as usize) {
-                let dir = kernel32::current_directory(cpu, drive);
-                scan(cpu, &mut d, &dir, &mut o);
+                // A 16-bit program's dialog shows the drive's current
+                // folder, a Win32 program's on Windows 98 the drive's
+                // root (fixtures/probe-old-file-dialog, dialog 5).
+                let dir = if win16_caller(cpu, &d) {
+                    kernel32::current_directory(cpu, drive)
+                } else {
+                    format!("{}:\\", (b'A' + drive) as char)
+                };
+                if scan(cpu, &mut d, &dir, &mut o) && c.word(0) == READ {
+                    name_only(cpu, &d, &mut o);
+                }
             }
             selected(&d, &mut o, CMB2, index);
         }
         T_TEXT => {
             d.text = scratch_text(cpu, c, B_TEXT, TEXT_SIZE);
+        }
+        T_NAME_ONLY => {
+            d.text = scratch_text(cpu, c, B_TEXT, TEXT_SIZE);
+            name_only(cpu, &d, &mut o);
+        }
+        T_PICKED => d.selected = index as i32,
+        // Measured on Windows for Workgroups 3.11 and Windows 98
+        // (fixtures/probe-old-file-dialog): Enter after an arrow key
+        // opens the folder selected. It is OK with only LB_SETCURSEL
+        // before it, or with the folder shown selected.
+        T_ENTER => {
+            let shown = open_folders(&d.dir).saturating_sub(1) as u32;
+            match d.look_in.get(index as usize).cloned() {
+                Some((dir, _)) if d.selected >= 0 && index != shown => {
+                    scan(cpu, &mut d, &dir, &mut o);
+                    selected(&d, &mut o, LST2, index);
+                }
+                _ => press_ok(cpu, dlg, &mut o),
+            }
         }
         T_OK => ok(cpu, &mut d, c.last & 3 == 1, &mut o),
         T_CONFIRM => {
@@ -176,6 +212,77 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         *slot = d;
     }
     o.0
+}
+
+/// A folder is selected, or another drive shown: a file name or a pattern
+/// with a path (the text read before, `d.text`) keeps only its name, as it
+/// is, so that OK saves or opens it in the folder shown, as Windows 98 and
+/// Windows for Workgroups 3.11 do for a Win16 and a Win32 program, in a save
+/// and an open dialog (fixtures/probe-old-file-dialog).
+fn name_only(cpu: &Cpu, d: &FileDlg, o: &mut Ops) {
+    let text = d.text.trim();
+    if !text.contains([':', '\\', '/']) {
+        return;
+    }
+    let name = &text[name_offset(&text.replace('/', "\\"))..];
+    if name.is_empty() {
+        return;
+    }
+    o.set_item_text(cpu, d.hwnd, EDT1, name);
+}
+
+/// OK: the file name, then whether it opens read-only, then T_OK.
+fn press_ok(cpu: &mut Cpu, dlg: u32, o: &mut Ops) {
+    o.get_item_text(cpu, dlg, EDT1);
+    o.then(T_TEXT, &[]);
+    o.user(cpu, "SendDlgItemMessageA", &[dlg, CHX1, BM_GETCHECK, 0, 0]);
+    o.then(T_OK, &[]);
+}
+
+/// Whether the dialog's control `id` has the focus.
+fn focus_on(cpu: &mut Cpu, dlg: u32, id: u32) -> bool {
+    let control = item(cpu, dlg, id);
+    control != 0 && user32::input::focus(cpu) == control
+}
+
+/// Whether a Win16 program called the dialog (`FileDlg::win16`).
+fn win16_caller(cpu: &Cpu, d: &FileDlg) -> bool {
+    d.win16
+        .unwrap_or_else(|| crate::win16::current_task(cpu).is_some())
+}
+
+/// Whether the dialog is Windows 3.1's (`FileDlg::win31`).
+fn win31_dialog(cpu: &Cpu, d: &FileDlg) -> bool {
+    d.win31.unwrap_or_else(|| {
+        crate::win16::has_task_shim(cpu, crate::win32::shims::Shim::Win31FileDialog)
+    })
+}
+
+/// `text` in upper or lower case, as AnsiUpper and AnsiLower make it in
+/// the ANSI code page.
+fn ansi_case(cpu: &Cpu, text: &str, upper: bool) -> String {
+    let page = crate::win32::nls::ansi(cpu);
+    let bytes = crate::dosstr::to_bytes(text);
+    crate::dosstr::from_bytes(&user32::text::ansi_case_text(page, &bytes, upper))
+}
+
+/// The program's file name in its lpstrFile, as far as nMaxFile, put in
+/// upper or lower case in place (`ansi_case`).
+fn case_program_file(cpu: &mut Cpu, d: &FileDlg, upper: bool) {
+    let file = cpu.bus.guest_read_32(d.ofn + 4 * O_FILE as u32);
+    let max = cpu.bus.guest_read_32(d.ofn + 4 * O_MAX_FILE as u32) as usize;
+    if file == 0 || max == 0 {
+        return;
+    }
+    let Some(mut bytes) = user32::bytes_at(cpu, file) else {
+        return;
+    };
+    bytes.truncate(max);
+    let page = crate::win32::nls::ansi(cpu);
+    let cased = user32::text::ansi_case_text(page, &bytes, upper);
+    if cased != bytes && cpu.bus.guest_probe(file, cased.len(), true) {
+        cpu.bus.guest_write_bytes(file, &cased);
+    }
 }
 
 /// Tell the hook of a new selection in `control` (LBSELCHSTRING).
@@ -238,6 +345,21 @@ fn init(cpu: &mut Cpu, dlg: u32, id: u32) -> Option<(Ops, u32)> {
         d.filter.clone()
     } else {
         d.file.clone()
+    };
+    // Windows 3.1 shows it in lower case (`Shim::Win31FileDialog`), and
+    // the program's lpstrFile has it so too, which it finds after Cancel
+    // (results-dlg16-wfw311-86box.txt, dialog 6). Windows 98 shows it as
+    // the program gives it, but a 16-bit program's pattern in lower case
+    // (results-dlg16-win98se-86box.txt, dialogs 8 and 10).
+    let win31 = win31_dialog(cpu, &d);
+    if win31 && !d.file.is_empty() {
+        case_program_file(cpu, &d, false);
+    }
+    let pattern = text.contains(['*', '?']) && win16_caller(cpu, &d);
+    let text = if win31 || pattern {
+        ansi_case(cpu, &text, false)
+    } else {
+        text
     };
     o.set_item_text(cpu, dlg, EDT1, &text);
     d.drives = drives(cpu);
@@ -317,6 +439,7 @@ fn scan(cpu: &mut Cpu, d: &mut FileDlg, dir: &str, o: &mut Ops) -> bool {
         return false;
     }
     d.dir = full;
+    d.selected = -1;
     let long = d.flags & OFN_LONGNAMES != 0;
     let entries = kernel32::find_entries(cpu, &d.dir, "*").unwrap_or_default();
     let mut files = Vec::new();
@@ -361,6 +484,11 @@ fn scan(cpu: &mut Cpu, d: &mut FileDlg, dir: &str, o: &mut Ops) -> bool {
         o.send_text(cpu, lst2, LB_INSERTSTRING, u32::MAX, name);
     }
     d.look_in = list.into_iter().map(|(_, path, depth)| (path, depth)).collect();
+    // The folder shown is the one selected, each time a folder is shown.
+    // Windows for Workgroups 3.11 highlights it once the list has the
+    // focus after a double click on it and after a change of drive.
+    let open = open_folders(&d.dir).saturating_sub(1) as u32;
+    o.send(cpu, lst2, LB_SETCURSEL, open, 0);
     o.set_item_text(cpu, dlg, STC1, &d.dir.to_ascii_lowercase());
     let drive = d.dir.as_bytes()[0].to_ascii_uppercase().wrapping_sub(b'A');
     if let Some(i) = d.drives.iter().position(|&x| x == drive) {
@@ -389,24 +517,51 @@ fn command(cpu: &mut Cpu, dlg: u32, wp: u32, o: &mut Ops) -> u32 {
             o.then(T_FOLDER, &[]);
             1
         }
+        // OK while the folder list has the focus, as Enter there gives it,
+        // opens the folder selected if it was selected (LBN_SELCHANGE)
+        // since the folder shown was, and isn't that one (T_ENTER); it is
+        // OK otherwise.
+        IDOK if code == BN_CLICKED && focus_on(cpu, dlg, LST2) => {
+            let lst2 = item(cpu, dlg, LST2);
+            o.send(cpu, lst2, LB_GETCURSEL, 0, 0);
+            o.then(T_ENTER, &[]);
+            1
+        }
+        // Selecting a folder, by the mouse or the arrow keys, leaves only
+        // the file's name (fixtures/probe-old-file-dialog).
+        LST2 if code == LBN_SELCHANGE => {
+            o.get_item_text(cpu, dlg, EDT1);
+            o.then(T_NAME_ONLY, &[]);
+            o.send(cpu, control, LB_GETCURSEL, 0, 0);
+            o.then(T_PICKED, &[]);
+            1
+        }
         CMB1 if code == CBN_SELCHANGE => {
             o.send(cpu, control, CB_GETCURSEL, 0, 0);
             o.then(T_TYPE, &[]);
             1
         }
         CMB2 if code == CBN_SELCHANGE => {
+            o.get_item_text(cpu, dlg, EDT1);
+            o.then(T_TEXT, &[]);
             o.send(cpu, control, CB_GETCURSEL, 0, 0);
-            o.then(T_DRIVE, &[]);
+            o.then(T_DRIVE, &[READ]);
             1
         }
         IDOK => {
-            o.get_item_text(cpu, dlg, EDT1);
-            o.then(T_TEXT, &[]);
-            o.user(cpu, "SendDlgItemMessageA", &[dlg, CHX1, BM_GETCHECK, 0, 0]);
-            o.then(T_OK, &[]);
+            press_ok(cpu, dlg, o);
             1
         }
         IDCANCEL => {
+            // Windows 98 leaves a 16-bit program's lpstrFile in upper
+            // case after Cancel too (results-dlg16-win98se-86box.txt,
+            // dialog 6); Windows 3.1's has it in lower case since `init`.
+            if let Some(d) = dialog(cpu, dlg).cloned()
+                && win16_caller(cpu, &d)
+                && !win31_dialog(cpu, &d)
+            {
+                case_program_file(cpu, &d, true);
+            }
             o.user(cpu, "EndDialog", &[dlg, 0]);
             1
         }
@@ -505,7 +660,14 @@ fn finish(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
         let same = extension(&d.path).eq_ignore_ascii_case(&d.def_ext);
         set_ofn_flags(cpu, d, OFN_EXTENSIONDIFFERENT, !same);
     }
-    let path = d.path.clone();
+    // A 16-bit program gets the file, its title too, in upper case on
+    // Windows for Workgroups 3.11 and Windows 98, a Win32 one as it was
+    // typed (fixtures/probe-old-file-dialog).
+    let path = if win16_caller(cpu, d) {
+        ansi_case(cpu, &d.path, true)
+    } else {
+        d.path.clone()
+    };
     if !write_result(cpu, d, &path) {
         set_extended_error(cpu, FNERR_BUFFERTOOSMALL);
         o.user(cpu, "EndDialog", &[d.hwnd, 0]);
@@ -529,7 +691,12 @@ fn draw(cpu: &mut Cpu, dlg: u32, lp: u32) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let (ctl, item_id, item_state, hwnd_item, hdc) = (w[1], w[2], w[4], w[5], w[6]);
+    let (ctl, item_id, mut item_state, hwnd_item, hdc) = (w[1], w[2], w[4], w[5], w[6]);
+    // The folder list highlights its selection only while it has the
+    // focus, as on Windows for Workgroups 3.11.
+    if ctl == LST2 && user32::input::focus(cpu) != hwnd_item {
+        item_state &= !ODS_SELECTED;
+    }
     let Some(d) = dialog(cpu, dlg).cloned() else {
         return Some(0);
     };

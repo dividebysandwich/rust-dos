@@ -531,6 +531,17 @@ pub(crate) fn profile_value(
         .map(<[u8]>::to_vec)
 }
 
+/// The value of `key` in `section` of a profile's text, read as Windows
+/// reads it: the first section of that name and the first line of the
+/// key in it, the quotes around the value taken off. For the files of a
+/// Windows that isn't running, such as the SYSTEM.INI of one in a folder
+/// a game's DOSBox configuration mounts (import/dosbox.rs).
+pub(crate) fn profile_text_value(text: &[u8], section: &[u8], key: &[u8]) -> Option<Vec<u8>> {
+    find(&parse(text), section)
+        .and_then(|s| value_of(s, key))
+        .map(<[u8]>::to_vec)
+}
+
 /// Change the lines of `section` in the profile `file` with `change`, for
 /// the system's own use: SETUPX's UpdateInis (win32/inf.rs). A line is
 /// its key and its value, None for a line without '='. The section is

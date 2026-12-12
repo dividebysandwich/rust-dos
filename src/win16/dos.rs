@@ -352,6 +352,7 @@ pub fn interrupt(cpu: &mut Cpu, vector: u8, mut ctx: Context) {
             super::task::exit(cpu, 0, &ctx);
             return;
         }
+        0x25 | 0x26 => absolute_disk(cpu, &mut ctx, vector == 0x26),
         // A handler a program put in the real-mode vector table, as
         // Windows 98 Setup does for INT 12h to run code of its own in
         // real mode.
@@ -1269,6 +1270,138 @@ fn task_address(cpu: &Cpu, sel: u16, off: u16) -> Option<u32> {
         }
     };
     Some(base.wrapping_add(off as u32))
+}
+
+/// The linear address of the `len` bytes at `sel`:`off` of the task,
+/// when they all lie inside the segment's limit and in memory: None
+/// otherwise, so that a call never reads or writes the memory past the
+/// end of the task's segment, another block of the heap.
+fn task_range(cpu: &Cpu, sel: u16, off: u16, len: u32) -> Option<u32> {
+    let (base, limit, attr) = match super::selector_base(cpu, sel) {
+        Some(found) => found,
+        None => {
+            let system = super::win16_ref(cpu)?.system;
+            let desc = crate::win32::system::gdt_segment(cpu, system, sel)?;
+            (desc.base(), desc.limit(), desc.attr())
+        }
+    };
+    let (first, last) = (off as u32, off as u32 + len.max(1) - 1);
+    let inside = if attr & 0x1C == 0x14 {
+        // An expand-down data segment: the offsets above the limit, up
+        // to FFFFh, or FFFFFFFFh with the B bit.
+        let top = if attr & 0x4000 != 0 { u32::MAX } else { 0xFFFF };
+        first > limit && last <= top
+    } else {
+        last <= limit
+    };
+    let at = base.wrapping_add(first);
+    (inside && super::peek(cpu, at, len as usize).is_some()).then_some(at)
+}
+
+/// INT 25h, or INT 26h with `write`: DOS's absolute disk read (write)
+/// of the drive in AL, with CX sectors from sector DX to DS:BX, or with
+/// CX = FFFFh and DS:BX a packet of the first sector (dword), the count
+/// and the buffer's far pointer. Windows translates the call: the task's
+/// buffer and packet are addressed by selector, and DOS gets them in the
+/// transfer buffer, in pieces of `CHUNK`. As from DOS, the call returns
+/// with a RETF and the flags the INT pushed still on the stack for the
+/// task to pop. On Windows 98 SE a read that succeeds clears CF and
+/// leaves AX as the task passed it; a drive that isn't there fails with
+/// CF set and AX=0207h. A FAT32 drive, which takes INT 21h AX=7305h
+/// instead, fails with AX=0001h, and CF set in the flags left on the
+/// stack too (fixtures/probe-win16-int25).
+fn absolute_disk(cpu: &mut Cpu, ctx: &mut Context, write: bool) {
+    let drive = w(ctx, EAX) as u8;
+    let fat32 = cpu
+        .bus
+        .disk
+        .fat_volume(drive)
+        .is_some_and(|v| v.fat_type() == crate::fat::FatType::Fat32);
+    let flags = ctx.eflags as u16 | if fat32 { CF as u16 } else { 0 };
+    let result = if fat32 { Err(0x0001) } else { disk_sectors(cpu, ctx, write) };
+    match result {
+        Ok(()) => set_cf(ctx, false),
+        Err(ax) => fail(ctx, ax),
+    }
+    let ss = sel(ctx, Seg::SS);
+    let base = super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b);
+    let sp = w(ctx, ESP).wrapping_sub(2);
+    super::write_16(cpu, base.wrapping_add(sp as u32), flags);
+    set_w(ctx, ESP, sp);
+}
+
+/// The sectors of INT 25h or 26h (`write`) in `ctx`, moved between the
+/// task's buffer and DOS in the transfer buffer's pieces, or DOS's error
+/// for AX. A drive that isn't there, or a packet or a buffer of the
+/// sectors that isn't all inside the task's segment, fails the call with
+/// `BAD_REQUEST` before any sector moves.
+fn disk_sectors(cpu: &mut Cpu, ctx: &Context, write: bool) -> Result<(), u16> {
+    use crate::interrupts::int25::BAD_REQUEST;
+    const SECTOR: u32 = crate::diskimage::SECTOR_SIZE as u32;
+    let vector = if write { 0x26 } else { 0x25 };
+    let (tb_seg, tb_base) = tb(cpu);
+    let drive = w(ctx, EAX) as u8;
+    if cpu.bus.disk.drive_kind(drive).is_none() {
+        return Err(BAD_REQUEST);
+    }
+    let packet = w(ctx, ECX) == 0xFFFF;
+    let (ds, bx) = (sel(ctx, Seg::DS), w(ctx, EBX));
+    let (start, count, seg, off) = if packet {
+        let Some(p) = task_range(cpu, ds, bx, 10)
+            .and_then(|at| super::peek(cpu, at, 10))
+        else {
+            cpu.bus.log_string(&format!(
+                "[W16] INT {vector:02X}h: no packet at {ds:04X}:{bx:04X}"
+            ));
+            return Err(BAD_REQUEST);
+        };
+        let word = |i: usize| u16::from_le_bytes([p[i], p[i + 1]]);
+        let start = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        (start, word(4), word(8), word(6))
+    } else {
+        (w(ctx, EDX) as u32, w(ctx, ECX), ds, bx)
+    };
+    let Some(buffer) = task_range(cpu, seg, off, count as u32 * SECTOR) else {
+        cpu.bus.log_string(&format!(
+            "[W16] INT {vector:02X}h: no buffer of {count} sectors at {seg:04X}:{off:04X}"
+        ));
+        return Err(BAD_REQUEST);
+    };
+    let per_piece = (CHUNK / SECTOR) as u16;
+    let mut done = 0u16;
+    loop {
+        let piece = (count - done).min(per_piece);
+        let bytes = piece as u32 * SECTOR;
+        let at = buffer.wrapping_add(done as u32 * SECTOR);
+        // The task's bytes go to DOS for a read too, so that those it
+        // doesn't write come back as they were.
+        to_tb(cpu, at, 0, bytes);
+        let mut regs = *ctx;
+        let first = start.wrapping_add(done as u32);
+        if packet {
+            let at = tb_base + OTHER;
+            let words = [first as u16, (first >> 16) as u16, piece, 0, tb_seg];
+            for (i, word) in words.into_iter().enumerate() {
+                cpu.bus.write_16(at as usize + 2 * i, word);
+            }
+            set_w(&mut regs, EBX, OTHER as u16);
+        } else {
+            set_w(&mut regs, ECX, piece);
+            set_w(&mut regs, EDX, first as u16);
+            set_w(&mut regs, EBX, 0);
+        }
+        let (out, _, _) = call_real(cpu, vector, &regs, tb_seg, tb_seg);
+        if out.eflags & CF != 0 {
+            return Err(w(&out, EAX));
+        }
+        if !write {
+            from_tb(cpu, 0, at, bytes);
+        }
+        done += piece;
+        if done >= count {
+            return Ok(());
+        }
+    }
 }
 
 /// INT 34h-3Dh: the floating-point emulator's calls Microsoft's

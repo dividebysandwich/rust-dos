@@ -1,0 +1,22 @@
+diff --git a/src/interrupts/int21.rs b/src/interrupts/int21.rs
+index fb9f8b0fc..b4d96ccd2 100644
+--- a/src/interrupts/int21.rs
++++ b/src/interrupts/int21.rs
+@@ -257,7 +257,7 @@ pub(crate) fn read_file_at(
+ /// to the files it opened, which have no handle (0FFFFh).
+ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8]) -> Result<u16, u8> {
+     let count = data.len();
+-    let device = cpu.bus.disk.handle_device(sft);
++    let device = { eprintln!("DEVICE write"); cpu.bus.disk.handle_device(sft) };
+     if let Some(n) = device.and_then(CharDevice::com_port)
+         && cpu.bus.serial.ports[n].is_some()
+     {
+@@ -1781,7 +1781,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
+             if !cpu.bus.guest_probe(buf_addr, count, true) {
+                 return;
+             }
+-            let device = cpu.bus.disk.handle_device(sft);
++            let device = { eprintln!("DEVICE read"); cpu.bus.disk.handle_device(sft) };
+             if device == Some(CharDevice::Con) {
+                 let buffer = (cpu.ds(), cpu.dx());
+                 let Some(taken) = read_console(cpu, count, buffer) else { return };

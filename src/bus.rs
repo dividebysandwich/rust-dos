@@ -2011,10 +2011,10 @@ impl Bus {
             self.pic.raise(0);
         }
         if self.sb.as_ref().and_then(|sb| sb.next_event()).is_some_and(|t| t <= now) {
-            self.sb_advance();
+            self.sb_advance(now);
         }
         if self.gus_next_event().is_some_and(|t| t <= now) {
-            self.gus_advance();
+            self.gus_advance(now);
         }
         if self.adlib_gold.is_some() {
             // Its next event may be the OPL3's timer, which is in the past
@@ -2085,9 +2085,8 @@ impl Bus {
     }
 
     /// Run the Sound Blaster's DSP up to the present.
-    fn sb_advance(&mut self) {
+    fn sb_advance(&mut self, now: u64) {
         let _profile = crate::profile::zone(crate::profile::Zone::SbDma);
-        let now = self.clock.now_ticks();
         if let Some(sb) = &mut self.sb {
             sb.advance(now, &mut self.dma, &self.ram);
             self.sync_sb_irq();
@@ -2105,9 +2104,8 @@ impl Bus {
     }
 
     /// Run the Ultrasound up to the present and update its interrupt line.
-    fn gus_advance(&mut self) {
+    fn gus_advance(&mut self, now: u64) {
         let _profile = crate::profile::zone(crate::profile::Zone::Gus);
-        let now = self.clock.now_ticks();
         if let Some(gus) = &mut self.gus {
             if let Some(written) = gus.advance(now, &mut self.dma, &mut self.ram) {
                 self.bump_page_gens(written.start, written.end);
@@ -2157,7 +2155,7 @@ impl Bus {
             gus.write(port, value, now);
             return;
         }
-        self.gus_advance();
+        self.gus_advance(now);
         if let Some(gus) = &mut self.gus {
             gus.write(port, value, now);
         }
@@ -2171,7 +2169,7 @@ impl Bus {
         {
             return gus.read(port);
         }
-        self.gus_advance();
+        self.gus_advance(self.clock.now_ticks());
         let value = self.gus.as_mut().map_or(0xFF, |gus| gus.read(port));
         self.sync_gus_irq();
         self.clock.schedule(self.next_event());
@@ -2183,11 +2181,13 @@ impl Bus {
     /// speaker gate) is heard from now on.
     pub fn audio_catch_up(&mut self) {
         let _profile = crate::profile::zone(crate::profile::Zone::AudioSynth);
-        self.sb_advance();
-        self.gus_advance();
+        // Device service does not advance the emulated clock.
+        let now = self.clock.now_ticks();
+        self.sb_advance(now);
+        self.gus_advance(now);
         self.adlib_gold_advance();
         let rate = crate::opl::RATE as u64;
-        let target = crate::timer::mul_div(self.clock.now_ticks(), rate, crate::timer::PIT_HZ);
+        let target = crate::timer::mul_div(now, rate, crate::timer::PIT_HZ);
         // After a long pause (a debugger stop, a slow host) start afresh
         // rather than render seconds of catch-up.
         if target.saturating_sub(self.audio_frames) > rate / 2 {
@@ -2201,7 +2201,7 @@ impl Bus {
         }
         let frames = target.saturating_sub(self.audio_frames) as usize;
         if frames == 0 {
-            self.speaker_take_in(self.clock.now_ticks() as f64);
+            self.speaker_take_in(now as f64);
             return;
         }
         let first = self.audio_frames;
@@ -2228,7 +2228,7 @@ impl Bus {
             // The speaker held its level through the frames.
             self.speaker_high = 0.0;
             self.speaker_until = frame_tick(target);
-            self.speaker_take_in(self.clock.now_ticks() as f64);
+            self.speaker_take_in(now as f64);
             return;
         }
         let mut settled = quiet;
@@ -2375,7 +2375,7 @@ impl Bus {
         self.audio_settled = settled;
         self.mixer.add_peaks(peaks);
         self.trim_audio();
-        self.speaker_take_in(self.clock.now_ticks() as f64);
+        self.speaker_take_in(now as f64);
     }
 
     /// How long the PC speaker drives its cone out from tick `a` to tick
@@ -2647,7 +2647,7 @@ impl Bus {
                 self.audio_catch_up();
                 // The DSP's time up to the command, so what it starts counts
                 // from now.
-                self.sb_advance();
+                self.sb_advance(self.clock.now_ticks());
                 let mut log = Vec::new();
                 if let Some(sb) = &mut self.sb {
                     sb.write(offset, value, &mut log);
@@ -2668,7 +2668,7 @@ impl Bus {
             0x0 | 0x8 => self.opl.read_status(self.clock.now_micros()),
             0x2 => self.opl.read_status_of(1, self.clock.now_micros()),
             _ => {
-                self.sb_advance();
+                self.sb_advance(self.clock.now_ticks());
                 let value = self.sb.as_mut().map_or(0xFF, |sb| sb.read(offset));
                 self.sync_sb_irq();
                 self.clock.schedule(self.next_event());
@@ -2758,7 +2758,7 @@ impl Bus {
             None => "[ISAPNP] ViBRA16C audio deactivated".to_string(),
         };
         self.log_string(&line);
-        self.sb_advance();
+        self.sb_advance(self.clock.now_ticks());
         self.route_isapnp_audio();
         self.clock.schedule(self.next_event());
     }
@@ -3270,8 +3270,9 @@ impl Bus {
             // up to now first, so the transfers they are in see the change
             // when it happens.
             p if crate::dma::Dma::owns(p) => {
-                self.sb_advance();
-                self.gus_advance();
+                let now = self.clock.now_ticks();
+                self.sb_advance(now);
+                self.gus_advance(now);
                 self.adlib_gold_advance();
                 self.dma.write(p, value);
                 self.sb_dma_write();
@@ -3676,8 +3677,9 @@ impl Bus {
             // The DMA controllers, with the live address and count of a
             // transfer a sound card is running.
             p if crate::dma::Dma::owns(p) => {
-                self.sb_advance();
-                self.gus_advance();
+                let now = self.clock.now_ticks();
+                self.sb_advance(now);
+                self.gus_advance(now);
                 self.adlib_gold_advance();
                 let value = self.dma.read(p);
                 self.clock.schedule(self.next_event());

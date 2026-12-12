@@ -212,12 +212,12 @@ impl BlockData {
                 max = head;
                 continue;
             }
-            let outside: Vec<usize> =
-                (0..n - 1).filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none()).collect();
-            if outside.len() <= SIDE_EXITS {
+            let mut outside =
+                (0..n - 1).filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none());
+            let Some(first_extra) = outside.nth(SIDE_EXITS) else {
                 return Some(data);
-            }
-            max = outside[SIDE_EXITS] + 1;
+            };
+            max = first_extra + 1;
         }
     }
 

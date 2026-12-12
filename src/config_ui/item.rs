@@ -210,6 +210,7 @@ pub(super) enum Item {
     SaveShellHistory,
     /// Ask rust-dos.com at startup whether there is a newer version.
     VersionCheck,
+    PortableMode,
     /// Ask almanac.rust-dos.com for a program's settings as it starts.
     AlmanacAuto,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
@@ -444,7 +445,8 @@ impl Item {
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
             SaveShellHistory => "Save shell history",
-            VersionCheck => "Check for new versions",
+            PortableMode => "Portable mode",
+            VersionCheck => "Check for updates",
             AlmanacAuto => "Auto-apply Almanac settings",
             GameFixes => "Game fixes",
             AlmanacFetch => "Fetch settings from Almanac...",
@@ -597,6 +599,7 @@ impl Item {
             // Only the program reads Select and Start held: the libretro
             // core and the browser would show a switch that does nothing.
             Item::PadMenuHold => frontend.window,
+            Item::PortableMode => frontend.window && frontend.host_files,
             Item::PadKeyboardHold => frontend.osk,
             // The frontend's own sound output has its own buffers.
             Item::AudioBlocksize | Item::AudioPrebuffer => frontend.window,
@@ -663,7 +666,7 @@ impl Item {
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
             // The desktop is the built-in Windows'.
-            Item::Win32Depth => s.win32,
+            Item::Win32Depth => s.win32.runs_programs(),
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -696,7 +699,7 @@ impl Item {
             // At 1x the lines are the card's own, whatever the look.
             Item::VoodooScaleShader => voodoo_opengl(s) && s.voodoo.scale > 1,
             Item::Relay => s.network.online,
-            Item::Win32SetupList => s.win32,
+            Item::Win32SetupList => s.win32.runs_programs(),
             Item::SerialIrq(n) => s.serial.ports[n as usize] != crate::serial::PortType::Off,
             Item::MouseType => s.serial.ports.contains(&crate::serial::PortType::Mouse),
             Item::ModemListen | Item::ModemTelnet | Item::Phonebook => s.serial.ports.contains(&crate::serial::PortType::Modem),
@@ -730,7 +733,7 @@ impl Item {
             AudioBlocksize | AudioPrebuffer => Applies::Now,
             Rooms | Phonebook => Applies::Now,
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
-            Memsize | Autoexec | Lan | LanHost | VersionCheck => Applies::NextStart,
+            Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
             VrTime | VrTimeSpeed | VrLatitude | VrWeather | VrWeatherSound | VrLightning => Applies::Now,
@@ -759,7 +762,7 @@ impl Item {
             Item::ModemListen => Input::Text,
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
-            Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
+            Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
             Item::Autoexec | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
@@ -949,7 +952,12 @@ impl Item {
             Umb => on_off(s.umb),
             DosHigh => on_off(s.dos_high),
             Dpmi => on_off(s.dpmi),
-            Win32 => on_off(s.win32),
+            Win32 => match s.win32 {
+                crate::config::Win32Mode::Auto => "auto (for Windows programs)",
+                crate::config::Win32Mode::On => "on",
+                crate::config::Win32Mode::Off => "off",
+            }
+            .to_string(),
             Win32Depth => {
                 use crate::config::DesktopDepth;
                 match s.win32_depth {
@@ -983,7 +991,7 @@ impl Item {
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
             GameFixes => on_off(s.game_fixes),
-            AlmanacFetch | AlmanacReport => String::new(),
+            PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),
             SbType if s.sound.game_blaster => "Game Blaster".to_string(),

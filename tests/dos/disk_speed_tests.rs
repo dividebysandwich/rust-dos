@@ -138,14 +138,31 @@ fn slow_floppies_read_sectors_slowly_and_noisily() {
 }
 
 #[test]
-fn quiet_drives_stay_quiet() {
-    let dir = fatimage::scratch("quiet");
-    let mut cpu = machine(&dir, DiskSettings::default());
-    cpu.bus.audio_catch_up();
-    cpu.bus.audio_out.clear();
-    run(&mut cpu, &OPEN_AND_READ, b"C:\\DATA.BIN\0");
-    cpu.bus.audio_catch_up();
-    assert!(cpu.bus.audio_out.iter().all(|&s| s == 0));
+fn opening_and_reading_a_file_only_makes_noise_with_disk_sound_enabled() {
+    // With only seeks enabled, motor spin-up cannot pass the test.
+    let noisy = DiskSettings {
+        hard_disk_noise: NoiseMode::SeekOnly,
+        ..Default::default()
+    };
+    for (name, settings, audible) in [
+        ("quiet", DiskSettings::default(), false),
+        ("noisy_hdd", noisy, true),
+    ] {
+        let dir = fatimage::scratch(name);
+        let mut cpu = machine(&dir, settings);
+        cpu.bus.audio_catch_up();
+        cpu.bus.audio_out.clear();
+        run(&mut cpu, &OPEN_AND_READ, b"C:\\DATA.BIN\0");
+        assert_eq!(cpu.ax(), 0xF000, "{name}");
+        assert_eq!(cpu.bus.read_8(0x5EFFF), 0x42, "{name} last byte");
+        // A maximum-speed read can finish before the first sample.
+        // Give both drives another 100 ms of emulated time.
+        cpu.bus.clock.icount += 100_000;
+        cpu.bus.audio_catch_up();
+        assert!(!cpu.bus.audio_out.is_empty(), "{name}");
+        let heard = cpu.bus.audio_out.iter().any(|&s| s != 0);
+        assert_eq!(heard, audible, "{name}");
+    }
 }
 
 #[test]

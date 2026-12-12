@@ -466,6 +466,10 @@ pub fn poll(cpu: &mut Cpu) {
         let now = cpu.bus.clock.now_ns();
         cpu.bus.mouse.note_steering(now);
     }
+    if super::hook::playing(cpu) {
+        absorb_devices(cpu, desktop);
+        return;
+    }
     let devices = |input: &Input| (input.held, input.device_pos, input.presses, input.releases);
     let before = devices(&user(cpu).input);
     if desktop {
@@ -475,6 +479,65 @@ pub fn poll(cpu: &mut Cpu) {
     // Any input puts the screen saver off.
     if pressed || devices(&user(cpu).input) != before {
         super::saver::input(cpu);
+    }
+}
+
+/// While a journal playback hook is set, the keyboard and the mouse give
+/// no messages: Microsoft's JournalPlaybackProc says that regular mouse
+/// and keyboard input is disabled while one is installed. Their input is
+/// read and thrown away, the BIOS's keystrokes with it, so none of it
+/// comes out once the hook goes. The keys and the cursor are what the
+/// hook's events made them.
+fn absorb_devices(cpu: &mut Cpu, desktop: bool) {
+    let held = cpu.bus.kbd.held_keys();
+    let _ = cpu.bus.kbd.take_pressed();
+    if desktop {
+        crate::win32::dos(cpu, |cpu| {
+            while crate::keyboard::take_keystroke(&mut cpu.bus).is_some() {}
+        });
+    }
+    let mouse = &cpu.bus.mouse;
+    let (pos, presses, releases) = ((mouse.x, mouse.y), mouse.press_count, mouse.release_count);
+    let input = &mut user(cpu).input;
+    input.held = held;
+    input.device_pos = pos;
+    input.presses = presses;
+    input.releases = releases;
+}
+
+/// A journal playback hook's event (EVENTMSG's message, paramL and
+/// paramH) as the devices would give it. A key's paramL has its virtual
+/// key in the low byte and its scan code in the high byte, and bit 15 of
+/// paramH says it is an extended key; the message has the scan code and
+/// that bit in its lParam, as a key typed on the keyboard has, and a
+/// repeat count of 1. A mouse event's paramL and paramH are the point on
+/// the screen: the cursor goes there, and a button's message comes
+/// without a WM_MOUSEMOVE before it. So Windows 98 SE plays them
+/// (fixtures/probe-journal-playback). Other events are left out.
+pub fn play_event(cpu: &mut Cpu, message: u32, param_l: u32, param_h: u32) {
+    match message {
+        WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP => {
+            let (vk, scan) = (param_l & 0xFF, param_l >> 8 & 0xFF);
+            let extended = param_h & 0x8000 != 0;
+            let up = matches!(message, WM_KEYUP | WM_SYSKEYUP);
+            let flags = extended as u32 | (up as u32) << 1;
+            keybd_event(cpu, &[vk, scan, flags, 0]);
+        }
+        // From WM_MOUSEMOVE to WM_MBUTTONUP.
+        WM_MOUSEMOVE..=0x0208 => {
+            let screen = screen_size(cpu);
+            let (x, y) = (param_l as u16 as i16 as i32, param_h as u16 as i16 as i32);
+            let input = &mut user(cpu).input;
+            input.cursor = clipped(input, screen, x, y);
+            match message - WM_MOUSEMOVE {
+                0 => mouse_event_at(cpu, WM_MOUSEMOVE, 0),
+                // WM_LBUTTONDOWN and the rest, three apart a button.
+                n @ (1 | 2 | 4 | 5 | 7 | 8) => button_event(cpu, (n as usize - 1) / 3, n % 3 == 1),
+                _ => {}
+            }
+            crate::win32::thread::wake(cpu);
+        }
+        _ => {}
     }
 }
 

@@ -252,6 +252,96 @@ const SEED: &str = r#"REGEDIT4
 @="C:\\WINDOWS\\SYSTEM"
 "#;
 
+/// The registrations of MSXML.DLL's DOM document classes (msxml/mod.rs),
+/// as Windows 98 SE has them from its Internet Explorer 5
+/// (fixtures/probe-msxml-dom), without the type library that the
+/// built-in DLL doesn't have. A setup that registers MSXML 3 makes its
+/// MSXML3.DLL the classes' server, and their objects then come from
+/// it, as on Windows. They go in before the registry file, so that its
+/// keys win.
+const MSXML_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\MSXML.DLL"
+"ThreadingModel"="Both"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\ProgID]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+@="Microsoft.XMLDOM"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF90-7B36-11d2-B20E-00C04F983E60}\Version]
+@="1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM\CurVer]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM.1.0]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.XMLDOM.1.0\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument]
+@="XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument\CLSID]
+@="{2933BF90-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.DOMDocument\CurVer]
+@="Microsoft.XMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\InProcServer32]
+@="C:\\WINDOWS\\SYSTEM\\MSXML.DLL"
+"ThreadingModel"="Both"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\ProgID]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\VersionIndependentProgID]
+@="Microsoft.FreeThreadedXMLDOM"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{2933BF91-7B36-11d2-B20E-00C04F983E60}\Version]
+@="1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM\CurVer]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\MSXML.FreeThreadedDOMDocument\CurVer]
+@="Microsoft.FreeThreadedXMLDOM.1.0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM.1.0]
+@="Free Threaded XML DOM Document"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Microsoft.FreeThreadedXMLDOM.1.0\CLSID]
+@="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
+"#;
+
 /// A named value. The default value of a key has the empty name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Value {
@@ -343,6 +433,9 @@ impl Registry {
     pub fn seeded(text: Option<&str>, version: super::version::WindowsVersion) -> Registry {
         let mut registry = Registry::empty();
         registry.import(SEED);
+        if version.is_98() {
+            registry.import(MSXML_SEED);
+        }
         if let Some(text) = text {
             registry.import(text);
         }
@@ -1515,6 +1608,17 @@ mod tests {
         let value = registry.value(key, "versionnumber").unwrap();
         assert_eq!(value.data, b"4.00.950\0");
         assert!(registry.find(USERS, ".Default\\Software").is_some());
+    }
+
+    /// The built-in MSXML.DLL, with Windows 98 SE's XML DOM, serves
+    /// both editions of Windows 98. Windows 95 has none.
+    #[test]
+    fn windows_98_has_the_xml_dom_and_95_hasnt() {
+        for (version, has) in [(Win95, false), (Win98, true), (Win98Se, true)] {
+            let registry = Registry::seeded(None, version);
+            let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
+            assert_eq!(key.is_some(), has, "{version:?}");
+        }
     }
 
     #[test]

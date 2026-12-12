@@ -230,6 +230,24 @@ enum Arg {
     /// gives the focus to the file type box (cmb1) of the dialog it is
     /// in, and returns 0 for every message.
     Hook,
+    /// The program's timer procedure that picks the drive shown in the
+    /// old-style file dialog's drive box again (CBN_SELCHANGE), keeps the
+    /// File name box's text at NAME, then presses OK.
+    Drive,
+    /// As `Drive`, with a double click on the folder list's first folder
+    /// (LBN_DBLCLK) in place of the drive, and the colours of the folder
+    /// selected then at HIGHLIGHT.
+    Folder,
+    /// As `Folder`, with the first folder only selected (LBN_SELCHANGE).
+    Select,
+    /// As `Folder`, with OK while the folder list has the focus in
+    /// place of the double click, as Enter there gives it.
+    Enter,
+    /// As `Enter`, with the folder selected as an arrow key selects it,
+    /// with LBN_SELCHANGE.
+    Arrow,
+    /// As `Drive`, with only the focus on the folder list (LBN_SETFOCUS).
+    Look,
     /// The program's window procedure that counts the WM_COMMAND messages
     /// it gets and keeps the last one's wParam and lParam at RECORD, and
     /// passes every message on to DefWindowProcA.
@@ -241,6 +259,123 @@ struct Call(&'static str, Vec<Arg>);
 
 fn call(name: &'static str, args: &[Arg]) -> Call {
     Call(name, args.to_vec())
+}
+
+/// Where `Arg::Drive` and the picks after it keep the File name box's text,
+/// and the folder list's selection (LB_GETCURSEL).
+const NAME: u32 = 0x1980;
+const FOLDER_SELECTED: u32 = 0x19C0;
+/// Where `Arg::Folder` keeps three colours of the folder list's selected
+/// item: with the focus elsewhere, in the list, then elsewhere again.
+const HIGHLIGHT: u32 = 0x19C4;
+/// The File name box's id.
+const EDT1: u32 = 0x0480;
+
+/// A timer procedure at `at` that, with `select`, first selects the
+/// folder list's first item (as a double click on it does), with `arrow`
+/// sends the LBN_SELCHANGE of that too, with `focus` puts the focus on
+/// the folder list, then sends the active window the WM_COMMAND of
+/// `control` with `notify`, keeps the File name box's text at NAME, with
+/// `select` the colours of the selection at HIGHLIGHT too, then presses
+/// OK.
+fn timer_pick(
+    l: &Layout,
+    at: u32,
+    control: u32,
+    notify: u32,
+    select: Option<u32>,
+    focus: bool,
+    arrow: bool,
+) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    if let Some(message) = select {
+        for value in [0, 0, message as i32, LST2 as i32] {
+            a.push(value).unwrap();
+        }
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    }
+    if arrow {
+        // WM_COMMAND of LBN_SELCHANGE from the folder list.
+        a.push(0).unwrap();
+        a.push((1 << 16 | LST2) as i32).unwrap();
+        a.push(WM_COMMAND as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendMessageA")).unwrap();
+    }
+    if focus {
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.push(eax).unwrap();
+        a.call(import(l, "SetFocus")).unwrap();
+    }
+    a.push(control as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.push((notify << 16 | control) as i32).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendMessageA")).unwrap();
+    // WM_GETTEXT.
+    a.push(l.at(NAME) as i32).unwrap();
+    a.push(0x40).unwrap();
+    a.push(0x000D).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    // LB_GETCURSEL.
+    for value in [0, 0, 0x0188, LST2 as i32] {
+        a.push(value).unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.mov(dword_ptr(l.at(FOLDER_SELECTED)), eax).unwrap();
+    if select.is_some() {
+        // A pixel of the folder list's first item, which is selected,
+        // painted with the focus elsewhere, in the list, then elsewhere
+        // again (HIGHLIGHT).
+        a.push(esi).unwrap();
+        a.push(edi).unwrap();
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.mov(esi, eax).unwrap();
+        a.push(esi).unwrap();
+        a.call(import(l, "GetDC")).unwrap();
+        a.mov(edi, eax).unwrap();
+        for (i, focus) in [None, Some(LST2), Some(EDT1)].into_iter().enumerate() {
+            if let Some(control) = focus {
+                a.push(control as i32).unwrap();
+                a.push(ebx).unwrap();
+                a.call(import(l, "GetDlgItem")).unwrap();
+                a.push(eax).unwrap();
+                a.call(import(l, "SetFocus")).unwrap();
+            }
+            a.push(esi).unwrap();
+            a.call(import(l, "UpdateWindow")).unwrap();
+            a.push(8).unwrap();
+            a.push(80).unwrap();
+            a.push(edi).unwrap();
+            a.call(import(l, "GetPixel")).unwrap();
+            a.mov(dword_ptr(l.at(HIGHLIGHT + 4 * i as u32)), eax)
+                .unwrap();
+        }
+        a.pop(edi).unwrap();
+        a.pop(esi).unwrap();
+    }
+    a.push(0).unwrap();
+    a.push(1).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
 }
 
 /// A timer procedure at `at`, which keeps the first items of the file
@@ -373,6 +508,21 @@ fn program_with(
     a.set_label(&mut pass).unwrap();
     a.jmp(import(&l, "DefWindowProcA")).unwrap();
     code.extend(a.assemble(recorder as u64).unwrap());
+    // CBN_SELCHANGE, LBN_DBLCLK, LBN_SELCHANGE, IDOK, IDOK after
+    // LBN_SELCHANGE, and LBN_SETFOCUS; LB_SETCURSEL selects the first
+    // folder, c:\.
+    let drive = ok + code.len() as u32;
+    code.extend(timer_pick(&l, drive, CMB2, 1, None, false, false));
+    let folder = ok + code.len() as u32;
+    code.extend(timer_pick(&l, folder, LST2, 2, Some(0x0186), false, false));
+    let select = ok + code.len() as u32;
+    code.extend(timer_pick(&l, select, LST2, 1, Some(0x0186), false, false));
+    let enter = ok + code.len() as u32;
+    code.extend(timer_pick(&l, enter, 1, 0, Some(0x0186), true, false));
+    let arrow = ok + code.len() as u32;
+    code.extend(timer_pick(&l, arrow, 1, 0, Some(0x0186), true, true));
+    let look = ok + code.len() as u32;
+    code.extend(timer_pick(&l, look, LST2, 4, None, false, false));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -385,6 +535,12 @@ fn program_with(
                 Arg::Hook => a.push(hook as i32).unwrap(),
                 Arg::Recorder => a.push(recorder as i32).unwrap(),
                 Arg::Cancel => a.push(cancel as i32).unwrap(),
+                Arg::Drive => a.push(drive as i32).unwrap(),
+                Arg::Folder => a.push(folder as i32).unwrap(),
+                Arg::Select => a.push(select as i32).unwrap(),
+                Arg::Enter => a.push(enter as i32).unwrap(),
+                Arg::Arrow => a.push(arrow as i32).unwrap(),
+                Arg::Look => a.push(look as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -775,8 +931,11 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
                 "GetDlgItem",
                 "SetFocus",
                 "DefWindowProcA",
+                "GetDC",
+                "UpdateWindow",
             ],
         ),
+        ("GDI32.DLL", &["GetPixel"]),
         ("KERNEL32.DLL", &["GetModuleHandleA"]),
     ];
     let mut d = data();
@@ -1467,6 +1626,92 @@ fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
         let (cpu, at) = run(test, &d, &calls);
         assert_eq!(peek_str(&cpu, at + FILE_TYPE), shown, "{test}");
         assert_eq!(peek(&cpu, at + ofn + 24), back, "{test}: nFilterIndex");
+    }
+}
+
+/// In the old-style dialog, a file name with a path keeps only its name, as
+/// it is, when another drive is picked or a folder selected, so that OK
+/// saves it in the folder shown, which is the folder list's selection. A
+/// double click on a folder opens it and keeps the name as it is; OK while
+/// the folder list has the focus, as Enter there gives it, opens the folder
+/// selected only after an arrow key selected it (LBN_SELCHANGE), and is OK
+/// otherwise. The folder shown is highlighted only while the list has the
+/// focus. Measured on Windows 98 (fixtures/probe-old-file-dialog). The
+/// Vampire's Coffin saved on its CD again after a change of drive, the path
+/// kept (#3782).
+#[test]
+fn the_old_style_dialog_keeps_only_the_name_when_the_folder_changes() {
+    use Arg::*;
+    // The dialog opens in C:\SUB (c:\ and sub in the list); the folder
+    // list's first folder is c:\. Picking drive C: shows its root, as
+    // Windows 98 does for a Win32 program. Only selecting a folder leaves
+    // the name but shows C:\SUB still; the focus alone changes nothing.
+    for (test, pick, name, selected, saved) in [
+        ("pick_drive", Drive, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        (
+            "pick_folder",
+            Folder,
+            r"C:\OTHER\Save1.VC",
+            0,
+            r"C:\OTHER\SAVE1.VC",
+        ),
+        ("select_folder", Select, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("enter_folder", Enter, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("arrow_enter", Arrow, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        ("look", Look, r"C:\OTHER\Save1.VC", 1, r"C:\OTHER\SAVE1.VC"),
+    ] {
+        let ofn = FREE;
+        let file = FREE + 0x100;
+        let dir = FREE + 0x200;
+        let mut d = data();
+        put32(&mut d, ofn, 76);
+        // Enter with no folder selected before it is OK: with the name
+        // alone, it saves in the folder shown.
+        let offered: &[u8] = if matches!(pick, Enter) {
+            b"Save1.VC\0"
+        } else {
+            b"C:\\OTHER\\Save1.VC\0"
+        };
+        put(&mut d, file, offered);
+        put(&mut d, dir, b"C:\\SUB\0");
+        put32(&mut d, ofn + 32, 260);
+        put32(&mut d, ofn + 52, OFN_ALLOWMULTISELECT);
+        let calls = [
+            call("SetTimer", &[I(0), I(0), I(100), pick]),
+            call("GetSaveFileNameA", &[At(ofn)]),
+        ];
+        // lpstrFile and lpstrInitialDir: the data is where it is in
+        // every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, ofn + 28, at + file);
+        put32(&mut d, ofn + 44, at + dir);
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine(test, exe);
+        fs::create_dir_all(drive_c(test).join("SUB")).unwrap();
+        fs::create_dir_all(drive_c(test).join("OTHER")).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(r[1], 1, "{test}: saved");
+        assert_eq!(peek_str(&cpu, at + NAME), name, "{test}: the File name box");
+        assert_eq!(
+            peek(&cpu, at + FOLDER_SELECTED),
+            selected,
+            "{test}: the folder shown"
+        );
+        if test == "pick_folder" {
+            // The selection is highlighted only while the list has the
+            // focus: white, the highlight's navy, white again.
+            let colours: Vec<u32> = (0..3).map(|i| peek(&cpu, at + HIGHLIGHT + 4 * i)).collect();
+            assert_eq!(
+                colours,
+                [0xFF_FFFF, 0x80_0000, 0xFF_FFFF],
+                "{test}: the highlight"
+            );
+        }
+        let path = peek_str(&cpu, at + file);
+        assert_eq!(path.to_ascii_uppercase(), saved, "{test}: {path}");
+        // The name as it was typed: a Win32 program's isn't upper-cased.
+        assert!(path.ends_with("Save1.VC"), "{test}: {path}");
     }
 }
 
@@ -2848,6 +3093,62 @@ fn an_etched_frame_leaves_its_inside_as_it_was() {
     assert_eq!(r[7], 0, "its inside stays black");
     // GetPixel's CLR_INVALID would mean it read nothing there.
     assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
+}
+
+/// An etched line (SS_ETCHEDHORZ, SS_ETCHEDVERT) gets WS_EX_STATICEDGE
+/// as it is made, and its WM_CREATE sizes it to its client area's width
+/// by 2, or 2 by its height: made 100 by 100, it is 98 by 2 (or 2 by
+/// 98) with an empty client area, as on Windows 98 SE
+/// (fixtures/probe-child-invalidate, part 3). An etched frame keeps its
+/// size and gets no extended style.
+#[test]
+fn an_etched_line_is_its_static_edge() {
+    use Arg::*;
+    const SS_ETCHEDHORZ: u32 = 0x10;
+    const SS_ETCHEDVERT: u32 = 0x11;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const WS_EX_STATICEDGE: u32 = 0x0002_0000;
+    // A static made by the call at `n`, its window and client rectangles
+    // kept at `out`.
+    let made = |n: usize, style: u32, out: u32| {
+        [
+            child(S_STATIC, style, 100, 100, 0, 1),
+            call("GetWindowRect", &[Res(n), At(out)]),
+            call("GetClientRect", &[Res(n), At(out + 0x10)]),
+            call("GetWindowLongA", &[Res(n), I(GWL_EXSTYLE)]),
+            call("DestroyWindow", &[Res(n)]),
+        ]
+    };
+    let mut calls = vec![parent()];
+    calls.extend(made(1, SS_ETCHEDHORZ, FREE));
+    calls.extend(made(6, SS_ETCHEDVERT, FREE + 0x20));
+    calls.extend(made(11, SS_ETCHEDFRAME, FREE + 0x40));
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_line", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let rect = |out: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, at + out + 4 * i) as i32)
+            .collect()
+    };
+    let size = |out: u32| {
+        let r = rect(out);
+        [r[2] - r[0], r[3] - r[1]]
+    };
+    for (n, name) in [(1, "horizontal line"), (6, "vertical line"), (11, "frame")] {
+        assert_ne!(r[n], 0, "the {name} is made");
+    }
+    assert_eq!(size(FREE), [98, 2], "the horizontal line's window");
+    assert_eq!(rect(FREE + 0x10), [0, 0, 96, 0], "its client area");
+    assert_eq!(r[4] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x20), [2, 98], "the vertical line's window");
+    assert_eq!(rect(FREE + 0x30), [0, 0, 0, 96], "its client area");
+    assert_eq!(r[9] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x40), [100, 100], "the frame keeps its size");
+    assert_eq!(rect(FREE + 0x50), [0, 0, 100, 100], "and its client area");
+    assert_eq!(r[14], 0, "and has no extended style");
 }
 
 /// A program's first window that saves bits (a message box of a program

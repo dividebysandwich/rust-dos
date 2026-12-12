@@ -77,8 +77,10 @@ wants to save to.
 
 # Games {#games}
 
-Game profiles: each game's own settings, drives and start command,
-launched with **Enter**.
+Press **C** for the files in use and where **F2** saves. *Single config*
+means one settings file, even if a launcher opened it for a game. With
+*Merged config*, the running profile overrides its base. Selecting a row
+doesn't switch profiles. Press **Enter** to start one.
 
 - *+ New game from the current settings*: mount the game's folder first,
   get it running, then make a profile of it: it keeps what you changed.
@@ -86,15 +88,17 @@ launched with **Enter**.
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
 
-While a game plays, **F2** saves changed settings to its profile only.
-**Del** deletes a profile (not the game's files).
+While a profile runs, **F2** saves changed settings to that profile.
+Otherwise it saves to the base file. **Del** deletes a profile and
+leaves the game's files in place.
 
 **M** shows the game's manuals.
 
 *Installed in Windows* lists the shortcuts Windows setups made, by
 group: **Enter** starts one, **A** adds it to the games as a profile
 that starts it. A group on another C: is launched from its profile.
-`WIN` at the prompt opens this list.
+`WIN` at the prompt opens this list. Turn on **Emulator > Portable mode**
+and restart to share one library across launcher configurations.
 
 A game's own drives keep its files as installed: what it writes, such
 as saved games, goes to `saves` beside the games folder. **R** deletes

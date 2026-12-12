@@ -615,6 +615,44 @@ curl -s "$H/api/log?limit=50&format=text"
     text replies); with `since` it means the page stopped before the newest
     entry. A full ring of 1,000,000 entries is up to about 230 MB as text
     and 430 MB as JSON.
+- **Which code ran, without the trace:** `POST /api/coverage
+  {"enabled":true,"clear":true}` records each instruction that runs, by
+  linear address (CS base + EIP), with its length and how often it
+  started, until `{"enabled":false}` (`features` has `coverage`). `GET
+  /api/coverage` gives them as `entries` (`{lin, len, hits}`), or with
+  `format=ranges` as runs of the bytes they cover, which is far less
+  than paging the whole trace: a tight loop of 3 million instructions is
+  two entries. `seg=1000` keeps the 64 KB at real-mode segment 1000h,
+  whatever CS ran them, and adds each one's `cs_ip`; `lin=85000-8FFFF`
+  keeps a range of linear addresses: the entries that start in it, or
+  with `format=ranges` the bytes in it that ran, those of an instruction
+  that starts before it and runs into it too. A reply holds at most
+  `limit` (100000, at most 1000000) entries or ranges; with more,
+  `truncated` is true and `next` is the address to pass as `from` for
+  the rest. `DELETE /api/coverage` stops and clears it. In
+  deterministic mode it is turned on or off only while paused (409), as
+  the capture is.
+  - Like the trace, it runs the machine on the interpreter, so a program
+    runs slower while it is on.
+  - Entries are by linear address alone, so Windows processes with code
+    at the same addresses are merged: a launcher and the game it starts
+    are often both at 00400000h. `{"enabled":true,"cr3":"1234000"}`
+    records only while CR3 holds that page directory, as `/api/capture`'s
+    `cr3` does (`system.cr3` in `GET /api/registers` while the process
+    runs). Each `"enabled":true` sets the filter again, so one without
+    `cr3` records every process from then on.
+  - `hits` counts each start of an instruction, so a restart counts too:
+    after a fault (a page fault the system handles), a service that
+    waits (a key through INT 16h or 21h runs its trap again, so one call
+    can be thousands of hits), and a long REP string instruction on video
+    memory stopped at a timer deadline.
+  - An address keeps the length of the first instruction that ran there.
+    One whose bytes go on in a page that isn't present yet is `len` 1
+    until it runs again once the page is in.
+  - Each 4 KB page that code ran on takes 36 KB (`pages` counts them), up
+    to 4096 pages (about 150 MB). Past those, `full` is true and code on
+    new pages isn't recorded: `skipped` counts the instructions run
+    there.
 - **Log markers to look for:**
   - `[TRIPWIRE]`: execution jumped into the interrupt table, almost always
     through a corrupted far pointer. The emulator then reloads the shell.

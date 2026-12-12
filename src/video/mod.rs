@@ -519,7 +519,7 @@ pub fn render_screen_rows(frame: &mut Frame, bus: &Bus) -> std::ops::Range<usize
         render_graphics_mode(
             &mut frame.rgba,
             width,
-            &bus.vga.vram_graphics,
+            (w, rows),
             bus,
             candidates,
             &mut frame.drawn_from,
@@ -1355,7 +1355,7 @@ fn planar_pixel(vram: &[u8], bytes_per_row: usize, x: usize, y: usize, base: usi
 fn render_graphics_mode(
     canvas: &mut [u8],
     canvas_w: usize,
-    vram: &[u8],
+    (width, rows): (usize, usize),
     bus: &Bus,
     candidates: std::ops::Range<usize>,
     drawn_from: &mut DrawnFrom,
@@ -1365,7 +1365,7 @@ fn render_graphics_mode(
     // mode 13h) that is where CPU address y * 320 + x lands. Unchained
     // "mode X" games draw into several pages and flip between them with
     // the Start Address.
-    let (width, rows) = bus.vga.graphics_size();
+    let vram = &bus.vga.vram_graphics;
     let start = bus.vga.latched_start_addr;
     let stride = match bus.vga.offset_words() {
         0 => 80,
@@ -1422,12 +1422,12 @@ fn render_graphics_mode(
             continue;
         }
         drawn.copy_from_slice(line);
+        // Source rows advance in order, even across a split screen.
+        // Only the first changed row sets the top of the band.
         if changed_rows.is_empty() {
-            changed_rows = first..end;
-        } else {
-            changed_rows.start = changed_rows.start.min(first);
-            changed_rows.end = changed_rows.end.max(end);
+            changed_rows.start = first;
         }
+        changed_rows.end = end;
         let dst = &mut canvas[first * row_bytes..(first + 1) * row_bytes];
         if canvas_w == 2 * width {
             // Each pixel twice: its color looked up once.
@@ -2399,10 +2399,11 @@ mod planar_tests {
             seed ^= seed << 5;
             *b = seed as u8;
         }
-        let Some(start) = cga_start(&bus) else { return };
+        // The default VGA displays CGA memory from byte zero.
+        assert_eq!(cga_start(&bus), Some(0));
         for (mode, bits) in [(4u8, 2usize), (6, 1)] {
             for rows in [400usize, 350] {
-                let mut new = [0, 0, 0, 255].repeat(640 * rows);
+                let mut new = vec![0u8; 640 * rows * 4];
                 let mut old = vec![0u8; 640 * rows * 3];
                 let vram = bus.vga.vram_text.clone();
                 let colors: Vec<(u8, u8, u8)> = if mode == 4 {
@@ -2415,8 +2416,11 @@ mod planar_tests {
                 } else {
                     render_cga_mode6(&mut new, &vram, &bus, &mut DrawnFrom::default());
                 }
-                cga_reference(&mut old, &vram, start, &colors, bits);
-                assert!(new.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+                cga_reference(&mut old, &vram, 0, &colors, bits);
+                assert!(
+                    new.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
+                    "mode {mode}, rows {rows}"
+                );
                 let new: Vec<_> = new.as_chunks::<4>().0.iter()
                     .flat_map(|&[r, g, b, _]| [r, g, b]).collect();
                 let first = new.iter().zip(&old).position(|(a, b)| a != b);

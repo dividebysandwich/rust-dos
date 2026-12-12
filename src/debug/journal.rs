@@ -47,6 +47,8 @@ pub const FEATURES: &[&str] = &[
     "screen_attrs",
     // /api/vga/dac: all 256 DAC entries and its index registers.
     "vga_dac",
+    // /api/coverage: the instructions that ran, with their hits.
+    "coverage",
     // Memory reads, writes, breakpoints and watchpoints on pages in the
     // built-in Windows's page file (`lin:` spots), and /api/win32/page_file.
     "page_file",
@@ -610,10 +612,29 @@ mod tests {
     }
 
     #[test]
-    fn every_kind_has_a_name_that_parses_back() {
-        for &k in Kind::ALL {
-            assert_eq!(Kind::parse(k.name()), Some(k));
+    fn every_serialized_entry_type_parses_back_to_its_kind() {
+        for &kind in Kind::ALL {
+            let mut journal = Journal::new(1);
+            let seq = journal.append(kind, stamp(None), Map::new()).unwrap();
+            let entry = journal.get(seq).unwrap().value();
+            let name = entry["type"].as_str().unwrap();
+            assert_eq!(Kind::parse(name), Some(kind), "{entry}");
         }
         assert_eq!(Kind::parse("video_mode"), None);
+    }
+
+    #[test]
+    fn queued_input_moves_the_state_only_when_delivered() {
+        let mut journal = Journal::new(4);
+        for (kind, name, state) in [
+            (Kind::Paused, "paused", 1),
+            (Kind::InputQueued, "input_queued", 1),
+            (Kind::InputDelivered, "input_delivered", 3),
+            (Kind::WaitMet, "wait_met", 3),
+        ] {
+            let seq = journal.append(kind, stamp(None), Map::new()).unwrap();
+            assert_eq!(journal.get(seq).unwrap().value()["type"], name);
+            assert_eq!(journal.state_seq, state, "{name}");
+        }
     }
 }

@@ -1175,8 +1175,11 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 w.style &= !(WS_MINIMIZE | WS_MAXIMIZE);
                 t.step = 30;
                 if super::hook::has(cpu, WH_CBT) {
+                    // Windows 98 SE passes SW_SHOWMINNOACTIVE for a
+                    // window made minimized
+                    // (fixtures/probe-showwindow-minmax, C).
                     let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_MINIMIZE
+                        SW_SHOWMINNOACTIVE
                     } else {
                         SW_MAXIMIZE
                     };
@@ -1254,15 +1257,12 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 }
                 let style = t.var(C_STYLE);
                 if style & WS_VISIBLE != 0 {
-                    // A window made maximized is shown as it is, with
-                    // WM_SHOWWINDOW: Windows 98 SE doesn't maximize it a
-                    // second time (fixtures/probe-show-maximized, M).
-                    let cmd = if style & WS_MINIMIZE != 0 {
-                        SW_SHOWMINIMIZED
-                    } else {
-                        SW_SHOW
-                    };
-                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, cmd], 12);
+                    // A window made maximized or minimized is shown as it
+                    // is, with WM_SHOWWINDOW and an activation: Windows
+                    // 98 SE doesn't maximize or minimize it a second time
+                    // (fixtures/probe-show-maximized, M;
+                    // fixtures/probe-showwindow-minmax, C).
+                    return Next::call(address_of(cpu, "ShowWindow"), &[hwnd, SW_SHOW], 12);
                 }
                 t.step = 12;
             }
@@ -1703,6 +1703,15 @@ const S_OWNED: usize = 10;
 /// 2, the active window restored from minimized takes it if no window
 /// has it.
 const S_FOCUS: usize = 11;
+/// Whether SW_MINIMIZE minimizes the foreground window, which then
+/// gives the activation to another window (step 4).
+const S_DEACTIVATE: usize = 12;
+/// Whether step 30 has taken the focus from the window SW_MINIMIZE
+/// minimizes, before it moves.
+const S_UNFOCUSED: usize = 13;
+/// The window that SW_MINIMIZE's ActivateOtherWindow activates (step
+/// 4), or 0, which RestoreDefaultPalette is given.
+const S_ACTIVATED: usize = 14;
 const SHOW_SCRATCH: u32 = 40;
 
 /// ShowWindow(hwnd, command): whether it was visible.
@@ -1730,14 +1739,14 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => {
                 // A change between minimized, maximized and restored goes
                 // by the CBT hook, and a window to maximize is asked its
-                // size. SW_SHOWMAXIMIZED goes by the hook even for a
-                // window maximized already, as on Windows 98 SE
-                // (fixtures/probe-show-maximized).
+                // size. SW_SHOWMAXIMIZED and the commands that minimize
+                // go by the hook even for a window maximized or
+                // minimized already, as on Windows 98 SE
+                // (fixtures/probe-show-maximized,
+                // fixtures/probe-showwindow-minmax).
                 let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
                 let changes = match cmd {
-                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
-                        style & WS_MINIMIZE == 0
-                    }
+                    SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => true,
                     SW_SHOWMAXIMIZED => true,
                     SW_HIDE | SW_SHOWNA | SW_SHOW => false,
                     _ => style & (WS_MINIMIZE | WS_MAXIMIZE) != 0,
@@ -1758,7 +1767,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // A window maximized, or restored to maximized from
                 // minimized (`restores_to_max`), is asked its size.
                 if cmd != SW_SHOWMAXIMIZED && !restores_to_max(cpu, hwnd, cmd) {
-                    t.step = 30;
+                    t.step = 25;
                     continue;
                 }
                 let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
@@ -1781,9 +1790,58 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     write_min_max(cpu, hwnd, t.scratch);
                 }
                 t.set(S_MINMAX, 1);
-                return send(cpu, hwnd, WM_GETMINMAXINFO, 0, t.scratch, 30);
+                return send(cpu, hwnd, WM_GETMINMAXINFO, 0, t.scratch, 25);
+            }
+            25 => {
+                // A minimized window to restore or maximize is asked
+                // with WM_QUERYOPEN, after the hook and WM_GETMINMAXINFO,
+                // and stays minimized if it answers FALSE (Windows 98 SE,
+                // fixtures/probe-showwindow-minmax; the Win32 SDK's
+                // WM_QUERYOPEN).
+                let style = user(cpu).window(hwnd).map_or(0, |w| w.style);
+                let opens = !matches!(
+                    cmd,
+                    SW_HIDE
+                        | SW_SHOW
+                        | SW_SHOWNA
+                        | SW_SHOWMINNOACTIVE
+                        | SW_MINIMIZE
+                        | SW_FORCEMINIMIZE
+                        | SW_SHOWMINIMIZED
+                );
+                if opens && style & WS_MINIMIZE != 0 {
+                    return send(cpu, hwnd, WM_QUERYOPEN, 0, 0, 26);
+                }
+                t.step = 30;
+            }
+            26 => {
+                if value == 0 {
+                    return Next::Done(was as u32);
+                }
+                t.step = 30;
             }
             30 => {
+                // SW_MINIMIZE of the foreground window takes the focus
+                // from it first, before it moves, and gives the
+                // activation to another window once it is minimized
+                // (step 4), as Windows 98 SE does
+                // (fixtures/probe-showwindow-minmax). SW_SHOWMINIMIZED
+                // and SW_SHOWMINNOACTIVE leave it active.
+                if cmd == SW_MINIMIZE && t.var(S_UNFOCUSED) == 0 {
+                    t.set(S_UNFOCUSED, 1);
+                    let focus = super::input::focus(cpu);
+                    let state = user(cpu);
+                    let style = state.window(hwnd).map_or(0, |w| w.style);
+                    if style & WS_MINIMIZE == 0 && !is_child_style(style) {
+                        let foreground = state.foreground_window() == hwnd;
+                        t.set(S_DEACTIVATE, foreground as u32);
+                        let inside =
+                            focus != 0 && (focus == hwnd || state.is_descendant(hwnd, focus));
+                        if inside {
+                            return Next::call(address_of(cpu, "SetFocus"), &[0], 30);
+                        }
+                    }
+                }
                 let state = user(cpu);
                 let Some(w) = state.window(hwnd) else {
                     return Next::Done(was as u32);
@@ -1794,6 +1852,9 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let mut swp = 0;
                 let mut new = rect;
                 let mut show = true;
+                // No WM_SHOWWINDOW: a hidden window minimized already
+                // shown with a command that minimizes.
+                let mut quiet = false;
                 match cmd {
                     SW_HIDE => {
                         if !was {
@@ -1806,8 +1867,25 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                     }
                     SW_SHOWMINNOACTIVE | SW_MINIMIZE | SW_FORCEMINIMIZE | SW_SHOWMINIMIZED => {
-                        swp |= SWP_SHOWWINDOW | SWP_FRAMECHANGED;
-                        if cmd != SW_SHOWMINIMIZED {
+                        // A window minimized already got only the hook's
+                        // HCBT_MINMAX if it is shown. One hidden is shown
+                        // where it is, with no WM_SHOWWINDOW and no frame
+                        // change (Windows 98 SE,
+                        // fixtures/probe-showwindow-minmax, 20 to 23).
+                        if style & WS_MINIMIZE != 0 {
+                            if was {
+                                return Next::Done(TRUE);
+                            }
+                            quiet = true;
+                        }
+                        swp |= SWP_SHOWWINDOW;
+                        if style & WS_MINIMIZE == 0 {
+                            swp |= SWP_FRAMECHANGED;
+                        }
+                        // SW_SHOWMINIMIZED activates a window it
+                        // minimizes; one minimized already is shown
+                        // without an activation, as by the others (M).
+                        if cmd != SW_SHOWMINIMIZED || style & WS_MINIMIZE != 0 {
                             swp |= SWP_NOACTIVATE | SWP_NOZORDER;
                         }
                         if style & WS_MINIMIZE == 0 {
@@ -1928,6 +2006,7 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.set(S_RECT + 2, new.width() as u32);
                 t.set(S_RECT + 3, new.height() as u32);
                 if (show != was || cmd == SW_SHOWNA)
+                    && !quiet
                     && cmd != SW_SHOWMAXIMIZED
                     && swp & SWP_STATECHANGED == 0
                 {
@@ -2036,13 +2115,26 @@ pub fn show_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     t.set(S_OWNED, 0);
                     return Next::call(address_of(cpu, "ShowOwnedPopups"), &[hwnd, TRUE], 4);
                 }
+                // The foreground window minimized by SW_MINIMIZE: another
+                // is activated, or none, after its WM_SIZE (step 30).
+                if t.var(S_DEACTIVATE) != 0 {
+                    t.set(S_DEACTIVATE, 0);
+                    if user(cpu).is_active(hwnd) {
+                        // The window ActivateOtherWindow picks. One of
+                        // another thread is activated by that thread
+                        // later, so the foreground window isn't it yet.
+                        let next = super::input::other_window(cpu, hwnd);
+                        t.set(S_ACTIVATED, next);
+                        return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd], 4);
+                    }
+                }
                 // A window with a palette was minimized. Windows 98 passes
                 // the window SW_MINIMIZE activates, and none for the other
-                // commands, which means the active window; the built-in
-                // SW_MINIMIZE activates none, so the active window it is.
+                // commands or when it activates none, which means the
+                // active window.
                 t.step = 7;
                 if t.var(S_PALETTE) != 0 {
-                    let args = [0, hwnd];
+                    let args = [t.var(S_ACTIVATED), hwnd];
                     return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 7);
                 }
             }
@@ -2645,17 +2737,43 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // WM_WINDOWPOSCHANGED and its WM_PAINT, unless
                 // SWP_DEFERERASE says not to: a program that draws with
                 // GetDC in WM_PAINT keeps what it drew, as on Windows. Its
-                // children, and a child window shown, wait for their
-                // BeginPaint.
+                // children wait for their BeginPaint. A child window shown
+                // is erased before the call returns too, and its children
+                // with it (step 8): on Windows 98 SE, ShowWindow of a
+                // child, WM_MDIRESTORE of a hidden MDI child and
+                // CreateWindow of a visible child send them WM_NCPAINT and
+                // WM_ERASEBKGND then (fixtures/probe-setredraw-children).
+                // Visual Basic 3 sends its MDI client WM_SETREDRAW FALSE
+                // after it showed a form, which validates the form before
+                // its WM_PAINT, so the erase is all the form gets (Mordor,
+                // #3901). The parent erases first what it had to erase,
+                // as it gets its WM_ERASEBKGND before the child's on
+                // Windows (case C of the probe): erased later, a parent
+                // without WS_CLIPCHILDREN would paint over the child.
                 let flags = cpu.bus.guest_read_32(winpos + 24);
                 let child = user(cpu)
                     .window(hwnd)
                     .is_some_and(|w| is_child_style(w.style));
                 if flags & SWP_SHOWWINDOW != 0
                     && flags & SWP_DEFERERASE == 0
-                    && !child
                     && user(cpu).is_visible(hwnd)
                 {
+                    if child {
+                        t.step = 8;
+                        let parent = user(cpu).parent(hwnd);
+                        let pending = user(cpu)
+                            .window(parent)
+                            .is_some_and(|w| w.paint & super::paint::PAINT_ERASE != 0);
+                        if pending && parent != DESKTOP {
+                            let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
+                            return Next::call(
+                                address_of(cpu, "RedrawWindow"),
+                                &[parent, 0, 0, erase],
+                                8,
+                            );
+                        }
+                        continue;
+                    }
                     let erase = super::paint::RDW_ERASENOW | super::paint::RDW_NOCHILDREN;
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
@@ -2717,6 +2835,15 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
                 }
                 t.step = 5;
+            }
+            8 => {
+                // The child window shown, after its parent (step 7), is
+                // erased with its children.
+                t.step = 5;
+                if user(cpu).is_visible(hwnd) {
+                    let erase = super::paint::RDW_ERASENOW;
+                    return Next::call(address_of(cpu, "RedrawWindow"), &[hwnd, 0, 0, erase], 5);
+                }
             }
             5 => {
                 if !user(cpu).is_window(hwnd) {

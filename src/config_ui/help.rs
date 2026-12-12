@@ -375,6 +375,7 @@ impl Item {
             ShellSuggestions => "shell-suggestions",
             ShellColors => "shell-colors",
             SaveShellHistory => "save-shell-history",
+            PortableMode => "portable-mode",
             VersionCheck => "version-check",
             AlmanacAuto => "almanac-auto",
             GameFixes => "game-fixes",

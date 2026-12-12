@@ -24,10 +24,12 @@ use super::{
     set_extended_error, state,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::comctl32::script::{self, Arg, Ctx, Op, Script, words_of};
 use crate::win32::comctl32::{self, call_builtin};
 use crate::win32::gdi32::Rect;
 use crate::win32::kernel32;
+use crate::win32::shims::Shim;
 use crate::win32::user32;
 
 /// The continuations' module in comctl32's `dispatch_then`.
@@ -101,6 +103,7 @@ pub const CB_SETCURSEL: u32 = 0x014E;
 pub const LB_ADDSTRING: u32 = 0x0180;
 pub const LB_INSERTSTRING: u32 = 0x0181;
 pub const LB_RESETCONTENT: u32 = 0x0184;
+pub const LB_SETCURSEL: u32 = 0x0186;
 pub const LB_GETCURSEL: u32 = 0x0188;
 pub const LB_SETCOLUMNWIDTH: u32 = 0x0195;
 
@@ -175,7 +178,9 @@ pub struct FileDlg {
     pub def_ext: String,
     /// The folder's entries shown: a name, and whether it is a folder.
     pub entries: Vec<(String, bool)>,
-    /// The view's selected entry, or -1.
+    /// The view's selected entry, or -1. In the old dialog: the folder
+    /// list's item that an LBN_SELCHANGE selected after the folder shown
+    /// was shown, or -1.
     pub selected: i32,
     /// The Look in box's folders: a path and how deep it is.
     pub look_in: Vec<(String, u32)>,
@@ -188,7 +193,18 @@ pub struct FileDlg {
     /// The messages the hook is sent (RegisterWindowMessageA's).
     pub fileok: u32,
     pub lbselch: u32,
+    /// Whether a Win16 program called it (COMMDLG), and whether its task
+    /// has Windows 3.1's file dialog (`Shim::Win31FileDialog`), as they
+    /// were when it opened: Win32 code a Win16 task calls through a
+    /// thunk gets a Win32 program's dialog. None in a state saved before
+    /// these were kept: the thread running the dialog's code says.
+    pub win16: Since<CALLER_SAVED, Option<bool>>,
+    pub win31: Since<CALLER_SAVED, Option<bool>>,
 }
+
+/// The W32 version that saves whose file dialog it is (`FileDlg::win16`
+/// and `win31`).
+pub const CALLER_SAVED: u16 = 174;
 
 crate::state_fields!(FileDlg {
     hwnd,
@@ -222,6 +238,8 @@ crate::state_fields!(FileDlg {
     path,
     fileok,
     lbselch,
+    win16,
+    win31,
 });
 
 impl FileDlg {
@@ -407,9 +425,10 @@ pub fn list(cpu: &mut Cpu, dir: &str, patterns: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// The drives there are, 0 for A:.
+/// The drives a Windows program sees, 0 for A:
+/// (`windows_drive_kind`).
 pub fn drives(cpu: &mut Cpu) -> Vec<u8> {
-    (0..26u8).filter(|&d| cpu.bus.disk.is_mounted(d)).collect()
+    kernel32::drives(cpu).collect()
 }
 
 /// A file name's extension, after its dot, or "".
@@ -744,6 +763,10 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
         selected: -1,
         fileok,
         lbselch,
+        win16: Since(Some(win16)),
+        win31: Since(Some(
+            win16 && crate::win16::has_task_shim(cpu, Shim::Win31FileDialog),
+        )),
         ..FileDlg::default()
     };
     let s = state(cpu);

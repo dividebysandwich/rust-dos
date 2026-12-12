@@ -128,6 +128,15 @@
 //! (`idle::win31_timer_due`), counted, as without it, from when the
 //! program takes the message. The probe takes each one at once, so where
 //! Windows 3.1 counts from when one is taken late isn't known (#3708).
+//!
+//! COMMDLG's file dialog differs too. Measured on Windows for Workgroups
+//! 3.11 and Windows 98 on 86Box (fixtures/probe-old-file-dialog/), with
+//! a file name of `C:\PRB\Report.DOC`: Windows 3.1's File name box shows
+//! a 16-bit program's name in lower case (`c:\prb\report.doc`), and the
+//! program finds it so in its lpstrFile after Cancel, where Windows 98's
+//! shows it as the program gives it and leaves it in upper case after
+//! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
+//! task Windows 3.1's (`comdlg32::old`).
 
 pub mod gdi_heap;
 
@@ -139,4 +148,5 @@ pub const WIN31: Shims = Shims::of(&[
     Shim::Win31Version,
     Shim::Win31Vmm,
     Shim::Win31Ticks,
+    Shim::Win31FileDialog,
 ]);

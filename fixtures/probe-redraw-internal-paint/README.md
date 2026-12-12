@@ -63,4 +63,6 @@ RDW_INVALIDATE and are the same on main: Windows 98 SE gives the child
 a WM_NCPAINT, and a WM_ERASEBKGND or an empty paint rectangle, where
 neither RDW_FRAME nor RDW_ERASE asked for them, and an empty paint
 rectangle to a parent with WS_CLIPCHILDREN whose update region isn't
-empty. They are #3824.
+empty. They are #3824. The child's WM_NCPAINT and WM_ERASEBKGND come
+since `fixtures/probe-child-invalidate`'s change (#3867); the empty
+paint rectangles are still left.

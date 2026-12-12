@@ -1,0 +1,12 @@
+{
+  "args": {
+    "installed": {
+      "I-Magic/Spearhead/Spearhead.exe": "de72b346ab7b53eaf5d74ca895144fd1",
+      "I-Magic/Spearhead/MissionEditor/SphMissionEd.exe": "b88faaa83f6571a5dbecd67771fbec56"
+    },
+    "disc": {
+      ".": "45219db43edf90a1472d38433e8c0322"
+    }
+  },
+  "glide": {}
+}
