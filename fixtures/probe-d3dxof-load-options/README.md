@@ -87,6 +87,9 @@ system wasn't run.
 
 ## Results
 
+d3dxof.dll's version resource has one translation, 040904E4, whose
+FileVersion string is `4.06.02.0436`, in both runs.
+
 The bits above the low 4 don't count: 0xFFFFFFF0 and 0x10 read a file,
 0xFFFFFFF1 and 0x11 the resource, 0xFFFFFFF2 and 0x12 memory,
 0xFFFFFFF4 and 0x14 give the stream's answer, and 0x18 and 0xFFFFFFF8
@@ -110,18 +113,30 @@ With the URL's bit, these read the file: `file:///C:/XOPTS/PROBE.X`,
 `FILE:///C:/XOPTS/PROBE.X`, `file://C:\XOPTS\PROBE.X`,
 `file:C:\XOPTS\PROBE.X`, `file:/C:/XOPTS/PROBE.X`,
 `file:////C:/XOPTS/PROBE.X`, `file://localhost/C:/XOPTS/PROBE.X`,
+`file://LOCALHOST/C:/XOPTS/PROBE.X`, `file:localhost/C:/XOPTS/PROBE.X`,
 `file:///C|/XOPTS/PROBE.X`, `file:///C:/XOPTS/PROBE.X?x=1`,
-`file:///C:/XOPTS/PROBE%2EX`, and the paths `C:\XOPTS\PROBE.X` and
-`C:\XOPTS\PROBE%2EX`. These give DXFILEERR_URLNOTFOUND: a file that
-isn't there, through a `file:` URL or a path, `file:///C:/XOPTS/PROBE.X#x`,
-`file:///C:/XOPTS/PROBE%2GX`, the folder `file:///C:/XOPTS/`, the names
-without a drive `\XOPTS\PROBE.X`, `PROBE.X` (with `C:\XOPTS` the
-current folder) and `\\PROBE\SHARE\PROBE.X`, and the URLs
-`http://127.0.0.1/PROBE.X`, `http://probe.invalid/PROBE.X`,
-`https://127.0.0.1/PROBE.X`, `ftp://127.0.0.1/PROBE.X`,
-`gopher://127.0.0.1/PROBE.X` and `res://XOPTS.EXE/300`, on this
-machine, which has no network. A `file:` URL, a path and the http URL
-give the same before the program calls CoInitialize.
+`file:///C:/XOPTS/PROBE%2EX`, `file:C:PROBE.X`, and the paths
+`C:\XOPTS\PROBE.X`, `C:\XOPTS\PROBE%2EX`, `C:\XOPTS\PROBE.X?x=1` and
+`C:PROBE.X` (with `C:\XOPTS` the current folder). The files `A#B.X`
+and `A%2GB.X`, which the probe writes, are read through
+`file:///C:/XOPTS/A#B.X`, `C:\XOPTS\A#B.X`, `file:///C:/XOPTS/A%2GB.X`
+and `C:\XOPTS\A%2GB.X`: a `#`, and a `%` without two hex digits, stay
+part of the name.
+
+These give DXFILEERR_URLNOTFOUND: a file that isn't there, through a
+`file:` URL or a path, `file:///C:/XOPTS/PROBE.X#x`,
+`file:///C:/XOPTS/PROBE%2GX`, the folder `file:///C:/XOPTS/`,
+`file:///localhost/C:/XOPTS/PROBE.X`, the names `\XOPTS\PROBE.X`,
+`PROBE.X`, `\\PROBE\SHARE\PROBE.X`, `C|\XOPTS\PROBE.X` and
+`localhost/C:/XOPTS/PROBE.X`, and the URLs `http://127.0.0.1/PROBE.X`,
+`http://probe.invalid/PROBE.X`, `https://127.0.0.1/PROBE.X`,
+`ftp://127.0.0.1/PROBE.X`, `gopher://127.0.0.1/PROBE.X`,
+`res://XOPTS.EXE/300`, `res://XOPTS.EXE/#10/#300`,
+`res://C:\XOPTS\XOPTS.EXE/#10/#300` (RCDATA 300 is in the program) and
+`about:blank`, on this machine, which has no network. A `file:` URL, a
+path and the http URL give the same before the program calls
+CoInitialize. A `file:` URL given with 0xC, 0x1C or 0xFFFFFFFC is read
+as a URL.
 
 The enumerator is NULL after each failure. After each call with an
 IStream, the stream's position is still 0 and it has one reference, as

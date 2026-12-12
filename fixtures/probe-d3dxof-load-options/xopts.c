@@ -64,10 +64,20 @@ static void versions(void)
     if (GetFileVersionInfoSizeA(path, &handle) <= sizeof info
         && GetFileVersionInfoA(path, 0, sizeof info, info)
         && VerQueryValueA(info, "\\", (void **)&fixed, &size))
+    {
+        WORD *translation;
+        char key[64], *text;
         say("d3dxof.dll %lu.%lu.%lu.%lu", HIWORD(fixed->dwFileVersionMS),
             LOWORD(fixed->dwFileVersionMS), HIWORD(fixed->dwFileVersionLS),
             LOWORD(fixed->dwFileVersionLS));
-    else
+        if (VerQueryValueA(info, "\\VarFileInfo\\Translation", (void **)&translation, &size)
+            && size >= 4) {
+            wsprintfA(key, "\\StringFileInfo\\%04X%04X\\FileVersion", translation[0],
+                      translation[1]);
+            say("  translation %04X%04X, FileVersion \"%s\"", translation[0], translation[1],
+                VerQueryValueA(info, key, (void **)&text, &size) ? text : "(none)");
+        }
+    } else
         say("d3dxof.dll: no version");
     {
         HKEY key;
@@ -368,6 +378,41 @@ void start(void)
         for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
             open_with(x, urls[i], (void *)urls[i], 8);
     }
+    say("Names with # and %%, plain paths and localhost:");
+    {
+        static const char *names[] = {"C:\\XOPTS\\A#B.X", "C:\\XOPTS\\A%2GB.X"};
+        static const char *urls[] = {
+            "file:///C:/XOPTS/A#B.X",
+            "C:\\XOPTS\\A#B.X",
+            "file:///C:/XOPTS/A%2GB.X",
+            "C:\\XOPTS\\A%2GB.X",
+            "C:\\XOPTS\\PROBE.X?x=1",
+            "C|\\XOPTS\\PROBE.X",
+            "C:PROBE.X",
+            "file:C:PROBE.X",
+            "file:localhost/C:/XOPTS/PROBE.X",
+            "file:///localhost/C:/XOPTS/PROBE.X",
+            "file://LOCALHOST/C:/XOPTS/PROBE.X",
+            "localhost/C:/XOPTS/PROBE.X",
+            "res://XOPTS.EXE/#10/#300",
+            "res://C:\\XOPTS\\XOPTS.EXE/#10/#300",
+            "about:blank",
+        };
+        int i;
+        for (i = 0; i < 2; i++) {
+            f = CreateFileA(names[i], GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, NULL);
+            say("  %s written: %s", names[i], f == INVALID_HANDLE_VALUE ? "no" : "yes");
+            WriteFile(f, file_text, sizeof file_text - 1, &n, NULL);
+            CloseHandle(f);
+        }
+        for (i = 0; i < (int)(sizeof urls / sizeof urls[0]); i++)
+            open_with(x, urls[i], (void *)urls[i], 8);
+    }
+    say("A URL with the stream's bit:");
+    open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0xC);
+    open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0x1C);
+    open_with(x, "file:///C:/XOPTS/PROBE.X", "file:///C:/XOPTS/PROBE.X", 0xFFFFFFFC);
     run_risky();
     IDirectXFile_Release(x);
 end:

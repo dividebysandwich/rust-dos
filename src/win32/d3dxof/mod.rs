@@ -492,19 +492,22 @@ fn guest_bytes(cpu: &mut Cpu, at: u32, size: u32) -> Result<Vec<u8>, u32> {
 /// DXFILEERR_URLNOTFOUND (`fixtures/probe-d3dxof-load-options`, run with
 /// COM started and without):
 ///
-/// - a path with a drive (`C:\X.X`) and a `file:` URL, in any case, with
-///   any number of slashes before its drive or a `localhost` host
-///   (`file:///C:/X.X`, `file:C:\X.X`, `file://localhost/C:/X.X`), read
-///   the file, with `%XX` escapes decoded, `|` after the drive letter
-///   taken as `:` and a `?query` left out;
-/// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`) isn't
-///   found, nor is a URL of any other scheme (http, https, ftp, gopher
-///   and res were tried) on the probe's machine, which has no network,
-///   as the emulated PC has none (wininet.rs).
+/// - a path with a drive (`C:\X.X`, or `C:X.X` in the drive's current
+///   folder) reads the file, with `%XX` escapes decoded and a `?query`
+///   left out;
+/// - so does a `file:` URL, in any case, with any number of slashes
+///   before its drive (`file:///C:/X.X`, `file:C:\X.X`), or a
+///   `localhost` host after no slashes or two (`file:localhost/C:/X.X`,
+///   `file://localhost/C:/X.X`), where `|` after the drive letter is
+///   taken as `:` (`file:///C|/X.X`);
+/// - a name without a drive (`X.X`, `\X.X`, `\\SERVER\SHARE\X.X`,
+///   `C|\X.X`, `localhost/C:/X.X`), `file:///localhost/C:/X.X`, and a
+///   URL of any other scheme (http, https, ftp, gopher, res and about
+///   were tried) aren't found, on the probe's machine, which has no
+///   network, as the emulated PC has none (wininet.rs).
 ///
-/// A `#` stays part of the name, which isn't found then. The query, the
-/// `|` and `localhost` were tried in `file:` URLs only, and are taken the
-/// same way in a plain path.
+/// A `#` and a `%` without two hex digits after it stay part of the
+/// name.
 fn url_file(url: &[u8]) -> Option<String> {
     let has_drive = |s: &[u8]| s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':';
     let scheme_end = url.iter().position(|&c| c == b':').filter(|&end| {
@@ -514,23 +517,26 @@ fn url_file(url: &[u8]) -> Option<String> {
                 .iter()
                 .all(|c| c.is_ascii_alphanumeric() || b"+-.".contains(c))
     });
-    let mut rest = match scheme_end {
-        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => {
-            let rest = &url[end + 1..];
-            let rest = &rest[rest.iter().take_while(|&&c| c == b'/').count()..];
-            match rest.get(..10) {
-                Some(host) if host.eq_ignore_ascii_case(b"localhost/") => &rest[10..],
-                _ => rest,
-            }
-        }
+    let is_file_url = match scheme_end {
+        Some(end) if url[..end].eq_ignore_ascii_case(b"file") => true,
         Some(_) => return None,
-        None => url,
+        None => false,
     };
+    let mut rest = url;
+    if let Some(end) = scheme_end {
+        rest = &url[end + 1..];
+        let slashes = rest.iter().take_while(|&&c| c == b'/').count();
+        let after = &rest[slashes..];
+        rest = match after.get(..10) {
+            Some(host) if slashes <= 2 && host.eq_ignore_ascii_case(b"localhost/") => &after[10..],
+            _ => after,
+        };
+    }
     if let Some(query) = rest.iter().position(|&c| c == b'?') {
         rest = &rest[..query];
     }
     let mut path = percent_decoded(rest);
-    if path.len() >= 2 && path[1] == b'|' {
+    if is_file_url && path.len() >= 2 && path[1] == b'|' {
         path[1] = b':';
     }
     has_drive(&path).then(|| crate::dosstr::from_bytes(&path))
@@ -1081,9 +1087,9 @@ mod tests {
     #[test]
     fn urls_name_files_as_on_windows_98() {
         // Each URL the probe gave (fixtures/probe-d3dxof-load-options),
-        // with what Windows 98 SE read: C:\XOPTS\PROBE.X, a file that
-        // isn't there (PROBE.X#X, PROBE%2GX, the folder itself, which
-        // read_file doesn't find), or nothing, DXFILEERR_URLNOTFOUND.
+        // with the file Windows 98 SE read, or None for
+        // DXFILEERR_URLNOTFOUND. PROBE.X#X, PROBE%2GX and the folder
+        // aren't there, so read_file doesn't find them either.
         let file = |p: &str| Some(p.to_string());
         for (url, found) in [
             ("file:///C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
@@ -1101,6 +1107,20 @@ mod tests {
             ("file:///C:/XOPTS/", file("C:/XOPTS/")),
             ("C:\\XOPTS\\PROBE.X", file("C:\\XOPTS\\PROBE.X")),
             ("C:\\XOPTS\\PROBE%2EX", file("C:\\XOPTS\\PROBE.X")),
+            ("file:///C:/XOPTS/A#B.X", file("C:/XOPTS/A#B.X")),
+            ("C:\\XOPTS\\A#B.X", file("C:\\XOPTS\\A#B.X")),
+            ("file:///C:/XOPTS/A%2GB.X", file("C:/XOPTS/A%2GB.X")),
+            ("C:\\XOPTS\\A%2GB.X", file("C:\\XOPTS\\A%2GB.X")),
+            ("C:\\XOPTS\\PROBE.X?x=1", file("C:\\XOPTS\\PROBE.X")),
+            ("C|\\XOPTS\\PROBE.X", None),
+            ("C:PROBE.X", file("C:PROBE.X")),
+            ("file:C:PROBE.X", file("C:PROBE.X")),
+            ("file:localhost/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("file:///localhost/C:/XOPTS/PROBE.X", None),
+            ("file://LOCALHOST/C:/XOPTS/PROBE.X", file("C:/XOPTS/PROBE.X")),
+            ("localhost/C:/XOPTS/PROBE.X", None),
+            ("res://XOPTS.EXE/#10/#300", None),
+            ("about:blank", None),
             ("\\XOPTS\\PROBE.X", None),
             ("PROBE.X", None),
             ("\\\\PROBE\\SHARE\\PROBE.X", None),
