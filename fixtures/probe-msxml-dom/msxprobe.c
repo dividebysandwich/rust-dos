@@ -1224,6 +1224,90 @@ static void filters5(void)
     overflow();
 }
 
+/* Combining marks, letters outside code page 1252 and white space
+ * around a string: a node compared with another node, so that the
+ * pattern itself holds no such character. */
+static const char *const mark_patterns[] = {
+    "*[@id=@other]", "*[@id $lt$ @other]", "*[@id $gt$ @other]", "*[@id $ieq$ @other]",
+    "*[@id='2']", NULL};
+
+/* `..` as an operand, and alone. */
+static const char *const parent_patterns[] = {"*[@id=..]", "*[..='x']", "*[..]", NULL};
+
+/* Paths of two steps as an operand: which node is the first. */
+static const char *const path2_patterns[] = {
+    "*[s/t=2]", "*[@id=s/t]", "*[s/t='z']", "*[s/t!='y']", "*[s/t]", NULL};
+
+/* An index and a condition on one step, in both orders. */
+static const char *const mixed_patterns[] = {
+    "*[0][@id=2]", "*[@id=2][0]", "*[@id=2][1]", "*[1][@id=2]", NULL};
+
+/* More shapes: constants on the left, nodes alone, keywords and
+ * operands with a filter or `//`. */
+static const char *const shape2_patterns[] = {
+    "*[2<@id]", "*[2!=@id]", "*[2 $eq$ @id]", "*['2' $ieq$ @id]", "*[node()]", "*[@id=node()]",
+    "*[@id=2and @v]", "*[$not$ not(@id=2)]", "*[not (@id=2)]", "*[@id=s[0]]", "*[@id=.//t]",
+    "*[.//t]", "*[2=s/t]", NULL};
+
+/* VT_BOOL of fractions, and exponents past an i32 or with a sign
+ * after "d". */
+static const char *const bool_texts[] = {"0.4", "0.5", "-0.4", "1.5", "1e-400", "-1e400",
+                                         "1e99999999999", "1e2147483648", "2d-1", "2d+1",
+                                         NULL};
+
+static void more_automation(void)
+{
+    const char *const *t;
+    for (t = bool_texts; *t; t++) {
+        BSTR b = B(*t);
+        NUMPARSE np;
+        BYTE dig[30];
+        double d = 12345.0;
+        VARIANT src, dst;
+        HRESULT hr;
+        memset(&np, 0, sizeof(np));
+        np.cDig = sizeof(dig);
+        np.dwInFlags = NUMPRS_STD;
+        hr = VarParseNumFromStr(b, 0x409, 0, &np, dig);
+        fprintf(out, "VarParseNumFromStr \"%s\": hr %08lX flags %08lX used %d pwr10 %d\n", *t,
+                hr, np.dwOutFlags, np.cchUsed, np.nPwr10);
+        hr = VarR8FromStr(b, 0x409, 0, &d);
+        fprintf(out, "VarR8FromStr \"%s\": hr %08lX %.17g\n", *t, hr, d);
+        VariantInit(&src);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_R8);
+        fprintf(out, "VariantChangeType R8 \"%s\": hr %08lX vt %u %.17g\n", *t, hr, V_VT(&dst),
+                V_VT(&dst) == VT_R8 ? V_R8(&dst) : 0.0);
+        VariantInit(&dst);
+        hr = VariantChangeType(&dst, &src, 0, VT_BOOL);
+        fprintf(out, "VariantChangeType VT_BOOL \"%s\": hr %08lX vt %u %d\n", *t, hr, V_VT(&dst),
+                V_VT(&dst) == VT_BOOL ? V_BOOL(&dst) : 0);
+        SysFreeString(b);
+    }
+}
+
+static void filters6(void)
+{
+    filter_doc("marks", 0,
+               "<r><a id='e&#x301;' other='\xE9'/><b id='e&#x300;' other='e&#x301;'/>"
+               "<c id='&#x3B1;' other='&#x3B2;'/><d id='&#x416;&#x443;&#x43A;' "
+               "other='&#x417;&#x443;&#x431;'/><e id='e' other='e&#x301;'/>"
+               "<f id='&#13;2'/><g id='&#160;2'/><h id='2&#13;'/></r>",
+               mark_patterns);
+    filter_doc("parent", 0, "<r><a id='x'/>x</r>", parent_patterns);
+    filter_doc("paths2", 0,
+               "<r><a id='2'><s>x<t>2</t></s></a><b><s/><s><t>2</t></s></b>"
+               "<c id='y'><s><t>y</t></s><s><t>z</t></s></c></r>",
+               path2_patterns);
+    filter_doc("mixed", 0, "<r><a id='1'/><b id='2'/><c id='2'/></r>", mixed_patterns);
+    filter_doc("shapes2", 0,
+               "<r><a id='2' v='y'>2</a><b id='3'><s><t>3</t></s></b><c id='1'/></r>",
+               shape2_patterns);
+    more_automation();
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1538,6 +1622,7 @@ int main(void)
         filters3();
         filters4();
         filters5();
+        filters6();
     }
     fprintf(out, "done\n");
     fclose(out);

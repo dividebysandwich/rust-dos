@@ -41,12 +41,15 @@ program that uses the DOM through its vtables, as the game does.
   strings that CompareString finds equal, each of XSL Patterns'
   operators (`=`, `!=`, `<`, `<=`, `>`, `>=` and `$eq$` to `$ige$`),
   comparisons joined by `and`, `or`, `$and$`, `$or$`, `$not$` and
-  `not()` with and without parentheses, and other shapes: a constant
-  on the left, paths, `node()` and `..`;
+  `not()` with and without parentheses, other shapes (a constant on
+  the left, paths with filters and `//`, `node()` and `..`), an index
+  and a condition in both orders, and strings with combining marks and
+  letters outside code page 1252;
 - what OLE Automation's VarR8FromStr, VarR4FromStr,
   VarParseNumFromStr, VarNumFromParseNum and VariantChangeType to VT_R8
-  and VT_BOOL make of some of those texts, and the order CompareStringA
-  and lstrcmpA give some strings.
+  and VT_BOOL make of some of those texts and of fractions and long
+  exponents, and the order CompareStringA and lstrcmpA give some
+  strings.
 
 selectNodes and selectSingleNode log the name of each node they give,
 and an element's id after it.
@@ -102,31 +105,39 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
   that finds nothing gives S_OK and an empty list; selectSingleNode
   gives S_FALSE and leaves its out pointer as it was. A pattern MSXML
   can't read gives E_FAIL. Names match with case.
-- **Comparing in a filter.** A filter compares the first node its left
-  side takes with a quoted string, a number or another node, whose
-  first node counts too (`sets`: `*[v=3]` selects
-  `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`). Either
-  side may be a child element, an attribute, `text()`, `.`, `..` or a
-  path of them such as `s/t`, and the left side `node()` (`paths`,
-  `shapes`). A string or
-  a number may stand on the left of `=` (`shapes`: `[2=@id]`,
-  `['2'=@id]`); the other operators weren't probed that way. The
-  node's text is trimmed of white space, whether preserveWhiteSpace is
+- **Comparing in a filter.** A filter compares what a relative path
+  takes with a quoted string, a number or what another path takes. The
+  path's steps are those of a pattern, with filters and `//` (`s/t`,
+  `s[0]`, `.//t`, `node()`, `.`, `..`, `text()`, `@id`), and its last
+  step takes only the first node from each node before it, so the
+  comparison holds if it holds for one of those (`sets`: `*[v=3]`
+  selects `<a><v>3</v><v>2</v></a>` and not `<b><v>2</v><v>3</v></b>`;
+  `paths2`: `*[s/t='z']` selects `<c><s><t>y</t></s><s><t>z</t></s></c>`;
+  `paths`, `shapes`, `shapes2`, `parent`). A string or a number may
+  stand on the left of any operator, which then reads as from the
+  right (`shapes2`: `[2<@id]` selects id "3"). The node's text is
+  trimmed of spaces, tabs and line ends, whether preserveWhiteSpace is
   on or off, an attribute's too, on the right as on the left; the
   quoted string isn't (`strings`: `[@id='2']` selects id " 2 ",
   `[@id=' 2 ']` selects nothing; `equal`: `[@id=inf]` selects id "2"
-  with `<inf> 2 </inf>`). With a string or a node, the texts compare as
-  CompareStringA orders them, lower case before upper case and "co-op"
-  after "coop" (`order`, `allops`, `pathorder`; the CompareStringA
-  lines give the same order), and are equal where it finds them equal:
-  "æ" equals "ae" and "ß" equals "ss", and neither "e" with a
-  combining acute nor "é" equals "e" (`equal`). `$i..$` operators
-  compare without case; `$EQ$` makes selectNodes fail. A node with
-  nothing there compares as nothing: `[@id!=2]` doesn't select an
-  element without an id. A filter of a node alone selects where the
-  node is there: `[.]` selects every element, `[text()]` those with a
-  text child, which with preserveWhiteSpace off a text of spaces alone
-  isn't (`equal`).
+  with `<inf> 2 </inf>`; `marks`). With a string or a node, the texts
+  compare in the ANSI code page as CompareStringA orders them, lower
+  case before upper case and "co-op" after "coop" (`order`, `allops`,
+  `pathorder`; the CompareStringA lines give the same order), and are
+  equal where it finds them equal: "æ" equals "ae" and "ß" equals "ss"
+  (`equal`), and two Cyrillic words of three letters, which code page
+  1252 lacks, are equal, where "α" and "β" aren't and "e" with a
+  combining acute and "é" aren't (`marks`). `$i..$` operators compare
+  without case; `$EQ$` makes selectNodes fail. A node with nothing
+  there compares as nothing: `[@id!=2]` doesn't select an element
+  without an id. A filter of a path alone selects where the path takes
+  a node: `[.]` selects every element, `[text()]` those with a text
+  child, which with preserveWhiteSpace off a text of spaces alone
+  isn't (`equal`, `paths2`, `shapes2`, `parent`).
+- **Filters in the order written.** Each filter of a step applies to
+  what the ones before it kept: `*[0][@id=2]` selects nothing where the
+  first element's id is "1", and `*[@id=2][1]` selects the second
+  element with id "2" (`mixed`).
 - **Comparing with a number.** A filter's value may be a number without
   quotes, as in Etherlords' mission files (`player[@id=1]`): an optional `-`
   followed by spaces or tabs if any, digits, then `.` and digits if any,
@@ -161,15 +172,20 @@ on main at bc83f6175, `results-rust-dos-main.txt`, and on this branch,
   `$not$` of it doesn't select the node either (`[$not$ @id=2]` selects
   ids "20" and "3", not "x" nor an element without an id), while
   `$not$` of a node alone does (`[$not$ @v]` selects every element
-  without `v`). `AND`, a `$not$` right after another, and an `and`
-  with nothing after it make selectNodes fail.
+  without `v`). `AND`, a `$not$` or a `not(` right after a `$not$`,
+  and an `and` with nothing after it make selectNodes fail; `not (`
+  with a space is read (`join`, `shapes2`).
 - **OLE Automation.** VarParseNumFromStr reads "2d1" as 2 with the
   exponent 1; VarR8FromStr and VariantChangeType to VT_R8 make
   "1e400" infinity, where VarR4FromStr gives DISP_E_OVERFLOW.
   VarNumFromParseNum gives "1e400" as VT_R8 infinity when VTBIT_R8 is
   allowed, alone or with VTBIT_R4, VTBIT_I4 or VTBIT_DECIMAL, and
-  DISP_E_OVERFLOW for VTBIT_R4 alone. VariantChangeType of "1e400" to
-  VT_BOOL gives true.
+  DISP_E_OVERFLOW for VTBIT_R4 alone. VariantChangeType to VT_BOOL
+  reads a number as a double: "0.4", "0.5", "-0.4", "1.5", "2d-1" and
+  "1e400" are true, "1e-400" false. An exponent past an i32
+  ("1e99999999999", "1e2147483648") isn't read: VarParseNumFromStr
+  stops after the "1" and gives DISP_E_TYPEMISMATCH, and so do
+  VarR8FromStr and VariantChangeType.
 - **Parse errors.** The codes, the reasons (each ending with CRLF) and
   the places (line and linepos from 1, filepos from 0, srcText the
   line) are in the log for each case. A missing top-level element and
@@ -191,6 +207,10 @@ what the probe reaches, apart from these:
   with the root folder current, where Windows 98 SE had `C:\MSX`, the
   probe's folder. The branch takes the name relative to the current
   folder.
+- In `marks`, "α" against "β" and "e" with a combining mark against
+  another compare as equal: the built-in code page 1252 has no best
+  fit for them, so each becomes `?` (#3982). `[@id='2']` doesn't
+  select the id of a no-break space and "2" (#3987).
 - The registry has no keys for MSXML's other classes (the XML parser,
   the data source object, XMLHTTP and the others), which no game has
   needed.
