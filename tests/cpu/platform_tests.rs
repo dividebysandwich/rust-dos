@@ -677,8 +677,8 @@ fn keys_type_in_the_keyboard_layout() {
     assert_eq!(press(&mut cpu, 0x0D, false), None);
     assert_eq!(press(&mut cpu, 0x2D, false), Some(0x0027));
     assert_eq!(read_key(&mut cpu), Some(0x2D78));
-    // The make code is the key's, whatever it types.
-    assert!(cpu.bus.kbc.read_data() != 0);
+    // The first key typed Z, but its make code is still the US Y key's.
+    assert_eq!(cpu.bus.kbc.read_data(), 0x15);
 }
 
 #[test]
