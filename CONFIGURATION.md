@@ -2401,6 +2401,11 @@ order.
   its own palette (ICM_DECOMPRESS_SET_PALETTE) takes the nearest of that
   palette's colours either way. A change takes effect from the next frame.
 
+  ![A Fork in the Tale's film, the same frame with each dither](docs/evidence/indeo3-dither/a-fork-in-the-tale.jpg)
+
+  A Fork in the Tale's film, the same frame: left `codec` (Windows 98's
+  own dither), right `smooth`.
+
 #### DOS
 
 * `dos_version` is the DOS version programs are told (INT 21h AH=30h,
