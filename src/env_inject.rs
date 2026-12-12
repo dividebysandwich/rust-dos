@@ -170,10 +170,10 @@ mod tests {
 
         // Only the saved ownership record distinguishes a deletion
         // from a variable that has never been injected.
-        restored.set_rules(gamma(Some(3.0)));
+        restored.set_rules(gamma(Some(1.0)));
         assert!(restored.apply(&mut *original));
         assert_eq!(original.get_env("SST_BGAMMA"), None);
-        assert_eq!(original.get_env("SST_RGAMMA"), Some("3"));
+        assert_eq!(original.get_env("SST_RGAMMA"), Some("1"));
     }
 
     #[test]
@@ -219,9 +219,9 @@ mod tests {
         cpu.apply_env_rules();
         assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
         assert_eq!(cpu.get_env("SST_BGAMMA"), None);
-        cpu.set_env_rules(gamma(Some(3.0)));
+        cpu.set_env_rules(gamma(Some(1.0)));
         assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
-        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("3"));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("1"));
         assert_eq!(cpu.get_env("SST_BGAMMA"), None);
     }
 
@@ -230,9 +230,9 @@ mod tests {
         let mut cpu = cpu();
         cpu.set_env_rules(gamma(Some(1.5)));
         assert!(cpu.set_env("SST_RGAMMA", "2"));
-        cpu.set_env_rules(gamma(Some(3.0)));
+        cpu.set_env_rules(gamma(Some(1.0)));
         assert_eq!(cpu.get_env("SST_RGAMMA"), Some("2"));
-        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("3"));
+        assert_eq!(cpu.get_env("SST_GGAMMA"), Some("1"));
         cpu.set_env_rules(gamma(Some(2.0)));
         assert_eq!(cpu.get_env("SST_BGAMMA"), Some("2"));
     }
