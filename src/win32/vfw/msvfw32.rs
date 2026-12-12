@@ -492,6 +492,8 @@ const IV41: u32 = u32::from_le_bytes(*b"IV41");
 /// Indeo 3's FourCCs, both of its driver's.
 const IV31: u32 = u32::from_le_bytes(*b"IV31");
 const IV32: u32 = u32::from_le_bytes(*b"IV32");
+/// Indeo 5's FourCC.
+const IV50: u32 = u32::from_le_bytes(*b"IV50");
 
 /// The decompression messages: ICM_DECOMPRESS_GET_FORMAT, _QUERY,
 /// _BEGIN, ICM_DECOMPRESS itself, _END, _SET_PALETTE and _GET_PALETTE.
@@ -585,8 +587,8 @@ fn decodes(fourcc: u32, compression: u32) -> bool {
 /// uncompressed DIB of its size of 16, 24 or 32 bits, or of 8 bits
 /// with a colour table that can be read (`output_colours`). codec.rs
 /// gives a picture of 24 bits, which is written in the output's format,
-/// in 8 bits as the nearest of the DIB's colours, but for Indeo 3 and 4
-/// (`decompress_picture`). Indeo 3 and Indeo 4 write indexes of their
+/// in 8 bits as the nearest of the DIB's colours, but for Indeo 3, 4 and
+/// 5 (`decompress_picture`). Indeo 3, 4 and 5 write indexes of their
 /// own colours, or the nearest of the palette
 /// ICM_DECOMPRESS_SET_PALETTE gave. iccvid.dll gives 8 bits dithered to
 /// a palette of its own, or the one ICM_DECOMPRESS_SET_PALETTE gives
@@ -634,7 +636,7 @@ fn indeo_3_doubles(
 /// The colours of the 8-bit DIB whose BITMAPINFO is at `output`, red,
 /// green and blue: biClrUsed of them, or 256 for 0. A picture these
 /// codecs decode goes out in 8 bits as the nearest of them
-/// (`from_rgb24`), but Indeo 3's and Indeo 4's (`decompress_picture`).
+/// (`from_rgb24`), but Indeo 3's, 4's and 5's (`decompress_picture`).
 /// None for a DIB whose colours can't be read.
 fn output_colours(cpu: &mut Cpu, output: u32) -> Option<Vec<[u8; 3]>> {
     let info = read_info(cpu, output)?;
@@ -1060,12 +1062,19 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
 /// colours and its own 236 with PC_NOCOLLAPSE, which ir32_32.dll writes
 /// only for an output of 8 bits, with biClrImportant 0, and answers
 /// ICERR_BADFORMAT for another. A Fork in the Tale asks for it for its
-/// films (#1153). The other codecs answer ICERR_UNSUPPORTED: Cinepak's
-/// driver has a palette too, which DrawDib draws in (`cinepak::palette_8`),
-/// but not here (#2202).
+/// films (#1153). Indeo 5 has one (`indeo5`): the static colours and
+/// its own 236, the first 224 of them with PC_NOCOLLAPSE, which
+/// ir50_32.dll writes with biClrImportant 0 for an 8-bit output, and it
+/// answers ICERR_OK for a 24-bit one too, written here with the same
+/// palette, as for Indeo 4 (fixtures/probe-indeo5-8-bit, which doesn't
+/// read that one back). Civilization II: Test of
+/// Time asks for it before its films (#3942). The other codecs answer
+/// ICERR_UNSUPPORTED: Cinepak's driver has a palette too, which DrawDib
+/// draws in (`cinepak::palette_8`), but not here (#2202).
 fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
     let indeo_3 = fourcc == IV31 || fourcc == IV32;
-    if fourcc != IV41 && !indeo_3 {
+    let indeo_5 = fourcc == IV50;
+    if fourcc != IV41 && !indeo_3 && !indeo_5 {
         return ICERR_UNSUPPORTED;
     }
     if let Err(e) = formats(cpu, fourcc, input, 0) {
@@ -1082,19 +1091,22 @@ fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -
         return ICERR_BADPARAM;
     }
     let statics = crate::win32::gdi32::static_colors();
-    let palette = if indeo_3 {
-        super::indeo3::palette_8(statics)
+    let (palette, flagged) = if indeo_3 {
+        (super::indeo3::palette_8(statics), 10..246)
+    } else if indeo_5 {
+        let first = super::indeo5::FIRST;
+        (super::indeo5::palette_8(statics), first..first + super::indeo5::WRITTEN)
     } else {
-        super::indeo4::palette::palette_8(statics)
+        (super::indeo4::palette::palette_8(statics), 10..246)
     };
     let mut quads = [0u8; 4 * 256];
     for (i, (q, c)) in quads.as_chunks_mut::<4>().0.iter_mut().zip(palette).enumerate() {
         let [r, g, b, _] = c.to_le_bytes();
-        let flags = if (10..246).contains(&i) { PC_NOCOLLAPSE } else { 0 };
+        let flags = if flagged.contains(&i) { PC_NOCOLLAPSE } else { 0 };
         *q = [b, g, r, flags];
     }
     cpu.bus.guest_write_32(output + 32, 256);
-    if indeo_3 {
+    if indeo_3 || indeo_5 {
         cpu.bus.guest_write_32(output + 36, 0);
     }
     cpu.bus.guest_write_bytes(at, &quads);
@@ -1112,19 +1124,23 @@ const PC_NOCOLLAPSE: u8 = 4;
 
 /// ICM_DECOMPRESS_SET_PALETTE: the palette the codec `fourcc` open as
 /// `hic` is to decode to in 8 bits, the colours of the BITMAPINFO at
-/// `palette`, or its own for 0. Indeo 4 and Indeo 3 take one. Its own
-/// palette given back, as Civilization II does to Indeo 4, changes
-/// nothing: IR41.DLL writes the same indexes. Another is kept
+/// `palette`, or its own for 0. Indeo 4, Indeo 3 and Indeo 5 take one.
+/// Its own palette given back, as Civilization II does to Indeo 4 and
+/// Test of Time to Indeo 5, changes nothing: IR41.DLL and ir50_32.dll
+/// write the same indexes (fixtures/probe-indeo5-8-bit). Another is kept
 /// (`State::palettes`). Indeo 4's frames are dithered to it by a model
 /// of what ir41_32.dll does (`indeo4::palette::Dither`); Indeo 3's are
 /// the nearest of its colours, where ir32_32.dll writes indexes of them
-/// by a choice of its own (fixtures/probe-indeo3-8-bit). Microsoft
+/// by a choice of its own (fixtures/probe-indeo3-8-bit), and so are
+/// Indeo 5's, where ir50_32.dll's choice isn't worked out either
+/// (fixtures/probe-indeo5-8-bit). Microsoft
 /// Video 1's 8-bit frames are indexes that go out as they are, whatever
 /// the palette.
 fn decompress_set_palette(cpu: &mut Cpu, hic: u32, fourcc: u32, palette: u32) -> u32 {
     let (own, first): (&[u32], usize) = match fourcc {
         IV41 => (&super::indeo4::palette::COLOURS, super::indeo4::palette::FIRST),
         IV31 | IV32 => (&super::indeo3::COLOURS, super::indeo3::FIRST),
+        IV50 => (&super::indeo5::COLOURS, super::indeo5::FIRST),
         _ => return ICERR_UNSUPPORTED,
     };
     let given = if palette == 0 {
@@ -1279,12 +1295,15 @@ fn decompress_picture(
     // whatever the DIB's colours, or dithers to the one the program gave
     // it (`decompress_get_palette`, `decompress_set_palette`). Indeo 3's
     // writes its own palette's by its own dither (`indeo3::indexes`), and
-    // the nearest of one the program gave it (below).
+    // the nearest of one the program gave it (below), and so does Indeo
+    // 5's (`indeo5::indexes`).
     let indexes = layout == msvideo1::Output::Indexes;
     let indeo_3 = matches!(fourcc, IV31 | IV32);
+    let indeo_5 = fourcc == IV50;
     let given = crate::win32::process(cpu).vfw.palettes.get(slot).cloned().flatten();
     let indeo_4_indexes = indexes && fourcc == IV41;
     let indeo_3_indexes = indexes && indeo_3 && given.is_none();
+    let indeo_5_indexes = indexes && indeo_5 && given.is_none();
     let dither = given
         .as_ref()
         .filter(|_| indeo_4_indexes)
@@ -1301,26 +1320,28 @@ fn decompress_picture(
         decoder.indeo_4_indexes(width, height, zoom, dither.as_deref())
     } else if indeo_3_indexes {
         decoder.indeo_3_indexes(width, height, zoom)
+    } else if indeo_5_indexes {
+        decoder.indeo_5_indexes(width, height, zoom)
     } else {
         decoder.picture(width, height)
     };
     let Some(picture) = picture else {
         return ICERR_OK;
     };
-    let pixels = if indeo_4_indexes || indeo_3_indexes {
+    let pixels = if indeo_4_indexes || indeo_3_indexes || indeo_5_indexes {
         indexes_dib(&picture, zoom * width, top_down)
     } else {
         let picture = match zoom {
             2 => zoom_by_two(&picture, width, height),
             _ => picture,
         };
-        // Indeo 3's ir32_32.dll writes indexes of the palette
-        // ICM_DECOMPRESS_SET_PALETTE gave it, whatever colours the
-        // output's table holds (fixtures/probe-indeo3-8-bit), here the
-        // nearest of them. The other codecs take the nearest of the
-        // output's colours.
+        // Indeo 3's ir32_32.dll and Indeo 5's ir50_32.dll write indexes
+        // of the palette ICM_DECOMPRESS_SET_PALETTE gave them, whatever
+        // colours the output's table holds (fixtures/probe-indeo3-8-bit,
+        // fixtures/probe-indeo5-8-bit), here the nearest of them. The
+        // other codecs take the nearest of the output's colours.
         let colours = match (layout, &given) {
-            (msvideo1::Output::Indexes, Some(given)) if indeo_3 => {
+            (msvideo1::Output::Indexes, Some(given)) if indeo_3 || indeo_5 => {
                 given.iter().map(|&c| colorref_rgb(c)).collect()
             }
             (msvideo1::Output::Indexes, _) => output_colours(cpu, output).unwrap_or_default(),
