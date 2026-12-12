@@ -1480,10 +1480,14 @@ pub fn tick_count(cpu: &mut Cpu) -> u32 {
 }
 
 /// How far Windows 3.1's timeGetTime and TOOLHELP's TimerCount are ahead
-/// of its GetTickCount, in milliseconds: on Windows for Workgroups 3.11,
+/// of its GetTickCount, in milliseconds: on the probe's Windows for
+/// Workgroups 3.11 machine (86Box, a 486DX2-66, enhanced mode),
 /// timeGetTime read 4390 to 4398 ms more than GetTickCount just after
 /// GetTickCount moved on, in two runs, and TimerCount read what
-/// timeGetTime did (fixtures/probe-win16-ticks/).
+/// timeGetTime did (fixtures/probe-win16-ticks/). The gap may be the time
+/// between the two clocks' starts as Windows starts, which would differ
+/// with the machine and the mode; until probes on others show that
+/// (#4006), the shim gives the probe machine's.
 const WIN31_MM_AHEAD_MS: u64 = 4390;
 
 /// The milliseconds of Windows 3.1's timeGetTime at `micros` microseconds

@@ -7,7 +7,8 @@
    takes it: the first WM_PAINT of its window before any other message,
    a posted message, a WM_PAINT after InvalidateRect, a WM_TIMER that
    came due 150 ms before the take, a WM_PAINT and a WM_QUIT that it
-   posts itself, and a WM_QUIT after PostQuitMessage. The log goes to
+   posts itself 100 ms after the known message, so their times differ
+   from its, and a WM_QUIT after PostQuitMessage. The log goes to
    C:\MSGPEEK.TXT. */
 #include <windows.h>
 #include <stdio.h>
@@ -133,6 +134,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         ;
 
     known();
+    Sleep(100);
     move();
     PostMessage(hwnd, WM_PAINT, 0, 0);
     Sleep(100);
@@ -140,6 +142,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     both("posted WM_PAINT", WM_PAINT, WM_PAINT);
 
     known();
+    Sleep(100);
     move();
     PostThreadMessage(GetCurrentThreadId(), WM_QUIT, 7, 0);
     Sleep(100);

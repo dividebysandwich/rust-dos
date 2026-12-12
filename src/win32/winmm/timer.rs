@@ -117,7 +117,9 @@ pub fn now_ms(cpu: &Cpu) -> u32 {
 }
 
 /// timeGetSystemTime(mmtime, size): the same as timeGetTime in an
-/// MMTIME, as milliseconds.
+/// MMTIME, as milliseconds. Microsoft's timeGetSystemTime reference says
+/// it "works very much like the timeGetTime function" and returns "the
+/// time elapsed since Windows was started" in the MMTIME's `ms`.
 pub fn time_get_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[at, size] = args else { unreachable!() };
     if size >= 12 && at != 0 {

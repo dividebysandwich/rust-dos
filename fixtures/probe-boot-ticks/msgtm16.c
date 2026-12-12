@@ -2,8 +2,11 @@
    as msgpeek.c asks them for a Win32 program. It logs them before any
    message, then for its window's first WM_PAINT, a posted message, a
    WM_PAINT after InvalidateRect, a WM_TIMER that came due before the
-   take and a WM_QUIT after PostQuitMessage: each after a message it
-   posts itself and takes, then a move of the cursor and 110 ms, peeked
+   take, a WM_PAINT it posts with PostMessage, a WM_QUIT it posts with
+   PostMessage and with PostAppMessage, and a WM_QUIT after
+   PostQuitMessage: each after a message it posts itself and takes, then
+   a move of the cursor and 110 ms (for the posted WM_PAINT and WM_QUIT,
+   110 ms, a move, the post and another move and 110 ms), peeked
    at without removing it, then taken by PeekMessage, and the WM_PAINT
    and the WM_QUIT once more, taken by GetMessage. The log goes to
    C:\MSGTM16.TXT. */
@@ -161,6 +164,30 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     KillTimer(hwnd, 1);
     while (PeekMessage(&msg, NULL, WM_TIMER, WM_TIMER, PM_REMOVE))
         ;
+
+    known();
+    pause(110);
+    move();
+    PostMessage(hwnd, WM_PAINT, 0, 0);
+    move();
+    pause(110);
+    both("posted WM_PAINT", WM_PAINT, WM_PAINT);
+
+    known();
+    pause(110);
+    move();
+    PostMessage(hwnd, WM_QUIT, 7, 0);
+    move();
+    pause(110);
+    both("posted WM_QUIT", WM_QUIT, WM_QUIT);
+
+    known();
+    pause(110);
+    move();
+    PostAppMessage(GetCurrentTask(), WM_QUIT, 8, 0);
+    move();
+    pause(110);
+    both("PostAppMessage WM_QUIT", WM_QUIT, WM_QUIT);
 
     known();
     move();
