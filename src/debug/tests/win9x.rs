@@ -240,6 +240,24 @@ fn id(pdb: u32) -> u32 {
     pdb ^ OBFUSCATOR
 }
 
+fn live_processes(reply: &Value) -> &[Value] {
+    let processes = reply["processes"].as_array().unwrap();
+    let identities: Vec<_> = processes
+        .iter()
+        .map(|p| (p["name"].as_str().unwrap(), p["id"].as_str().unwrap()))
+        .collect();
+    // PDBs 81000100h through 81000300h, XORed with 7E8F10F7h.
+    assert_eq!(
+        identities,
+        [
+            ("KERNEL32.DLL", "FF8F11F7"),
+            ("GAME.EXE", "FF8F12F7"),
+            ("OTHER.EXE", "FF8F13F7"),
+        ]
+    );
+    processes
+}
+
 #[test]
 fn the_processes_and_their_modules_come_from_kernel32s_structures() {
     let (mut g, mut hub) = windows98();
@@ -248,14 +266,8 @@ fn the_processes_and_their_modules_come_from_kernel32s_structures() {
     assert_eq!(v["kernel32"], "BFF70000");
     assert_eq!(v["version"], "98");
     assert_eq!(v["current"], format!("{:08X}", id(OTHER_PDB)));
-    let processes = v["processes"].as_array().unwrap();
-    let names: Vec<&str> = processes
-        .iter()
-        .map(|p| p["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["KERNEL32.DLL", "GAME.EXE", "OTHER.EXE"]);
+    let processes = live_processes(&v);
     let game = &processes[1];
-    assert_eq!(game["id"], format!("{:08X}", id(GAME_PDB)));
     assert_eq!(game["pdb"], format!("{:08X}", GAME_PDB));
     assert_eq!(game["parent"], format!("{:08X}", id(KERNEL_PDB)));
     assert_eq!(game["path"], "C:\\GAMES\\GAME.EXE");
@@ -444,7 +456,7 @@ fn a_parent_that_ended_does_not_hide_the_process_list() {
     g.d(OTHER_PDB + 0x48, ended);
     let v = reply(&mut g.cpu, &mut hub, Cmd::Win9x).unwrap();
     assert_eq!(v["found"], true, "{}", v);
-    assert_eq!(v["processes"].as_array().unwrap().len(), 3);
+    live_processes(&v);
 }
 
 #[test]
@@ -476,5 +488,5 @@ fn a_constant_near_4_gb_in_kernel32_is_passed_over() {
     g.d(DATA + 0x18, 0xFFFF_FFFC);
     let v = reply(&mut g.cpu, &mut hub, Cmd::Win9x).unwrap();
     assert_eq!(v["found"], true, "{}", v);
-    assert_eq!(v["processes"].as_array().unwrap().len(), 3);
+    live_processes(&v);
 }
