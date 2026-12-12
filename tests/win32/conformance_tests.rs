@@ -179,6 +179,135 @@ fn run(
     )
 }
 
+/// The film that quartz's filtergraph.c and avisplitter.c play from the
+/// current folder as `test.avi`, which Wine's tests leave for whoever
+/// runs them to supply: rust-dos's own, made here. It has 10 frames of
+/// 32x24 uncompressed 24-bit video at 10 frames a second, and 8-bit mono
+/// PCM at 11025 Hz, a square wave, 1102 samples with each frame (just
+/// under a second in all), interleaved a frame at a time, with an index.
+/// Windows 98 SE's results in `fixtures/probe-wine-tests-win98se` are
+/// for this film: a change to it needs them taken again.
+fn test_avi() -> Vec<u8> {
+    const W: u32 = 32;
+    const H: u32 = 24;
+    const FRAMES: u32 = 10;
+    const FPS: u32 = 10;
+    const RATE: u32 = 11025;
+    let stride = (W * 3 + 3) & !3;
+    let frame_size = stride * H;
+    let audio = RATE / FPS;
+    fn chunk(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut c = id.to_vec();
+        c.extend((data.len() as u32).to_le_bytes());
+        c.extend(data);
+        if data.len() % 2 == 1 {
+            c.push(0);
+        }
+        c
+    }
+    fn list(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut l = b"LIST".to_vec();
+        l.extend((body.len() as u32 + 4).to_le_bytes());
+        l.extend(kind);
+        l.extend(body);
+        l
+    }
+    let words =
+        |values: &[u32]| -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() };
+    let avih = words(&[
+        1_000_000 / FPS,
+        frame_size * FPS + RATE,
+        0,
+        0x10 | 0x100, // AVIF_HASINDEX, AVIF_ISINTERLEAVED
+        FRAMES,
+        0,
+        2,
+        frame_size,
+        W,
+        H,
+        0,
+        0,
+        0,
+        0,
+    ]);
+    // AVISTREAMHEADER: type, handler, flags, priority and language,
+    // initial frames, scale, rate, start, length, buffer size, quality,
+    // sample size, and rcFrame (four 16-bit values).
+    let mut vids = b"vidsDIB ".to_vec();
+    vids.extend(words(&[
+        0,
+        0,
+        0,
+        1,
+        FPS,
+        0,
+        FRAMES,
+        frame_size,
+        u32::MAX,
+        0,
+    ]));
+    vids.extend([0, 0, 0, 0, W as u8, 0, H as u8, 0]);
+    let bih = words(&[40, W, H, 1 | (24 << 16), 0, frame_size, 0, 0, 0, 0]);
+    let mut auds = b"auds\0\0\0\0".to_vec();
+    auds.extend(words(&[
+        0,
+        0,
+        0,
+        1,
+        RATE,
+        0,
+        audio * FRAMES,
+        audio,
+        u32::MAX,
+        1,
+    ]));
+    auds.extend([0; 8]);
+    // WAVEFORMATEX: PCM, mono, the rate, its bytes a second, block align
+    // 1, 8 bits, no extra bytes.
+    let mut wfx = words(&[1 | (1 << 16), RATE, RATE, 1 | (8 << 16)]);
+    wfx.extend([0, 0]);
+    let mut strl_video = chunk(b"strh", &vids);
+    strl_video.extend(chunk(b"strf", &bih));
+    let mut strl_audio = chunk(b"strh", &auds);
+    strl_audio.extend(chunk(b"strf", &wfx));
+    let mut hdrl = chunk(b"avih", &avih);
+    hdrl.extend(list(b"strl", &strl_video));
+    hdrl.extend(list(b"strl", &strl_audio));
+    let mut movi = Vec::new();
+    let mut index = Vec::new();
+    for n in 0..FRAMES {
+        let mut picture = Vec::with_capacity(frame_size as usize);
+        for y in 0..H {
+            for x in 0..W {
+                picture.extend([(x * 8 + n * 20) as u8, (y * 10) as u8, (n * 25) as u8]);
+            }
+            picture.resize(((y + 1) * stride) as usize, 0);
+        }
+        let sound: Vec<u8> = (0..audio)
+            .map(|i| {
+                if (n * audio + i) / 25 % 2 == 1 {
+                    168
+                } else {
+                    88
+                }
+            })
+            .collect();
+        for (id, data) in [(b"00db", picture), (b"01wb", sound)] {
+            index.extend(id);
+            index.extend(words(&[0x10, 4 + movi.len() as u32, data.len() as u32]));
+            movi.extend(chunk(id, &data));
+        }
+    }
+    let mut body = b"AVI ".to_vec();
+    body.extend(list(b"hdrl", &hdrl));
+    body.extend(list(b"movi", &movi));
+    body.extend(chunk(b"idx1", &index));
+    let mut riff = b"RIFF".to_vec();
+    riff.extend((body.len() as u32).to_le_bytes());
+    riff.extend(body);
+    riff
+}
+
 /// The result lines of a program's output: its summary, the places of the
 /// checks that failed and the tests skipped (with how many times, when
 /// more than once), and the message it ended with if it ended early.
@@ -230,8 +359,9 @@ fn results(output: &str, exit: Option<u8>) -> Vec<String> {
 }
 
 /// The DLLs the tests may import from, as MinGW names their import
-/// libraries, and the GUIDs of DirectX's and COM's interfaces, which
-/// are data in MinGW's libdxguid and libuuid.
+/// libraries, and the GUIDs of DirectX's, COM's and DirectShow's
+/// interfaces and classes, which are data in MinGW's libdxguid, libuuid,
+/// libksuser and libstrmiids.
 const LIBS: &[&str] = &[
     "-lddraw",
     "-ldsound",
@@ -251,6 +381,7 @@ const LIBS: &[&str] = &[
     "-ldxguid",
     "-luuid",
     "-lksuser",
+    "-lstrmiids",
 ];
 
 /// The test files of a DLL that call each other's helpers (dsound.c
@@ -354,6 +485,10 @@ fn build(
     if dll == "shell32" {
         args.extend(["-include", shell32.as_str()]);
     }
+    let quartz = format!("{ROOT}/runtime/quartz.h");
+    if dll == "quartz" {
+        args.extend(["-include", quartz.as_str()]);
+    }
     let shlfileop = format!("{ROOT}/runtime/shlfileop.h");
     if dll == "shell32" && units.iter().any(|u| u == "shlfileop") {
         args.extend(["-include", shlfileop.as_str()]);
@@ -429,6 +564,9 @@ fn wine_conformance_tests_give_the_expected_results() {
         // change what directory listings count.
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        if dll == "quartz" {
+            fs::write(dir.join("test.avi"), test_avi()).unwrap();
+        }
         // The resources the DLL's tests share (user32's resource.rc,
         // comctl32's rsrc.rc, version's version.rc), which each of its
         // programs is linked with.
