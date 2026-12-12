@@ -76,15 +76,27 @@ The machine has a floppy drive (A:), its hard disk (C:) and the CD drive
 - **An empty name inside a path is a level that names no folder.**
   ".." takes it off: "C:\WINDOWS\\.." is C:\WINDOWS, and
   "C:\WINDOWS\..\\" is the root, DRIVE_FIXED, as is "..\\" from C:\PRB.
-  Two separators at the start ("C:\\\") name no root.
+  Two separators at the start ("C:\\\") name no root. rust-dos's
+  GetFullPathNameA drops empty names, and gives "C:\" for both
+  "C:\WINDOWS\\.." and "C:\\\" (#4092). The probe asked
+  only about an empty name just before ".." or at the end. That it is a
+  level anywhere else, before a real name or several in a row, is what
+  rust-dos assumes, not what the probe shows.
 - **A folder that isn't there counts** as one that is: "C:\NOSUCH\.."
   is the root.
 - **GetDiskFreeSpaceA and GetVolumeInformationA name a root as
-  GetDriveTypeA does.** Each succeeds for every string GetDriveTypeA
-  answers with the drive's kind, and fails for the others:
-  GetDiskFreeSpaceA with ERROR_INVALID_NAME (123), GetVolumeInformationA
-  with ERROR_BAD_PATHNAME (161). On success GetDiskFreeSpaceA leaves the
-  last error, and GetVolumeInformationA sets ERROR_FILE_NOT_FOUND for
-  the hard disk, as GetDriveTypeA does.
+  GetDriveTypeA does**, for the strings `gdtdeep.c` asks about, all
+  from folders on C:. Each succeeds for every one GetDriveTypeA answers
+  with the drive's kind, and fails for the others, which name a folder
+  or start with two separators: GetDiskFreeSpaceA with
+  ERROR_INVALID_NAME (123), GetVolumeInformationA with
+  ERROR_BAD_PATHNAME (161). On success GetDiskFreeSpaceA leaves the last
+  error, and GetVolumeInformationA, given a label buffer and the serial,
+  length and flags pointers but no file system buffer, sets
+  ERROR_FILE_NOT_FOUND for the hard disk, as GetDriveTypeA does. No
+  probe asked these two calls about "", "1:", files, drives that aren't
+  there or the floppy drive.
 - **SetCurrentDirectoryA("D:")** after D:\DXSETUP and then C:\WINDOWS
-  goes to D:\, the root (#4092).
+  goes to D:\, the root (#4092). The probe doesn't log whether the step
+  into D:\DXSETUP worked, so this doesn't show that D: kept no folder
+  of its own.

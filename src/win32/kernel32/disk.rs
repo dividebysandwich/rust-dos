@@ -70,12 +70,12 @@ fn root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, ()>> {
 /// GetFullPathNameA resolves it (`resolved_root`), and names a root when
 /// that leaves no folder: "C:\", "C:/", "\" and NULL, but also
 /// "C:\PRB\..", "..\.." from C:\WINDOWS\SYSTEM, or "C:", "C:." and "."
-/// while the current directory is a root. A drive other
-/// than the current one counts from its root, as a Win32 process on
-/// Windows 98 keeps one current directory. Final Fantasy VIII looks for
-/// its CD by asking about "c:", "d:" and on, from its own folder on C:. A
-/// folder or a file, even one that is there, are DRIVE_NO_ROOT_DIR, as
-/// are a doubled separator ("C:\\"), drives that aren't there and
+/// while the current directory is a root. A drive other than the current
+/// one counts from its root, as if a Win32 process on Windows 98 kept one
+/// current directory. Final Fantasy VIII looks for its CD by asking about
+/// "c:", "d:" and on, from its own folder on C:. A folder or a file, even
+/// one that is there, are DRIVE_NO_ROOT_DIR, as are a doubled separator
+/// ("C:\\"), drives that aren't there and
 /// rust-dos's own drives held in memory (`windows_drive_kind`). An empty
 /// string, and a colon after a character that isn't a letter ("1:\",
 /// "?:\", "1:"), set ERROR_BAD_PATHNAME; other strings that name no
@@ -137,13 +137,16 @@ fn resolved_root(cpu: &mut Cpu, at: u32) -> Option<Result<u8, NoRoot>> {
 }
 
 /// Whether `rest`, a path after its drive, resolves to the drive's root
-/// as GetFullPathNameA resolves it: from the root if it starts with one
-/// separator, else from the current directory if the drive is the
-/// `current` one, else from the root. Two separators at its start name
-/// no root. "." stays, and ".." takes off the last name and stops at the
-/// root. An empty name between two separators is a level that names no
-/// folder: ".." takes it off, so "C:\WINDOWS\\.." is C:\WINDOWS and
-/// "C:\WINDOWS\..\\" the root.
+/// as Windows 98 SE's GetFullPathNameA resolves it, which rust-dos's
+/// `full_path` doesn't follow yet (#4092): from the root if it starts
+/// with one separator, else from the current directory if the drive is
+/// the `current` one, else from the root. Two separators at its start
+/// name no root. "." stays, and ".." takes off the last name and stops
+/// at the root. An empty name between two separators is a level that
+/// names no folder: ".." takes it off, so "C:\WINDOWS\\.." is C:\WINDOWS
+/// and "C:\WINDOWS\..\\" the root. The probe asked only about an empty name
+/// just before ".." or at the end; one before a folder's name, or several
+/// in a row, is taken as a level too, unprobed.
 fn names_root(cpu: &Cpu, current: bool, rest: &str) -> bool {
     let sep = |c: char| c == '\\' || c == '/';
     // The levels below the root: true for a folder's name, false for an
@@ -181,7 +184,9 @@ fn names_root(cpu: &Cpu, current: bool, rest: &str) -> bool {
 /// past 65535 and below 2 GB in all (`old_space`), as Windows 95 and 98
 /// give them. The path names a root as for GetDriveTypeA
 /// (`resolved_root`); one that doesn't fails with ERROR_INVALID_NAME, as
-/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`).
+/// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`). The root of
+/// a drive that isn't there fails with ERROR_INVALID_DRIVE, which no
+/// probe has checked.
 pub(super) fn get_disk_free_space(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok(drive) = resolved_root(cpu, args[0])? else {
         set_error(cpu, ERROR_INVALID_NAME);
@@ -232,7 +237,9 @@ const CDFS_FLAGS: u32 = 0x4;
 /// GetDriveTypeA (`resolved_root`); one that doesn't fails with
 /// ERROR_BAD_PATHNAME, and a hard disk's root sets ERROR_FILE_NOT_FOUND
 /// though it succeeds, as on Windows 98 SE
-/// (`fixtures/probe-get-drive-type-letter`).
+/// (`fixtures/probe-get-drive-type-letter`). The root of a drive that
+/// isn't there fails with ERROR_INVALID_DRIVE, which no probe has
+/// checked.
 pub(super) fn get_volume_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok(drive) = resolved_root(cpu, args[0])? else {
         set_error(cpu, ERROR_BAD_PATHNAME);

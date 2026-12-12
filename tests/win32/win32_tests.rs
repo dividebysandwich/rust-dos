@@ -24710,9 +24710,11 @@ fn get_drive_type_answers_for_roots_alone() {
 /// on Windows 98 SE (`fixtures/probe-get-drive-type-letter`). With C:\SUB
 /// the current directory, "C:" and "C:." are DRIVE_NO_ROOT_DIR and leave
 /// the last error as it was, "c:\" is still DRIVE_FIXED, "C:.." and
-/// "C:\SUB\.." are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, and "." and
-/// "C:\\" are DRIVE_NO_ROOT_DIR. Back in C:\ from there, "c:" and "C:.\"
-/// are DRIVE_FIXED with ERROR_FILE_NOT_FOUND.
+/// "C:\SUB\.." are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, "." and
+/// "C:\\" are DRIVE_NO_ROOT_DIR, and "..\\" is DRIVE_FIXED, as ".."
+/// takes off the empty name. Back in C:\ from there, "c:", "C:.\" and
+/// "C:\SUB\..\\" are DRIVE_FIXED with ERROR_FILE_NOT_FOUND, and
+/// "C:\SUB\\.." is C:\SUB, DRIVE_NO_ROOT_DIR.
 #[test]
 fn get_drive_type_of_a_letter_follows_the_current_directory() {
     let in_sub: &[(&[u8], i32, i32)] = &[
@@ -24767,19 +24769,30 @@ fn disk_free_space_and_volume_information_follow_the_current_directory() {
 }
 
 /// Runs a program that makes C:\SUB and goes into it, and with `back` goes
-/// back to C:\, then asks `api` (GetDriveTypeA, GetDiskFreeSpaceA or
-/// GetVolumeInformationA, with NULL for its other arguments) about each
-/// path of `cases` with the last error set to 1234 first. Bit `i` of the exit code is set when case
-/// `i` gives its answer and last error. An exit code holds 8 bits, so a
-/// program takes 8 cases at most. Gives the exit code and what the program
-/// printed.
+/// back to C:\, then asks `api` about each path of `cases` with the last
+/// error set to 1234 first. `api` is GetDriveTypeA, GetDiskFreeSpaceA,
+/// given four pointers to DWORDs, or GetVolumeInformationA, given what
+/// the probe gave it: a 64-byte label buffer, the serial, length and
+/// flags pointers, and no file system buffer. Bit `i` of the exit code is
+/// set when case `i` gives its answer and last error. An exit code holds
+/// 8 bits, so a program takes 8 cases at most. Gives the exit code and
+/// what the program printed.
 fn after_cd(test: &str, back: bool, api: &str, cases: &[(&[u8], i32, i32)]) -> (u8, String) {
     assert!(cases.len() <= 8, "an exit code holds 8 bits");
-    // The arguments after the path, all NULL.
-    let nulls = match api {
-        "GetDriveTypeA" => 0,
-        "GetDiskFreeSpaceA" => 4,
-        "GetVolumeInformationA" => 7,
+    // The arguments after the path, last first: a number, or with
+    // `true` an offset into the data, past the paths.
+    let after: &[(bool, u32)] = match api {
+        "GetDriveTypeA" => &[],
+        "GetDiskFreeSpaceA" => &[(true, 0x18C), (true, 0x188), (true, 0x184), (true, 0x180)],
+        "GetVolumeInformationA" => &[
+            (false, 0),
+            (false, 0),
+            (true, 0x188),
+            (true, 0x184),
+            (true, 0x180),
+            (false, 64),
+            (true, 0x140),
+        ],
         _ => panic!("no such call: {api}"),
     };
     let names: &[&str] = &[
@@ -24811,8 +24824,8 @@ fn after_cd(test: &str, back: bool, api: &str, cases: &[(&[u8], i32, i32)]) -> (
         for (i, &(_, answer, error)) in cases.iter().enumerate() {
             a.push(1234)?;
             a.call(l.import(1))?;
-            for _ in 0..nulls {
-                a.push(0)?;
+            for &(data, arg) in after {
+                a.push(if data { l.at(arg) as i32 } else { arg as i32 })?;
             }
             a.push(l.at(0x40 + 0x20 * i as u32) as i32)?;
             a.call(l.import(0))?;
