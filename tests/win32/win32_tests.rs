@@ -2438,9 +2438,9 @@ const WIN98SE_UPTIME_MS: i32 = 13_580;
 /// time of a message it posts itself (3 and 4), as GetMessageTime gives it
 /// (5), and the count still moves on with the machine: 50 to 59 ms after a
 /// Sleep(50) (6). QueryPerformanceFrequency gives the probe's 1193180 (7),
-/// and QueryPerformanceCounter, by that rate, is on the same count: from
-/// 1 ms under GetTickCount's reading to 2 ms over it, which the rounding
-/// and the time between the reads allow (8).
+/// and QueryPerformanceCounter, by that rate, reads 1 to 3 ms less than
+/// GetTickCount, as Windows 98 SE's read 1.0 to 2.0 ms less, with the
+/// rounding of both readings (8).
 #[test]
 fn windows_clocks_start_after_a_boot_s_time() {
     let user: &[&str] = &["PeekMessageA", "PostThreadMessageA", "GetMessageTime"];
@@ -2493,10 +2493,12 @@ fn windows_clocks_start_after_a_boot_s_time() {
         a.mov(ecx, 1000)?;
         a.mul(ecx)?;
         a.div(dword_ptr(l.data + 40))?;
-        // GetTickCount's less 1 to its plus 2: 0 to 3.
+        // GetTickCount's less 3 to its less 1, plus 3: 0 to 2. Windows
+        // 98 SE's counter read 1.0 to 2.0 ms less than GetTickCount
+        // (fixtures/probe-boot-ticks/).
         a.sub(eax, ebx)?;
-        a.inc(eax)?;
-        a.cmp(eax, 4)?;
+        a.add(eax, 3)?;
+        a.cmp(eax, 3)?;
         a.jae(fail)?;
         // A PeekMessageA (PM_NOREMOVE) makes the thread's queue, and the
         // second takes the message the thread posted itself.
