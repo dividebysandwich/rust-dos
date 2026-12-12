@@ -582,9 +582,17 @@ fn accepts_streamed_chunks_but_refuses_oversized_files_and_path_collisions() {
     let mut table = vec![0u8; 74];
     table[20..28].copy_from_slice(&667_316_496u64.to_le_bytes());
     table[28..36].copy_from_slice(&547_289_290u64.to_le_bytes());
-    assert!(data_table(&table, 1).is_ok());
+    let rows = data_table(&table, 1).unwrap();
+    let [row] = rows.as_slice() else {
+        panic!("expected one streamed chunk");
+    };
+    assert_eq!(row.size, 667_316_496);
+    assert_eq!(row.chunk_size, 547_289_290);
     table[20..28].copy_from_slice(&(MAX_OUTPUT + 1).to_le_bytes());
-    assert!(data_table(&table, 1).is_err());
+    assert!(matches!(
+        data_table(&table, 1),
+        Err(Error::Invalid(message)) if message.contains("size limit")
+    ));
 
     let location = Location {
         offset: 0,
@@ -659,19 +667,39 @@ fn deduplicates_exact_rows_and_tracks_matching_alternate_locations() {
 
 #[test]
 fn verifies_duplicate_output_from_distinct_locations() {
-    let files = ["{app}/DATA.BIN", "{app}/data.bin"].map(|destination| FixtureFile {
-        destination: destination.into(),
-        before: String::new(),
-        after: String::new(),
-        data: b"same payload".to_vec(),
-    });
-    let path = on_disk(&fixture(Version::V557, &files));
-    let installer = Installer::open_path(&path).unwrap();
-    assert_eq!(installer.members().len(), 1);
-    let mut output = Vec::new();
-    installer.copy_entry(0, &mut output).unwrap();
-    assert_eq!(output, b"same payload");
-    fs::remove_file(path).unwrap();
+    let files =
+        ["{app}/DATA.BIN", "{app}/data.bin", "{app}/Data.bin"].map(|destination| FixtureFile {
+            destination: destination.into(),
+            before: String::new(),
+            after: String::new(),
+            data: b"same payload".to_vec(),
+        });
+    for count in [2, 3] {
+        let mut image = fixture(Version::V557, &files[..count]);
+        let path = on_disk(&image);
+        let installer = Installer::open_path(&path).unwrap();
+        assert_eq!(installer.members().len(), 1);
+        let mut output = Vec::new();
+        installer.copy_entry(0, &mut output).unwrap();
+        assert_eq!(output, b"same payload", "{count} copies");
+
+        // Keep the earlier copies and the table intact. Checking only
+        // the first alternate would accept the damaged third copy.
+        let payload = b"same payload";
+        let last = image
+            .windows(payload.len())
+            .rposition(|w| w == payload)
+            .unwrap();
+        image[last] ^= 1;
+        fs::write(&path, image).unwrap();
+        let installer = Installer::open_path(&path).unwrap();
+        let error = installer.copy_entry(0, &mut Vec::new()).unwrap_err();
+        assert!(
+            matches!(&error, Error::Invalid(message) if message.contains("SHA1 mismatch")),
+            "{count} copies: {error}"
+        );
+        fs::remove_file(path).unwrap();
+    }
 }
 
 #[test]
