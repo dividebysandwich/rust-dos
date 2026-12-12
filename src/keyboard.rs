@@ -255,6 +255,29 @@ pub fn queue_keystroke(bus: &mut Bus, key: u16) -> bool {
     true
 }
 
+/// `queue_keystroke` for a keystroke the host typed while the machine
+/// runs: it stands for a key that came with IRQ 1. When the PICs would
+/// pass IRQ 1 on (unmasked, nothing of the same or higher priority in
+/// service: Intel 8259A data sheet, interrupt mask register and priority
+/// resolver) and IF is set, that IRQ ends a HLT the CPU waits in (Intel
+/// SDM Vol. 2A, HLT), so a program that waits for keys with STI; HLT (the
+/// shell's PAUSE and CHOICE, EDIT) sees it at once rather than at the
+/// next timer tick, and it counts as an interrupt taken
+/// (`Cpu::interrupts_taken`). Otherwise the HLT goes on until the next
+/// interrupt; a real request would stay latched and end a later HLT at
+/// once (#4031).
+pub fn queue_typed_keystroke(cpu: &mut crate::cpu::Cpu, key: u16) -> bool {
+    let queued = queue_keystroke(&mut cpu.bus, key);
+    let irq = cpu.get_cpu_flag(crate::cpu::CpuFlags::IF) && cpu.bus.pic.would_take(1);
+    if queued && irq {
+        cpu.interrupts_taken += 1;
+        if cpu.state == crate::cpu::CpuState::Halted {
+            cpu.state = crate::cpu::CpuState::Running;
+        }
+    }
+    queued
+}
+
 /// Queue a keystroke for the BIOS's buffer; false when the buffer would be
 /// full, and the keystroke is dropped.
 fn push_keystroke(bus: &mut Bus, key: u16) -> bool {

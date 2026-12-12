@@ -33,6 +33,8 @@ pub(crate) mod stdole;
 mod tests;
 pub(crate) mod typelib;
 pub(crate) mod variant;
+mod varformat;
+mod varmath;
 
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
@@ -477,6 +479,53 @@ static APIS: &[Api] = &[
     stdcall("IRecordInfo_RecordCreate", 0, 1, record::record_create),
     stdcall("IRecordInfo_RecordCreateCopy", 0, 3, record::record_create_copy),
     stdcall("IRecordInfo_RecordDestroy", 0, 2, record::record_destroy),
+    stdcall("VarFormat", 87, 6, varformat::var_format),
+    stdcall("VarFormatDateTime", 97, 4, varformat::var_format_date_time),
+    stdcall("VarFormatNumber", 107, 7, varformat::var_format_number),
+    stdcall("VarFormatPercent", 117, 7, varformat::var_format_percent),
+    stdcall("VarFormatCurrency", 127, 7, varformat::var_format_currency),
+    stdcall("VarWeekdayName", 128, 5, varformat::var_weekday_name),
+    stdcall("VarMonthName", 129, 4, varformat::var_month_name),
+    stdcall("VarAdd", 141, 3, varmath::var_add),
+    stdcall("VarAnd", 142, 3, varmath::var_and),
+    stdcall("VarCat", 318, 3, varmath::var_cat),
+    stdcall("VarDiv", 143, 3, varmath::var_div),
+    stdcall("VarEqv", 152, 3, varmath::var_eqv),
+    stdcall("VarIdiv", 153, 3, varmath::var_idiv),
+    stdcall("VarImp", 154, 3, varmath::var_imp),
+    stdcall("VarMod", 155, 3, varmath::var_mod),
+    stdcall("VarMul", 156, 3, varmath::var_mul),
+    stdcall("VarOr", 157, 3, varmath::var_or),
+    stdcall("VarPow", 158, 3, varmath::var_pow),
+    stdcall("VarSub", 159, 3, varmath::var_sub),
+    stdcall("VarXor", 167, 3, varmath::var_xor),
+    stdcall("VarAbs", 168, 2, varmath::var_abs),
+    stdcall("VarFix", 169, 2, varmath::var_fix),
+    stdcall("VarInt", 172, 2, varmath::var_int),
+    stdcall("VarNeg", 173, 2, varmath::var_neg),
+    stdcall("VarNot", 174, 2, varmath::var_not),
+    stdcall("VarRound", 175, 3, varmath::var_round),
+    stdcall("VarCmp", 176, 4, varmath::var_cmp),
+    stdcall("VarDecAdd", 177, 3, varmath::var_dec_add),
+    stdcall("VarDecCmp", 204, 2, varmath::var_dec_cmp),
+    stdcall("VarBstrCat", 313, 3, varmath::var_bstr_cat),
+    stdcall("VarCyMulI4", 304, 4, varmath::var_cy_mul_i4),
+    stdcall("VarBstrCmp", 314, 4, varmath::var_bstr_cmp),
+    stdcall("OleLoadPictureEx", 401, 8, picture::load_picture_ex),
+    stdcall("VarTokenizeFormatString", 140, 7, varformat::var_tokenize_format_string),
+    stdcall("VarFormatFromTokens", 139, 6, varformat::var_format_from_tokens),
+    stdcall("VarBstrFromDate", 114, 5, varformat::var_bstr_from_date),
+    stdcall("IEnumConnections_QueryInterface", 0, 3, connpt::enum_query_interface),
+    stdcall("IEnumConnections_AddRef", 0, 1, connpt::enum_add_ref),
+    stdcall("IEnumConnections_Release", 0, 1, connpt::enum_release),
+    stdcall("IEnumConnections_Next", 0, 4, connpt::enum_next),
+    stdcall("IEnumConnections_Skip", 0, 2, connpt::enum_skip),
+    stdcall("IEnumConnections_Reset", 0, 1, connpt::enum_reset),
+    stdcall("IEnumConnections_Clone", 0, 2, connpt::enum_clone),
+    stdcall("VarBstrFromBool", 116, 4, variant::var_bstr_from_bool),
+    stdcall("VarR8FromCy", 82, 3, variant::var_r8_from_cy),
+    stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
+    stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
 ];
 
 /// The classes whose objects CoCreateInstance and OleLoadFromStream
@@ -788,6 +837,18 @@ static VTABLES: &[Vtable] = &[
             "IRecordInfo_RecordDestroy",
         ],
     },
+    Vtable {
+        name: "IEnumConnections",
+        methods: &[
+            "IEnumConnections_QueryInterface",
+            "IEnumConnections_AddRef",
+            "IEnumConnections_Release",
+            "IEnumConnections_Next",
+            "IEnumConnections_Skip",
+            "IEnumConnections_Reset",
+            "IEnumConnections_Clone",
+        ],
+    },
 ];
 
 /// OLEAUT32's state: its objects, each kept with the process it belongs
@@ -878,6 +939,12 @@ pub(super) const CREATE_RECORDS: u32 = 7;
 /// VariantCopy's copy of a record of a program's IRecordInfo
 /// (safearray.rs).
 pub(super) const COPY_RECORD: u32 = 8;
+/// A Variant operator's fetch of its objects' values (varmath.rs).
+pub(super) const VAR_FETCH: u32 = 9;
+/// VariantChangeType of an object's value (variant.rs).
+pub(super) const CHANGE_DISPATCH: u32 = 10;
+/// IFontDisp::Invoke's put of an object's value (font.rs).
+pub(super) const FONT_PUT_DISPATCH: u32 = 11;
 
 /// A step of a task of the font and picture objects or of DispCallFunc.
 pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -890,6 +957,9 @@ pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         DISP_CALL => dispcall::step(cpu, t, value),
         CREATE_RECORDS => safearray::create_records_step(cpu, t),
         COPY_RECORD => safearray::copy_record_step(cpu, t),
+        VAR_FETCH => varmath::fetch_step(cpu, t, value),
+        CHANGE_DISPATCH => variant::change_dispatch_step(cpu, t, value),
+        FONT_PUT_DISPATCH => font::put_dispatch_step(cpu, t, value),
         _ => picture::load_step(cpu, t, value),
     }
 }

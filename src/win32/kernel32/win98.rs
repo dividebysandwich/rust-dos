@@ -137,7 +137,9 @@ pub(super) fn get_file_attributes_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 }
 
 /// The long name of the entry `name` of the directory `dir` (a full
-/// path): its own where the drive has no long names.
+/// path): its own where the drive has no long names. The alias DOSBox's
+/// rule gave an entry gives its long name
+/// (`DiskController::old_alias_entry`).
 pub(crate) fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     names
@@ -148,7 +150,9 @@ pub(crate) fn long_name(cpu: &Cpu, dir: &str, name: &str) -> String {
                 .iter()
                 .find(|(long, _)| long.eq_ignore_ascii_case(name))
         })
-        .map_or(name.to_string(), |(long, _)| long.clone())
+        .cloned()
+        .or_else(|| cpu.bus.disk.old_alias_entry(dir, name))
+        .map_or(name.to_string(), |(long, _)| long)
 }
 
 /// GetLongPathNameA(path, buffer, size): the path of a file or directory
