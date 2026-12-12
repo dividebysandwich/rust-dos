@@ -50,15 +50,16 @@
 //! **Where loops come from.** A head is armed at the service trap where the
 //! BIOS keyboard's status call found no key, the built-in Windows's clock
 //! was read, its PeekMessage found no message or its Sleep(0) found no
-//! other thread to run many times (`poll_at`), after many reads of the
-//! VGA's status or latches of the PIT's count with no other port between
-//! them, and where two timer events in a row found the CPU at the same
-//! instruction with the same flags and registers but for one (a loop, whose
-//! register may be a time read that the event between moved on). A head
-//! whose passes were skipped is armed again at the next event, as its loop
-//! usually goes on after it, and whenever an event finds the CPU there
-//! later, as a game comes back to its frame limiter every frame. Failed
-//! proofs at a head make the next tries at it rarer.
+//! other thread to run or gave the processor to another thread of its
+//! process many times (`poll_at`), after many reads of the VGA's status or
+//! latches of the PIT's count with no other port between them, and where
+//! two timer events in a row found the CPU at the same instruction with the
+//! same flags and registers but for one (a loop, whose register may be a
+//! time read that the event between moved on). A head whose passes were
+//! skipped is armed again at the next event, as its loop usually goes on
+//! after it, and whenever an event finds the CPU there later, as a game
+//! comes back to its frame limiter every frame. Failed proofs at a head
+//! make the next tries at it rarer.
 
 mod count;
 mod time;
@@ -358,6 +359,9 @@ pub struct Observe {
     pub polled: bool,
     /// Set by a PeekMessage of the built-in Windows that found nothing.
     pub peeked: bool,
+    /// Set by a Sleep(0) of the built-in Windows that gave the processor
+    /// to another thread of its process (`thread_switched`).
+    pub yielded: bool,
     /// Set by an access the proof can't follow, to what it was.
     failed: Cell<Option<&'static str>>,
     /// The blocks written since the last look.
@@ -496,6 +500,17 @@ pub struct Observe {
     /// finds what the loop waits for (`found_at`).
     found_at: Option<u64>,
     turn_at: Option<u64>,
+    /// The service running switched threads while a pass is recorded
+    /// (`count::switched`), which `count::after_service` takes.
+    switched: bool,
+    /// The switches between threads since the base that the proof followed
+    /// (`thread_switched`): the instructions from the base to each, those
+    /// executed, and the thread that gave the processor away there.
+    switches: Vec<(u64, u64, u32)>,
+    /// The threads' state at the base, which the visit that proves the
+    /// loop must find again where the passes switch threads
+    /// (`thread::Rotation`).
+    rotation: Option<Box<crate::win32::thread::Rotation>>,
     pub stats: IdleStats,
     /// Since when the execution loop has been watching (one instruction
     /// at a time on the interpreter), with the clock's run count then
@@ -524,6 +539,7 @@ impl Default for Observe {
             enabled: default_enabled(),
             polled: false,
             peeked: false,
+            yielded: false,
             failed: Cell::new(None),
             chunks: Vec::new(),
             objects: Vec::new(),
@@ -576,6 +592,9 @@ impl Default for Observe {
             holds_until: None,
             found_at: None,
             turn_at: None,
+            switched: false,
+            switches: Vec::new(),
+            rotation: None,
             stats: IdleStats::default(),
             watch_since: None,
             watched: (std::time::Duration::ZERO, 0, std::time::Duration::ZERO),
@@ -891,6 +910,8 @@ impl Observe {
         self.holds_until = None;
         self.found_at = None;
         self.turn_at = None;
+        self.switches.clear();
+        self.rotation = None;
     }
 
     /// From a new base on, the ports and the clock read count from there,
@@ -1164,6 +1185,7 @@ pub fn before_service(cpu: &mut Cpu) {
     cpu.bus.observe.pure = false;
     cpu.bus.observe.wait_over = false;
     cpu.bus.observe.arguments = false;
+    cpu.bus.observe.switched = false;
     if matches!(cpu.bus.observe.phase, Phase::Count { .. }) {
         let ss = cpu.seg_cache(crate::cpu::Seg::SS);
         let flat = ss.attr & crate::cpu::ATTR_DB != 0;
@@ -1381,11 +1403,14 @@ pub fn nested<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> T) -> T {
 /// as it found it, as Zanzarah's frame wait does with a mutex it takes
 /// and releases in every pass (#1240).
 ///
-/// That is all a skip has to keep of the object. No other thread runs
-/// during a proof's passes or the passes skipped, which end by the next
-/// timer event, so no other thread sees the object meanwhile; a change
-/// that ends another thread's wait isn't followed. The skip ends at a
-/// visit of the head, where the object is as it was before the passes.
+/// That is all a skip has to keep of the object. The only threads that
+/// run during a proof's passes, and the passes skipped, which end by the
+/// next timer event, are those the passes hand the processor to with
+/// Sleep(0) (`thread_switched`), whose runs are part of the passes the
+/// proof compares, and each of their visits of the head has to find the
+/// object as before too. A change that ends another thread's wait isn't
+/// followed. The skip ends at a visit of the head, where the object is as
+/// it was before the passes.
 pub fn changes_object(cpu: &mut Cpu, id: u32) {
     if !*cpu.bus.observe.on || cpu.bus.observe.objects.iter().any(|&(o, _)| o == id) {
         return;
@@ -1431,6 +1456,62 @@ fn periods_as_before(cpu: &Cpu) -> bool {
         .periods
         .as_ref()
         .is_none_or(|p| p.as_slice() == crate::win32::winmm::timer::periods(cpu))
+}
+
+/// Sleep(0) of the running thread `from` gave the processor to thread
+/// `to` of its process (`thread::yield_turn`). That place is polled
+/// (`yield_polled`): threads that all wait in Sleep(0) loops hand the
+/// processor round. A proof follows the switch as a service that changed
+/// nothing but RAM and registers and started a turn (`turn_started`), and
+/// notes it from the base on: the visit that proves the loop must find
+/// the threads as at the base but for counts in their saved registers
+/// (`threads_since_base`), a pass `Phase::Count` records moves the counts
+/// with the registers (`count::switched`), and a skip charges each thread
+/// its share of the passes (`thread::charge_switch`). A time proof, which
+/// doesn't look at the services, ends at it.
+pub fn thread_switched(cpu: &mut Cpu, from: u32, to: u32) {
+    cpu.bus.observe.yielded = true;
+    if !*cpu.bus.observe.on {
+        return;
+    }
+    let (now, executed) = (cpu.bus.clock.icount, cpu.executed);
+    let o = &mut cpu.bus.observe;
+    match &o.phase {
+        Phase::Time(_) => return o.opaque_because("switch"),
+        Phase::Verify { base, .. } | Phase::Count { base, .. } => {
+            let at = (now - base.icount, executed - base.executed, from);
+            o.switches.push(at);
+        }
+        _ => {}
+    }
+    count::switched(cpu, from, to);
+    pure_call(cpu, None);
+    reads_arguments(cpu);
+    turn_started(cpu);
+}
+
+/// A new base: the threads' state there, for a proof that may follow
+/// switches between them (`thread_switched`), and none followed yet.
+fn rebase_threads(cpu: &mut Cpu) {
+    let rotation = crate::win32::thread::rotation(&cpu.bus.win32);
+    let o = &mut cpu.bus.observe;
+    o.rotation = Some(Box::new(rotation));
+    o.switches.clear();
+}
+
+/// Where the passes since the base switched threads, the bytes of the
+/// threads' saved registers that differ from the base's, with the threads
+/// otherwise as they were there (each one's saved state and wait, and
+/// which runs); None where they aren't. With no switch, none.
+fn threads_since_base(cpu: &Cpu) -> Option<Vec<count::Cell>> {
+    let o = &cpu.bus.observe;
+    if o.switches.is_empty() {
+        return Some(Vec::new());
+    }
+    let now = crate::win32::thread::rotation(&cpu.bus.win32);
+    let base = o.rotation.as_ref()?;
+    base.same_but_registers(&now)
+        .then(|| count::ctx_differences(base, &now))
 }
 
 /// The service `pure_call` follows started the running thread's turn
@@ -1626,6 +1707,25 @@ fn head_of(cpu: &Cpu) -> Head {
 pub fn service_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     poll_at(cpu, head, false);
+}
+
+/// A Sleep(0) of the built-in Windows gave the processor to another
+/// thread of its process, at the service trap at `cs:eip`
+/// (`thread_switched`): threads that all wait in Sleep(0) loops hand it
+/// round, each pass a few instructions after the one before. As for the
+/// clock, switches further apart than a head stays armed are no such
+/// loop, and arm nothing: a thread that gives its turn to one that works
+/// gets the processor back only when that one's turn ends, and an arm
+/// there would run the worker one instruction at a time on the
+/// interpreter until the arm runs out, with no back-off, every few
+/// switches.
+pub fn yield_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
+    let head = Head {
+        cs,
+        eip,
+        pe: cpu.pe(),
+    };
+    poll_at(cpu, head, true);
 }
 
 /// A PeekMessage of the built-in Windows found nothing, at the service
@@ -1942,6 +2042,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
         }
         Step::Remember => {
             if let Phase::Learn { visits, .. } = &mut o.phase {
@@ -1962,6 +2063,7 @@ fn visit(cpu: &mut Cpu, now: u64) {
                 until,
                 loose,
             };
+            rebase_threads(cpu);
         }
         Step::Compare => compare(cpu, visit),
         Step::Count => count::count(cpu, visit),
@@ -1999,8 +2101,15 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
             **base = visit;
             *old = copies;
         }
+        rebase_threads(cpu);
         return;
     }
+    // Passes that switch threads come round once every thread is as it
+    // was at the base, which may take more than one round. Where only the
+    // registers of the threads' saved contexts differ, as when a thread
+    // that waits for its turn counts its passes in one, they may be counts.
+    let threads = threads_since_base(cpu);
+    same &= threads.as_ref().is_some_and(Vec::is_empty);
     if !same || loose != 0 {
         // Not the base's state yet: the blocks written since it are
         // compared again at the next visits. Where only a few bytes differ
@@ -2016,7 +2125,9 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
             })
             .take(COUNTER_BYTES + 1)
             .collect();
-        if counters.len() <= COUNTER_BYTES {
+        if counters.len() <= COUNTER_BYTES
+            && let Some(saved) = threads
+        {
             let blocks: Vec<usize> = copies.iter().map(|(k, _)| *k).collect();
             let copies = copy_blocks(ram, blocks);
             let o = &mut cpu.bus.observe;
@@ -2026,6 +2137,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 .iter()
                 .map(|&a| a as count::Cell)
                 .chain(count::register_cells(loose))
+                .chain(saved)
                 .collect();
             let pass = count::Pass::new(seeds);
             o.phase = Phase::Count {
@@ -2037,6 +2149,7 @@ fn compare(cpu: &mut Cpu, visit: Visit) {
                 until,
                 rounds: 0,
             };
+            rebase_threads(cpu);
             return;
         }
         cpu.bus.observe.chunks.extend(chunks);
@@ -2111,6 +2224,7 @@ fn finish(
     let head = o.head();
     let found = o.found.take();
     let shaped = o.shaped;
+    let switches = std::mem::take(&mut o.switches);
     o.stop();
     if period > 0 && limit > visit.icount {
         let mut passes = u64::MAX;
@@ -2177,6 +2291,24 @@ fn finish(
             win32.calls = win32.calls.wrapping_add((skipped / period).wrapping_mul(calls));
             if let Some(at) = turn_at {
                 win32.slice_start = cpu.bus.clock.micros_at(at + skipped);
+            }
+            // Each switch of the passes skipped charges the thread that
+            // gave the processor away, as it would have, and the turn the
+            // last one started ends when it would have.
+            if !switches.is_empty() {
+                for pass in 0..skipped / period {
+                    for &(at, done, from) in &switches {
+                        let icount = visit.icount + pass * period + at;
+                        let micros = cpu.bus.clock.micros_at(icount);
+                        let ran = visit.executed + pass * executed + done;
+                        crate::win32::thread::charge_switch(
+                            &mut cpu.bus.win32,
+                            (micros, ran),
+                            from,
+                        );
+                    }
+                }
+                crate::win32::thread::arm_turn(cpu);
             }
             // Not where a service then finds what the loop waits for
             // (`found_at`).

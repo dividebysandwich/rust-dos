@@ -2735,6 +2735,23 @@ fn idle_lockstep_with(
     image: Vec<u8>,
     setup: impl Fn(&mut Cpu),
 ) -> rust_dos::idle::IdleStats {
+    let mut paged = false;
+    let (_, skipping) = idle_lockstep_each(test, image, setup, |cpu| {
+        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+    });
+    assert!(paged, "the program ran with paging on");
+    skipping.bus.observe.stats
+}
+
+/// `idle_lockstep_with`, calling `each` on both machines before every
+/// batch. The machine that runs every pass and the one that skips, once
+/// the program has ended on both.
+fn idle_lockstep_each(
+    test: &str,
+    image: Vec<u8>,
+    setup: impl Fn(&mut Cpu),
+    mut each: impl FnMut(&mut Cpu),
+) -> (Box<Cpu>, Box<Cpu>) {
     let start = |name: &str, core: CoreMode, skip: bool| {
         let mut cpu = machine(name, image.clone());
         setup(&mut cpu);
@@ -2749,21 +2766,19 @@ fn idle_lockstep_with(
     );
     let mut plain = start(&format!("{test}_plain"), CoreMode::Normal, false);
     let mut skipping = start(&format!("{test}_skipping"), CoreMode::Dynamic, true);
-    let mut paged = false;
     let run = dyndiff::lockstep(&mut plain, &mut skipping, 300, 10_000, |_, cpu| {
-        paged |= cpu.cr0 & rust_dos::cpu::CR0_PG != 0;
+        each(cpu);
     });
     if let Err(e) = run {
         panic!("{e}\n  {:?}", skipping.bus.observe.stats);
     }
-    assert!(paged, "the program ran with paging on");
     assert_eq!(plain.errorlevel, 0x2A, "the wait ended");
     assert_eq!(
         skipping.errorlevel, 0x2A,
         "{:?}",
         skipping.bus.observe.stats
     );
-    skipping.bus.observe.stats
+    (plain, skipping)
 }
 
 /// Wait for both edges of vertical retrace through DirectDraw, keeping a
@@ -3803,6 +3818,247 @@ fn a_sleep_zero_loop_waits_for_a_thread_of_a_lower_priority() {
     });
     let stats = idle_lockstep("sleep_zero_lower", image);
     assert!(stats.skipped > 0, "{stats:?}");
+}
+
+/// Where the threads of `sleep_zero_round` count their passes.
+#[derive(Clone, Copy, PartialEq)]
+enum RoundCount {
+    /// They don't.
+    Not,
+    /// Each in memory, at 4 + 4 * its number.
+    Memory,
+    /// All but the first in ESI, which each stores at 4 + 4 * its number
+    /// as it ends. The counts are then in the saved contexts of the
+    /// threads that wait for their turn, which RAM doesn't show.
+    Register,
+    /// As `Register`, and those threads also end once their count comes
+    /// to the number given, before the flag is set.
+    RegisterUpTo(u32),
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority wait for a flag in Sleep(0) loops, then sets the flag and
+/// waits for them to end. The threads count their passes as `count`
+/// says. Each Sleep(0) gives the processor to the next waiting thread, so
+/// the threads hand it round, as Star Trek: Generations' three threads
+/// wait for a film's next frame (#3939).
+fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
+    sleep_zero_round_of(threads, |a, l, sleep| {
+        let mut spin = a.create_label();
+        let mut done = a.create_label();
+        // Sleep(0) (and count) until the flag is set.
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.set_label(&mut spin)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        match count {
+            RoundCount::Not => {}
+            RoundCount::Memory => a.inc(dword_ptr(ebx * 4 + l.at(4)))?,
+            RoundCount::Register | RoundCount::RegisterUpTo(_) => {
+                let mut counted = a.create_label();
+                a.test(ebx, ebx)?;
+                a.jz(counted)?;
+                a.inc(esi)?;
+                if let RoundCount::RegisterUpTo(most) = count {
+                    a.cmp(esi, most)?;
+                    a.jae(done)?;
+                }
+                a.set_label(&mut counted)?;
+            }
+        }
+        a.cmp(dword_ptr(l.data), 0)?;
+        a.je(spin)?;
+        a.set_label(&mut done)?;
+        if count != RoundCount::Not {
+            a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        }
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    })
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority run the code `thread` assembles, then sets the flag at 0
+/// and waits for them to end. `thread` gets the import address table slot
+/// of Sleep, and its code takes the thread's number as its parameter and
+/// ends with a RET 4. The counts are from 4, the threads' handles from 32.
+fn sleep_zero_round_of(
+    threads: u32,
+    thread: impl FnOnce(&mut CodeAssembler, &Layout, AsmMemoryOperand) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let names: &[&str] = &["CreateThread", "Sleep", "WaitForSingleObject"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(BASE, false, imports, &[0; 64], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut make = a.create_label();
+        let mut wait = a.create_label();
+        a.call(over)?;
+        thread(a, l, f("Sleep"))?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut make)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(esi * 4 + l.at(32)), eax)?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(make)?;
+        a.push(30)?;
+        a.call(f("Sleep"))?;
+        a.mov(dword_ptr(l.data), 1)?;
+        a.xor(esi, esi)?;
+        a.set_label(&mut wait)?;
+        a.push(-1)?;
+        a.push(dword_ptr(esi * 4 + l.at(32)))?;
+        a.call(f("WaitForSingleObject"))?;
+        a.inc(esi)?;
+        a.cmp(esi, threads)?;
+        a.jb(wait)?;
+        a.mov(eax, 0x2A)?;
+        a.ret()
+    })
+}
+
+/// Each thread's id, emulated microseconds and instructions
+/// (`thread_times`).
+type ThreadTimes = Vec<(u32, u64, u64)>;
+
+/// `idle_lockstep` of `image`, reading each thread's emulated time and
+/// instructions (`thread_times`) on both machines before every batch:
+/// the machine that skips must charge each thread what it has when every
+/// pass runs, which `lockstep` doesn't compare. What the skipping machine
+/// skipped, and the reads, which are the same on both machines.
+fn idle_lockstep_times(
+    test: &str,
+    image: Vec<u8>,
+) -> (rust_dos::idle::IdleStats, Vec<ThreadTimes>) {
+    // The reads of each machine, by whether it skips.
+    let mut reads: [Vec<ThreadTimes>; 2] = Default::default();
+    let (_, skipping) = idle_lockstep_each(
+        test,
+        image,
+        |_| {},
+        |cpu| {
+            let times = rust_dos::win32::thread_times(cpu);
+            reads[cpu.bus.observe.enabled as usize].push(times);
+        },
+    );
+    let stats = skipping.bus.observe.stats;
+    let [run_all, skipped] = reads;
+    assert_eq!(run_all.len(), skipped.len());
+    for (n, (a, b)) in run_all.iter().zip(&skipped).enumerate() {
+        assert_eq!(a, b, "the threads' times before batch {n}\n  {stats:?}");
+    }
+    (stats, run_all)
+}
+
+/// Three threads that wait for a flag in Sleep(0) loops while the main
+/// thread sleeps hand the processor round, each Sleep(0) to the next, as
+/// Star Trek: Generations' threads do while it plays a film (#3939). A
+/// round of their passes changes nothing but whose turn it is, so rounds
+/// are skipped up to the end of the main thread's Sleep, with each thread
+/// charged the time and instructions it has when they all run. Where each
+/// switch ended the proof, nothing was skipped.
+#[test]
+fn sleep_zero_loops_of_threads_that_hand_the_processor_round_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Not);
+    let (stats, reads) = idle_lockstep_times("sleep_zero_round", image);
+    assert!(stats.proofs > 0, "{stats:?}");
+    // Much of the main thread's 30 ms is skipped, a slice at a time.
+    assert!(stats.skipped > 300_000, "{stats:?}");
+    // The three waiting threads shared those 30 ms: each had more than a
+    // quarter of them.
+    let last = reads
+        .iter()
+        .rev()
+        .find(|r| r.len() >= 4)
+        .expect("the threads ran");
+    let shares = last.iter().filter(|t| t.0 != 0 && t.1 > 7_500).count();
+    assert!(shares >= 3, "{last:?}");
+}
+
+/// The same threads, each counting its passes in memory: the rounds
+/// differ in the counts, which the passes skipped move on as they would
+/// have (`idle::count`), and every count and thread time comes out as
+/// when all passes run.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Memory);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_count", image);
+    assert!(stats.skipped > 300_000, "{stats:?}");
+}
+
+/// The same threads, all but the first counting their passes in a
+/// register, as Star Trek: Generations' threads do. At the first
+/// thread's visits of the Sleep call, the counts are in the saved contexts
+/// of the other two, which the proof follows across the switches: the
+/// passes are skipped, and the counts the threads store as they end come
+/// out as when all passes run. The model works out how far the counts go
+/// from a few passes (`count::drift`), as it does for counts that stay
+/// in one register, where running each pass skipped would take hundreds.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
+    let image = sleep_zero_round(3, RoundCount::Register);
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_registers", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+    assert!(stats.modelled < 20 * stats.proofs, "{stats:?}");
+}
+
+/// The same, with the counting threads ending once their counts come to
+/// 2000, partway through the main thread's Sleep: the passes skipped stop
+/// at the pass whose comparison of the count sets other flags, and the
+/// first thread goes on alone.
+#[test]
+fn sleep_zero_loops_of_threads_that_count_to_a_bound_end_on_time() {
+    let image = sleep_zero_round(3, RoundCount::RegisterUpTo(2000));
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_bound", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// Two threads of `sleep_zero_round_of` that hand the processor round and
+/// change no flags after their Sleep(0) calls. The first reads the flag
+/// with JECXZ, so it goes on with the flags TEST left it as it started
+/// (ZF set). The second adds 100h to a count in ESI right before each
+/// Sleep(0), and the switch keeps the flags the ADD left (ZF clear) in
+/// its saved context. Each thread's flags go with it: a skip that took
+/// the second thread's flags for the first's would leave the first with
+/// ZF clear.
+#[test]
+fn sleep_zero_loops_of_threads_keep_their_own_flags() {
+    let image = sleep_zero_round_of(2, |a, l, sleep| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        let mut done = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.test(ebx, ebx)?;
+        a.jnz(second)?;
+        a.set_label(&mut first)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(first)?;
+        a.jmp(done)?;
+        a.set_label(&mut second)?;
+        a.add(esi, 0x100)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(second)?;
+        a.set_label(&mut done)?;
+        a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    });
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_flags", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
 /// The exit code of a program that makes a thread suspended, sets its

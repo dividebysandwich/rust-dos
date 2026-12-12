@@ -38,6 +38,15 @@
 //! same instructions, for as long as each comparison sets the flags read
 //! after it as it did in the recorded pass (`counted_passes`).
 //!
+//! Threads that hand the processor round with Sleep(0)
+//! (`idle::thread_switched`) may keep counts in registers across the
+//! switch: the switch copies the registers into the saved context of the
+//! thread that gave the processor away and loads those of the one that
+//! takes it, and the counts go with them, into cells of the saved
+//! contexts (`ctx_cell`, `switched`). At the head, those cells are
+//! compared with the base's as the registers are. The flags go with the
+//! registers too, so the switch reads and sets them all.
+//!
 //! The built-in Windows' services take their arguments on the stack and
 //! keep EBX, ESI, EDI and EBP (stdcall), so a count may stay in one of
 //! those across a service that says it changes nothing (`pure_call`).
@@ -59,8 +68,9 @@ use super::{
 };
 use crate::cpu::Cpu;
 
-/// A byte the proof follows: of RAM, by its physical address, or of a
-/// general register (`reg_cell`).
+/// A byte the proof follows: of RAM, by its physical address, of a
+/// general register (`reg_cell`), or of a general register in a thread's
+/// saved context (`ctx_cell`).
 pub(super) type Cell = u64;
 
 /// The first register cell: EAX's low byte, then the other bytes and
@@ -95,6 +105,54 @@ fn reg_cell(index: usize) -> Cell {
     REG_CELLS + 4 * index as Cell
 }
 
+/// The first cell of the threads' saved contexts: the passes of threads
+/// that hand the processor round with Sleep(0) (`idle::thread_switched`)
+/// may keep a count in a register of one that waits for its turn.
+const CTX_CELLS: Cell = 1 << 41;
+
+/// The first cell of general register `index` in thread `tid`'s saved
+/// context.
+fn ctx_cell(tid: u32, index: usize) -> Cell {
+    CTX_CELLS + ((tid as Cell) << 5) + 4 * index as Cell
+}
+
+/// Whether `cell` is one of the processor's general registers.
+fn is_reg(cell: Cell) -> bool {
+    (REG_CELLS..REG_CELLS + 32).contains(&cell)
+}
+
+/// The thread and the byte of its saved general registers of a cell from
+/// `CTX_CELLS`.
+fn ctx_of(cell: Cell) -> (u32, usize) {
+    let at = cell - CTX_CELLS;
+    ((at >> 5) as u32, (at & 31) as usize)
+}
+
+/// Byte `at` of the general registers `gpr`.
+fn gpr_byte(gpr: &[u32; 8], at: usize) -> u8 {
+    (gpr[at / 4] >> (8 * (at % 4))) as u8
+}
+
+/// The cells of the saved contexts' registers where `before` and `after`
+/// (`thread::Rotation`) differ.
+pub(super) fn ctx_differences(
+    before: &crate::win32::thread::Rotation,
+    after: &crate::win32::thread::Rotation,
+) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    for (tid, gpr) in after.all_registers() {
+        let Some(old) = before.registers(tid) else {
+            continue;
+        };
+        for at in 0..32 {
+            if gpr_byte(&old, at) != gpr_byte(&gpr, at) {
+                cells.push(ctx_cell(tid, 0) + at as Cell);
+            }
+        }
+    }
+    cells
+}
+
 /// The cells of `reg` if it is a general register: the first and how
 /// many.
 fn reg_cells(reg: Register) -> Option<(Cell, u8)> {
@@ -119,7 +177,7 @@ fn reg_cells(reg: Register) -> Option<(Cell, u8)> {
 pub(super) fn registers_of(seeds: &[Cell]) -> u8 {
     seeds
         .iter()
-        .filter(|&&c| c >= REG_CELLS)
+        .filter(|&&c| is_reg(c))
         .fold(0, |m, &c| m | 1 << ((c - REG_CELLS) / 4))
 }
 
@@ -132,6 +190,11 @@ pub(super) fn register_cells(mask: u8) -> impl Iterator<Item = Cell> {
 
 /// The value of cell `cell` in the machine as it is.
 fn value_now(cpu: &Cpu, cell: Cell) -> u8 {
+    if cell >= CTX_CELLS {
+        let (tid, at) = ctx_of(cell);
+        let gpr = crate::win32::thread::saved_registers(&cpu.bus.win32, tid);
+        return gpr.map_or(0, |g| gpr_byte(&g, at));
+    }
     if cell >= REG_CELLS {
         let at = (cell - REG_CELLS) as usize;
         (cpu.reg(GPR32[at / 4]) >> (8 * (at % 4))) as u8
@@ -148,7 +211,15 @@ fn reg_byte(gpr: &[u32; 8], cell: Cell) -> u8 {
 
 /// Set cell `cell` of the machine to `value`.
 pub(super) fn set_cell(cpu: &mut Cpu, cell: Cell, value: u8) {
-    if cell >= REG_CELLS {
+    if cell >= CTX_CELLS {
+        let (tid, at) = ctx_of(cell);
+        let win32 = &mut cpu.bus.win32;
+        if let Some(gpr) = crate::win32::thread::saved_registers(win32, tid) {
+            let shift = 8 * (at % 4);
+            let word = gpr[at / 4] & !(0xFF << shift) | (value as u32) << shift;
+            crate::win32::thread::set_saved_register(win32, tid, at / 4, word);
+        }
+    } else if cell >= REG_CELLS {
         let at = (cell - REG_CELLS) as usize;
         let reg = GPR32[at / 4];
         let shift = 8 * (at % 4);
@@ -366,6 +437,11 @@ enum Step {
     Op(Counting),
     /// A value that doesn't come from the counts was written to the cell.
     Kill(Cell),
+    /// The count in `src` was copied to `dst`, as a switch between threads
+    /// copies the registers into the saved context of the thread that gave
+    /// the processor away, and the saved context of the one that takes it
+    /// into the registers (`switched`).
+    Move { dst: Cell, src: Cell },
     /// One of the built-in Windows' clocks, `source`, was read into the
     /// `size` cells from `cell` (EAX for the milliseconds, the caller's
     /// RAM for the performance counter), `offset` instructions after the
@@ -1146,6 +1222,10 @@ enum Run {
         carry: bool,
     },
     Kill(usize),
+    Move {
+        dst: usize,
+        src: usize,
+    },
     Clock {
         slot: usize,
         size: u8,
@@ -1211,6 +1291,7 @@ impl Model {
                     }
                 }
                 Step::Kill(cell) => cells.push(*cell),
+                Step::Move { dst, src } => cells.extend([*dst, *src]),
                 Step::Clock { cell, size, .. } => cells.extend(*cell..cell + *size as Cell),
             }
         }
@@ -1230,6 +1311,10 @@ impl Model {
                     carry: c.carry,
                 },
                 Step::Kill(cell) => Run::Kill(slot(*cell)),
+                Step::Move { dst, src } => Run::Move {
+                    dst: slot(*dst),
+                    src: slot(*src),
+                },
                 &Step::Clock {
                     cell,
                     size,
@@ -1287,6 +1372,7 @@ impl Model {
         for run in &self.runs {
             match *run {
                 Run::Kill(s) => state[s] = None,
+                Run::Move { dst, src } => state[dst] = state[src],
                 Run::Clock {
                     slot,
                     size,
@@ -1365,7 +1451,27 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
     }
     let (from, to) = (&base.key.regs.gpr, &visit.key.regs.gpr);
     differ.extend(register_cells(0xFF).filter(|&c| reg_byte(from, c) != reg_byte(to, c)));
+    // Where the passes switch threads, the threads must be as at the base
+    // but for the registers of their saved contexts, which may hold counts
+    // as the processor's do.
+    let threads_now = crate::win32::thread::rotation(&cpu.bus.win32);
+    let threads_base = cpu.bus.observe.rotation.take();
+    let switching = !cpu.bus.observe.switches.is_empty();
+    if switching {
+        match &threads_base {
+            Some(b) if b.same_but_registers(&threads_now) => {
+                differ.extend(ctx_differences(b, &threads_now));
+            }
+            _ => return fail(cpu, "count threads"),
+        }
+    }
+    let ram = cpu.bus.ram();
     let at_base = |cell: Cell| {
+        if cell >= CTX_CELLS {
+            let (tid, at) = ctx_of(cell);
+            let gpr = threads_base.as_ref().and_then(|b| b.registers(tid));
+            return gpr.map_or(0, |g| gpr_byte(&g, at));
+        }
         if cell >= REG_CELLS {
             return reg_byte(from, cell);
         }
@@ -1376,7 +1482,10 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         }
     };
     let now = |cell: Cell| {
-        if cell >= REG_CELLS {
+        if cell >= CTX_CELLS {
+            let (tid, at) = ctx_of(cell);
+            threads_now.registers(tid).map_or(0, |g| gpr_byte(&g, at))
+        } else if cell >= REG_CELLS {
             reg_byte(to, cell)
         } else {
             ram[cell as usize]
@@ -1396,7 +1505,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
         .iter()
         .filter_map(|s| match s {
             Step::Op(c) => Some(c),
-            Step::Kill(_) | Step::Clock { .. } => None,
+            Step::Kill(_) | Step::Move { .. } | Step::Clock { .. } => None,
         })
         .collect();
     // The clock as the pass read it, which the model reads from the
@@ -1469,6 +1578,7 @@ pub(super) fn count(cpu: &mut Cpu, visit: Visit) {
             until,
             rounds: rounds + 1,
         };
+        super::rebase_threads(cpu);
         return;
     }
     // The flags of each operation that something reads before they are
@@ -1643,6 +1753,47 @@ fn passes_from(
     }
 }
 
+/// Sleep(0) of thread `from` gave the processor to thread `to` of its
+/// process (`thread::yield_turn`) while a pass is recorded: it set EAX to
+/// 0, the value it returns, then saved the registers in `from`'s context
+/// and loaded `to`'s. The counts move with them.
+///
+/// The flags move with them too: `from`'s go into its saved context, and
+/// `to` goes on with those its own context kept. So the call counts as
+/// one that reads all the arithmetic flags and then sets them (`record`
+/// took it for a service, which does neither): flags a count set that
+/// reach it must come out as in the recorded pass in every pass, as the
+/// saved context that keeps them must be at the head as at the base, and
+/// none of them reaches an instruction of `to`'s or the head. A pass that
+/// took them for the flags `to` or the head found would leave the thread
+/// that runs at the head with another thread's flags after a skip.
+pub(super) fn switched(cpu: &mut Cpu, from: u32, to: u32) {
+    use crate::cpu::alu::ARITH;
+    let o = &mut cpu.bus.observe;
+    let Phase::Count { pass, .. } = &mut o.phase else {
+        return;
+    };
+    if let Some(call) = pass.flags.last_mut() {
+        *call = (ARITH, ARITH);
+    }
+    pass.kill(reg_cell(0)..reg_cell(1));
+    let step = |pass: &mut Pass, dst: Cell, src: Cell| {
+        if pass.tainted.contains(&src) {
+            pass.steps.push(Step::Move { dst, src });
+            pass.tainted.insert(dst);
+        } else {
+            pass.kill(dst..dst + 1);
+        }
+    };
+    for at in 0..32 {
+        step(pass, ctx_cell(from, 0) + at, reg_cell(0) + at);
+    }
+    for at in 0..32 {
+        step(pass, reg_cell(0) + at, ctx_cell(to, 0) + at);
+    }
+    o.switched = true;
+}
+
 /// The instruction running read the `len` bytes at the linear address
 /// `lin` (`idle::cpu_reads`). A count there, or in a page table entry that
 /// finds them, goes where the model doesn't follow it, so it ends the
@@ -1692,6 +1843,24 @@ pub(super) fn registers_read(cpu: &mut Cpu) {
 /// Win16Return sets (`idle::resumed16`), from a count in EAX where it
 /// holds one.
 pub(super) fn after_service(cpu: &mut Cpu) {
+    // A Sleep(0) that switched threads moved the counts with the
+    // registers (`switched`), and read nothing but its argument.
+    if std::mem::take(&mut cpu.bus.observe.switched) {
+        let o = &cpu.bus.observe;
+        let Phase::Count { pass, .. } = &o.phase else {
+            return;
+        };
+        let ram: Vec<usize> = pass.tainted.range(..REG_CELLS).map(|&c| c as usize).collect();
+        let args = o.service_args.unwrap_or((o.service_top, STACK_REACH));
+        let reads_ok = ram.is_empty()
+            || present(cpu, args.0, args.1 as u64, false)
+                .iter()
+                .all(|a| !ram.iter().any(|&c| a.covers(c)));
+        if !reads_ok {
+            cpu.bus.observe.opaque_because("count service");
+        }
+        return;
+    }
     // A count in EAX is gone where the function returned a value there,
     // and may be anything where it didn't.
     let eax = reg_cell(0)..reg_cell(1);
