@@ -1204,14 +1204,19 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     }
                 }
 
-                // Read Command Line Content BEFORE we nuke RAM
+                // Read Command Line Content BEFORE we nuke RAM. DOS
+                // copies the 128 bytes at PSP+80h..FFh verbatim from the
+                // parameter block's tail pointer, length byte included
+                // and whatever it says (as DOSBox's DOS_PSP::SetCommandTail
+                // does): no more fits in the PSP, and no less is what DOS
+                // puts there. A null pointer gets an empty tail: a zero
+                // count and the CR at PSP+81h.
                 let cmd_phys = cpu.get_physical_addr(cmd_seg, cmd_off) as u32;
-                let mut cmd_tail = Vec::new();
-
-                // Command tail format: [LEN][String...][CR]
-                let len = cpu.bus.guest_read_8(cmd_phys);
-                for i in 0..len {
-                    cmd_tail.push(cpu.bus.guest_read_8(cmd_phys + 1 + i as u32));
+                let mut cmd_tail = [0u8; 128];
+                if cmd_seg != 0 || cmd_off != 0 {
+                    cpu.bus.guest_read_bytes(cmd_phys, &mut cmd_tail);
+                } else {
+                    cmd_tail[1] = 0x0D;
                 }
 
                 // The two FCBs of the parameter block (at +06h and +0Ah).
@@ -1227,7 +1232,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     return;
                 }
 
-                let cmd_str = String::from_utf8_lossy(&cmd_tail);
+                let shown = (cmd_tail[0] as usize).min(127);
+                let cmd_str = String::from_utf8_lossy(&cmd_tail[1..1 + shown]);
                 cpu.bus
                     .log_string(&format!("[DEBUG] EXEC CmdLine: '{}'", cmd_str));
 
@@ -1250,7 +1256,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                     .next()
                     .is_some_and(|name| name.eq_ignore_ascii_case("COMMAND.COM"));
                 let target_filename = if is_command_com { "Z:\\COMMAND.COM".to_string() } else { filename.clone() };
-                let target_cmd_tail_bytes = cmd_tail.clone();
+                let target_cmd_tail_bytes = cmd_tail;
 
                 // DOS 3.0+ puts a word count of 1 and the program's fully
                 // qualified path after the environment. Programs find their
@@ -1363,11 +1369,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         }
                     }
 
-                    // Write Command Tail to PSP+0x80
-                    let tail_len = target_cmd_tail_bytes.len() as u32;
-                    cpu.bus.guest_write_8(psp_phys + 0x80, tail_len as u8);
-                    cpu.bus.guest_write_bytes(psp_phys + 0x81, &target_cmd_tail_bytes);
-                    cpu.bus.guest_write_8(psp_phys + 0x81 + tail_len, 0x0D);
+                    // Write Command Tail to PSP+0x80: the 128 bytes read
+                    // above, verbatim.
+                    cpu.bus.guest_write_bytes(psp_phys + 0x80, &target_cmd_tail_bytes);
 
                     if mode == 0x01 {
                         // Hand the child's entry point and stack, with the
