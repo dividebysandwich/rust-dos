@@ -107,7 +107,7 @@ fn a_packet_driver_finds_the_card_and_its_address() {
 }
 
 #[test]
-fn the_card_keeps_its_state() {
+fn the_restored_card_exposes_its_receive_ring_and_address_at_the_ports() {
     let mac = Mac([0x02, 0x11, 0x22, 0x33, 0x44, 0x55]);
     let mut bus = bus_with_card(mac);
     start(&mut bus);
@@ -120,6 +120,15 @@ fn the_card_keeps_its_state() {
     loaded.save(&mut again);
     assert_eq!(w.buf, again.buf);
     assert_eq!(loaded.mac, mac);
+
+    // The packet driver left page zero selected. Check the boundary
+    // there, then the current page and station address on page one.
+    bus.net.nic = Some(loaded);
+    assert_eq!(bus.io_read(BASE + 3), 0x4C);
+    bus.io_write(BASE, 0x62);
+    assert_eq!(bus.io_read(BASE + 7), 0x4D);
+    let address: [u8; 6] = std::array::from_fn(|i| bus.io_read(BASE + 1 + i as u16));
+    assert_eq!(address, mac.0);
 }
 
 #[test]

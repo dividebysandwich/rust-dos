@@ -684,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn the_state_round_trips() {
+    fn the_restored_card_accepts_irq_changes_without_another_key() {
         let mut pnp = vibra();
         send_key(&mut pnp);
         write(&mut pnp, 0x03, 0x01);
@@ -697,5 +697,9 @@ mod tests {
         assert_eq!(other.audio().unwrap().irq, Some(10));
         assert_eq!(other.cards[0].state, CardState::Config);
         assert_eq!(other.address, 0x70);
+        assert_eq!(other.read_data(), 10);
+        other.write_data(5);
+        assert_eq!(other.audio().unwrap().irq, Some(5));
+        assert_eq!(other.read_data(), 5);
     }
 }
