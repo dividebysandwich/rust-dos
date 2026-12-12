@@ -1079,15 +1079,13 @@ fn decompress_get_format(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) ->
 /// colours and its own 236 with PC_NOCOLLAPSE, which ir32_32.dll writes
 /// only for an output of 8 bits, with biClrImportant 0, and answers
 /// ICERR_BADFORMAT for another. A Fork in the Tale asks for it for its
-/// films (#1153). Indeo 5 has one (`indeo5`): the static colours and
-/// its own 236, the first 224 of them with PC_NOCOLLAPSE, which
-/// ir50_32.dll writes with biClrImportant 0 for an 8-bit output, and it
-/// answers ICERR_OK for a 24-bit one too, written here with the same
-/// palette, as for Indeo 4 (fixtures/probe-indeo5-8-bit, which doesn't
-/// read that one back). Civilization II: Test of
-/// Time asks for it before its films (#3942). The other codecs answer
-/// ICERR_UNSUPPORTED: Cinepak's driver has a palette too, which DrawDib
-/// draws in (`cinepak::palette_8`), but not here (#2202).
+/// films (#1153). Indeo 5 has one (`indeo5`): the static colours and its
+/// own 236, the first 224 of them with PC_NOCOLLAPSE, which ir50_32.dll
+/// writes with biClrImportant 0 for an output of 8, 16, 24 or 32 bits
+/// (fixtures/probe-indeo5-8-bit). Civilization II: Test of Time asks for it
+/// before its films (#3942). The other codecs answer ICERR_UNSUPPORTED:
+/// Cinepak's driver has a palette too, which DrawDib draws in
+/// (`cinepak::palette_8`), but not here (#2202).
 fn decompress_get_palette(cpu: &mut Cpu, fourcc: u32, input: u32, output: u32) -> u32 {
     let indeo_3 = fourcc == IV31 || fourcc == IV32;
     let indeo_5 = fourcc == IV50;

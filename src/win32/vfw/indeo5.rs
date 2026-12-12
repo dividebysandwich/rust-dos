@@ -1,11 +1,10 @@
 //! The 8-bit output of Intel's Indeo 5 codec: the palette it gives for
 //! ICM_DECOMPRESS_GET_PALETTE, and the ordered dither that puts a YVU9
-//! picture in it. Windows 98 SE's ir50_32.dll (R.5.04.15.2.41) answers
-//! an 8-bit output with the system palette's static colours (the first
-//! ten and the last ten) and 236 colours of its own between them,
-//! biClrUsed 256 and biClrImportant 0. The first 224 have
-//! PC_NOCOLLAPSE, the 12 after them don't, and it never writes those
-//! 12. It answers ICERR_OK for a 24-bit output too. Civilization II:
+//! picture in it. Windows 98 SE's ir50_32.dll (R.5.04.15.2.41) answers with
+//! the system palette's static colours (the first ten and the last ten) and
+//! 236 colours of its own between them, biClrUsed 256 and biClrImportant 0,
+//! for an output of 8, 16, 24 or 32 bits. The first 224 have PC_NOCOLLAPSE,
+//! the 12 after them don't, and it never writes those 12. Civilization II:
 //! Test of Time asks for the palette before its films and gives it back
 //! with ICM_DECOMPRESS_SET_PALETTE (#3942).
 //!
@@ -24,22 +23,26 @@
 //!
 //! - The luma level is `(Y - t) / 16`, kept to 0..13, where `t` is one
 //!   of a 4 by 4 matrix by the pixel's place (`LUMA`).
-//! - A chroma step is `(c - t) / 32`, kept to 0..3, where `t` is one of
-//!   a 4 by 4 matrix for U (`CHROMA_U`) and another for V
-//!   (`CHROMA_V`), and `c` is the block's U or V, averaged (rounding
-//!   down) with the block to the right for the right half of the block,
-//!   and then with the block below for its bottom half (`chroma`).
+//! - A chroma step is `(c - t) / 32`, kept to 0..3, where `t` is one of a 4
+//!   by 4 matrix for U (`CHROMA_U`) and another for V (`CHROMA_V`), and `c`
+//!   is the block's U or V, averaged (rounding down) with the block to the
+//!   right for the right half of the block, and then with the block below
+//!   for its bottom half (`chroma`).
 //!
-//! At twice the frame's size, a source pixel covers 2 by 2 output
-//! pixels, the matrices go by the output pixel's place, and the luma is
-//! averaged with the source pixel to the right for an odd column, and
-//! then with the row below for an odd row (`doubled_luma`). That gives
-//! 99.3% of the pixels the DLL's index; most of the others are in the
-//! last row, which the DLL averages with something other than itself.
+//! At twice the frame's size, a source pixel covers 2 by 2 output pixels,
+//! the matrices go by the output pixel's place, and the luma is averaged
+//! with the source pixel to the right for an odd column, and then with the
+//! row below for an odd row (`doubled_luma`). That gives 99.3% of the
+//! pixels the DLL's index. The others are all in the last row, which the
+//! DLL averages with something other than itself.
 //!
-//! The matrices start at the frame's top left pixel. The probe's frames
-//! are a multiple of 4 high and fill bottom-up DIBs, so it can't tell
-//! that from a start at the bottom row.
+//! The matrices start at the frame's top left pixel, whichever way the
+//! output DIB's rows run and wherever ICM_DECOMPRESSEX puts the frame in
+//! it: a top-down DIB, and a frame at (1, 1) of a larger DIB of either
+//! kind, take the same indexes as the frame's own bottom-up DIB
+//! (fixtures/probe-indeo5-8-bit). The probe's frames are 64 rows high, a
+//! multiple of 4, so it can't tell a start at the frame's top row from one
+//! at its bottom row with the matrices' rows the other way round.
 
 /// The first of the codec's own colours.
 pub const FIRST: usize = 10;

@@ -29237,16 +29237,15 @@ fn icm_decompress_get_palette_gives_indeo_4s() {
     assert_eq!(code, 0, "the first check that failed");
 }
 
-/// ICM_DECOMPRESS_GET_PALETTE of Indeo 5, which Civilization II: Test
-/// of Time sends before its films (#3942), gives the codec's palette as
-/// Windows 98 SE's ir50_32.dll does for an 8-bit output
-/// (fixtures/probe-indeo5-8-bit), and the same for a 24-bit one, to
-/// which the DLL answers ICERR_OK too: biClrUsed 256, biClrImportant 0,
-/// the static colours at 0 to 9 and 246 to 255, the codec's 224
-/// colours at 10 to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0),
-/// and 12 more at 234 to 245 without it. ICM_DECOMPRESS_SET_PALETTE
-/// takes it back. The program ends with the number of the first check
-/// that failed, or 0.
+/// ICM_DECOMPRESS_GET_PALETTE of Indeo 5, which Civilization II: Test of
+/// Time sends before its films (#3942), gives the codec's palette as
+/// Windows 98 SE's ir50_32.dll does for an output of 8 bits and one of 24,
+/// over a biClrImportant and a colour table of CCh bytes
+/// (fixtures/probe-indeo5-8-bit): biClrUsed 256, biClrImportant 0, the
+/// static colours at 0 to 9 and 246 to 255, the codec's 224 colours at 10
+/// to 233 with PC_NOCOLLAPSE (4), the first (0, 47, 0), and 12 more at 234
+/// to 245 without it. ICM_DECOMPRESS_SET_PALETTE takes it back. The program
+/// ends with the number of the first check that failed, or 0.
 #[test]
 fn icm_decompress_get_palette_gives_indeo_5s() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -29261,6 +29260,7 @@ fn icm_decompress_get_palette_gives_indeo_5s() {
     data.extend_from_slice(&[0xCC; 1024]);
     data.resize(OUT_24, 0);
     data.extend(bitmap_info(320, 240, 24, &[0; 4]));
+    data[OUT_24 + 36..OUT_24 + 40].copy_from_slice(&[0xCC; 4]);
     data.extend_from_slice(&[0xCC; 1024]);
     const ICM_DECOMPRESS_SET_PALETTE: i32 = 0x401D;
     const ICM_DECOMPRESS_GET_PALETTE: i32 = 0x401E;
