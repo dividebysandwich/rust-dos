@@ -3,15 +3,18 @@
 ## Release and setup
 
 The 1997 CD (LucasArts), installed by the CD's own setup on the built-in
-Windows 98 SE with its default choices. The game's version wasn't
-confirmed. `files.json` gives the XXH3-128 of `YODESK.EXE`, its data
-file `YODESK.DTA`, the two DLLs it ships, `WAVEMIX.INI`, the game's
-`Yodesk.ini` and the install's `REGISTRY.REG`.
+Windows 98 SE with its default choices. No patch is applied. The game's
+version wasn't confirmed. `files.json` gives the XXH3-128 of `YODESK.EXE`,
+its data file `YODESK.DTA`, the two DLLs it ships, `WAVEMIX.INI`, the game's
+`Yodesk.ini` and the install's `REGISTRY.REG`, and has `savegame.wld`, the
+world that save-load saves, as absent.
 
 - `--arg installed=DIR` is the folder the setup installed to C:, with
   `Program Files\LucasArts\Yoda`, the `WINDOWS` folder and the
-  `REGISTRY.REG` of the built-in Windows that ran the setup. It is C:
-  in the machine, with an overlay. No world is saved there.
+  `REGISTRY.REG` of the built-in Windows that ran the setup. It is C: in the
+  machine, with an overlay. The game hasn't run from it: the game writes
+  `WINDOWS\Yodesk.ini` as it starts, and the setup leaves that file empty,
+  as `files.json` has it.
 
 The game runs from C: and doesn't read the CD, so the scenes mount none.
 
@@ -22,10 +25,12 @@ folder. 100000 cycles, from 1997-06-01 12:00:00. The named answers are
 the picture's width, height and depth and the instruction count; each
 stop also saves the sound's peak.
 
-A new world's map depends on the game's random numbers, so the scenes
-rely on the fixed start time and cycles. A build that changes what the
-game sees before it makes the world can give another map, and the walks
-then end elsewhere: look at the pictures.
+A new world's map depends on the game's random numbers, so the scenes rely
+on the fixed start time and cycles. A build that changes what the game sees
+before it makes the world can give another map. If the picture of the
+arrival changes, the wait "arrival" isn't met, and the run ends as
+incomplete when the wait times out, 64 s after power-on. Otherwise the walks
+end elsewhere: look at the pictures.
 
 ## Scene: dagobah
 
@@ -68,11 +73,15 @@ then end elsewhere: look at the pictures.
 - **What it reaches:** COMDLG32's Explorer-style dialogs,
   `GetSaveFileNameA` and `GetOpenFileNameA` once each, a message box,
   and the world file written to the overlay and read back.
-- **Limits:** the name typed in the Open dialog has its extension. With
-  `savegame` alone, the dialog on main says that the file isn't found;
-  whether real Windows 98 SE does the same for this game wasn't
-  checked. "loaded" and "saved" differ in the mouse pointer's place and
-  in a few single pixels scattered over the view.
+- **Limits:** the name typed in the Open dialog has its extension. The game
+  asks for the default extension `wld` (`lpstrDefExt`) with
+  `OFN_FILEMUSTEXIST`, and Microsoft's documentation of OPENFILENAMEA
+  (`lpstrDefExt`) says that the dialog adds that extension to a name typed
+  without one. Main's Explorer-style dialog checks that the file exists
+  before it adds the extension (`open` in `src/win32/comdlg32/explorer.rs`),
+  so `savegame` alone gets "File not found" there (#3951). "loaded" and
+  "saved" differ in the mouse pointer's place and in a few single pixels
+  scattered over the view.
 
 ## Results
 
@@ -82,8 +91,11 @@ plan ran twice on that build, and `compare.py --repeat` found the runs
 identical: the same pictures, answers, audio peaks, instruction counts
 and the wait met at the same time.
 
-The wait "arrival" is met at 5470000010 ns (323832548 instructions) in
-both scenes.
+The wait "arrival", the same in both scenes:
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| arrival | wait_frame | 5470000010 | 323832548 | 1460 |
 
 dagobah:
 
