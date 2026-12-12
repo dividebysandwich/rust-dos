@@ -753,15 +753,26 @@ fn field_kind(
     ty: &TypeDesc,
     depth: u32,
 ) -> Result<(u16, FieldKind), u32> {
+    // Aliases deepen it too, so an alias of itself in a malformed library
+    // ends here.
+    if depth > MAX_RECORD_DEPTH {
+        return Err(E_INVALIDARG);
+    }
     Ok(match ty {
         TypeDesc::Base(VT_BSTR) => (VT_BSTR, FieldKind::Bstr),
         TypeDesc::Base(vt @ (VT_DISPATCH | VT_UNKNOWN)) => (*vt, FieldKind::Iface),
         TypeDesc::Base(VT_VARIANT) => (VT_VARIANT, FieldKind::Variant),
         TypeDesc::Base(vt) => (*vt, FieldKind::Bytes(base_size(*vt))),
         TypeDesc::Ptr(_) => (VT_PTR, FieldKind::Bytes(4)),
-        // A VARIANT of the field is an array of the element type.
+        // A VARIANT of the field is an array of the element type. Of a
+        // record only its VARTYPE counts, not its layout: an array of
+        // records carries its own IRecordInfo, and a record may hold an
+        // array of its own type.
         TypeDesc::SafeArray(elem) => {
-            let (vt, _) = field_kind(cpu, lib, index, elem, depth)?;
+            let vt = match &**elem {
+                TypeDesc::User(href) if is_record(cpu, lib, index, *href) => 36,
+                _ => field_kind(cpu, lib, index, elem, depth)?.0,
+            };
             (0x2000 | vt, FieldKind::Array)
         }
         TypeDesc::CArray(elem, bounds) => {
@@ -795,6 +806,17 @@ fn field_kind(
             result?
         }
     })
+}
+
+/// Whether the HREFTYPE `href` of the type at `index` of `lib` refers
+/// to a record type (TKIND_RECORD).
+fn is_record(cpu: &mut Cpu, lib: u32, index: u32, href: u32) -> bool {
+    let Ok((other, i, _)) = resolve_in(cpu, lib, index, href) else {
+        return false;
+    };
+    let record = model(cpu, other).infos[i as usize].kind == TKIND_RECORD;
+    release_lib(cpu, other);
+    record
 }
 
 /// The size of a value of the base type `vt` in a record.

@@ -607,7 +607,7 @@ fn copy(cpu: &mut Cpu, at: u32, calls: &mut Calls) -> u32 {
 }
 
 /// SafeArrayDestroy's work: the elements let go of, the array freed.
-fn destroy(cpu: &mut Cpu, at: u32, calls: &mut Calls) {
+pub(super) fn destroy(cpu: &mut Cpu, at: u32, calls: &mut Calls) {
     let Some(a) = describe(cpu, at) else {
         return;
     };
@@ -870,7 +870,11 @@ pub fn safe_array_put_element(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if value == 0 || !cpu.bus.guest_probe(value, a.element as usize, false) {
                 return Some(E_INVALIDARG);
             }
-            clear_element(cpu, a.ty(), p, &mut releases);
+            // A record's RecordCopy clears the record it copies over
+            // first: a RecordClear after it would clear the new one.
+            if a.vt != VT_RECORD {
+                clear_element(cpu, a.ty(), p, &mut releases);
+            }
             copy_element(cpu, a.ty(), p, value, &mut calls)
         }
     };
@@ -1113,7 +1117,10 @@ pub fn safe_array_create_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// kind, the descriptor, the IRecordInfo): AddRef, GetSize into the
 /// descriptor's element size, then the data. Returns the array, or NULL
 /// when memory is out.
-pub fn create_records_step(cpu: &mut Cpu, t: &mut crate::win32::task::Task) -> crate::win32::task::Next {
+pub fn create_records_step(
+    cpu: &mut Cpu,
+    t: &mut crate::win32::task::Task,
+) -> crate::win32::task::Next {
     use crate::win32::task::Next;
     let (at, record) = (t.var(1), t.var(2));
     let method = |cpu: &mut Cpu, i| crate::win32::ole32::method(cpu, record, i);
@@ -1154,8 +1161,10 @@ pub fn safe_array_copy_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (Some(a), Some(b)) = (describe(cpu, from), describe(cpu, to)) else {
         return Some(E_INVALIDARG);
     };
+    // The types aren't compared: `describe` guesses that of a descriptor
+    // without one from its element size.
     let counts = |x: &Array| x.bounds.iter().map(|&(n, _)| n).collect::<Vec<_>>();
-    if a.element != b.element || counts(&a) != counts(&b) || a.vt != b.vt {
+    if a.element != b.element || counts(&a) != counts(&b) {
         return Some(E_INVALIDARG);
     }
     if a.data == 0 || b.data == 0 {
@@ -1258,7 +1267,9 @@ pub fn safe_array_set_record_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn change_array(cpu: &mut Cpu, dest: u32, src: u32, vt: u16) -> Option<u32> {
     let given = cpu.bus.guest_read_16(src);
     if given & VT_ARRAY != 0 && vt == given & !VT_BYREF {
-        if dest == src {
+        // An array changed in place to its own type stays, but a
+        // VT_BYREF one becomes a copy of the array it points to.
+        if dest == src && given & VT_BYREF == 0 {
             return Some(S_OK);
         }
         return variant_copy_ind(cpu, &[dest, src]);

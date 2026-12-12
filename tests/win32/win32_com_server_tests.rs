@@ -2080,9 +2080,10 @@ fn an_active_object_is_found_by_its_class_until_it_is_revoked() {
 /// An IRecordInfo of a record type of a type library: its size, a
 /// RecordCopy, GetField and PutField by the field's name, PutField
 /// changing a VT_I2 to the field's VT_I4, and an array of such records
-/// that keeps it. The library is the one OLEAUT32's own tests read,
-/// written by Windows' CreateTypeLib2: its type 1 is `Point`, two I4
-/// fields `x` and `y` at offsets 0 and 4.
+/// that keeps it. The VT_I2 is -1, so a copy of its bytes without the
+/// change (FFFF) fails the check. The library is the one OLEAUT32's own
+/// tests read, written by Windows' CreateTypeLib2: its type 1 is
+/// `Point`, two I4 fields `x` and `y` at offsets 0 and 4.
 #[test]
 fn a_record_info_copies_and_changes_a_typelib_record() {
     const VT_I2: i32 = 2;
@@ -2092,13 +2093,13 @@ fn a_record_info_copies_and_changes_a_typelib_record() {
     // 0x00: the library's path, 0x40: ITypeLib, 0x44: ITypeInfo, 0x48:
     // IRecordInfo, 0x4C: the size, 0x50: a record (3, 4), 0x60: a
     // record of zeros, 0x70: the VARIANT GetField fills, 0x80: "y",
-    // 0x90: a VARIANT of VT_I2 7, 0xA0: "x", 0xB0: the bounds (2 from
+    // 0x90: a VARIANT of VT_I2 -1, 0xA0: "x", 0xB0: the bounds (2 from
     // 0), 0xB8: the array, 0xBC: its IRecordInfo.
     let mut data = vec![0u8; 0xC0];
     put(&mut data, 0x00, &wide("C:\\RDTEST.TLB"));
     put(&mut data, 0x50, &[3, 0, 0, 0, 4, 0, 0, 0]);
     put(&mut data, 0x80, &wide("y"));
-    put(&mut data, 0x90, &[VT_I2 as u8, 0, 0, 0, 0, 0, 0, 0, 7, 0]);
+    put(&mut data, 0x90, &[VT_I2 as u8, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF]);
     put(&mut data, 0xA0, &wide("x"));
     put(&mut data, 0xB0, &[2, 0, 0, 0, 0, 0, 0, 0]);
     let imports: &[(&str, &[&str])] = &[
@@ -2133,14 +2134,14 @@ fn a_record_info_copies_and_changes_a_typelib_record() {
         call_method(a, l.at(0x48), 10, &[l.at(0x50), l.at(0x80), l.at(0x70)])?;
         check_var(a, l.var(0x70), VT_I4, 3)?;
         check_var(a, l.var(0x78), 4, 4)?;
-        // PutField(INVOKE_PROPERTYPUT, the copy, "x", VT_I2 7).
+        // PutField(INVOKE_PROPERTYPUT, the copy, "x", VT_I2 -1).
         call_method(
             a,
             l.at(0x48),
             12,
             &[INVOKE_PROPERTYPUT, l.at(0x60), l.at(0xA0), l.at(0x90)],
         )?;
-        check_var(a, l.var(0x60), 7, 5)?;
+        check_var(a, l.var(0x60), -1, 5)?;
         // SafeArrayCreateEx(VT_RECORD, 1, bounds, the IRecordInfo).
         a.push(l.var(0x48))?;
         a.push(l.at(0xB0))?;

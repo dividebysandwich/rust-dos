@@ -710,7 +710,7 @@ fn forward_get(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         t.set(V_HRESULT, E_OUTOFMEMORY);
         t.vars.truncate(V_ARGS + count);
         if let Some(m) = crate::win32::ole32::method(cpu, object, 2) {
-            t.vars.extend([m, object]);
+            push_calls(t, vec![vec![m, object]]);
         }
         return release_next(t, count);
     }

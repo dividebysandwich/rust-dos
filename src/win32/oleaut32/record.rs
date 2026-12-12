@@ -28,12 +28,14 @@ use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, 
 
 pub const IID_IRECORDINFO: Guid = Guid::new(0x0000_002F, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 
+const DISP_E_TYPEMISMATCH: u32 = 0x8002_0005;
 const DISP_E_UNKNOWNNAME: u32 = 0x8002_0006;
 const DISP_E_BADVARTYPE: u32 = 0x8002_0008;
 /// PutField's flag for a value to put in place of the field's.
 const INVOKE_PROPERTYPUT: u32 = 4;
 
 const VT_BYREF: u16 = 0x4000;
+const VT_ARRAY: u16 = 0x2000;
 const VT_RECORD: u16 = 36;
 const VT_VARIANT: u16 = 12;
 const VT_DECIMAL: u16 = 14;
@@ -412,7 +414,8 @@ pub fn get_field_no_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// PutField(flags, record, name, value) and PutFieldNoCopy: the field
 /// takes the VARIANT's value changed to its type, what it held let go
 /// of. INVOKE_PROPERTYPUT is the only flag taken. PutField copies a
-/// BSTR, interface or array, PutFieldNoCopy takes them as they are.
+/// BSTR, interface or array, PutFieldNoCopy takes them as they are. An
+/// array field takes only an array of its own type.
 fn put(cpu: &mut Cpu, args: &[u32], copy: bool) -> Option<u32> {
     let &[this, flags, at, name, value] = args else {
         unreachable!()
@@ -461,6 +464,30 @@ fn put(cpu: &mut Cpu, args: &[u32], copy: bool) -> Option<u32> {
             cpu.bus.guest_write_bytes(field, &b);
         }
         return run(cpu, S_OK, releases);
+    }
+    if vt & VT_ARRAY != 0 {
+        // SafeArrayCopy's copy of an array of the field's own type, which
+        // VariantChangeType doesn't make. It is made before the field's
+        // array goes, as that may be the same array.
+        if given & !VT_BYREF != vt {
+            return Some(DISP_E_TYPEMISMATCH);
+        }
+        let from = if given & VT_BYREF != 0 {
+            cpu.bus.guest_read_32(value + 8)
+        } else {
+            value + 8
+        };
+        if !cpu.bus.guest_probe(from, 4, false) {
+            return Some(E_INVALIDARG);
+        }
+        let old = cpu.bus.guest_read_32(field);
+        let mut calls = Vec::new();
+        if !safearray::copy_value(cpu, vt, field, from, &mut calls) {
+            cpu.bus.guest_write_32(field, old);
+            return run(cpu, E_OUTOFMEMORY, calls);
+        }
+        safearray::destroy(cpu, old, &mut calls);
+        return run(cpu, S_OK, calls);
     }
     // VariantChangeType's value of the field's type, in a VARIANT of its
     // own, which the field then takes.
