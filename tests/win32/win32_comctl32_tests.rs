@@ -62,9 +62,12 @@ const EM_GETSEL: u32 = 0x00B0;
 /// keeps the number of WM_COMMAND messages it got, and the last one's
 /// wParam and lParam.
 const RECORD: u32 = 0x1A00;
-/// Where `Arg::Once` counts its calls, and keeps the text of the message
-/// box it found, BOX_SIZE bytes.
+/// Where `Arg::Once` counts its calls, finds the name it types
+/// (TYPED_SIZE bytes), and keeps the text of the message box it found,
+/// BOX_SIZE bytes.
 const TICKS: u32 = 0x1A40;
+const TYPED: u32 = 0x1A44;
+const TYPED_SIZE: usize = 0x3C;
 const BOX_TEXT: u32 = 0x1A80;
 const BOX_SIZE: u32 = 0x80;
 const WM_COMMAND: u32 = 0x0111;
@@ -254,8 +257,9 @@ enum Arg {
     Arrow,
     /// As `Drive`, with only the focus on the folder list (LBN_SETFOCUS).
     Look,
-    /// The program's timer procedure that presses OK in the active window
-    /// the first time, then keeps the text of the active window's item
+    /// The program's timer procedure that the first time puts the text at
+    /// TYPED in the active window's File name box and presses OK, then
+    /// keeps the text of the active window's item
     /// 0xFFFF (a message box's) at BOX_TEXT, and presses Cancel in it
     /// each time after: a file dialog that shows an error ends with
     /// Cancel once the box is closed.
@@ -463,6 +467,12 @@ fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
     a.inc(dword_ptr(l.at(TICKS))).unwrap();
     a.cmp(dword_ptr(l.at(TICKS)), 1).unwrap();
     a.jne(later).unwrap();
+    a.push(l.at(TYPED) as i32).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(l, "SetWindowTextA")).unwrap();
     a.mov(eax, 1u32).unwrap();
     a.jmp(post).unwrap();
     a.set_label(&mut later).unwrap();
@@ -983,6 +993,8 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
                 "DefWindowProcA",
                 "GetDC",
                 "UpdateWindow",
+                "SetWindowTextA",
+                "GetDlgItemTextA",
             ],
         ),
         ("GDI32.DLL", &["GetPixel"]),
@@ -1649,9 +1661,9 @@ fn refused(line: &str, file: &str, offset: u32) -> Typed {
 }
 
 /// Run `dialog` in C:\D, which holds savegame.wld, other.wld, both,
-/// both.wld, bare and notes.txt, with `name` in the File name box (as
-/// lpstrFile gives it) and OK pressed, then Cancel while a message box
-/// or the dialog is still there (`Arg::Once`).
+/// both.wld, bare and notes.txt, with `name` typed in the File name box
+/// and OK pressed, then Cancel while a message box or the dialog is
+/// still there (`Arg::Once`), as the probe does.
 fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
     use Arg::*;
     let ofn = FREE;
@@ -1661,7 +1673,8 @@ fn type_name(test: &str, dialog: &Dialog, name: &str) -> Typed {
     let dir = FREE + 0x290;
     let mut d = data();
     put32(&mut d, ofn, 76);
-    put(&mut d, file, name.as_bytes());
+    assert!(name.len() < TYPED_SIZE);
+    put(&mut d, TYPED, name.as_bytes());
     put32(&mut d, ofn + 24, dialog.filter);
     put32(&mut d, ofn + 32, 260);
     put32(&mut d, ofn + 52, dialog.flags | 0x0C);
