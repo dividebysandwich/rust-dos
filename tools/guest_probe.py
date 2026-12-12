@@ -614,6 +614,24 @@ def wait(runs, timeout, done, settle, poll=2.0):
 
 # rust-dos.
 
+def rust_dos_drive(puts, log_path, cd_letter=None):
+    """The drive of the probe's files on rust-dos, which has them all on
+    one drive: C: if they name none. With `cd_letter`, the CD's drive
+    there, which can't be theirs, nor C:: the run gives rust-dos's C:
+    with -d, which overrides a [drives] C= line, so a CD there would be
+    left out without an error."""
+    drives = ({guest_drive(g) for _, g in puts} | {guest_drive(log_path)}) - {None}
+    if len(drives) > 1:
+        raise SystemExit(f"--rust-dos needs the files on one drive, not {sorted(drives)}")
+    letter = drives.pop() if drives else "C"
+    if cd_letter == letter:
+        raise SystemExit(f"the probe's files and the CD are both on {letter}:")
+    if cd_letter == "C":
+        raise SystemExit("rust-dos can't put the CD at C:, which is a folder there: give the "
+                         "guest's CD another letter (MSCDEX's /L:) and --cd-letter")
+    return letter
+
+
 def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None,
                    cd_letter="D"):
     """Run the probe on rust-dos's built-in DOS or Windows (`version`,
@@ -621,12 +639,7 @@ def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None
     given, in a CD-ROM drive at `cd_letter`. Returns (process, the log's
     host path)."""
     folder = work / "rust-dos"
-    drives = ({guest_drive(g) for _, g in puts} | {guest_drive(log_path)}) - {None}
-    if len(drives) > 1:
-        raise SystemExit(f"--rust-dos needs the files on one drive, not {sorted(drives)}")
-    letter = drives.pop() if drives else "C"
-    if cd is not None and letter == cd_letter:
-        raise SystemExit(f"the probe's files and the CD are both on {letter}:")
+    letter = rust_dos_drive(puts, log_path, cd_letter if cd is not None else None)
     root = folder / "drive"
     root.mkdir(parents=True)
     for host, guest in puts:
@@ -872,6 +885,9 @@ def main(argv=None):
                 cd = stage_cd(a.cd, work / "cd")
             except CdError as e:
                 sys.exit(f"--cd: {e}")
+        if a.rust_dos:
+            # Before 86Box starts, which takes minutes.
+            rust_dos_drive(a.put, a.log, a.cd_letter if cd else None)
         if not a.no_86box:
             try:
                 disk, what, cyls, note = copy_image(a.image, work, a.kind)

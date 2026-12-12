@@ -644,6 +644,14 @@ class Cd(Images):
                              b"[windows]\r\nload=\r\nrun=C:\\P.EXE\r\n")
             self.assertIsNone(v.lookup("GPCD\\CHECK.BAT"))
 
+    def test_rust_dos_takes_the_cd_off_c_and_off_the_files_drive(self):
+        log = "A:\\R.TXT"
+        self.assertEqual(guest_probe.rust_dos_drive([], log, "D"), "A")
+        self.assertEqual(guest_probe.rust_dos_drive([], log), "A")
+        for letter in ("A", "C"):
+            with self.assertRaises(SystemExit, msg=letter):
+                guest_probe.rust_dos_drive([], log, letter)
+
     def test_cd_letter_has_to_be_a_letter(self):
         base = ["--kind", "windows", "--86box", "86Box.exe", "--image", "w.img",
                 "--run", "P", "--log", "L"]
