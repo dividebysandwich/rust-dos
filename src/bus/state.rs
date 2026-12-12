@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 175;
+const WIN32_VERSION: u16 = 178;
 /// The W32 versions this rust-dos loads: 136 to 172 and its own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
 /// Direct3D 9's, `d3d9::states::VS_SAVED`, 140's no VxDs loaded from
@@ -75,14 +75,15 @@ const WIN32_VERSION: u16 = 175;
 /// CoLockObjectExternal locks, `ole32::rpc::LOCKS_SAVED`, 172's no
 /// journal playback hook's wait, `user32::message::JOURNAL_SAVED`, and
 /// 173's no record of whose file dialog it is,
-/// `comdlg32::filedlg::CALLER_SAVED`, and 174's no XML documents,
-/// `msxml::SAVED`).
+/// `comdlg32::filedlg::CALLER_SAVED`, 174's no XML documents,
+/// `msxml::SAVED`, and 175's no Internet shortcuts,
+/// `shell32::link::SHORTCUT_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 40] = [
+const WIN32_LOADS: [u16; 41] = [
     136,
     137,
     138,
@@ -122,6 +123,7 @@ const WIN32_LOADS: [u16; 40] = [
     172,
     173,
     174,
+    175,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1452,6 +1454,7 @@ mod tests {
         (173, 0x1E57_4901_3A94_088C), // a journal playback hook's wait and target
         (174, 0xD346_F309_DB1B_0C5F), // whose file dialog it is
         (175, 0x7E81_94C8_167C_98D6), // XML documents (MSXML.DLL)
+        (178, 0xBCEC_6AC1_A269_910D), // Internet shortcuts (SHELL32)
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -3250,6 +3250,11 @@ ExtractIconEx
 ExtractIconExW
 Control_RunDLL
 DisplayDialogProc
+IUniformResourceLocatorA_SetURL
+IUniformResourceLocatorA_GetURL
+IUniformResourceLocator_InvokeCommand
+IUniformResourceLocatorW_SetURL
+IUniformResourceLocatorW_GetURL
 
 DLL COMCTL32.DLL
 InitCommonControls

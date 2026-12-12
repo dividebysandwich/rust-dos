@@ -17,6 +17,7 @@ mod info;
 mod link;
 mod pidl;
 mod progman;
+mod shortcut;
 
 use super::com;
 use super::stubs::{Api, Conv, Dll, Vtable};
@@ -219,10 +220,20 @@ static APIS: &[Api] = &[
     stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
     stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
     stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
+    stdcall("IUniformResourceLocatorA_SetURL", 0, 3, shortcut::set_url),
+    stdcall("IUniformResourceLocatorA_GetURL", 0, 2, shortcut::get_url),
+    stdcall(
+        "IUniformResourceLocator_InvokeCommand",
+        0,
+        2,
+        shortcut::invoke_command,
+    ),
+    stdcall("IUniformResourceLocatorW_SetURL", 0, 3, shortcut::set_url_w),
+    stdcall("IUniformResourceLocatorW_GetURL", 0, 2, shortcut::get_url_w),
 ];
 
 /// The vtables, by their places in this list (link.rs's and folder.rs's
-/// constants).
+/// constants), which only grows at its end.
 static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IShellLinkA",
@@ -294,15 +305,45 @@ static VTABLES: &[Vtable] = &[
             "IEnumIDList_Clone",
         ],
     },
+    Vtable {
+        name: "IUniformResourceLocatorA",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorA_SetURL",
+            "IUniformResourceLocatorA_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
+    Vtable {
+        name: "IUniformResourceLocatorW",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorW_SetURL",
+            "IUniformResourceLocatorW_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
 ];
 
 /// The classes CoCreateInstance makes of SHELL32's (com.rs).
-pub static CLASSES: &[com::Class] = &[com::Class {
-    clsid: link::CLSID_SHELL_LINK,
-    dll: "SHELL32.DLL",
-    name: "ShellLink",
-    create: link::create,
-}];
+pub static CLASSES: &[com::Class] = &[
+    com::Class {
+        clsid: link::CLSID_SHELL_LINK,
+        dll: "SHELL32.DLL",
+        name: "ShellLink",
+        create: link::create,
+    },
+    com::Class {
+        clsid: shortcut::CLSID_INTERNET_SHORTCUT,
+        dll: "SHELL32.DLL",
+        name: "InternetShortcut",
+        create: shortcut::create,
+    },
+];
 
 /// SHELL32's state: the system's.
 #[derive(Clone, Debug, Default)]

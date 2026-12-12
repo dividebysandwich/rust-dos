@@ -1,0 +1,367 @@
+//! Internet shortcuts: the InternetShortcut class
+//! (CLSID_InternetShortcut), whose objects hold a URL and save it as a
+//! .url file, a profile with an `[InternetShortcut]` section. Setups make
+//! them for a publisher's web site in the Start Menu. InstallShield 5's
+//! _WUTL951.DLL makes one, and releases it, only to see whether the class
+//! is there, and Final Fantasy VIII's setup stops at that point when it
+//! isn't: it then never runs the EAX installer.
+//!
+//! On Windows 98 SE, Internet Explorer's SHDOCVW.DLL serves the class;
+//! here SHELL32 does, as the object is a shell link (link.rs) with two
+//! more interfaces, IUniformResourceLocatorA and W. What the class does
+//! follows fixtures/probe-internet-shortcut, run on Windows 98 SE in
+//! 86Box:
+//!
+//! - SetURL takes a URL with a scheme as it is, and adds the "/" a host
+//!   alone lacks. Without a scheme it fails with URL_E_INVALID_SYNTAX,
+//!   unless the guess flag is set: "www." then gets "http://" and "ftp."
+//!   "ftp://", and a name without either gets "http://" if the default
+//!   flag is set too. A path names a file ("file:///C:/WINDOWS"), the
+//!   empty string the current directory, and NULL takes the URL away.
+//! - Save writes, with WritePrivateProfileString's rules, the URL if it
+//!   changed since the last save, and always `Modified`, the time as a
+//!   FILETIME's bytes in hex with their checksum (as
+//!   WritePrivateProfileStruct writes them). It answers S_OK when the
+//!   file can't be written.
+//! - Load only names the current file: the URL stays as it was, and a
+//!   file that isn't there loads too.
+//! - IShellLinkA's GetPath and SetPath read and set the URL.
+//!
+//! The object also gives IPersistStream on Windows 98 SE, which this one
+//! doesn't have.
+
+use super::link::{self, Link};
+use crate::cpu::Cpu;
+use crate::win32::com::{self, E_INVALIDARG, E_POINTER, Guid, IID_IUNKNOWN, S_FALSE, S_OK};
+use crate::win32::kernel32::{self, files};
+
+pub const CLSID_INTERNET_SHORTCUT: Guid = Guid::new(
+    0xFBF2_3B40,
+    0xE3F0,
+    0x101B,
+    [0x84, 0x88, 0x00, 0xAA, 0x00, 0x3E, 0x56, 0xF8],
+);
+const IID_IUNIFORMRESOURCELOCATORA: Guid = Guid::new(
+    0xFBF2_3B80,
+    0xE3F0,
+    0x101B,
+    [0x84, 0x88, 0x00, 0xAA, 0x00, 0x3E, 0x56, 0xF8],
+);
+const IID_IUNIFORMRESOURCELOCATORW: Guid = Guid::new(
+    0xCABB_0DA0,
+    0xDA57,
+    0x11CF,
+    [0x99, 0x74, 0x00, 0x20, 0xAF, 0xD7, 0x97, 0x62],
+);
+
+/// URL_E_INVALID_SYNTAX: SetURL's answer to a URL it can't read.
+const URL_E_INVALID_SYNTAX: u32 = 0x8004_1001;
+/// SetURL's flags: guess the scheme, and use the default one.
+const IURL_SETURL_FL_GUESS_PROTOCOL: u32 = 1;
+const IURL_SETURL_FL_USE_DEFAULT_PROTOCOL: u32 = 2;
+const E_NOTIMPL: u32 = 0x8000_4001;
+
+/// What an Internet shortcut has besides a link's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shortcut {
+    pub url: Option<String>,
+    /// The URL changed since the shortcut was last saved.
+    pub dirty: bool,
+}
+
+crate::state_fields!(Shortcut { url, dirty });
+
+/// The class's create: a new shortcut, as the interface `iid` at `out`.
+pub fn create(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    link::make(cpu, iid, out, Some(Shortcut::default()))
+}
+
+/// The vtable of the interface `iid` that only a shortcut has, or its
+/// IUnknown.
+pub(super) fn interface_for(iid: &Guid) -> Option<usize> {
+    if *iid == IID_IUNKNOWN || *iid == IID_IUNIFORMRESOURCELOCATORA {
+        Some(link::URL_LOCATOR)
+    } else if *iid == IID_IUNIFORMRESOURCELOCATORW {
+        Some(link::URL_LOCATOR_W)
+    } else {
+        None
+    }
+}
+
+fn shortcut(cpu: &mut Cpu, id: usize) -> Option<&mut Shortcut> {
+    link::links(cpu)[id].as_mut()?.shortcut.as_mut()
+}
+
+/// The shortcut the interface `this` is of.
+fn shortcut_id(cpu: &mut Cpu, this: u32) -> Option<usize> {
+    let id = link::link_id(cpu, this)?;
+    shortcut(cpu, id)?;
+    Some(id)
+}
+
+/// The URL SetURL makes of `given` with `flags`, or None if it can't
+/// read it. `here` is the current directory, for the empty string.
+fn canonical(given: &str, flags: u32, here: &str) -> Option<String> {
+    if given.is_empty() {
+        return Some(file_url(here));
+    }
+    let b = given.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+        || given.starts_with("\\\\")
+    {
+        return Some(file_url(given));
+    }
+    if let Some(colon) = given.find(':')
+        && colon >= 2
+        && given[..colon]
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.'))
+        && given.as_bytes()[0].is_ascii_alphabetic()
+    {
+        return Some(with_root(given.to_string()));
+    }
+    if flags & IURL_SETURL_FL_GUESS_PROTOCOL == 0 {
+        return None;
+    }
+    let lower = given.to_ascii_lowercase();
+    let url = if lower.starts_with("www.") {
+        format!("http://{given}")
+    } else if lower.starts_with("ftp.") {
+        format!("ftp://{given}")
+    } else if flags & IURL_SETURL_FL_USE_DEFAULT_PROTOCOL != 0 {
+        format!("http://{given}")
+    } else {
+        return None;
+    };
+    Some(with_root(url))
+}
+
+/// A URL of a scheme with a host ("http://host") with the "/" that
+/// names the host's root added, if it has no path.
+fn with_root(url: String) -> String {
+    match url.split_once("://") {
+        Some((_, rest)) if !rest.is_empty() && !rest.contains('/') => url + "/",
+        _ => url,
+    }
+}
+
+/// The file: URL of the DOS path `path`.
+fn file_url(path: &str) -> String {
+    format!("file:///{}", path.replace('\\', "/"))
+}
+
+/// IUniformResourceLocatorA::SetURL(this, url, flags).
+pub fn set_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, url, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(id) = shortcut_id(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    let given = match url {
+        0 => None,
+        at => Some(link::text(cpu, at)?),
+    };
+    Some(store(cpu, id, given.as_deref(), flags))
+}
+
+/// IUniformResourceLocatorW::SetURL(this, url, flags).
+pub fn set_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, url, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(id) = shortcut_id(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    let given = match url {
+        0 => None,
+        at => Some(link::wide(cpu, at).unwrap_or_default()),
+    };
+    Some(store(cpu, id, given.as_deref(), flags))
+}
+
+/// Set the shortcut `id`'s URL to what SetURL makes of `given` (None
+/// takes it away): the HRESULT.
+fn store(cpu: &mut Cpu, id: usize, given: Option<&str>, flags: u32) -> u32 {
+    let url = match given {
+        None => None,
+        Some(given) => {
+            let here = files::current_directory(cpu);
+            match canonical(given, flags, &here) {
+                Some(url) => Some(url),
+                None => return URL_E_INVALID_SYNTAX,
+            }
+        }
+    };
+    if let Some(s) = shortcut(cpu, id) {
+        s.url = url;
+        s.dirty = true;
+    }
+    S_OK
+}
+
+/// GetURL(this, out): a copy of the URL in the task allocator, or NULL
+/// and S_FALSE without one; `wide` for IUniformResourceLocatorW's.
+fn get(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
+    let [this, out] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(id) = shortcut_id(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    if out == 0 {
+        return Some(E_POINTER);
+    }
+    let Some(url) = shortcut(cpu, id)?.url.clone() else {
+        com::write_out(cpu, out, 0);
+        return Some(S_FALSE);
+    };
+    let bytes = crate::dosstr::to_bytes(&url);
+    let at = if wide {
+        let mut units = crate::win32::nls::ansi(cpu).decode(&bytes);
+        units.push(0);
+        let at = crate::win32::ole32::task_alloc(cpu, 2 * units.len() as u32);
+        for (i, u) in units.iter().enumerate().filter(|_| at != 0) {
+            cpu.bus.guest_write_16(at + 2 * i as u32, *u);
+        }
+        at
+    } else {
+        let at = crate::win32::ole32::task_alloc(cpu, bytes.len() as u32 + 1);
+        if at != 0 {
+            cpu.bus.guest_write_bytes(at, &bytes);
+            cpu.bus.guest_write_8(at + bytes.len() as u32, 0);
+        }
+        at
+    };
+    com::write_out(cpu, out, at);
+    Some(if at == 0 { com::E_OUTOFMEMORY } else { S_OK })
+}
+
+pub fn get_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, false)
+}
+
+pub fn get_url_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get(cpu, args, true)
+}
+
+/// InvokeCommand(this, info): opening the URL takes a web browser, which
+/// the built-in Windows doesn't have.
+pub fn invoke_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(id) = shortcut_id(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    let url = shortcut(cpu, id)?.url.clone().unwrap_or_default();
+    cpu.bus
+        .log_string(&format!("[W32] InternetShortcut: no browser opens {url}"));
+    Some(E_NOTIMPL)
+}
+
+/// IShellLinkA::SetPath of a shortcut: its URL, as SetURL sets it.
+pub(super) fn set_path(cpu: &mut Cpu, id: usize, args: &[u32]) -> Option<u32> {
+    let given = link::text(cpu, args[1])?;
+    Some(store(cpu, id, Some(&given), 0))
+}
+
+/// IShellLinkA::GetPath of a shortcut: its URL.
+pub(super) fn get_path(cpu: &mut Cpu, id: usize, buffer: u32, size: u32) -> Option<u32> {
+    let url = shortcut(cpu, id)?.url.clone().unwrap_or_default();
+    link::put(cpu, buffer, size, &url);
+    Some(if url.is_empty() { S_FALSE } else { S_OK })
+}
+
+/// IPersistFile::Load of a shortcut: `file` becomes its current file.
+pub(super) fn load(cpu: &mut Cpu, id: usize, file: String) -> Option<u32> {
+    link::links(cpu)[id].as_mut()?.file = Some(file);
+    Some(S_OK)
+}
+
+/// IPersistFile::Save of a shortcut to `file`, which becomes its current
+/// file if `remember`.
+pub(super) fn save(cpu: &mut Cpu, id: usize, file: String, remember: bool) -> Option<u32> {
+    let Shortcut { url, dirty } = shortcut(cpu, id)?.clone();
+    let modified = modified(kernel32::time::file_time_now(cpu));
+    let path = files::full_path(cpu, &file);
+    kernel32::update_profile(
+        cpu,
+        &crate::dosstr::to_bytes(&path),
+        b"InternetShortcut",
+        |lines| {
+            if dirty && let Some(url) = url {
+                set(lines, "URL", url);
+            }
+            set(lines, "Modified", modified);
+        },
+    );
+    if remember {
+        let link: &mut Link = link::links(cpu)[id].as_mut()?;
+        link.file = Some(file);
+        if let Some(s) = link.shortcut.as_mut() {
+            s.dirty = false;
+        }
+    }
+    Some(S_OK)
+}
+
+/// Set `key` to `value` among a profile section's `lines`, at the end if
+/// it isn't there.
+fn set(lines: &mut Vec<(String, Option<String>)>, key: &str, value: String) {
+    match lines.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(key)) {
+        Some((_, v)) => *v = Some(value),
+        None => lines.push((key.to_string(), Some(value))),
+    }
+}
+
+/// The `Modified` value of the FILETIME `ticks`: its eight bytes in hex,
+/// then their sum's low byte, as WritePrivateProfileStruct writes them.
+fn modified(ticks: u64) -> String {
+    let bytes = ticks.to_le_bytes();
+    let sum = bytes.iter().fold(0u8, |a, &b| a.wrapping_add(b));
+    let mut text: String = bytes.iter().map(|b| format!("{b:02X}")).collect();
+    text.push_str(&format!("{sum:02X}"));
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What SetURL made of each string in fixtures/probe-internet-shortcut
+    /// on Windows 98 SE, the current directory C:\PRB.
+    #[test]
+    fn set_url_reads_urls_as_windows_98_se_does() {
+        let cases: &[(&str, u32, Option<&str>)] = &[
+            (
+                "http://www.example.com/a b",
+                0,
+                Some("http://www.example.com/a b"),
+            ),
+            ("www.example.com", 0, None),
+            ("www.example.com", 1, Some("http://www.example.com/")),
+            ("ftp.example.com", 1, Some("ftp://ftp.example.com/")),
+            ("example.com", 1, None),
+            ("example.com", 2, None),
+            ("example.com", 3, Some("http://example.com/")),
+            ("mailto:a@example.com", 0, Some("mailto:a@example.com")),
+            ("C:\\WINDOWS", 0, Some("file:///C:/WINDOWS")),
+            ("", 0, Some("file:///C:/PRB")),
+            ("www.example.com/x", 1, Some("http://www.example.com/x")),
+            ("http://www.example.com", 0, Some("http://www.example.com/")),
+            ("http://c.example/", 0, Some("http://c.example/")),
+        ];
+        for &(given, flags, want) in cases {
+            assert_eq!(
+                canonical(given, flags, "C:\\PRB").as_deref(),
+                want,
+                "SetURL({given:?}, {flags})"
+            );
+        }
+    }
+
+    /// The probe's `Modified=40DE518FAF8ADD0115`: the FILETIME's bytes and
+    /// their checksum.
+    #[test]
+    fn modified_is_the_filetime_bytes_and_their_sum() {
+        assert_eq!(modified(0x01DD_8AAF_8F51_DE40), "40DE518FAF8ADD0115");
+    }
+}
