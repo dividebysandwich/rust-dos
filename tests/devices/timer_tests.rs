@@ -239,14 +239,15 @@ fn a_control_word_stops_the_count_where_it_got_to() {
 fn mode_3_counts_down_by_two_twice_a_period() {
     let mut bus = bus_at(1000);
     program_pit0(&mut bus, 0x36, 1000);
-    let start = bus.clock.now_ticks();
     let mut edges = Vec::new();
-    for wait in [100, 400, 700] {
+    // Two port reads take two instructions between samples. At
+    // 100, 502 and 1204 us the PIT has advanced 119, 598 and 1436
+    // ticks. Each half-period starts at 1000 and loses two per tick.
+    for (wait, expected) in [(100, 762), (400, 804), (700, 128)] {
         edges.extend(run_timer(&mut bus, wait));
         bus.io_write(0x43, 0x00); // latch channel 0
-        let elapsed = bus.clock.now_ticks() - start;
         let count = bus.io_read(0x40) as u16 | (bus.io_read(0x40) as u16) << 8;
-        assert_eq!(count as u64, 1000 - 2 * elapsed % 1000, "after {} ticks", elapsed);
+        assert_eq!(count, expected, "after waiting {wait} instructions");
     }
     // The first edge falls during the last wait. With six port reads
     // and another 100 ms the run covers 101206 us, or 120 periods
