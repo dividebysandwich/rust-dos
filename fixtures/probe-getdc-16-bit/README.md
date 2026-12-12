@@ -59,3 +59,10 @@ emulated processor's timing.
 - **SetPixelV and BitBlt round differently.** RGB(128,64,32) became
   3CE3 (15, 7, 3) through SetPixelV, and 4104 (16, 8, 4) through
   BitBlt from 24 bits. GetPixel gave 204080 for it on every format.
+
+`results-rust-dos.txt` is the same probe on the built-in Windows 98 SE
+of #4056 at ef56d6a58 (`svga_voodoo3`, `pentium_ii`, 128 MB). Its DIB
+sections and the pixels BitBlt writes match Windows 98 SE's for every
+surface that Windows makes. It still makes the 4-4-4-4 surfaces that
+Windows refuses (#4053), and its SetPixelV and GetPixel round as
+#4052 says.

@@ -19,5 +19,5 @@ Pentium II, 128 MB (`voodoo3.conf`). The autoexec starts the game.
   with Yes and No.
   - main d9a4b5337: "Continue?" is drawn in (16,0,0) on black and can
     hardly be read (#4051).
-  - #4056 at 3bc64875b: "Continue?" is bright red. The frames before
+  - #4056 at ef56d6a58: "Continue?" is bright red. The frames before
     the click are the same as main's.
