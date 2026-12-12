@@ -282,6 +282,14 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
             }
         }
 
+        // HLT: the processor stays halted until an interrupt (Intel SDM
+        // Vol. 2A, HLT). A timer event that raised none passes the time
+        // to the next one, and the program doesn't go on.
+        if cpu.state == CpuState::Halted {
+            cpu.bus.clock.skip_to_deadline();
+            continue;
+        }
+
         // An instruction in an interrupt shadow runs on its own, as the
         // loop checks for interrupts again after it, and traced code (TF)
         // and code under instruction breakpoints (DR7) on the
@@ -460,7 +468,9 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
             let entry = cpu.ivt_base().wrapping_add(real as u32 * 4);
             if cpu.read_linear_u16(entry) == 0 && cpu.read_linear_u16(entry.wrapping_add(2)) == 0 {
                 // No handler installed — drop the IRQ rather than spinning on it.
+                // The processor took it, which ends a HLT.
                 cpu.bus.pic_drop(irq);
+                cpu.state = CpuState::Running;
                 return true;
             }
         }
@@ -522,6 +532,11 @@ fn shell_services(cpu: &mut Cpu) -> Shell {
     if cpu.pending_command.is_some() {
         let cmd = cpu.pending_command.take().unwrap();
         cpu.bus.clear_disk_time();
+        // The shell may wait at its HLT (PAUSE, CHOICE): the command
+        // runs from here, not after an interrupt.
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
         // A batch file a batch line starts takes the place of the one
         // running.
         cpu.batch.dispatching = from_batch;
@@ -1392,12 +1407,12 @@ pub(crate) fn finish_instruction(cpu: &mut Cpu) {
 
 /// After an instruction that left the CPU halted or wanting the shell back.
 /// HLT: nothing runs until the next interrupt, so skip ahead to the next
-/// timer event. With nothing scheduled (a CPU stepped outside a batch) it
-/// stays halted until an interrupt arrives.
+/// timer event. The CPU stays halted: only an interrupt's delivery
+/// (`deliver_pending`) sets it running, and until then `run` passes the
+/// time from one timer event to the next.
 #[cold]
 fn halt(cpu: &mut Cpu) {
     if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {
-        cpu.state = CpuState::Running;
         cpu.bus.clock.skip_to_deadline();
     }
 }
