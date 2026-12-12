@@ -2399,10 +2399,11 @@ mod planar_tests {
             seed ^= seed << 5;
             *b = seed as u8;
         }
-        let Some(start) = cga_start(&bus) else { return };
+        // The default VGA displays CGA memory from byte zero.
+        assert_eq!(cga_start(&bus), Some(0));
         for (mode, bits) in [(4u8, 2usize), (6, 1)] {
             for rows in [400usize, 350] {
-                let mut new = [0, 0, 0, 255].repeat(640 * rows);
+                let mut new = vec![0u8; 640 * rows * 4];
                 let mut old = vec![0u8; 640 * rows * 3];
                 let vram = bus.vga.vram_text.clone();
                 let colors: Vec<(u8, u8, u8)> = if mode == 4 {
@@ -2415,8 +2416,11 @@ mod planar_tests {
                 } else {
                     render_cga_mode6(&mut new, &vram, &bus, &mut DrawnFrom::default());
                 }
-                cga_reference(&mut old, &vram, start, &colors, bits);
-                assert!(new.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+                cga_reference(&mut old, &vram, 0, &colors, bits);
+                assert!(
+                    new.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
+                    "mode {mode}, rows {rows}"
+                );
                 let new: Vec<_> = new.as_chunks::<4>().0.iter()
                     .flat_map(|&[r, g, b, _]| [r, g, b]).collect();
                 let first = new.iter().zip(&old).position(|(a, b)| a != b);

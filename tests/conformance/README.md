@@ -112,6 +112,12 @@ changes listed below:
   leaves to whoever runs them: the test makes its own (`test_avi` in
   `conformance_tests.rs`), 10 frames of 32x24 uncompressed video and
   just under a second of 8-bit PCM.
+- `msacm32/`: `msacm.c` from `dlls/msacm32/tests/`, which asks each ACM
+  driver for its details, formats and format tags.
+- `avifil32/`: `api.c` from `dlls/avifil32/tests/`, which reads the
+  stream headers of AVI files it writes, some of them corrupt;
+  `msvfw32/`: `msvfw.c` from `dlls/msvfw32/tests/`, which opens a codec
+  by its FOURCCs in upper and lower case.
 
 `dinput/mouse.c` accepts DIERR_INPUTLOST through `broken()` where
 GetDeviceState reads a non-exclusive mouse whose window is no longer
@@ -149,6 +155,10 @@ built-in Program Manager server.
 
 `dragdrop.c` doesn't call `test_DoDragDrop`: the built-in OLE32 has no
 DoDragDrop yet (#1510).
+
+`avifil32/api.c` doesn't call `test_AVISaveOptions`: it makes editable
+streams with CreateEditableStream, which the built-in AVIFIL32 doesn't
+have yet (#3973).
 
 Of the 1.x releases compared (1.0.1, 1.2.3, 1.4.1, 1.6.2, 1.8.7), 1.2.3's
 kernel32 tests mention Windows 9x the most: later releases took many of
@@ -428,6 +438,11 @@ The results that aren't clean, and why:
   `videorenderer.c` and `dsoundrender.c` run no checks, and
   `avisplitter.c:466` skips, as CoCreateInstance can't make the video
   renderer, the sound renderer or the AVI splitter (#3977).
+
+- avifil32 `api.c:407` and `441`: AVIStreamInfo of a PCM stream with
+  no chunks gives the header's dwSampleSize, where Windows 98 SE gives
+  the format's nBlockAlign (`fixtures/probe-wine-tests-win98se`,
+  #4000).
 
 - winmm `mci.c:438` skips its recording tests, as there is no wave
   input device, and `515`, `634` and `870` skip the plays of the file

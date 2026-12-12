@@ -2,8 +2,8 @@
 
 use super::types::parse_bool;
 use super::{
-    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, RunLockSetting,
-    Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
+    AspectRatio, Config, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither,
+    RunLockSetting, Section, Win32Fonts, Win32Locale, Win32Mode, Win32Trace, WindowsVersion,
     parse_mouse_sensitivity,
 };
 use crate::cpu::{CoreMode, CpuModel};
@@ -430,6 +430,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 "invalid win32_locale '{}' (one of {})",
                                 value,
                                 Win32Locale::ALL.map(Win32Locale::name).join(", ")
+                            )),
+                        },
+                        "win32_indeo3_dither" => match Indeo3Dither::parse(value) {
+                            Some(dither) => config.win32_indeo3_dither = Some(dither),
+                            None => warn(format!(
+                                "invalid win32_indeo3_dither '{}' (codec or smooth)",
+                                value
                             )),
                         },
                         "win32_fonts" => match Win32Fonts::parse(value, base_dir, home) {

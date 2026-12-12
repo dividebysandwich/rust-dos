@@ -1495,18 +1495,28 @@ mod tests {
     }
 
     #[test]
-    fn sockets_are_saved_with_their_queues() {
+    fn restored_datagrams_reach_guest_memory_in_order() {
         let (mut cpu, _, _) = machine("winsock-saved");
         let own = Ipv4Addr::new(10, 11, 12, 13);
         let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7100);
         assert_eq!(send_to(&mut cpu, rx, own, 7100, b"kept"), 4);
+        assert_eq!(send_to(&mut cpu, rx, own, 7100, b"next"), 4);
         let mut w = crate::savestate::Writer::new();
         crate::savestate::State::save(&cpu.bus.win32.winsock_sockets.0, &mut w);
         let mut loaded = Sockets::default();
         let mut r = crate::savestate::Reader::new(&w.buf);
         crate::savestate::State::load(&mut loaded, &mut r).unwrap();
         cpu.bus.win32.winsock_sockets.0 = loaded;
-        assert_eq!(recv(&mut cpu, &[rx, DATA, 16, 0]), Some(4));
+        for expected in [b"kept", b"next"] {
+            // send_to used the same guest buffer. Overwrite it so
+            // returning a length without copying the bytes fails.
+            cpu.bus.guest_write_bytes(DATA, &[0xCC; 5]);
+            assert_eq!(recv(&mut cpu, &[rx, DATA, 16, 0]), Some(4), "{expected:?}");
+            let mut data = [0; 5];
+            cpu.bus.guest_read_bytes(DATA, &mut data);
+            assert_eq!(&data[..4], expected);
+            assert_eq!(data[4], 0xCC, "past {expected:?}");
+        }
     }
 
     fn option(cpu: &mut Cpu, id: u32, level: u32, name: u32) -> Result<u32, u32> {
