@@ -207,7 +207,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.win32.guest_replace = new.win32_dlls_replace.clone();
     cpu.bus.win32.version = new.win32_version;
     apply_win32_depth(cpu, new, old);
-    cpu.bus.win32.desktop = new.win32_desktop;
+    cpu.bus.win32.desktop = new.win32_desktop();
     cpu.bus.win32.locale = new.win32_locale;
     cpu.bus.win32.shims = new.win32_shims;
     cpu.bus.win32.outlines.set(&new.win32_fonts);
@@ -290,7 +290,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.win32.guest_replace = settings.win32_dlls_replace.clone();
     cpu.bus.win32.version = settings.win32_version;
     cpu.bus.win32.depth = settings.win32_depth;
-    cpu.bus.win32.desktop = settings.win32_desktop;
+    cpu.bus.win32.desktop = settings.win32_desktop();
     cpu.bus.win32.locale = settings.win32_locale;
     cpu.bus.win32.shims = settings.win32_shims;
     cpu.bus.win32.outlines.set(&settings.win32_fonts);

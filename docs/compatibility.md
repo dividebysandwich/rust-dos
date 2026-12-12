@@ -1179,7 +1179,7 @@ opcode, `win32_version=98se` when a message names the version, more
   loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
   bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
   after the intro. The menu's window is 640x480, which with its frame
-  doesn't fit the default 640x480 desktop. The disc image goes on D:, and C:
+  doesn't fit a 640x480 desktop. The disc image goes on D:, and C:
   is an empty folder before the first start. Pick Install on the disc's menu
   and keep the Typical install into its default folder, which `game=` below
   names, then pick Quit on the disc's menu: the profile goes on and starts

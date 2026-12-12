@@ -3,9 +3,9 @@
 //! screen's size follows.
 //!
 //! The screen is as large as the display mode: the desktop's, its own
-//! size (`win32_desktop`, 640x480 by default) unless
-//! ChangeDisplaySettings set another, or the one DirectDraw set while it
-//! has the display. GetSystemMetrics, the desktop window, the monitor,
+//! size (`win32_desktop`, by default 640x480 under Windows 95 and 800x600
+//! under 98 and 98 SE) unless ChangeDisplaySettings set another, or the
+//! one DirectDraw set while it has the display. GetSystemMetrics, the desktop window, the monitor,
 //! the cursor's range and the rest take their size from `screen_size`.
 //! A change of the mode (`set_display_mode`, DirectDraw's SetDisplayMode
 //! and RestoreDisplayMode, the end of the process that set it) resizes
