@@ -654,6 +654,8 @@ pub struct Cpu {
     /// Hardware interrupts (and mouse handler calls) delivered so far:
     /// the debugger tells by it whether one ended a HLT during a call.
     pub interrupts_taken: u64,
+    /// The mouse as it was when the CPU halted (`exec::mouse_moved`).
+    pub halt_mouse: (i32, i32, u8, i16, i16),
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -930,6 +932,7 @@ impl Cpu {
             programs: ProgramEvents::default(),
             irq_shadow: false,
             interrupts_taken: 0,
+            halt_mouse: (0, 0, 0, 0, 0),
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),

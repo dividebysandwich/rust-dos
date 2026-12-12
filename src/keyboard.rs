@@ -255,6 +255,19 @@ pub fn queue_keystroke(bus: &mut Bus, key: u16) -> bool {
     true
 }
 
+/// `queue_keystroke` for a keystroke the host typed while the machine
+/// runs: it stands for a key that came with IRQ 1, which ends a HLT the
+/// CPU waits in. A program that waits for keys with STI; HLT (the shell's
+/// PAUSE and CHOICE, EDIT) sees it at once rather than at the next timer
+/// tick.
+pub fn queue_typed_keystroke(cpu: &mut crate::cpu::Cpu, key: u16) -> bool {
+    let queued = queue_keystroke(&mut cpu.bus, key);
+    if queued && cpu.state == crate::cpu::CpuState::Halted {
+        cpu.state = crate::cpu::CpuState::Running;
+    }
+    queued
+}
+
 /// Queue a keystroke for the BIOS's buffer; false when the buffer would be
 /// full, and the keystroke is dropped.
 fn push_keystroke(bus: &mut Bus, key: u16) -> bool {

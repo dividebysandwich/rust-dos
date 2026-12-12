@@ -291,6 +291,8 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         if cpu.state == CpuState::Halted {
             if cpu.bus.reset_requested {
                 finish_instruction(cpu);
+            } else if mouse_moved(cpu) {
+                cpu.state = CpuState::Running;
             } else {
                 cpu.bus.clock.skip_to_deadline();
             }
@@ -390,7 +392,7 @@ impl Cpu {
             CpuState::Halted => {
                 if self.bus.reset_requested {
                     finish_instruction(self);
-                } else if deliver_interrupts(self) {
+                } else if mouse_moved(self) || deliver_interrupts(self) {
                     self.state = CpuState::Running;
                 } else if self.bus.clock.deadline != u64::MAX {
                     self.bus.clock.skip_to_deadline();
@@ -487,12 +489,15 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
                 // No handler installed — drop the IRQ rather than spinning on it.
                 // The processor took it, which ends a HLT.
                 cpu.bus.pic_drop(irq);
-                cpu.state = CpuState::Running;
+                if cpu.state == CpuState::Halted {
+                    cpu.state = CpuState::Running;
+                }
                 return true;
             }
         }
+        // Delivery ends a HLT (`Cpu::deliver_interrupt`) and leaves a
+        // program's exit (RebootShell) waiting for the shell.
         cpu.bus.pic_acknowledge(irq);
-        cpu.state = CpuState::Running;
         let (eip, esp) = (cpu.eip(), cpu.esp());
         if let Err(fault) = cpu.deliver_interrupt(vector, IntSource::External, None) {
             cpu.set_eip(eip);
@@ -504,18 +509,15 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
 
     // Mouse event handler installed with INT 33h AX=000C, called in real
     // mode (reflected there for a DPMI client in protected mode). The
-    // built-in driver calls it in place of its IRQ 12 handler, so the
-    // call ends a HLT only when the PICs would let IRQ 12 through.
-    // Otherwise the event waits until an interrupt ends the HLT: the call
-    // clears IF, so a halted CPU sent into it would never wake (#4025).
-    let halted = cpu.state == CpuState::Halted;
-    if halted && !cpu.bus.pic.would_take(crate::mouse::DRIVER_IRQ) {
-        return false;
-    }
+    // built-in driver calls it in place of the handler of the IRQ a real
+    // driver unmasks for the mouse, so a call ends a HLT, whatever the
+    // PICs' masks (#4025).
     let called = crate::mouse::deliver_callback(cpu);
     if called {
         cpu.interrupts_taken += 1;
-        cpu.state = CpuState::Running;
+        if cpu.state == CpuState::Halted {
+            cpu.state = CpuState::Running;
+        }
     }
     cpu.bus.refresh_irq();
     called
@@ -1457,9 +1459,27 @@ pub(crate) fn trapped_hlt(cpu: &mut Cpu) {
 /// event to the next.
 #[cold]
 fn halt(cpu: &mut Cpu) {
-    if cpu.state == CpuState::Halted && cpu.bus.clock.deadline != u64::MAX {
+    if cpu.state != CpuState::Halted {
+        return;
+    }
+    cpu.halt_mouse = mouse_mark(cpu);
+    if cpu.bus.clock.deadline != u64::MAX {
         cpu.bus.clock.skip_to_deadline();
     }
+}
+
+/// What the mouse's position, buttons and motion counters were.
+fn mouse_mark(cpu: &Cpu) -> (i32, i32, u8, i16, i16) {
+    let m = &cpu.bus.mouse;
+    (m.x, m.y, m.buttons, m.mickey_x, m.mickey_y)
+}
+
+/// Whether the mouse moved or a button changed since the CPU halted, with
+/// the built-in driver installed. A real mouse driver unmasks its mouse's
+/// IRQ, which then ends a HLT; the built-in driver raises none, so the
+/// change itself ends it.
+fn mouse_moved(cpu: &Cpu) -> bool {
+    cpu.bus.mouse.installed && mouse_mark(cpu) != cpu.halt_mouse
 }
 
 /// Where the instruction at `eip` (linear address `lin_ip`) is, when it

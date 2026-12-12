@@ -468,10 +468,10 @@ fn under_the_v86_monitor_a_dos_program_gets_its_handler_called() {
     assert_eq!((cpu.cs(), cpu.sp()), (0x3000, 0xFF00), "back in the loop");
 }
 
-/// A program that waits at STI; HLT with the slave PIC's lines masked, as
-/// DOS leaves them, gets its handler called once the timer's interrupt
-/// ends the HLT. Calling it while the CPU stayed halted would clear IF
-/// for the handler and leave the machine halted for good.
+/// A program that waits at STI; HLT gets its handler called at the
+/// event, as a real driver calls it from its mouse IRQ, and goes on after
+/// the HLT. Calling it while the CPU stayed halted would clear IF for the
+/// handler and leave the machine halted for good.
 #[test]
 fn a_halted_program_gets_its_handler_called_after_the_next_interrupt() {
     let mut cpu = polling_cpu();
@@ -480,7 +480,7 @@ fn a_halted_program_gets_its_handler_called_after_the_next_interrupt() {
     cpu.set_cs(0x3000);
     cpu.set_ip(0);
     assert_ne!(cpu.bus.pic.slave.imr & 0x10, 0, "IRQ 12 masked");
-    let mut batch = |cpu: &mut Cpu| {
+    let batch = |cpu: &mut Cpu| {
         let end = cpu.bus.clock.icount + 10_000;
         cpu.bus.start_batch(end);
         rust_dos::exec::run_batch(cpu, &mut rust_dos::exec::NoHook, false);
