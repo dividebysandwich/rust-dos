@@ -429,6 +429,7 @@ user32/input: skipped input.c:1529
 user32/input: skipped input.c:1597
 user32/listbox: listbox: 534 tests executed (0 marked as todo, 4 failures), 0 skipped.
 user32/listbox: failed listbox.c:257 (x4)
+user32/menubar: menubar: 20 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -449,7 +450,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13462 tests executed (0 marked as todo, 314 failures), 6 skipped.
+user32/msg: msg: 13441 tests executed (0 marked as todo, 313 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
 user32/msg: failed msg.c:10734 (x28)
@@ -539,7 +540,7 @@ user32/msg: failed msg.c:3826
 user32/msg: failed msg.c:3828
 user32/msg: failed msg.c:3843
 user32/msg: failed msg.c:3871 (x13)
-user32/msg: failed msg.c:3874 (x7)
+user32/msg: failed msg.c:3874 (x6)
 user32/msg: failed msg.c:3882
 user32/msg: failed msg.c:5455
 user32/msg: failed msg.c:5475 (x2)
