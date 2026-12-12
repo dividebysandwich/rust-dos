@@ -43,3 +43,23 @@ from 1999-01-01 12:00:00.
   after the box: the `x` lands in the text.
 - **Limits:** the box's owner isn't a dialog, so DefDlgProc's saving of
   the focus isn't reached.
+
+## Scene: open-typed
+
+    python fixtures/run.py fixtures/notepad-98se/open-typed.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=FOLDER
+
+- **What it runs:** `NOTEPAD.EXE` from power-on, empty and untitled. At
+  6 s it types `abc`; at 7 s File, Save As opens the Save As dialog in
+  My Documents, and at 9 s `note` is typed and Enter saves `note.txt`.
+  At 11 s File, New empties the window, at 12 s File, Open shows
+  `note.txt` in the Open dialog, and at 14 s `note` is typed and Enter
+  opens it: at 16 s the window shows `abc` under the title `note.txt`.
+  Stops at 6, 7, 9, 11, 12, 14 and 16 s.
+- **What it reaches:** COMDLG32's Explorer-style `GetSaveFileNameA` and
+  `GetOpenFileNameA` once each, with names typed without their
+  extension, which the dialogs complete with the file type's `txt`
+  (#3951), and the file written to the overlay and read back.
+- **Limits:** the folder is the one the dialogs start in; no other
+  folder is opened.
