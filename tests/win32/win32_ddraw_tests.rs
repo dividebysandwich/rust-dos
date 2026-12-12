@@ -1025,11 +1025,19 @@ fn release_dc_lets_go_of_the_dc_whatever_handle_it_is_given() {
     assert_eq!(r[8..], [DDERR_NODC, 0, 0, 0, 0]);
 }
 
-/// SetPixelV of white, red, green and blue through GetDC's DC of a 4x1
-/// system memory texture of 16 bits with the masks `rgba` (DDPF_RGB,
-/// with DDPF_ALPHAPIXELS when there is an alpha mask), then the four
-/// pixels as the surface holds them, read through Lock.
-fn get_dc_pixels(rgba: [u32; 4]) -> [u16; 4] {
+/// GetDC's DC of a 4x1 system memory texture of 16 bits with the masks
+/// `rgba` (DDPF_RGB, with DDPF_ALPHAPIXELS when there is an alpha
+/// mask): the compression and bit fields that GetObject gives for the
+/// DIB section the DC has selected, and, after SetPixelV of white, red,
+/// green and blue there, the four pixels as the surface holds them,
+/// read through Lock.
+fn get_dc_pixels(rgba: [u32; 4]) -> (u32, [u32; 3], [u16; 4]) {
+    // The DIBSECTION, where other tests keep palette entries.
+    const SECTION: u32 = ENTRIES;
+    const SET_PIXEL_V: usize = 3;
+    const GET_CURRENT_OBJECT: usize = 4;
+    const GET_OBJECT_A: usize = 5;
+    const OBJ_BITMAP: u32 = 7;
     let mut d = data();
     desc(
         &mut d,
@@ -1048,7 +1056,8 @@ fn get_dc_pixels(rgba: [u32; 4]) -> [u16; 4] {
         put32(&mut d, pf + 16 + 4 * i as u32, *m);
     }
     put32(&mut d, LOCKED, 108);
-    let dlls = [USER32, DDRAW, ("GDI32.DLL", &["SetPixelV"][..])];
+    let gdi = ["SetPixelV", "GetCurrentObject", "GetObjectA"];
+    let dlls = [USER32, DDRAW, ("GDI32.DLL", &gdi[..])];
     let (program, data) = program(&dlls, &d, |a, l| {
         let mut c = Calls { next: 0 };
         start(a, l, &mut c, (0, 0, 64, 64))?;
@@ -1057,9 +1066,14 @@ fn get_dc_pixels(rgba: [u32; 4]) -> [u16; 4] {
         let create = [Arg::At(DESC), Arg::At(OFFSCREEN), Arg::I(0)];
         c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
         c.com(a, l, OFFSCREEN, S_GET_DC, &[Arg::At(SURFACE_DC)])?;
+        let current = [Arg::Val(SURFACE_DC), Arg::I(OBJ_BITMAP)];
+        c.api(a, l, GET_CURRENT_OBJECT, &current)?;
+        // GetObjectA of the bitmap that GetCurrentObject gave (r[5]).
+        let object = [Arg::Val(RESULTS + 4 * 5), Arg::I(84), Arg::At(SECTION)];
+        c.api(a, l, GET_OBJECT_A, &object)?;
         for (x, color) in [0xFF_FFFF, 0xFF, 0xFF00, 0xFF_0000].into_iter().enumerate() {
             let set = [Arg::Val(SURFACE_DC), Arg::I(x as u32), Arg::I(0), Arg::I(color)];
-            c.api(a, l, 3, &set)?;
+            c.api(a, l, SET_PIXEL_V, &set)?;
         }
         c.com(a, l, OFFSCREEN, S_RELEASE_DC, &[Arg::Val(SURFACE_DC)])?;
         let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(1), Arg::I(0)];
@@ -1074,24 +1088,33 @@ fn get_dc_pixels(rgba: [u32; 4]) -> [u16; 4] {
     });
     let mut cpu = machine("get_dc_pixels", program);
     run_until_done(&mut cpu, data);
-    let r = results(&mut cpu, data, 12);
-    // DirectDrawCreate to GetDC, the four SetPixelV, then ReleaseDC,
-    // Lock and Unlock.
-    assert_eq!(r[1..12], [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0]);
+    let r = results(&mut cpu, data, 14);
+    // DirectDrawCreate to GetDC, then the DC's bitmap (r[5]) and the 84
+    // bytes of its DIBSECTION, the four SetPixelV, then ReleaseDC, Lock
+    // and Unlock.
+    assert_eq!(r[1..5], [0, 0, 0, 0]);
+    assert_ne!(r[5], 0);
+    assert_eq!(r[6..14], [84, 1, 1, 1, 1, 0, 0, 0]);
+    let compression = peek(&cpu, data + SECTION + 40);
+    let fields = [64, 68, 72].map(|at| peek(&cpu, data + SECTION + at));
     let (a, b) = (peek(&cpu, data + PIXELS), peek(&cpu, data + PIXELS + 4));
-    [a as u16, (a >> 16) as u16, b as u16, (b >> 16) as u16]
+    let pixels = [a as u16, (a >> 16) as u16, b as u16, (b >> 16) as u16];
+    (compression, fields, pixels)
 }
 
 #[test]
 fn gdi_draws_5_5_5_on_a_16_bit_surface_that_is_not_5_6_5() {
-    // Windows 98 SE's GDI draws an A4R4G4B4 or A1R5G5B5 surface's DC as
-    // 5-5-5, whatever the surface's masks
+    // Windows 98 SE gives the DC of an A4R4G4B4 or A1R5G5B5 surface a
+    // BI_RGB DIB section, whose bit fields GetObject gives as 0, and
+    // GDI draws on it as 5-5-5, whatever the surface's masks. A 5-6-5
+    // surface's is BI_BITFIELDS with its masks
     // (fixtures/probe-getdc-16-bit). Lemmings Revolution fills its
     // A4R4G4B4 textures through GetDC and converts them from 5-5-5.
-    let x555 = [0x7FFF, 0x7C00, 0x03E0, 0x001F];
+    let x555 = (0, [0; 3], [0x7FFF, 0x7C00, 0x03E0, 0x001F]);
     assert_eq!(get_dc_pixels([0x0F00, 0x00F0, 0x000F, 0xF000]), x555);
     assert_eq!(get_dc_pixels([0x7C00, 0x03E0, 0x001F, 0x8000]), x555);
-    let rgb565 = [0xFFFF, 0xF800, 0x07E0, 0x001F];
+    let masks = [0xF800, 0x07E0, 0x001F];
+    let rgb565 = (3, masks, [0xFFFF, 0xF800, 0x07E0, 0x001F]);
     assert_eq!(get_dc_pixels([0xF800, 0x07E0, 0x001F, 0]), rgb565);
 }
 
