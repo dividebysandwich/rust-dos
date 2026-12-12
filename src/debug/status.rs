@@ -726,13 +726,16 @@ pub(super) fn fpu_json(cpu: &Cpu) -> Value {
 
 pub(super) fn set_regs(cpu: &mut Cpu, map: &Map<String, Value>) -> Result<(), String> {
     // Validate everything first so a bad entry doesn't leave a partial update.
-    for (k, v) in parse_regs(map)? {
+    let regs = parse_regs(map)?;
+    let at = (cpu.cs(), cpu.eip());
+    for (k, v) in regs {
         set_reg(cpu, &k, v);
-        // A new CS:EIP sends a halted CPU there: the code at it runs when
-        // the machine resumes, without waiting for an interrupt.
-        if matches!(k.as_str(), "cs" | "ip" | "eip") {
-            wake(cpu);
-        }
+    }
+    // A new CS:EIP sends a halted CPU there: the code at it runs when the
+    // machine resumes, without waiting for an interrupt. The address it
+    // halted at, written back as it was, leaves it waiting.
+    if (cpu.cs(), cpu.eip()) != at {
+        wake(cpu);
     }
     Ok(())
 }
