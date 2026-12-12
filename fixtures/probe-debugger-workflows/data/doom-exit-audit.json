@@ -1,0 +1,53 @@
+{
+  "metadata": {
+    "rust_sha256": "10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629",
+    "dosbox_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "shim_sha256": "a3d70a05bacf64fc50252afa0ecab8be367dc89601e0003bc216eca92a2b7a6a",
+    "doom_exe_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+    "doom_wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f",
+    "rounds": 1,
+    "methods": {
+      "rust-batch": "whole run including startup",
+      "rust-debug": "entry-to-completion",
+      "dosbox-agent": "entry-to-exit"
+    }
+  },
+  "runs": [
+    {
+      "path": "rust-batch",
+      "wall_ms": 2204.391,
+      "background_cpu_s_lower_bound": 7.93,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "round": 1
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9453.84,
+      "background_cpu_s_lower_bound": 21.53,
+      "exit_state": "exited",
+      "guest_exit_code": 1,
+      "timedemo_exit_observed": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 1
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 20558.894,
+      "background_cpu_s_lower_bound": 63.94,
+      "timedemo_exit_observed": true,
+      "icount_entry": 12,
+      "icount_end": 2004747045,
+      "icount_delta": 2004747033,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 1
+    }
+  ],
+  "medians_ms": {
+    "rust-batch": 2204.391,
+    "rust-debug": 20558.894,
+    "dosbox-agent": 9453.84
+  }
+}

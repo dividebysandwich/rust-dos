@@ -1,0 +1,112 @@
+{
+  "metadata": {
+    "rust_sha256": "10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629",
+    "dosbox_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "shim_sha256": "a1cce1e47375ae0dd2bb4ea202b53720351e1521f9f2d13e21f2f54e436cb575",
+    "doom_exe_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+    "doom_wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f",
+    "rounds": 3,
+    "methods": {
+      "rust-batch": "whole run including startup",
+      "rust-debug": "entry-to-completion",
+      "dosbox-agent": "entry-to-exit"
+    }
+  },
+  "runs": [
+    {
+      "path": "rust-batch",
+      "wall_ms": 2167.885,
+      "background_cpu_s_lower_bound": 4.95,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "round": 1
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9183.875,
+      "background_cpu_s_lower_bound": 15.56,
+      "exit_state": "exited",
+      "timedemo_exit_observed": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 1
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19922.657,
+      "background_cpu_s_lower_bound": 41.0,
+      "timedemo_exit_observed": true,
+      "icount_entry": 11,
+      "icount_end": 2050093288,
+      "icount_delta": 2050093277,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 1
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19998.422,
+      "background_cpu_s_lower_bound": 56.66,
+      "timedemo_exit_observed": true,
+      "icount_entry": 12,
+      "icount_end": 2029911657,
+      "icount_delta": 2029911645,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 2
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9661.578,
+      "background_cpu_s_lower_bound": 29.37,
+      "exit_state": "exited",
+      "timedemo_exit_observed": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 2
+    },
+    {
+      "path": "rust-batch",
+      "wall_ms": 2077.602,
+      "background_cpu_s_lower_bound": 5.97,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "round": 2
+    },
+    {
+      "path": "rust-batch",
+      "wall_ms": 2055.443,
+      "background_cpu_s_lower_bound": 3.96,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "round": 3
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9534.474,
+      "background_cpu_s_lower_bound": 18.67,
+      "exit_state": "exited",
+      "timedemo_exit_observed": true,
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 3
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19852.214,
+      "background_cpu_s_lower_bound": 42.6,
+      "timedemo_exit_observed": true,
+      "icount_entry": 12,
+      "icount_end": 2059872832,
+      "icount_delta": 2059872820,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 3
+    }
+  ],
+  "medians_ms": {
+    "rust-batch": 2077.602,
+    "rust-debug": 19922.657,
+    "dosbox-agent": 9534.474
+  }
+}

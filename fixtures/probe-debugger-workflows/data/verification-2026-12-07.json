@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "purpose": "Functional verification of the packaged harness; not a performance acceptance run.",
+  "source": {
+    "harness_commit": "dbccb3de691d49152490f79da16cadea0446204c",
+    "verified_tree": "fe484b9db5cae39573cb90482e01bfb927ddc55e",
+    "fresh_checkout": true,
+    "emulator_code_changed": false
+  },
+  "run": {
+    "started_utc": "2026-12-07T02:04:35Z",
+    "exit_code": 0,
+    "total_elapsed_seconds_including_lock_waits": 519.356,
+    "preparation_lock": "shared",
+    "measurement_lock": "exclusive",
+    "native_runlock_source_commit": "311a58edad6bbbb79cd3d6845af48ba6e50f0d6c"
+  },
+  "host": {
+    "os": "macOS",
+    "version": "27.2",
+    "architecture": "arm64",
+    "python": "3.13.18"
+  },
+  "inputs": {
+    "rust_sha256": "10c27a145976150ef6c38d881926c20e10d0398f1d6fd3a43af49f6730515629",
+    "dosbox_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "shim_sha256": "72aad94f04394255f6a851cede59917dfef5291800ea37a9112a4a581a752e47",
+    "doom_exe_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+    "doom_wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f",
+    "b100_sha256": "8d58ff9805ea5dcaa1c6acf7b09f886cc9a721929487e42839014bb4e923391a",
+    "gfx_sha256": "5f3a5f4e1ab152b454203c347599bc35932a7bd2e5bb4afc0c21e1288581d7e8",
+    "spin_sha256": "34dfe0b0eaab153ac0c52aa124e3eb09251e848844f3d01a68e3bf195dc7d987"
+  },
+  "focused_tests": {
+    "linux": {
+      "python": "3.12.16",
+      "passed": 13
+    },
+    "macos": {
+      "python": "3.13.18",
+      "passed": 13
+    }
+  },
+  "workloads": {
+    "inspection": {
+      "rust-dos": {
+        "samples": 32,
+        "memory_verified": 32,
+        "memory_bytes_per_read": 4096,
+        "step_registers_equal": 32
+      },
+      "DOSBox-X agent": {
+        "samples": 32,
+        "memory_verified": 32,
+        "memory_bytes_per_read": 4096
+      }
+    },
+    "guest_time": {
+      "runs_per_path": {
+        "DOSBox-X fast": 3,
+        "DOSBox-X normal": 3,
+        "rust-dos": 3
+      },
+      "all_reached_target": true
+    },
+    "b100": {
+      "runs_per_path": {
+        "rust-batch": 5,
+        "dosbox-agent": 5,
+        "rust-debug": 5
+      },
+      "all_markers_verified": true
+    },
+    "doom": {
+      "verified_per_path": {
+        "rust-batch": 3,
+        "rust-debug": 3
+      },
+      "unverified_per_path": {
+        "dosbox-agent": 3
+      },
+      "verified_gametics": [
+        1710
+      ],
+      "summary_paths": [
+        "rust-batch",
+        "rust-debug"
+      ]
+    },
+    "gfx": {
+      "gradient_checks": 6,
+      "all_gradients_verified": true,
+      "shots_per_path": {
+        "rust-debug": 15,
+        "dosbox-agent": 15
+      }
+    },
+    "memory_sampling": {
+      "runs_per_path": {
+        "rust-batch": 3,
+        "dosbox-agent": 3,
+        "rust-debug": 3
+      },
+      "all_markers_verified": true,
+      "all_sampled": true
+    }
+  },
+  "timing_conditions": {
+    "sampled_windows": 33,
+    "over_half_core_limit": 33,
+    "other_cpu_cores_lower_bound_range": [
+      1.578,
+      3.125
+    ],
+    "performance_claim_eligible": false
+  },
+  "native_doom_completion": {
+    "state": "exited",
+    "guest_exit_code": 1,
+    "debug_output_messages": 0,
+    "completion_marker_available": false,
+    "redirection_probe": "COMMAND_REJECTED: target.arguments must contain only DOS-safe tokens",
+    "disposition": "Exit-only diagnostics are retained but excluded from verified medians."
+  },
+  "real_emulator_cancellation": {
+    "scope": "Native shared run-lock wrapper and SPIN runner",
+    "checks": [
+      {
+        "signal": "SIGTERM",
+        "emulator": "rust-dos",
+        "runner_exit_code": 143,
+        "owned_children_stopped": true
+      },
+      {
+        "signal": "SIGHUP",
+        "emulator": "dosbox",
+        "runner_exit_code": 129,
+        "owned_children_stopped": true
+      }
+    ]
+  },
+  "cleanup": {
+    "owned_processes_remaining": 0,
+    "quiet_flag_removed": true,
+    "verification_checkout_clean": true,
+    "private_output_mode": "0o700"
+  },
+  "private_result_json_sha256": {
+    "spin": "f5a65adb09c240151e871ce0ab532151f541aa17981d3b43d093a94acd81e8f4",
+    "b100": "bdac43559d5a7729440a7448ae3c20ee98e58ce619f6dca476383f87332f5654",
+    "doom": "c5733ab0ec0e3d75169c71930cd0302b9665264e1d4d0d3c89694fd4159c9485",
+    "gfx": "cf553ba512d67fa19bb1130998afb9592127ef8cd9a4639289c6e0db8916b120",
+    "b100-rss": "754923e12c73bbad544c5a1abb2a78469a2c23d98658ab809a53057edcf8633f"
+  }
+}
