@@ -138,9 +138,10 @@ fn slow_floppies_read_sectors_slowly_and_noisily() {
 }
 
 #[test]
-fn only_the_drive_with_noise_enabled_is_heard_during_a_read() {
+fn opening_and_reading_a_file_only_makes_noise_with_disk_sound_enabled() {
+    // With only seeks enabled, motor spin-up cannot pass the test.
     let noisy = DiskSettings {
-        hard_disk_noise: NoiseMode::On,
+        hard_disk_noise: NoiseMode::SeekOnly,
         ..Default::default()
     };
     for (name, settings, audible) in [
