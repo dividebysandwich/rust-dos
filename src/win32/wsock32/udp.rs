@@ -10,7 +10,7 @@
 //! SE's Winsock as `fixtures/probe-winsock-udp/` found it; the section
 //! of that probe is named where a choice rests on it.
 
-use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENETDOWN, WSAENOBUFS, WSAENOTSOCK, set_error};
+use super::{SOCKET_ERROR, WSAEFAULT, WSAEINVAL, WSAENOBUFS, WSAENOTSOCK, set_error};
 use crate::cpu::Cpu;
 use crate::win32::user32::message::{Msg, queue_window_notification};
 use std::collections::{BTreeMap, VecDeque};
@@ -366,22 +366,14 @@ fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     false
 }
 
-/// Whether the machine is in a LAN room, with its endpoint made.
-fn in_room(cpu: &mut Cpu) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    return lan(cpu).is_some();
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = cpu;
-        false
-    }
-}
-
-/// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room.
+/// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room or out
+/// of one. Windows 98 SE with TCP/IP makes the socket whether the
+/// network cable is in or not (19), and with no network card at all
+/// (`results-win98se-86box-no-card.txt`). A machine out of the room
+/// that was in one keeps its LAN address, as with the cable pulled. One
+/// that was never in a room is the machine with no card: its sockets
+/// reach each other through 127.0.0.0/8 and nothing else.
 pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
-    if !in_room(cpu) {
-        return fail(cpu, WSAENETDOWN);
-    }
     if sockets(cpu).list.len() >= MAX_SOCKETS {
         return fail(cpu, WSAENOBUFS);
     }
@@ -465,7 +457,14 @@ fn write_sockaddr(cpu: &mut Cpu, at: u32, len_at: u32, address: SocketAddrV4) ->
 }
 
 /// Bind socket `id` to `address`:`port`, a free port for port 0. Any
-/// loopback address and the LAN address can be bound (6).
+/// loopback address and the LAN address can be bound (6). Any other
+/// address isn't the machine's, and gives WSAEADDRNOTAVAIL, as the
+/// Windows Sockets reference says under bind's return values. A machine
+/// that was never in a room has no LAN address, so it binds 0.0.0.0 and
+/// 127.0.0.0/8, as Windows 98 SE with no network card does (6 of
+/// `results-win98se-86box-no-card.txt`; that run's "dead(.77)" and
+/// "subnet-bcast" binds were of 0.0.0.0, as the probe works them out
+/// from an own address it didn't have).
 fn bind_to(cpu: &mut Cpu, id: u32, address: Ipv4Addr, port: u16) -> Result<(), u32> {
     let own = lan_address(cpu);
     if !address.is_unspecified() && !address.is_loopback() && Some(address) != own {
@@ -608,8 +607,20 @@ fn send_datagram(
         return fail(cpu, WSAEACCES);
     }
     let own = lan_address(cpu);
+    // A machine that was never in a room sends with no error, and only
+    // what goes to 127.0.0.0/8 arrives, as on Windows 98 SE with no
+    // network card: what goes to 0.0.0.0 and to 255.255.255.255 is sent
+    // and lost (9 to 13 of `results-win98se-86box-no-card.txt`). That
+    // run sent to no other address, so a unicast to another host goes
+    // the same way until a probe shows otherwise (#3927).
+    let nowhere = own.is_none() && !address.is_loopback();
     let to_room = is_broadcast(cpu, address) || in_network(cpu, address);
-    if !address.is_loopback() && !address.is_unspecified() && !to_room && Some(address) != own {
+    if !nowhere
+        && !address.is_loopback()
+        && !address.is_unspecified()
+        && !to_room
+        && Some(address) != own
+    {
         return fail(cpu, WSAENETUNREACH);
     }
     let mut bytes = vec![0; size as usize];
@@ -640,7 +651,7 @@ fn send_datagram(
         };
         SocketAddrV4::new(address, source_port)
     };
-    if address.is_unspecified() || to.port() == 0 {
+    if nowhere || address.is_unspecified() || to.port() == 0 {
         // Sent, and arrives nowhere (9).
     } else if address == Ipv4Addr::new(127, 255, 255, 255) {
         let kind = To::LoopbackBroadcast;
@@ -1687,5 +1698,40 @@ mod tests {
         let subnet = Ipv4Addr::new(10, 11, 12, 255);
         assert_eq!(send_to(&mut cpu, tx, subnet, 7100, b"all"), 3);
         assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 2);
+    }
+
+    /// A machine that was never in a room makes sockets, which reach
+    /// each other through loopback and wait in select for the timeout,
+    /// as Etherlords II's network thread does. It has no LAN address.
+    #[test]
+    fn sockets_work_on_a_machine_never_in_a_room() {
+        let (mut cpu, _, _) = machine("winsock-never-in-room");
+        cpu.bus.net.winsock = None;
+        let rx = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7200);
+        let tx = bound(&mut cpu, Ipv4Addr::LOCALHOST, 0);
+        assert_eq!(send_to(&mut cpu, tx, Ipv4Addr::LOCALHOST, 7200, b"lo"), 2);
+        assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 1);
+        // Only 0.0.0.0 and loopback addresses bind. What goes anywhere
+        // but loopback is sent and arrives nowhere, broadcasts too.
+        write_address(&mut cpu, Ipv4Addr::new(10, 11, 12, 13), 0);
+        let other = udp(&mut cpu);
+        assert_eq!(bind(&mut cpu, &[other, ADDR, 16]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEADDRNOTAVAIL);
+        let far = Ipv4Addr::new(10, 1, 2, 3);
+        assert_eq!(send_to(&mut cpu, tx, far, 7200, b"far"), 3);
+        let anyone = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 0);
+        cpu.bus.guest_write_32(COUNT, 1);
+        let on = [anyone, SOL_SOCKET, SO_BROADCAST, COUNT, 4];
+        assert_eq!(setsockopt(&mut cpu, &on), Some(0));
+        assert_eq!(send_to(&mut cpu, anyone, Ipv4Addr::BROADCAST, 7200, b"all"), 3);
+        assert_eq!(owned(&mut cpu, rx).unwrap().queue.len(), 1);
+        let quiet = bound(&mut cpu, Ipv4Addr::UNSPECIFIED, 7201);
+        cpu.bus.guest_write_32(SET, 1);
+        cpu.bus.guest_write_32(SET + 4, quiet);
+        cpu.bus.guest_write_32(TIMEOUT, 1);
+        cpu.bus.guest_write_32(TIMEOUT + 4, 0);
+        // The thread sleeps until a datagram or the timeout: select
+        // doesn't return yet.
+        assert_eq!(select(&mut cpu, &[0, SET, 0, 0, TIMEOUT]), None);
     }
 }
