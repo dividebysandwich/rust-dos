@@ -381,7 +381,7 @@ fn bios_timer_handler_returns_with_the_interrupted_flags() {
     use rust_dos::cpu::CpuFlags;
     // A program's ISR chained to ours: the IRET must restore the flags of
     // the code the tick interrupted, whatever the handler left in them.
-    for (vector, service) in [(0x08, false), (0x09, false), (0x21, true)] {
+    for (vector, service) in [(0x08, false), (0x09, false), (0x10, true), (0x21, true)] {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.set_ss(0x3000);
         cpu.set_sp(0x0100);
@@ -396,10 +396,12 @@ fn bios_timer_handler_returns_with_the_interrupted_flags() {
 
         assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x1234, 0x0100, 0x0100));
         assert!(cpu.get_cpu_flag(CpuFlags::IF));
-        // Services hand back their CF/ZF results and clear DF.
+        // Services hand back their CF/ZF results; DF comes back as
+        // the caller set it (probes in fixtures/probe-int10-df/ and
+        // fixtures/probe-dos-df/).
         assert_eq!(cpu.get_cpu_flag(CpuFlags::CF), !service, "CF, INT {vector:02X}h");
         assert_eq!(cpu.get_cpu_flag(CpuFlags::ZF), service, "ZF, INT {vector:02X}h");
-        assert_eq!(cpu.get_cpu_flag(CpuFlags::DF), !service, "DF, INT {vector:02X}h");
+        assert!(cpu.get_cpu_flag(CpuFlags::DF), "DF, INT {vector:02X}h");
     }
 }
 
