@@ -95,6 +95,28 @@ turns off line-ending conversion in `fixtures/`, since the emulated
 machine can read those files. Use LF, and CRLF only where a program in
 the emulated machine needs it.
 
+## A scene plays as a user would
+
+A plan types, clicks and picks what a user of the program would. When
+recording or reviewing one runs into an emulator bug that a user would
+see (a dialog that refuses a name Windows takes, a menu that doesn't
+open, a crash), the bug is fixed at once, and the plan keeps the user's
+way through it:
+
+- Don't steer the plan around the bug: no full file name where a user
+  types the short one, no other menu path, no other setting or
+  configuration, no wait that hides a hang.
+- Fix it in the pull request at hand when it is in the code that one
+  changes. Otherwise open an issue with the game's name and a
+  high-priority label, and start its fix now, ahead of other queued
+  work. The plan that showed it is the fix's game check: it fails on
+  main and passes on the branch.
+- Until the fix is merged, a scene that needs it says so in its README,
+  and a run of it on main shows the bug.
+
+A review that finds a plan steering around a bug reports it as a
+finding, and the fix follows these steps.
+
 ## What is never committed
 
 Only what we wrote is committed, with hashes and counts, and the results
