@@ -185,8 +185,10 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
         if !exact {
             p.out_flags |= NUMPRS_INEXACT;
         }
-        // An exponent: "e" or "E", a sign and digits.
-        if flags & NUMPRS_EXPONENT != 0 && at(i) | 0x20 == b'e' as u16 {
+        // An exponent: "e", "E", "d" or "D", a sign and digits. Windows
+        // 98 SE's VarParseNumFromStr reads "2d1" as 2 with the exponent
+        // 1 (fixtures/probe-msxml-dom, "VarParseNumFromStr").
+        if flags & NUMPRS_EXPONENT != 0 && matches!(at(i) | 0x20, 0x64 | 0x65) {
             let mut j = i + 1;
             let negative = at(j) == MINUS;
             if matches!(at(j), PLUS | MINUS) {
@@ -540,6 +542,16 @@ pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     }
 }
 
+/// The number `p` describes as the nearest double, ±infinity past a
+/// double's range, as VarR8FromStr and VariantChangeType to VT_R8 give
+/// "1e400" on Windows 98 SE (fixtures/probe-msxml-dom). DISP_E_OVERFLOW
+/// for a hexadecimal or octal number past 32 bits (`exact`).
+pub fn real(p: &Parsed) -> Result<f64, u32> {
+    let (negative, m, pwr10) = exact(p)?;
+    let f = to_f64(m, pwr10);
+    Ok(if negative { -f } else { f })
+}
+
 /// `parse`'s error as the Var<type>FromStr functions and
 /// VariantChangeType give it: DISP_E_OVERFLOW stays, as it is what
 /// VarParseNumFromStr returns for too many hexadecimal or octal digits
@@ -611,6 +623,27 @@ mod tests {
         assert_eq!(
             parsed("1.5e", VB_VAL),
             (S_OK, vec![1, 5], NUMPRS_DECIMAL, 3, -1)
+        );
+        // "d" starts one too, and an exponent past a double's range is
+        // read, as Windows 98 SE reads them (fixtures/probe-msxml-dom,
+        // "VarParseNumFromStr").
+        assert_eq!(
+            parsed("2d1", NUMPRS_STD),
+            (S_OK, vec![2], NUMPRS_EXPONENT, 3, 1)
+        );
+        assert_eq!(
+            parsed("2D1", NUMPRS_STD),
+            (S_OK, vec![2], NUMPRS_EXPONENT, 3, 1)
+        );
+        assert_eq!(
+            parsed("-1e400", NUMPRS_STD),
+            (
+                S_OK,
+                vec![1],
+                NUMPRS_EXPONENT | NUMPRS_LEADING_MINUS | NUMPRS_NEG,
+                6,
+                400
+            )
         );
     }
 

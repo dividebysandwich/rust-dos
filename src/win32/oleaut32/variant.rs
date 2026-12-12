@@ -190,6 +190,15 @@ fn parse_number(units: &[u16]) -> Result<Num, u32> {
     numparse::number(&p)
 }
 
+/// A string as VarR8FromStr reads it: `parse_number`'s number, but one
+/// past a double's range is ±infinity, as Windows 98 SE gives "1e400"
+/// (fixtures/probe-msxml-dom, "VarR8FromStr" and "VariantChangeType R8").
+pub(crate) fn r8_from_str(units: &[u16]) -> Result<f64, u32> {
+    use super::numparse;
+    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
+    numparse::real(&p)
+}
+
 fn number(v: &Val) -> Result<Num, u32> {
     Ok(match v {
         Val::Empty => Num::Int(0),
@@ -374,7 +383,12 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             }
             bits((f as f32).to_bits() as u64)
         }
-        VT_R8 | VT_DATE => bits(real(number(v)?).to_bits()),
+        VT_R8 => bits(match v {
+            Val::Str(s) => r8_from_str(s)?,
+            _ => real(number(v)?),
+        }
+        .to_bits()),
+        VT_DATE => bits(real(number(v)?).to_bits()),
         VT_CY => {
             let c = match (v, number(v)?) {
                 // Exactly, as for the integers.
@@ -1159,10 +1173,26 @@ mod tests {
         // of range, a number past a double's range.
         assert_eq!(int("&H100000000"), Err(DISP_E_OVERFLOW));
         assert_eq!(int("1e99999999999"), Err(DISP_E_OVERFLOW));
-        let r8 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0).err();
-        assert_eq!(r8("1e400"), Some(DISP_E_OVERFLOW));
-        assert_eq!(r8("&H100000000"), Some(DISP_E_OVERFLOW));
-        assert_eq!(r8("1e300"), None);
+        let r8 = |s: &str| match change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0) {
+            Ok(Out::Bits(_, b)) => Ok(f64::from_bits(b)),
+            Ok(_) => Err(0),
+            Err(e) => Err(e),
+        };
+        assert_eq!(r8("&H100000000"), Err(DISP_E_OVERFLOW));
+        assert_eq!(r8("1e300"), Ok(1e300));
+        // A double past its range is infinity, and a "d" starts an
+        // exponent, as on Windows 98 SE (fixtures/probe-msxml-dom,
+        // "VarR8FromStr" and "VariantChangeType R8").
+        assert_eq!(r8("1e400"), Ok(f64::INFINITY));
+        assert_eq!(r8("-1e400"), Ok(f64::NEG_INFINITY));
+        assert_eq!(r8("2d0"), Ok(2.0));
+        assert_eq!(r8("2D1"), Ok(20.0));
+        // Windows prints this one 1.0000000099999999: the nearest double.
+        assert_eq!(r8("1.00000001"), Ok(1.00000001));
+        assert_eq!(r8("9007199254740993"), Ok(9007199254740992.0));
+        let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
+        assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
+        assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));
         let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
         assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
         assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));
