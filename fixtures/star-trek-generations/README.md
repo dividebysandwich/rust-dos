@@ -39,4 +39,6 @@ from power-on.
   at 44 s the lower part of the frame is left black. 18 of the 19 stops
   differ from the branch's.
 - The branch logs none, and draws whole frames at every stop.
-- At 88 s both show the top strip of one shot over the next shot below.
+- At 88 s both show the top strip of one shot over the next shot below,
+  at a cut between two shots. Stops every 250 ms from 86 to 92 s, on the
+  branch, show it only at 88 s: the next stop has the new shot whole.
