@@ -930,7 +930,9 @@ fn bitmap_of(cpu: &mut Cpu, w: u32, h: u32, bgra: &[u8]) -> Option<u32> {
 }
 
 /// A BMP file, at `at` in the program's memory: its DIB as a bitmap of
-/// the display's.
+/// the display's. RLE codes with biSizeImage 0, which GDI refuses, take
+/// their size from the bits to the end of the file, as LoadImage's
+/// LR_LOADFROMFILE reads them (`user32::resource::bitmap_from_dib`).
 fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if data.len() < 14 + 12 {
         return E_FAIL;
@@ -939,7 +941,20 @@ fn decode_bmp(cpu: &mut Cpu, id: usize, at: u32, data: &[u8]) -> u32 {
     if bits as usize > data.len() {
         return E_FAIL;
     }
-    let bitmap = display_bitmap(cpu, at + 14, at + bits);
+    let header = at + 14;
+    let rle_without_size =
+        gdi32::bitmap::read_info(cpu, header, 0, 0).is_some_and(|info| info.rle_without_size());
+    // biSizeImage: a BITMAPINFOHEADER's, as only it has RLE codes. The
+    // block is the stream's copy, which the object keeps as it was read,
+    // so the 0 goes back after.
+    if rle_without_size {
+        let codes_size = data.len() as u32 - bits;
+        cpu.bus.guest_write_32(header + 20, codes_size);
+    }
+    let bitmap = display_bitmap(cpu, header, at + bits);
+    if rle_without_size {
+        cpu.bus.guest_write_32(header + 20, 0);
+    }
     if bitmap == 0 {
         return E_FAIL;
     }
