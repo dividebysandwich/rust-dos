@@ -100,9 +100,8 @@ the emulated machine needs it.
 Only what we wrote is committed, with hashes and counts, and the results
 of our own probes. This covers test resources and evidence, wherever in
 the repository they go, but not the emulator's own data, such as its
-fonts. Files committed before these rules, such as the pictures in
-`docs/evidence/`, are no example to follow: a maintainer decides whether
-they stay.
+fonts. The one exception is a screenshot that illustrates the
+documentation ("Screenshots in the documentation", below).
 
 A probe's results are the values that it got from the real system and
 the pixels that it drew itself, without copies of the system's files,
@@ -114,9 +113,10 @@ of these, changed or not:
 - save states, memory dumps and overlays. A state holds the emulated
   memory, with the program's code and data in it, and an overlay holds
   files the program wrote;
-- screenshots, sound, video, and logs, captures or traces that hold
-  textures, vertices, text or other data of the program (hashes and
-  counts of them are fine);
+- screenshots, except those that illustrate the documentation (below),
+  and sound, video, and logs, captures or traces that hold textures,
+  vertices, text or other data of the program (hashes and counts of them
+  are fine);
 - a configuration, registry or saved-game file that the program wrote.
   Set the options with the plan's input or with settings we write, and
   list them in the README.
@@ -147,6 +147,24 @@ Builds aren't committed. The description gives the commit, the patch,
 the build command and the XXH3-128 of the program that was run, so
 that the same source can be built again. The new build's hash may
 differ.
+
+## Screenshots in the documentation
+
+A few small screenshots of a game or another program that isn't ours
+may go in the documentation, where a picture shows what a feature or
+setting does better than words, such as two settings side by side. They
+illustrate the text, so they count as fair use. The program's files,
+assets, scripts and disassembly stay out, as above. Such a screenshot:
+
+- is approved by a maintainer, who chooses or accepts the picture;
+- goes in `docs/evidence/<topic>/`, as a JPEG with no metadata (no EXIF
+  data, no host paths), cropped or scaled to the part that makes the
+  point;
+- is linked from the page it illustrates, with a caption that names the
+  program and says what the picture shows.
+
+Evidence of a check still holds no screenshots: a scene's pictures are
+compared and kept as hashes.
 
 ## Hashes
 
