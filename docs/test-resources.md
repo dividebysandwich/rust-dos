@@ -2,9 +2,9 @@
 
 How to keep what makes a check repeatable: where the files go, what is
 never committed, and how scenes of games are run. Read it before adding
-or changing a scene, its runner, a probe, a list of scenes or another
-file of evidence. The short rules that always apply are in AGENTS.md
-("Test resources").
+or changing a scene, its runner, a probe, a list of scenes, another file
+of evidence or a screenshot in the documentation. The short rules that
+always apply are in AGENTS.md ("Test resources").
 
 ## Where a check's files go
 
@@ -100,9 +100,8 @@ the emulated machine needs it.
 Only what we wrote is committed, with hashes and counts, and the results
 of our own probes. This covers test resources and evidence, wherever in
 the repository they go, but not the emulator's own data, such as its
-fonts. Files committed before these rules, such as the pictures in
-`docs/evidence/`, are no example to follow: a maintainer decides whether
-they stay.
+fonts. Files committed before these rules are no example to follow: a
+maintainer decides whether they stay.
 
 A probe's results are the values that it got from the real system and
 the pixels that it drew itself, without copies of the system's files,
@@ -116,7 +115,9 @@ of these, changed or not:
   files the program wrote;
 - screenshots, sound, video, and logs, captures or traces that hold
   textures, vertices, text or other data of the program (hashes and
-  counts of them are fine);
+  counts of them are fine). Screenshots that illustrate the
+  documentation are an exception ("Screenshots in the documentation",
+  below);
 - a configuration, registry or saved-game file that the program wrote.
   Set the options with the plan's input or with settings we write, and
   list them in the README.
@@ -147,6 +148,37 @@ Builds aren't committed. The description gives the commit, the patch,
 the build command and the XXH3-128 of the program that was run, so
 that the same source can be built again. The new build's hash may
 differ.
+
+## Screenshots in the documentation
+
+A few small screenshots of a game or another program that isn't ours
+may go in the documentation, where a picture shows what a documented
+feature or setting of rust-dos does better than words, such as two
+settings side by side. We rely on fair use for them, so they stay few
+and small, and each one illustrates the text. The program's files,
+assets, scripts and disassembly stay out, as above. Such a screenshot:
+
+- is approved by a maintainer, who chooses or accepts the picture;
+- goes in `docs/evidence/<topic>/`, as a JPEG that holds only the
+  picture: no EXIF, XMP or comment data (ffmpeg, for one, writes its
+  own name in a comment);
+- is cropped to the part that makes the point, and scaled down only
+  where what it shows stays visible: scaling and JPEG's chroma
+  subsampling blur single pixels and dither patterns;
+- shows nothing that the list above keeps out of every file: no key, no
+  person's name and no host path, such as the one in the box above the
+  first DOS prompt;
+- is linked from the page it illustrates, with a caption that names the
+  program and says what the picture shows.
+
+The pictures in `docs/evidence/xbrz/` are older than this rule and don't
+meet it: no page links them, none has a caption, and each is 2560 pixels
+wide with the encoder's name in a comment. They are no example to
+follow, and a maintainer decides whether they stay.
+
+A check's evidence in the repository holds no screenshots, in
+`docs/evidence/` or anywhere else: a scene's pictures are compared and
+kept as hashes.
 
 ## Hashes
 
@@ -509,23 +541,24 @@ request.
 
 ## Before each push or post
 
-Before each push that adds or changes test resources, evidence or a list
-of scenes such as [regression-programs.md](regression-programs.md), the
-draft's first one included, check every commit it adds. Git keeps a
-committed file in its history even after a later commit deletes it, and
-the branch's final diff doesn't show such a file.
-`git log -c --name-status origin/main..HEAD` lists each commit's message
-and files, and `-p` in place of `--name-status` shows the files' text.
-It doesn't show what a binary file holds: open each one. Read all of it,
-for the things above and for absolute paths, inside JSON strings too.
-Read a description, an issue or a comment about any of them in the same
-way before you post it or an edit of it, since GitHub keeps the earlier
-versions. The emulator's log (its `[STATE]` lines, for example), the
-journal and the replies to a save or a load give the host's paths:
-take them out of what you quote. In a committed file or a commit
-message, also take out states' names. Pictures of the DOS prompt can
-show host paths too, in the box above the first prompt and in `MOUNT`'s
-list: don't post one that does.
+Before each push that adds or changes test resources, evidence, a list
+of scenes such as [regression-programs.md](regression-programs.md) or a
+screenshot in the documentation, the draft's first one included, check
+every commit it adds. Git keeps a committed file in its history even
+after a later commit deletes it, and the branch's final diff doesn't
+show such a file. `git log -c --name-status origin/main..HEAD` lists
+each commit's message and files, and `-p` in place of `--name-status`
+shows the files' text. It doesn't show what a binary file holds: open
+each one, and check that a screenshot for the documentation holds only
+the picture (above). Read all of it, for the things above and for
+absolute paths, inside JSON strings too. Read a description, an issue or
+a comment about any of them in the same way before you post it or an
+edit of it, since GitHub keeps the earlier versions. The emulator's log
+(its `[STATE]` lines, for example), the journal and the replies to a
+save or a load give the host's paths: take them out of what you quote.
+In a committed file or a commit message, also take out states' names.
+Pictures of the DOS prompt can show host paths too, in the box above the
+first prompt and in `MOUNT`'s list: don't post one that does.
 
 `.gitignore` keeps the usual output of a run out of `fixtures/`, but it
 knows files only by their names. It also ignores a probe's results that
