@@ -328,7 +328,10 @@ impl Rotation {
                 .threads
                 .iter()
                 .map(|t| RotationThread {
-                    ctx: Context { gpr: [0; 8], ..t.ctx },
+                    ctx: Context {
+                        gpr: [0; 8],
+                        ..t.ctx
+                    },
                     fpu: t.fpu.clone(),
                     wait: t.wait.clone(),
                     ..*t

@@ -1185,6 +1185,7 @@ pub fn before_service(cpu: &mut Cpu) {
     cpu.bus.observe.pure = false;
     cpu.bus.observe.wait_over = false;
     cpu.bus.observe.arguments = false;
+    cpu.bus.observe.switched = false;
     if matches!(cpu.bus.observe.phase, Phase::Count { .. }) {
         let ss = cpu.seg_cache(crate::cpu::Seg::SS);
         let flat = ss.attr & crate::cpu::ATTR_DB != 0;

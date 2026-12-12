@@ -44,7 +44,8 @@
 //! thread that gave the processor away and loads those of the one that
 //! takes it, and the counts go with them, into cells of the saved
 //! contexts (`ctx_cell`, `switched`). At the head, those cells are
-//! compared with the base's as the registers are.
+//! compared with the base's as the registers are. The flags go with the
+//! registers too, so the switch reads and sets them all.
 //!
 //! The built-in Windows' services take their arguments on the stack and
 //! keep EBX, ESI, EDI and EBP (stdcall), so a count may stay in one of
@@ -1756,11 +1757,25 @@ fn passes_from(
 /// process (`thread::yield_turn`) while a pass is recorded: it set EAX to
 /// 0, the value it returns, then saved the registers in `from`'s context
 /// and loaded `to`'s. The counts move with them.
+///
+/// The flags move with them too: `from`'s go into its saved context, and
+/// `to` goes on with those its own context kept. So the call counts as
+/// one that reads all the arithmetic flags and then sets them (`record`
+/// took it for a service, which does neither): flags a count set that
+/// reach it must come out as in the recorded pass in every pass, as the
+/// saved context that keeps them must be at the head as at the base, and
+/// none of them reaches an instruction of `to`'s or the head. A pass that
+/// took them for the flags `to` or the head found would leave the thread
+/// that runs at the head with another thread's flags after a skip.
 pub(super) fn switched(cpu: &mut Cpu, from: u32, to: u32) {
+    use crate::cpu::alu::ARITH;
     let o = &mut cpu.bus.observe;
     let Phase::Count { pass, .. } = &mut o.phase else {
         return;
     };
+    if let Some(call) = pass.flags.last_mut() {
+        *call = (ARITH, ARITH);
+    }
     pass.kill(reg_cell(0)..reg_cell(1));
     let step = |pass: &mut Pass, dst: Cell, src: Cell| {
         if pass.tainted.contains(&src) {

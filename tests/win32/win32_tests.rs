@@ -3843,23 +3843,14 @@ enum RoundCount {
 /// the threads hand it round, as Star Trek: Generations' three threads
 /// wait for a film's next frame (#3939).
 fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
-    let names: &[&str] = &["CreateThread", "Sleep", "WaitForSingleObject"];
-    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    // The flag at 0, the counts from 4, the threads' handles from 32.
-    program(BASE, false, imports, &[0; 64], |a, l| {
-        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
-        let mut over = a.create_label();
+    sleep_zero_round_of(threads, |a, l, sleep| {
         let mut spin = a.create_label();
-        let mut make = a.create_label();
-        let mut wait = a.create_label();
         let mut done = a.create_label();
-        a.call(over)?;
-        // A thread, with its number as its parameter: Sleep(0) (and count)
-        // until the flag is set.
+        // Sleep(0) (and count) until the flag is set.
         a.mov(ebx, dword_ptr(esp + 4))?;
         a.set_label(&mut spin)?;
         a.push(0)?;
-        a.call(f("Sleep"))?;
+        a.call(sleep)?;
         match count {
             RoundCount::Not => {}
             RoundCount::Memory => a.inc(dword_ptr(ebx * 4 + l.at(4)))?,
@@ -3882,7 +3873,28 @@ fn sleep_zero_round(threads: u32, count: RoundCount) -> Vec<u8> {
             a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
         }
         a.xor(eax, eax)?;
-        a.ret_1(4)?;
+        a.ret_1(4)
+    })
+}
+
+/// A program whose main thread sleeps 30 ms while `threads` threads of
+/// its priority run the code `thread` assembles, then sets the flag at 0
+/// and waits for them to end. `thread` gets the import address table slot
+/// of Sleep, and its code takes the thread's number as its parameter and
+/// ends with a RET 4. The counts are from 4, the threads' handles from 32.
+fn sleep_zero_round_of(
+    threads: u32,
+    thread: impl FnOnce(&mut CodeAssembler, &Layout, AsmMemoryOperand) -> Result<(), IcedError>,
+) -> Vec<u8> {
+    let names: &[&str] = &["CreateThread", "Sleep", "WaitForSingleObject"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(BASE, false, imports, &[0; 64], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut make = a.create_label();
+        let mut wait = a.create_label();
+        a.call(over)?;
+        thread(a, l, f("Sleep"))?;
         a.set_label(&mut over)?;
         a.pop(edi)?;
         a.xor(esi, esi)?;
@@ -3988,12 +4000,15 @@ fn sleep_zero_loops_of_threads_that_count_are_skipped() {
 /// thread's visits of the Sleep call, the counts are in the saved contexts
 /// of the other two, which the proof follows across the switches: the
 /// passes are skipped, and the counts the threads store as they end come
-/// out as when all passes run.
+/// out as when all passes run. The model works out how far the counts go
+/// from a few passes (`count::drift`), as it does for counts that stay
+/// in one register, where running each pass skipped would take hundreds.
 #[test]
 fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
     let image = sleep_zero_round(3, RoundCount::Register);
     let (stats, _) = idle_lockstep_times("sleep_zero_round_registers", image);
     assert!(stats.skipped > 100_000, "{stats:?}");
+    assert!(stats.modelled < 20 * stats.proofs, "{stats:?}");
 }
 
 /// The same, with the counting threads ending once their counts come to
@@ -4004,6 +4019,45 @@ fn sleep_zero_loops_of_threads_that_count_in_registers_are_skipped() {
 fn sleep_zero_loops_of_threads_that_count_to_a_bound_end_on_time() {
     let image = sleep_zero_round(3, RoundCount::RegisterUpTo(2000));
     let (stats, _) = idle_lockstep_times("sleep_zero_round_bound", image);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// Two threads of `sleep_zero_round_of` that hand the processor round and
+/// change no flags after their Sleep(0) calls. The first reads the flag
+/// with JECXZ, so it goes on with the flags TEST left it as it started
+/// (ZF set). The second adds 100h to a count in ESI right before each
+/// Sleep(0), and the switch keeps the flags the ADD left (ZF clear) in
+/// its saved context. Each thread's flags go with it: a skip that took
+/// the second thread's flags for the first's would leave the first with
+/// ZF clear.
+#[test]
+fn sleep_zero_loops_of_threads_keep_their_own_flags() {
+    let image = sleep_zero_round_of(2, |a, l, sleep| {
+        let mut first = a.create_label();
+        let mut second = a.create_label();
+        let mut done = a.create_label();
+        a.xor(esi, esi)?;
+        a.mov(ebx, dword_ptr(esp + 4))?;
+        a.test(ebx, ebx)?;
+        a.jnz(second)?;
+        a.set_label(&mut first)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(first)?;
+        a.jmp(done)?;
+        a.set_label(&mut second)?;
+        a.add(esi, 0x100)?;
+        a.push(0)?;
+        a.call(sleep)?;
+        a.mov(ecx, dword_ptr(l.data))?;
+        a.jecxz(second)?;
+        a.set_label(&mut done)?;
+        a.mov(dword_ptr(ebx * 4 + l.at(4)), esi)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)
+    });
+    let (stats, _) = idle_lockstep_times("sleep_zero_round_flags", image);
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
