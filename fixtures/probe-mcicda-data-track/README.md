@@ -41,7 +41,7 @@ Mode 1 data, tracks 2 to 11 audio) in an ATAPI drive. The program ran
 from the `run=` line of `WIN.INI`. Its log is
 `results-win98se-86box.txt`, with CRLF turned into LF. The runs were
 made by hand, with no `tools/guest_probe.py` command line, as that
-script puts a CD in the drive only with `--setup` (#3568).
+script then put a CD in the drive only with `--setup` (#3568).
 
 The same program ran on the built-in Windows 98 SE of rust-dos
 (`win32=true`, `win32_version=98se`, `svga_voodoo3`, `pentium_ii`,

@@ -220,13 +220,16 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   is. In 86Box the batch file `GPCD\CHECK.BAT` on the boot drive lists
   the drive's root into `GPCD\CD.TXT`. Windows starts it from
   `WIN.INI`'s `load=` line, in a DOS window that runs beside the probe,
-  so a probe of the drive's state or of the open windows can meet it;
-  DOS calls it from `AUTOEXEC.BAT` before the probe's line. If the list
-  isn't that of a CD (DIR gives "0 bytes free") with a file or folder
-  in it (Windows 98 SE lists an image it can't read as an empty root),
-  the run counts as failed and leaves `--out` as it was, so a probe of
-  a CD call never reports what a machine without the disc answered. A
-  DOS system needs its own CD-ROM driver and MSCDEX for the list.
+  so a probe of the drive's state or of the open windows can meet it.
+  A probe that shuts Windows down can close that window before the
+  list is written, and the run then fails: leave the shutdown out, as
+  the script stops 86Box once the log is complete. DOS calls the batch
+  file from `AUTOEXEC.BAT` before the probe's line. If the list isn't
+  that of a CD (DIR gives "0 bytes free") with a file or folder in it
+  (Windows 98 SE lists an image it can't read as an empty root), the
+  run counts as failed and leaves `--out` as it was, so a probe of a CD
+  call never reports what a machine without the disc answered. A DOS
+  system needs its own CD-ROM driver and MSCDEX for the list.
 
 A run that ends with "no log" or "incomplete" exits with 1, and leaves
 `--out` and `--rust-dos-out` as they were: only a complete log is
