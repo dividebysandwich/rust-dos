@@ -50,6 +50,12 @@ rust-dos-lock shared --name guest-probe-xopts -- \
     --out fixtures/probe-d3dxof-load-options/results-win98se-86box.txt
 ```
 
+`results-rust-dos.txt` is the same probe on rust-dos's built-in
+Windows 98 SE, run by the same script with `--no-86box --rust-dos` on
+a build of this pull request. It is the same as
+`results-win98se-dx9c-86box.txt`, line for line. On main, the probe
+ends at its first URL, which main's D3DXOF didn't read.
+
 ## One d3dxof.dll from Windows 98 SE to DirectX 9.0c
 
 Both runs load d3dxof.dll 4.6.2.436, and their logs differ only in
