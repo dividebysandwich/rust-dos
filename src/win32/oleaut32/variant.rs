@@ -181,13 +181,21 @@ pub(crate) enum Num {
 /// VarParseNumFromStr's parser with all its features (NUMPRS_STD), as
 /// Microsoft's page on VarParseNumFromStr says VarI2FromStr reads it.
 /// DISP_E_OVERFLOW for what that parser or VarNumFromParseNum says is
-/// too big (too many hexadecimal digits, an exponent out of range, a
-/// hexadecimal number past 32 bits), else DISP_E_TYPEMISMATCH if it
-/// isn't a number.
+/// too big (too many hexadecimal digits, a hexadecimal number past 32
+/// bits), else DISP_E_TYPEMISMATCH if it isn't a number.
 fn parse_number(units: &[u16]) -> Result<Num, u32> {
     use super::numparse;
     let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
     numparse::number(&p)
+}
+
+/// A string as VarR8FromStr reads it: `parse_number`'s number, but one
+/// past a double's range is ±infinity, as Windows 98 SE gives "1e400"
+/// (fixtures/probe-msxml-dom, "VarR8FromStr" and "VariantChangeType R8").
+pub(crate) fn r8_from_str(units: &[u16]) -> Result<f64, u32> {
+    use super::numparse;
+    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
+    numparse::real(&p)
 }
 
 fn number(v: &Val) -> Result<Num, u32> {
@@ -326,16 +334,6 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         return Err(DISP_E_TYPEMISMATCH);
     }
     let int = |min: i128, max: i128| -> Result<u64, u32> {
-        if let (Val::Str(s), VT_BOOL) = (v, vt) {
-            let t = String::from_utf16_lossy(s);
-            let t = t.trim();
-            if t.eq_ignore_ascii_case("true") {
-                return Ok(VARIANT_TRUE);
-            }
-            if t.eq_ignore_ascii_case("false") {
-                return Ok(0);
-            }
-        }
         // A DECIMAL rounds by all its digits, which a double doesn't
         // hold: 2.50000000000000000001 is 3.
         if let Val::Dec(d) = v {
@@ -359,7 +357,22 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         VT_UI8 => bits(int(0, u64::MAX as i128)?),
         VT_BOOL => {
             let b = match v {
-                Val::Str(_) => int(i128::MIN, i128::MAX)? != 0,
+                // "True" and "False" in any case, "#TRUE#" and "#FALSE#"
+                // in capitals, without white space around; anything else
+                // is read as a double. On Windows 98 SE, "0.4", "1e-320"
+                // and "1e400" are true, "1e-400" false, and " TRUE " and
+                // "#true#" not booleans (fixtures/probe-msxml-dom,
+                // "VariantChangeType VT_BOOL").
+                Val::Str(s) => {
+                    let t = String::from_utf16_lossy(s);
+                    if t.eq_ignore_ascii_case("true") || t == "#TRUE#" {
+                        true
+                    } else if t.eq_ignore_ascii_case("false") || t == "#FALSE#" {
+                        false
+                    } else {
+                        r8_from_str(s)? != 0.0
+                    }
+                }
                 _ => match number(v)? {
                     Num::Int(i) => i != 0,
                     Num::Real(f) => f != 0.0,
@@ -368,13 +381,29 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             bits(if b { VARIANT_TRUE } else { 0 })
         }
         VT_R4 => {
-            let f = real(number(v)?);
+            // A string reads as a double first, so that a negative zero
+            // keeps its sign: "-0", "(0)" and "0-" are -0 on Windows 98
+            // SE (fixtures/probe-msxml-dom, "VarR4FromStr").
+            let f = match v {
+                Val::Str(s) => match r8_from_str(s)? {
+                    f if f.is_infinite() => return Err(DISP_E_OVERFLOW),
+                    f => f,
+                },
+                _ => real(number(v)?),
+            };
             if f.is_finite() && f.abs() > f32::MAX as f64 {
                 return Err(DISP_E_OVERFLOW);
             }
             bits((f as f32).to_bits() as u64)
         }
-        VT_R8 | VT_DATE => bits(real(number(v)?).to_bits()),
+        VT_R8 => bits(
+            match v {
+                Val::Str(s) => r8_from_str(s)?,
+                _ => real(number(v)?),
+            }
+            .to_bits(),
+        ),
+        VT_DATE => bits(real(number(v)?).to_bits()),
         VT_CY => {
             let c = match (v, number(v)?) {
                 // Exactly, as for the integers.
@@ -1155,14 +1184,66 @@ mod tests {
         assert_eq!(int("12abc"), Err(DISP_E_TYPEMISMATCH));
         assert_eq!(int(""), Err(DISP_E_TYPEMISMATCH));
         // What the parser or VarNumFromParseNum finds too big is an
-        // overflow: a hexadecimal number past 32 bits, an exponent out
-        // of range, a number past a double's range.
+        // overflow: a hexadecimal number past 32 bits, a number past the
+        // type's range. An exponent past an i32 isn't read at all.
         assert_eq!(int("&H100000000"), Err(DISP_E_OVERFLOW));
-        assert_eq!(int("1e99999999999"), Err(DISP_E_OVERFLOW));
-        let r8 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0).err();
-        assert_eq!(r8("1e400"), Some(DISP_E_OVERFLOW));
-        assert_eq!(r8("&H100000000"), Some(DISP_E_OVERFLOW));
-        assert_eq!(r8("1e300"), None);
+        assert_eq!(int("1e99999999999"), Err(DISP_E_TYPEMISMATCH));
+        let r8 = |s: &str| match change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0) {
+            Ok(Out::Bits(_, b)) => Ok(f64::from_bits(b)),
+            Ok(_) => Err(0),
+            Err(e) => Err(e),
+        };
+        assert_eq!(r8("&H100000000"), Err(DISP_E_OVERFLOW));
+        assert_eq!(r8("1e300"), Ok(1e300));
+        // A double past its range is infinity, and a "d" starts an
+        // exponent, as on Windows 98 SE (fixtures/probe-msxml-dom,
+        // "VarR8FromStr" and "VariantChangeType R8").
+        assert_eq!(r8("1e400"), Ok(f64::INFINITY));
+        assert_eq!(r8("-1e400"), Ok(f64::NEG_INFINITY));
+        assert_eq!(r8("2d0"), Ok(2.0));
+        assert_eq!(r8("2D1"), Ok(20.0));
+        // Windows prints this one 1.0000000099999999: the nearest double.
+        assert_eq!(r8("1.00000001"), Ok(1.00000001));
+        assert_eq!(r8("9007199254740993"), Ok(9007199254740992.0));
+        // A negative zero keeps its sign (fixtures/probe-msxml-dom, the
+        // bytes lines).
+        for t in ["-0", "-0.0", "-1e-400", "(0)", "0-"] {
+            assert_eq!(r8(t).map(f64::to_bits), Ok((-0.0f64).to_bits()), "{t}");
+            let r4 = change(&Val::Str(t.encode_utf16().collect()), VT_R4, 0);
+            assert!(matches!(r4, Ok(Out::Bits(VT_R4, 0x8000_0000))), "{t}");
+        }
+        let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
+        assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
+        assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));
+        // "1e400" changed to VT_BOOL is true (fixtures/probe-msxml-dom,
+        // "VariantChangeType VT_BOOL").
+        let boolean = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_BOOL, 0);
+        assert!(matches!(
+            boolean("1e400"),
+            Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))
+        ));
+        assert!(matches!(boolean("0"), Ok(Out::Bits(VT_BOOL, 0))));
+        for t in ["0.4", "0.5", "-0.4", "1.5", "-1e400", "2d-1"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        assert!(matches!(boolean("1e-400"), Ok(Out::Bits(VT_BOOL, 0))));
+        assert_eq!(boolean("1e99999999999").err(), Some(DISP_E_TYPEMISMATCH));
+        for t in ["True", "#TRUE#", "1e-310", "1e-320", "4.9e-324"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        for t in ["false", "FALSE", "#FALSE#"] {
+            assert!(matches!(boolean(t), Ok(Out::Bits(VT_BOOL, 0))), "{t}");
+        }
+        assert_eq!(boolean("#true#").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean("#false#").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean(" TRUE ").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean("\u{a0}True").err(), Some(DISP_E_TYPEMISMATCH));
         let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
         assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
         assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));

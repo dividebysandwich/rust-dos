@@ -79,8 +79,10 @@ fn digit_value(c: u16, shift: u32) -> Option<u8> {
 /// (NUMPRS_*) allows, at most `room` digits kept. Err with the HRESULT
 /// and what was read: DISP_E_TYPEMISMATCH with nothing for no number,
 /// or with everything for a "(" that isn't closed; DISP_E_OVERFLOW for
-/// more hexadecimal or octal digits than `room`, or an exponent out of
-/// range (whose characters aren't counted in `used`).
+/// more hexadecimal or octal digits than `room` and for an exponent of
+/// 10^9 or more, neither of which is read or counted in `used`.
+/// Characters left over under NUMPRS_USE_ALL give DISP_E_TYPEMISMATCH
+/// before either overflow.
 pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Parsed)> {
     let at = |i: usize| units.get(i).copied().unwrap_or(0);
     let mut p = Parsed::default();
@@ -128,17 +130,23 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
         p.base_shift = if at(i + 1) | 0x20 == 0x68 { 4 } else { 3 };
         let start = i + 2;
         i = start;
+        // A digit past the room overflows, and it and what follows are
+        // left unread: Windows 98 SE reads "&H123456" with room for two
+        // digits as "&H12" (fixtures/probe-msxml-dom, "VarParseNumFromStr
+        // \"&H123456\" cDig 2").
         while let Some(v) = digit_value(at(i), p.base_shift) {
             if v != 0 || !p.digits.is_empty() {
                 if p.digits.len() == room {
                     overflow = true;
-                } else {
-                    p.digits.push(v);
+                    break;
                 }
+                p.digits.push(v);
             }
             i += 1;
         }
-        if i == start {
+        // No digit after "&H" or "&O" is no number. A first digit past a
+        // room of none is a digit all the same, which overflows above.
+        if digit_value(at(start), p.base_shift).is_none() {
             return none(&p);
         }
         p.out_flags |= NUMPRS_HEX_OCT;
@@ -185,8 +193,10 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
         if !exact {
             p.out_flags |= NUMPRS_INEXACT;
         }
-        // An exponent: "e" or "E", a sign and digits.
-        if flags & NUMPRS_EXPONENT != 0 && at(i) | 0x20 == b'e' as u16 {
+        // An exponent: "e", "E", "d" or "D", a sign and digits. Windows
+        // 98 SE's VarParseNumFromStr reads "2d1" as 2 with the exponent
+        // 1 (fixtures/probe-msxml-dom, "VarParseNumFromStr").
+        if flags & NUMPRS_EXPONENT != 0 && matches!(at(i) | 0x20, 0x64 | 0x65) {
             let mut j = i + 1;
             let negative = at(j) == MINUS;
             if matches!(at(j), PLUS | MINUS) {
@@ -198,14 +208,22 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
                     e = (e * 10 + (at(j) - b'0' as u16) as i64).min(i64::from(i32::MAX) * 4);
                     j += 1;
                 }
-                let e = if negative { -e } else { e };
-                match i32::try_from(p.pwr10 as i64 + e) {
-                    Ok(v) => {
-                        p.pwr10 = v;
-                        p.out_flags |= NUMPRS_EXPONENT;
-                        i = j;
-                    }
-                    Err(_) => overflow = true,
+                // An exponent of 10^9 or more isn't read: it overflows,
+                // and it and what follows are left over. Windows 98 SE
+                // reads "1e999999999" and "1e-999999999" and stops at the
+                // exponent of "1e2000000000", "1e-2147483639" and
+                // "1.0e-2147483648", whatever the power of ten before it
+                // (fixtures/probe-msxml-dom, "VarParseNumFromStr"). Where
+                // between 999999999 and 2000000000 it starts isn't
+                // probed: 10^9 is rust-dos's choice (#4008).
+                if e < 1_000_000_000 {
+                    let e = if negative { -e } else { e };
+                    let pwr10 = p.pwr10 as i64 + e;
+                    p.pwr10 = pwr10.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+                    p.out_flags |= NUMPRS_EXPONENT;
+                    i = j;
+                } else {
+                    overflow = true;
                 }
             }
         }
@@ -213,7 +231,7 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
             p.digits.push(0);
             p.pwr10 = 0;
         } else {
-            while p.digits.len() > 1 && p.digits.last() == Some(&0) {
+            while p.digits.len() > 1 && p.digits.last() == Some(&0) && p.pwr10 < i32::MAX {
                 p.digits.pop();
                 p.pwr10 += 1;
             }
@@ -259,11 +277,15 @@ pub fn parse(units: &[u16], flags: u32, room: usize) -> Result<Parsed, (u32, Par
     if open {
         return Err((DISP_E_TYPEMISMATCH, p));
     }
-    if overflow {
-        return Err((DISP_E_OVERFLOW, p));
-    }
+    // Characters left over come before an overflow: Windows 98 SE gives
+    // "1e99999999999", and "&H123456" with room for two digits,
+    // DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL and DISP_E_OVERFLOW without
+    // it (fixtures/probe-msxml-dom).
     if flags & NUMPRS_USE_ALL != 0 && i < units.len() {
         return Err((DISP_E_TYPEMISMATCH, p));
+    }
+    if overflow {
+        return Err((DISP_E_OVERFLOW, p));
     }
     Ok(p)
 }
@@ -457,9 +479,10 @@ fn to_f64(m: u128, pwr10: i32) -> f64 {
 
 /// The number `p` describes, of the first type `vt_bits` (VTBIT_*)
 /// allows, in this order: the smallest integer type that holds it
-/// exactly; VT_R4, then VT_R8, where it is within their range; VT_CY
-/// and VT_DECIMAL where it fits, rounded to their decimals; then the
-/// smallest integer type that holds it rounded half to even.
+/// exactly; VT_R4 where it is within its range, then VT_R8, infinity
+/// past its range; VT_CY and VT_DECIMAL where it fits, rounded to their
+/// decimals; then the smallest integer type that holds it rounded half
+/// to even.
 /// DISP_E_OVERFLOW when none of them holds it. Precision lost to a
 /// real type isn't an error (Microsoft's page on VarNumFromParseNum).
 pub fn value(p: &Parsed, vt_bits: u32) -> Result<Number, u32> {
@@ -487,7 +510,10 @@ pub fn value(p: &Parsed, vt_bits: u32) -> Result<Number, u32> {
     if allows(VT_R4) && f.abs() <= f32::MAX as f64 {
         return Ok(Number::Bits(VT_R4, (f as f32).to_bits() as u64));
     }
-    if allows(VT_R8) && f.is_finite() {
+    // A double past its range is infinity, as Windows 98 SE gives
+    // "1e400" for VTBIT_R8 alone and with VTBIT_R4, VTBIT_I4 or
+    // VTBIT_DECIMAL (fixtures/probe-msxml-dom, "OLE Automation").
+    if allows(VT_R8) {
         return Ok(Number::Bits(VT_R8, f.to_bits()));
     }
     if allows(VT_CY)
@@ -522,8 +548,7 @@ fn integer_mask(vt: u16) -> u64 {
 /// The number `p` describes as `variant::parse_number` gives it: a
 /// whole number when it is one and fits, else the nearest double.
 /// DISP_E_OVERFLOW for a hexadecimal or octal number past 32 bits
-/// (`exact`), and for one past a double's range, which no type
-/// VarNumFromParseNum makes holds (`value`).
+/// (`exact`), and for one past a double's range.
 pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     use super::variant::Num;
     let (negative, m, pwr10) = exact(p)?;
@@ -540,10 +565,20 @@ pub fn number(p: &Parsed) -> Result<super::variant::Num, u32> {
     }
 }
 
+/// The double `p` describes, ±infinity past a double's range, and -0
+/// for a negative zero, as Windows 98 SE gives "1e400", "-0" and
+/// "-1e-400" (fixtures/probe-msxml-dom, "VarR8FromStr" and the bytes
+/// lines).
+pub fn real(p: &Parsed) -> Result<f64, u32> {
+    let (negative, m, pwr10) = exact(p)?;
+    let f = to_f64(m, pwr10);
+    Ok(if negative { -f } else { f })
+}
+
 /// `parse`'s error as the Var<type>FromStr functions and
 /// VariantChangeType give it: DISP_E_OVERFLOW stays, as it is what
 /// VarParseNumFromStr returns for too many hexadecimal or octal digits
-/// or an exponent out of range, and the rest is DISP_E_TYPEMISMATCH.
+/// or an exponent of 10^9 or more, and the rest is DISP_E_TYPEMISMATCH.
 pub fn parse_error((hr, _): (u32, Parsed)) -> u32 {
     if hr == DISP_E_OVERFLOW {
         DISP_E_OVERFLOW
@@ -612,6 +647,27 @@ mod tests {
             parsed("1.5e", VB_VAL),
             (S_OK, vec![1, 5], NUMPRS_DECIMAL, 3, -1)
         );
+        // "d" starts one too, and an exponent past a double's range is
+        // read, as Windows 98 SE reads them (fixtures/probe-msxml-dom,
+        // "VarParseNumFromStr").
+        assert_eq!(
+            parsed("2d1", NUMPRS_STD),
+            (S_OK, vec![2], NUMPRS_EXPONENT, 3, 1)
+        );
+        assert_eq!(
+            parsed("2D1", NUMPRS_STD),
+            (S_OK, vec![2], NUMPRS_EXPONENT, 3, 1)
+        );
+        assert_eq!(
+            parsed("-1e400", NUMPRS_STD),
+            (
+                S_OK,
+                vec![1],
+                NUMPRS_EXPONENT | NUMPRS_LEADING_MINUS | NUMPRS_NEG,
+                6,
+                400
+            )
+        );
     }
 
     #[test]
@@ -652,11 +708,46 @@ mod tests {
         assert_eq!((open.1, open.3), (vec![4, 2], 3));
         let closed = parsed("(42)", NUMPRS_STD);
         assert_eq!(closed, (S_OK, vec![4, 2], NUMPRS_PARENS | NUMPRS_NEG, 4, 0));
-        // An exponent too big: the digits, but not the exponent.
+        // An exponent too big: the digits, but not the exponent, and an
+        // overflow, or DISP_E_TYPEMISMATCH with NUMPRS_USE_ALL, as on
+        // Windows 98 SE (fixtures/probe-msxml-dom).
         let (hr, p) = parse(&units("1e99999999999"), NUMPRS_STD & !NUMPRS_USE_ALL, 30)
             .err()
             .unwrap();
-        assert_eq!((hr, p.digits, p.used), (DISP_E_OVERFLOW, vec![1], 1));
+        assert_eq!(
+            (hr, p.digits, p.used, p.out_flags),
+            (DISP_E_OVERFLOW, vec![1], 1, 0)
+        );
+        assert_eq!(parsed("1e2147483648", NUMPRS_STD).0, DISP_E_TYPEMISMATCH);
+        assert_eq!(parsed("1e-99999999999", NUMPRS_STD).0, DISP_E_TYPEMISMATCH);
+        // "10e2147483647" stops after "10", with the power of ten 1.
+        let ten = parsed("10e2147483647", NUMPRS_STD);
+        assert_eq!(
+            (ten.0, ten.1, ten.3, ten.4),
+            (DISP_E_TYPEMISMATCH, vec![1], 2, 1)
+        );
+        let tenth = parsed("0.1e-2147483648", NUMPRS_STD);
+        assert_eq!((tenth.0, tenth.3, tenth.4), (DISP_E_TYPEMISMATCH, 3, -1));
+        let one = parsed("1.0e-2147483648", NUMPRS_STD);
+        assert_eq!(
+            (one.0, one.1, one.3, one.4),
+            (DISP_E_TYPEMISMATCH, vec![1], 3, 0)
+        );
+        // An exponent below 10^9 is read, one of 2000000000 isn't.
+        let big = NUMPRS_STD & !NUMPRS_USE_ALL;
+        assert_eq!(parsed("1e999999999", big).4, 999999999);
+        assert_eq!(parsed("1e-999999999", big).4, -999999999);
+        assert_eq!(parsed("1.5e-214748364", big).4, -214748365);
+        assert_eq!(parsed("1e0000000000002", big).4, 2);
+        let two = parsed("1e2000000000", big);
+        assert_eq!((two.0, two.3, two.4), (DISP_E_OVERFLOW, 1, 0));
+        // Hexadecimal digits past the room are left unread.
+        for (flags, hr) in [(big, DISP_E_OVERFLOW), (NUMPRS_STD, DISP_E_TYPEMISMATCH)] {
+            for t in ["&H123456", "&H123456x"] {
+                let (e, p) = parse(&units(t), flags, 2).err().unwrap();
+                assert_eq!((e, p.digits, p.used), (hr, vec![1, 2], 4), "{t}");
+            }
+        }
     }
 
     #[test]
@@ -668,12 +759,26 @@ mod tests {
         assert_eq!((p.pwr10, p.out_flags & NUMPRS_INEXACT), (4, NUMPRS_INEXACT));
         let p = parse(&units("1234500000"), NUMPRS_STD, 5).unwrap();
         assert_eq!((p.pwr10, p.out_flags & NUMPRS_INEXACT), (5, 0));
-        // Hexadecimal digits past it are an overflow.
+        // Hexadecimal digits past it are an overflow and aren't read, so
+        // NUMPRS_USE_ALL finds them left over, as on Windows 98 SE
+        // (fixtures/probe-msxml-dom, "&H123456" with room for two).
         let (hr, p) = parse(&units("&H123456"), NUMPRS_STD, 5).err().unwrap();
         assert_eq!(
             (hr, p.digits, p.used),
-            (DISP_E_OVERFLOW, vec![1, 2, 3, 4, 5], 8)
+            (DISP_E_TYPEMISMATCH, vec![1, 2, 3, 4, 5], 7)
         );
+        // With no room, the first digit that isn't a leading zero is past
+        // it: "&H5" overflows after "&H" as "&H05" does after "&H0", and
+        // both are read as hexadecimal (NUMPRS_HEX_OCT).
+        let big = NUMPRS_STD & !NUMPRS_USE_ALL;
+        for (t, used) in [("&H5", 2), ("&H05", 3)] {
+            let (hr, p) = parse(&units(t), big, 0).err().unwrap();
+            assert_eq!(
+                (hr, p.used, p.out_flags & NUMPRS_HEX_OCT),
+                (DISP_E_OVERFLOW, used, NUMPRS_HEX_OCT),
+                "{t}"
+            );
+        }
     }
 
     #[test]
@@ -743,7 +848,14 @@ mod tests {
             number_of("1e39", bit(VT_R4) | bit(VT_R8)),
             Ok(Number::Bits(VT_R8, 1e39f64.to_bits()))
         );
-        assert_eq!(number_of("1e309", bit(VT_R8)), Err(DISP_E_OVERFLOW));
+        // Past a double's range, VT_R8 is infinity on Windows 98 SE
+        // (fixtures/probe-msxml-dom, "OLE Automation").
+        let inf = Ok(Number::Bits(VT_R8, f64::INFINITY.to_bits()));
+        assert_eq!(number_of("1e400", bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_R4) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_I4) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_DECIMAL) | bit(VT_R8)), inf);
+        assert_eq!(number_of("1e400", bit(VT_R4)), Err(DISP_E_OVERFLOW));
         // Currency keeps four decimals, rounded half to even.
         assert_eq!(
             number_of("1.23455", bit(VT_CY)),

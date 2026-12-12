@@ -1584,8 +1584,9 @@ fn node_get_xml(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// for a pattern that fails, with a log line.
 fn select(cpu: &mut Cpu, d: usize, n: usize, pattern: u32) -> Option<Vec<usize>> {
     let pattern = bstr(cpu, pattern);
+    let page = crate::win32::nls::ansi(cpu);
     let doc = document(cpu, d);
-    let found = pattern::select(&doc.tree, n, &pattern, doc.preserve);
+    let found = pattern::select(&doc.tree, n, &pattern, doc.preserve, page);
     if found.is_none() {
         cpu.bus.log_string(&format!(
             "[W32] MSXML.DLL: selectNodes(\"{pattern}\"), a pattern the built-in DLL can't \
