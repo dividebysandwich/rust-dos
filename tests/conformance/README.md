@@ -411,7 +411,8 @@ The results that aren't clean, and why:
 
 - d3dxof `d3dxof.c:251`, `254`, `277`, `283`, `324` and `329`: the
   built-in D3DXOF doesn't read files compressed with MSZIP (`tzip`
-  and `bzip`), which Windows 98 SE's does (#3993). After `329` the
+  and `bzip`), which Windows 98 SE's does
+  (`fixtures/probe-wine-tests-win98se`, #3993). After `329` the
   test uses the enumerator it didn't get and faults, so its later
   tests don't run.
 

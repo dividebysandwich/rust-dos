@@ -1,3 +1,5 @@
+Windows 4.10 build 2222
+d3dxof.dll 4.6.2.436
 RegisterTemplates: 00000000
 From a file (C:\XOPTS\PROBE.X):
   file, options 00000000: 0, first object 00000000 "FromFile"
@@ -15,4 +17,17 @@ From memory:
   memory, options 00000003: 8876035A, enumerator NULL
   memory, options 00000006: 0, first object 00000000 "FromMemory"
   memory, options 00000007: 8876035A, enumerator NULL
+  resource, options 00000005: 0, first object 00000000 "FromResource"
+  resource, options 00000007: 0, first object 00000000 "FromResource"
+  memory, options 00000005: 8876035A, enumerator NULL
+From a stream (CreateStreamOnHGlobal), and memory with the URL's bit:
+  stream, options 00000004: 88760358, enumerator NULL
+  stream, options FFFFFFF4: 88760358, enumerator NULL
+  stream, options 00000014: 88760358, enumerator NULL
+  stream, options 0000000C: 8876035B, enumerator NULL
+  stream, options 00000005: 8876035A, enumerator NULL
+  stream, options 00000006: 8876035D, enumerator NULL
+  memory, options 0000000A: 0, first object 00000000 "FromMemory"
+  memory, options 0000000E: 0, first object 00000000 "FromMemory"
+  resource, options 00000009: 0, first object 00000000 "FromResource"
 done

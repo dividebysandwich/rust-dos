@@ -17,6 +17,7 @@ const BAD_VALUE: u32 = 0x8876_0353;
 const BAD_ALLOC: u32 = 0x8876_0356;
 const NOT_FOUND: u32 = 0x8876_0357;
 const FILE_NOT_FOUND: u32 = 0x8876_0359;
+const NOT_DONE_YET: u32 = 0x8876_0358;
 const RESOURCE_NOT_FOUND: u32 = 0x8876_035A;
 const BAD_FILE_TYPE: u32 = 0x8876_035D;
 const BAD_FILE_VERSION: u32 = 0x8876_035E;
@@ -36,12 +37,13 @@ const LOAD_FROM_STREAM: u32 = 4;
 const LOAD_FROM_URL: u32 = 8;
 
 /// The source that the load options `flags` name. Windows 98 SE's D3DXOF
-/// (DirectX 6.1) takes each bit in turn, the resource's, the memory's,
-/// the stream's and the URL's, and reads a file when none is set, whatever
-/// the bits above them hold (`fixtures/probe-d3dxof-load-options`): 3
-/// reads a resource, 6 memory, and 0x10 or 0xFFFFFFF0 a file.
+/// (DirectX 6.1, d3dxof.dll 4.6.2.436) takes the resource's bit first,
+/// then the memory's, then the URL's, then the stream's, and reads a file
+/// when none is set, whatever the bits above the low 4 hold
+/// (`fixtures/probe-d3dxof-load-options`): 3, 5 and 7 read a resource,
+/// 6, 0xA and 0xE memory, 0xC a URL, and 0x10 or 0xFFFFFFF0 a file.
 fn load_source(flags: u32) -> u32 {
-    [LOAD_FROM_RESOURCE, LOAD_FROM_MEMORY, LOAD_FROM_STREAM, LOAD_FROM_URL]
+    [LOAD_FROM_RESOURCE, LOAD_FROM_MEMORY, LOAD_FROM_URL, LOAD_FROM_STREAM]
         .into_iter()
         .find(|&bit| flags & bit != 0)
         .unwrap_or(LOAD_FROM_FILE)
@@ -516,10 +518,10 @@ fn source_bytes(cpu: &mut Cpu, source: u32, flags: u32) -> Option<Result<Vec<u8>
             let size = cpu.bus.guest_read_32(source + 4);
             guest_bytes(cpu, at, size)
         }
-        LOAD_FROM_STREAM => {
-            let function = "IDirectXFile::CreateEnumObject from an IStream";
-            return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
-        }
+        // DirectX 6.1's D3DXOF doesn't read streams: it returns
+        // DXFILEERR_NOTDONEYET, with or without the bits above the low 4
+        // (`fixtures/probe-d3dxof-load-options`).
+        LOAD_FROM_STREAM => Err(NOT_DONE_YET),
         LOAD_FROM_URL => {
             let function = "IDirectXFile::CreateEnumObject from a URL";
             return super::not_written(cpu, DLL.name, function, com::E_NOTIMPL).map(Err);
@@ -958,6 +960,13 @@ mod tests {
             (2, LOAD_FROM_MEMORY),
             (0xFFFF_FFF2, LOAD_FROM_MEMORY),
             (6, LOAD_FROM_MEMORY),
+            (5, LOAD_FROM_RESOURCE),
+            (9, LOAD_FROM_RESOURCE),
+            (0xA, LOAD_FROM_MEMORY),
+            (0xE, LOAD_FROM_MEMORY),
+            (0xC, LOAD_FROM_URL),
+            (4, LOAD_FROM_STREAM),
+            (0xFFFF_FFF4, LOAD_FROM_STREAM),
         ] {
             assert_eq!(load_source(flags), source, "{flags:#x}");
         }

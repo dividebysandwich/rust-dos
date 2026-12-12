@@ -1,7 +1,7 @@
 /* D3DXOF probe (C2): which bits of IDirectXFile::CreateEnumObject's load
  * options Windows 98 SE's D3DXOF reads. Each source (a file, a resource
- * of this program, memory) is opened with its own option, with the bits
- * above the low 4 set, and with other sources' bits added. A windowed
+ * of this program, memory, an IStream) is opened with its own option, with
+ * the bits above the low 4 set, and with other sources' bits added. A windowed
  * program with no window, no C runtime; its log is C:\XOPTS\XOPTS.TXT,
  * flushed after each line, ending with "done". */
 #define COBJMACROS
@@ -9,6 +9,7 @@
 #include <initguid.h>
 #include <dxfile.h>
 #include <stdarg.h>
+#include <objbase.h>
 
 static HANDLE out;
 
@@ -33,6 +34,40 @@ static void say(const char *text, ...)
     line[n++] = '\n';
     WriteFile(out, line, n, &n, NULL);
     FlushFileBuffers(out);
+}
+
+static void memcpy_(void *d, const void *s, unsigned n)
+{
+    char *p = d;
+    const char *q = s;
+    while (n--)
+        *p++ = *q++;
+}
+
+/* Logs Windows' version and d3dxof.dll's file version. */
+static void versions(void)
+{
+    OSVERSIONINFOA v;
+    char path[MAX_PATH];
+    BYTE info[4096];
+    VS_FIXEDFILEINFO *fixed;
+    UINT size;
+    DWORD handle;
+
+    v.dwOSVersionInfoSize = sizeof v;
+    GetVersionExA(&v);
+    say("Windows %lu.%lu build %lu", v.dwMajorVersion, v.dwMinorVersion,
+        v.dwBuildNumber & 0xFFFF);
+    GetSystemDirectoryA(path, sizeof path);
+    lstrcatA(path, "\\d3dxof.dll");
+    if (GetFileVersionInfoSizeA(path, &handle) <= sizeof info
+        && GetFileVersionInfoA(path, 0, sizeof info, info)
+        && VerQueryValueA(info, "\\", (void **)&fixed, &size))
+        say("d3dxof.dll %lu.%lu.%lu.%lu", HIWORD(fixed->dwFileVersionMS),
+            LOWORD(fixed->dwFileVersionMS), HIWORD(fixed->dwFileVersionLS),
+            LOWORD(fixed->dwFileVersionLS));
+    else
+        say("d3dxof.dll: no version");
 }
 
 static char templates[] = "xof 0302txt 0064\n"
@@ -89,6 +124,8 @@ void start(void)
     WriteFile(f, file_text, sizeof file_text - 1, &n, NULL);
     CloseHandle(f);
 
+    versions();
+    CoInitialize(NULL);
     dll = LoadLibraryA("d3dxof.dll");
     create = dll ? (void *)GetProcAddress(dll, "DirectXFileCreate") : NULL;
     if (!create || FAILED(create(&x)) || !x) {
@@ -120,6 +157,31 @@ void start(void)
     open_with(x, "memory", &memory, DXFILELOAD_FROMMEMORY | DXFILELOAD_FROMRESOURCE);
     open_with(x, "memory", &memory, DXFILELOAD_FROMMEMORY | DXFILELOAD_FROMSTREAM);
     open_with(x, "memory", &memory, 0x7);
+    open_with(x, "resource", &resource, 0x5);
+    open_with(x, "resource", &resource, 0x7);
+    open_with(x, "memory", &memory, 0x5);
+    {
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof model - 1);
+        IStream *stream = NULL;
+        static const DWORD stream_options[] = {4, 0xFFFFFFF4, 0x14, 0xC, 0x5, 0x6};
+        int i;
+        memcpy_(GlobalLock(h), model, sizeof model - 1);
+        GlobalUnlock(h);
+        say("From a stream (CreateStreamOnHGlobal), and memory with the URL's bit:");
+        if (FAILED(CreateStreamOnHGlobal(h, FALSE, &stream)) || !stream) {
+            say("  no stream");
+        } else {
+            for (i = 0; i < 6; i++) {
+                LARGE_INTEGER zero = {{0, 0}};
+                IStream_Seek(stream, zero, STREAM_SEEK_SET, NULL);
+                open_with(x, "stream", stream, stream_options[i]);
+            }
+            IStream_Release(stream);
+        }
+    }
+    open_with(x, "memory", &memory, 0xA);
+    open_with(x, "memory", &memory, 0xE);
+    open_with(x, "resource", &resource, 0x9);
     IDirectXFile_Release(x);
 end:
     say("done");

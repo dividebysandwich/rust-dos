@@ -8,6 +8,6 @@ CC=${CC:-i686-w64-mingw32-gcc-win32}
 WINDRES=${WINDRES:-i686-w64-mingw32-windres}
 $WINDRES -o xopts-res.o xopts.rc
 $CC -O1 -Wall -s -mwindows -nostdlib -Wl,-e,_start -o XOPTS.EXE xopts.c xopts-res.o \
-    -luser32 -lkernel32 -lgcc
+    -lole32 -lversion -luser32 -lkernel32 -lgcc
 rm -f xopts-res.o
 ls -l XOPTS.EXE
