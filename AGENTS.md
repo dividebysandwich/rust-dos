@@ -540,11 +540,13 @@ file of evidence. These rules always apply:
 
 ## Several agents on one machine
 
-**Target directories.** Give each worktree its own outside the
-repository (`CARGO_TARGET_DIR`), on a drive with room. Concurrent builds
-need separate ones. Reuse a finished task's directory, which keeps the
-compiled dependencies, but never for outside code
-(`docs/outside-code.md`).
+**Target directories.** Build each worktree in a target directory outside
+the repository (`CARGO_TARGET_DIR`), on a drive with room. Concurrent
+builds need separate ones. Reuse a finished task's directory, which keeps
+the compiled dependencies, but never for outside code
+(`docs/outside-code.md`). An agent builds all its worktrees in the one
+target slot it holds, and releases it when its work ends or it won't build
+for an hour ("Target slots" in `docs/cargo-targets.md`).
 
 - In a target directory that another checkout used last, cargo can use
   that checkout's crates and exit with 0, for `check`, `clippy` and

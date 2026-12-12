@@ -366,15 +366,19 @@ paragraphs after this list say. For each one:
      origin/<default>
    ```
 
-   Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Start builds, and
-   give each fix its target directory, as "Several agents on one
-   machine" in `AGENTS.md` says: one of its own outside the repository,
-   with several GB free for the release build and clippy's. The default
-   branch's side of every comparison is the shared build from Phase 0,
-   not a build of its own.
+   Independent issues can be fixed in parallel, by subagents that each get
+   one worktree, the issue, the paths in `$W` that belong to it, and the
+   rules in "Links and attachments need approval" and "Outside code needs
+   approval for each commit" in `AGENTS.md`. Start builds, and give each
+   fix its target directory, as "Several agents on one machine" in
+   `AGENTS.md` says: one outside the repository, with several GB free for
+   the release build and clippy's. Each agent that builds holds one target
+   slot for all the fixes it builds, never one that another agent builds
+   in at the same time, and releases it when it hands back or won't build
+   for an hour ("Target slots" in `docs/cargo-targets.md`, which also says
+   how a slot is passed to a subagent, such as the reviewer in step 6).
+   The default branch's side of every comparison is the shared build from
+   Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
