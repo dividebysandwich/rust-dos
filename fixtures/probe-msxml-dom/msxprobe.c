@@ -319,6 +319,29 @@ static void bad(const char *label, const char *xml)
     IXMLDOMDocument_Release(doc);
 }
 
+/* A selected node's name, and for an element its id attribute, so that
+ * the log tells apart nodes of the same name. */
+static void put_node(IXMLDOMNode *n)
+{
+    BSTR name = NULL, id = SysAllocString(L"id");
+    IXMLDOMElement *e = NULL;
+    IXMLDOMNode_get_nodeName(n, &name);
+    fputc(' ', out);
+    put_bstr(name);
+    SysFreeString(name);
+    if (SUCCEEDED(IXMLDOMNode_QueryInterface(n, &IID_IXMLDOMElement, (void **)&e)) && e) {
+        VARIANT v;
+        VariantInit(&v);
+        if (IXMLDOMElement_getAttribute(e, id, &v) == S_OK && V_VT(&v) == VT_BSTR) {
+            fputs(" id ", out);
+            put_bstr(V_BSTR(&v));
+        }
+        VariantClear(&v);
+        IXMLDOMElement_Release(e);
+    }
+    SysFreeString(id);
+}
+
 static void select_log(const char *label, IXMLDOMNode *n, const char *pattern)
 {
     IXMLDOMNodeList *list = (IXMLDOMNodeList *)0x1234;
@@ -333,13 +356,9 @@ static void select_log(const char *label, IXMLDOMNode *n, const char *pattern)
         fprintf(out, " length %ld:", len);
         for (i = 0; i < len; i++) {
             IXMLDOMNode *c = NULL;
-            BSTR name = NULL;
             IXMLDOMNodeList_get_item(list, i, &c);
             if (c) {
-                IXMLDOMNode_get_nodeName(c, &name);
-                fputc(' ', out);
-                put_bstr(name);
-                SysFreeString(name);
+                put_node(c);
                 IXMLDOMNode_Release(c);
             }
         }
@@ -347,15 +366,12 @@ static void select_log(const char *label, IXMLDOMNode *n, const char *pattern)
     }
     fputc('\n', out);
     hr = IXMLDOMNode_selectSingleNode(n, p, &one);
-    fprintf(out, "%s selectSingleNode(%s): hr %08lX ", label, pattern, hr);
+    fprintf(out, "%s selectSingleNode(%s): hr %08lX", label, pattern, hr);
     if (one && one != (void *)0x1234) {
-        BSTR name = NULL;
-        IXMLDOMNode_get_nodeName(one, &name);
-        put_bstr(name);
-        SysFreeString(name);
+        put_node(one);
         IXMLDOMNode_Release(one);
     } else
-        fputs(one ? "(untouched)" : "NULL", out);
+        fputs(one ? " (untouched)" : " NULL", out);
     fputc('\n', out);
     SysFreeString(p);
 }
@@ -850,6 +866,288 @@ static void numbers(void)
     IXMLDOMDocument_Release(doc);
 }
 
+/* One document for the filter cases: each element under the root with
+ * its id as getAttribute gives it and its text, then what each pattern
+ * selects from the root. */
+static void filter_doc(const char *label, int preserve, const char *xml,
+                       const char *const *patterns)
+{
+    IXMLDOMDocument *doc = new_doc();
+    IXMLDOMElement *r;
+    IXMLDOMNodeList *list = NULL;
+    if (!doc)
+        return;
+    fprintf(out, "-- %s, preserveWhiteSpace %s\n", label, preserve ? "on" : "off");
+    IXMLDOMDocument_put_preserveWhiteSpace(doc, preserve ? VARIANT_TRUE : VARIANT_FALSE);
+    load_text(label, doc, xml);
+    r = root_of(doc);
+    if (r && IXMLDOMElement_get_childNodes(r, &list) == S_OK && list) {
+        IXMLDOMNode *c = NULL;
+        while (IXMLDOMNodeList_nextNode(list, &c) == S_OK && c) {
+            BSTR text = NULL;
+            fprintf(out, "%s element", label);
+            put_node(c);
+            IXMLDOMNode_get_text(c, &text);
+            fputs(" text ", out);
+            put_bstr(text);
+            fputc('\n', out);
+            SysFreeString(text);
+            IXMLDOMNode_Release(c);
+            c = NULL;
+        }
+        IXMLDOMNodeList_Release(list);
+    }
+    if (r) {
+        for (; *patterns; patterns++)
+            select_log(label, (IXMLDOMNode *)r, *patterns);
+        IXMLDOMElement_Release(r);
+    }
+    IXMLDOMDocument_Release(doc);
+}
+
+/* Texts that strtod, VarR8FromStr and a whole-text reading take
+ * differently: which of them equal 2, 20, 1000 and the others. */
+static const char *const text_patterns[] = {
+    "*[@id=2]", "*[@id!=2]", "*[@id=20]", "*[@id=1000]", "*[@id=-2]", "*[@id=0]",
+    "*[@id=0.5]", "*[@id=0.25]", "*[@id=1]", "*[@id=2.5]", NULL};
+
+/* White space around a number, in an attribute and in a child's text. */
+static const char *const space_patterns[] = {"*[@id=2]", "*[@id!=2]", NULL};
+static const char *const child_patterns[] = {
+    "*[v=2]", "*[v!=2]", "*[v='2']", "*[v=' 2 ']", "*[text()=2]", "*[text()!=2]",
+    "*[.=2]", "*[.='2']", "*[@id!=2]", "*[@id!=3]", "*[@id='']", "*[@id!='x']", NULL};
+
+/* A right side that isn't a string or a number. */
+static const char *const path_patterns[] = {
+    "*[@id=inf]", "*[@id!=inf]", "*[@id=.]", "*[@id!=.]", "*[@id=@other]",
+    "*[@id!=@other]", "*[@id=sub]", "*[@id=nan]", "*[@id=text()]", "*[@id=*]", NULL};
+
+/* Numbers in the pattern. */
+static const char *const pattern_numbers[] = {
+    "*[@id=2e0]", "*[@id=2E1]", "*[@id=-.5]", "*[@id=- 2]", "*[@id=2x]", "*[@id=0.5]",
+    "*[@id=2.50]", "*[@id=-0]", "*[@id=00]", "*[@id=2 ]", "*[@id=2147483648]",
+    "*[@id=4294967298]", "*[@id=9007199254740993]", NULL};
+
+/* The other operators of XSL Patterns. */
+static const char *const operators[] = {
+    "*[@id>1]", "*[@id $gt$ 1]", "*[@id<3]", "*[@id $lt$ 3]", "*[@id>=2]",
+    "*[@id $ge$ 2]", "*[@id $eq$ 2]", "*[@id $ne$ 2]", "*[@id $ieq$ '2']",
+    "*[@id=2 $or$ @id=20]", "*[@id=2 or @id=20]", "*[@id=2 $and$ @id='2']", NULL};
+
+static void filters(void)
+{
+    filter_doc("texts", 0,
+               "<r><a id='2e1'/><b id='2x'/><c id='2 3'/><d id='2d0'/><e id='1,000'/>"
+               "<f id='(2)'/><g id='&amp;H2'/><h id=''/><i id='inf'/><j id='1.#INF'/>"
+               "<k id='nan'/><l id='0.5'/><m id='.5'/><n id='-0'/><o id='0x2'/>"
+               "<p id='2.5e-1'/><q id=' '/><s id='1e400'/><t id='2E0'/><u id='$2'/>"
+               "<v id='2-'/><w id='- 2'/><x id='2.5.1'/><y id='1e'/></r>",
+               text_patterns);
+    filter_doc("space", 0,
+               "<r><a id='&#9;2&#10;'/><b id='\t2\n'/><c id='&#13;2'/><d id='&#160;2'/>"
+               "<e id='\r\n2'/><f id='2&#32;'/></r>",
+               space_patterns);
+    filter_doc("child", 0,
+               "<r><a id='2'><v>\t2\n</v></a><b id='3'><v> 2 </v></b><c><v>x</v></c>"
+               "<d><v>2</v><v>3</v></d><e/><f id=''/><g id='3'/><h>2</h><i> 2 </i>"
+               "<j>2<k/></j></r>",
+               child_patterns);
+    filter_doc("child", 1,
+               "<r><a id='2'><v>\t2\n</v></a><b id='3'><v> 2 </v></b><c><v>x</v></c>"
+               "<d><v>2</v><v>3</v></d><e/><f id=''/><g id='3'/><h>2</h><i> 2 </i>"
+               "<j>2<k/></j></r>",
+               child_patterns);
+    filter_doc("paths", 0,
+               "<r><n id='v'><inf>v</inf></n><m id='q'>q</m><o id='w' other='w'/>"
+               "<p id='1' other='2'/><s id='z'><sub>y</sub><sub>z</sub></s>"
+               "<t id='2'><inf>2</inf></t><u id='nan'><nan>nan</nan></u></r>",
+               path_patterns);
+    filter_doc("patnum", 0,
+               "<r><a id='2'/><b id='20'/><c id='-0.5'/><d id='0.5'/><e id='2147483648'/>"
+               "<f id='2147483649'/><g id='4294967298'/><h id='9007199254740992'/>"
+               "<i id='9007199254740993'/><j id='2.5'/><k id='0'/><l id='1'/></r>",
+               pattern_numbers);
+    filter_doc("operators", 0,
+               "<r><a id='2'/><b id='20'/><c id='1'/><d id='3'/><e id='x'/></r>", operators);
+}
+
+/* What OLE Automation's VarR8FromStr makes of the texts, in English
+ * (United States), to compare with the filters' reading of them. A
+ * value of 12345 is the sentinel, left as it was. */
+static const char *const r8_texts[] = {
+    "2", "02", " 2 ", "+2", "2e0", "2E0", "2e1", "2d0", "2D1", "2x", "2 3", "1,000", "(2)",
+    "&H2", "&O7", "", " ", "inf", "1.#INF", "nan", "0.5", ".5", "-0", "0x2", "2.5e-1",
+    "1e400", "$2", "2-", "- 2", "2.5.1", "1e", "\t2\n", "\r2", "\xA0" "2", "2.",
+    "16777217", "100000001", "1000000001", "2147483649", "4294967298", "9007199254740993",
+    "1.0000001", "1.00000001", "123456789012", NULL};
+
+static void r8_from_str(void)
+{
+    const char *const *t;
+    for (t = r8_texts; *t; t++) {
+        BSTR b = B(*t);
+        double d = 12345.0;
+        HRESULT hr = VarR8FromStr(b, 0x409, 0, &d);
+        fputs("VarR8FromStr ", out);
+        put_bstr(b);
+        fprintf(out, ": hr %08lX %.17g\n", hr, d);
+        SysFreeString(b);
+    }
+}
+
+/* Precision: texts one unit past a number in the pattern. */
+static const char *const precision_patterns[] = {
+    "*[@id=16777216]", "*[@id=100000000]", "*[@id=1000000000]", "*[@id=1]",
+    "*[@id=123456789000]", "*[@id=2147483648]", "*[@id=1e400]", "*[@id=1e308]",
+    "*[@id=- 2]", "*[@id=-2]", "*[@id=2d0]", "*[@id=.5e1]", NULL};
+
+/* Which of several nodes a comparison takes, on the left and on the
+ * right. */
+static const char *const set_patterns[] = {
+    "*[v=2]", "*[v!=2]", "*[v=3]", "*[v!=3]", "*[v='2']", "*[v!='2']", "*[@id=sub]",
+    "*[@id!=sub]", "*[@id=inf]", "*[@id!=inf]", NULL};
+
+/* Strings compared: white space around and inside them. */
+static const char *const string_patterns[] = {
+    "*[@id='2']", "*[@id=' 2 ']", "*[@id!='2']", "*[@id='a b']", "*[@id='a  b']",
+    "*[v='2']", "*[v=' 2 ']", "*[v='a b']", "*[.='2']", NULL};
+
+/* Each operator, with numbers and with strings. */
+static const char *const all_operators[] = {
+    "*[@id $eq$ 2]", "*[@id $ne$ 2]", "*[@id $lt$ 3]", "*[@id $le$ 2]", "*[@id $gt$ 2]",
+    "*[@id $ge$ 3]", "*[@id < 3]", "*[@id <= 2]", "*[@id > 2]", "*[@id >= 3]",
+    "*[@id $ieq$ 'b']", "*[@id $ine$ 'b']", "*[@id $ilt$ 'b']", "*[@id $ile$ 'b']",
+    "*[@id $igt$ 'b']", "*[@id $ige$ 'b']", "*[@id $eq$ 'b']", "*[@id $lt$ 'b']",
+    "*[@id > 'b']", "*[@id >= '20']", "*[@id < '3']", "*[@id $ieq$ 2]", "*[@id $ilt$ 3]",
+    "*[$not$ @id=2]", "*[@id='b' $and$ @id='B']", NULL};
+
+static void filters2(void)
+{
+    r8_from_str();
+    filter_doc("precision", 0,
+               "<r><a id='16777217'/><b id='100000001'/><c id='1000000001'/>"
+               "<d id='1.0000001'/><e id='1.00000001'/><f id='123456789012'/>"
+               "<g id='2147483649'/><h id='-2'/><i id='2'/><j id='5'/><k id='x'/></r>",
+               precision_patterns);
+    filter_doc("sets", 0,
+               "<r><a id='z'><v>3</v><v>2</v><sub>z</sub><sub>y</sub><inf>02</inf></a>"
+               "<b id='y'><v>2</v><v>3</v><sub>z</sub><sub>y</sub></b>"
+               "<c id='2'><inf>02</inf></c><d id='02'><inf>2</inf></d></r>",
+               set_patterns);
+    filter_doc("strings", 0,
+               "<r><a id=' 2 '><v> 2 </v></a><b id='a  b'><v>a  b</v></b>"
+               "<c id='2'><v>2</v></c><d> 2 </d><e id='a b'/></r>",
+               string_patterns);
+    filter_doc("strings", 1,
+               "<r><a id=' 2 '><v> 2 </v></a><b id='a  b'><v>a  b</v></b>"
+               "<c id='2'><v>2</v></c><d> 2 </d><e id='a b'/></r>",
+               string_patterns);
+    filter_doc("allops", 0,
+               "<r><a id='2'/><b id='20'/><c id='1'/><d id='3'/><e id='x'/><f id='b'/>"
+               "<g id='B'/><h id='a'/><i id='c'/><j id='C'/></r>",
+               all_operators);
+}
+
+/* How close a text has to be to the pattern's number to be equal, and
+ * whether the other comparisons take the same margin. */
+static const char *const margin_patterns[] = {
+    "*[@id=1]", "*[@id!=1]", "*[@id>1]", "*[@id<1]", "*[@id>=1]", "*[@id<=1]", NULL};
+
+/* What the pattern takes as a number. */
+static const char *const pattern_tokens[] = {
+    "*[@id=2e-1]", "*[@id=2e+1]", "*[@id=2D1]", "*[@id=2e]", "*[@id=2-]", "*[@id=--2]",
+    "*[@id=- -2]", "*[@id=2,0]", "*[@id=1e400]", "*[@id=2h]", "*[@id=2.e1]", "*[@id=0x2]",
+    "*[@id=1e-400]", NULL};
+
+/* The order of strings, against CompareStringA and lstrcmpA. */
+static const char *const order_ids[] = {"co-op", "coop", "cop", "co op", "Coop", "_a", "a",
+                                        "-", "1a", "a1", "\xE9", "e", "f", NULL};
+static const char *const order_patterns[] = {
+    "*[@id $lt$ 'coop']", "*[@id $gt$ 'coop']", "*[@id $eq$ 'coop']", "*[@id $ieq$ 'COOP']",
+    "*[@id $lt$ 'a']", "*[@id $gt$ 'e']", "*[@id $ilt$ 'f']", NULL};
+
+static void order(void)
+{
+    const char *const *t;
+    char xml[600] = "<r>";
+    int i = 0;
+    for (t = order_ids; *t; t++) {
+        CHAR a[8] = "coop", e[2] = "e";
+        fprintf(out, "CompareStringA \"%s\": coop %d e %d ignorecase coop %d lstrcmpA coop %d\n",
+                *t, CompareStringA(0x409, 0, *t, -1, a, -1),
+                CompareStringA(0x409, 0, *t, -1, e, -1),
+                CompareStringA(0x409, NORM_IGNORECASE, *t, -1, a, -1), lstrcmpA(*t, a));
+        sprintf(xml + strlen(xml), "<%c id='%s'/>", 'a' + i++, *t);
+    }
+    strcat(xml, "</r>");
+    filter_doc("order", 0, xml, order_patterns);
+}
+
+static void filters3(void)
+{
+    filter_doc("margin", 0,
+               "<r><a id='1.0000002'/><b id='1.0000005'/><c id='1.000001'/><d id='1.000002'/>"
+               "<e id='1.00001'/><f id='1.0001'/><g id='1.001'/><h id='1.01'/>"
+               "<i id='0.9999999'/><j id='0.999999'/><k id='1.00000001'/>"
+               "<l id='0.99999999'/><m id='1e400'/><n id='-1e400'/><o id='1'/></r>",
+               margin_patterns);
+    filter_doc("tokens", 0,
+               "<r><a id='0.2'/><b id='20'/><c id='2'/><d id='-2'/><e id='1e400'/><f id='0x2'/>"
+               "<g id='0'/></r>",
+               pattern_tokens);
+    order();
+}
+
+/* A path on the right of the ordering operators: numbers or strings. */
+static const char *const path_order_patterns[] = {
+    "*[@id > inf]", "*[@id < inf]", "*[@id $ge$ inf]", "*[@id $ieq$ inf]", "*[@id != inf]",
+    "*[. > 5]", "*[. $lt$ 'b']", NULL};
+
+/* How OLE Automation reads "2d1" and numbers past a double's range. */
+static const char *const automation_texts[] = {"2d1", "2D1", "1e400", "-1e400", "1e50", NULL};
+
+static void automation(void)
+{
+    const char *const *t;
+    for (t = automation_texts; *t; t++) {
+        BSTR b = B(*t);
+        NUMPARSE np;
+        BYTE dig[30];
+        float f = 12345.0f;
+        VARIANT src, dst;
+        HRESULT hr;
+        int i;
+        memset(&np, 0, sizeof(np));
+        np.cDig = sizeof(dig);
+        np.dwInFlags = NUMPRS_STD;
+        hr = VarParseNumFromStr(b, 0x409, 0, &np, dig);
+        fprintf(out, "VarParseNumFromStr \"%s\": hr %08lX cDig %d flags %08lX used %d pwr10 %d digits",
+                *t, hr, np.cDig, np.dwOutFlags, np.cchUsed, np.nPwr10);
+        for (i = 0; SUCCEEDED(hr) && i < np.cDig && i < 30; i++)
+            fprintf(out, " %d", dig[i]);
+        fputc('\n', out);
+        hr = VarR4FromStr(b, 0x409, 0, &f);
+        fprintf(out, "VarR4FromStr \"%s\": hr %08lX %.9g\n", *t, hr, f);
+        VariantInit(&src);
+        VariantInit(&dst);
+        V_VT(&src) = VT_BSTR;
+        V_BSTR(&src) = b;
+        hr = VariantChangeType(&dst, &src, 0, VT_R8);
+        fprintf(out, "VariantChangeType R8 \"%s\": hr %08lX vt %u %.17g\n", *t, hr, V_VT(&dst),
+                V_VT(&dst) == VT_R8 ? V_R8(&dst) : 0.0);
+        SysFreeString(b);
+    }
+}
+
+static void filters4(void)
+{
+    filter_doc("pathorder", 0,
+               "<r><a id='10'><inf>9</inf></a><b id='b'><inf>B</inf></b>"
+               "<c id='9'><inf>10</inf></c><d id='a'>a</d><e id='6'>6</e></r>",
+               path_order_patterns);
+    automation();
+}
+
 static void dom(void)
 {
     IXMLDOMDocument *doc = new_doc();
@@ -1159,6 +1457,10 @@ int main(void)
     if (!reg3) {
         dom();
         numbers();
+        filters();
+        filters2();
+        filters3();
+        filters4();
     }
     fprintf(out, "done\n");
     fclose(out);
