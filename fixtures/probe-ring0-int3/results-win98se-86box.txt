@@ -1,0 +1,6 @@
+Windows 4.10 build 2222 platform 1
+IDT base 800B2000 limit 02FF
+calling level 0 code through INT 59h
+level 0 code ran: 1, its CS 0028
+went on after INT 3: 1
+done
